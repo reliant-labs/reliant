@@ -145,6 +145,14 @@ const (
 	GtmServiceUpsertClaimProcedure = "/reliant.v1.GtmService/UpsertClaim"
 	// GtmServiceCheckClaimsProcedure is the fully-qualified name of the GtmService's CheckClaims RPC.
 	GtmServiceCheckClaimsProcedure = "/reliant.v1.GtmService/CheckClaims"
+	// GtmServiceListMetricSnapshotsProcedure is the fully-qualified name of the GtmService's
+	// ListMetricSnapshots RPC.
+	GtmServiceListMetricSnapshotsProcedure = "/reliant.v1.GtmService/ListMetricSnapshots"
+	// GtmServiceUpsertMetricSnapshotProcedure is the fully-qualified name of the GtmService's
+	// UpsertMetricSnapshot RPC.
+	GtmServiceUpsertMetricSnapshotProcedure = "/reliant.v1.GtmService/UpsertMetricSnapshot"
+	// GtmServiceRenderDeckProcedure is the fully-qualified name of the GtmService's RenderDeck RPC.
+	GtmServiceRenderDeckProcedure = "/reliant.v1.GtmService/RenderDeck"
 	// GtmServiceListCampaignWorkflowsProcedure is the fully-qualified name of the GtmService's
 	// ListCampaignWorkflows RPC.
 	GtmServiceListCampaignWorkflowsProcedure = "/reliant.v1.GtmService/ListCampaignWorkflows"
@@ -584,21 +592,51 @@ type GtmServiceClient interface {
 	// normalizes (text_norm) to a claim the org already holds is AlreadyExists.
 	//
 	// Who may do what:
-	//   - Setting status VERIFIED is a person's act and needs the evidence
-	//     (source_url and source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY
-	//     source); the verifier and time are the caller's and now.
+	//   - Setting status VERIFIED needs the evidence (source_url and
+	//     source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY source); the
+	//     verifier and time are the caller's and now, and verified_by_kind and
+	//     verification_method say who and how. A person vouches (PERSON).
 	//   - Setting status SOURCED needs concrete first-party evidence: a
 	//     source_url that is https and, for a repo link, a commit-pinned
 	//     permalink (a full 40-hex SHA, a file and a line range), a source_kind
 	//     (CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE) and an excerpt.
-	//   - An agent creates and edits UNVERIFIED and SOURCED claims only, and
-	//     every claim it writes carries a source (source_url, or a citation in
-	//     notes). It never sets VERIFIED or RETIRED, and never changes a
-	//     VERIFIED or RETIRED claim in any field: PermissionDenied.
+	//   - An agent (an access token too) creates and edits UNVERIFIED and
+	//     SOURCED claims, and every claim it writes carries a source
+	//     (source_url, or a citation in notes). It sets VERIFIED only on
+	//     evidence the server checks itself: an excerpt the server finds at
+	//     source_url (QUOTE_FOUND), or in the file a commit-pinned repo
+	//     permalink names (CODE_PERMALINK), with every number of the claim's
+	//     text in the excerpt; otherwise FailedPrecondition, saying why. It
+	//     never sets RETIRED, never changes a claim a person added, and never
+	//     changes one a person verified or retired: PermissionDenied.
 	UpsertClaim(context.Context, *connect.Request[v1.UpsertClaimRequest]) (*connect.Response[v1.UpsertClaimResponse], error)
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
 	CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error)
+	// ListMetricSnapshots lists the org's manually recorded metric values
+	// (gtm_metrics.proto), latest period first. Retired values are left out
+	// unless asked for.
+	ListMetricSnapshots(context.Context, *connect.Request[v1.ListMetricSnapshotsRequest]) (*connect.Response[v1.ListMetricSnapshotsResponse], error)
+	// UpsertMetricSnapshot records a metric's value for a period (id empty) or
+	// changes one (id set, with expected_revision). The metric and period are
+	// fixed at creation; a second live value for the same metric and period is
+	// AlreadyExists (change that one, or retire it first).
+	//
+	// Who may do what:
+	//   - A person's record is VERIFIED, with them as verifier, unless they set
+	//     UNVERIFIED. A person verifies (or, changing a verified value, vouches
+	//     again) and retires.
+	//   - An agent (an agent tool or an access token) records UNVERIFIED values
+	//     only, each with its source, and edits only an UNVERIFIED value an
+	//     agent recorded. It never sets VERIFIED or RETIRED: PermissionDenied.
+	UpsertMetricSnapshot(context.Context, *connect.Request[v1.UpsertMetricSnapshotRequest]) (*connect.Response[v1.UpsertMetricSnapshotResponse], error)
+	// RenderDeck renders DECK markdown (gtm_deck.proto) as one self-contained
+	// HTML slide deck: keyboard navigation, speaker notes, and a print
+	// stylesheet with one slide per page (the browser's "Save as PDF" is the
+	// deck's PDF). It renders the text given, saved or not, and stores
+	// nothing. The page carries its own Content-Security-Policy; show it in a
+	// sandboxed frame (allow-scripts, never allow-same-origin).
+	RenderDeck(context.Context, *connect.Request[v1.RenderDeckRequest]) (*connect.Response[v1.RenderDeckResponse], error)
 	// ListCampaignWorkflows lists the workflows linked to a campaign
 	// (gtm_workflows.proto), each with whether an activation is enabled and
 	// how its latest firing went. The run itself is linked for the
@@ -1126,6 +1164,26 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listMetricSnapshots: connect.NewClient[v1.ListMetricSnapshotsRequest, v1.ListMetricSnapshotsResponse](
+			httpClient,
+			baseURL+GtmServiceListMetricSnapshotsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListMetricSnapshots")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertMetricSnapshot: connect.NewClient[v1.UpsertMetricSnapshotRequest, v1.UpsertMetricSnapshotResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertMetricSnapshotProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertMetricSnapshot")),
+			connect.WithClientOptions(opts...),
+		),
+		renderDeck: connect.NewClient[v1.RenderDeckRequest, v1.RenderDeckResponse](
+			httpClient,
+			baseURL+GtmServiceRenderDeckProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("RenderDeck")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		listCampaignWorkflows: connect.NewClient[v1.ListCampaignWorkflowsRequest, v1.ListCampaignWorkflowsResponse](
 			httpClient,
 			baseURL+GtmServiceListCampaignWorkflowsProcedure,
@@ -1559,6 +1617,9 @@ type gtmServiceClient struct {
 	listClaims                 *connect.Client[v1.ListClaimsRequest, v1.ListClaimsResponse]
 	upsertClaim                *connect.Client[v1.UpsertClaimRequest, v1.UpsertClaimResponse]
 	checkClaims                *connect.Client[v1.CheckClaimsRequest, v1.CheckClaimsResponse]
+	listMetricSnapshots        *connect.Client[v1.ListMetricSnapshotsRequest, v1.ListMetricSnapshotsResponse]
+	upsertMetricSnapshot       *connect.Client[v1.UpsertMetricSnapshotRequest, v1.UpsertMetricSnapshotResponse]
+	renderDeck                 *connect.Client[v1.RenderDeckRequest, v1.RenderDeckResponse]
 	listCampaignWorkflows      *connect.Client[v1.ListCampaignWorkflowsRequest, v1.ListCampaignWorkflowsResponse]
 	listCampaignTemplates      *connect.Client[v1.ListCampaignTemplatesRequest, v1.ListCampaignTemplatesResponse]
 	upsertCampaignTemplate     *connect.Client[v1.UpsertCampaignTemplateRequest, v1.UpsertCampaignTemplateResponse]
@@ -1845,6 +1906,21 @@ func (c *gtmServiceClient) UpsertClaim(ctx context.Context, req *connect.Request
 // CheckClaims calls reliant.v1.GtmService.CheckClaims.
 func (c *gtmServiceClient) CheckClaims(ctx context.Context, req *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error) {
 	return c.checkClaims.CallUnary(ctx, req)
+}
+
+// ListMetricSnapshots calls reliant.v1.GtmService.ListMetricSnapshots.
+func (c *gtmServiceClient) ListMetricSnapshots(ctx context.Context, req *connect.Request[v1.ListMetricSnapshotsRequest]) (*connect.Response[v1.ListMetricSnapshotsResponse], error) {
+	return c.listMetricSnapshots.CallUnary(ctx, req)
+}
+
+// UpsertMetricSnapshot calls reliant.v1.GtmService.UpsertMetricSnapshot.
+func (c *gtmServiceClient) UpsertMetricSnapshot(ctx context.Context, req *connect.Request[v1.UpsertMetricSnapshotRequest]) (*connect.Response[v1.UpsertMetricSnapshotResponse], error) {
+	return c.upsertMetricSnapshot.CallUnary(ctx, req)
+}
+
+// RenderDeck calls reliant.v1.GtmService.RenderDeck.
+func (c *gtmServiceClient) RenderDeck(ctx context.Context, req *connect.Request[v1.RenderDeckRequest]) (*connect.Response[v1.RenderDeckResponse], error) {
+	return c.renderDeck.CallUnary(ctx, req)
 }
 
 // ListCampaignWorkflows calls reliant.v1.GtmService.ListCampaignWorkflows.
@@ -2418,21 +2494,51 @@ type GtmServiceHandler interface {
 	// normalizes (text_norm) to a claim the org already holds is AlreadyExists.
 	//
 	// Who may do what:
-	//   - Setting status VERIFIED is a person's act and needs the evidence
-	//     (source_url and source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY
-	//     source); the verifier and time are the caller's and now.
+	//   - Setting status VERIFIED needs the evidence (source_url and
+	//     source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY source); the
+	//     verifier and time are the caller's and now, and verified_by_kind and
+	//     verification_method say who and how. A person vouches (PERSON).
 	//   - Setting status SOURCED needs concrete first-party evidence: a
 	//     source_url that is https and, for a repo link, a commit-pinned
 	//     permalink (a full 40-hex SHA, a file and a line range), a source_kind
 	//     (CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE) and an excerpt.
-	//   - An agent creates and edits UNVERIFIED and SOURCED claims only, and
-	//     every claim it writes carries a source (source_url, or a citation in
-	//     notes). It never sets VERIFIED or RETIRED, and never changes a
-	//     VERIFIED or RETIRED claim in any field: PermissionDenied.
+	//   - An agent (an access token too) creates and edits UNVERIFIED and
+	//     SOURCED claims, and every claim it writes carries a source
+	//     (source_url, or a citation in notes). It sets VERIFIED only on
+	//     evidence the server checks itself: an excerpt the server finds at
+	//     source_url (QUOTE_FOUND), or in the file a commit-pinned repo
+	//     permalink names (CODE_PERMALINK), with every number of the claim's
+	//     text in the excerpt; otherwise FailedPrecondition, saying why. It
+	//     never sets RETIRED, never changes a claim a person added, and never
+	//     changes one a person verified or retired: PermissionDenied.
 	UpsertClaim(context.Context, *connect.Request[v1.UpsertClaimRequest]) (*connect.Response[v1.UpsertClaimResponse], error)
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
 	CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error)
+	// ListMetricSnapshots lists the org's manually recorded metric values
+	// (gtm_metrics.proto), latest period first. Retired values are left out
+	// unless asked for.
+	ListMetricSnapshots(context.Context, *connect.Request[v1.ListMetricSnapshotsRequest]) (*connect.Response[v1.ListMetricSnapshotsResponse], error)
+	// UpsertMetricSnapshot records a metric's value for a period (id empty) or
+	// changes one (id set, with expected_revision). The metric and period are
+	// fixed at creation; a second live value for the same metric and period is
+	// AlreadyExists (change that one, or retire it first).
+	//
+	// Who may do what:
+	//   - A person's record is VERIFIED, with them as verifier, unless they set
+	//     UNVERIFIED. A person verifies (or, changing a verified value, vouches
+	//     again) and retires.
+	//   - An agent (an agent tool or an access token) records UNVERIFIED values
+	//     only, each with its source, and edits only an UNVERIFIED value an
+	//     agent recorded. It never sets VERIFIED or RETIRED: PermissionDenied.
+	UpsertMetricSnapshot(context.Context, *connect.Request[v1.UpsertMetricSnapshotRequest]) (*connect.Response[v1.UpsertMetricSnapshotResponse], error)
+	// RenderDeck renders DECK markdown (gtm_deck.proto) as one self-contained
+	// HTML slide deck: keyboard navigation, speaker notes, and a print
+	// stylesheet with one slide per page (the browser's "Save as PDF" is the
+	// deck's PDF). It renders the text given, saved or not, and stores
+	// nothing. The page carries its own Content-Security-Policy; show it in a
+	// sandboxed frame (allow-scripts, never allow-same-origin).
+	RenderDeck(context.Context, *connect.Request[v1.RenderDeckRequest]) (*connect.Response[v1.RenderDeckResponse], error)
 	// ListCampaignWorkflows lists the workflows linked to a campaign
 	// (gtm_workflows.proto), each with whether an activation is enabled and
 	// how its latest firing went. The run itself is linked for the
@@ -2956,6 +3062,26 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceListMetricSnapshotsHandler := connect.NewUnaryHandler(
+		GtmServiceListMetricSnapshotsProcedure,
+		svc.ListMetricSnapshots,
+		connect.WithSchema(gtmServiceMethods.ByName("ListMetricSnapshots")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertMetricSnapshotHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertMetricSnapshotProcedure,
+		svc.UpsertMetricSnapshot,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertMetricSnapshot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceRenderDeckHandler := connect.NewUnaryHandler(
+		GtmServiceRenderDeckProcedure,
+		svc.RenderDeck,
+		connect.WithSchema(gtmServiceMethods.ByName("RenderDeck")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceListCampaignWorkflowsHandler := connect.NewUnaryHandler(
 		GtmServiceListCampaignWorkflowsProcedure,
 		svc.ListCampaignWorkflows,
@@ -3429,6 +3555,12 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceUpsertClaimHandler.ServeHTTP(w, r)
 		case GtmServiceCheckClaimsProcedure:
 			gtmServiceCheckClaimsHandler.ServeHTTP(w, r)
+		case GtmServiceListMetricSnapshotsProcedure:
+			gtmServiceListMetricSnapshotsHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertMetricSnapshotProcedure:
+			gtmServiceUpsertMetricSnapshotHandler.ServeHTTP(w, r)
+		case GtmServiceRenderDeckProcedure:
+			gtmServiceRenderDeckHandler.ServeHTTP(w, r)
 		case GtmServiceListCampaignWorkflowsProcedure:
 			gtmServiceListCampaignWorkflowsHandler.ServeHTTP(w, r)
 		case GtmServiceListCampaignTemplatesProcedure:
@@ -3730,6 +3862,18 @@ func (UnimplementedGtmServiceHandler) UpsertClaim(context.Context, *connect.Requ
 
 func (UnimplementedGtmServiceHandler) CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CheckClaims is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListMetricSnapshots(context.Context, *connect.Request[v1.ListMetricSnapshotsRequest]) (*connect.Response[v1.ListMetricSnapshotsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListMetricSnapshots is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertMetricSnapshot(context.Context, *connect.Request[v1.UpsertMetricSnapshotRequest]) (*connect.Response[v1.UpsertMetricSnapshotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertMetricSnapshot is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) RenderDeck(context.Context, *connect.Request[v1.RenderDeckRequest]) (*connect.Response[v1.RenderDeckResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RenderDeck is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error) {

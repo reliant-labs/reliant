@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/gtm/assetrelay"
 	"github.com/reliant-labs/reliant/internal/handlers/attachment"
 	"github.com/reliant-labs/reliant/internal/handlers/terminal"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
@@ -103,6 +104,11 @@ type APIHTTPRoutesDeps struct {
 	// find-or-create of a deployed app's project (EnsureProjectForAppPath).
 	// Optional; no public auth fallback.
 	EnsureProjectForApp http.Handler
+	// GtmAssetRelay is the worker's internally authenticated write and
+	// delete of GTM asset objects through this process's bucket
+	// (internal/gtm/assetrelay, mounted at assetrelay.PathPrefix). Optional;
+	// no public auth fallback.
+	GtmAssetRelay http.Handler
 }
 
 // TerminalPlacement is what the terminal websocket reads, besides the chat, to
@@ -161,6 +167,9 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	}
 	if deps.EnsureProjectForApp != nil {
 		handle(EnsureProjectForAppPath, deps.EnsureProjectForApp)
+	}
+	if deps.GtmAssetRelay != nil {
+		handle(assetrelay.PathPrefix, deps.GtmAssetRelay)
 	}
 
 	// Connector MCP endpoint: third-party MCP clients (ChatGPT, Claude, and

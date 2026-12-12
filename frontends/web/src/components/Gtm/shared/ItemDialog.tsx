@@ -51,6 +51,7 @@ import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import Textarea from "@/components/forge-ui/textarea";
 import ToggleSwitch from "@/components/forge-ui/toggle_switch";
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import {
   GtmChannelMode,
   GtmChannelStatus,
@@ -66,6 +67,7 @@ import {
 import { useCheckClaims, useGetGtmSettings, useGetItem, useListCampaigns, useListChannels, useRecordItemPublication, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 
 import { AssetPanel } from "./Assets";
+import { DeckPreview } from "./DeckPreview";
 import { useGtmOrgId } from "./GtmShell";
 import { composeLabel, composeTarget, isComposeNetwork, isPostUrlFor, postHosts, type ComposeNetwork } from "./compose";
 import { canApprove, canEdit, canMarkPublished, canPause, canResume, canSchedule, composeNetworkFor, editReturnsToReview, isEmailItem, isHeld, postsByHand } from "./lifecycle";
@@ -294,6 +296,7 @@ function OpenItemDialog({
         </section>
 
         {!editing && <ItemLinks item={item} />}
+        {item.format === GtmItemFormat.DECK && <DeckPreview orgId={orgId} title={item.title} bodyMd={checked} />}
 
         <AssetPanel owner={{ itemId: item.id }} />
 
@@ -825,6 +828,9 @@ export function ClaimCheck({ orgId, text }: { orgId: string; text: string }) {
 function findingNote(f: GtmClaimFinding): string {
   if (f.reason) return f.reason;
   if (f.kind === GtmClaimFindingKind.MATCHED_SOURCED) return `supported by “${f.claimText}”, a sourced fact a person has not verified yet`;
+  if (f.kind === GtmClaimFindingKind.MATCHED_VERIFIED && f.claimVerifiedByKind === GtmActorKind.AGENT) {
+    return `supported by “${f.claimText}”, verified by an agent on a quote the server found at its source`;
+  }
   if (f.claimText) return `supported by “${f.claimText}”`;
   return "";
 }

@@ -539,7 +539,7 @@ func (s *service) attributionScope(ctx context.Context, orgID string, q *Analyti
 		return invalid("campaign_id", "the campaign has no utm_campaign key yet: none of its links has been tagged, so there is nothing to attribute")
 	}
 	if len(keys) > MaxAttributionCampaigns {
-		keys = keys[len(keys)-MaxAttributionCampaigns:]
+		return invalid("campaign_id", "the campaign has too many historical utm_campaign keys to attribute completely")
 	}
 	items, err := s.store.ListItems(ctx, ItemFilter{OrgID: orgID, CampaignID: &q.CampaignID, Limit: MaxAttributionContents})
 	if err != nil {

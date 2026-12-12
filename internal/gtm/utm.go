@@ -13,6 +13,7 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/text"
+	"golang.org/x/net/html"
 )
 
 // The UTM tagger: the pure half of automatic link tagging
@@ -227,6 +228,13 @@ func codeRanges(body string) [][2]int {
 	src := []byte(body)
 	doc := goldmark.New().Parser().Parse(text.NewReader(src))
 	var out [][2]int
+	// Inline HTML's tags and text are separate AST nodes. Keep opening
+	// elements until their closing tags, including nested HTML contents.
+	type element struct {
+		name  string
+		start int
+	}
+	var open []element
 	addLines := func(n ast.Node) {
 		lines := n.Lines()
 		for i := range lines.Len() {
@@ -257,10 +265,33 @@ func codeRanges(body string) [][2]int {
 				s := v.Segments.At(i)
 				out = append(out, [2]int{s.Start, s.Stop})
 			}
+			start := v.Segments.At(0).Start
+			stop := v.Segments.At(v.Segments.Len() - 1).Stop
+			z := html.NewTokenizer(strings.NewReader(body[start:stop]))
+			switch z.Next() {
+			case html.StartTagToken:
+				name, _ := z.TagName()
+				// Void elements have no contents; they must not hide later links.
+				if !slices.Contains([]string{"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}, string(name)) {
+					open = append(open, element{string(name), start})
+				}
+			case html.EndTagToken:
+				name, _ := z.TagName()
+				for i := len(open) - 1; i >= 0; i-- {
+					if open[i].name == string(name) {
+						out = append(out, [2]int{open[i].start, stop})
+						open = open[:i]
+						break
+					}
+				}
+			}
 			return ast.WalkSkipChildren, nil
 		}
 		return ast.WalkContinue, nil
 	})
+	for _, e := range open {
+		out = append(out, [2]int{e.start, len(body)})
+	}
 	return out
 }
 

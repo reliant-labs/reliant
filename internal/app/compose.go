@@ -244,6 +244,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Attachments:     store.NewDaemonAttachmentExtStore(g.Database().ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.Database().ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.Database().ORM()),
+		Dismissals:      store.NewProjectPathDismissalExtStore(g.Database().ORM()),
 		Pools:           store.NewMachinePoolExtStore(g.Database().ORM()),
 		UserUpdateHub:   g.UserUpdateHub(),
 		StatePublisher:  g.DaemonStatePublisher(),
@@ -640,7 +641,6 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		MachineController: g.MachineController(),
 		WorkflowDrafts:    g.Workflowdrafts(),
 		GTM:               g.WorkerGtmDomain(),
-		SecretLister:      g.SecretLister(),
 	})
 }
 
@@ -874,6 +874,8 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		DB:           g.Database(),
 		Membership:   g.OrgResolver(),
+		GtmAssets:    g.GtmAssets(),
+		Gate:         g.FeatureGate(),
 	})
 }
 
@@ -1201,6 +1203,10 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	grants, err := connectionGrants(g.Database())
+	if err != nil {
+		return nil, err
+	}
 	return approval.New(approval.Deps{
 		Logger:      g.Log,
 		Config:      g.Cfg,
@@ -1211,6 +1217,9 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		Connections: g.APIConnections().Service,
 		Grants:      capabilityGrants,
 		Deciders:    store.NewWorkflowExtStore(g.Database().ORM()),
+		// An access request's card is decided as the connection's
+		// administrator, through the grants service.
+		ConnectionGrants: connectionGrantCards{grants},
 	})
 }
 
@@ -1244,7 +1253,13 @@ func (g *Graph) newConnection() (*connection.Service, error) {
 		Config:        g.Cfg,
 		Connections:   g.APIConnections().Service,
 		OrgGitHubApps: nil, // optional — no provider
+		Grants:        nil, // optional — no provider
 	}
+	grants, err := connectionGrants(g.Database())
+	if err != nil {
+		return nil, err
+	}
+	deps.Grants = grants
 	// The org's linked GitHub App installations, from control-plane: none
 	// when self-hosted.
 	apps, err := gitTokens(g.ServerProcessConfig.GetControlPlane())
@@ -1486,11 +1501,16 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		// The caller's live orgs, asked of the control plane as the caller;
 		// nil when self-hosted. A nil Service converts to a nil OrgLister.
 		MyOrgs: g.CallerControlPlane().Client(),
+		// The ML remediation proposals of the caller's orgs, asked of the
+		// control plane as the caller; nil when self-hosted.
+		MlRemediations: g.CallerControlPlane().Client(),
 		// Which of the caller's orgs are teams, for the notice of their
 		// automations still on their own accounts; nil without orgs.
 		Members: inboxMembers(g.OrgResolver()),
 		// The person's Inbox filters (inbox.show_*).
 		Preferences: store.NewSettingExtStore(g.Database().ORM()),
+		// The pending access requests of host-pinned connections.
+		GrantRequests: store.NewConnectionGrantRequestExtStore(g.Database().ORM()),
 	})
 }
 
@@ -2180,13 +2200,6 @@ func (g *Graph) newChangeController() (tools.ChangeController, error) {
 	}), nil
 }
 
-// newSecretLister constructs the SecretLister provider (NewSecretLister, internal/app/providers_worker.go).
-func (g *Graph) newSecretLister() (tools.SecretLister, error) {
-	return NewSecretLister(SecretListerDeps{
-		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
-	}), nil
-}
-
 // newRecordOnlyChecks constructs the RecordOnlyChecks provider (NewRecordOnlyChecks, internal/app/variant_record_only_checks.go).
 func (g *Graph) newRecordOnlyChecks() (*RecordOnlyChecks, error) {
 	return NewRecordOnlyChecks(RecordOnlyChecksDeps{
@@ -2294,6 +2307,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		WorkflowDrafts:  g.Workflowdrafts(),
 		Gtm:             g.ServerProcessConfig.GetGtm(),
+		Network:         g.ServerProcessConfig.GetNetwork(),
 	})
 }
 
@@ -2301,6 +2315,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 // internal/app/providers_gtm.go): the GTM assets bucket, or none.
 func (g *Graph) newGtmAssets() (*GtmAssets, error) {
 	return NewGtmAssets(GtmAssetsDeps{
+		Ctx:    g.Ctx,
 		Assets: g.ServerProcessConfig.GetGtmAssets(),
 		Logger: g.Log,
 	})
@@ -2318,6 +2333,24 @@ func (g *Graph) newGtmAssetSweep() (*GtmAssetSweep, error) {
 // newWorkerGtmDomain constructs the WorkerGtmDomain provider
 // (NewWorkerGtmDomain, internal/app/providers_gtm.go).
 func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
+	// Where the worker's GTM domain stores assets: through the API server's
+	// relay when RELIANT_WORKER_GTM_ASSETS_API_URL is set (the worker then
+	// never opens the bucket, so it holds no bucket identity), else the
+	// GTM_ASSETS_* bucket itself (GtmAssets), as before.
+	var assets *GtmAssets
+	if g.WorkerConfig.GetGtmAssetsApiUrl() != "" {
+		relay, err := buildWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{
+			Worker:       g.WorkerConfig,
+			ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+			Logger:       g.Log,
+		})
+		if err != nil {
+			return nil, err
+		}
+		assets = relay
+	} else {
+		assets = g.GtmAssets()
+	}
 	return NewWorkerGtmDomain(WorkerGtmDomainDeps{
 		DB:              g.Database(),
 		Gate:            g.FeatureGate(),
@@ -2328,8 +2361,9 @@ func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
 		Tokens:          g.TokenAuthority(),
 		Gtm:             g.ServerProcessConfig.GetGtm(),
 		Logger:          g.Log,
-		Assets:          g.GtmAssets(),
+		Assets:          assets,
 		WorkflowDrafts:  g.Workflowdrafts(),
+		Network:         g.ServerProcessConfig.GetNetwork(),
 	})
 }
 
