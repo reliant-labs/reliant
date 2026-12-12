@@ -34,6 +34,56 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"apollo__organizations_search": {
+		Bindable: map[string]struct{}{
+			"connection":           {},
+			"domains":              {},
+			"exclude_domains":      {},
+			"keyword_tags":         {},
+			"locations":            {},
+			"name":                 {},
+			"num_employees_ranges": {},
+			"page":                 {},
+			"per_page":             {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"apollo__people_enrich": {
+		Bindable: map[string]struct{}{
+			"connection":        {},
+			"domain":            {},
+			"first_name":        {},
+			"id":                {},
+			"last_name":         {},
+			"linkedin_url":      {},
+			"organization_name": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"apollo__people_search": {
+		Bindable: map[string]struct{}{
+			"connection":                        {},
+			"email_status":                      {},
+			"include_similar_titles":            {},
+			"keywords":                          {},
+			"organization_domains":              {},
+			"organization_ids":                  {},
+			"organization_locations":            {},
+			"organization_num_employees_ranges": {},
+			"page":                              {},
+			"per_page":                          {},
+			"person_locations":                  {},
+			"person_seniorities":                {},
+			"person_titles":                     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"apollo__profile_get": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"ask_user": {
 		Bindable: map[string]struct{}{
 			"blocking":  {},
@@ -49,6 +99,12 @@ var generatedToolParams = map[string]ToolParams{
 			"filename":      {},
 			"item_id":       {},
 			"text":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"attio__self_get": {
+		Bindable: map[string]struct{}{
+			"connection": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1635,16 +1691,6 @@ var generatedToolParams = map[string]ToolParams{
 	"list_scenarios": {
 		Bindable: map[string]struct{}{
 			"id": {},
-		},
-		Unbindable: map[string]string{},
-	},
-	"list_secrets": {
-		Bindable: map[string]struct{}{
-			"environment":      {},
-			"include_metadata": {},
-			"name_contains":    {},
-			"org_id":           {},
-			"project":          {},
 		},
 		Unbindable: map[string]string{},
 	},

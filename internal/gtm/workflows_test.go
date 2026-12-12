@@ -322,12 +322,12 @@ func TestWorkflowTemplates(t *testing.T) {
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": true, "crm-sync": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
-			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false,
+			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": true, "crm-sync": false, "blog-publisher": true,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
-			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false,
+			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
 		}, machine)
 		assert.Equal(t, map[string][]string{"reply-watcher": {"record_gtm_reply"}, "crm-sync": {"list_gtm_crm_outbox"}}, missing)
 		again, err := f.svc.ListWorkflowTemplates(ctx(), person, ListWorkflowTemplatesInput{Purpose: WorkflowCRMSync})
@@ -478,17 +478,18 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 			}
 			text := d.Definition + d.DescriptionMD
 			if d.Purpose == WorkflowCRMSync {
-				// The one exception, by decision: the CRM sync calls one CRM's
-				// REST API with one hosted secret, and both are literals of
-				// its definition (the origin must be, so no step can choose
-				// the host the key goes to; a secret reference must be, the
-				// validator refuses an expression). Nothing else vendor- or
-				// org-specific is allowed in it. (http/request@1 is the action it
-				// runs, whose version the "@" check would otherwise refuse.)
-				for _, literal := range []string{"https://api.attio.com/v2", "ATTIO_SECRET", "http/request@1"} {
+				// The one exception, by decision (Attio is the CRM GTM syncs
+				// to): the CRM sync calls one CRM's REST API through that
+				// CRM's integration, which fixes the origin the key goes to,
+				// on an Attio connection; its description names the hosted
+				// secret earlier versions read. Nothing else vendor- or
+				// org-specific is allowed in it. (The attio actions' versions
+				// would otherwise fail the "@" check.)
+				for _, literal := range []string{"attio/request@1", "attio/self.get@1", "ATTIO_SECRET"} {
 					require.Contains(t, text, literal)
 					text = strings.ReplaceAll(text, literal, "")
 				}
+				text = regexp.MustCompile(`(?i)attio`).ReplaceAllString(text, "")
 			}
 			// An action node's uses names its integration action at a
 			// major version (slack/message.post@1): the "@" there is the
@@ -501,7 +502,7 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 		})
 		purposes[d.Purpose] = true
 	}
-	followUp := DefaultWorkflowTemplates()[3]
+	followUp := DefaultWorkflowTemplates()[4]
 	require.Equal(t, "follow-up-sender", followUp.Key)
 	assert.Equal(t, int32(2), followUp.Version)
 	assert.Contains(t, followUp.Definition, "send_gtm_email")

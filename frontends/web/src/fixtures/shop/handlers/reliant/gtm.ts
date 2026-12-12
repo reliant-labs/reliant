@@ -124,6 +124,7 @@ import {
   type GtmPositioning,
   type GtmStrategyLibraryEntry,
   type GtmTailorAnswer,
+  GtmVerificationMethod,
 } from "@/gen/reliant/v1/gtm_pb";
 import {
   GtmAngleProofSchema,
@@ -1979,6 +1980,10 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         text, textNorm, category, status, sourceUrl, sourceKind, excerpt,
         verifiedAt: status !== GtmClaimStatus.VERIFIED ? undefined : verifying ? nowTs() : existing?.verifiedAt,
         verifiedBy: status !== GtmClaimStatus.VERIFIED ? "" : verifying ? GTM_SAMPLE_PERSON : (existing?.verifiedBy ?? ""),
+        // The shop's verifier is a person, vouching.
+        verifiedByKind: status !== GtmClaimStatus.VERIFIED ? GtmActorKind.UNSPECIFIED : verifying ? GtmActorKind.PERSON : (existing?.verifiedByKind ?? GtmActorKind.UNSPECIFIED),
+        verificationMethod:
+          status !== GtmClaimStatus.VERIFIED ? GtmVerificationMethod.UNSPECIFIED : verifying ? GtmVerificationMethod.PERSON : (existing?.verificationMethod ?? GtmVerificationMethod.UNSPECIFIED),
         expiresOrRecheckAt: req.clearExpiresOrRecheckAt ? undefined : (req.expiresOrRecheckAt ?? existing?.expiresOrRecheckAt),
         notes: req.notes ?? existing?.notes ?? "",
         revision: (existing?.revision ?? 0) + 1,
@@ -1986,6 +1991,18 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       });
       put(all.claims, next);
       return { claim: next, created: !existing };
+    },
+    // The preview has no Go renderer: a plain stand-in deck, one escaped text block per slide, so the item drawer's
+    // frame and slide count work (internal/gtm/deck is the real one).
+    renderDeck: (req) => {
+      org(req.orgId);
+      const slides = req.bodyMd.replace(/\r\n/g, "\n").split(/\n---\n/).map((s) => s.trim()).filter(Boolean);
+      if (slides.length === 0) throw invalid("body_md", "it has no slides");
+      const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${esc(req.title)}</title></head><body style="font-family:system-ui;margin:0">${slides
+        .map((s, i) => `<section style="padding:2rem;border-bottom:1px solid #ddd"><pre style="white-space:pre-wrap">${esc(s)}</pre><small>${i + 1} / ${slides.length} (sample preview)</small></section>`)
+        .join("")}</body></html>`;
+      return { html, slideCount: slides.length, renderVersion: "fixture" };
     },
     checkClaims: (req) => {
       const findings = checkClaims(req.text, org(req.orgId).claims, demoNow());
