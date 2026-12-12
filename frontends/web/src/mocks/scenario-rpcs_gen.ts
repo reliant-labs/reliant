@@ -274,7 +274,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=46066e6c8157bc5aa5441b683cc64633c0c11de8339cea722918b821ac53a445
+  // forge:hash=ebe2479a4021e0ca1432b0735f70f75c18f38d4472318050b4092f10908f69df
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
@@ -302,6 +302,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/SetIdeaStatus"?: (req: import("@/gen/reliant/v1/gtm_pb").SetIdeaStatusRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").SetIdeaStatusResponseSchema>>;
     "reliant.v1.GtmService/ListCampaigns"?: (req: import("@/gen/reliant/v1/gtm_pb").ListCampaignsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListCampaignsResponseSchema>>;
     "reliant.v1.GtmService/GetCampaign"?: (req: import("@/gen/reliant/v1/gtm_pb").GetCampaignRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetCampaignResponseSchema>>;
+    "reliant.v1.GtmService/GetCampaignAttribution"?: (req: import("@/gen/reliant/v1/gtm_pb").GetCampaignAttributionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetCampaignAttributionResponseSchema>>;
     "reliant.v1.GtmService/CreateCampaign"?: (req: import("@/gen/reliant/v1/gtm_pb").CreateCampaignRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").CreateCampaignResponseSchema>>;
     "reliant.v1.GtmService/UpdateCampaign"?: (req: import("@/gen/reliant/v1/gtm_pb").UpdateCampaignRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpdateCampaignResponseSchema>>;
     "reliant.v1.GtmService/ListItems"?: (req: import("@/gen/reliant/v1/gtm_pb").ListItemsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListItemsResponseSchema>>;

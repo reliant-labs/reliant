@@ -92,6 +92,7 @@
         "Project",
         "ProjectGroup",
         "Projectaccess",
+        "Projectappdelete",
         "Projectpurge",
         "ProviderAccount",
         "Providerbackoff",
@@ -590,6 +591,7 @@
         "GtmAssets",
         "IntegrationSettings",
         "IntegrationsWriteledger",
+        "InternalControlPlane",
         "LedgerRetention",
         "MachineController",
         "MergeQueue",
@@ -605,8 +607,10 @@
         "Privacy",
         "ProcessRuntime",
         "ProcessSettings",
+        "ProjectAppDeletions",
         "ProjectPurge",
         "Projectaccess",
+        "Projectappdelete",
         "Projectpurge",
         "Providerbackoff",
         "RecordDueScanner",
@@ -23539,6 +23543,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetCampaignAttribution",
+          "name": "GetCampaignAttribution",
+          "input": "reliant.v1.GetCampaignAttributionRequest",
+          "output": "reliant.v1.GetCampaignAttributionResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetCampaignDefaultAngle",
           "name": "GetCampaignDefaultAngle",
           "input": "reliant.v1.GetCampaignDefaultAngleRequest",
@@ -24962,6 +24976,29 @@
               "None": "read-only"
             },
             "Description": "GetCampaign returns one campaign with the items linked to it, at most 200\n(truncated says when the list was cut; ListItems with campaign_id pages\nthrough all of them), and its\ncoverage: what it planned (planned_channel_ids x planned_formats) against\nwhat its items are, counted by status, over ALL its items."
+          },
+          {
+            "Name": "GetCampaignAttribution",
+            "InputType": "GetCampaignAttributionRequest",
+            "OutputType": "GetCampaignAttributionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetCampaignAttributionRequest",
+            "OutputTypeFQ": "reliant.v1.GetCampaignAttributionResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetCampaignAttribution returns what a campaign's tagged links brought\n(GTM link tagging, GtmSettings.links): per utm_content (a post, an\nemail's step) and utm_source, the visitor-days that arrived on them and\nthe signed-in users whose sign-up carried them, over at most 30 days of\nproduct analytics, joined to the campaign's items and the org's\nchannels. Aggregates only: a count under 3 is withheld, a group with\nboth under 3 hidden and counted. A campaign none of whose links was\ntagged answers not_tagged. Unavailable when product analytics is not\nconfigured."
           },
           {
             "Name": "CreateCampaign",
@@ -27857,6 +27894,86 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmAsset"
+            }
+          ],
+          "GetCampaignAttributionRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "from",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "to",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "environment",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetCampaignAttributionResponse": [
+            {
+              "Name": "rows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAttributionRow"
+            },
+            {
+              "Name": "channels",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAttributionChannel"
+            },
+            {
+              "Name": "hidden_groups",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "truncated",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "caveat",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "from",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "to",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "environment",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "not_tagged",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "GetCampaignDefaultAngleRequest": [
@@ -32337,6 +32454,83 @@
               "type_name": "reliant.v1.GtmAsset"
             }
           ],
+          "reliant.v1.GetCampaignAttributionRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "from",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "to",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "environment",
+              "kind": "string",
+              "validate": {
+                "max_len": 64
+              }
+            }
+          ],
+          "reliant.v1.GetCampaignAttributionResponse": [
+            {
+              "name": "rows",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAttributionRow",
+              "repeated": true
+            },
+            {
+              "name": "channels",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAttributionChannel",
+              "repeated": true
+            },
+            {
+              "name": "hidden_groups",
+              "kind": "int32"
+            },
+            {
+              "name": "truncated",
+              "kind": "bool"
+            },
+            {
+              "name": "caveat",
+              "kind": "string"
+            },
+            {
+              "name": "from",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "to",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "not_tagged",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.GetCampaignDefaultAngleRequest": [
             {
               "name": "org_id",
@@ -32986,6 +33180,79 @@
               "name": "status",
               "kind": "enum",
               "type_name": "reliant.v1.GtmAssetStatus"
+            }
+          ],
+          "reliant.v1.GtmAttributionChannel": [
+            {
+              "name": "utm_source",
+              "kind": "string"
+            },
+            {
+              "name": "channel_id",
+              "kind": "string"
+            },
+            {
+              "name": "visitor_days",
+              "kind": "int64"
+            },
+            {
+              "name": "signups",
+              "kind": "int64"
+            },
+            {
+              "name": "partial",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmAttributionRow": [
+            {
+              "name": "utm_campaign",
+              "kind": "string"
+            },
+            {
+              "name": "utm_content",
+              "kind": "string"
+            },
+            {
+              "name": "utm_source",
+              "kind": "string"
+            },
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "item_title",
+              "kind": "string"
+            },
+            {
+              "name": "item_format",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmItemFormat"
+            },
+            {
+              "name": "email_step",
+              "kind": "int32"
+            },
+            {
+              "name": "channel_id",
+              "kind": "string"
+            },
+            {
+              "name": "visitor_days",
+              "kind": "int64"
+            },
+            {
+              "name": "visitor_days_hidden",
+              "kind": "bool"
+            },
+            {
+              "name": "signups",
+              "kind": "int64"
+            },
+            {
+              "name": "signups_hidden",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GtmAutoAction": [
@@ -39529,6 +39796,8 @@
           "reliant.v1.GetAssetDownloadResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetCampaignAttributionRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.GetCampaignAttributionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetCampaignDefaultAngleRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetCampaignDefaultAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetCampaignRequest": "reliant/v1/gtm.proto",
@@ -39565,6 +39834,8 @@
           "reliant.v1.GtmAngle": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAngleProof": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAsset": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmAttributionChannel": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmAttributionRow": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoAction": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoRule": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoRuleSettings": "reliant/v1/gtm.proto",
@@ -51939,6 +52210,12 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectMachineRemoval"
+            },
+            {
+              "Name": "app_deletions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectAppDeletion"
             }
           ],
           "DetachProjectFromDaemonRequest": [
@@ -52675,6 +52952,12 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectMachineRemoval"
+            },
+            {
+              "Name": "app_deletions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectAppDeletion"
             }
           ],
           "RecloneProjectOnDaemonRequest": [
@@ -52727,6 +53010,12 @@
               "Name": "triggers_resumed",
               "ProtoType": "int32",
               "IsOptional": false
+            },
+            {
+              "Name": "app_deletions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectAppDeletion"
             }
           ],
           "SaveProjectPromptsRequest": [
@@ -53040,6 +53329,12 @@
               "name": "machine_removals",
               "kind": "message",
               "type_name": "reliant.v1.ProjectMachineRemoval",
+              "repeated": true
+            },
+            {
+              "name": "app_deletions",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectAppDeletion",
               "repeated": true
             }
           ],
@@ -53941,6 +54236,26 @@
               "type_name": "reliant.v1.HostedApp"
             }
           ],
+          "reliant.v1.ProjectAppDeletion": [
+            {
+              "name": "app",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.ProjectAppDeletionStatus"
+            },
+            {
+              "name": "message",
+              "kind": "string"
+            },
+            {
+              "name": "purge_after",
+              "kind": "string",
+              "optional": true
+            }
+          ],
           "reliant.v1.ProjectCheckout": [
             {
               "name": "daemon_id",
@@ -54509,6 +54824,12 @@
               "kind": "message",
               "type_name": "reliant.v1.ProjectMachineRemoval",
               "repeated": true
+            },
+            {
+              "name": "app_deletions",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectAppDeletion",
+              "repeated": true
             }
           ],
           "reliant.v1.RecloneProjectOnDaemonRequest": [
@@ -54553,6 +54874,12 @@
             {
               "name": "triggers_resumed",
               "kind": "int32"
+            },
+            {
+              "name": "app_deletions",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectAppDeletion",
+              "repeated": true
             }
           ],
           "reliant.v1.SaveProjectPromptsRequest": [
@@ -54729,6 +55056,7 @@
           "reliant.v1.PreviewProjectOrgMoveResponse": "reliant/v1/project.proto",
           "reliant.v1.Project": "reliant/v1/project.proto",
           "reliant.v1.ProjectApp": "reliant/v1/project.proto",
+          "reliant.v1.ProjectAppDeletion": "reliant/v1/project.proto",
           "reliant.v1.ProjectCheckout": "reliant/v1/project.proto",
           "reliant.v1.ProjectDaemon": "reliant/v1/project.proto",
           "reliant.v1.ProjectDaemonNestedRepo": "reliant/v1/project.proto",
@@ -54794,6 +55122,20 @@
             "HOSTED_APPS_STATE_OK",
             "HOSTED_APPS_STATE_NO_ACCESS",
             "HOSTED_APPS_STATE_UNAVAILABLE"
+          ],
+          "reliant.v1.ProjectAppDeletionStatus": [
+            "PROJECT_APP_DELETION_STATUS_UNSPECIFIED",
+            "PROJECT_APP_DELETION_STATUS_SCHEDULED",
+            "PROJECT_APP_DELETION_STATUS_PENDING",
+            "PROJECT_APP_DELETION_STATUS_NEEDS_ADMIN",
+            "PROJECT_APP_DELETION_STATUS_NEEDS_STEP_UP",
+            "PROJECT_APP_DELETION_STATUS_HELD_BY_ANOTHER_PROJECT",
+            "PROJECT_APP_DELETION_STATUS_ALREADY_SCHEDULED",
+            "PROJECT_APP_DELETION_STATUS_NOT_ENABLED",
+            "PROJECT_APP_DELETION_STATUS_CANCELLED",
+            "PROJECT_APP_DELETION_STATUS_PURGE_STARTED",
+            "PROJECT_APP_DELETION_STATUS_PURGING",
+            "PROJECT_APP_DELETION_STATUS_FAILED"
           ],
           "reliant.v1.ProjectAppLink": [
             "PROJECT_APP_LINK_UNSPECIFIED",
@@ -54865,6 +55207,20 @@
             2,
             3
           ],
+          "reliant.v1.ProjectAppDeletionStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "reliant.v1.ProjectAppLink": [
             0,
             1,
@@ -54923,6 +55279,10 @@
           "reliant.v1.HostedAppsState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "HostedAppsState"
+          },
+          "reliant.v1.ProjectAppDeletionStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ProjectAppDeletionStatus"
           },
           "reliant.v1.ProjectAppLink": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -83217,6 +83577,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "ProjectAppDeletions",
+      "name": "ProjectAppDeletions",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.ProjectAppDeletions",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewProjectAppDeletions"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "ProjectGroup",
       "name": "ProjectGroup",
       "kind": "component",
@@ -83279,6 +83651,43 @@
           "type": "*github.com/reliant-labs/reliant/internal/projectaccess.service",
           "source": {
             "path": "internal/projectaccess/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
+      "id": "Projectappdelete",
+      "name": "Projectappdelete",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/projectappdelete.Service",
+      "source": {
+        "path": "internal/projectappdelete/contract.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/projectappdelete.MockService",
+          "source": {
+            "path": "internal/projectappdelete/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/projectappdelete.forgeMiddlewareService",
+          "source": {
+            "path": "internal/projectappdelete/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/projectappdelete.service",
+          "source": {
+            "path": "internal/projectappdelete/service.go",
             "symbol": "service"
           },
           "methods": []
@@ -87059,6 +87468,19 @@
     },
     {
       "consumer": "Project",
+      "field": "AppDeletions",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.ProjectAppDeletions",
+      "methods": [],
+      "candidates": [
+        "Projectappdelete"
+      ],
+      "providers": [
+        "Projectappdelete"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Project",
       "field": "Apps",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project.HostedApps",
       "methods": [],
@@ -87299,6 +87721,19 @@
       "resolution": "unresolved"
     },
     {
+      "consumer": "ProjectAppDeletions",
+      "field": "Deletions",
+      "interface": "github.com/reliant-labs/reliant/internal/projectappdelete.Service",
+      "methods": [],
+      "candidates": [
+        "Projectappdelete"
+      ],
+      "providers": [
+        "Projectappdelete"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "ProjectGroup",
       "field": "Groups",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.Groups",
@@ -87360,6 +87795,32 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Store",
       "methods": [],
       "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Projectappdelete",
+      "field": "ControlPlane",
+      "interface": "github.com/reliant-labs/reliant/internal/projectappdelete.ControlPlane",
+      "methods": [],
+      "candidates": [
+        "CallerControlPlane",
+        "ControlPlaneAccounts",
+        "InternalControlPlane"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Projectappdelete",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
       "providers": [
         "Database"
       ],
@@ -90389,6 +90850,14 @@
       "component": "ProjectGroup.Tx",
       "source": {
         "path": "internal/handlers/project_group/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Projectappdelete.ControlPlane",
+      "source": {
+        "path": "internal/projectappdelete/contract.go",
         "symbol": "New"
       }
     },
