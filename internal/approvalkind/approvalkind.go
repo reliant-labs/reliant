@@ -53,6 +53,7 @@ const (
 	toolCreateWorkflow          = "create_workflow"
 	toolEditWorkflow            = "edit_workflow"
 	toolWriteWorkflow           = "write_workflow"
+	toolRunWithSecrets          = "run_with_secrets"
 )
 
 // toolRoles is every card-raising tool and the level that decides its card.
@@ -84,6 +85,10 @@ var toolRoles = map[string]Role{
 	toolCreateWorkflow: Owner,
 	toolEditWorkflow:   Owner,
 	toolWriteWorkflow:  Owner,
+	// Running a command with the owner's stored secrets: approving it is the
+	// use of a secret the APPROVER holds secret:use on, and the control plane
+	// checks that the approver is the chat's owner.
+	toolRunWithSecrets: Owner,
 }
 
 // Source is what raised an approval, as ApprovalCreate knows it.
@@ -98,6 +103,9 @@ type Source struct {
 	// ConnectionProposal is true for a propose_connection card, which is
 	// owner-only whatever its tool name says.
 	ConnectionProposal bool
+	// SecretUse is true for a run_with_secrets card, which is owner-only
+	// whatever its tool name says.
+	SecretUse bool
 }
 
 // For is the min_role ApprovalCreate stamps on the approval s raised.
@@ -108,7 +116,7 @@ type Source struct {
 // tool call, and the owner's decision puts both at reply. A tool call is its
 // tool's level; an unknown tool, or a tool call with no tool name, is Owner.
 func For(s Source) Role {
-	if s.ConnectionProposal {
+	if s.ConnectionProposal || s.SecretUse {
 		return Owner
 	}
 	if !s.ToolCall {

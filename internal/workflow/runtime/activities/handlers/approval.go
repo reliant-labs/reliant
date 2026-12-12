@@ -67,6 +67,11 @@ type ApprovalCreateInput struct {
 	// where ApprovalService reads it to require, and check, the connection
 	// the person made.
 	ConnectionProposal *core.ConnectionProposal `json:"connection_proposal,omitempty" reliant:"-"`
+	// SecretUse is set for a run_with_secrets card: the command, machine and
+	// secrets it asks to run with (names only). It is recorded in the
+	// approval's metadata, where ApprovalService reads it for the typed card
+	// and to approve it only on its own.
+	SecretUse *core.SecretUse `json:"secret_use,omitempty" reliant:"-"`
 	// Options and BodyMarkdown are set for the card of a tool call that
 	// paused for a person's input (toolinput.ApprovalMetadata): the choices
 	// it offers and the markdown it shows. They are recorded in the
@@ -214,6 +219,9 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	if input.ConnectionProposal != nil {
 		metadata[core.ApprovalMetadataConnectionProposal] = input.ConnectionProposal
 	}
+	if input.SecretUse != nil {
+		metadata[core.ApprovalMetadataSecretUse] = input.SecretUse
+	}
 	// An input card's choices and body (design §5.4): no column of their
 	// own, the approval's JSON metadata holds them.
 	if len(input.Options) > 0 {
@@ -254,6 +262,7 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 		ToolCall:           input.ToolCallID != "",
 		ToolName:           input.ToolName,
 		ConnectionProposal: input.ConnectionProposal != nil,
+		SecretUse:          input.SecretUse != nil,
 	}).String()
 
 	approval := &db.Approval{

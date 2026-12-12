@@ -609,7 +609,7 @@ edges:
   - from: open_prs
     cases:
       - to: [open_unknown]
-        condition: "nodes.open_prs.is_error || nodes.open_prs.data.?incomplete_results.orValue(false)"
+        condition: "nodes.open_prs.is_error || nodes.open_prs.data.?truncated.orValue(true)"
         label: search_failed
       - to: [already_open]
         condition: "size(nodes.open_prs.data.items) > 0"

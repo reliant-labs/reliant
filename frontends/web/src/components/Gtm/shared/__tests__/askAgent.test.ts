@@ -31,6 +31,8 @@ describe("gtmChatRoute", () => {
     { name: "unread installs: the new-chat view decides", input: { installs: undefined }, route: "new_chat" },
     { name: "no project: the prompt to copy", input: { projectId: undefined }, route: "copy" },
     { name: "the forge shell or a demo: the prompt to copy", input: { handoff: true }, route: "copy" },
+    { name: "a project with no checkout: no machine, whatever machines there are", input: { noCheckout: true }, route: "no_machine" },
+    { name: "a demo still copies, even in a project with no checkout", input: { handoff: true, noCheckout: true }, route: "copy" },
   ])("$name", ({ input, route }) => {
     expect(gtmChatRoute({ ...base, ...input })).toBe(route);
   });

@@ -56,6 +56,12 @@ func TestForgeScopes_IsEveryControlPlaneCapability(t *testing.T) {
 		// binding to one environment is required, so forge refuses it on a
 		// daemon binding.
 		fat.ScopeMLLedger,
+		// Running a command with a stored secret (forge secret:use, #3496):
+		// sensitive and granted only by name, so it never rides a daemon.
+		fat.ScopeSecretUse,
+		// The in-cluster ML remediation executor's machine credential
+		// (forge ml:remediate): it acts as no person and never rides a daemon.
+		fat.ScopeMLRemediate,
 	)
 	requested, err := fat.NewSet(ForgeScopes())
 	if err != nil {

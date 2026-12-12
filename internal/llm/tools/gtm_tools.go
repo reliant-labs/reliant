@@ -67,6 +67,7 @@ const (
 // satisfies it. Optional on the factory: nil makes every GTM tool report
 // that GTM is unavailable here.
 type GTMService interface {
+	RunBlogPublisher(ctx context.Context, actor gtm.Actor) (gtm.BlogPublisherRun, error)
 	ListStrategies(ctx context.Context, actor gtm.Actor, in gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
 	GetStrategy(ctx context.Context, actor gtm.Actor, in gtm.GetStrategyInput) (gtm.StrategyDetail, error)
 	CreateStrategy(ctx context.Context, actor gtm.Actor, in gtm.CreateStrategyInput) (gtm.Strategy, error)
@@ -99,6 +100,9 @@ type GTMService interface {
 	UpsertClaim(ctx context.Context, actor gtm.Actor, in gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ReadProductAnalytics(ctx context.Context, actor gtm.Actor, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error)
+	// Manual metric snapshots (gtm_metric_tools.go).
+	ListMetricSnapshots(ctx context.Context, actor gtm.Actor, in gtm.ListMetricSnapshotsInput) (gtm.ListMetricSnapshotsResult, error)
+	UpsertMetricSnapshot(ctx context.Context, actor gtm.Actor, in gtm.UpsertMetricSnapshotInput) (gtm.UpsertMetricSnapshotResult, error)
 	AttachFromAttachment(ctx context.Context, actor gtm.Actor, in gtm.AttachFromAttachmentInput) (gtm.Asset, error)
 	AttachText(ctx context.Context, actor gtm.Actor, in gtm.AttachTextInput) (gtm.Asset, error)
 
@@ -126,6 +130,15 @@ type GTMService interface {
 	ResolveCrmStage(ctx context.Context, actor gtm.Actor, in gtm.ResolveCrmStageInput) (gtm.CRMStageResolution, error)
 	// The reply watcher's step (gtm_reply_tools.go).
 	RecordReply(ctx context.Context, actor gtm.Actor, in gtm.RecordReplyInput) (gtm.RecordReplyResult, error)
+	// A DRAFT share link (gtm_share_tools.go).
+	CreateShareLink(ctx context.Context, actor gtm.Actor, in gtm.CreateShareLinkInput) (gtm.ShareLink, error)
+	// Signals (gtm_signal_tools.go).
+	ListSignalMonitors(ctx context.Context, actor gtm.Actor, in gtm.ListSignalMonitorsInput) ([]gtm.SignalMonitor, error)
+	UpsertSignalMonitor(ctx context.Context, actor gtm.Actor, in gtm.UpsertSignalMonitorInput) (gtm.SignalMonitor, error)
+	ListSignals(ctx context.Context, actor gtm.Actor, in gtm.ListSignalsInput) (gtm.ListSignalsResult, error)
+	FilterNewSignals(ctx context.Context, actor gtm.Actor, in gtm.FilterNewSignalsInput) ([]string, error)
+	SaveSignals(ctx context.Context, actor gtm.Actor, in gtm.SaveSignalsInput) (gtm.SaveSignalsResult, error)
+	MarkSignalsDigested(ctx context.Context, actor gtm.Actor, ids []string) (int64, error)
 	// Events (gtm_event_tools.go).
 	ListEvents(ctx context.Context, actor gtm.Actor, in gtm.ListEventsInput) (gtm.ListEventsResult, error)
 	GetEvent(ctx context.Context, actor gtm.Actor, id string) (gtm.EventDetail, error)
@@ -134,6 +147,7 @@ type GTMService interface {
 	AddEventContacts(ctx context.Context, actor gtm.Actor, in gtm.AddEventContactsInput) ([]gtm.EventContact, error)
 	GetEventFinderConfig(ctx context.Context, actor gtm.Actor) (gtm.EventFinderConfig, error)
 	SaveEvents(ctx context.Context, actor gtm.Actor, in gtm.SaveEventsInput) (gtm.SaveEventsResult, error)
+	ParseEventFeed(ctx context.Context, actor gtm.Actor, in gtm.ParseEventFeedInput) (gtm.ParseEventFeedResult, error)
 }
 
 // GTMEmailSender is send_gtm_email's logic: internal/gtm/email's *Approver,
@@ -204,6 +218,9 @@ type gtmTool[P any] struct {
 	// guard, when set, may refuse a call before run, from the call's own
 	// context (its run and thread), which run does not see.
 	guard func(ctx *rctx.ToolContext, d gtmDeps, actor gtm.Actor, p P) *ToolResponse
+	// exec, when set, runs instead of run, for a call that needs its own
+	// context (save_gtm_signals records the run it executes in).
+	exec func(ctx *rctx.ToolContext, svc GTMService, actor gtm.Actor, p P) ToolResponse
 }
 
 func newGTMTool[P any](d gtmDeps, name, description string, run func(context.Context, GTMService, gtm.Actor, P) ToolResponse) Tool {
@@ -229,6 +246,9 @@ func (t *gtmTool[P]) Execute(ctx *rctx.ToolContext, p P) (ToolResponse, error) {
 		if refused := t.guard(ctx, t.gtmDeps, actor, p); refused != nil {
 			return *refused, nil
 		}
+	}
+	if t.exec != nil {
+		return t.exec(ctx, t.svc, actor, p), nil
 	}
 	return t.run(ctx.Context, t.svc, actor, p), nil
 }
@@ -314,7 +334,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrNotApproved, gtm.ErrAlreadySent, gtm.ErrSendInDoubt, gtm.ErrSendMayBeInFlight,
 	gtm.ErrNotHeld, gtm.ErrApprovalMismatch, gtm.ErrSentUnrecorded, gtm.ErrEmailNotSent,
 	gtm.ErrEmailNotNormalized, gtm.ErrAnalyticsFailed, gtm.ErrInvalidTransition, gtm.ErrSentIsFinal,
-	gtm.ErrClaimExists, gtm.ErrPersonWritten, gtm.ErrEvidenceNotFound, gtm.ErrEvidenceUnavailable, gtm.ErrNoFirstPartySources, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
+	gtm.ErrClaimExists, gtm.ErrMetricSnapshotExists, gtm.ErrPersonWritten, gtm.ErrEvidenceNotFound, gtm.ErrEvidenceUnavailable, gtm.ErrNoFirstPartySources, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
 	gtm.ErrChannelExists, gtm.ErrTooManyChannels, gtm.ErrChannelNotSendable,
 	gtm.ErrThreadsUnavailable, gtm.ErrReplyReadFailed,
 	gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
@@ -323,6 +343,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrCRMAlreadySettled, gtm.ErrCRMNotRetryable,
 	gtm.ErrCRMNoSetup, gtm.ErrCRMOwnerUnset, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMSetupIncomplete, gtm.ErrCRMNotHTTPStage,
 	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed, gtm.ErrFromNotSendable,
+	gtm.ErrShareLinksUnavailable, gtm.ErrShareLinkNotDraft, gtm.ErrShareLinkRevoked, gtm.ErrShareLinkNotActive, gtm.ErrShareLinkExpired, gtm.ErrShareLinkNotSendable,
 }
 
 func gtmNotFound(entity, id, lister string) string {
@@ -535,7 +556,12 @@ type gtmItemView struct {
 	InThread          *bool  `json:"in_thread,omitempty"`
 	NeedsResponse     bool   `json:"needs_response,omitempty"`
 	PublishPRURL      string `json:"publish_pr_url,omitempty"`
-	EventID           string `json:"event_id,omitempty"`
+	// TaggedLinks and LinkNote are a save's (and get's) link tagging: how
+	// many links to the org's sites carry utm_* parameters, and why its
+	// links are not tagged.
+	TaggedLinks int    `json:"tagged_links,omitempty"`
+	LinkNote    string `json:"link_note,omitempty"`
+	EventID     string `json:"event_id,omitempty"`
 }
 
 func gtmItem(i gtm.Item, full bool) gtmItemView {
@@ -546,6 +572,7 @@ func gtmItem(i gtm.Item, full bool) gtmItemView {
 		PublishedURL: i.PublishedURL, SentAt: gtmTimeOut(i.SentAt), Revision: i.Revision, ContactID: i.ContactID,
 		ContactNote: i.ContactNote, FollowUpOfItemID: i.FollowUpOfItemID, FollowUpAfterDays: i.FollowUpAfterDays,
 		NeedsResponse: i.NeedsResponse, PublishPRURL: i.PublishPRURL, EventID: i.EventID,
+		TaggedLinks: i.TaggedLinks, LinkNote: i.LinkNote,
 	}
 	if i.FollowUpOfItemID != "" {
 		v.InThread = &i.InThread
@@ -1129,7 +1156,7 @@ type SaveGtmItemParams struct {
 	EventID           *string   `json:"event_id,omitempty" jsonschema:"description=The event it is drafted for (list_gtm_events id): a CFP proposal\\, a see-you-there post\\, a follow-up to someone met there. Not content: it never sends an item back to review. On an edit an empty string unlinks it."`
 }
 
-const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, its campaign link, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject, or contact_id for a prospect (its address becomes email_to when you give none). An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. An email may follow up another (follow_up_of_item_id and follow_up_after_days): it falls due that many days after the first one is sent, replies in its Gmail thread unless in_thread is false, and is paused when the recipient replies. A blog publisher records the pull request it opened with publish_pr_url. Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
+const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, its campaign link, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject, or contact_id for a prospect (its address becomes email_to when you give none). An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. An email may follow up another (follow_up_of_item_id and follow_up_after_days): it falls due that many days after the first one is sent, replies in its Gmail thread unless in_thread is false, and is paused when the recipient replies. A blog publisher records the pull request it opened with publish_pr_url. Link to the organization's own pages with plain https URLs and no utm_ parameters: when the organization tags links, the save adds them (tagged_links and link_note in the result say what it did). Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
 
 func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmItemParams) ToolResponse {
 	var status *gtm.ItemStatus
@@ -1821,8 +1848,9 @@ func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p Chec
 // =============================================================================
 
 type ReadProductAnalyticsParams struct {
-	Template    string   `json:"template" jsonschema:"required,enum=event_counts,enum=event_trend,enum=property_breakdown,enum=funnel,enum=active_users,enum=retention,description=Which aggregate to read; see the tool description."`
-	Events      []string `json:"events,omitempty" jsonschema:"description=Event names (letters\\, digits and _ . : - only). event_counts: optional\\, at most 10. event_trend: 1 to 10. property_breakdown: exactly one. funnel: the 2 to 10 steps in order. active_users and retention: optional\\, at most 10: only these events count as activity."`
+	Template    string   `json:"template" jsonschema:"required,enum=event_counts,enum=event_trend,enum=property_breakdown,enum=funnel,enum=active_users,enum=retention,enum=campaign_attribution,description=Which aggregate to read; see the tool description."`
+	Events      []string `json:"events,omitempty" jsonschema:"description=Event names (letters\\, digits and _ . : - only). event_counts: optional\\, at most 10. event_trend: 1 to 10. property_breakdown: exactly one. funnel: the 2 to 10 steps in order. active_users and retention: optional\\, at most 10: only these events count as activity. campaign_attribution: optional\\, the sign-up events that carry utm_* (default user_signed_up)."`
+	CampaignID  string   `json:"campaign_id,omitempty" jsonschema:"description=campaign_attribution only: the GTM campaign whose tagged links to read (list_gtm_campaigns id)."`
 	Property    string   `json:"property,omitempty" jsonschema:"description=property_breakdown only: the property to group the event by."`
 	Period      string   `json:"period,omitempty" jsonschema:"enum=day,enum=week,enum=month,description=active_users (day\\, week or month) and retention (week or month) only: the period length. A month is 30 days. Periods are counted back from to."`
 	From        string   `json:"from,omitempty" jsonschema:"description=Window start (RFC 3339 or YYYY-MM-DD). Default: 7 days before to (active_users and retention: 30 days\\, 12 weeks or 6 months)."`
@@ -1843,9 +1871,11 @@ const readProductAnalyticsDescription = `Read aggregate product analytics for th
 - funnel: how many accounts reached each of 2 to 10 steps in order, with each step's rate of step 1.
 - active_users: distinct signed-in users active in each period (day, week or month: DAU, WAU, MAU), one row per period with users.
 - retention: for each week or month period, users (active in it), retained (active in it and in the period before), churned (active in the period before, not in it) and new (active in it, not in the period before: first seen, or back after a gap).
+- campaign_attribution: what one GTM campaign's tagged links brought (campaign_id): per utm_campaign, utm_content (the item id; an email's step-1, step-2...; (other) for a link GTM did not tag) and utm_source, the visitor-days that arrived on them and the signed-in users whose sign-up carried them. Only links tagged by GTM link tagging count, and only visitors who allowed analytics: the numbers are a floor, not a census. A count under 3 is null and named in hidden; a group with both under 3 is hidden. At most 30 days.
 active_users and retention: periods are whole days, weeks or 30-day months counted back from to; from is moved to the first period's start, each row has period_start and period_end. They exclude internal (staff and test) users and, unless events names them, billing and other events that carry a user id without the user acting. Up to 90 days, 52 weeks or 13 months.
 Limits: event_counts, event_trend and property_breakdown read at most 30 days, a funnel at most 90 days; at most 200 rows (truncated says when rows were cut). Groups seen by fewer than 3 signed-in people are hidden and counted in hidden_groups; in active_users and retention a count of 1 or 2 people is null and named in the row's hidden, and 0 means no one.
-Scope: environment (a deploy environment's name, e.g. "prod") and project_id narrow the read. Without them, results cover all environments and are labelled "all environments": that includes preview and local environments and events with no environment, so name environment "prod" for production numbers. An environment name is matched exactly, across all of the org's projects unless project_id is given; a name that matches nothing is refused with the list of available environment names. Results are aggregates only: there are no user ids or other identifiers. Cite what you read as evidence on a strategy (save_gtm_strategy evidence).`
+Scope: environment (a deploy environment's name, e.g. "prod") and project_id narrow the read. Without them, results cover all environments and are labelled "all environments": that includes preview and local environments and events with no environment, so name environment "prod" for production numbers. An environment name is matched exactly, across all of the org's projects unless project_id is given; a name that matches nothing is refused with the list of available environment names. Results are aggregates only: there are no user ids or other identifiers. Cite what you read as evidence on a strategy (save_gtm_strategy evidence).
+When it is unavailable (not configured) or the product sends no events, the org may have recorded its numbers by hand: read them with list_gtm_metrics, and label each as recorded, not measured.`
 
 func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, p ReadProductAnalyticsParams) ToolResponse {
 	from, err := gtmTime("from", p.From)
@@ -1860,6 +1890,7 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 		Template: gtm.AnalyticsTemplate(strings.ToLower(strings.TrimSpace(p.Template))), Events: p.Events, Property: strings.TrimSpace(p.Property), Limit: p.Limit,
 		Period:      gtm.AnalyticsPeriod(strings.ToLower(strings.TrimSpace(p.Period))),
 		Environment: strings.TrimSpace(p.Environment), ProjectID: strings.TrimSpace(p.ProjectID),
+		CampaignID: strings.TrimSpace(p.CampaignID),
 	}
 	if to != nil {
 		q.To = *to
@@ -1880,6 +1911,9 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 		q.From = *from
 	}
 	res, err := svc.ReadProductAnalytics(ctx, actor, q)
+	if errors.Is(err, gtm.ErrAnalyticsUnavailable) {
+		return NewTextErrorResponse(gtmErrorText(err, "Not found.") + ". Numbers the org recorded by hand may be in list_gtm_metrics: label any you use as recorded, not measured.")
+	}
 	if err != nil {
 		return gtmFailure(err, "Not found.", false)
 	}
@@ -1905,6 +1939,12 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 	if out.Environment == "" {
 		out.Environment = gtmAllEnvironments
 	}
+	if res.Template == gtm.AnalyticsCampaignAttribution {
+		for _, r := range res.Rows {
+			out.Rows = append(out.Rows, analyticsAttributionRow(r))
+		}
+		return gtmJSON(out)
+	}
 	if res.Template.PeriodTemplate() {
 		out.Period = string(q.Period)
 		for _, r := range res.Rows {
@@ -1924,6 +1964,28 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 		out.Rows = append(out.Rows, v)
 	}
 	return gtmJSON(out)
+}
+
+// analyticsAttributionRow is one campaign_attribution row: its campaign,
+// content and source, and each count, or null and named in hidden when it
+// was withheld (1 or 2).
+func analyticsAttributionRow(r gtm.AnalyticsRow) any {
+	var hidden []string
+	count := func(v int64, flag gtm.HiddenCounts, name string) *int64 {
+		if r.Hidden.Has(flag) {
+			hidden = append(hidden, name)
+			return nil
+		}
+		return &v
+	}
+	return struct {
+		Campaign    string   `json:"utm_campaign"`
+		Content     string   `json:"utm_content"`
+		Source      string   `json:"utm_source"`
+		VisitorDays *int64   `json:"visitor_days"`
+		Signups     *int64   `json:"signups"`
+		Hidden      []string `json:"hidden,omitempty"`
+	}{r.Campaign, r.Content, r.Source, count(r.Visitors, gtm.HiddenVisitors, "visitor_days"), count(r.Signups, gtm.HiddenSignups, "signups"), hidden}
 }
 
 // analyticsPeriodRow is one active_users or retention row: each count, or
@@ -2018,7 +2080,7 @@ type SendGtmEmailParams struct {
 	ExpectedRevision int32  `json:"expected_revision" jsonschema:"required,description=The item's revision as you read it: the one the owner approved."`
 }
 
-const sendGtmEmailDescription = "Send an APPROVED GTM email item (format EMAIL or COLD_OUTREACH) through the owner's Gmail, once. A send shows the owner an approval card with exactly what goes out: recipients, subject, body and the sending account. It is sent only if they approve that card and the item has not changed since. When an auto-send rule a person set in GTM Settings > Approvals covers the email (its campaign, format, recipients, caps, sending account, claims and suppression list), it goes out without a card, and the result says which rule approved it; such a rule can also cover an email still in review. You cannot approve the item yourself: a person sets it to APPROVED in the GTM pages of the Reliant web app. The email is built from the stored item, so edit it with save_gtm_item (which takes it back to review) rather than here. Refused in an unattended run, for an item that is not APPROVED, already SENT, or at another revision, and when no Gmail account is connected; you cannot connect one. A send that may have gone out without being recorded holds the item until a person checks the sent mail."
+const sendGtmEmailDescription = "Send an APPROVED GTM email item (format EMAIL or COLD_OUTREACH) through the owner's Gmail, once. A send shows the owner an approval card with exactly what goes out: recipients, subject, body and the sending account. It is sent only if they approve that card and the item has not changed since. When an auto-send rule a person set in GTM Settings > Approvals covers the email (its campaign, format, recipients, caps, sending account, claims and suppression list), it goes out without a card, and the result says which rule approved it; such a rule can also cover an email still in review. You cannot approve the item yourself: a person sets it to APPROVED in the GTM pages of the Reliant web app. The email is built from the stored item, so edit it with save_gtm_item (which takes it back to review) rather than here. Refused in an unattended run, for an item that is not APPROVED, already SENT, or at another revision, and when no Gmail account is connected; you cannot connect one. A send that may have gone out without being recorded holds the item until a person checks the sent mail. A share link in the body (create_gtm_share_link) is activated by the owner's approval of the card, with the send: an email naming a DRAFT link always needs the card (no auto-send rule covers it), and one naming a revoked, expired or unknown link is refused."
 
 // gtmUnattendedSend is send_gtm_email's refusal in an unattended run that
 // no auto-send rule covers.

@@ -73,6 +73,7 @@ var machineBoundTools = map[string]string{
 	ToolComponentLibrary: "installs components into the user's checkout",
 	ToolWorktree:         "creates and deletes git worktrees on disk",
 	ToolWaitForMachine:   "waits for the run's machine; a run with no machine has none to wait for",
+	ToolRunWithSecrets:   "runs one command on the run's own machine",
 }
 
 // serverSafeTools are the any/server-placed tools that were checked and do
@@ -109,6 +110,8 @@ var serverSafeTools = map[string]struct{}{
 	ToolRequestMachine: {},
 	// Database reads and a Sentry event.
 	ToolReportBug: {},
+	// One row in the run owner's Inbox.
+	ToolNotify: {},
 	// The user's machines are acted on through the control plane, not by
 	// the run's own machine.
 	ToolListMachines: {}, ToolManageMachine: {}, ToolManageMachinePool: {},
@@ -116,6 +119,9 @@ var serverSafeTools = map[string]struct{}{
 	ToolProposeConnection: {},
 	// Forge Changes live in the control plane, reached as the user.
 	ToolListChanges: {}, ToolGetChange: {}, ToolManageChange: {}, ToolChangeResults: {},
+	// Hosted secret names come from the control plane, as the user; the
+	// default project is the forge.yaml name the machine already reported.
+	ToolListSecrets: {},
 	// GTM is database reads and writes through internal/gtm; analytics is a
 	// control-plane query and an email goes out through the Gmail API.
 	ToolListGtmStrategies: {}, ToolSaveGtmStrategy: {},
@@ -123,12 +129,17 @@ var serverSafeTools = map[string]struct{}{
 	ToolSaveGtmItem: {}, ToolListGtmChannels: {}, ToolSaveGtmChannel: {}, ToolGetGtmPositioning: {},
 	ToolCheckGtmClaims: {}, ToolReadProductAnalytics: {}, ToolAttachGtmAsset: {}, ToolSendGtmEmail: {},
 	ToolSaveGtmPositioning: {}, ToolListGtmFacts: {}, ToolSaveGtmFact: {}, ToolSaveGtmFirstPartySources: {},
+	ToolListGtmMetrics: {}, ToolSaveGtmMetric: {},
 	ToolLinkGtmWorkflow: {}, ToolGetGtmWorkflowTemplate: {},
 	ToolListGtmCampaignSteps: {}, ToolUpdateGtmCampaignStep: {},
 	ToolSaveGtmProspect: {}, ToolListGtmProspects: {}, ToolSetGtmProspectStatus: {},
 	ToolGetGtmDraftingBrief: {}, ToolGetGtmCampaignBrief: {}, ToolListGtmAngles: {}, ToolSaveGtmAngle: {},
 	ToolGetGtmThread: {}, ToolRecordGtmReply: {}, ToolListGtmCrmOutbox: {}, ToolAckGtmCrmSync: {}, ToolPlanGtmCrmSetup: {}, ToolResolveGtmCrmStage: {},
+	ToolCreateGtmShareLink:    {},
+	ToolListGtmSignalMonitors: {}, ToolFilterNewGtmSignals: {}, ToolSaveGtmSignals: {}, ToolListGtmSignals: {}, ToolSaveGtmSignalMonitor: {}, ToolMarkGtmSignalsDigested: {},
 	ToolListGtmEvents: {}, ToolSaveGtmEvent: {}, ToolLinkGtmEventContact: {}, ToolGetGtmEventFinderConfig: {}, ToolSaveGtmEvents: {},
+	ToolRunGtmBlogPublisher: {},
+	ToolParseGtmEventFeed:   {},
 }
 
 // noMachineOnlyTools are tools that exist only for a run with no machine, and

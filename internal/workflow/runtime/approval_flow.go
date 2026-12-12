@@ -50,6 +50,10 @@ type approvalExecution struct {
 	// approval, and a person approves it by making the connection, whose id
 	// comes back as the output's connection_id.
 	ConnectionProposal *core.ConnectionProposal
+	// SecretUse is set when the approval is a run_with_secrets card: the
+	// command, machine and secrets it asks to run with, recorded on the
+	// approval for the typed card (never a value).
+	SecretUse *core.SecretUse
 	// InputCard is set when the approval is the card of a tool call that
 	// paused for a person's input: toolinput.ApprovalMetadata, its options
 	// and markdown body. Never the paused call's request state.
@@ -209,6 +213,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 	}
 	if input.ConnectionProposal != nil {
 		createInput["connection_proposal"] = input.ConnectionProposal
+	}
+	if input.SecretUse != nil {
+		createInput["secret_use"] = input.SecretUse
 	}
 	// ApprovalCreate records these keys in the approval's metadata
 	// (handlers.ApprovalCreateInput.Options / BodyMarkdown).

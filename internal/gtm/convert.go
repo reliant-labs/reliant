@@ -110,6 +110,7 @@ func itemFromRow(r *store.GtmItem) Item {
 		PublishedURL:        deref(r.PublishedURL),
 		SentFrom:            r.SentFrom,
 		SentNote:            r.SentNote,
+		SentVia:             SendMethod(r.SentVia),
 		GmailThreadID:       r.GmailThreadID,
 		NeedsResponse:       r.NeedsResponse,
 		LastInboundAt:       r.LastInboundAt,
@@ -373,5 +374,6 @@ func publicationFromRow(r *store.GtmPublication) Publication {
 		HeldAt:               r.HeldAt,
 		PublishedAt:          r.PublishedAt,
 		CreatedAt:            r.CreatedAt,
+		PublishAt:            r.PublishAt,
 	}
 }

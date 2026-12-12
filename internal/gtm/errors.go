@@ -164,6 +164,10 @@ var (
 	// ErrClaimExists is a claim text the org already holds (AlreadyExists).
 	ErrClaimExists = svcerr.AlreadyExists("a claim with this text already exists")
 
+	// ErrMetricSnapshotExists is a second live value for a metric and period
+	// (AlreadyExists): change the one there is, or retire it first.
+	ErrMetricSnapshotExists = svcerr.AlreadyExists("this metric already has a value for this period; change that one or retire it first")
+
 	// ErrAnalyticsUnavailable is ReadProductAnalytics in a process with no
 	// analytics client (Unavailable).
 	ErrAnalyticsUnavailable = svcerr.Unavailable("product analytics is not configured")
@@ -240,6 +244,31 @@ var (
 	// ErrObjectNotFound is what an AssetStore's Open returns for a missing
 	// object.
 	ErrObjectNotFound = svcerr.NotFound("object")
+
+	// ErrShareLinksUnavailable is making or activating a share link on a
+	// server with no share origin (GTM_SHARE_ORIGIN) (Unavailable).
+	ErrShareLinksUnavailable = svcerr.Unavailable("share links are not turned on for this server")
+
+	// ErrShareLinkNotDraft is activating a link that is not a DRAFT
+	// (FailedPrecondition).
+	ErrShareLinkNotDraft = svcerr.FailedPrecondition("the link is not a draft; it was activated or revoked already")
+
+	// ErrShareLinkRevoked is changing a revoked link (FailedPrecondition): a
+	// revoked link stays revoked.
+	ErrShareLinkRevoked = svcerr.FailedPrecondition("the link was revoked; make a new one")
+
+	// ErrShareLinkNotActive is re-snapshotting a link that does not serve
+	// an item now (FailedPrecondition).
+	ErrShareLinkNotActive = svcerr.FailedPrecondition("only an active link to an item can take the item's current text")
+
+	// ErrShareLinkNotSendable is an email whose body names a share link that
+	// is revoked, expired or not one of the org's (FailedPrecondition):
+	// nothing was sent.
+	ErrShareLinkNotSendable = svcerr.FailedPrecondition("the email links to a share link that is revoked, expired or not this org's, so nothing was sent; replace the link, then approve the email again")
+
+	// ErrShareLinkExpired is activating a link whose expiry has passed
+	// (FailedPrecondition).
+	ErrShareLinkExpired = svcerr.FailedPrecondition("the link's expiry has passed; set a later one, or clear it, first")
 )
 
 // RevisionConflictError is a write that named a revision the row has moved

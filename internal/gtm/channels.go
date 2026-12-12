@@ -92,6 +92,12 @@ func (s *service) connectionState(ctx context.Context, actor Actor, ch *Channel)
 		ch.ConnectionState = ""
 		return
 	}
+	if ch.IntegrationKind == HostedBlogIntegration {
+		// The blog is the platform's: there is no one's connection to
+		// check. Whether it is set up is GetBlog's to say.
+		ch.ConnectionState = ConnectionConnected
+		return
+	}
 	if s.connections == nil {
 		ch.ConnectionState = ConnectionUnknown
 		return
@@ -451,6 +457,9 @@ func checkChannelIntegration(mode ChannelMode, kind, connectionID string) error 
 		}
 		if len(connectionID) > maxConnectionIDLen {
 			return invalid("connection_id", "too long")
+		}
+		if kind == HostedBlogIntegration && connectionID != "" {
+			return invalid("connection_id", "the hosted blog is the platform's: it takes no connection")
 		}
 	case ChannelManual:
 		if kind != "" || connectionID != "" {

@@ -32,7 +32,7 @@ schema ApiServerConfigChatCollaboration:
     enabled: bool = False
 
 # forge:section schema ApiServerConfig
-# forge:hash=d5eaa59cbf2dbdbd8bf92121f4096f71313ff82c8c9c98fcb4a0d13bf4e90870
+# forge:hash=897954105beb96f3e4682eb0f1a4279e5096728f45bd206cd2c2fe74f1993ff2
 schema ApiServerConfig:
     # JWT public key PEM for token validation
     jwt_public_key: str = ""
@@ -150,6 +150,10 @@ schema ApiServerConfig:
     service_account_org_starts_per_minute: int = 60
     # Runs one org's service-account keys together may have pending or active at once (an org's override wins)
     service_account_org_max_active_runs: int = 25
+    # Private HTTPS workspace-controller endpoint `reliant secret exec` resolves approved secrets through
+    hosted_actions_url: str = ""
+    # PEM trust bundle for the private controller `reliant secret exec` resolves through; reloaded for each connection
+    hosted_actions_ca_file: str = ""
     # orgs config block (OrgsConfig). Set its fields as `orgs.<field> = ...`.
     orgs: ApiServerConfigOrgs = ApiServerConfigOrgs {}
     # chat_collaboration config block (ChatCollaborationConfig). Set its fields as `chat_collaboration.<field> = ...`.
@@ -309,11 +313,15 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         "RELIANT_CHAT_COLLABORATION_ENABLED" = "true" if c.chat_collaboration.enabled else "false"
 
         # forge:section apiServerConfigEnvMap values (root) #2
-        # forge:hash=66d7e0ce975daaf267e907c8cb00d50aea1d2ae8960a51425aa4868cd35a205c
+        # forge:hash=7d6c8837d2757c2f8208c6cb9c8097ed25a4ed813af8966a631671515270614f
         "RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE" = str(c.service_account_key_starts_per_minute)
         "RELIANT_SERVICE_ACCOUNT_KEY_MAX_ACTIVE_RUNS" = str(c.service_account_key_max_active_runs)
         "RELIANT_SERVICE_ACCOUNT_ORG_STARTS_PER_MINUTE" = str(c.service_account_org_starts_per_minute)
         "RELIANT_SERVICE_ACCOUNT_ORG_MAX_ACTIVE_RUNS" = str(c.service_account_org_max_active_runs)
+        if c.hosted_actions_url != "":
+            "RELIANT_API_HOSTED_ACTIONS_URL" = c.hosted_actions_url
+        if c.hosted_actions_ca_file != "":
+            "RELIANT_API_HOSTED_ACTIONS_CA_FILE" = c.hosted_actions_ca_file
 
         # forge:section apiServerConfigEnvMap values (end)
         # forge:hash=32b348156db484a6bfc9026984d82fa5308a88b0f1b77cb5e31845597dd30b46
@@ -1740,7 +1748,7 @@ schema ServerProcessConfigReconciler:
         stall_watchdog != "", "stall_watchdog = \"\" cannot reach the process: an empty RELIANT_RECONCILER_STALL_WATCHDOG counts as unset, so it would load the default \"off\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfigGtm
-# forge:hash=dc00a6f4ad3909640be7e028b42963e884c6ab9845c95e1a3f43004f15406230
+# forge:hash=39d85e4d49615fc4ffa6ede94eb8b171090bc434bab7c013e57d55cf0abf86ac
 # ServerProcessConfigGtm is the gtm block (GtmConfig) — author its values in config.k as `gtm.<field> = ...`.
 schema ServerProcessConfigGtm:
     # Deprecated: grant the gtm org entitlement at control-plane instead. Comma-separated organization ids GTM is also enabled for
@@ -1751,6 +1759,10 @@ schema ServerProcessConfigGtm:
     attach_from_chat_enabled: bool = False
     # Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)
     send_as_alias_enabled: bool = True
+    # Origin GTM share links are served from, e.g. https://share.reliantlabs.io (unset: share links off)
+    share_origin: str = ""
+    # Let an owner or admin of any organization turn GTM on for it in Settings (default false: only GTM_ALLOWED_ORG_IDS)
+    all_orgs: bool = False
 
 # forge:section schema ServerProcessConfigGtmAssets
 # forge:hash=37af1821b6a86617e992faaf75ff5c04c67a40cc1d4ac8d62f2c7335f9fe878d
@@ -2074,10 +2086,13 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "RELIANT_RECONCILER_STALL_WATCHDOG" = c.reconciler.stall_watchdog
 
         # forge:section serverProcessConfigEnvMap values gtm
-        # forge:hash=e4fba89306f2afae76a38cc4249cf7b94ec1f545e4219e2987067bef1d2cb3cc
+        # forge:hash=03475a4c2416ec955ba45c841a5e25844552f770c250a4984e60235e719baf07
         "GTM_ALLOWED_ORG_IDS" = c.gtm.allowed_org_ids
         "GTM_ATTACH_FROM_CHAT_ENABLED" = "true" if c.gtm.attach_from_chat_enabled else "false"
         "GTM_SEND_AS_ALIAS_ENABLED" = "true" if c.gtm.send_as_alias_enabled else "false"
+        if c.gtm.share_origin != "":
+            "GTM_SHARE_ORIGIN" = c.gtm.share_origin
+        "GTM_ALL_ORGS" = "true" if c.gtm.all_orgs else "false"
 
         # forge:section serverProcessConfigEnvMap values gtm_assets
         # forge:hash=924b6f1b5a1590cd2ab728806430e280f851b56bc2c9740c158dddcbc09ced8b
@@ -2510,11 +2525,13 @@ ROOTS: {str: Root} = {
             "RELIANT_CHAT_COLLABORATION_ENABLED",
 
             # forge:section root api env (root) #2
-            # forge:hash=0f227bd8ff37e75c112f3c784c08ecc652ebc9fb410dcbf9e71df7730869d409
+            # forge:hash=9c4e6907220dd4614b7cfd8936341edbfc3d4ca3fae1254eb701a9a87e16f1ca
             "RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE",
             "RELIANT_SERVICE_ACCOUNT_KEY_MAX_ACTIVE_RUNS",
             "RELIANT_SERVICE_ACCOUNT_ORG_STARTS_PER_MINUTE",
             "RELIANT_SERVICE_ACCOUNT_ORG_MAX_ACTIVE_RUNS",
+            "RELIANT_API_HOSTED_ACTIONS_URL",
+            "RELIANT_API_HOSTED_ACTIONS_CA_FILE",
             "DATABASE_DRIVER",
             "RELIANT_DB_MAX_OPEN_CONNS",
             "RELIANT_DB_MAX_IDLE_CONNS",
@@ -2631,10 +2648,12 @@ ROOTS: {str: Root} = {
             "RELIANT_RECONCILER_STALL_WATCHDOG",
 
             # forge:section root api env gtm
-            # forge:hash=778b5d8d70bbe4e9cc2e351c294a9bcda5364eb4eae0e12f6ebe891c3d9e6260
+            # forge:hash=a3576397d9a2386d166f04c9c10c55af3f08c10a0a5a1fd617e8d12a1814e880
             "GTM_ALLOWED_ORG_IDS",
             "GTM_ATTACH_FROM_CHAT_ENABLED",
             "GTM_SEND_AS_ALIAS_ENABLED",
+            "GTM_SHARE_ORIGIN",
+            "GTM_ALL_ORGS",
 
             # forge:section root api env gtm_assets
             # forge:hash=93a3872467b1b819191fc3c880dca76dfad4bd617b7837969dd1deca0fac88be
@@ -2985,10 +3004,12 @@ ROOTS: {str: Root} = {
             "RELIANT_PIPELINE_ENABLED",
 
             # forge:section root worker env gtm
-            # forge:hash=677244c296d61c1505ec52c7c3e7f61c35e4f29c8695846a6069edaefbc6bf2b
+            # forge:hash=ab8ff6fe03524e0a4a9e17365ba3059c1140d211382b5d66ff9a07f6670bc305
             "GTM_ALLOWED_ORG_IDS",
             "GTM_ATTACH_FROM_CHAT_ENABLED",
             "GTM_SEND_AS_ALIAS_ENABLED",
+            "GTM_SHARE_ORIGIN",
+            "GTM_ALL_ORGS",
 
             # forge:section root worker env gtm_assets
             # forge:hash=269133367adca97ed5c45e70f643ef31ade24856f5309b77ce6d882cdd3bc2a1

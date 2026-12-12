@@ -27,9 +27,8 @@ request:
   errors: { $ref: ../schemas/github_errors.yaml }
 output:
   select: >-
-    {"incomplete_results": size(response) >= 1000,
-     "items": response.filter(p, p.?body.orValue(null) != null && p.body.contains(params.marker))
-       .map(p, {"number": p.number, "title": p.title, "html_url": p.html_url})}
+    response.filter(p, p.?body.orValue(null) != null && p.body.contains(params.marker))
+      .map(p, {"number": p.number, "title": p.title, "html_url": p.html_url})
   schema:
     type: object
     properties:

@@ -13,8 +13,8 @@
  * lens shows no Scores list at all.
  *
  * Metadata only: what the spans carry. Prompts, completions and tool
- * arguments are a later, opt-in capture with its own access grant; the lens
- * says so rather than leaving a reader to wonder where they are.
+ * arguments are an opt-in capture with its own access grant, read by the
+ * selected step's detail pane (GenAIMessages.tsx), never from the spans.
  */
 
 import { useMemo } from "react";
@@ -343,8 +343,9 @@ export function GenAISteps({
 
       <p className="text-xs text-ink-muted" data-testid="genai-no-content">
         Metadata from the spans: names, models, tokens, timings, cost and
-        errors. Prompts, completions and tool arguments are never shown here;
-        content capture is a separate, opt-in feature.
+        errors. Prompts, completions and tool arguments are never read from
+        the spans; select a step to see its captured messages, where the
+        environment captures them and you may read them.
       </p>
     </section>
   );

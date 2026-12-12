@@ -76,6 +76,9 @@ const ACTIVATION_OPERATION = /^Operation: (create_trigger_activation|update_trig
 /** A connection proposal's technical line (internal/llm/tools/connection_proposal_tool.go). */
 const CONNECTION_PROPOSAL_OPERATION = /^Operation: propose_connection$/m;
 
+/** A secret-use card's technical line (internal/llm/tools/run_with_secrets.go). */
+const SECRET_USE_OPERATION = /^Operation: run_with_secrets$/m;
+
 /** The technical "Capabilities: a, b" line carries the exact capability items. */
 const DECIDES_APPROVALS = /^Capabilities: (?:.*, )?approvals:decide(?:,|$)/m;
 
@@ -139,6 +142,10 @@ export const DECIDES_APPROVALS_REASON =
 /** Why a connection proposal is left out of "Approve all", shown beside it. */
 export const CONNECTION_PROPOSAL_REASON =
   "Not in Approve all: the agent asks you to connect an integration. Connect it from its card, or decline it.";
+
+/** Why a secret-use card is left out of "Approve all", shown beside it. */
+export const SECRET_USE_REASON =
+  "Not in Approve all: it runs a command with your stored secrets. Read it and decide it on its own.";
 
 /** Why an approval whose choices differ from the batch's is left out of "Approve all", shown beside it. */
 export const OPTIONS_REASON =
@@ -229,7 +236,7 @@ export function hasOptions(approval: { options?: readonly ApprovalChoice[] }): b
  * Otherwise each of them stays out and is decided on its own card, since one
  * Approve all can answer only one value.
  */
-export function planApprovalBatch<T extends { title: string; connectionProposal?: unknown; options?: readonly ApprovalChoice[] }>(
+export function planApprovalBatch<T extends { title: string; connectionProposal?: unknown; secretUse?: unknown; options?: readonly ApprovalChoice[] }>(
   approvals: readonly T[],
 ): ApprovalBatchPlan<T> {
   const plan: ApprovalBatchPlan<T> = { together: [], grants: [], apart: [] };
@@ -238,6 +245,12 @@ export function planApprovalBatch<T extends { title: string; connectionProposal?
     const card = parseApprovalCard(approval.title);
     if (card.connectionProposal || approval.connectionProposal) {
       plan.apart.push({ approval, reason: CONNECTION_PROPOSAL_REASON });
+      continue;
+    }
+    // The server approves a secret-use card only on its own
+    // (ReasonSecretUseApprovedAlone): never offer it in a batch.
+    if (approval.secretUse || SECRET_USE_OPERATION.test(approval.title)) {
+      plan.apart.push({ approval, reason: SECRET_USE_REASON });
       continue;
     }
     if (card.legacyActivation) {

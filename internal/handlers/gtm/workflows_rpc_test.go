@@ -32,7 +32,7 @@ func TestGtmWorkflowRPCs(t *testing.T) {
 		assert.Equal(t, pb.GtmWorkflowTemplateSource_GTM_WORKFLOW_TEMPLATE_SOURCE_SEED, tpl.GetSource())
 		assert.NotEqual(t, pb.GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_UNSPECIFIED, tpl.GetPurpose(), tpl.GetKey())
 	}
-	assert.True(t, mcp["prospect-finder"])
+	assert.False(t, mcp["prospect-finder"], "v2 searches Apollo through its REST integration, no MCP")
 	assert.False(t, mcp["crm-sync"], "an HTTP workflow, no MCP")
 	assert.False(t, mcp["drafter"])
 

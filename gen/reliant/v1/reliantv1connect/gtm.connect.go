@@ -37,6 +37,12 @@ const (
 const (
 	// GtmServiceGetGtmAccessProcedure is the fully-qualified name of the GtmService's GetGtmAccess RPC.
 	GtmServiceGetGtmAccessProcedure = "/reliant.v1.GtmService/GetGtmAccess"
+	// GtmServiceGetGtmOrgEnablementProcedure is the fully-qualified name of the GtmService's
+	// GetGtmOrgEnablement RPC.
+	GtmServiceGetGtmOrgEnablementProcedure = "/reliant.v1.GtmService/GetGtmOrgEnablement"
+	// GtmServiceSetGtmOrgEnabledProcedure is the fully-qualified name of the GtmService's
+	// SetGtmOrgEnabled RPC.
+	GtmServiceSetGtmOrgEnabledProcedure = "/reliant.v1.GtmService/SetGtmOrgEnabled"
 	// GtmServiceListStrategiesProcedure is the fully-qualified name of the GtmService's ListStrategies
 	// RPC.
 	GtmServiceListStrategiesProcedure = "/reliant.v1.GtmService/ListStrategies"
@@ -101,6 +107,9 @@ const (
 	GtmServiceListCampaignsProcedure = "/reliant.v1.GtmService/ListCampaigns"
 	// GtmServiceGetCampaignProcedure is the fully-qualified name of the GtmService's GetCampaign RPC.
 	GtmServiceGetCampaignProcedure = "/reliant.v1.GtmService/GetCampaign"
+	// GtmServiceGetCampaignAttributionProcedure is the fully-qualified name of the GtmService's
+	// GetCampaignAttribution RPC.
+	GtmServiceGetCampaignAttributionProcedure = "/reliant.v1.GtmService/GetCampaignAttribution"
 	// GtmServiceCreateCampaignProcedure is the fully-qualified name of the GtmService's CreateCampaign
 	// RPC.
 	GtmServiceCreateCampaignProcedure = "/reliant.v1.GtmService/CreateCampaign"
@@ -121,6 +130,9 @@ const (
 	// GtmServiceRecordItemPublicationProcedure is the fully-qualified name of the GtmService's
 	// RecordItemPublication RPC.
 	GtmServiceRecordItemPublicationProcedure = "/reliant.v1.GtmService/RecordItemPublication"
+	// GtmServiceMarkItemEmailSentProcedure is the fully-qualified name of the GtmService's
+	// MarkItemEmailSent RPC.
+	GtmServiceMarkItemEmailSentProcedure = "/reliant.v1.GtmService/MarkItemEmailSent"
 	// GtmServiceGetPositioningProcedure is the fully-qualified name of the GtmService's GetPositioning
 	// RPC.
 	GtmServiceGetPositioningProcedure = "/reliant.v1.GtmService/GetPositioning"
@@ -145,6 +157,12 @@ const (
 	GtmServiceUpsertClaimProcedure = "/reliant.v1.GtmService/UpsertClaim"
 	// GtmServiceCheckClaimsProcedure is the fully-qualified name of the GtmService's CheckClaims RPC.
 	GtmServiceCheckClaimsProcedure = "/reliant.v1.GtmService/CheckClaims"
+	// GtmServiceListMetricSnapshotsProcedure is the fully-qualified name of the GtmService's
+	// ListMetricSnapshots RPC.
+	GtmServiceListMetricSnapshotsProcedure = "/reliant.v1.GtmService/ListMetricSnapshots"
+	// GtmServiceUpsertMetricSnapshotProcedure is the fully-qualified name of the GtmService's
+	// UpsertMetricSnapshot RPC.
+	GtmServiceUpsertMetricSnapshotProcedure = "/reliant.v1.GtmService/UpsertMetricSnapshot"
 	// GtmServiceRenderDeckProcedure is the fully-qualified name of the GtmService's RenderDeck RPC.
 	GtmServiceRenderDeckProcedure = "/reliant.v1.GtmService/RenderDeck"
 	// GtmServiceListCampaignWorkflowsProcedure is the fully-qualified name of the GtmService's
@@ -283,6 +301,24 @@ const (
 	// GtmServiceTestCrmConnectorProcedure is the fully-qualified name of the GtmService's
 	// TestCrmConnector RPC.
 	GtmServiceTestCrmConnectorProcedure = "/reliant.v1.GtmService/TestCrmConnector"
+	// GtmServiceCreateShareLinkProcedure is the fully-qualified name of the GtmService's
+	// CreateShareLink RPC.
+	GtmServiceCreateShareLinkProcedure = "/reliant.v1.GtmService/CreateShareLink"
+	// GtmServiceActivateShareLinkProcedure is the fully-qualified name of the GtmService's
+	// ActivateShareLink RPC.
+	GtmServiceActivateShareLinkProcedure = "/reliant.v1.GtmService/ActivateShareLink"
+	// GtmServiceRevokeShareLinkProcedure is the fully-qualified name of the GtmService's
+	// RevokeShareLink RPC.
+	GtmServiceRevokeShareLinkProcedure = "/reliant.v1.GtmService/RevokeShareLink"
+	// GtmServiceUpdateShareLinkProcedure is the fully-qualified name of the GtmService's
+	// UpdateShareLink RPC.
+	GtmServiceUpdateShareLinkProcedure = "/reliant.v1.GtmService/UpdateShareLink"
+	// GtmServiceListShareLinksProcedure is the fully-qualified name of the GtmService's ListShareLinks
+	// RPC.
+	GtmServiceListShareLinksProcedure = "/reliant.v1.GtmService/ListShareLinks"
+	// GtmServiceListShareViewsProcedure is the fully-qualified name of the GtmService's ListShareViews
+	// RPC.
+	GtmServiceListShareViewsProcedure = "/reliant.v1.GtmService/ListShareViews"
 	// GtmServiceGetGtmSettingsProcedure is the fully-qualified name of the GtmService's GetGtmSettings
 	// RPC.
 	GtmServiceGetGtmSettingsProcedure = "/reliant.v1.GtmService/GetGtmSettings"
@@ -318,6 +354,33 @@ const (
 	// GtmServiceDeleteEventSourceProcedure is the fully-qualified name of the GtmService's
 	// DeleteEventSource RPC.
 	GtmServiceDeleteEventSourceProcedure = "/reliant.v1.GtmService/DeleteEventSource"
+	// GtmServiceGetGtmBlogProcedure is the fully-qualified name of the GtmService's GetGtmBlog RPC.
+	GtmServiceGetGtmBlogProcedure = "/reliant.v1.GtmService/GetGtmBlog"
+	// GtmServiceListSignalMonitorsProcedure is the fully-qualified name of the GtmService's
+	// ListSignalMonitors RPC.
+	GtmServiceListSignalMonitorsProcedure = "/reliant.v1.GtmService/ListSignalMonitors"
+	// GtmServiceUpsertSignalMonitorProcedure is the fully-qualified name of the GtmService's
+	// UpsertSignalMonitor RPC.
+	GtmServiceUpsertSignalMonitorProcedure = "/reliant.v1.GtmService/UpsertSignalMonitor"
+	// GtmServiceDeleteSignalMonitorProcedure is the fully-qualified name of the GtmService's
+	// DeleteSignalMonitor RPC.
+	GtmServiceDeleteSignalMonitorProcedure = "/reliant.v1.GtmService/DeleteSignalMonitor"
+	// GtmServiceListSignalsProcedure is the fully-qualified name of the GtmService's ListSignals RPC.
+	GtmServiceListSignalsProcedure = "/reliant.v1.GtmService/ListSignals"
+	// GtmServiceGetSignalProcedure is the fully-qualified name of the GtmService's GetSignal RPC.
+	GtmServiceGetSignalProcedure = "/reliant.v1.GtmService/GetSignal"
+	// GtmServiceUpdateSignalProcedure is the fully-qualified name of the GtmService's UpdateSignal RPC.
+	GtmServiceUpdateSignalProcedure = "/reliant.v1.GtmService/UpdateSignal"
+	// GtmServiceSaveGtmBlogProcedure is the fully-qualified name of the GtmService's SaveGtmBlog RPC.
+	GtmServiceSaveGtmBlogProcedure = "/reliant.v1.GtmService/SaveGtmBlog"
+	// GtmServiceCreateSignalProcedure is the fully-qualified name of the GtmService's CreateSignal RPC.
+	GtmServiceCreateSignalProcedure = "/reliant.v1.GtmService/CreateSignal"
+	// GtmServicePublishItemToBlogProcedure is the fully-qualified name of the GtmService's
+	// PublishItemToBlog RPC.
+	GtmServicePublishItemToBlogProcedure = "/reliant.v1.GtmService/PublishItemToBlog"
+	// GtmServiceUnpublishItemFromBlogProcedure is the fully-qualified name of the GtmService's
+	// UnpublishItemFromBlog RPC.
+	GtmServiceUnpublishItemFromBlogProcedure = "/reliant.v1.GtmService/UnpublishItemFromBlog"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -328,6 +391,23 @@ type GtmServiceClient interface {
 	// gets {enabled: false}; an unauthenticated request is refused
 	// (Unauthenticated) by the listener before the handler runs.
 	GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error)
+	// GetGtmOrgEnablement reports GTM's self-serve switch for the org: whether
+	// this deployment offers it (self_serve: GtmConfig.all_orgs), whether the
+	// org's owners or admins turned it on (enabled, with who and when), and
+	// whether the org has GTM whatever the switch says (on_by_deployment).
+	// Unlike every other rpc here it is not behind the GTM gate: it is how an
+	// admin of an org without GTM finds the switch. Any live member of the org
+	// may read it (PermissionDenied otherwise; Unavailable when membership
+	// cannot be checked).
+	// forge:custom — an org's switch (org_feature_opt_ins) through internal/orgfeatures, not CRUD.
+	GetGtmOrgEnablement(context.Context, *connect.Request[v1.GetGtmOrgEnablementRequest]) (*connect.Response[v1.GetGtmOrgEnablementResponse], error)
+	// SetGtmOrgEnabled turns GTM on or off for the org. Only an owner or admin
+	// of the org, signed in to the app as a person, may: any other credential
+	// is PermissionDenied with reason human_only, any other member with reason
+	// org_admin_required. A deployment that does not offer self-serve GTM
+	// (GtmConfig.all_orgs off) refuses it with FailedPrecondition. Setting the
+	// value already set succeeds and changes nothing but who and when.
+	SetGtmOrgEnabled(context.Context, *connect.Request[v1.SetGtmOrgEnabledRequest]) (*connect.Response[v1.SetGtmOrgEnabledResponse], error)
 	// ListStrategies lists the org's strategies, newest first.
 	ListStrategies(context.Context, *connect.Request[v1.ListStrategiesRequest]) (*connect.Response[v1.ListStrategiesResponse], error)
 	// GetStrategy returns one strategy with its campaigns, at most 200
@@ -482,6 +562,16 @@ type GtmServiceClient interface {
 	// coverage: what it planned (planned_channel_ids x planned_formats) against
 	// what its items are, counted by status, over ALL its items.
 	GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error)
+	// GetCampaignAttribution returns what a campaign's tagged links brought
+	// (GTM link tagging, GtmSettings.links): per utm_content (a post, an
+	// email's step) and utm_source, the visitor-days that arrived on them and
+	// the signed-in users whose sign-up carried them, over at most 30 days of
+	// product analytics, joined to the campaign's items and the org's
+	// channels. Aggregates only: a count under 3 is withheld, a group with
+	// both under 3 hidden and counted. A campaign none of whose links was
+	// tagged answers not_tagged. Unavailable when product analytics is not
+	// configured.
+	GetCampaignAttribution(context.Context, *connect.Request[v1.GetCampaignAttributionRequest]) (*connect.Response[v1.GetCampaignAttributionResponse], error)
 	// CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT
 	// unless the request says otherwise. Every planned channel id must be a channel of
 	// the org (NotFound otherwise). An agent creates DRAFT campaigns only
@@ -550,6 +640,26 @@ type GtmServiceClient interface {
 	//   - An item already published (or being published) on the channel is
 	//     FailedPrecondition: one live publication per item and channel.
 	RecordItemPublication(context.Context, *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error)
+	// MarkItemEmailSent records that a person sent an approved email from
+	// their own mail app: they opened it there with its recipients, subject
+	// and body filled in (a mailto: link), sent it, and pressed "Mark as sent".
+	// Nothing is sent from Reliant. It is the way out for a person with no
+	// Gmail connection; SendItemEmail stays the Gmail path.
+	//
+	// The item becomes SENT, sent_via MAIL_APP, sent by the caller now, under
+	// the hash of the approved text (approval_hash): as a Gmail send, its
+	// contact moves to SENT in its campaign, its follow-ups fall due and the
+	// CRM outbox records it. It has no Gmail message or thread, so no reply is
+	// recorded for it. A person's act only; an agent is PermissionDenied.
+	//
+	//   - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients
+	//     and a subject; anything else is FailedPrecondition (status) or
+	//     InvalidArgument (format, no recipients or subject).
+	//   - expected_revision must be the item's revision: the approved text the
+	//     person opened in their mail app (Aborted otherwise).
+	//   - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it
+	//     with ResolveItemSend. A SENT one is FailedPrecondition.
+	MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error)
 	// GetPositioning returns the org's positioning. An org that has none yet
 	// gets an empty one at revision 0.
 	GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error)
@@ -607,6 +717,23 @@ type GtmServiceClient interface {
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
 	CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error)
+	// ListMetricSnapshots lists the org's manually recorded metric values
+	// (gtm_metrics.proto), latest period first. Retired values are left out
+	// unless asked for.
+	ListMetricSnapshots(context.Context, *connect.Request[v1.ListMetricSnapshotsRequest]) (*connect.Response[v1.ListMetricSnapshotsResponse], error)
+	// UpsertMetricSnapshot records a metric's value for a period (id empty) or
+	// changes one (id set, with expected_revision). The metric and period are
+	// fixed at creation; a second live value for the same metric and period is
+	// AlreadyExists (change that one, or retire it first).
+	//
+	// Who may do what:
+	//   - A person's record is VERIFIED, with them as verifier, unless they set
+	//     UNVERIFIED. A person verifies (or, changing a verified value, vouches
+	//     again) and retires.
+	//   - An agent (an agent tool or an access token) records UNVERIFIED values
+	//     only, each with its source, and edits only an UNVERIFIED value an
+	//     agent recorded. It never sets VERIFIED or RETIRED: PermissionDenied.
+	UpsertMetricSnapshot(context.Context, *connect.Request[v1.UpsertMetricSnapshotRequest]) (*connect.Response[v1.UpsertMetricSnapshotResponse], error)
 	// RenderDeck renders DECK markdown (gtm_deck.proto) as one self-contained
 	// HTML slide deck: keyboard navigation, speaker notes, and a print
 	// stylesheet with one slide per page (the browser's "Save as PDF" is the
@@ -796,6 +923,32 @@ type GtmServiceClient interface {
 	// mapping, stored or not, so a person sees the calls it would make. A
 	// person's act: an agent is PermissionDenied.
 	TestCrmConnector(context.Context, *connect.Request[v1.TestCrmConnectorRequest]) (*connect.Response[v1.TestCrmConnectorResponse], error)
+	// CreateShareLink makes a share link to an item or a READY asset of the
+	// org (gtm_share.proto), and returns its url once. An agent makes DRAFT
+	// links only (activate is PermissionDenied for one); a person may make
+	// and activate one in the same call. A per-recipient link names a contact
+	// of the org. Share links off on this server (no share origin) is
+	// Unavailable; an asset link with storage not configured is Unavailable.
+	CreateShareLink(context.Context, *connect.Request[v1.CreateShareLinkRequest]) (*connect.Response[v1.CreateShareLinkResponse], error)
+	// ActivateShareLink makes a DRAFT link serve: an item link snapshots the
+	// item as it is now. A person's act (PermissionDenied for an agent). A
+	// link that is not DRAFT is FailedPrecondition; a stale
+	// expected_revision is Aborted.
+	ActivateShareLink(context.Context, *connect.Request[v1.ActivateShareLinkRequest]) (*connect.Response[v1.ActivateShareLinkResponse], error)
+	// RevokeShareLink stops a DRAFT or ACTIVE link for good: from then on it
+	// answers the same 404 an unknown link does. A person's act
+	// (PermissionDenied for an agent). Revoking a revoked link is
+	// FailedPrecondition.
+	RevokeShareLink(context.Context, *connect.Request[v1.RevokeShareLinkRequest]) (*connect.Response[v1.RevokeShareLinkResponse], error)
+	// UpdateShareLink changes a link that is not revoked: its label, its
+	// expiry, and (an active item link) re-snapshots the item. A person's act
+	// (PermissionDenied for an agent).
+	UpdateShareLink(context.Context, *connect.Request[v1.UpdateShareLinkRequest]) (*connect.Response[v1.UpdateShareLinkResponse], error)
+	// ListShareLinks lists the links to an item or an asset (exactly one),
+	// newest first, without their urls.
+	ListShareLinks(context.Context, *connect.Request[v1.ListShareLinksRequest]) (*connect.Response[v1.ListShareLinksResponse], error)
+	// ListShareViews lists a link's recorded opens, newest first.
+	ListShareViews(context.Context, *connect.Request[v1.ListShareViewsRequest]) (*connect.Response[v1.ListShareViewsResponse], error)
 	// GetGtmSettings returns the org's GTM settings (the defaults, revision
 	// 0, when none is saved).
 	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
@@ -849,6 +1002,66 @@ type GtmServiceClient interface {
 	// (which stay). A seeded one is FailedPrecondition: disable it instead. A
 	// person's act: an agent is PermissionDenied.
 	DeleteEventSource(context.Context, *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error)
+	// GetGtmBlog returns the org's hosted blog, unset when none is set up, and
+	// whether this deployment can host one.
+	// forge:custom — the org's hosted blog (gtm_blogs) through the domain service, not CRUD.
+	GetGtmBlog(context.Context, *connect.Request[v1.GetGtmBlogRequest]) (*connect.Response[v1.GetGtmBlogResponse], error)
+	// ListSignalMonitors lists the org's monitors, oldest first.
+	ListSignalMonitors(context.Context, *connect.Request[v1.ListSignalMonitorsRequest]) (*connect.Response[v1.ListSignalMonitorsResponse], error)
+	// UpsertSignalMonitor creates a monitor (no id, expected_revision 0;
+	// PAUSED unless a status is given) or replaces one at the revision read.
+	// An agent creates PAUSED monitors and edits PAUSED ones it made; only a
+	// person makes a monitor ACTIVE (PermissionDenied otherwise).
+	UpsertSignalMonitor(context.Context, *connect.Request[v1.UpsertSignalMonitorRequest]) (*connect.Response[v1.UpsertSignalMonitorResponse], error)
+	// DeleteSignalMonitor deletes a monitor; its signals stay, unlinked. A
+	// person's act: an agent is PermissionDenied.
+	DeleteSignalMonitor(context.Context, *connect.Request[v1.DeleteSignalMonitorRequest]) (*connect.Response[v1.DeleteSignalMonitorResponse], error)
+	// ListSignals lists the org's signals, best score first (unscored last),
+	// then newest, with how many are NEW.
+	ListSignals(context.Context, *connect.Request[v1.ListSignalsRequest]) (*connect.Response[v1.ListSignalsResponse], error)
+	// GetSignal returns one signal.
+	GetSignal(context.Context, *connect.Request[v1.GetSignalRequest]) (*connect.Response[v1.GetSignalResponse], error)
+	// UpdateSignal records a person's decision on a signal at the revision
+	// read: REPLIED (with the reply's URL), DISMISSED (with a reason) or back
+	// to NEW, and its contact and item links.
+	UpdateSignal(context.Context, *connect.Request[v1.UpdateSignalRequest]) (*connect.Response[v1.UpdateSignalResponse], error)
+	// SaveGtmBlog sets the org's hosted blog up (expected_revision 0) or edits
+	// it: its title, description, author line and the channel it publishes.
+	// That channel becomes INTEGRATED with integration kind hosted_blog. When
+	// posts are already on the blog, the site is published again with the new
+	// settings; a publish that does not go live leaves the settings saved and
+	// says why in last_publish_error. A person's act: an agent is
+	// PermissionDenied. FailedPrecondition when this deployment cannot host a
+	// blog.
+	// forge:custom — the org's hosted blog (gtm_blogs) through the domain service, not CRUD.
+	SaveGtmBlog(context.Context, *connect.Request[v1.SaveGtmBlogRequest]) (*connect.Response[v1.SaveGtmBlogResponse], error)
+	// CreateSignal stores a thread a person pasted as a NEW MANUAL signal (the
+	// Reddit path while Reddit is not read); the one the org already has for
+	// that URL comes back with created false.
+	CreateSignal(context.Context, *connect.Request[v1.CreateSignalRequest]) (*connect.Response[v1.CreateSignalResponse], error)
+	// PublishItemToBlog publishes an approved long post to the org's hosted
+	// blog: a person's press, which approves exactly the post's text at its
+	// revision. A post scheduled for later is held (a HOSTED_BLOG publication,
+	// HELD, publish_at = its scheduled_at) and goes live at that time under the
+	// same approval (the blog publisher workflow publishes it); anything else
+	// goes live now, and the item becomes PUBLISHED with published_url = the
+	// post's address on the blog.
+	//
+	//   - The item is a LONG_POST, APPROVED or SCHEDULED, on the blog's
+	//     channel; FailedPrecondition otherwise, and when no blog is set up.
+	//   - expected_revision, when set, must be the item's revision (Aborted).
+	//   - A post already on the blog (or held for it) is FailedPrecondition.
+	//   - The site not going live (the org's hosting holds it, the platform
+	//     failed) is FailedPrecondition or Unavailable, and nothing is
+	//     recorded as published.
+	// A person's act only; an agent is PermissionDenied.
+	PublishItemToBlog(context.Context, *connect.Request[v1.PublishItemToBlogRequest]) (*connect.Response[v1.PublishItemToBlogResponse], error)
+	// UnpublishItemFromBlog takes a post off the org's hosted blog (or cancels
+	// a held one): its publication becomes WITHDRAWN, a published item goes
+	// back to APPROVED with no published_url, and the site is published again
+	// without it. FailedPrecondition when the post is not on the blog. A
+	// person's act only; an agent is PermissionDenied.
+	UnpublishItemFromBlog(context.Context, *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -867,6 +1080,20 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			baseURL+GtmServiceGetGtmAccessProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("GetGtmAccess")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getGtmOrgEnablement: connect.NewClient[v1.GetGtmOrgEnablementRequest, v1.GetGtmOrgEnablementResponse](
+			httpClient,
+			baseURL+GtmServiceGetGtmOrgEnablementProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetGtmOrgEnablement")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		setGtmOrgEnabled: connect.NewClient[v1.SetGtmOrgEnabledRequest, v1.SetGtmOrgEnabledResponse](
+			httpClient,
+			baseURL+GtmServiceSetGtmOrgEnabledProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetGtmOrgEnabled")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
 		listStrategies: connect.NewClient[v1.ListStrategiesRequest, v1.ListStrategiesResponse](
@@ -1032,6 +1259,13 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getCampaignAttribution: connect.NewClient[v1.GetCampaignAttributionRequest, v1.GetCampaignAttributionResponse](
+			httpClient,
+			baseURL+GtmServiceGetCampaignAttributionProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetCampaignAttribution")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		createCampaign: connect.NewClient[v1.CreateCampaignRequest, v1.CreateCampaignResponse](
 			httpClient,
 			baseURL+GtmServiceCreateCampaignProcedure,
@@ -1080,6 +1314,12 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceRecordItemPublicationProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("RecordItemPublication")),
+			connect.WithClientOptions(opts...),
+		),
+		markItemEmailSent: connect.NewClient[v1.MarkItemEmailSentRequest, v1.MarkItemEmailSentResponse](
+			httpClient,
+			baseURL+GtmServiceMarkItemEmailSentProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("MarkItemEmailSent")),
 			connect.WithClientOptions(opts...),
 		),
 		getPositioning: connect.NewClient[v1.GetPositioningRequest, v1.GetPositioningResponse](
@@ -1139,6 +1379,19 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			baseURL+GtmServiceCheckClaimsProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("CheckClaims")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listMetricSnapshots: connect.NewClient[v1.ListMetricSnapshotsRequest, v1.ListMetricSnapshotsResponse](
+			httpClient,
+			baseURL+GtmServiceListMetricSnapshotsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListMetricSnapshots")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertMetricSnapshot: connect.NewClient[v1.UpsertMetricSnapshotRequest, v1.UpsertMetricSnapshotResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertMetricSnapshotProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertMetricSnapshot")),
 			connect.WithClientOptions(opts...),
 		),
 		renderDeck: connect.NewClient[v1.RenderDeckRequest, v1.RenderDeckResponse](
@@ -1451,6 +1704,44 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		createShareLink: connect.NewClient[v1.CreateShareLinkRequest, v1.CreateShareLinkResponse](
+			httpClient,
+			baseURL+GtmServiceCreateShareLinkProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("CreateShareLink")),
+			connect.WithClientOptions(opts...),
+		),
+		activateShareLink: connect.NewClient[v1.ActivateShareLinkRequest, v1.ActivateShareLinkResponse](
+			httpClient,
+			baseURL+GtmServiceActivateShareLinkProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ActivateShareLink")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeShareLink: connect.NewClient[v1.RevokeShareLinkRequest, v1.RevokeShareLinkResponse](
+			httpClient,
+			baseURL+GtmServiceRevokeShareLinkProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("RevokeShareLink")),
+			connect.WithClientOptions(opts...),
+		),
+		updateShareLink: connect.NewClient[v1.UpdateShareLinkRequest, v1.UpdateShareLinkResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateShareLinkProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateShareLink")),
+			connect.WithClientOptions(opts...),
+		),
+		listShareLinks: connect.NewClient[v1.ListShareLinksRequest, v1.ListShareLinksResponse](
+			httpClient,
+			baseURL+GtmServiceListShareLinksProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListShareLinks")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listShareViews: connect.NewClient[v1.ListShareViewsRequest, v1.ListShareViewsResponse](
+			httpClient,
+			baseURL+GtmServiceListShareViewsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListShareViews")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		getGtmSettings: connect.NewClient[v1.GetGtmSettingsRequest, v1.GetGtmSettingsResponse](
 			httpClient,
 			baseURL+GtmServiceGetGtmSettingsProcedure,
@@ -1533,12 +1824,84 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("DeleteEventSource")),
 			connect.WithClientOptions(opts...),
 		),
+		getGtmBlog: connect.NewClient[v1.GetGtmBlogRequest, v1.GetGtmBlogResponse](
+			httpClient,
+			baseURL+GtmServiceGetGtmBlogProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetGtmBlog")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listSignalMonitors: connect.NewClient[v1.ListSignalMonitorsRequest, v1.ListSignalMonitorsResponse](
+			httpClient,
+			baseURL+GtmServiceListSignalMonitorsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListSignalMonitors")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertSignalMonitor: connect.NewClient[v1.UpsertSignalMonitorRequest, v1.UpsertSignalMonitorResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertSignalMonitorProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertSignalMonitor")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteSignalMonitor: connect.NewClient[v1.DeleteSignalMonitorRequest, v1.DeleteSignalMonitorResponse](
+			httpClient,
+			baseURL+GtmServiceDeleteSignalMonitorProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DeleteSignalMonitor")),
+			connect.WithClientOptions(opts...),
+		),
+		listSignals: connect.NewClient[v1.ListSignalsRequest, v1.ListSignalsResponse](
+			httpClient,
+			baseURL+GtmServiceListSignalsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListSignals")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getSignal: connect.NewClient[v1.GetSignalRequest, v1.GetSignalResponse](
+			httpClient,
+			baseURL+GtmServiceGetSignalProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetSignal")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		updateSignal: connect.NewClient[v1.UpdateSignalRequest, v1.UpdateSignalResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateSignalProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateSignal")),
+			connect.WithClientOptions(opts...),
+		),
+		saveGtmBlog: connect.NewClient[v1.SaveGtmBlogRequest, v1.SaveGtmBlogResponse](
+			httpClient,
+			baseURL+GtmServiceSaveGtmBlogProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SaveGtmBlog")),
+			connect.WithClientOptions(opts...),
+		),
+		createSignal: connect.NewClient[v1.CreateSignalRequest, v1.CreateSignalResponse](
+			httpClient,
+			baseURL+GtmServiceCreateSignalProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("CreateSignal")),
+			connect.WithClientOptions(opts...),
+		),
+		publishItemToBlog: connect.NewClient[v1.PublishItemToBlogRequest, v1.PublishItemToBlogResponse](
+			httpClient,
+			baseURL+GtmServicePublishItemToBlogProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("PublishItemToBlog")),
+			connect.WithClientOptions(opts...),
+		),
+		unpublishItemFromBlog: connect.NewClient[v1.UnpublishItemFromBlogRequest, v1.UnpublishItemFromBlogResponse](
+			httpClient,
+			baseURL+GtmServiceUnpublishItemFromBlogProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UnpublishItemFromBlog")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // gtmServiceClient implements GtmServiceClient.
 type gtmServiceClient struct {
 	getGtmAccess               *connect.Client[v1.GetGtmAccessRequest, v1.GetGtmAccessResponse]
+	getGtmOrgEnablement        *connect.Client[v1.GetGtmOrgEnablementRequest, v1.GetGtmOrgEnablementResponse]
+	setGtmOrgEnabled           *connect.Client[v1.SetGtmOrgEnabledRequest, v1.SetGtmOrgEnabledResponse]
 	listStrategies             *connect.Client[v1.ListStrategiesRequest, v1.ListStrategiesResponse]
 	getStrategy                *connect.Client[v1.GetStrategyRequest, v1.GetStrategyResponse]
 	createStrategy             *connect.Client[v1.CreateStrategyRequest, v1.CreateStrategyResponse]
@@ -1564,6 +1927,7 @@ type gtmServiceClient struct {
 	setIdeaStatus              *connect.Client[v1.SetIdeaStatusRequest, v1.SetIdeaStatusResponse]
 	listCampaigns              *connect.Client[v1.ListCampaignsRequest, v1.ListCampaignsResponse]
 	getCampaign                *connect.Client[v1.GetCampaignRequest, v1.GetCampaignResponse]
+	getCampaignAttribution     *connect.Client[v1.GetCampaignAttributionRequest, v1.GetCampaignAttributionResponse]
 	createCampaign             *connect.Client[v1.CreateCampaignRequest, v1.CreateCampaignResponse]
 	updateCampaign             *connect.Client[v1.UpdateCampaignRequest, v1.UpdateCampaignResponse]
 	listItems                  *connect.Client[v1.ListItemsRequest, v1.ListItemsResponse]
@@ -1572,6 +1936,7 @@ type gtmServiceClient struct {
 	updateItem                 *connect.Client[v1.UpdateItemRequest, v1.UpdateItemResponse]
 	resolveItemSend            *connect.Client[v1.ResolveItemSendRequest, v1.ResolveItemSendResponse]
 	recordItemPublication      *connect.Client[v1.RecordItemPublicationRequest, v1.RecordItemPublicationResponse]
+	markItemEmailSent          *connect.Client[v1.MarkItemEmailSentRequest, v1.MarkItemEmailSentResponse]
 	getPositioning             *connect.Client[v1.GetPositioningRequest, v1.GetPositioningResponse]
 	updatePositioning          *connect.Client[v1.UpdatePositioningRequest, v1.UpdatePositioningResponse]
 	listPositioningRevisions   *connect.Client[v1.ListPositioningRevisionsRequest, v1.ListPositioningRevisionsResponse]
@@ -1581,6 +1946,8 @@ type gtmServiceClient struct {
 	listClaims                 *connect.Client[v1.ListClaimsRequest, v1.ListClaimsResponse]
 	upsertClaim                *connect.Client[v1.UpsertClaimRequest, v1.UpsertClaimResponse]
 	checkClaims                *connect.Client[v1.CheckClaimsRequest, v1.CheckClaimsResponse]
+	listMetricSnapshots        *connect.Client[v1.ListMetricSnapshotsRequest, v1.ListMetricSnapshotsResponse]
+	upsertMetricSnapshot       *connect.Client[v1.UpsertMetricSnapshotRequest, v1.UpsertMetricSnapshotResponse]
 	renderDeck                 *connect.Client[v1.RenderDeckRequest, v1.RenderDeckResponse]
 	listCampaignWorkflows      *connect.Client[v1.ListCampaignWorkflowsRequest, v1.ListCampaignWorkflowsResponse]
 	listCampaignTemplates      *connect.Client[v1.ListCampaignTemplatesRequest, v1.ListCampaignTemplatesResponse]
@@ -1630,6 +1997,12 @@ type gtmServiceClient struct {
 	listCrmConnectors          *connect.Client[v1.ListCrmConnectorsRequest, v1.ListCrmConnectorsResponse]
 	upsertCrmConnector         *connect.Client[v1.UpsertCrmConnectorRequest, v1.UpsertCrmConnectorResponse]
 	testCrmConnector           *connect.Client[v1.TestCrmConnectorRequest, v1.TestCrmConnectorResponse]
+	createShareLink            *connect.Client[v1.CreateShareLinkRequest, v1.CreateShareLinkResponse]
+	activateShareLink          *connect.Client[v1.ActivateShareLinkRequest, v1.ActivateShareLinkResponse]
+	revokeShareLink            *connect.Client[v1.RevokeShareLinkRequest, v1.RevokeShareLinkResponse]
+	updateShareLink            *connect.Client[v1.UpdateShareLinkRequest, v1.UpdateShareLinkResponse]
+	listShareLinks             *connect.Client[v1.ListShareLinksRequest, v1.ListShareLinksResponse]
+	listShareViews             *connect.Client[v1.ListShareViewsRequest, v1.ListShareViewsResponse]
 	getGtmSettings             *connect.Client[v1.GetGtmSettingsRequest, v1.GetGtmSettingsResponse]
 	updateGtmSettings          *connect.Client[v1.UpdateGtmSettingsRequest, v1.UpdateGtmSettingsResponse]
 	updateGtmEventPreferences  *connect.Client[v1.UpdateGtmEventPreferencesRequest, v1.UpdateGtmEventPreferencesResponse]
@@ -1643,11 +2016,32 @@ type gtmServiceClient struct {
 	listEventSources           *connect.Client[v1.ListEventSourcesRequest, v1.ListEventSourcesResponse]
 	upsertEventSource          *connect.Client[v1.UpsertEventSourceRequest, v1.UpsertEventSourceResponse]
 	deleteEventSource          *connect.Client[v1.DeleteEventSourceRequest, v1.DeleteEventSourceResponse]
+	getGtmBlog                 *connect.Client[v1.GetGtmBlogRequest, v1.GetGtmBlogResponse]
+	listSignalMonitors         *connect.Client[v1.ListSignalMonitorsRequest, v1.ListSignalMonitorsResponse]
+	upsertSignalMonitor        *connect.Client[v1.UpsertSignalMonitorRequest, v1.UpsertSignalMonitorResponse]
+	deleteSignalMonitor        *connect.Client[v1.DeleteSignalMonitorRequest, v1.DeleteSignalMonitorResponse]
+	listSignals                *connect.Client[v1.ListSignalsRequest, v1.ListSignalsResponse]
+	getSignal                  *connect.Client[v1.GetSignalRequest, v1.GetSignalResponse]
+	updateSignal               *connect.Client[v1.UpdateSignalRequest, v1.UpdateSignalResponse]
+	saveGtmBlog                *connect.Client[v1.SaveGtmBlogRequest, v1.SaveGtmBlogResponse]
+	createSignal               *connect.Client[v1.CreateSignalRequest, v1.CreateSignalResponse]
+	publishItemToBlog          *connect.Client[v1.PublishItemToBlogRequest, v1.PublishItemToBlogResponse]
+	unpublishItemFromBlog      *connect.Client[v1.UnpublishItemFromBlogRequest, v1.UnpublishItemFromBlogResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
 func (c *gtmServiceClient) GetGtmAccess(ctx context.Context, req *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error) {
 	return c.getGtmAccess.CallUnary(ctx, req)
+}
+
+// GetGtmOrgEnablement calls reliant.v1.GtmService.GetGtmOrgEnablement.
+func (c *gtmServiceClient) GetGtmOrgEnablement(ctx context.Context, req *connect.Request[v1.GetGtmOrgEnablementRequest]) (*connect.Response[v1.GetGtmOrgEnablementResponse], error) {
+	return c.getGtmOrgEnablement.CallUnary(ctx, req)
+}
+
+// SetGtmOrgEnabled calls reliant.v1.GtmService.SetGtmOrgEnabled.
+func (c *gtmServiceClient) SetGtmOrgEnabled(ctx context.Context, req *connect.Request[v1.SetGtmOrgEnabledRequest]) (*connect.Response[v1.SetGtmOrgEnabledResponse], error) {
+	return c.setGtmOrgEnabled.CallUnary(ctx, req)
 }
 
 // ListStrategies calls reliant.v1.GtmService.ListStrategies.
@@ -1785,6 +2179,11 @@ func (c *gtmServiceClient) GetCampaign(ctx context.Context, req *connect.Request
 	return c.getCampaign.CallUnary(ctx, req)
 }
 
+// GetCampaignAttribution calls reliant.v1.GtmService.GetCampaignAttribution.
+func (c *gtmServiceClient) GetCampaignAttribution(ctx context.Context, req *connect.Request[v1.GetCampaignAttributionRequest]) (*connect.Response[v1.GetCampaignAttributionResponse], error) {
+	return c.getCampaignAttribution.CallUnary(ctx, req)
+}
+
 // CreateCampaign calls reliant.v1.GtmService.CreateCampaign.
 func (c *gtmServiceClient) CreateCampaign(ctx context.Context, req *connect.Request[v1.CreateCampaignRequest]) (*connect.Response[v1.CreateCampaignResponse], error) {
 	return c.createCampaign.CallUnary(ctx, req)
@@ -1823,6 +2222,11 @@ func (c *gtmServiceClient) ResolveItemSend(ctx context.Context, req *connect.Req
 // RecordItemPublication calls reliant.v1.GtmService.RecordItemPublication.
 func (c *gtmServiceClient) RecordItemPublication(ctx context.Context, req *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error) {
 	return c.recordItemPublication.CallUnary(ctx, req)
+}
+
+// MarkItemEmailSent calls reliant.v1.GtmService.MarkItemEmailSent.
+func (c *gtmServiceClient) MarkItemEmailSent(ctx context.Context, req *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error) {
+	return c.markItemEmailSent.CallUnary(ctx, req)
 }
 
 // GetPositioning calls reliant.v1.GtmService.GetPositioning.
@@ -1868,6 +2272,16 @@ func (c *gtmServiceClient) UpsertClaim(ctx context.Context, req *connect.Request
 // CheckClaims calls reliant.v1.GtmService.CheckClaims.
 func (c *gtmServiceClient) CheckClaims(ctx context.Context, req *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error) {
 	return c.checkClaims.CallUnary(ctx, req)
+}
+
+// ListMetricSnapshots calls reliant.v1.GtmService.ListMetricSnapshots.
+func (c *gtmServiceClient) ListMetricSnapshots(ctx context.Context, req *connect.Request[v1.ListMetricSnapshotsRequest]) (*connect.Response[v1.ListMetricSnapshotsResponse], error) {
+	return c.listMetricSnapshots.CallUnary(ctx, req)
+}
+
+// UpsertMetricSnapshot calls reliant.v1.GtmService.UpsertMetricSnapshot.
+func (c *gtmServiceClient) UpsertMetricSnapshot(ctx context.Context, req *connect.Request[v1.UpsertMetricSnapshotRequest]) (*connect.Response[v1.UpsertMetricSnapshotResponse], error) {
+	return c.upsertMetricSnapshot.CallUnary(ctx, req)
 }
 
 // RenderDeck calls reliant.v1.GtmService.RenderDeck.
@@ -2115,6 +2529,36 @@ func (c *gtmServiceClient) TestCrmConnector(ctx context.Context, req *connect.Re
 	return c.testCrmConnector.CallUnary(ctx, req)
 }
 
+// CreateShareLink calls reliant.v1.GtmService.CreateShareLink.
+func (c *gtmServiceClient) CreateShareLink(ctx context.Context, req *connect.Request[v1.CreateShareLinkRequest]) (*connect.Response[v1.CreateShareLinkResponse], error) {
+	return c.createShareLink.CallUnary(ctx, req)
+}
+
+// ActivateShareLink calls reliant.v1.GtmService.ActivateShareLink.
+func (c *gtmServiceClient) ActivateShareLink(ctx context.Context, req *connect.Request[v1.ActivateShareLinkRequest]) (*connect.Response[v1.ActivateShareLinkResponse], error) {
+	return c.activateShareLink.CallUnary(ctx, req)
+}
+
+// RevokeShareLink calls reliant.v1.GtmService.RevokeShareLink.
+func (c *gtmServiceClient) RevokeShareLink(ctx context.Context, req *connect.Request[v1.RevokeShareLinkRequest]) (*connect.Response[v1.RevokeShareLinkResponse], error) {
+	return c.revokeShareLink.CallUnary(ctx, req)
+}
+
+// UpdateShareLink calls reliant.v1.GtmService.UpdateShareLink.
+func (c *gtmServiceClient) UpdateShareLink(ctx context.Context, req *connect.Request[v1.UpdateShareLinkRequest]) (*connect.Response[v1.UpdateShareLinkResponse], error) {
+	return c.updateShareLink.CallUnary(ctx, req)
+}
+
+// ListShareLinks calls reliant.v1.GtmService.ListShareLinks.
+func (c *gtmServiceClient) ListShareLinks(ctx context.Context, req *connect.Request[v1.ListShareLinksRequest]) (*connect.Response[v1.ListShareLinksResponse], error) {
+	return c.listShareLinks.CallUnary(ctx, req)
+}
+
+// ListShareViews calls reliant.v1.GtmService.ListShareViews.
+func (c *gtmServiceClient) ListShareViews(ctx context.Context, req *connect.Request[v1.ListShareViewsRequest]) (*connect.Response[v1.ListShareViewsResponse], error) {
+	return c.listShareViews.CallUnary(ctx, req)
+}
+
 // GetGtmSettings calls reliant.v1.GtmService.GetGtmSettings.
 func (c *gtmServiceClient) GetGtmSettings(ctx context.Context, req *connect.Request[v1.GetGtmSettingsRequest]) (*connect.Response[v1.GetGtmSettingsResponse], error) {
 	return c.getGtmSettings.CallUnary(ctx, req)
@@ -2180,6 +2624,61 @@ func (c *gtmServiceClient) DeleteEventSource(ctx context.Context, req *connect.R
 	return c.deleteEventSource.CallUnary(ctx, req)
 }
 
+// GetGtmBlog calls reliant.v1.GtmService.GetGtmBlog.
+func (c *gtmServiceClient) GetGtmBlog(ctx context.Context, req *connect.Request[v1.GetGtmBlogRequest]) (*connect.Response[v1.GetGtmBlogResponse], error) {
+	return c.getGtmBlog.CallUnary(ctx, req)
+}
+
+// ListSignalMonitors calls reliant.v1.GtmService.ListSignalMonitors.
+func (c *gtmServiceClient) ListSignalMonitors(ctx context.Context, req *connect.Request[v1.ListSignalMonitorsRequest]) (*connect.Response[v1.ListSignalMonitorsResponse], error) {
+	return c.listSignalMonitors.CallUnary(ctx, req)
+}
+
+// UpsertSignalMonitor calls reliant.v1.GtmService.UpsertSignalMonitor.
+func (c *gtmServiceClient) UpsertSignalMonitor(ctx context.Context, req *connect.Request[v1.UpsertSignalMonitorRequest]) (*connect.Response[v1.UpsertSignalMonitorResponse], error) {
+	return c.upsertSignalMonitor.CallUnary(ctx, req)
+}
+
+// DeleteSignalMonitor calls reliant.v1.GtmService.DeleteSignalMonitor.
+func (c *gtmServiceClient) DeleteSignalMonitor(ctx context.Context, req *connect.Request[v1.DeleteSignalMonitorRequest]) (*connect.Response[v1.DeleteSignalMonitorResponse], error) {
+	return c.deleteSignalMonitor.CallUnary(ctx, req)
+}
+
+// ListSignals calls reliant.v1.GtmService.ListSignals.
+func (c *gtmServiceClient) ListSignals(ctx context.Context, req *connect.Request[v1.ListSignalsRequest]) (*connect.Response[v1.ListSignalsResponse], error) {
+	return c.listSignals.CallUnary(ctx, req)
+}
+
+// GetSignal calls reliant.v1.GtmService.GetSignal.
+func (c *gtmServiceClient) GetSignal(ctx context.Context, req *connect.Request[v1.GetSignalRequest]) (*connect.Response[v1.GetSignalResponse], error) {
+	return c.getSignal.CallUnary(ctx, req)
+}
+
+// UpdateSignal calls reliant.v1.GtmService.UpdateSignal.
+func (c *gtmServiceClient) UpdateSignal(ctx context.Context, req *connect.Request[v1.UpdateSignalRequest]) (*connect.Response[v1.UpdateSignalResponse], error) {
+	return c.updateSignal.CallUnary(ctx, req)
+}
+
+// SaveGtmBlog calls reliant.v1.GtmService.SaveGtmBlog.
+func (c *gtmServiceClient) SaveGtmBlog(ctx context.Context, req *connect.Request[v1.SaveGtmBlogRequest]) (*connect.Response[v1.SaveGtmBlogResponse], error) {
+	return c.saveGtmBlog.CallUnary(ctx, req)
+}
+
+// CreateSignal calls reliant.v1.GtmService.CreateSignal.
+func (c *gtmServiceClient) CreateSignal(ctx context.Context, req *connect.Request[v1.CreateSignalRequest]) (*connect.Response[v1.CreateSignalResponse], error) {
+	return c.createSignal.CallUnary(ctx, req)
+}
+
+// PublishItemToBlog calls reliant.v1.GtmService.PublishItemToBlog.
+func (c *gtmServiceClient) PublishItemToBlog(ctx context.Context, req *connect.Request[v1.PublishItemToBlogRequest]) (*connect.Response[v1.PublishItemToBlogResponse], error) {
+	return c.publishItemToBlog.CallUnary(ctx, req)
+}
+
+// UnpublishItemFromBlog calls reliant.v1.GtmService.UnpublishItemFromBlog.
+func (c *gtmServiceClient) UnpublishItemFromBlog(ctx context.Context, req *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error) {
+	return c.unpublishItemFromBlog.CallUnary(ctx, req)
+}
+
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
 type GtmServiceHandler interface {
 	// GetGtmAccess reports whether GTM is enabled for the org. It is the one
@@ -2188,6 +2687,23 @@ type GtmServiceHandler interface {
 	// gets {enabled: false}; an unauthenticated request is refused
 	// (Unauthenticated) by the listener before the handler runs.
 	GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error)
+	// GetGtmOrgEnablement reports GTM's self-serve switch for the org: whether
+	// this deployment offers it (self_serve: GtmConfig.all_orgs), whether the
+	// org's owners or admins turned it on (enabled, with who and when), and
+	// whether the org has GTM whatever the switch says (on_by_deployment).
+	// Unlike every other rpc here it is not behind the GTM gate: it is how an
+	// admin of an org without GTM finds the switch. Any live member of the org
+	// may read it (PermissionDenied otherwise; Unavailable when membership
+	// cannot be checked).
+	// forge:custom — an org's switch (org_feature_opt_ins) through internal/orgfeatures, not CRUD.
+	GetGtmOrgEnablement(context.Context, *connect.Request[v1.GetGtmOrgEnablementRequest]) (*connect.Response[v1.GetGtmOrgEnablementResponse], error)
+	// SetGtmOrgEnabled turns GTM on or off for the org. Only an owner or admin
+	// of the org, signed in to the app as a person, may: any other credential
+	// is PermissionDenied with reason human_only, any other member with reason
+	// org_admin_required. A deployment that does not offer self-serve GTM
+	// (GtmConfig.all_orgs off) refuses it with FailedPrecondition. Setting the
+	// value already set succeeds and changes nothing but who and when.
+	SetGtmOrgEnabled(context.Context, *connect.Request[v1.SetGtmOrgEnabledRequest]) (*connect.Response[v1.SetGtmOrgEnabledResponse], error)
 	// ListStrategies lists the org's strategies, newest first.
 	ListStrategies(context.Context, *connect.Request[v1.ListStrategiesRequest]) (*connect.Response[v1.ListStrategiesResponse], error)
 	// GetStrategy returns one strategy with its campaigns, at most 200
@@ -2342,6 +2858,16 @@ type GtmServiceHandler interface {
 	// coverage: what it planned (planned_channel_ids x planned_formats) against
 	// what its items are, counted by status, over ALL its items.
 	GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error)
+	// GetCampaignAttribution returns what a campaign's tagged links brought
+	// (GTM link tagging, GtmSettings.links): per utm_content (a post, an
+	// email's step) and utm_source, the visitor-days that arrived on them and
+	// the signed-in users whose sign-up carried them, over at most 30 days of
+	// product analytics, joined to the campaign's items and the org's
+	// channels. Aggregates only: a count under 3 is withheld, a group with
+	// both under 3 hidden and counted. A campaign none of whose links was
+	// tagged answers not_tagged. Unavailable when product analytics is not
+	// configured.
+	GetCampaignAttribution(context.Context, *connect.Request[v1.GetCampaignAttributionRequest]) (*connect.Response[v1.GetCampaignAttributionResponse], error)
 	// CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT
 	// unless the request says otherwise. Every planned channel id must be a channel of
 	// the org (NotFound otherwise). An agent creates DRAFT campaigns only
@@ -2410,6 +2936,26 @@ type GtmServiceHandler interface {
 	//   - An item already published (or being published) on the channel is
 	//     FailedPrecondition: one live publication per item and channel.
 	RecordItemPublication(context.Context, *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error)
+	// MarkItemEmailSent records that a person sent an approved email from
+	// their own mail app: they opened it there with its recipients, subject
+	// and body filled in (a mailto: link), sent it, and pressed "Mark as sent".
+	// Nothing is sent from Reliant. It is the way out for a person with no
+	// Gmail connection; SendItemEmail stays the Gmail path.
+	//
+	// The item becomes SENT, sent_via MAIL_APP, sent by the caller now, under
+	// the hash of the approved text (approval_hash): as a Gmail send, its
+	// contact moves to SENT in its campaign, its follow-ups fall due and the
+	// CRM outbox records it. It has no Gmail message or thread, so no reply is
+	// recorded for it. A person's act only; an agent is PermissionDenied.
+	//
+	//   - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients
+	//     and a subject; anything else is FailedPrecondition (status) or
+	//     InvalidArgument (format, no recipients or subject).
+	//   - expected_revision must be the item's revision: the approved text the
+	//     person opened in their mail app (Aborted otherwise).
+	//   - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it
+	//     with ResolveItemSend. A SENT one is FailedPrecondition.
+	MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error)
 	// GetPositioning returns the org's positioning. An org that has none yet
 	// gets an empty one at revision 0.
 	GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error)
@@ -2467,6 +3013,23 @@ type GtmServiceHandler interface {
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
 	CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error)
+	// ListMetricSnapshots lists the org's manually recorded metric values
+	// (gtm_metrics.proto), latest period first. Retired values are left out
+	// unless asked for.
+	ListMetricSnapshots(context.Context, *connect.Request[v1.ListMetricSnapshotsRequest]) (*connect.Response[v1.ListMetricSnapshotsResponse], error)
+	// UpsertMetricSnapshot records a metric's value for a period (id empty) or
+	// changes one (id set, with expected_revision). The metric and period are
+	// fixed at creation; a second live value for the same metric and period is
+	// AlreadyExists (change that one, or retire it first).
+	//
+	// Who may do what:
+	//   - A person's record is VERIFIED, with them as verifier, unless they set
+	//     UNVERIFIED. A person verifies (or, changing a verified value, vouches
+	//     again) and retires.
+	//   - An agent (an agent tool or an access token) records UNVERIFIED values
+	//     only, each with its source, and edits only an UNVERIFIED value an
+	//     agent recorded. It never sets VERIFIED or RETIRED: PermissionDenied.
+	UpsertMetricSnapshot(context.Context, *connect.Request[v1.UpsertMetricSnapshotRequest]) (*connect.Response[v1.UpsertMetricSnapshotResponse], error)
 	// RenderDeck renders DECK markdown (gtm_deck.proto) as one self-contained
 	// HTML slide deck: keyboard navigation, speaker notes, and a print
 	// stylesheet with one slide per page (the browser's "Save as PDF" is the
@@ -2656,6 +3219,32 @@ type GtmServiceHandler interface {
 	// mapping, stored or not, so a person sees the calls it would make. A
 	// person's act: an agent is PermissionDenied.
 	TestCrmConnector(context.Context, *connect.Request[v1.TestCrmConnectorRequest]) (*connect.Response[v1.TestCrmConnectorResponse], error)
+	// CreateShareLink makes a share link to an item or a READY asset of the
+	// org (gtm_share.proto), and returns its url once. An agent makes DRAFT
+	// links only (activate is PermissionDenied for one); a person may make
+	// and activate one in the same call. A per-recipient link names a contact
+	// of the org. Share links off on this server (no share origin) is
+	// Unavailable; an asset link with storage not configured is Unavailable.
+	CreateShareLink(context.Context, *connect.Request[v1.CreateShareLinkRequest]) (*connect.Response[v1.CreateShareLinkResponse], error)
+	// ActivateShareLink makes a DRAFT link serve: an item link snapshots the
+	// item as it is now. A person's act (PermissionDenied for an agent). A
+	// link that is not DRAFT is FailedPrecondition; a stale
+	// expected_revision is Aborted.
+	ActivateShareLink(context.Context, *connect.Request[v1.ActivateShareLinkRequest]) (*connect.Response[v1.ActivateShareLinkResponse], error)
+	// RevokeShareLink stops a DRAFT or ACTIVE link for good: from then on it
+	// answers the same 404 an unknown link does. A person's act
+	// (PermissionDenied for an agent). Revoking a revoked link is
+	// FailedPrecondition.
+	RevokeShareLink(context.Context, *connect.Request[v1.RevokeShareLinkRequest]) (*connect.Response[v1.RevokeShareLinkResponse], error)
+	// UpdateShareLink changes a link that is not revoked: its label, its
+	// expiry, and (an active item link) re-snapshots the item. A person's act
+	// (PermissionDenied for an agent).
+	UpdateShareLink(context.Context, *connect.Request[v1.UpdateShareLinkRequest]) (*connect.Response[v1.UpdateShareLinkResponse], error)
+	// ListShareLinks lists the links to an item or an asset (exactly one),
+	// newest first, without their urls.
+	ListShareLinks(context.Context, *connect.Request[v1.ListShareLinksRequest]) (*connect.Response[v1.ListShareLinksResponse], error)
+	// ListShareViews lists a link's recorded opens, newest first.
+	ListShareViews(context.Context, *connect.Request[v1.ListShareViewsRequest]) (*connect.Response[v1.ListShareViewsResponse], error)
 	// GetGtmSettings returns the org's GTM settings (the defaults, revision
 	// 0, when none is saved).
 	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
@@ -2709,6 +3298,66 @@ type GtmServiceHandler interface {
 	// (which stay). A seeded one is FailedPrecondition: disable it instead. A
 	// person's act: an agent is PermissionDenied.
 	DeleteEventSource(context.Context, *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error)
+	// GetGtmBlog returns the org's hosted blog, unset when none is set up, and
+	// whether this deployment can host one.
+	// forge:custom — the org's hosted blog (gtm_blogs) through the domain service, not CRUD.
+	GetGtmBlog(context.Context, *connect.Request[v1.GetGtmBlogRequest]) (*connect.Response[v1.GetGtmBlogResponse], error)
+	// ListSignalMonitors lists the org's monitors, oldest first.
+	ListSignalMonitors(context.Context, *connect.Request[v1.ListSignalMonitorsRequest]) (*connect.Response[v1.ListSignalMonitorsResponse], error)
+	// UpsertSignalMonitor creates a monitor (no id, expected_revision 0;
+	// PAUSED unless a status is given) or replaces one at the revision read.
+	// An agent creates PAUSED monitors and edits PAUSED ones it made; only a
+	// person makes a monitor ACTIVE (PermissionDenied otherwise).
+	UpsertSignalMonitor(context.Context, *connect.Request[v1.UpsertSignalMonitorRequest]) (*connect.Response[v1.UpsertSignalMonitorResponse], error)
+	// DeleteSignalMonitor deletes a monitor; its signals stay, unlinked. A
+	// person's act: an agent is PermissionDenied.
+	DeleteSignalMonitor(context.Context, *connect.Request[v1.DeleteSignalMonitorRequest]) (*connect.Response[v1.DeleteSignalMonitorResponse], error)
+	// ListSignals lists the org's signals, best score first (unscored last),
+	// then newest, with how many are NEW.
+	ListSignals(context.Context, *connect.Request[v1.ListSignalsRequest]) (*connect.Response[v1.ListSignalsResponse], error)
+	// GetSignal returns one signal.
+	GetSignal(context.Context, *connect.Request[v1.GetSignalRequest]) (*connect.Response[v1.GetSignalResponse], error)
+	// UpdateSignal records a person's decision on a signal at the revision
+	// read: REPLIED (with the reply's URL), DISMISSED (with a reason) or back
+	// to NEW, and its contact and item links.
+	UpdateSignal(context.Context, *connect.Request[v1.UpdateSignalRequest]) (*connect.Response[v1.UpdateSignalResponse], error)
+	// SaveGtmBlog sets the org's hosted blog up (expected_revision 0) or edits
+	// it: its title, description, author line and the channel it publishes.
+	// That channel becomes INTEGRATED with integration kind hosted_blog. When
+	// posts are already on the blog, the site is published again with the new
+	// settings; a publish that does not go live leaves the settings saved and
+	// says why in last_publish_error. A person's act: an agent is
+	// PermissionDenied. FailedPrecondition when this deployment cannot host a
+	// blog.
+	// forge:custom — the org's hosted blog (gtm_blogs) through the domain service, not CRUD.
+	SaveGtmBlog(context.Context, *connect.Request[v1.SaveGtmBlogRequest]) (*connect.Response[v1.SaveGtmBlogResponse], error)
+	// CreateSignal stores a thread a person pasted as a NEW MANUAL signal (the
+	// Reddit path while Reddit is not read); the one the org already has for
+	// that URL comes back with created false.
+	CreateSignal(context.Context, *connect.Request[v1.CreateSignalRequest]) (*connect.Response[v1.CreateSignalResponse], error)
+	// PublishItemToBlog publishes an approved long post to the org's hosted
+	// blog: a person's press, which approves exactly the post's text at its
+	// revision. A post scheduled for later is held (a HOSTED_BLOG publication,
+	// HELD, publish_at = its scheduled_at) and goes live at that time under the
+	// same approval (the blog publisher workflow publishes it); anything else
+	// goes live now, and the item becomes PUBLISHED with published_url = the
+	// post's address on the blog.
+	//
+	//   - The item is a LONG_POST, APPROVED or SCHEDULED, on the blog's
+	//     channel; FailedPrecondition otherwise, and when no blog is set up.
+	//   - expected_revision, when set, must be the item's revision (Aborted).
+	//   - A post already on the blog (or held for it) is FailedPrecondition.
+	//   - The site not going live (the org's hosting holds it, the platform
+	//     failed) is FailedPrecondition or Unavailable, and nothing is
+	//     recorded as published.
+	// A person's act only; an agent is PermissionDenied.
+	PublishItemToBlog(context.Context, *connect.Request[v1.PublishItemToBlogRequest]) (*connect.Response[v1.PublishItemToBlogResponse], error)
+	// UnpublishItemFromBlog takes a post off the org's hosted blog (or cancels
+	// a held one): its publication becomes WITHDRAWN, a published item goes
+	// back to APPROVED with no published_url, and the site is published again
+	// without it. FailedPrecondition when the post is not on the blog. A
+	// person's act only; an agent is PermissionDenied.
+	UnpublishItemFromBlog(context.Context, *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -2723,6 +3372,20 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		svc.GetGtmAccess,
 		connect.WithSchema(gtmServiceMethods.ByName("GetGtmAccess")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetGtmOrgEnablementHandler := connect.NewUnaryHandler(
+		GtmServiceGetGtmOrgEnablementProcedure,
+		svc.GetGtmOrgEnablement,
+		connect.WithSchema(gtmServiceMethods.ByName("GetGtmOrgEnablement")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetGtmOrgEnabledHandler := connect.NewUnaryHandler(
+		GtmServiceSetGtmOrgEnabledProcedure,
+		svc.SetGtmOrgEnabled,
+		connect.WithSchema(gtmServiceMethods.ByName("SetGtmOrgEnabled")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceListStrategiesHandler := connect.NewUnaryHandler(
@@ -2888,6 +3551,13 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceGetCampaignAttributionHandler := connect.NewUnaryHandler(
+		GtmServiceGetCampaignAttributionProcedure,
+		svc.GetCampaignAttribution,
+		connect.WithSchema(gtmServiceMethods.ByName("GetCampaignAttribution")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceCreateCampaignHandler := connect.NewUnaryHandler(
 		GtmServiceCreateCampaignProcedure,
 		svc.CreateCampaign,
@@ -2936,6 +3606,12 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceRecordItemPublicationProcedure,
 		svc.RecordItemPublication,
 		connect.WithSchema(gtmServiceMethods.ByName("RecordItemPublication")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceMarkItemEmailSentHandler := connect.NewUnaryHandler(
+		GtmServiceMarkItemEmailSentProcedure,
+		svc.MarkItemEmailSent,
+		connect.WithSchema(gtmServiceMethods.ByName("MarkItemEmailSent")),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceGetPositioningHandler := connect.NewUnaryHandler(
@@ -2995,6 +3671,19 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		svc.CheckClaims,
 		connect.WithSchema(gtmServiceMethods.ByName("CheckClaims")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListMetricSnapshotsHandler := connect.NewUnaryHandler(
+		GtmServiceListMetricSnapshotsProcedure,
+		svc.ListMetricSnapshots,
+		connect.WithSchema(gtmServiceMethods.ByName("ListMetricSnapshots")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertMetricSnapshotHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertMetricSnapshotProcedure,
+		svc.UpsertMetricSnapshot,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertMetricSnapshot")),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceRenderDeckHandler := connect.NewUnaryHandler(
@@ -3307,6 +3996,44 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceCreateShareLinkHandler := connect.NewUnaryHandler(
+		GtmServiceCreateShareLinkProcedure,
+		svc.CreateShareLink,
+		connect.WithSchema(gtmServiceMethods.ByName("CreateShareLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceActivateShareLinkHandler := connect.NewUnaryHandler(
+		GtmServiceActivateShareLinkProcedure,
+		svc.ActivateShareLink,
+		connect.WithSchema(gtmServiceMethods.ByName("ActivateShareLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceRevokeShareLinkHandler := connect.NewUnaryHandler(
+		GtmServiceRevokeShareLinkProcedure,
+		svc.RevokeShareLink,
+		connect.WithSchema(gtmServiceMethods.ByName("RevokeShareLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateShareLinkHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateShareLinkProcedure,
+		svc.UpdateShareLink,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateShareLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListShareLinksHandler := connect.NewUnaryHandler(
+		GtmServiceListShareLinksProcedure,
+		svc.ListShareLinks,
+		connect.WithSchema(gtmServiceMethods.ByName("ListShareLinks")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListShareViewsHandler := connect.NewUnaryHandler(
+		GtmServiceListShareViewsProcedure,
+		svc.ListShareViews,
+		connect.WithSchema(gtmServiceMethods.ByName("ListShareViews")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceGetGtmSettingsHandler := connect.NewUnaryHandler(
 		GtmServiceGetGtmSettingsProcedure,
 		svc.GetGtmSettings,
@@ -3389,10 +4116,84 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("DeleteEventSource")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceGetGtmBlogHandler := connect.NewUnaryHandler(
+		GtmServiceGetGtmBlogProcedure,
+		svc.GetGtmBlog,
+		connect.WithSchema(gtmServiceMethods.ByName("GetGtmBlog")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListSignalMonitorsHandler := connect.NewUnaryHandler(
+		GtmServiceListSignalMonitorsProcedure,
+		svc.ListSignalMonitors,
+		connect.WithSchema(gtmServiceMethods.ByName("ListSignalMonitors")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertSignalMonitorHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertSignalMonitorProcedure,
+		svc.UpsertSignalMonitor,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertSignalMonitor")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDeleteSignalMonitorHandler := connect.NewUnaryHandler(
+		GtmServiceDeleteSignalMonitorProcedure,
+		svc.DeleteSignalMonitor,
+		connect.WithSchema(gtmServiceMethods.ByName("DeleteSignalMonitor")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListSignalsHandler := connect.NewUnaryHandler(
+		GtmServiceListSignalsProcedure,
+		svc.ListSignals,
+		connect.WithSchema(gtmServiceMethods.ByName("ListSignals")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetSignalHandler := connect.NewUnaryHandler(
+		GtmServiceGetSignalProcedure,
+		svc.GetSignal,
+		connect.WithSchema(gtmServiceMethods.ByName("GetSignal")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateSignalHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateSignalProcedure,
+		svc.UpdateSignal,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateSignal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSaveGtmBlogHandler := connect.NewUnaryHandler(
+		GtmServiceSaveGtmBlogProcedure,
+		svc.SaveGtmBlog,
+		connect.WithSchema(gtmServiceMethods.ByName("SaveGtmBlog")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceCreateSignalHandler := connect.NewUnaryHandler(
+		GtmServiceCreateSignalProcedure,
+		svc.CreateSignal,
+		connect.WithSchema(gtmServiceMethods.ByName("CreateSignal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServicePublishItemToBlogHandler := connect.NewUnaryHandler(
+		GtmServicePublishItemToBlogProcedure,
+		svc.PublishItemToBlog,
+		connect.WithSchema(gtmServiceMethods.ByName("PublishItemToBlog")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUnpublishItemFromBlogHandler := connect.NewUnaryHandler(
+		GtmServiceUnpublishItemFromBlogProcedure,
+		svc.UnpublishItemFromBlog,
+		connect.WithSchema(gtmServiceMethods.ByName("UnpublishItemFromBlog")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
 			gtmServiceGetGtmAccessHandler.ServeHTTP(w, r)
+		case GtmServiceGetGtmOrgEnablementProcedure:
+			gtmServiceGetGtmOrgEnablementHandler.ServeHTTP(w, r)
+		case GtmServiceSetGtmOrgEnabledProcedure:
+			gtmServiceSetGtmOrgEnabledHandler.ServeHTTP(w, r)
 		case GtmServiceListStrategiesProcedure:
 			gtmServiceListStrategiesHandler.ServeHTTP(w, r)
 		case GtmServiceGetStrategyProcedure:
@@ -3443,6 +4244,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceListCampaignsHandler.ServeHTTP(w, r)
 		case GtmServiceGetCampaignProcedure:
 			gtmServiceGetCampaignHandler.ServeHTTP(w, r)
+		case GtmServiceGetCampaignAttributionProcedure:
+			gtmServiceGetCampaignAttributionHandler.ServeHTTP(w, r)
 		case GtmServiceCreateCampaignProcedure:
 			gtmServiceCreateCampaignHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateCampaignProcedure:
@@ -3459,6 +4262,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceResolveItemSendHandler.ServeHTTP(w, r)
 		case GtmServiceRecordItemPublicationProcedure:
 			gtmServiceRecordItemPublicationHandler.ServeHTTP(w, r)
+		case GtmServiceMarkItemEmailSentProcedure:
+			gtmServiceMarkItemEmailSentHandler.ServeHTTP(w, r)
 		case GtmServiceGetPositioningProcedure:
 			gtmServiceGetPositioningHandler.ServeHTTP(w, r)
 		case GtmServiceUpdatePositioningProcedure:
@@ -3477,6 +4282,10 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceUpsertClaimHandler.ServeHTTP(w, r)
 		case GtmServiceCheckClaimsProcedure:
 			gtmServiceCheckClaimsHandler.ServeHTTP(w, r)
+		case GtmServiceListMetricSnapshotsProcedure:
+			gtmServiceListMetricSnapshotsHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertMetricSnapshotProcedure:
+			gtmServiceUpsertMetricSnapshotHandler.ServeHTTP(w, r)
 		case GtmServiceRenderDeckProcedure:
 			gtmServiceRenderDeckHandler.ServeHTTP(w, r)
 		case GtmServiceListCampaignWorkflowsProcedure:
@@ -3575,6 +4384,18 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceUpsertCrmConnectorHandler.ServeHTTP(w, r)
 		case GtmServiceTestCrmConnectorProcedure:
 			gtmServiceTestCrmConnectorHandler.ServeHTTP(w, r)
+		case GtmServiceCreateShareLinkProcedure:
+			gtmServiceCreateShareLinkHandler.ServeHTTP(w, r)
+		case GtmServiceActivateShareLinkProcedure:
+			gtmServiceActivateShareLinkHandler.ServeHTTP(w, r)
+		case GtmServiceRevokeShareLinkProcedure:
+			gtmServiceRevokeShareLinkHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateShareLinkProcedure:
+			gtmServiceUpdateShareLinkHandler.ServeHTTP(w, r)
+		case GtmServiceListShareLinksProcedure:
+			gtmServiceListShareLinksHandler.ServeHTTP(w, r)
+		case GtmServiceListShareViewsProcedure:
+			gtmServiceListShareViewsHandler.ServeHTTP(w, r)
 		case GtmServiceGetGtmSettingsProcedure:
 			gtmServiceGetGtmSettingsHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateGtmSettingsProcedure:
@@ -3601,6 +4422,28 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceUpsertEventSourceHandler.ServeHTTP(w, r)
 		case GtmServiceDeleteEventSourceProcedure:
 			gtmServiceDeleteEventSourceHandler.ServeHTTP(w, r)
+		case GtmServiceGetGtmBlogProcedure:
+			gtmServiceGetGtmBlogHandler.ServeHTTP(w, r)
+		case GtmServiceListSignalMonitorsProcedure:
+			gtmServiceListSignalMonitorsHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertSignalMonitorProcedure:
+			gtmServiceUpsertSignalMonitorHandler.ServeHTTP(w, r)
+		case GtmServiceDeleteSignalMonitorProcedure:
+			gtmServiceDeleteSignalMonitorHandler.ServeHTTP(w, r)
+		case GtmServiceListSignalsProcedure:
+			gtmServiceListSignalsHandler.ServeHTTP(w, r)
+		case GtmServiceGetSignalProcedure:
+			gtmServiceGetSignalHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateSignalProcedure:
+			gtmServiceUpdateSignalHandler.ServeHTTP(w, r)
+		case GtmServiceSaveGtmBlogProcedure:
+			gtmServiceSaveGtmBlogHandler.ServeHTTP(w, r)
+		case GtmServiceCreateSignalProcedure:
+			gtmServiceCreateSignalHandler.ServeHTTP(w, r)
+		case GtmServicePublishItemToBlogProcedure:
+			gtmServicePublishItemToBlogHandler.ServeHTTP(w, r)
+		case GtmServiceUnpublishItemFromBlogProcedure:
+			gtmServiceUnpublishItemFromBlogHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -3612,6 +4455,14 @@ type UnimplementedGtmServiceHandler struct{}
 
 func (UnimplementedGtmServiceHandler) GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetGtmAccess is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetGtmOrgEnablement(context.Context, *connect.Request[v1.GetGtmOrgEnablementRequest]) (*connect.Response[v1.GetGtmOrgEnablementResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetGtmOrgEnablement is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetGtmOrgEnabled(context.Context, *connect.Request[v1.SetGtmOrgEnabledRequest]) (*connect.Response[v1.SetGtmOrgEnabledResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetGtmOrgEnabled is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) ListStrategies(context.Context, *connect.Request[v1.ListStrategiesRequest]) (*connect.Response[v1.ListStrategiesResponse], error) {
@@ -3714,6 +4565,10 @@ func (UnimplementedGtmServiceHandler) GetCampaign(context.Context, *connect.Requ
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetCampaign is not implemented"))
 }
 
+func (UnimplementedGtmServiceHandler) GetCampaignAttribution(context.Context, *connect.Request[v1.GetCampaignAttributionRequest]) (*connect.Response[v1.GetCampaignAttributionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetCampaignAttribution is not implemented"))
+}
+
 func (UnimplementedGtmServiceHandler) CreateCampaign(context.Context, *connect.Request[v1.CreateCampaignRequest]) (*connect.Response[v1.CreateCampaignResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateCampaign is not implemented"))
 }
@@ -3744,6 +4599,10 @@ func (UnimplementedGtmServiceHandler) ResolveItemSend(context.Context, *connect.
 
 func (UnimplementedGtmServiceHandler) RecordItemPublication(context.Context, *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RecordItemPublication is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.MarkItemEmailSent is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error) {
@@ -3780,6 +4639,14 @@ func (UnimplementedGtmServiceHandler) UpsertClaim(context.Context, *connect.Requ
 
 func (UnimplementedGtmServiceHandler) CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CheckClaims is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListMetricSnapshots(context.Context, *connect.Request[v1.ListMetricSnapshotsRequest]) (*connect.Response[v1.ListMetricSnapshotsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListMetricSnapshots is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertMetricSnapshot(context.Context, *connect.Request[v1.UpsertMetricSnapshotRequest]) (*connect.Response[v1.UpsertMetricSnapshotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertMetricSnapshot is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) RenderDeck(context.Context, *connect.Request[v1.RenderDeckRequest]) (*connect.Response[v1.RenderDeckResponse], error) {
@@ -3978,6 +4845,30 @@ func (UnimplementedGtmServiceHandler) TestCrmConnector(context.Context, *connect
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.TestCrmConnector is not implemented"))
 }
 
+func (UnimplementedGtmServiceHandler) CreateShareLink(context.Context, *connect.Request[v1.CreateShareLinkRequest]) (*connect.Response[v1.CreateShareLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateShareLink is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ActivateShareLink(context.Context, *connect.Request[v1.ActivateShareLinkRequest]) (*connect.Response[v1.ActivateShareLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ActivateShareLink is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) RevokeShareLink(context.Context, *connect.Request[v1.RevokeShareLinkRequest]) (*connect.Response[v1.RevokeShareLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RevokeShareLink is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateShareLink(context.Context, *connect.Request[v1.UpdateShareLinkRequest]) (*connect.Response[v1.UpdateShareLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateShareLink is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListShareLinks(context.Context, *connect.Request[v1.ListShareLinksRequest]) (*connect.Response[v1.ListShareLinksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListShareLinks is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListShareViews(context.Context, *connect.Request[v1.ListShareViewsRequest]) (*connect.Response[v1.ListShareViewsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListShareViews is not implemented"))
+}
+
 func (UnimplementedGtmServiceHandler) GetGtmSettings(context.Context, *connect.Request[v1.GetGtmSettingsRequest]) (*connect.Response[v1.GetGtmSettingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetGtmSettings is not implemented"))
 }
@@ -4028,4 +4919,48 @@ func (UnimplementedGtmServiceHandler) UpsertEventSource(context.Context, *connec
 
 func (UnimplementedGtmServiceHandler) DeleteEventSource(context.Context, *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteEventSource is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetGtmBlog(context.Context, *connect.Request[v1.GetGtmBlogRequest]) (*connect.Response[v1.GetGtmBlogResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetGtmBlog is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListSignalMonitors(context.Context, *connect.Request[v1.ListSignalMonitorsRequest]) (*connect.Response[v1.ListSignalMonitorsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListSignalMonitors is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertSignalMonitor(context.Context, *connect.Request[v1.UpsertSignalMonitorRequest]) (*connect.Response[v1.UpsertSignalMonitorResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertSignalMonitor is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DeleteSignalMonitor(context.Context, *connect.Request[v1.DeleteSignalMonitorRequest]) (*connect.Response[v1.DeleteSignalMonitorResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteSignalMonitor is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListSignals(context.Context, *connect.Request[v1.ListSignalsRequest]) (*connect.Response[v1.ListSignalsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListSignals is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetSignal(context.Context, *connect.Request[v1.GetSignalRequest]) (*connect.Response[v1.GetSignalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetSignal is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateSignal(context.Context, *connect.Request[v1.UpdateSignalRequest]) (*connect.Response[v1.UpdateSignalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateSignal is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SaveGtmBlog(context.Context, *connect.Request[v1.SaveGtmBlogRequest]) (*connect.Response[v1.SaveGtmBlogResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SaveGtmBlog is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) CreateSignal(context.Context, *connect.Request[v1.CreateSignalRequest]) (*connect.Response[v1.CreateSignalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateSignal is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) PublishItemToBlog(context.Context, *connect.Request[v1.PublishItemToBlogRequest]) (*connect.Response[v1.PublishItemToBlogResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.PublishItemToBlog is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UnpublishItemFromBlog(context.Context, *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UnpublishItemFromBlog is not implemented"))
 }

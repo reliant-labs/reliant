@@ -143,6 +143,8 @@ describe("machineDefault", () => {
 
   it("runs without a machine when the workflow needs none", () => {
     expect(defaultMachine({ choices: [choice("a")], needsNoMachine: true })).toBe(NO_MACHINE);
+    // A project with no checkout: No machine, even with an obvious machine on offer.
+    expect(defaultMachine({ choices: [choice("a")], needsNoMachine: false, lastUsed: "a", noCheckout: true })).toBe(NO_MACHINE);
   });
 
   it("prefers the machine last used here, when it is still eligible", () => {

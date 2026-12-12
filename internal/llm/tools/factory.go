@@ -8,6 +8,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/planning"
+	"github.com/reliant-labs/reliant/internal/secretexec"
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -69,6 +70,10 @@ type ToolsOptions struct {
 	// report that it is unavailable here, like a nil Repo.
 	Placement PlacementRecords
 	Workflows RunWorkflows
+	// InboxNotices stores the notices notify sends to the run's owner
+	// (store.InboxNoticeExtStore). Optional: nil makes notify report that it
+	// is unavailable here, like a nil Repo.
+	InboxNotices InboxNoticeWriter
 	// Refetch tells the chat's and the user's clients a plan, its tasks or the
 	// worktree list changed (chatupdates.Service). Optional: nil announces
 	// nothing, and clients fall back to their poll.
@@ -139,6 +144,11 @@ type ToolsOptions struct {
 	// manage_change. Optional: nil means they report they are unavailable
 	// here (self-hosted, or the daemon runtime).
 	ChangeController ChangeController
+	// SecretLister lists the hosted secrets the run's owner may use, by
+	// name, for list_secrets. Optional: nil means the deployment has no
+	// control plane (self-hosted, or the daemon runtime), and the tool is
+	// not offered (HasControlPlane).
+	SecretLister SecretLister
 	// GTM is the GTM domain (gtm.Service) behind the GTM tools, which act
 	// on it as an agent for the calling chat's user and org. Optional: nil
 	// means they report GTM is unavailable here. The tools are feature-gated
@@ -153,6 +163,12 @@ type ToolsOptions struct {
 	// back the connection the person made. Optional: nil means the tool
 	// reports it is unavailable here (the daemon runtime).
 	ConnectionProposer ConnectionProposer
+	// SecretExecMachines and SecretExecResolver are, with SecretLister,
+	// what run_with_secrets needs: the run's own machine pinned by id, and
+	// the one-use ticket and sealed resolve. Optional: any nil makes the
+	// tool refuse (self-hosted, or the daemon runtime).
+	SecretExecMachines SecretExecMachines
+	SecretExecResolver secretexec.Resolver
 	// ShellPlatform is the shell family of the DAEMON that will execute shell
 	// commands, which is frequently not this process's own platform: the
 	// server and worker run Linux while the daemon may be Windows. The shell
@@ -311,6 +327,14 @@ func (f *ToolsFactory) refetch() Refetcher {
 		return nil
 	}
 	return f.opts.Refetch
+}
+
+// inboxNotices is InboxNotices, a nil interface when there is none.
+func (f *ToolsFactory) inboxNotices() InboxNoticeWriter {
+	if f.opts == nil || f.opts.InboxNotices == nil {
+		return nil
+	}
+	return f.opts.InboxNotices
 }
 
 func (f *ToolsFactory) planning() toolPlanning {
@@ -697,6 +721,29 @@ func (f *ToolsFactory) ChangeResults() Tool {
 
 func (f *ToolsFactory) ManageChange() Tool {
 	return NewManageChangeTool(f.store(), f.opts.ChangeController)
+}
+
+func (f *ToolsFactory) RunWithSecrets() Tool {
+	var catalog SecretUseCatalog
+	if f.opts.SecretLister != nil {
+		catalog = ListerCatalog{Lister: f.opts.SecretLister}
+	}
+	return NewRunWithSecretsTool(f.store(), catalog, f.opts.SecretExecMachines, f.opts.SecretExecResolver)
+}
+
+func (f *ToolsFactory) ListSecrets() Tool {
+	var projects secretProjects
+	if f.opts.Placement != nil {
+		projects = f.opts.Placement
+	}
+	return NewListSecretsTool(f.store(), projects, f.opts.SecretLister)
+}
+
+// HasControlPlane reports whether this factory reaches a control plane: a
+// worker of a hosted deployment. Without one, the tools that exist only to
+// reach it (NeedsControlPlane) are not offered (CapabilityInputs.NoControlPlane).
+func (f *ToolsFactory) HasControlPlane() bool {
+	return f != nil && f.opts != nil && f.opts.SecretLister != nil
 }
 
 func (f *ToolsFactory) ProposeConnection() Tool {

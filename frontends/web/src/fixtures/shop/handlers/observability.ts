@@ -91,6 +91,7 @@ import { createShopApi } from "../model/shopApi";
 import { demoNow } from "../shopStory";
 import { completed } from "./defaults";
 import { alertingHandlers } from "./alerting";
+import { genaiContentHandlers } from "./genaiContent";
 import { observabilityBillingHandlers } from "./observabilityBilling";
 import { dashboardsHandlers } from "./dashboards";
 import { deliveryHandlers } from "./delivery";
@@ -255,6 +256,8 @@ export function observabilityHandlers(fixtures: ObservabilityApi = createShopApi
     ...dashboardsHandlers(fixtures),
     // The demo has no billing: answered as a control plane without the billing API.
     ...observabilityBillingHandlers(),
+    // No shop environment captures GenAI content: answered CAPTURE_OFF, as control-plane would.
+    ...genaiContentHandlers(fixtures),
   };
 }
 

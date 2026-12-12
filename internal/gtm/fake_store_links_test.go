@@ -4,6 +4,7 @@ package gtm
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/store"
@@ -43,4 +44,24 @@ func (f *fakeStore) RecordCampaignUTMKey(_ context.Context, row *store.GtmCampai
 	c := *row
 	f.utmKeys()[k] = &c
 	return nil
+}
+
+func (f *fakeStore) ListCampaignUTMKeys(_ context.Context, orgID, campaignID string) ([]string, error) {
+	var rows []*store.GtmCampaignUtmKey
+	for _, r := range f.utmKeys() {
+		if r.OrgID == orgID && r.CampaignID == campaignID {
+			rows = append(rows, r)
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if !rows[i].CreatedAt.Equal(rows[j].CreatedAt) {
+			return rows[i].CreatedAt.Before(rows[j].CreatedAt)
+		}
+		return rows[i].UtmCampaign < rows[j].UtmCampaign
+	})
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.UtmCampaign)
+	}
+	return out, nil
 }

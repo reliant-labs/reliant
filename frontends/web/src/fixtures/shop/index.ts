@@ -31,6 +31,7 @@ import { AppDatabaseService } from "@/gen/controlplane/services/app_database/v1/
 import { ChangesService } from "@/gen/controlplane/services/changes/v1/changes_pb";
 import { MlEarlyAccessService } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { ScoresService } from "@/gen/controlplane/services/scores/v1/scores_pb";
+import { GenAIContentService } from "@/gen/controlplane/services/genai_content/v1/genai_content_pb";
 import { OrganizationService } from "@/gen/controlplane/services/organization/v1/organization_pb";
 import { StorageBrowserService } from "@/gen/controlplane/services/storage_browser/v1/storage_browser_pb";
 import { TestsService } from "@/gen/controlplane/services/tests/v1/tests_pb";
@@ -78,7 +79,7 @@ export const SHOP_SERVE = { now: demoNow, readOnly: true, readOnlyMessage: SHOP_
  * the ones whose handlers scope themselves. The id prefix reads and writes
  * exactly these (__tests__/scope.test.tsx holds the list to the handlers).
  */
-export const SHOP_PACK_SERVICES: readonly DescService[] = [...DEMO_DEFAULT_SERVICES, OrganizationService, UserService, VulnerabilityService, TestsService, MlEarlyAccessService, CoverageSourceService, ChangesService, ScoresService];
+export const SHOP_PACK_SERVICES: readonly DescService[] = [...DEMO_DEFAULT_SERVICES, OrganizationService, UserService, VulnerabilityService, TestsService, MlEarlyAccessService, CoverageSourceService, ChangesService, ScoresService, GenAIContentService];
 
 /** Who the story is told for, and how its ids are minted (ShopPackOptions). */
 export interface ShopScenarioOptions {
@@ -106,7 +107,8 @@ export function shopScenario(fixtures?: ObservabilityApi, { scope = DEMO_SCOPE, 
   // The id prefix is the outermost layer: a request loses it before the scope check reads it, and an answer gains it last.
   const handlers = withSpeedInsights({ ...defaultHandlers(), ...consoleScenarioHandlers(scope), ...configScenarioHandlers(), ...inventoryScenarioHandlers(), ...storageScenarioHandlers(), ...organizationScenarioHandlers(undefined, scope), ...observabilityHandlers(story), ...siteAuditScenarioHandlers(scope), ...staticSiteScenarioHandlers(scope), ...securityHandlers(undefined, scope), ...testsHandlers(undefined, scope), ...mlHandlers(undefined, scope), ...coverageSourceHandlers(scope), ...changesHandlers(undefined, scope), ...aiAssistantHandlers({ clock: demoNow }) });
   // ScoresService scopes by the same org, project and environment fields as the console's services.
-  const scoped = withMessageRequests(scopedToDemo(handlers, [...DEMO_DEFAULT_SERVICES, ScoresService], scope));
+  // So does GenAIContentService (GetGenAIContent's QueryScope).
+  const scoped = withMessageRequests(scopedToDemo(handlers, [...DEMO_DEFAULT_SERVICES, ScoresService, GenAIContentService], scope));
   return { name: "shop", handlers: withIdPrefix(scoped, SHOP_PACK_SERVICES, idPrefix, new Set([scope.app])) as unknown as MockScenario["handlers"] };
 }
 

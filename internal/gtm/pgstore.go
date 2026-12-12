@@ -45,7 +45,7 @@ var (
 		store.GtmItemFieldContactID, store.GtmItemFieldUtmTagging,
 		store.GtmItemFieldAgentBodyMd, store.GtmItemFieldAgentSubject, store.GtmItemFieldAgentSavedAt, store.GtmItemFieldStyleVersion,
 		store.GtmItemFieldFollowUpOfItemID, store.GtmItemFieldFollowUpAfterDays, store.GtmItemFieldInThread, store.GtmItemFieldPublishPrURL,
-		store.GtmItemFieldEventID,
+		store.GtmItemFieldEventID, store.GtmItemFieldSentVia,
 	}
 	strategyUpdateCols = []string{
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,
@@ -88,6 +88,22 @@ var (
 type prospectBatchKey struct{}
 
 func (p pgStore) InTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if locked, _ := ctx.Value(blogPublishLockKey{}).(string); locked != "" {
+		// RunTx joins the lock transaction; handled errors still need rollback.
+		if _, err := p.db.Exec(ctx, "SAVEPOINT blog_operation"); err != nil {
+			return err
+		}
+		err := fn(ctx)
+		if err != nil {
+			if _, rollbackErr := p.db.Exec(ctx, "ROLLBACK TO SAVEPOINT blog_operation"); rollbackErr != nil {
+				return rollbackErr
+			}
+		}
+		if _, releaseErr := p.db.Exec(ctx, "RELEASE SAVEPOINT blog_operation"); releaseErr != nil {
+			return releaseErr
+		}
+		return err
+	}
 	if batch, _ := ctx.Value(prospectBatchKey{}).(bool); batch {
 		return p.db.RunTx(ctx, orm.Serializable.WithRetryOn(func(err error) bool {
 			switch orm.ConstraintName(err) {
@@ -156,6 +172,20 @@ func (p pgStore) RecordCampaignUTMKey(ctx context.Context, row *store.GtmCampaig
 		VALUES ($1, $2, $3, $4) ON CONFLICT (org_id, utm_campaign) DO NOTHING`,
 		row.OrgID, row.UtmCampaign, row.CampaignID, row.CreatedAt)
 	return classify(err, "record gtm campaign utm key")
+}
+
+func (p pgStore) ListCampaignUTMKeys(ctx context.Context, orgID, campaignID string) ([]string, error) {
+	rows, err := store.ListGtmCampaignUtmKey(ctx, p.db,
+		orm.WhereEq(store.GtmCampaignUtmKeyFieldOrgID, orgID), orm.WhereEq(store.GtmCampaignUtmKeyFieldCampaignID, campaignID),
+		orm.WithOrderBy("created_at ASC, utm_campaign ASC", orm.Asc))
+	if err != nil {
+		return nil, classify(err, "list gtm campaign utm keys")
+	}
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.UtmCampaign)
+	}
+	return out, nil
 }
 
 // --- items ---
@@ -465,6 +495,8 @@ func classify(err error, op string) error {
 		return ErrChannelExists
 	case store.GtmClaimConstraintOrgIDTextNormKey:
 		return ErrClaimExists
+	case store.GtmMetricSnapshotConstraintOneLiveIdx:
+		return ErrMetricSnapshotExists
 	default:
 		if orm.IsCheckViolation(err) {
 			return &ValidationError{Field: name, Reason: "violates a constraint"}

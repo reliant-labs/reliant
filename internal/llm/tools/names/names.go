@@ -90,6 +90,9 @@ const (
 	// Defect reporting: an agent files a Reliant or forge bug with engineering
 	ToolReportBug = "report_bug"
 
+	// Inbox notices: a workflow tells the run's owner something in the Inbox
+	ToolNotify = "notify"
+
 	// Media tools
 	ToolGenerateImage = "generate_image"
 
@@ -144,6 +147,10 @@ const (
 	// Ask a person to connect an integration, on an approval card.
 	ToolProposeConnection = "propose_connection"
 
+	// Run one command with stored secrets in its environment, after the
+	// person approves that exact use on a card.
+	ToolRunWithSecrets = "run_with_secrets"
+
 	// Forge Changes: list them, read one, and draft, preview, launch, ramp,
 	// roll out or stop one.
 	ToolListChanges  = "list_changes"
@@ -180,6 +187,10 @@ const (
 	// Set the org's first-party domains, repos and product names: where a
 	// SOURCED fact's evidence must be.
 	ToolSaveGtmFirstPartySources = "save_gtm_first_party_sources"
+	// Read and record an org's metric values by hand, for orgs whose product
+	// sends no product events (gtm_metric_tools.go); a person verifies.
+	ToolListGtmMetrics = "list_gtm_metrics"
+	ToolSaveGtmMetric  = "save_gtm_metric"
 	// GTM linked workflows (gtm_workflow_tools.go).
 	ToolLinkGtmWorkflow        = "link_gtm_workflow"
 	ToolGetGtmWorkflowTemplate = "get_gtm_workflow_template"
@@ -212,6 +223,20 @@ const (
 	// The reply watcher's step: record a new Gmail message as a reply to a
 	// sent GTM email (node-exposed; node_exposure.go).
 	ToolRecordGtmReply = "record_gtm_reply"
+	// A DRAFT share link to an item or asset, for a person to activate
+	// (gtm_share_tools.go).
+	ToolCreateGtmShareLink = "create_gtm_share_link"
+	// GTM signals: the signal watcher's steps (list_gtm_signal_monitors,
+	// filter_new_gtm_signals, save_gtm_signals, list_gtm_signals,
+	// mark_gtm_signals_digested; node-exposed, node_exposure.go) and a
+	// chat's PAUSED monitor.
+	ToolListGtmSignalMonitors  = "list_gtm_signal_monitors"
+	ToolFilterNewGtmSignals    = "filter_new_gtm_signals"
+	ToolSaveGtmSignals         = "save_gtm_signals"
+	ToolListGtmSignals         = "list_gtm_signals"
+	ToolSaveGtmSignalMonitor   = "save_gtm_signal_monitor"
+	ToolMarkGtmSignalsDigested = "mark_gtm_signals_digested"
+
 	// GTM events: read them, record a chat's (SUGGESTED) and the people
 	// met there, and the event finder's first and last steps
 	// (node-exposed; node_exposure.go).
@@ -220,6 +245,10 @@ const (
 	ToolLinkGtmEventContact     = "link_gtm_event_contact"
 	ToolGetGtmEventFinderConfig = "get_gtm_event_finder_config"
 	ToolSaveGtmEvents           = "save_gtm_events"
+	ToolParseGtmEventFeed       = "parse_gtm_event_feed"
+	// The hosted blog publisher's step: publish due held posts, republish
+	// a stale blog, list posts awaiting a press (node-exposed).
+	ToolRunGtmBlogPublisher = "run_gtm_blog_publisher"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -228,6 +257,7 @@ var AllToolNames = []string{
 	ToolShell, ToolShellList, ToolShellOutput, ToolShellWait, ToolShellKill,
 	ToolWaitForMachine, ToolListMachines, ToolManageMachine, ToolManageMachinePool,
 	ToolProposeConnection,
+	ToolRunWithSecrets,
 	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults,
 	// GTM (feature-gated)
 	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
@@ -235,13 +265,17 @@ var AllToolNames = []string{
 	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
 	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact, ToolSaveGtmFirstPartySources,
+	ToolListGtmMetrics, ToolSaveGtmMetric,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
-	ToolGetGtmThread, ToolRecordGtmReply,
+	ToolGetGtmThread, ToolRecordGtmReply, ToolRunGtmBlogPublisher,
+	ToolListGtmSignalMonitors, ToolFilterNewGtmSignals, ToolSaveGtmSignals, ToolListGtmSignals, ToolSaveGtmSignalMonitor, ToolMarkGtmSignalsDigested,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
+	ToolCreateGtmShareLink,
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
+	ToolParseGtmEventFeed,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -261,6 +295,7 @@ var AllToolNames = []string{
 	ToolSaveRecommendations,
 	ToolMetadataWriter,
 	ToolReportBug,
+	ToolNotify,
 	ToolComponentLibrary,
 	// Workflow editing
 	ToolCreateWorkflow, ToolEditWorkflow, ToolWriteWorkflow,
@@ -346,8 +381,10 @@ var AllToolTags = []string{
 // cannot be imported here. TestNodeExposedToolNamesMatchTable in the tools
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
-	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetGtmEventFinderConfig, ToolGetRun, ToolListGtmCrmOutbox, ToolPlanGtmCrmSetup,
-	ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolSaveGtmEvents, ToolSendToRun,
+	ToolAckGtmCrmSync, ToolFilterNewGtmSignals, ToolGenerateImage, ToolGetGtmDraftingBrief, ToolGetGtmEventFinderConfig,
+	ToolGetRun, ToolListGtmCrmOutbox, ToolListGtmSignalMonitors, ToolListGtmSignals, ToolMarkGtmSignalsDigested, ToolNotify,
+	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvents, ToolSaveGtmSignals,
+	ToolSendToRun,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

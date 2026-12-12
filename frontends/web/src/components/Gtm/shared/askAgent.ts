@@ -24,6 +24,10 @@
  *               (AskAgentModeProvider mode="handoff"), or no project to start
  *               it in. The prompt is offered to copy instead.
  *
+ * A project with no checkout (Project.no_checkout, the GTM project GTM makes
+ * for someone with none: gtmProject.ts) is always no_machine: it is on no
+ * machine, and its chats run with none.
+ *
  * The tools the prompts name are the GTM agent tools (internal/llm/tools/
  * gtm_tools.go), save_gtm_positioning, save_gtm_fact, list_gtm_facts and
  * save_gtm_first_party_sources among them (#4167).
@@ -44,10 +48,13 @@ export interface GtmChatRouteInput {
   daemons: readonly { daemonId: string; status: DaemonStatus }[] | undefined;
   /** Which machine has which project (ListProjectDaemons); undefined when it could not be read. */
   installs: readonly { projectId: string; daemonId: string; installState: ProjectInstallState }[] | undefined;
+  /** The project has no checkout: on no machine, so its chats run with none. */
+  noCheckout?: boolean;
 }
 
-export function gtmChatRoute({ handoff, projectId, daemons, installs }: GtmChatRouteInput): GtmChatRoute {
+export function gtmChatRoute({ handoff, projectId, daemons, installs, noCheckout }: GtmChatRouteInput): GtmChatRoute {
   if (handoff || !projectId) return "copy";
+  if (noCheckout) return "no_machine";
   // An unread list is not "no machine": the new-chat view waits for the
   // answer before it picks, so it decides, not this.
   if (!daemons) return "new_chat";
@@ -176,6 +183,17 @@ export function draftPositioningPrompt(route: GtmChatRoute): string {
     "When you are done, summarize what you drafted, what you propose to change, and which facts need a person to verify them.",
   ].join(" ");
 }
+
+/**
+ * Signals › Set up Signal watch: the `signal-watch` GTM workflow template
+ * (every 2 hours, no machine) searches with the org's ACTIVE monitors and
+ * leaves a digest in the Inbox. Built as the person's own workflow, a draft.
+ */
+export const SIGNAL_WATCH_PROMPT = [
+  "Load the workflow-builder skill, then set up the Signal watch workflow from the GTM workflow template `signal-watch` as my own user workflow with create_workflow.",
+  "It runs every 2 hours with no machine: it searches Hacker News with this org's active signal monitors, scores what it finds and leaves a digest in my Inbox. It never posts or replies.",
+  "Leave it as a draft: never enable it or run it. I will review it and turn it on myself.",
+].join("\n");
 
 /** The event a prompt is about: its id, name and the links the agent may read. */
 export interface AskEvent {

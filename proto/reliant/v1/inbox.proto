@@ -231,6 +231,13 @@ enum InboxItemKind {
   // decided with ConnectionService.DecideConnectionGrantRequest; nothing
   // waits on it, since the refused run already failed.
   INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST = 18;
+  // A notice a workflow put in the person's Inbox (the notify tool, as an
+  // invoke_tool node or an agent's call): a digest, a run's result. It is
+  // stored, not derived from run state, and read-only: the person reads it
+  // and dismisses it. It leaves the list when dismissed or when it expires.
+  // The item's chat_id, run_id, project and workflow are the run that sent
+  // it. Informational: nothing waits on it.
+  INBOX_ITEM_KIND_NOTICE = 20;
 }
 
 // InboxCategory is what an item is about, and so whether the Inbox lists it
@@ -251,7 +258,8 @@ enum InboxCategory {
   // AUTOMATION_RUN_PAUSED. Listed when the automation was healthy before
   // (InboxItem.habitual false); an automation that keeps failing is listed
   // only with the person's "every automation failure" filter. Its health is
-  // on the automations page either way.
+  // on the automations page either way. A NOTICE an automation sent is in
+  // this category too, and is never habitual.
   INBOX_CATEGORY_AUTOMATION = 3;
   // Machine housekeeping: a disk under pressure, archived worktrees a
   // machine holds, worktree-reclaim proposals awaiting
@@ -343,7 +351,7 @@ message InboxItem {
   // embeds the automation and when it was paused, so a later pause is a new
   // item. Automations on personal accounts ("automations_on_personal_accounts:")
   // embeds the org and the set of automations, so dismissing it holds until
-  // the set gains one.
+  // the set gains one. A notice ("notice:") is its stored id.
   string item_id = 2;
 
   // The chat the item belongs to. Empty for automation failure kinds that have
@@ -395,10 +403,30 @@ message InboxItem {
     InboxAutomationsOnPersonalAccounts automations_on_personal_accounts = 35;
     InboxConnectionGrantRequest connection_grant_request = 36;
     InboxMlRemediation ml_remediation = 37;
+    InboxNotice notice = 38;
   }
   // 25 was run_finished (InboxRunFinished); see INBOX_ITEM_KIND 6.
   reserved 25;
   reserved "run_finished";
+}
+
+// InboxNotice is a notice a workflow sent the person (INBOX_ITEM_KIND_NOTICE).
+// The item's item_id is "notice:<notice_id>"; DismissInboxItem hides it and
+// RestoreInboxItem brings it back. waiting_since is when it was sent.
+message InboxNotice {
+  // The notice (inbox_notices.id).
+  string notice_id = 1;
+  // One line, at most 200 characters.
+  string title = 2;
+  // The body, in Markdown, at most 40,000 characters. Written by a workflow
+  // or an agent: render it as untrusted text (no raw HTML).
+  string body_md = 3;
+  // An optional link: an https URL, or a path in the app starting with "/".
+  string link = 4;
+  // RFC 3339. When it leaves the Inbox on its own.
+  string expires_at = 5;
+  // The org of the run that sent it; empty for a run of no org.
+  string org_id = 6;
 }
 
 // InboxOrgProviderKeyRejected is one of an org's own AI provider keys that the

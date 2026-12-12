@@ -109,6 +109,9 @@ type sendRecord struct {
 	// SentFrom is the mailbox's own address for a send with no alias ("":
 	// an alias send's is readSentHeaders' to record).
 	SentFrom string
+	// Via is how it went out: Gmail unless the person sent it from their
+	// own mail app (MarkItemEmailSent).
+	Via SendMethod
 }
 
 // autoSendable is sendable for an auto-send: an email-type item never sent,
@@ -147,6 +150,10 @@ func (s *service) markSent(ctx context.Context, actor Actor, row *store.GtmItem,
 	row.SentBy = actor.UserID
 	row.ApprovalHash = rec.ApprovalHash
 	row.SentFrom = rec.SentFrom
+	row.SentVia = string(SendGmail)
+	if rec.Via != "" {
+		row.SentVia = string(rec.Via)
+	}
 	out, err := s.writeItem(ctx, actor.OrgID, row, expected)
 	if err != nil {
 		return Item{}, err
@@ -357,6 +364,22 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		// counts).
 		if err := s.checkSuppressed(ctx, org, row); err != nil {
 			return err
+		}
+		// The share links the body names (share_email.go): each the org's
+		// and sendable; a DRAFT is activated by a person's card only, here,
+		// in the hold's transaction, so it is live before the email that
+		// names it goes out and a hold that fails activates nothing.
+		links, err := s.shareLinksIn(ctx, org, row.BodyMd, s.now())
+		if err != nil {
+			return err
+		}
+		if draftShareLinks(links) > 0 {
+			if in.Auto != nil {
+				return autoInFlight(shareLinkNote)
+			}
+			if err := s.activateEmailShareLinks(ctx, actor, links, s.now()); err != nil {
+				return err
+			}
 		}
 		msg = EmailMessage{
 			To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd, From: run.From,
@@ -656,4 +679,59 @@ func (s *service) ResolveInDoubtSend(ctx context.Context, actor Actor, in Resolv
 		return nil
 	})
 	return out, err
+}
+
+// MarkItemEmailSent records an email a person sent from their own mail app:
+// the item dialog opened it there (a mailto: link with the approved
+// recipients, subject and body), they sent it, and pressed "Mark as sent".
+// Nothing is sent from here, so there is no hold: the record is written in
+// one transaction, through markSent, exactly as a Gmail send's is, under
+// the hash of the approved text at ExpectedRevision (what the person took
+// to their mail app; they may have edited it there before sending).
+func (s *service) MarkItemEmailSent(ctx context.Context, actor Actor, in MarkItemEmailSentInput) (Item, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return Item{}, err
+	}
+	if !actor.Person() {
+		return Item{}, personOnly("mark an email sent")
+	}
+	if err := firstErr(checkID("item_id", in.ItemID), checkRevision(in.ExpectedRevision)); err != nil {
+		return Item{}, err
+	}
+	var out Item
+	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		row, err := s.store.GetItem(ctx, actor.OrgID, in.ItemID)
+		if err != nil {
+			return s.notFound(ctx, err, "item", in.ItemID)
+		}
+		if !ItemFormat(row.Format).EmailType() {
+			return invalid("id", "only an email (EMAIL or COLD_OUTREACH) is sent from a mail app")
+		}
+		if ItemStatus(row.Status) == ItemSent {
+			return ErrAlreadySent
+		}
+		// A Gmail send in doubt: it may have gone out already.
+		if held(row) {
+			return s.inDoubt(row)
+		}
+		if err := sendable(row, in.ExpectedRevision); err != nil {
+			return err
+		}
+		if len(row.EmailTo) == 0 {
+			return invalid("email_to", "the email has no recipients")
+		}
+		if strings.TrimSpace(row.EmailSubject) == "" {
+			return invalid("email_subject", "the email has no subject")
+		}
+		hash := ApprovalHash(itemFromRow(row))
+		// markSent binds the record to the hash a hold took; a mail-app send
+		// takes none, so the approved text's hash is the one it binds.
+		row.ApprovalHash = hash
+		out, err = s.markSent(ctx, actor, row, sendRecord{ApprovalHash: hash, Via: SendMailApp})
+		return err
+	})
+	if err != nil {
+		return Item{}, err
+	}
+	return out, nil
 }
