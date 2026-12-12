@@ -46,6 +46,10 @@ type ActionActivity struct {
 	credentials httpaction.CredentialSource
 	hosted      HostedActionExecutor
 	secrets     SecretResolver
+	// requests files a credential request when control-plane refuses a
+	// step's secret because the workflow is not on its access list; nil
+	// files none.
+	requests SecretRequestFiler
 	// server runs the reliant/ server actions (action_server.go); nil
 	// refuses them as switched off.
 	server *serveraction.Dispatcher
@@ -69,6 +73,14 @@ func (a *ActionActivity) WithAttachments(store chatattach.Store) *ActionActivity
 func (a *ActionActivity) WithSecretResolver(r SecretResolver) *ActionActivity {
 	clone := *a
 	clone.secrets = r
+	return &clone
+}
+
+// WithSecretRequests files a request to use a refused secret
+// (step_secret_requests.go). A nil filer files none.
+func (a *ActionActivity) WithSecretRequests(f SecretRequestFiler) *ActionActivity {
+	clone := *a
+	clone.requests = f
 	return &clone
 }
 
@@ -204,7 +216,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 		Attachments: chatattach.ForChat(a.attachments, rtx.ChatID),
 	}
 	if len(slots) > 0 {
-		cred, failure := a.secretHeaderCredential(ctx, input, uses, slots)
+		cred, failure := a.secretHeaderCredential(ctx, input, uses, slots, stepHost(params))
 		if failure != nil {
 			return failure, nil
 		}
@@ -249,7 +261,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 
 // secretHeaderCredential resolves the secrets the step's header slots name and
 // returns the credential that writes them into the request.
-func (a *ActionActivity) secretHeaderCredential(ctx context.Context, input ActivityInput, uses string, slots []secretHeader) (httpaction.Credential, *reliantv1.ActionOutput) {
+func (a *ActionActivity) secretHeaderCredential(ctx context.Context, input ActivityInput, uses string, slots []secretHeader, host string) (httpaction.Credential, *reliantv1.ActionOutput) {
 	rtx := input.Runtime
 	fail := func(code, message string) *reliantv1.ActionOutput { return failedAction(uses, code, message) }
 	names := make([]string, 0, len(slots))
@@ -269,6 +281,7 @@ func (a *ActionActivity) secretHeaderCredential(ctx context.Context, input Activ
 		code := "failed_precondition"
 		if denied {
 			code = "permission_denied"
+			message += a.requestRefusedSecret(ctx, rtx.WorkflowID, err, host)
 		}
 		return nil, fail(code, message)
 	}

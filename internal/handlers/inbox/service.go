@@ -75,6 +75,11 @@ type Deps struct {
 	// nil lists none.
 	// forge:optional-dep
 	GrantRequests GrantRequests
+	// SecretRequests lists the pending requests of workflows to use a secret
+	// of the hosted secret store (control-plane credential requests), for
+	// the organizations the caller administers. nil lists none.
+	// forge:optional-dep
+	SecretRequests SecretRequests
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -126,6 +131,9 @@ type Service struct {
 	inboxReads freshFlight[*inboxReads]
 	// adminOrgs holds each user's administered orgs (adminOrgIDs) for adminOrgsTTL.
 	adminOrgs sync.Map
+	// orgAdmin holds whether a user administers an org (secretRequestOrgs)
+	// for adminOrgsTTL, keyed by user and org.
+	orgAdmin sync.Map
 	// teamOrgs holds whether an org is a team (two or more live members) for
 	// teamOrgTTL, keyed by org.
 	teamOrgs sync.Map

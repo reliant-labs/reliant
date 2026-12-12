@@ -58,7 +58,8 @@ func inboxCategory(it *reliantv1.InboxItem) reliantv1.InboxCategory {
 	case reliantv1.InboxItemKind_INBOX_ITEM_KIND_APPROVAL,
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_QUESTION,
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_WAITING_FOR_MACHINE,
-		reliantv1.InboxItemKind_INBOX_ITEM_KIND_PERSONAL_FUNDING:
+		reliantv1.InboxItemKind_INBOX_ITEM_KIND_PERSONAL_FUNDING,
+		reliantv1.InboxItemKind_INBOX_ITEM_KIND_SECRET_REQUEST:
 		return reliantv1.InboxCategory_INBOX_CATEGORY_NEEDS_YOU
 	case reliantv1.InboxItemKind_INBOX_ITEM_KIND_RECOVERY,
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_DEFINITION_BROKEN,

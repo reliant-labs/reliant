@@ -166,3 +166,10 @@ type GrantRequests interface {
 	// when no control plane lists the caller's, paged until fewer than limit.
 	PendingGrantRequestOrgIDs(ctx context.Context, after string, limit int) ([]string, error)
 }
+
+// SecretRequests lists pending secret-request cards (control-plane credential
+// requests) of the organizations orgIDs, newest first.
+// *secretrequests.Service satisfies it.
+type SecretRequests interface {
+	Pending(ctx context.Context, orgIDs []string) ([]*core.Approval, error)
+}

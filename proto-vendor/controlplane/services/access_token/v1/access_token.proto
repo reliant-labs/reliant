@@ -371,6 +371,13 @@ message AccessToken {
   // permissions". Saving scopes back unchanged (UpdateMyToken) keeps the
   // wildcard; removing any scope turns it into exactly the list submitted.
   bool all_scopes = 14;
+  // minted_by names the platform service that minted this token for its
+  // acting user (for example "reliant:gtm-analytics"), rather than the user
+  // themselves; empty for a token the user, an admin or a device minted, and
+  // for every token minted before it was recorded. A client may show such a
+  // token as "minted by Reliant for ..." and keep it out of a device list.
+  // Attribution only: it says nothing about what the token may do.
+  string minted_by = 15;
 }
 
 message CreateTokenRequest {

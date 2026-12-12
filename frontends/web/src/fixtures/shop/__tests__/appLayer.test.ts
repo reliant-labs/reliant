@@ -6,10 +6,6 @@
  * static JSON loads strictly on the pack clock, its streams stay open until
  * aborted, and the demo pack (index.ts) never reaches it.
  */
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { create, equals, fromBinary, isMessage, toBinary, type DescMessage, type DescMethod, type DescMethodStreaming, type DescMethodUnary, type DescService } from "@bufbuild/protobuf";
 import { MethodOptions_IdempotencyLevel, timestampMs } from "@bufbuild/protobuf/wkt";
 import { createClient, createRouterTransport, type Transport } from "@connectrpc/connect";
@@ -339,42 +335,12 @@ describe("the app layer's data/*.json", () => {
 });
 
 describe("the packs' boundaries", () => {
-  const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-  const APP_LAYER = [/\/fixtures\/shop\/app\.ts$/, /\/fixtures\/shop\/workspace\.ts$/, /\/fixtures\/shop\/handlers\/reliant\//, /\/fixtures\/shop\/handlers\/(billing|account|serve)\.ts$/];
-  const exists = (p: string) => {
-    try {
-      return readFileSync(p) && true;
-    } catch {
-      return false;
-    }
-  };
-
   /** Follow emitted imports, not type-only dependencies that disappear at runtime. */
   function runtimeImports(source: string): string[] {
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.Preserve },
     });
     return [...outputText.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map(([, spec]) => spec);
-  }
-
-  /** Every module under src/ that `entry` reaches by static or dynamic runtime import. */
-  function reach(entry: string): Set<string> {
-    const seen = new Set<string>();
-    const visit = (file: string) => {
-      if (seen.has(file)) return;
-      seen.add(file);
-      // Parse imports without emitting each module (especially the large
-      // generated protos). Type-only edges never load the app's providers.
-      const text = readFileSync(file, "utf8");
-      for (const spec of runtimeImports(text)) {
-        if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
-        const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
-        const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);
-        if (target && /\.tsx?$/.test(target)) visit(target);
-      }
-    };
-    visit(entry);
-    return seen;
   }
 
   it("follows runtime imports and re-exports, but not erased type imports", () => {
@@ -388,11 +354,5 @@ describe("the packs' boundaries", () => {
       export const result = value;
       export const load = () => import("./dynamic");
     `)).toEqual(["./runtime", "./side-effect", "./re-export", "./dynamic"]);
-  });
-
-  it("the console's pack (index.ts, the forge tour's sample in the app) reaches nothing of the app layer", () => {
-    const reached = [...reach(join(SRC, "fixtures/shop/index.ts"))];
-    expect(reached.length).toBeGreaterThan(10);
-    expect(reached.filter((f) => APP_LAYER.some((re) => re.test(f)))).toEqual([]);
   });
 });

@@ -153,6 +153,11 @@ type ToolsOptions struct {
 	// back the connection the person made. Optional: nil means the tool
 	// reports it is unavailable here (the daemon runtime).
 	ConnectionProposer ConnectionProposer
+	// SecretRequester files request_credential's request at the control
+	// plane, raises its card and tells the organization's admins. Optional:
+	// nil means the tool reports secret requests are unavailable here
+	// (self-hosted, or the daemon runtime).
+	SecretRequester SecretRequester
 	// ShellPlatform is the shell family of the DAEMON that will execute shell
 	// commands, which is frequently not this process's own platform: the
 	// server and worker run Linux while the daemon may be Windows. The shell
@@ -701,6 +706,16 @@ func (f *ToolsFactory) ManageChange() Tool {
 
 func (f *ToolsFactory) ProposeConnection() Tool {
 	return NewProposeConnectionTool(f.store(), f.opts.ConnectionProposer)
+}
+
+// RequestCredential files a request to use a hosted secret, decided by an
+// owner or admin of the chat's organization.
+func (f *ToolsFactory) RequestCredential() Tool {
+	var requester SecretRequester
+	if f.opts != nil {
+		requester = f.opts.SecretRequester
+	}
+	return NewRequestCredentialTool(f.store(), requester)
 }
 
 func (f *ToolsFactory) ListTriggers() Tool {

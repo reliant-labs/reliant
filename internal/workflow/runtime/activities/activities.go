@@ -65,6 +65,9 @@ type Activities struct {
 	// run a command or a request. Optional: nil makes a step that uses a secret
 	// fail rather than run with the placeholder.
 	SecretResolver handlers.SecretResolver
+	// SecretRequests files a request to use a secret control-plane refused a
+	// step because its workflow is not on the access list. nil files none.
+	SecretRequests handlers.SecretRequestFiler
 	// AllowPrivateEgress picks the dial policy for user-supplied model
 	// endpoint URLs (netguard.ForDeployment); false refuses private targets.
 	AllowPrivateEgress bool

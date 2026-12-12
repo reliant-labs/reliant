@@ -200,6 +200,7 @@ type (
 	InboxItem_OrgProviderKeyRejected         = sdk.InboxItem_OrgProviderKeyRejected
 	InboxItem_Question                       = sdk.InboxItem_Question
 	InboxItem_Recovery                       = sdk.InboxItem_Recovery
+	InboxItem_SecretRequest                  = sdk.InboxItem_SecretRequest
 	InboxItem_Storage                        = sdk.InboxItem_Storage
 	InboxItem_WaitingForMachine              = sdk.InboxItem_WaitingForMachine
 	InboxItem_WorktreeMarked                 = sdk.InboxItem_WorktreeMarked
@@ -207,6 +208,7 @@ type (
 	InboxOrgProviderKeyRejected              = sdk.InboxOrgProviderKeyRejected
 	InboxQuestion                            = sdk.InboxQuestion
 	InboxRefusedAutomation                   = sdk.InboxRefusedAutomation
+	InboxSecretRequest                       = sdk.InboxSecretRequest
 	InboxStorage                             = sdk.InboxStorage
 	InboxWaitingForMachine                   = sdk.InboxWaitingForMachine
 	InboxWorktreeMarked                      = sdk.InboxWorktreeMarked
@@ -355,6 +357,8 @@ type (
 	ScheduleSource                           = sdk.ScheduleSource
 	SearchChatsRequest                       = sdk.SearchChatsRequest
 	SearchChatsResponse                      = sdk.SearchChatsResponse
+	SecretRequestCard                        = sdk.SecretRequestCard
+	SecretRequestCardStatus                  = sdk.SecretRequestCardStatus
 	SendAgentMessageRequest                  = sdk.SendAgentMessageRequest
 	SendAgentMessageResponse                 = sdk.SendAgentMessageResponse
 	SendMessageRequest                       = sdk.SendMessageRequest
@@ -614,6 +618,7 @@ const (
 	InboxItemKind_INBOX_ITEM_KIND_QUESTION                                     = sdk.InboxItemKind_INBOX_ITEM_KIND_QUESTION
 	InboxItemKind_INBOX_ITEM_KIND_RECOVERY                                     = sdk.InboxItemKind_INBOX_ITEM_KIND_RECOVERY
 	InboxItemKind_INBOX_ITEM_KIND_RUN_FINISHED                                 = sdk.InboxItemKind_INBOX_ITEM_KIND_RUN_FINISHED
+	InboxItemKind_INBOX_ITEM_KIND_SECRET_REQUEST                               = sdk.InboxItemKind_INBOX_ITEM_KIND_SECRET_REQUEST
 	InboxItemKind_INBOX_ITEM_KIND_STORAGE                                      = sdk.InboxItemKind_INBOX_ITEM_KIND_STORAGE
 	InboxItemKind_INBOX_ITEM_KIND_UNSPECIFIED                                  = sdk.InboxItemKind_INBOX_ITEM_KIND_UNSPECIFIED
 	InboxItemKind_INBOX_ITEM_KIND_WAITING_FOR_MACHINE                          = sdk.InboxItemKind_INBOX_ITEM_KIND_WAITING_FOR_MACHINE
@@ -670,6 +675,12 @@ const (
 	RunOutcome_RUN_OUTCOME_SKIPPED                                             = sdk.RunOutcome_RUN_OUTCOME_SKIPPED
 	RunOutcome_RUN_OUTCOME_SUCCEEDED                                           = sdk.RunOutcome_RUN_OUTCOME_SUCCEEDED
 	RunOutcome_RUN_OUTCOME_UNSPECIFIED                                         = sdk.RunOutcome_RUN_OUTCOME_UNSPECIFIED
+	SecretRequestCardStatus_SECRET_REQUEST_CARD_STATUS_APPROVED                = sdk.SecretRequestCardStatus_SECRET_REQUEST_CARD_STATUS_APPROVED
+	SecretRequestCardStatus_SECRET_REQUEST_CARD_STATUS_CANCELLED               = sdk.SecretRequestCardStatus_SECRET_REQUEST_CARD_STATUS_CANCELLED
+	SecretRequestCardStatus_SECRET_REQUEST_CARD_STATUS_DENIED                  = sdk.SecretRequestCardStatus_SECRET_REQUEST_CARD_STATUS_DENIED
+	SecretRequestCardStatus_SECRET_REQUEST_CARD_STATUS_EXPIRED                 = sdk.SecretRequestCardStatus_SECRET_REQUEST_CARD_STATUS_EXPIRED
+	SecretRequestCardStatus_SECRET_REQUEST_CARD_STATUS_PENDING                 = sdk.SecretRequestCardStatus_SECRET_REQUEST_CARD_STATUS_PENDING
+	SecretRequestCardStatus_SECRET_REQUEST_CARD_STATUS_UNSPECIFIED             = sdk.SecretRequestCardStatus_SECRET_REQUEST_CARD_STATUS_UNSPECIFIED
 	StreamingState_STREAMING_STATE_COMPLETE                                    = sdk.StreamingState_STREAMING_STATE_COMPLETE
 	StreamingState_STREAMING_STATE_FAILED                                      = sdk.StreamingState_STREAMING_STATE_FAILED
 	StreamingState_STREAMING_STATE_STREAMING                                   = sdk.StreamingState_STREAMING_STATE_STREAMING
@@ -834,6 +845,8 @@ var (
 	RunDisplayState_value                = sdk.RunDisplayState_value
 	RunOutcome_name                      = sdk.RunOutcome_name
 	RunOutcome_value                     = sdk.RunOutcome_value
+	SecretRequestCardStatus_name         = sdk.SecretRequestCardStatus_name
+	SecretRequestCardStatus_value        = sdk.SecretRequestCardStatus_value
 	StreamingState_name                  = sdk.StreamingState_name
 	StreamingState_value                 = sdk.StreamingState_value
 	TerminalSessionEvent_EventType_name  = sdk.TerminalSessionEvent_EventType_name

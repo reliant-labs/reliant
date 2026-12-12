@@ -79,6 +79,10 @@ require (
 	mvdan.cc/sh/v3 v3.15.0
 )
 
+// Build against this tree's SDK; scripts/sdk-release-pin.sh removes this
+// source-tree binding and pins the published SDK when cutting a release.
+replace github.com/reliant-labs/reliant/sdk/go => ./sdk/go
+
 require (
 	buf.build/gen/go/bufbuild/bufplugin/protocolbuffers/go v1.36.8-20250718181942-e35f9b667443.1 // indirect
 	buf.build/gen/go/bufbuild/registry/connectrpc/go v1.18.1-20250819211657-a3dd0d3ea69b.1 // indirect

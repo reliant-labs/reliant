@@ -640,6 +640,9 @@ type WorkerToolsFactoryDeps struct {
 	// GTM is the worker's GTM domain the GTM tools act on, and the approver
 	// send_gtm_email sends through.
 	GTM *WorkerGtmDomain
+	// ControlPlane is where request_credential files its request; nil
+	// when self-hosted, and the tool says secret requests are unavailable.
+	ControlPlane *configv1.ControlPlaneConfig
 }
 
 // ChangeControllerDeps are what NewChangeController reads.
@@ -759,7 +762,19 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// the gate on every call.
 		GTM:      gtmService,
 		GTMEmail: gtmEmail,
+		// request_credential files a control-plane credential request as the
+		// chat's owner; an owner or admin of the org decides it, as a person.
+		SecretRequester: toolSecretRequester(workerSecretRequests(repo, d.ControlPlane, routerControlPlane(d.Router))),
 	})}, nil
+}
+
+// routerControlPlane is the worker's control-plane client (signed as the
+// internal service), nil when self-hosted.
+func routerControlPlane(r *WorkerDaemonRouter) controlplane.Service {
+	if r == nil {
+		return nil
+	}
+	return r.ControlPlane
 }
 
 // resolveImageGenerator adapts the driver layer's image-model selection to the
@@ -1132,15 +1147,18 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		IntegrationCredentials: creds,
 		HostedActions:          hostedActions,
 		SecretResolver:         secretResolver,
-		ServerActions:          serverActions,
-		WriteLedger:            d.WriteLedger,
-		FeatureGate:            d.Gate,
-		TriggerPollers:         d.Pollers,
-		TriggerPollInbox:       webhook.PollInbox{Store: d.DB},
-		TriggerCredentials:     triggerCredentials(creds),
-		AllowPrivateEgress:     AllowPrivateEgress(d.Network),
-		WorkflowTaskSlots:      int(d.WorkflowTaskSlots),
-		WorkflowTaskPollers:    int(d.WorkflowTaskPollers),
+		// A step refused a secret because its workflow is not on the access
+		// list files a request the org's owners and admins decide.
+		SecretRequests:      workerSecretRequestFiler(workerSecretRequests(d.DB, d.ControlPlane, routerControlPlane(d.Router))),
+		ServerActions:       serverActions,
+		WriteLedger:         d.WriteLedger,
+		FeatureGate:         d.Gate,
+		TriggerPollers:      d.Pollers,
+		TriggerPollInbox:    webhook.PollInbox{Store: d.DB},
+		TriggerCredentials:  triggerCredentials(creds),
+		AllowPrivateEgress:  AllowPrivateEgress(d.Network),
+		WorkflowTaskSlots:   int(d.WorkflowTaskSlots),
+		WorkflowTaskPollers: int(d.WorkflowTaskPollers),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create worker: %w", err)

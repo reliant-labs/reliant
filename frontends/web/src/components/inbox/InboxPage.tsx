@@ -64,6 +64,7 @@ const SECTION_TITLE: Record<InboxItemKind, string> = {
   [InboxItemKind.UNSPECIFIED]: "Other",
   [InboxItemKind.APPROVAL]: "Approvals",
   [InboxItemKind.CONNECTION_GRANT_REQUEST]: "Connection access requests",
+  [InboxItemKind.SECRET_REQUEST]: "Secret requests",
   [InboxItemKind.QUESTION]: "Questions",
   [InboxItemKind.WAITING_FOR_MACHINE]: "Waiting for a machine",
   [InboxItemKind.AUTOMATION_FAILING]: "Failing or broken automations",

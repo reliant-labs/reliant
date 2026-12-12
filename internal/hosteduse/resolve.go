@@ -155,7 +155,7 @@ func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nod
 	case http.StatusForbidden:
 		// One printable line naming the fix, written for the workflow's author.
 		if reason, ok := readRefusal(response.Body); ok {
-			return nil, false, &stepsecrets.DeniedError{Reason: reason}
+			return nil, false, &stepsecrets.DeniedError{Reason: reason, NotListed: notListedRef(response.Header, refs)}
 		}
 		return nil, false, errors.New("secret resolution was refused")
 	case http.StatusServiceUnavailable, http.StatusBadGateway, http.StatusGatewayTimeout:
@@ -219,6 +219,36 @@ func (c *Client) checkDefinition(ctx context.Context, runID string) error {
 	case p.Source == string(workflowref.SourceProject) && p.Shadowed != "":
 		return &stepsecrets.DeniedError{Reason: fmt.Sprintf(
 			"secret resolution refused: this run uses the project's workflow %q, and %s has the same name. A secret is allowed to a workflow by name, so it could reach a different definition than the one it was allowed to. Rename one of the two, or run the one you allowed", p.Ref, p.Shadowed)}
+	}
+	return nil
+}
+
+// The resolve route's structured refusal (control-plane
+// internal/app/hosted_secret_resolve.go), in the execute route's
+// refusalHeader family: on a refusal whose cause is that the workflow is not
+// on a secret's access list, the controller names that cause and the ref, as
+// the request spelled it ("<environment>|<name>"), beside the one-line reason.
+const (
+	refusalRefHeader = "X-Hosted-Refusal-Ref"
+	refusalNotListed = "not_listed"
+)
+
+// notListedRef is the ref a not-listed refusal names, when it is one of the
+// refs this request asked for; nil for any other refusal, a controller that
+// does not say, and a ref this request did not ask for.
+func notListedRef(h http.Header, refs []stepsecrets.Ref) *stepsecrets.Ref {
+	if h.Get(refusalHeader) != refusalNotListed {
+		return nil
+	}
+	env, name, ok := strings.Cut(h.Get(refusalRefHeader), "|")
+	if !ok {
+		return nil
+	}
+	for _, r := range refs {
+		if r.Environment == env && r.Name == name {
+			ref := r
+			return &ref
+		}
 	}
 	return nil
 }

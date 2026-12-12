@@ -143,6 +143,9 @@ const (
 
 	// Ask a person to connect an integration, on an approval card.
 	ToolProposeConnection = "propose_connection"
+	// Ask an organization's owners and admins to let a workflow use a
+	// secret of the hosted secret store (files a control-plane request).
+	ToolRequestCredential = "request_credential"
 
 	// Forge Changes: list them, read one, and draft, preview, launch, ramp,
 	// roll out or stop one.
@@ -227,7 +230,7 @@ var AllToolNames = []string{
 	ToolView, ToolWrite, ToolEdit, ToolFindReplace,
 	ToolShell, ToolShellList, ToolShellOutput, ToolShellWait, ToolShellKill,
 	ToolWaitForMachine, ToolListMachines, ToolManageMachine, ToolManageMachinePool,
-	ToolProposeConnection,
+	ToolProposeConnection, ToolRequestCredential,
 	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults,
 	// GTM (feature-gated)
 	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
