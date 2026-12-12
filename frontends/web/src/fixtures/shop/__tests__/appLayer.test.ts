@@ -14,6 +14,7 @@ import { create, equals, fromBinary, isMessage, toBinary, type DescMessage, type
 import { MethodOptions_IdempotencyLevel, timestampMs } from "@bufbuild/protobuf/wkt";
 import { createClient, createRouterTransport, type Transport } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import ts from "typescript";
 
 import { BillingService } from "@/gen/controlplane/services/billing/v1/billing_pb";
 import { GitCredentialService } from "@/gen/controlplane/services/git_credential/v1/git_credential_pb";
@@ -348,7 +349,35 @@ describe("the packs' boundaries", () => {
     }
   };
 
-  /** Every module under src/ that `entry` reaches by static or dynamic import. */
+  /** Follow runtime imports without the cost of emitting large generated modules. */
+  function runtimeImports(source: string): string[] {
+    const imports: string[] = [];
+    const file = ts.createSourceFile("module.tsx", source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+    const visit = (node: ts.Node) => {
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+        const clause = node.importClause;
+        const bindings = clause?.namedBindings;
+        if (!clause || (!clause.isTypeOnly && (clause.name ||
+          (bindings && (ts.isNamespaceImport(bindings) || bindings.elements.some((e) => !e.isTypeOnly)))))) {
+          imports.push(node.moduleSpecifier.text);
+        }
+      } else if (ts.isExportDeclaration(node) && !node.isTypeOnly &&
+        node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+        const clause = node.exportClause;
+        if (!clause || ts.isNamespaceExport(clause) || clause.elements.some((e) => !e.isTypeOnly)) {
+          imports.push(node.moduleSpecifier.text);
+        }
+      } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {
+        imports.push(node.arguments[0].text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    return imports;
+  }
+
+  /** Every module under src/ that `entry` reaches by static or dynamic runtime import. */
   function reach(entry: string): Set<string> {
     const seen = new Set<string>();
     const visit = (file: string) => {
@@ -357,7 +386,7 @@ describe("the packs' boundaries", () => {
       // Parse imports without emitting each module (especially the large
       // generated protos). Type-only edges never load the app's providers.
       const text = readFileSync(file, "utf8");
-      for (const [, spec] of text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
+      for (const spec of runtimeImports(text)) {
         if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
         const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
         const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);
@@ -367,6 +396,20 @@ describe("the packs' boundaries", () => {
     visit(entry);
     return seen;
   }
+
+  it("follows runtime imports and re-exports, but not erased type imports", () => {
+    expect(runtimeImports(`
+      import type { A } from "./type-only";
+      import { type B } from "./inline-type";
+      export type { C } from "./export-type";
+      export { type D } from "./inline-export-type";
+      import { value } from "./runtime";
+      import "./side-effect";
+      export { other } from "./re-export";
+      export const result = value;
+      export const load = () => import("./dynamic");
+    `)).toEqual(["./runtime", "./side-effect", "./re-export", "./dynamic"]);
+  });
 
   it("the console's pack (index.ts, the forge tour's sample in the app) reaches nothing of the app layer", () => {
     const reached = [...reach(join(SRC, "fixtures/shop/index.ts"))];
