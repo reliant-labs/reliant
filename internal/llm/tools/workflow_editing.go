@@ -136,7 +136,7 @@ func (t *createWorkflowTool) Execute(ctx *rctx.ToolContext, args CreateWorkflowP
 		"Workflow '%s' created successfully.\n\nID: %s\nSlug: %s\n\nPass this `id` (%[2]s) to every subsequent call: `get_workflow` to view the definition, `edit_workflow`/`write_workflow` to modify it, and the scenario tools. Nothing remembers which workflow this chat is working on.",
 		workflowName, draftID, slug,
 	), status)
-	responseText += fileWorkflowSecretAsks(ctx, runCallers(t.repo), t.secrets, draftID, change.NewDef, status)
+	responseText += fileWorkflowSecretAsks(ctx, runCallers(t.repo), t.secrets, draftID, change.NewDef, status, 1)
 
 	return WithResponseMetadata(NewTextResponse(responseText), result), nil
 }
@@ -368,7 +368,7 @@ func (t *editWorkflowTool) editOnce(ctx *rctx.ToolContext, args EditWorkflowPara
 	}
 
 	text := change.check.outcome("Workflow updated successfully.\n\nUse `get_workflow` to see the full result.", status)
-	text += fileWorkflowSecretAsks(ctx, runCallers(t.repo), t.secrets, draft.ID, change.NewDef, status)
+	text += fileWorkflowSecretAsks(ctx, runCallers(t.repo), t.secrets, draft.ID, change.NewDef, status, change.Version+1)
 	return NewTextResponse(text), false
 }
 
@@ -610,7 +610,7 @@ func (t *writeWorkflowTool) Execute(ctx *rctx.ToolContext, args WriteWorkflowPar
 		"Workflow '%s' %s successfully.\n\nID: %s\nSlug: %s (use in ref: fields)\n\nUse `get_workflow` to see the full result.",
 		draft.Name, action, draft.ID, draft.Slug,
 	), status)
-	responseText += fileWorkflowSecretAsks(ctx, runCallers(t.repo), t.secrets, draft.ID, args.Content, status)
+	responseText += fileWorkflowSecretAsks(ctx, runCallers(t.repo), t.secrets, draft.ID, args.Content, status, change.Version+1)
 
 	return WithResponseMetadata(NewTextResponse(responseText), result), nil
 }

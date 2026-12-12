@@ -30,6 +30,9 @@ type DeclaredInput struct {
 	// UserID's) and WorkflowPath (a file of ProjectID, relative to the
 	// project root).
 	WorkflowID, WorkflowSlug, WorkflowPath string
+	// SavedVersion binds a tool call's asks to the approved saved draft.
+	// Required with ToolCallID; non-tool callers file independently reviewed cards.
+	SavedVersion int64
 	// ToolCallID is the workflow tool call whose approved save files them.
 	ToolCallID string
 	Asks       []secretasks.Ask
@@ -55,6 +58,9 @@ func (s *Service) FileDeclared(ctx context.Context, in DeclaredInput) ([]Declare
 	}
 	if s.deps.Versions == nil {
 		return nil, svcerr.WithReason(svcerr.FailedPrecondition("secret requests are not available here"), ReasonUnavailable)
+	}
+	if in.ToolCallID != "" && (in.SavedVersion <= 0 || in.WorkflowID == "" || in.WorkflowPath != "") {
+		return nil, svcerr.FailedPrecondition("an approved workflow save must name its saved version")
 	}
 	if in.UserID == "" || in.OrgID == "" {
 		return nil, svcerr.FailedPrecondition("a secret request is made for a person in an organization; this workflow has no organization")
@@ -89,6 +95,9 @@ func (s *Service) FileDeclared(ctx context.Context, in DeclaredInput) ([]Declare
 		if d == nil || d.UserID != in.UserID {
 			return nil, svcerr.NotFound("workflow")
 		}
+		if in.SavedVersion > 0 && d.Version != in.SavedVersion {
+			return nil, svcerr.FailedPrecondition("the workflow changed after the approved save; review it again before requesting secrets")
+		}
 		p.Source, p.WorkflowID = core.WorkflowSourceAccount, in.WorkflowID
 	case in.WorkflowPath != "" && in.WorkflowID == "" && in.ProjectID != "":
 		p.Source, p.ProjectID, p.Path = core.WorkflowSourceProject, in.ProjectID, workflowref.ProjectRelative(strings.TrimSpace(in.WorkflowPath))
@@ -101,6 +110,20 @@ func (s *Service) FileDeclared(ctx context.Context, in DeclaredInput) ([]Declare
 	}
 	if v.Ref == "" {
 		return nil, svcerr.FailedPrecondition("this workflow has no name its runs record, so it cannot be granted a secret")
+	}
+	// Version resolution reads the draft again. Check after it too, so an
+	// update during that read cannot attach this approval to a newer digest.
+	if in.SavedVersion > 0 {
+		if s.deps.Drafts == nil {
+			return nil, svcerr.NotFound("workflow")
+		}
+		d, err := s.deps.Drafts.LoadWorkflowDraft(ctx, in.WorkflowID)
+		if err != nil {
+			return nil, err
+		}
+		if d == nil || d.Version != in.SavedVersion {
+			return nil, svcerr.FailedPrecondition("the workflow changed after the approved save; review it again before requesting secrets")
+		}
 	}
 	p.Digest = v.Digest
 	out := make([]DeclaredResult, 0, len(in.Asks))

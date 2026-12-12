@@ -93,7 +93,7 @@ func (r secretRequester) RequestSecret(ctx context.Context, in tools.SecretReque
 func (r secretRequester) FileDeclaredSecrets(ctx context.Context, in tools.DeclaredSecrets) ([]tools.DeclaredSecretFiled, error) {
 	results, err := r.svc.FileDeclared(ctx, secretrequests.DeclaredInput{
 		UserID: in.UserID, OrgID: in.OrgID, ChatID: in.ChatID, ProjectID: in.ProjectID,
-		WorkflowID: in.WorkflowID, ToolCallID: in.ToolCallID, Asks: in.Asks,
+		WorkflowID: in.WorkflowID, SavedVersion: in.SavedVersion, ToolCallID: in.ToolCallID, Asks: in.Asks,
 	})
 	if err != nil {
 		return nil, err

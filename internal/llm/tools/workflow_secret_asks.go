@@ -29,6 +29,7 @@ import (
 type DeclaredSecrets struct {
 	UserID, OrgID, ChatID, ProjectID string
 	WorkflowID                       string
+	SavedVersion                     int64
 	ToolCallID                       string
 	Asks                             []secretasks.Ask
 }
@@ -74,7 +75,7 @@ func workflowToolOptionsOf(opts []WorkflowToolOption) workflowToolOptions {
 // fileWorkflowSecretAsks files what the definition just saved as draftID
 // asks for, and returns the lines the tool's result adds ("" when it asks
 // for nothing). It never fails the save: a refusal is reported.
-func fileWorkflowSecretAsks(ctx *rctx.ToolContext, repo runCallerStore, filer DeclaredSecretFiler, draftID, def string, status db.WorkflowDraftStatus) string {
+func fileWorkflowSecretAsks(ctx *rctx.ToolContext, repo runCallerStore, filer DeclaredSecretFiler, draftID, def string, status db.WorkflowDraftStatus, savedVersion int64) string {
 	wf, err := wfyaml.ParseDraftWorkflow([]byte(def))
 	if err != nil {
 		return ""
@@ -100,7 +101,7 @@ func fileWorkflowSecretAsks(ctx *rctx.ToolContext, repo runCallerStore, filer De
 	}
 	results, err := filer.FileDeclaredSecrets(ctx.Context, DeclaredSecrets{
 		UserID: caller.userID, OrgID: ptr.From(caller.chat.OrgID), ChatID: caller.chat.ID, ProjectID: caller.chat.ProjectID,
-		WorkflowID: draftID, ToolCallID: currentToolCallID(ctx), Asks: asks,
+		WorkflowID: draftID, SavedVersion: savedVersion, ToolCallID: currentToolCallID(ctx), Asks: asks,
 	})
 	if err != nil {
 		return "\n\nSecret requests: not filed for " + list + ": " + requestErrorText(err)

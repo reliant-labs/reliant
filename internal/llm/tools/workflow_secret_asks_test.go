@@ -87,6 +87,7 @@ func TestApprovedSaveFilesTheWorkflowsSecretAsks(t *testing.T) {
 	assert.Equal(t, org, got.OrgID)
 	assert.Equal(t, chatID, got.ChatID)
 	assert.Equal(t, call.ID, got.ToolCallID)
+	assert.EqualValues(t, 1, got.SavedVersion)
 	assert.NotEmpty(t, got.WorkflowID)
 	require.Len(t, got.Asks, 1)
 	assert.Equal(t, secretasks.KindMint, got.Asks[0].Kind)
