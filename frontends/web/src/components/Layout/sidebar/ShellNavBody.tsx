@@ -15,6 +15,7 @@ import React, { memo, useLayoutEffect, useMemo, useState } from "react";
 
 import { appScope, AppScopeProvider } from "@/fixtures/scope";
 import { useEngineAppsAccess } from "@/hooks/useEngineAppsAccess";
+import { useGtmOrgSwitch } from "@/components/Gtm/shared/orgEnablement";
 import { settingsPath } from "@/lib/paths";
 
 import { useGtmAccess } from "../../Gtm/shared/access";
@@ -100,6 +101,9 @@ function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onB
   // Settings › Engine apps is org-gated too (hooks/useEngineAppsAccess.ts):
   // asked only on a Settings page, where Settings' sections take the nav.
   const engineApps = useEngineAppsAccess({ ask: isAtOrBelow(pathname, settingsPath()) }).enabled;
+  // Settings › Features is listed only where the deployment offers GTM's
+  // org switch (Gtm/shared/orgEnablement.ts), asked on Settings pages only.
+  const gtmSwitch = useGtmOrgSwitch({ ask: isAtOrBelow(pathname, settingsPath()) }).selfServe;
   const ctx = useMemo<NavCtx>(
     () => ({
       pathname,
@@ -111,9 +115,9 @@ function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onB
       console,
       page: consolePageOf(pathname)?.page ?? null,
       orgPage: orgPageOf(pathname),
-      features: { gtm, engineApps },
+      features: { gtm, engineApps, gtmSwitch },
     }),
-    [pathname, search, shell.mode, shell.projectId, shell.name, shell.app, console, gtm, engineApps],
+    [pathname, search, shell.mode, shell.projectId, shell.name, shell.app, console, gtm, engineApps, gtmSwitch],
   );
   return <NavRenderer config={config} ctx={ctx} slots={slots} onNavigate={onNavigate} flat={flat} onBack={onBack} topLevel={topLevel} appendix={appendix} />;
 }

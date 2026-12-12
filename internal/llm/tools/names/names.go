@@ -223,6 +223,17 @@ const (
 	// The reply watcher's step: record a new Gmail message as a reply to a
 	// sent GTM email (node-exposed; node_exposure.go).
 	ToolRecordGtmReply = "record_gtm_reply"
+	// GTM signals: the signal watcher's steps (list_gtm_signal_monitors,
+	// filter_new_gtm_signals, save_gtm_signals, list_gtm_signals,
+	// mark_gtm_signals_digested; node-exposed, node_exposure.go) and a
+	// chat's PAUSED monitor.
+	ToolListGtmSignalMonitors  = "list_gtm_signal_monitors"
+	ToolFilterNewGtmSignals    = "filter_new_gtm_signals"
+	ToolSaveGtmSignals         = "save_gtm_signals"
+	ToolListGtmSignals         = "list_gtm_signals"
+	ToolSaveGtmSignalMonitor   = "save_gtm_signal_monitor"
+	ToolMarkGtmSignalsDigested = "mark_gtm_signals_digested"
+
 	// GTM events: read them, record a chat's (SUGGESTED) and the people
 	// met there, and the event finder's first and last steps
 	// (node-exposed; node_exposure.go).
@@ -257,6 +268,7 @@ var AllToolNames = []string{
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolGetGtmThread, ToolRecordGtmReply, ToolRunGtmBlogPublisher,
+	ToolListGtmSignalMonitors, ToolFilterNewGtmSignals, ToolSaveGtmSignals, ToolListGtmSignals, ToolSaveGtmSignalMonitor, ToolMarkGtmSignalsDigested,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
 	ToolParseGtmEventFeed,
@@ -365,8 +377,10 @@ var AllToolTags = []string{
 // cannot be imported here. TestNodeExposedToolNamesMatchTable in the tools
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
-	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetGtmEventFinderConfig, ToolGetRun, ToolListGtmCrmOutbox, ToolNotify,
-	ToolPlanGtmCrmSetup, ToolParseGtmEventFeed, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvents, ToolSendToRun,
+	ToolAckGtmCrmSync, ToolFilterNewGtmSignals, ToolGenerateImage, ToolGetGtmDraftingBrief, ToolGetGtmEventFinderConfig,
+	ToolGetRun, ToolListGtmCrmOutbox, ToolListGtmSignalMonitors, ToolListGtmSignals, ToolMarkGtmSignalsDigested, ToolNotify,
+	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvents, ToolSaveGtmSignals,
+	ToolSendToRun,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.
