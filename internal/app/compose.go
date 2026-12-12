@@ -245,6 +245,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Attachments:     store.NewDaemonAttachmentExtStore(g.Database().ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.Database().ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.Database().ORM()),
+		Dismissals:      store.NewProjectPathDismissalExtStore(g.Database().ORM()),
 		Pools:           store.NewMachinePoolExtStore(g.Database().ORM()),
 		UserUpdateHub:   g.UserUpdateHub(),
 		StatePublisher:  g.DaemonStatePublisher(),
