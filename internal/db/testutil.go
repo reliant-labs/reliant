@@ -21,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/reliant-labs/forge/pkg/crypto"
+	"github.com/reliant-labs/forge/pkg/observe/dbtrace"
 	"github.com/reliant-labs/forge/pkg/pgtest"
 	forgedb "github.com/reliant-labs/reliant/db"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
@@ -490,7 +491,7 @@ func waitForTestConnections(tb testing.TB, raw *sql.DB, dsn string, cleanup func
 	}
 	// pgtest's pool holds a connection from its ping; the new pool replaces it.
 	_ = raw.Close()
-	pool := sql.OpenDB(tooManyClientsConnector{Connector: base})
+	pool := dbtrace.OpenDB(tooManyClientsConnector{Connector: base})
 	return pool, dsn, func() {
 		_ = pool.Close()
 		cleanup()
