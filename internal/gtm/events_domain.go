@@ -282,7 +282,16 @@ type EventFinderConfig struct {
 	Preferences EventPreferences
 	Topics      []string
 	Sources     []EventSource
+	// CFPsClosing are the CONSIDERING and REGISTERED events whose call for
+	// papers closes within CFPClosingWindow, soonest first.
+	CFPsClosing []Event
+	// Audiences are the positioning's audiences, for the judge's fit.
+	Audiences []string
 }
+
+// CFPClosingWindow is how soon a CFP deadline is "closing" for the finder's
+// digest.
+const CFPClosingWindow = 14 * 24 * time.Hour
 
 // SaveEventInput is one event a finder (or a chat) saves as SUGGESTED.
 type SaveEventInput struct {

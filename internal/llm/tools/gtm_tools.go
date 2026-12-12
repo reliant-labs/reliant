@@ -137,6 +137,7 @@ type GTMService interface {
 	AddEventContacts(ctx context.Context, actor gtm.Actor, in gtm.AddEventContactsInput) ([]gtm.EventContact, error)
 	GetEventFinderConfig(ctx context.Context, actor gtm.Actor) (gtm.EventFinderConfig, error)
 	SaveEvents(ctx context.Context, actor gtm.Actor, in gtm.SaveEventsInput) (gtm.SaveEventsResult, error)
+	ParseEventFeed(ctx context.Context, actor gtm.Actor, in gtm.ParseEventFeedInput) (gtm.ParseEventFeedResult, error)
 }
 
 // GTMEmailSender is send_gtm_email's logic: internal/gtm/email's *Approver,
