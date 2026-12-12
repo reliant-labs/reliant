@@ -1,4 +1,4 @@
--- forge:backward-compatible — one new text column on gtm_items with a constant default (a catalog change), two NOT VALID CHECKs (validated in 20261212013934_gtm_items_sent_via_validate), and the SENT-record CHECK replaced by a weaker one; the previous release never names the column, its inserts take the default, its Gmail sends still carry a Gmail id, and it never writes a mail-app send.
+-- forge:backward-compatible — one new text column on gtm_items with a constant default (a catalog change), two NOT VALID CHECKs (validated in 20261212043716_gtm_items_sent_via_validate), and the SENT-record CHECK replaced by a weaker one; the previous release never names the column, its inserts take the default, its Gmail sends still carry a Gmail id, and it never writes a mail-app send.
 
 -- Migration: gtm_items_sent_via
 -- Created: 2026-12-11T04:59:05Z
@@ -22,7 +22,7 @@
 -- approved text (approval_hash) are required of all. The new CHECK is added
 -- NOT VALID, so gtm_items' ACCESS EXCLUSIVE lock is held for catalog changes
 -- only; every existing row satisfies it (the old CHECK, which is stricter,
--- held for all of them), and 20261212013934_gtm_items_sent_via_validate
+-- held for all of them), and 20261212043716_gtm_items_sent_via_validate
 -- validates them in its own transaction. lock_timeout bounds the wait behind
 -- a long transaction, and the next deploy retries.
 --

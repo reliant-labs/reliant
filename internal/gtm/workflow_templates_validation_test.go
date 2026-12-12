@@ -374,8 +374,10 @@ func TestFundraisingReviewTemplate(t *testing.T) {
 // of the founder asynchronously, last week's answer read by its key.
 func TestGrowthReviewTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "growth-review")
-	assert.Equal(t, []string{"get_gtm_campaign_brief", "read_product_analytics", "list_gtm_calendar", "save_gtm_item"}, agentTools(t, nodes["review"]))
+	assert.Equal(t, []string{"get_gtm_campaign_brief", "read_product_analytics", "list_gtm_metrics", "list_gtm_calendar", "save_gtm_item"}, agentTools(t, nodes["review"]))
 	assert.Equal(t, map[string]any{"id": "", "status": "REVIEW", "format": "OTHER"}, boundParams(nodes["review"], "save_gtm_item"))
+	assert.Contains(t, seed.Definition, "list_gtm_metrics (from and to", "falls back to the metrics recorded by hand")
+	assert.Contains(t, seed.Definition, `"(recorded by a person|an agent, <source>)"`, "and labels where each number came from")
 	for _, id := range []string{"last_week", "ask"} {
 		assert.Equal(t, "ask_question", nodes[id]["type"])
 		args := nodes[id]["args"].(map[string]any)
@@ -411,7 +413,7 @@ func TestInvestorUpdateTemplate(t *testing.T) {
 	assert.Equal(t, []any{}, doc.Inputs["repos"]["default"])
 
 	for _, id := range []string{"draft", "redraft"} {
-		assert.Equal(t, []string{"get_gtm_campaign_brief", "read_product_analytics", "list_gtm_campaigns", "list_gtm_prospects", "list_gtm_calendar", "check_gtm_claims"}, agentTools(t, nodes[id]), id)
+		assert.Equal(t, []string{"get_gtm_campaign_brief", "read_product_analytics", "list_gtm_metrics", "list_gtm_campaigns", "list_gtm_prospects", "list_gtm_calendar", "check_gtm_claims"}, agentTools(t, nodes[id]), id)
 	}
 	assert.Equal(t, []string{"list_gtm_calendar", "save_gtm_item"}, agentTools(t, nodes["save"]))
 	assert.Equal(t, map[string]any{"status": "REVIEW", "campaign_id": "{{ inputs.campaign_id }}"}, boundParams(nodes["save"], "save_gtm_item"))
@@ -420,7 +422,7 @@ func TestInvestorUpdateTemplate(t *testing.T) {
 	assert.Equal(t, "github/issue.search@1", search["uses"])
 	assert.Equal(t, strings.Count(seed.Definition, "uses: "), 1, "the GitHub search is its only action")
 	draft := nodes["draft"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
-	for _, s := range []string{"template active_users, period month", "template retention, period month", `"not measured this month"`, "Never estimate"} {
+	for _, s := range []string{"template active_users, period month", "template retention, period month", `"not measured this month"`, "Never estimate", "list_gtm_metrics from", `"unverified" when its status is UNVERIFIED`, "posts published in the month"} {
 		assert.Contains(t, draft, s)
 	}
 }
