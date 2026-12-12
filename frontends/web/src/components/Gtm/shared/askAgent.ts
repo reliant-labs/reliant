@@ -184,6 +184,17 @@ export function draftPositioningPrompt(route: GtmChatRoute): string {
   ].join(" ");
 }
 
+/**
+ * Signals › Set up Signal watch: the `signal-watch` GTM workflow template
+ * (every 2 hours, no machine) searches with the org's ACTIVE monitors and
+ * leaves a digest in the Inbox. Built as the person's own workflow, a draft.
+ */
+export const SIGNAL_WATCH_PROMPT = [
+  "Load the workflow-builder skill, then set up the Signal watch workflow from the GTM workflow template `signal-watch` as my own user workflow with create_workflow.",
+  "It runs every 2 hours with no machine: it searches Hacker News with this org's active signal monitors, scores what it finds and leaves a digest in my Inbox. It never posts or replies.",
+  "Leave it as a draft: never enable it or run it. I will review it and turn it on myself.",
+].join("\n");
+
 /** The event a prompt is about: its id, name and the links the agent may read. */
 export interface AskEvent {
   id: string;
