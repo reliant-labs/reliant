@@ -159,7 +159,7 @@ func TestUnusableIntegrationsAreWithheldByTheResolver(t *testing.T) {
 	}
 
 	everything := map[string]bool{
-		"github": true, "slack": true, "gmail": true, "twilio": true, "sentry": true, "growth": true, "attio": true,
+		"github": true, "slack": true, "gmail": true, "twilio": true, "sentry": true, "growth": true, "attio": true, "apollo": true,
 		"google_calendar": true, "google_sheets": true, "google_drive": true, "google_docs": true,
 	}
 	caps := resolve(tools.ToolAccess{LoadableAll: true, Preloaded: []string{"github__issue_get", tools.ToolFetch}}, everything)
