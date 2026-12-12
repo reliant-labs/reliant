@@ -1,0 +1,2 @@
+-- forge:backward-compatible — no schema changes.
+-- Superseded by 20261211233906_project_path_dismissals.up.sql on main.
