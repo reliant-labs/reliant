@@ -147,8 +147,8 @@ export function inboxPath(ctx?: PathContext): string {
   return withOrg("/inbox", ctx);
 }
 
-/** A GTM page (components/Gtm): Strategies (with the strategy library), Campaigns, Calendar, Channels, Positioning & facts, Settings. */
-export type GtmPage = "strategy" | "campaigns" | "calendar" | "channels" | "positioning" | "settings";
+/** A GTM page (components/Gtm): Strategies (with the strategy library), Campaigns, Calendar, Events, Channels, Positioning & facts, Settings. */
+export type GtmPage = "strategy" | "campaigns" | "calendar" | "events" | "channels" | "positioning" | "settings";
 
 /** The GTM area (`/gtm` is its Overview); `page` one of its pages. Gated per org (components/Gtm/shared/access.ts). */
 export function gtmPath(page?: GtmPage, ctx?: PathContext): string {

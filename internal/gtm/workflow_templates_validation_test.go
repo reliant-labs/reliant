@@ -66,10 +66,11 @@ func TestReplyWatcherTemplate(t *testing.T) {
 	assert.Contains(t, trig.GetFilter(), "'CATEGORY_PROMOTIONS' in trigger.payload.data.label_ids")
 }
 
-// The CRM sync's seed: no model and no machine; the key a declared secret
-// of control-plane/prod that appears ONLY as the bearer header of its
-// http/request actions; every request to the literal Attio origin plus a
-// path GTM rendered, with redirects off; the GTM steps are its tools.
+// The CRM sync's seed: no model and no machine; every request goes through
+// the attio integration (whose origin is fixed) on the workflow's Attio
+// connection, a path GTM rendered and nothing else; no workflow secret; a
+// free connection check first, so a missing or revoked connection touches no
+// outbox row; the GTM steps are its tools.
 func TestCRMSyncTemplate(t *testing.T) {
 	var seed gtm.DefaultWorkflowTemplate
 	for _, d := range gtm.DefaultWorkflowTemplates() {
@@ -78,63 +79,33 @@ func TestCRMSyncTemplate(t *testing.T) {
 		}
 	}
 	require.Equal(t, "crm-sync", seed.Key)
+	assert.Equal(t, int32(6), seed.Version)
 	assert.False(t, seed.NeedsMachine)
 	assert.False(t, seed.NeedsMCP)
 	assert.Equal(t, []string{"ack_gtm_crm_sync", "list_gtm_crm_outbox", "plan_gtm_crm_setup", "resolve_gtm_crm_stage"}, gtm.RequiredTools(seed.Definition))
 	for _, s := range []string{"record_permission:read-write", "object_configuration:read-write", "note:read-write", "user_management:read",
-		"reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET",
+		"connect Attio in Settings, Integrations", "attio_connection",
 		// The rollout check and the rollback.
 		"single test contact", "turn the workflow and the CRM connector off",
-		"reliant forge env secret deny --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET"} {
+		// Workflows made from v5 keep their secret.
+		"with the hosted secret ATTIO_SECRET, keeps working unchanged"} {
 		assert.Contains(t, seed.DescriptionMD, s)
 	}
-	// Allowing the secret is a person's act, and only once the org has
-	// approved it: an agent tailoring the template must never run it.
-	allow := strings.Index(seed.DescriptionMD, "reliant forge env secret allow")
-	condition := strings.Index(seed.DescriptionMD, "Only once your organization has approved secret access for this workflow")
-	require.GreaterOrEqual(t, condition, 0)
-	assert.Less(t, condition, allow, "the condition comes before the command")
-	assert.Contains(t, seed.DescriptionMD[allow:], "an agent never runs it")
-	assert.Contains(t, seed.Definition, "Only once your organization has approved secret access for this workflow")
-	assert.Contains(t, seed.Definition, "an agent never runs it")
+	assert.NotContains(t, seed.DescriptionMD, "secret allow", "no terminal step any more")
 
 	var doc map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte(seed.Definition), &doc))
 	assert.Equal(t, "gtm-crm-sync", doc["name"])
-	assert.Equal(t, map[string]any{"ATTIO_SECRET": map[string]any{"environment": "control-plane/prod"}}, doc["secrets"])
+	assert.NotContains(t, doc, "secrets")
+	assert.NotContains(t, seed.Definition, "secrets.")
+	assert.NotContains(t, seed.Definition, "http/request@1")
 	assert.Contains(t, doc["inputs"], "owner_email")
+	assert.Contains(t, doc["inputs"], "attio_connection")
+	assert.Equal(t, []any{"attio_check"}, doc["entry"])
 	assert.NotContains(t, seed.Definition, "builtin://agent", "no model")
 
-	// Every string that names a secret, by where it is.
-	var secretUses []string
-	var walk func(path string, v any)
-	walk = func(path string, v any) {
-		switch x := v.(type) {
-		case map[string]any:
-			for k, e := range x {
-				walk(path+"."+k, e)
-			}
-		case []any:
-			for _, e := range x {
-				walk(path+"[]", e)
-			}
-		case string:
-			if strings.Contains(x, "secrets.") {
-				secretUses = append(secretUses, path+"="+x)
-			}
-		}
-	}
-	walk("", doc["nodes"])
-	walk("", doc["edges"])
-	walk("", doc["inputs"])
-	walk("", doc["triggers"])
-	require.NotEmpty(t, secretUses)
-	for _, use := range secretUses {
-		assert.True(t, strings.HasSuffix(use, ".with.headers.Authorization=Bearer {{ secrets.ATTIO_SECRET }}"), "the secret only in the header slot: %s", use)
-	}
-
-	// Every request: http/request@1, the literal origin plus a rendered
-	// path, no redirect followed, the bearer header.
+	// Every request: attio/request@1 on the workflow's connection, one
+	// rendered path and nothing that could name a host or a header.
 	actions := 0
 	var visit func(nodes []any)
 	visit = func(nodes []any) {
@@ -148,20 +119,24 @@ func TestCRMSyncTemplate(t *testing.T) {
 			}
 			actions++
 			id := node["id"]
-			assert.Equal(t, "http/request@1", node["uses"], id)
+			assert.Equal(t, "{{ inputs.attio_connection }}", node["connection"], id)
+			if id == "attio_check" {
+				assert.Equal(t, "attio/self.get@1", node["uses"])
+				assert.Nil(t, node["with"])
+				continue
+			}
+			assert.Equal(t, "attio/request@1", node["uses"], id)
 			with := node["with"].(map[string]any)
-			url := with["url"].(string)
-			assert.True(t, strings.HasPrefix(url, "https://api.attio.com/v2{{ "), "%v: %s", id, url)
-			assert.Equal(t, 1, strings.Count(url, "{{"), "%v: one rendered path, after the literal origin", id)
-			assert.Equal(t, false, with["follow_redirects"], id)
-			// A 2xx that is not JSON fails the step (FAILED, an attempt),
-			// never a null answer acknowledged DONE.
-			assert.Equal(t, "json", with["response_format"], id)
-			assert.Equal(t, map[string]any{"Authorization": "Bearer {{ secrets.ATTIO_SECRET }}"}, with["headers"], id)
+			path := with["path"].(string)
+			assert.True(t, strings.HasPrefix(path, "{{ ") && strings.HasSuffix(path, " }}"), "%v: %s", id, path)
+			assert.Equal(t, 1, strings.Count(path, "{{"), "%v: one rendered path", id)
+			for k := range with {
+				assert.Contains(t, []string{"method", "path", "body"}, k, "%v: %s", id, k)
+			}
 		}
 	}
 	visit(doc["nodes"].([]any))
-	assert.Equal(t, 7, actions, "statuses, members, create, statuses again, call, read, write")
+	assert.Equal(t, 8, actions, "connection check, statuses, members, create, statuses again, call, read, write")
 }
 
 // seedNodes decodes a seed's top-level nodes by id.
@@ -241,7 +216,7 @@ func TestFounderRemindersTemplate(t *testing.T) {
 // redrafts once; the saving agent can only create items, in REVIEW.
 func TestDrafterTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "drafter")
-	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 is refreshed")
+	assert.Equal(t, int32(3), seed.Version, "a SEED row of v1 or v2 is refreshed")
 	for _, id := range []string{"draft", "redraft"} {
 		for _, tool := range agentTools(t, nodes[id]) {
 			assert.False(t, strings.HasPrefix(tool, "save_") || strings.HasPrefix(tool, "update_") || strings.HasPrefix(tool, "send_"), "%s may not write: %s", id, tool)
@@ -256,6 +231,36 @@ func TestDrafterTemplate(t *testing.T) {
 	assert.Contains(t, nodes["select"]["outputs"].(map[string]any)["drafts"], "inputs.channel_keys", "the workflow, not the model, keeps the channels asked for")
 	assert.Contains(t, nodes["redraft"]["condition"], "size(r.violations) > 0")
 	assert.Equal(t, nodes["redraft"]["condition"], nodes["recheck"]["condition"])
+}
+
+// Drafter v3's link checks: a draft's own utm_ parameters and an http://
+// link fail it (the save tags https links to the org's sites); a plain
+// https link passes.
+func TestDrafterLinkChecks(t *testing.T) {
+	_, nodes := seedNodes(t, "drafter")
+	for _, tc := range []struct {
+		body string
+		want []any
+	}{
+		{"Read https://acme.dev/forge and https://example.com/a?b=1.", []any{}},
+		{"Read [it](https://acme.dev/forge?utm_source=x).", []any{"a link with its own utm_ parameters (leave them out: GTM tags links to your own sites when it saves the draft, per channel and campaign)"}},
+		{"Read https://acme.dev/?a=1&UTM_campaign=mine", []any{"a link with its own utm_ parameters (leave them out: GTM tags links to your own sites when it saves the draft, per channel and campaign)"}},
+		{"Read (http://acme.dev).", []any{"an http:// link (use https://: only an https link to your own sites is tagged)"}},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			draft := map[string]any{"key": "d", "channel_key": "linkedin", "channel_id": "c", "title": "Title", "body_md": tc.body, "claims_checked": true}
+			ctx := &wfcel.NodeResolutionContext{
+				Inputs: map[string]any{"channel_keys": []string{}, "hashtag_channels": []string{}},
+				Nodes:  map[string]any{"select": map[string]any{"drafts": []any{draft}}},
+			}
+			checked, err := wfcel.EvaluateTemplate(nodes["check"]["outputs"].(map[string]any)["results"].(string), ctx)
+			require.NoError(t, err)
+			rows, ok := checked.([]any)
+			require.True(t, ok, "%T", checked)
+			require.Len(t, rows, 1)
+			assert.ElementsMatch(t, tc.want, rows[0].(map[string]any)["violations"])
+		})
+	}
 }
 
 func TestDrafterRedraftChannelIdentity(t *testing.T) {
