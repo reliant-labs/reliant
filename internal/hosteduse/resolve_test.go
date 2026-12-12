@@ -181,6 +181,36 @@ func TestResolveSecretsShowsAControlPlaneRefusalAndDoesNotRetryIt(t *testing.T) 
 	assert.EqualValues(t, 1, calls.Load())
 }
 
+// A not-listed refusal names its ref in headers; the error carries the ref
+// when it is one this request asked for, and nothing otherwise.
+func TestResolveSecretsReadsTheNotListedRef(t *testing.T) {
+	other := stepsecrets.Ref{Environment: "trader/prod", Name: "OTHER_KEY"}
+	for name, tc := range map[string]struct {
+		code, ref string
+		want      *stepsecrets.Ref
+	}{
+		"not listed":          {refusalNotListed, "trader/prod|OTHER_KEY", &other},
+		"another cause":       {"host_not_allowed", "trader/prod|OTHER_KEY", nil},
+		"no cause":            {"", "trader/prod|OTHER_KEY", nil},
+		"a ref not asked for": {refusalNotListed, "trader/prod|NOT_ASKED", nil},
+		"malformed ref":       {refusalNotListed, "trader/prod", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _, _ := newController(t, func(_ int, w http.ResponseWriter) {
+				if tc.code != "" {
+					w.Header().Set(refusalHeader, tc.code)
+				}
+				w.Header().Set(refusalRefHeader, tc.ref)
+				http.Error(w, "workflow \"x\" may not use secret OTHER_KEY in trader/prod", http.StatusForbidden)
+			})
+			_, err := resolveInActivity(t, c, "Action", []stepsecrets.Ref{traderRef, other})
+			var denied *stepsecrets.DeniedError
+			require.ErrorAs(t, err, &denied)
+			assert.Equal(t, tc.want, denied.NotListed)
+		})
+	}
+}
+
 func TestResolveSecretsTreatsAnUnshowableRefusalAsGeneric(t *testing.T) {
 	for name, body := range map[string]string{
 		"generic":   genericDenial,

@@ -20,6 +20,7 @@ import (
 	mlremediationv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/ml_remediation/v1/controlplanev1connect"
 	organizationv1 "github.com/reliant-labs/reliant/gen/controlplane/services/organization/v1"
 	organizationv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/organization/v1/controlplanev1connect"
+	secretstorev1connect "github.com/reliant-labs/reliant/gen/controlplane/services/secret_store/v1/controlplanev1connect"
 	userv1 "github.com/reliant-labs/reliant/gen/controlplane/services/user/v1"
 	userv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/user/v1/controlplanev1connect"
 )
@@ -153,6 +154,7 @@ type client struct {
 	daemons        daemonv1connect.DaemonServiceClient
 	organizations  organizationv1connect.OrganizationServiceClient
 	deploy         deployv1connect.DeployServiceClient
+	secretStore    secretstorev1connect.SecretStoreServiceClient
 	mlRemediations mlremediationv1connect.MlRemediationServiceClient
 }
 
@@ -187,6 +189,7 @@ func New(deps Deps) Service {
 		daemons:        daemonv1connect.NewDaemonServiceClient(rpcClient, baseURL, rpcOpts...),
 		organizations:  organizationv1connect.NewOrganizationServiceClient(rpcClient, baseURL, rpcOpts...),
 		deploy:         deployv1connect.NewDeployServiceClient(rpcClient, baseURL, rpcOpts...),
+		secretStore:    secretstorev1connect.NewSecretStoreServiceClient(rpcClient, baseURL, rpcOpts...),
 		mlRemediations: mlremediationv1connect.NewMlRemediationServiceClient(rpcClient, baseURL, rpcOpts...),
 	}
 }

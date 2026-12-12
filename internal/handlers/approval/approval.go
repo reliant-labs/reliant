@@ -197,6 +197,19 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 		}
 		ids = kept
 	}
+	// A secret-request card is decided at control-plane by an owner or admin
+	// of its organization, as themselves: never in a batch, and never by the
+	// chat's owner as such.
+	if kept, heldCard := withoutSecretRequestCards(ctx, s, ids); heldCard != nil {
+		if len(kept) == 0 {
+			if heldCard.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+				return "", 0, 0, notActionable(heldCard)
+			}
+			return "", 0, 0, svcerr.WithReason(svcerr.FailedPrecondition(
+				"A request to use a secret is decided on its own, by an owner or admin of its organization: not in a batch."), ReasonGrantApprovedAlone)
+		}
+		ids = kept
+	}
 	// A connection proposal is approved only by making its connection, one
 	// at a time: a batch leaves it pending, and approving it alone needs the
 	// connection, checked against the proposal (connection_proposal.go).

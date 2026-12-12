@@ -146,6 +146,9 @@ const (
 
 	// Ask a person to connect an integration, on an approval card.
 	ToolProposeConnection = "propose_connection"
+	// Ask an organization's owners and admins to let a workflow use a
+	// secret of the hosted secret store (files a control-plane request).
+	ToolRequestCredential = "request_credential"
 
 	// Run one command with stored secrets in its environment, after the
 	// person approves that exact use on a card.
@@ -256,7 +259,7 @@ var AllToolNames = []string{
 	ToolView, ToolWrite, ToolEdit, ToolFindReplace,
 	ToolShell, ToolShellList, ToolShellOutput, ToolShellWait, ToolShellKill,
 	ToolWaitForMachine, ToolListMachines, ToolManageMachine, ToolManageMachinePool,
-	ToolProposeConnection,
+	ToolProposeConnection, ToolRequestCredential,
 	ToolRunWithSecrets,
 	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults,
 	// GTM (feature-gated)

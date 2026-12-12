@@ -77,3 +77,11 @@ type RunDeciders interface {
 type ConnectionGrantDecider interface {
 	DecideFromCard(ctx context.Context, caller, requestID string, approve bool) error
 }
+
+// SecretRequestReconciler closes a secret-request card to what control-plane
+// says of its request, for a caller who administers the request's
+// organization. handled is false for any other approval.
+// *secretrequests.Service implements it.
+type SecretRequestReconciler interface {
+	Reconcile(ctx context.Context, caller, approvalID string, approve bool) (handled bool, err error)
+}

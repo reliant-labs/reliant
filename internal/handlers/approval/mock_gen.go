@@ -701,3 +701,54 @@ func (m *MockConnectionGrantDecider) DecideFromCardCalls() []MockConnectionGrant
 
 // Compile-time check.
 var _ ConnectionGrantDecider = (*MockConnectionGrantDecider)(nil)
+
+// forge:section MockSecretRequestReconciler
+// forge:hash=fe513343e7147b09ebc00ca1d5efbd9c894df79ac99d193cb5be55547b1ac1f7
+
+// MockSecretRequestReconciler is a test mock for the SecretRequestReconciler interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockSecretRequestReconciler.<Method>Func not set" error.
+type MockSecretRequestReconciler struct {
+	contractkit.Recorder
+	ReconcileFunc func(context.Context, string, string, bool) (bool, error)
+}
+
+// Reconcile records the call and delegates to ReconcileFunc when set.
+func (m *MockSecretRequestReconciler) Reconcile(ctx context.Context, caller string, approvalID string, approve bool) (bool, error) {
+	m.Recorder.Record("Reconcile", ctx, caller, approvalID, approve)
+	if m.ReconcileFunc != nil {
+		return m.ReconcileFunc(ctx, caller, approvalID, approve)
+	}
+	return false, contractkit.MockNotSet("MockSecretRequestReconciler", "Reconcile")
+}
+
+// MockSecretRequestReconcilerReconcileCall is one recorded call of MockSecretRequestReconciler.Reconcile, one
+// field per parameter.
+type MockSecretRequestReconcilerReconcileCall struct {
+	Ctx        context.Context
+	Caller     string
+	ApprovalID string
+	Approve    bool
+}
+
+// ReconcileCalls returns every recorded Reconcile call, oldest first, with
+// its arguments typed. It reads the same log as Calls("Reconcile").
+func (m *MockSecretRequestReconciler) ReconcileCalls() []MockSecretRequestReconcilerReconcileCall {
+	var out []MockSecretRequestReconcilerReconcileCall
+	for _, c := range m.Recorder.Calls("Reconcile") {
+		var r MockSecretRequestReconcilerReconcileCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Caller, _ = c.Args[1].(string)
+		r.ApprovalID, _ = c.Args[2].(string)
+		r.Approve, _ = c.Args[3].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ SecretRequestReconciler = (*MockSecretRequestReconciler)(nil)

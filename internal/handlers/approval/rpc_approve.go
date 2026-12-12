@@ -17,6 +17,12 @@ func (s *Service) Approve(
 	if req.Msg.RequestId == "" {
 		return nil, svcerr.InvalidArgument("request_id is required")
 	}
+	if handled, err := s.reconcileSecretRequestCard(ctx, req.Msg.RequestId, true); handled || err != nil {
+		if err != nil {
+			return nil, err
+		}
+		return connect.NewResponse(&reliantv1.ApproveResponse{Success: true, Message: "Recorded the decision"}), nil
+	}
 	if handled, err := s.decideConnectionGrantCard(ctx, req.Msg.RequestId, true); handled || err != nil {
 		if err != nil {
 			return nil, err
