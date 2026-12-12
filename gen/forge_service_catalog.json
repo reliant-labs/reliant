@@ -87825,6 +87825,17 @@
     },
     {
       "consumer": "ToolsDaemon",
+      "field": "Dismissals",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.ProjectPathDismissals",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
       "field": "Installs",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.ProjectDaemons",
       "methods": [],
