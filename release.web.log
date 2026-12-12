@@ -1,0 +1,317 @@
+### failures: each one's own output, from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/37bc0fdf028e.20261212T142526Z/web.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-37bc0fdf028e.20261212T144212Z/e2e.log
+=== FAIL go TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks (e2e.log)
+=== RUN   TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+
+  ✓ Connected as account e2e-user-4d82c6a3 — head back to Reliant to start working.
+
+    Press Ctrl+C to disconnect.
+
+    story_16_run_with_secrets_test.go:189: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:189
+        	Error:      	"exit code: 126\ninjected: CLOUDFLARE_API_TOKEN (reliant/prod, v7)\n\nreliant: `credentials: none` command not run: secret exec requires namespace containment. Without the sandbox it could read the daemon's credential files, so it was refused. Run the daemon where unprivileged user, mount and PID namespaces are permitted (inside a container, its default seccomp profile blocks them)." does not contain "exit code: 0"
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+    story_16_run_with_secrets_test.go:191: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:191
+        	Error:      	"exit code: 126\ninjected: CLOUDFLARE_API_TOKEN (reliant/prod, v7)\n\nreliant: `credentials: none` command not run: secret exec requires namespace containment. Without the sandbox it could read the daemon's credential files, so it was refused. Run the daemon where unprivileged user, mount and PID namespaces are permitted (inside a container, its default seccomp profile blocks them)." does not contain "raw=[secret:[redacted]"
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+        	Messages:   	the raw value is masked
+    story_16_run_with_secrets_test.go:192: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:192
+        	Error:      	"exit code: 126\ninjected: CLOUDFLARE_API_TOKEN (reliant/prod, v7)\n\nreliant: `credentials: none` command not run: secret exec requires namespace containment. Without the sandbox it could read the daemon's credential files, so it was refused. Run the daemon where unprivileged user, mount and PID namespaces are permitted (inside a container, its default seccomp profile blocks them)." does not contain "APPLIED"
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+    story_16_run_with_secrets_test.go:193: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:193
+        	Error:      	"exit code: 126\ninjected: CLOUDFLARE_API_TOKEN (reliant/prod, v7)\n\nreliant: `credentials: none` command not run: secret exec requires namespace containment. Without the sandbox it could read the daemon's credential files, so it was refused. Run the daemon where unprivileged user, mount and PID namespaces are permitted (inside a container, its default seccomp profile blocks them)." does not contain "+ : [secret:[redacted]"
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+        	Messages:   	the set -x trace is masked
+    story_16_run_with_secrets_test.go:194: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:194
+        	Error:      	"exit code: 126\ninjected: CLOUDFLARE_API_TOKEN (reliant/prod, v7)\n\nreliant: `credentials: none` command not run: secret exec requires namespace containment. Without the sandbox it could read the daemon's credential files, so it was refused. Run the daemon where unprivileged user, mount and PID namespaces are permitted (inside a container, its default seccomp profile blocks them)." does not contain "b64=[secret:[redacted]"
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+    story_16_run_with_secrets_test.go:195: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:195
+        	Error:      	"exit code: 126\ninjected: CLOUDFLARE_API_TOKEN (reliant/prod, v7)\n\nreliant: `credentials: none` command not run: secret exec requires namespace containment. Without the sandbox it could read the daemon's credential files, so it was refused. Run the daemon where unprivileged user, mount and PID namespaces are permitted (inside a container, its default seccomp profile blocks them)." does not contain "hex=[secret:[redacted]"
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+    story_16_run_with_secrets_test.go:204: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:204
+        	Error:      	Received unexpected error:
+        	            	open /tmp/TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks3454238111/004/receipt.sha256: no such file or directory
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+        	Messages:   	the script ran and wrote its receipt
+--- FAIL: TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks (0.70s)
+### /home/workspace/.cache/main-gate/reliant/rl-gate/logs/37bc0fdf028e.20261212T142526Z/web.log: its last bytes
+release-gate: 37bc0fdf0 feat(gtm): see what a campaign's tagged links brought on its page (GetCampaignAttribution,
+release-gate: private checkout /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap, logs /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-37bc0fdf028e.20261212T144212Z (queued 0s for a heavy slot)
+release-gate: test lanes record into /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap/.forge/tests/runs/01M9NB8N88M04Z75DYRNAZT1AZ
+release-gate: [14:42:12Z] npm ...
+release-gate: npm PASS in 0s
+release-gate: [14:42:13Z] test-web ...
+release-gate: test-web PASS in 428s
+release-gate: [14:49:21Z] test-electron ...
+release-gate: test-electron PASS in 7s
+release-gate: [14:49:28Z] integration ...
+release-gate: integration PASS in 38s
+release-gate: [14:50:06Z] e2e ...
+release-gate: e2e FAIL (rc 201; /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-37bc0fdf028e.20261212T144212Z/e2e.log) in 45s
+  --- FAIL: TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks (0.70s)
+  coverage: [no statements]
+  FAIL	github.com/reliant-labs/reliant/e2e/stories	31.863s
+
+### release-gate: 37bc0fdf0 FAILED
+
+| step | result | seconds |
+|---|---|---|
+| npm | PASS | 0 |
+| test-web | PASS | 428 |
+| test-electron | PASS | 7 |
+| integration | PASS | 38 |
+| e2e | FAIL | 45 |
+
+wall: 519s after 0s queued for a heavy slot; forge v1.33.1-0.20261212052245-80c01b6c9b59
+release-gate: part record /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/37bc0fdf028ed9bdef2ef55a913ccb7ef8b8eb51.part-web.json (not a release record: `scripts/release-gate.sh assemble` composes the parts)
+release-gate: Go cover profile /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/37bc0fdf028ed9bdef2ef55a913ccb7ef8b8eb51.part-web.cover.out (2 lane(s))
+rl-gate: reaped 1 leftover process(es) of rlg-3661937-1797085526-web
+
+### /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-37bc0fdf028e.20261212T144212Z/e2e.log: its last bytes
+[32mtask: [test:e2e] ./scripts/test-capture.sh go e2e  -tags e2e -count=1 -timeout=10m -v ./e2e/stories/
+[0m2026/12/12 14:50:19 INFO  Starting DevServer ExePath /home/workspace/.cache/main-gate/reliant/rl-gate/temporal/temporal_cli_1.9.1_linux_amd64/temporal Args [server start-dev --ip 127.0.0.1 --port 37567 --namespace reliant --dynamic-config-value frontend.enableServerVersionCheck=false --log-level never --headless --dynamic-config-value system.forceSearchAttributesCacheRefreshOnRead=true]
+2026/12/12 14:50:19 INFO  DevServer ready
+=== RUN   TestStoryTemporalClientQueueIsolation
+=== RUN   TestStoryTemporalClientQueueIsolation/shared_queue
+=== RUN   TestStoryTemporalClientQueueIsolation/explicit_queue
+=== RUN   TestStoryTemporalClientQueueIsolation/empty_queue
+=== RUN   TestStoryTemporalClientQueueIsolation/other_story
+=== RUN   TestStoryTemporalClientQueueIsolation/shared_stack
+--- PASS: TestStoryTemporalClientQueueIsolation (0.00s)
+    --- PASS: TestStoryTemporalClientQueueIsolation/shared_queue (0.00s)
+    --- PASS: TestStoryTemporalClientQueueIsolation/explicit_queue (0.00s)
+    --- PASS: TestStoryTemporalClientQueueIsolation/empty_queue (0.00s)
+    --- PASS: TestStoryTemporalClientQueueIsolation/other_story (0.00s)
+    --- PASS: TestStoryTemporalClientQueueIsolation/shared_stack (0.00s)
+=== RUN   TestLeakScannerFindsEveryForm
+=== RUN   TestLeakScannerFindsEveryForm/json-escaped
+=== RUN   TestLeakScannerFindsEveryForm/base64
+=== RUN   TestLeakScannerFindsEveryForm/base64-unpadded
+=== RUN   TestLeakScannerFindsEveryForm/url-query
+=== RUN   TestLeakScannerFindsEveryForm/url-path
+=== RUN   TestLeakScannerFindsEveryForm/in_a_long_base64
+=== RUN   TestLeakScannerFindsEveryForm/base64_of_a_base64
+=== RUN   TestLeakScannerFindsEveryForm/base64_of_json
+=== RUN   TestLeakScannerFindsEveryForm/raw
+=== RUN   TestLeakScannerFindsEveryForm/inside_a_set_-x
+=== RUN   TestLeakScannerFindsEveryForm/base64url
+=== RUN   TestLeakScannerFindsEveryForm/hex
+=== RUN   TestLeakScannerFindsEveryForm/HEX
+--- PASS: TestLeakScannerFindsEveryForm (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/json-escaped (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/base64 (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/base64-unpadded (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/url-query (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/url-path (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/in_a_long_base64 (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/base64_of_a_base64 (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/base64_of_json (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/raw (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/inside_a_set_-x (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/base64url (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/hex (0.00s)
+    --- PASS: TestLeakScannerFindsEveryForm/HEX (0.00s)
+=== RUN   TestLeakScannerPassesCleanSinks
+--- PASS: TestLeakScannerPassesCleanSinks (0.00s)
+=== RUN   TestLeakScannerNamesTheSink
+--- PASS: TestLeakScannerNamesTheSink (0.00s)
+=== RUN   TestStory01_ChatRunsBashToolAndCompletes
+=== PAUSE TestStory01_ChatRunsBashToolAndCompletes
+=== RUN   TestStory02_AskQuestionPauseResumeCompletes
+=== PAUSE TestStory02_AskQuestionPauseResumeCompletes
+=== RUN   TestStory03_StringifiedArrayArgIsRepaired
+=== PAUSE TestStory03_StringifiedArrayArgIsRepaired
+=== RUN   TestStory04_LoopOutputsWithNullCompletes
+=== PAUSE TestStory04_LoopOutputsWithNullCompletes
+=== RUN   TestStory05_DaemonOfflineCircuitBreakerPausesAndResumes
+=== PAUSE TestStory05_DaemonOfflineCircuitBreakerPausesAndResumes
+=== RUN   TestStory06_StartChatValidationFailsClean
+=== PAUSE TestStory06_StartChatValidationFailsClean
+=== RUN   TestStory07_CompactionTriggersAndConversationContinues
+=== PAUSE TestStory07_CompactionTriggersAndConversationContinues
+=== RUN   TestStory08_TerminateMidLoopResumesAtPosition
+Temporal CLI 1.9.1 (Server 1.32.0, UI 2.54.1)
+
+Temporal Server:      localhost:37567
+Temporal Persistence: in-memory
+Temporal Metrics:     http://localhost:42427/metrics
+--- PASS: TestStory08_TerminateMidLoopResumesAtPosition (4.62s)
+=== RUN   TestStory09_PreviewForwarder
+=== PAUSE TestStory09_PreviewForwarder
+=== RUN   TestStory10_TerminateMidNestedLoopResumesAtInnerIteration
+--- PASS: TestStory10_TerminateMidNestedLoopResumesAtInnerIteration (3.49s)
+=== RUN   TestStory11_TerminateQuestionParkedResumesViaMarkedAnswer
+=== PAUSE TestStory11_TerminateQuestionParkedResumesViaMarkedAnswer
+=== RUN   TestStory12_ManualModeApprovalRunsToolOnlyAfterApprove
+=== PAUSE TestStory12_ManualModeApprovalRunsToolOnlyAfterApprove
+=== RUN   TestStory12_ManualModeApprovalDenyNeverRunsTool
+=== PAUSE TestStory12_ManualModeApprovalDenyNeverRunsTool
+=== RUN   TestStory13_NoMachineAutomationFiresEndToEnd
+=== PAUSE TestStory13_NoMachineAutomationFiresEndToEnd
+=== RUN   TestStory13_NoMachineChatIsOfferedOnlyServerTools
+=== PAUSE TestStory13_NoMachineChatIsOfferedOnlyServerTools
+=== RUN   TestStory14_MachineReconnectResumesBreakerPausedChat
+=== PAUSE TestStory14_MachineReconnectResumesBreakerPausedChat
+=== RUN   TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase
+=== PAUSE TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase
+=== RUN   TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+
+  ✓ Connected as account e2e-user-4d82c6a3 — head back to Reliant to start working.
+
+    Press Ctrl+C to disconnect.
+
+    story_16_run_with_secrets_test.go:189: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:189
+        	Error:      	"exit code: 126\ninjected: CLOUDFLARE_API_TOKEN (reliant/prod, v7)\n\nreliant: `credentials: none` command not run: secret exec requires namespace containment. Without the sandbox it could read the daemon's credential files, so it was refused. Run the daemon where unprivileged user, mount and PID namespaces are permitted (inside a container, its default seccomp profile blocks them)." does not contain "exit code: 0"
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+    story_16_run_with_secrets_test.go:191: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:191
+        	Error:      	"exit code: 126\ninjected: CLOUDFLARE_API_TOKEN (reliant/prod, v7)\n\nreliant: `credentials: none` command not run: secret exec requires namespace containment. Without the sandbox it could read the daemon's credential files, so it was refused. Run the daemon where unprivileged user, mount and PID namespaces are permitted (inside a container, its default seccomp profile blocks them)." does not contain "raw=[secret:[redacted]"
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+        	Messages:   	the raw value is masked
+    story_16_run_with_secrets_test.go:192: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:192
+        	Error:      	"exit code: 126\ninjected: CLOUDFLARE_API_TOKEN (reliant/prod, v7)\n\nreliant: `credentials: none` command not run: secret exec requires namespace containment. Without the sandbox it could read the daemon's credential files, so it was refused. Run the daemon where unprivileged user, mount and PID namespaces are permitted (inside a container, its default seccomp profile blocks them)." does not contain "APPLIED"
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+    story_16_run_with_secrets_test.go:193: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:193
+        	Error:      	"exit code: 126\ninjected: CLOUDFLARE_API_TOKEN (reliant/prod, v7)\n\nreliant: `credentials: none` command not run: secret exec requires namespace containment. Without the sandbox it could read the daemon's credential files, so it was refused. Run the daemon where unprivileged user, mount and PID namespaces are permitted (inside a container, its default seccomp profile blocks them)." does not contain "+ : [secret:[redacted]"
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+        	Messages:   	the set -x trace is masked
+    story_16_run_with_secrets_test.go:194: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:194
+        	Error:      	"exit code: 126\ninjected: CLOUDFLARE_API_TOKEN (reliant/prod, v7)\n\nreliant: `credentials: none` command not run: secret exec requires namespace containment. Without the sandbox it could read the daemon's credential files, so it was refused. Run the daemon where unprivileged user, mount and PID namespaces are permitted (inside a container, its default seccomp profile blocks them)." does not contain "b64=[secret:[redacted]"
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+    story_16_run_with_secrets_test.go:195: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:195
+        	Error:      	"exit code: 126\ninjected: CLOUDFLARE_API_TOKEN (reliant/prod, v7)\n\nreliant: `credentials: none` command not run: secret exec requires namespace containment. Without the sandbox it could read the daemon's credential files, so it was refused. Run the daemon where unprivileged user, mount and PID namespaces are permitted (inside a container, its default seccomp profile blocks them)." does not contain "hex=[secret:[redacted]"
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+    story_16_run_with_secrets_test.go:204: 
+        	Error Trace:	github.com/reliant-labs/reliant/e2e/stories/story_16_run_with_secrets_test.go:204
+        	Error:      	Received unexpected error:
+        	            	open /tmp/TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks3454238111/004/receipt.sha256: no such file or directory
+        	Test:       	TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks
+        	Messages:   	the script ran and wrote its receipt
+--- FAIL: TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks (0.70s)
+=== RUN   TestStory16_ScriptEditedAfterApprovalIsRefusedBeforeAnyResolve
+
+  ✓ Connected as account e2e-user-810c8648 — head back to Reliant to start working.
+
+    Press Ctrl+C to disconnect.
+
+--- PASS: TestStory16_ScriptEditedAfterApprovalIsRefusedBeforeAnyResolve (0.65s)
+=== RUN   TestStory16_ScriptEditedBeforeExecRunIsRefusedByTheMachine
+
+  ✓ Connected as account e2e-user-326447d4 — head back to Reliant to start working.
+
+    Press Ctrl+C to disconnect.
+
+--- PASS: TestStory16_ScriptEditedBeforeExecRunIsRefusedByTheMachine (0.71s)
+=== RUN   TestStory16_OldDaemonIsRefusedBeforeAnyResolve
+
+  ✓ Connected as account e2e-user-4bcef2a3 — head back to Reliant to start working.
+
+    Press Ctrl+C to disconnect.
+
+--- PASS: TestStory16_OldDaemonIsRefusedBeforeAnyResolve (0.57s)
+=== RUN   TestStory16_UnattendedRunRaisesNoCard
+
+  ✓ Connected as account e2e-user-dcc1f220 — head back to Reliant to start working.
+
+    Press Ctrl+C to disconnect.
+
+--- PASS: TestStory16_UnattendedRunRaisesNoCard (0.60s)
+=== CONT  TestStory01_ChatRunsBashToolAndCompletes
+=== CONT  TestStory03_StringifiedArrayArgIsRepaired
+=== CONT  TestStory12_ManualModeApprovalDenyNeverRunsTool
+=== CONT  TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase
+=== CONT  TestStory14_MachineReconnectResumesBreakerPausedChat
+=== CONT  TestStory13_NoMachineChatIsOfferedOnlyServerTools
+=== RUN   TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase/slow
+=== PAUSE TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase/slow
+=== RUN   TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase/refusing
+=== PAUSE TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase/refusing
+=== CONT  TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase/slow
+=== CONT  TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase/refusing
+=== CONT  TestStory13_NoMachineAutomationFiresEndToEnd
+=== CONT  TestStory06_StartChatValidationFailsClean
+=== CONT  TestStory09_PreviewForwarder
+=== CONT  TestStory11_TerminateQuestionParkedResumesViaMarkedAnswer
+=== CONT  TestStory04_LoopOutputsWithNullCompletes
+=== RUN   TestStory09_PreviewForwarder/ipv4_loopback_server
+=== PAUSE TestStory09_PreviewForwarder/ipv4_loopback_server
+=== RUN   TestStory09_PreviewForwarder/ipv6_only_loopback_server
+=== PAUSE TestStory09_PreviewForwarder/ipv6_only_loopback_server
+=== CONT  TestStory07_CompactionTriggersAndConversationContinues
+=== CONT  TestStory12_ManualModeApprovalRunsToolOnlyAfterApprove
+=== CONT  TestStory05_DaemonOfflineCircuitBreakerPausesAndResumes
+=== CONT  TestStory02_AskQuestionPauseResumeCompletes
+=== RUN   TestStory09_PreviewForwarder/websocket_echo_upgrade
+=== PAUSE TestStory09_PreviewForwarder/websocket_echo_upgrade
+=== RUN   TestStory09_PreviewForwarder/streams_response_unbuffered
+=== PAUSE TestStory09_PreviewForwarder/streams_response_unbuffered
+=== RUN   TestStory09_PreviewForwarder/no_listener_gets_actionable_502
+=== PAUSE TestStory09_PreviewForwarder/no_listener_gets_actionable_502
+=== RUN   TestStory09_PreviewForwarder/missing_or_invalid_port_segment
+=== PAUSE TestStory09_PreviewForwarder/missing_or_invalid_port_segment
+=== RUN   TestStory09_PreviewForwarder/reserved_ports_forbidden
+=== PAUSE TestStory09_PreviewForwarder/reserved_ports_forbidden
+=== RUN   TestStory09_PreviewForwarder/daemon_runtime_background_process
+=== PAUSE TestStory09_PreviewForwarder/daemon_runtime_background_process
+=== CONT  TestStory09_PreviewForwarder/ipv4_loopback_server
+=== CONT  TestStory09_PreviewForwarder/no_listener_gets_actionable_502
+=== CONT  TestStory09_PreviewForwarder/daemon_runtime_background_process
+=== RUN   TestStory06_StartChatValidationFailsClean/unknown_model_id
+=== RUN   TestStory06_StartChatValidationFailsClean/unknown_builtin_workflow
+=== RUN   TestStory06_StartChatValidationFailsClean/empty_message
+=== RUN   TestStory06_StartChatValidationFailsClean/dotted_workflow_param_key
+--- PASS: TestStory06_StartChatValidationFailsClean (0.20s)
+    --- PASS: TestStory06_StartChatValidationFailsClean/unknown_model_id (0.05s)
+    --- PASS: TestStory06_StartChatValidationFailsClean/unknown_builtin_workflow (0.01s)
+    --- PASS: TestStory06_StartChatValidationFailsClean/empty_message (0.00s)
+    --- PASS: TestStory06_StartChatValidationFailsClean/dotted_workflow_param_key (0.03s)
+=== CONT  TestStory09_PreviewForwarder/reserved_ports_forbidden
+=== CONT  TestStory09_PreviewForwarder/missing_or_invalid_port_segment
+=== CONT  TestStory09_PreviewForwarder/websocket_echo_upgrade
+=== CONT  TestStory09_PreviewForwarder/ipv6_only_loopback_server
+=== CONT  TestStory09_PreviewForwarder/streams_response_unbuffered
+--- PASS: TestStory09_PreviewForwarder (0.00s)
+    --- PASS: TestStory09_PreviewForwarder/ipv4_loopback_server (0.00s)
+    --- PASS: TestStory09_PreviewForwarder/no_listener_gets_actionable_502 (0.00s)
+    --- PASS: TestStory09_PreviewForwarder/reserved_ports_forbidden (0.00s)
+    --- PASS: TestStory09_PreviewForwarder/missing_or_invalid_port_segment (0.00s)
+    --- PASS: TestStory09_PreviewForwarder/websocket_echo_upgrade (0.00s)
+    --- PASS: TestStory09_PreviewForwarder/ipv6_only_loopback_server (0.00s)
+    --- PASS: TestStory09_PreviewForwarder/streams_response_unbuffered (0.00s)
+    --- PASS: TestStory09_PreviewForwarder/daemon_runtime_background_process (0.35s)
+--- PASS: TestStory03_StringifiedArrayArgIsRepaired (1.06s)
+--- PASS: TestStory13_NoMachineChatIsOfferedOnlyServerTools (1.12s)
+--- PASS: TestStory12_ManualModeApprovalDenyNeverRunsTool (1.27s)
+--- PASS: TestStory01_ChatRunsBashToolAndCompletes (1.36s)
+--- PASS: TestStory02_AskQuestionPauseResumeCompletes (1.46s)
+--- PASS: TestStory12_ManualModeApprovalRunsToolOnlyAfterApprove (1.47s)
+--- PASS: TestStory04_LoopOutputsWithNullCompletes (1.56s)
+--- PASS: TestStory13_NoMachineAutomationFiresEndToEnd (1.67s)
+--- PASS: TestStory11_TerminateQuestionParkedResumesViaMarkedAnswer (1.77s)
+--- PASS: TestStory07_CompactionTriggersAndConversationContinues (1.92s)
+--- PASS: TestStory14_MachineReconnectResumesBreakerPausedChat (3.64s)
+--- PASS: TestStory05_DaemonOfflineCircuitBreakerPausesAndResumes (3.70s)
+--- PASS: TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase (0.00s)
+    --- PASS: TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase/refusing (19.00s)
+    --- PASS: TestStory15_TerminalStatusLandsOnASlowOrRefusingDatabase/slow (19.14s)
+FAIL
+coverage: [no statements]
+e2e/stories: the last 4 server ERROR lines of this run:
+  time=2026-12-12T14:50:32.045Z level=ERROR msg="Transaction failed" error="ERROR: injected: terminal status write refused (SQLSTATE P0001)" attempts=1 duration=1.20397ms error_class=server user.id=e2e-user-87e4bf38 reliant.chat.id=b69724e3-5915-4ce7-b381-02a4f4f49cae thread.id=b69724e3-5915-4ce7-b381-02a4f4f49cae workflow.id=b69724e3-5915-4ce7-b381-02a4f4f49cae code.function.name=github.com/reliant-labs/reliant/internal/db.(*Repo).runTxWithRetries code.file.path=github.com/reliant-labs/reliant/internal/db/repo.go code.line.number=586 exception.type=*pgconn.PgError exception.message="ERROR: injected: terminal status write refused (SQLSTATE P0001)"
+  time=2026-12-12T14:50:33.060Z level=ERROR msg="Transaction failed" error="ERROR: injected: terminal status write refused (SQLSTATE P0001)" attempts=1 duration=1.041742ms error_class=server user.id=e2e-user-87e4bf38 reliant.chat.id=b69724e3-5915-4ce7-b381-02a4f4f49cae thread.id=b69724e3-5915-4ce7-b381-02a4f4f49cae workflow.id=b69724e3-5915-4ce7-b381-02a4f4f49cae code.function.name=github.com/reliant-labs/reliant/internal/db.(*Repo).runTxWithRetries code.file.path=github.com/reliant-labs/reliant/internal/db/repo.go code.line.number=586 exception.type=*pgconn.PgError exception.message="ERROR: injected: terminal status write refused (SQLSTATE P0001)"
+  time=2026-12-12T14:50:35.070Z level=ERROR msg="Transaction failed" error="ERROR: injected: terminal status write refused (SQLSTATE P0001)" attempts=1 duration=972.2µs error_class=server user.id=e2e-user-87e4bf38 reliant.chat.id=b69724e3-5915-4ce7-b381-02a4f4f49cae thread.id=b69724e3-5915-4ce7-b381-02a4f4f49cae workflow.id=b69724e3-5915-4ce7-b381-02a4f4f49cae code.function.name=github.com/reliant-labs/reliant/internal/db.(*Repo).runTxWithRetries code.file.path=github.com/reliant-labs/reliant/internal/db/repo.go code.line.number=586 exception.type=*pgconn.PgError exception.message="ERROR: injected: terminal status write refused (SQLSTATE P0001)"
+  time=2026-12-12T14:50:39.081Z level=ERROR msg="Transaction failed" error="ERROR: injected: terminal status write refused (SQLSTATE P0001)" attempts=1 duration=1.485971ms error_class=server user.id=e2e-user-87e4bf38 reliant.chat.id=b69724e3-5915-4ce7-b381-02a4f4f49cae thread.id=b69724e3-5915-4ce7-b381-02a4f4f49cae workflow.id=b69724e3-5915-4ce7-b381-02a4f4f49cae code.function.name=github.com/reliant-labs/reliant/internal/db.(*Repo).runTxWithRetries code.file.path=github.com/reliant-labs/reliant/internal/db/repo.go code.line.number=586 exception.type=*pgconn.PgError exception.message="ERROR: injected: terminal status write refused (SQLSTATE P0001)"
+FAIL	github.com/reliant-labs/reliant/e2e/stories	31.863s
+forge test capture: lane e2e: /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap/scripts/go-test.sh exited with status 1 (recorded in /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap/.forge/tests/runs/01M9NB8N88M04Z75DYRNAZT1AZ/e2e)
+[31mtask: Failed to run task "test:e2e": exit status 1
+[0m
