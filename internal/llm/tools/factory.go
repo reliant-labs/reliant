@@ -163,6 +163,11 @@ type ToolsOptions struct {
 	// back the connection the person made. Optional: nil means the tool
 	// reports it is unavailable here (the daemon runtime).
 	ConnectionProposer ConnectionProposer
+	// SecretRequester files request_credential's request at the control
+	// plane, raises its card and tells the organization's admins. Optional:
+	// nil means the tool reports secret requests are unavailable here
+	// (self-hosted, or the daemon runtime).
+	SecretRequester SecretRequester
 	// SecretExecMachines and SecretExecResolver are, with SecretLister,
 	// what run_with_secrets needs: the run's own machine pinned by id, and
 	// the one-use ticket and sealed resolve. Optional: any nil makes the
@@ -748,6 +753,16 @@ func (f *ToolsFactory) HasControlPlane() bool {
 
 func (f *ToolsFactory) ProposeConnection() Tool {
 	return NewProposeConnectionTool(f.store(), f.opts.ConnectionProposer)
+}
+
+// RequestCredential files a request to use a hosted secret, decided by an
+// owner or admin of the chat's organization.
+func (f *ToolsFactory) RequestCredential() Tool {
+	var requester SecretRequester
+	if f.opts != nil {
+		requester = f.opts.SecretRequester
+	}
+	return NewRequestCredentialTool(f.store(), requester)
 }
 
 func (f *ToolsFactory) ListTriggers() Tool {

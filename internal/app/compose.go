@@ -648,6 +648,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		GTM:                g.WorkerGtmDomain(),
 		SecretLister:       g.SecretLister(),
 		SecretExecResolver: g.SecretExecResolver(),
+		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
 	})
 }
 
@@ -1232,6 +1233,9 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		// An access request's card is decided as the connection's
 		// administrator, through the grants service.
 		ConnectionGrants: connectionGrantCards{grants},
+		// A secret request's card records what an owner or admin of its
+		// organization decided at control-plane, read back from there.
+		SecretRequests: approvalSecretRequests(secretRequests(g.Database(), g.TokenAuthority(), g.InternalControlPlane().Client())),
 	})
 }
 
@@ -1524,6 +1528,8 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		Preferences: store.NewSettingExtStore(g.Database().ORM()),
 		// The pending access requests of host-pinned connections.
 		GrantRequests: store.NewConnectionGrantRequestExtStore(g.Database().ORM()),
+		// The pending secret requests of the orgs the caller administers.
+		SecretRequests: inboxSecretRequests(secretRequests(g.Database(), g.TokenAuthority(), g.InternalControlPlane().Client())),
 	})
 }
 

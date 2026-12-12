@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=9f8f0989b2c5830bb519c2b6afd169390e863de74b5508c81adaadf8d816ef3f
+// forge:hash=4706b68388ea099906a62024e73cc4197e2198c673f6f0784d532fc13e0f85ea
 
 // MockService is a test mock for the Service interface.
 //
@@ -50,6 +50,9 @@ type MockService struct {
 	PreviewProjectOrgMoveFunc               func(context.Context, ProjectOrgMovePreviewQuery) (*ProjectOrgMovePreview, error)
 	NotifyOrgKeyRejectedFunc                func(context.Context, OrgKeyRejectedNotice) (bool, error)
 	NotifyOrgAutomationNoOrgAccountFunc     func(context.Context, OrgAutomationNoOrgAccountNotice) (bool, error)
+	NotifyOrgCredentialRequestedFunc        func(context.Context, OrgCredentialRequestedNotice) (bool, error)
+	RequestCredentialFunc                   func(context.Context, string, CredentialRequestInput) (CredentialRequest, bool, error)
+	GetCredentialRequestFunc                func(context.Context, string, string, string) (CredentialRequest, error)
 	NotifyMemberUnreadNoticesFunc           func(context.Context, MemberUnreadNotice) (MemberUnreadAnswer, error)
 	PublishOrgSiteFunc                      func(context.Context, string, string, []byte) (OrgSite, bool, error)
 	GetOrgSiteFunc                          func(context.Context, string, string) (OrgSite, error)
@@ -276,6 +279,33 @@ func (m *MockService) NotifyOrgAutomationNoOrgAccount(ctx context.Context, n Org
 		return m.NotifyOrgAutomationNoOrgAccountFunc(ctx, n)
 	}
 	return false, contractkit.MockNotSet("MockService", "NotifyOrgAutomationNoOrgAccount")
+}
+
+// NotifyOrgCredentialRequested records the call and delegates to NotifyOrgCredentialRequestedFunc when set.
+func (m *MockService) NotifyOrgCredentialRequested(ctx context.Context, n OrgCredentialRequestedNotice) (bool, error) {
+	m.Recorder.Record("NotifyOrgCredentialRequested", ctx, n)
+	if m.NotifyOrgCredentialRequestedFunc != nil {
+		return m.NotifyOrgCredentialRequestedFunc(ctx, n)
+	}
+	return false, contractkit.MockNotSet("MockService", "NotifyOrgCredentialRequested")
+}
+
+// RequestCredential records the call and delegates to RequestCredentialFunc when set.
+func (m *MockService) RequestCredential(ctx context.Context, token string, in CredentialRequestInput) (CredentialRequest, bool, error) {
+	m.Recorder.Record("RequestCredential", ctx, token, in)
+	if m.RequestCredentialFunc != nil {
+		return m.RequestCredentialFunc(ctx, token, in)
+	}
+	return CredentialRequest{}, false, contractkit.MockNotSet("MockService", "RequestCredential")
+}
+
+// GetCredentialRequest records the call and delegates to GetCredentialRequestFunc when set.
+func (m *MockService) GetCredentialRequest(ctx context.Context, token string, environmentID string, id string) (CredentialRequest, error) {
+	m.Recorder.Record("GetCredentialRequest", ctx, token, environmentID, id)
+	if m.GetCredentialRequestFunc != nil {
+		return m.GetCredentialRequestFunc(ctx, token, environmentID, id)
+	}
+	return CredentialRequest{}, contractkit.MockNotSet("MockService", "GetCredentialRequest")
 }
 
 // NotifyMemberUnreadNotices records the call and delegates to NotifyMemberUnreadNoticesFunc when set.
@@ -879,6 +909,72 @@ func (m *MockService) NotifyOrgAutomationNoOrgAccountCalls() []MockServiceNotify
 		var r MockServiceNotifyOrgAutomationNoOrgAccountCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.N, _ = c.Args[1].(OrgAutomationNoOrgAccountNotice)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceNotifyOrgCredentialRequestedCall is one recorded call of MockService.NotifyOrgCredentialRequested, one
+// field per parameter.
+type MockServiceNotifyOrgCredentialRequestedCall struct {
+	Ctx context.Context
+	N   OrgCredentialRequestedNotice
+}
+
+// NotifyOrgCredentialRequestedCalls returns every recorded NotifyOrgCredentialRequested call, oldest first, with
+// its arguments typed. It reads the same log as Calls("NotifyOrgCredentialRequested").
+func (m *MockService) NotifyOrgCredentialRequestedCalls() []MockServiceNotifyOrgCredentialRequestedCall {
+	var out []MockServiceNotifyOrgCredentialRequestedCall
+	for _, c := range m.Recorder.Calls("NotifyOrgCredentialRequested") {
+		var r MockServiceNotifyOrgCredentialRequestedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.N, _ = c.Args[1].(OrgCredentialRequestedNotice)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceRequestCredentialCall is one recorded call of MockService.RequestCredential, one
+// field per parameter.
+type MockServiceRequestCredentialCall struct {
+	Ctx   context.Context
+	Token string
+	In    CredentialRequestInput
+}
+
+// RequestCredentialCalls returns every recorded RequestCredential call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RequestCredential").
+func (m *MockService) RequestCredentialCalls() []MockServiceRequestCredentialCall {
+	var out []MockServiceRequestCredentialCall
+	for _, c := range m.Recorder.Calls("RequestCredential") {
+		var r MockServiceRequestCredentialCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Token, _ = c.Args[1].(string)
+		r.In, _ = c.Args[2].(CredentialRequestInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetCredentialRequestCall is one recorded call of MockService.GetCredentialRequest, one
+// field per parameter.
+type MockServiceGetCredentialRequestCall struct {
+	Ctx           context.Context
+	Token         string
+	EnvironmentID string
+	ID            string
+}
+
+// GetCredentialRequestCalls returns every recorded GetCredentialRequest call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetCredentialRequest").
+func (m *MockService) GetCredentialRequestCalls() []MockServiceGetCredentialRequestCall {
+	var out []MockServiceGetCredentialRequestCall
+	for _, c := range m.Recorder.Calls("GetCredentialRequest") {
+		var r MockServiceGetCredentialRequestCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Token, _ = c.Args[1].(string)
+		r.EnvironmentID, _ = c.Args[2].(string)
+		r.ID, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out

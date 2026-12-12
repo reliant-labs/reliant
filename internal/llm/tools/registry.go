@@ -846,6 +846,7 @@ func GetToolRegistry() []ToolDefinition {
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.
 		{ToolProposeConnection, (*ToolsFactory).ProposeConnection, nil, PlacementServer, false},
+		{ToolRequestCredential, (*ToolsFactory).RequestCredential, nil, PlacementServer, false},
 		// One command with stored secrets in its environment, after the
 		// person approves that exact use on its card (run_with_secrets.go).
 		// Loaded on demand; orchestrator tier; refused unattended.

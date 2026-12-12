@@ -87,6 +87,12 @@ export const ERROR_REASONS = [
   "upgrade_required",
   /** A protected environment wants a fresh step-up (control-plane secret_store). */
   "step_up_required",
+  /** DecideCredentialRequest: the workflow changed since the request; the next run files a new one (control-plane secret_store). FailedPrecondition. */
+  "credential_request_stale",
+  /** DecideCredentialRequest on a request already decided, expired or cancelled (control-plane secret_store). FailedPrecondition. */
+  "credential_request_not_pending",
+  /** Approve/Deny of a secret request card whose control-plane request is still pending: the person's own decision did not land (handlers/approval). FailedPrecondition. */
+  "secret_request_still_pending",
   /** ScheduleAppDeletion with a batch_id the batch step-up does not cover: not listed, already used, or expired (control-plane deploy, BeginAppsStepUp). FailedPrecondition. */
   "app_batch_step_up_required",
   // ── control-plane: daemon lifecycle and entitlement (internal/svcdaemon) ──

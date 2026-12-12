@@ -231,6 +231,14 @@ enum InboxItemKind {
   // decided with ConnectionService.DecideConnectionGrantRequest; nothing
   // waits on it, since the refused run already failed.
   INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST = 18;
+  // A workflow asks to use a secret of the hosted secret store (a
+  // control-plane credential request, filed by an agent's
+  // request_credential or by a workflow whose secret was refused). Listed to
+  // the owners and admins of the request's organization, as live roles, and
+  // to no one else; one item per pending request. A person decides it with
+  // control-plane SecretStoreService.DecideCredentialRequest, then Approve or
+  // Deny on its approval records the outcome.
+  INBOX_ITEM_KIND_SECRET_REQUEST = 21;
   // A notice a workflow put in the person's Inbox (the notify tool, as an
   // invoke_tool node or an agent's call): a digest, a run's result. It is
   // stored, not derived from run state, and read-only: the person reads it
@@ -404,6 +412,7 @@ message InboxItem {
     InboxConnectionGrantRequest connection_grant_request = 36;
     InboxMlRemediation ml_remediation = 37;
     InboxNotice notice = 38;
+    InboxSecretRequest secret_request = 39;
   }
   // 25 was run_finished (InboxRunFinished); see INBOX_ITEM_KIND 6.
   reserved 25;
@@ -452,6 +461,17 @@ message InboxOrgProviderKeyRejected {
 // connection (INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST). The item's item_id is
 // "connection_grant_request:" and the request id; waiting_since is when it was
 // filed. The item names no chat, run or project.
+// InboxSecretRequest is a pending credential request
+// (INBOX_ITEM_KIND_SECRET_REQUEST). The item's item_id is "secret_request:"
+// and the request id; waiting_since is when it was filed; chat_id is the chat
+// the request was filed from.
+message InboxSecretRequest {
+  SecretRequestCard card = 1;
+  // ApprovalId is the card's approval: Approve or Deny it once
+  // control-plane has the decision.
+  string approval_id = 2;
+}
+
 message InboxConnectionGrantRequest {
   string request_id = 1;
   string connection_id = 2;
