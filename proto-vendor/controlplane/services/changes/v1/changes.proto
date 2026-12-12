@@ -32,16 +32,28 @@ syntax = "proto3";
 //     RequestChangeApproval: changes:write (org-wide or bound to the env).
 //   - LaunchChange, RampChange, RollOutChange, EndChangeRun: changes:launch
 //     (which implies changes:write).
+//   - GrantChangeApproval: changes:launch, and only from a person's browser
+//     session (never a CLI login, a token, or a call Reliant's server makes
+//     on a person's behalf).
 //
 // A PERSON APPROVES PRODUCTION. In a protected environment (protected, or
 // named prod / production) a launch, a ramp UP, a roll-out, and therefore any
-// change to a running experiment, needs a person: the request comes from a
-// browser session of the console, or carries step_up_code, a one-time code
-// RequestChangeApproval emailed to the person the credential acts for. A CLI
-// login or a token acting as a person (what an agent holds) is not, by
-// itself, a person's approval. Ramping DOWN, EndChangeRun and StopChange never
-// need approval: reducing exposure never waits for anyone. A refusal is
-// PermissionDenied, reason "approval_required".
+// change to a running experiment, needs a person. Any one of:
+//   - the request comes from a browser session of the console or the
+//     Reliant app (approval_method "console_session");
+//   - it carries step_up_code, a one-time code RequestChangeApproval emailed
+//     to the person the credential acts for ("step_up");
+//   - the person granted exactly this action from their browser session
+//     (GrantChangeApproval: the chat approval card), and the request is made
+//     for that person, on the revision and with the target the grant names
+//     ("chat_approval").
+// A CLI login, a token acting as a person (what an agent holds), a reliant
+// identity bearer token, and a request carrying the header
+// `Reliant-Acting-For-User` (Reliant's server calling on a person's behalf
+// with their token) are not, by themselves, a person's approval. Ramping
+// DOWN, EndChangeRun and StopChange never need approval: reducing exposure
+// never waits for anyone. A refusal is PermissionDenied, reason
+// "approval_required".
 //
 // OPTIMISTIC CONCURRENCY. Every mutation names expected_revision, the change's
 // revision the caller read, and bumps it by one; a stale one is
@@ -177,6 +189,35 @@ service ChangesService {
           kind: "change"
           id: "change_id"
         }
+      }
+    };
+  }
+
+  // GrantChangeApproval: a person, from a browser session of the Reliant app,
+  // approves exactly one widening action an agent will take (the chat
+  // approval card). Session-only: refused for CLI logins, machine principals,
+  // and calls marked as made by Reliant's server on a person's behalf
+  // (PermissionDenied, reason "person_session_required"). Single use;
+  // expires after a short TTL (10 minutes); bound to the person, change,
+  // action, revision and target. The agent's LaunchChange / RampChange /
+  // RollOutChange naming exactly that action, revision and target, made for
+  // the same person, consumes it (approval_method "chat_approval"). Needs
+  // what the approved action needs: changes:launch. A stale
+  // expected_revision is FailedPrecondition, reason
+  // "change_revision_conflict".
+  rpc GrantChangeApproval(GrantChangeApprovalRequest) returns (GrantChangeApprovalResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "grant_approval"
+        target: {
+          kind: "change"
+          id: "change_id"
+        }
+        detail: [
+          "action",
+          "expected_revision"
+        ]
       }
     };
   }
@@ -577,7 +618,9 @@ message ChangeRun {
   string ended_reason = 12;
   string started_by = 13;
   string approved_by = 14;
-  // "not_required", "console_session" or "step_up".
+  // "not_required", "console_session", "step_up" or "chat_approval" (a
+  // person's GrantChangeApproval from the Reliant app's chat card). Clients
+  // should show a method they do not know as written.
   string approval_method = 15;
 }
 
@@ -602,6 +645,9 @@ message ChangeEvent {
   // "release_version", "undeclared_variants": [...], "key_undeclared"}.
   string diff_json = 7;
   string run_id = 8;
+  // How a gated mutation was approved: "not_required", "console_session",
+  // "step_up" or "chat_approval" (ChangeRun.approval_method); empty for a
+  // mutation that needs none.
   string approval_method = 9;
   string approved_by = 10;
   google.protobuf.Timestamp created_at = 11;
@@ -719,6 +765,37 @@ message RequestChangeApprovalRequest {
 message RequestChangeApprovalResponse {
   // The address the code went to, masked (j***@example.com).
   string sent_to = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message GrantChangeApprovalRequest {
+  string change_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // "launch" | "ramp" | "roll_out": the action the grant approves.
+  string action = 2 [(buf.validate.field).string = {
+    in: [
+      "launch",
+      "ramp",
+      "roll_out"
+    ]
+  }];
+  // The revision the card was built against: the change's current one.
+  int64 expected_revision = 3 [(buf.validate.field).int64.gte = 1];
+  // Basis points (0-10000), as the card shows; ignored when everyone.
+  int32 percent_bp = 4 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 10000
+  ];
+  // roll_out only (required there; ignored for launch and ramp).
+  string variant = 5 [(buf.validate.field).string.max_len = 128];
+  // roll_out only.
+  bool everyone = 6;
+}
+
+message GrantChangeApprovalResponse {
+  string grant_id = 1;
   google.protobuf.Timestamp expires_at = 2;
 }
 

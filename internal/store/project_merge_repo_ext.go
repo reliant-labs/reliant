@@ -319,6 +319,8 @@ var projectMergeColumns = []projectMergeColumn{
 		why: "A grant is approval of one project workflow of the source; after a merge it stops matching and the target's workflow needs its own approval. It is never carried over."},
 	{table: "connection_grant_requests", column: "project_id", policy: projectMergeLeave,
 		why: "A request names one project workflow of the source; the target's workflow files its own."},
+	{table: "connection_grant_requests", column: "context_project_id", policy: projectMergeLeave,
+		why: "The project catalog a request's digest was computed in; the request is for the source's workflow, and is not carried over."},
 	{table: "pipeline_setting_changes", column: "project_id", policy: projectMergeLeave,
 		why: "Append-only audit of the settings and project that authorized a decision."},
 	{table: "project_app_deletions", column: "project_id", policy: projectMergeLeave,

@@ -20,8 +20,9 @@
 //  3. A write names the revision it read; a row that moved on is a
 //     *RevisionConflictError carrying the current revision.
 //  4. Only a Person moves a strategy to ACTIVE, REJECTED or DONE, approves,
-//     schedules, publishes or pauses an item, or verifies or retires a
-//     claim. An Agent creates and edits PROPOSED strategies (and may
+//     schedules, publishes or pauses an item, retires a claim, or verifies
+//     one by vouching for it; an Agent verifies a claim only on evidence the
+//     server checks itself (EvidenceChecker). An Agent creates and edits PROPOSED strategies (and may
 //     withdraw an agent's proposal, ARCHIVED), DRAFT / REVIEW items (content, status between
 //     the two, and scheduled_at, which records a date and never publishes)
 //     and UNVERIFIED claims, and touches nothing else. The item lifecycle is
@@ -250,6 +251,11 @@ type Service interface {
 	// the actor's org's product events, through Analytics.
 	ReadProductAnalytics(ctx context.Context, actor Actor, q AnalyticsQuery) (AnalyticsResult, error)
 
+	// RenderDeck renders DECK markdown as a self-contained HTML slide deck
+	// (internal/gtm/deck), for a preview: the text given, saved or not. It
+	// stores nothing.
+	RenderDeck(ctx context.Context, actor Actor, in RenderDeckInput) (RenderedDeck, error)
+
 	// ListStrategies lists the org's strategies, newest first.
 	ListStrategies(ctx context.Context, actor Actor, in ListStrategiesInput) (ListStrategiesResult, error)
 	// GetStrategy returns a strategy with its campaigns (capped, Truncated).
@@ -472,6 +478,49 @@ type Service interface {
 	GetGtmSettings(ctx context.Context, actor Actor) (Settings, error)
 	// UpdateGtmSettings writes them at the revision read. A person's.
 	UpdateGtmSettings(ctx context.Context, actor Actor, in UpdateGtmSettingsInput) (Settings, error)
+	// UpdateEventPreferences writes the event preferences at the settings
+	// revision read, moving it once; the other settings are kept. A
+	// person's.
+	UpdateEventPreferences(ctx context.Context, actor Actor, in UpdateEventPreferencesInput) (Settings, error)
+
+	// Events (events.go). GTM never registers, pays or submits a form:
+	// every status past SUGGESTED is a person's marker.
+	//
+	// ListEvents lists the org's events by first day, then name.
+	ListEvents(ctx context.Context, actor Actor, in ListEventsInput) (ListEventsResult, error)
+	// GetEvent returns an event with its contacts and its items' ids.
+	GetEvent(ctx context.Context, actor Actor, id string) (EventDetail, error)
+	// UpsertEvent creates an event (no ID) or replaces one at the revision
+	// read; its status is never written here. An agent creates SUGGESTED
+	// events, edits a SUGGESTED one whole and on any other only its notes,
+	// fit, fit reason, cost note and size note (*PersonOnlyError).
+	UpsertEvent(ctx context.Context, actor Actor, in UpsertEventInput) (UpsertEventResult, error)
+	// SetEventStatus moves an event's status. An agent only moves
+	// SUGGESTED to SKIPPED, with a reason.
+	SetEventStatus(ctx context.Context, actor Actor, in SetEventStatusInput) (Event, error)
+	// DeleteEvent deletes an event and its contact links; its items stay,
+	// unlinked. A person's.
+	DeleteEvent(ctx context.Context, actor Actor, id string) error
+	// AddEventContacts links contacts to an event, or changes the links
+	// they have (role, note, follow-up item).
+	AddEventContacts(ctx context.Context, actor Actor, in AddEventContactsInput) ([]EventContact, error)
+	// RemoveEventContact unlinks a contact from an event. A person's.
+	RemoveEventContact(ctx context.Context, actor Actor, eventID, contactID string) error
+	// ListEventSources lists the finder's sources, oldest first, seeding
+	// the confs.tech topic files of this year and next the org lacks.
+	ListEventSources(ctx context.Context, actor Actor) ([]EventSource, error)
+	// UpsertEventSource adds or changes a source. A person's: a URL the
+	// finder fetches is an egress decision.
+	UpsertEventSource(ctx context.Context, actor Actor, in UpsertEventSourceInput) (EventSource, error)
+	// DeleteEventSource deletes a source a person added
+	// (ErrEventSourceSeeded for a seeded one). A person's.
+	DeleteEventSource(ctx context.Context, actor Actor, id string) error
+	// GetEventFinderConfig is the preferences, topics and enabled sources
+	// the event finder reads first.
+	GetEventFinderConfig(ctx context.Context, actor Actor) (EventFinderConfig, error)
+	// SaveEvents saves up to MaxSaveEvents events as SUGGESTED, each on
+	// its own, reporting what it did with each (save_gtm_events).
+	SaveEvents(ctx context.Context, actor Actor, in SaveEventsInput) (SaveEventsResult, error)
 }
 
 // BriefLimits is what the drafting brief shows of the org's sending limits:
@@ -575,8 +624,42 @@ type Clock interface {
 // Anything else, a bare svcerr.InvalidArgument included, is logged and
 // becomes ErrAnalyticsFailed.
 type Analytics interface {
-	// Query runs q over orgID's product events.
-	Query(ctx context.Context, orgID string, q AnalyticsQuery) (AnalyticsResult, error)
+	// Query runs q over orgID's product events, as userID: the actor the
+	// Service admitted (a person, or the person an agent acts for), whose
+	// own rights in orgID bound what the read may see.
+	Query(ctx context.Context, userID, orgID string, q AnalyticsQuery) (AnalyticsResult, error)
+}
+
+// VerificationMethod is how a VERIFIED claim was verified, as stored
+// (GtmVerificationMethod names); "" on a claim not verified, or verified
+// before the method was recorded (by a person).
+type VerificationMethod string
+
+// VerificationMethod values.
+const (
+	// VerifiedByPerson is a person vouching for the claim.
+	VerifiedByPerson VerificationMethod = "GTM_VERIFICATION_METHOD_PERSON"
+	// VerifiedQuoteFound is the server finding the excerpt on the page at
+	// the claim's source URL.
+	VerifiedQuoteFound VerificationMethod = "GTM_VERIFICATION_METHOD_QUOTE_FOUND"
+	// VerifiedCodePermalink is the server finding the excerpt in the file a
+	// commit-pinned repo permalink names, at that commit.
+	VerifiedCodePermalink VerificationMethod = "GTM_VERIFICATION_METHOD_CODE_PERMALINK"
+)
+
+// EvidenceChecker checks an agent's evidence for a fact itself
+// (internal/gtm/evidence): it reads sourceURL, a public https page or a
+// commit-pinned repo permalink, bounded in size and time and through the
+// deployment's egress guard, and reports how it found excerpt there. It
+// is called outside any transaction, only for an agent's verification.
+//
+// When excerpt is not there, or the source cannot be read, it returns an
+// error wrapping ErrEvidenceNotFound whose CallerDetail (CallerDetailError)
+// says why in fixed words the agent can act on: never the page's text, a
+// header or a dependency's error. Any other error is logged and becomes
+// ErrEvidenceNotFound with a generic reason.
+type EvidenceChecker interface {
+	CheckQuote(ctx context.Context, sourceURL, excerpt string) (VerificationMethod, error)
 }
 
 // Email sends one email through Gmail as the actor (internal/gtm/email). It
@@ -681,6 +764,17 @@ type Store interface {
 	CreateCampaign(ctx context.Context, row *store.GtmCampaign) error
 	// UpdateCampaign is UpdateStrategy for a campaign.
 	UpdateCampaign(ctx context.Context, row *store.GtmCampaign, expected int32) error
+	// GetCampaignUTMKey returns the org's record of utm_campaign key: the
+	// campaign that has, or had, it. ErrNotFound when no campaign has.
+	GetCampaignUTMKey(ctx context.Context, orgID, key string) (*store.GtmCampaignUtmKey, error)
+	// SetCampaignUTMKey assigns key to orgID's campaign campaignID while it
+	// has none, without moving its revision (no person changed it), and
+	// records the key (RecordCampaignUTMKey). A campaign that has a key by
+	// then is ErrRevisionConflict.
+	SetCampaignUTMKey(ctx context.Context, orgID, campaignID, key string, at time.Time) error
+	// RecordCampaignUTMKey records that row's campaign has row's key; a key
+	// already recorded is left as it is.
+	RecordCampaignUTMKey(ctx context.Context, row *store.GtmCampaignUtmKey) error
 
 	// ListItems returns the items f matches: scheduled ones soonest first,
 	// then the rest newest first.
@@ -1264,4 +1358,9 @@ type Deps struct {
 	// workflow template available.
 	// forge:optional-dep
 	Tools ToolCatalog
+	// Evidence checks an agent's evidence for a fact itself; nil means an
+	// agent cannot verify a fact (ErrEvidenceUnavailable), and a person
+	// still can.
+	// forge:optional-dep
+	Evidence EvidenceChecker
 }

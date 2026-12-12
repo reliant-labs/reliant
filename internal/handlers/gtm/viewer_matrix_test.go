@@ -233,6 +233,10 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.ListCampaignWorkflows(ctx, connect.NewRequest(&pb.ListCampaignWorkflowsRequest{OrgId: org, CampaignId: id}))
 			return err
 		},
+		"RenderDeck": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.RenderDeck(ctx, connect.NewRequest(&pb.RenderDeckRequest{OrgId: org, Title: "Seed", BodyMd: "# One\n\n---\n\n## Two"}))
+			return err
+		},
 		"LinkCampaignWorkflow": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.LinkCampaignWorkflow(ctx, connect.NewRequest(&pb.LinkCampaignWorkflowRequest{
 				OrgId: org, CampaignId: id, WorkflowId: id, Purpose: pb.GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_DRAFTER,
@@ -464,6 +468,59 @@ func everyRPC() map[string]rpcCall {
 		},
 		"GetDraftingBrief": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.GetDraftingBrief(ctx, connect.NewRequest(&pb.GetDraftingBriefRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
+		// Events (gtm_events.proto).
+		"UpdateGtmEventPreferences": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpdateGtmEventPreferences(ctx, connect.NewRequest(&pb.UpdateGtmEventPreferencesRequest{
+				OrgId: org, Preferences: &pb.GtmEventPreferences{HomeLabel: "Miami, FL", HomeCities: []string{"Miami"}},
+			}))
+			return err
+		},
+		"ListEvents": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListEvents(ctx, connect.NewRequest(&pb.ListEventsRequest{OrgId: org, CampaignId: proto.String(id)}))
+			return err
+		},
+		"GetEvent": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetEvent(ctx, connect.NewRequest(&pb.GetEventRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"UpsertEvent": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpsertEvent(ctx, connect.NewRequest(&pb.UpsertEventRequest{OrgId: org, Name: "KCD Florida", StartsOn: "2027-02-19"}))
+			return err
+		},
+		"SetEventStatus": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.SetEventStatus(ctx, connect.NewRequest(&pb.SetEventStatusRequest{
+				OrgId: org, Id: id, ExpectedRevision: 1, Status: pb.GtmEventStatus_GTM_EVENT_STATUS_REGISTERED,
+			}))
+			return err
+		},
+		"DeleteEvent": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DeleteEvent(ctx, connect.NewRequest(&pb.DeleteEventRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"AddEventContacts": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.AddEventContacts(ctx, connect.NewRequest(&pb.AddEventContactsRequest{
+				OrgId: org, EventId: id, Contacts: []*pb.GtmEventContactInput{{ContactId: id}},
+			}))
+			return err
+		},
+		"RemoveEventContact": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.RemoveEventContact(ctx, connect.NewRequest(&pb.RemoveEventContactRequest{OrgId: org, EventId: id, ContactId: id}))
+			return err
+		},
+		"ListEventSources": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListEventSources(ctx, connect.NewRequest(&pb.ListEventSourcesRequest{OrgId: org}))
+			return err
+		},
+		"UpsertEventSource": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpsertEventSource(ctx, connect.NewRequest(&pb.UpsertEventSourceRequest{
+				OrgId: org, Kind: pb.GtmEventSourceKind_GTM_EVENT_SOURCE_KIND_ICAL, Url: "https://example.com/miami.ics", Enabled: true,
+			}))
+			return err
+		},
+		"DeleteEventSource": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DeleteEventSource(ctx, connect.NewRequest(&pb.DeleteEventSourceRequest{OrgId: org, Id: id}))
 			return err
 		},
 	}
@@ -784,7 +841,7 @@ func TestGtmViewerMatrix(t *testing.T) {
 			SourceUrl: proto.String("https://example.com/pricing"), SourceKind: pb.GtmClaimSourceKind_GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG.Enum(),
 		}
 		_, err = svc.UpsertClaim(token, connect.NewRequest(verify))
-		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not verify")
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not verify a fact a person added")
 
 		_, err = svc.ResolveItemSend(token, connect.NewRequest(&pb.ResolveItemSendRequest{OrgId: orgA, Id: itemID, ApprovalHash: "h"}))
 		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not resolve a send")
@@ -797,8 +854,27 @@ func TestGtmViewerMatrix(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, pb.GtmClaimStatus_GTM_CLAIM_STATUS_VERIFIED, verified.Msg.GetClaim().GetStatus())
 		assert.Equal(t, "alice", verified.Msg.GetClaim().GetVerifiedBy())
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_PERSON, verified.Msg.GetClaim().GetVerifiedByKind())
+		assert.Equal(t, pb.GtmVerificationMethod_GTM_VERIFICATION_METHOD_PERSON, verified.Msg.GetClaim().GetVerificationMethod())
 		_, err = svc.ResolveItemSend(alice, connect.NewRequest(&pb.ResolveItemSendRequest{OrgId: orgA, Id: itemID, ApprovalHash: "h"}))
 		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "a person gets past the person check; the item is not held")
+	})
+
+	t.Run("a DECK item is stored (the widened format CHECKs) and renders for a token", func(t *testing.T) {
+		token := tokenCtx("alice", orgA)
+		body := "# Seed\n\nNote: open with it\n\n---\n\n## Traction\n\nSource: analytics"
+		item, err := svc.CreateItem(token, connect.NewRequest(&pb.CreateItemRequest{OrgId: orgA, Format: pb.GtmItemFormat_GTM_ITEM_FORMAT_DECK, Title: "Seed deck", BodyMd: body}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmItemFormat_GTM_ITEM_FORMAT_DECK, item.Msg.GetItem().GetFormat())
+		got, err := svc.GetItem(alice, connect.NewRequest(&pb.GetItemRequest{OrgId: orgA, Id: item.Msg.GetItem().GetId()}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmItemFormat_GTM_ITEM_FORMAT_DECK, got.Msg.GetItem().GetFormat())
+		page, err := svc.RenderDeck(token, connect.NewRequest(&pb.RenderDeckRequest{OrgId: orgA, Title: "Seed deck", BodyMd: body, OmitNotes: true}))
+		require.NoError(t, err)
+		assert.EqualValues(t, 2, page.Msg.GetSlideCount())
+		assert.NotContains(t, page.Msg.GetHtml(), "open with it")
+		_, err = svc.RenderDeck(alice, connect.NewRequest(&pb.RenderDeckRequest{OrgId: orgA, BodyMd: "\n---\n"}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
 	})
 
 	t.Run("the strategy library, positioning and a strategy from it, mapped both ways", func(t *testing.T) {

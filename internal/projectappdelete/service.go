@@ -203,15 +203,31 @@ func resultOf(row store.AppDeletionRow) AppResult {
 
 // attempt makes row's call and writes its answer, answering the row's state.
 func (s *service) attempt(ctx context.Context, row store.AppDeletionRow) string {
-	a := s.answer(ctx, row)
-	if a.NextAttemptAt.IsZero() {
-		a.NextAttemptAt = s.now()
-	}
-	if err := store.AnswerAppDeletion(context.WithoutCancel(ctx), s.db, row.ProjectID, row.App, row.Version, a); err != nil {
+	state := store.AppDeletionStatePending
+	// The row lock spans the remote call and its answer. Inline requests and
+	// worker replicas must not cancel while an earlier schedule is in flight.
+	err := s.db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		var current []store.AppDeletionRow
+		if err := s.db.Bun().NewRaw(`SELECT project_id, app, org_id, request_key, actor_user_id, project_name, want, state,
+			outcome, message, purge_after, version, attempts FROM project_app_deletions WHERE project_id = ?0 AND app = ?1 FOR UPDATE`,
+			row.ProjectID, row.App).Scan(ctx, &current); err != nil {
+			return err
+		}
+		if len(current) == 0 || current[0].Version != row.Version || current[0].State != store.AppDeletionStatePending {
+			return nil
+		}
+		a := s.answer(ctx, current[0])
+		if a.NextAttemptAt.IsZero() {
+			a.NextAttemptAt = s.now()
+		}
+		state = a.State
+		return store.AnswerAppDeletion(ctx, s.db, row.ProjectID, row.App, row.Version, a)
+	})
+	if err != nil {
 		logging.WarnContext(ctx, "project app deletion: could not record the control plane's answer; retried after the lease",
 			"error", err, "project_id", row.ProjectID, "app", row.App)
 	}
-	return a.State
+	return state
 }
 
 func (s *service) answer(ctx context.Context, row store.AppDeletionRow) store.AppDeletionAnswer {

@@ -1,5 +1,5 @@
 // The folders of the projects a user deleted
-// (db/migrations/20261210203447_project_path_dismissals.up.sql): what keeps
+// (db/migrations/20261211233906_project_path_dismissals.up.sql): what keeps
 // a machine's report of such a folder from creating the project again once
 // the purge removed its row.
 package store

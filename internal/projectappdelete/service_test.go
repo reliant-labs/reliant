@@ -24,14 +24,16 @@ import (
 // deletion it holds and the request key that made it; refuse and fail script
 // its answers.
 type fakeCP struct {
-	mu      sync.Mutex
-	apps    map[string]bool // the org's apps
-	sched   map[string]string
-	purged  map[string]bool
-	refuse  map[string]string // app -> reason
-	down    bool
-	calls   []string
-	purgeAt time.Time
+	mu              sync.Mutex
+	apps            map[string]bool // the org's apps
+	sched           map[string]string
+	purged          map[string]bool
+	refuse          map[string]string // app -> reason
+	down            bool
+	calls           []string
+	purgeAt         time.Time
+	scheduleEntered chan struct{}
+	scheduleRelease chan struct{}
 }
 
 func newFakeCP(apps ...string) *fakeCP {
@@ -58,6 +60,10 @@ func (f *fakeCP) record(op string, c controlplane.ProjectAppDeletionCall) error 
 }
 
 func (f *fakeCP) ScheduleAppDeletionForProjectDelete(_ context.Context, c controlplane.ProjectAppDeletionCall) (controlplane.ProjectAppDeletionResult, error) {
+	if f.scheduleEntered != nil {
+		close(f.scheduleEntered)
+		<-f.scheduleRelease
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.record("schedule", c); err != nil {
@@ -163,6 +169,45 @@ func TestDeleteRestoreDelete(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "shop=scheduled,site=scheduled", summary(got))
 	assert.Equal(t, map[string]string{"shop": "k2", "site": "k2"}, f.cp.sched)
+}
+
+func TestRestoreWaitsForInFlightSchedule(t *testing.T) {
+	f := newFixture(t, "shop")
+	f.cp.scheduleEntered = make(chan struct{})
+	f.cp.scheduleRelease = make(chan struct{})
+	deleted := make(chan error, 1)
+	go func() { _, err := f.svc.Delete(f.ctx, f.request("k1", "shop")); deleted <- err }()
+	<-f.cp.scheduleEntered
+	restored := make(chan error, 1)
+	started := make(chan struct{})
+	go func() {
+		close(started)
+		_, err := f.svc.Restore(f.ctx, f.project, "owner-1")
+		restored <- err
+	}()
+	<-started
+	close(f.cp.scheduleRelease)
+	require.NoError(t, <-deleted)
+	require.NoError(t, <-restored)
+	assert.Empty(t, f.cp.sched)
+	assert.Equal(t, []string{"cancel:shop", "schedule:shop"}, f.cp.callsSince(0))
+}
+
+func TestDeleteKeepsUnansweredCompensationKey(t *testing.T) {
+	f := newFixture(t, "shop")
+	_, err := f.svc.Delete(f.ctx, f.request("k1", "shop"))
+	require.NoError(t, err)
+	f.cp.down = true
+	_, err = f.svc.Restore(f.ctx, f.project, "owner-1")
+	require.NoError(t, err)
+	_, err = f.svc.Delete(f.ctx, f.request("k2", "shop"))
+	require.NoError(t, err)
+	f.cp.down = false
+	_, err = f.svc.Converge(f.ctx, f.now.Add(time.Hour), 50)
+	require.NoError(t, err)
+	_, err = f.svc.Restore(f.ctx, f.project, "owner-1")
+	require.NoError(t, err)
+	assert.Empty(t, f.cp.sched, "the second restore still owns k1's compensation")
 }
 
 // An app another live project of the org holds is kept, and said so; one

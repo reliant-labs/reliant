@@ -100,10 +100,8 @@ func (s *Service) DeleteProject(
 	if req.Msg.GetRemoveFromMachines() {
 		resp.MachineRemovals = s.removeFromMachines(ctx, userID, project, checkouts)
 	}
-	// Its apps go with it (project_app_deletions.go). Recorded after the
-	// delete committed: a failure to record answers an error, and the delete,
-	// which a repeat finds already scheduled under the same key, records
-	// them then. An app the control plane did not answer is retried.
+	// The lifecycle transaction already recorded app intent. Attempt it inline
+	// for the response; stale generations cannot replace the committed intent.
 	apps, err := s.deleteProjectApps(ctx, project, userID, projectDeleteKey(project.ID, deletion.DeleteAfter))
 	if err != nil {
 		return nil, err

@@ -122,6 +122,9 @@ func ScheduleProjectDeletion(ctx context.Context, db orm.Context, id, by string,
 		if err != nil {
 			return core.ProjectDeletion{}, err
 		}
+		if err := recordProjectAppDeletion(ctx, db, id, by, *rows[0].DeleteAfter); err != nil {
+			return core.ProjectDeletion{}, err
+		}
 		return core.ProjectDeletion{DeleteAfter: rows[0].DeleteAfter.UTC(), AlreadyScheduled: true, PausedTriggerIDs: paused}, nil
 	}
 	if _, err := db.Bun().NewRaw(`UPDATE projects SET delete_after = ?1, deleted_by = ?2, purge_started_at = NULL, updated_at = NOW() WHERE id = ?0`,
@@ -130,6 +133,9 @@ func ScheduleProjectDeletion(ctx context.Context, db orm.Context, id, by string,
 	}
 	paused, err := pauseProjectTriggers(ctx, db, id)
 	if err != nil {
+		return core.ProjectDeletion{}, err
+	}
+	if err := recordProjectAppDeletion(ctx, db, id, by, deleteAfter); err != nil {
 		return core.ProjectDeletion{}, err
 	}
 	return core.ProjectDeletion{DeleteAfter: deleteAfter.UTC(), PausedTriggerIDs: paused}, nil
@@ -188,8 +194,9 @@ func RestoreProjectDeletion(ctx context.Context, db orm.Context, id string, deci
 	var rows []struct {
 		DeleteAfter    *time.Time `bun:"delete_after"`
 		PurgeStartedAt *time.Time `bun:"purge_started_at"`
+		DeletedBy      string     `bun:"deleted_by"`
 	}
-	if err := db.Bun().NewRaw(`SELECT delete_after, purge_started_at FROM projects WHERE id = ?0 FOR NO KEY UPDATE`, id).
+	if err := db.Bun().NewRaw(`SELECT delete_after, purge_started_at, COALESCE(deleted_by, '') AS deleted_by FROM projects WHERE id = ?0 FOR NO KEY UPDATE`, id).
 		Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("lock the project: %w", err)
 	}
@@ -200,6 +207,9 @@ func RestoreProjectDeletion(ctx context.Context, db orm.Context, id string, deci
 		return nil, nil
 	case rows[0].PurgeStartedAt != nil:
 		return nil, core.ErrProjectPurgeStarted
+	}
+	if err := wantAppsRestored(ctx, db, id, rows[0].DeletedBy); err != nil {
+		return nil, err
 	}
 	if _, err := db.Bun().NewRaw(`UPDATE projects SET delete_after = NULL, deleted_by = NULL, purge_started_at = NULL, updated_at = NOW() WHERE id = ?0`, id).
 		Exec(ctx); err != nil {

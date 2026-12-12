@@ -134,7 +134,7 @@ By the end of this guide a workflow calls an API with a bearer key, and the key 
 
 ## What this does not do
 
-- **It does not make the API you call trustworthy.** The remote server receives the key. Only an exact echo is replaced with `[secret]`; an API that returns the key encoded or reworded returns it readable. Send a secret only to the API it belongs to.
+- **It does not make the API you call trustworthy.** The remote server receives the key. An echo of the key is replaced with `[secret]`, whether raw or in a common encoding (base64, hex, URL or JSON escaping); an API that returns it reworded, split or encrypted returns it readable. Send a secret only to the API it belongs to.
 - **Agents and commands never get the value.** A `run` step can't take a secret at all, and text that reaches a step as data, such as a prompt, a model's output or an input, is never treated as a secret reference, even if it contains `{{ secrets.NAME }}`.
 - **The access list names a workflow, not a URL or a step.** Any step of an allowed workflow may put the secret in a header, so the workflow's URLs are the boundary. Review them like code.
 - **Access lists are for hosted environments.** A local `FileSecrets` store has none.

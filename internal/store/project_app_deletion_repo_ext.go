@@ -1,5 +1,5 @@
 // The outbox of a project's delete for the hosted apps it holds
-// (db/migrations/20261211032521_project_app_deletions.up.sql): what the
+// (db/migrations/20261212032251_project_app_deletions.up.sql): what the
 // project's delete, restore or immediate purge wants control-plane to do with
 // each app, until control-plane answers. internal/projectappdelete drives it.
 package store
@@ -67,6 +67,19 @@ type AppDeletionRequest struct {
 // actor. A row of the same key that is already wanted deleted is left as it
 // is (a repeated delete), as is one an immediate purge already took further.
 func WantAppsDeleted(ctx context.Context, db orm.Context, r AppDeletionRequest) error {
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		var dates []*time.Time
+		if err := db.Bun().NewRaw(`SELECT delete_after FROM projects WHERE id = ?0 FOR NO KEY UPDATE`, r.ProjectID).Scan(ctx, &dates); err != nil {
+			return err
+		}
+		if len(dates) != 0 && (dates[0] == nil || ProjectAppDeleteKey(r.ProjectID, *dates[0]) != r.RequestKey) {
+			return nil // An inline request from an older lifecycle generation.
+		}
+		return wantAppsDeleted(ctx, db, r)
+	})
+}
+
+func wantAppsDeleted(ctx context.Context, db orm.Context, r AppDeletionRequest) error {
 	if len(r.Apps) == 0 {
 		return nil
 	}
@@ -74,7 +87,10 @@ func WantAppsDeleted(ctx context.Context, db orm.Context, r AppDeletionRequest) 
 		INSERT INTO project_app_deletions (project_id, app, org_id, request_key, actor_user_id, project_name, want)
 		SELECT ?0, unnest(?1::text[]), ?2, ?3, ?4, ?5, 'deleted'
 		ON CONFLICT (project_id, app) DO UPDATE SET
-			org_id = EXCLUDED.org_id, request_key = EXCLUDED.request_key, actor_user_id = EXCLUDED.actor_user_id,
+			org_id = EXCLUDED.org_id,
+			request_key = CASE WHEN project_app_deletions.want = 'restored' AND project_app_deletions.state = 'pending'
+				THEN project_app_deletions.request_key ELSE EXCLUDED.request_key END,
+			actor_user_id = EXCLUDED.actor_user_id,
 			project_name = EXCLUDED.project_name, want = 'deleted', state = 'pending', outcome = '', message = '',
 			purge_after = NULL, version = project_app_deletions.version + 1, attempts = 0,
 			next_attempt_at = now(), updated_at = now()
@@ -93,6 +109,19 @@ func WantAppsDeleted(ctx context.Context, db orm.Context, r AppDeletionRequest) 
 // pending. A row the control plane refused, or answered with someone else's
 // deletion, has nothing of the delete's to cancel and is left as it is.
 func WantAppsRestored(ctx context.Context, db orm.Context, projectID, actorUserID string) error {
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		var deleted []bool
+		if err := db.Bun().NewRaw(`SELECT delete_after IS NOT NULL FROM projects WHERE id = ?0 FOR NO KEY UPDATE`, projectID).Scan(ctx, &deleted); err != nil {
+			return err
+		}
+		if len(deleted) != 0 && deleted[0] {
+			return nil // A later delete superseded this inline restore.
+		}
+		return wantAppsRestored(ctx, db, projectID, actorUserID)
+	})
+}
+
+func wantAppsRestored(ctx context.Context, db orm.Context, projectID, actorUserID string) error {
 	_, err := db.Bun().NewRaw(`
 		UPDATE project_app_deletions SET want = 'restored', actor_user_id = ?1, state = 'pending', outcome = '',
 			message = '', version = version + 1, attempts = 0, next_attempt_at = now(), updated_at = now()
@@ -216,6 +245,56 @@ func AppsHeldByOtherLiveProjects(ctx context.Context, db orm.Context, orgID, exc
 		return nil, fmt.Errorf("read the apps other projects hold: %w", err)
 	}
 	return held, nil
+}
+
+// ProjectAppDeleteKey identifies one committed project deletion.
+func ProjectAppDeleteKey(projectID string, deleteAfter time.Time) string {
+	return fmt.Sprintf("project-delete:%s:%d", projectID, deleteAfter.Unix())
+}
+
+// recordProjectAppDeletion runs under the lifecycle's project lock, in its
+// transaction. No remote calls are made until this durable intent commits.
+func recordProjectAppDeletion(ctx context.Context, db orm.Context, id, actor string, at time.Time) error {
+	var projects []struct {
+		OrgID string
+		Name  string
+	}
+	if err := db.Bun().NewRaw(`SELECT COALESCE(org_id, '') AS org_id, name FROM projects WHERE id = ?0`, id).Scan(ctx, &projects); err != nil {
+		return err
+	}
+	if len(projects) == 0 || projects[0].OrgID == "" {
+		return nil
+	}
+	var names []string
+	if err := db.Bun().NewRaw(`
+		WITH own AS (
+			SELECT id FROM repos WHERE project_id = ?0
+			AND (relative_path IN ('', '.') OR (SELECT count(*) FROM repos WHERE project_id = ?0) = 1)
+			ORDER BY CASE WHEN relative_path IN ('', '.') THEN 0 ELSE 1 END LIMIT 1
+		)
+		SELECT forge_name FROM repo_forge_apps WHERE repo_id IN (SELECT id FROM own)
+		UNION
+		SELECT btrim(forge_project_name) FROM projects p WHERE p.id = ?0 AND btrim(forge_project_name) <> ''
+		AND NOT EXISTS (SELECT 1 FROM repos r WHERE r.project_id = p.id AND r.relative_path IN ('', '.')
+		AND (r.forge_apps_scanned_at IS NOT NULL OR EXISTS (SELECT 1 FROM repo_forge_apps a WHERE a.repo_id = r.id AND a.subpath IN ('', '.'))))`, id).Scan(ctx, &names); err != nil {
+		return err
+	}
+	held, err := AppsHeldByOtherLiveProjects(ctx, db, projects[0].OrgID, id, names)
+	if err != nil {
+		return err
+	}
+	var apps []string
+	for _, n := range names {
+		keep := false
+		for _, h := range held {
+			keep = keep || h == n
+		}
+		if !keep {
+			apps = append(apps, n)
+		}
+	}
+	return wantAppsDeleted(ctx, db, AppDeletionRequest{ProjectID: id, OrgID: projects[0].OrgID,
+		ProjectName: projects[0].Name, ActorUserID: actor, RequestKey: ProjectAppDeleteKey(id, at), Apps: apps})
 }
 
 // qualified prefixes each of a comma-separated column list with alias.
