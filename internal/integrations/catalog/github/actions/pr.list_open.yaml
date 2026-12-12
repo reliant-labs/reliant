@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+id: pr.list_open
+display_name: List open pull requests
+summary: Authoritatively list open pull requests whose body contains a marker, without search indexing.
+description: >-
+  Reads the open-pull-request endpoint, not the search index. Refuses an
+  ambiguous full last page rather than claiming no matching PR exists.
+placement: server
+mutates: false
+tool:
+  expose: true
+params:
+  type: object
+  additionalProperties: false
+  required: [owner, repo, marker]
+  properties:
+    owner: { $ref: ../schemas/owner.yaml }
+    repo: { $ref: ../schemas/repo.yaml }
+    marker: { type: string, minLength: 1 }
+    connection: { $ref: ../schemas/connection.yaml }
+request:
+  method: GET
+  path: /repos/{{ params.owner }}/{{ params.repo }}/pulls
+  query: { state: open, per_page: "100" }
+  pagination: { style: link_header, max_pages: 10 }
+  max_response_bytes: 5242880
+  errors: { $ref: ../schemas/github_errors.yaml }
+output:
+  select: >-
+    {"incomplete_results": size(response) >= 1000,
+     "items": response.filter(p, p.?body.orValue(null) != null && p.body.contains(params.marker))
+       .map(p, {"number": p.number, "title": p.title, "html_url": p.html_url})}
+  schema:
+    type: object
+    properties:
+      incomplete_results: { type: boolean }
+      items:
+        type: array
+        items:
+          type: object
+          properties:
+            number: { type: integer }
+            title: { type: string }
+            html_url: { type: string }

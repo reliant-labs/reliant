@@ -14,6 +14,7 @@ import { create, equals, fromBinary, isMessage, toBinary, type DescMessage, type
 import { MethodOptions_IdempotencyLevel, timestampMs } from "@bufbuild/protobuf/wkt";
 import { createClient, createRouterTransport, type Transport } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import ts from "typescript";
 
 import { BillingService } from "@/gen/controlplane/services/billing/v1/billing_pb";
 import { GitCredentialService } from "@/gen/controlplane/services/git_credential/v1/git_credential_pb";
@@ -339,6 +340,7 @@ describe("the app layer's data/*.json", () => {
 
 describe("the packs' boundaries", () => {
   const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const GEN = join(SRC, "gen") + "/";
   const APP_LAYER = [/\/fixtures\/shop\/app\.ts$/, /\/fixtures\/shop\/workspace\.ts$/, /\/fixtures\/shop\/handlers\/reliant\//, /\/fixtures\/shop\/handlers\/(billing|account|serve)\.ts$/];
   const exists = (p: string) => {
     try {
@@ -348,7 +350,36 @@ describe("the packs' boundaries", () => {
     }
   };
 
-  /** Every module under src/ that `entry` reaches by static or dynamic import. */
+  /**
+   * Follow runtime imports, not type-only dependencies that disappear at
+   * runtime (`import type`, `import { type X }`, `export type`). It parses
+   * the module's top-level statements and never transforms or emits it: a
+   * transpile of every reached module (the large generated protos included)
+   * took 28-42s in the loaded release gate, past the test's timeout.
+   */
+  function runtimeImports(source: string, fileName = "module.ts"): string[] {
+    const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.ESNext, false);
+    const allTypeOnly = (els: ts.NodeArray<ts.ImportSpecifier | ts.ExportSpecifier>) =>
+      els.length > 0 && els.every((el) => el.isTypeOnly);
+    const out: string[] = [];
+    for (const st of sf.statements) {
+      if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier)) {
+        const clause = st.importClause;
+        const named = clause?.namedBindings;
+        const typeOnly = clause?.isTypeOnly || (clause && !clause.name && named && ts.isNamedImports(named) && allTypeOnly(named.elements));
+        if (!typeOnly) out.push(st.moduleSpecifier.text);
+      } else if (ts.isExportDeclaration(st) && st.moduleSpecifier && ts.isStringLiteral(st.moduleSpecifier)) {
+        const clause = st.exportClause;
+        const typeOnly = st.isTypeOnly || (clause && ts.isNamedExports(clause) && allTypeOnly(clause.elements));
+        if (!typeOnly) out.push(st.moduleSpecifier.text);
+      }
+    }
+    // Dynamic imports are always runtime edges.
+    for (const [, spec] of source.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) out.push(spec);
+    return out;
+  }
+
+  /** Every module under src/ that `entry` reaches by static or dynamic runtime import. */
   function reach(entry: string): Set<string> {
     const seen = new Set<string>();
     const visit = (file: string) => {
@@ -356,8 +387,12 @@ describe("the packs' boundaries", () => {
       seen.add(file);
       // Parse imports without emitting each module (especially the large
       // generated protos). Type-only edges never load the app's providers.
+      // Generated code (src/gen: protos, service hooks) imports only other
+      // generated code and libraries, never the app layer: it is recorded as
+      // reached but not parsed, which is most of the bytes this walks.
+      if (file.startsWith(GEN)) return;
       const text = readFileSync(file, "utf8");
-      for (const [, spec] of text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
+      for (const spec of runtimeImports(text, file)) {
         if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
         const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
         const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);
@@ -367,6 +402,19 @@ describe("the packs' boundaries", () => {
     visit(entry);
     return seen;
   }
+
+  it("follows runtime imports and re-exports, but not erased type imports", () => {
+    expect(runtimeImports(`
+      import type { A } from "./type-only";
+      import { type B } from "./inline-type";
+      export type { C } from "./export-type";
+      import { value } from "./runtime";
+      import "./side-effect";
+      export { other } from "./re-export";
+      export const result = value;
+      export const load = () => import("./dynamic");
+    `)).toEqual(["./runtime", "./side-effect", "./re-export", "./dynamic"]);
+  });
 
   it("the console's pack (index.ts, the forge tour's sample in the app) reaches nothing of the app layer", () => {
     const reached = [...reach(join(SRC, "fixtures/shop/index.ts"))];

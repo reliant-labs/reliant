@@ -389,7 +389,11 @@ type pkgSources struct {
 	candidates  []candidate
 	locatesRoot bool
 	walker      bool
-	db          bool
+	// walkerTests are the tests the walking files declare, sorted;
+	// walkerHelper: one of those files declares none.
+	walkerTests  []string
+	walkerHelper bool
+	db           bool
 }
 
 // candidate is a string of a package's sources that may name a repo path.
@@ -427,7 +431,8 @@ func readPackageSources(dir, rel string) pkgSources {
 		}
 		text := string(src)
 		isTest := strings.HasSuffix(e.Name(), "_test.go")
-		if isTest && (strings.Contains(text, "WalkDir(") || strings.Contains(text, "filepath.Walk(")) && strings.Contains(text, `".go"`) {
+		walks := isTest && isTreeWalker(text)
+		if walks {
 			out.walker = true
 		}
 		if isTest {
@@ -446,16 +451,100 @@ func readPackageSources(dir, rel string) pkgSources {
 		}
 		f, err := parser.ParseFile(fset, e.Name(), src, parser.SkipObjectResolution)
 		if err != nil {
+			out.walkerHelper = out.walkerHelper || walks
 			continue
+		}
+		if walks {
+			tests := testFuncs(f)
+			out.walkerHelper = out.walkerHelper || len(tests) == 0
+			out.walkerTests = append(out.walkerTests, tests...)
 		}
 		files = append(files, f)
 	}
+	sort.Strings(out.walkerTests)
 	rf := findRootFacts(files)
 	for _, f := range files {
 		out.candidates = append(out.candidates, literalCandidates(f, rel, rf)...)
 	}
 	return out
 }
+
+// TreeWalkers lists the root module's packages whose tests walk the whole
+// tree (Graph.Walkers, by the same isTreeWalker scan), as "./dir\t<run>"
+// lines, sorted: run is the -run pattern of the tests the walking files
+// declare (^(TestA|TestB)$), or empty when one of them declares none (a
+// helper the package's other tests call: the whole package). It needs one
+// plain `go list` rather than LoadGraph's, and no diff, so control-plane's PR
+// check (scripts/pr/check.sh, guards-walkers) asks on every Go change: a
+// guard reads every Go file, so its package is selected by no import edge and
+// no path the diff names.
+func TreeWalkers(ctx context.Context, root string) ([]string, error) {
+	cmd := exec.CommandContext(ctx, "go", "list", "-e", "-f", "{{.Dir}}", "./...")
+	cmd.Dir = root
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("go list ./...: %w\n%s", err, stderr.String())
+	}
+	var walkers []string
+	for _, dir := range strings.Fields(string(out)) {
+		r, err := filepath.Rel(root, dir)
+		if err != nil || strings.HasPrefix(r, "..") {
+			continue
+		}
+		r = filepath.ToSlash(r)
+		src := readPackageSources(dir, r)
+		if !src.walker {
+			continue
+		}
+		run := ""
+		if !src.walkerHelper && len(src.walkerTests) > 0 {
+			run = "^(" + strings.Join(src.walkerTests, "|") + ")$"
+		}
+		walkers = append(walkers, "./"+r+"\t"+run)
+	}
+	sort.Strings(walkers)
+	return walkers, nil
+}
+
+// isTreeWalker reports whether a test file reads Go files across the tree: by
+// walking a directory, by listing them with `git ls-files`, or by following
+// the import graph from the repository root (os.ReadDir and parser.ParseFile).
+// It filters on a Go suffix literal: ".go", "_test.go" (internal/viewertest's
+// matrix over every test file), ".connect.go" and the like; a file name such
+// as "main.go" is a fixture, not a filter. A test file that walks a tree of
+// its own (a fixture, a scaffold) says so with notTreeWalker, and its package
+// is then selected by what it names, as any reader's. The same scan as
+// control-plane's tools/ci-affected.
+func isTreeWalker(text string) bool {
+	if strings.Contains(text, notTreeWalker) {
+		return false
+	}
+	lists := strings.Contains(text, "WalkDir(") || strings.Contains(text, "filepath.Walk(") || strings.Contains(text, `"ls-files"`) ||
+		strings.Contains(text, "os.ReadDir(") && strings.Contains(text, "parser.ParseFile(") && strings.Contains(text, `".."`)
+	return lists && goSuffixLit.MatchString(text)
+}
+
+// testFuncs lists the top-level Test functions f declares.
+func testFuncs(f *ast.File) []string {
+	var out []string
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, "Test") || fn.Name.Name == "TestMain" {
+			continue
+		}
+		out = append(out, fn.Name.Name)
+	}
+	return out
+}
+
+// notTreeWalker, in a comment of a test file, opts it out of isTreeWalker.
+const notTreeWalker = "test-affected:" + "not-a-tree-walker" // split: this file is no walker either
+
+// goSuffixLit is a string literal that is a Go file suffix: ".go", or one
+// starting with "." or "_" that ends in .go.
+var goSuffixLit = regexp.MustCompile(`"([._][A-Za-z0-9_.]*)?\.go"`)
 
 // literalCandidates lists the strings of one file that may name a repo path.
 //

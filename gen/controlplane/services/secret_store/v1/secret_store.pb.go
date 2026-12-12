@@ -40,6 +40,11 @@ const (
 	// secret, rotate it from then on, and put the principal on the secret's
 	// access list as GRANT does.
 	CredentialRequestKind_CREDENTIAL_REQUEST_KIND_MINT CredentialRequestKind = 2
+	// The approver supplies the secret's value in the decision
+	// (DecideCredentialRequestRequest.value), which becomes the secret's next
+	// version, and the principal is put on the access list as GRANT does.
+	// Approving with no value grants the secret's current value.
+	CredentialRequestKind_CREDENTIAL_REQUEST_KIND_PROVIDE CredentialRequestKind = 3
 )
 
 // Enum value maps for CredentialRequestKind.
@@ -48,11 +53,13 @@ var (
 		0: "CREDENTIAL_REQUEST_KIND_UNSPECIFIED",
 		1: "CREDENTIAL_REQUEST_KIND_GRANT",
 		2: "CREDENTIAL_REQUEST_KIND_MINT",
+		3: "CREDENTIAL_REQUEST_KIND_PROVIDE",
 	}
 	CredentialRequestKind_value = map[string]int32{
 		"CREDENTIAL_REQUEST_KIND_UNSPECIFIED": 0,
 		"CREDENTIAL_REQUEST_KIND_GRANT":       1,
 		"CREDENTIAL_REQUEST_KIND_MINT":        2,
+		"CREDENTIAL_REQUEST_KIND_PROVIDE":     3,
 	}
 )
 
@@ -1394,7 +1401,14 @@ type RequestCredentialRequest struct {
 	Scopes []string `protobuf:"bytes,8,rep,name=scopes,proto3" json:"scopes,omitempty"`
 	// ttl_days is how many days each minted token lives, 1 to 90; 0 is 30. The
 	// control plane replaces it at two thirds of that. A GRANT names none.
-	TtlDays       uint32 `protobuf:"varint,9,opt,name=ttl_days,json=ttlDays,proto3" json:"ttl_days,omitempty"`
+	TtlDays uint32 `protobuf:"varint,9,opt,name=ttl_days,json=ttlDays,proto3" json:"ttl_days,omitempty"`
+	// only_if_missing files nothing when the principal already has what this
+	// asks: an access entry for the secret bound to the same source, ref and
+	// digest that admits every host asked for, and for a PROVIDE a secret
+	// that exists, for a MINT a live minted credential of the secret for this
+	// principal holding every scope asked for. The response then says
+	// satisfied, with no request.
+	OnlyIfMissing bool `protobuf:"varint,10,opt,name=only_if_missing,json=onlyIfMissing,proto3" json:"only_if_missing,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1492,11 +1506,22 @@ func (x *RequestCredentialRequest) GetTtlDays() uint32 {
 	return 0
 }
 
+func (x *RequestCredentialRequest) GetOnlyIfMissing() bool {
+	if x != nil {
+		return x.OnlyIfMissing
+	}
+	return false
+}
+
 type RequestCredentialResponse struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Request *CredentialRequest     `protobuf:"bytes,1,opt,name=request,proto3" json:"request,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// request is the request filed or found pending; unset when satisfied.
+	Request *CredentialRequest `protobuf:"bytes,1,opt,name=request,proto3" json:"request,omitempty"`
 	// created is false when an identical request was already pending.
-	Created       bool `protobuf:"varint,2,opt,name=created,proto3" json:"created,omitempty"`
+	Created bool `protobuf:"varint,2,opt,name=created,proto3" json:"created,omitempty"`
+	// satisfied is true when only_if_missing found the principal already has
+	// what it asked for, so nothing was filed.
+	Satisfied     bool `protobuf:"varint,3,opt,name=satisfied,proto3" json:"satisfied,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1541,6 +1566,13 @@ func (x *RequestCredentialResponse) GetRequest() *CredentialRequest {
 func (x *RequestCredentialResponse) GetCreated() bool {
 	if x != nil {
 		return x.Created
+	}
+	return false
+}
+
+func (x *RequestCredentialResponse) GetSatisfied() bool {
+	if x != nil {
+		return x.Satisfied
 	}
 	return false
 }
@@ -1661,7 +1693,13 @@ type DecideCredentialRequestRequest struct {
 	// otherwise the approval is refused as stale. Ignored when denying.
 	ReviewedDigest string `protobuf:"bytes,4,opt,name=reviewed_digest,json=reviewedDigest,proto3" json:"reviewed_digest,omitempty"`
 	// note is the decider's comment. At most 1000 characters.
-	Note          string `protobuf:"bytes,5,opt,name=note,proto3" json:"note,omitempty"`
+	Note string `protobuf:"bytes,5,opt,name=note,proto3" json:"note,omitempty"`
+	// value is the secret's value, when approving a PROVIDE. Write-only, as
+	// SetSecretRequest.secret_value: it travels inbound only, is written to
+	// the secret store as the secret's next version and is never stored
+	// elsewhere, logged, or returned. A string, for the reason
+	// SetSecretRequest.secret_value is one. At most 64 KiB.
+	Value         string `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1731,14 +1769,24 @@ func (x *DecideCredentialRequestRequest) GetNote() string {
 	return ""
 }
 
+func (x *DecideCredentialRequestRequest) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
 type DecideCredentialRequestResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Request *CredentialRequest     `protobuf:"bytes,1,opt,name=request,proto3" json:"request,omitempty"`
 	// minted is the credential an approved MINT created or re-pointed; unset
 	// for a GRANT and a denial.
-	Minted        *MintedCredential `protobuf:"bytes,2,opt,name=minted,proto3" json:"minted,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Minted *MintedCredential `protobuf:"bytes,2,opt,name=minted,proto3" json:"minted,omitempty"`
+	// provided_version is the secret version an approved PROVIDE wrote from
+	// value; 0 when nothing was written.
+	ProvidedVersion uint32 `protobuf:"varint,3,opt,name=provided_version,json=providedVersion,proto3" json:"provided_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *DecideCredentialRequestResponse) Reset() {
@@ -1783,6 +1831,13 @@ func (x *DecideCredentialRequestResponse) GetMinted() *MintedCredential {
 		return x.Minted
 	}
 	return nil
+}
+
+func (x *DecideCredentialRequestResponse) GetProvidedVersion() uint32 {
+	if x != nil {
+		return x.ProvidedVersion
+	}
+	return 0
 }
 
 // MintedCredential is one minted credential.
@@ -3966,7 +4021,7 @@ const file_services_secret_store_v1_secret_store_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x16\n" +
 	"\x06scopes\x18\x10 \x03(\tR\x06scopes\x12\x19\n" +
-	"\bttl_days\x18\x11 \x01(\rR\attlDays\"\xe9\x02\n" +
+	"\bttl_days\x18\x11 \x01(\rR\attlDays\"\x91\x03\n" +
 	"\x18RequestCredentialRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x1f\n" +
 	"\vsecret_name\x18\x02 \x01(\tR\n" +
@@ -3977,27 +4032,32 @@ const file_services_secret_store_v1_secret_store_proto_rawDesc = "" +
 	"\x06run_id\x18\x06 \x01(\tR\x05runId\x12'\n" +
 	"\x0fenvironment_ref\x18\a \x01(\tR\x0eenvironmentRef\x12\x16\n" +
 	"\x06scopes\x18\b \x03(\tR\x06scopes\x12\x19\n" +
-	"\bttl_days\x18\t \x01(\rR\attlDays\"s\n" +
+	"\bttl_days\x18\t \x01(\rR\attlDays\x12&\n" +
+	"\x0fonly_if_missing\x18\n" +
+	" \x01(\bR\ronlyIfMissing\"\x91\x01\n" +
 	"\x19RequestCredentialResponse\x12<\n" +
 	"\arequest\x18\x01 \x01(\v2\".controlplane.v1.CredentialRequestR\arequest\x12\x18\n" +
-	"\acreated\x18\x02 \x01(\bR\acreated\"\xab\x01\n" +
+	"\acreated\x18\x02 \x01(\bR\acreated\x12\x1c\n" +
+	"\tsatisfied\x18\x03 \x01(\bR\tsatisfied\"\xab\x01\n" +
 	"\x1dListCredentialRequestsRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12D\n" +
 	"\bstatuses\x18\x02 \x03(\x0e2(.controlplane.v1.CredentialRequestStatusR\bstatuses\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x03 \x01(\tR\trequestId\"`\n" +
 	"\x1eListCredentialRequestsResponse\x12>\n" +
-	"\brequests\x18\x01 \x03(\v2\".controlplane.v1.CredentialRequestR\brequests\"\xe4\x01\n" +
+	"\brequests\x18\x01 \x03(\v2\".controlplane.v1.CredentialRequestR\brequests\"\xfa\x01\n" +
 	"\x1eDecideCredentialRequestRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x02 \x01(\tR\trequestId\x12?\n" +
 	"\bdecision\x18\x03 \x01(\x0e2#.controlplane.v1.CredentialDecisionR\bdecision\x12'\n" +
 	"\x0freviewed_digest\x18\x04 \x01(\tR\x0ereviewedDigest\x12\x12\n" +
-	"\x04note\x18\x05 \x01(\tR\x04note\"\x9a\x01\n" +
+	"\x04note\x18\x05 \x01(\tR\x04note\x12\x14\n" +
+	"\x05value\x18\x06 \x01(\tR\x05value\"\xc5\x01\n" +
 	"\x1fDecideCredentialRequestResponse\x12<\n" +
 	"\arequest\x18\x01 \x01(\v2\".controlplane.v1.CredentialRequestR\arequest\x129\n" +
-	"\x06minted\x18\x02 \x01(\v2!.controlplane.v1.MintedCredentialR\x06minted\"\xdf\a\n" +
+	"\x06minted\x18\x02 \x01(\v2!.controlplane.v1.MintedCredentialR\x06minted\x12)\n" +
+	"\x10provided_version\x18\x03 \x01(\rR\x0fprovidedVersion\"\xdf\a\n" +
 	"\x10MintedCredential\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12\x1f\n" +
@@ -4157,11 +4217,12 @@ const file_services_secret_store_v1_secret_store_proto_rawDesc = "" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x1a\n" +
 	"\bversions\x18\x04 \x03(\rR\bversions\"\x17\n" +
-	"\x15DestroySecretResponse*\x85\x01\n" +
+	"\x15DestroySecretResponse*\xaa\x01\n" +
 	"\x15CredentialRequestKind\x12'\n" +
 	"#CREDENTIAL_REQUEST_KIND_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dCREDENTIAL_REQUEST_KIND_GRANT\x10\x01\x12 \n" +
-	"\x1cCREDENTIAL_REQUEST_KIND_MINT\x10\x02*\x89\x02\n" +
+	"\x1cCREDENTIAL_REQUEST_KIND_MINT\x10\x02\x12#\n" +
+	"\x1fCREDENTIAL_REQUEST_KIND_PROVIDE\x10\x03*\x89\x02\n" +
 	"\x17CredentialRequestStatus\x12)\n" +
 	"%CREDENTIAL_REQUEST_STATUS_UNSPECIFIED\x10\x00\x12%\n" +
 	"!CREDENTIAL_REQUEST_STATUS_PENDING\x10\x01\x12&\n" +

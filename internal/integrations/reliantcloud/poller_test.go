@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sync/atomic"
 	"slices"
 	"strconv"
 	"strings"
@@ -185,7 +186,7 @@ func TestNewEventsAreOneItemPerEnvironmentAndAdvisory(t *testing.T) {
 	r.cp.add("other", "prod", "CVE-9", "x", cpcommon.VulnerabilitySeverity_VULNERABILITY_SEVERITY_CRITICAL, true)
 
 	res := r.must(base.Cursor, "shop")
-	require.Equal(t, []string{"env-prod:CVE-1", "env-staging:CVE-1"}, ids(res.Items))
+	require.Equal(t, []string{"env-prod:CVE-1:true", "env-staging:CVE-1:false"}, ids(res.Items))
 	prod := res.Items[0]
 	assert.Equal(t, reliantcloud.EventVulnerabilityFound, prod.Type)
 	assert.Equal(t, map[string]string{"project": "shop", "environment": "prod", "environment_id": "env-prod",
@@ -207,6 +208,24 @@ func TestNewEventsAreOneItemPerEnvironmentAndAdvisory(t *testing.T) {
 
 // A burst is read page by page in one poll, up to the bound, and the rest the
 // next poll: nothing is dropped.
+func TestFixableObservationAfterMaximumPageBoundaryIsNotDedupedAsUnfixable(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	base := r.must("", "shop")
+	for range 2000 {
+		r.cp.add("shop", "prod", "CVE-SPLIT", "legacy", cpcommon.VulnerabilitySeverity_VULNERABILITY_SEVERITY_HIGH, false)
+	}
+	r.cp.add("shop", "prod", "CVE-SPLIT", "fixed", cpcommon.VulnerabilitySeverity_VULNERABILITY_SEVERITY_HIGH, true)
+	first := r.must(base.Cursor, "shop")
+	require.Len(t, first.Items, 1)
+	assert.Equal(t, false, first.Items[0].Data["fixable"])
+	second := r.must(first.Cursor, "shop")
+	require.Len(t, second.Items, 1)
+	assert.Equal(t, true, second.Items[0].Data["fixable"])
+	assert.NotEqual(t, first.Items[0].ID, second.Items[0].ID, "a skipped unfixable delivery cannot suppress the eligible run")
+	assert.Empty(t, r.must(second.Cursor, "shop").Items)
+}
+
 func TestPagesAreFollowedAndNothingIsDropped(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -233,7 +252,7 @@ func TestAProjectJoiningTheMatchIsBaselinedAlone(t *testing.T) {
 	r.cp.add("blog", "prod", "CVE-B", "b", cpcommon.VulnerabilitySeverity_VULNERABILITY_SEVERITY_HIGH, true)
 	r.cp.add("shop", "prod", "CVE-S", "s", cpcommon.VulnerabilitySeverity_VULNERABILITY_SEVERITY_HIGH, true)
 	res := r.must(base.Cursor, "shop", "blog")
-	assert.Equal(t, []string{"env-prod:CVE-S"}, ids(res.Items), "blog's existing events are its baseline")
+	assert.Equal(t, []string{"env-prod:CVE-S:true"}, ids(res.Items), "blog's existing events are its baseline")
 	assert.JSONEq(t, `{"v":1,"p":{"blog":"1","shop":"2"}}`, res.Cursor)
 }
 
@@ -269,6 +288,51 @@ func TestARefusedTokenNeedsReauth(t *testing.T) {
 		assert.Equal(t, httpaction.CodeNeedsReauth, ce.Code)
 		assert.Contains(t, ce.Message, "vuln:read")
 	}
+}
+
+type refusingCred struct{ staticCred }
+
+func (refusingCred) Apply(*http.Request) error { return errors.New("credential refused") }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type clientRunner struct{ client *http.Client }
+
+func (r clientRunner) Client() *http.Client { return r.client }
+
+func TestApplyRefusalNeverInvokesTransport(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	p, err := reliantcloud.New(reliantcloud.Deps{BaseURL: "https://admin.reliantapi.com", Runner: clientRunner{&http.Client{
+		Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			calls.Add(1)
+			return nil, errors.New("unexpected transport invocation")
+		}),
+	}}})
+	require.NoError(t, err)
+	_, err = p.Poll(context.Background(), triggers.PollRequest{Credential: refusingCred{}, Config: core.IntegrationConfig{Match: map[string]string{"project": "shop"}}})
+	require.ErrorContains(t, err, "credential refused")
+	assert.Zero(t, calls.Load())
+}
+
+func TestRedirectNeverReachesDestination(t *testing.T) {
+	t.Parallel()
+	var destinationCalls atomic.Int32
+	dest := netguardtest.NewTLSServer(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { destinationCalls.Add(1) }))
+	origin := netguardtest.NewTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "Bearer "+token, r.Header.Get("Authorization"))
+		http.Redirect(w, r, dest.URL, http.StatusTemporaryRedirect)
+	}))
+	pool := x509.NewCertPool()
+	pool.AddCert(origin.Certificate())
+	pool.AddCert(dest.Certificate())
+	p, err := reliantcloud.New(reliantcloud.Deps{BaseURL: origin.URL, Runner: httpaction.NewRunner(netguardtest.Guard()).WithRootCAs(pool)})
+	require.NoError(t, err)
+	_, err = p.Poll(context.Background(), triggers.PollRequest{Credential: staticCred{}, Config: core.IntegrationConfig{Match: map[string]string{"project": "shop"}}})
+	require.Error(t, err)
+	assert.Zero(t, destinationCalls.Load(), "redirect target gets neither request nor token")
 }
 
 func TestATriggerWithoutAProjectIsRefused(t *testing.T) {

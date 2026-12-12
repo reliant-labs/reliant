@@ -251,6 +251,11 @@ type Service interface {
 	// the actor's org's product events, through Analytics.
 	ReadProductAnalytics(ctx context.Context, actor Actor, q AnalyticsQuery) (AnalyticsResult, error)
 
+	// RenderDeck renders DECK markdown as a self-contained HTML slide deck
+	// (internal/gtm/deck), for a preview: the text given, saved or not. It
+	// stores nothing.
+	RenderDeck(ctx context.Context, actor Actor, in RenderDeckInput) (RenderedDeck, error)
+
 	// ListStrategies lists the org's strategies, newest first.
 	ListStrategies(ctx context.Context, actor Actor, in ListStrategiesInput) (ListStrategiesResult, error)
 	// GetStrategy returns a strategy with its campaigns (capped, Truncated).
@@ -759,6 +764,17 @@ type Store interface {
 	CreateCampaign(ctx context.Context, row *store.GtmCampaign) error
 	// UpdateCampaign is UpdateStrategy for a campaign.
 	UpdateCampaign(ctx context.Context, row *store.GtmCampaign, expected int32) error
+	// GetCampaignUTMKey returns the org's record of utm_campaign key: the
+	// campaign that has, or had, it. ErrNotFound when no campaign has.
+	GetCampaignUTMKey(ctx context.Context, orgID, key string) (*store.GtmCampaignUtmKey, error)
+	// SetCampaignUTMKey assigns key to orgID's campaign campaignID while it
+	// has none, without moving its revision (no person changed it), and
+	// records the key (RecordCampaignUTMKey). A campaign that has a key by
+	// then is ErrRevisionConflict.
+	SetCampaignUTMKey(ctx context.Context, orgID, campaignID, key string, at time.Time) error
+	// RecordCampaignUTMKey records that row's campaign has row's key; a key
+	// already recorded is left as it is.
+	RecordCampaignUTMKey(ctx context.Context, row *store.GtmCampaignUtmKey) error
 
 	// ListItems returns the items f matches: scheduled ones soonest first,
 	// then the rest newest first.

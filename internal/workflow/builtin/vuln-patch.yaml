@@ -95,6 +95,10 @@ inputs:
     description: >-
       The new-vulnerability trigger's scope: the forge projects, by the name in their forge.yaml, whose new
       vulnerabilities start a run. Empty: the trigger follows none. Only the trigger reads it.
+  event_project:
+    type: string
+    default: ""
+    description: The triggering forge project name; checked against forge.yaml before any patching.
   min_severity:
     type: enum
     enum: [low, medium, high, critical]
@@ -119,11 +123,14 @@ triggers:
       # The rescan runs hourly against a database rebuilt daily: polling faster finds nothing sooner.
       poll_interval: 15m
     filter: >-
-      trigger.payload.data.fixable == true
+      size(trigger.activation.params.forge_projects) == 1
+      && trigger.payload.attributes.project == trigger.activation.params.forge_projects[0]
+      && trigger.payload.data.fixable == true
       && cel.bind(rank, {'negligible': 1, 'low': 2, 'medium': 3, 'high': 4, 'critical': 5},
            !(string(trigger.payload.data.severity) in rank)
            || rank[string(trigger.payload.data.severity)] >= rank[string(trigger.activation.params.min_severity)])
     inputs:
+      event_project: "{{ trigger.payload.attributes.project }}"
       env: "{{ trigger.payload.attributes.environment }}"
       advisories: "{{ [trigger.payload.data.advisory_id] }}"
       skip_if_open: true
@@ -181,6 +188,7 @@ nodes:
               ? inputs.env.matches('^([.]/)?[A-Za-z0-9_.][A-Za-z0-9._-]*(/[A-Za-z0-9_.][A-Za-z0-9._-]*)*$') && !inputs.env.contains('..')
               : inputs.env.matches('^[A-Za-z0-9][A-Za-z0-9._-]*$'))
            && inputs.project.matches('^([A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)?$') && !inputs.project.contains('..')
+           && (inputs.event_project == '' || inputs.event_project.matches('^[A-Za-z0-9][A-Za-z0-9._-]*$'))
            && inputs.advisories.all(a, type(a) == string && a.matches('^[A-Za-z0-9][A-Za-z0-9._:-]*$')) }}
       run8: "{{ workflow.id.substring(0, 8) }}"
       branch: "vuln-patch/{{ workflow.id.substring(0, 8) }}"
@@ -237,6 +245,10 @@ nodes:
       command: |
         d='{{ nodes.proj.path }}'
         [ -f "$d/forge.yaml" ] || { echo "$d has no forge.yaml: set the project input to the forge project's path in the worktree" >&2; exit 1; }
+        if [ -n '{{ inputs.event_project }}' ]; then
+          actual=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["name"])' "$d/forge.yaml") || { echo "Cannot verify forge project identity (python3 and PyYAML required)" >&2; exit 1; }
+          [ "$actual" = '{{ inputs.event_project }}' ] || { echo "Event project does not match the selected forge project" >&2; exit 1; }
+        fi
         root=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null) || { echo "$d is not in a git checkout" >&2; exit 1; }
         url=$(git -C "$root" remote get-url origin 2>/dev/null) || { echo "$root has no origin remote" >&2; exit 1; }
         repo=$(printf '%s' "$url" | sed -E -e 's#\.git$##' -e 's#^.*github\.com[:/]##')
@@ -277,10 +289,11 @@ nodes:
   # pull request carries the marker below in its body, which is what issue.search finds.
   - id: open_prs
     type: action
-    uses: github/issue.search@1
+    uses: github/pr.list_open@1
     with:
-      q: "repo:{{ nodes.where.repo }} is:pr is:open in:body \"vuln-patch:env:{{ inputs.env }}\""
-      per_page: 5
+      owner: "{{ nodes.where.repo.split('/')[0] }}"
+      repo: "{{ nodes.where.repo.split('/')[1] }}"
+      marker: "<sub>vuln-patch:env:{{ inputs.env }}</sub>"
 
   - id: already_open
     type: save_message
@@ -596,7 +609,7 @@ edges:
   - from: open_prs
     cases:
       - to: [open_unknown]
-        condition: "nodes.open_prs.is_error"
+        condition: "nodes.open_prs.is_error || nodes.open_prs.data.?incomplete_results.orValue(false)"
         label: search_failed
       - to: [already_open]
         condition: "size(nodes.open_prs.data.items) > 0"

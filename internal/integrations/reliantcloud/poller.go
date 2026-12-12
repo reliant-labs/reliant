@@ -338,7 +338,9 @@ func Items(events []*vulnv1.VulnerabilityEvent) []triggers.PollItem {
 		observed := e.GetObservedAt().AsTime().UTC()
 		s := sender
 		out = append(out, triggers.PollItem{
-			ID:         key,
+			// Unfixable observations cannot consume a fixable delivery's
+			// identity, including across the bounded poll's page boundary.
+			ID:         fmt.Sprintf("%s:%t", key, g.fixable),
 			Type:       EventVulnerabilityFound,
 			OccurredAt: observed,
 			Attributes: map[string]string{

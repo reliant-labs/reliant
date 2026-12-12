@@ -1920,6 +1920,20 @@ enum MlCheckpointStatus {
   ML_CHECKPOINT_STATUS_UPLOADING = 2;
   ML_CHECKPOINT_STATUS_PARTIAL = 3;
   ML_CHECKPOINT_STATUS_DELETED = 4;
+  // A file-fenced claim the training-run ledger recorded from an attempt that
+  // was already superseded: never resumed from.
+  ML_CHECKPOINT_STATUS_ORPHANED = 5;
+  // A publish the training-run ledger refused (a stale incarnation's).
+  ML_CHECKPOINT_STATUS_REFUSED = 6;
+}
+
+// MlCheckpointFence is what decided a checkpoint's publish
+// (MlTrainingLedgerService): the ledger, or the SDK's file fence while the
+// ledger was unreachable.
+enum MlCheckpointFence {
+  ML_CHECKPOINT_FENCE_UNSPECIFIED = 0;
+  ML_CHECKPOINT_FENCE_LEDGER = 1;
+  ML_CHECKPOINT_FENCE_FILE = 2;
 }
 
 message MlCheckpoint {
