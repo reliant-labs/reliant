@@ -1,5 +1,7 @@
 // Copyright (c) 2025 Reliant Labs
-package secretexec
+// Package secretprepare describes local commands on the user's machine.
+// Server roles import secretexec's wire types without linking this executor.
+package secretprepare
 
 import (
 	"context"
@@ -14,6 +16,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/reliant-labs/reliant/internal/secretexec"
 )
 
 const (
@@ -28,13 +32,13 @@ const (
 // first such file. The daemon's exec.prepare and `reliant secret exec` (which
 // is the machine it runs on) both call it, so a card is the same whichever
 // raised it. dir must already be resolved and validated.
-func Describe(ctx context.Context, argv []string, dir string) (PrepareResponse, error) {
-	resp := PrepareResponse{ArgvSHA256: ArgvDigest(argv), Argv0Resolved: resolveArgv(0, argv[0], dir)}
+func Describe(ctx context.Context, argv []string, dir string) (secretexec.PrepareResponse, error) {
+	resp := secretexec.PrepareResponse{ArgvSHA256: secretexec.ArgvDigest(argv), Argv0Resolved: resolveArgv(0, argv[0], dir)}
 	files, err := PreparedFiles(argv, dir)
 	if err != nil {
 		return resp, err
 	}
-	resp.Files, resp.ScriptSHA256 = files, FilesDigest(files)
+	resp.Files, resp.ScriptSHA256 = files, secretexec.FilesDigest(files)
 	for _, f := range files {
 		if ok, err := describeCheckout(ctx, f.Path, &resp); err != nil || ok {
 			return resp, err
@@ -70,8 +74,8 @@ func resolveArgv(i int, arg, dir string) string {
 // PreparedFiles are the argv elements that resolve to regular files, each
 // hashed, in argv order: the program and any script or file it is handed, so
 // `bash scripts/x.sh` binds the script and not only the interpreter.
-func PreparedFiles(argv []string, dir string) ([]PreparedFile, error) {
-	var files []PreparedFile
+func PreparedFiles(argv []string, dir string) ([]secretexec.PreparedFile, error) {
+	var files []secretexec.PreparedFile
 	for i, arg := range argv {
 		path := resolveArgv(i, arg, dir)
 		if path == "" {
@@ -85,7 +89,7 @@ func PreparedFiles(argv []string, dir string) ([]PreparedFile, error) {
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, PreparedFile{ArgvIndex: i, Path: path, SHA256: sum})
+		files = append(files, secretexec.PreparedFile{ArgvIndex: i, Path: path, SHA256: sum})
 	}
 	return files, nil
 }
@@ -110,7 +114,7 @@ func fileSHA256(path string) (string, error) {
 // Diffs are taken with no external diff driver and no textconv, so a
 // checkout's own .gitattributes cannot make the card show something other
 // than the bytes that run.
-func describeCheckout(ctx context.Context, path string, resp *PrepareResponse) (ok bool, err error) {
+func describeCheckout(ctx context.Context, path string, resp *secretexec.PrepareResponse) (ok bool, err error) {
 	dir, base := filepath.Dir(path), filepath.Base(path)
 	if _, err := prepareGit(ctx, dir, nil, "rev-parse", "--show-toplevel"); err != nil {
 		return false, nil

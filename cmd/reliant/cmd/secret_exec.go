@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/secretexec"
+	"github.com/reliant-labs/reliant/internal/secretexec/secretprepare"
 	"github.com/reliant-labs/reliant/internal/secretmask"
 )
 
@@ -238,7 +239,7 @@ func (e *secretExecExitError) Error() string { return fmt.Sprintf("command exite
 func (e *secretExecExitError) ExitCode() int { return e.code }
 
 func runSecretExec(ctx context.Context, client reliantv1connect.SecretExecServiceClient, spec secretExecSpec, stdio secretExecIO) error {
-	prep, err := secretexec.Describe(ctx, spec.argv, spec.workingDir)
+	prep, err := secretprepare.Describe(ctx, spec.argv, spec.workingDir)
 	if err != nil {
 		return fmt.Errorf("inspecting the command: %w", err)
 	}
@@ -262,7 +263,7 @@ func runSecretExec(ctx context.Context, client reliantv1connect.SecretExecServic
 	}
 
 	// Approved: inspect the command again, with this run's key.
-	again, err := secretexec.Describe(ctx, spec.argv, spec.workingDir)
+	again, err := secretprepare.Describe(ctx, spec.argv, spec.workingDir)
 	if err != nil {
 		return fmt.Errorf("inspecting the command again: %w", err)
 	}

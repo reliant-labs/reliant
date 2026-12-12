@@ -523,7 +523,7 @@ type SecretUseCard struct {
 
 // PlanSecretUseCard is run_with_secrets' card for p, run on machine, where
 // prep is what that machine reported about the command
-// (secretexec.Describe). The secrets are resolved against catalog as userID,
+// (secretprepare.Describe). The secrets are resolved against catalog as userID,
 // with run_with_secrets' refusals; an error's printable line is
 // SecretUseRefusalLine(err).
 func PlanSecretUseCard(ctx context.Context, catalog SecretUseCatalog, userID string, p RunWithSecretsParams, machine SecretExecMachine, prep secretexec.PrepareResponse) (SecretUseCard, error) {

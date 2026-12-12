@@ -4,6 +4,7 @@ package secret_exec
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -27,8 +28,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/secretexec"
+	"github.com/reliant-labs/reliant/internal/secretexec/secretprepare"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/viewertest"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 const (
@@ -132,6 +136,7 @@ func newFixture(t *testing.T) *fixture {
 	require.NoError(t, err)
 	cat := &catalog{}
 	svc := NewTestSecretExec(t, WithSecretExecDeps(Deps{
+		Logger: slog.Default(), Config: &config.Config{},
 		Repo: repo, Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Daemons: store.NewDaemonExtStore(repo.ORM()), Closer: approvalclose.NewFromRepo(repo), Tickets: tickets,
 		Catalogs: cat, Resolver: resolver,
@@ -139,6 +144,22 @@ func newFixture(t *testing.T) *fixture {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "deploy.sh"), []byte("#!/bin/sh\necho ok\n"), 0o700))
 	return &fixture{svc: svc, repo: repo, chatID: chatID, daemonID: daemonID, dir: dir, argv: []string{"./deploy.sh", "--apply"}, catalog: cat}
+}
+
+func TestSecretExecServiceViewerMatrix(t *testing.T) {
+	f := newFixture(t)
+	shared := viewertest.New(t, f.repo)
+	// Authenticate each caller as a daemon so the matrix tests chat ownership,
+	// not merely the refusal of a non-machine credential.
+	asMachine := func(ctx context.Context, userID string) context.Context {
+		return auth.WithMachineToken(auth.WithCredential(ctx, auth.CredentialAccessToken), &fat.Principal{
+			ActingUserID: userID, AllScopes: true,
+			Resource: &fat.Resource{Kind: fat.ResourceDaemon, ID: f.daemonID},
+		})
+	}
+	shared.Viewer = asMachine(shared.Viewer, shared.ViewerID)
+	shared.Outsider = asMachine(shared.Outsider, shared.OutsiderID)
+	viewertest.RunService(t, shared, f.svc, "reliant.v1.SecretExecService", nil)
 }
 
 // machineCtx is a request made with a daemon credential bound to daemonID.
@@ -161,7 +182,7 @@ func (f *fixture) params() tools.RunWithSecretsParams {
 
 func (f *fixture) prepare(t *testing.T) secretexec.PrepareResponse {
 	t.Helper()
-	prep, err := secretexec.Describe(context.Background(), f.argv, f.dir)
+	prep, err := secretprepare.Describe(context.Background(), f.argv, f.dir)
 	require.NoError(t, err)
 	return prep
 }
