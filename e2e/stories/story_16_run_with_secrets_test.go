@@ -22,6 +22,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -68,6 +69,20 @@ set +x
 printf '%s' "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -d' ' -f1 > "$receipt"
 echo APPLIED
 `
+
+// requireSecretContainment skips a story whose secret exec must really run:
+// secret exec never runs outside the sandbox, and this host does not allow it.
+func requireSecretContainment(t *testing.T) {
+	t.Helper()
+	self, err := os.Executable()
+	require.NoError(t, err)
+	if !credsandbox.Enabled() {
+		t.Skip("host lacks PID namespace containment")
+	}
+	if err := credsandbox.Available(self); err != nil {
+		t.Skipf("host lacks PID namespace containment: %v", err)
+	}
+}
 
 func valueSHA256() string {
 	sum := sha256.Sum256([]byte(rigSecretValue))
@@ -159,6 +174,7 @@ func (s *secretStory) auditText() string {
 // any one is caught).
 func TestStory16_ApprovedRunInjectsAndMasksAndNeverLeaks(t *testing.T) {
 	// Not parallel: it owns the process's slog default while it runs.
+	requireSecretContainment(t)
 
 	s, receipt := newSecretStory(t, map[string]string{storyScriptPath: useScript}, oneRun("call-secret-1", "Done.", "--apply"))
 

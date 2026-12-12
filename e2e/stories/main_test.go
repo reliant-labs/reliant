@@ -42,6 +42,7 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/testsuite"
 
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/logging"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
@@ -111,6 +112,11 @@ func (l *lineTail) dump(w io.Writer) {
 }
 
 func TestMain(m *testing.M) {
+	// The stories' daemon runs in this process, and its sandbox is this binary
+	// re-executed: first, before anything else. On a host that does not allow
+	// the sandbox it is turned off, so the credentials-none stories still run
+	// (a secret exec story then skips: requireSecretContainment).
+	credsandbox.DispatchForTest()
 	setupQuietLogging()
 
 	// The stories always run: their database is internal/db's test database,
