@@ -966,7 +966,7 @@ type SaveGtmCampaignParams struct {
 	ClearPeriodStart  bool      `json:"clear_period_start,omitempty"`
 	ClearPeriodEnd    bool      `json:"clear_period_end,omitempty"`
 	PlannedChannelIDs *[]string `json:"planned_channel_ids,omitempty" jsonschema:"description=The channels it plans to use (list_gtm_channels ids). On an edit it replaces the list."`
-	PlannedFormats    *[]string `json:"planned_formats,omitempty" jsonschema:"description=The formats it plans: SHORT_POST LONG_POST EMAIL COLD_OUTREACH VIDEO MEDIA_PITCH AD or OTHER. On an edit it replaces the list."`
+	PlannedFormats    *[]string `json:"planned_formats,omitempty" jsonschema:"description=The formats it plans: SHORT_POST LONG_POST EMAIL COLD_OUTREACH VIDEO MEDIA_PITCH AD OTHER or DECK. On an edit it replaces the list."`
 	DirectionMD       *string   `json:"direction_md,omitempty" jsonschema:"description=The agent direction (markdown): what the campaign's agents and linked workflows should do now. You may set it only while the campaign is DRAFT; on an edit it replaces it and empty clears it."`
 	TemplateKey       string    `json:"template_key,omitempty" jsonschema:"description=Create only: start the campaign with this template's steps (outreach or blog-post\\, or another template of the org) and its default formats when planned_formats is omitted."`
 }
@@ -1041,7 +1041,7 @@ type ListGtmCalendarParams struct {
 	ID         string `json:"id,omitempty" jsonschema:"description=One item's id: returns it whole. Omit to list."`
 	From       string `json:"from,omitempty" jsonschema:"description=Only items scheduled at or after this (YYYY-MM-DD or RFC 3339)."`
 	To         string `json:"to,omitempty" jsonschema:"description=Only items scheduled before this (YYYY-MM-DD or RFC 3339)."`
-	Format     string `json:"format,omitempty" jsonschema:"enum=SHORT_POST,enum=LONG_POST,enum=EMAIL,enum=COLD_OUTREACH,enum=VIDEO,enum=MEDIA_PITCH,enum=AD,enum=OTHER,description=Only items of this format."`
+	Format     string `json:"format,omitempty" jsonschema:"enum=SHORT_POST,enum=LONG_POST,enum=EMAIL,enum=COLD_OUTREACH,enum=VIDEO,enum=MEDIA_PITCH,enum=AD,enum=OTHER,enum=DECK,description=Only items of this format."`
 	ChannelID  string `json:"channel_id,omitempty" jsonschema:"description=Only items on this channel."`
 	CampaignID string `json:"campaign_id,omitempty" jsonschema:"description=Only this campaign's items."`
 	Status     string `json:"status,omitempty" jsonschema:"enum=DRAFT,enum=REVIEW,enum=APPROVED,enum=SCHEDULED,enum=SENT,enum=PUBLISHED,enum=PAUSED,description=Only items in this status."`
@@ -1115,7 +1115,7 @@ type SaveGtmItemParams struct {
 	ID                string    `json:"id,omitempty" jsonschema:"description=The item to edit. Omit to create one."`
 	ExpectedRevision  int32     `json:"expected_revision,omitempty" jsonschema:"description=The revision you read. Required to edit."`
 	Status            string    `json:"status,omitempty" jsonschema:"enum=DRAFT,enum=REVIEW,description=DRAFT (the default) or REVIEW: ready for a person to review. Nothing else."`
-	Format            string    `json:"format,omitempty" jsonschema:"enum=SHORT_POST,enum=LONG_POST,enum=EMAIL,enum=COLD_OUTREACH,enum=VIDEO,enum=MEDIA_PITCH,enum=AD,enum=OTHER,description=What it is. Required to create. EMAIL and COLD_OUTREACH are emails: they need email_to and email_subject and are sent only with send_gtm_email."`
+	Format            string    `json:"format,omitempty" jsonschema:"enum=SHORT_POST,enum=LONG_POST,enum=EMAIL,enum=COLD_OUTREACH,enum=VIDEO,enum=MEDIA_PITCH,enum=AD,enum=OTHER,enum=DECK,description=What it is. Required to create. EMAIL and COLD_OUTREACH are emails: they need email_to and email_subject and are sent only with send_gtm_email. DECK is a slide deck: body_md is one slide per section\\, separated by a line that is exactly ---; a line Note: starts the slide's speaker notes; a line Source: is its footnote (where its numbers come from)."`
 	Title             *string   `json:"title,omitempty" jsonschema:"description=Required to create."`
 	BodyMD            *string   `json:"body_md,omitempty" jsonschema:"description=The content in markdown: the post\\, the email body\\, the script."`
 	ChannelID         *string   `json:"channel_id,omitempty" jsonschema:"description=Where it goes out (list_gtm_channels id). On an edit an empty string takes it off its channel."`

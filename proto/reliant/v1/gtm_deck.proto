@@ -1,0 +1,38 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// GtmService's deck rendering (gtm.proto imports this file; the rpc is
+// GtmService's). A DECK item's body is markdown, one slide per section:
+//
+//   - a line that is exactly "---" separates slides;
+//   - a line "Note:" starts the slide's speaker notes (the rest of the slide);
+//   - a line starting "Source:" or "Sources:" is the slide's footnote;
+//   - everything else is CommonMark with GitHub tables. Raw HTML is dropped,
+//     a link keeps only an http, https or mailto address, an image only an
+//     https or data:image one.
+
+message RenderDeckRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The deck's title, for the page's title.
+  string title = 2 [(buf.validate.field).string.max_len = 300];
+  // The deck's markdown.
+  string body_md = 3 [(buf.validate.field).string.max_len = 200000];
+  // Leave the speaker notes out of the page (for a page shown outside the
+  // org), rather than hidden behind N.
+  bool omit_notes = 4;
+}
+
+message RenderDeckResponse {
+  // A complete HTML document with its own Content-Security-Policy (no
+  // script but the deck's own, no connections, no frames).
+  string html = 1;
+  int32 slide_count = 2;
+  // The renderer's output format, e.g. "gtm-deck-v1".
+  string render_version = 3;
+}
