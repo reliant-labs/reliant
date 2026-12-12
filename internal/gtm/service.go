@@ -44,6 +44,8 @@ type service struct {
 	triggers  TriggerStatus
 	pools     MachinePools
 	tools     ToolCatalog
+	// blogHost publishes the hosted blog (nil: unavailable).
+	blogHost BlogHost
 	// evidence checks an agent's evidence for a fact (nil: an agent cannot
 	// verify one).
 	evidence EvidenceChecker
@@ -77,6 +79,7 @@ func New(deps Deps) Service {
 		triggers:    deps.Triggers,
 		pools:       deps.Pools,
 		tools:       deps.Tools,
+		blogHost:    deps.BlogHost,
 		evidence:    deps.Evidence,
 		log:         slog.Default(),
 		sendTimeout: EmailSendTimeout,

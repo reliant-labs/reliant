@@ -229,6 +229,9 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/UpdateItem",
   "reliant.v1.GtmService/ResolveItemSend",
   "reliant.v1.GtmService/RecordItemPublication",
+  "reliant.v1.GtmService/SaveGtmBlog",
+  "reliant.v1.GtmService/PublishItemToBlog",
+  "reliant.v1.GtmService/UnpublishItemFromBlog",
   "reliant.v1.GtmService/MarkItemEmailSent",
   "reliant.v1.GtmService/UpdatePositioning",
   "reliant.v1.GtmService/RestorePositioningRevision",
@@ -1795,6 +1798,24 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     testCrmConnector: (req) => {
       org(req.orgId);
       return { results: [], mappingError: "the preview does not render CRM calls" };
+    },
+    // ── Hosted blog: the preview hosts no site, so the blog is unavailable
+    // and every write is refused, as on a deployment without the platform. ──
+    getGtmBlog: (req) => {
+      org(req.orgId);
+      return { available: false };
+    },
+    saveGtmBlog: (req) => {
+      org(req.orgId);
+      throw precondition("this deployment cannot host a blog");
+    },
+    publishItemToBlog: (req) => {
+      item(req.orgId, req.id);
+      throw precondition("this deployment cannot host a blog");
+    },
+    unpublishItemFromBlog: (req) => {
+      item(req.orgId, req.id);
+      throw precondition("this post is not on the blog");
     },
     getGtmSettings: (req) => {
       org(req.orgId);

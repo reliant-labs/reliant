@@ -39,6 +39,7 @@ import {
   launchFailedItem,
   needsSetupItem,
   noOrgAccountItem,
+  noticeItem,
   onPersonalAccountsItem,
   questionItem,
   renderInboxAt,
@@ -348,6 +349,27 @@ describe("InboxPage item kinds", () => {
     expect(within(row).getAllByText("Automations on your own AI accounts").length).toBeGreaterThan(0);
     expect(within(row).getByText(/3 automations still run on your own AI accounts/)).toBeInTheDocument();
     expect(within(row).getByRole("link", { name: "Review" })).toHaveAttribute("href", "/workflows/automations/trg-1");
+  });
+
+  it("a notice names its sender, opens its Markdown body on Read, and drops raw HTML", async () => {
+    respond([noticeItem()]);
+    renderInboxAt(<InboxPage />);
+    const row = await screen.findByTestId("inbox-item-notice:n-1");
+    expect(within(row).getByLabelText("Notice")).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "This week in GTM" })).toHaveAttribute("href", "/workflows/runs/chat-1");
+    expect(within(row).getByText("from GTM founder reminders")).toBeInTheDocument();
+    expect(screen.getByText("Notices")).toBeInTheDocument();
+    expect(within(row).queryByTestId("inbox-notice-body")).not.toBeInTheDocument();
+
+    await userEvent.click(within(row).getByRole("button", { name: "Read" }));
+    const body = within(row).getByTestId("inbox-notice-body");
+    expect(within(body).getByText("3").tagName).toBe("STRONG");
+    expect(body.querySelector("script")).toBeNull();
+    expect(body.textContent).not.toContain("alert(1)");
+    const external = within(body).getByRole("link", { name: "Calendar" });
+    expect(external).toHaveAttribute("target", "_blank");
+    expect(external).toHaveAttribute("rel", expect.stringContaining("noopener"));
+    expect(within(row).getByRole("link", { name: "Open" })).toHaveAttribute("href", "/gtm/calendar");
   });
 
   it("an automation that needs setup names what is missing and links to Finish setup on its workflow page", async () => {

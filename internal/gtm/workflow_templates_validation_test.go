@@ -1008,6 +1008,32 @@ func toStrings(v any) []string {
 	return out
 }
 
+// Blog publisher v3: the hosted blog, with no machine and no model. One node
+// publishes the held posts whose time came and lists the posts waiting for a
+// person's press; each is asked about once per revision, never waited on.
+func TestBlogPublisherHostedDestination(t *testing.T) {
+	seed, nodes := seedNodes(t, "blog-publisher")
+	assert.Equal(t, int32(3), seed.Version, "a SEED row of v1 is refreshed")
+	assert.False(t, seed.NeedsMachine)
+	assert.False(t, seed.NeedsMCP)
+	for _, repoWrite := range []string{"ref.create", "content.put", "pr.create", "pr.merge", "tag:coding"} {
+		assert.NotContains(t, seed.Definition, repoWrite)
+	}
+	assert.Equal(t, "invoke_tool", nodes["hosted"]["type"])
+	assert.Equal(t, "run_gtm_blog_publisher", nodes["hosted"]["tool"])
+	inline := nodes["remind"]["inline"].(map[string]any)
+	ask := inline["nodes"].([]any)[0].(map[string]any)
+	assert.Equal(t, "ask_question", ask["type"])
+	args := ask["args"].(map[string]any)
+	assert.Equal(t, true, args["async"], "never waited on")
+	assert.Contains(t, args["key"], "iter.item.revision", "asked once per version")
+	assert.Contains(t, args["metadata"], "press Publish to blog")
+	assert.Contains(t, seed.RequiredTools, "run_gtm_blog_publisher")
+	for _, n := range nodes {
+		assert.NotEqual(t, "builtin://agent", n["ref"], "no free agent on the hosted path")
+	}
+}
+
 // The event finder: no machine; its only actions are http/request@1 GETs
 // of the sources' own URLs (no credential, no redirect followed) and the
 // optional Slack digest; the judge has no tools; GTM's steps are its

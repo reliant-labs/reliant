@@ -829,6 +829,7 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolLinkGtmEventContact, (*ToolsFactory).LinkGtmEventContact, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolGetGtmEventFinderConfig, (*ToolsFactory).GetGtmEventFinderConfig, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmEvents, (*ToolsFactory).SaveGtmEvents, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolRunGtmBlogPublisher, (*ToolsFactory).RunGtmBlogPublisher, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolParseGtmEventFeed, (*ToolsFactory).ParseGtmEventFeed, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
@@ -942,6 +943,11 @@ func GetToolRegistry() []ToolDefinition {
 		// naming it, instead of its schema in every turn. Server-placed: it
 		// needs no filesystem, and the worker is where the Sentry DSN is.
 		{ToolReportBug, (*ToolsFactory).ReportBug, []ToolTag{TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
+
+		// Inbox notices. In no bundle: a workflow names it (an invoke_tool
+		// node, or an agent's tools: list). Server-placed: it writes one row
+		// for the run's owner.
+		{ToolNotify, (*ToolsFactory).Notify, []ToolTag{}, PlacementServer, false},
 
 		// Component tools
 		{ToolComponentLibrary, (*ToolsFactory).ComponentLibrary, []ToolTag{TagReadOnly, TagCodingPlan}, PlacementAny, false},
