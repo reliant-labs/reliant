@@ -4,6 +4,8 @@
  * Which machine a new automation runs on when the person has not said, and
  * how a machine reads in the picker (report 03 §5, §7).
  *
+ *   0. No machine, when the project has no checkout (Project.no_checkout):
+ *      the server refuses any other.
  *   1. No machine, when the workflow needs none (it works through its
  *      integrations): nothing to choose.
  *   2. The machine last used in this project — its newest chat's or
@@ -41,8 +43,10 @@ export function defaultMachine(opts: {
   /** The workflow runs without a machine (the server's needs_machine is empty). */
   needsNoMachine: boolean;
   lastUsed?: string;
+  /** The project has no checkout: No machine is the only choice. */
+  noCheckout?: boolean;
 }): string {
-  if (opts.needsNoMachine) return NO_MACHINE;
+  if (opts.noCheckout || opts.needsNoMachine) return NO_MACHINE;
   const available = opts.choices.filter((c) => c.eligible && c.statusLabel !== "failed");
   if (opts.lastUsed && available.some((c) => c.daemonId === opts.lastUsed)) return opts.lastUsed;
   return defaultDaemonId(available) ?? "";

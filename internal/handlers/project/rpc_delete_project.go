@@ -100,7 +100,34 @@ func (s *Service) DeleteProject(
 	if req.Msg.GetRemoveFromMachines() {
 		resp.MachineRemovals = s.removeFromMachines(ctx, userID, project, checkouts)
 	}
+	// The lifecycle transaction already recorded app intent. Attempt it inline
+	// for the response; stale generations cannot replace the committed intent.
+	apps, err := s.deleteProjectApps(ctx, project, userID, projectDeleteKey(project.ID, deletion.DeleteAfter))
+	if err != nil {
+		return nil, err
+	}
+	resp.AppDeletions = apps
 	return connect.NewResponse(resp), nil
+}
+
+// deleteProjectApps schedules the deletion of the apps project holds.
+func (s *Service) deleteProjectApps(ctx context.Context, project *db.Project, userID, key string) ([]*reliantv1.ProjectAppDeletion, error) {
+	if s.deps.AppDeletions == nil {
+		return nil, nil
+	}
+	r, ok, err := s.appDeletionRequest(ctx, project, userID, key)
+	if err != nil || !ok {
+		return nil, err
+	}
+	if kept := appsKeptForCredential(ctx, r.Apps); kept != nil {
+		return kept, nil
+	}
+	results, err := s.deps.AppDeletions.Delete(ctx, r)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Unavailable("the project is deleted, but its apps' deletion could not be recorded; delete it again"))
+	}
+	logging.InfoContext(ctx, "[project] deleting the project's apps with it", "project_id", project.ID, "apps", len(results))
+	return appDeletionsToProto(results), nil
 }
 
 // errMachinesAreTheOwners refuses an org admin's request to remove a

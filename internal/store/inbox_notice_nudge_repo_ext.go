@@ -37,8 +37,9 @@ type InboxNudgeDue struct {
 // DueInboxNudges is every member and org, at most limit, with unread notices
 // at now (not dismissed in the Inbox, item "notice:<id>", and not expired)
 // that are due a nudge: none asked for today (day, UTC), and a notice that
-// arrived unread after the last ask and at least grace before now (time to
-// see it in the app first). Notices of no org are never nudged about.
+// arrived unread after the last supported ask and at least grace before now
+// (time to see it in the app first). Unsupported asks throttle only their day.
+// Notices of no org are never nudged about.
 func DueInboxNudges(ctx context.Context, db orm.Context, now time.Time, day time.Time, grace time.Duration, limit int) ([]InboxNudgeDue, error) {
 	var rows []InboxNudgeDue
 	err := db.Bun().NewRaw(`
@@ -49,7 +50,8 @@ WITH unread AS (
     WHERE n.org_id IS NOT NULL AND n.expires_at > ?0 AND d.user_id IS NULL
 ),
 last AS (
-    SELECT user_id, org_id, max(day) AS day, max(created_at) AS at
+    SELECT user_id, org_id, max(day) AS day,
+           max(created_at) FILTER (WHERE outcome <> 'unsupported') AS at
     FROM inbox_notice_nudges
     GROUP BY user_id, org_id
 )

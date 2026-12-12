@@ -63,6 +63,7 @@ export interface InboxSection {
 const SECTION_TITLE: Record<InboxItemKind, string> = {
   [InboxItemKind.UNSPECIFIED]: "Other",
   [InboxItemKind.APPROVAL]: "Approvals",
+  [InboxItemKind.CONNECTION_GRANT_REQUEST]: "Connection access requests",
   [InboxItemKind.QUESTION]: "Questions",
   [InboxItemKind.WAITING_FOR_MACHINE]: "Waiting for a machine",
   [InboxItemKind.AUTOMATION_FAILING]: "Failing or broken automations",
@@ -80,6 +81,7 @@ const SECTION_TITLE: Record<InboxItemKind, string> = {
   [InboxItemKind.AUTOMATION_NO_ORG_ACCOUNT]: "Automations paused: no organization AI account",
   [InboxItemKind.AUTOMATIONS_ON_PERSONAL_ACCOUNTS]: "Automations on your own AI accounts",
   [InboxItemKind.NOTICE]: "Notices",
+  [InboxItemKind.ML_REMEDIATION]: "ML remediation proposals",
 };
 
 /** Section the items by kind, preserving category priority and each kind's server order. */

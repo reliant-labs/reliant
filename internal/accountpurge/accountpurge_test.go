@@ -125,6 +125,8 @@ func seedUser(t *testing.T, rawDB *sql.DB, userID string) {
 
 	exec(`INSERT INTO settings (id, user_id, key, value, value_type, created_at, updated_at)
 	      VALUES ($1,$2,'theme','dark','string',$3,$3)`, id("set"), userID, now)
+	exec(`INSERT INTO project_path_dismissals (user_id, org_key, path) VALUES ($1, '', $2)`, userID, "/deleted/"+userID)
+	exec(`INSERT INTO project_app_deletions (project_id, app, org_id, request_key, actor_user_id, want) VALUES ($1, 'shop', 'org', 'k', $2, 'deleted')`, id("pad"), userID)
 
 	exec(`INSERT INTO llm_call_usage (id, user_id, chat_id, provider, model, auth_mode, purpose, outcome, attempt, created_at)
 	      VALUES ($1,$2,$3,'anthropic','m','byok','chat','success',1,$4)`, id("llm"), userID, id("chat"), now)
@@ -147,6 +149,8 @@ var ownershipCount = map[string]string{
 	"projects":                          `SELECT COUNT(*) FROM projects WHERE user_id = $1`,
 	"chats":                             `SELECT COUNT(*) FROM chats WHERE user_id = $1`,
 	"settings":                          `SELECT COUNT(*) FROM settings WHERE user_id = $1`,
+	"project_path_dismissals":           `SELECT COUNT(*) FROM project_path_dismissals WHERE user_id = $1`,
+	"project_app_deletions":             `SELECT COUNT(*) FROM project_app_deletions WHERE actor_user_id = $1`,
 	"llm_call_usage":                    `SELECT COUNT(*) FROM llm_call_usage WHERE user_id = $1`,
 	"llm_call_usage_daily":              `SELECT COUNT(*) FROM llm_call_usage_daily WHERE user_id = $1`,
 	"tool_call_usage":                   `SELECT COUNT(*) FROM tool_call_usage WHERE user_id = $1`,
@@ -213,7 +217,7 @@ func TestPurge_RemovesEverythingForUser(t *testing.T) {
 	// Includes the join-reached tables (messages, threads, tool_calls,
 	// worktrees) — the ones a user_id-only purge would silently orphan.
 	for _, table := range append([]string{
-		"projects", "chats", "worktrees", "settings", "llm_call_usage", "llm_call_usage_daily", "tool_call_usage",
+		"projects", "chats", "worktrees", "settings", "project_path_dismissals", "project_app_deletions", "llm_call_usage", "llm_call_usage_daily", "tool_call_usage",
 		"user_app_sessions", "messages", "threads", "tool_calls",
 		"insights_model_calls_member_daily", "insights_tool_calls_member_daily",
 		"provider_account_limits", "thread_provider_accounts",
@@ -223,6 +227,37 @@ func TestPurge_RemovesEverythingForUser(t *testing.T) {
 		if n := countRows(t, rawDB, table, userID); n != 0 {
 			t.Errorf("%s: %d rows survived the purge, want 0", table, n)
 		}
+	}
+}
+
+func TestPurge_RemovesOnlyUsersInboxNudges(t *testing.T) {
+	repo, rawDB, cleanup := db.SetupTestDBWithRawDB(t)
+	defer cleanup()
+	purger := purgetest.New(t, repo)
+	for _, user := range []string{"deleted", "retained"} {
+		for _, org := range []string{"org-a", "org-b"} {
+			if _, err := rawDB.Exec(`INSERT INTO inbox_notice_nudges (user_id, org_id, day, unread, outcome)
+				VALUES ($1, $2, '2026-12-12', 2, 'sent')`, user, org); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := purger.Purge(context.Background(), "deleted"); err != nil {
+		t.Fatalf("Purge: %v", err)
+	}
+	ledgerRows := func(user string) int {
+		t.Helper()
+		var n int
+		if err := rawDB.QueryRow(`SELECT count(*) FROM inbox_notice_nudges WHERE user_id = $1`, user).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := ledgerRows("deleted"); n != 0 {
+		t.Errorf("deleted user's ledger retained %d rows", n)
+	}
+	if n := ledgerRows("retained"); n != 2 {
+		t.Errorf("other user's ledger has %d rows, want 2", n)
 	}
 }
 

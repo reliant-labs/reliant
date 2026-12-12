@@ -124,6 +124,7 @@ func typedDomainError(err error) error {
 		unrecorded   *gtmsvc.SentUnrecordedError
 		assetRefused *gtmsvc.AssetRejectedError
 		personWrote  *gtmsvc.PersonWrittenError
+		evidence     *gtmsvc.EvidenceError
 	)
 	switch {
 	case errors.As(err, &validation):
@@ -144,6 +145,8 @@ func typedDomainError(err error) error {
 		return assetRefused
 	case errors.As(err, &personWrote):
 		return personWrote
+	case errors.As(err, &evidence):
+		return evidence
 	}
 	return nil
 }

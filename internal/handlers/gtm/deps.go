@@ -6,8 +6,17 @@ package gtm
 import (
 	"context"
 
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/orgfeatures"
 )
+
+// OrgFeatures is the part of orgfeatures.Service this package uses through
+// Deps.OrgFeatures: an org's GTM switch.
+type OrgFeatures interface {
+	Get(ctx context.Context, f featuregate.Feature, orgID string) (orgfeatures.OptIn, error)
+	Set(ctx context.Context, in orgfeatures.SetInput) (orgfeatures.OptIn, error)
+}
 
 // ServiceService is the part of gtm.Service that this package uses through Deps.Service:
 // declared here, by its consumer, so the package knows only what it uses
@@ -58,6 +67,11 @@ type ServiceService interface {
 	ListWorkflowTemplates(ctx context.Context, actor gtm.Actor, in gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
 	ResolveInDoubtSend(ctx context.Context, actor gtm.Actor, in gtm.ResolveInDoubtSendInput) (gtm.Item, error)
 	RecordItemPublication(ctx context.Context, actor gtm.Actor, in gtm.RecordItemPublicationInput) (gtm.Item, gtm.Publication, error)
+	GetBlog(ctx context.Context, actor gtm.Actor) (gtm.BlogStatus, error)
+	SaveBlog(ctx context.Context, actor gtm.Actor, in gtm.SaveBlogInput) (gtm.Blog, error)
+	PublishItemToBlog(ctx context.Context, actor gtm.Actor, in gtm.PublishItemToBlogInput) (gtm.Item, gtm.Publication, gtm.Blog, error)
+	UnpublishItemFromBlog(ctx context.Context, actor gtm.Actor, itemID string) (gtm.Item, gtm.Publication, gtm.Blog, error)
+	MarkItemEmailSent(ctx context.Context, actor gtm.Actor, in gtm.MarkItemEmailSentInput) (gtm.Item, error)
 	GetApprovalSettings(ctx context.Context, actor gtm.Actor) (gtm.ApprovalSettings, error)
 	SetAutoRulesPaused(ctx context.Context, actor gtm.Actor, paused bool) (gtm.ApprovalSettings, error)
 	SetAutoSendCaps(ctx context.Context, actor gtm.Actor, hourly, daily int32) (gtm.ApprovalSettings, error)
@@ -86,6 +100,9 @@ type ServiceService interface {
 	UpdatePositioning(ctx context.Context, actor gtm.Actor, in gtm.UpdatePositioningInput) (gtm.Positioning, error)
 	UpdateStrategy(ctx context.Context, actor gtm.Actor, in gtm.UpdateStrategyInput) (gtm.Strategy, error)
 	UpsertClaim(ctx context.Context, actor gtm.Actor, in gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
+	ListMetricSnapshots(ctx context.Context, actor gtm.Actor, in gtm.ListMetricSnapshotsInput) (gtm.ListMetricSnapshotsResult, error)
+	UpsertMetricSnapshot(ctx context.Context, actor gtm.Actor, in gtm.UpsertMetricSnapshotInput) (gtm.UpsertMetricSnapshotResult, error)
+	RenderDeck(ctx context.Context, actor gtm.Actor, in gtm.RenderDeckInput) (gtm.RenderedDeck, error)
 	UpsertWorkflowTemplate(ctx context.Context, actor gtm.Actor, in gtm.UpsertWorkflowTemplateInput) (gtm.UpsertWorkflowTemplateResult, error)
 	UseLibraryStrategy(ctx context.Context, actor gtm.Actor, in gtm.UseLibraryStrategyInput) (gtm.UseLibraryStrategyResult, error)
 	ListCampaignTemplates(ctx context.Context, actor gtm.Actor) (gtm.ListCampaignTemplatesResult, error)

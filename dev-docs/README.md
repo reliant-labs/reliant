@@ -28,6 +28,7 @@ IDs, hosts or local infrastructure belong here, not in `docs/`.
 - `desktop-sourcemaps.md` — how a desktop release files its renderer's source maps, the `release` environment's `RELIANT_SOURCEMAPS_TOKEN`, and how to set it up and check it.
 - `preview-env.md` — the hosted preview: the production web build on the shop fixture pack (forge.Fixtures), hosted as a control-plane prod frontend; the tests that prove its sign-in code is inert, and its noindex.
 - `project-machines-rollout.md` — post-deploy check of machine-specific folder browsing, project creation and the checkout remove/reclone guard, and their rollback.
+- [Project app deletion rollout](project-app-deletion-rollout.md) — disposable delete/restore/retry verification and rollback reconciliation of remote schedules and durable compensation.
 - `dashboard-postgres-panels.md` — post-deploy check for dashboard postgres panels (`AppDatabaseService`), and how to roll them back.
 - `forge-analytics-pin-rollout.md` — post-deploy check of the forge@cdac1da2 built-in analytics dashboards and the demo's full analytics tier (DNT/GPC included), and their rollback.
 - `design/mobile-chat-redesign.md` — mobile and tablet chat thread redesign: one top bar, inline composer, status slot, parity map.

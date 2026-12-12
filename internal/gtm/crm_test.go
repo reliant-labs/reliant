@@ -301,7 +301,7 @@ func TestCRMConnectorsAndSettings(t *testing.T) {
 	t.Run("settings: defaults, a person's edit at its revision", func(t *testing.T) {
 		set, err := f.svc.GetGtmSettings(ctx(), agent)
 		require.NoError(t, err)
-		assert.Equal(t, Settings{OrgID: orgA}, set)
+		assert.Equal(t, Settings{OrgID: orgA, Links: DefaultLinkSettings()}, set)
 		_, err = f.svc.UpdateGtmSettings(ctx(), agent, UpdateGtmSettingsInput{CRMIncludeBodies: true})
 		require.ErrorIs(t, err, ErrPersonOnly)
 		set, err = f.svc.UpdateGtmSettings(ctx(), person, UpdateGtmSettingsInput{CRMIncludeBodies: true})

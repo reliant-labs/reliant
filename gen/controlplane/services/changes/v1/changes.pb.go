@@ -36,16 +36,28 @@
 //     RequestChangeApproval: changes:write (org-wide or bound to the env).
 //   - LaunchChange, RampChange, RollOutChange, EndChangeRun: changes:launch
 //     (which implies changes:write).
+//   - GrantChangeApproval: changes:launch, and only from a person's browser
+//     session (never a CLI login, a token, or a call Reliant's server makes
+//     on a person's behalf).
 //
 // A PERSON APPROVES PRODUCTION. In a protected environment (protected, or
 // named prod / production) a launch, a ramp UP, a roll-out, and therefore any
-// change to a running experiment, needs a person: the request comes from a
-// browser session of the console, or carries step_up_code, a one-time code
-// RequestChangeApproval emailed to the person the credential acts for. A CLI
-// login or a token acting as a person (what an agent holds) is not, by
-// itself, a person's approval. Ramping DOWN, EndChangeRun and StopChange never
-// need approval: reducing exposure never waits for anyone. A refusal is
-// PermissionDenied, reason "approval_required".
+// change to a running experiment, needs a person. Any one of:
+//   - the request comes from a browser session of the console or the
+//     Reliant app (approval_method "console_session");
+//   - it carries step_up_code, a one-time code RequestChangeApproval emailed
+//     to the person the credential acts for ("step_up");
+//   - the person granted exactly this action from their browser session
+//     (GrantChangeApproval: the chat approval card), and the request is made
+//     for that person, on the revision and with the target the grant names
+//     ("chat_approval").
+// A CLI login, a token acting as a person (what an agent holds), a reliant
+// identity bearer token, and a request carrying the header
+// `Reliant-Acting-For-User` (Reliant's server calling on a person's behalf
+// with their token) are not, by themselves, a person's approval. Ramping
+// DOWN, EndChangeRun and StopChange never need approval: reducing exposure
+// never waits for anyone. A refusal is PermissionDenied, reason
+// "approval_required".
 //
 // OPTIMISTIC CONCURRENCY. Every mutation names expected_revision, the change's
 // revision the caller read, and bumps it by one; a stale one is
@@ -1117,7 +1129,9 @@ type ChangeRun struct {
 	EndedReason string `protobuf:"bytes,12,opt,name=ended_reason,json=endedReason,proto3" json:"ended_reason,omitempty"`
 	StartedBy   string `protobuf:"bytes,13,opt,name=started_by,json=startedBy,proto3" json:"started_by,omitempty"`
 	ApprovedBy  string `protobuf:"bytes,14,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
-	// "not_required", "console_session" or "step_up".
+	// "not_required", "console_session", "step_up" or "chat_approval" (a
+	// person's GrantChangeApproval from the Reliant app's chat card). Clients
+	// should show a method they do not know as written.
 	ApprovalMethod string `protobuf:"bytes,15,opt,name=approval_method,json=approvalMethod,proto3" json:"approval_method,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -1278,8 +1292,11 @@ type ChangeEvent struct {
 	// {"<field>": {"from": ..., "to": ...}} as JSON. A stop_undeclared event
 	// also carries "cause": {"reason": "release_undeclared", "promotion_id",
 	// "release_version", "undeclared_variants": [...], "key_undeclared"}.
-	DiffJson       string                 `protobuf:"bytes,7,opt,name=diff_json,json=diffJson,proto3" json:"diff_json,omitempty"`
-	RunId          string                 `protobuf:"bytes,8,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	DiffJson string `protobuf:"bytes,7,opt,name=diff_json,json=diffJson,proto3" json:"diff_json,omitempty"`
+	RunId    string `protobuf:"bytes,8,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	// How a gated mutation was approved: "not_required", "console_session",
+	// "step_up" or "chat_approval" (ChangeRun.approval_method); empty for a
+	// mutation that needs none.
 	ApprovalMethod string                 `protobuf:"bytes,9,opt,name=approval_method,json=approvalMethod,proto3" json:"approval_method,omitempty"`
 	ApprovedBy     string                 `protobuf:"bytes,10,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
 	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
@@ -2105,6 +2122,147 @@ func (x *RequestChangeApprovalResponse) GetExpiresAt() *timestamppb.Timestamp {
 	return nil
 }
 
+type GrantChangeApprovalRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	ChangeId string                 `protobuf:"bytes,1,opt,name=change_id,json=changeId,proto3" json:"change_id,omitempty"`
+	// "launch" | "ramp" | "roll_out": the action the grant approves.
+	Action string `protobuf:"bytes,2,opt,name=action,proto3" json:"action,omitempty"`
+	// The revision the card was built against: the change's current one.
+	ExpectedRevision int64 `protobuf:"varint,3,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	// Basis points (0-10000), as the card shows; ignored when everyone.
+	PercentBp int32 `protobuf:"varint,4,opt,name=percent_bp,json=percentBp,proto3" json:"percent_bp,omitempty"`
+	// roll_out only (required there; ignored for launch and ramp).
+	Variant string `protobuf:"bytes,5,opt,name=variant,proto3" json:"variant,omitempty"`
+	// roll_out only.
+	Everyone      bool `protobuf:"varint,6,opt,name=everyone,proto3" json:"everyone,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GrantChangeApprovalRequest) Reset() {
+	*x = GrantChangeApprovalRequest{}
+	mi := &file_services_changes_v1_changes_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantChangeApprovalRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantChangeApprovalRequest) ProtoMessage() {}
+
+func (x *GrantChangeApprovalRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_changes_v1_changes_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantChangeApprovalRequest.ProtoReflect.Descriptor instead.
+func (*GrantChangeApprovalRequest) Descriptor() ([]byte, []int) {
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *GrantChangeApprovalRequest) GetChangeId() string {
+	if x != nil {
+		return x.ChangeId
+	}
+	return ""
+}
+
+func (x *GrantChangeApprovalRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *GrantChangeApprovalRequest) GetExpectedRevision() int64 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+func (x *GrantChangeApprovalRequest) GetPercentBp() int32 {
+	if x != nil {
+		return x.PercentBp
+	}
+	return 0
+}
+
+func (x *GrantChangeApprovalRequest) GetVariant() string {
+	if x != nil {
+		return x.Variant
+	}
+	return ""
+}
+
+func (x *GrantChangeApprovalRequest) GetEveryone() bool {
+	if x != nil {
+		return x.Everyone
+	}
+	return false
+}
+
+type GrantChangeApprovalResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	GrantId       string                 `protobuf:"bytes,1,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GrantChangeApprovalResponse) Reset() {
+	*x = GrantChangeApprovalResponse{}
+	mi := &file_services_changes_v1_changes_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantChangeApprovalResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantChangeApprovalResponse) ProtoMessage() {}
+
+func (x *GrantChangeApprovalResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_changes_v1_changes_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantChangeApprovalResponse.ProtoReflect.Descriptor instead.
+func (*GrantChangeApprovalResponse) Descriptor() ([]byte, []int) {
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *GrantChangeApprovalResponse) GetGrantId() string {
+	if x != nil {
+		return x.GrantId
+	}
+	return ""
+}
+
+func (x *GrantChangeApprovalResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
 type LaunchChangeRequest struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	ChangeId         string                 `protobuf:"bytes,1,opt,name=change_id,json=changeId,proto3" json:"change_id,omitempty"`
@@ -2119,7 +2277,7 @@ type LaunchChangeRequest struct {
 
 func (x *LaunchChangeRequest) Reset() {
 	*x = LaunchChangeRequest{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[23]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2131,7 +2289,7 @@ func (x *LaunchChangeRequest) String() string {
 func (*LaunchChangeRequest) ProtoMessage() {}
 
 func (x *LaunchChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[23]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2144,7 +2302,7 @@ func (x *LaunchChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LaunchChangeRequest.ProtoReflect.Descriptor instead.
 func (*LaunchChangeRequest) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{23}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *LaunchChangeRequest) GetChangeId() string {
@@ -2184,7 +2342,7 @@ type LaunchChangeResponse struct {
 
 func (x *LaunchChangeResponse) Reset() {
 	*x = LaunchChangeResponse{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[24]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2196,7 +2354,7 @@ func (x *LaunchChangeResponse) String() string {
 func (*LaunchChangeResponse) ProtoMessage() {}
 
 func (x *LaunchChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[24]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2209,7 +2367,7 @@ func (x *LaunchChangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LaunchChangeResponse.ProtoReflect.Descriptor instead.
 func (*LaunchChangeResponse) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{24}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *LaunchChangeResponse) GetChange() *Change {
@@ -2231,7 +2389,7 @@ type RampChangeRequest struct {
 
 func (x *RampChangeRequest) Reset() {
 	*x = RampChangeRequest{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[25]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2243,7 +2401,7 @@ func (x *RampChangeRequest) String() string {
 func (*RampChangeRequest) ProtoMessage() {}
 
 func (x *RampChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[25]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2256,7 +2414,7 @@ func (x *RampChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RampChangeRequest.ProtoReflect.Descriptor instead.
 func (*RampChangeRequest) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{25}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *RampChangeRequest) GetChangeId() string {
@@ -2296,7 +2454,7 @@ type RampChangeResponse struct {
 
 func (x *RampChangeResponse) Reset() {
 	*x = RampChangeResponse{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[26]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2308,7 +2466,7 @@ func (x *RampChangeResponse) String() string {
 func (*RampChangeResponse) ProtoMessage() {}
 
 func (x *RampChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[26]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2321,7 +2479,7 @@ func (x *RampChangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RampChangeResponse.ProtoReflect.Descriptor instead.
 func (*RampChangeResponse) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{26}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *RampChangeResponse) GetChange() *Change {
@@ -2348,7 +2506,7 @@ type RollOutChangeRequest struct {
 
 func (x *RollOutChangeRequest) Reset() {
 	*x = RollOutChangeRequest{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[27]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2360,7 +2518,7 @@ func (x *RollOutChangeRequest) String() string {
 func (*RollOutChangeRequest) ProtoMessage() {}
 
 func (x *RollOutChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[27]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2373,7 +2531,7 @@ func (x *RollOutChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollOutChangeRequest.ProtoReflect.Descriptor instead.
 func (*RollOutChangeRequest) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{27}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *RollOutChangeRequest) GetChangeId() string {
@@ -2427,7 +2585,7 @@ type RollOutChangeResponse struct {
 
 func (x *RollOutChangeResponse) Reset() {
 	*x = RollOutChangeResponse{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[28]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2439,7 +2597,7 @@ func (x *RollOutChangeResponse) String() string {
 func (*RollOutChangeResponse) ProtoMessage() {}
 
 func (x *RollOutChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[28]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2452,7 +2610,7 @@ func (x *RollOutChangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollOutChangeResponse.ProtoReflect.Descriptor instead.
 func (*RollOutChangeResponse) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{28}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *RollOutChangeResponse) GetChange() *Change {
@@ -2473,7 +2631,7 @@ type StopChangeRequest struct {
 
 func (x *StopChangeRequest) Reset() {
 	*x = StopChangeRequest{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[29]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2485,7 +2643,7 @@ func (x *StopChangeRequest) String() string {
 func (*StopChangeRequest) ProtoMessage() {}
 
 func (x *StopChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[29]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2498,7 +2656,7 @@ func (x *StopChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopChangeRequest.ProtoReflect.Descriptor instead.
 func (*StopChangeRequest) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{29}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *StopChangeRequest) GetChangeId() string {
@@ -2524,7 +2682,7 @@ type StopChangeResponse struct {
 
 func (x *StopChangeResponse) Reset() {
 	*x = StopChangeResponse{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[30]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2536,7 +2694,7 @@ func (x *StopChangeResponse) String() string {
 func (*StopChangeResponse) ProtoMessage() {}
 
 func (x *StopChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[30]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2549,7 +2707,7 @@ func (x *StopChangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopChangeResponse.ProtoReflect.Descriptor instead.
 func (*StopChangeResponse) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{30}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *StopChangeResponse) GetChange() *Change {
@@ -2569,7 +2727,7 @@ type EndChangeRunRequest struct {
 
 func (x *EndChangeRunRequest) Reset() {
 	*x = EndChangeRunRequest{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[31]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2581,7 +2739,7 @@ func (x *EndChangeRunRequest) String() string {
 func (*EndChangeRunRequest) ProtoMessage() {}
 
 func (x *EndChangeRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[31]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2594,7 +2752,7 @@ func (x *EndChangeRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndChangeRunRequest.ProtoReflect.Descriptor instead.
 func (*EndChangeRunRequest) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{31}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *EndChangeRunRequest) GetChangeId() string {
@@ -2620,7 +2778,7 @@ type EndChangeRunResponse struct {
 
 func (x *EndChangeRunResponse) Reset() {
 	*x = EndChangeRunResponse{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[32]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2632,7 +2790,7 @@ func (x *EndChangeRunResponse) String() string {
 func (*EndChangeRunResponse) ProtoMessage() {}
 
 func (x *EndChangeRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[32]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2645,7 +2803,7 @@ func (x *EndChangeRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndChangeRunResponse.ProtoReflect.Descriptor instead.
 func (*EndChangeRunResponse) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{32}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *EndChangeRunResponse) GetChange() *Change {
@@ -2668,7 +2826,7 @@ type ListChangeEventsRequest struct {
 
 func (x *ListChangeEventsRequest) Reset() {
 	*x = ListChangeEventsRequest{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[33]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2680,7 +2838,7 @@ func (x *ListChangeEventsRequest) String() string {
 func (*ListChangeEventsRequest) ProtoMessage() {}
 
 func (x *ListChangeEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[33]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2693,7 +2851,7 @@ func (x *ListChangeEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChangeEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListChangeEventsRequest) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{33}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListChangeEventsRequest) GetChangeId() string {
@@ -2727,7 +2885,7 @@ type ListChangeEventsResponse struct {
 
 func (x *ListChangeEventsResponse) Reset() {
 	*x = ListChangeEventsResponse{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[34]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2739,7 +2897,7 @@ func (x *ListChangeEventsResponse) String() string {
 func (*ListChangeEventsResponse) ProtoMessage() {}
 
 func (x *ListChangeEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[34]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2752,7 +2910,7 @@ func (x *ListChangeEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChangeEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListChangeEventsResponse) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{34}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ListChangeEventsResponse) GetEvents() []*ChangeEvent {
@@ -2778,7 +2936,7 @@ type GetChangesSnapshotRequest struct {
 
 func (x *GetChangesSnapshotRequest) Reset() {
 	*x = GetChangesSnapshotRequest{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[35]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2790,7 +2948,7 @@ func (x *GetChangesSnapshotRequest) String() string {
 func (*GetChangesSnapshotRequest) ProtoMessage() {}
 
 func (x *GetChangesSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[35]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2803,7 +2961,7 @@ func (x *GetChangesSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChangesSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetChangesSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{35}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GetChangesSnapshotRequest) GetEnvironmentId() string {
@@ -2824,7 +2982,7 @@ type ChangeSnapshotProblem struct {
 
 func (x *ChangeSnapshotProblem) Reset() {
 	*x = ChangeSnapshotProblem{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[36]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2836,7 +2994,7 @@ func (x *ChangeSnapshotProblem) String() string {
 func (*ChangeSnapshotProblem) ProtoMessage() {}
 
 func (x *ChangeSnapshotProblem) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[36]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2849,7 +3007,7 @@ func (x *ChangeSnapshotProblem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeSnapshotProblem.ProtoReflect.Descriptor instead.
 func (*ChangeSnapshotProblem) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{36}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ChangeSnapshotProblem) GetKey() string {
@@ -2882,7 +3040,7 @@ type GetChangesSnapshotResponse struct {
 
 func (x *GetChangesSnapshotResponse) Reset() {
 	*x = GetChangesSnapshotResponse{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[37]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2894,7 +3052,7 @@ func (x *GetChangesSnapshotResponse) String() string {
 func (*GetChangesSnapshotResponse) ProtoMessage() {}
 
 func (x *GetChangesSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[37]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2907,7 +3065,7 @@ func (x *GetChangesSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChangesSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*GetChangesSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{37}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *GetChangesSnapshotResponse) GetSnapshotJson() string {
@@ -2950,7 +3108,7 @@ type GetChangeReadoutRequest struct {
 
 func (x *GetChangeReadoutRequest) Reset() {
 	*x = GetChangeReadoutRequest{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[38]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2962,7 +3120,7 @@ func (x *GetChangeReadoutRequest) String() string {
 func (*GetChangeReadoutRequest) ProtoMessage() {}
 
 func (x *GetChangeReadoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[38]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2975,7 +3133,7 @@ func (x *GetChangeReadoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChangeReadoutRequest.ProtoReflect.Descriptor instead.
 func (*GetChangeReadoutRequest) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{38}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *GetChangeReadoutRequest) GetChangeId() string {
@@ -3026,7 +3184,7 @@ type ChangeReadoutArm struct {
 
 func (x *ChangeReadoutArm) Reset() {
 	*x = ChangeReadoutArm{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[39]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3038,7 +3196,7 @@ func (x *ChangeReadoutArm) String() string {
 func (*ChangeReadoutArm) ProtoMessage() {}
 
 func (x *ChangeReadoutArm) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[39]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3051,7 +3209,7 @@ func (x *ChangeReadoutArm) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeReadoutArm.ProtoReflect.Descriptor instead.
 func (*ChangeReadoutArm) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{39}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ChangeReadoutArm) GetVariant() string {
@@ -3156,7 +3314,7 @@ type ChangeReadoutComparison struct {
 
 func (x *ChangeReadoutComparison) Reset() {
 	*x = ChangeReadoutComparison{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[40]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3168,7 +3326,7 @@ func (x *ChangeReadoutComparison) String() string {
 func (*ChangeReadoutComparison) ProtoMessage() {}
 
 func (x *ChangeReadoutComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[40]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3181,7 +3339,7 @@ func (x *ChangeReadoutComparison) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeReadoutComparison.ProtoReflect.Descriptor instead.
 func (*ChangeReadoutComparison) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{40}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ChangeReadoutComparison) GetTreatment() string {
@@ -3281,7 +3439,7 @@ type ChangeReadoutSrm struct {
 
 func (x *ChangeReadoutSrm) Reset() {
 	*x = ChangeReadoutSrm{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[41]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3293,7 +3451,7 @@ func (x *ChangeReadoutSrm) String() string {
 func (*ChangeReadoutSrm) ProtoMessage() {}
 
 func (x *ChangeReadoutSrm) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[41]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3306,7 +3464,7 @@ func (x *ChangeReadoutSrm) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeReadoutSrm.ProtoReflect.Descriptor instead.
 func (*ChangeReadoutSrm) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{41}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ChangeReadoutSrm) GetPValue() float64 {
@@ -3417,7 +3575,7 @@ type GetChangeReadoutResponse struct {
 
 func (x *GetChangeReadoutResponse) Reset() {
 	*x = GetChangeReadoutResponse{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[42]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3429,7 +3587,7 @@ func (x *GetChangeReadoutResponse) String() string {
 func (*GetChangeReadoutResponse) ProtoMessage() {}
 
 func (x *GetChangeReadoutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[42]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3442,7 +3600,7 @@ func (x *GetChangeReadoutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChangeReadoutResponse.ProtoReflect.Descriptor instead.
 func (*GetChangeReadoutResponse) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{42}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *GetChangeReadoutResponse) GetChangeId() string {
@@ -3615,7 +3773,7 @@ type GetChangesDeliveryStatusRequest struct {
 
 func (x *GetChangesDeliveryStatusRequest) Reset() {
 	*x = GetChangesDeliveryStatusRequest{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[43]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3627,7 +3785,7 @@ func (x *GetChangesDeliveryStatusRequest) String() string {
 func (*GetChangesDeliveryStatusRequest) ProtoMessage() {}
 
 func (x *GetChangesDeliveryStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[43]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3640,7 +3798,7 @@ func (x *GetChangesDeliveryStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChangesDeliveryStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetChangesDeliveryStatusRequest) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{43}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *GetChangesDeliveryStatusRequest) GetEnvironmentId() string {
@@ -3671,7 +3829,7 @@ type ChangeDeliveryTarget struct {
 
 func (x *ChangeDeliveryTarget) Reset() {
 	*x = ChangeDeliveryTarget{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[44]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3683,7 +3841,7 @@ func (x *ChangeDeliveryTarget) String() string {
 func (*ChangeDeliveryTarget) ProtoMessage() {}
 
 func (x *ChangeDeliveryTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[44]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3696,7 +3854,7 @@ func (x *ChangeDeliveryTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeDeliveryTarget.ProtoReflect.Descriptor instead.
 func (*ChangeDeliveryTarget) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{44}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ChangeDeliveryTarget) GetKind() ChangeDeliveryTargetKind {
@@ -3762,7 +3920,7 @@ type GetChangesDeliveryStatusResponse struct {
 
 func (x *GetChangesDeliveryStatusResponse) Reset() {
 	*x = GetChangesDeliveryStatusResponse{}
-	mi := &file_services_changes_v1_changes_proto_msgTypes[45]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3774,7 +3932,7 @@ func (x *GetChangesDeliveryStatusResponse) String() string {
 func (*GetChangesDeliveryStatusResponse) ProtoMessage() {}
 
 func (x *GetChangesDeliveryStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_changes_v1_changes_proto_msgTypes[45]
+	mi := &file_services_changes_v1_changes_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3787,7 +3945,7 @@ func (x *GetChangesDeliveryStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChangesDeliveryStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetChangesDeliveryStatusResponse) Descriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{45}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *GetChangesDeliveryStatusResponse) GetRevision() int64 {
@@ -3971,6 +4129,18 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"\x1dRequestChangeApprovalResponse\x12\x17\n" +
 	"\asent_to\x18\x01 \x01(\tR\x06sentTo\x129\n" +
 	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xd3\x01\n" +
+	"\x1aGrantChangeApprovalRequest\x12\x1b\n" +
+	"\tchange_id\x18\x01 \x01(\tR\bchangeId\x12\x16\n" +
+	"\x06action\x18\x02 \x01(\tR\x06action\x12+\n" +
+	"\x11expected_revision\x18\x03 \x01(\x03R\x10expectedRevision\x12\x1d\n" +
+	"\n" +
+	"percent_bp\x18\x04 \x01(\x05R\tpercentBp\x12\x18\n" +
+	"\avariant\x18\x05 \x01(\tR\avariant\x12\x1a\n" +
+	"\beveryone\x18\x06 \x01(\bR\beveryone\"s\n" +
+	"\x1bGrantChangeApprovalResponse\x12\x19\n" +
+	"\bgrant_id\x18\x01 \x01(\tR\agrantId\x129\n" +
+	"\n" +
 	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xa0\x01\n" +
 	"\x13LaunchChangeRequest\x12\x1b\n" +
 	"\tchange_id\x18\x01 \x01(\tR\bchangeId\x12+\n" +
@@ -4134,14 +4304,15 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"\x18ChangeDeliveryTargetKind\x12+\n" +
 	"'CHANGE_DELIVERY_TARGET_KIND_UNSPECIFIED\x10\x00\x12+\n" +
 	"'CHANGE_DELIVERY_TARGET_KIND_STATIC_SITE\x10\x01\x12*\n" +
-	"&CHANGE_DELIVERY_TARGET_KIND_CONFIG_MAP\x10\x022\x91\f\n" +
+	"&CHANGE_DELIVERY_TARGET_KIND_CONFIG_MAP\x10\x022\x83\r\n" +
 	"\x0eChangesService\x12]\n" +
 	"\vListChanges\x12#.controlplane.v1.ListChangesRequest\x1a$.controlplane.v1.ListChangesResponse\"\x03\x90\x02\x01\x12W\n" +
 	"\tGetChange\x12!.controlplane.v1.GetChangeRequest\x1a\".controlplane.v1.GetChangeResponse\"\x03\x90\x02\x01\x12[\n" +
 	"\fCreateChange\x12$.controlplane.v1.CreateChangeRequest\x1a%.controlplane.v1.CreateChangeResponse\x12j\n" +
 	"\x11UpdateChangeDraft\x12).controlplane.v1.UpdateChangeDraftRequest\x1a*.controlplane.v1.UpdateChangeDraftResponse\x12g\n" +
 	"\x10SetChangePreview\x12(.controlplane.v1.SetChangePreviewRequest\x1a).controlplane.v1.SetChangePreviewResponse\x12v\n" +
-	"\x15RequestChangeApproval\x12-.controlplane.v1.RequestChangeApprovalRequest\x1a..controlplane.v1.RequestChangeApprovalResponse\x12[\n" +
+	"\x15RequestChangeApproval\x12-.controlplane.v1.RequestChangeApprovalRequest\x1a..controlplane.v1.RequestChangeApprovalResponse\x12p\n" +
+	"\x13GrantChangeApproval\x12+.controlplane.v1.GrantChangeApprovalRequest\x1a,.controlplane.v1.GrantChangeApprovalResponse\x12[\n" +
 	"\fLaunchChange\x12$.controlplane.v1.LaunchChangeRequest\x1a%.controlplane.v1.LaunchChangeResponse\x12U\n" +
 	"\n" +
 	"RampChange\x12\".controlplane.v1.RampChangeRequest\x1a#.controlplane.v1.RampChangeResponse\x12^\n" +
@@ -4168,7 +4339,7 @@ func file_services_changes_v1_changes_proto_rawDescGZIP() []byte {
 }
 
 var file_services_changes_v1_changes_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_services_changes_v1_changes_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
+var file_services_changes_v1_changes_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
 var file_services_changes_v1_changes_proto_goTypes = []any{
 	(ChangeMode)(0),                          // 0: controlplane.v1.ChangeMode
 	(ChangeUnit)(0),                          // 1: controlplane.v1.ChangeUnit
@@ -4197,30 +4368,32 @@ var file_services_changes_v1_changes_proto_goTypes = []any{
 	(*SetChangePreviewResponse)(nil),         // 24: controlplane.v1.SetChangePreviewResponse
 	(*RequestChangeApprovalRequest)(nil),     // 25: controlplane.v1.RequestChangeApprovalRequest
 	(*RequestChangeApprovalResponse)(nil),    // 26: controlplane.v1.RequestChangeApprovalResponse
-	(*LaunchChangeRequest)(nil),              // 27: controlplane.v1.LaunchChangeRequest
-	(*LaunchChangeResponse)(nil),             // 28: controlplane.v1.LaunchChangeResponse
-	(*RampChangeRequest)(nil),                // 29: controlplane.v1.RampChangeRequest
-	(*RampChangeResponse)(nil),               // 30: controlplane.v1.RampChangeResponse
-	(*RollOutChangeRequest)(nil),             // 31: controlplane.v1.RollOutChangeRequest
-	(*RollOutChangeResponse)(nil),            // 32: controlplane.v1.RollOutChangeResponse
-	(*StopChangeRequest)(nil),                // 33: controlplane.v1.StopChangeRequest
-	(*StopChangeResponse)(nil),               // 34: controlplane.v1.StopChangeResponse
-	(*EndChangeRunRequest)(nil),              // 35: controlplane.v1.EndChangeRunRequest
-	(*EndChangeRunResponse)(nil),             // 36: controlplane.v1.EndChangeRunResponse
-	(*ListChangeEventsRequest)(nil),          // 37: controlplane.v1.ListChangeEventsRequest
-	(*ListChangeEventsResponse)(nil),         // 38: controlplane.v1.ListChangeEventsResponse
-	(*GetChangesSnapshotRequest)(nil),        // 39: controlplane.v1.GetChangesSnapshotRequest
-	(*ChangeSnapshotProblem)(nil),            // 40: controlplane.v1.ChangeSnapshotProblem
-	(*GetChangesSnapshotResponse)(nil),       // 41: controlplane.v1.GetChangesSnapshotResponse
-	(*GetChangeReadoutRequest)(nil),          // 42: controlplane.v1.GetChangeReadoutRequest
-	(*ChangeReadoutArm)(nil),                 // 43: controlplane.v1.ChangeReadoutArm
-	(*ChangeReadoutComparison)(nil),          // 44: controlplane.v1.ChangeReadoutComparison
-	(*ChangeReadoutSrm)(nil),                 // 45: controlplane.v1.ChangeReadoutSrm
-	(*GetChangeReadoutResponse)(nil),         // 46: controlplane.v1.GetChangeReadoutResponse
-	(*GetChangesDeliveryStatusRequest)(nil),  // 47: controlplane.v1.GetChangesDeliveryStatusRequest
-	(*ChangeDeliveryTarget)(nil),             // 48: controlplane.v1.ChangeDeliveryTarget
-	(*GetChangesDeliveryStatusResponse)(nil), // 49: controlplane.v1.GetChangesDeliveryStatusResponse
-	(*timestamppb.Timestamp)(nil),            // 50: google.protobuf.Timestamp
+	(*GrantChangeApprovalRequest)(nil),       // 27: controlplane.v1.GrantChangeApprovalRequest
+	(*GrantChangeApprovalResponse)(nil),      // 28: controlplane.v1.GrantChangeApprovalResponse
+	(*LaunchChangeRequest)(nil),              // 29: controlplane.v1.LaunchChangeRequest
+	(*LaunchChangeResponse)(nil),             // 30: controlplane.v1.LaunchChangeResponse
+	(*RampChangeRequest)(nil),                // 31: controlplane.v1.RampChangeRequest
+	(*RampChangeResponse)(nil),               // 32: controlplane.v1.RampChangeResponse
+	(*RollOutChangeRequest)(nil),             // 33: controlplane.v1.RollOutChangeRequest
+	(*RollOutChangeResponse)(nil),            // 34: controlplane.v1.RollOutChangeResponse
+	(*StopChangeRequest)(nil),                // 35: controlplane.v1.StopChangeRequest
+	(*StopChangeResponse)(nil),               // 36: controlplane.v1.StopChangeResponse
+	(*EndChangeRunRequest)(nil),              // 37: controlplane.v1.EndChangeRunRequest
+	(*EndChangeRunResponse)(nil),             // 38: controlplane.v1.EndChangeRunResponse
+	(*ListChangeEventsRequest)(nil),          // 39: controlplane.v1.ListChangeEventsRequest
+	(*ListChangeEventsResponse)(nil),         // 40: controlplane.v1.ListChangeEventsResponse
+	(*GetChangesSnapshotRequest)(nil),        // 41: controlplane.v1.GetChangesSnapshotRequest
+	(*ChangeSnapshotProblem)(nil),            // 42: controlplane.v1.ChangeSnapshotProblem
+	(*GetChangesSnapshotResponse)(nil),       // 43: controlplane.v1.GetChangesSnapshotResponse
+	(*GetChangeReadoutRequest)(nil),          // 44: controlplane.v1.GetChangeReadoutRequest
+	(*ChangeReadoutArm)(nil),                 // 45: controlplane.v1.ChangeReadoutArm
+	(*ChangeReadoutComparison)(nil),          // 46: controlplane.v1.ChangeReadoutComparison
+	(*ChangeReadoutSrm)(nil),                 // 47: controlplane.v1.ChangeReadoutSrm
+	(*GetChangeReadoutResponse)(nil),         // 48: controlplane.v1.GetChangeReadoutResponse
+	(*GetChangesDeliveryStatusRequest)(nil),  // 49: controlplane.v1.GetChangesDeliveryStatusRequest
+	(*ChangeDeliveryTarget)(nil),             // 50: controlplane.v1.ChangeDeliveryTarget
+	(*GetChangesDeliveryStatusResponse)(nil), // 51: controlplane.v1.GetChangesDeliveryStatusResponse
+	(*timestamppb.Timestamp)(nil),            // 52: google.protobuf.Timestamp
 }
 var file_services_changes_v1_changes_proto_depIdxs = []int32{
 	0,  // 0: controlplane.v1.Change.mode:type_name -> controlplane.v1.ChangeMode
@@ -4230,8 +4403,8 @@ var file_services_changes_v1_changes_proto_depIdxs = []int32{
 	8,  // 4: controlplane.v1.Change.preview:type_name -> controlplane.v1.ChangePreviewEntry
 	10, // 5: controlplane.v1.Change.metric:type_name -> controlplane.v1.ChangeMetric
 	13, // 6: controlplane.v1.Change.current_run:type_name -> controlplane.v1.ChangeRun
-	50, // 7: controlplane.v1.Change.created_at:type_name -> google.protobuf.Timestamp
-	50, // 8: controlplane.v1.Change.updated_at:type_name -> google.protobuf.Timestamp
+	52, // 7: controlplane.v1.Change.created_at:type_name -> google.protobuf.Timestamp
+	52, // 8: controlplane.v1.Change.updated_at:type_name -> google.protobuf.Timestamp
 	12, // 9: controlplane.v1.Change.declaration:type_name -> controlplane.v1.ChangeDeclaration
 	6,  // 10: controlplane.v1.ChangeSplit.arms:type_name -> controlplane.v1.ChangeSplitArm
 	11, // 11: controlplane.v1.ChangeDeclaration.variants:type_name -> controlplane.v1.ChangeVariant
@@ -4240,9 +4413,9 @@ var file_services_changes_v1_changes_proto_depIdxs = []int32{
 	6,  // 14: controlplane.v1.ChangeRun.split:type_name -> controlplane.v1.ChangeSplitArm
 	11, // 15: controlplane.v1.ChangeRun.variants:type_name -> controlplane.v1.ChangeVariant
 	10, // 16: controlplane.v1.ChangeRun.metric:type_name -> controlplane.v1.ChangeMetric
-	50, // 17: controlplane.v1.ChangeRun.started_at:type_name -> google.protobuf.Timestamp
-	50, // 18: controlplane.v1.ChangeRun.ended_at:type_name -> google.protobuf.Timestamp
-	50, // 19: controlplane.v1.ChangeEvent.created_at:type_name -> google.protobuf.Timestamp
+	52, // 17: controlplane.v1.ChangeRun.started_at:type_name -> google.protobuf.Timestamp
+	52, // 18: controlplane.v1.ChangeRun.ended_at:type_name -> google.protobuf.Timestamp
+	52, // 19: controlplane.v1.ChangeEvent.created_at:type_name -> google.protobuf.Timestamp
 	4,  // 20: controlplane.v1.ListChangesResponse.changes:type_name -> controlplane.v1.Change
 	4,  // 21: controlplane.v1.GetChangeResponse.change:type_name -> controlplane.v1.Change
 	1,  // 22: controlplane.v1.CreateChangeRequest.unit:type_name -> controlplane.v1.ChangeUnit
@@ -4254,61 +4427,64 @@ var file_services_changes_v1_changes_proto_depIdxs = []int32{
 	4,  // 28: controlplane.v1.UpdateChangeDraftResponse.change:type_name -> controlplane.v1.Change
 	9,  // 29: controlplane.v1.SetChangePreviewRequest.entries:type_name -> controlplane.v1.ChangePreviewInput
 	4,  // 30: controlplane.v1.SetChangePreviewResponse.change:type_name -> controlplane.v1.Change
-	50, // 31: controlplane.v1.RequestChangeApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
-	4,  // 32: controlplane.v1.LaunchChangeResponse.change:type_name -> controlplane.v1.Change
-	4,  // 33: controlplane.v1.RampChangeResponse.change:type_name -> controlplane.v1.Change
-	4,  // 34: controlplane.v1.RollOutChangeResponse.change:type_name -> controlplane.v1.Change
-	4,  // 35: controlplane.v1.StopChangeResponse.change:type_name -> controlplane.v1.Change
-	4,  // 36: controlplane.v1.EndChangeRunResponse.change:type_name -> controlplane.v1.Change
-	14, // 37: controlplane.v1.ListChangeEventsResponse.events:type_name -> controlplane.v1.ChangeEvent
-	40, // 38: controlplane.v1.GetChangesSnapshotResponse.problems:type_name -> controlplane.v1.ChangeSnapshotProblem
-	2,  // 39: controlplane.v1.ChangeReadoutComparison.verdict:type_name -> controlplane.v1.ChangeReadoutVerdict
-	13, // 40: controlplane.v1.GetChangeReadoutResponse.run:type_name -> controlplane.v1.ChangeRun
-	2,  // 41: controlplane.v1.GetChangeReadoutResponse.verdict:type_name -> controlplane.v1.ChangeReadoutVerdict
-	43, // 42: controlplane.v1.GetChangeReadoutResponse.arms:type_name -> controlplane.v1.ChangeReadoutArm
-	44, // 43: controlplane.v1.GetChangeReadoutResponse.comparisons:type_name -> controlplane.v1.ChangeReadoutComparison
-	45, // 44: controlplane.v1.GetChangeReadoutResponse.srm:type_name -> controlplane.v1.ChangeReadoutSrm
-	50, // 45: controlplane.v1.GetChangeReadoutResponse.readout_start:type_name -> google.protobuf.Timestamp
-	50, // 46: controlplane.v1.GetChangeReadoutResponse.readout_end:type_name -> google.protobuf.Timestamp
-	10, // 47: controlplane.v1.GetChangeReadoutResponse.metric:type_name -> controlplane.v1.ChangeMetric
-	3,  // 48: controlplane.v1.ChangeDeliveryTarget.kind:type_name -> controlplane.v1.ChangeDeliveryTargetKind
-	50, // 49: controlplane.v1.ChangeDeliveryTarget.delivered_at:type_name -> google.protobuf.Timestamp
-	48, // 50: controlplane.v1.GetChangesDeliveryStatusResponse.targets:type_name -> controlplane.v1.ChangeDeliveryTarget
-	15, // 51: controlplane.v1.ChangesService.ListChanges:input_type -> controlplane.v1.ListChangesRequest
-	17, // 52: controlplane.v1.ChangesService.GetChange:input_type -> controlplane.v1.GetChangeRequest
-	19, // 53: controlplane.v1.ChangesService.CreateChange:input_type -> controlplane.v1.CreateChangeRequest
-	21, // 54: controlplane.v1.ChangesService.UpdateChangeDraft:input_type -> controlplane.v1.UpdateChangeDraftRequest
-	23, // 55: controlplane.v1.ChangesService.SetChangePreview:input_type -> controlplane.v1.SetChangePreviewRequest
-	25, // 56: controlplane.v1.ChangesService.RequestChangeApproval:input_type -> controlplane.v1.RequestChangeApprovalRequest
-	27, // 57: controlplane.v1.ChangesService.LaunchChange:input_type -> controlplane.v1.LaunchChangeRequest
-	29, // 58: controlplane.v1.ChangesService.RampChange:input_type -> controlplane.v1.RampChangeRequest
-	31, // 59: controlplane.v1.ChangesService.RollOutChange:input_type -> controlplane.v1.RollOutChangeRequest
-	33, // 60: controlplane.v1.ChangesService.StopChange:input_type -> controlplane.v1.StopChangeRequest
-	35, // 61: controlplane.v1.ChangesService.EndChangeRun:input_type -> controlplane.v1.EndChangeRunRequest
-	37, // 62: controlplane.v1.ChangesService.ListChangeEvents:input_type -> controlplane.v1.ListChangeEventsRequest
-	39, // 63: controlplane.v1.ChangesService.GetChangesSnapshot:input_type -> controlplane.v1.GetChangesSnapshotRequest
-	42, // 64: controlplane.v1.ChangesService.GetChangeReadout:input_type -> controlplane.v1.GetChangeReadoutRequest
-	47, // 65: controlplane.v1.ChangesService.GetChangesDeliveryStatus:input_type -> controlplane.v1.GetChangesDeliveryStatusRequest
-	16, // 66: controlplane.v1.ChangesService.ListChanges:output_type -> controlplane.v1.ListChangesResponse
-	18, // 67: controlplane.v1.ChangesService.GetChange:output_type -> controlplane.v1.GetChangeResponse
-	20, // 68: controlplane.v1.ChangesService.CreateChange:output_type -> controlplane.v1.CreateChangeResponse
-	22, // 69: controlplane.v1.ChangesService.UpdateChangeDraft:output_type -> controlplane.v1.UpdateChangeDraftResponse
-	24, // 70: controlplane.v1.ChangesService.SetChangePreview:output_type -> controlplane.v1.SetChangePreviewResponse
-	26, // 71: controlplane.v1.ChangesService.RequestChangeApproval:output_type -> controlplane.v1.RequestChangeApprovalResponse
-	28, // 72: controlplane.v1.ChangesService.LaunchChange:output_type -> controlplane.v1.LaunchChangeResponse
-	30, // 73: controlplane.v1.ChangesService.RampChange:output_type -> controlplane.v1.RampChangeResponse
-	32, // 74: controlplane.v1.ChangesService.RollOutChange:output_type -> controlplane.v1.RollOutChangeResponse
-	34, // 75: controlplane.v1.ChangesService.StopChange:output_type -> controlplane.v1.StopChangeResponse
-	36, // 76: controlplane.v1.ChangesService.EndChangeRun:output_type -> controlplane.v1.EndChangeRunResponse
-	38, // 77: controlplane.v1.ChangesService.ListChangeEvents:output_type -> controlplane.v1.ListChangeEventsResponse
-	41, // 78: controlplane.v1.ChangesService.GetChangesSnapshot:output_type -> controlplane.v1.GetChangesSnapshotResponse
-	46, // 79: controlplane.v1.ChangesService.GetChangeReadout:output_type -> controlplane.v1.GetChangeReadoutResponse
-	49, // 80: controlplane.v1.ChangesService.GetChangesDeliveryStatus:output_type -> controlplane.v1.GetChangesDeliveryStatusResponse
-	66, // [66:81] is the sub-list for method output_type
-	51, // [51:66] is the sub-list for method input_type
-	51, // [51:51] is the sub-list for extension type_name
-	51, // [51:51] is the sub-list for extension extendee
-	0,  // [0:51] is the sub-list for field type_name
+	52, // 31: controlplane.v1.RequestChangeApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
+	52, // 32: controlplane.v1.GrantChangeApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
+	4,  // 33: controlplane.v1.LaunchChangeResponse.change:type_name -> controlplane.v1.Change
+	4,  // 34: controlplane.v1.RampChangeResponse.change:type_name -> controlplane.v1.Change
+	4,  // 35: controlplane.v1.RollOutChangeResponse.change:type_name -> controlplane.v1.Change
+	4,  // 36: controlplane.v1.StopChangeResponse.change:type_name -> controlplane.v1.Change
+	4,  // 37: controlplane.v1.EndChangeRunResponse.change:type_name -> controlplane.v1.Change
+	14, // 38: controlplane.v1.ListChangeEventsResponse.events:type_name -> controlplane.v1.ChangeEvent
+	42, // 39: controlplane.v1.GetChangesSnapshotResponse.problems:type_name -> controlplane.v1.ChangeSnapshotProblem
+	2,  // 40: controlplane.v1.ChangeReadoutComparison.verdict:type_name -> controlplane.v1.ChangeReadoutVerdict
+	13, // 41: controlplane.v1.GetChangeReadoutResponse.run:type_name -> controlplane.v1.ChangeRun
+	2,  // 42: controlplane.v1.GetChangeReadoutResponse.verdict:type_name -> controlplane.v1.ChangeReadoutVerdict
+	45, // 43: controlplane.v1.GetChangeReadoutResponse.arms:type_name -> controlplane.v1.ChangeReadoutArm
+	46, // 44: controlplane.v1.GetChangeReadoutResponse.comparisons:type_name -> controlplane.v1.ChangeReadoutComparison
+	47, // 45: controlplane.v1.GetChangeReadoutResponse.srm:type_name -> controlplane.v1.ChangeReadoutSrm
+	52, // 46: controlplane.v1.GetChangeReadoutResponse.readout_start:type_name -> google.protobuf.Timestamp
+	52, // 47: controlplane.v1.GetChangeReadoutResponse.readout_end:type_name -> google.protobuf.Timestamp
+	10, // 48: controlplane.v1.GetChangeReadoutResponse.metric:type_name -> controlplane.v1.ChangeMetric
+	3,  // 49: controlplane.v1.ChangeDeliveryTarget.kind:type_name -> controlplane.v1.ChangeDeliveryTargetKind
+	52, // 50: controlplane.v1.ChangeDeliveryTarget.delivered_at:type_name -> google.protobuf.Timestamp
+	50, // 51: controlplane.v1.GetChangesDeliveryStatusResponse.targets:type_name -> controlplane.v1.ChangeDeliveryTarget
+	15, // 52: controlplane.v1.ChangesService.ListChanges:input_type -> controlplane.v1.ListChangesRequest
+	17, // 53: controlplane.v1.ChangesService.GetChange:input_type -> controlplane.v1.GetChangeRequest
+	19, // 54: controlplane.v1.ChangesService.CreateChange:input_type -> controlplane.v1.CreateChangeRequest
+	21, // 55: controlplane.v1.ChangesService.UpdateChangeDraft:input_type -> controlplane.v1.UpdateChangeDraftRequest
+	23, // 56: controlplane.v1.ChangesService.SetChangePreview:input_type -> controlplane.v1.SetChangePreviewRequest
+	25, // 57: controlplane.v1.ChangesService.RequestChangeApproval:input_type -> controlplane.v1.RequestChangeApprovalRequest
+	27, // 58: controlplane.v1.ChangesService.GrantChangeApproval:input_type -> controlplane.v1.GrantChangeApprovalRequest
+	29, // 59: controlplane.v1.ChangesService.LaunchChange:input_type -> controlplane.v1.LaunchChangeRequest
+	31, // 60: controlplane.v1.ChangesService.RampChange:input_type -> controlplane.v1.RampChangeRequest
+	33, // 61: controlplane.v1.ChangesService.RollOutChange:input_type -> controlplane.v1.RollOutChangeRequest
+	35, // 62: controlplane.v1.ChangesService.StopChange:input_type -> controlplane.v1.StopChangeRequest
+	37, // 63: controlplane.v1.ChangesService.EndChangeRun:input_type -> controlplane.v1.EndChangeRunRequest
+	39, // 64: controlplane.v1.ChangesService.ListChangeEvents:input_type -> controlplane.v1.ListChangeEventsRequest
+	41, // 65: controlplane.v1.ChangesService.GetChangesSnapshot:input_type -> controlplane.v1.GetChangesSnapshotRequest
+	44, // 66: controlplane.v1.ChangesService.GetChangeReadout:input_type -> controlplane.v1.GetChangeReadoutRequest
+	49, // 67: controlplane.v1.ChangesService.GetChangesDeliveryStatus:input_type -> controlplane.v1.GetChangesDeliveryStatusRequest
+	16, // 68: controlplane.v1.ChangesService.ListChanges:output_type -> controlplane.v1.ListChangesResponse
+	18, // 69: controlplane.v1.ChangesService.GetChange:output_type -> controlplane.v1.GetChangeResponse
+	20, // 70: controlplane.v1.ChangesService.CreateChange:output_type -> controlplane.v1.CreateChangeResponse
+	22, // 71: controlplane.v1.ChangesService.UpdateChangeDraft:output_type -> controlplane.v1.UpdateChangeDraftResponse
+	24, // 72: controlplane.v1.ChangesService.SetChangePreview:output_type -> controlplane.v1.SetChangePreviewResponse
+	26, // 73: controlplane.v1.ChangesService.RequestChangeApproval:output_type -> controlplane.v1.RequestChangeApprovalResponse
+	28, // 74: controlplane.v1.ChangesService.GrantChangeApproval:output_type -> controlplane.v1.GrantChangeApprovalResponse
+	30, // 75: controlplane.v1.ChangesService.LaunchChange:output_type -> controlplane.v1.LaunchChangeResponse
+	32, // 76: controlplane.v1.ChangesService.RampChange:output_type -> controlplane.v1.RampChangeResponse
+	34, // 77: controlplane.v1.ChangesService.RollOutChange:output_type -> controlplane.v1.RollOutChangeResponse
+	36, // 78: controlplane.v1.ChangesService.StopChange:output_type -> controlplane.v1.StopChangeResponse
+	38, // 79: controlplane.v1.ChangesService.EndChangeRun:output_type -> controlplane.v1.EndChangeRunResponse
+	40, // 80: controlplane.v1.ChangesService.ListChangeEvents:output_type -> controlplane.v1.ListChangeEventsResponse
+	43, // 81: controlplane.v1.ChangesService.GetChangesSnapshot:output_type -> controlplane.v1.GetChangesSnapshotResponse
+	48, // 82: controlplane.v1.ChangesService.GetChangeReadout:output_type -> controlplane.v1.GetChangeReadoutResponse
+	51, // 83: controlplane.v1.ChangesService.GetChangesDeliveryStatus:output_type -> controlplane.v1.GetChangesDeliveryStatusResponse
+	68, // [68:84] is the sub-list for method output_type
+	52, // [52:68] is the sub-list for method input_type
+	52, // [52:52] is the sub-list for extension type_name
+	52, // [52:52] is the sub-list for extension extendee
+	0,  // [0:52] is the sub-list for field type_name
 }
 
 func init() { file_services_changes_v1_changes_proto_init() }
@@ -4322,16 +4498,16 @@ func file_services_changes_v1_changes_proto_init() {
 	}
 	file_services_changes_v1_changes_proto_msgTypes[11].OneofWrappers = []any{}
 	file_services_changes_v1_changes_proto_msgTypes[17].OneofWrappers = []any{}
-	file_services_changes_v1_changes_proto_msgTypes[29].OneofWrappers = []any{}
-	file_services_changes_v1_changes_proto_msgTypes[38].OneofWrappers = []any{}
+	file_services_changes_v1_changes_proto_msgTypes[31].OneofWrappers = []any{}
 	file_services_changes_v1_changes_proto_msgTypes[40].OneofWrappers = []any{}
+	file_services_changes_v1_changes_proto_msgTypes[42].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_changes_v1_changes_proto_rawDesc), len(file_services_changes_v1_changes_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   46,
+			NumMessages:   48,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

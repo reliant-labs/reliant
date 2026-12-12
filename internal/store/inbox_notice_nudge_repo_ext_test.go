@@ -14,6 +14,35 @@ import (
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
+func TestDueInboxNudgesUnsupportedRetriesBacklog(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	today := now.Truncate(24 * time.Hour)
+	org := "org-a"
+	_, _, err := store.InsertInboxNotice(ctx, env.ORM, &core.InboxNotice{
+		ID: "pending", UserID: "ada", SenderUserID: "ada", OrgID: &org,
+		Title: "Digest", CreatedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(7 * 24 * time.Hour),
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.RecordInboxNudge(ctx, env.ORM, "ada", org, today, 1, "unsupported", now))
+	due, err := store.DueInboxNudges(ctx, env.ORM, now, today, time.Hour, 100)
+	require.NoError(t, err)
+	assert.Empty(t, due, "unsupported still suppresses further attempts today")
+
+	tomorrow := now.Add(24 * time.Hour)
+	day := today.Add(24 * time.Hour)
+	due, err = store.DueInboxNudges(ctx, env.ORM, tomorrow, day, time.Hour, 100)
+	require.NoError(t, err)
+	assert.Equal(t, []store.InboxNudgeDue{{UserID: "ada", OrgID: org, Unread: 1}}, due,
+		"the original backlog is due after the server upgrade without any new notice")
+	require.NoError(t, store.RecordInboxNudge(ctx, env.ORM, "ada", org, day, 1, "sent", tomorrow))
+	due, err = store.DueInboxNudges(ctx, env.ORM, tomorrow.Add(24*time.Hour), day.Add(24*time.Hour), time.Hour, 100)
+	require.NoError(t, err)
+	assert.Empty(t, due, "a supported delivery consumes the backlog")
+}
+
 // Who is due a nudge: a member and org with a notice unread for over the
 // grace, never asked today, and with a notice newer than the last ask.
 func TestDueInboxNudges(t *testing.T) {
