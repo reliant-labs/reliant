@@ -19,6 +19,7 @@ GITHUB_QUEUE_APP_CALLER_SECRET kind=string flag="" default="" required=false opt
 GIT_USER_TOKEN_CALLER_SECRET kind=string flag="" default="" required=false optional=true sensitive=true allowed=[] aliases=[]
 GRPC_PORT kind=int32 flag="grpc-port" default="9090" required=false optional=false sensitive=false allowed=[] aliases=[]
 GTM_ALLOWED_ORG_IDS kind=repeated string flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
+GTM_ALL_ORGS kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 GTM_ANALYTICS_TOKEN kind=string flag="" default="" required=false optional=true sensitive=true allowed=[] aliases=[]
 GTM_ASSETS_ACCESS_KEY_ID kind=string flag="" default="" required=false optional=true sensitive=true allowed=[] aliases=[]
 GTM_ASSETS_BACKEND kind=string flag="" default="s3" required=false optional=false sensitive=false allowed=[s3 gcs] aliases=[]

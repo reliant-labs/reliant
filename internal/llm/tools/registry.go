@@ -824,6 +824,15 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolRecordGtmReply, (*ToolsFactory).RecordGtmReply, []ToolTag{TagGTM}, PlacementServer, false},
 		// A DRAFT share link for a person to activate (gtm_share_tools.go).
 		{ToolCreateGtmShareLink, (*ToolsFactory).CreateGtmShareLink, []ToolTag{TagGTM}, PlacementServer, false},
+		// Signals (gtm_signal_tools.go): an agent saves signals and PAUSED
+		// monitors; turning a monitor on, replying and dismissing are a
+		// person's.
+		{ToolListGtmSignalMonitors, (*ToolsFactory).ListGtmSignalMonitors, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolFilterNewGtmSignals, (*ToolsFactory).FilterNewGtmSignals, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmSignals, (*ToolsFactory).SaveGtmSignals, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmSignals, (*ToolsFactory).ListGtmSignals, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmSignalMonitor, (*ToolsFactory).SaveGtmSignalMonitor, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolMarkGtmSignalsDigested, (*ToolsFactory).MarkGtmSignalsDigested, []ToolTag{TagGTM}, PlacementServer, false},
 		// Events (gtm_event_tools.go): an agent records SUGGESTED events and
 		// people met; every status past that is a person's.
 		{ToolListGtmEvents, (*ToolsFactory).ListGtmEvents, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
@@ -945,6 +954,11 @@ func GetToolRegistry() []ToolDefinition {
 		// naming it, instead of its schema in every turn. Server-placed: it
 		// needs no filesystem, and the worker is where the Sentry DSN is.
 		{ToolReportBug, (*ToolsFactory).ReportBug, []ToolTag{TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
+
+		// Inbox notices. In no bundle: a workflow names it (an invoke_tool
+		// node, or an agent's tools: list). Server-placed: it writes one row
+		// for the run's owner.
+		{ToolNotify, (*ToolsFactory).Notify, []ToolTag{}, PlacementServer, false},
 
 		// Component tools
 		{ToolComponentLibrary, (*ToolsFactory).ComponentLibrary, []ToolTag{TagReadOnly, TagCodingPlan}, PlacementAny, false},

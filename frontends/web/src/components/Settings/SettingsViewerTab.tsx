@@ -15,6 +15,7 @@ import { cn } from "../../lib/utils";
 import { ShellPageHeader, useShellFrame } from "../Layout/shell/shellFrame";
 import { PageMain } from "@/components/Layout/shell/shellFrame";
 import { useEngineAppsAccess } from "@/hooks/useEngineAppsAccess";
+import { useGtmOrgSwitch } from "@/components/Gtm/shared/orgEnablement";
 
 const SettingsContent = lazy(() =>
   import("./SettingsContent").then((module) => ({
@@ -58,7 +59,8 @@ export function SettingsViewerTab({ section, tab, onSectionChange, onClose }: Se
   // accounts and Models & tools are two stops though they share a section.
   // Org-gated sections join the list once the server says the viewer may see them.
   const engineApps = useEngineAppsAccess().enabled;
-  const access = useMemo(() => ({ engineApps }), [engineApps]);
+  const gtmSwitch = useGtmOrgSwitch().selfServe;
+  const access = useMemo(() => ({ engineApps, gtmSwitch }), [engineApps, gtmSwitch]);
   const navEntries = useMemo(() => getVisibleSettingsNavEntries(access), [access]);
 
   // Same order as SettingsNavigation sidebar (single source: settingsSections)

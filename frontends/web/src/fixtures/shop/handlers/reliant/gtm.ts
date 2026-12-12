@@ -280,6 +280,8 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/ActivateShareLink",
   "reliant.v1.GtmService/RevokeShareLink",
   "reliant.v1.GtmService/UpdateShareLink",
+  // The org switch (GtmService.SetGtmOrgEnabled): refused, the preview offers no switch.
+  "reliant.v1.GtmService/SetGtmOrgEnabled",
   // Events (gtm_events.proto).
   "reliant.v1.GtmService/UpdateGtmEventPreferences",
   "reliant.v1.GtmService/UpsertEvent",
@@ -1013,6 +1015,16 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
 
   return serve(GtmService, {
     getGtmAccess: gtmAccess(false),
+    // The org switch: like the default deployment, the preview does not offer it
+    // (self_serve false), so Settings › Features is not listed.
+    getGtmOrgEnablement: (req) => {
+      org(req.orgId);
+      return { enablement: { orgId: req.orgId, selfServe: false, enabled: false, onByDeployment: false, updatedBy: "" } };
+    },
+    setGtmOrgEnabled: (req) => {
+      org(req.orgId);
+      throw precondition("this deployment does not let an organization turn GTM on itself");
+    },
 
     // ── Approvals ────────────────────────────────────────────────────────────
     getApprovalSettings: (req) => {
