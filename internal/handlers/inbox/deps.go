@@ -26,6 +26,13 @@ type OrgLister interface {
 	ListMyOrganizations(ctx context.Context, jwt string) ([]controlplane.MyOrganization, error)
 }
 
+// MlRemediations lists an org's ML remediation actions that wait for a
+// decision, from the control plane, as the caller (jwt is their session).
+// controlplane.Service satisfies it.
+type MlRemediations interface {
+	ListPendingMlRemediations(ctx context.Context, jwt, orgID string, now time.Time) ([]controlplane.MlRemediation, error)
+}
+
 // OrgMemberCounter is how many live members an org has, asked of the control
 // plane now as userID (orgs.Resolver.LiveMembersFresh); known is false when it
 // gives no count.

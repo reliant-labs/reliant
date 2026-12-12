@@ -167,7 +167,7 @@ rule claims and no Go package owns runs **everything** (fail-safe).
 
 | Changed path | Effect |
 |---|---|
-| a `.go` file | its package + reverse dependencies (test binary imports it); packages that walk every Go file (`architecture`, `features`, ...) |
+| a `.go` file | its package + reverse dependencies (test binary imports it); packages that walk every Go file (`architecture`, `features`, ...: a test file that walks the tree, lists it with `git ls-files`, or follows imports from the root with `os.ReadDir` and `parser.ParseFile`, filtering on a Go suffix such as `".go"` or `"_test.go"`; one that walks a tree of its own opts out with `test-affected:not-a-tree-walker` in a comment). `go run ./tools/test-affected walkers` lists them with their walking tests, which control-plane's PR check runs on any Go change (`guards-walkers`) |
 | a `_test.go` file | only its own package |
 | a Go file behind a build tag (`e2e`, `live`, ...) | nothing: `go test -short` does not build it |
 | a file a package `go:embed`s | its package + reverse dependencies, like code |
