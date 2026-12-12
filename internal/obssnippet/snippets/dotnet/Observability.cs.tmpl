@@ -1,0 +1,64 @@
+// OpenTelemetry bootstrap for Reliant: traces and logs over OTLP.
+//
+// Call Observability.AddObservability(builder) on a WebApplicationBuilder /
+// HostApplicationBuilder (below), or Observability.CreateLoggerFactory() in a
+// console app. Every ILogger.LogError(exception, ...) becomes an ERROR log
+// record with exception.type, exception.message, exception.stacktrace and the
+// active trace_id, which is what Reliant groups into issues; the logger
+// category stands in for code.function.name when grouping.
+//
+// The endpoint and credentials come from the standard OTEL_EXPORTER_OTLP_*
+// variables that `forge obs init <env>` prints; nothing secret belongs here.
+using Microsoft.Extensions.Logging;
+using OpenTelemetry;
+using OpenTelemetry.Logs;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+
+public static class Observability
+{
+    public static ResourceBuilder Resource()
+    {
+        // service.version is what you deploy: a git SHA or release tag, set by
+        // CI. Release health and "first seen in" key on it.
+        var version = Environment.GetEnvironmentVariable("SERVICE_VERSION")
+            ?? Environment.GetEnvironmentVariable("GIT_SHA")
+            ?? Environment.GetEnvironmentVariable("GITHUB_SHA");
+        var resource = ResourceBuilder.CreateDefault().AddService(
+            serviceName: Environment.GetEnvironmentVariable("OTEL_SERVICE_NAME") ?? "@@SERVICE@@",
+            serviceVersion: version);
+        // Must equal the forge env name given to `forge obs init`; when unset,
+        // OTEL_RESOURCE_ATTRIBUTES (printed by `forge obs init`) supplies it.
+        var env = Environment.GetEnvironmentVariable("DEPLOYMENT_ENVIRONMENT");
+        if (!string.IsNullOrEmpty(env))
+        {
+            resource.AddAttributes(new Dictionary<string, object> { ["deployment.environment.name"] = env });
+        }
+        return resource;
+    }
+
+    // Console apps and workers: the returned factory exports logs, and the
+    // tracer provider must be disposed on exit to flush.
+    public static ILoggerFactory CreateLoggerFactory(out TracerProvider tracing)
+    {
+        var resource = Resource();
+        tracing = Sdk.CreateTracerProviderBuilder()
+            .SetResourceBuilder(resource)
+            .AddSource("app")
+            .AddOtlpExporter()
+            .Build();
+        return LoggerFactory.Create(logging => logging.AddOpenTelemetry(o =>
+        {
+            o.SetResourceBuilder(resource);
+            o.IncludeFormattedMessage = true;
+            o.AddOtlpExporter();
+        }));
+    }
+}
+
+// ASP.NET Core / generic host (needs OpenTelemetry.Extensions.Hosting and
+// OpenTelemetry.Instrumentation.AspNetCore):
+//
+//   builder.Logging.AddOpenTelemetry(o => { o.SetResourceBuilder(Observability.Resource()); o.AddOtlpExporter(); });
+//   builder.Services.AddOpenTelemetry().WithTracing(t => t
+//       .SetResourceBuilder(Observability.Resource()).AddAspNetCoreInstrumentation().AddOtlpExporter());

@@ -1,0 +1,12 @@
+description: When forge obs digest prints no document (not signed in, forge missing), nothing is searched or filed and the run fails with its stderr.
+inputs:
+  repository: acme/shop
+events:
+- node: digest
+  output: {exit_code: 127, stdout: '', stderr: 'reliant: command not found'}
+- node: report
+  output: {exit_code: 127, stdout: '', stderr: 'reliant: command not found'}
+expect:
+  outcome: failed
+  completed: [broken]
+  not_reached: [find, file_issues, create_digest, update_digest]

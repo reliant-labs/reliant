@@ -1,0 +1,24 @@
+description: A healthy env files nothing, replaces the body of the digest issue it already has, and completes.
+inputs:
+  repository: acme/shop
+events:
+- node: digest
+  output: {exit_code: 0, stdout: '{"schema":"forge.obs.digest/v1","ok":true,"exit_code":0,"health":"healthy","new_issues":[],"regressed_issues":[],"open_issues":[]}', stderr: ''}
+- node: report
+  output: {exit_code: 0, stdout: "# Health: prod\n\n**Healthy**", stderr: ''}
+- node: find
+  output:
+    is_error: false
+    data:
+      items:
+      - {number: 3, title: 'Health digest: prod', state: open}
+- node: update_digest
+  output: {is_error: false, data: {number: 3}}
+expect:
+  outcome: completed
+  completed: [update_digest, done]
+  skipped: [create_digest]
+  not_reached: [regressed, broken, not_filed]
+  node_outputs:
+    plan:
+      digest_number: 3

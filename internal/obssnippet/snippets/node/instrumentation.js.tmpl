@@ -1,0 +1,43 @@
+// OpenTelemetry bootstrap for Reliant: traces and logs over OTLP.
+//
+// Load it before any application code:
+//
+//   node --require ./instrumentation.js app.js
+//
+// The pino instrumentation exports every pino record as an OTLP log with the
+// active trace_id, so logger.error({ err }, 'message') becomes an ERROR log
+// record with exception.type, exception.message and exception.stacktrace,
+// which is what Reliant groups into issues. winston and bunyan only get
+// trace_id/span_id added to their own output (not exported): log through pino,
+// or add an OpenTelemetry log transport for them. console.error is not bridged.
+//
+// The endpoint and credentials come from the standard OTEL_EXPORTER_OTLP_*
+// variables that `forge obs init <env>` prints; nothing secret belongs here.
+'use strict';
+
+const { NodeSDK } = require('@opentelemetry/sdk-node');
+const { getNodeAutoInstrumentations } = require('@opentelemetry/auto-instrumentations-node');
+const { resourceFromAttributes } = require('@opentelemetry/resources');
+
+process.env.OTEL_TRACES_EXPORTER ??= 'otlp';
+process.env.OTEL_LOGS_EXPORTER ??= 'otlp';
+process.env.OTEL_EXPORTER_OTLP_PROTOCOL ??= 'http/protobuf';
+
+const attributes = { 'service.name': process.env.OTEL_SERVICE_NAME || '@@SERVICE@@' };
+// What you deploy: a git SHA or release tag, set by CI. Release health and
+// "first seen in" key on it.
+const version = process.env.SERVICE_VERSION || process.env.GIT_SHA || process.env.GITHUB_SHA;
+if (version) attributes['service.version'] = version;
+// Must equal the forge env name given to `forge obs init`; when unset,
+// OTEL_RESOURCE_ATTRIBUTES (printed by `forge obs init`) supplies it.
+if (process.env.DEPLOYMENT_ENVIRONMENT) {
+  attributes['deployment.environment.name'] = process.env.DEPLOYMENT_ENVIRONMENT;
+}
+
+const sdk = new NodeSDK({
+  resource: resourceFromAttributes(attributes),
+  instrumentations: [getNodeAutoInstrumentations({ '@opentelemetry/instrumentation-fs': { enabled: false } })],
+});
+sdk.start();
+
+process.on('SIGTERM', () => sdk.shutdown().finally(() => process.exit(0)));
