@@ -860,33 +860,41 @@ const (
 	MlFindingEventKind_ML_FINDING_EVENT_KIND_REOPENED   MlFindingEventKind = 8
 	// A snooze ended and the finding reads as open again.
 	MlFindingEventKind_ML_FINDING_EVENT_KIND_SNOOZE_ENDED MlFindingEventKind = 9
+	// A remediation was proposed for it (MlRemediationService): FIX_PROPOSED.
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_FIX_PROPOSED MlFindingEventKind = 10
+	// Its remediation was declined: back to OPEN, or ASSIGNED with an assignee.
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_FIX_WITHDRAWN MlFindingEventKind = 11
 )
 
 // Enum value maps for MlFindingEventKind.
 var (
 	MlFindingEventKind_name = map[int32]string{
-		0: "ML_FINDING_EVENT_KIND_UNSPECIFIED",
-		1: "ML_FINDING_EVENT_KIND_OPENED",
-		2: "ML_FINDING_EVENT_KIND_CLEARED",
-		3: "ML_FINDING_EVENT_KIND_RECURRED",
-		4: "ML_FINDING_EVENT_KIND_ASSIGNED",
-		5: "ML_FINDING_EVENT_KIND_UNASSIGNED",
-		6: "ML_FINDING_EVENT_KIND_SNOOZED",
-		7: "ML_FINDING_EVENT_KIND_RESOLVED",
-		8: "ML_FINDING_EVENT_KIND_REOPENED",
-		9: "ML_FINDING_EVENT_KIND_SNOOZE_ENDED",
+		0:  "ML_FINDING_EVENT_KIND_UNSPECIFIED",
+		1:  "ML_FINDING_EVENT_KIND_OPENED",
+		2:  "ML_FINDING_EVENT_KIND_CLEARED",
+		3:  "ML_FINDING_EVENT_KIND_RECURRED",
+		4:  "ML_FINDING_EVENT_KIND_ASSIGNED",
+		5:  "ML_FINDING_EVENT_KIND_UNASSIGNED",
+		6:  "ML_FINDING_EVENT_KIND_SNOOZED",
+		7:  "ML_FINDING_EVENT_KIND_RESOLVED",
+		8:  "ML_FINDING_EVENT_KIND_REOPENED",
+		9:  "ML_FINDING_EVENT_KIND_SNOOZE_ENDED",
+		10: "ML_FINDING_EVENT_KIND_FIX_PROPOSED",
+		11: "ML_FINDING_EVENT_KIND_FIX_WITHDRAWN",
 	}
 	MlFindingEventKind_value = map[string]int32{
-		"ML_FINDING_EVENT_KIND_UNSPECIFIED":  0,
-		"ML_FINDING_EVENT_KIND_OPENED":       1,
-		"ML_FINDING_EVENT_KIND_CLEARED":      2,
-		"ML_FINDING_EVENT_KIND_RECURRED":     3,
-		"ML_FINDING_EVENT_KIND_ASSIGNED":     4,
-		"ML_FINDING_EVENT_KIND_UNASSIGNED":   5,
-		"ML_FINDING_EVENT_KIND_SNOOZED":      6,
-		"ML_FINDING_EVENT_KIND_RESOLVED":     7,
-		"ML_FINDING_EVENT_KIND_REOPENED":     8,
-		"ML_FINDING_EVENT_KIND_SNOOZE_ENDED": 9,
+		"ML_FINDING_EVENT_KIND_UNSPECIFIED":   0,
+		"ML_FINDING_EVENT_KIND_OPENED":        1,
+		"ML_FINDING_EVENT_KIND_CLEARED":       2,
+		"ML_FINDING_EVENT_KIND_RECURRED":      3,
+		"ML_FINDING_EVENT_KIND_ASSIGNED":      4,
+		"ML_FINDING_EVENT_KIND_UNASSIGNED":    5,
+		"ML_FINDING_EVENT_KIND_SNOOZED":       6,
+		"ML_FINDING_EVENT_KIND_RESOLVED":      7,
+		"ML_FINDING_EVENT_KIND_REOPENED":      8,
+		"ML_FINDING_EVENT_KIND_SNOOZE_ENDED":  9,
+		"ML_FINDING_EVENT_KIND_FIX_PROPOSED":  10,
+		"ML_FINDING_EVENT_KIND_FIX_WITHDRAWN": 11,
 	}
 )
 
@@ -1054,6 +1062,9 @@ const (
 	MlFixKind_ML_FIX_KIND_COMMAND MlFixKind = 2
 	// An explanation; the agent drafts the rest.
 	MlFixKind_ML_FIX_KIND_EXPLAIN MlFixKind = 3
+	// A remediation action (MlRemediationService), named by
+	// MlFinding.remediation_id.
+	MlFixKind_ML_FIX_KIND_REMEDIATION MlFixKind = 4
 )
 
 // Enum value maps for MlFixKind.
@@ -1063,12 +1074,14 @@ var (
 		1: "ML_FIX_KIND_KCL_PR",
 		2: "ML_FIX_KIND_COMMAND",
 		3: "ML_FIX_KIND_EXPLAIN",
+		4: "ML_FIX_KIND_REMEDIATION",
 	}
 	MlFixKind_value = map[string]int32{
 		"ML_FIX_KIND_UNSPECIFIED": 0,
 		"ML_FIX_KIND_KCL_PR":      1,
 		"ML_FIX_KIND_COMMAND":     2,
 		"ML_FIX_KIND_EXPLAIN":     3,
+		"ML_FIX_KIND_REMEDIATION": 4,
 	}
 )
 
@@ -7888,6 +7901,10 @@ type MlFinding struct {
 	// The deploy env of the finding's cluster (MlCluster.env) when it was
 	// last seen; empty when the cluster reports no single env.
 	Env string `protobuf:"bytes,35,opt,name=env,proto3" json:"env,omitempty"`
+	// The id of the open remediation proposed for this finding
+	// (MlRemediationService), when one is: PROPOSED or APPROVED and not
+	// expired. Empty otherwise.
+	RemediationId string `protobuf:"bytes,36,opt,name=remediation_id,json=remediationId,proto3" json:"remediation_id,omitempty"`
 	// Deprecated: fields of the first early-access shape, kept for wire compatibility.
 	//
 	// Deprecated: Marked as deprecated in services/ml_early_access/v1/ml_early_access.proto.
@@ -8135,6 +8152,13 @@ func (x *MlFinding) GetResolvedBy() string {
 func (x *MlFinding) GetEnv() string {
 	if x != nil {
 		return x.Env
+	}
+	return ""
+}
+
+func (x *MlFinding) GetRemediationId() string {
+	if x != nil {
+		return x.RemediationId
 	}
 	return ""
 }
@@ -18275,7 +18299,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x04rows\x18\x02 \x03(\v2\x1e.controlplane.v1.MlEvidenceRowR\x04rows\"[\n" +
 	"\rMlEvidenceRow\x12\x14\n" +
 	"\x05cells\x18\x01 \x03(\tR\x05cells\x124\n" +
-	"\asubject\x18\x02 \x01(\v2\x1a.controlplane.v1.MlSubjectR\asubject\"\x9c\f\n" +
+	"\asubject\x18\x02 \x01(\v2\x1a.controlplane.v1.MlSubjectR\asubject\"\xc3\f\n" +
 	"\tMlFinding\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\arule_id\x18\x02 \x01(\tR\x06ruleId\x12>\n" +
@@ -18309,7 +18333,8 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"resolvedAt\x12\x1f\n" +
 	"\vresolved_by\x18\" \x01(\tR\n" +
 	"resolvedBy\x12\x10\n" +
-	"\x03env\x18# \x01(\tR\x03env\x12!\n" +
+	"\x03env\x18# \x01(\tR\x03env\x12%\n" +
+	"\x0eremediation_id\x18$ \x01(\tR\rremediationId\x12!\n" +
 	"\n" +
 	"cluster_id\x18\x06 \x01(\tB\x02\x18\x01R\tclusterId\x12\x1c\n" +
 	"\asubject\x18\a \x01(\tB\x02\x18\x01R\asubject\x12;\n" +
@@ -19469,7 +19494,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"#ML_PENDING_REASON_UNTOLERATED_TAINT\x10\x05\x12'\n" +
 	"#ML_PENDING_REASON_NODE_PROVISIONING\x10\x06\x12\x1e\n" +
 	"\x1aML_PENDING_REASON_TOPOLOGY\x10\a\x12$\n" +
-	" ML_PENDING_REASON_INACTIVE_QUEUE\x10\b*\x81\x03\n" +
+	" ML_PENDING_REASON_INACTIVE_QUEUE\x10\b*\xd2\x03\n" +
 	"\x12MlFindingEventKind\x12%\n" +
 	"!ML_FINDING_EVENT_KIND_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cML_FINDING_EVENT_KIND_OPENED\x10\x01\x12!\n" +
@@ -19480,7 +19505,10 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x1dML_FINDING_EVENT_KIND_SNOOZED\x10\x06\x12\"\n" +
 	"\x1eML_FINDING_EVENT_KIND_RESOLVED\x10\a\x12\"\n" +
 	"\x1eML_FINDING_EVENT_KIND_REOPENED\x10\b\x12&\n" +
-	"\"ML_FINDING_EVENT_KIND_SNOOZE_ENDED\x10\t*\xd3\x02\n" +
+	"\"ML_FINDING_EVENT_KIND_SNOOZE_ENDED\x10\t\x12&\n" +
+	"\"ML_FINDING_EVENT_KIND_FIX_PROPOSED\x10\n" +
+	"\x12'\n" +
+	"#ML_FINDING_EVENT_KIND_FIX_WITHDRAWN\x10\v*\xd3\x02\n" +
 	"\x11MlFindingCategory\x12#\n" +
 	"\x1fML_FINDING_CATEGORY_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aML_FINDING_CATEGORY_HEALTH\x10\x01\x12\x1d\n" +
@@ -19497,12 +19525,13 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	" ML_IMPACT_UNIT_GPU_HOURS_PER_DAY\x10\x02\x12$\n" +
 	" ML_IMPACT_UNIT_RUN_HOURS_AT_RISK\x10\x03\x12\x1d\n" +
 	"\x19ML_IMPACT_UNIT_LATENCY_MS\x10\x04\x12\x1d\n" +
-	"\x19ML_IMPACT_UNIT_BLIND_SPOT\x10\x05*r\n" +
+	"\x19ML_IMPACT_UNIT_BLIND_SPOT\x10\x05*\x8f\x01\n" +
 	"\tMlFixKind\x12\x1b\n" +
 	"\x17ML_FIX_KIND_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12ML_FIX_KIND_KCL_PR\x10\x01\x12\x17\n" +
 	"\x13ML_FIX_KIND_COMMAND\x10\x02\x12\x17\n" +
-	"\x13ML_FIX_KIND_EXPLAIN\x10\x03*\x88\x02\n" +
+	"\x13ML_FIX_KIND_EXPLAIN\x10\x03\x12\x1b\n" +
+	"\x17ML_FIX_KIND_REMEDIATION\x10\x04*\x88\x02\n" +
 	"\x0eMlFindingState\x12 \n" +
 	"\x1cML_FINDING_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15ML_FINDING_STATE_OPEN\x10\x01\x12\x1d\n" +

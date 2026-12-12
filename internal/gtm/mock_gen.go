@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=46c454ce71d17408ce8835cb36fb2c892dce4d58f721e5996de2e36800878827
+// forge:hash=67abbcd7bca5073b4ca6a2d382eb84950859a9a3d66ffcf8c79619109e2d3c3e
 
 // MockService is a test mock for the Service interface.
 //
@@ -77,6 +77,7 @@ type MockService struct {
 	UpsertClaimFunc                func(context.Context, Actor, UpsertClaimInput) (UpsertClaimResult, error)
 	CheckClaimsFunc                func(context.Context, Actor, CheckClaimsInput) (CheckClaimsResult, error)
 	ReadProductAnalyticsFunc       func(context.Context, Actor, AnalyticsQuery) (AnalyticsResult, error)
+	RenderDeckFunc                 func(context.Context, Actor, RenderDeckInput) (RenderedDeck, error)
 	ListStrategiesFunc             func(context.Context, Actor, ListStrategiesInput) (ListStrategiesResult, error)
 	GetStrategyFunc                func(context.Context, Actor, GetStrategyInput) (StrategyDetail, error)
 	CreateStrategyFunc             func(context.Context, Actor, CreateStrategyInput) (Strategy, error)
@@ -566,6 +567,15 @@ func (m *MockService) ReadProductAnalytics(ctx context.Context, actor Actor, q A
 		return m.ReadProductAnalyticsFunc(ctx, actor, q)
 	}
 	return AnalyticsResult{}, contractkit.MockNotSet("MockService", "ReadProductAnalytics")
+}
+
+// RenderDeck records the call and delegates to RenderDeckFunc when set.
+func (m *MockService) RenderDeck(ctx context.Context, actor Actor, in RenderDeckInput) (RenderedDeck, error) {
+	m.Recorder.Record("RenderDeck", ctx, actor, in)
+	if m.RenderDeckFunc != nil {
+		return m.RenderDeckFunc(ctx, actor, in)
+	}
+	return RenderedDeck{}, contractkit.MockNotSet("MockService", "RenderDeck")
 }
 
 // ListStrategies records the call and delegates to ListStrategiesFunc when set.
@@ -2238,6 +2248,28 @@ func (m *MockService) ReadProductAnalyticsCalls() []MockServiceReadProductAnalyt
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.Q, _ = c.Args[2].(AnalyticsQuery)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceRenderDeckCall is one recorded call of MockService.RenderDeck, one
+// field per parameter.
+type MockServiceRenderDeckCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    RenderDeckInput
+}
+
+// RenderDeckCalls returns every recorded RenderDeck call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RenderDeck").
+func (m *MockService) RenderDeckCalls() []MockServiceRenderDeckCall {
+	var out []MockServiceRenderDeckCall
+	for _, c := range m.Recorder.Calls("RenderDeck") {
+		var r MockServiceRenderDeckCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(RenderDeckInput)
 		out = append(out, r)
 	}
 	return out

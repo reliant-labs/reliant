@@ -65,6 +65,7 @@ import {
 import { useCheckClaims, useGetItem, useListCampaigns, useListChannels, useRecordItemPublication, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 
 import { AssetPanel } from "./Assets";
+import { DeckPreview } from "./DeckPreview";
 import { useGtmOrgId } from "./GtmShell";
 import { composeLabel, composeTarget, isComposeNetwork, isPostUrlFor, postHosts, type ComposeNetwork } from "./compose";
 import { HostedBlogStep } from "./HostedBlogStep";
@@ -306,6 +307,8 @@ function OpenItemDialog({
             </div>
           )}
         </section>
+
+        {item.format === GtmItemFormat.DECK && <DeckPreview orgId={orgId} title={item.title} bodyMd={checked} />}
 
         <AssetPanel owner={{ itemId: item.id }} />
 

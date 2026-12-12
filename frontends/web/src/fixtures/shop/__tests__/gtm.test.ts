@@ -840,6 +840,7 @@ describe("the writes", () => {
       getStrategyLibraryEntry: () => client.getStrategyLibraryEntry({ ...other, key: "x" }), listIdeas: () => client.listIdeas(other), getIdea: () => client.getIdea({ ...other, id: "x" }),
       listCampaigns: () => client.listCampaigns(other), getCampaign: () => client.getCampaign({ ...other, id: "x" }), listItems: () => client.listItems(other),
       getItem: () => client.getItem({ ...other, id: "x" }), getPositioning: () => client.getPositioning(other), listClaims: () => client.listClaims(other),
+      renderDeck: () => client.renderDeck({ ...other, bodyMd: "# x" }),
       checkClaims: () => client.checkClaims({ ...other, text: "x" }), createStrategy: () => client.createStrategy({ ...other, name: "x" }),
       updateItem: () => client.updateItem({ ...other, id: "x", expectedRevision: 1 }), resolveItemSend: () => client.resolveItemSend({ ...other, id: "x", approvalHash: "x" }),
       useLibraryStrategy: () => client.useLibraryStrategy({ ...other, libraryKey: "host-local-meetup-series" }),
@@ -912,8 +913,9 @@ describe("the writes", () => {
     // prospects rpcs (gtm_prospects.proto), and N12 the eight CRM sync and
     // settings rpcs (gtm_crm.proto), compose added RecordItemPublication,
     // events eleven (gtm_events.proto and UpdateGtmEventPreferences), and
-    // the hosted blog its four (gtm_blog.proto).
-    expect(GtmService.methods.length).toBe(108);
+    // the hosted blog its four (gtm_blog.proto), and RenderDeck renders a
+    // DECK item's preview (gtm_deck.proto).
+    expect(GtmService.methods.length).toBe(109);
   });
 
   it("records a compose publication in memory, validates its URL and refuses a second publication", async () => {

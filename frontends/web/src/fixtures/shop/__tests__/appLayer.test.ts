@@ -336,12 +336,33 @@ describe("the app layer's data/*.json", () => {
 });
 
 describe("the packs' boundaries", () => {
-  /** Follow emitted imports, not type-only dependencies that disappear at runtime. */
-  function runtimeImports(source: string): string[] {
-    const { outputText } = ts.transpileModule(source, {
-      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.Preserve },
-    });
-    return [...outputText.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map(([, spec]) => spec);
+  /**
+   * Follow runtime imports, not type-only dependencies that disappear at
+   * runtime (`import type`, `import { type X }`, `export type`). It parses
+   * the module's top-level statements and never transforms or emits it: a
+   * transpile of every reached module (the large generated protos included)
+   * took 28-42s in the loaded release gate, past the test's timeout.
+   */
+  function runtimeImports(source: string, fileName = "module.ts"): string[] {
+    const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.ESNext, false);
+    const allTypeOnly = (els: ts.NodeArray<ts.ImportSpecifier | ts.ExportSpecifier>) =>
+      els.length > 0 && els.every((el) => el.isTypeOnly);
+    const out: string[] = [];
+    for (const st of sf.statements) {
+      if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier)) {
+        const clause = st.importClause;
+        const named = clause?.namedBindings;
+        const typeOnly = clause?.isTypeOnly || (clause && !clause.name && named && ts.isNamedImports(named) && allTypeOnly(named.elements));
+        if (!typeOnly) out.push(st.moduleSpecifier.text);
+      } else if (ts.isExportDeclaration(st) && st.moduleSpecifier && ts.isStringLiteral(st.moduleSpecifier)) {
+        const clause = st.exportClause;
+        const typeOnly = st.isTypeOnly || (clause && ts.isNamedExports(clause) && allTypeOnly(clause.elements));
+        if (!typeOnly) out.push(st.moduleSpecifier.text);
+      }
+    }
+    // Dynamic imports are always runtime edges.
+    for (const [, spec] of source.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) out.push(spec);
+    return out;
   }
 
   it("follows runtime imports and re-exports, but not erased type imports", () => {
