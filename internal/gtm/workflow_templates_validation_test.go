@@ -216,7 +216,7 @@ func TestFounderRemindersTemplate(t *testing.T) {
 // redrafts once; the saving agent can only create items, in REVIEW.
 func TestDrafterTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "drafter")
-	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 is refreshed")
+	assert.Equal(t, int32(3), seed.Version, "a SEED row of v1 or v2 is refreshed")
 	for _, id := range []string{"draft", "redraft"} {
 		for _, tool := range agentTools(t, nodes[id]) {
 			assert.False(t, strings.HasPrefix(tool, "save_") || strings.HasPrefix(tool, "update_") || strings.HasPrefix(tool, "send_"), "%s may not write: %s", id, tool)
@@ -231,6 +231,36 @@ func TestDrafterTemplate(t *testing.T) {
 	assert.Contains(t, nodes["select"]["outputs"].(map[string]any)["drafts"], "inputs.channel_keys", "the workflow, not the model, keeps the channels asked for")
 	assert.Contains(t, nodes["redraft"]["condition"], "size(r.violations) > 0")
 	assert.Equal(t, nodes["redraft"]["condition"], nodes["recheck"]["condition"])
+}
+
+// Drafter v3's link checks: a draft's own utm_ parameters and an http://
+// link fail it (the save tags https links to the org's sites); a plain
+// https link passes.
+func TestDrafterLinkChecks(t *testing.T) {
+	_, nodes := seedNodes(t, "drafter")
+	for _, tc := range []struct {
+		body string
+		want []any
+	}{
+		{"Read https://acme.dev/forge and https://example.com/a?b=1.", []any{}},
+		{"Read [it](https://acme.dev/forge?utm_source=x).", []any{"a link with its own utm_ parameters (leave them out: GTM tags links to your own sites when it saves the draft, per channel and campaign)"}},
+		{"Read https://acme.dev/?a=1&UTM_campaign=mine", []any{"a link with its own utm_ parameters (leave them out: GTM tags links to your own sites when it saves the draft, per channel and campaign)"}},
+		{"Read (http://acme.dev).", []any{"an http:// link (use https://: only an https link to your own sites is tagged)"}},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			draft := map[string]any{"key": "d", "channel_key": "linkedin", "channel_id": "c", "title": "Title", "body_md": tc.body, "claims_checked": true}
+			ctx := &wfcel.NodeResolutionContext{
+				Inputs: map[string]any{"channel_keys": []string{}, "hashtag_channels": []string{}},
+				Nodes:  map[string]any{"select": map[string]any{"drafts": []any{draft}}},
+			}
+			checked, err := wfcel.EvaluateTemplate(nodes["check"]["outputs"].(map[string]any)["results"].(string), ctx)
+			require.NoError(t, err)
+			rows, ok := checked.([]any)
+			require.True(t, ok, "%T", checked)
+			require.Len(t, rows, 1)
+			assert.ElementsMatch(t, tc.want, rows[0].(map[string]any)["violations"])
+		})
+	}
 }
 
 func TestDrafterRedraftChannelIdentity(t *testing.T) {
@@ -973,4 +1003,59 @@ func toStrings(v any) []string {
 		out = append(out, s.(string))
 	}
 	return out
+}
+
+// Deck writer: run by hand; the drafting agents read and check claims but
+// cannot save; the workflow checks the deck; the save step can only write a
+// DECK item in REVIEW in the campaign.
+func TestDeckWriterTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "deck-writer")
+	assert.False(t, seed.NeedsMachine)
+	assert.NotContains(t, seed.Definition, "triggers:", "run by hand")
+	for _, id := range []string{"draft", "redraft"} {
+		assert.Equal(t, []string{"get_gtm_campaign_brief", "get_gtm_positioning", "list_gtm_facts", "read_product_analytics", "list_gtm_calendar", "check_gtm_claims"}, agentTools(t, nodes[id]), id)
+	}
+	assert.Equal(t, []string{"list_gtm_calendar", "save_gtm_item"}, agentTools(t, nodes["save"]))
+	assert.Equal(t, map[string]any{"format": "DECK", "status": "REVIEW", "campaign_id": "{{ inputs.campaign_id }}"}, boundParams(nodes["save"], "save_gtm_item"))
+	var doc struct {
+		Inputs map[string]map[string]any `yaml:"inputs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(seed.Definition), &doc))
+	outline, _ := doc.Inputs["outline"]["default"].(string)
+	assert.Contains(t, outline, "1. Title")
+	assert.Contains(t, outline, "11. Team and the ask")
+	draft := nodes["draft"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
+	for _, s := range []string{"check_gtm_claims on the text of every slide", "Source: ", "[FOUNDER", "exactly ---", `"not measured"`} {
+		assert.Contains(t, draft, s)
+	}
+	for _, s := range []string{"fewer than 3 slides", "numbers with no Source: line", "an em dash", "claims not checked"} {
+		assert.Contains(t, seed.Definition, s)
+	}
+}
+
+// The deck writer's checks name each failure, and pass a well-formed deck.
+func TestDeckWriterChecks(t *testing.T) {
+	_, nodes := seedNodes(t, "deck-writer")
+	good := "# Acme\n\nOne line.\n\n---\n\n## Traction\n\n- 120 active users in November\n\nSource: read_product_analytics active_users, 2026-11-01 to 2026-12-01\n\n---\n\n## The ask\n\n[FOUNDER: the amount]\n\nNote: say it plainly."
+	for name, tc := range map[string]struct {
+		deck map[string]any
+		want []any
+	}{
+		"a good deck":             {map[string]any{"body_md": good, "slides": 3, "claims_checked": true}, []any{}},
+		"another slide unsourced": {map[string]any{"body_md": strings.ReplaceAll(good, "[FOUNDER: the amount]", "$500000 revenue"), "claims_checked": true}, []any{"numbers with no Source: line"}},
+		"source only in notes":    {map[string]any{"body_md": strings.ReplaceAll(good, "Source: read_product_analytics", "Note: internal\nSource: read_product_analytics"), "claims_checked": true}, []any{"numbers with no Source: line"}},
+		"numbers only in notes":   {map[string]any{"body_md": good + "\n2026 target: 500000", "claims_checked": true}, []any{}},
+		"plural sources":          {map[string]any{"body_md": strings.ReplaceAll(good, "Source:", "Sources:"), "claims_checked": true}, []any{}},
+		"source mentioned inline": {map[string]any{"body_md": strings.ReplaceAll(good, "Source:", "See Source:"), "claims_checked": true}, []any{"numbers with no Source: line"}},
+		"no claims check":         {map[string]any{"body_md": good, "slides": 3, "claims_checked": false}, []any{"claims not checked with check_gtm_claims"}},
+		"two slides":              {map[string]any{"body_md": "# A\n\n---\n\n## B", "claims_checked": true}, []any{"fewer than 3 slides: separate slides with a line that is exactly ---"}},
+		"a number unsourced":      {map[string]any{"body_md": strings.ReplaceAll(good, "Source: read_product_analytics active_users, 2026-11-01 to 2026-12-01", ""), "claims_checked": true}, []any{"numbers with no Source: line"}},
+		"an em dash":              {map[string]any{"body_md": good + " — yes", "claims_checked": true}, []any{"an em dash"}},
+		"a headless slide":        {map[string]any{"body_md": good + "\n\n---\n\nno heading", "claims_checked": true}, []any{"a slide that does not start with a heading"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := &wfcel.NodeResolutionContext{Nodes: map[string]any{"draft": map[string]any{"completed": true, "response": tc.deck}}}
+			assert.Equal(t, tc.want, investorEval(t, nodes, "check", "violations", ctx))
+		})
+	}
 }
