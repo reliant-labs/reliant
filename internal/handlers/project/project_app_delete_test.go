@@ -34,18 +34,26 @@ import (
 // appsCP is control-plane's ProjectAppDeletionInternalService: admins are
 // the org's owners and admins, the only actors it schedules for.
 type appsCP struct {
-	mu         sync.Mutex
-	admins     map[string]bool
-	sched      map[string]string
-	purged     map[string]bool
-	calls      []string
-	failCancel bool
+	mu               sync.Mutex
+	admins           map[string]bool
+	sched            map[string]string
+	purged           map[string]bool
+	calls            []string
+	failCancel       bool
+	scheduleReason   string
+	alreadyScheduled bool
 }
 
 func (c *appsCP) ScheduleAppDeletionForProjectDelete(_ context.Context, call controlplane.ProjectAppDeletionCall) (controlplane.ProjectAppDeletionResult, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.calls = append(c.calls, "schedule:"+call.App+":"+call.ActorUserID)
+	if c.scheduleReason != "" {
+		return controlplane.ProjectAppDeletionResult{}, &controlplane.ProjectOrgMoveError{Code: "permission_denied", Reason: c.scheduleReason}
+	}
+	if c.alreadyScheduled {
+		return controlplane.ProjectAppDeletionResult{Outcome: controlplane.AppDeletionAlreadyScheduled}, nil
+	}
 	if !c.admins[call.ActorUserID] {
 		return controlplane.ProjectAppDeletionResult{}, &controlplane.ProjectOrgMoveError{Code: "permission_denied", Reason: controlplane.ReasonAppDeletionAdminRequired}
 	}
@@ -182,6 +190,59 @@ func TestRestoreAndPurgeNow_TakeTheAppsAlong(t *testing.T) {
 	svc.WaitForPurges()
 	assert.Equal(t, "doomed-app=PURGING,doomed-tools=PURGING", appStatuses(purged.Msg.GetAppDeletions()))
 	assert.Equal(t, map[string]bool{"doomed-app": true, "doomed-tools": true}, cp.purged)
+}
+
+// A terminal answer without an owned deletion is stable within a generation,
+// but a later delete must ask again: authority or hosting may have changed.
+func TestDeleteRestoreDeleteRetriesUnownedOutcomes(t *testing.T) {
+	for _, tc := range []struct {
+		name, reason, status string
+		alreadyScheduled     bool
+	}{
+		{name: "owner gains app admin", status: "doomed-app=NEEDS_ADMIN,doomed-tools=NEEDS_ADMIN"},
+		{name: "protection removed", reason: controlplane.ReasonAppDeletionProtectedEnvironment, status: "doomed-app=NEEDS_STEP_UP,doomed-tools=NEEDS_STEP_UP"},
+		{name: "deletion enabled", reason: controlplane.ReasonAppDeletionDisabled, status: "doomed-app=NOT_ENABLED,doomed-tools=NOT_ENABLED"},
+		{name: "newly hosted", reason: controlplane.ReasonAppDeletionAppNotFound},
+		{name: "other schedule removed", alreadyScheduled: true, status: "doomed-app=ALREADY_SCHEDULED,doomed-tools=ALREADY_SCHEDULED"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newDeleteAuthFixture(t)
+			f.withApps()
+			cp := &appsCP{admins: map[string]bool{}, sched: map[string]string{}, scheduleReason: tc.reason, alreadyScheduled: tc.alreadyScheduled}
+			svc, m := f.appsService(cp)
+			owner := as(m, f.owner, auth.CredentialSession, "")
+			resp, err := f.delete(svc, owner, false)
+			require.NoError(t, err)
+			require.Equal(t, tc.status, appStatuses(resp.GetAppDeletions()))
+			require.Len(t, cp.calls, 2)
+			rows, err := store.ListAppDeletions(owner, f.repo.ORM(), f.project)
+			require.NoError(t, err)
+			require.Len(t, rows, 2)
+			oldKey := rows[0].RequestKey
+
+			// Repeating this delete must not reset its terminal answer or
+			// make another remote call.
+			resp, err = f.delete(svc, owner, false)
+			require.NoError(t, err)
+			assert.Equal(t, tc.status, appStatuses(resp.GetAppDeletions()))
+			assert.Len(t, cp.calls, 2)
+
+			_, err = svc.RestoreProject(owner, connect.NewRequest(&reliantv1.RestoreProjectRequest{ProjectId: f.project}))
+			require.NoError(t, err)
+			cp.admins[f.owner] = true
+			cp.scheduleReason = ""
+			cp.alreadyScheduled = false
+			svc.deps.Now = func() time.Time { return deleteNow.Add(time.Hour) }
+			resp, err = f.delete(svc, owner, false)
+			require.NoError(t, err)
+			assert.Equal(t, "doomed-app=SCHEDULED,doomed-tools=SCHEDULED", appStatuses(resp.GetAppDeletions()))
+			assert.Len(t, cp.calls, 4, "the new generation must actually schedule remotely")
+			require.Len(t, cp.sched, 2)
+			for _, key := range cp.sched {
+				assert.NotEqual(t, oldKey, key)
+			}
+		})
+	}
 }
 
 func TestDeleteRestoreDeletePreservesRemoteKey(t *testing.T) {

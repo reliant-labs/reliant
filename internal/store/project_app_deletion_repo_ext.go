@@ -65,10 +65,11 @@ type AppDeletionRequest struct {
 }
 
 // WantAppsDeleted records that r's project's delete wants each of r.Apps
-// deleted: a new row, or one a restore left, now pending under r's key and
-// actor. A row already wanted deleted retains its ownership key, including
-// when a pending compensation was followed by a new delete and inline retry.
-// A row an immediate purge already took further is also left as it is.
+// deleted: a new row, one a restore left, or a new generation after a terminal
+// answer with no owned deletion, now pending under r's key and actor. Pending
+// deletes and scheduled deletions retain their ownership keys; a pending restore
+// compensation also keeps its key if followed by a new delete and inline retry.
+// Repeating a generation never retries a refusal. Purge intent is left intact.
 func WantAppsDeleted(ctx context.Context, db orm.Context, r AppDeletionRequest) error {
 	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		var dates []*time.Time
@@ -97,7 +98,13 @@ func wantAppsDeleted(ctx context.Context, db orm.Context, r AppDeletionRequest) 
 			project_name = EXCLUDED.project_name, want = 'deleted', state = 'pending', outcome = '', message = '',
 			purge_after = NULL, version = project_app_deletions.version + 1, attempts = 0,
 			next_attempt_at = now(), updated_at = now()
-		WHERE project_app_deletions.want = 'restored'`,
+		WHERE project_app_deletions.want = 'restored'
+		   OR (project_app_deletions.want = 'deleted'
+		       AND project_app_deletions.request_key <> EXCLUDED.request_key
+		       AND ((project_app_deletions.state = 'refused'
+		             AND project_app_deletions.outcome IN ('needs_admin', 'needs_step_up', 'not_enabled'))
+		         OR (project_app_deletions.state = 'done'
+		             AND project_app_deletions.outcome IN ('not_hosted', 'already_scheduled'))))`,
 		r.ProjectID, pgdialect.Array(r.Apps), r.OrgID, r.RequestKey, r.ActorUserID, r.ProjectName).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("record the project's app deletions: %w", err)

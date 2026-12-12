@@ -1,4 +1,4 @@
--- forge:backward-compatible — adds a table only this release reads and writes; the previous release never reads it, so after a rollback a project delete simply stops deleting its hosted apps, as before, and the rows wait for the release that converges them.
+-- forge:backward-compatible — additive table the previous release does not read; leave it intact on rollback. Application rollback requires reconciling remote schedules and pending compensation BEFORE reverting the compatible worker: see dev-docs/project-app-deletion-rollout.md. Waiting rows do not protect apps from remote purge.
 
 -- Migration: project_app_deletions
 --

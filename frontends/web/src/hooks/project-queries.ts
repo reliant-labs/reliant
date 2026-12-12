@@ -604,16 +604,25 @@ export function keptAppsNotice(deletions: readonly { app: string; status: Projec
   return kept.map(line).join(". ") + ".";
 }
 
-export async function deleteProject(projectId: string): Promise<void> {
+export interface DeleteProjectOptions {
+  /**
+   * One of a batch (the Projects page's bulk delete): no toast and no
+   * refetch here; the batch reports and invalidates once, at its end.
+   */
+  quiet?: boolean;
+}
+
+export async function deleteProject(projectId: string, options: DeleteProjectOptions = {}): Promise<void> {
   const response = await client.deleteProject({ projectId });
   const notice = keptAppsNotice(response.appDeletions ?? []);
-  if (notice) toast.info(notice);
+  if (notice && !options.quiet) toast.info(notice);
   // From whichever org's list holds it, not only the tab's current one.
   queryClient.setQueriesData<ListProjectsResponse>({ queryKey: projectServiceKeys.listProjects.all }, (prev) =>
     prev && prev.projects.some((row) => row.id === projectId)
       ? { ...prev, projects: prev.projects.filter((row) => row.id !== projectId), total: Math.max(0, prev.total - 1) }
       : prev,
   );
+  if (options.quiet) return;
   await invalidateProjects();
   toast.success("Project deleted successfully");
 }

@@ -379,7 +379,22 @@ describe("the packs' boundaries", () => {
     return out;
   }
 
-  /** Every module under src/ that `entry` reaches by static or dynamic runtime import. */
+  it("walks runtime imports and re-exports, not type-only edges or comments", () => {
+    expect(runtimeImports(`
+      import type { Api } from "./types";
+      import { type Other } from "./other-types";
+      export type { Shape } from "./shapes";
+      export { type Hidden } from "./hidden";
+      // import "./comment";
+      import "./side-effect";
+      import { value, type Metadata } from "./value";
+      export { value } from "./export";
+      export * from "./all";
+      const lazy = import("./lazy");
+    `)).toEqual(["./side-effect", "./value", "./export", "./all", "./lazy"]);
+  });
+
+  /** Every module under src/ that `entry` reaches by runtime static or dynamic import. */
   function reach(entry: string): Set<string> {
     const seen = new Set<string>();
     const visit = (file: string) => {
