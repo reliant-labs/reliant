@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=39fcbcd6d613783a4fcd090eb29ebd7226b0801bb105927fa88d184024f81d85
+// forge:hash=f71448aa0abdf286569d5ca4416484d6b496c02b34245633631baaa97354b78f
 
 // MockService is a test mock for the Service interface.
 //
@@ -160,6 +160,7 @@ type MockService struct {
 	DeleteEventSourceFunc          func(context.Context, Actor, string) error
 	GetEventFinderConfigFunc       func(context.Context, Actor) (EventFinderConfig, error)
 	SaveEventsFunc                 func(context.Context, Actor, SaveEventsInput) (SaveEventsResult, error)
+	ParseEventFeedFunc             func(context.Context, Actor, ParseEventFeedInput) (ParseEventFeedResult, error)
 }
 
 // GetAccess records the call and delegates to GetAccessFunc when set.
@@ -1321,6 +1322,15 @@ func (m *MockService) SaveEvents(ctx context.Context, actor Actor, in SaveEvents
 		return m.SaveEventsFunc(ctx, actor, in)
 	}
 	return SaveEventsResult{}, contractkit.MockNotSet("MockService", "SaveEvents")
+}
+
+// ParseEventFeed records the call and delegates to ParseEventFeedFunc when set.
+func (m *MockService) ParseEventFeed(ctx context.Context, actor Actor, in ParseEventFeedInput) (ParseEventFeedResult, error) {
+	m.Recorder.Record("ParseEventFeed", ctx, actor, in)
+	if m.ParseEventFeedFunc != nil {
+		return m.ParseEventFeedFunc(ctx, actor, in)
+	}
+	return ParseEventFeedResult{}, contractkit.MockNotSet("MockService", "ParseEventFeed")
 }
 
 // MockServiceGetAccessCall is one recorded call of MockService.GetAccess, one
@@ -4140,6 +4150,28 @@ func (m *MockService) SaveEventsCalls() []MockServiceSaveEventsCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.In, _ = c.Args[2].(SaveEventsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceParseEventFeedCall is one recorded call of MockService.ParseEventFeed, one
+// field per parameter.
+type MockServiceParseEventFeedCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ParseEventFeedInput
+}
+
+// ParseEventFeedCalls returns every recorded ParseEventFeed call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ParseEventFeed").
+func (m *MockService) ParseEventFeedCalls() []MockServiceParseEventFeedCall {
+	var out []MockServiceParseEventFeedCall
+	for _, c := range m.Recorder.Calls("ParseEventFeed") {
+		var r MockServiceParseEventFeedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ParseEventFeedInput)
 		out = append(out, r)
 	}
 	return out

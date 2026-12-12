@@ -1807,6 +1807,14 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"parse_gtm_event_feed": {
+		Bindable: map[string]struct{}{
+			"error":     {},
+			"source_id": {},
+			"text":      {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"pause_trigger": {
 		Bindable: map[string]struct{}{
 			"acting_identity":     {},
@@ -2024,8 +2032,11 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"save_gtm_events": {
 		Bindable: map[string]struct{}{
-			"events":    {},
-			"source_id": {},
+			"events":     {},
+			"judged":     {},
+			"judgements": {},
+			"max_new":    {},
+			"source_id":  {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -2629,6 +2640,7 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_prospects":           "gtm",
 	"list_gtm_strategies":          "gtm",
 	"list_gtm_strategy_library":    "gtm",
+	"parse_gtm_event_feed":         "gtm",
 	"plan_gtm_crm_setup":           "gtm",
 	"read_product_analytics":       "gtm",
 	"record_gtm_reply":             "gtm",
