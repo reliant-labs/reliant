@@ -49,6 +49,8 @@ type fakeStore struct {
 	eventsS *fakeEvents
 	// signalsS holds the signal tables (fake_store_signals_test.go).
 	signalsS *fakeSignals
+	// metrics are gtm_metric_snapshots, by id (fake_store_metrics_test.go).
+	metrics map[string]*store.GtmMetricSnapshot
 	// utmKeyRows are gtm_campaign_utm_keys, by (org, key)
 	// (fake_store_links_test.go).
 	utmKeyRows map[[2]string]*store.GtmCampaignUtmKey

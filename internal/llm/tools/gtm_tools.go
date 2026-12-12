@@ -99,6 +99,9 @@ type GTMService interface {
 	UpsertClaim(ctx context.Context, actor gtm.Actor, in gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ReadProductAnalytics(ctx context.Context, actor gtm.Actor, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error)
+	// Manual metric snapshots (gtm_metric_tools.go).
+	ListMetricSnapshots(ctx context.Context, actor gtm.Actor, in gtm.ListMetricSnapshotsInput) (gtm.ListMetricSnapshotsResult, error)
+	UpsertMetricSnapshot(ctx context.Context, actor gtm.Actor, in gtm.UpsertMetricSnapshotInput) (gtm.UpsertMetricSnapshotResult, error)
 	AttachFromAttachment(ctx context.Context, actor gtm.Actor, in gtm.AttachFromAttachmentInput) (gtm.Asset, error)
 	AttachText(ctx context.Context, actor gtm.Actor, in gtm.AttachTextInput) (gtm.Asset, error)
 
@@ -314,7 +317,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrNotApproved, gtm.ErrAlreadySent, gtm.ErrSendInDoubt, gtm.ErrSendMayBeInFlight,
 	gtm.ErrNotHeld, gtm.ErrApprovalMismatch, gtm.ErrSentUnrecorded, gtm.ErrEmailNotSent,
 	gtm.ErrEmailNotNormalized, gtm.ErrAnalyticsFailed, gtm.ErrInvalidTransition, gtm.ErrSentIsFinal,
-	gtm.ErrClaimExists, gtm.ErrPersonWritten, gtm.ErrEvidenceNotFound, gtm.ErrEvidenceUnavailable, gtm.ErrNoFirstPartySources, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
+	gtm.ErrClaimExists, gtm.ErrMetricSnapshotExists, gtm.ErrPersonWritten, gtm.ErrEvidenceNotFound, gtm.ErrEvidenceUnavailable, gtm.ErrNoFirstPartySources, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
 	gtm.ErrChannelExists, gtm.ErrTooManyChannels, gtm.ErrChannelNotSendable,
 	gtm.ErrThreadsUnavailable, gtm.ErrReplyReadFailed,
 	gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
@@ -1845,7 +1848,8 @@ const readProductAnalyticsDescription = `Read aggregate product analytics for th
 - retention: for each week or month period, users (active in it), retained (active in it and in the period before), churned (active in the period before, not in it) and new (active in it, not in the period before: first seen, or back after a gap).
 active_users and retention: periods are whole days, weeks or 30-day months counted back from to; from is moved to the first period's start, each row has period_start and period_end. They exclude internal (staff and test) users and, unless events names them, billing and other events that carry a user id without the user acting. Up to 90 days, 52 weeks or 13 months.
 Limits: event_counts, event_trend and property_breakdown read at most 30 days, a funnel at most 90 days; at most 200 rows (truncated says when rows were cut). Groups seen by fewer than 3 signed-in people are hidden and counted in hidden_groups; in active_users and retention a count of 1 or 2 people is null and named in the row's hidden, and 0 means no one.
-Scope: environment (a deploy environment's name, e.g. "prod") and project_id narrow the read. Without them, results cover all environments and are labelled "all environments": that includes preview and local environments and events with no environment, so name environment "prod" for production numbers. An environment name is matched exactly, across all of the org's projects unless project_id is given; a name that matches nothing is refused with the list of available environment names. Results are aggregates only: there are no user ids or other identifiers. Cite what you read as evidence on a strategy (save_gtm_strategy evidence).`
+Scope: environment (a deploy environment's name, e.g. "prod") and project_id narrow the read. Without them, results cover all environments and are labelled "all environments": that includes preview and local environments and events with no environment, so name environment "prod" for production numbers. An environment name is matched exactly, across all of the org's projects unless project_id is given; a name that matches nothing is refused with the list of available environment names. Results are aggregates only: there are no user ids or other identifiers. Cite what you read as evidence on a strategy (save_gtm_strategy evidence).
+When it is unavailable (not configured) or the product sends no events, the org may have recorded its numbers by hand: read them with list_gtm_metrics, and label each as recorded, not measured.`
 
 func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, p ReadProductAnalyticsParams) ToolResponse {
 	from, err := gtmTime("from", p.From)
@@ -1880,6 +1884,9 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 		q.From = *from
 	}
 	res, err := svc.ReadProductAnalytics(ctx, actor, q)
+	if errors.Is(err, gtm.ErrAnalyticsUnavailable) {
+		return NewTextErrorResponse(gtmErrorText(err, "Not found.") + ". Numbers the org recorded by hand may be in list_gtm_metrics: label any you use as recorded, not measured.")
+	}
 	if err != nil {
 		return gtmFailure(err, "Not found.", false)
 	}

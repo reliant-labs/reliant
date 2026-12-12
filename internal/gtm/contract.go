@@ -247,6 +247,17 @@ type Service interface {
 	// stores nothing.
 	CheckClaims(ctx context.Context, actor Actor, in CheckClaimsInput) (CheckClaimsResult, error)
 
+	// ListMetricSnapshots lists the org's manually recorded metric values,
+	// latest period first (metrics.go).
+	ListMetricSnapshots(ctx context.Context, actor Actor, in ListMetricSnapshotsInput) (ListMetricSnapshotsResult, error)
+	// UpsertMetricSnapshot records a metric's value for a period (no ID) or
+	// changes one. A person's record is VERIFIED unless they say otherwise;
+	// an agent's is UNVERIFIED and names its source. VERIFIED and RETIRED
+	// are a person's call; an agent edits only an UNVERIFIED value an agent
+	// recorded. The metric and period never change, and a second live value
+	// for the same metric and period is ErrMetricSnapshotExists.
+	UpsertMetricSnapshot(ctx context.Context, actor Actor, in UpsertMetricSnapshotInput) (UpsertMetricSnapshotResult, error)
+
 	// ReadProductAnalytics runs one aggregate product-analytics template over
 	// the actor's org's product events, through Analytics.
 	ReadProductAnalytics(ctx context.Context, actor Actor, q AnalyticsQuery) (AnalyticsResult, error)
@@ -1004,6 +1015,20 @@ type Store interface {
 	// UpdateClaim is UpdateStrategy for a claim; text and category are never
 	// written.
 	UpdateClaim(ctx context.Context, row *store.GtmClaim, expected int32) error
+
+	// ListMetricSnapshots returns the metric snapshots f matches, latest
+	// period first (pgstore_metrics.go).
+	ListMetricSnapshots(ctx context.Context, f MetricSnapshotFilter) ([]*store.GtmMetricSnapshot, error)
+	// GetMetricSnapshot returns orgID's metric snapshot id.
+	GetMetricSnapshot(ctx context.Context, orgID, id string) (*store.GtmMetricSnapshot, error)
+	// CreateMetricSnapshot inserts row, assigning its ID when empty. A live
+	// value the org holds for the same metric and period is
+	// ErrMetricSnapshotExists.
+	CreateMetricSnapshot(ctx context.Context, row *store.GtmMetricSnapshot) error
+	// UpdateMetricSnapshot is UpdateStrategy for a metric snapshot; its
+	// metric and period are never written. Un-retiring onto a period that
+	// has a live value is ErrMetricSnapshotExists.
+	UpdateMetricSnapshot(ctx context.Context, row *store.GtmMetricSnapshot, expected int32) error
 
 	// ListStrategies returns the strategies f matches, newest first.
 	ListStrategies(ctx context.Context, f StrategyFilter) ([]*store.GtmStrategy, error)
