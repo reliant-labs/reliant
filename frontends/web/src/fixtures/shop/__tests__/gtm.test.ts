@@ -14,6 +14,7 @@ import { ChatService } from "@/gen/reliant/v1/chat_pb";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import { GtmEventSourceKind, GtmEventStatus } from "@/gen/reliant/v1/gtm_events_pb";
 import { GtmEmailDirection } from "@/gen/reliant/v1/gtm_outcomes_pb";
+import { GtmSignalDraftKind, GtmSignalMonitorStatus, GtmSignalSource, GtmSignalStatus } from "@/gen/reliant/v1/gtm_signals_pb";
 import { GtmAngleStatus, GtmStyleScope } from "@/gen/reliant/v1/gtm_voice_pb";
 import {
   GtmAssetStatus,
@@ -891,6 +892,11 @@ describe("the writes", () => {
       upsertCrmConnector: () => client.upsertCrmConnector({ ...other, name: "x" }), testCrmConnector: () => client.testCrmConnector(other),
       getGtmSettings: () => client.getGtmSettings(other), updateGtmSettings: () => client.updateGtmSettings(other),
       recordItemPublication: () => client.recordItemPublication({ ...other, id: "x", channelId: GTM_CHANNEL_IDS.x, postUrl: "https://x.com/me/status/123" }),
+      // Signals (gtm_signals.proto).
+      listSignalMonitors: () => client.listSignalMonitors(other), upsertSignalMonitor: () => client.upsertSignalMonitor({ ...other, name: "x" }),
+      deleteSignalMonitor: () => client.deleteSignalMonitor({ ...other, id: "x" }), listSignals: () => client.listSignals(other),
+      getSignal: () => client.getSignal({ ...other, id: "x" }), updateSignal: () => client.updateSignal({ ...other, id: "x", expectedRevision: 1 }),
+      createSignal: () => client.createSignal({ ...other, url: "https://example.com/t/1" }),
       // Share links (gtm_share.proto).
       createShareLink: () => client.createShareLink({ ...other, target: { case: "itemId", value: "x" } }),
       activateShareLink: () => client.activateShareLink({ ...other, id: "x", expectedRevision: 1 }),
@@ -924,11 +930,36 @@ describe("the writes", () => {
     // prospects rpcs (gtm_prospects.proto), and N12 the eight CRM sync and
     // settings rpcs (gtm_crm.proto), compose added RecordItemPublication,
     // share links six (gtm_share.proto), events eleven
-    // (gtm_events.proto and UpdateGtmEventPreferences),
-    // the org switch its read and its write, the hosted blog its four (gtm_blog.proto),
-    // the mail app MarkItemEmailSent, recorded metrics their list and upsert
-    // (gtm_metrics.proto), and RenderDeck renders a DECK item's preview (gtm_deck.proto).
-    expect(GtmService.methods.length).toBe(120);
+    // (gtm_events.proto and UpdateGtmEventPreferences), the
+    // signal inbox seven (gtm_signals.proto), the org switch its read and its write,
+    // the hosted blog four (gtm_blog.proto), the mail app MarkItemEmailSent,
+    // recorded metrics their list and upsert (gtm_metrics.proto), and
+    // RenderDeck renders a DECK item's preview (gtm_deck.proto).
+    expect(GtmService.methods.length).toBe(127);
+  });
+
+  it("serves a signal inbox: best score first, a paste stored once, and a person's decisions", async () => {
+    const client = gtmClient();
+    const list = await client.listSignals(org);
+    expect(list.signals.map((s) => s.source)).toEqual([GtmSignalSource.HN, GtmSignalSource.LOBSTERS, GtmSignalSource.MANUAL]);
+    expect(list.signals[0]!.draftKind).toBe(GtmSignalDraftKind.TALKING_POINTS);
+    expect(list.signals[2]!.score).toBeUndefined();
+    expect(list.newCount).toBe(3n);
+    const [monitor] = (await client.listSignalMonitors(org)).monitors;
+    expect([monitor!.status, Object.keys(monitor!.queries)]).toEqual([GtmSignalMonitorStatus.ACTIVE, ["hn"]]);
+    expect((await rejection(client.upsertSignalMonitor({ ...org, name: "x", queries: { lobsters: { queries: ["go"] } } }))).code).toBe(Code.InvalidArgument);
+
+    const paste = { ...org, url: "https://www.reddit.com/r/Coffee/comments/abc/", title: "Light roast subscriptions?" };
+    const made = await client.createSignal(paste);
+    expect([made.created, made.signal!.source, made.signal!.status]).toEqual([true, GtmSignalSource.MANUAL, GtmSignalStatus.NEW]);
+    expect((await client.createSignal(paste)).created).toBe(false);
+
+    const hn = list.signals[0]!;
+    expect((await rejection(client.updateSignal({ ...org, id: hn.id, expectedRevision: hn.revision, status: GtmSignalStatus.REPLIED }))).code).toBe(Code.InvalidArgument);
+    const replied = (await client.updateSignal({ ...org, id: hn.id, expectedRevision: hn.revision, status: GtmSignalStatus.REPLIED, repliedUrl: "https://news.ycombinator.com/item?id=41230100" })).signal!;
+    expect([replied.status, replied.revision]).toEqual([GtmSignalStatus.REPLIED, hn.revision + 1]);
+    expect((await rejection(client.updateSignal({ ...org, id: hn.id, expectedRevision: hn.revision, status: GtmSignalStatus.NEW }))).code).toBe(Code.Aborted);
+    expect((await client.listSignals({ ...org, statuses: [GtmSignalStatus.NEW] })).newCount).toBe(3n);
   });
 
   it("records a compose publication in memory, validates its URL and refuses a second publication", async () => {

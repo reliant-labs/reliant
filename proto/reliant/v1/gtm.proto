@@ -15,6 +15,7 @@ import "reliant/v1/gtm_metrics.proto";
 import "reliant/v1/gtm_outcomes.proto";
 import "reliant/v1/gtm_prospects.proto";
 import "reliant/v1/gtm_share.proto";
+import "reliant/v1/gtm_signals.proto";
 import "reliant/v1/gtm_steps.proto";
 import "reliant/v1/gtm_voice.proto";
 import "reliant/v1/gtm_workflows.proto";
@@ -1988,6 +1989,91 @@ service GtmService {
     };
   }
 
+  // --- Signals (messages in gtm_signals.proto). Nothing here posts: a
+  // person replies by hand. ---
+
+  // ListSignalMonitors lists the org's monitors, oldest first.
+  rpc ListSignalMonitors(ListSignalMonitorsRequest) returns (ListSignalMonitorsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpsertSignalMonitor creates a monitor (no id, expected_revision 0;
+  // PAUSED unless a status is given) or replaces one at the revision read.
+  // An agent creates PAUSED monitors and edits PAUSED ones it made; only a
+  // person makes a monitor ACTIVE (PermissionDenied otherwise).
+  rpc UpsertSignalMonitor(UpsertSignalMonitorRequest) returns (UpsertSignalMonitorResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_signal_monitor"
+          id: "response.monitor.id"
+          label: "response.monitor.name"
+        }
+        scope: "org_id"
+        detail: ["status"]
+      }
+    };
+  }
+
+  // DeleteSignalMonitor deletes a monitor; its signals stay, unlinked. A
+  // person's act: an agent is PermissionDenied.
+  rpc DeleteSignalMonitor(DeleteSignalMonitorRequest) returns (DeleteSignalMonitorResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "gtm_signal_monitor"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListSignals lists the org's signals, best score first (unscored last),
+  // then newest, with how many are NEW.
+  rpc ListSignals(ListSignalsRequest) returns (ListSignalsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // GetSignal returns one signal.
+  rpc GetSignal(GetSignalRequest) returns (GetSignalResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpdateSignal records a person's decision on a signal at the revision
+  // read: REPLIED (with the reply's URL), DISMISSED (with a reason) or back
+  // to NEW, and its contact and item links.
+  rpc UpdateSignal(UpdateSignalRequest) returns (UpdateSignalResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_signal"
+          id: "id"
+        }
+        scope: "org_id"
+        detail: ["status"]
+      }
+    };
+  }
+
   // SaveGtmBlog sets the org's hosted blog up (expected_revision 0) or edits
   // it: its title, description, author line and the channel it publishes.
   // That channel becomes INTEGRATED with integration kind hosted_blog. When
@@ -2006,6 +2092,24 @@ service GtmService {
           kind: "gtm_blog"
           id: "response.blog.id"
           label: "response.blog.title"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // CreateSignal stores a thread a person pasted as a NEW MANUAL signal (the
+  // Reddit path while Reddit is not read); the one the org already has for
+  // that URL comes back with created false.
+  rpc CreateSignal(CreateSignalRequest) returns (CreateSignalResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "gtm_signal"
+          id: "response.signal.id"
+          label: "response.signal.title"
         }
         scope: "org_id"
       }

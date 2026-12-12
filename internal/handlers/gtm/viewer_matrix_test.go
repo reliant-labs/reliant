@@ -525,6 +525,37 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.GetDraftingBrief(ctx, connect.NewRequest(&pb.GetDraftingBriefRequest{OrgId: org, CampaignId: id}))
 			return err
 		},
+		// Signals (gtm_signals.proto).
+		"ListSignalMonitors": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListSignalMonitors(ctx, connect.NewRequest(&pb.ListSignalMonitorsRequest{OrgId: org}))
+			return err
+		},
+		"UpsertSignalMonitor": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpsertSignalMonitor(ctx, connect.NewRequest(&pb.UpsertSignalMonitorRequest{OrgId: org, Id: id, ExpectedRevision: 1, Name: "Deploy"}))
+			return err
+		},
+		"DeleteSignalMonitor": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DeleteSignalMonitor(ctx, connect.NewRequest(&pb.DeleteSignalMonitorRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"ListSignals": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListSignals(ctx, connect.NewRequest(&pb.ListSignalsRequest{OrgId: org, MonitorId: proto.String(id)}))
+			return err
+		},
+		"GetSignal": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetSignal(ctx, connect.NewRequest(&pb.GetSignalRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"UpdateSignal": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpdateSignal(ctx, connect.NewRequest(&pb.UpdateSignalRequest{
+				OrgId: org, Id: id, ExpectedRevision: 1, Status: pb.GtmSignalStatus_GTM_SIGNAL_STATUS_DISMISSED.Enum(),
+			}))
+			return err
+		},
+		"CreateSignal": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.CreateSignal(ctx, connect.NewRequest(&pb.CreateSignalRequest{OrgId: org, Url: "https://lobste.rs/s/abc123"}))
+			return err
+		},
 		// Events (gtm_events.proto).
 		"UpdateGtmEventPreferences": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.UpdateGtmEventPreferences(ctx, connect.NewRequest(&pb.UpdateGtmEventPreferencesRequest{
@@ -631,6 +662,14 @@ func withBadTimestamp() map[string]rpcCall {
 			_, err := s.UpdateStrategy(ctx, connect.NewRequest(&pb.UpdateStrategyRequest{
 				OrgId: org, Id: id, ExpectedRevision: 1, Evidence: &pb.GtmEvidenceList{Evidence: []*pb.GtmEvidence{{ObservedAt: badTimestamp}}},
 			}))
+			return err
+		},
+		"ListSignals": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListSignals(ctx, connect.NewRequest(&pb.ListSignalsRequest{OrgId: org, Since: badTimestamp}))
+			return err
+		},
+		"CreateSignal": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.CreateSignal(ctx, connect.NewRequest(&pb.CreateSignalRequest{OrgId: org, Url: "https://lobste.rs/s/abc123", PostedAt: badTimestamp}))
 			return err
 		},
 	}
