@@ -274,7 +274,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=2b9a793f10a310f5ab0c0606e4cceeb1ad2afe21a1c84ef1a5b7c19e03c4939f
+  // forge:hash=46066e6c8157bc5aa5441b683cc64633c0c11de8339cea722918b821ac53a445
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
@@ -310,6 +310,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/UpdateItem"?: (req: import("@/gen/reliant/v1/gtm_pb").UpdateItemRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpdateItemResponseSchema>>;
     "reliant.v1.GtmService/ResolveItemSend"?: (req: import("@/gen/reliant/v1/gtm_pb").ResolveItemSendRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ResolveItemSendResponseSchema>>;
     "reliant.v1.GtmService/RecordItemPublication"?: (req: import("@/gen/reliant/v1/gtm_pb").RecordItemPublicationRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").RecordItemPublicationResponseSchema>>;
+    "reliant.v1.GtmService/MarkItemEmailSent"?: (req: import("@/gen/reliant/v1/gtm_pb").MarkItemEmailSentRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").MarkItemEmailSentResponseSchema>>;
     "reliant.v1.GtmService/GetPositioning"?: (req: import("@/gen/reliant/v1/gtm_pb").GetPositioningRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetPositioningResponseSchema>>;
     "reliant.v1.GtmService/UpdatePositioning"?: (req: import("@/gen/reliant/v1/gtm_pb").UpdatePositioningRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpdatePositioningResponseSchema>>;
     "reliant.v1.GtmService/ListPositioningRevisions"?: (req: import("@/gen/reliant/v1/gtm_pb").ListPositioningRevisionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListPositioningRevisionsResponseSchema>>;
@@ -319,6 +320,8 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/ListClaims"?: (req: import("@/gen/reliant/v1/gtm_pb").ListClaimsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListClaimsResponseSchema>>;
     "reliant.v1.GtmService/UpsertClaim"?: (req: import("@/gen/reliant/v1/gtm_pb").UpsertClaimRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpsertClaimResponseSchema>>;
     "reliant.v1.GtmService/CheckClaims"?: (req: import("@/gen/reliant/v1/gtm_pb").CheckClaimsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").CheckClaimsResponseSchema>>;
+    "reliant.v1.GtmService/ListMetricSnapshots"?: (req: import("@/gen/reliant/v1/gtm_metrics_pb").ListMetricSnapshotsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_metrics_pb").ListMetricSnapshotsResponseSchema>>;
+    "reliant.v1.GtmService/UpsertMetricSnapshot"?: (req: import("@/gen/reliant/v1/gtm_metrics_pb").UpsertMetricSnapshotRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_metrics_pb").UpsertMetricSnapshotResponseSchema>>;
     "reliant.v1.GtmService/RenderDeck"?: (req: import("@/gen/reliant/v1/gtm_deck_pb").RenderDeckRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_deck_pb").RenderDeckResponseSchema>>;
     "reliant.v1.GtmService/ListCampaignWorkflows"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").ListCampaignWorkflowsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").ListCampaignWorkflowsResponseSchema>>;
     "reliant.v1.GtmService/ListCampaignTemplates"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").ListCampaignTemplatesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").ListCampaignTemplatesResponseSchema>>;

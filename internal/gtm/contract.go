@@ -120,6 +120,16 @@ type Service interface {
 	// publication per item and channel (ErrPublicationLive). Nothing is
 	// posted from here.
 	RecordItemPublication(ctx context.Context, actor Actor, in RecordItemPublicationInput) (Item, Publication, error)
+	// MarkItemEmailSent records an approved email a person sent from their
+	// own mail app (a mailto: link with its recipients, subject and body):
+	// the item SENT, sent_via MAIL_APP, under the approved text's
+	// ApprovalHash, with every effect of a Gmail send (the contact SENT in
+	// its campaign, follow-ups due, the CRM outbox) but no Gmail message or
+	// thread. A person's act only. The item is EMAIL or COLD_OUTREACH,
+	// APPROVED, at ExpectedRevision, with recipients and a subject, and not
+	// held (a Gmail send in doubt is resolved with ResolveInDoubtSend).
+	// Nothing is sent from here.
+	MarkItemEmailSent(ctx context.Context, actor Actor, in MarkItemEmailSentInput) (Item, error)
 
 	// EvaluateAutoSend reports the auto-send rule that covers sending the
 	// item at the revision named from the account named, and records what it
@@ -246,6 +256,17 @@ type Service interface {
 	// CheckClaims checks a text against the org's claims (claimcheck). It
 	// stores nothing.
 	CheckClaims(ctx context.Context, actor Actor, in CheckClaimsInput) (CheckClaimsResult, error)
+
+	// ListMetricSnapshots lists the org's manually recorded metric values,
+	// latest period first (metrics.go).
+	ListMetricSnapshots(ctx context.Context, actor Actor, in ListMetricSnapshotsInput) (ListMetricSnapshotsResult, error)
+	// UpsertMetricSnapshot records a metric's value for a period (no ID) or
+	// changes one. A person's record is VERIFIED unless they say otherwise;
+	// an agent's is UNVERIFIED and names its source. VERIFIED and RETIRED
+	// are a person's call; an agent edits only an UNVERIFIED value an agent
+	// recorded. The metric and period never change, and a second live value
+	// for the same metric and period is ErrMetricSnapshotExists.
+	UpsertMetricSnapshot(ctx context.Context, actor Actor, in UpsertMetricSnapshotInput) (UpsertMetricSnapshotResult, error)
 
 	// ReadProductAnalytics runs one aggregate product-analytics template over
 	// the actor's org's product events, through Analytics.
@@ -521,6 +542,10 @@ type Service interface {
 	// SaveEvents saves up to MaxSaveEvents events as SUGGESTED, each on
 	// its own, reporting what it did with each (save_gtm_events).
 	SaveEvents(ctx context.Context, actor Actor, in SaveEventsInput) (SaveEventsResult, error)
+	// ParseEventFeed parses a source's fetched body into placed candidates
+	// (events_finder.go), dropping what the org holds unchanged, and
+	// records the source's read. It saves no event.
+	ParseEventFeed(ctx context.Context, actor Actor, in ParseEventFeedInput) (ParseEventFeedResult, error)
 }
 
 // BriefLimits is what the drafting brief shows of the org's sending limits:
@@ -775,6 +800,9 @@ type Store interface {
 	// RecordCampaignUTMKey records that row's campaign has row's key; a key
 	// already recorded is left as it is.
 	RecordCampaignUTMKey(ctx context.Context, row *store.GtmCampaignUtmKey) error
+	// ListCampaignUTMKeys returns every utm_campaign key orgID's campaign
+	// has had, oldest first.
+	ListCampaignUTMKeys(ctx context.Context, orgID, campaignID string) ([]string, error)
 
 	// ListItems returns the items f matches: scheduled ones soonest first,
 	// then the rest newest first.
@@ -968,6 +996,20 @@ type Store interface {
 	// UpdateClaim is UpdateStrategy for a claim; text and category are never
 	// written.
 	UpdateClaim(ctx context.Context, row *store.GtmClaim, expected int32) error
+
+	// ListMetricSnapshots returns the metric snapshots f matches, latest
+	// period first (pgstore_metrics.go).
+	ListMetricSnapshots(ctx context.Context, f MetricSnapshotFilter) ([]*store.GtmMetricSnapshot, error)
+	// GetMetricSnapshot returns orgID's metric snapshot id.
+	GetMetricSnapshot(ctx context.Context, orgID, id string) (*store.GtmMetricSnapshot, error)
+	// CreateMetricSnapshot inserts row, assigning its ID when empty. A live
+	// value the org holds for the same metric and period is
+	// ErrMetricSnapshotExists.
+	CreateMetricSnapshot(ctx context.Context, row *store.GtmMetricSnapshot) error
+	// UpdateMetricSnapshot is UpdateStrategy for a metric snapshot; its
+	// metric and period are never written. Un-retiring onto a period that
+	// has a live value is ErrMetricSnapshotExists.
+	UpdateMetricSnapshot(ctx context.Context, row *store.GtmMetricSnapshot, expected int32) error
 
 	// ListStrategies returns the strategies f matches, newest first.
 	ListStrategies(ctx context.Context, f StrategyFilter) ([]*store.GtmStrategy, error)

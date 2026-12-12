@@ -121,6 +121,9 @@ const (
 	// GtmServiceRecordItemPublicationProcedure is the fully-qualified name of the GtmService's
 	// RecordItemPublication RPC.
 	GtmServiceRecordItemPublicationProcedure = "/reliant.v1.GtmService/RecordItemPublication"
+	// GtmServiceMarkItemEmailSentProcedure is the fully-qualified name of the GtmService's
+	// MarkItemEmailSent RPC.
+	GtmServiceMarkItemEmailSentProcedure = "/reliant.v1.GtmService/MarkItemEmailSent"
 	// GtmServiceGetPositioningProcedure is the fully-qualified name of the GtmService's GetPositioning
 	// RPC.
 	GtmServiceGetPositioningProcedure = "/reliant.v1.GtmService/GetPositioning"
@@ -145,6 +148,12 @@ const (
 	GtmServiceUpsertClaimProcedure = "/reliant.v1.GtmService/UpsertClaim"
 	// GtmServiceCheckClaimsProcedure is the fully-qualified name of the GtmService's CheckClaims RPC.
 	GtmServiceCheckClaimsProcedure = "/reliant.v1.GtmService/CheckClaims"
+	// GtmServiceListMetricSnapshotsProcedure is the fully-qualified name of the GtmService's
+	// ListMetricSnapshots RPC.
+	GtmServiceListMetricSnapshotsProcedure = "/reliant.v1.GtmService/ListMetricSnapshots"
+	// GtmServiceUpsertMetricSnapshotProcedure is the fully-qualified name of the GtmService's
+	// UpsertMetricSnapshot RPC.
+	GtmServiceUpsertMetricSnapshotProcedure = "/reliant.v1.GtmService/UpsertMetricSnapshot"
 	// GtmServiceRenderDeckProcedure is the fully-qualified name of the GtmService's RenderDeck RPC.
 	GtmServiceRenderDeckProcedure = "/reliant.v1.GtmService/RenderDeck"
 	// GtmServiceListCampaignWorkflowsProcedure is the fully-qualified name of the GtmService's
@@ -550,6 +559,26 @@ type GtmServiceClient interface {
 	//   - An item already published (or being published) on the channel is
 	//     FailedPrecondition: one live publication per item and channel.
 	RecordItemPublication(context.Context, *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error)
+	// MarkItemEmailSent records that a person sent an approved email from
+	// their own mail app: they opened it there with its recipients, subject
+	// and body filled in (a mailto: link), sent it, and pressed "Mark as sent".
+	// Nothing is sent from Reliant. It is the way out for a person with no
+	// Gmail connection; SendItemEmail stays the Gmail path.
+	//
+	// The item becomes SENT, sent_via MAIL_APP, sent by the caller now, under
+	// the hash of the approved text (approval_hash): as a Gmail send, its
+	// contact moves to SENT in its campaign, its follow-ups fall due and the
+	// CRM outbox records it. It has no Gmail message or thread, so no reply is
+	// recorded for it. A person's act only; an agent is PermissionDenied.
+	//
+	//   - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients
+	//     and a subject; anything else is FailedPrecondition (status) or
+	//     InvalidArgument (format, no recipients or subject).
+	//   - expected_revision must be the item's revision: the approved text the
+	//     person opened in their mail app (Aborted otherwise).
+	//   - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it
+	//     with ResolveItemSend. A SENT one is FailedPrecondition.
+	MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error)
 	// GetPositioning returns the org's positioning. An org that has none yet
 	// gets an empty one at revision 0.
 	GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error)
@@ -607,6 +636,23 @@ type GtmServiceClient interface {
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
 	CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error)
+	// ListMetricSnapshots lists the org's manually recorded metric values
+	// (gtm_metrics.proto), latest period first. Retired values are left out
+	// unless asked for.
+	ListMetricSnapshots(context.Context, *connect.Request[v1.ListMetricSnapshotsRequest]) (*connect.Response[v1.ListMetricSnapshotsResponse], error)
+	// UpsertMetricSnapshot records a metric's value for a period (id empty) or
+	// changes one (id set, with expected_revision). The metric and period are
+	// fixed at creation; a second live value for the same metric and period is
+	// AlreadyExists (change that one, or retire it first).
+	//
+	// Who may do what:
+	//   - A person's record is VERIFIED, with them as verifier, unless they set
+	//     UNVERIFIED. A person verifies (or, changing a verified value, vouches
+	//     again) and retires.
+	//   - An agent (an agent tool or an access token) records UNVERIFIED values
+	//     only, each with its source, and edits only an UNVERIFIED value an
+	//     agent recorded. It never sets VERIFIED or RETIRED: PermissionDenied.
+	UpsertMetricSnapshot(context.Context, *connect.Request[v1.UpsertMetricSnapshotRequest]) (*connect.Response[v1.UpsertMetricSnapshotResponse], error)
 	// RenderDeck renders DECK markdown (gtm_deck.proto) as one self-contained
 	// HTML slide deck: keyboard navigation, speaker notes, and a print
 	// stylesheet with one slide per page (the browser's "Save as PDF" is the
@@ -1082,6 +1128,12 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("RecordItemPublication")),
 			connect.WithClientOptions(opts...),
 		),
+		markItemEmailSent: connect.NewClient[v1.MarkItemEmailSentRequest, v1.MarkItemEmailSentResponse](
+			httpClient,
+			baseURL+GtmServiceMarkItemEmailSentProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("MarkItemEmailSent")),
+			connect.WithClientOptions(opts...),
+		),
 		getPositioning: connect.NewClient[v1.GetPositioningRequest, v1.GetPositioningResponse](
 			httpClient,
 			baseURL+GtmServiceGetPositioningProcedure,
@@ -1139,6 +1191,19 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			baseURL+GtmServiceCheckClaimsProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("CheckClaims")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listMetricSnapshots: connect.NewClient[v1.ListMetricSnapshotsRequest, v1.ListMetricSnapshotsResponse](
+			httpClient,
+			baseURL+GtmServiceListMetricSnapshotsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListMetricSnapshots")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertMetricSnapshot: connect.NewClient[v1.UpsertMetricSnapshotRequest, v1.UpsertMetricSnapshotResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertMetricSnapshotProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertMetricSnapshot")),
 			connect.WithClientOptions(opts...),
 		),
 		renderDeck: connect.NewClient[v1.RenderDeckRequest, v1.RenderDeckResponse](
@@ -1572,6 +1637,7 @@ type gtmServiceClient struct {
 	updateItem                 *connect.Client[v1.UpdateItemRequest, v1.UpdateItemResponse]
 	resolveItemSend            *connect.Client[v1.ResolveItemSendRequest, v1.ResolveItemSendResponse]
 	recordItemPublication      *connect.Client[v1.RecordItemPublicationRequest, v1.RecordItemPublicationResponse]
+	markItemEmailSent          *connect.Client[v1.MarkItemEmailSentRequest, v1.MarkItemEmailSentResponse]
 	getPositioning             *connect.Client[v1.GetPositioningRequest, v1.GetPositioningResponse]
 	updatePositioning          *connect.Client[v1.UpdatePositioningRequest, v1.UpdatePositioningResponse]
 	listPositioningRevisions   *connect.Client[v1.ListPositioningRevisionsRequest, v1.ListPositioningRevisionsResponse]
@@ -1581,6 +1647,8 @@ type gtmServiceClient struct {
 	listClaims                 *connect.Client[v1.ListClaimsRequest, v1.ListClaimsResponse]
 	upsertClaim                *connect.Client[v1.UpsertClaimRequest, v1.UpsertClaimResponse]
 	checkClaims                *connect.Client[v1.CheckClaimsRequest, v1.CheckClaimsResponse]
+	listMetricSnapshots        *connect.Client[v1.ListMetricSnapshotsRequest, v1.ListMetricSnapshotsResponse]
+	upsertMetricSnapshot       *connect.Client[v1.UpsertMetricSnapshotRequest, v1.UpsertMetricSnapshotResponse]
 	renderDeck                 *connect.Client[v1.RenderDeckRequest, v1.RenderDeckResponse]
 	listCampaignWorkflows      *connect.Client[v1.ListCampaignWorkflowsRequest, v1.ListCampaignWorkflowsResponse]
 	listCampaignTemplates      *connect.Client[v1.ListCampaignTemplatesRequest, v1.ListCampaignTemplatesResponse]
@@ -1825,6 +1893,11 @@ func (c *gtmServiceClient) RecordItemPublication(ctx context.Context, req *conne
 	return c.recordItemPublication.CallUnary(ctx, req)
 }
 
+// MarkItemEmailSent calls reliant.v1.GtmService.MarkItemEmailSent.
+func (c *gtmServiceClient) MarkItemEmailSent(ctx context.Context, req *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error) {
+	return c.markItemEmailSent.CallUnary(ctx, req)
+}
+
 // GetPositioning calls reliant.v1.GtmService.GetPositioning.
 func (c *gtmServiceClient) GetPositioning(ctx context.Context, req *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error) {
 	return c.getPositioning.CallUnary(ctx, req)
@@ -1868,6 +1941,16 @@ func (c *gtmServiceClient) UpsertClaim(ctx context.Context, req *connect.Request
 // CheckClaims calls reliant.v1.GtmService.CheckClaims.
 func (c *gtmServiceClient) CheckClaims(ctx context.Context, req *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error) {
 	return c.checkClaims.CallUnary(ctx, req)
+}
+
+// ListMetricSnapshots calls reliant.v1.GtmService.ListMetricSnapshots.
+func (c *gtmServiceClient) ListMetricSnapshots(ctx context.Context, req *connect.Request[v1.ListMetricSnapshotsRequest]) (*connect.Response[v1.ListMetricSnapshotsResponse], error) {
+	return c.listMetricSnapshots.CallUnary(ctx, req)
+}
+
+// UpsertMetricSnapshot calls reliant.v1.GtmService.UpsertMetricSnapshot.
+func (c *gtmServiceClient) UpsertMetricSnapshot(ctx context.Context, req *connect.Request[v1.UpsertMetricSnapshotRequest]) (*connect.Response[v1.UpsertMetricSnapshotResponse], error) {
+	return c.upsertMetricSnapshot.CallUnary(ctx, req)
 }
 
 // RenderDeck calls reliant.v1.GtmService.RenderDeck.
@@ -2410,6 +2493,26 @@ type GtmServiceHandler interface {
 	//   - An item already published (or being published) on the channel is
 	//     FailedPrecondition: one live publication per item and channel.
 	RecordItemPublication(context.Context, *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error)
+	// MarkItemEmailSent records that a person sent an approved email from
+	// their own mail app: they opened it there with its recipients, subject
+	// and body filled in (a mailto: link), sent it, and pressed "Mark as sent".
+	// Nothing is sent from Reliant. It is the way out for a person with no
+	// Gmail connection; SendItemEmail stays the Gmail path.
+	//
+	// The item becomes SENT, sent_via MAIL_APP, sent by the caller now, under
+	// the hash of the approved text (approval_hash): as a Gmail send, its
+	// contact moves to SENT in its campaign, its follow-ups fall due and the
+	// CRM outbox records it. It has no Gmail message or thread, so no reply is
+	// recorded for it. A person's act only; an agent is PermissionDenied.
+	//
+	//   - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients
+	//     and a subject; anything else is FailedPrecondition (status) or
+	//     InvalidArgument (format, no recipients or subject).
+	//   - expected_revision must be the item's revision: the approved text the
+	//     person opened in their mail app (Aborted otherwise).
+	//   - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it
+	//     with ResolveItemSend. A SENT one is FailedPrecondition.
+	MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error)
 	// GetPositioning returns the org's positioning. An org that has none yet
 	// gets an empty one at revision 0.
 	GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error)
@@ -2467,6 +2570,23 @@ type GtmServiceHandler interface {
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
 	CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error)
+	// ListMetricSnapshots lists the org's manually recorded metric values
+	// (gtm_metrics.proto), latest period first. Retired values are left out
+	// unless asked for.
+	ListMetricSnapshots(context.Context, *connect.Request[v1.ListMetricSnapshotsRequest]) (*connect.Response[v1.ListMetricSnapshotsResponse], error)
+	// UpsertMetricSnapshot records a metric's value for a period (id empty) or
+	// changes one (id set, with expected_revision). The metric and period are
+	// fixed at creation; a second live value for the same metric and period is
+	// AlreadyExists (change that one, or retire it first).
+	//
+	// Who may do what:
+	//   - A person's record is VERIFIED, with them as verifier, unless they set
+	//     UNVERIFIED. A person verifies (or, changing a verified value, vouches
+	//     again) and retires.
+	//   - An agent (an agent tool or an access token) records UNVERIFIED values
+	//     only, each with its source, and edits only an UNVERIFIED value an
+	//     agent recorded. It never sets VERIFIED or RETIRED: PermissionDenied.
+	UpsertMetricSnapshot(context.Context, *connect.Request[v1.UpsertMetricSnapshotRequest]) (*connect.Response[v1.UpsertMetricSnapshotResponse], error)
 	// RenderDeck renders DECK markdown (gtm_deck.proto) as one self-contained
 	// HTML slide deck: keyboard navigation, speaker notes, and a print
 	// stylesheet with one slide per page (the browser's "Save as PDF" is the
@@ -2938,6 +3058,12 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("RecordItemPublication")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceMarkItemEmailSentHandler := connect.NewUnaryHandler(
+		GtmServiceMarkItemEmailSentProcedure,
+		svc.MarkItemEmailSent,
+		connect.WithSchema(gtmServiceMethods.ByName("MarkItemEmailSent")),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceGetPositioningHandler := connect.NewUnaryHandler(
 		GtmServiceGetPositioningProcedure,
 		svc.GetPositioning,
@@ -2995,6 +3121,19 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		svc.CheckClaims,
 		connect.WithSchema(gtmServiceMethods.ByName("CheckClaims")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListMetricSnapshotsHandler := connect.NewUnaryHandler(
+		GtmServiceListMetricSnapshotsProcedure,
+		svc.ListMetricSnapshots,
+		connect.WithSchema(gtmServiceMethods.ByName("ListMetricSnapshots")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertMetricSnapshotHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertMetricSnapshotProcedure,
+		svc.UpsertMetricSnapshot,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertMetricSnapshot")),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceRenderDeckHandler := connect.NewUnaryHandler(
@@ -3459,6 +3598,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceResolveItemSendHandler.ServeHTTP(w, r)
 		case GtmServiceRecordItemPublicationProcedure:
 			gtmServiceRecordItemPublicationHandler.ServeHTTP(w, r)
+		case GtmServiceMarkItemEmailSentProcedure:
+			gtmServiceMarkItemEmailSentHandler.ServeHTTP(w, r)
 		case GtmServiceGetPositioningProcedure:
 			gtmServiceGetPositioningHandler.ServeHTTP(w, r)
 		case GtmServiceUpdatePositioningProcedure:
@@ -3477,6 +3618,10 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceUpsertClaimHandler.ServeHTTP(w, r)
 		case GtmServiceCheckClaimsProcedure:
 			gtmServiceCheckClaimsHandler.ServeHTTP(w, r)
+		case GtmServiceListMetricSnapshotsProcedure:
+			gtmServiceListMetricSnapshotsHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertMetricSnapshotProcedure:
+			gtmServiceUpsertMetricSnapshotHandler.ServeHTTP(w, r)
 		case GtmServiceRenderDeckProcedure:
 			gtmServiceRenderDeckHandler.ServeHTTP(w, r)
 		case GtmServiceListCampaignWorkflowsProcedure:
@@ -3746,6 +3891,10 @@ func (UnimplementedGtmServiceHandler) RecordItemPublication(context.Context, *co
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RecordItemPublication is not implemented"))
 }
 
+func (UnimplementedGtmServiceHandler) MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.MarkItemEmailSent is not implemented"))
+}
+
 func (UnimplementedGtmServiceHandler) GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetPositioning is not implemented"))
 }
@@ -3780,6 +3929,14 @@ func (UnimplementedGtmServiceHandler) UpsertClaim(context.Context, *connect.Requ
 
 func (UnimplementedGtmServiceHandler) CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CheckClaims is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListMetricSnapshots(context.Context, *connect.Request[v1.ListMetricSnapshotsRequest]) (*connect.Response[v1.ListMetricSnapshotsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListMetricSnapshots is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertMetricSnapshot(context.Context, *connect.Request[v1.UpsertMetricSnapshotRequest]) (*connect.Response[v1.UpsertMetricSnapshotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertMetricSnapshot is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) RenderDeck(context.Context, *connect.Request[v1.RenderDeckRequest]) (*connect.Response[v1.RenderDeckResponse], error) {

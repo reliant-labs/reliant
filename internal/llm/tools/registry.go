@@ -792,6 +792,8 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolListGtmFacts, (*ToolsFactory).ListGtmFacts, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmFact, (*ToolsFactory).SaveGtmFact, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolSaveGtmFirstPartySources, (*ToolsFactory).SaveGtmFirstPartySources, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmMetrics, (*ToolsFactory).ListGtmMetrics, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmMetric, (*ToolsFactory).SaveGtmMetric, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolReadProductAnalytics, (*ToolsFactory).ReadProductAnalytics, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolAttachGtmAsset, (*ToolsFactory).AttachGtmAsset, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolSendGtmEmail, (*ToolsFactory).SendGtmEmail, []ToolTag{TagGTM}, PlacementServer, false},
@@ -827,6 +829,7 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolLinkGtmEventContact, (*ToolsFactory).LinkGtmEventContact, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolGetGtmEventFinderConfig, (*ToolsFactory).GetGtmEventFinderConfig, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmEvents, (*ToolsFactory).SaveGtmEvents, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolParseGtmEventFeed, (*ToolsFactory).ParseGtmEventFeed, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.

@@ -45,6 +45,14 @@ describe("sidebarProjectPrefs", () => {
     settings = withSidebarProjectChange(settings, "o1", { kind: "pin", projectId: "a", on: false });
     expect(settings).toEqual({});
   });
+
+  it("hides and unhides several rows in one change, unpinning what it hides", () => {
+    let settings = withSidebarProjectChange({ o2: { hidden: ["z"] } }, "o1", { kind: "pin", projectId: "a", on: true });
+    settings = withSidebarProjectChange(settings, "o1", { kind: "hideMany", projectIds: ["a", "b", "app:c"], on: true });
+    expect(settings).toEqual({ o1: { hidden: ["a", "b", "app:c"] }, o2: { hidden: ["z"] } });
+    settings = withSidebarProjectChange(settings, "o1", { kind: "hideMany", projectIds: ["a", "app:c"], on: false });
+    expect(settings).toEqual({ o1: { hidden: ["b"] }, o2: { hidden: ["z"] } });
+  });
 });
 
 describe("sidebarProjectPrefs: the remembered chat filter (additive `filter`)", () => {

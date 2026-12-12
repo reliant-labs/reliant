@@ -155,6 +155,9 @@ func channelOut(c gtmsvc.Channel) *pb.GtmChannel {
 		ChannelTypes:         c.ChannelTypes,
 		FromAddress:          c.FromAddress,
 		ComposeNetwork:       c.ComposeNetwork,
+		UtmSource:            c.UTMSource,
+		UtmMedium:            c.UTMMedium,
+		LinkTagging:          enumOut[pb.GtmChannelLinkTagging](c.LinkTagging, pb.GtmChannelLinkTagging_value),
 	}
 }
 
@@ -310,6 +313,7 @@ func campaignOut(c gtmsvc.Campaign) *pb.GtmCampaign {
 		DirectionUpdatedBy:     c.DirectionUpdatedBy,
 		DirectionUpdatedByKind: enumOut[pb.GtmActorKind](c.DirectionUpdatedByKind, pb.GtmActorKind_value),
 		DirectionUpdatedAt:     optTimeOut(c.DirectionUpdatedAt),
+		UtmCampaign:            c.UTMCampaign,
 	}
 }
 
@@ -365,6 +369,7 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		PublishedUrl:        i.PublishedURL,
 		SentFrom:            i.SentFrom,
 		SentNote:            i.SentNote,
+		SentVia:             enumOut[pb.GtmSendMethod](i.SentVia, pb.GtmSendMethod_value),
 		GmailThreadId:       i.GmailThreadID,
 		NeedsResponse:       i.NeedsResponse,
 		LastInboundAt:       optTimeOut(i.LastInboundAt),
@@ -377,6 +382,9 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		PublishPrUrl:        i.PublishPRURL,
 		EventId:             i.EventID,
 		LatestPublication:   publicationOut(i.LatestPublication),
+		UtmTagging:          enumOut[pb.GtmUtmTagging](i.UTMTagging, pb.GtmUtmTagging_value),
+		TaggedLinks:         count32(i.TaggedLinks),
+		LinkNote:            i.LinkNote,
 	}
 }
 

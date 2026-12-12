@@ -1625,6 +1625,18 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"list_gtm_metrics": {
+		Bindable: map[string]struct{}{
+			"from":            {},
+			"include_retired": {},
+			"metric_key":      {},
+			"page_size":       {},
+			"page_token":      {},
+			"status":          {},
+			"to":              {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"list_gtm_prospects": {
 		Bindable: map[string]struct{}{
 			"campaign_id": {},
@@ -1805,6 +1817,14 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"parse_gtm_event_feed": {
+		Bindable: map[string]struct{}{
+			"error":     {},
+			"source_id": {},
+			"text":      {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"pause_trigger": {
 		Bindable: map[string]struct{}{
 			"acting_identity":     {},
@@ -1880,6 +1900,7 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"read_product_analytics": {
 		Bindable: map[string]struct{}{
+			"campaign_id": {},
 			"days":        {},
 			"environment": {},
 			"events":      {},
@@ -2033,8 +2054,11 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"save_gtm_events": {
 		Bindable: map[string]struct{}{
-			"events":    {},
-			"source_id": {},
+			"events":     {},
+			"judged":     {},
+			"judgements": {},
+			"max_new":    {},
+			"source_id":  {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -2082,6 +2106,20 @@ var generatedToolParams = map[string]ToolParams{
 			"scheduled_at":         {},
 			"status":               {},
 			"title":                {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_metric": {
+		Bindable: map[string]struct{}{
+			"expected_revision": {},
+			"id":                {},
+			"metric_key":        {},
+			"notes":             {},
+			"period_end":        {},
+			"period_start":      {},
+			"source":            {},
+			"unit":              {},
+			"value":             {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -2620,9 +2658,11 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_crm_outbox":          "gtm",
 	"list_gtm_events":              "gtm",
 	"list_gtm_facts":               "gtm",
+	"list_gtm_metrics":             "gtm",
 	"list_gtm_prospects":           "gtm",
 	"list_gtm_strategies":          "gtm",
 	"list_gtm_strategy_library":    "gtm",
+	"parse_gtm_event_feed":         "gtm",
 	"plan_gtm_crm_setup":           "gtm",
 	"read_product_analytics":       "gtm",
 	"record_gtm_reply":             "gtm",
@@ -2635,6 +2675,7 @@ var generatedFeatureGated = map[string]string{
 	"save_gtm_fact":                "gtm",
 	"save_gtm_first_party_sources": "gtm",
 	"save_gtm_item":                "gtm",
+	"save_gtm_metric":              "gtm",
 	"save_gtm_positioning":         "gtm",
 	"save_gtm_prospect":            "gtm",
 	"save_gtm_strategy":            "gtm",
