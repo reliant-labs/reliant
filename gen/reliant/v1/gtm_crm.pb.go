@@ -254,6 +254,59 @@ func (GtmCrmConnectorSource) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{3}
 }
 
+// GtmUtmEmailContent is how an email-type item's links are tagged.
+type GtmUtmEmailContent int32
+
+const (
+	GtmUtmEmailContent_GTM_UTM_EMAIL_CONTENT_UNSPECIFIED GtmUtmEmailContent = 0
+	// utm_content is the email's step in its sequence (step-1 for the first
+	// email, step-2 for its follow-up …), never an item or person id.
+	GtmUtmEmailContent_GTM_UTM_EMAIL_CONTENT_CAMPAIGN GtmUtmEmailContent = 1
+	// Emails are never tagged.
+	GtmUtmEmailContent_GTM_UTM_EMAIL_CONTENT_OFF GtmUtmEmailContent = 2
+)
+
+// Enum value maps for GtmUtmEmailContent.
+var (
+	GtmUtmEmailContent_name = map[int32]string{
+		0: "GTM_UTM_EMAIL_CONTENT_UNSPECIFIED",
+		1: "GTM_UTM_EMAIL_CONTENT_CAMPAIGN",
+		2: "GTM_UTM_EMAIL_CONTENT_OFF",
+	}
+	GtmUtmEmailContent_value = map[string]int32{
+		"GTM_UTM_EMAIL_CONTENT_UNSPECIFIED": 0,
+		"GTM_UTM_EMAIL_CONTENT_CAMPAIGN":    1,
+		"GTM_UTM_EMAIL_CONTENT_OFF":         2,
+	}
+)
+
+func (x GtmUtmEmailContent) Enum() *GtmUtmEmailContent {
+	p := new(GtmUtmEmailContent)
+	*p = x
+	return p
+}
+
+func (x GtmUtmEmailContent) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmUtmEmailContent) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_crm_proto_enumTypes[4].Descriptor()
+}
+
+func (GtmUtmEmailContent) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_crm_proto_enumTypes[4]
+}
+
+func (x GtmUtmEmailContent) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmUtmEmailContent.Descriptor instead.
+func (GtmUtmEmailContent) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{4}
+}
+
 // GtmCrmCall is one tool call rendered from a connector's mapping.
 type GtmCrmCall struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -844,8 +897,10 @@ type GtmSettings struct {
 	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// The event preferences (UpdateGtmEventPreferences writes them).
 	EventPreferences *GtmEventPreferences `protobuf:"bytes,6,opt,name=event_preferences,json=eventPreferences,proto3" json:"event_preferences,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// How the org's items' links are tagged with UTM parameters.
+	Links         *GtmLinkSettings `protobuf:"bytes,7,opt,name=links,proto3" json:"links,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GtmSettings) Reset() {
@@ -920,6 +975,192 @@ func (x *GtmSettings) GetEventPreferences() *GtmEventPreferences {
 	return nil
 }
 
+func (x *GtmSettings) GetLinks() *GtmLinkSettings {
+	if x != nil {
+		return x.Links
+	}
+	return nil
+}
+
+// GtmLinkSettings are the org's link tagging settings. When on, a save of a
+// DRAFT or REVIEW item appends utm_source, utm_medium, utm_campaign and
+// utm_content to every https link to the org's first-party domains in its
+// body (a link that already carries utm_* is left as written), so a person
+// approves the tags with the rest of the text.
+type GtmLinkSettings struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Off until a person turns it on; turning it on needs first-party
+	// domains.
+	TaggingEnabled bool `protobuf:"varint,1,opt,name=tagging_enabled,json=taggingEnabled,proto3" json:"tagging_enabled,omitempty"`
+	// Channel types whose items are never tagged unless the channel says TAG
+	// (GtmChannel.link_tagging). Default: forum, community.
+	SkipChannelTypes []string `protobuf:"bytes,2,rep,name=skip_channel_types,json=skipChannelTypes,proto3" json:"skip_channel_types,omitempty"`
+	// What an email's utm_content is: its step in the sequence (CAMPAIGN), or
+	// OFF for no tags on emails.
+	EmailContent  GtmUtmEmailContent `protobuf:"varint,3,opt,name=email_content,json=emailContent,proto3,enum=reliant.v1.GtmUtmEmailContent" json:"email_content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmLinkSettings) Reset() {
+	*x = GtmLinkSettings{}
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmLinkSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmLinkSettings) ProtoMessage() {}
+
+func (x *GtmLinkSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmLinkSettings.ProtoReflect.Descriptor instead.
+func (*GtmLinkSettings) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GtmLinkSettings) GetTaggingEnabled() bool {
+	if x != nil {
+		return x.TaggingEnabled
+	}
+	return false
+}
+
+func (x *GtmLinkSettings) GetSkipChannelTypes() []string {
+	if x != nil {
+		return x.SkipChannelTypes
+	}
+	return nil
+}
+
+func (x *GtmLinkSettings) GetEmailContent() GtmUtmEmailContent {
+	if x != nil {
+		return x.EmailContent
+	}
+	return GtmUtmEmailContent_GTM_UTM_EMAIL_CONTENT_UNSPECIFIED
+}
+
+// GtmSkipChannelTypes is a whole skipped channel types list, so an update
+// can tell "replace with this list" (set, possibly empty) from "keep" (unset).
+type GtmSkipChannelTypes struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Types         []string               `protobuf:"bytes,1,rep,name=types,proto3" json:"types,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmSkipChannelTypes) Reset() {
+	*x = GtmSkipChannelTypes{}
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmSkipChannelTypes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmSkipChannelTypes) ProtoMessage() {}
+
+func (x *GtmSkipChannelTypes) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmSkipChannelTypes.ProtoReflect.Descriptor instead.
+func (*GtmSkipChannelTypes) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GtmSkipChannelTypes) GetTypes() []string {
+	if x != nil {
+		return x.Types
+	}
+	return nil
+}
+
+// GtmLinkSettingsUpdate changes the link settings: an unset field is kept.
+type GtmLinkSettingsUpdate struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	TaggingEnabled *bool                  `protobuf:"varint,1,opt,name=tagging_enabled,json=taggingEnabled,proto3,oneof" json:"tagging_enabled,omitempty"`
+	// Set: replaces the list (possibly empty).
+	SkipChannelTypes *GtmSkipChannelTypes `protobuf:"bytes,2,opt,name=skip_channel_types,json=skipChannelTypes,proto3" json:"skip_channel_types,omitempty"`
+	EmailContent     *GtmUtmEmailContent  `protobuf:"varint,3,opt,name=email_content,json=emailContent,proto3,enum=reliant.v1.GtmUtmEmailContent,oneof" json:"email_content,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *GtmLinkSettingsUpdate) Reset() {
+	*x = GtmLinkSettingsUpdate{}
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmLinkSettingsUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmLinkSettingsUpdate) ProtoMessage() {}
+
+func (x *GtmLinkSettingsUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmLinkSettingsUpdate.ProtoReflect.Descriptor instead.
+func (*GtmLinkSettingsUpdate) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GtmLinkSettingsUpdate) GetTaggingEnabled() bool {
+	if x != nil && x.TaggingEnabled != nil {
+		return *x.TaggingEnabled
+	}
+	return false
+}
+
+func (x *GtmLinkSettingsUpdate) GetSkipChannelTypes() *GtmSkipChannelTypes {
+	if x != nil {
+		return x.SkipChannelTypes
+	}
+	return nil
+}
+
+func (x *GtmLinkSettingsUpdate) GetEmailContent() GtmUtmEmailContent {
+	if x != nil && x.EmailContent != nil {
+		return *x.EmailContent
+	}
+	return GtmUtmEmailContent_GTM_UTM_EMAIL_CONTENT_UNSPECIFIED
+}
+
 type UpdateGtmEventPreferencesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -932,7 +1173,7 @@ type UpdateGtmEventPreferencesRequest struct {
 
 func (x *UpdateGtmEventPreferencesRequest) Reset() {
 	*x = UpdateGtmEventPreferencesRequest{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[5]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -944,7 +1185,7 @@ func (x *UpdateGtmEventPreferencesRequest) String() string {
 func (*UpdateGtmEventPreferencesRequest) ProtoMessage() {}
 
 func (x *UpdateGtmEventPreferencesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[5]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -957,7 +1198,7 @@ func (x *UpdateGtmEventPreferencesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateGtmEventPreferencesRequest.ProtoReflect.Descriptor instead.
 func (*UpdateGtmEventPreferencesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{5}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *UpdateGtmEventPreferencesRequest) GetOrgId() string {
@@ -990,7 +1231,7 @@ type UpdateGtmEventPreferencesResponse struct {
 
 func (x *UpdateGtmEventPreferencesResponse) Reset() {
 	*x = UpdateGtmEventPreferencesResponse{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[6]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1002,7 +1243,7 @@ func (x *UpdateGtmEventPreferencesResponse) String() string {
 func (*UpdateGtmEventPreferencesResponse) ProtoMessage() {}
 
 func (x *UpdateGtmEventPreferencesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[6]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1015,7 +1256,7 @@ func (x *UpdateGtmEventPreferencesResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use UpdateGtmEventPreferencesResponse.ProtoReflect.Descriptor instead.
 func (*UpdateGtmEventPreferencesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{6}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *UpdateGtmEventPreferencesResponse) GetSettings() *GtmSettings {
@@ -1039,7 +1280,7 @@ type ListCrmOutboxRequest struct {
 
 func (x *ListCrmOutboxRequest) Reset() {
 	*x = ListCrmOutboxRequest{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[7]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1051,7 +1292,7 @@ func (x *ListCrmOutboxRequest) String() string {
 func (*ListCrmOutboxRequest) ProtoMessage() {}
 
 func (x *ListCrmOutboxRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[7]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1064,7 +1305,7 @@ func (x *ListCrmOutboxRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCrmOutboxRequest.ProtoReflect.Descriptor instead.
 func (*ListCrmOutboxRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{7}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListCrmOutboxRequest) GetOrgId() string {
@@ -1108,7 +1349,7 @@ type ListCrmOutboxResponse struct {
 
 func (x *ListCrmOutboxResponse) Reset() {
 	*x = ListCrmOutboxResponse{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[8]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1120,7 +1361,7 @@ func (x *ListCrmOutboxResponse) String() string {
 func (*ListCrmOutboxResponse) ProtoMessage() {}
 
 func (x *ListCrmOutboxResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[8]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1133,7 +1374,7 @@ func (x *ListCrmOutboxResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCrmOutboxResponse.ProtoReflect.Descriptor instead.
 func (*ListCrmOutboxResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{8}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListCrmOutboxResponse) GetRows() []*GtmCrmOutboxRow {
@@ -1176,7 +1417,7 @@ type AckCrmSyncRequest struct {
 
 func (x *AckCrmSyncRequest) Reset() {
 	*x = AckCrmSyncRequest{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[9]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1188,7 +1429,7 @@ func (x *AckCrmSyncRequest) String() string {
 func (*AckCrmSyncRequest) ProtoMessage() {}
 
 func (x *AckCrmSyncRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[9]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1201,7 +1442,7 @@ func (x *AckCrmSyncRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckCrmSyncRequest.ProtoReflect.Descriptor instead.
 func (*AckCrmSyncRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{9}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AckCrmSyncRequest) GetOrgId() string {
@@ -1258,7 +1499,7 @@ type AckCrmSyncResponse struct {
 
 func (x *AckCrmSyncResponse) Reset() {
 	*x = AckCrmSyncResponse{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[10]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1270,7 +1511,7 @@ func (x *AckCrmSyncResponse) String() string {
 func (*AckCrmSyncResponse) ProtoMessage() {}
 
 func (x *AckCrmSyncResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[10]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1283,7 +1524,7 @@ func (x *AckCrmSyncResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckCrmSyncResponse.ProtoReflect.Descriptor instead.
 func (*AckCrmSyncResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{10}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AckCrmSyncResponse) GetRow() *GtmCrmOutboxRow {
@@ -1310,7 +1551,7 @@ type RetryCrmSyncRequest struct {
 
 func (x *RetryCrmSyncRequest) Reset() {
 	*x = RetryCrmSyncRequest{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[11]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1322,7 +1563,7 @@ func (x *RetryCrmSyncRequest) String() string {
 func (*RetryCrmSyncRequest) ProtoMessage() {}
 
 func (x *RetryCrmSyncRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[11]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1335,7 +1576,7 @@ func (x *RetryCrmSyncRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryCrmSyncRequest.ProtoReflect.Descriptor instead.
 func (*RetryCrmSyncRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RetryCrmSyncRequest) GetOrgId() string {
@@ -1361,7 +1602,7 @@ type RetryCrmSyncResponse struct {
 
 func (x *RetryCrmSyncResponse) Reset() {
 	*x = RetryCrmSyncResponse{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[12]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1373,7 +1614,7 @@ func (x *RetryCrmSyncResponse) String() string {
 func (*RetryCrmSyncResponse) ProtoMessage() {}
 
 func (x *RetryCrmSyncResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[12]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1386,7 +1627,7 @@ func (x *RetryCrmSyncResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetryCrmSyncResponse.ProtoReflect.Descriptor instead.
 func (*RetryCrmSyncResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RetryCrmSyncResponse) GetRow() *GtmCrmOutboxRow {
@@ -1405,7 +1646,7 @@ type ListCrmConnectorsRequest struct {
 
 func (x *ListCrmConnectorsRequest) Reset() {
 	*x = ListCrmConnectorsRequest{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[13]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1417,7 +1658,7 @@ func (x *ListCrmConnectorsRequest) String() string {
 func (*ListCrmConnectorsRequest) ProtoMessage() {}
 
 func (x *ListCrmConnectorsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[13]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1430,7 +1671,7 @@ func (x *ListCrmConnectorsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCrmConnectorsRequest.ProtoReflect.Descriptor instead.
 func (*ListCrmConnectorsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListCrmConnectorsRequest) GetOrgId() string {
@@ -1450,7 +1691,7 @@ type ListCrmConnectorsResponse struct {
 
 func (x *ListCrmConnectorsResponse) Reset() {
 	*x = ListCrmConnectorsResponse{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[14]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1462,7 +1703,7 @@ func (x *ListCrmConnectorsResponse) String() string {
 func (*ListCrmConnectorsResponse) ProtoMessage() {}
 
 func (x *ListCrmConnectorsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[14]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1475,7 +1716,7 @@ func (x *ListCrmConnectorsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCrmConnectorsResponse.ProtoReflect.Descriptor instead.
 func (*ListCrmConnectorsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{14}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListCrmConnectorsResponse) GetConnectors() []*GtmCrmConnector {
@@ -1505,7 +1746,7 @@ type UpsertCrmConnectorRequest struct {
 
 func (x *UpsertCrmConnectorRequest) Reset() {
 	*x = UpsertCrmConnectorRequest{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[15]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1517,7 +1758,7 @@ func (x *UpsertCrmConnectorRequest) String() string {
 func (*UpsertCrmConnectorRequest) ProtoMessage() {}
 
 func (x *UpsertCrmConnectorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[15]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1530,7 +1771,7 @@ func (x *UpsertCrmConnectorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertCrmConnectorRequest.ProtoReflect.Descriptor instead.
 func (*UpsertCrmConnectorRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{15}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UpsertCrmConnectorRequest) GetOrgId() string {
@@ -1612,7 +1853,7 @@ type UpsertCrmConnectorResponse struct {
 
 func (x *UpsertCrmConnectorResponse) Reset() {
 	*x = UpsertCrmConnectorResponse{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[16]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1624,7 +1865,7 @@ func (x *UpsertCrmConnectorResponse) String() string {
 func (*UpsertCrmConnectorResponse) ProtoMessage() {}
 
 func (x *UpsertCrmConnectorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[16]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1637,7 +1878,7 @@ func (x *UpsertCrmConnectorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertCrmConnectorResponse.ProtoReflect.Descriptor instead.
 func (*UpsertCrmConnectorResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UpsertCrmConnectorResponse) GetConnector() *GtmCrmConnector {
@@ -1658,7 +1899,7 @@ type TestCrmConnectorRequest struct {
 
 func (x *TestCrmConnectorRequest) Reset() {
 	*x = TestCrmConnectorRequest{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[17]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1670,7 +1911,7 @@ func (x *TestCrmConnectorRequest) String() string {
 func (*TestCrmConnectorRequest) ProtoMessage() {}
 
 func (x *TestCrmConnectorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[17]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1683,7 +1924,7 @@ func (x *TestCrmConnectorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestCrmConnectorRequest.ProtoReflect.Descriptor instead.
 func (*TestCrmConnectorRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TestCrmConnectorRequest) GetOrgId() string {
@@ -1720,7 +1961,7 @@ type GtmCrmTestResult struct {
 
 func (x *GtmCrmTestResult) Reset() {
 	*x = GtmCrmTestResult{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[18]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1732,7 +1973,7 @@ func (x *GtmCrmTestResult) String() string {
 func (*GtmCrmTestResult) ProtoMessage() {}
 
 func (x *GtmCrmTestResult) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[18]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1745,7 +1986,7 @@ func (x *GtmCrmTestResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmCrmTestResult.ProtoReflect.Descriptor instead.
 func (*GtmCrmTestResult) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GtmCrmTestResult) GetKind() GtmCrmOutboxKind {
@@ -1781,7 +2022,7 @@ type TestCrmConnectorResponse struct {
 
 func (x *TestCrmConnectorResponse) Reset() {
 	*x = TestCrmConnectorResponse{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[19]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1793,7 +2034,7 @@ func (x *TestCrmConnectorResponse) String() string {
 func (*TestCrmConnectorResponse) ProtoMessage() {}
 
 func (x *TestCrmConnectorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[19]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1806,7 +2047,7 @@ func (x *TestCrmConnectorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestCrmConnectorResponse.ProtoReflect.Descriptor instead.
 func (*TestCrmConnectorResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *TestCrmConnectorResponse) GetResults() []*GtmCrmTestResult {
@@ -1832,7 +2073,7 @@ type GetGtmSettingsRequest struct {
 
 func (x *GetGtmSettingsRequest) Reset() {
 	*x = GetGtmSettingsRequest{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[20]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1844,7 +2085,7 @@ func (x *GetGtmSettingsRequest) String() string {
 func (*GetGtmSettingsRequest) ProtoMessage() {}
 
 func (x *GetGtmSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[20]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1857,7 +2098,7 @@ func (x *GetGtmSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGtmSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetGtmSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetGtmSettingsRequest) GetOrgId() string {
@@ -1876,7 +2117,7 @@ type GetGtmSettingsResponse struct {
 
 func (x *GetGtmSettingsResponse) Reset() {
 	*x = GetGtmSettingsResponse{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[21]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1888,7 +2129,7 @@ func (x *GetGtmSettingsResponse) String() string {
 func (*GetGtmSettingsResponse) ProtoMessage() {}
 
 func (x *GetGtmSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[21]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1901,7 +2142,7 @@ func (x *GetGtmSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGtmSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetGtmSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetGtmSettingsResponse) GetSettings() *GtmSettings {
@@ -1917,13 +2158,15 @@ type UpdateGtmSettingsRequest struct {
 	// 0 for none saved yet.
 	ExpectedRevision int32 `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
 	CrmIncludeBodies bool  `protobuf:"varint,3,opt,name=crm_include_bodies,json=crmIncludeBodies,proto3" json:"crm_include_bodies,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Set: changes the link settings; unset keeps them.
+	Links         *GtmLinkSettingsUpdate `protobuf:"bytes,4,opt,name=links,proto3" json:"links,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateGtmSettingsRequest) Reset() {
 	*x = UpdateGtmSettingsRequest{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[22]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1935,7 +2178,7 @@ func (x *UpdateGtmSettingsRequest) String() string {
 func (*UpdateGtmSettingsRequest) ProtoMessage() {}
 
 func (x *UpdateGtmSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[22]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1948,7 +2191,7 @@ func (x *UpdateGtmSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateGtmSettingsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateGtmSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{22}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *UpdateGtmSettingsRequest) GetOrgId() string {
@@ -1972,6 +2215,13 @@ func (x *UpdateGtmSettingsRequest) GetCrmIncludeBodies() bool {
 	return false
 }
 
+func (x *UpdateGtmSettingsRequest) GetLinks() *GtmLinkSettingsUpdate {
+	if x != nil {
+		return x.Links
+	}
+	return nil
+}
+
 type UpdateGtmSettingsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Settings      *GtmSettings           `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
@@ -1981,7 +2231,7 @@ type UpdateGtmSettingsResponse struct {
 
 func (x *UpdateGtmSettingsResponse) Reset() {
 	*x = UpdateGtmSettingsResponse{}
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[23]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1993,7 +2243,7 @@ func (x *UpdateGtmSettingsResponse) String() string {
 func (*UpdateGtmSettingsResponse) ProtoMessage() {}
 
 func (x *UpdateGtmSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[23]
+	mi := &file_reliant_v1_gtm_crm_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2006,7 +2256,7 @@ func (x *UpdateGtmSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateGtmSettingsResponse.ProtoReflect.Descriptor instead.
 func (*UpdateGtmSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{23}
+	return file_reliant_v1_gtm_crm_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *UpdateGtmSettingsResponse) GetSettings() *GtmSettings {
@@ -2086,7 +2336,7 @@ const file_reliant_v1_gtm_crm_proto_rawDesc = "" +
 	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"updated_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12(\n" +
-	"\x10setup_state_json\x18\x0f \x01(\tR\x0esetupStateJson\"\x96\x02\n" +
+	"\x10setup_state_json\x18\x0f \x01(\tR\x0esetupStateJson\"\xc9\x02\n" +
 	"\vGtmSettings\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12,\n" +
 	"\x12crm_include_bodies\x18\x02 \x01(\bR\x10crmIncludeBodies\x12\x1a\n" +
@@ -2095,7 +2345,21 @@ const file_reliant_v1_gtm_crm_proto_rawDesc = "" +
 	"updated_by\x18\x04 \x01(\tR\tupdatedBy\x129\n" +
 	"\n" +
 	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12L\n" +
-	"\x11event_preferences\x18\x06 \x01(\v2\x1f.reliant.v1.GtmEventPreferencesR\x10eventPreferences\"\xc2\x01\n" +
+	"\x11event_preferences\x18\x06 \x01(\v2\x1f.reliant.v1.GtmEventPreferencesR\x10eventPreferences\x121\n" +
+	"\x05links\x18\a \x01(\v2\x1b.reliant.v1.GtmLinkSettingsR\x05links\"\xad\x01\n" +
+	"\x0fGtmLinkSettings\x12'\n" +
+	"\x0ftagging_enabled\x18\x01 \x01(\bR\x0etaggingEnabled\x12,\n" +
+	"\x12skip_channel_types\x18\x02 \x03(\tR\x10skipChannelTypes\x12C\n" +
+	"\remail_content\x18\x03 \x01(\x0e2\x1e.reliant.v1.GtmUtmEmailContentR\femailContent\"L\n" +
+	"\x13GtmSkipChannelTypes\x125\n" +
+	"\x05types\x18\x01 \x03(\tB\x1f\xbaH\x1c\x92\x01\x19\x10 \"\x15r\x132\x11^[a-z0-9-]{1,32}$R\x05types\"\x90\x02\n" +
+	"\x15GtmLinkSettingsUpdate\x12,\n" +
+	"\x0ftagging_enabled\x18\x01 \x01(\bH\x00R\x0etaggingEnabled\x88\x01\x01\x12M\n" +
+	"\x12skip_channel_types\x18\x02 \x01(\v2\x1f.reliant.v1.GtmSkipChannelTypesR\x10skipChannelTypes\x12T\n" +
+	"\remail_content\x18\x03 \x01(\x0e2\x1e.reliant.v1.GtmUtmEmailContentB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x01R\femailContent\x88\x01\x01B\x12\n" +
+	"\x10_tagging_enabledB\x10\n" +
+	"\x0e_email_content\"\xc2\x01\n" +
 	" UpdateGtmEventPreferencesRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x124\n" +
 	"\x11expected_revision\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x10expectedRevision\x12I\n" +
@@ -2165,11 +2429,12 @@ const file_reliant_v1_gtm_crm_proto_rawDesc = "" +
 	"\x15GetGtmSettingsRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"M\n" +
 	"\x16GetGtmSettingsResponse\x123\n" +
-	"\bsettings\x18\x01 \x01(\v2\x17.reliant.v1.GtmSettingsR\bsettings\"\x9d\x01\n" +
+	"\bsettings\x18\x01 \x01(\v2\x17.reliant.v1.GtmSettingsR\bsettings\"\xd6\x01\n" +
 	"\x18UpdateGtmSettingsRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x124\n" +
 	"\x11expected_revision\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x10expectedRevision\x12,\n" +
-	"\x12crm_include_bodies\x18\x03 \x01(\bR\x10crmIncludeBodies\"P\n" +
+	"\x12crm_include_bodies\x18\x03 \x01(\bR\x10crmIncludeBodies\x127\n" +
+	"\x05links\x18\x04 \x01(\v2!.reliant.v1.GtmLinkSettingsUpdateR\x05links\"P\n" +
 	"\x19UpdateGtmSettingsResponse\x123\n" +
 	"\bsettings\x18\x01 \x01(\v2\x17.reliant.v1.GtmSettingsR\bsettings*\x82\x02\n" +
 	"\x10GtmCrmOutboxKind\x12#\n" +
@@ -2192,7 +2457,11 @@ const file_reliant_v1_gtm_crm_proto_rawDesc = "" +
 	"\x15GtmCrmConnectorSource\x12(\n" +
 	"$GTM_CRM_CONNECTOR_SOURCE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dGTM_CRM_CONNECTOR_SOURCE_SEED\x10\x01\x12#\n" +
-	"\x1fGTM_CRM_CONNECTOR_SOURCE_PERSON\x10\x02B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
+	"\x1fGTM_CRM_CONNECTOR_SOURCE_PERSON\x10\x02*~\n" +
+	"\x12GtmUtmEmailContent\x12%\n" +
+	"!GTM_UTM_EMAIL_CONTENT_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eGTM_UTM_EMAIL_CONTENT_CAMPAIGN\x10\x01\x12\x1d\n" +
+	"\x19GTM_UTM_EMAIL_CONTENT_OFF\x10\x02B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
 	file_reliant_v1_gtm_crm_proto_rawDescOnce sync.Once
@@ -2206,75 +2475,84 @@ func file_reliant_v1_gtm_crm_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_gtm_crm_proto_rawDescData
 }
 
-var file_reliant_v1_gtm_crm_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_reliant_v1_gtm_crm_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_reliant_v1_gtm_crm_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_reliant_v1_gtm_crm_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_reliant_v1_gtm_crm_proto_goTypes = []any{
 	(GtmCrmOutboxKind)(0),                     // 0: reliant.v1.GtmCrmOutboxKind
 	(GtmCrmOutboxStatus)(0),                   // 1: reliant.v1.GtmCrmOutboxStatus
 	(GtmCrmConnectorKind)(0),                  // 2: reliant.v1.GtmCrmConnectorKind
 	(GtmCrmConnectorSource)(0),                // 3: reliant.v1.GtmCrmConnectorSource
-	(*GtmCrmCall)(nil),                        // 4: reliant.v1.GtmCrmCall
-	(*GtmCrmRendered)(nil),                    // 5: reliant.v1.GtmCrmRendered
-	(*GtmCrmOutboxRow)(nil),                   // 6: reliant.v1.GtmCrmOutboxRow
-	(*GtmCrmConnector)(nil),                   // 7: reliant.v1.GtmCrmConnector
-	(*GtmSettings)(nil),                       // 8: reliant.v1.GtmSettings
-	(*UpdateGtmEventPreferencesRequest)(nil),  // 9: reliant.v1.UpdateGtmEventPreferencesRequest
-	(*UpdateGtmEventPreferencesResponse)(nil), // 10: reliant.v1.UpdateGtmEventPreferencesResponse
-	(*ListCrmOutboxRequest)(nil),              // 11: reliant.v1.ListCrmOutboxRequest
-	(*ListCrmOutboxResponse)(nil),             // 12: reliant.v1.ListCrmOutboxResponse
-	(*AckCrmSyncRequest)(nil),                 // 13: reliant.v1.AckCrmSyncRequest
-	(*AckCrmSyncResponse)(nil),                // 14: reliant.v1.AckCrmSyncResponse
-	(*RetryCrmSyncRequest)(nil),               // 15: reliant.v1.RetryCrmSyncRequest
-	(*RetryCrmSyncResponse)(nil),              // 16: reliant.v1.RetryCrmSyncResponse
-	(*ListCrmConnectorsRequest)(nil),          // 17: reliant.v1.ListCrmConnectorsRequest
-	(*ListCrmConnectorsResponse)(nil),         // 18: reliant.v1.ListCrmConnectorsResponse
-	(*UpsertCrmConnectorRequest)(nil),         // 19: reliant.v1.UpsertCrmConnectorRequest
-	(*UpsertCrmConnectorResponse)(nil),        // 20: reliant.v1.UpsertCrmConnectorResponse
-	(*TestCrmConnectorRequest)(nil),           // 21: reliant.v1.TestCrmConnectorRequest
-	(*GtmCrmTestResult)(nil),                  // 22: reliant.v1.GtmCrmTestResult
-	(*TestCrmConnectorResponse)(nil),          // 23: reliant.v1.TestCrmConnectorResponse
-	(*GetGtmSettingsRequest)(nil),             // 24: reliant.v1.GetGtmSettingsRequest
-	(*GetGtmSettingsResponse)(nil),            // 25: reliant.v1.GetGtmSettingsResponse
-	(*UpdateGtmSettingsRequest)(nil),          // 26: reliant.v1.UpdateGtmSettingsRequest
-	(*UpdateGtmSettingsResponse)(nil),         // 27: reliant.v1.UpdateGtmSettingsResponse
-	(*timestamppb.Timestamp)(nil),             // 28: google.protobuf.Timestamp
-	(*GtmEventPreferences)(nil),               // 29: reliant.v1.GtmEventPreferences
+	(GtmUtmEmailContent)(0),                   // 4: reliant.v1.GtmUtmEmailContent
+	(*GtmCrmCall)(nil),                        // 5: reliant.v1.GtmCrmCall
+	(*GtmCrmRendered)(nil),                    // 6: reliant.v1.GtmCrmRendered
+	(*GtmCrmOutboxRow)(nil),                   // 7: reliant.v1.GtmCrmOutboxRow
+	(*GtmCrmConnector)(nil),                   // 8: reliant.v1.GtmCrmConnector
+	(*GtmSettings)(nil),                       // 9: reliant.v1.GtmSettings
+	(*GtmLinkSettings)(nil),                   // 10: reliant.v1.GtmLinkSettings
+	(*GtmSkipChannelTypes)(nil),               // 11: reliant.v1.GtmSkipChannelTypes
+	(*GtmLinkSettingsUpdate)(nil),             // 12: reliant.v1.GtmLinkSettingsUpdate
+	(*UpdateGtmEventPreferencesRequest)(nil),  // 13: reliant.v1.UpdateGtmEventPreferencesRequest
+	(*UpdateGtmEventPreferencesResponse)(nil), // 14: reliant.v1.UpdateGtmEventPreferencesResponse
+	(*ListCrmOutboxRequest)(nil),              // 15: reliant.v1.ListCrmOutboxRequest
+	(*ListCrmOutboxResponse)(nil),             // 16: reliant.v1.ListCrmOutboxResponse
+	(*AckCrmSyncRequest)(nil),                 // 17: reliant.v1.AckCrmSyncRequest
+	(*AckCrmSyncResponse)(nil),                // 18: reliant.v1.AckCrmSyncResponse
+	(*RetryCrmSyncRequest)(nil),               // 19: reliant.v1.RetryCrmSyncRequest
+	(*RetryCrmSyncResponse)(nil),              // 20: reliant.v1.RetryCrmSyncResponse
+	(*ListCrmConnectorsRequest)(nil),          // 21: reliant.v1.ListCrmConnectorsRequest
+	(*ListCrmConnectorsResponse)(nil),         // 22: reliant.v1.ListCrmConnectorsResponse
+	(*UpsertCrmConnectorRequest)(nil),         // 23: reliant.v1.UpsertCrmConnectorRequest
+	(*UpsertCrmConnectorResponse)(nil),        // 24: reliant.v1.UpsertCrmConnectorResponse
+	(*TestCrmConnectorRequest)(nil),           // 25: reliant.v1.TestCrmConnectorRequest
+	(*GtmCrmTestResult)(nil),                  // 26: reliant.v1.GtmCrmTestResult
+	(*TestCrmConnectorResponse)(nil),          // 27: reliant.v1.TestCrmConnectorResponse
+	(*GetGtmSettingsRequest)(nil),             // 28: reliant.v1.GetGtmSettingsRequest
+	(*GetGtmSettingsResponse)(nil),            // 29: reliant.v1.GetGtmSettingsResponse
+	(*UpdateGtmSettingsRequest)(nil),          // 30: reliant.v1.UpdateGtmSettingsRequest
+	(*UpdateGtmSettingsResponse)(nil),         // 31: reliant.v1.UpdateGtmSettingsResponse
+	(*timestamppb.Timestamp)(nil),             // 32: google.protobuf.Timestamp
+	(*GtmEventPreferences)(nil),               // 33: reliant.v1.GtmEventPreferences
 }
 var file_reliant_v1_gtm_crm_proto_depIdxs = []int32{
-	4,  // 0: reliant.v1.GtmCrmRendered.call:type_name -> reliant.v1.GtmCrmCall
-	4,  // 1: reliant.v1.GtmCrmRendered.read_call:type_name -> reliant.v1.GtmCrmCall
+	5,  // 0: reliant.v1.GtmCrmRendered.call:type_name -> reliant.v1.GtmCrmCall
+	5,  // 1: reliant.v1.GtmCrmRendered.read_call:type_name -> reliant.v1.GtmCrmCall
 	0,  // 2: reliant.v1.GtmCrmOutboxRow.kind:type_name -> reliant.v1.GtmCrmOutboxKind
 	1,  // 3: reliant.v1.GtmCrmOutboxRow.status:type_name -> reliant.v1.GtmCrmOutboxStatus
-	28, // 4: reliant.v1.GtmCrmOutboxRow.created_at:type_name -> google.protobuf.Timestamp
-	28, // 5: reliant.v1.GtmCrmOutboxRow.done_at:type_name -> google.protobuf.Timestamp
-	5,  // 6: reliant.v1.GtmCrmOutboxRow.rendered:type_name -> reliant.v1.GtmCrmRendered
+	32, // 4: reliant.v1.GtmCrmOutboxRow.created_at:type_name -> google.protobuf.Timestamp
+	32, // 5: reliant.v1.GtmCrmOutboxRow.done_at:type_name -> google.protobuf.Timestamp
+	6,  // 6: reliant.v1.GtmCrmOutboxRow.rendered:type_name -> reliant.v1.GtmCrmRendered
 	2,  // 7: reliant.v1.GtmCrmConnector.kind:type_name -> reliant.v1.GtmCrmConnectorKind
 	3,  // 8: reliant.v1.GtmCrmConnector.source:type_name -> reliant.v1.GtmCrmConnectorSource
-	28, // 9: reliant.v1.GtmCrmConnector.created_at:type_name -> google.protobuf.Timestamp
-	28, // 10: reliant.v1.GtmCrmConnector.updated_at:type_name -> google.protobuf.Timestamp
-	28, // 11: reliant.v1.GtmSettings.updated_at:type_name -> google.protobuf.Timestamp
-	29, // 12: reliant.v1.GtmSettings.event_preferences:type_name -> reliant.v1.GtmEventPreferences
-	29, // 13: reliant.v1.UpdateGtmEventPreferencesRequest.preferences:type_name -> reliant.v1.GtmEventPreferences
-	8,  // 14: reliant.v1.UpdateGtmEventPreferencesResponse.settings:type_name -> reliant.v1.GtmSettings
-	1,  // 15: reliant.v1.ListCrmOutboxRequest.status:type_name -> reliant.v1.GtmCrmOutboxStatus
-	6,  // 16: reliant.v1.ListCrmOutboxResponse.rows:type_name -> reliant.v1.GtmCrmOutboxRow
-	7,  // 17: reliant.v1.ListCrmOutboxResponse.connector:type_name -> reliant.v1.GtmCrmConnector
-	1,  // 18: reliant.v1.AckCrmSyncRequest.status:type_name -> reliant.v1.GtmCrmOutboxStatus
-	6,  // 19: reliant.v1.AckCrmSyncResponse.row:type_name -> reliant.v1.GtmCrmOutboxRow
-	6,  // 20: reliant.v1.RetryCrmSyncResponse.row:type_name -> reliant.v1.GtmCrmOutboxRow
-	7,  // 21: reliant.v1.ListCrmConnectorsResponse.connectors:type_name -> reliant.v1.GtmCrmConnector
-	2,  // 22: reliant.v1.UpsertCrmConnectorRequest.kind:type_name -> reliant.v1.GtmCrmConnectorKind
-	7,  // 23: reliant.v1.UpsertCrmConnectorResponse.connector:type_name -> reliant.v1.GtmCrmConnector
-	0,  // 24: reliant.v1.GtmCrmTestResult.kind:type_name -> reliant.v1.GtmCrmOutboxKind
-	5,  // 25: reliant.v1.GtmCrmTestResult.rendered:type_name -> reliant.v1.GtmCrmRendered
-	22, // 26: reliant.v1.TestCrmConnectorResponse.results:type_name -> reliant.v1.GtmCrmTestResult
-	8,  // 27: reliant.v1.GetGtmSettingsResponse.settings:type_name -> reliant.v1.GtmSettings
-	8,  // 28: reliant.v1.UpdateGtmSettingsResponse.settings:type_name -> reliant.v1.GtmSettings
-	29, // [29:29] is the sub-list for method output_type
-	29, // [29:29] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	32, // 9: reliant.v1.GtmCrmConnector.created_at:type_name -> google.protobuf.Timestamp
+	32, // 10: reliant.v1.GtmCrmConnector.updated_at:type_name -> google.protobuf.Timestamp
+	32, // 11: reliant.v1.GtmSettings.updated_at:type_name -> google.protobuf.Timestamp
+	33, // 12: reliant.v1.GtmSettings.event_preferences:type_name -> reliant.v1.GtmEventPreferences
+	10, // 13: reliant.v1.GtmSettings.links:type_name -> reliant.v1.GtmLinkSettings
+	4,  // 14: reliant.v1.GtmLinkSettings.email_content:type_name -> reliant.v1.GtmUtmEmailContent
+	11, // 15: reliant.v1.GtmLinkSettingsUpdate.skip_channel_types:type_name -> reliant.v1.GtmSkipChannelTypes
+	4,  // 16: reliant.v1.GtmLinkSettingsUpdate.email_content:type_name -> reliant.v1.GtmUtmEmailContent
+	33, // 17: reliant.v1.UpdateGtmEventPreferencesRequest.preferences:type_name -> reliant.v1.GtmEventPreferences
+	9,  // 18: reliant.v1.UpdateGtmEventPreferencesResponse.settings:type_name -> reliant.v1.GtmSettings
+	1,  // 19: reliant.v1.ListCrmOutboxRequest.status:type_name -> reliant.v1.GtmCrmOutboxStatus
+	7,  // 20: reliant.v1.ListCrmOutboxResponse.rows:type_name -> reliant.v1.GtmCrmOutboxRow
+	8,  // 21: reliant.v1.ListCrmOutboxResponse.connector:type_name -> reliant.v1.GtmCrmConnector
+	1,  // 22: reliant.v1.AckCrmSyncRequest.status:type_name -> reliant.v1.GtmCrmOutboxStatus
+	7,  // 23: reliant.v1.AckCrmSyncResponse.row:type_name -> reliant.v1.GtmCrmOutboxRow
+	7,  // 24: reliant.v1.RetryCrmSyncResponse.row:type_name -> reliant.v1.GtmCrmOutboxRow
+	8,  // 25: reliant.v1.ListCrmConnectorsResponse.connectors:type_name -> reliant.v1.GtmCrmConnector
+	2,  // 26: reliant.v1.UpsertCrmConnectorRequest.kind:type_name -> reliant.v1.GtmCrmConnectorKind
+	8,  // 27: reliant.v1.UpsertCrmConnectorResponse.connector:type_name -> reliant.v1.GtmCrmConnector
+	0,  // 28: reliant.v1.GtmCrmTestResult.kind:type_name -> reliant.v1.GtmCrmOutboxKind
+	6,  // 29: reliant.v1.GtmCrmTestResult.rendered:type_name -> reliant.v1.GtmCrmRendered
+	26, // 30: reliant.v1.TestCrmConnectorResponse.results:type_name -> reliant.v1.GtmCrmTestResult
+	9,  // 31: reliant.v1.GetGtmSettingsResponse.settings:type_name -> reliant.v1.GtmSettings
+	12, // 32: reliant.v1.UpdateGtmSettingsRequest.links:type_name -> reliant.v1.GtmLinkSettingsUpdate
+	9,  // 33: reliant.v1.UpdateGtmSettingsResponse.settings:type_name -> reliant.v1.GtmSettings
+	34, // [34:34] is the sub-list for method output_type
+	34, // [34:34] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_gtm_crm_proto_init() }
@@ -2284,13 +2562,14 @@ func file_reliant_v1_gtm_crm_proto_init() {
 	}
 	file_reliant_v1_gtm_events_proto_init()
 	file_reliant_v1_gtm_crm_proto_msgTypes[7].OneofWrappers = []any{}
+	file_reliant_v1_gtm_crm_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_gtm_crm_proto_rawDesc), len(file_reliant_v1_gtm_crm_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   24,
+			NumEnums:      5,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
