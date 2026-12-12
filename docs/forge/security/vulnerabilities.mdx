@@ -59,7 +59,7 @@ To enable it:
 
 1. Create a Reliant Cloud access token with the `vuln:read` scope. A token bound to one environment follows only that environment.
 2. Add a **Reliant Cloud** connection with that token.
-3. In the Reliant project that holds the forge project's repository, enable the `vuln-patch` workflow's **new-vulnerability** trigger with that connection. Set `forge_projects` to the forge projects to follow, by the name in their `forge.yaml`, and `min_severity` to the lowest severity worth a pull request (`high` by default). If the forge project isn't at the repository root, set `project` to its path.
+3. In the Reliant project that holds the forge project's repository, enable the `vuln-patch` workflow's **new-vulnerability** trigger with that connection. Set `forge_projects` to the single forge project to follow, by the name in its `forge.yaml`, and `min_severity` to the lowest severity worth a pull request (`high` by default). Each activation supports at most one forge project: use separate activations to follow multiple projects. If the forge project isn't at the repository root, set `project` to its path; the workflow checks that path's forge project name against the event before patching.
 
 What it does:
 

@@ -91,10 +91,12 @@ inputs:
   forge_projects:
     type: reliant_cloud.project
     multi: true
+    max_items: 1
     default: []
     description: >-
-      The new-vulnerability trigger's scope: the forge projects, by the name in their forge.yaml, whose new
-      vulnerabilities start a run. Empty: the trigger follows none. Only the trigger reads it.
+      The new-vulnerability trigger's scope: at most one forge project, by the name in its forge.yaml, whose new
+      vulnerabilities start a run. Set project to its path in the worktree. Use a separate activation for each
+      project; one activation cannot map multiple projects to checkout paths. Empty: follows none. Only the trigger reads it.
   event_project:
     type: string
     default: ""
@@ -295,7 +297,7 @@ nodes:
     with:
       owner: "{{ nodes.where.repo.split('/')[0] }}"
       repo: "{{ nodes.where.repo.split('/')[1] }}"
-      marker: "<sub>vuln-patch:env:{{ inputs.env }}</sub>"
+      marker: "<sub>vuln-patch:project:{{ inputs.project == '' ? '.' : inputs.project }}:env:{{ inputs.env }}</sub>"
 
   - id: already_open
     type: save_message
@@ -558,7 +560,7 @@ nodes:
 
         ---
         🤖 Opened by the **vuln-patch** workflow ({{ nodes.publish.files_changed }} files, +{{ nodes.publish.insertions }} -{{ nodes.publish.deletions }}). It never merges; a person reviews and merges.
-        <sub>vuln-patch:env:{{ inputs.env }}</sub>
+        <sub>vuln-patch:project:{{ inputs.project == '' ? '.' : inputs.project }}:env:{{ inputs.env }}</sub>
 
   - id: pr_failed
     type: save_message

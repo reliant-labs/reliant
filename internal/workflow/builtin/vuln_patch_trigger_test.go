@@ -2,10 +2,14 @@
 package builtin_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
+	"github.com/reliant-labs/reliant/internal/workflow/validation"
 )
 
 // vuln-patch's new-vulnerability trigger (reliant_cloud/vulnerability.found)
@@ -32,6 +36,46 @@ func vulnEvent(project, env, severity string, fixable bool) (map[string]any, map
 			"severity": severity, "kev": false, "fixable": fixable,
 		},
 	}, attrs
+}
+
+func TestVulnPatchActivationRejectsTwoProjects(t *testing.T) {
+	t.Parallel()
+	wf := packWorkflow(t, "vuln-patch")
+	wt := triggerNamed(t, wf, "new-vulnerability")
+	issues := validation.ValidateActivationParams(wf.GetInputs(), wt.GetInputs(), map[string]any{
+		"forge_projects": []any{"shop", "blog"},
+	})
+	require.Len(t, issues, 1)
+	assert.Equal(t, "forge_projects", issues[0].Input)
+	assert.Contains(t, issues[0].Message, "at most 1")
+	for _, project := range []string{"shop", "blog"} {
+		assert.Empty(t, validation.ValidateActivationParams(wf.GetInputs(), wt.GetInputs(), map[string]any{
+			"forge_projects": []any{project}, "project": project,
+		}))
+	}
+}
+
+func TestVulnPatchPRMarkerScopesProjectsSharingRepoAndEnv(t *testing.T) {
+	t.Parallel()
+	doc := loadWorkflowYAML(t, "vuln-patch.yaml")
+	lookup := mapAt(t, nodeByID(t, doc, "open_prs"), "with")["marker"].(string)
+	body := mapAt(t, nodeByID(t, doc, "pr"), "with")["body"].(string)
+	// Render the emitted marker separately from the rest of the PR's summary.
+	start := strings.Index(body, "<sub>vuln-patch:")
+	require.NotEqual(t, -1, start)
+	emitted := strings.TrimSpace(body[start:])
+	markers := map[string]string{}
+	for _, project := range []string{"", "shop", "blog"} {
+		ctx := &wfcel.EdgeEvalContext{Inputs: map[string]any{"project": project, "env": "prod"}}
+		marker, err := wfcel.EvaluateTemplate(lookup, ctx)
+		require.NoError(t, err)
+		prMarker, err := wfcel.EvaluateTemplate(emitted, ctx)
+		require.NoError(t, err)
+		assert.Equal(t, marker, prMarker, "lookup must match the marker emitted for this project")
+		markers[project] = marker.(string)
+	}
+	assert.NotEqual(t, markers["shop"], markers["blog"], "shop's open prod PR must not suppress blog's prod findings in the same repository")
+	assert.NotEqual(t, markers[""], markers["shop"])
 }
 
 var rescanSender = map[string]any{"kind": "webhook", "id": "reliant_cloud", "display_name": "Reliant Cloud vulnerability rescan", "verified": true}
