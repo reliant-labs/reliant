@@ -58,7 +58,7 @@ var inboxItemPrefixes = []string{
 	inboxFailingPrefix, inboxLaunchFailedPrefix, inboxStoragePrefix,
 	inboxNeedsSetupPrefix, inboxRecoveryPrefix, inboxRunPausedPrefix, inboxDefinitionBrokenPrefix,
 	inboxWorktreeReclaimPrefix, inboxWorktreeMarkedPrefix, inboxPersonalFundingPrefix, inboxOrgKeyRejectedPrefix,
-	inboxNoOrgAccountPrefix, inboxOnPersonalAccountsPrefix, inboxMlRemediationPrefix, inboxConnectionGrantPrefix,
+	inboxNoOrgAccountPrefix, inboxOnPersonalAccountsPrefix, inboxNoticePrefix, inboxMlRemediationPrefix, inboxConnectionGrantPrefix,
 }
 
 // maxInboxDismissBatch bounds one Dismiss/Restore call ("Dismiss all" on a
@@ -110,6 +110,8 @@ type inboxReads struct {
 	// paused for want of an org account, and the caller's automations still
 	// on their own accounts in a team org.
 	automationNotices []*reliantv1.InboxItem
+	// notices are what workflows sent the caller (notify).
+	notices []*reliantv1.InboxItem
 	// mlRemediations are the ML remediation proposals of the caller's orgs
 	// (inbox_ml_remediation.go).
 	mlRemediations []*reliantv1.InboxItem

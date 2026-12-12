@@ -90,6 +90,9 @@ const (
 	// Defect reporting: an agent files a Reliant or forge bug with engineering
 	ToolReportBug = "report_bug"
 
+	// Inbox notices: a workflow tells the run's owner something in the Inbox
+	ToolNotify = "notify"
+
 	// Media tools
 	ToolGenerateImage = "generate_image"
 
@@ -229,6 +232,9 @@ const (
 	ToolGetGtmEventFinderConfig = "get_gtm_event_finder_config"
 	ToolSaveGtmEvents           = "save_gtm_events"
 	ToolParseGtmEventFeed       = "parse_gtm_event_feed"
+	// The hosted blog publisher's step: publish due held posts, republish
+	// a stale blog, list posts awaiting a press (node-exposed).
+	ToolRunGtmBlogPublisher = "run_gtm_blog_publisher"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -250,7 +256,7 @@ var AllToolNames = []string{
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
-	ToolGetGtmThread, ToolRecordGtmReply,
+	ToolGetGtmThread, ToolRecordGtmReply, ToolRunGtmBlogPublisher,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
 	ToolParseGtmEventFeed,
@@ -273,6 +279,7 @@ var AllToolNames = []string{
 	ToolSaveRecommendations,
 	ToolMetadataWriter,
 	ToolReportBug,
+	ToolNotify,
 	ToolComponentLibrary,
 	// Workflow editing
 	ToolCreateWorkflow, ToolEditWorkflow, ToolWriteWorkflow,
@@ -358,8 +365,8 @@ var AllToolTags = []string{
 // cannot be imported here. TestNodeExposedToolNamesMatchTable in the tools
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
-	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetGtmEventFinderConfig, ToolGetRun, ToolListGtmCrmOutbox, ToolPlanGtmCrmSetup,
-	ToolParseGtmEventFeed, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolSaveGtmEvents, ToolSendToRun,
+	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetGtmEventFinderConfig, ToolGetRun, ToolListGtmCrmOutbox, ToolNotify,
+	ToolPlanGtmCrmSetup, ToolParseGtmEventFeed, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvents, ToolSendToRun,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

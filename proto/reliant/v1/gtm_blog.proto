@@ -1,0 +1,77 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// The messages of GtmService's hosted blog (gtm.proto imports this file; the
+// rpcs, and the messages naming GtmItem, are in gtm.proto). An org's blog is a static site the platform hosts
+// for it (research/gtm/phase4/design-repo-free-gtm.md §2.4): Reliant renders
+// every page from the posts a person published (GtmPublication, source
+// HOSTED_BLOG) and control-plane serves it on a platform hostname, or on a
+// custom domain an org admin binds to it. Everything GtmService's own comment
+// says holds here too: the gate, org scoping, NotFound on refusal, and
+// optimistic revisions.
+
+// GtmBlog is an org's hosted blog (gtm_blogs).
+message GtmBlog {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  // The author line each post shows.
+  string author = 4;
+  // The channel whose approved long posts are published to it.
+  string channel_id = 5;
+  // The blog's address: https on its custom domain when one is live, else on
+  // its platform hostname; empty before the first publish.
+  string url = 6;
+  // The platform hostname and the live custom domain, when there is one.
+  string hostname = 7;
+  string custom_domain = 8;
+  // The app the platform hosts the blog as: where a custom domain is bound
+  // (the app's Domains page).
+  string site_project = 9;
+  // Why the last publish did not go live, as a fixed code; empty when it
+  // did.
+  string last_publish_error = 10;
+  google.protobuf.Timestamp last_published_at = 11;
+  // How many posts are on it.
+  int32 post_count = 12;
+  // True while the live site is behind what the blog should show (a publish
+  // that did not go live is retried by the next one).
+  bool stale = 13;
+  int32 revision = 14;
+}
+
+message GetGtmBlogRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message GetGtmBlogResponse {
+  // Unset when the org has not set a blog up.
+  GtmBlog blog = 1;
+  // Whether this deployment can host a blog at all.
+  bool available = 2;
+}
+
+message SaveGtmBlogRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // 0 sets the blog up; otherwise the revision read.
+  int32 expected_revision = 2 [(buf.validate.field).int32.gte = 0];
+  string title = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 120
+  }];
+  string description = 4 [(buf.validate.field).string.max_len = 500];
+  string author = 5 [(buf.validate.field).string.max_len = 120];
+  // The channel to publish (GtmChannel.id).
+  string channel_id = 6 [(buf.validate.field).required = true];
+}
+
+message SaveGtmBlogResponse {
+  GtmBlog blog = 1;
+}

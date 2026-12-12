@@ -214,6 +214,22 @@ type Service interface {
 	// answers invalid_argument, a permanent refusal.
 	NotifyOrgAutomationNoOrgAccount(ctx context.Context, n OrgAutomationNoOrgAccountNotice) (deduplicated bool, err error)
 
+	// PublishOrgSite publishes siteTarGz (a gzip tar of the whole site, an
+	// index.html at its root) as orgID's platform-owned site of kind site
+	// (OrgSiteGTMBlog) through control-plane's StaticSiteInternalService:
+	// a static.v1 release, cut and promoted on the ordinary static hosting
+	// path. unchanged reports a tree that was already live. Signed with this
+	// process's internal-service identity. Errors: ErrOrgSiteUnsupported
+	// when the control plane has no such service, hosts no static sites, or
+	// this adapter cannot sign; otherwise a *ProjectOrgMoveError carrying
+	// control-plane's code (failed_precondition: the org's hosting holds the
+	// site; invalid_argument: not a valid site).
+	PublishOrgSite(ctx context.Context, orgID, site string, siteTarGz []byte) (s OrgSite, unchanged bool, err error)
+	// GetOrgSite reads where orgID's site of kind site lives, without
+	// publishing. Errors as PublishOrgSite, and a not_found
+	// *ProjectOrgMoveError for a site never published.
+	GetOrgSite(ctx context.Context, orgID, site string) (OrgSite, error)
+
 	// GetModelListPrices reads the list price of each model from
 	// control-plane's LLMPriceInternalService (LiteLLM's model catalog;
 	// docs/design/org-provider-accounts.md §5, P9), one per ref in order, and
@@ -285,6 +301,7 @@ type Deps struct {
 	// every other call presents the caller's own token.
 	Sign func() (string, error)
 	// HTTPClient carries every call. Nil uses a client with a 30s timeout.
+	// forge:optional-dep
 	HTTPClient *http.Client
 }
 

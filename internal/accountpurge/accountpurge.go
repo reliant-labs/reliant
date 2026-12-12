@@ -386,6 +386,9 @@ var purgeSteps = []step{
 	// The person's pick of a chat's root provider, their consent to spend
 	// their own account there: it goes with them. Chats cascade it too.
 	{"chat_person_picks", `DELETE FROM chat_person_picks WHERE user_id = $1`},
+	// The notices the person's workflows put in their Inbox (notify), and any
+	// their runs sent to someone else: the text is theirs either way.
+	{"inbox_notices", `DELETE FROM inbox_notices WHERE user_id = $1 OR sender_user_id = $1`},
 	// The GitHub checks the person's automations posted (workflowcheck):
 	// where each was written, and the run's check output. Their firings
 	// cascade them too; this covers a firing kept.

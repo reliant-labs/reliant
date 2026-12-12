@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=81598808f2a29269a3eaa33b53240e8c112ed1f3de018ed79e4b612592d1d9eb
+// forge:hash=134d6da2fa8112deae61697f0e7c248fe33329404b52ee69dce0ac80b8cc3e20
 
 // MockService is a test mock for the Service interface.
 //
@@ -50,6 +50,8 @@ type MockService struct {
 	PreviewProjectOrgMoveFunc               func(context.Context, ProjectOrgMovePreviewQuery) (*ProjectOrgMovePreview, error)
 	NotifyOrgKeyRejectedFunc                func(context.Context, OrgKeyRejectedNotice) (bool, error)
 	NotifyOrgAutomationNoOrgAccountFunc     func(context.Context, OrgAutomationNoOrgAccountNotice) (bool, error)
+	PublishOrgSiteFunc                      func(context.Context, string, string, []byte) (OrgSite, bool, error)
+	GetOrgSiteFunc                          func(context.Context, string, string) (OrgSite, error)
 	GetModelListPricesFunc                  func(context.Context, []ModelRef) ([]ModelListPrice, time.Time, error)
 	GetConversationTraceFunc                func(context.Context, ConversationTraceQuery) (ConversationTrace, error)
 	HasCoverageBlobFunc                     func(context.Context, string, string, string, string) (CoverageBlob, error)
@@ -273,6 +275,24 @@ func (m *MockService) NotifyOrgAutomationNoOrgAccount(ctx context.Context, n Org
 		return m.NotifyOrgAutomationNoOrgAccountFunc(ctx, n)
 	}
 	return false, contractkit.MockNotSet("MockService", "NotifyOrgAutomationNoOrgAccount")
+}
+
+// PublishOrgSite records the call and delegates to PublishOrgSiteFunc when set.
+func (m *MockService) PublishOrgSite(ctx context.Context, orgID string, site string, siteTarGz []byte) (OrgSite, bool, error) {
+	m.Recorder.Record("PublishOrgSite", ctx, orgID, site, siteTarGz)
+	if m.PublishOrgSiteFunc != nil {
+		return m.PublishOrgSiteFunc(ctx, orgID, site, siteTarGz)
+	}
+	return OrgSite{}, false, contractkit.MockNotSet("MockService", "PublishOrgSite")
+}
+
+// GetOrgSite records the call and delegates to GetOrgSiteFunc when set.
+func (m *MockService) GetOrgSite(ctx context.Context, orgID string, site string) (OrgSite, error) {
+	m.Recorder.Record("GetOrgSite", ctx, orgID, site)
+	if m.GetOrgSiteFunc != nil {
+		return m.GetOrgSiteFunc(ctx, orgID, site)
+	}
+	return OrgSite{}, contractkit.MockNotSet("MockService", "GetOrgSite")
 }
 
 // GetModelListPrices records the call and delegates to GetModelListPricesFunc when set.
@@ -849,6 +869,52 @@ func (m *MockService) NotifyOrgAutomationNoOrgAccountCalls() []MockServiceNotify
 		var r MockServiceNotifyOrgAutomationNoOrgAccountCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.N, _ = c.Args[1].(OrgAutomationNoOrgAccountNotice)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServicePublishOrgSiteCall is one recorded call of MockService.PublishOrgSite, one
+// field per parameter.
+type MockServicePublishOrgSiteCall struct {
+	Ctx       context.Context
+	OrgID     string
+	Site      string
+	SiteTarGz []byte
+}
+
+// PublishOrgSiteCalls returns every recorded PublishOrgSite call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PublishOrgSite").
+func (m *MockService) PublishOrgSiteCalls() []MockServicePublishOrgSiteCall {
+	var out []MockServicePublishOrgSiteCall
+	for _, c := range m.Recorder.Calls("PublishOrgSite") {
+		var r MockServicePublishOrgSiteCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Site, _ = c.Args[2].(string)
+		r.SiteTarGz, _ = c.Args[3].([]byte)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetOrgSiteCall is one recorded call of MockService.GetOrgSite, one
+// field per parameter.
+type MockServiceGetOrgSiteCall struct {
+	Ctx   context.Context
+	OrgID string
+	Site  string
+}
+
+// GetOrgSiteCalls returns every recorded GetOrgSite call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetOrgSite").
+func (m *MockService) GetOrgSiteCalls() []MockServiceGetOrgSiteCall {
+	var out []MockServiceGetOrgSiteCall
+	for _, c := range m.Recorder.Calls("GetOrgSite") {
+		var r MockServiceGetOrgSiteCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Site, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

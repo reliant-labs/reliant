@@ -721,6 +721,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		WorkflowSlugs:      store.NewWorkflowDraftExtStore(repo.ORM()),
 		Placement:          daemonplacement.NewRecords(repo.ORM()),
 		Workflows:          store.NewWorkflowExtStore(repo.ORM()),
+		InboxNotices:       store.NewInboxNoticeExtStore(repo.ORM()),
 		Planning:           planner,
 		Refetch:            d.Updates,
 		AllowPrivateEgress: AllowPrivateEgress(d.Network),
