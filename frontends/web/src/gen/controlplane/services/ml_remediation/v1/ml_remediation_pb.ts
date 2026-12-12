@@ -8,14 +8,14 @@ import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf
 import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
 import { file_forge_v1_forge } from "../../../forge/v1/forge_pb";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { Message } from "@bufbuild/protobuf";
+import { file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file services/ml_remediation/v1/ml_remediation.proto.
  */
 export const file_services_ml_remediation_v1_ml_remediation: GenFile = /*@__PURE__*/
-  fileDesc("Ci9zZXJ2aWNlcy9tbF9yZW1lZGlhdGlvbi92MS9tbF9yZW1lZGlhdGlvbi5wcm90bxIPY29udHJvbHBsYW5lLnYxIkUKFE1sUmVtZWRpYXRpb25TdWJqZWN0EgwKBGtpbmQYASABKAkSDAoEbmFtZRgCIAEoCRIRCgluYW1lc3BhY2UYAyABKAkiUQoQTWxSZW1lZGlhdGlvblJ1bhILCgN1aWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCgluYW1lc3BhY2UYAyABKAkSDwoHYXR0ZW1wdBgEIAEoBSLfBAoNTWxSZW1lZGlhdGlvbhIKCgJpZBgBIAEoCRISCgpjbHVzdGVyX2lkGAIgASgJEgsKA2VudhgDIAEoCRIMCgRydWxlGAQgASgJEg4KBmFjdGlvbhgFIAEoCRI2CgdzdWJqZWN0GAYgASgLMiUuY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb25TdWJqZWN0Ei4KA3J1bhgHIAEoCzIhLmNvbnRyb2xwbGFuZS52MS5NbFJlbWVkaWF0aW9uUnVuEjIKBXN0YXRlGAggASgOMiMuY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb25TdGF0ZRIMCgRtb2RlGAkgASgJEhUKDXBvbGljeV9kaWdlc3QYCiABKAkSEgoKZmluZGluZ19pZBgLIAEoCRIQCghjb21tYW5kcxgMIAMoCRIQCghldmlkZW5jZRgNIAMoCRINCgVuZWVkcxgOIAMoCRIOCgZyZWFzb24YDyABKAkSLgoKY3JlYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgRIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgSIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKZGVjaWRlZF9ieRgTIAEoCRIuCgpkZWNpZGVkX2F0GBQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9kZWNpc2lvbl9yZWFzb24YFSABKAkiswEKGUxpc3RNbFJlbWVkaWF0aW9uc1JlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESFwoKY2x1c3Rlcl9pZBgCIAEoCUgAiAEBEhcKCmZpbmRpbmdfaWQYAyABKAlIAYgBARIbCg5pbmNsdWRlX2Nsb3NlZBgEIAEoCEgCiAEBQg0KC19jbHVzdGVyX2lkQg0KC19maW5kaW5nX2lkQhEKD19pbmNsdWRlX2Nsb3NlZCJSChpMaXN0TWxSZW1lZGlhdGlvbnNSZXNwb25zZRI0CgxyZW1lZGlhdGlvbnMYASADKAsyHi5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvbiJVChdHZXRNbFJlbWVkaWF0aW9uUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIiCg5yZW1lZGlhdGlvbl9pZBgCIAEoCUIKukgHcgUQARiAASJPChhHZXRNbFJlbWVkaWF0aW9uUmVzcG9uc2USMwoLcmVtZWRpYXRpb24YASABKAsyHi5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvbiJzChtBcHByb3ZlTWxSZW1lZGlhdGlvblJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESIgoOcmVtZWRpYXRpb25faWQYAiABKAlCCrpIB3IFEAEYgAESGAoGcmVhc29uGAMgASgJQgi6SAVyAxjQDyJlChxBcHByb3ZlTWxSZW1lZGlhdGlvblJlc3BvbnNlEjMKC3JlbWVkaWF0aW9uGAEgASgLMh4uY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb24SEAoIY29tbWFuZHMYAiADKAkidQobRGVjbGluZU1sUmVtZWRpYXRpb25SZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEiIKDnJlbWVkaWF0aW9uX2lkGAIgASgJQgq6SAdyBRABGIABEhoKBnJlYXNvbhgDIAEoCUIKukgHcgUQARjQDyJTChxEZWNsaW5lTWxSZW1lZGlhdGlvblJlc3BvbnNlEjMKC3JlbWVkaWF0aW9uGAEgASgLMh4uY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb24qrQIKEk1sUmVtZWRpYXRpb25TdGF0ZRIkCiBNTF9SRU1FRElBVElPTl9TVEFURV9VTlNQRUNJRklFRBAAEiEKHU1MX1JFTUVESUFUSU9OX1NUQVRFX1BST1BPU0VEEAESIQodTUxfUkVNRURJQVRJT05fU1RBVEVfQVBQUk9WRUQQAhIhCh1NTF9SRU1FRElBVElPTl9TVEFURV9ERUNMSU5FRBADEiAKHE1MX1JFTUVESUFUSU9OX1NUQVRFX0VYUElSRUQQBBIgChxNTF9SRU1FRElBVElPTl9TVEFURV9BUFBMSUVEEAUSHwobTUxfUkVNRURJQVRJT05fU1RBVEVfRkFJTEVEEAYSIwofTUxfUkVNRURJQVRJT05fU1RBVEVfU1VQUFJFU1NFRBAHMtkJChRNbFJlbWVkaWF0aW9uU2VydmljZRLjAQoSTGlzdE1sUmVtZWRpYXRpb25zEiouY29udHJvbHBsYW5lLnYxLkxpc3RNbFJlbWVkaWF0aW9uc1JlcXVlc3QaKy5jb250cm9scGxhbmUudjEuTGlzdE1sUmVtZWRpYXRpb25zUmVzcG9uc2UidJACAaK7GG0IARgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyC1VuYXZhaWxhYmxlOjc6NWEgcmVhZDogbGlzdHMgcmVtZWRpYXRpb24gYWN0aW9ucyBhbmQgY2hhbmdlcyBub3RoaW5nEusBChBHZXRNbFJlbWVkaWF0aW9uEiguY29udHJvbHBsYW5lLnYxLkdldE1sUmVtZWRpYXRpb25SZXF1ZXN0GikuY29udHJvbHBsYW5lLnYxLkdldE1sUmVtZWRpYXRpb25SZXNwb25zZSKBAZACAaK7GHoIARgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyCE5vdEZvdW5kMgtVbmF2YWlsYWJsZTo6OjhhIHJlYWQ6IHJlYWRzIG9uZSByZW1lZGlhdGlvbiBhY3Rpb24gYW5kIGNoYW5nZXMgbm90aGluZxK0AgoUQXBwcm92ZU1sUmVtZWRpYXRpb24SLC5jb250cm9scGxhbmUudjEuQXBwcm92ZU1sUmVtZWRpYXRpb25SZXF1ZXN0Gi0uY29udHJvbHBsYW5lLnYxLkFwcHJvdmVNbFJlbWVkaWF0aW9uUmVzcG9uc2UivgGiuxi5AQgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyCE5vdEZvdW5kMhJGYWlsZWRQcmVjb25kaXRpb24yC1VuYXZhaWxhYmxlOmc6ZXRoZSBzdG9yZSB3cml0ZXMgbWwucmVtZWRpYXRpb24uYXBwcm92ZWQgaW4gdGhlIGRlY2lzaW9uJ3MgdHJhbnNhY3Rpb24sIHdpdGggYSBkZXRlcm1pbmlzdGljIGV2ZW50IGlkErQCChREZWNsaW5lTWxSZW1lZGlhdGlvbhIsLmNvbnRyb2xwbGFuZS52MS5EZWNsaW5lTWxSZW1lZGlhdGlvblJlcXVlc3QaLS5jb250cm9scGxhbmUudjEuRGVjbGluZU1sUmVtZWRpYXRpb25SZXNwb25zZSK+AaK7GLkBCAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDIITm90Rm91bmQyEkZhaWxlZFByZWNvbmRpdGlvbjILVW5hdmFpbGFibGU6ZzpldGhlIHN0b3JlIHdyaXRlcyBtbC5yZW1lZGlhdGlvbi5kZWNsaW5lZCBpbiB0aGUgZGVjaXNpb24ncyB0cmFuc2FjdGlvbiwgd2l0aCBhIGRldGVybWluaXN0aWMgZXZlbnQgaWQaf4K1GHsKFE1sUmVtZWRpYXRpb25TZXJ2aWNlEgUwLjEuMBpcRWFybHkgYWNjZXNzOiByZXZpZXcgdGhlIE1MIHJlbWVkaWF0aW9uIGFjdGlvbnMgcHJvcG9zZWQgZm9yIGFuIG9yZydzIGZsZWV0IChyZWNvbW1lbmQgbW9kZSlC4gEKE2NvbS5jb250cm9scGxhbmUudjFCEk1sUmVtZWRpYXRpb25Qcm90b1ABWlpnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvbWxfcmVtZWRpYXRpb24vdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("Ci9zZXJ2aWNlcy9tbF9yZW1lZGlhdGlvbi92MS9tbF9yZW1lZGlhdGlvbi5wcm90bxIPY29udHJvbHBsYW5lLnYxIkUKFE1sUmVtZWRpYXRpb25TdWJqZWN0EgwKBGtpbmQYASABKAkSDAoEbmFtZRgCIAEoCRIRCgluYW1lc3BhY2UYAyABKAkiUQoQTWxSZW1lZGlhdGlvblJ1bhILCgN1aWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCgluYW1lc3BhY2UYAyABKAkSDwoHYXR0ZW1wdBgEIAEoBSLfBAoNTWxSZW1lZGlhdGlvbhIKCgJpZBgBIAEoCRISCgpjbHVzdGVyX2lkGAIgASgJEgsKA2VudhgDIAEoCRIMCgRydWxlGAQgASgJEg4KBmFjdGlvbhgFIAEoCRI2CgdzdWJqZWN0GAYgASgLMiUuY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb25TdWJqZWN0Ei4KA3J1bhgHIAEoCzIhLmNvbnRyb2xwbGFuZS52MS5NbFJlbWVkaWF0aW9uUnVuEjIKBXN0YXRlGAggASgOMiMuY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb25TdGF0ZRIMCgRtb2RlGAkgASgJEhUKDXBvbGljeV9kaWdlc3QYCiABKAkSEgoKZmluZGluZ19pZBgLIAEoCRIQCghjb21tYW5kcxgMIAMoCRIQCghldmlkZW5jZRgNIAMoCRINCgVuZWVkcxgOIAMoCRIOCgZyZWFzb24YDyABKAkSLgoKY3JlYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgRIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgSIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKZGVjaWRlZF9ieRgTIAEoCRIuCgpkZWNpZGVkX2F0GBQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9kZWNpc2lvbl9yZWFzb24YFSABKAkiswEKGUxpc3RNbFJlbWVkaWF0aW9uc1JlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESFwoKY2x1c3Rlcl9pZBgCIAEoCUgAiAEBEhcKCmZpbmRpbmdfaWQYAyABKAlIAYgBARIbCg5pbmNsdWRlX2Nsb3NlZBgEIAEoCEgCiAEBQg0KC19jbHVzdGVyX2lkQg0KC19maW5kaW5nX2lkQhEKD19pbmNsdWRlX2Nsb3NlZCJSChpMaXN0TWxSZW1lZGlhdGlvbnNSZXNwb25zZRI0CgxyZW1lZGlhdGlvbnMYASADKAsyHi5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvbiJVChdHZXRNbFJlbWVkaWF0aW9uUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIiCg5yZW1lZGlhdGlvbl9pZBgCIAEoCUIKukgHcgUQARiAASJPChhHZXRNbFJlbWVkaWF0aW9uUmVzcG9uc2USMwoLcmVtZWRpYXRpb24YASABKAsyHi5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvbiJzChtBcHByb3ZlTWxSZW1lZGlhdGlvblJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESIgoOcmVtZWRpYXRpb25faWQYAiABKAlCCrpIB3IFEAEYgAESGAoGcmVhc29uGAMgASgJQgi6SAVyAxjQDyJlChxBcHByb3ZlTWxSZW1lZGlhdGlvblJlc3BvbnNlEjMKC3JlbWVkaWF0aW9uGAEgASgLMh4uY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb24SEAoIY29tbWFuZHMYAiADKAkidQobRGVjbGluZU1sUmVtZWRpYXRpb25SZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEiIKDnJlbWVkaWF0aW9uX2lkGAIgASgJQgq6SAdyBRABGIABEhoKBnJlYXNvbhgDIAEoCUIKukgHcgUQARjQDyJTChxEZWNsaW5lTWxSZW1lZGlhdGlvblJlc3BvbnNlEjMKC3JlbWVkaWF0aW9uGAEgASgLMh4uY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb24ibgoaUmVzdW1lTWxSZW1lZGlhdGlvblJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESHgoKY2x1c3Rlcl9pZBgCIAEoCUIKukgHcgUQARiAARIYCgZyZWFzb24YAyABKAlCCLpIBXIDGNAPIjEKG1Jlc3VtZU1sUmVtZWRpYXRpb25SZXNwb25zZRISCgp3YXNfaGFsdGVkGAEgASgIIp0BChVNbFJlbWVkaWF0aW9uRXhlY3V0b3ISGQoHdmVyc2lvbhgBIAEoCUIIukgFcgMYgAESHwoNcG9saWN5X2RpZ2VzdBgCIAEoCUIIukgFcgMYgAISFQoEbW9kZRgDIAEoCUIHukgEcgIYIBIYCgZsZWFkZXIYBCABKAlCCLpIBXIDGIACEhcKBHJiYWMYBSADKAlCCbpIBpIBAxCAAiLMAQocUHVsbE1sUmVtZWRpYXRpb25Xb3JrUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIeCgpjbHVzdGVyX2lkGAIgASgJQgq6SAdyBRABGIABEhgKBmN1cnNvchgDIAEoCUIIukgFcgMYgAISOAoIZXhlY3V0b3IYBCABKAsyJi5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvbkV4ZWN1dG9yEiAKDnBvbGljeV9jbHVzdGVyGAUgASgJQgi6SAVyAxj9ASK3AQoVTWxSZW1lZGlhdGlvbkFwcHJvdmFsEhEKCWFjdGlvbl9pZBgBIAEoCRITCgthcHByb3ZlZF9ieRgCIAEoCRIvCgthcHByb3ZlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNcG9saWN5X2RpZ2VzdBgFIAEoCSJ5ChNNbFJlbWVkaWF0aW9uU2lnbmFsEhIKCmZpbmRpbmdfaWQYASABKAkSDwoHcnVsZV9pZBgCIAEoCRIMCgRub2RlGAMgASgJEi8KC29ic2VydmVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLFAQodUHVsbE1sUmVtZWRpYXRpb25Xb3JrUmVzcG9uc2USDgoGY3Vyc29yGAEgASgJEg4KBmhhbHRlZBgCIAEoCBITCgtoYWx0X3JlYXNvbhgDIAEoCRI4CghhcHByb3ZlZBgEIAMoCzImLmNvbnRyb2xwbGFuZS52MS5NbFJlbWVkaWF0aW9uQXBwcm92YWwSNQoHc2lnbmFscxgFIAMoCzIkLmNvbnRyb2xwbGFuZS52MS5NbFJlbWVkaWF0aW9uU2lnbmFsIoMCChNNbFJlbWVkaWF0aW9uUmVwb3J0EicKBmFjdGlvbhgBIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSQAoKdHJhbnNpdGlvbhgCIAEoCUIsukgpcidSCHByb3Bvc2VkUgdhcHBsaWVkUgZmYWlsZWRSCnN1cHByZXNzZWQSHwoNb2NjdXJyZW5jZV9pZBgDIAEoCUIIukgFcgMYgAESGAoGcmVhc29uGAQgASgJQgi6SAVyAxjQDxIeChZ0aW1lX3RvX3Jlc3VtZV9zZWNvbmRzGAUgASgDEiYKAmF0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLvAQoaUmVwb3J0TWxSZW1lZGlhdGlvblJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESHgoKY2x1c3Rlcl9pZBgCIAEoCUIKukgHcgUQARiAARIfCg1wb2xpY3lfZGlnZXN0GAMgASgJQgi6SAVyAxiAAhIVCgRtb2RlGAQgASgJQge6SARyAhggEj8KB3JlcG9ydHMYBSADKAsyJC5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvblJlcG9ydEIIukgFkgECEGQSIAoOcG9saWN5X2NsdXN0ZXIYBiABKAlCCLpIBXIDGP0BIi8KG1JlcG9ydE1sUmVtZWRpYXRpb25SZXNwb25zZRIQCghhY2NlcHRlZBgBIAEoBSqtAgoSTWxSZW1lZGlhdGlvblN0YXRlEiQKIE1MX1JFTUVESUFUSU9OX1NUQVRFX1VOU1BFQ0lGSUVEEAASIQodTUxfUkVNRURJQVRJT05fU1RBVEVfUFJPUE9TRUQQARIhCh1NTF9SRU1FRElBVElPTl9TVEFURV9BUFBST1ZFRBACEiEKHU1MX1JFTUVESUFUSU9OX1NUQVRFX0RFQ0xJTkVEEAMSIAocTUxfUkVNRURJQVRJT05fU1RBVEVfRVhQSVJFRBAEEiAKHE1MX1JFTUVESUFUSU9OX1NUQVRFX0FQUExJRUQQBRIfChtNTF9SRU1FRElBVElPTl9TVEFURV9GQUlMRUQQBhIjCh9NTF9SRU1FRElBVElPTl9TVEFURV9TVVBQUkVTU0VEEAcysRAKFE1sUmVtZWRpYXRpb25TZXJ2aWNlEuMBChJMaXN0TWxSZW1lZGlhdGlvbnMSKi5jb250cm9scGxhbmUudjEuTGlzdE1sUmVtZWRpYXRpb25zUmVxdWVzdBorLmNvbnRyb2xwbGFuZS52MS5MaXN0TWxSZW1lZGlhdGlvbnNSZXNwb25zZSJ0kAIBorsYbQgBGAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDILVW5hdmFpbGFibGU6Nzo1YSByZWFkOiBsaXN0cyByZW1lZGlhdGlvbiBhY3Rpb25zIGFuZCBjaGFuZ2VzIG5vdGhpbmcS6wEKEEdldE1sUmVtZWRpYXRpb24SKC5jb250cm9scGxhbmUudjEuR2V0TWxSZW1lZGlhdGlvblJlcXVlc3QaKS5jb250cm9scGxhbmUudjEuR2V0TWxSZW1lZGlhdGlvblJlc3BvbnNlIoEBkAIBorsYeggBGAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDIITm90Rm91bmQyC1VuYXZhaWxhYmxlOjo6OGEgcmVhZDogcmVhZHMgb25lIHJlbWVkaWF0aW9uIGFjdGlvbiBhbmQgY2hhbmdlcyBub3RoaW5nErQCChRBcHByb3ZlTWxSZW1lZGlhdGlvbhIsLmNvbnRyb2xwbGFuZS52MS5BcHByb3ZlTWxSZW1lZGlhdGlvblJlcXVlc3QaLS5jb250cm9scGxhbmUudjEuQXBwcm92ZU1sUmVtZWRpYXRpb25SZXNwb25zZSK+AaK7GLkBCAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDIITm90Rm91bmQyEkZhaWxlZFByZWNvbmRpdGlvbjILVW5hdmFpbGFibGU6ZzpldGhlIHN0b3JlIHdyaXRlcyBtbC5yZW1lZGlhdGlvbi5hcHByb3ZlZCBpbiB0aGUgZGVjaXNpb24ncyB0cmFuc2FjdGlvbiwgd2l0aCBhIGRldGVybWluaXN0aWMgZXZlbnQgaWQStAIKFERlY2xpbmVNbFJlbWVkaWF0aW9uEiwuY29udHJvbHBsYW5lLnYxLkRlY2xpbmVNbFJlbWVkaWF0aW9uUmVxdWVzdBotLmNvbnRyb2xwbGFuZS52MS5EZWNsaW5lTWxSZW1lZGlhdGlvblJlc3BvbnNlIr4BorsYuQEIATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMghOb3RGb3VuZDISRmFpbGVkUHJlY29uZGl0aW9uMgtVbmF2YWlsYWJsZTpnOmV0aGUgc3RvcmUgd3JpdGVzIG1sLnJlbWVkaWF0aW9uLmRlY2xpbmVkIGluIHRoZSBkZWNpc2lvbidzIHRyYW5zYWN0aW9uLCB3aXRoIGEgZGV0ZXJtaW5pc3RpYyBldmVudCBpZBL7AQoTUmVzdW1lTWxSZW1lZGlhdGlvbhIrLmNvbnRyb2xwbGFuZS52MS5SZXN1bWVNbFJlbWVkaWF0aW9uUmVxdWVzdBosLmNvbnRyb2xwbGFuZS52MS5SZXN1bWVNbFJlbWVkaWF0aW9uUmVzcG9uc2UiiAGiuxiDAQgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyCE5vdEZvdW5kMgtVbmF2YWlsYWJsZTpFOkN0aGUgc3RvcmUgd3JpdGVzIG1sLnJlbWVkaWF0aW9uLnJlc3VtZWQgaW4gdGhlIHJlc3VtZSdzIHRyYW5zYWN0aW9uEpACChVQdWxsTWxSZW1lZGlhdGlvbldvcmsSLS5jb250cm9scGxhbmUudjEuUHVsbE1sUmVtZWRpYXRpb25Xb3JrUmVxdWVzdBouLmNvbnRyb2xwbGFuZS52MS5QdWxsTWxSZW1lZGlhdGlvbldvcmtSZXNwb25zZSKXAaK7GJIBCAEyD0ludmFsaWRBcmd1bWVudDIPVW5hdXRoZW50aWNhdGVkMhBQZXJtaXNzaW9uRGVuaWVkMgtVbmF2YWlsYWJsZTpNOkthIG1hY2hpbmUgaGVhcnRiZWF0OiB1cHNlcnRzIHRoZSBleGVjdXRvcidzIHN0YXRlIHJvdyBhbmQgY2hhbmdlcyBubyBhY3Rpb24SxAIKE1JlcG9ydE1sUmVtZWRpYXRpb24SKy5jb250cm9scGxhbmUudjEuUmVwb3J0TWxSZW1lZGlhdGlvblJlcXVlc3QaLC5jb250cm9scGxhbmUudjEuUmVwb3J0TWxSZW1lZGlhdGlvblJlc3BvbnNlItEBorsYzAEIATIPSW52YWxpZEFyZ3VtZW50Mg9VbmF1dGhlbnRpY2F0ZWQyEFBlcm1pc3Npb25EZW5pZWQyC1VuYXZhaWxhYmxlOoYBOoMBdGhlIHN0b3JlIHdyaXRlcyBtbC5yZW1lZGlhdGlvbi5wcm9wb3NlZCB8IGFwcGxpZWQgfCBmYWlsZWQgfCBzdXBwcmVzc2VkIGluIHRoZSByZXBvcnQncyB0cmFuc2FjdGlvbiwgd2l0aCBhIGRldGVybWluaXN0aWMgZXZlbnQgaWQaf4K1GHsKFE1sUmVtZWRpYXRpb25TZXJ2aWNlEgUwLjEuMBpcRWFybHkgYWNjZXNzOiByZXZpZXcgdGhlIE1MIHJlbWVkaWF0aW9uIGFjdGlvbnMgcHJvcG9zZWQgZm9yIGFuIG9yZydzIGZsZWV0IChyZWNvbW1lbmQgbW9kZSlC4gEKE2NvbS5jb250cm9scGxhbmUudjFCEk1sUmVtZWRpYXRpb25Qcm90b1ABWlpnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvbWxfcmVtZWRpYXRpb24vdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * MlRemediationSubject is the object an action acts on: a Node, or a run's
@@ -426,6 +426,418 @@ export const DeclineMlRemediationResponseSchema: GenMessage<DeclineMlRemediation
   messageDesc(file_services_ml_remediation_v1_ml_remediation, 10);
 
 /**
+ * @generated from message controlplane.v1.ResumeMlRemediationRequest
+ */
+export type ResumeMlRemediationRequest = Message<"controlplane.v1.ResumeMlRemediationRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string cluster_id = 2;
+   */
+  clusterId: string;
+
+  /**
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ResumeMlRemediationRequest.
+ * Use `create(ResumeMlRemediationRequestSchema)` to create a new message.
+ */
+export const ResumeMlRemediationRequestSchema: GenMessage<ResumeMlRemediationRequest> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 11);
+
+/**
+ * @generated from message controlplane.v1.ResumeMlRemediationResponse
+ */
+export type ResumeMlRemediationResponse = Message<"controlplane.v1.ResumeMlRemediationResponse"> & {
+  /**
+   * Whether the executor was halted before this call.
+   *
+   * @generated from field: bool was_halted = 1;
+   */
+  wasHalted: boolean;
+};
+
+/**
+ * Describes the message controlplane.v1.ResumeMlRemediationResponse.
+ * Use `create(ResumeMlRemediationResponseSchema)` to create a new message.
+ */
+export const ResumeMlRemediationResponseSchema: GenMessage<ResumeMlRemediationResponse> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 12);
+
+/**
+ * MlRemediationExecutor is what a cluster executor reports about itself on
+ * each pull.
+ *
+ * @generated from message controlplane.v1.MlRemediationExecutor
+ */
+export type MlRemediationExecutor = Message<"controlplane.v1.MlRemediationExecutor"> & {
+  /**
+   * The executor's version (its image tag or forge version).
+   *
+   * @generated from field: string version = 1;
+   */
+  version: string;
+
+  /**
+   * The digest of the policy it runs (the forge.dev/ml-remediation/v1
+   * document in its cluster).
+   *
+   * @generated from field: string policy_digest = 2;
+   */
+  policyDigest: string;
+
+  /**
+   * The declared mode: "recommend" or "act".
+   *
+   * @generated from field: string mode = 3;
+   */
+  mode: string;
+
+  /**
+   * The leader identity (its Lease holder).
+   *
+   * @generated from field: string leader = 4;
+   */
+  leader: string;
+
+  /**
+   * Its RBAC self-check: what a SelfSubjectRulesReview says it holds, one
+   * rule per entry ("patch nodes").
+   *
+   * @generated from field: repeated string rbac = 5;
+   */
+  rbac: string[];
+};
+
+/**
+ * Describes the message controlplane.v1.MlRemediationExecutor.
+ * Use `create(MlRemediationExecutorSchema)` to create a new message.
+ */
+export const MlRemediationExecutorSchema: GenMessage<MlRemediationExecutor> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 13);
+
+/**
+ * @generated from message controlplane.v1.PullMlRemediationWorkRequest
+ */
+export type PullMlRemediationWorkRequest = Message<"controlplane.v1.PullMlRemediationWorkRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string cluster_id = 2;
+   */
+  clusterId: string;
+
+  /**
+   * The cursor of the previous response; empty on the first pull. A pull
+   * whose cursor matches the current work waits (up to 25 s) for a change.
+   *
+   * @generated from field: string cursor = 3;
+   */
+  cursor: string;
+
+  /**
+   * The cluster the executor's policy declares: its kube context, the name
+   *
+   * @generated from field: controlplane.v1.MlRemediationExecutor executor = 4;
+   */
+  executor?: MlRemediationExecutor | undefined;
+
+  /**
+   * findings, the control plane's planner and stored actions key the cluster
+   * by. cluster_id is the connected cluster the token is bound to; when the
+   * two differ, the cluster registry's env bindings must bind this context to
+   * that connected cluster with no conflicting owner, including registered
+   * cluster names reserved by the registry. Unbound alternate keys are refused.
+   * Empty (an older executor): the
+   * connected cluster's one bound context, else cluster_id.
+   *
+   * @generated from field: string policy_cluster = 5;
+   */
+  policyCluster: string;
+};
+
+/**
+ * Describes the message controlplane.v1.PullMlRemediationWorkRequest.
+ * Use `create(PullMlRemediationWorkRequestSchema)` to create a new message.
+ */
+export const PullMlRemediationWorkRequestSchema: GenMessage<PullMlRemediationWorkRequest> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 14);
+
+/**
+ * MlRemediationApproval is an approved action handed to the executor.
+ *
+ * @generated from message controlplane.v1.MlRemediationApproval
+ */
+export type MlRemediationApproval = Message<"controlplane.v1.MlRemediationApproval"> & {
+  /**
+   * @generated from field: string action_id = 1;
+   */
+  actionId: string;
+
+  /**
+   * The approving person's user id.
+   *
+   * @generated from field: string approved_by = 2;
+   */
+  approvedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp approved_at = 3;
+   */
+  approvedAt?: Timestamp | undefined;
+
+  /**
+   * Past this the executor must refuse it (reported failed, reason stale).
+   *
+   * @generated from field: google.protobuf.Timestamp expires_at = 4;
+   */
+  expiresAt?: Timestamp | undefined;
+
+  /**
+   * The policy digest the action was planned under.
+   *
+   * @generated from field: string policy_digest = 5;
+   */
+  policyDigest: string;
+};
+
+/**
+ * Describes the message controlplane.v1.MlRemediationApproval.
+ * Use `create(MlRemediationApprovalSchema)` to create a new message.
+ */
+export const MlRemediationApprovalSchema: GenMessage<MlRemediationApproval> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 15);
+
+/**
+ * MlRemediationSignal is an open control-plane finding on the cluster: act
+ * mode's evidence (decision R5), judged by the executor's own policy.
+ *
+ * @generated from message controlplane.v1.MlRemediationSignal
+ */
+export type MlRemediationSignal = Message<"controlplane.v1.MlRemediationSignal"> & {
+  /**
+   * @generated from field: string finding_id = 1;
+   */
+  findingId: string;
+
+  /**
+   * @generated from field: string rule_id = 2;
+   */
+  ruleId: string;
+
+  /**
+   * The node the finding is about; empty for a finding about no node.
+   *
+   * @generated from field: string node = 3;
+   */
+  node: string;
+
+  /**
+   * When the finding was last seen.
+   *
+   * @generated from field: google.protobuf.Timestamp observed_at = 4;
+   */
+  observedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.MlRemediationSignal.
+ * Use `create(MlRemediationSignalSchema)` to create a new message.
+ */
+export const MlRemediationSignalSchema: GenMessage<MlRemediationSignal> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 16);
+
+/**
+ * @generated from message controlplane.v1.PullMlRemediationWorkResponse
+ */
+export type PullMlRemediationWorkResponse = Message<"controlplane.v1.PullMlRemediationWorkResponse"> & {
+  /**
+   * Pass it on the next pull.
+   *
+   * @generated from field: string cursor = 1;
+   */
+  cursor: string;
+
+  /**
+   * Halted until a person resumes (ResumeMlRemediation).
+   *
+   * @generated from field: bool halted = 2;
+   */
+  halted: boolean;
+
+  /**
+   * Why: "budget".
+   *
+   * @generated from field: string halt_reason = 3;
+   */
+  haltReason: string;
+
+  /**
+   * @generated from field: repeated controlplane.v1.MlRemediationApproval approved = 4;
+   */
+  approved: MlRemediationApproval[];
+
+  /**
+   * @generated from field: repeated controlplane.v1.MlRemediationSignal signals = 5;
+   */
+  signals: MlRemediationSignal[];
+};
+
+/**
+ * Describes the message controlplane.v1.PullMlRemediationWorkResponse.
+ * Use `create(PullMlRemediationWorkResponseSchema)` to create a new message.
+ */
+export const PullMlRemediationWorkResponseSchema: GenMessage<PullMlRemediationWorkResponse> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 17);
+
+/**
+ * MlRemediationReport is one transition of one action.
+ *
+ * @generated from message controlplane.v1.MlRemediationReport
+ */
+export type MlRemediationReport = Message<"controlplane.v1.MlRemediationReport"> & {
+  /**
+   * The action as forge pkg/mlremediate encodes it (Action's JSON: id, on,
+   * do, subject, run, pods, state, suppression, reason, approve, evidence,
+   * commands, needs).
+   *
+   * @generated from field: google.protobuf.Struct action = 1;
+   */
+  action?: JsonObject | undefined;
+
+  /**
+   * "proposed", "applied", "failed" or "suppressed".
+   *
+   * @generated from field: string transition = 2;
+   */
+  transition: string;
+
+  /**
+   * Distinguishes repeated occurrences of one transition (a second failed
+   * attempt); empty for a transition that happens once. A retry of one
+   * occurrence reuses it, and is recorded once.
+   *
+   * @generated from field: string occurrence_id = 3;
+   */
+  occurrenceId: string;
+
+  /**
+   * Why: the failure, or the suppression ("budget").
+   *
+   * @generated from field: string reason = 4;
+   */
+  reason: string;
+
+  /**
+   * For applied: how long the run took to resume, in seconds; 0 when not
+   * measured.
+   *
+   * @generated from field: int64 time_to_resume_seconds = 5;
+   */
+  timeToResumeSeconds: bigint;
+
+  /**
+   * When it happened, by the executor's clock.
+   *
+   * @generated from field: google.protobuf.Timestamp at = 6;
+   */
+  at?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.MlRemediationReport.
+ * Use `create(MlRemediationReportSchema)` to create a new message.
+ */
+export const MlRemediationReportSchema: GenMessage<MlRemediationReport> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 18);
+
+/**
+ * @generated from message controlplane.v1.ReportMlRemediationRequest
+ */
+export type ReportMlRemediationRequest = Message<"controlplane.v1.ReportMlRemediationRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string cluster_id = 2;
+   */
+  clusterId: string;
+
+  /**
+   * The digest of the policy the executor runs.
+   *
+   * @generated from field: string policy_digest = 3;
+   */
+  policyDigest: string;
+
+  /**
+   * The declared mode: "recommend" or "act".
+   *
+   * @generated from field: string mode = 4;
+   */
+  mode: string;
+
+  /**
+   * The cluster the executor's policy declares: its kube context, the name
+   *
+   * @generated from field: repeated controlplane.v1.MlRemediationReport reports = 5;
+   */
+  reports: MlRemediationReport[];
+
+  /**
+   * findings, the control plane's planner and stored actions key the cluster
+   * by. cluster_id is the connected cluster the token is bound to; when the
+   * two differ, the cluster registry's env bindings must bind this context to
+   * that connected cluster with no conflicting owner, including registered
+   * cluster names reserved by the registry. Unbound alternate keys are refused.
+   * Empty (an older executor): the
+   * connected cluster's one bound context, else cluster_id.
+   *
+   * @generated from field: string policy_cluster = 6;
+   */
+  policyCluster: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ReportMlRemediationRequest.
+ * Use `create(ReportMlRemediationRequestSchema)` to create a new message.
+ */
+export const ReportMlRemediationRequestSchema: GenMessage<ReportMlRemediationRequest> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 19);
+
+/**
+ * @generated from message controlplane.v1.ReportMlRemediationResponse
+ */
+export type ReportMlRemediationResponse = Message<"controlplane.v1.ReportMlRemediationResponse"> & {
+  /**
+   * How many reports were recorded (a retried occurrence counts: it is
+   * accepted, and recorded once).
+   *
+   * @generated from field: int32 accepted = 1;
+   */
+  accepted: number;
+};
+
+/**
+ * Describes the message controlplane.v1.ReportMlRemediationResponse.
+ * Use `create(ReportMlRemediationResponseSchema)` to create a new message.
+ */
+export const ReportMlRemediationResponseSchema: GenMessage<ReportMlRemediationResponse> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 20);
+
+/**
  * MlRemediationState is an action's state as read. EXPIRED is a PROPOSED
  * action past its expiry. APPLIED, FAILED and SUPPRESSED are written by the
  * executor and the planner in later slices.
@@ -503,8 +915,11 @@ export const MlRemediationStateSchema: GenEnum<MlRemediationState> = /*@__PURE__
  *
  *   - InvalidArgument: no org_id.
  *   - PermissionDenied, reason "not_org_member": the caller is not a member
- *     of org_id. The reads are a person's (a machine credential is refused,
- *     reason "human_only").
+ *     of org_id. The reads take a person (a forge CLI login needs
+ *     deploy:read), or a token of org_id permitting deploy:read; any other
+ *     machine credential is refused, reason "human_only" or scope_missing.
+ *   - PullMlRemediationWork and ReportMlRemediation take only a cluster
+ *     executor's ml:remediate token bound to (org_id, cluster_id).
  *   - PermissionDenied, reason "FEATURE_NOT_ENTITLED", metadata feature=ml:
  *     the org has no "ml" entitlement.
  *
@@ -578,6 +993,61 @@ export const MlRemediationService: GenService<{
     methodKind: "unary";
     input: typeof DeclineMlRemediationRequestSchema;
     output: typeof DeclineMlRemediationResponseSchema;
+  },
+  /**
+   * ResumeMlRemediation lifts a cluster executor's budget halt (decision
+   * R7): the next pull answers halted false. Resuming an executor that is
+   * not halted answers it unchanged. The same callers as
+   * ApproveMlRemediation: a member of the org, or a personal token of org_id
+   * holding approvals:decide.
+   *
+   * forge:custom — a decision on a cluster's executor, not an entity.
+   *
+   * @generated from rpc controlplane.v1.MlRemediationService.ResumeMlRemediation
+   */
+  resumeMlRemediation: {
+    methodKind: "unary";
+    input: typeof ResumeMlRemediationRequestSchema;
+    output: typeof ResumeMlRemediationResponseSchema;
+  },
+  /**
+   * PullMlRemediationWork is a cluster executor's long poll (up to 25 s; it
+   * answers early when its work changed): the approved, unexpired actions of
+   * its cluster not yet reported applied or failed, the cluster's open
+   * findings as signals, and whether it is halted. Each pull records the
+   * executor's state (version, policy digest, mode, leader, RBAC
+   * self-check). An approval planned under another policy digest than the
+   * executor reports is withheld (§4.6, config skew).
+   *
+   * CALLER: only an ml:remediate token bound to (org_id, cluster_id), the
+   * one ExchangeFederatedToken mints for the cluster's executor.
+   *
+   * forge:custom — the executor's work queue, not an entity.
+   *
+   * @generated from rpc controlplane.v1.MlRemediationService.PullMlRemediationWork
+   */
+  pullMlRemediationWork: {
+    methodKind: "unary";
+    input: typeof PullMlRemediationWorkRequestSchema;
+    output: typeof PullMlRemediationWorkResponseSchema;
+  },
+  /**
+   * ReportMlRemediation records what a cluster executor did: an action it
+   * proposed (as the control-plane planner's proposal), applied, failed or
+   * suppressed. Each transition occurrence is one activity event with a
+   * deterministic id, so a retried report is a no-op. suppressed with
+   * reason "budget" halts the executor until a person resumes it.
+   *
+   * CALLER: as PullMlRemediationWork.
+   *
+   * forge:custom — the executor's reports on stored actions.
+   *
+   * @generated from rpc controlplane.v1.MlRemediationService.ReportMlRemediation
+   */
+  reportMlRemediation: {
+    methodKind: "unary";
+    input: typeof ReportMlRemediationRequestSchema;
+    output: typeof ReportMlRemediationResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_services_ml_remediation_v1_ml_remediation, 0);

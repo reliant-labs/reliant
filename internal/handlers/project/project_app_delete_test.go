@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -32,11 +34,12 @@ import (
 // appsCP is control-plane's ProjectAppDeletionInternalService: admins are
 // the org's owners and admins, the only actors it schedules for.
 type appsCP struct {
-	mu     sync.Mutex
-	admins map[string]bool
-	sched  map[string]string
-	purged map[string]bool
-	calls  []string
+	mu         sync.Mutex
+	admins     map[string]bool
+	sched      map[string]string
+	purged     map[string]bool
+	calls      []string
+	failCancel bool
 }
 
 func (c *appsCP) ScheduleAppDeletionForProjectDelete(_ context.Context, call controlplane.ProjectAppDeletionCall) (controlplane.ProjectAppDeletionResult, error) {
@@ -54,6 +57,9 @@ func (c *appsCP) ScheduleAppDeletionForProjectDelete(_ context.Context, call con
 func (c *appsCP) CancelAppDeletionForProjectRestore(_ context.Context, call controlplane.ProjectAppDeletionCall) (controlplane.ProjectAppDeletionResult, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.failCancel {
+		return controlplane.ProjectAppDeletionResult{}, svcerr.Unavailable("cancel unavailable")
+	}
 	if c.sched[call.App] != call.RequestKey {
 		return controlplane.ProjectAppDeletionResult{Outcome: controlplane.AppDeletionNotThisRequest}, nil
 	}
@@ -176,6 +182,108 @@ func TestRestoreAndPurgeNow_TakeTheAppsAlong(t *testing.T) {
 	svc.WaitForPurges()
 	assert.Equal(t, "doomed-app=PURGING,doomed-tools=PURGING", appStatuses(purged.Msg.GetAppDeletions()))
 	assert.Equal(t, map[string]bool{"doomed-app": true, "doomed-tools": true}, cp.purged)
+}
+
+func TestDeleteRestoreDeletePreservesRemoteKey(t *testing.T) {
+	f := newDeleteAuthFixture(t)
+	f.withApps()
+	cp := &appsCP{admins: map[string]bool{f.owner: true}, sched: map[string]string{}, purged: map[string]bool{}}
+	svc, m := f.appsService(cp)
+	owner := as(m, f.owner, auth.CredentialSession, "")
+	_, err := f.delete(svc, owner, false)
+	require.NoError(t, err)
+	k1 := cp.sched["doomed-app"]
+	cp.failCancel = true
+	_, err = svc.RestoreProject(owner, connect.NewRequest(&reliantv1.RestoreProjectRequest{ProjectId: f.project}))
+	require.NoError(t, err)
+	svc.deps.Now = func() time.Time { return deleteNow.Add(time.Hour) }
+	_, err = f.delete(svc, owner, false)
+	require.NoError(t, err)
+	rows, err := store.ListAppDeletions(owner, f.repo.ORM(), f.project)
+	require.NoError(t, err)
+	for _, row := range rows {
+		assert.Equal(t, k1, row.RequestKey)
+	}
+	cp.failCancel = false
+	_, err = svc.RestoreProject(owner, connect.NewRequest(&reliantv1.RestoreProjectRequest{ProjectId: f.project}))
+	require.NoError(t, err)
+	assert.Empty(t, cp.sched, "restore must cancel the original remote deletion")
+}
+
+func TestPurgeClaimRollsBackWhenAppIntentFails(t *testing.T) {
+	f := newDeleteAuthFixture(t)
+	f.withApps()
+	cp := &appsCP{admins: map[string]bool{f.owner: true}}
+	_, m := f.appsService(cp)
+	owner := as(m, f.owner, auth.CredentialSession, "")
+	_, err := f.repo.ORM().Bun().NewRaw(`CREATE FUNCTION refuse_app_intent() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'test: app intent failed'; END $$;
+		CREATE TRIGGER refuse_app_intent BEFORE INSERT ON project_app_deletions
+		FOR EACH ROW EXECUTE FUNCTION refuse_app_intent()`).Exec(owner)
+	require.NoError(t, err)
+	p, err := store.GetProject(owner, f.repo.ORM(), f.project)
+	require.NoError(t, err)
+	err = f.purges.ClaimProjectPurgeNow(owner, f.project, core.ProjectDecision{OwnerUserID: p.UserID, OrgID: p.OrgID})
+	require.ErrorContains(t, err, "app intent failed")
+	p, err = store.GetProject(owner, f.repo.ORM(), f.project)
+	require.NoError(t, err)
+	assert.Nil(t, p.PurgeStartedAt, "no irreversible claim without durable app intent")
+	assert.Nil(t, p.DeleteAfter)
+}
+
+func TestPurgeClaimRetainsAppsAfterRequestCancellation(t *testing.T) {
+	f := newDeleteAuthFixture(t)
+	f.withApps()
+	cp := &appsCP{admins: map[string]bool{f.owner: true}, sched: map[string]string{}, purged: map[string]bool{}}
+	_, m := f.appsService(cp)
+	owner := as(m, f.owner, auth.CredentialSession, "")
+	ctx, cancel := context.WithCancel(owner)
+	p, err := store.GetProject(owner, f.repo.ORM(), f.project)
+	require.NoError(t, err)
+	require.NoError(t, f.purges.ClaimProjectPurgeNow(ctx, f.project, core.ProjectDecision{OwnerUserID: p.UserID, OrgID: p.OrgID}))
+	cancel() // No inline attempt survives the request.
+	rows, err := store.ListAppDeletions(owner, f.repo.ORM(), f.project)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	for _, row := range rows {
+		assert.Equal(t, store.AppDeletionWantPurgeNow, row.Want)
+		assert.Equal(t, store.AppDeletionStatePending, row.State)
+	}
+	_, err = f.purges.PurgeClaimedProject(owner, f.project, f.owner)
+	require.NoError(t, err)
+	worker := projectappdelete.New(projectappdelete.Deps{DB: f.repo.ORM(), ControlPlane: cp, Now: func() time.Time { return deleteNow }})
+	_, err = worker.Converge(owner, time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC), 50)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"doomed-app": true, "doomed-tools": true}, cp.purged)
+}
+
+func TestMachineOwnerKeepsHostedApps(t *testing.T) {
+	for _, purge := range []bool{false, true} {
+		t.Run(fmt.Sprint(purge), func(t *testing.T) {
+			f := newDeleteAuthFixture(t)
+			f.withApps()
+			cp := &appsCP{admins: map[string]bool{f.owner: true}, sched: map[string]string{}, purged: map[string]bool{}}
+			svc, m := f.appsService(cp)
+			owner := as(m, f.owner, auth.CredentialAccessToken, "")
+			var apps []*reliantv1.ProjectAppDeletion
+			if purge {
+				resp, err := svc.PurgeProjectNow(owner, connect.NewRequest(&reliantv1.PurgeProjectNowRequest{ProjectId: f.project, ConfirmName: "doomed"}))
+				require.NoError(t, err)
+				svc.WaitForPurges()
+				apps = resp.Msg.AppDeletions
+			} else {
+				resp, err := f.delete(svc, owner, false)
+				require.NoError(t, err)
+				apps = resp.AppDeletions
+			}
+			assert.Equal(t, "doomed-app=NEEDS_STEP_UP,doomed-tools=NEEDS_STEP_UP", appStatuses(apps))
+			rows, err := store.ListAppDeletions(owner, f.repo.ORM(), f.project)
+			require.NoError(t, err)
+			assert.Empty(t, rows)
+			assert.Empty(t, cp.sched)
+			assert.Empty(t, cp.purged)
+		})
+	}
 }
 
 // Without a control plane (self-hosted) a delete is the project's alone.

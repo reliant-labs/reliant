@@ -119,6 +119,9 @@ func (s *Service) deleteProjectApps(ctx context.Context, project *db.Project, us
 	if err != nil || !ok {
 		return nil, err
 	}
+	if kept := appsKeptForCredential(ctx, r.Apps); kept != nil {
+		return kept, nil
+	}
 	results, err := s.deps.AppDeletions.Delete(ctx, r)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Unavailable("the project is deleted, but its apps' deletion could not be recorded; delete it again"))

@@ -314,6 +314,9 @@ WHERE id = ?0 AND user_id = ?1`, id, decided.OwnerUserID, now.UTC()).Exec(ctx)
 		return false, fmt.Errorf("claim the project's purge: %w", err)
 	}
 	n, err := res.RowsAffected()
+	if err == nil && n == 1 {
+		err = recordProjectAppIntent(ctx, db, id, decided.OwnerUserID, now, true)
+	}
 	return n == 1, err
 }
 

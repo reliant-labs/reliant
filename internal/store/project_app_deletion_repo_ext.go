@@ -1,5 +1,5 @@
 // The outbox of a project's delete for the hosted apps it holds
-// (db/migrations/20261212032251_project_app_deletions.up.sql): what the
+// (db/migrations/20261212063608_project_app_deletions.up.sql): what the
 // project's delete, restore or immediate purge wants control-plane to do with
 // each app, until control-plane answers. internal/projectappdelete drives it.
 package store
@@ -12,6 +12,8 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/uptrace/bun/dialect/pgdialect"
+
+	"github.com/reliant-labs/reliant/internal/auth"
 )
 
 // ProjectAppDeletionExtra carries fields on ProjectAppDeletion that are NOT
@@ -64,8 +66,9 @@ type AppDeletionRequest struct {
 
 // WantAppsDeleted records that r's project's delete wants each of r.Apps
 // deleted: a new row, or one a restore left, now pending under r's key and
-// actor. A row of the same key that is already wanted deleted is left as it
-// is (a repeated delete), as is one an immediate purge already took further.
+// actor. A row already wanted deleted retains its ownership key, including
+// when a pending compensation was followed by a new delete and inline retry.
+// A row an immediate purge already took further is also left as it is.
 func WantAppsDeleted(ctx context.Context, db orm.Context, r AppDeletionRequest) error {
 	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		var dates []*time.Time
@@ -94,8 +97,7 @@ func wantAppsDeleted(ctx context.Context, db orm.Context, r AppDeletionRequest) 
 			project_name = EXCLUDED.project_name, want = 'deleted', state = 'pending', outcome = '', message = '',
 			purge_after = NULL, version = project_app_deletions.version + 1, attempts = 0,
 			next_attempt_at = now(), updated_at = now()
-		WHERE project_app_deletions.want = 'restored'
-		   OR (project_app_deletions.want = 'deleted' AND project_app_deletions.request_key <> EXCLUDED.request_key)`,
+		WHERE project_app_deletions.want = 'restored'`,
 		r.ProjectID, pgdialect.Array(r.Apps), r.OrgID, r.RequestKey, r.ActorUserID, r.ProjectName).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("record the project's app deletions: %w", err)
@@ -255,6 +257,13 @@ func ProjectAppDeleteKey(projectID string, deleteAfter time.Time) string {
 // recordProjectAppDeletion runs under the lifecycle's project lock, in its
 // transaction. No remote calls are made until this durable intent commits.
 func recordProjectAppDeletion(ctx context.Context, db orm.Context, id, actor string, at time.Time) error {
+	return recordProjectAppIntent(ctx, db, id, actor, at, false)
+}
+
+func recordProjectAppIntent(ctx context.Context, db orm.Context, id, actor string, at time.Time, purgeNow bool) error {
+	if auth.RequirePerson(ctx, "delete hosted apps") != nil {
+		return nil // Machine credentials may delete the project, not its hosted apps.
+	}
 	var projects []struct {
 		OrgID string
 		Name  string
@@ -293,8 +302,12 @@ func recordProjectAppDeletion(ctx context.Context, db orm.Context, id, actor str
 			apps = append(apps, n)
 		}
 	}
-	return wantAppsDeleted(ctx, db, AppDeletionRequest{ProjectID: id, OrgID: projects[0].OrgID,
-		ProjectName: projects[0].Name, ActorUserID: actor, RequestKey: ProjectAppDeleteKey(id, at), Apps: apps})
+	r := AppDeletionRequest{ProjectID: id, OrgID: projects[0].OrgID,
+		ProjectName: projects[0].Name, ActorUserID: actor, RequestKey: ProjectAppDeleteKey(id, at), Apps: apps}
+	if purgeNow {
+		return WantAppsPurgedNow(ctx, db, r)
+	}
+	return wantAppsDeleted(ctx, db, r)
 }
 
 // qualified prefixes each of a comma-separated column list with alias.

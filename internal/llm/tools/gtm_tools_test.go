@@ -112,6 +112,7 @@ var gtmToolNames = []string{
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem, ToolListGtmChannels,
 	ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims, ToolReadProductAnalytics, ToolAttachGtmAsset,
 	ToolSendGtmEmail, ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact, ToolSaveGtmFirstPartySources,
+	ToolListGtmMetrics, ToolSaveGtmMetric,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
@@ -119,12 +120,13 @@ var gtmToolNames = []string{
 	ToolGetGtmThread, ToolRecordGtmReply,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
+	ToolParseGtmEventFeed,
 }
 
 var gtmReadTools = map[string]bool{
 	ToolListGtmStrategies: true, ToolListGtmStrategyLibrary: true, ToolListGtmCampaigns: true,
 	ToolListGtmCalendar: true, ToolListGtmChannels: true, ToolGetGtmPositioning: true, ToolCheckGtmClaims: true,
-	ToolReadProductAnalytics: true, ToolListGtmFacts: true,
+	ToolReadProductAnalytics: true, ToolListGtmFacts: true, ToolListGtmMetrics: true,
 	ToolGetGtmWorkflowTemplate: true,
 	ToolListGtmCampaignSteps:   true,
 	ToolGetGtmDraftingBrief:    true, ToolGetGtmCampaignBrief: true, ToolListGtmAngles: true,
@@ -193,9 +195,10 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolAttachGtmAsset: NewAttachGtmAssetTool, ToolSaveGtmPositioning: NewSaveGtmPositioningTool,
 		ToolListGtmFacts: NewListGtmFactsTool, ToolSaveGtmFact: NewSaveGtmFactTool,
 		ToolSaveGtmFirstPartySources: NewSaveGtmFirstPartySourcesTool,
-		ToolLinkGtmWorkflow:          NewLinkGtmWorkflowTool,
-		ToolGetGtmWorkflowTemplate:   NewGetGtmWorkflowTemplateTool,
-		ToolListGtmCampaignSteps:     NewListGtmCampaignStepsTool, ToolUpdateGtmCampaignStep: NewUpdateGtmCampaignStepTool,
+		ToolListGtmMetrics:           NewListGtmMetricsTool, ToolSaveGtmMetric: NewSaveGtmMetricTool,
+		ToolLinkGtmWorkflow:        NewLinkGtmWorkflowTool,
+		ToolGetGtmWorkflowTemplate: NewGetGtmWorkflowTemplateTool,
+		ToolListGtmCampaignSteps:   NewListGtmCampaignStepsTool, ToolUpdateGtmCampaignStep: NewUpdateGtmCampaignStepTool,
 		ToolSaveGtmProspect: NewSaveGtmProspectTool, ToolListGtmProspects: NewListGtmProspectsTool,
 		ToolSetGtmProspectStatus: NewSetGtmProspectStatusTool,
 		ToolGetGtmDraftingBrief:  NewGetGtmDraftingBriefTool, ToolGetGtmCampaignBrief: NewGetGtmCampaignBriefTool,
@@ -205,7 +208,7 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolPlanGtmCrmSetup: NewPlanGtmCrmSetupTool, ToolResolveGtmCrmStage: NewResolveGtmCrmStageTool,
 		ToolListGtmEvents: NewListGtmEventsTool, ToolSaveGtmEvent: NewSaveGtmEventTool,
 		ToolLinkGtmEventContact: NewLinkGtmEventContactTool, ToolGetGtmEventFinderConfig: NewGetGtmEventFinderConfigTool,
-		ToolSaveGtmEvents: NewSaveGtmEventsTool,
+		ToolSaveGtmEvents: NewSaveGtmEventsTool, ToolParseGtmEventFeed: NewParseGtmEventFeedTool,
 	}[name]
 	if !ok {
 		panic("not a GTM tool: " + name)

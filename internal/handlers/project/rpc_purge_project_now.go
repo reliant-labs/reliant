@@ -67,11 +67,10 @@ func (s *Service) PurgeProjectNow(
 	if req.Msg.GetRemoveFromMachines() {
 		removals = s.removeFromMachines(ctx, userID, project, checkouts)
 	}
-	// Its apps are purged now too: the deletion its delete scheduled (else a
-	// new one) is advanced. Recorded before the batches start; a failure to
-	// record is logged, and the apps keep their own grace.
-	var apps []*pb.ProjectAppDeletion
-	if hasApps && s.deps.AppDeletions != nil {
+	// The claim transaction recorded durable app intent before repos can
+	// disappear. Inline failure leaves that intent for the retry worker.
+	apps := appsKeptForCredential(ctx, appsReq.Apps)
+	if hasApps && s.deps.AppDeletions != nil && apps == nil {
 		results, err := s.deps.AppDeletions.PurgeNow(ctx, appsReq)
 		if err != nil {
 			logging.WarnContext(ctx, "[project] could not record the purge of the project's apps; they keep their grace", "project_id", project.ID, "error", err)

@@ -8,6 +8,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
@@ -90,6 +91,21 @@ func (s *Service) appDeletionRequest(ctx context.Context, project *db.Project, a
 		ProjectID: project.ID, OrgID: *project.OrgID, ProjectName: project.Name,
 		ActorUserID: actor, RequestKey: key, Apps: names,
 	}, true, nil
+}
+
+// appsKeptForCredential reports apps without exercising a person's authority
+// on behalf of a machine or access token.
+func appsKeptForCredential(ctx context.Context, names []string) []*pb.ProjectAppDeletion {
+	if auth.RequirePerson(ctx, "delete hosted apps") == nil {
+		return nil
+	}
+	out := make([]*pb.ProjectAppDeletion, 0, len(names))
+	for _, name := range names {
+		out = append(out, &pb.ProjectAppDeletion{App: name,
+			Status:  pb.ProjectAppDeletionStatus_PROJECT_APP_DELETION_STATUS_NEEDS_STEP_UP,
+			Message: "App kept: sign in as a person to delete hosted apps"})
+	}
+	return out
 }
 
 // appDeletionsToProto is the results as the wire carries them.

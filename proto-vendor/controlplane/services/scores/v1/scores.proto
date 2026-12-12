@@ -87,6 +87,50 @@ service ScoresService {
       activity: {none: "a read: lists scores and changes nothing"}
     };
   }
+
+  // ListEvaluators lists the online LLM-as-judge evaluators environment_id's
+  // CURRENT release declares (its evals.yaml, forge
+  // docs/proposals/llm-agent-observability.md §6.2) with each one's live
+  // state: off, with no budget, until a person turns it on. A state set for
+  // an evaluator the release no longer declares is listed with declared
+  // false: it judges nothing.
+  //
+  // forge:custom — what an evaluator is lives in the release shape and its
+  // live state in genai_evaluator_states; neither is a CRUD entity.
+  rpc ListEvaluators(ListEvaluatorsRequest) returns (ListEvaluatorsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "Unavailable"
+      ]
+      activity: {none: "a read: lists evaluators and changes nothing"}
+    };
+  }
+
+  // SetEvaluatorState turns one evaluator on or off in environment_id, and
+  // sets its sample rate and monthly judge budget. Turning one on SPENDS the
+  // org's LLM wallet (each judge call bills at the gateway's passthrough
+  // price), so it is a person's act, by an owner or admin of the org: a
+  // machine credential is refused. The evaluator must be declared by the
+  // environment's current release to be turned on.
+  //
+  // forge:custom — see ListEvaluators.
+  rpc SetEvaluatorState(SetEvaluatorStateRequest) returns (SetEvaluatorStateResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "FailedPrecondition",
+        "Unavailable"
+      ]
+      activity: {none: "recorded on the state row (updated_by, updated_at); spend shows in the org's LLM usage"}
+    };
+  }
 }
 
 // ScoreType is how a score's value, label or text is read (forge
@@ -262,4 +306,77 @@ message ListScoresResponse {
   repeated Score scores = 1;
   // More scores matched than limit allowed.
   bool truncated = 2;
+}
+
+message ListEvaluatorsRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  string environment_id = 2 [(buf.validate.field).string.min_len = 1];
+}
+
+message ListEvaluatorsResponse {
+  repeated Evaluator evaluators = 1;
+}
+
+// Evaluator is one online evaluator: what the release declares and its live
+// state.
+message Evaluator {
+  string key = 1;
+  // False for a state whose evaluator the current release no longer declares.
+  bool declared = 2;
+  string description = 3;
+  string score_name = 4;
+  // numeric, boolean or categorical.
+  string score_type = 5;
+  repeated string categories = 6;
+  string judge_model = 7;
+  // The declaration's version ("sha256:<hex>"): every score it writes names it.
+  string version = 8;
+  // The release's default sample rate.
+  double declared_sample_rate = 9;
+  // The filter, as declared: gen_ai.operation.name, forge.ai.workflow.name,
+  // gen_ai.agent.name and gen_ai.request.model ("" matches any).
+  string filter_operation = 10;
+  string filter_workflow = 11;
+  string filter_agent = 12;
+  string filter_model = 13;
+  EvaluatorState state = 14;
+}
+
+// EvaluatorState is an evaluator's live state in one environment.
+message EvaluatorState {
+  bool enabled = 1;
+  // The live sample rate; unset for the release's default.
+  optional double sample_rate = 2;
+  double monthly_budget_usd = 3;
+  // The judge calls' reported cost in spent_month ("YYYY-MM", UTC).
+  double spent_usd = 4;
+  string spent_month = 5;
+  int64 judged = 6;
+  int64 failed = 7;
+  string updated_by = 8;
+  google.protobuf.Timestamp updated_at = 9;
+}
+
+message SetEvaluatorStateRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  string environment_id = 2 [(buf.validate.field).string.min_len = 1];
+  string key = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  bool enabled = 4;
+  // Unset keeps the release's default rate.
+  optional double sample_rate = 5 [(buf.validate.field).double = {
+    gt: 0
+    lte: 1
+  }];
+  // The judge calls' monthly cap in US dollars; 0 judges nothing.
+  double monthly_budget_usd = 6 [(buf.validate.field).double = {
+    gte: 0
+    lte: 100000
+  }];
+}
+
+message SetEvaluatorStateResponse {
+  Evaluator evaluator = 1;
 }

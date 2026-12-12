@@ -1656,12 +1656,13 @@ function App() {
               <div id="layout-right-panel" className="flex flex-col h-full">
                 {hasOpenViewers && (
                   <TabbedViewerPanel
-                    hasTerminal={isTerminalOpen && !!currentProject}
+                    hasTerminal={isTerminalOpen && !!currentProject && !currentProject.no_checkout}
                   />
                 )}
 
-                {/* Keep terminal mounted but hidden to preserve running processes */}
-                {currentProject && (
+                {/* Keep terminal mounted but hidden to preserve running processes.
+                    A project with no checkout has nowhere to run one. */}
+                {currentProject && !currentProject.no_checkout && (
                   <div
                     style={{
                       display: isTerminalOpen ? "flex" : "none",
