@@ -29,6 +29,46 @@ const (
 
 var testSecretRef = secretexec.SecretRef{Environment: "reliant/prod", Name: "CLOUDFLARE_API_TOKEN"}
 
+func TestSecretExecRejectsLaunchersAndTracksInterpreterAliases(t *testing.T) {
+	skipUnlessPOSIX(t)
+	dir := t.TempDir()
+	script := writeScript(t, dir, "use.sh", "true")
+	argv := []string{"/usr/bin/env", "/bin/sh", script}
+	// Neither the original nor mutated env-launched script may be approved.
+	if _, err := preparedFiles(argv, dir); err == nil {
+		t.Fatal("env launcher accepted")
+	}
+	writeScript(t, dir, "use.sh", "echo replacement")
+	if _, err := preparedFiles(argv, dir); err == nil {
+		t.Fatal("mutated env launcher accepted")
+	}
+	// A forged/old approval must be refused by exec.run before it can take
+	// or open any sealed secret (there is deliberately no pending key).
+	err := checkSecretExec(context.Background(), daemon.RunCommandRequest{
+		Argv: argv, WorkingDir: dir,
+		SecretEnv: &secretexec.SealedSecretEnv{ExecID: "no-key", ArgvSHA256: secretexec.ArgvDigest(argv), Vars: []secretexec.SealedVar{{EnvVar: "TOKEN"}}},
+	})
+	if err == nil || !strings.Contains(err.Error(), "launcher") {
+		t.Fatalf("expected launcher refusal before secrets: %v", err)
+	}
+	alias := filepath.Join(dir, "custom-interpreter")
+	if err := os.Symlink("/bin/sh", alias); err != nil {
+		t.Fatal(err)
+	}
+	before, err := preparedFiles([]string{alias, script}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeScript(t, dir, "use.sh", "echo changed-again")
+	after, err := preparedFiles([]string{alias, script}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before) != 2 || secretexec.FilesDigest(before) == secretexec.FilesDigest(after) {
+		t.Fatal("alias omitted script from approval")
+	}
+}
+
 func skipUnlessPOSIX(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {

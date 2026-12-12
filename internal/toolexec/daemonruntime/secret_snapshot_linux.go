@@ -26,7 +26,7 @@ func snapshotSecretExec(req daemon.RunCommandRequest) (argv []string, handles []
 			closeSecretSnapshots(handles)
 		}
 	}()
-	inputs, classifyErr := secretExecInputs(req.Argv)
+	inputs, classifyErr := resolvedSecretExecInputs(req.Argv, req.WorkingDir)
 	if classifyErr != nil {
 		err = classifyErr
 		return

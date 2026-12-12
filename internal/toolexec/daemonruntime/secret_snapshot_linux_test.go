@@ -83,7 +83,8 @@ func TestSecretSnapshotReplacementAfterVerification(t *testing.T) {
 			}
 			script := writeScript(t, dir, "approved.sh", `printf 'approved:%s:' "$TOKEN"
 cat "$(dirname "$0")/resource"
-printf updated > "$1"`)
+printf updated > "$1"
+printf created > "$(dirname "$0")/receipt.sha256"`)
 			argv := []string{"/bin/sh", script, output}
 			prep := prepareExec(t, secretexec.PrepareRequest{Argv: argv, WorkingDir: dir, Keygen: true})
 			req := daemon.RunCommandRequest{Argv: argv, WorkingDir: dir, SecretEnv: sealedEnv(t, prep, "TOKEN", testSecretRef, testSecretValue)}
@@ -129,6 +130,9 @@ printf updated > "$1"`)
 			}
 			if got, err := os.ReadFile(output); err != nil || string(got) != "updated" {
 				t.Fatalf("original output not updated: %q, %v", got, err)
+			}
+			if got, err := os.ReadFile(filepath.Join(dir, "receipt.sha256")); err != nil || string(got) != "created" {
+				t.Fatalf("new output not published: %q, %v", got, err)
 			}
 		})
 	}

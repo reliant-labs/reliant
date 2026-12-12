@@ -447,7 +447,9 @@ func runHelper() int {
 	if err := applyPlan(s.Plan, runDir, s.Dir, s.TmpRoot); err != nil {
 		return fail("%v", err)
 	}
-	if err := installSnapshots(s.Plan.Snapshots); err != nil {
+	var outputs []snapshotOutput
+	defer func() { closeSnapshotOutputs(outputs) }()
+	if err := installSnapshots(s.Plan.Snapshots, &outputs); err != nil {
 		return fail("installing approved files: %v", err)
 	}
 	if err := dropPrivileges(); err != nil {
@@ -465,6 +467,9 @@ func runHelper() int {
 		noticeDeprecatedReadable(s.Plan.DeprecatedReadable)
 	}
 	code := superviseCommand(s)
+	if err := publishSnapshotOutputs(outputs); err != nil {
+		return fail("publishing approved command outputs: %v", err)
+	}
 	if s.RunDir != "" {
 		reportDiscarded(s.Plan, runDir)
 	}

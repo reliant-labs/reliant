@@ -340,6 +340,7 @@ describe("the app layer's data/*.json", () => {
 
 describe("the packs' boundaries", () => {
   const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const GEN = join(SRC, "gen") + "/";
   const APP_LAYER = [/\/fixtures\/shop\/app\.ts$/, /\/fixtures\/shop\/workspace\.ts$/, /\/fixtures\/shop\/handlers\/reliant\//, /\/fixtures\/shop\/handlers\/(billing|account|serve)\.ts$/];
   const exists = (p: string) => {
     try {
@@ -360,7 +361,8 @@ describe("the packs' boundaries", () => {
         const bindings = node.importClause?.namedBindings;
         if (!bindings || !("elements" in bindings) || node.importClause?.name || bindings.elements.some((e) => !e.isTypeOnly)) specs.push(node.moduleSpecifier.text);
       } else if (isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier && isStringLiteral(node.moduleSpecifier)) {
-        specs.push(node.moduleSpecifier.text);
+        const clause = node.exportClause;
+        if (!clause || !("elements" in clause) || clause.elements.length === 0 || clause.elements.some((e) => !e.isTypeOnly)) specs.push(node.moduleSpecifier.text);
       } else if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword && node.arguments[0] && isStringLiteral(node.arguments[0])) {
         specs.push(node.arguments[0].text);
       }
@@ -379,7 +381,14 @@ describe("the packs' boundaries", () => {
     const visit = (file: string) => {
       if (seen.has(file)) return;
       seen.add(file);
-      for (const spec of runtimeImports(readFileSync(file, "utf8"), file)) {
+      // Parse imports without emitting each module (especially the large
+      // generated protos). Type-only edges never load the app's providers.
+      // Generated code (src/gen: protos, service hooks) imports only other
+      // generated code and libraries, never the app layer: it is recorded as
+      // reached but not parsed, which is most of the bytes this walks.
+      if (file.startsWith(GEN)) return;
+      const text = readFileSync(file, "utf8");
+      for (const spec of runtimeImports(text, file)) {
         if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
         const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
         const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);

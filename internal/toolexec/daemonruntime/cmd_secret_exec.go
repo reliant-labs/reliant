@@ -167,6 +167,11 @@ func secretExecInputs(argv []string) (map[int]bool, error) {
 		return nil, errors.New("secret exec needs argv")
 	}
 	name := filepath.Base(argv[0])
+	// Launchers have their own executable-loading grammar. Do not approve
+	// one as a native program and silently omit the program it launches.
+	if name == "env" || name == "busybox" || name == "xargs" || name == "nice" || name == "nohup" || name == "timeout" || name == "sudo" || name == "doas" {
+		return nil, fmt.Errorf("unsupported secret exec launcher %q", name)
+	}
 	python := name == "python" || name == "python2" || name == "python3"
 	if strings.HasPrefix(name, "python") {
 		version := strings.TrimPrefix(name, "python")
@@ -214,9 +219,31 @@ func secretExecInputs(argv []string) (map[int]bool, error) {
 	return nil, errors.New("secret exec interpreter requires a script file")
 }
 
+func resolvedSecretExecInputs(argv []string, dir string) (map[int]bool, error) {
+	if len(argv) == 0 {
+		return nil, errors.New("secret exec needs argv")
+	}
+	resolved, err := filepath.EvalSymlinks(resolveArgv(0, argv[0], dir))
+	if err != nil {
+		return nil, fmt.Errorf("resolve approved executable: %w", err)
+	}
+	classified := append([]string(nil), argv...)
+	classified[0] = resolved
+	inputs, err := secretExecInputs(classified)
+	if err != nil {
+		return nil, err
+	}
+	// Also validate the supplied name: an interpreter name pointing to a
+	// different executable must not downgrade to native operand semantics.
+	if _, err := secretExecInputs(argv); err != nil {
+		return nil, err
+	}
+	return inputs, nil
+}
+
 // preparedFiles hashes the executable and any interpreter script in argv order.
 func preparedFiles(argv []string, dir string) ([]secretexec.PreparedFile, error) {
-	inputs, err := secretExecInputs(argv)
+	inputs, err := resolvedSecretExecInputs(argv, dir)
 	if err != nil {
 		return nil, err
 	}
