@@ -1,0 +1,1616 @@
+### failures: each one's own output, from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/bc00e13e3f70.20261212T043302Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-bc00e13e3f70.20261212T043303Z/test-go.log
+=== FAIL go package github.com/reliant-labs/reliant/internal/db (test-go.log)
+FAIL	github.com/reliant-labs/reliant/internal/db	306.667s
+=== FAIL go TestSweepAutoCapturesFilesThatAreACommit (test-go.log)
+--- FAIL: TestSweepAutoCapturesFilesThatAreACommit (26.80s)
+    sweep_auto_capture_test.go:136: an edit on top of the moved files: {Key:p-b5d08b4542dd8d07 Path:/tmp/TestSweepAutoCapturesFilesThatAreACommit2319808847/001/tmp/edited CommonDir:/tmp/TestSweepAutoCapturesFilesThatAreACommit2319808847/001/project/.git Repo:/tmp/TestSweepAutoCapturesFilesThatAreACommit2319808847/001/project Branch:agent/edited Head:50d86ce45f17cdc31eded15fbe4186ab4d69afb6 Base: Owner:unregistered RowID: Lock: Class:held Outcome:held Reason:quarantined Detail:deletion stopped at /tmp/TestSweepAutoCapturesFilesThatAreACommit2319808847/001/tmp/.reliant-reclaim/p-b5d08b4542dd8d07/1797050625360150622-d0285989; what remains is kept, and all of it is in refs/reliant/reclaimed/p-b5d08b4542dd8d07/1797050625087516705-11d2b163: its git state changed LastActivity:2026-12-12 04:43:38.228008083 +0000 UTC IdleSeconds:864000 Bytes:122 Fingerprint:fp2-15137172f689f410cbd812058ab59089 ProposedAt:0001-01-01 00:00:00 +0000 UTC Work:AM feature.txt UnpushedCount:0 CaptureRef:refs/reliant/reclaimed/p-b5d08b4542dd8d07/1797050625087516705-11d2b163 FreedBytes:0}, want captured and reclaimed
+=== FAIL go package github.com/reliant-labs/reliant/internal/integrations/connauth (test-go.log)
+FAIL	github.com/reliant-labs/reliant/internal/integrations/connauth	301.047s
+=== FAIL go package github.com/reliant-labs/reliant/internal/launch (test-go.log)
+    	cel.dev/cel-go@v0.33.4/cel/env.go:780 +0x58
+    cel.dev/cel-go/cel.(*Env).CompileSource(0xc001366380, {0x7465ee0, 0xc0020e0740})
+    	cel.dev/cel-go@v0.33.4/cel/env.go:580 +0x3f
+    cel.dev/cel-go/cel.(*Env).Compile(0xc001366380, {0xc00035b9e0, 0x103})
+    	cel.dev/cel-go@v0.33.4/cel/env.go:568 +0xcc
+    github.com/reliant-labs/reliant/internal/integrations/tmpl.compile({0xc00035b9e0, 0x103})
+    	github.com/reliant-labs/reliant/internal/integrations/tmpl/tmpl.go:168 +0x98
+    github.com/reliant-labs/reliant/internal/integrations/tmpl.ValidateExpr(...)
+    	github.com/reliant-labs/reliant/internal/integrations/tmpl/tmpl.go:193
+    github.com/reliant-labs/reliant/internal/integrations/manifest.validateOutput(0xc00137d180, 0xc0010ec3f0)
+    	github.com/reliant-labs/reliant/internal/integrations/manifest/manifest.go:692 +0x119
+    github.com/reliant-labs/reliant/internal/integrations/manifest.validateAction(0xc00112e960, 0xc001354ea0, 0xc001284370, 0xc000ba3980, 0x1)
+    	github.com/reliant-labs/reliant/internal/integrations/manifest/manifest.go:460 +0x2ae5
+    github.com/reliant-labs/reliant/internal/integrations/manifest.Validate(0xc00112e960, 0x1)
+    	github.com/reliant-labs/reliant/internal/integrations/manifest/manifest.go:340 +0xead
+    github.com/reliant-labs/reliant/internal/connections.ProvidersFromCatalog({0xc001d6ec80, 0xe, 0x10}, 0xc0029fdc78)
+    	github.com/reliant-labs/reliant/internal/connections/providers.go:376 +0x2db
+    github.com/reliant-labs/reliant/internal/integrations/connauth_test.newEnv(0xc001391688)
+    	github.com/reliant-labs/reliant/internal/integrations/connauth/connauth_test.go:66 +0x51a
+    github.com/reliant-labs/reliant/internal/integrations/connauth_test.TestOrgInstallationRefusals.func1(0xc001391688)
+    	github.com/reliant-labs/reliant/internal/integrations/connauth/org_acting_test.go:144 +0x47
+    testing.tRunner(0xc001391688, 0xc000f10b40)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 878
+    	testing/testing.go:2260 +0xb13
+FAIL	github.com/reliant-labs/reliant/internal/launch	300.645s
+=== FAIL go package github.com/reliant-labs/reliant/internal/handlers/trigger (test-go.log)
+    	github.com/reliant-labs/reliant/internal/db/testutil.go:559 +0xb8
+    github.com/reliant-labs/reliant/internal/db.newTestDatabase({0xa6aad88, 0xc001620248})
+    	github.com/reliant-labs/reliant/internal/db/testutil.go:457 +0x473
+    github.com/reliant-labs/reliant/internal/db.setupTestRepo(0xc001620248)
+    	github.com/reliant-labs/reliant/internal/db/testutil.go:422 +0x3a
+    github.com/reliant-labs/reliant/internal/db.SetupTestDB(0xc001620248)
+    	github.com/reliant-labs/reliant/internal/db/testutil.go:124 +0x33
+    github.com/reliant-labs/reliant/internal/launch.launchFixture(0xc001620248)
+    	github.com/reliant-labs/reliant/internal/launch/launcher_test.go:147 +0x52
+    github.com/reliant-labs/reliant/internal/launch.TestLaunch_OrgAccountsOnlyIsCheckedOnlyWhereItApplies.func4(0xc001620248)
+    	github.com/reliant-labs/reliant/internal/launch/org_accounts_only_test.go:206 +0x4b
+    testing.tRunner(0xc001620248, 0xc001c56140)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 4257
+    	testing/testing.go:2260 +0xb13
+    
+    goroutine 4257 [chan receive]:
+    testing.(*T).Run(0xc000e586c8, {0x59c932b, 0x14}, 0xc001c56140)
+    	testing/testing.go:2268 +0xb3e
+    github.com/reliant-labs/reliant/internal/launch.TestLaunch_OrgAccountsOnlyIsCheckedOnlyWhereItApplies(0xc000e586c8)
+    	github.com/reliant-labs/reliant/internal/launch/org_accounts_only_test.go:205 +0x245
+    testing.tRunner(0xc000e586c8, 0xa6b2b88)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 1
+    	testing/testing.go:2260 +0xb13
+FAIL	github.com/reliant-labs/reliant/internal/handlers/trigger	331.170s
+=== FAIL go package github.com/reliant-labs/reliant/internal/llm/tools (test-go.log)
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f6248f7a-29e0-4bcb-a846-cc1470995749 daemon_id=1e00fbbc-056b-4188-8dd3-63b74b4a27e2 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=4225bc60-71cf-41f9-9715-2c3e97200d1d daemon_id=dcd2d824-aa9d-4821-b80e-13e0619d0571 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=4225bc60-71cf-41f9-9715-2c3e97200d1d daemon_id=dcd2d824-aa9d-4821-b80e-13e0619d0571 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=4225bc60-71cf-41f9-9715-2c3e97200d1d daemon_id=dcd2d824-aa9d-4821-b80e-13e0619d0571 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=73fbf46c-e249-4c73-bda9-8f58bee01da7 daemon_id=80ebea03-e20d-4073-865b-e365deec2647 catalog=workflows
+    2026/12/12 04:43:56 WARN [authz] could not check org membership; denying user_id=b87964bc-7784-4772-814f-4b2a8476da04 org_id=acme error="control-plane unavailable"
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=4225bc60-71cf-41f9-9715-2c3e97200d1d daemon_id=dcd2d824-aa9d-4821-b80e-13e0619d0571 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=73fbf46c-e249-4c73-bda9-8f58bee01da7 daemon_id=80ebea03-e20d-4073-865b-e365deec2647 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=4225bc60-71cf-41f9-9715-2c3e97200d1d daemon_id=dcd2d824-aa9d-4821-b80e-13e0619d0571 catalog=workflows
+    2026/12/12 04:43:56 INFO [trigger] adopted an automation whose creator left its organization trigger_id=487949b5-91d1-4649-806d-61848c71fea0 previous_owner=6e6a9af5-5c89-438a-8214-ae34052e38b7 new_owner=6c940316-af01-413e-a490-5a1295731c72 org_id=acme offer_id=""
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f6248f7a-29e0-4bcb-a846-cc1470995749 daemon_id=1e00fbbc-056b-4188-8dd3-63b74b4a27e2 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f6248f7a-29e0-4bcb-a846-cc1470995749 daemon_id=1e00fbbc-056b-4188-8dd3-63b74b4a27e2 catalog=workflows
+    2026/12/12 04:43:53 WARN automation access not granted: no signed-in session to mint a daemon:resume token [redacted] daemon_id=a5a0ea57-a15c-4c70-b83d-f4983af48c96
+    2026/12/12 04:43:53 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f2ff2404-3f56-44dd-ad95-07231a5a77a4 daemon_id=7033e193-51c1-42c4-aef9-d166aa39a95d catalog=workflows
+    2026/12/12 04:43:53 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f2ff2404-3f56-44dd-ad95-07231a5a77a4 daemon_id=7033e193-51c1-42c4-aef9-d166aa39a95d catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f2ff2404-3f56-44dd-ad95-07231a5a77a4 daemon_id=7033e193-51c1-42c4-aef9-d166aa39a95d catalog=workflows
+2026/12/12 04:43:38 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=706a1fcc-6915-4ac0-b7e6-ca6bcc22a5a1 daemon_id=001c85d9-9f27-43fb-a47e-6e054af6a29a catalog=workflows
+2026/12/12 04:43:38 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=5ef91946-c872-4aa1-ba34-5189e685a53e daemon_id=cbe7ebd2-cae9-43f3-8714-cac72466a475 catalog=workflows
+2026/12/12 04:43:38 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=5ef91946-c872-4aa1-ba34-5189e685a53e daemon_id=cbe7ebd2-cae9-43f3-8714-cac72466a475 catalog=workflows
+FAIL	github.com/reliant-labs/reliant/internal/llm/tools	302.533s
+=== FAIL go TestWorktreeToolForceResetsStaleBranchesAfterValidation (test-go.log)
+--- FAIL: TestWorktreeToolForceResetsStaleBranchesAfterValidation (16.20s)
+    worktree_tool_force_test.go:37: test database (template reliant_f7a0fad408e0): pgtest: ping forge_test_4691350856b3_1519264_1d02b26b_1797051371_2: failed to connect to `user=forge database=forge_test_4691350856b3_1519264_1d02b26b_1797051371_2`: 127.0.0.1:34261 (localhost): server error: FATAL: the database system is shutting down (SQLSTATE 57P03)
+### /home/workspace/.cache/main-gate/reliant/rl-gate/logs/bc00e13e3f70.20261212T043302Z/go.log: its last bytes
+release-gate: bc00e13e3 feat(gtm): manual metric snapshots read by growth-review and investor-update (#4433)
+release-gate: private checkout /home/workspace/.cache/main-gate/reliant/rl-gate/go/snap, logs /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-bc00e13e3f70.20261212T043303Z (queued 0s for a heavy slot)
+release-gate: test lanes record into /home/workspace/.cache/main-gate/reliant/rl-gate/go/snap/.forge/tests/runs/01M9M8D94ZXT88VN43C50C6207
+release-gate: [04:33:04Z] npm ...
+release-gate: npm PASS in 0s
+release-gate: [04:33:04Z] test-go ...
+release-gate: test-go FAIL (rc 1; /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-bc00e13e3f70.20261212T043303Z/test-go.log): failed: github.com/reliant-labs/reliant/internal/toolexec/daemonruntime (TestWorktreeToolForceResetsStaleBranchesAfterValidation); github.com/reliant-labs/reliant/internal/worktreereclaim (TestSweepAutoCapturesFilesThatAreACommit) in 2474s
+  test-go: 1 package pattern(s)
+  coverage: 100.0% of statements
+  coverage: 47.1% of statements
+  coverage: 81.2% of statements
+  coverage: 94.6% of statements
+  coverage: 37.6% of statements
+  coverage: 23.6% of statements
+  coverage: 72.9% of statements
+  coverage: 100.0% of statements
+  coverage: 94.3% of statements
+  coverage: [no statements]
+  coverage: 87.5% of statements
+  coverage: 96.5% of statements
+  coverage: 96.3% of statements
+  coverage: 90.0% of statements
+  coverage: 32.1% of statements
+  coverage: 10.2% of statements
+  coverage: 47.8% of statements
+  coverage: 52.9% of statements
+  coverage: 31.8% of statements
+  coverage: 84.7% of statements
+  coverage: 42.9% of statements
+  coverage: 97.1% of statements
+  coverage: 92.3% of statements
+  coverage: 90.3% of statements
+  coverage: 35.4% of statements
+  coverage: 19.4% of statements
+  coverage: 100.0% of statements
+  coverage: 67.5% of statements
+  coverage: 58.1% of statements
+  coverage: 61.8% of statements
+  coverage: 66.7% of statements
+  coverage: 75.9% of statements
+  coverage: 100.0% of statements
+  coverage: 71.4% of statements
+  coverage: 17.3% of statements
+  coverage: [no statements]
+  coverage: 0.0% of statements
+  coverage: 100.0% of statements
+  coverage: 51.2% of statements
+
+### release-gate: bc00e13e3 FAILED
+
+| step | result | seconds |
+|---|---|---|
+| npm | PASS | 0 |
+| test-go | FAIL: failed: github.com/reliant-labs/reliant/internal/toolexec/daemonruntime (TestWorktreeToolForceResetsStaleBranchesAfterValidation); github.com/reliant-labs/reliant/internal/worktreereclaim (TestSweepAutoCapturesFilesThatAreACommit) | 2474 |
+
+reruns (a timed-out package, once): github.com/reliant-labs/reliant/internal/db PASS, github.com/reliant-labs/reliant/internal/handlers/trigger PASS, github.com/reliant-labs/reliant/internal/integrations/connauth PASS, github.com/reliant-labs/reliant/internal/launch PASS, github.com/reliant-labs/reliant/internal/llm/tools PASS
+
+wall: 2476s after 0s queued for a heavy slot; forge v1.33.1-0.20261210101129-ec6a1009e4c7
+release-gate: part record /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/bc00e13e3f70190e83b3f431875690ecece8eeba.part-go.json (not a release record: `scripts/release-gate.sh assemble` composes the parts)
+release-gate: Go cover profile /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/bc00e13e3f70190e83b3f431875690ecece8eeba.part-go.cover.out (10 lane(s))
+rl-gate: reaped 2 leftover process(es) of rlg-466248-1797049982-go
+
+### /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-bc00e13e3f70.20261212T043303Z/test-go.log: its last bytes
+test-go: 1 package pattern(s)
+[32mtask: [test] /tmp/release-gate-forge.rTMbeTH8/forge machine slot run --class heavy -- ./scripts/test-capture.sh go unit -vet=off -race -timeout 300s github.com/reliant-labs/reliant github.com/reliant-labs/reliant/cmd/reliant github.com/reliant-labs/reliant/db github.com/reliant-labs/reliant/e2e/stories github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1 github.com/reliant-labs/reliant/gen/controlplane/services/access_token/v1 github.com/reliant-labs/reliant/gen/controlplane/services/access_token/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/activity/v1 github.com/reliant-labs/reliant/gen/controlplane/services/activity/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/alerting/v1 github.com/reliant-labs/reliant/gen/controlplane/services/alerting/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/app_database/v1 github.com/reliant-labs/reliant/gen/controlplane/services/app_database/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/billing/v1 github.com/reliant-labs/reliant/gen/controlplane/services/billing/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/browser_ingest/v1 github.com/reliant-labs/reliant/gen/controlplane/services/browser_ingest/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/changes/v1 github.com/reliant-labs/reliant/gen/controlplane/services/changes/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/claimable/v1 github.com/reliant-labs/reliant/gen/controlplane/services/claimable/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/cluster/v1 github.com/reliant-labs/reliant/gen/controlplane/services/cluster/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1 github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/dashboard/v1 github.com/reliant-labs/reliant/gen/controlplane/services/dashboard/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/delivery_insights/v1 github.com/reliant-labs/reliant/gen/controlplane/services/delivery_insights/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/deploy/v1 github.com/reliant-labs/reliant/gen/controlplane/services/deploy/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/domain/v1 github.com/reliant-labs/reliant/gen/controlplane/services/domain/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/git_credential/v1 github.com/reliant-labs/reliant/gen/controlplane/services/git_credential/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/identity/v1 github.com/reliant-labs/reliant/gen/controlplane/services/identity/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/issues/v1 github.com/reliant-labs/reliant/gen/controlplane/services/issues/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/llm_gateway/v1 github.com/reliant-labs/reliant/gen/controlplane/services/llm_gateway/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/local_secret/v1 github.com/reliant-labs/reliant/gen/controlplane/services/local_secret/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/ml_early_access/v1 github.com/reliant-labs/reliant/gen/controlplane/services/ml_early_access/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/ml_remediation/v1 github.com/reliant-labs/reliant/gen/controlplane/services/ml_remediation/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/observability/v1 github.com/reliant-labs/reliant/gen/controlplane/services/observability/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/observability_billing/v1 github.com/reliant-labs/reliant/gen/controlplane/services/observability_billing/v1/observability_billingv1connect github.com/reliant-labs/reliant/gen/controlplane/services/org_policy/v1 github.com/reliant-labs/reliant/gen/controlplane/services/org_policy/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/organization/v1 github.com/reliant-labs/reliant/gen/controlplane/services/organization/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/rum/v1 github.com/reliant-labs/reliant/gen/controlplane/services/rum/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/runbooks/v1 github.com/reliant-labs/reliant/gen/controlplane/services/runbooks/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/scores/v1 github.com/reliant-labs/reliant/gen/controlplane/services/scores/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/secret_store/v1 github.com/reliant-labs/reliant/gen/controlplane/services/secret_store/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/service_account/v1 github.com/reliant-labs/reliant/gen/controlplane/services/service_account/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/siteaudit/v1 github.com/reliant-labs/reliant/gen/controlplane/services/siteaudit/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/static_site/v1 github.com/reliant-labs/reliant/gen/controlplane/services/static_site/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/storage_browser/v1 github.com/reliant-labs/reliant/gen/controlplane/services/storage_browser/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/tests/v1 github.com/reliant-labs/reliant/gen/controlplane/services/tests/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/user/v1 github.com/reliant-labs/reliant/gen/controlplane/services/user/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/controlplane/services/vulnerability/v1 github.com/reliant-labs/reliant/gen/controlplane/services/vulnerability/v1/controlplanev1connect github.com/reliant-labs/reliant/gen/reliant/config/v1 github.com/reliant-labs/reliant/gen/reliant/engine/v1 github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect github.com/reliant-labs/reliant/gen/reliant/v1 github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect github.com/reliant-labs/reliant/internal/accesstokenclient github.com/reliant-labs/reliant/internal/accountpurge github.com/reliant-labs/reliant/internal/accountpurge/purgetest github.com/reliant-labs/reliant/internal/actingidentity github.com/reliant-labs/reliant/internal/agentmailbox github.com/reliant-labs/reliant/internal/agentruns github.com/reliant-labs/reliant/internal/analysis/modelserialization github.com/reliant-labs/reliant/internal/analytics github.com/reliant-labs/reliant/internal/app github.com/reliant-labs/reliant/internal/approvalclose github.com/reliant-labs/reliant/internal/approvalkind github.com/reliant-labs/reliant/internal/architecture github.com/reliant-labs/reliant/internal/askuser github.com/reliant-labs/reliant/internal/attachment github.com/reliant-labs/reliant/internal/auth github.com/reliant-labs/reliant/internal/auth/authmetrics github.com/reliant-labs/reliant/internal/auth/authtest github.com/reliant-labs/reliant/internal/auth/oauthcallback github.com/reliant-labs/reliant/internal/auth/oauthhelper github.com/reliant-labs/reliant/internal/authortag github.com/reliant-labs/reliant/internal/authortag/authortagtest github.com/reliant-labs/reliant/internal/authz github.com/reliant-labs/reliant/internal/automationcred github.com/reliant-labs/reliant/internal/automationpolicy github.com/reliant-labs/reliant/internal/billingwire github.com/reliant-labs/reliant/internal/buildmode github.com/reliant-labs/reliant/internal/certs github.com/reliant-labs/reliant/internal/cgroupmem github.com/reliant-labs/reliant/internal/changes github.com/reliant-labs/reliant/internal/changetools github.com/reliant-labs/reliant/internal/chataccess github.com/reliant-labs/reliant/internal/chataccess/chataccesstest github.com/reliant-labs/reliant/internal/chatmarkers github.com/reliant-labs/reliant/internal/chatprlinks github.com/reliant-labs/reliant/internal/chatproto github.com/reliant-labs/reliant/internal/chatselection github.com/reliant-labs/reliant/internal/chatupdates github.com/reliant-labs/reliant/internal/chatviews github.com/reliant-labs/reliant/internal/checkoutstate github.com/reliant-labs/reliant/internal/checkoutteardown github.com/reliant-labs/reliant/internal/cliauth github.com/reliant-labs/reliant/internal/clientversion github.com/reliant-labs/reliant/internal/cliupdate github.com/reliant-labs/reliant/internal/cmdutil github.com/reliant-labs/reliant/internal/config github.com/reliant-labs/reliant/internal/configadapter github.com/reliant-labs/reliant/internal/connectiongrants github.com/reliant-labs/reliant/internal/connectionproposer github.com/reliant-labs/reliant/internal/connectionrpc github.com/reliant-labs/reliant/internal/connections/hostlist github.com/reliant-labs/reliant/internal/connections/mcpauth github.com/reliant-labs/reliant/internal/connections/mcpauth/mcpauthtest github.com/reliant-labs/reliant/internal/connectorgrant github.com/reliant-labs/reliant/internal/controlplane github.com/reliant-labs/reliant/internal/copypath github.com/reliant-labs/reliant/internal/credentials/accountseal github.com/reliant-labs/reliant/internal/credentials/automationtokens github.com/reliant-labs/reliant/internal/credentials/connectionvault github.com/reliant-labs/reliant/internal/credentials/orgaccounts github.com/reliant-labs/reliant/internal/credentials/provideraccounts github.com/reliant-labs/reliant/internal/credsandbox github.com/reliant-labs/reliant/internal/credsandbox/gate github.com/reliant-labs/reliant/internal/ctxkeys github.com/reliant-labs/reliant/internal/daemon github.com/reliant-labs/reliant/internal/daemon/configloader github.com/reliant-labs/reliant/internal/daemon/rootwatch github.com/reliant-labs/reliant/internal/daemonactivity github.com/reliant-labs/reliant/internal/daemonchoice github.com/reliant-labs/reliant/internal/daemoncmd github.com/reliant-labs/reliant/internal/daemonerr github.com/reliant-labs/reliant/internal/daemonevents github.com/reliant-labs/reliant/internal/daemoninstance github.com/reliant-labs/reliant/internal/daemonliveness github.com/reliant-labs/reliant/internal/daemonmirror github.com/reliant-labs/reliant/internal/daemonmirror/daemonmirrortest github.com/reliant-labs/reliant/internal/daemonoffline github.com/reliant-labs/reliant/internal/daemonplacement github.com/reliant-labs/reliant/internal/daemonpolicy github.com/reliant-labs/reliant/internal/daemonquery github.com/reliant-labs/reliant/internal/daemonstate github.com/reliant-labs/reliant/internal/dashspeccontract github.com/reliant-labs/reliant/internal/db github.com/reliant-labs/reliant/internal/db/core github.com/reliant-labs/reliant/internal/db/dbtest github.com/reliant-labs/reliant/internal/dbconn github.com/reliant-labs/reliant/internal/dblock github.com/reliant-labs/reliant/internal/debugserver github.com/reliant-labs/reliant/internal/desktopfeed github.com/reliant-labs/reliant/internal/diff github.com/reliant-labs/reliant/internal/diskguard github.com/reliant-labs/reliant/internal/diskwatch github.com/reliant-labs/reliant/internal/dockerengine github.com/reliant-labs/reliant/internal/egresslimit github.com/reliant-labs/reliant/internal/endusers github.com/reliant-labs/reliant/internal/errclass github.com/reliant-labs/reliant/internal/errclass/temporalclass github.com/reliant-labs/reliant/internal/errreason github.com/reliant-labs/reliant/internal/execfollow github.com/reliant-labs/reliant/internal/featuregate github.com/reliant-labs/reliant/internal/filepreview github.com/reliant-labs/reliant/internal/filetree github.com/reliant-labs/reliant/internal/fileutil github.com/reliant-labs/reliant/internal/forgecred github.com/reliant-labs/reliant/internal/forgepin github.com/reliant-labs/reliant/internal/forgetest github.com/reliant-labs/reliant/internal/forkwatch github.com/reliant-labs/reliant/internal/gatetest github.com/reliant-labs/reliant/internal/ghshim github.com/reliant-labs/reliant/internal/gitcredentialclient github.com/reliant-labs/reliant/internal/githubrepo github.com/reliant-labs/reliant/internal/gitpublish github.com/reliant-labs/reliant/internal/gitref github.com/reliant-labs/reliant/internal/gitremote github.com/reliant-labs/reliant/internal/gitutil github.com/reliant-labs/reliant/internal/grpc github.com/reliant-labs/reliant/internal/grpc/interceptors github.com/reliant-labs/reliant/internal/gtm github.com/reliant-labs/reliant/internal/gtm/analytics github.com/reliant-labs/reliant/internal/gtm/assetrelay github.com/reliant-labs/reliant/internal/gtm/assetstore github.com/reliant-labs/reliant/internal/gtm/cardtext github.com/reliant-labs/reliant/internal/gtm/claimcheck github.com/reliant-labs/reliant/internal/gtm/deck github.com/reliant-labs/reliant/internal/gtm/email github.com/reliant-labs/reliant/internal/gtm/eventfeed github.com/reliant-labs/reliant/internal/gtm/evidence github.com/reliant-labs/reliant/internal/gtm/library github.com/reliant-labs/reliant/internal/handlers/account github.com/reliant-labs/reliant/internal/handlers/approval github.com/reliant-labs/reliant/internal/handlers/attachment github.com/reliant-labs/reliant/internal/handlers/automation_takeover github.com/reliant-labs/reliant/internal/handlers/background github.com/reliant-labs/reliant/internal/handlers/catalog github.com/reliant-labs/reliant/internal/handlers/chat github.com/reliant-labs/reliant/internal/handlers/chat_trace github.com/reliant-labs/reliant/internal/handlers/connection github.com/reliant-labs/reliant/internal/handlers/connector github.com/reliant-labs/reliant/internal/handlers/coverage_source github.com/reliant-labs/reliant/internal/handlers/daemon github.com/reliant-labs/reliant/internal/handlers/daemon_registry github.com/reliant-labs/reliant/internal/handlers/engine_approval github.com/reliant-labs/reliant/internal/handlers/engine_end_user github.com/reliant-labs/reliant/internal/handlers/engine_run github.com/reliant-labs/reliant/internal/handlers/file_system github.com/reliant-labs/reliant/internal/handlers/forge github.com/reliant-labs/reliant/internal/handlers/gtm github.com/reliant-labs/reliant/internal/handlers/inbox github.com/reliant-labs/reliant/internal/handlers/mcp github.com/reliant-labs/reliant/internal/handlers/message github.com/reliant-labs/reliant/internal/handlers/mocks github.com/reliant-labs/reliant/internal/handlers/model_endpoint github.com/reliant-labs/reliant/internal/handlers/org_policy_impact github.com/reliant-labs/reliant/internal/handlers/org_provider_account github.com/reliant-labs/reliant/internal/handlers/org_usage github.com/reliant-labs/reliant/internal/handlers/package_commands github.com/reliant-labs/reliant/internal/handlers/pipeline github.com/reliant-labs/reliant/internal/handlers/plan github.com/reliant-labs/reliant/internal/handlers/preset github.com/reliant-labs/reliant/internal/handlers/project github.com/reliant-labs/reliant/internal/handlers/project_group github.com/reliant-labs/reliant/internal/handlers/provider_account github.com/reliant-labs/reliant/internal/handlers/pull_request_record github.com/reliant-labs/reliant/internal/handlers/question github.com/reliant-labs/reliant/internal/handlers/repo github.com/reliant-labs/reliant/internal/handlers/run github.com/reliant-labs/reliant/internal/handlers/scenario github.com/reliant-labs/reliant/internal/handlers/settings github.com/reliant-labs/reliant/internal/handlers/sharing github.com/reliant-labs/reliant/internal/handlers/streaming github.com/reliant-labs/reliant/internal/handlers/system github.com/reliant-labs/reliant/internal/handlers/task github.com/reliant-labs/reliant/internal/handlers/terminal github.com/reliant-labs/reliant/internal/handlers/token [redacted] github.com/reliant-labs/reliant/internal/handlers/tools_daemon github.com/reliant-labs/reliant/internal/handlers/trigger github.com/reliant-labs/reliant/internal/handlers/usage github.com/reliant-labs/reliant/internal/handlers/workflow github.com/reliant-labs/reliant/internal/handlers/worktree github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim github.com/reliant-labs/reliant/internal/heavyjob github.com/reliant-labs/reliant/internal/hosteduse github.com/reliant-labs/reliant/internal/hotswap github.com/reliant-labs/reliant/internal/idlereclaim github.com/reliant-labs/reliant/internal/instanceid github.com/reliant-labs/reliant/internal/integrations/attio github.com/reliant-labs/reliant/internal/integrations/catalog github.com/reliant-labs/reliant/internal/integrations/catalog/apollo github.com/reliant-labs/reliant/internal/integrations/catalog/attio github.com/reliant-labs/reliant/internal/integrations/catalog/github github.com/reliant-labs/reliant/internal/integrations/catalog/google_calendar github.com/reliant-labs/reliant/internal/integrations/catalog/google_sheets github.com/reliant-labs/reliant/internal/integrations/catalog/growth github.com/reliant-labs/reliant/internal/integrations/catalog/slack github.com/reliant-labs/reliant/internal/integrations/catalog/twilio github.com/reliant-labs/reliant/internal/integrations/catalogindex github.com/reliant-labs/reliant/internal/integrations/chatattach github.com/reliant-labs/reliant/internal/integrations/connauth github.com/reliant-labs/reliant/internal/integrations/credwire github.com/reliant-labs/reliant/internal/integrations/ghaccess github.com/reliant-labs/reliant/internal/integrations/ghblobs github.com/reliant-labs/reliant/internal/integrations/ghdelegated github.com/reliant-labs/reliant/internal/integrations/ghmerge github.com/reliant-labs/reliant/internal/integrations/ghusers github.com/reliant-labs/reliant/internal/integrations/gmail github.com/reliant-labs/reliant/internal/integrations/httpaction github.com/reliant-labs/reliant/internal/integrations/inputoptions github.com/reliant-labs/reliant/internal/integrations/inputoptions/inputoptionstest github.com/reliant-labs/reliant/internal/integrations/manifest github.com/reliant-labs/reliant/internal/integrations/manifest/schema github.com/reliant-labs/reliant/internal/integrations/manifest/schema/cmd/schemagen github.com/reliant-labs/reliant/internal/integrations/mcpaction github.com/reliant-labs/reliant/internal/integrations/namedconn github.com/reliant-labs/reliant/internal/integrations/namedconn/namedrefs github.com/reliant-labs/reliant/internal/integrations/provenance github.com/reliant-labs/reliant/internal/integrations/tmpl github.com/reliant-labs/reliant/internal/integrations/webhook github.com/reliant-labs/reliant/internal/integrations/webhook/github github.com/reliant-labs/reliant/internal/integrations/writeledger github.com/reliant-labs/reliant/internal/launch github.com/reliant-labs/reliant/internal/llm github.com/reliant-labs/reliant/internal/llm/accountlimits github.com/reliant-labs/reliant/internal/llm/accountrouter github.com/reliant-labs/reliant/internal/llm/accumulator github.com/reliant-labs/reliant/internal/llm/cache github.com/reliant-labs/reliant/internal/llm/drivererrors github.com/reliant-labs/reliant/internal/llm/drivers github.com/reliant-labs/reliant/internal/llm/drivers/agywire github.com/reliant-labs/reliant/internal/llm/drivers/anthropic github.com/reliant-labs/reliant/internal/llm/drivers/anthropicwire github.com/reliant-labs/reliant/internal/llm/drivers/antigravity github.com/reliant-labs/reliant/internal/llm/drivers/catalogcache github.com/reliant-labs/reliant/internal/llm/drivers/claude github.com/reliant-labs/reliant/internal/llm/drivers/codex github.com/reliant-labs/reliant/internal/llm/drivers/copilot github.com/reliant-labs/reliant/internal/llm/drivers/gemini github.com/reliant-labs/reliant/internal/llm/drivers/geminiwire github.com/reliant-labs/reliant/internal/llm/drivers/imagegen github.com/reliant-labs/reliant/internal/llm/drivers/local github.com/reliant-labs/reliant/internal/llm/drivers/openai github.com/reliant-labs/reliant/internal/llm/drivers/openrouter github.com/reliant-labs/reliant/internal/llm/drivers/registry github.com/reliant-labs/reliant/internal/llm/drivers/reliant github.com/reliant-labs/reliant/internal/llm/drivers/replay github.com/reliant-labs/reliant/internal/llm/drivers/responseswire github.com/reliant-labs/reliant/internal/llm/drivers/vertexai github.com/reliant-labs/reliant/internal/llm/drivers/videogen github.com/reliant-labs/reliant/internal/llm/historyrepair github.com/reliant-labs/reliant/internal/llm/historyrepair/historyrepairtest github.com/reliant-labs/reliant/internal/llm/imagefit github.com/reliant-labs/reliant/internal/llm/keyvalidate github.com/reliant-labs/reliant/internal/llm/models github.com/reliant-labs/reliant/internal/llm/providerusage github.com/reliant-labs/reliant/internal/llm/ratelimit github.com/reliant-labs/reliant/internal/llm/tools github.com/reliant-labs/reliant/internal/llm/tools/cmd/toolconfiggen github.com/reliant-labs/reliant/internal/llm/tools/names github.com/reliant-labs/reliant/internal/llm/tools/shell github.com/reliant-labs/reliant/internal/llm/tools/toolcatalog github.com/reliant-labs/reliant/internal/llmusage github.com/reliant-labs/reliant/internal/llmusage/llmusagetest github.com/reliant-labs/reliant/internal/localfs github.com/reliant-labs/reliant/internal/localprobe github.com/reliant-labs/reliant/internal/logging github.com/reliant-labs/reliant/internal/machinefailure github.com/reliant-labs/reliant/internal/machinehealth github.com/reliant-labs/reliant/internal/machinepool github.com/reliant-labs/reliant/internal/machinepreflight github.com/reliant-labs/reliant/internal/machinetools github.com/reliant-labs/reliant/internal/machinewake github.com/reliant-labs/reliant/internal/mcp github.com/reliant-labs/reliant/internal/mcp/catalog github.com/reliant-labs/reliant/internal/mcp/compat github.com/reliant-labs/reliant/internal/mcp/protocol github.com/reliant-labs/reliant/internal/mcp/runtime github.com/reliant-labs/reliant/internal/mcp/serverclient github.com/reliant-labs/reliant/internal/mcp/serverclient/mcptest github.com/reliant-labs/reliant/internal/mcp/service github.com/reliant-labs/reliant/internal/mcp/telemetry github.com/reliant-labs/reliant/internal/mcpserver github.com/reliant-labs/reliant/internal/memtemp github.com/reliant-labs/reliant/internal/mergequeue github.com/reliant-labs/reliant/internal/mergequeue/buildjob github.com/reliant-labs/reliant/internal/mergequeue/candidate github.com/reliant-labs/reliant/internal/mergequeue/display github.com/reliant-labs/reliant/internal/mergequeue/fakegithub github.com/reliant-labs/reliant/internal/mergequeue/gaterun github.com/reliant-labs/reliant/internal/mergequeue/gaterun/gatehost github.com/reliant-labs/reliant/internal/mergequeue/gaterun/runcgate github.com/reliant-labs/reliant/internal/mergequeue/ghport github.com/reliant-labs/reliant/internal/mergequeue/ghrest github.com/reliant-labs/reliant/internal/mergequeue/gitport github.com/reliant-labs/reliant/internal/mergequeue/jobrun github.com/reliant-labs/reliant/internal/mergequeue/lander github.com/reliant-labs/reliant/internal/mergequeue/queuetoken [redacted] github.com/reliant-labs/reliant/internal/messagewrite github.com/reliant-labs/reliant/internal/modelendpoints github.com/reliant-labs/reliant/internal/modelprefs github.com/reliant-labs/reliant/internal/models/message github.com/reliant-labs/reliant/internal/natsutil github.com/reliant-labs/reliant/internal/netguard github.com/reliant-labs/reliant/internal/netguard/netguardtest github.com/reliant-labs/reliant/internal/netports github.com/reliant-labs/reliant/internal/nomachine github.com/reliant-labs/reliant/internal/observability github.com/reliant-labs/reliant/internal/observability/temporalobs github.com/reliant-labs/reliant/internal/orgcredentials github.com/reliant-labs/reliant/internal/orgfunding github.com/reliant-labs/reliant/internal/orgmove github.com/reliant-labs/reliant/internal/orgpolicy github.com/reliant-labs/reliant/internal/orgs github.com/reliant-labs/reliant/internal/orgtakeover github.com/reliant-labs/reliant/internal/ospath github.com/reliant-labs/reliant/internal/osutil github.com/reliant-labs/reliant/internal/pdfutil github.com/reliant-labs/reliant/internal/pid1 github.com/reliant-labs/reliant/internal/pipeline/config github.com/reliant-labs/reliant/internal/pipeline/grants github.com/reliant-labs/reliant/internal/pipeline/grants/grantstest github.com/reliant-labs/reliant/internal/pipeline/practions github.com/reliant-labs/reliant/internal/pipeline/prpolicy github.com/reliant-labs/reliant/internal/pkgmgr github.com/reliant-labs/reliant/internal/planning github.com/reliant-labs/reliant/internal/planningtest github.com/reliant-labs/reliant/internal/planproto github.com/reliant-labs/reliant/internal/pnpmstore github.com/reliant-labs/reliant/internal/preset github.com/reliant-labs/reliant/internal/privacy github.com/reliant-labs/reliant/internal/processproto github.com/reliant-labs/reliant/internal/procguard github.com/reliant-labs/reliant/internal/procledger github.com/reliant-labs/reliant/internal/proctree github.com/reliant-labs/reliant/internal/projectaccess github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest github.com/reliant-labs/reliant/internal/projectcheckout github.com/reliant-labs/reliant/internal/projectfacts github.com/reliant-labs/reliant/internal/projectgroups github.com/reliant-labs/reliant/internal/projectproto github.com/reliant-labs/reliant/internal/projectpurge github.com/reliant-labs/reliant/internal/provetest github.com/reliant-labs/reliant/internal/providerbackoff github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest github.com/reliant-labs/reliant/internal/prrecords github.com/reliant-labs/reliant/internal/ptr github.com/reliant-labs/reliant/internal/questions github.com/reliant-labs/reliant/internal/queueddelivery github.com/reliant-labs/reliant/internal/rctx github.com/reliant-labs/reliant/internal/readguard github.com/reliant-labs/reliant/internal/recovery github.com/reliant-labs/reliant/internal/repo github.com/reliant-labs/reliant/internal/rowreads github.com/reliant-labs/reliant/internal/rundiagnostics github.com/reliant-labs/reliant/internal/runenv github.com/reliant-labs/reliant/internal/runlimit github.com/reliant-labs/reliant/internal/runlog github.com/reliant-labs/reliant/internal/runs github.com/reliant-labs/reliant/internal/runstart github.com/reliant-labs/reliant/internal/runstateproto github.com/reliant-labs/reliant/internal/seatmatch github.com/reliant-labs/reliant/internal/secretmask github.com/reliant-labs/reliant/internal/serveraction github.com/reliant-labs/reliant/internal/servergateway github.com/reliant-labs/reliant/internal/shellaudit github.com/reliant-labs/reliant/internal/shellparse github.com/reliant-labs/reliant/internal/skills/catalog github.com/reliant-labs/reliant/internal/skills/core github.com/reliant-labs/reliant/internal/stepsecrets github.com/reliant-labs/reliant/internal/stopcause github.com/reliant-labs/reliant/internal/store github.com/reliant-labs/reliant/internal/store/storetest github.com/reliant-labs/reliant/internal/store/triggertest github.com/reliant-labs/reliant/internal/streaming github.com/reliant-labs/reliant/internal/telemetry github.com/reliant-labs/reliant/internal/temporal github.com/reliant-labs/reliant/internal/temporal/claimcheck github.com/reliant-labs/reliant/internal/temporal/signaltest github.com/reliant-labs/reliant/internal/temporal/stopnudge github.com/reliant-labs/reliant/internal/temporal/temporaltest github.com/reliant-labs/reliant/internal/terminal github.com/reliant-labs/reliant/internal/threads github.com/reliant-labs/reliant/internal/tokenauthority github.com/reliant-labs/reliant/internal/tokens github.com/reliant-labs/reliant/internal/toolbindings github.com/reliant-labs/reliant/internal/toolexec github.com/reliant-labs/reliant/internal/toolexec/bootstrap github.com/reliant-labs/reliant/internal/toolexec/daemonstate github.com/reliant-labs/reliant/internal/toolexec/toolexectest github.com/reliant-labs/reliant/internal/toolexec/transport github.com/reliant-labs/reliant/internal/toolinput github.com/reliant-labs/reliant/internal/triggerowner github.com/reliant-labs/reliant/internal/triggers github.com/reliant-labs/reliant/internal/triggers/lineage github.com/reliant-labs/reliant/internal/triggers/recorddue github.com/reliant-labs/reliant/internal/triggers/runevents github.com/reliant-labs/reliant/internal/triggers/triggerspec github.com/reliant-labs/reliant/internal/triggers/workflowevent github.com/reliant-labs/reliant/internal/triggertools github.com/reliant-labs/reliant/internal/untrusted github.com/reliant-labs/reliant/internal/validation github.com/reliant-labs/reliant/internal/vault github.com/reliant-labs/reliant/internal/version github.com/reliant-labs/reliant/internal/videojobs github.com/reliant-labs/reliant/internal/viewertest github.com/reliant-labs/reliant/internal/wirecheck github.com/reliant-labs/reliant/internal/workersetup github.com/reliant-labs/reliant/internal/workflow github.com/reliant-labs/reliant/internal/workflow/attention github.com/reliant-labs/reliant/internal/workflow/builtin github.com/reliant-labs/reliant/internal/workflow/builtin/presets github.com/reliant-labs/reliant/internal/workflow/capacitywake github.com/reliant-labs/reliant/internal/workflow/cel github.com/reliant-labs/reliant/internal/workflow/celeval github.com/reliant-labs/reliant/internal/workflow/closuredigest github.com/reliant-labs/reliant/internal/workflow/core github.com/reliant-labs/reliant/internal/workflow/definitionindex github.com/reliant-labs/reliant/internal/workflow/lifecycle github.com/reliant-labs/reliant/internal/workflow/lint github.com/reliant-labs/reliant/internal/workflow/machinewait github.com/reliant-labs/reliant/internal/workflow/messageconv github.com/reliant-labs/reliant/internal/workflow/model github.com/reliant-labs/reliant/internal/workflow/observe github.com/reliant-labs/reliant/internal/workflow/reconciliation github.com/reliant-labs/reliant/internal/workflow/reference github.com/reliant-labs/reliant/internal/workflow/requirements github.com/reliant-labs/reliant/internal/workflow/runtime github.com/reliant-labs/reliant/internal/workflow/runtime/activities github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types github.com/reliant-labs/reliant/internal/workflow/runtime/proto_key_bug github.com/reliant-labs/reliant/internal/workflow/runtime/replaytest github.com/reliant-labs/reliant/internal/workflow/runtime/schema github.com/reliant-labs/reliant/internal/workflow/scenario github.com/reliant-labs/reliant/internal/workflow/scenario/runner github.com/reliant-labs/reliant/internal/workflow/stopreason github.com/reliant-labs/reliant/internal/workflow/threadcancel github.com/reliant-labs/reliant/internal/workflow/threadwake github.com/reliant-labs/reliant/internal/workflow/validation github.com/reliant-labs/reliant/internal/workflow/validation/valuetypestest github.com/reliant-labs/reliant/internal/workflow/validation_integration_test github.com/reliant-labs/reliant/internal/workflow/workflowcatalog github.com/reliant-labs/reliant/internal/workflow/workflowlisttest github.com/reliant-labs/reliant/internal/workflow/workflowref github.com/reliant-labs/reliant/internal/workflow/workflowsource github.com/reliant-labs/reliant/internal/workflow/yaml github.com/reliant-labs/reliant/internal/workflow/yaml/cmd/yamlbindingsgen github.com/reliant-labs/reliant/internal/workflowcheck github.com/reliant-labs/reliant/internal/workflowdrafts github.com/reliant-labs/reliant/internal/workflowdraftstest github.com/reliant-labs/reliant/internal/workspacecreate github.com/reliant-labs/reliant/internal/worktreeerr github.com/reliant-labs/reliant/internal/worktreepath github.com/reliant-labs/reliant/internal/worktreereclaim github.com/reliant-labs/reliant/internal/worktreereclaim/openat2test github.com/reliant-labs/reliant/internal/worktreesweep github.com/reliant-labs/reliant/pkg/config github.com/reliant-labs/reliant/pkg/daemonwire github.com/reliant-labs/reliant/pkg/guardedhttp github.com/reliant-labs/reliant/pkg/hostedhttp github.com/reliant-labs/reliant/pkg/llmcatalog github.com/reliant-labs/reliant/pkg/middleware github.com/reliant-labs/reliant/pkg/secretredact github.com/reliant-labs/reliant/tools/docgen/assembler github.com/reliant-labs/reliant/tools/docgen/celref github.com/reliant-labs/reliant/tools/docgen/changelog github.com/reliant-labs/reliant/tools/docgen/cli github.com/reliant-labs/reliant/tools/docgen/models github.com/reliant-labs/reliant/tools/docgen/nodes github.com/reliant-labs/reliant/tools/docgen/presets github.com/reliant-labs/reliant/tools/docgen/refcheck github.com/reliant-labs/reliant/tools/docgen/scenarios github.com/reliant-labs/reliant/tools/docgen/schema github.com/reliant-labs/reliant/tools/docgen/shortcuts github.com/reliant-labs/reliant/tools/docgen/tools github.com/reliant-labs/reliant/tools/docgen/types github.com/reliant-labs/reliant/tools/integrationgen github.com/reliant-labs/reliant/tools/mcpsnapshot github.com/reliant-labs/reliant/tools/modelvet github.com/reliant-labs/reliant/tools/pgtest-check github.com/reliant-labs/reliant/tools/releasenotes github.com/reliant-labs/reliant/tools/reliant-dev github.com/reliant-labs/reliant/tools/sdkalias
+[0m	github.com/reliant-labs/reliant		coverage: 0.0% of statements
+?   	github.com/reliant-labs/reliant/e2e/stories	[no test files]
+	github.com/reliant-labs/reliant/gen/controlplane/services/alerting/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/activity/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/identity/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/cmd/reliant		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/identity/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/browser_ingest/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/git_credential/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/browser_ingest/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/delivery_insights/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/app_database/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/git_credential/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/activity/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/access_token/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/cluster/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/db		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/domain/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/dashboard/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/access_token/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/claimable/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/app_database/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/claimable/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/issues/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/changes/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/issues/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/delivery_insights/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/llm_gateway/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/ml_early_access/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/alerting/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/ml_early_access/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/changes/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/domain/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/local_secret/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/ml_remediation/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/deploy/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/llm_gateway/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/billing/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/local_secret/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/deploy/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/ml_remediation/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/billing/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/cluster/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/dashboard/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/observability_billing/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/observability/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/org_policy/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/organization/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/organization/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/rum/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/observability_billing/v1/observability_billingv1connect		coverage: 0.0% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/actingidentity	(cached)	coverage: 100.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/static_site/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/observability/v1		coverage: 0.0% of statements
+coverage: 47.1% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/org_policy/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/runbooks/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/scores/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/reliant/engine/v1		coverage: 0.0% of statements
+coverage: 81.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/analytics	(cached)	coverage: 81.2% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/scores/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/secret_store/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/secret_store/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/rum/v1		coverage: 0.0% of statements
+coverage: 94.6% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/service_account/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/siteaudit/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/storage_browser/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/runbooks/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/user/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/storage_browser/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/tests/v1/controlplanev1connect		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/accesstokenclient	1.591s	coverage: 47.1% of statements
+	github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/reliant/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/tests/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/user/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/siteaudit/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/service_account/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/static_site/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/reliant/config/v1		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/analysis/modelserialization	1.603s	coverage: 94.6% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/vulnerability/v1/controlplanev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/controlplane/services/vulnerability/v1		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/internal/accountpurge/purgetest		coverage: 0.0% of statements
+coverage: 37.6% of statements
+?   	github.com/reliant-labs/reliant/internal/askuser	[no test files]
+coverage: 23.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/attachment	(cached)	coverage: 23.6% of statements
+?   	github.com/reliant-labs/reliant/internal/auth/authmetrics	[no test files]
+coverage: 72.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/auth/oauthcallback	(cached)	coverage: 72.9% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/authortag	(cached)	coverage: 100.0% of statements
+coverage: 94.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/auth/oauthhelper	(cached)	coverage: 94.3% of statements
+coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/billingwire	(cached)	coverage: [no statements]
+coverage: 87.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/chatmarkers	(cached)	coverage: 87.5% of statements
+coverage: 96.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/clientversion	(cached)	coverage: 96.5% of statements
+coverage: 96.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/connections/hostlist	(cached)	coverage: 96.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/agentmailbox	6.893s	coverage: 37.6% of statements
+coverage: 90.0% of statements
+coverage: 32.1% of statements
+coverage: 10.2% of statements
+coverage: 47.8% of statements
+coverage: 52.9% of statements
+coverage: 31.8% of statements
+	github.com/reliant-labs/reliant/internal/connectionrpc		coverage: 0.0% of statements
+coverage: 84.7% of statements
+coverage: 42.9% of statements
+coverage: 97.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/checkoutstate	1.344s	coverage: 90.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/chatselection	1.353s	coverage: 32.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/cmdutil	1.395s	coverage: 10.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/chatviews	1.477s	coverage: 47.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/checkoutteardown	1.488s	coverage: 52.9% of statements
+	github.com/reliant-labs/reliant/internal/chataccess/chataccesstest		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/internal/authortag/authortagtest		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/internal/changes		coverage: 0.0% of statements
+coverage: 92.3% of statements
+?   	github.com/reliant-labs/reliant/internal/ctxkeys	[no test files]
+	github.com/reliant-labs/reliant/internal/certs		coverage: 0.0% of statements
+coverage: 90.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/automationcred	1.667s	coverage: 31.8% of statements
+	github.com/reliant-labs/reliant/internal/chatproto		coverage: 0.0% of statements
+coverage: 35.4% of statements
+coverage: 19.4% of statements
+coverage: 100.0% of statements
+coverage: 67.5% of statements
+coverage: 58.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/automationpolicy	2.192s	coverage: 84.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/agentruns	8.726s	coverage: 97.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/changetools	2.495s	coverage: 42.9% of statements
+	github.com/reliant-labs/reliant/internal/credentials/accountseal		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/internal/approvalclose		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/copypath	2.435s	coverage: 92.3% of statements
+coverage: 61.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemonevents	(cached)	coverage: 61.8% of statements
+coverage: 66.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemonliveness	(cached)	coverage: 66.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemon/rootwatch	1.059s	coverage: 90.3% of statements
+coverage: 75.9% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemonoffline	(cached)	coverage: 100.0% of statements
+coverage: 71.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemonquery	(cached)	coverage: 71.4% of statements
+	github.com/reliant-labs/reliant/internal/connections/mcpauth/mcpauthtest		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/internal/connectionproposer		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/controlplane	2.767s	coverage: 35.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/configadapter	2.829s	coverage: 19.4% of statements
+coverage: 17.3% of statements
+coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/dashspeccontract	(cached)	coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/approvalkind	2.969s	coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemonactivity	1.316s	coverage: 58.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemon/configloader	1.450s	coverage: 67.5% of statements
+coverage: 0.0% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/dbconn	(cached)	coverage: 100.0% of statements
+coverage: 51.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/desktopfeed	(cached)	coverage: 51.2% of statements
+coverage: 98.1% of statements
+	github.com/reliant-labs/reliant/internal/auth/authtest		coverage: 0.0% of statements
+coverage: 60.9% of statements
+coverage: 91.9% of statements
+	github.com/reliant-labs/reliant/internal/daemonmirror/daemonmirrortest		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/internal/daemonchoice		coverage: 0.0% of statements
+coverage: 22.9% of statements
+coverage: 58.9% of statements
+coverage: 75.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/egresslimit	(cached)	coverage: 75.8% of statements
+coverage: 82.7% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/errclass/temporalclass	(cached)	coverage: 100.0% of statements
+?   	github.com/reliant-labs/reliant/internal/errreason	[no test files]
+coverage: 60.0% of statements
+coverage: 91.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemoninstance	1.103s	coverage: 75.9% of statements
+coverage: 2.1% of statements
+coverage: 23.9% of statements
+coverage: 88.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemoncmd	1.379s	coverage: 17.3% of statements
+coverage: 68.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemonmirror	1.441s	coverage: 0.0% of statements
+coverage: 90.0% of statements
+	github.com/reliant-labs/reliant/internal/db/dbtest		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemonerr	1.678s	coverage: 98.1% of statements
+	github.com/reliant-labs/reliant/internal/diff		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/config	4.233s	coverage: 60.9% of statements
+coverage: 91.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/cgroupmem	4.343s	coverage: 91.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/dockerengine	1.111s	coverage: 58.9% of statements
+coverage: 82.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/db/core	1.677s	coverage: 22.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/cliupdate	4.629s	coverage: 82.7% of statements
+coverage: 72.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/diskguard	1.423s	coverage: 91.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/debugserver	1.707s	coverage: 60.0% of statements
+coverage: 95.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/githubrepo	(cached)	coverage: 95.8% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/gitref	(cached)	coverage: 100.0% of statements
+coverage: 89.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/gitpublish	(cached)	coverage: 89.0% of statements
+coverage: 98.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/gitremote	(cached)	coverage: 98.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/credentials/connectionvault	4.781s	coverage: 2.1% of statements
+coverage: 92.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/chatupdates	4.858s	coverage: 23.9% of statements
+coverage: 30.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/credsandbox/gate	3.420s	coverage: 88.1% of statements
+coverage: 96.5% of statements
+coverage: 90.0% of statements
+coverage: 51.5% of statements
+coverage: 54.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/connections/mcpauth	5.147s	coverage: 90.0% of statements
+coverage: 91.9% of statements
+coverage: 86.7% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/gtm/cardtext	(cached)	coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/auth	5.219s	coverage: 68.6% of statements
+coverage: 60.0% of statements
+coverage: 95.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/gtm/claimcheck	(cached)	coverage: 95.0% of statements
+coverage: 98.4% of statements
+coverage: 97.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/gtm/eventfeed	(cached)	coverage: 97.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/filepreview	1.365s	coverage: 91.9% of statements
+coverage: 75.3% of statements
+coverage: 91.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/gtm/library	(cached)	coverage: 91.9% of statements
+coverage: 19.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemonstate	2.891s	coverage: 82.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/fileutil	1.315s	coverage: 72.8% of statements
+coverage: 47.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/errclass	2.414s	coverage: 92.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/forkwatch	1.423s	coverage: 96.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/cliauth	6.007s	coverage: 51.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/chataccess	6.057s	coverage: 30.1% of statements
+coverage: 79.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/gatetest	1.620s	coverage: 90.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/filetree	2.020s	coverage: 91.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/execfollow	2.604s	coverage: 86.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/forgecred	1.792s	coverage: 54.5% of statements
+coverage: 27.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/gitcredentialclient	1.726s	coverage: 60.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/featuregate	2.711s	coverage: 75.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/gtm/deck	1.229s	coverage: 98.4% of statements
+coverage: 59.2% of statements
+coverage: 20.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/credentials/automationtokens	6.615s	coverage: 19.5% of statements
+coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/gtm/assetrelay	1.896s	coverage: 47.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/gtm/evidence	1.764s	coverage: 79.2% of statements
+coverage: 59.1% of statements
+coverage: 84.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/chatprlinks	7.412s	coverage: 27.8% of statements
+coverage: 58.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/automation_takeover	1.554s	coverage: 59.2% of statements
+coverage: 79.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/credentials/orgaccounts	7.497s	coverage: 20.3% of statements
+coverage: 74.7% of statements
+coverage: 71.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/buildmode	8.001s	coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/ghshim	3.469s	coverage: 59.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemonplacement	5.671s	coverage: 84.2% of statements
+coverage: 88.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/coverage_source	2.097s	coverage: 58.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/connector	2.268s	coverage: 79.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/engine_approval	2.049s	coverage: 74.7% of statements
+	github.com/reliant-labs/reliant/internal/handlers/mocks		coverage: 0.0% of statements
+coverage: 63.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/daemon	2.529s	coverage: 71.0% of statements
+coverage: 80.5% of statements
+coverage: 54.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/daemonpolicy	6.711s	coverage: 88.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/model_endpoint	1.483s	coverage: 63.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/org_policy_impact	1.462s	coverage: 80.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/forgepin	5.895s	coverage: 54.9% of statements
+coverage: 20.4% of statements
+coverage: 24.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/endusers	8.193s	coverage: 20.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/dblock	8.594s	coverage: 24.7% of statements
+coverage: 85.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/grpc/interceptors	7.953s	coverage: 85.2% of statements
+coverage: 77.9% of statements
+coverage: 58.0% of statements
+coverage: 84.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/gtm/email	8.633s	coverage: 77.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/background	8.353s	coverage: 58.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/diskwatch	11.591s	coverage: 84.5% of statements
+coverage: 55.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/daemon_registry	10.967s	coverage: 55.7% of statements
+coverage: 73.6% of statements
+coverage: 84.7% of statements
+coverage: 70.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/forge	11.324s	coverage: 73.6% of statements
+coverage: 47.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/engine_end_user	12.555s	coverage: 84.7% of statements
+coverage: 26.1% of statements
+coverage: 84.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/engine_run	12.308s	coverage: 70.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/gtm	12.653s	coverage: 47.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/credentials/provideraccounts	20.077s	coverage: 26.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/system	1.460s	coverage: 84.3% of statements
+coverage: 90.3% of statements
+coverage: 82.4% of statements
+coverage: 56.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/token	1.442s	coverage: 90.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/terminal	2.073s	coverage: 82.4% of statements
+coverage: 92.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/package_commands	13.555s	coverage: 56.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/gtm/analytics	18.180s	coverage: 92.0% of statements
+coverage: 80.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/org_provider_account	15.907s	coverage: 80.7% of statements
+coverage: 78.1% of statements
+coverage: 68.1% of statements
+coverage: 73.6% of statements
+coverage: 35.9% of statements
+coverage: 50.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim	1.433s	coverage: 78.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/plan	16.702s	coverage: 68.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/attachment	20.953s	coverage: 73.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/message	18.600s	coverage: 35.9% of statements
+coverage: 25.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/hotswap	(cached)	coverage: 25.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/repo	14.103s	coverage: 50.5% of statements
+coverage: 68.8% of statements
+coverage: 90.0% of statements
+	github.com/reliant-labs/reliant/internal/integrations/attio		coverage: 0.0% of statements
+coverage: 84.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/instanceid	1.187s	coverage: 68.8% of statements
+coverage: 76.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/catalog	22.240s	coverage: 90.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/org_usage	19.832s	coverage: 84.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/pull_request_record	17.608s	coverage: 76.1% of statements
+coverage: 90.6% of statements
+coverage: 81.0% of statements
+coverage: 91.6% of statements
+coverage: 60.4% of statements
+coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/gtm/assetstore	26.663s	coverage: 90.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/hosteduse	5.221s	coverage: 60.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/account	26.530s	coverage: 91.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/pipeline	22.491s	coverage: 81.0% of statements
+coverage: 50.0% of statements
+coverage: 77.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/architecture	28.304s	coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/daemon	31.498s	coverage: 50.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/idlereclaim	6.362s	coverage: 77.2% of statements
+coverage: [no statements]
+coverage: [no statements]
+coverage: 65.7% of statements
+coverage: 90.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/catalog/attio	7.522s	coverage: [no statements]
+coverage: 57.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/catalog/apollo	7.871s	coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/handlers/task	17.055s	coverage: 65.7% of statements
+coverage: 86.1% of statements
+coverage: 48.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/ghblobs	(cached)	coverage: 48.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/chatattach	1.367s	coverage: 90.8% of statements
+	github.com/reliant-labs/reliant/internal/integrations/credwire		coverage: 0.0% of statements
+coverage: 36.3% of statements
+coverage: 54.9% of statements
+coverage: 77.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/scenario	23.036s	coverage: 57.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/usage	15.804s	coverage: 86.1% of statements
+coverage: 62.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/ghusers	(cached)	coverage: 62.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/connectorgrant	37.876s	coverage: 36.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/ghaccess	1.461s	coverage: 54.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/project_group	27.722s	coverage: 77.5% of statements
+	github.com/reliant-labs/reliant/internal/integrations/inputoptions/inputoptionstest		coverage: 0.0% of statements
+coverage: [no statements]
+coverage: 92.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/catalog/growth	8.097s	coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/integrations/catalogindex	7.137s	coverage: 92.6% of statements
+	github.com/reliant-labs/reliant/internal/integrations/manifest/schema/cmd/schemagen		coverage: 0.0% of statements
+coverage: 94.7% of statements
+coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/integrations/catalog	13.743s	coverage: 94.7% of statements
+coverage: 87.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/provenance	(cached)	coverage: 87.5% of statements
+coverage: 70.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/tmpl	(cached)	coverage: 70.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/catalog/google_calendar	12.671s	coverage: [no statements]
+coverage: 86.7% of statements
+coverage: 89.2% of statements
+coverage: 1.2% of statements
+coverage: [no statements]
+coverage: 90.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/namedconn/namedrefs	1.921s	coverage: 89.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/manifest	5.277s	coverage: 86.7% of statements
+coverage: 86.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/ghmerge	7.154s	coverage: 1.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/catalog/twilio	11.779s	coverage: [no statements]
+coverage: 71.0% of statements
+coverage: 87.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/mcpaction	4.314s	coverage: 90.7% of statements
+coverage: 66.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/accountrouter	(cached)	coverage: 66.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/manifest/schema	6.455s	coverage: 86.2% of statements
+coverage: 8.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/cache	(cached)	coverage: 8.3% of statements
+coverage: 66.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivererrors	(cached)	coverage: 66.7% of statements
+coverage: [no statements]
+coverage: 84.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/gitutil	40.005s	coverage: 71.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/heavyjob	18.714s	coverage: 87.9% of statements
+?   	github.com/reliant-labs/reliant/internal/llm/drivers/agywire	[no test files]
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/anthropicwire	(cached)	coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/catalog/google_sheets	13.999s	coverage: [no statements]
+coverage: 73.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/accumulator	1.557s	coverage: 84.2% of statements
+coverage: 86.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/catalogcache	(cached)	coverage: 86.2% of statements
+coverage: 57.1% of statements
+coverage: 82.4% of statements
+coverage: 87.0% of statements
+coverage: 67.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/mcp	39.383s	coverage: 73.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/anthropic	2.204s	coverage: 82.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/antigravity	2.219s	coverage: 57.1% of statements
+coverage: 82.4% of statements
+coverage: [no statements]
+coverage: 90.7% of statements
+coverage: 63.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/claude	2.079s	coverage: 67.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/namedconn	7.909s	coverage: 87.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/codex	2.424s	coverage: 82.4% of statements
+coverage: 39.7% of statements
+coverage: 86.1% of statements
+coverage: 69.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/catalog/slack	17.466s	coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/geminiwire	1.546s	coverage: 90.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/gemini	1.663s	coverage: 63.4% of statements
+coverage: 76.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/copilot	2.095s	coverage: 39.7% of statements
+coverage: 57.1% of statements
+coverage: 90.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/imagegen	1.628s	coverage: 86.1% of statements
+coverage: 84.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/local	1.678s	coverage: 69.3% of statements
+coverage: 81.9% of statements
+coverage: 82.8% of statements
+coverage: 78.7% of statements
+coverage: 79.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/openai	1.912s	coverage: 76.1% of statements
+coverage: 86.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/registry	1.635s	coverage: 57.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/chat_trace	45.190s	coverage: 90.7% of statements
+coverage: 97.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/historyrepair	(cached)	coverage: 97.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/openrouter	1.921s	coverage: 84.0% of statements
+coverage: 88.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/imagefit	(cached)	coverage: 88.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/httpaction	14.084s	coverage: 81.9% of statements
+coverage: 51.9% of statements
+coverage: 72.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/replay	1.681s	coverage: 82.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/inputoptions	13.965s	coverage: 78.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/reliant	2.040s	coverage: 79.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/responseswire	1.822s	coverage: 86.6% of statements
+	github.com/reliant-labs/reliant/internal/llm/historyrepair/historyrepairtest		coverage: 0.0% of statements
+coverage: 86.4% of statements
+coverage: 40.0% of statements
+coverage: 92.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/videogen	1.624s	coverage: 72.5% of statements
+coverage: 82.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/preset	42.780s	coverage: 51.9% of statements
+coverage: 69.1% of statements
+coverage: 91.6% of statements
+coverage: 33.3% of statements
+	github.com/reliant-labs/reliant/internal/llm/tools/cmd/toolconfiggen		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/tools/names	1.228s	coverage: 40.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/keyvalidate	2.024s	coverage: 86.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/ratelimit	1.808s	coverage: 92.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/provider_account	43.227s	coverage: 82.2% of statements
+coverage: 10.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers/vertexai	3.806s	coverage: 69.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/tools/toolcatalog	1.220s	coverage: 33.3% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/machinefailure	(cached)	coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/providerusage	2.531s	coverage: 91.6% of statements
+coverage: 82.7% of statements
+coverage: 95.7% of statements
+coverage: 79.5% of statements
+	github.com/reliant-labs/reliant/internal/localfs		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/llmusage	1.466s	coverage: 10.6% of statements
+coverage: 55.6% of statements
+coverage: 81.7% of statements
+coverage: 76.5% of statements
+	github.com/reliant-labs/reliant/internal/llmusage/llmusagetest		coverage: 0.0% of statements
+coverage: 39.4% of statements
+coverage: 27.7% of statements
+coverage: 87.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/localprobe	1.621s	coverage: 82.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/machinehealth	1.406s	coverage: 95.7% of statements
+coverage: 75.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/mcp/catalog	(cached)	coverage: 75.0% of statements
+coverage: 62.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/mcp/compat	(cached)	coverage: 62.5% of statements
+coverage: 64.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/mcp/protocol	(cached)	coverage: 64.7% of statements
+coverage: 72.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/machinepool	1.663s	coverage: 79.5% of statements
+coverage: 90.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/mcp/serverclient	(cached)	coverage: 90.8% of statements
+coverage: 40.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/mcp/service	(cached)	coverage: 40.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/run	42.407s	coverage: 55.6% of statements
+coverage: 87.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/machinepreflight	1.951s	coverage: 81.7% of statements
+coverage: 63.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/machinetools	2.030s	coverage: 76.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/tool_call	36.041s	coverage: 39.4% of statements
+coverage: 87.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/machinewake	1.546s	coverage: 27.7% of statements
+coverage: 80.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/buildjob	(cached)	coverage: 80.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/logging	2.519s	coverage: 87.3% of statements
+	github.com/reliant-labs/reliant/internal/mcp/runtime		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm	13.177s	coverage: 72.9% of statements
+coverage: 32.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/mcp	1.780s	coverage: 63.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/memtemp	1.062s	coverage: 87.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/models	6.002s	coverage: 87.8% of statements
+coverage: 86.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/ghport	(cached)	coverage: 86.5% of statements
+coverage: 45.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/ghrest	(cached)	coverage: 45.9% of statements
+coverage: 82.1% of statements
+coverage: 58.6% of statements
+	github.com/reliant-labs/reliant/internal/mcp/serverclient/mcptest		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/internal/mcp/telemetry		coverage: 0.0% of statements
+coverage: 74.6% of statements
+coverage: 74.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/gaterun	1.518s	coverage: 32.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/display	2.056s	coverage: 82.1% of statements
+coverage: 86.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/question	47.393s	coverage: 58.6% of statements
+coverage: 74.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/gaterun/runcgate	1.761s	coverage: 74.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/mcpserver	2.951s	coverage: 74.6% of statements
+coverage: 83.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/natsutil	(cached)	coverage: 83.5% of statements
+coverage: 53.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/models/message	(cached)	coverage: 53.0% of statements
+coverage: 89.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/netguard/netguardtest	(cached)	coverage: 89.7% of statements
+coverage: 86.5% of statements
+coverage: 81.9% of statements
+coverage: 64.3% of statements
+coverage: 87.7% of statements
+coverage: 85.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/netguard	(cached)	coverage: 85.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/grpc	55.532s	coverage: 86.1% of statements
+coverage: 88.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/queuetoken	1.783s	coverage: 74.5% of statements
+coverage: 91.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/observability	(cached)	coverage: 91.1% of statements
+coverage: 90.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/netports	1.130s	coverage: 64.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/sharing	44.170s	coverage: 86.5% of statements
+coverage: 92.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/orgfunding	(cached)	coverage: 92.5% of statements
+coverage: 68.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/jobrun	3.386s	coverage: 81.9% of statements
+coverage: 78.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/modelendpoints	1.864s	coverage: 87.7% of statements
+coverage: 89.4% of statements
+	github.com/reliant-labs/reliant/internal/nomachine		coverage: 0.0% of statements
+coverage: 88.8% of statements
+coverage: 84.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/accountlimits	17.666s	coverage: 88.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/modelprefs	2.141s	coverage: 90.5% of statements
+coverage: 37.5% of statements
+coverage: 95.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/ospath	(cached)	coverage: 95.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/gitport	2.966s	coverage: 68.8% of statements
+coverage: 82.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/observability/temporalobs	1.600s	coverage: 78.9% of statements
+coverage: 77.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/pid1	(cached)	coverage: 77.1% of statements
+coverage: 97.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/pipeline/config	(cached)	coverage: 97.6% of statements
+	github.com/reliant-labs/reliant/internal/orgtakeover		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/messageproto	3.363s	coverage: 89.4% of statements
+coverage: 79.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/orgpolicy	1.552s	coverage: 88.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/orgs	1.569s	coverage: 84.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/orgmove	1.904s	coverage: 37.5% of statements
+coverage: 23.8% of statements
+coverage: 0.0% of statements
+coverage: 99.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/pdfutil	1.218s	coverage: 82.6% of statements
+	github.com/reliant-labs/reliant/internal/pipeline/grants/grantstest		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/fakegithub	5.521s	coverage: 79.6% of statements
+coverage: 73.5% of statements
+	github.com/reliant-labs/reliant/internal/planningtest		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/pkgmgr	1.143s	coverage: 23.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/planning	1.290s	coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/pipeline/prpolicy	1.598s	coverage: 99.2% of statements
+coverage: 91.8% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/procledger	(cached)	coverage: 100.0% of statements
+	github.com/reliant-labs/reliant/internal/planproto		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/internal/processproto		coverage: 0.0% of statements
+coverage: 72.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/pnpmstore	1.428s	coverage: 73.5% of statements
+coverage: 31.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/gaterun/gatehost	8.218s	coverage: 91.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/preset	1.869s	coverage: 72.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/projectaccess	1.483s	coverage: 31.1% of statements
+	github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest		coverage: 0.0% of statements
+coverage: 82.4% of statements
+coverage: 89.2% of statements
+testing: warning: no tests to run
+	github.com/reliant-labs/reliant/internal/projectgroups		coverage: 0.0% of statements
+coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/internal/projectproto		coverage: 0.0% of statements
+coverage: 78.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/gmail	30.461s	coverage: 82.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/projectcheckout	1.786s	coverage: 89.2% of statements
+coverage: 47.9% of statements
+coverage: 78.4% of statements
+coverage: 0.0% of statements
+coverage: 82.1% of statements
+coverage: 79.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/procguard	4.316s	coverage: 78.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/projectpurge	1.708s	coverage: 0.0% of statements [no tests to run]
+ok  	github.com/reliant-labs/reliant/internal/integrations/writeledger	25.702s	coverage: 47.9% of statements
+coverage: 79.1% of statements
+coverage: 88.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/accountpurge	76.278s	coverage: 78.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/providerbackoff	1.273s	coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/proctree	4.882s	coverage: 82.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/pipeline/grants	7.322s	coverage: 79.7% of statements
+coverage: 29.1% of statements
+coverage: 70.8% of statements
+coverage: 26.6% of statements
+	github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest		coverage: 0.0% of statements
+coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/recovery	(cached)	coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/questions	1.999s	coverage: 88.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/candidate	14.038s	coverage: 79.1% of statements
+coverage: 93.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/runenv	(cached)	coverage: 93.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/queueddelivery	1.797s	coverage: 29.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/messagewrite	11.893s	coverage: 26.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/webhook	29.222s	coverage: 70.8% of statements
+	github.com/reliant-labs/reliant/internal/ptr		coverage: 0.0% of statements
+coverage: 60.5% of statements
+	github.com/reliant-labs/reliant/internal/rctx		coverage: 0.0% of statements
+coverage: 71.1% of statements
+coverage: 69.7% of statements
+coverage: 37.5% of statements
+coverage: 87.8% of statements
+coverage: 35.3% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/secretmask	(cached)	coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/readguard	2.346s	coverage: 60.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/runs	1.412s	coverage: 69.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/runlimit	1.656s	coverage: 87.8% of statements
+coverage: 82.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/shellparse	(cached)	coverage: 82.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/runstart	1.476s	coverage: 37.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/runstateproto	1.340s	coverage: 35.3% of statements
+coverage: 83.7% of statements
+coverage: 84.9% of statements
+coverage: 91.5% of statements
+coverage: 86.1% of statements
+	github.com/reliant-labs/reliant/internal/skills/core		coverage: 0.0% of statements
+coverage: 24.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/stepsecrets	1.450s	coverage: 83.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/authz	74.451s	coverage: 84.9% of statements
+coverage: 97.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/stopcause	1.656s	coverage: 91.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/rundiagnostics	4.089s	coverage: 86.1% of statements
+coverage: 84.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/privacy	10.886s	coverage: 24.8% of statements
+coverage: 80.2% of statements
+coverage: 87.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/telemetry	(cached)	coverage: 87.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/webhook/github	33.425s	coverage: 97.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/repo	6.054s	coverage: 84.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue	19.557s	coverage: 71.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/osutil	14.274s	coverage: 80.2% of statements
+	github.com/reliant-labs/reliant/internal/temporal/signaltest		coverage: 0.0% of statements
+coverage: 65.1% of statements
+coverage: 75.6% of statements
+coverage: 94.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/temporal/stopnudge	(cached)	coverage: 94.8% of statements
+coverage: 80.7% of statements
+coverage: 56.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/prrecords	8.969s	coverage: 65.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/pipeline/practions	15.064s	coverage: 75.6% of statements
+coverage: 42.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/provetest	9.079s	coverage: 80.7% of statements
+coverage: 71.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/runlog	6.912s	coverage: 56.4% of statements
+coverage: 90.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/tokens	(cached)	coverage: 90.3% of statements
+coverage: 83.1% of statements
+coverage: 74.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/seatmatch	6.596s	coverage: 42.6% of statements
+coverage: 90.3% of statements
+coverage: 77.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/temporal	3.802s	coverage: 71.2% of statements
+coverage: 69.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/toolexec/bootstrap	1.051s	coverage: 83.1% of statements
+coverage: 66.8% of statements
+coverage: 95.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/toolinput	(cached)	coverage: 95.1% of statements
+coverage: 76.7% of statements
+coverage: 39.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/streaming	4.614s	coverage: 74.8% of statements
+coverage: 95.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/toolbindings	1.679s	coverage: 90.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/toolexec/daemonstate	1.356s	coverage: 77.4% of statements
+	github.com/reliant-labs/reliant/internal/toolexec/toolexectest		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/servergateway	7.870s	coverage: 69.8% of statements
+coverage: 78.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/terminal	3.646s	coverage: 66.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/toolexec/transport	1.341s	coverage: 76.7% of statements
+coverage: 75.8% of statements
+coverage: 95.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/rowreads	10.354s	coverage: 39.0% of statements
+coverage: 68.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/serveraction	8.573s	coverage: 95.0% of statements
+coverage: 0.5% of statements
+coverage: 89.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/untrusted	(cached)	coverage: 89.9% of statements
+coverage: 74.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/validation	(cached)	coverage: 74.5% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/orgcredentials	20.455s	coverage: 78.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/triggers/lineage	1.622s	coverage: 95.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/triggers/triggerspec	1.451s	coverage: 68.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/triggers/runevents	1.498s	coverage: 0.5% of statements
+coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/store/triggertest	7.720s	coverage: 100.0% of statements
+	github.com/reliant-labs/reliant/internal/wirecheck		coverage: 0.0% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/viewertest	1.836s	coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/mergequeue/lander	26.137s	coverage: 75.8% of statements
+coverage: 97.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/temporal/temporaltest	6.814s	coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/attention	1.382s	coverage: 97.2% of statements
+	github.com/reliant-labs/reliant/internal/workflow/capacitywake		coverage: 0.0% of statements
+coverage: 3.5% of statements
+coverage: 80.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/triggerowner	7.870s	coverage: 3.5% of statements
+coverage: 37.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/temporal/claimcheck	12.197s	coverage: 80.9% of statements
+coverage: 62.2% of statements
+coverage: 84.0% of statements
+coverage: 52.7% of statements
+coverage: 81.6% of statements
+coverage: 52.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/app	88.700s	coverage: 37.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/settings	73.747s	coverage: 62.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/core	1.341s	coverage: 81.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/projectfacts	23.055s	coverage: 84.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/tokenauthority	11.554s	coverage: 52.7% of statements
+?   	github.com/reliant-labs/reliant/internal/workflow/machinewait	[no test files]
+coverage: 100.0% of statements
+coverage: 90.3% of statements
+coverage: 92.6% of statements
+coverage: 29.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/store/storetest	15.386s	coverage: 52.4% of statements
+coverage: 57.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/lifecycle	1.213s	coverage: 100.0% of statements
+coverage: 77.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/definitionindex	1.980s	coverage: 90.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/videojobs	9.564s	coverage: 92.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/triggers/recorddue	10.935s	coverage: 29.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/messageconv	1.759s	coverage: 57.5% of statements
+coverage: 94.4% of statements
+coverage: 72.1% of statements
+coverage: 88.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/model	2.282s	coverage: 77.6% of statements
+coverage: 53.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/closuredigest	4.956s	coverage: 94.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/reference	1.532s	coverage: 72.1% of statements
+coverage: 72.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/observe	2.834s	coverage: 88.0% of statements
+coverage: 74.8% of statements
+coverage: 91.0% of statements
+coverage: 27.9% of statements
+coverage: 57.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/worktree	70.862s	coverage: 53.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/cel	8.653s	coverage: 72.3% of statements
+coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types	1.844s	coverage: 27.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/requirements	3.407s	coverage: 74.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/lint	5.195s	coverage: 91.0% of statements
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/stopreason	(cached)	coverage: 100.0% of statements
+coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/workflow/threadcancel	(cached)	coverage: [no statements]
+coverage: 61.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/runtime/proto_key_bug	2.548s	coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/workflow/runtime/schema	2.173s	coverage: 61.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/gtm	91.356s	coverage: 57.4% of statements
+coverage: 56.0% of statements
+	github.com/reliant-labs/reliant/internal/workflow/threadwake		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/scenario	3.212s	coverage: 56.0% of statements
+	github.com/reliant-labs/reliant/internal/workflow/validation/valuetypestest		coverage: 0.0% of statements
+coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/workflow/builtin/presets	16.603s	coverage: [no statements]
+	github.com/reliant-labs/reliant/internal/workflow/workflowlisttest		coverage: 0.0% of statements
+coverage: 62.3% of statements
+coverage: 87.3% of statements
+coverage: 71.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/reconciliation	12.542s	coverage: 62.3% of statements
+	github.com/reliant-labs/reliant/internal/workflow/workflowcatalog		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/celeval	16.847s	coverage: 87.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/triggertools	24.005s	coverage: 71.4% of statements
+coverage: 59.6% of statements
+coverage: [no statements]
+coverage: 63.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/workflowsource	4.616s	coverage: 59.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/runtime/replaytest	15.330s	coverage: [no statements]
+coverage: 20.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/vault	28.490s	coverage: 63.9% of statements
+?   	github.com/reliant-labs/reliant/internal/worktreeerr	[no test files]
+coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/worktreepath	(cached)	coverage: 100.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflowdrafts	4.472s	coverage: 20.3% of statements
+	github.com/reliant-labs/reliant/internal/workflow/yaml/cmd/yamlbindingsgen		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/internal/workflowdraftstest		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/internal/worktreereclaim/openat2test		coverage: 0.0% of statements
+coverage: 3.2% of statements
+ok  	github.com/reliant-labs/reliant/pkg/config	(cached)	coverage: 3.2% of statements
+coverage: 95.8% of statements
+ok  	github.com/reliant-labs/reliant/pkg/daemonwire	(cached)	coverage: 95.8% of statements
+coverage: 65.3% of statements
+coverage: 90.9% of statements
+ok  	github.com/reliant-labs/reliant/pkg/guardedhttp	(cached)	coverage: 90.9% of statements
+coverage: 83.7% of statements
+ok  	github.com/reliant-labs/reliant/pkg/hostedhttp	(cached)	coverage: 83.7% of statements
+coverage: 86.8% of statements
+ok  	github.com/reliant-labs/reliant/pkg/llmcatalog	(cached)	coverage: 86.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/approval	113.801s	coverage: 65.3% of statements
+coverage: 100.0% of statements
+coverage: 81.0% of statements
+ok  	github.com/reliant-labs/reliant/pkg/secretredact	(cached)	coverage: 81.0% of statements
+ok  	github.com/reliant-labs/reliant/pkg/middleware	2.531s	coverage: 100.0% of statements
+	github.com/reliant-labs/reliant/tools/docgen/assembler		coverage: 0.0% of statements
+coverage: 80.1% of statements
+coverage: 82.5% of statements
+	github.com/reliant-labs/reliant/tools/docgen/celref		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/tools/docgen/changelog	3.692s	coverage: 80.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/yaml	21.944s	coverage: 82.5% of statements
+	github.com/reliant-labs/reliant/tools/docgen/models		coverage: 0.0% of statements
+coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/tools/docgen/refcheck		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/tools/docgen/cli	9.396s	coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/tools/docgen/presets		coverage: 0.0% of statements
+	github.com/reliant-labs/reliant/tools/docgen/nodes		coverage: 0.0% of statements
+coverage: 78.8% of statements
+coverage: 62.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/workspacecreate	24.850s	coverage: 62.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/tools/shell	81.728s	coverage: 78.8% of statements
+	github.com/reliant-labs/reliant/tools/docgen/scenarios		coverage: 0.0% of statements
+coverage: 77.8% of statements
+	github.com/reliant-labs/reliant/tools/docgen/schema		coverage: 0.0% of statements
+coverage: 75.2% of statements
+coverage: 78.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/version	55.361s	coverage: 77.8% of statements
+	github.com/reliant-labs/reliant/tools/docgen/shortcuts		coverage: 0.0% of statements
+coverage: 57.0% of statements
+ok  	github.com/reliant-labs/reliant/tools/mcpsnapshot	1.962s	coverage: 75.2% of statements
+	github.com/reliant-labs/reliant/tools/docgen/types		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/connectiongrants	137.987s	coverage: 78.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/workflow	115.523s	coverage: 57.0% of statements
+coverage: 49.6% of statements
+coverage: 62.9% of statements
+coverage: 83.6% of statements
+coverage: 80.0% of statements
+coverage: 76.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/streaming	122.175s	coverage: 49.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/credsandbox	138.676s	coverage: 62.9% of statements
+coverage: 43.0% of statements
+coverage: [no statements]
+	github.com/reliant-labs/reliant/tools/modelvet		coverage: 0.0% of statements
+coverage: 87.6% of statements
+ok  	github.com/reliant-labs/reliant/tools/pgtest-check	2.756s	coverage: 80.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/shellaudit	68.135s	coverage: 76.1% of statements
+coverage: 51.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/runtime/activities	48.785s	coverage: 83.6% of statements
+	github.com/reliant-labs/reliant/tools/sdkalias		coverage: 0.0% of statements
+ok  	github.com/reliant-labs/reliant/tools/reliant-dev	2.206s	coverage: 43.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/validation_integration_test	44.737s	coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/tools/releasenotes	2.365s	coverage: 87.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/ghdelegated	105.708s	coverage: 51.7% of statements
+coverage: 85.7% of statements
+coverage: 67.0% of statements
+ok  	github.com/reliant-labs/reliant/tools/integrationgen	11.893s	coverage: 85.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflowcheck	41.277s	coverage: 67.0% of statements
+coverage: 87.5% of statements
+ok  	github.com/reliant-labs/reliant/tools/docgen/tools	15.767s	coverage: 87.5% of statements
+coverage: 80.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/worktreesweep	40.158s	coverage: 80.3% of statements
+coverage: 84.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/workflowref	54.820s	coverage: 84.4% of statements
+coverage: 81.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/validation	64.568s	coverage: 81.5% of statements
+coverage: 74.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/file_system	157.713s	coverage: 74.4% of statements
+coverage: 85.2% of statements
+coverage: 69.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/scenario/runner	73.918s	coverage: 85.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/drivers	124.620s	coverage: 69.4% of statements
+coverage: 85.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/forgetest	168.594s	coverage: 85.1% of statements
+coverage: 87.3% of statements
+coverage: 81.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/connection	168.619s	coverage: 87.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/skills/catalog	101.675s	coverage: 81.3% of statements
+coverage: 46.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/threads	110.245s	coverage: 46.2% of statements
+coverage: [no statements]
+ok  	github.com/reliant-labs/reliant/internal/integrations/catalog/github	167.163s	coverage: [no statements]
+coverage: 75.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/toolexec	126.594s	coverage: 75.0% of statements
+2026/12/12 04:42:09 WARN [🔧 ToolsDaemonClient] Failed responding to registration requested project load projectPath=/tmp/TestRunStepSurvivesAWorkerRestart3675370757/003 error="daemon session ended"
+coverage: 55.4% of statements
+ok  	github.com/reliant-labs/reliant/internal/workersetup	128.241s	coverage: 55.4% of statements
+coverage: 73.0% of statements
+ok  	github.com/reliant-labs/reliant/internal/triggers/workflowevent	137.598s	coverage: 73.0% of statements
+2026/12/12 04:42:23 DEBUG Activity start-to-close timeout ActivityID 18 elapsed 10.001390023s startToCloseTimeout 10s gracePeriod 0s
+coverage: 80.8% of statements
+2026/12/12 04:42:23 DEBUG Activity start-to-close timeout ActivityID 24 elapsed 10.00203206s startToCloseTimeout 10s gracePeriod 0s
+2026/12/12 04:42:24 DEBUG Activity start-to-close timeout ActivityID 13 elapsed 10.001707766s startToCloseTimeout 10s gracePeriod 0s
+2026/12/12 04:42:24 DEBUG Activity start-to-close timeout ActivityID 15 elapsed 10.001820501s startToCloseTimeout 10s gracePeriod 0s
+ok  	github.com/reliant-labs/reliant/internal/workflow/runtime	132.019s	coverage: 80.8% of statements
+coverage: 88.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/builtin	144.612s	coverage: 88.9% of statements
+coverage: 62.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow	163.748s	coverage: 62.5% of statements
+coverage: 60.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/project	239.653s	coverage: 60.3% of statements
+coverage: 54.8% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/chat	252.627s	coverage: 54.8% of statements
+coverage: 61.1% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/inbox	262.960s	coverage: 61.1% of statements
+coverage: 48.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/store	208.429s	coverage: 48.6% of statements
+coverage: 61.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/tools_daemon	269.714s	coverage: 61.3% of statements
+FAIL	github.com/reliant-labs/reliant/internal/db	306.667s
+--- FAIL: TestSweepAutoCapturesFilesThatAreACommit (26.80s)
+    sweep_auto_capture_test.go:136: an edit on top of the moved files: {Key:p-b5d08b4542dd8d07 Path:/tmp/TestSweepAutoCapturesFilesThatAreACommit2319808847/001/tmp/edited CommonDir:/tmp/TestSweepAutoCapturesFilesThatAreACommit2319808847/001/project/.git Repo:/tmp/TestSweepAutoCapturesFilesThatAreACommit2319808847/001/project Branch:agent/edited Head:50d86ce45f17cdc31eded15fbe4186ab4d69afb6 Base: Owner:unregistered RowID: Lock: Class:held Outcome:held Reason:quarantined Detail:deletion stopped at /tmp/TestSweepAutoCapturesFilesThatAreACommit2319808847/001/tmp/.reliant-reclaim/p-b5d08b4542dd8d07/1797050625360150622-d0285989; what remains is kept, and all of it is in refs/reliant/reclaimed/p-b5d08b4542dd8d07/1797050625087516705-11d2b163: its git state changed LastActivity:2026-12-12 04:43:38.228008083 +0000 UTC IdleSeconds:864000 Bytes:122 Fingerprint:fp2-15137172f689f410cbd812058ab59089 ProposedAt:0001-01-01 00:00:00 +0000 UTC Work:AM feature.txt UnpushedCount:0 CaptureRef:refs/reliant/reclaimed/p-b5d08b4542dd8d07/1797050625087516705-11d2b163 FreedBytes:0}, want captured and reclaimed
+FAIL
+coverage: 78.9% of statements
+FAIL	github.com/reliant-labs/reliant/internal/worktreereclaim	222.870s
+FAIL	github.com/reliant-labs/reliant/internal/integrations/connauth	301.047s
+    coverage: 36.6% of statements
+    panic: test timed out after 5m0s
+    	running tests:
+    		TestOrgInstallationRefusals (6s)
+    		TestOrgInstallationRefusals/run_of_no_org (6s)
+    
+    goroutine 537 [running]:
+    testing.(*M).startAlarm.func1()
+    	testing/testing.go:2961 +0x605
+    created by time.goFunc
+    	time/sleep.go:182 +0x45
+    
+    goroutine 1 [chan receive]:
+    testing.(*T).Run(0xc0015d8248, {0x406729c, 0x1b}, 0x7477820)
+    	testing/testing.go:2268 +0xb3e
+    testing.runTests.func1(0xc0015d8248)
+    	testing/testing.go:2744 +0x85
+    testing.tRunner(0xc0015d8248, 0xc0012bfa40)
+    	testing/testing.go:2195 +0x21d
+    testing.runTests({0x4077820, 0x1f}, {0x40dad1d, 0x3e}, 0xc001042138, {0x762c850, 0x2a, 0x2a}, {0xc2bf5228483ae6eb, 0x45eceb02d0, ...})
+    	testing/testing.go:2742 +0x9ea
+    testing.(*M).Run(0xc0015ec3c0)
+    	testing/testing.go:2602 +0xf45
+    main.main()
+    	_testmain.go:140 +0x165
+    
+    goroutine 101 [select, 5 minutes]:
+    database/sql.(*DB).connectionOpener(0xc000801520, {0x7458700, 0xc0001d0af0})
+    	database/sql/sql.go:1266 +0xed
+    created by database/sql.OpenDB in goroutine 68
+    	database/sql/sql.go:846 +0x287
+    
+    goroutine 885 [select]:
+    database/sql.(*DB).connectionOpener(0xc001f60000, {0x7458700, 0xc00167e1e0})
+    	database/sql/sql.go:1266 +0xed
+    created by database/sql.OpenDB in goroutine 879
+    	database/sql/sql.go:846 +0x287
+    
+    goroutine 878 [chan receive]:
+    testing.(*T).Run(0xc001391448, {0x40367dc, 0xd}, 0xc000f10b40)
+    	testing/testing.go:2268 +0xb3e
+    github.com/reliant-labs/reliant/internal/integrations/connauth_test.TestOrgInstallationRefusals(0xc001391448)
+    	github.com/reliant-labs/reliant/internal/integrations/connauth/org_acting_test.go:143 +0x966
+    testing.tRunner(0xc001391448, 0x7477820)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 1
+    	testing/testing.go:2260 +0xb13
+    
+    goroutine 879 [runnable]:
+    github.com/antlr4-go/antlr/v4.(*LexerATNSimulator).getExistingTargetState(0xc0014f5280, 0xc000f17560, 0x2c)
+    	github.com/antlr4-go/antlr/v4@v4.13.1/lexer_atn_simulator.go:227 +0x357
+    github.com/antlr4-go/antlr/v4.(*LexerATNSimulator).execATN(0xc0014f5280, {0x7469af8, 0xc000fd2de0}, 0xc000ec07e0)
+    	github.com/antlr4-go/antlr/v4@v4.13.1/lexer_atn_simulator.go:175 +0x37f
+    github.com/antlr4-go/antlr/v4.(*LexerATNSimulator).Match(0xc0014f5280, {0x7469af8, 0xc000fd2de0}, 0x0)
+    	github.com/antlr4-go/antlr/v4@v4.13.1/lexer_atn_simulator.go:109 +0x36c
+    github.com/antlr4-go/antlr/v4.(*BaseLexer).safeMatch(0xc001c94d00)
+    	github.com/antlr4-go/antlr/v4@v4.13.1/lexer.go:177 +0x136
+    github.com/antlr4-go/antlr/v4.(*BaseLexer).NextToken(0xc001c94d00)
+    	github.com/antlr4-go/antlr/v4@v4.13.1/lexer.go:210 +0x336
+    github.com/antlr4-go/antlr/v4.(*CommonTokenStream).fetch(0xc0020e0800, 0x1)
+    	github.com/antlr4-go/antlr/v4@v4.13.1/common_token_stream.go:133 +0xad
+    github.com/antlr4-go/antlr/v4.(*CommonTokenStream).Sync(0xc0020e0800, 0x1d)
+    	github.com/antlr4-go/antlr/v4@v4.13.1/common_token_stream.go:118 +0x55
+    github.com/antlr4-go/antlr/v4.(*CommonTokenStream).Consume(0xc0020e0800)
+    	github.com/antlr4-go/antlr/v4@v4.13.1/common_token_stream.go:107 +0xf6
+    github.com/antlr4-go/antlr/v4.(*BaseParser).Consume(0xc001f37440)
+    	github.com/antlr4-go/antlr/v4@v4.13.1/parser.go:418 +0xa4
+    github.com/antlr4-go/antlr/v4.(*BaseParser).Match(0xc001f37440, 0x1c)
+    	github.com/antlr4-go/antlr/v4@v4.13.1/parser.go:152 +0x9e
+    cel.dev/cel-go/parser/gen.(*CELParser).Literal(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:6106 +0xa9a
+    cel.dev/cel-go/parser/gen.(*CELParser).Primary(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:3792 +0xa85
+    cel.dev/cel-go/parser/gen.(*CELParser).member(0xc001a20580, 0x0)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:2559 +0x62a
+    cel.dev/cel-go/parser/gen.(*CELParser).Unary(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:2025 +0x1a05
+    cel.dev/cel-go/parser/gen.(*CELParser).calc(0xc001a20580, 0x0)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:1629 +0x4e7
+    cel.dev/cel-go/parser/gen.(*CELParser).relation(0xc001a20580, 0x0)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:1363 +0x4dc
+    cel.dev/cel-go/parser/gen.(*CELParser).ConditionalAnd(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:1108 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).ConditionalOr(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:862 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).Expr(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:609 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).ExprList(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:3971 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).member(0xc001a20580, 0x0)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:2687 +0x2777
+    cel.dev/cel-go/parser/gen.(*CELParser).Unary(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:2025 +0x1a05
+    cel.dev/cel-go/parser/gen.(*CELParser).calc(0xc001a20580, 0x0)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:1629 +0x4e7
+    cel.dev/cel-go/parser/gen.(*CELParser).relation(0xc001a20580, 0x0)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:1363 +0x4dc
+    cel.dev/cel-go/parser/gen.(*CELParser).ConditionalAnd(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:1108 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).ConditionalOr(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:862 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).Expr(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:609 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).MapInitializerList(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:5069 +0x14ba
+    cel.dev/cel-go/parser/gen.(*CELParser).Primary(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:3623 +0x252a
+    cel.dev/cel-go/parser/gen.(*CELParser).member(0xc001a20580, 0x0)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:2559 +0x62a
+    cel.dev/cel-go/parser/gen.(*CELParser).Unary(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:2025 +0x1a05
+    cel.dev/cel-go/parser/gen.(*CELParser).calc(0xc001a20580, 0x0)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:1629 +0x4e7
+    cel.dev/cel-go/parser/gen.(*CELParser).relation(0xc001a20580, 0x0)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:1363 +0x4dc
+    cel.dev/cel-go/parser/gen.(*CELParser).ConditionalAnd(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:1108 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).ConditionalOr(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:862 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).Expr(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:609 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).ExprList(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:3995 +0x93a
+    cel.dev/cel-go/parser/gen.(*CELParser).member(0xc001a20580, 0x0)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:2687 +0x2777
+    cel.dev/cel-go/parser/gen.(*CELParser).Unary(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:2025 +0x1a05
+    cel.dev/cel-go/parser/gen.(*CELParser).calc(0xc001a20580, 0x0)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:1629 +0x4e7
+    cel.dev/cel-go/parser/gen.(*CELParser).relation(0xc001a20580, 0x0)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:1363 +0x4dc
+    cel.dev/cel-go/parser/gen.(*CELParser).ConditionalAnd(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:1108 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).ConditionalOr(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:862 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).Expr(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:609 +0x485
+    cel.dev/cel-go/parser/gen.(*CELParser).Start_(0xc001a20580)
+    	cel.dev/cel-go@v0.33.4/parser/gen/cel_parser.go:385 +0x445
+    cel.dev/cel-go/parser.(*antlrVisitor).parse(0xc0005b4540, {0x7e40e01ee730, 0xc0020e0740}, {0x4027d5b, 0x7})
+    	cel.dev/cel-go@v0.33.4/parser/antlr_parser.go:288 +0xaf2
+    cel.dev/cel-go/parser.(*antlrParser).Parse(0xc0029fcdd8, {0x7465ee0, 0xc0020e0740})
+    	cel.dev/cel-go@v0.33.4/parser/antlr_parser.go:72 +0x675
+    cel.dev/cel-go/parser.(*Parser).Parse(0xc000c55100, {0x7465ee0, 0xc0020e0740})
+    	cel.dev/cel-go@v0.33.4/parser/parser.go:92 +0x185
+    cel.dev/cel-go/cel.(*Env).ParseSource(0xc001366380, {0x7465ee0, 0xc0020e0740})
+    	cel.dev/cel-go@v0.33.4/cel/env.go:780 +0x58
+    cel.dev/cel-go/cel.(*Env).CompileSource(0xc001366380, {0x7465ee0, 0xc0020e0740})
+    	cel.dev/cel-go@v0.33.4/cel/env.go:580 +0x3f
+    cel.dev/cel-go/cel.(*Env).Compile(0xc001366380, {0xc00035b9e0, 0x103})
+    	cel.dev/cel-go@v0.33.4/cel/env.go:568 +0xcc
+    github.com/reliant-labs/reliant/internal/integrations/tmpl.compile({0xc00035b9e0, 0x103})
+    	github.com/reliant-labs/reliant/internal/integrations/tmpl/tmpl.go:168 +0x98
+    github.com/reliant-labs/reliant/internal/integrations/tmpl.ValidateExpr(...)
+    	github.com/reliant-labs/reliant/internal/integrations/tmpl/tmpl.go:193
+    github.com/reliant-labs/reliant/internal/integrations/manifest.validateOutput(0xc00137d180, 0xc0010ec3f0)
+    	github.com/reliant-labs/reliant/internal/integrations/manifest/manifest.go:692 +0x119
+    github.com/reliant-labs/reliant/internal/integrations/manifest.validateAction(0xc00112e960, 0xc001354ea0, 0xc001284370, 0xc000ba3980, 0x1)
+    	github.com/reliant-labs/reliant/internal/integrations/manifest/manifest.go:460 +0x2ae5
+    github.com/reliant-labs/reliant/internal/integrations/manifest.Validate(0xc00112e960, 0x1)
+    	github.com/reliant-labs/reliant/internal/integrations/manifest/manifest.go:340 +0xead
+    github.com/reliant-labs/reliant/internal/connections.ProvidersFromCatalog({0xc001d6ec80, 0xe, 0x10}, 0xc0029fdc78)
+    	github.com/reliant-labs/reliant/internal/connections/providers.go:376 +0x2db
+    github.com/reliant-labs/reliant/internal/integrations/connauth_test.newEnv(0xc001391688)
+    	github.com/reliant-labs/reliant/internal/integrations/connauth/connauth_test.go:66 +0x51a
+    github.com/reliant-labs/reliant/internal/integrations/connauth_test.TestOrgInstallationRefusals.func1(0xc001391688)
+    	github.com/reliant-labs/reliant/internal/integrations/connauth/org_acting_test.go:144 +0x47
+    testing.tRunner(0xc001391688, 0xc000f10b40)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 878
+    	testing/testing.go:2260 +0xb13
+FAIL	github.com/reliant-labs/reliant/internal/launch	300.645s
+    coverage: 41.8% of statements
+    panic: test timed out after 5m0s
+    	running tests:
+    		TestLaunch_OrgAccountsOnlyIsCheckedOnlyWhereItApplies (3s)
+    		TestLaunch_OrgAccountsOnlyIsCheckedOnlyWhereItApplies/a_person's_own_start (0s)
+    
+    goroutine 4271 [running]:
+    testing.(*M).startAlarm.func1()
+    	testing/testing.go:2961 +0x605
+    created by time.goFunc
+    	time/sleep.go:182 +0x45
+    
+    goroutine 1 [chan receive]:
+    testing.(*T).Run(0xc001670008, {0x5a5e4eb, 0x35}, 0xa6b2b88)
+    	testing/testing.go:2268 +0xb3e
+    testing.runTests.func1(0xc001670008)
+    	testing/testing.go:2744 +0x85
+    testing.tRunner(0xc001670008, 0xc00163fa40)
+    	testing/testing.go:2195 +0x21d
+    testing.runTests({0x59fc831, 0x1f}, {0x5a487fe, 0x2f}, 0xc000215bf0, {0xa89dca0, 0x74, 0x74}, {0xc2bf522a42ce4bfa, 0x45f111dee1, ...})
+    	testing/testing.go:2742 +0x9ea
+    testing.(*M).Run(0xc001451180)
+    	testing/testing.go:2602 +0xf45
+    main.main()
+    	_testmain.go:286 +0x165
+    
+    goroutine 115 [select, 5 minutes]:
+    database/sql.(*DB).connectionOpener(0xc001474680, {0xa6915a0, 0xc000c38190})
+    	database/sql/sql.go:1266 +0xed
+    created by database/sql.OpenDB in goroutine 99
+    	database/sql/sql.go:846 +0x287
+    
+    goroutine 1262 [chan receive, 3 minutes]:
+    testing.(*T).Parallel(0xc0017f4b48)
+    	testing/testing.go:1959 +0x50c
+    github.com/reliant-labs/reliant/internal/launch.TestConcurrentLaunchesForDistinctUsersAllSucceed(0xc0017f4b48)
+    	github.com/reliant-labs/reliant/internal/launch/launch_concurrency_test.go:91 +0x114
+    testing.tRunner(0xc0017f4b48, 0xa6b2928)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 1
+    	testing/testing.go:2260 +0xb13
+    
+    goroutine 3290 [chan receive, 1 minutes]:
+    testing.(*T).Parallel(0xc001cceb48)
+    	testing/testing.go:1959 +0x50c
+    github.com/reliant-labs/reliant/internal/launch.TestNamedStartReplayKeepsRecordedWorkflow(0xc001cceb48)
+    	github.com/reliant-labs/reliant/internal/launch/launcher_test.go:685 +0x3f
+    testing.tRunner(0xc001cceb48, 0xa6b2bc0)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 1
+    	testing/testing.go:2260 +0xb13
+    
+    goroutine 1263 [chan receive, 3 minutes]:
+    testing.(*T).Parallel(0xc0017f4fc8)
+    	testing/testing.go:1959 +0x50c
+    github.com/reliant-labs/reliant/internal/launch.TestLaunchSucceedsWhenThePostCommitActivityEmitFails(0xc0017f4fc8)
+    	github.com/reliant-labs/reliant/internal/launch/launch_concurrency_test.go:155 +0x114
+    testing.tRunner(0xc0017f4fc8, 0xa6b2af0)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 1
+    	testing/testing.go:2260 +0xb13
+    
+    goroutine 127 [chan receive, 3 minutes]:
+    testing.(*T).Parallel(0xc001cce248)
+    	testing/testing.go:1959 +0x50c
+    github.com/reliant-labs/reliant/internal/launch.TestSixteenConcurrentStartChatsAllSucceedFirstTime(0xc001cce248)
+    	github.com/reliant-labs/reliant/internal/launch/launch_isolation_test.go:57 +0xf4
+    testing.tRunner(0xc001cce248, 0xa6b2c30)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 1
+    	testing/testing.go:2260 +0xb13
+    
+    goroutine 1102 [chan receive, 4 minutes]:
+    testing.(*T).Parallel(0xc0017f4248)
+    	testing/testing.go:1959 +0x50c
+    github.com/reliant-labs/reliant/internal/launch.TestLaunchErrors_CarryTheirKind(0xc0017f4248)
+    	github.com/reliant-labs/reliant/internal/launch/error_codes_test.go:20 +0x3f
+    testing.tRunner(0xc0017f4248, 0xa6b29d0)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 1
+    	testing/testing.go:2260 +0xb13
+    
+    goroutine 1103 [chan receive, 4 minutes]:
+    testing.(*T).Parallel(0xc0017f4488)
+    	testing/testing.go:1959 +0x50c
+    github.com/reliant-labs/reliant/internal/launch.TestLaunchErrors_KeepTheirIdentityAndCause(0xc0017f4488)
+    	github.com/reliant-labs/reliant/internal/launch/error_codes_test.go:50 +0x3c
+    testing.tRunner(0xc0017f4488, 0xa6b29d8)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 1
+    	testing/testing.go:2260 +0xb13
+    
+    goroutine 128 [chan receive, 3 minutes]:
+    testing.(*T).Parallel(0xc001cce488)
+    	testing/testing.go:1959 +0x50c
+    github.com/reliant-labs/reliant/internal/launch.TestConcurrentStartChatsTakeNoPredicateLocks(0xc001cce488)
+    	github.com/reliant-labs/reliant/internal/launch/launch_isolation_test.go:105 +0x114
+    testing.tRunner(0xc001cce488, 0xa6b2938)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 1
+    	testing/testing.go:2260 +0xb13
+    
+    goroutine 4270 [IO wait]:
+    internal/poll.runtime_pollWait(0x7b9462166a00, 0x72)
+    	runtime/netpoll.go:351 +0x85
+    internal/poll.(*pollDesc).wait(0xc001648a20, 0x72, 0x0)
+    	internal/poll/fd_poll_runtime.go:84 +0xb1
+    internal/poll.(*pollDesc).waitRead(...)
+    	internal/poll/fd_poll_runtime.go:89
+    internal/poll.(*FD).Read(0xc001648a00, {0xc0014fe000, 0x2000, 0x2000})
+    	internal/poll/fd_unix.go:170 +0x499
+    net.(*netFD).Read(0xc001648a00, {0xc0014fe000, 0x2000, 0x2000})
+    	net/fd_posix.go:68 +0x4b
+    net.(*conn).Read(0xc000704a10, {0xc0014fe000, 0x2000, 0x2000})
+    	net/net.go:196 +0xad
+    github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read(0xc00145dd00, {0xc0014fe000, 0x2000, 0x2000})
+    	github.com/jackc/pgx/v5@v5.13.0/pgconn/internal/bgreader/bgreader.go:117 +0x2cf
+    io.ReadAtLeast({0xa660230, 0xc00145dd00}, {0xc0014fe000, 0x2000, 0x2000}, 0x5)
+    	io/io.go:335 +0xc7
+    github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next(0xc0012f44e0, 0x5)
+    	github.com/jackc/pgx/v5@v5.13.0/pgproto3/chunkreader.go:80 +0x82f
+    github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive(0xc00091f688)
+    	github.com/jackc/pgx/v5@v5.13.0/pgproto3/frontend.go:313 +0x85
+    github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage(0xc0011dd088)
+    	github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:699 +0x1f8
+    github.com/jackc/pgx/v5/pgconn.(*MultiResultReader).NextResult(0xc0011dd1c0)
+    	github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1705 +0x95
+    github.com/jackc/pgx/v5.(*Conn).execSimpleProtocol(0xc0004f2140, {0xa6915a0, 0xc000f04140}, {0xc0025b0480, 0x87}, {0xa8ed140, 0x0, 0x0})
+    	github.com/jackc/pgx/v5@v5.13.0/conn.go:598 +0x151
+    github.com/jackc/pgx/v5.(*Conn).exec(0xc0004f2140, {0xa6915a0, 0xc000f04140}, {0xc0025b0480, 0x87}, {0xa8ed140, 0x0, 0x0})
+    	github.com/jackc/pgx/v5@v5.13.0/conn.go:583 +0xccc
+    github.com/jackc/pgx/v5.(*Conn).Exec(0xc0004f2140, {0xa6915a0, 0xc000f04140}, {0xc0025b0480, 0x87}, {0xa8ed140, 0x0, 0x0})
+    	github.com/jackc/pgx/v5@v5.13.0/conn.go:490 +0x278
+    github.com/jackc/pgx/v5/stdlib.(*Conn).ExecContext(0xc000003800, {0xa6915a0, 0xc000f04140}, {0xc0025b0480, 0x87}, {0xa8ed140, 0x0, 0xc000f04140?})
+    	github.com/jackc/pgx/v5@v5.13.0/stdlib/sql.go:509 +0x2b5
+    github.com/XSAM/otelsql.(*otConn).ExecContext(0xc0003ee380, {0xa6915a0, 0xc000f04140}, {0xc0025b0480, 0x87}, {0xa8ed140, 0x0, 0x0})
+    	github.com/XSAM/otelsql@v0.44.0/conn.go:117 +0x6c2
+    database/sql.ctxDriverExec({0xa6915a0, 0xc000f04140}, {0x7b94081a92d0, 0xc0003ee380}, {0x0, 0x0}, {0xc0025b0480, 0x87}, {0xa8ed140, 0x0, ...})
+    	database/sql/ctxutil.go:31 +0xeb
+    database/sql.(*DB).execDC.func2()
+    	database/sql/sql.go:1718 +0x266
+    database/sql.withLock({0xa6845d8, 0xc0006a2b00}, 0xc002002d50)
+    	database/sql/sql.go:3621 +0xa3
+    database/sql.(*DB).execDC(0x2001?, {0xa6915a0, 0xc000f04140}, 0xc0006a2b00, 0xc002002e68, {0xc0025b0480, 0x87}, {0x0, 0x0, 0x0})
+    	database/sql/sql.go:1713 +0x405
+    database/sql.(*DB).exec(0xc001474680, {0xa6915a0, 0xc000f04140}, {0xc0025b0480, 0x87}, {0x0, 0x0, 0x0}, 0x1)
+    	database/sql/sql.go:1698 +0x15e
+    database/sql.(*DB).ExecContext.func1(0x1)
+    	database/sql/sql.go:1677 +0xd6
+    database/sql.(*DB).retry(0xc000d90240?, 0xc002002fe8)
+    	database/sql/sql.go:1581 +0x4b
+    database/sql.(*DB).ExecContext(0xc001474680, {0xa6915a0, 0xc000f04140}, {0xc0025b0480, 0x87}, {0x0, 0x0, 0x0})
+    	database/sql/sql.go:1676 +0x185
+    github.com/reliant-labs/forge/pkg/pgtest.(*server).execCreate(0xc00145dd80, {0xc0025b0480, 0x87})
+    	github.com/reliant-labs/forge@v1.33.1-0.20261210101129-ec6a1009e4c7/pkg/pgtest/create.go:101 +0x2ec
+    github.com/reliant-labs/forge/pkg/pgtest.cloneTemplate(0xc00145dd80, {0xc00142a000, 0x14}, 0xc0020033b0, {0xc001324300, 0x35})
+    	github.com/reliant-labs/forge@v1.33.1-0.20261210101129-ec6a1009e4c7/pkg/pgtest/template.go:159 +0xf8
+    github.com/reliant-labs/forge/pkg/pgtest.NewFromTemplate({0xc00142a000, 0x14}, 0xc002db33b0)
+    	github.com/reliant-labs/forge@v1.33.1-0.20261210101129-ec6a1009e4c7/pkg/pgtest/template.go:128 +0x13e
+    github.com/reliant-labs/reliant/internal/db.cloneTestTemplate({0xa6aad88, 0xc001620248}, {0xc00142a000, 0x14}, 0xa6b36f8)
+    	github.com/reliant-labs/reliant/internal/db/testutil.go:559 +0xb8
+    github.com/reliant-labs/reliant/internal/db.newTestDatabase({0xa6aad88, 0xc001620248})
+    	github.com/reliant-labs/reliant/internal/db/testutil.go:457 +0x473
+    github.com/reliant-labs/reliant/internal/db.setupTestRepo(0xc001620248)
+    	github.com/reliant-labs/reliant/internal/db/testutil.go:422 +0x3a
+    github.com/reliant-labs/reliant/internal/db.SetupTestDB(0xc001620248)
+    	github.com/reliant-labs/reliant/internal/db/testutil.go:124 +0x33
+    github.com/reliant-labs/reliant/internal/launch.launchFixture(0xc001620248)
+    	github.com/reliant-labs/reliant/internal/launch/launcher_test.go:147 +0x52
+    github.com/reliant-labs/reliant/internal/launch.TestLaunch_OrgAccountsOnlyIsCheckedOnlyWhereItApplies.func4(0xc001620248)
+    	github.com/reliant-labs/reliant/internal/launch/org_accounts_only_test.go:206 +0x4b
+    testing.tRunner(0xc001620248, 0xc001c56140)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 4257
+    	testing/testing.go:2260 +0xb13
+    
+    goroutine 4257 [chan receive]:
+    testing.(*T).Run(0xc000e586c8, {0x59c932b, 0x14}, 0xc001c56140)
+    	testing/testing.go:2268 +0xb3e
+    github.com/reliant-labs/reliant/internal/launch.TestLaunch_OrgAccountsOnlyIsCheckedOnlyWhereItApplies(0xc000e586c8)
+    	github.com/reliant-labs/reliant/internal/launch/org_accounts_only_test.go:205 +0x245
+    testing.tRunner(0xc000e586c8, 0xa6b2b88)
+    	testing/testing.go:2195 +0x21d
+    created by testing.(*T).Run in goroutine 1
+    	testing/testing.go:2260 +0xb13
+FAIL	github.com/reliant-labs/reliant/internal/handlers/trigger	331.170s
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=50f6ea60-1b5a-4174-ac44-76c7988f70d6 daemon_id=2688e881-0dd9-4115-947d-5784d86f0e37 catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f019e7df-ab7c-4b27-97b0-84e5e0ef73d1 daemon_id=ae3b5db9-3ebb-48a1-b1e6-e7f0bb570aaa catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f019e7df-ab7c-4b27-97b0-84e5e0ef73d1 daemon_id=ae3b5db9-3ebb-48a1-b1e6-e7f0bb570aaa catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f019e7df-ab7c-4b27-97b0-84e5e0ef73d1 daemon_id=ae3b5db9-3ebb-48a1-b1e6-e7f0bb570aaa catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f019e7df-ab7c-4b27-97b0-84e5e0ef73d1 daemon_id=ae3b5db9-3ebb-48a1-b1e6-e7f0bb570aaa catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f019e7df-ab7c-4b27-97b0-84e5e0ef73d1 daemon_id=ae3b5db9-3ebb-48a1-b1e6-e7f0bb570aaa catalog=workflows
+    2026/12/12 04:43:54 INFO managed webhook trigger re-provisioned with a new token [redacted] user_id=33b2e721-51cf-4c43-b989-c63845ab329f
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f019e7df-ab7c-4b27-97b0-84e5e0ef73d1 daemon_id=ae3b5db9-3ebb-48a1-b1e6-e7f0bb570aaa catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f019e7df-ab7c-4b27-97b0-84e5e0ef73d1 daemon_id=ae3b5db9-3ebb-48a1-b1e6-e7f0bb570aaa catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f019e7df-ab7c-4b27-97b0-84e5e0ef73d1 daemon_id=ae3b5db9-3ebb-48a1-b1e6-e7f0bb570aaa catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f019e7df-ab7c-4b27-97b0-84e5e0ef73d1 daemon_id=ae3b5db9-3ebb-48a1-b1e6-e7f0bb570aaa catalog=workflows
+    2026/12/12 04:43:55 INFO managed webhook trigger re-provisioned with a new token [redacted] user_id=33b2e721-51cf-4c43-b989-c63845ab329f
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f019e7df-ab7c-4b27-97b0-84e5e0ef73d1 daemon_id=ae3b5db9-3ebb-48a1-b1e6-e7f0bb570aaa catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f019e7df-ab7c-4b27-97b0-84e5e0ef73d1 daemon_id=ae3b5db9-3ebb-48a1-b1e6-e7f0bb570aaa catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=4225bc60-71cf-41f9-9715-2c3e97200d1d daemon_id=dcd2d824-aa9d-4821-b80e-13e0619d0571 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:55 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=fe7b054c-d2ad-4724-82c1-10174c2d35fe daemon_id=730c2a36-faa0-4a78-adfe-086169a12314 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f6248f7a-29e0-4bcb-a846-cc1470995749 daemon_id=1e00fbbc-056b-4188-8dd3-63b74b4a27e2 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=4225bc60-71cf-41f9-9715-2c3e97200d1d daemon_id=dcd2d824-aa9d-4821-b80e-13e0619d0571 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=4225bc60-71cf-41f9-9715-2c3e97200d1d daemon_id=dcd2d824-aa9d-4821-b80e-13e0619d0571 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=4225bc60-71cf-41f9-9715-2c3e97200d1d daemon_id=dcd2d824-aa9d-4821-b80e-13e0619d0571 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=73fbf46c-e249-4c73-bda9-8f58bee01da7 daemon_id=80ebea03-e20d-4073-865b-e365deec2647 catalog=workflows
+    2026/12/12 04:43:56 WARN [authz] could not check org membership; denying user_id=b87964bc-7784-4772-814f-4b2a8476da04 org_id=acme error="control-plane unavailable"
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=4225bc60-71cf-41f9-9715-2c3e97200d1d daemon_id=dcd2d824-aa9d-4821-b80e-13e0619d0571 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=73fbf46c-e249-4c73-bda9-8f58bee01da7 daemon_id=80ebea03-e20d-4073-865b-e365deec2647 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=4225bc60-71cf-41f9-9715-2c3e97200d1d daemon_id=dcd2d824-aa9d-4821-b80e-13e0619d0571 catalog=workflows
+    2026/12/12 04:43:56 INFO [trigger] adopted an automation whose creator left its organization trigger_id=487949b5-91d1-4649-806d-61848c71fea0 previous_owner=6e6a9af5-5c89-438a-8214-ae34052e38b7 new_owner=6c940316-af01-413e-a490-5a1295731c72 org_id=acme offer_id=""
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f6248f7a-29e0-4bcb-a846-cc1470995749 daemon_id=1e00fbbc-056b-4188-8dd3-63b74b4a27e2 catalog=workflows
+    2026/12/12 04:43:56 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f6248f7a-29e0-4bcb-a846-cc1470995749 daemon_id=1e00fbbc-056b-4188-8dd3-63b74b4a27e2 catalog=workflows
+    2026/12/12 04:43:53 WARN automation access not granted: no signed-in session to mint a daemon:resume token [redacted] daemon_id=a5a0ea57-a15c-4c70-b83d-f4983af48c96
+    2026/12/12 04:43:53 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f2ff2404-3f56-44dd-ad95-07231a5a77a4 daemon_id=7033e193-51c1-42c4-aef9-d166aa39a95d catalog=workflows
+    2026/12/12 04:43:53 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f2ff2404-3f56-44dd-ad95-07231a5a77a4 daemon_id=7033e193-51c1-42c4-aef9-d166aa39a95d catalog=workflows
+    2026/12/12 04:43:54 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=f2ff2404-3f56-44dd-ad95-07231a5a77a4 daemon_id=7033e193-51c1-42c4-aef9-d166aa39a95d catalog=workflows
+2026/12/12 04:43:38 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=706a1fcc-6915-4ac0-b7e6-ca6bcc22a5a1 daemon_id=001c85d9-9f27-43fb-a47e-6e054af6a29a catalog=workflows
+2026/12/12 04:43:38 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=5ef91946-c872-4aa1-ba34-5189e685a53e daemon_id=cbe7ebd2-cae9-43f3-8714-cac72466a475 catalog=workflows
+2026/12/12 04:43:38 WARN [workflowsource] machine has never synced this project; resolving against every machine's catalog instead project_id=5ef91946-c872-4aa1-ba34-5189e685a53e daemon_id=cbe7ebd2-cae9-43f3-8714-cac72466a475 catalog=workflows
+FAIL	github.com/reliant-labs/reliant/internal/llm/tools	302.533s
+coverage: 50.5% of statements
+ok  	github.com/reliant-labs/reliant/internal/triggers	295.732s	coverage: 50.5% of statements
+coverage: 56.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers	291.063s	coverage: 56.2% of statements
+skipped: 93 tests. Add -v to see which and why.
+forge test capture: lane unit: /home/workspace/.cache/main-gate/reliant/rl-gate/go/snap/scripts/go-test.sh exited with status 1 (recorded in /home/workspace/.cache/main-gate/reliant/rl-gate/go/snap/.forge/tests/runs/01M9M8D94ZXT88VN43C50C6207/unit)
+Error: ./scripts/test-capture.sh exited with status 1
+[31mtask: Failed to run task "test": exit status 1
+[0mtest-go: github.com/reliant-labs/reliant/cmd/reliant/cmd runs alone under its declared 600s budget (scripts/go-test-budgets.txt)
+[32mtask: [test] /tmp/release-gate-forge.rTMbeTH8/forge machine slot run --class heavy -- ./scripts/test-capture.sh go unit-budget-1 -vet=off -race -timeout 300s -timeout 600s github.com/reliant-labs/reliant/cmd/reliant/cmd
+[0mcoverage: 70.6% of statements
+ok  	github.com/reliant-labs/reliant/cmd/reliant/cmd	141.441s	coverage: 70.6% of statements
+skipped: 1 test. Add -v to see which and why.
+test-go: github.com/reliant-labs/reliant/internal/connections runs alone under its declared 600s budget (scripts/go-test-budgets.txt)
+[32mtask: [test] /tmp/release-gate-forge.rTMbeTH8/forge machine slot run --class heavy -- ./scripts/test-capture.sh go unit-budget-2 -vet=off -race -timeout 300s -timeout 600s github.com/reliant-labs/reliant/internal/connections
+[0mcoverage: 81.3% of statements
+ok  	github.com/reliant-labs/reliant/internal/connections	75.539s	coverage: 81.3% of statements
+test-go: github.com/reliant-labs/reliant/internal/toolexec/daemonruntime runs alone under its declared 500s budget (scripts/go-test-budgets.txt)
+[32mtask: [test] /tmp/release-gate-forge.rTMbeTH8/forge machine slot run --class heavy -- ./scripts/test-capture.sh go unit-budget-3 -vet=off -race -timeout 300s -timeout 500s github.com/reliant-labs/reliant/internal/toolexec/daemonruntime
+[0m--- FAIL: TestWorktreeToolForceResetsStaleBranchesAfterValidation (16.20s)
+    worktree_tool_force_test.go:37: test database (template reliant_f7a0fad408e0): pgtest: ping forge_test_4691350856b3_1519264_1d02b26b_1797051371_2: failed to connect to `user=forge database=forge_test_4691350856b3_1519264_1d02b26b_1797051371_2`: 127.0.0.1:34261 (localhost): server error: FATAL: the database system is shutting down (SQLSTATE 57P03)
+FAIL
+coverage: 70.9% of statements
+FAIL	github.com/reliant-labs/reliant/internal/toolexec/daemonruntime	67.699s
+skipped: 2 tests. Add -v to see which and why.
+forge test capture: lane unit-budget-3: /home/workspace/.cache/main-gate/reliant/rl-gate/go/snap/scripts/go-test.sh exited with status 1 (recorded in /home/workspace/.cache/main-gate/reliant/rl-gate/go/snap/.forge/tests/runs/01M9M8D94ZXT88VN43C50C6207/unit-budget-3)
+Error: ./scripts/test-capture.sh exited with status 1
+[31mtask: Failed to run task "test": exit status 1
+[0mtest-go: github.com/reliant-labs/reliant/tools/test-affected runs alone under its declared 600s budget (scripts/go-test-budgets.txt)
+[32mtask: [test] /tmp/release-gate-forge.rTMbeTH8/forge machine slot run --class heavy -- ./scripts/test-capture.sh go unit-budget-4 -vet=off -race -timeout 300s -timeout 600s github.com/reliant-labs/reliant/tools/test-affected
+[0mcoverage: 74.8% of statements
+ok  	github.com/reliant-labs/reliant/tools/test-affected	415.671s	coverage: 74.8% of statements
+skipped: 2 tests. Add -v to see which and why.
+test-go: TIMED OUT (host/budget, not a test failure): github.com/reliant-labs/reliant/internal/db github.com/reliant-labs/reliant/internal/handlers/trigger github.com/reliant-labs/reliant/internal/integrations/connauth github.com/reliant-labs/reliant/internal/launch github.com/reliant-labs/reliant/internal/llm/tools
+test-go: rerunning github.com/reliant-labs/reliant/internal/db once, alone, under 300s
+[32mtask: [test] /tmp/release-gate-forge.rTMbeTH8/forge machine slot run --class heavy -- ./scripts/test-capture.sh go unit-rerun-1 -vet=off -race -timeout 300s -timeout 300s github.com/reliant-labs/reliant/internal/db
+[0mcoverage: 53.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/db	78.565s	coverage: 53.2% of statements
+test-go: github.com/reliant-labs/reliant/internal/db passed its one rerun
+test-go: rerunning github.com/reliant-labs/reliant/internal/handlers/trigger once, alone, under 300s
+[32mtask: [test] /tmp/release-gate-forge.rTMbeTH8/forge machine slot run --class heavy -- ./scripts/test-capture.sh go unit-rerun-2 -vet=off -race -timeout 300s -timeout 300s github.com/reliant-labs/reliant/internal/handlers/trigger
+[0mcoverage: 71.9% of statements
+ok  	github.com/reliant-labs/reliant/internal/handlers/trigger	65.850s	coverage: 71.9% of statements
+skipped: 1 test. Add -v to see which and why.
+test-go: github.com/reliant-labs/reliant/internal/handlers/trigger passed its one rerun
+test-go: rerunning github.com/reliant-labs/reliant/internal/integrations/connauth once, alone, under 300s
+[32mtask: [test] /tmp/release-gate-forge.rTMbeTH8/forge machine slot run --class heavy -- ./scripts/test-capture.sh go unit-rerun-3 -vet=off -race -timeout 300s -timeout 300s github.com/reliant-labs/reliant/internal/integrations/connauth
+[0mcoverage: 45.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/integrations/connauth	143.816s	coverage: 45.7% of statements
+test-go: github.com/reliant-labs/reliant/internal/integrations/connauth passed its one rerun
+test-go: rerunning github.com/reliant-labs/reliant/internal/launch once, alone, under 300s
+[32mtask: [test] /tmp/release-gate-forge.rTMbeTH8/forge machine slot run --class heavy -- ./scripts/test-capture.sh go unit-rerun-4 -vet=off -race -timeout 300s -timeout 300s github.com/reliant-labs/reliant/internal/launch
+[0mcoverage: 45.2% of statements
+ok  	github.com/reliant-labs/reliant/internal/launch	70.770s	coverage: 45.2% of statements
+test-go: github.com/reliant-labs/reliant/internal/launch passed its one rerun
+test-go: rerunning github.com/reliant-labs/reliant/internal/llm/tools once, alone, under 300s
+[32mtask: [test] /tmp/release-gate-forge.rTMbeTH8/forge machine slot run --class heavy -- ./scripts/test-capture.sh go unit-rerun-5 -vet=off -race -timeout 300s -timeout 300s github.com/reliant-labs/reliant/internal/llm/tools
+[0mcoverage: 65.7% of statements
+ok  	github.com/reliant-labs/reliant/internal/llm/tools	96.460s	coverage: 65.7% of statements
+skipped: 2 tests. Add -v to see which and why.
+test-go: github.com/reliant-labs/reliant/internal/llm/tools passed its one rerun
+test-go: FAILED (not a timeout): github.com/reliant-labs/reliant/internal/toolexec/daemonruntime (TestWorktreeToolForceResetsStaleBranchesAfterValidation); github.com/reliant-labs/reliant/internal/worktreereclaim (TestSweepAutoCapturesFilesThatAreACommit)
+
