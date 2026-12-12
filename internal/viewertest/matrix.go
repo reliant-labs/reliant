@@ -76,6 +76,7 @@ var Matrix = map[string]Viewer{
 	// (GetToolResult), the run's live inputs
 	// (GetThreadWorkflowInputs), its updates feed (GetChatUpdates), its
 	// approvals, branches and machine, and every write.
+	"reliant.v1.SecretExecService/RequestSecretExec":        AsOutsider,
 	"reliant.v1.ApprovalService/ListApprovalsByChat":        AsOutsider,
 	"reliant.v1.BackgroundService/ListProcesses":            AsOutsider,
 	"reliant.v1.ChatService/AdoptChat":                      AsOutsider,

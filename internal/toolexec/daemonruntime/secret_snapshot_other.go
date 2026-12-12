@@ -11,7 +11,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemon"
 )
 
-func snapshotSecretExec(daemon.RunCommandRequest) ([]string, []*os.File, []credsandbox.Snapshot, error) {
+func snapshotSecretExec(req daemon.RunCommandRequest) ([]string, []*os.File, []credsandbox.Snapshot, error) {
+	return snapshotApprovedInputs(req.Argv, req.WorkingDir, req.SecretEnv.ScriptSHA256)
+}
+
+func snapshotApprovedInputs([]string, string, string) ([]string, []*os.File, []credsandbox.Snapshot, error) {
 	return nil, nil, nil, errors.New("secret exec requires Linux sealed files and PID namespace containment")
 }
 

@@ -19,6 +19,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/secretexec"
+	"github.com/reliant-labs/reliant/internal/secretexec/secretprepare"
 	"github.com/reliant-labs/reliant/internal/shellaudit"
 )
 
@@ -469,9 +470,9 @@ func TestExecPrepare_DescribesTheCheckout(t *testing.T) {
 		t.Fatalf("untracked script: %+v", untracked)
 	}
 
-	writeScript(t, repo, "big.sh", strings.Repeat("echo é\n", maxPrepareDiff))
+	writeScript(t, repo, "big.sh", strings.Repeat("echo é\n", secretprepare.MaxPrepareDiff))
 	big := prepareExec(t, secretexec.PrepareRequest{Argv: []string{"./big.sh"}, WorkingDir: repo})
-	if !big.DiffTruncated || len(big.Diff) > maxPrepareDiff || !utf8Valid(big.Diff) {
+	if !big.DiffTruncated || len(big.Diff) > secretprepare.MaxPrepareDiff || !utf8Valid(big.Diff) {
 		t.Fatalf("big diff: truncated=%v len=%d", big.DiffTruncated, len(big.Diff))
 	}
 }

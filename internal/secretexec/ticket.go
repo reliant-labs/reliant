@@ -95,11 +95,39 @@ func newTicketID() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b[:]), nil
 }
 
+// cliApprovalKey marks a context the SecretExecService handler built to
+// resolve a `reliant secret exec` approval (WithCLIApproval). The type is
+// unexported and no edge decodes it, so no request can carry it.
+type cliApprovalKey struct{}
+
+// WithCLIApproval returns ctx marked as SecretExecService's resolve of the
+// `reliant secret exec` approval approvalID: the one caller outside the
+// ExecuteTools activity that may mint. Only internal/handlers/secret_exec
+// calls it, after checking the caller owns the chat, the card is approved
+// and the digests and machine are the card's; the database checks the
+// approval again as it mints. The values it resolves are sealed to the CLI's
+// key and returned to the CLI, never stored.
+func WithCLIApproval(ctx context.Context, approvalID string) context.Context {
+	return context.WithValue(ctx, cliApprovalKey{}, approvalID)
+}
+
+// mayMint reports whether ctx may mint the ticket of approvalID: the
+// ExecuteTools activity, or SecretExecService resolving exactly that approval.
+func mayMint(ctx context.Context, approvalID string) bool {
+	if activity.IsActivity(ctx) && activity.GetInfo(ctx).ActivityType.Name == execActivityType {
+		return true
+	}
+	id, _ := ctx.Value(cliApprovalKey{}).(string)
+	return id != "" && id == approvalID
+}
+
 // mint persists the one ticket the approval may ever have. Only the
-// ExecuteTools activity mints; the owner, chat, approval state and daemon
-// ownership are checked against the database, not taken on trust.
+// ExecuteTools activity mints, or SecretExecService for a `reliant secret
+// exec` approval (WithCLIApproval); the owner, chat, approval state and
+// daemon ownership are checked against the database, not taken on trust.
 func mint(ctx context.Context, store Store, req ticketRequest) (string, error) {
-	if !activity.IsActivity(ctx) || activity.GetInfo(ctx).ActivityType.Name != execActivityType {
+	if !mayMint(ctx, req.in.ApprovalID) {
+
 		return "", errors.New("run_with_secrets runs only inside a tool-call activity")
 	}
 	expires := time.Now().UTC().Add(TicketTTL)

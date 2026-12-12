@@ -370,6 +370,13 @@ func TestResolveRequiresTheToolCallActivityAndASigner(t *testing.T) {
 	require.Error(t, err)
 	assert.Empty(t, store.tickets)
 
+	// The CLI marker mints only the approval it names.
+	_, err = c.Resolve(WithCLIApproval(context.Background(), "another-approval"), in)
+	require.Error(t, err)
+	_, err = c.Resolve(WithCLIApproval(context.Background(), ""), in)
+	require.Error(t, err)
+	assert.Empty(t, store.tickets)
+
 	c.sign = func() (string, error) { return "", errors.New("no key") }
 	_, err = resolve(t, c, in)
 	require.Error(t, err)
@@ -387,4 +394,15 @@ func TestNewRequiresVerifiedTransport(t *testing.T) {
 	assert.Error(t, err, "a signer is required")
 	_, err = New(Deps{Store: &memoryStore{}, Worker: &configv1.WorkerConfig{HostedActionsUrl: "https://controller.example"}, Sign: sign})
 	assert.NoError(t, err)
+}
+
+// SecretExecService mints the one approval it marks, outside any activity.
+func TestResolveForTheCLIApprovalItNames(t *testing.T) {
+	c, cp, store := newHarness(t, sealAll(t))
+	in, _, _ := ticketInput(t)
+	res, err := c.Resolve(WithCLIApproval(context.Background(), in.ApprovalID), in)
+	require.NoError(t, err)
+	assert.Len(t, res.Values, 2)
+	assert.Len(t, store.tickets, 1)
+	assert.EqualValues(t, 1, cp.calls.Load())
 }

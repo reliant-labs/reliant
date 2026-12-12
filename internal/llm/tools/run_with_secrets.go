@@ -448,13 +448,8 @@ func (t *runWithSecretsTool) plan(ctx context.Context, userID string, r secretUs
 		return out, refuseSecretUse(fmt.Sprintf("update this machine's daemon to use run_with_secrets: daemon %s predates %s or has not reconnected since an upgrade; nothing ran", machine.DaemonID, secretexec.Capability), errors.New("daemon lacks capability"))
 	}
 	out.machine = machine
-	for _, slot := range r.slots {
-		ref, err := t.resolveRef(ctx, userID, slot)
-		if err != nil {
-			return out, err
-		}
-		out.card.Secrets = append(out.card.Secrets, ref)
-		out.refs = append(out.refs, secretexec.SecretRef{Environment: ref.EnvironmentID, Name: ref.Name})
+	if out.card.Secrets, out.refs, err = resolveSecretUseSlots(ctx, t.catalog, userID, r.slots); err != nil {
+		return out, err
 	}
 	prep, err := t.machines.Prepare(ctx, userID, machine.DaemonID, secretexec.PrepareRequest{Argv: r.argv, WorkingDir: r.workingDir, Keygen: keygen})
 	if err != nil {
@@ -467,34 +462,103 @@ func (t *runWithSecretsTool) plan(ctx context.Context, userID string, r secretUs
 		return out, refuseSecretUse("the machine did not make a key for this run; update its daemon and approve again", errors.New("no exec key"))
 	}
 	out.prep = prep
+	fillSecretUseCard(&out.card, r, machine, prep)
+	return out, nil
+}
+
+// resolveSecretUseSlots resolves every slot against catalog, as userID: the
+// card's secrets and, in the same order, the refs the ticket binds.
+func resolveSecretUseSlots(ctx context.Context, catalog SecretUseCatalog, userID string, slots []secretUseSlot) ([]core.SecretUseRef, []secretexec.SecretRef, error) {
+	var secrets []core.SecretUseRef
+	var refs []secretexec.SecretRef
+	for _, slot := range slots {
+		ref, err := resolveSecretUseRef(ctx, catalog, userID, slot)
+		if err != nil {
+			return nil, nil, err
+		}
+		secrets = append(secrets, ref)
+		refs = append(refs, secretexec.SecretRef{Environment: ref.EnvironmentID, Name: ref.Name})
+	}
+	return secrets, refs, nil
+}
+
+// fillSecretUseCard fills everything on card but its secrets: the command,
+// the machine it runs on and what prep says about it, and the request's
+// credentials, destinations and reason.
+func fillSecretUseCard(card *core.SecretUse, r secretUseRequest, machine SecretExecMachine, prep secretexec.PrepareResponse) {
 	name := machine.Name
 	if name == "" {
 		name = prep.Machine
 	}
-	out.card.Argv = r.argv
-	out.card.WorkingDir = r.workingDir
-	out.card.MachineName = name
-	out.card.DaemonID = machine.DaemonID
-	out.card.ArgvSHA256 = prep.ArgvSHA256
-	out.card.ScriptSHA256 = prep.ScriptSHA256
+	card.Argv = r.argv
+	card.WorkingDir = r.workingDir
+	card.MachineName = name
+	card.DaemonID = machine.DaemonID
+	card.ArgvSHA256 = prep.ArgvSHA256
+	card.ScriptSHA256 = prep.ScriptSHA256
 	for _, f := range prep.Files {
-		out.card.Files = append(out.card.Files, core.SecretUseFile{ArgvIndex: f.ArgvIndex, Path: f.Path, SHA256: f.SHA256})
+		card.Files = append(card.Files, core.SecretUseFile{ArgvIndex: f.ArgvIndex, Path: f.Path, SHA256: f.SHA256})
 	}
-	out.card.Head = prep.Head
-	out.card.Dirty = prep.Dirty
-	out.card.Diff = prep.Diff
-	out.card.DiffTruncated = prep.DiffTruncated
-	out.card.Credentials = r.credentials
-	out.card.Destinations = r.destinations
-	out.card.Reason = r.reason
-	return out, nil
+	card.Head = prep.Head
+	card.Dirty = prep.Dirty
+	card.Diff = prep.Diff
+	card.DiffTruncated = prep.DiffTruncated
+	card.Credentials = r.credentials
+	card.Destinations = r.destinations
+	card.Reason = r.reason
 }
 
-// resolveRef finds the one secret slot asks for, and refuses what cannot be
-// used, naming the fix.
-func (t *runWithSecretsTool) resolveRef(ctx context.Context, userID string, slot secretUseSlot) (core.SecretUseRef, error) {
+// SecretUseCard is a secret_use card raised for a command its caller
+// prepared on its own machine (`reliant secret exec`, through
+// SecretExecService): the card, the refs its ticket binds (one per
+// distinct secret), and its title, body and hash exactly as run_with_secrets
+// raises them.
+type SecretUseCard struct {
+	Card  core.SecretUse
+	Refs  []secretexec.SecretRef
+	Title string
+	Body  string
+	Hash  string
+}
+
+// PlanSecretUseCard is run_with_secrets' card for p, run on machine, where
+// prep is what that machine reported about the command
+// (secretprepare.Describe). The secrets are resolved against catalog as userID,
+// with run_with_secrets' refusals; an error's printable line is
+// SecretUseRefusalLine(err).
+func PlanSecretUseCard(ctx context.Context, catalog SecretUseCatalog, userID string, p RunWithSecretsParams, machine SecretExecMachine, prep secretexec.PrepareResponse) (SecretUseCard, error) {
+	r, err := p.validate()
+	if err != nil {
+		return SecretUseCard{}, refuseSecretUse(err.Error()+"; nothing ran", err)
+	}
+	if prep.ArgvSHA256 != secretexec.ArgvDigest(r.argv) {
+		return SecretUseCard{}, refuseSecretUse("the machine digested a different command than was asked for; nothing ran", errors.New("argv digest mismatch"))
+	}
+	if prep.ScriptSHA256 != secretexec.FilesDigest(prep.Files) {
+		return SecretUseCard{}, refuseSecretUse("the files digest does not match the files listed; nothing ran", errors.New("files digest mismatch"))
+	}
+	var card core.SecretUse
+	var refs []secretexec.SecretRef
+	if card.Secrets, refs, err = resolveSecretUseSlots(ctx, catalog, userID, r.slots); err != nil {
+		return SecretUseCard{}, err
+	}
+	fillSecretUseCard(&card, r, machine, prep)
+	return SecretUseCard{Card: card, Refs: distinctRefs(refs), Title: secretUseTitle(card), Body: SecretUseMarkdown(card), Hash: secretUseHash(card)}, nil
+}
+
+// SecretUseHash is the hash that binds an approval to exactly card.
+func SecretUseHash(card core.SecretUse) string { return secretUseHash(card) }
+
+// SecretUseRefusalLine is err's printable line: the refusal's own words for
+// a refusal planning a card made, else a generic line.
+func SecretUseRefusalLine(err error) string { return secretUseLine(err) }
+
+// resolveSecretUseRef finds the one secret slot asks for, and refuses what
+// cannot be used, naming the fix.
+func resolveSecretUseRef(ctx context.Context, catalog SecretUseCatalog, userID string, slot secretUseSlot) (core.SecretUseRef, error) {
 	q := slot.query
-	found, err := t.catalog.FindSecrets(ctx, userID, q)
+	found, err := catalog.FindSecrets(ctx, userID, q)
+
 	if err != nil {
 		line := "the stored secrets could not be listed right now; try again later"
 		if svcerr.IsUserError(err) {

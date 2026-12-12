@@ -1,11 +1,21 @@
 package core
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+)
 
 // ApprovalMetadataSecretUse is the approval metadata key of a secret-use
 // card: an agent's run_with_secrets call, which asks the person to run one
 // exact command on one machine with stored secrets in its environment.
 const ApprovalMetadataSecretUse = "secret_use"
+
+// ApprovalMetadataSecretExecCLI is the approval metadata key of a secret-use
+// card `reliant secret exec` raised (internal/handlers/secret_exec): the
+// machine it was raised from, its thread and its deadline (expires_at, RFC
+// 3339). No run waits on such a card; the CLI polls it.
+const ApprovalMetadataSecretExecCLI = "secret_exec_cli"
 
 // SecretUse is what a secret-use card shows and binds. It names secrets,
 // never their values; nothing in it is secret.
@@ -81,4 +91,40 @@ func (a *Approval) SecretUse() *SecretUse {
 		return nil
 	}
 	return meta.SecretUse
+}
+
+// Proto is the typed card of u, as ApprovalService and SecretExecService
+// return it. Names only: the card never holds a value.
+func (u *SecretUse) Proto() *reliantv1.SecretUse {
+	out := &reliantv1.SecretUse{
+		Argv:                 u.Argv,
+		WorkingDir:           u.WorkingDir,
+		MachineName:          u.MachineName,
+		DaemonId:             u.DaemonID,
+		ArgvSha256:           u.ArgvSHA256,
+		ScriptSha256:         u.ScriptSHA256,
+		Head:                 u.Head,
+		Dirty:                u.Dirty,
+		Diff:                 u.Diff,
+		DiffTruncated:        u.DiffTruncated,
+		Credentials:          u.Credentials,
+		DeclaredDestinations: u.Destinations,
+		Reason:               u.Reason,
+	}
+	for _, s := range u.Secrets {
+		out.Secrets = append(out.Secrets, &reliantv1.SecretUseRef{
+			EnvVar:        s.EnvVar,
+			Project:       s.Project,
+			Environment:   s.Environment,
+			EnvironmentId: s.EnvironmentID,
+			Name:          s.Name,
+			Version:       s.Version,
+			Protected:     s.Protected,
+			OrgName:       s.OrgName,
+		})
+	}
+	for _, f := range u.Files {
+		out.Files = append(out.Files, &reliantv1.SecretUseFile{ArgvIndex: int32(f.ArgvIndex), Path: f.Path, Sha256: f.SHA256})
+	}
+	return out
 }

@@ -45,6 +45,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/accountpurge"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/agentruns"
+	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	reliantconfig "github.com/reliant-labs/reliant/internal/config"
@@ -95,6 +96,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/repo"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/handlers/scenario"
+	"github.com/reliant-labs/reliant/internal/handlers/secret_exec"
 	"github.com/reliant-labs/reliant/internal/handlers/settings"
 	"github.com/reliant-labs/reliant/internal/handlers/sharing"
 	streaminghandler "github.com/reliant-labs/reliant/internal/handlers/streaming"
@@ -1180,6 +1182,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineRun:          g.EngineRun(),
 		EngineEndUser:      g.EngineEndUser(),
 		EngineApproval:     g.EngineApproval(),
+		SecretExec:         g.SecretExec(),
 	})
 }
 
@@ -1707,6 +1710,22 @@ func (g *Graph) newQuestion() (*question.Service, error) {
 		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
 		Signals:  g.PauseService(),
 		Messages: g.Chat(),
+	})
+}
+
+// newSecretExec constructs the secret_exec handler (internal/handlers/secret_exec).
+func (g *Graph) newSecretExec() (*secret_exec.Service, error) {
+	return secret_exec.New(secret_exec.Deps{
+		Logger:    g.Log,
+		Config:    g.Cfg,
+		Repo:      g.Database(),
+		Approvals: store.NewApprovalExtStore(g.Database().ORM()),
+		Chats:     store.NewChatExtStore(g.Database().ORM()),
+		Daemons:   store.NewDaemonExtStore(g.Database().ORM()),
+		Closer:    approvalclose.NewFromRepo(g.Database()),
+		Tickets:   store.NewSecretExecTicketExtStore(g.Database().ORM()),
+		Catalogs:  secretExecCatalogs(g.ServerProcessConfig.GetControlPlane()),
+		Resolver:  apiSecretExecResolver(g.Database(), g.ServerProcessConfig.GetControlPlane(), g.ApiServerConfig, g.Log),
 	})
 }
 
