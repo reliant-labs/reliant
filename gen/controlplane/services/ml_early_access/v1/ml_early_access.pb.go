@@ -49,9 +49,15 @@ const (
 	// A Kueue Workload (one phase attempt's, or an inference job's).
 	MlSubjectKind_ML_SUBJECT_KIND_WORKLOAD MlSubjectKind = 20
 	// A pod that is none of the above (a notebook, a batch job).
-	MlSubjectKind_ML_SUBJECT_KIND_POD     MlSubjectKind = 21
+	MlSubjectKind_ML_SUBJECT_KIND_POD MlSubjectKind = 21
+	// An app's release (its code at a digest). As an eval run's subject (an
+	// LLM app's offline eval, forge docs/proposals/llm-agent-observability.md
+	// §6.4) its id is the release version.
 	MlSubjectKind_ML_SUBJECT_KIND_RELEASE MlSubjectKind = 22
 	MlSubjectKind_ML_SUBJECT_KIND_FINDING MlSubjectKind = 23
+	// One variant of a Change (a prompt), as an eval run's subject. The id is
+	// "<change key>=<variant>".
+	MlSubjectKind_ML_SUBJECT_KIND_CHANGE_VARIANT MlSubjectKind = 24
 )
 
 // Enum value maps for MlSubjectKind.
@@ -81,6 +87,7 @@ var (
 		21: "ML_SUBJECT_KIND_POD",
 		22: "ML_SUBJECT_KIND_RELEASE",
 		23: "ML_SUBJECT_KIND_FINDING",
+		24: "ML_SUBJECT_KIND_CHANGE_VARIANT",
 	}
 	MlSubjectKind_value = map[string]int32{
 		"ML_SUBJECT_KIND_UNSPECIFIED":       0,
@@ -107,6 +114,7 @@ var (
 		"ML_SUBJECT_KIND_POD":               21,
 		"ML_SUBJECT_KIND_RELEASE":           22,
 		"ML_SUBJECT_KIND_FINDING":           23,
+		"ML_SUBJECT_KIND_CHANGE_VARIANT":    24,
 	}
 )
 
@@ -3935,6 +3943,9 @@ type MlNode struct {
 	// "none", "mig", "time-slicing", "mps".
 	Sharing      string `protobuf:"bytes,8,opt,name=sharing,proto3" json:"sharing,omitempty"`
 	NvlinkDomain string `protobuf:"bytes,32,opt,name=nvlink_domain,json=nvlinkDomain,proto3" json:"nvlink_domain,omitempty"`
+	// A declared hot spare holds GPUs on it (MlDevice.spare): its cost is
+	// insurance, not idle allocation.
+	Spare bool `protobuf:"varint,33,opt,name=spare,proto3" json:"spare,omitempty"`
 	// Deprecated: fields of the first early-access shape, kept for wire compatibility.
 	//
 	// Deprecated: Marked as deprecated in services/ml_early_access/v1/ml_early_access.proto.
@@ -4158,6 +4169,13 @@ func (x *MlNode) GetNvlinkDomain() string {
 		return x.NvlinkDomain
 	}
 	return ""
+}
+
+func (x *MlNode) GetSpare() bool {
+	if x != nil {
+		return x.Spare
+	}
+	return false
 }
 
 // Deprecated: Marked as deprecated in services/ml_early_access/v1/ml_early_access.proto.
@@ -4475,8 +4493,12 @@ type MlDevice struct {
 	// What holds it now; unset when unallocated.
 	AllocatedTo *MlSubject `protobuf:"bytes,23,opt,name=allocated_to,json=allocatedTo,proto3" json:"allocated_to,omitempty"`
 	// Every collected field (GetMlNode, GetMlDevice only).
-	Fields        []*MlFieldValue       `protobuf:"bytes,24,rep,name=fields,proto3" json:"fields,omitempty"`
-	ScoreInputs   []*MlHealthScoreInput `protobuf:"bytes,25,rep,name=score_inputs,json=scoreInputs,proto3" json:"score_inputs,omitempty"`
+	Fields      []*MlFieldValue       `protobuf:"bytes,24,rep,name=fields,proto3" json:"fields,omitempty"`
+	ScoreInputs []*MlHealthScoreInput `protobuf:"bytes,25,rep,name=score_inputs,json=scoreInputs,proto3" json:"score_inputs,omitempty"`
+	// Held by a declared hot spare (a pod labelled forge.dev/spare=true):
+	// idle on purpose, so never counted as idle allocation; its cost is
+	// insurance.
+	Spare         bool `protobuf:"varint,26,opt,name=spare,proto3" json:"spare,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4684,6 +4706,13 @@ func (x *MlDevice) GetScoreInputs() []*MlHealthScoreInput {
 		return x.ScoreInputs
 	}
 	return nil
+}
+
+func (x *MlDevice) GetSpare() bool {
+	if x != nil {
+		return x.Spare
+	}
+	return false
 }
 
 type MlHealthScoreInput struct {
@@ -17928,7 +17957,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\aMlShare\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value\x12\x14\n" +
-	"\x05share\x18\x03 \x01(\x01R\x05share\"\x8a\n" +
+	"\x05share\x18\x03 \x01(\x01R\x05share\"\xa0\n" +
 	"\n" +
 	"\x06MlNode\x12\x0e\n" +
 	"\x02id\x18\f \x01(\tR\x02id\x12\x12\n" +
@@ -17960,7 +17989,8 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"conditions\x18\x1f \x03(\v2 .controlplane.v1.MlNodeConditionR\n" +
 	"conditions\x12\x18\n" +
 	"\asharing\x18\b \x01(\tR\asharing\x12#\n" +
-	"\rnvlink_domain\x18  \x01(\tR\fnvlinkDomain\x12/\n" +
+	"\rnvlink_domain\x18  \x01(\tR\fnvlinkDomain\x12\x14\n" +
+	"\x05spare\x18! \x01(\bR\x05spare\x12/\n" +
 	"\x11accelerator_count\x18\x02 \x01(\x05B\x02\x18\x01R\x10acceleratorCount\x12=\n" +
 	"\x18accelerators_allocatable\x18\x03 \x01(\x05B\x02\x18\x01R\x17acceleratorsAllocatable\x129\n" +
 	"\x16accelerators_allocated\x18\x04 \x01(\x05B\x02\x18\x01R\x15acceleratorsAllocated\x123\n" +
@@ -17991,7 +18021,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x0emissing_source\x18\t \x01(\tR\rmissingSource\x12$\n" +
 	"\x0efix_finding_id\x18\n" +
 	" \x01(\tR\ffixFindingId\x12\x14\n" +
-	"\x05alarm\x18\v \x01(\bR\x05alarm\"\x8b\a\n" +
+	"\x05alarm\x18\v \x01(\bR\x05alarm\"\xa1\a\n" +
 	"\bMlDevice\x12\x12\n" +
 	"\x04uuid\x18\x01 \x01(\tR\x04uuid\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x14\n" +
@@ -18020,7 +18050,8 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\bxids_24h\x18\x16 \x01(\x05R\axids24h\x12=\n" +
 	"\fallocated_to\x18\x17 \x01(\v2\x1a.controlplane.v1.MlSubjectR\vallocatedTo\x125\n" +
 	"\x06fields\x18\x18 \x03(\v2\x1d.controlplane.v1.MlFieldValueR\x06fields\x12F\n" +
-	"\fscore_inputs\x18\x19 \x03(\v2#.controlplane.v1.MlHealthScoreInputR\vscoreInputs\"X\n" +
+	"\fscore_inputs\x18\x19 \x03(\v2#.controlplane.v1.MlHealthScoreInputR\vscoreInputs\x12\x14\n" +
+	"\x05spare\x18\x1a \x01(\bR\x05spare\"X\n" +
 	"\x12MlHealthScoreInput\x12\x14\n" +
 	"\x05input\x18\x01 \x01(\tR\x05input\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x16\n" +
@@ -19357,7 +19388,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\rMlMetricPoint\x12\x12\n" +
 	"\x04step\x18\x01 \x01(\x03R\x04step\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x14\n" +
-	"\x05value\x18\x03 \x01(\x01R\x05value:\x02\x18\x01*\xc8\x05\n" +
+	"\x05value\x18\x03 \x01(\x01R\x05value:\x02\x18\x01*\xec\x05\n" +
 	"\rMlSubjectKind\x12\x1f\n" +
 	"\x1bML_SUBJECT_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ML_SUBJECT_KIND_ORG\x10\x01\x12\x1b\n" +
@@ -19383,7 +19414,8 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x18ML_SUBJECT_KIND_WORKLOAD\x10\x14\x12\x17\n" +
 	"\x13ML_SUBJECT_KIND_POD\x10\x15\x12\x1b\n" +
 	"\x17ML_SUBJECT_KIND_RELEASE\x10\x16\x12\x1b\n" +
-	"\x17ML_SUBJECT_KIND_FINDING\x10\x17*r\n" +
+	"\x17ML_SUBJECT_KIND_FINDING\x10\x17\x12\"\n" +
+	"\x1eML_SUBJECT_KIND_CHANGE_VARIANT\x10\x18*r\n" +
 	"\n" +
 	"MlSeverity\x12\x1b\n" +
 	"\x17ML_SEVERITY_UNSPECIFIED\x10\x00\x12\x18\n" +

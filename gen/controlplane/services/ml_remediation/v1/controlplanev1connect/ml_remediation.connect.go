@@ -45,6 +45,15 @@ const (
 	// MlRemediationServiceDeclineMlRemediationProcedure is the fully-qualified name of the
 	// MlRemediationService's DeclineMlRemediation RPC.
 	MlRemediationServiceDeclineMlRemediationProcedure = "/controlplane.v1.MlRemediationService/DeclineMlRemediation"
+	// MlRemediationServiceResumeMlRemediationProcedure is the fully-qualified name of the
+	// MlRemediationService's ResumeMlRemediation RPC.
+	MlRemediationServiceResumeMlRemediationProcedure = "/controlplane.v1.MlRemediationService/ResumeMlRemediation"
+	// MlRemediationServicePullMlRemediationWorkProcedure is the fully-qualified name of the
+	// MlRemediationService's PullMlRemediationWork RPC.
+	MlRemediationServicePullMlRemediationWorkProcedure = "/controlplane.v1.MlRemediationService/PullMlRemediationWork"
+	// MlRemediationServiceReportMlRemediationProcedure is the fully-qualified name of the
+	// MlRemediationService's ReportMlRemediation RPC.
+	MlRemediationServiceReportMlRemediationProcedure = "/controlplane.v1.MlRemediationService/ReportMlRemediation"
 )
 
 // MlRemediationServiceClient is a client for the controlplane.v1.MlRemediationService service.
@@ -76,6 +85,37 @@ type MlRemediationServiceClient interface {
 	//
 	// forge:custom — a decision on a stored action.
 	DeclineMlRemediation(context.Context, *connect.Request[v1.DeclineMlRemediationRequest]) (*connect.Response[v1.DeclineMlRemediationResponse], error)
+	// ResumeMlRemediation lifts a cluster executor's budget halt (decision
+	// R7): the next pull answers halted false. Resuming an executor that is
+	// not halted answers it unchanged. The same callers as
+	// ApproveMlRemediation: a member of the org, or a personal token of org_id
+	// holding approvals:decide.
+	//
+	// forge:custom — a decision on a cluster's executor, not an entity.
+	ResumeMlRemediation(context.Context, *connect.Request[v1.ResumeMlRemediationRequest]) (*connect.Response[v1.ResumeMlRemediationResponse], error)
+	// PullMlRemediationWork is a cluster executor's long poll (up to 25 s; it
+	// answers early when its work changed): the approved, unexpired actions of
+	// its cluster not yet reported applied or failed, the cluster's open
+	// findings as signals, and whether it is halted. Each pull records the
+	// executor's state (version, policy digest, mode, leader, RBAC
+	// self-check). An approval planned under another policy digest than the
+	// executor reports is withheld (§4.6, config skew).
+	//
+	// CALLER: only an ml:remediate token bound to (org_id, cluster_id), the
+	// one ExchangeFederatedToken mints for the cluster's executor.
+	//
+	// forge:custom — the executor's work queue, not an entity.
+	PullMlRemediationWork(context.Context, *connect.Request[v1.PullMlRemediationWorkRequest]) (*connect.Response[v1.PullMlRemediationWorkResponse], error)
+	// ReportMlRemediation records what a cluster executor did: an action it
+	// proposed (as the control-plane planner's proposal), applied, failed or
+	// suppressed. Each transition occurrence is one activity event with a
+	// deterministic id, so a retried report is a no-op. suppressed with
+	// reason "budget" halts the executor until a person resumes it.
+	//
+	// CALLER: as PullMlRemediationWork.
+	//
+	// forge:custom — the executor's reports on stored actions.
+	ReportMlRemediation(context.Context, *connect.Request[v1.ReportMlRemediationRequest]) (*connect.Response[v1.ReportMlRemediationResponse], error)
 }
 
 // NewMlRemediationServiceClient constructs a client for the controlplane.v1.MlRemediationService
@@ -115,15 +155,36 @@ func NewMlRemediationServiceClient(httpClient connect.HTTPClient, baseURL string
 			connect.WithSchema(mlRemediationServiceMethods.ByName("DeclineMlRemediation")),
 			connect.WithClientOptions(opts...),
 		),
+		resumeMlRemediation: connect.NewClient[v1.ResumeMlRemediationRequest, v1.ResumeMlRemediationResponse](
+			httpClient,
+			baseURL+MlRemediationServiceResumeMlRemediationProcedure,
+			connect.WithSchema(mlRemediationServiceMethods.ByName("ResumeMlRemediation")),
+			connect.WithClientOptions(opts...),
+		),
+		pullMlRemediationWork: connect.NewClient[v1.PullMlRemediationWorkRequest, v1.PullMlRemediationWorkResponse](
+			httpClient,
+			baseURL+MlRemediationServicePullMlRemediationWorkProcedure,
+			connect.WithSchema(mlRemediationServiceMethods.ByName("PullMlRemediationWork")),
+			connect.WithClientOptions(opts...),
+		),
+		reportMlRemediation: connect.NewClient[v1.ReportMlRemediationRequest, v1.ReportMlRemediationResponse](
+			httpClient,
+			baseURL+MlRemediationServiceReportMlRemediationProcedure,
+			connect.WithSchema(mlRemediationServiceMethods.ByName("ReportMlRemediation")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // mlRemediationServiceClient implements MlRemediationServiceClient.
 type mlRemediationServiceClient struct {
-	listMlRemediations   *connect.Client[v1.ListMlRemediationsRequest, v1.ListMlRemediationsResponse]
-	getMlRemediation     *connect.Client[v1.GetMlRemediationRequest, v1.GetMlRemediationResponse]
-	approveMlRemediation *connect.Client[v1.ApproveMlRemediationRequest, v1.ApproveMlRemediationResponse]
-	declineMlRemediation *connect.Client[v1.DeclineMlRemediationRequest, v1.DeclineMlRemediationResponse]
+	listMlRemediations    *connect.Client[v1.ListMlRemediationsRequest, v1.ListMlRemediationsResponse]
+	getMlRemediation      *connect.Client[v1.GetMlRemediationRequest, v1.GetMlRemediationResponse]
+	approveMlRemediation  *connect.Client[v1.ApproveMlRemediationRequest, v1.ApproveMlRemediationResponse]
+	declineMlRemediation  *connect.Client[v1.DeclineMlRemediationRequest, v1.DeclineMlRemediationResponse]
+	resumeMlRemediation   *connect.Client[v1.ResumeMlRemediationRequest, v1.ResumeMlRemediationResponse]
+	pullMlRemediationWork *connect.Client[v1.PullMlRemediationWorkRequest, v1.PullMlRemediationWorkResponse]
+	reportMlRemediation   *connect.Client[v1.ReportMlRemediationRequest, v1.ReportMlRemediationResponse]
 }
 
 // ListMlRemediations calls controlplane.v1.MlRemediationService.ListMlRemediations.
@@ -144,6 +205,21 @@ func (c *mlRemediationServiceClient) ApproveMlRemediation(ctx context.Context, r
 // DeclineMlRemediation calls controlplane.v1.MlRemediationService.DeclineMlRemediation.
 func (c *mlRemediationServiceClient) DeclineMlRemediation(ctx context.Context, req *connect.Request[v1.DeclineMlRemediationRequest]) (*connect.Response[v1.DeclineMlRemediationResponse], error) {
 	return c.declineMlRemediation.CallUnary(ctx, req)
+}
+
+// ResumeMlRemediation calls controlplane.v1.MlRemediationService.ResumeMlRemediation.
+func (c *mlRemediationServiceClient) ResumeMlRemediation(ctx context.Context, req *connect.Request[v1.ResumeMlRemediationRequest]) (*connect.Response[v1.ResumeMlRemediationResponse], error) {
+	return c.resumeMlRemediation.CallUnary(ctx, req)
+}
+
+// PullMlRemediationWork calls controlplane.v1.MlRemediationService.PullMlRemediationWork.
+func (c *mlRemediationServiceClient) PullMlRemediationWork(ctx context.Context, req *connect.Request[v1.PullMlRemediationWorkRequest]) (*connect.Response[v1.PullMlRemediationWorkResponse], error) {
+	return c.pullMlRemediationWork.CallUnary(ctx, req)
+}
+
+// ReportMlRemediation calls controlplane.v1.MlRemediationService.ReportMlRemediation.
+func (c *mlRemediationServiceClient) ReportMlRemediation(ctx context.Context, req *connect.Request[v1.ReportMlRemediationRequest]) (*connect.Response[v1.ReportMlRemediationResponse], error) {
+	return c.reportMlRemediation.CallUnary(ctx, req)
 }
 
 // MlRemediationServiceHandler is an implementation of the controlplane.v1.MlRemediationService
@@ -176,6 +252,37 @@ type MlRemediationServiceHandler interface {
 	//
 	// forge:custom — a decision on a stored action.
 	DeclineMlRemediation(context.Context, *connect.Request[v1.DeclineMlRemediationRequest]) (*connect.Response[v1.DeclineMlRemediationResponse], error)
+	// ResumeMlRemediation lifts a cluster executor's budget halt (decision
+	// R7): the next pull answers halted false. Resuming an executor that is
+	// not halted answers it unchanged. The same callers as
+	// ApproveMlRemediation: a member of the org, or a personal token of org_id
+	// holding approvals:decide.
+	//
+	// forge:custom — a decision on a cluster's executor, not an entity.
+	ResumeMlRemediation(context.Context, *connect.Request[v1.ResumeMlRemediationRequest]) (*connect.Response[v1.ResumeMlRemediationResponse], error)
+	// PullMlRemediationWork is a cluster executor's long poll (up to 25 s; it
+	// answers early when its work changed): the approved, unexpired actions of
+	// its cluster not yet reported applied or failed, the cluster's open
+	// findings as signals, and whether it is halted. Each pull records the
+	// executor's state (version, policy digest, mode, leader, RBAC
+	// self-check). An approval planned under another policy digest than the
+	// executor reports is withheld (§4.6, config skew).
+	//
+	// CALLER: only an ml:remediate token bound to (org_id, cluster_id), the
+	// one ExchangeFederatedToken mints for the cluster's executor.
+	//
+	// forge:custom — the executor's work queue, not an entity.
+	PullMlRemediationWork(context.Context, *connect.Request[v1.PullMlRemediationWorkRequest]) (*connect.Response[v1.PullMlRemediationWorkResponse], error)
+	// ReportMlRemediation records what a cluster executor did: an action it
+	// proposed (as the control-plane planner's proposal), applied, failed or
+	// suppressed. Each transition occurrence is one activity event with a
+	// deterministic id, so a retried report is a no-op. suppressed with
+	// reason "budget" halts the executor until a person resumes it.
+	//
+	// CALLER: as PullMlRemediationWork.
+	//
+	// forge:custom — the executor's reports on stored actions.
+	ReportMlRemediation(context.Context, *connect.Request[v1.ReportMlRemediationRequest]) (*connect.Response[v1.ReportMlRemediationResponse], error)
 }
 
 // NewMlRemediationServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -211,6 +318,24 @@ func NewMlRemediationServiceHandler(svc MlRemediationServiceHandler, opts ...con
 		connect.WithSchema(mlRemediationServiceMethods.ByName("DeclineMlRemediation")),
 		connect.WithHandlerOptions(opts...),
 	)
+	mlRemediationServiceResumeMlRemediationHandler := connect.NewUnaryHandler(
+		MlRemediationServiceResumeMlRemediationProcedure,
+		svc.ResumeMlRemediation,
+		connect.WithSchema(mlRemediationServiceMethods.ByName("ResumeMlRemediation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	mlRemediationServicePullMlRemediationWorkHandler := connect.NewUnaryHandler(
+		MlRemediationServicePullMlRemediationWorkProcedure,
+		svc.PullMlRemediationWork,
+		connect.WithSchema(mlRemediationServiceMethods.ByName("PullMlRemediationWork")),
+		connect.WithHandlerOptions(opts...),
+	)
+	mlRemediationServiceReportMlRemediationHandler := connect.NewUnaryHandler(
+		MlRemediationServiceReportMlRemediationProcedure,
+		svc.ReportMlRemediation,
+		connect.WithSchema(mlRemediationServiceMethods.ByName("ReportMlRemediation")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.MlRemediationService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MlRemediationServiceListMlRemediationsProcedure:
@@ -221,6 +346,12 @@ func NewMlRemediationServiceHandler(svc MlRemediationServiceHandler, opts ...con
 			mlRemediationServiceApproveMlRemediationHandler.ServeHTTP(w, r)
 		case MlRemediationServiceDeclineMlRemediationProcedure:
 			mlRemediationServiceDeclineMlRemediationHandler.ServeHTTP(w, r)
+		case MlRemediationServiceResumeMlRemediationProcedure:
+			mlRemediationServiceResumeMlRemediationHandler.ServeHTTP(w, r)
+		case MlRemediationServicePullMlRemediationWorkProcedure:
+			mlRemediationServicePullMlRemediationWorkHandler.ServeHTTP(w, r)
+		case MlRemediationServiceReportMlRemediationProcedure:
+			mlRemediationServiceReportMlRemediationHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -244,4 +375,16 @@ func (UnimplementedMlRemediationServiceHandler) ApproveMlRemediation(context.Con
 
 func (UnimplementedMlRemediationServiceHandler) DeclineMlRemediation(context.Context, *connect.Request[v1.DeclineMlRemediationRequest]) (*connect.Response[v1.DeclineMlRemediationResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlRemediationService.DeclineMlRemediation is not implemented"))
+}
+
+func (UnimplementedMlRemediationServiceHandler) ResumeMlRemediation(context.Context, *connect.Request[v1.ResumeMlRemediationRequest]) (*connect.Response[v1.ResumeMlRemediationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlRemediationService.ResumeMlRemediation is not implemented"))
+}
+
+func (UnimplementedMlRemediationServiceHandler) PullMlRemediationWork(context.Context, *connect.Request[v1.PullMlRemediationWorkRequest]) (*connect.Response[v1.PullMlRemediationWorkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlRemediationService.PullMlRemediationWork is not implemented"))
+}
+
+func (UnimplementedMlRemediationServiceHandler) ReportMlRemediation(context.Context, *connect.Request[v1.ReportMlRemediationRequest]) (*connect.Response[v1.ReportMlRemediationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlRemediationService.ReportMlRemediation is not implemented"))
 }

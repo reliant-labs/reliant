@@ -509,8 +509,14 @@ enum MlSubjectKind {
   ML_SUBJECT_KIND_WORKLOAD = 20;
   // A pod that is none of the above (a notebook, a batch job).
   ML_SUBJECT_KIND_POD = 21;
+  // An app's release (its code at a digest). As an eval run's subject (an
+  // LLM app's offline eval, forge docs/proposals/llm-agent-observability.md
+  // §6.4) its id is the release version.
   ML_SUBJECT_KIND_RELEASE = 22;
   ML_SUBJECT_KIND_FINDING = 23;
+  // One variant of a Change (a prompt), as an eval run's subject. The id is
+  // "<change key>=<variant>".
+  ML_SUBJECT_KIND_CHANGE_VARIANT = 24;
 }
 
 // MlSubject names any entity: its kind and its stable id (the service
@@ -899,6 +905,9 @@ message MlNode {
   // "none", "mig", "time-slicing", "mps".
   string sharing = 8;
   string nvlink_domain = 32;
+  // A declared hot spare holds GPUs on it (MlDevice.spare): its cost is
+  // insurance, not idle allocation.
+  bool spare = 33;
   // Deprecated: fields of the first early-access shape, kept for wire compatibility.
   int32 accelerator_count = 2 [deprecated = true];
   int32 accelerators_allocatable = 3 [deprecated = true];
@@ -1000,6 +1009,10 @@ message MlDevice {
   // Every collected field (GetMlNode, GetMlDevice only).
   repeated MlFieldValue fields = 24;
   repeated MlHealthScoreInput score_inputs = 25;
+  // Held by a declared hot spare (a pod labelled forge.dev/spare=true):
+  // idle on purpose, so never counted as idle allocation; its cost is
+  // insurance.
+  bool spare = 26;
 }
 
 message MlHealthScoreInput {

@@ -2290,6 +2290,34 @@ message GtmChannel {
   // known from the channel's key; empty for none. Read-only: a person
   // publishes there and records the post with RecordItemPublication.
   string compose_network = 18;
+  // The utm_source and utm_medium its items' links are tagged with, when the
+  // org tags links (GtmSettings.links); empty derives them: the source is
+  // its key, the medium a standard one from its channel_types and the
+  // item's format (email, social, paid_social, cpc, pr or referral).
+  string utm_source = 19;
+  string utm_medium = 20;
+  // Its own say on tagging; DEFAULT follows the org's skipped channel types.
+  GtmChannelLinkTagging link_tagging = 21;
+}
+
+// GtmChannelLinkTagging is whether a channel's items' links are tagged.
+enum GtmChannelLinkTagging {
+  GTM_CHANNEL_LINK_TAGGING_UNSPECIFIED = 0;
+  // As the org's skipped channel types say (GtmLinkSettings).
+  GTM_CHANNEL_LINK_TAGGING_DEFAULT = 1;
+  // Always tagged, whatever its types.
+  GTM_CHANNEL_LINK_TAGGING_TAG = 2;
+  // Never tagged.
+  GTM_CHANNEL_LINK_TAGGING_SKIP = 3;
+}
+
+// GtmUtmTagging is whether an item's links are tagged when it is saved.
+enum GtmUtmTagging {
+  GTM_UTM_TAGGING_UNSPECIFIED = 0;
+  // Tagged when the org tags links.
+  GTM_UTM_TAGGING_AUTO = 1;
+  // Never tagged. Turning it off strips no tag already in the body.
+  GTM_UTM_TAGGING_OFF = 2;
 }
 
 // GtmChannelTypeList is a whole channel_types list, so an update can tell
@@ -2466,6 +2494,11 @@ message GtmCampaign {
   string direction_updated_by = 15;
   GtmActorKind direction_updated_by_kind = 16;
   google.protobuf.Timestamp direction_updated_at = 17;
+  // The utm_campaign its items' links are tagged with: a slug unique in the
+  // org, assigned from its name the first time a link needs it; empty until
+  // then. A person may rename it; links already out keep the old key, which
+  // stays the campaign's for its results.
+  string utm_campaign = 18;
 }
 
 // GtmChannelIdList is a whole list of channel ids, so an update can tell
@@ -2592,6 +2625,16 @@ message GtmItem {
   // thread, so no reply is recorded for it). UNSPECIFIED for an item not
   // sent, and for one a server before this field sent, through Gmail.
   GtmSendMethod sent_via = 41;
+  // Whether its links are tagged when it is saved. The tags are in body_md:
+  // what a person reviews, approves and sends.
+  GtmUtmTagging utm_tagging = 42;
+  // Read-only, GetItem and a save's result only (0 in every list): its links
+  // to the org's first-party domains that carry utm_* parameters.
+  int32 tagged_links = 43;
+  // Read-only, GetItem and a save's result only: why its links are not
+  // tagged (no first-party domain, a skipped channel …), or why a link was
+  // left untagged; empty otherwise.
+  string link_note = 44;
 }
 
 // GtmSendMethod is how a SENT email went out (GtmItem.sent_via).
@@ -3003,6 +3046,14 @@ message CreateChannelRequest {
   // INTEGRATED gmail only: the send-as alias (a person's to set); empty is
   // the primary address.
   string from_address = 10 [(buf.validate.field).string.max_len = 320];
+  // Overrides of the derived utm_source and utm_medium; empty derives them.
+  string utm_source = 11 [(buf.validate.field).string.pattern = "^$|^[a-z0-9][a-z0-9_-]{0,63}$"];
+  string utm_medium = 12 [(buf.validate.field).string.pattern = "^$|^[a-z0-9][a-z0-9_-]{0,63}$"];
+  // Unset: DEFAULT.
+  optional GtmChannelLinkTagging link_tagging = 13 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
 }
 
 message ListGmailSendAsRequest {
@@ -3071,6 +3122,14 @@ message UpdateChannelRequest {
   // the channel sends from the primary address. A change voids every
   // approval card issued for the channel's emails.
   optional string from_address = 12 [(buf.validate.field).string.max_len = 320];
+  // When set, replace the overrides (empty derives them again) and the
+  // channel's say on tagging.
+  optional string utm_source = 13 [(buf.validate.field).string.pattern = "^$|^[a-z0-9][a-z0-9_-]{0,63}$"];
+  optional string utm_medium = 14 [(buf.validate.field).string.pattern = "^$|^[a-z0-9][a-z0-9_-]{0,63}$"];
+  optional GtmChannelLinkTagging link_tagging = 15 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
 }
 
 message UpdateChannelResponse {
@@ -3501,6 +3560,9 @@ message CreateCampaignRequest {
   // The agent direction (GtmCampaign.direction_md). An agent may set it only
   // on a DRAFT campaign (PermissionDenied otherwise).
   string direction_md = 11 [(buf.validate.field).string.max_len = 20000];
+  // Its utm_campaign key; empty assigns one from its name when a link first
+  // needs it.
+  string utm_campaign = 12 [(buf.validate.field).string.pattern = "^$|^[a-z0-9][a-z0-9-]{0,63}$"];
 }
 
 message CreateCampaignResponse {
@@ -3536,6 +3598,9 @@ message UpdateCampaignRequest {
   // proposes the direction in the chat for a person to apply); a person
   // always may.
   optional string direction_md = 14 [(buf.validate.field).string.max_len = 20000];
+  // When set, renames its utm_campaign key. A key another campaign of the
+  // org has, or had, is InvalidArgument.
+  optional string utm_campaign = 15 [(buf.validate.field).string.pattern = "^[a-z0-9][a-z0-9-]{0,63}$"];
 }
 
 message UpdateCampaignResponse {
@@ -3650,6 +3715,11 @@ message CreateItemRequest {
   // The event it is drafted for; empty for none. Not content: linking an
   // item to an event never sends it back to review.
   string event_id = 17;
+  // Whether its links are tagged when the org tags links; unset is AUTO.
+  optional GtmUtmTagging utm_tagging = 18 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
 }
 
 message CreateItemResponse {
@@ -3728,6 +3798,12 @@ message UpdateItemRequest {
   }];
   // When set, links that event; "" unlinks it. Not content.
   optional string event_id = 35;
+  // Set: tags its links on its saves (AUTO) or not (OFF). Not a content
+  // edit: OFF strips no tag; the person edits them out.
+  optional GtmUtmTagging utm_tagging = 36 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
 }
 
 message UpdateItemResponse {

@@ -52,6 +52,7 @@ import Modal from "@/components/forge-ui/modal";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import Textarea from "@/components/forge-ui/textarea";
+import ToggleSwitch from "@/components/forge-ui/toggle_switch";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import {
   GtmChannelMode,
@@ -61,12 +62,14 @@ import {
   GtmItemStatus,
   GtmPublicationSource,
   GtmSendMethod,
+  GtmUtmTagging,
   type GtmChannel,
   type GtmClaimFinding,
   type GtmItem,
 } from "@/gen/reliant/v1/gtm_pb";
 import {
   useCheckClaims,
+  useGetGtmSettings,
   useGetItem,
   useListCampaigns,
   useListChannels,
@@ -323,6 +326,7 @@ function OpenItemDialog({
           )}
         </section>
 
+        {!editing && <ItemLinks item={item} />}
         {item.format === GtmItemFormat.DECK && <DeckPreview orgId={orgId} title={item.title} bodyMd={checked} />}
 
         <AssetPanel owner={{ itemId: item.id }} />
@@ -826,6 +830,42 @@ function useDebounced<T>(value: T, ms: number): T {
     return () => clearTimeout(t);
   }, [value, ms]);
   return settled;
+}
+
+/**
+ * The item's link tagging, once the org tags links (GTM › Settings › Links):
+ * how many links to the org's sites carry utm_* parameters, or why none do,
+ * and the item's own switch. Turning it off strips no tag (edit them out);
+ * turning it on tags the links on the next save of a draft or an item in
+ * review, never an approved one.
+ */
+export function ItemLinks({ item }: { item: GtmItem }) {
+  const orgId = useGtmOrgId();
+  const onError = useGtmWriteError();
+  const onSaved = useContext(ItemSavedContext);
+  const settings = useGetGtmSettings({ orgId }, { enabled: !!orgId, staleTime: 60_000 });
+  const update = useUpdateItem({ onSuccess: (res) => onSaved(res.item), onError });
+  if (!settings.data?.settings?.links?.taggingEnabled) return null;
+  const auto = item.utmTagging !== GtmUtmTagging.OFF;
+  const summary =
+    item.taggedLinks > 0 ? `${item.taggedLinks} ${item.taggedLinks === 1 ? "link" : "links"} to your sites tagged with utm_* parameters.` : item.linkNote ? `${item.linkNote.charAt(0).toUpperCase()}${item.linkNote.slice(1)}.` : "No link to your sites to tag.";
+  return (
+    <section aria-label="Links" className="space-y-2" data-testid="gtm-item-links">
+      <p className="text-ink-muted" data-testid="gtm-item-links-summary">
+        {summary}
+      </p>
+      {canEdit(item) && item.status !== GtmItemStatus.SENT && (
+        <ToggleSwitch
+          size="sm"
+          checked={auto}
+          disabled={update.isPending}
+          onChange={(next) => update.mutate({ orgId, id: item.id, expectedRevision: item.revision, utmTagging: next ? GtmUtmTagging.AUTO : GtmUtmTagging.OFF })}
+          label="Tag links"
+          description={auto ? "Links are tagged when a draft or an item in review is saved." : "Off: links are saved as written. Tags already in the text stay until you edit them out."}
+        />
+      )}
+    </section>
+  );
 }
 
 /** What a person may do with the item now (lifecycle.ts), each on the revision on screen. */

@@ -16,7 +16,7 @@ import { defaultMachineDaemon } from "../../lib/chatMachine";
 import { useCurrentMachineStore } from "../../store/currentMachineStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { FolderOpen, GitFork } from "lucide-react";
+import { Cloud, FolderOpen, GitFork } from "lucide-react";
 
 import { useDaemonStatus } from "../../hooks/useDaemonStatus";
 import { useListProjectDaemons } from "../../hooks/project-service-hooks_gen";
@@ -43,7 +43,7 @@ import {
   isCloneTargetGone,
   pickCloneTarget,
 } from "./cloneTargets";
-import { CLONE_REPOSITORY_LABEL, OPEN_FOLDER_LABEL } from "./projectCopy";
+import { CLONE_REPOSITORY_LABEL, NO_CHECKOUT_PROJECT_COPY, NO_CHECKOUT_PROJECT_LABEL, OPEN_FOLDER_LABEL } from "./projectCopy";
 
 // The server classifies a duplicate path as AlreadyExists; the code is the
 // signal, not the message.
@@ -72,9 +72,11 @@ interface UseAddProjectOptions {
   onChooseClone: () => void;
   /** Called when the browser must show the in-app folder browser. */
   onChooseFolderInBrowser: () => void;
+  /** Called when the user picks Start without a repo (ask for its name). */
+  onChooseNew?: () => void;
 }
 
-export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser }: UseAddProjectOptions) {
+export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser, onChooseNew }: UseAddProjectOptions) {
   const queryClient = useQueryClient();
   const { refetch: refetchProjectMachines } = useListProjectDaemons({});
   const { daemons, activeDaemon, loading: daemonLoading } = useDaemonStatus();
@@ -207,6 +209,16 @@ export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser 
     [finish, folderDaemonId, refetchProjectMachines],
   );
 
+  // A project with no checkout: the server picks its path and contacts no
+  // machine, so this works with none connected.
+  const createNoCheckoutProject = useCallback(
+    async (name: string) => {
+      const created = await createProjectWithResult({ name: name.trim(), path: "", description: "", no_checkout: true });
+      await finish(created.project);
+    },
+    [finish],
+  );
+
   // Always pick the machine first. DirectoryPicker offers the native dialog
   // only when the desktop app can identify that machine as this computer.
   const chooseFolder = useCallback(() => {
@@ -241,6 +253,19 @@ export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser 
     lead: !cloneLeads,
     testId: "add-project-open-folder",
   });
+  if (onChooseNew) {
+    // Needs no machine, so it is never disabled: a machine-less user can always start one.
+    actions.push({
+      kind: "new",
+      label: NO_CHECKOUT_PROJECT_LABEL,
+      description: NO_CHECKOUT_PROJECT_COPY,
+      icon: Cloud,
+      onClick: onChooseNew,
+      disabled: false,
+      lead: false,
+      testId: "add-project-no-checkout",
+    });
+  }
   actions.sort((a, b) => Number(b.lead) - Number(a.lead));
 
   return {
@@ -253,6 +278,7 @@ export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser 
     setChosenCloneDaemonId,
     cloneRepo,
     openFolderPath,
+    createNoCheckoutProject,
     cloneStatus,
   };
 }
