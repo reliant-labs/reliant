@@ -343,7 +343,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrCRMAlreadySettled, gtm.ErrCRMNotRetryable,
 	gtm.ErrCRMNoSetup, gtm.ErrCRMOwnerUnset, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMSetupIncomplete, gtm.ErrCRMNotHTTPStage,
 	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed, gtm.ErrFromNotSendable,
-	gtm.ErrShareLinksUnavailable, gtm.ErrShareLinkNotDraft, gtm.ErrShareLinkRevoked, gtm.ErrShareLinkNotActive, gtm.ErrShareLinkExpired,
+	gtm.ErrShareLinksUnavailable, gtm.ErrShareLinkNotDraft, gtm.ErrShareLinkRevoked, gtm.ErrShareLinkNotActive, gtm.ErrShareLinkExpired, gtm.ErrShareLinkNotSendable,
 }
 
 func gtmNotFound(entity, id, lister string) string {
@@ -2080,7 +2080,7 @@ type SendGtmEmailParams struct {
 	ExpectedRevision int32  `json:"expected_revision" jsonschema:"required,description=The item's revision as you read it: the one the owner approved."`
 }
 
-const sendGtmEmailDescription = "Send an APPROVED GTM email item (format EMAIL or COLD_OUTREACH) through the owner's Gmail, once. A send shows the owner an approval card with exactly what goes out: recipients, subject, body and the sending account. It is sent only if they approve that card and the item has not changed since. When an auto-send rule a person set in GTM Settings > Approvals covers the email (its campaign, format, recipients, caps, sending account, claims and suppression list), it goes out without a card, and the result says which rule approved it; such a rule can also cover an email still in review. You cannot approve the item yourself: a person sets it to APPROVED in the GTM pages of the Reliant web app. The email is built from the stored item, so edit it with save_gtm_item (which takes it back to review) rather than here. Refused in an unattended run, for an item that is not APPROVED, already SENT, or at another revision, and when no Gmail account is connected; you cannot connect one. A send that may have gone out without being recorded holds the item until a person checks the sent mail."
+const sendGtmEmailDescription = "Send an APPROVED GTM email item (format EMAIL or COLD_OUTREACH) through the owner's Gmail, once. A send shows the owner an approval card with exactly what goes out: recipients, subject, body and the sending account. It is sent only if they approve that card and the item has not changed since. When an auto-send rule a person set in GTM Settings > Approvals covers the email (its campaign, format, recipients, caps, sending account, claims and suppression list), it goes out without a card, and the result says which rule approved it; such a rule can also cover an email still in review. You cannot approve the item yourself: a person sets it to APPROVED in the GTM pages of the Reliant web app. The email is built from the stored item, so edit it with save_gtm_item (which takes it back to review) rather than here. Refused in an unattended run, for an item that is not APPROVED, already SENT, or at another revision, and when no Gmail account is connected; you cannot connect one. A send that may have gone out without being recorded holds the item until a person checks the sent mail. A share link in the body (create_gtm_share_link) is activated by the owner's approval of the card, with the send: an email naming a DRAFT link always needs the card (no auto-send rule covers it), and one naming a revoked, expired or unknown link is refused."
 
 // gtmUnattendedSend is send_gtm_email's refusal in an unattended run that
 // no auto-send rule covers.

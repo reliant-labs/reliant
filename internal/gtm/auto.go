@@ -803,6 +803,13 @@ func (s *service) EvaluateAutoSend(ctx context.Context, actor Actor, in Evaluate
 	if !strings.HasPrefix(in.CardHash, ApprovalHash(itemFromRow(row))+".") {
 		return AutoSendDecision{}, ErrApprovalMismatch
 	}
+	// A share link the email would activate needs a person's card.
+	if why, err := s.emailShareLinksBlockAuto(ctx, org, row.BodyMd); err != nil || why != "" {
+		if err != nil {
+			return AutoSendDecision{}, err
+		}
+		return AutoSendDecision{}, autoRefused(why)
+	}
 	rules, err := s.store.ListAutoRules(ctx, org, AutoRuleEmailSend)
 	if err != nil {
 		return AutoSendDecision{}, err

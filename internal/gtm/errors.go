@@ -261,6 +261,11 @@ var (
 	// an item now (FailedPrecondition).
 	ErrShareLinkNotActive = svcerr.FailedPrecondition("only an active link to an item can take the item's current text")
 
+	// ErrShareLinkNotSendable is an email whose body names a share link that
+	// is revoked, expired or not one of the org's (FailedPrecondition):
+	// nothing was sent.
+	ErrShareLinkNotSendable = svcerr.FailedPrecondition("the email links to a share link that is revoked, expired or not this org's, so nothing was sent; replace the link, then approve the email again")
+
 	// ErrShareLinkExpired is activating a link whose expiry has passed
 	// (FailedPrecondition).
 	ErrShareLinkExpired = svcerr.FailedPrecondition("the link's expiry has passed; set a later one, or clear it, first")
