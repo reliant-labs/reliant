@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=16d2899f07e280fa5bca101b8862b102fc5223860b5dc95a18e7033c36512441
+// forge:hash=7d38d050109640f3bc4d80e263bf41fb400618327a28b21d38ea714068c96809
 
 // MockService is a test mock for the Service interface.
 //
@@ -80,6 +80,7 @@ type MockService struct {
 	ListMetricSnapshotsFunc        func(context.Context, Actor, ListMetricSnapshotsInput) (ListMetricSnapshotsResult, error)
 	UpsertMetricSnapshotFunc       func(context.Context, Actor, UpsertMetricSnapshotInput) (UpsertMetricSnapshotResult, error)
 	ReadProductAnalyticsFunc       func(context.Context, Actor, AnalyticsQuery) (AnalyticsResult, error)
+	GetCampaignAttributionFunc     func(context.Context, Actor, GetCampaignAttributionInput) (CampaignAttribution, error)
 	RenderDeckFunc                 func(context.Context, Actor, RenderDeckInput) (RenderedDeck, error)
 	ListStrategiesFunc             func(context.Context, Actor, ListStrategiesInput) (ListStrategiesResult, error)
 	GetStrategyFunc                func(context.Context, Actor, GetStrategyInput) (StrategyDetail, error)
@@ -615,6 +616,15 @@ func (m *MockService) ReadProductAnalytics(ctx context.Context, actor Actor, q A
 		return m.ReadProductAnalyticsFunc(ctx, actor, q)
 	}
 	return AnalyticsResult{}, contractkit.MockNotSet("MockService", "ReadProductAnalytics")
+}
+
+// GetCampaignAttribution records the call and delegates to GetCampaignAttributionFunc when set.
+func (m *MockService) GetCampaignAttribution(ctx context.Context, actor Actor, in GetCampaignAttributionInput) (CampaignAttribution, error) {
+	m.Recorder.Record("GetCampaignAttribution", ctx, actor, in)
+	if m.GetCampaignAttributionFunc != nil {
+		return m.GetCampaignAttributionFunc(ctx, actor, in)
+	}
+	return CampaignAttribution{}, contractkit.MockNotSet("MockService", "GetCampaignAttribution")
 }
 
 // RenderDeck records the call and delegates to RenderDeckFunc when set.
@@ -2524,6 +2534,28 @@ func (m *MockService) ReadProductAnalyticsCalls() []MockServiceReadProductAnalyt
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.Q, _ = c.Args[2].(AnalyticsQuery)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetCampaignAttributionCall is one recorded call of MockService.GetCampaignAttribution, one
+// field per parameter.
+type MockServiceGetCampaignAttributionCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    GetCampaignAttributionInput
+}
+
+// GetCampaignAttributionCalls returns every recorded GetCampaignAttribution call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetCampaignAttribution").
+func (m *MockService) GetCampaignAttributionCalls() []MockServiceGetCampaignAttributionCall {
+	var out []MockServiceGetCampaignAttributionCall
+	for _, c := range m.Recorder.Calls("GetCampaignAttribution") {
+		var r MockServiceGetCampaignAttributionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(GetCampaignAttributionInput)
 		out = append(out, r)
 	}
 	return out

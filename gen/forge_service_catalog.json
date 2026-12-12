@@ -112,6 +112,7 @@
         "Scenario",
         "ScheduleSyncer",
         "Seatmatch",
+        "SecretExec",
         "Settings",
         "Sharing",
         "SignInSessions",
@@ -412,6 +413,13 @@
         {
           "component": "Scenario",
           "service": "reliant.v1.ScenarioService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "SecretExec",
+          "service": "reliant.v1.SecretExecService",
           "route_set": "UserRoutes",
           "audience": "user",
           "resolution": "declared_route_set"
@@ -23712,6 +23720,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetCampaignAttribution",
+          "name": "GetCampaignAttribution",
+          "input": "reliant.v1.GetCampaignAttributionRequest",
+          "output": "reliant.v1.GetCampaignAttributionResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetCampaignDefaultAngle",
           "name": "GetCampaignDefaultAngle",
           "input": "reliant.v1.GetCampaignDefaultAngleRequest",
@@ -25333,6 +25351,29 @@
               "None": "read-only"
             },
             "Description": "GetCampaign returns one campaign with the items linked to it, at most 200\n(truncated says when the list was cut; ListItems with campaign_id pages\nthrough all of them), and its\ncoverage: what it planned (planned_channel_ids x planned_formats) against\nwhat its items are, counted by status, over ALL its items."
+          },
+          {
+            "Name": "GetCampaignAttribution",
+            "InputType": "GetCampaignAttributionRequest",
+            "OutputType": "GetCampaignAttributionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetCampaignAttributionRequest",
+            "OutputTypeFQ": "reliant.v1.GetCampaignAttributionResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetCampaignAttribution returns what a campaign's tagged links brought\n(GTM link tagging, GtmSettings.links): per utm_content (a post, an\nemail's step) and utm_source, the visitor-days that arrived on them and\nthe signed-in users whose sign-up carried them, over at most 30 days of\nproduct analytics, joined to the campaign's items and the org's\nchannels. Aggregates only: a count under 3 is withheld, a group with\nboth under 3 hidden and counted. A campaign none of whose links was\ntagged answers not_tagged. Unavailable when product analytics is not\nconfigured."
           },
           {
             "Name": "CreateCampaign",
@@ -28782,6 +28823,86 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmAsset"
+            }
+          ],
+          "GetCampaignAttributionRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "from",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "to",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "environment",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetCampaignAttributionResponse": [
+            {
+              "Name": "rows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAttributionRow"
+            },
+            {
+              "Name": "channels",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAttributionChannel"
+            },
+            {
+              "Name": "hidden_groups",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "truncated",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "caveat",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "from",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "to",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "environment",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "not_tagged",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "GetCampaignDefaultAngleRequest": [
@@ -33960,6 +34081,83 @@
               "type_name": "reliant.v1.GtmAsset"
             }
           ],
+          "reliant.v1.GetCampaignAttributionRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "from",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "to",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "environment",
+              "kind": "string",
+              "validate": {
+                "max_len": 64
+              }
+            }
+          ],
+          "reliant.v1.GetCampaignAttributionResponse": [
+            {
+              "name": "rows",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAttributionRow",
+              "repeated": true
+            },
+            {
+              "name": "channels",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAttributionChannel",
+              "repeated": true
+            },
+            {
+              "name": "hidden_groups",
+              "kind": "int32"
+            },
+            {
+              "name": "truncated",
+              "kind": "bool"
+            },
+            {
+              "name": "caveat",
+              "kind": "string"
+            },
+            {
+              "name": "from",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "to",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "not_tagged",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.GetCampaignDefaultAngleRequest": [
             {
               "name": "org_id",
@@ -34668,6 +34866,79 @@
               "name": "status",
               "kind": "enum",
               "type_name": "reliant.v1.GtmAssetStatus"
+            }
+          ],
+          "reliant.v1.GtmAttributionChannel": [
+            {
+              "name": "utm_source",
+              "kind": "string"
+            },
+            {
+              "name": "channel_id",
+              "kind": "string"
+            },
+            {
+              "name": "visitor_days",
+              "kind": "int64"
+            },
+            {
+              "name": "signups",
+              "kind": "int64"
+            },
+            {
+              "name": "partial",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmAttributionRow": [
+            {
+              "name": "utm_campaign",
+              "kind": "string"
+            },
+            {
+              "name": "utm_content",
+              "kind": "string"
+            },
+            {
+              "name": "utm_source",
+              "kind": "string"
+            },
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "item_title",
+              "kind": "string"
+            },
+            {
+              "name": "item_format",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmItemFormat"
+            },
+            {
+              "name": "email_step",
+              "kind": "int32"
+            },
+            {
+              "name": "channel_id",
+              "kind": "string"
+            },
+            {
+              "name": "visitor_days",
+              "kind": "int64"
+            },
+            {
+              "name": "visitor_days_hidden",
+              "kind": "bool"
+            },
+            {
+              "name": "signups",
+              "kind": "int64"
+            },
+            {
+              "name": "signups_hidden",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GtmAutoAction": [
@@ -42205,6 +42476,8 @@
           "reliant.v1.GetAssetDownloadResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetCampaignAttributionRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.GetCampaignAttributionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetCampaignDefaultAngleRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetCampaignDefaultAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetCampaignRequest": "reliant/v1/gtm.proto",
@@ -42247,6 +42520,8 @@
           "reliant.v1.GtmAngle": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAngleProof": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAsset": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmAttributionChannel": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmAttributionRow": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoAction": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoRule": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoRuleSettings": "reliant/v1/gtm.proto",
@@ -62334,6 +62609,663 @@
           "reliant.v1.SimulatedEvent": "reliant/v1/scenario.proto",
           "reliant.v1.UploadScenarioRequest": "reliant/v1/scenario.proto",
           "reliant.v1.UploadScenarioResponse": "reliant/v1/scenario.proto"
+        }
+      }
+    },
+    {
+      "name": "reliant.v1.SecretExecService",
+      "proto_file": "reliant/v1/secret_exec.proto",
+      "methods": [
+        {
+          "id": "reliant.v1.SecretExecService/CancelSecretExec",
+          "name": "CancelSecretExec",
+          "input": "reliant.v1.CancelSecretExecRequest",
+          "output": "reliant.v1.CancelSecretExecResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.SecretExecService/GetSecretExec",
+          "name": "GetSecretExec",
+          "input": "reliant.v1.GetSecretExecRequest",
+          "output": "reliant.v1.GetSecretExecResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.SecretExecService/RequestSecretExec",
+          "name": "RequestSecretExec",
+          "input": "reliant.v1.RequestSecretExecRequest",
+          "output": "reliant.v1.RequestSecretExecResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.SecretExecService/ResolveSecretExec",
+          "name": "ResolveSecretExec",
+          "input": "reliant.v1.ResolveSecretExecRequest",
+          "output": "reliant.v1.ResolveSecretExecResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "SecretExecService",
+        "Package": "reliant.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/v1",
+        "PkgName": "reliantv1",
+        "Methods": [
+          {
+            "Name": "RequestSecretExec",
+            "InputType": "RequestSecretExecRequest",
+            "OutputType": "RequestSecretExecResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RequestSecretExecRequest",
+            "OutputTypeFQ": "reliant.v1.RequestSecretExecResponse",
+            "InputProtoFile": "reliant/v1/secret_exec.proto",
+            "OutputProtoFile": "reliant/v1/secret_exec.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "request_secret_exec",
+              "TargetKind": "approval",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "RequestSecretExec raises a secret_use card in a chat the caller owns,\nfor the command the CLI described on its machine (secretexec.Describe).\nThe card is the one run_with_secrets raises for the same command."
+          },
+          {
+            "Name": "GetSecretExec",
+            "InputType": "GetSecretExecRequest",
+            "OutputType": "GetSecretExecResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.GetSecretExecRequest",
+            "OutputTypeFQ": "reliant.v1.GetSecretExecResponse",
+            "InputProtoFile": "reliant/v1/secret_exec.proto",
+            "OutputProtoFile": "reliant/v1/secret_exec.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetSecretExec reports where a card raised by RequestSecretExec stands.\nA card still pending past its deadline is closed as expired."
+          },
+          {
+            "Name": "ResolveSecretExec",
+            "InputType": "ResolveSecretExecRequest",
+            "OutputType": "ResolveSecretExecResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ResolveSecretExecRequest",
+            "OutputTypeFQ": "reliant.v1.ResolveSecretExecResponse",
+            "InputProtoFile": "reliant/v1/secret_exec.proto",
+            "OutputProtoFile": "reliant/v1/secret_exec.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "resolve_secret_exec",
+              "TargetKind": "approval",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ResolveSecretExec, for an approved card, mints its one-use ticket and\nreturns each secret sealed to recipient_public_key. The digests must be\nthe card's; a second call for one card is refused."
+          },
+          {
+            "Name": "CancelSecretExec",
+            "InputType": "CancelSecretExecRequest",
+            "OutputType": "CancelSecretExecResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CancelSecretExecRequest",
+            "OutputTypeFQ": "reliant.v1.CancelSecretExecResponse",
+            "InputProtoFile": "reliant/v1/secret_exec.proto",
+            "OutputProtoFile": "reliant/v1/secret_exec.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "cancel_secret_exec",
+              "TargetKind": "approval",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CancelSecretExec closes a card still pending (the CLI gave up waiting,\nor was interrupted). A card already decided is left as it is."
+          }
+        ],
+        "ProtoFile": "reliant/v1/secret_exec.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "CancelSecretExecRequest": [
+            {
+              "Name": "approval_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "CancelSecretExecResponse": [
+            {
+              "Name": "cancelled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "GetSecretExecRequest": [
+            {
+              "Name": "approval_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetSecretExecResponse": [
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RequestSecretExecRequest": [
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "thread_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "argv",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "working_dir",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "secrets",
+              "ProtoType": "message",
+              "IsOptional": false
+            },
+            {
+              "Name": "destinations",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "credentials",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "prepare",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.SecretExecPrepare"
+            },
+            {
+              "Name": "timeout_seconds",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "RequestSecretExecResponse": [
+            {
+              "Name": "approval_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "card",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.SecretUse"
+            },
+            {
+              "Name": "expires_at",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ResolveSecretExecRequest": [
+            {
+              "Name": "approval_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "recipient_public_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "argv_sha256",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "script_sha256",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ResolveSecretExecResponse": [
+            {
+              "Name": "values",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.SecretExecValue"
+            },
+            {
+              "Name": "exec_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.v1.CancelSecretExecRequest": [
+            {
+              "name": "approval_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.CancelSecretExecResponse": [
+            {
+              "name": "cancelled",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GetSecretExecRequest": [
+            {
+              "name": "approval_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GetSecretExecResponse": [
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.SecretExecStatus"
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.RequestSecretExecRequest": [
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "thread_id",
+              "kind": "string"
+            },
+            {
+              "name": "argv",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "working_dir",
+              "kind": "string"
+            },
+            {
+              "name": "secrets",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            },
+            {
+              "name": "destinations",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "credentials",
+              "kind": "string"
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            },
+            {
+              "name": "prepare",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretExecPrepare"
+            },
+            {
+              "name": "timeout_seconds",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.RequestSecretExecResponse": [
+            {
+              "name": "approval_id",
+              "kind": "string"
+            },
+            {
+              "name": "card",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretUse"
+            },
+            {
+              "name": "expires_at",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ResolveSecretExecRequest": [
+            {
+              "name": "approval_id",
+              "kind": "string"
+            },
+            {
+              "name": "recipient_public_key",
+              "kind": "string"
+            },
+            {
+              "name": "argv_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "script_sha256",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ResolveSecretExecResponse": [
+            {
+              "name": "values",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretExecValue",
+              "repeated": true
+            },
+            {
+              "name": "exec_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretExecFile": [
+            {
+              "name": "argv_index",
+              "kind": "int32"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "sha256",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretExecPrepare": [
+            {
+              "name": "argv_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "argv0_resolved",
+              "kind": "string"
+            },
+            {
+              "name": "files",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretExecFile",
+              "repeated": true
+            },
+            {
+              "name": "script_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "in_checkout",
+              "kind": "bool"
+            },
+            {
+              "name": "head",
+              "kind": "string"
+            },
+            {
+              "name": "dirty",
+              "kind": "bool"
+            },
+            {
+              "name": "diff",
+              "kind": "string"
+            },
+            {
+              "name": "diff_truncated",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.SecretExecValue": [
+            {
+              "name": "env_var",
+              "kind": "string"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "label",
+              "kind": "string"
+            },
+            {
+              "name": "version",
+              "kind": "int64"
+            },
+            {
+              "name": "protected",
+              "kind": "bool"
+            },
+            {
+              "name": "sealed",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretUse": [
+            {
+              "name": "secrets",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretUseRef",
+              "repeated": true
+            },
+            {
+              "name": "argv",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "working_dir",
+              "kind": "string"
+            },
+            {
+              "name": "machine_name",
+              "kind": "string"
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string"
+            },
+            {
+              "name": "argv_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "script_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "files",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretUseFile",
+              "repeated": true
+            },
+            {
+              "name": "head",
+              "kind": "string"
+            },
+            {
+              "name": "dirty",
+              "kind": "bool"
+            },
+            {
+              "name": "diff",
+              "kind": "string"
+            },
+            {
+              "name": "diff_truncated",
+              "kind": "bool"
+            },
+            {
+              "name": "credentials",
+              "kind": "string"
+            },
+            {
+              "name": "declared_destinations",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretUseFile": [
+            {
+              "name": "argv_index",
+              "kind": "int32"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "sha256",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretUseRef": [
+            {
+              "name": "env_var",
+              "kind": "string"
+            },
+            {
+              "name": "project",
+              "kind": "string"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "environment_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "version",
+              "kind": "uint32"
+            },
+            {
+              "name": "protected",
+              "kind": "bool"
+            },
+            {
+              "name": "org_name",
+              "kind": "string"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.v1.CancelSecretExecRequest": "reliant/v1/secret_exec.proto",
+          "reliant.v1.CancelSecretExecResponse": "reliant/v1/secret_exec.proto",
+          "reliant.v1.GetSecretExecRequest": "reliant/v1/secret_exec.proto",
+          "reliant.v1.GetSecretExecResponse": "reliant/v1/secret_exec.proto",
+          "reliant.v1.RequestSecretExecRequest": "reliant/v1/secret_exec.proto",
+          "reliant.v1.RequestSecretExecResponse": "reliant/v1/secret_exec.proto",
+          "reliant.v1.ResolveSecretExecRequest": "reliant/v1/secret_exec.proto",
+          "reliant.v1.ResolveSecretExecResponse": "reliant/v1/secret_exec.proto",
+          "reliant.v1.SecretExecFile": "reliant/v1/secret_exec.proto",
+          "reliant.v1.SecretExecPrepare": "reliant/v1/secret_exec.proto",
+          "reliant.v1.SecretExecValue": "reliant/v1/secret_exec.proto",
+          "reliant.v1.SecretUse": "reliant/v1/approval.proto",
+          "reliant.v1.SecretUseFile": "reliant/v1/approval.proto",
+          "reliant.v1.SecretUseRef": "reliant/v1/approval.proto"
+        },
+        "Enums": {
+          "reliant.v1.SecretExecStatus": [
+            "SECRET_EXEC_STATUS_UNSPECIFIED",
+            "SECRET_EXEC_STATUS_PENDING",
+            "SECRET_EXEC_STATUS_APPROVED",
+            "SECRET_EXEC_STATUS_DENIED",
+            "SECRET_EXEC_STATUS_EXPIRED",
+            "SECRET_EXEC_STATUS_CANCELLED",
+            "SECRET_EXEC_STATUS_USED"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.SecretExecStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.SecretExecStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "SecretExecStatus"
+          }
         }
       }
     },
@@ -86723,6 +87655,18 @@
       ]
     },
     {
+      "id": "SecretExec",
+      "name": "SecretExec",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/secret_exec.Service",
+      "source": {
+        "path": "internal/handlers/secret_exec/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "SecretExecResolver",
       "name": "SecretExecResolver",
       "kind": "provider",
@@ -91150,6 +92094,98 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "SecretExec",
+      "field": "Approvals",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Approvals",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Catalogs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Catalogs",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Chats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Chats",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Closer",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Closer",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Daemons",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Daemons",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Repo",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Repository",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Resolver",
+      "interface": "github.com/reliant-labs/reliant/internal/secretexec.Resolver",
+      "methods": [],
+      "candidates": [
+        "SecretExecResolver"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Tickets",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Tickets",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Settings",
       "field": "Accounts",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/settings.Accounts",
@@ -93655,6 +94691,14 @@
       "component": "Seatmatch.Rollout",
       "source": {
         "path": "internal/seatmatch/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "SecretExec.Catalogs",
+      "source": {
+        "path": "internal/handlers/secret_exec/service.go",
         "symbol": "New"
       }
     },

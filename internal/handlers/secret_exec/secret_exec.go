@@ -90,7 +90,7 @@ func (s *Service) ownedChat(ctx context.Context, userID, chatID string) (*core.C
 	}
 	// The approver must be the chat's owner (the ticket store requires it):
 	// an org member who may read the chat cannot raise a card in it.
-	if !authz.CanOwnChat(ctx, userID, chat) || chat.UserID != userID {
+	if !authz.CanOwnChat(ctx, userID, chat) {
 		return nil, svcerr.NotFound("chat")
 	}
 	if chat.State == core.ChatStateArchived || chat.EndUserID != nil {
@@ -102,7 +102,7 @@ func (s *Service) ownedChat(ctx context.Context, userID, chatID string) (*core.C
 // machine is the caller's machine for the card: the owner's own daemon.
 func (s *Service) machine(ctx context.Context, userID, daemonID string) (tools.SecretExecMachine, error) {
 	d, err := s.deps.Daemons.GetDaemon(ctx, daemonID)
-	if svcerr.IsNotFound(err) || (err == nil && (d == nil || d.UserID != userID)) {
+	if svcerr.IsNotFound(err) || (err == nil && !authz.CanWriteMachine(ctx, userID, d)) {
 		return tools.SecretExecMachine{}, svcerr.FailedPrecondition("this machine's daemon is not registered to you; reconnect it and try again")
 	}
 	if err != nil {
@@ -198,7 +198,7 @@ func (s *Service) ownCard(ctx context.Context, userID, daemonID, approvalID stri
 		return nil, nil, cli, svcerr.NotFound("approval")
 	}
 	chat, err := s.deps.Chats.GetChatRow(ctx, a.ChatID)
-	if err != nil || chat == nil || !authz.CanOwnChat(ctx, userID, chat) || chat.UserID != userID || cli.DaemonID != daemonID {
+	if err != nil || chat == nil || !authz.CanOwnChat(ctx, userID, chat) || cli.DaemonID != daemonID {
 		return nil, nil, cli, svcerr.NotFound("approval")
 	}
 	return a, chat, cli, nil

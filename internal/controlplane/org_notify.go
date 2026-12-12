@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // OrgNotifyInternalService (control-plane), withheld from the exported
@@ -85,4 +86,43 @@ func (c *client) NotifyOrgAutomationNoOrgAccount(ctx context.Context, n OrgAutom
 		return false, err
 	}
 	return out.Deduplicated, nil
+}
+
+const notifyMemberUnreadPath = "/controlplane.v1.OrgNotifyInternalService/NotifyMemberUnreadNotices"
+
+// MemberUnreadNotice is one daily nudge about a member's unread notices.
+type MemberUnreadNotice struct {
+	OrgID  string
+	UserID string
+	// Unread is how many notices of the org wait unread (at least 1).
+	Unread int
+	// Day is the UTC day the nudge is for: control-plane's dedupe key.
+	Day time.Time
+}
+
+// MemberUnreadAnswer is what control-plane did with a nudge: exactly one is
+// true, or none for a control plane with no mail provider (asked, nobody
+// emailed).
+type MemberUnreadAnswer struct {
+	Sent, Deduplicated, Suppressed, OptedOut, NotAMember bool
+}
+
+// NotifyMemberUnreadNotices is Service.NotifyMemberUnreadNotices.
+func (c *client) NotifyMemberUnreadNotices(ctx context.Context, n MemberUnreadNotice) (MemberUnreadAnswer, error) {
+	in := map[string]any{"orgId": n.OrgID, "userId": n.UserID, "unread": n.Unread, "day": n.Day.UTC().Format(time.DateOnly)}
+	var out struct {
+		Sent         bool `json:"sent"`
+		Deduplicated bool `json:"deduplicated"`
+		Suppressed   bool `json:"suppressed"`
+		OptedOut     bool `json:"optedOut"`
+		NotAMember   bool `json:"notAMember"`
+	}
+	err := c.projectOrgMoveCall(ctx, notifyMemberUnreadPath, in, &out)
+	if errors.Is(err, ErrProjectOrgMoveUnsupported) {
+		return MemberUnreadAnswer{}, ErrOrgNotifyUnsupported
+	}
+	if err != nil {
+		return MemberUnreadAnswer{}, err
+	}
+	return MemberUnreadAnswer{Sent: out.Sent, Deduplicated: out.Deduplicated, Suppressed: out.Suppressed, OptedOut: out.OptedOut, NotAMember: out.NotAMember}, nil
 }

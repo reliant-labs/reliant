@@ -164,6 +164,10 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.GetCampaign(ctx, connect.NewRequest(&pb.GetCampaignRequest{OrgId: org, Id: id}))
 			return err
 		},
+		"GetCampaignAttribution": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetCampaignAttribution(ctx, connect.NewRequest(&pb.GetCampaignAttributionRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
 		"CreateCampaign": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.CreateCampaign(ctx, connect.NewRequest(&pb.CreateCampaignRequest{OrgId: org, Name: "C", StrategyId: id}))
 			return err

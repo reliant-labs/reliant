@@ -29,8 +29,6 @@ const (
 
 var testSecretRef = secretexec.SecretRef{Environment: "reliant/prod", Name: "CLOUDFLARE_API_TOKEN"}
 
-<<<<<<< HEAD
-=======
 func TestSecretExecRejectsLaunchersAndTracksInterpreterAliases(t *testing.T) {
 	skipUnlessPOSIX(t)
 	dir := t.TempDir()
@@ -71,7 +69,6 @@ func TestSecretExecRejectsLaunchersAndTracksInterpreterAliases(t *testing.T) {
 	}
 }
 
->>>>>>> refs/remotes/origin/main
 func skipUnlessPOSIX(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -472,15 +469,9 @@ func TestExecPrepare_DescribesTheCheckout(t *testing.T) {
 		t.Fatalf("untracked script: %+v", untracked)
 	}
 
-<<<<<<< HEAD
 	writeScript(t, repo, "big.sh", strings.Repeat("echo é\n", secretexec.MaxPrepareDiff))
 	big := prepareExec(t, secretexec.PrepareRequest{Argv: []string{"./big.sh"}, WorkingDir: repo})
 	if !big.DiffTruncated || len(big.Diff) > secretexec.MaxPrepareDiff || !utf8Valid(big.Diff) {
-=======
-	writeScript(t, repo, "big.sh", strings.Repeat("echo é\n", maxPrepareDiff))
-	big := prepareExec(t, secretexec.PrepareRequest{Argv: []string{"./big.sh"}, WorkingDir: repo})
-	if !big.DiffTruncated || len(big.Diff) > maxPrepareDiff || !utf8Valid(big.Diff) {
->>>>>>> refs/remotes/origin/main
 		t.Fatalf("big diff: truncated=%v len=%d", big.DiffTruncated, len(big.Diff))
 	}
 }
@@ -507,8 +498,6 @@ func TestExecPrepare_RefusesNoArgv(t *testing.T) {
 		t.Fatal("exec.prepare without argv must be refused")
 	}
 }
-<<<<<<< HEAD
-=======
 
 func TestBoundedBufferCutsAtACharacter(t *testing.T) {
 	b := &boundedBuffer{limit: 4}
@@ -523,4 +512,3 @@ func TestBoundedBufferCutsAtACharacter(t *testing.T) {
 		t.Fatalf("got %q %v", s, tr)
 	}
 }
->>>>>>> refs/remotes/origin/main

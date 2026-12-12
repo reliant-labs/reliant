@@ -934,6 +934,15 @@ type TemporalWorkerDeps struct {
 
 // orgAdminNotifier is the control plane as the worker's notifier of an org's
 // admins, nil without one (a nil interface, never a nil client in one).
+// memberNudger is the control plane as the daily unread-notices nudge's
+// sender, nil without one.
+func memberNudger(d TemporalWorkerDeps) workersetup.MemberNudger {
+	if d.Router == nil || d.Router.ControlPlane == nil {
+		return nil
+	}
+	return d.Router.ControlPlane
+}
+
 func orgAdminNotifier(d TemporalWorkerDeps) workersetup.OrgAdminNotifier {
 	if d.Router == nil || d.Router.ControlPlane == nil {
 		return nil
@@ -1148,6 +1157,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		StopNudges:             nudges,
 		AccountLimits:          d.Recorder.Recorder,
 		OrgAdmins:              orgAdminNotifier(d),
+		MemberNudges:           memberNudger(d),
 		TemporalClient:         d.Temporal.Client,
 		Database:               d.DB,
 		TransitionMessages:     d.TransitionMessages,

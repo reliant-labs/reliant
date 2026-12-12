@@ -1,7 +1,8 @@
-// VENDORED from reliant-labs/control-plane at 8cc4ff246 (the merge commit of #2755):
+// VENDORED from reliant-labs/control-plane PR #4923 (feat/notify-member-nudge, not merged yet):
 // proto/services/org_notify_internal/v1/org_notify_internal.proto. Do not edit; re-vendor from control-plane main.
-// TestNotifyOrgKeyRejected_SpeaksTheVendoredContract and
-// TestNotifyOrgAutomationNoOrgAccount_SpeaksTheVendoredContract hold the client to it.
+// TestNotifyOrgKeyRejected_SpeaksTheVendoredContract,
+// TestNotifyOrgAutomationNoOrgAccount_SpeaksTheVendoredContract and
+// TestNotifyMemberUnreadNotices_SpeaksTheVendoredContract hold the client to it.
 syntax = "proto3";
 
 // OrgNotifyInternalService emails an organization's owners and admins about
@@ -23,6 +24,10 @@ syntax = "proto3";
 // Every RPC here requires an internal-service JWT (sub=internal-service,
 // role=admin, signed with INTERNAL_SERVICE_SECRET) and refuses every other
 // caller, a human session and any `rlat_` access token included.
+//
+// NotifyMemberUnreadNotices is the one exception to "owners and admins": a
+// daily, fixed-template count of unread Inbox notices to one member, who can
+// opt out of it from the email (decision D8).
 //
 // It is WITHHELD from the public contract (proto/public-api.txt): reliant
 // speaks it as plain Connect HTTP+JSON.
@@ -59,6 +64,64 @@ service OrgNotifyInternalService {
       activity: {none: "a notification to the org's admins about an event reliant already records; the email itself is the record"}
     };
   }
+
+  // NotifyMemberUnreadNotices emails one member of org_id, at most once a
+  // day, how many notices wait unread in their Reliant Inbox
+  // (research/gtm/phase4/design-repo-free-gtm.md §2.6 D, decision D8). It is
+  // the one notice here sent to a member rather than to the owners and
+  // admins, and it carries a count and a link only: a fixed template, never a
+  // notice's text, title or sender.
+  //
+  // The recipient is user_id only while they are a live person member of the
+  // org with an address, read here at send time. A member who opted out
+  // (the email's own one-click unsubscribe link) is never emailed. Each
+  // (org, member, day) is emailed once, and a member is not emailed again for
+  // the org within 20 hours whatever the day says (the org_admin_notifications
+  // ledger, kind member_unread_notices).
+  //
+  // Errors:
+  //   - INVALID_ARGUMENT: org_id, user_id or day is empty or malformed, or
+  //     unread is not positive.
+  //   - NOT_FOUND: the org does not exist or was deleted.
+  //   - UNIMPLEMENTED: this deployment has no database.
+  //   - UNAVAILABLE: the mail provider refused, or another call is sending
+  //     this nudge right now; retry.
+  rpc NotifyMemberUnreadNotices(NotifyMemberUnreadNoticesRequest) returns (NotifyMemberUnreadNoticesResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {none: "a fixed-template reminder to a member about notices reliant already stores; the email itself is the record"}
+    };
+  }
+}
+
+message NotifyMemberUnreadNoticesRequest {
+  // The organization the notices belong to: control-plane's organizations.id.
+  string org_id = 1;
+  // The member (controlplane.users.id, which reliant's user ids are).
+  string user_id = 2;
+  // How many notices wait unread (not dismissed, not expired), at least 1.
+  int32 unread = 3;
+  // The day this nudge is for, YYYY-MM-DD in UTC: the incident it is
+  // deduplicated by. A repeat for the same day sends nothing.
+  string day = 4;
+}
+
+message NotifyMemberUnreadNoticesResponse {
+  // True when this call emailed the member.
+  bool sent = 1;
+  // True when the member was already nudged for this day, or within the
+  // last 20 hours.
+  bool deduplicated = 2;
+  // True when this deployment does not email this kind
+  // (OrgsConfig.admin_notice_kinds_off names member_unread_notices).
+  bool suppressed = 3;
+  // True when the member opted out of this email.
+  bool opted_out = 4;
+  // True when user_id is not a live person member of the org with an
+  // address: nobody was emailed, and asking again changes nothing until they
+  // are.
+  bool not_a_member = 5;
 }
 
 message NotifyOrgAdminsRequest {
@@ -73,7 +136,68 @@ message NotifyOrgAdminsRequest {
   oneof notice {
     OrgProviderKeyRejected org_provider_key_rejected = 3;
     OrgAutomationNoOrgAccount org_automation_no_org_account = 4;
+    OrgVulnerabilitiesFound org_vulnerabilities_found = 5;
+    OrgRestoredDatabaseExpiring org_restored_database_expiring = 6;
   }
+}
+
+// OrgRestoredDatabaseExpiring: a restored database (a copy a person restored
+// from a backup with DeployService.RestoreManagedDatabase, never declared in
+// main.k) is discarded at expires_at, with every row written to it, unless
+// someone adopts it into the app or keeps it longer (ExtendRestoredDatabase).
+// Sent by control-plane itself (the database_restore_expiry worker) 3 days
+// and 1 day before. Deduplicated per restore and expiry.
+message OrgRestoredDatabaseExpiring {
+  // The restore (DatabaseRestore.id): the subject the notice is deduplicated
+  // by.
+  string restore_id = 1;
+  // The app and environment the restored database is in.
+  string project = 2;
+  string environment = 3;
+  // The restored database's name.
+  string database = 4;
+  // The declared database it was restored from.
+  string source_database = 5;
+  // When it is discarded, RFC 3339.
+  string expires_at = 6;
+  // Whether it can still be kept longer: false once it is kept as long as a
+  // restored database may be (60 days after it was asked for), and for a
+  // restore that failed.
+  bool extendable = 7;
+  // The restore failed (its database never became usable); it is discarded
+  // to free what it holds.
+  bool failed = 8;
+}
+
+// OrgVulnerabilitiesFound: the control plane's daily vulnerability rescan
+// found new known-exploited (KEV) or critical vulnerabilities that have a fix
+// in what the org's environments run (forge
+// docs/proposals/sbom-vulnerabilities.md §2.2). Sent by control-plane itself,
+// one digest per org per rescan pass. Deduplicated per digest.
+message OrgVulnerabilitiesFound {
+  // Identifies this digest (a hash of the findings it lists): the subject the
+  // notice is deduplicated by.
+  string digest_id = 1;
+  // The findings, at most 50; total says how many there are.
+  repeated OrgVulnerabilityFinding findings = 2;
+  // How many new findings the digest stands for (>= len(findings)).
+  int32 total = 3;
+}
+
+// OrgVulnerabilityFinding is one new finding in one environment.
+message OrgVulnerabilityFinding {
+  string project = 1;
+  string environment = 2;
+  // The advisory, "CVE-2026-1234" or "GHSA-…".
+  string advisory_id = 3;
+  string package_name = 4;
+  string package_version = 5;
+  // "critical", "high", …
+  string severity = 6;
+  // True when the vulnerability is on CISA's known-exploited list.
+  bool kev = 7;
+  // The versions that fix it.
+  repeated string fixed_versions = 8;
 }
 
 // OrgProviderKeyRejected: an AI provider rejected one of the org's own API
@@ -117,4 +241,17 @@ message NotifyOrgAdminsResponse {
   int32 recipients = 1;
   // True when an earlier call already notified this incident.
   bool deduplicated = 2;
+  // True when this deployment does not email this kind of notice
+  // (OrgsConfig.admin_notice_kinds_off): nobody was emailed and nothing was
+  // recorded in org_admin_notifications. A suppressed notice is an OK
+  // response with suppressed = true, never an error, so any client that
+  // confirms a notice on success settles it and never resends it when the
+  // kind is turned back on. That includes older reliant clients, which ignore
+  // this unknown field (RC-11 safe). reliant's tests hold it:
+  // TestNotifyOrgKeyRejected_ASuppressedAnswerIsASuccess and
+  // TestOrgKeyRejectedNotice_ASuppressedAnswerSettlesTheIncident
+  // (reliant#2783), and
+  // TestOrgAutomationNoOrgAccountNotice_ASuppressedAnswerSettlesThePause
+  // (reliant#2790), all in the reliant revision go.mod pins.
+  bool suppressed = 3;
 }

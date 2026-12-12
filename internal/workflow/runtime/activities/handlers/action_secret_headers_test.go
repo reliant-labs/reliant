@@ -303,8 +303,6 @@ func TestSecretHeaderEchoedBackIsScrubbedInEveryEncoding(t *testing.T) {
 	}
 }
 
-<<<<<<< HEAD
-=======
 // A numeric hex echo becomes an unquoted replacement in serialized JSON.
 // If that cannot be decoded, the original structured data must not survive.
 func TestSecretHeaderNumericHexEchoFailsClosed(t *testing.T) {
@@ -329,7 +327,6 @@ func TestSecretHeaderNumericHexEchoFailsClosed(t *testing.T) {
 	}
 }
 
->>>>>>> refs/remotes/origin/main
 // A value too short for its encodings to be masked safely is still masked raw,
 // as it always was; a step's secret has no minimum length.
 func TestSecretHeaderCredentialScrubsAShortValueRaw(t *testing.T) {

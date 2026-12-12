@@ -230,6 +230,37 @@ func TestPurge_RemovesEverythingForUser(t *testing.T) {
 	}
 }
 
+func TestPurge_RemovesOnlyUsersInboxNudges(t *testing.T) {
+	repo, rawDB, cleanup := db.SetupTestDBWithRawDB(t)
+	defer cleanup()
+	purger := purgetest.New(t, repo)
+	for _, user := range []string{"deleted", "retained"} {
+		for _, org := range []string{"org-a", "org-b"} {
+			if _, err := rawDB.Exec(`INSERT INTO inbox_notice_nudges (user_id, org_id, day, unread, outcome)
+				VALUES ($1, $2, '2026-12-12', 2, 'sent')`, user, org); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := purger.Purge(context.Background(), "deleted"); err != nil {
+		t.Fatalf("Purge: %v", err)
+	}
+	ledgerRows := func(user string) int {
+		t.Helper()
+		var n int
+		if err := rawDB.QueryRow(`SELECT count(*) FROM inbox_notice_nudges WHERE user_id = $1`, user).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := ledgerRows("deleted"); n != 0 {
+		t.Errorf("deleted user's ledger retained %d rows", n)
+	}
+	if n := ledgerRows("retained"); n != 2 {
+		t.Errorf("other user's ledger has %d rows, want 2", n)
+	}
+}
+
 // credentialTables is every table that holds a credential. Adding one means
 // adding it here, to purgeSteps, AND to the EXISTS union in Preview — the two
 // lists in accountpurge.go are separate and a credential table has previously

@@ -36,6 +36,7 @@ export const GTM_PAGE_LABELS: Record<GtmShellPage, string> = {
   events: "Events",
   channels: "Channels",
   positioning: "Positioning & facts",
+  signals: "Signals",
   settings: "Settings",
 };
 
