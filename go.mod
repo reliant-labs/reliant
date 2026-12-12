@@ -43,7 +43,7 @@ require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
 	github.com/reliant-labs/forge v1.33.1-0.20261212052245-80c01b6c9b59
-	github.com/reliant-labs/reliant/sdk/go v0.0.0-20261212030846-d3104a2bc6bb
+	github.com/reliant-labs/reliant/sdk/go v0.0.0-20261212151235-7dee2ce32923
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
@@ -355,21 +355,6 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
-
-// The Go SDK (sdk/go) is its own module, published from this repository. The
-// app builds against THIS tree's copy, so a change to a public proto lands in
-// one PR: no pin bump after it, and no re-pin after its squash merge
-// (reliant#2824). A replace binds only this module: a program that requires
-// the SDK, or requires this module, never sees it and resolves the SDK by the
-// require line above.
-//
-// `go install github.com/reliant-labs/reliant/cmd/reliant@<version>` refuses a
-// module whose go.mod has a replace, so a release commit carries none: the RC
-// train's reliant pin commit runs scripts/sdk-release-pin.sh, which drops this
-// line and requires the SDK at the commit the release was cut from (whose
-// sdk/go is byte-identical). internal/buildmode's TestSDKModuleIsSelfContained
-// holds both halves.
-replace github.com/reliant-labs/reliant/sdk/go => ./sdk/go
 
 tool (
 	connectrpc.com/connect/cmd/protoc-gen-connect-go

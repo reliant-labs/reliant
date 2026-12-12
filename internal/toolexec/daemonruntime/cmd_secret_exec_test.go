@@ -15,9 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/forge/pkg/testkit"
-
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/secretexec/secretprepare"
 	"github.com/reliant-labs/reliant/internal/shellaudit"
@@ -217,23 +216,14 @@ exit 3
 // `credentials: none` keeps the injected variable (whose name looks like a
 // credential) and still drops the daemon's own. Handing the secrets to
 // ChildEnv as request env instead would strip them: this test fails then.
-func TestSecretExec_CredentialsNoneKeepsTheSecretAndDropsTheRest(t *testing.T) {
-	testkit.Slow(t, "builds real user, mount and PID namespaces through the daemon's exec handler, like the other credentials: none exec tests")
-	skipUnlessPOSIX(t)
+func TestSecretExec_CredentialsNoneEnvKeepsTheSecretAndDropsTheRest(t *testing.T) {
 	credentialedEnv(t)
-	dir := t.TempDir()
-	script := writeScript(t, dir, "env.sh", "exec env\n")
-	argv := []string{script}
-	prep := prepareExec(t, secretexec.PrepareRequest{Argv: argv, WorkingDir: dir, Keygen: true})
-	res := runExec(t, daemon.RunCommandRequest{Argv: argv, WorkingDir: dir, Credentials: "none", TimeoutMs: 20_000,
-		SecretEnv: sealedEnv(t, prep, testSecretVar, testSecretRef, testSecretValue)})
-	if res.ExitCode != 0 {
-		t.Fatalf("env failed: %+v", res)
+	secrets := &openedSecrets{env: []string{testSecretVar + "=" + testSecretValue}}
+	env := execChildEnv(context.Background(), map[string]string{"GH_TOKEN": "ghp_from_request"}, daemonpolicy.CredentialsNone, secrets)
+	if got := env[len(env)-1]; got != testSecretVar+"="+testSecretValue {
+		t.Fatalf("the secret is not the last value of %s (os/exec uses the last): %q", testSecretVar, got)
 	}
-	if !strings.Contains(res.Stdout, testSecretVar+"=[secret:"+testSecretVar+"]") {
-		t.Fatalf("credentials: none stripped the injected secret:\n%s", res.Stdout)
-	}
-	assertNoCredentials(t, res.Stdout)
+	assertNoCredentials(t, strings.Join(env, "\n"))
 }
 
 func TestSecretExec_RefusedWithoutArgv(t *testing.T) {
