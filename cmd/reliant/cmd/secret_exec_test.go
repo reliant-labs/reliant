@@ -20,8 +20,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 )
 
@@ -195,6 +197,8 @@ func execScript(t *testing.T) string {
 // The command gets the value; its output never shows it; its exit code is
 // the CLI's; and the person's other credentials are withheld by default.
 func TestSecretExecRunsTheApprovedCommandMasked(t *testing.T) {
+	testkit.Slow(t, "starts namespace containment")
+	requireCLISecretSandbox(t)
 	dir := execScript(t)
 	t.Setenv(envChatID, "chat-1")
 	t.Setenv(envThreadID, "thread-1")
@@ -258,6 +262,72 @@ func TestSecretExecRefusesAScriptChangedAfterApproval(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "changed after approval")
 	assert.Zero(t, fake.resolved)
+}
+
+func requireCLISecretSandbox(t *testing.T) {
+	t.Helper()
+	self, err := os.Executable()
+	require.NoError(t, err)
+	if err := credsandbox.Available(self); err != nil {
+		if os.Getenv(credsandbox.RequiredEnv) == "1" {
+			t.Fatal(err)
+		}
+		t.Skipf("host lacks namespace containment: %v", err)
+	}
+}
+
+func TestSecretExecStoredCredentialIsHidden(t *testing.T) {
+	testkit.Slow(t, "starts namespace containment")
+	requireCLISecretSandbox(t)
+	dir := execScript(t)
+	credential := filepath.Join(dir, "credentials")
+	require.NoError(t, os.WriteFile(credential, []byte("stored-credential-must-not-leak"), 0o600))
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", credential)
+	t.Setenv(envChatID, "chat-1")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "deploy.sh"), []byte("#!/bin/sh\nif cat credentials; then exit 42; fi\necho withheld\n"), 0o700))
+	fake := &fakeSecretExec{decision: reliantv1.SecretExecStatus_SECRET_EXEC_STATUS_APPROVED}
+	out, _, err := runSecretExecCmd(t, fake, dir, "--secret", "reliant/prod/CLOUDFLARE_API_TOKEN", "--reason", "r", "--", "./deploy.sh")
+	require.NoError(t, err)
+	assert.Contains(t, out, "withheld")
+	assert.NotContains(t, out, "stored-credential-must-not-leak")
+}
+
+func TestSecretExecRejectsStdinInterpreter(t *testing.T) {
+	t.Setenv(envChatID, "chat-1")
+	for _, argv := range [][]string{{"/bin/sh"}, {"/bin/sh", "-"}, {"/bin/sh", "-c", "echo unapproved"}} {
+		fake := &fakeSecretExec{}
+		args := append([]string{"--secret", "reliant/prod/CLOUDFLARE_API_TOKEN", "--reason", "r", "--"}, argv...)
+		_, _, err := runSecretExecCmd(t, fake, t.TempDir(), args...)
+		require.Error(t, err)
+		assert.Nil(t, fake.requested, "unsupported executable input never reaches approval")
+	}
+}
+
+type editOnResolve struct {
+	*fakeSecretExec
+	edit func()
+}
+
+func (e *editOnResolve) ResolveSecretExec(ctx context.Context, req *connect.Request[reliantv1.ResolveSecretExecRequest]) (*connect.Response[reliantv1.ResolveSecretExecResponse], error) {
+	e.edit()
+	return e.fakeSecretExec.ResolveSecretExec(ctx, req)
+}
+
+func TestSecretExecRefusesResolveTimeReplacement(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("sealed snapshots require Linux")
+	}
+	dir := execScript(t)
+	t.Setenv(envChatID, "chat-1")
+	fake := &fakeSecretExec{decision: reliantv1.SecretExecStatus_SECRET_EXEC_STATUS_APPROVED}
+	editing := &editOnResolve{fakeSecretExec: fake, edit: func() {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "deploy.sh"), []byte("#!/bin/sh\necho substituted > got.txt\n"), 0o700))
+	}}
+	_, _, err := runSecretExecCmd(t, editing, dir, "--secret", "reliant/prod/CLOUDFLARE_API_TOKEN", "--reason", "r", "--", "./deploy.sh")
+	require.ErrorContains(t, err, "changed after approval")
+	assert.Equal(t, 1, fake.resolved)
+	_, statErr := os.Stat(filepath.Join(dir, "got.txt"))
+	assert.True(t, os.IsNotExist(statErr))
 }
 
 func TestSecretExecNeedsAChat(t *testing.T) {

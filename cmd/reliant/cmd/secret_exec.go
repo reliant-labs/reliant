@@ -19,11 +19,12 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/secretexec"
-	"github.com/reliant-labs/reliant/internal/secretexec/secretprepare"
 	"github.com/reliant-labs/reliant/internal/secretmask"
+	"github.com/reliant-labs/reliant/internal/toolexec/daemonruntime"
 )
 
 // `reliant secret exec` runs one command, here, with stored secrets in its
@@ -239,7 +240,7 @@ func (e *secretExecExitError) Error() string { return fmt.Sprintf("command exite
 func (e *secretExecExitError) ExitCode() int { return e.code }
 
 func runSecretExec(ctx context.Context, client reliantv1connect.SecretExecServiceClient, spec secretExecSpec, stdio secretExecIO) error {
-	prep, err := secretprepare.Describe(ctx, spec.argv, spec.workingDir)
+	prep, err := daemonruntime.DescribeLocalSecretExec(ctx, spec.argv, spec.workingDir)
 	if err != nil {
 		return fmt.Errorf("inspecting the command: %w", err)
 	}
@@ -263,7 +264,7 @@ func runSecretExec(ctx context.Context, client reliantv1connect.SecretExecServic
 	}
 
 	// Approved: inspect the command again, with this run's key.
-	again, err := secretprepare.Describe(ctx, spec.argv, spec.workingDir)
+	again, err := daemonruntime.DescribeLocalSecretExec(ctx, spec.argv, spec.workingDir)
 	if err != nil {
 		return fmt.Errorf("inspecting the command again: %w", err)
 	}
@@ -282,12 +283,23 @@ func runSecretExec(ctx context.Context, client reliantv1connect.SecretExecServic
 	if err != nil {
 		return fmt.Errorf("resolving the secrets: %w", rpcRefusal(err))
 	}
+	// Capture and hash the bytes that will actually run after the network round
+	// trip. The sandbox mounts these sealed copies, never mutable host paths.
+	_, handles, snapshots, err := daemonruntime.SnapshotLocalSecretExec(spec.argv, spec.workingDir, card.GetScriptSha256())
+	if err != nil {
+		return fmt.Errorf("snapshotting the approved command: %w", err)
+	}
+	defer func() {
+		for _, f := range handles {
+			_ = f.Close()
+		}
+	}()
 	opened, err := openSecretExecValues(pub, priv, spec.secrets, resolved.Msg.GetValues())
 	if err != nil {
 		return err
 	}
 	defer opened.zero()
-	return runSecretExecChild(ctx, spec, again, opened, stdio)
+	return runSecretExecChild(ctx, spec, again, opened, stdio, handles, snapshots)
 }
 
 // waitForSecretExec polls until the card is decided. Giving up (timeout or
@@ -402,7 +414,7 @@ func openSecretExecValues(pub, priv *[32]byte, asked map[string]string, values [
 
 // runSecretExecChild runs argv directly (no shell) with the values appended
 // to its environment, its output masked, and returns its exit code.
-func runSecretExecChild(ctx context.Context, spec secretExecSpec, prep secretexec.PrepareResponse, o *openedSecretExec, stdio secretExecIO) error {
+func runSecretExecChild(ctx context.Context, spec secretExecSpec, prep secretexec.PrepareResponse, o *openedSecretExec, stdio secretExecIO, handles []*os.File, snapshots []credsandbox.Snapshot) error {
 	credentials := ""
 	if spec.credentials == daemonpolicy.CredentialsNone {
 		credentials = daemonpolicy.CredentialsNone
@@ -419,10 +431,19 @@ func runSecretExecChild(ctx context.Context, spec secretExecSpec, prep secretexe
 	child.Args[0] = spec.argv[0]
 	child.Dir = spec.workingDir
 	child.Env = env
-	child.Stdin = stdio.in
+	// No interactive executable input can arrive after approval.
+	child.ExtraFiles = handles
+	defer credsandbox.Release(child)
+	if refusal := credsandbox.WrapSecret(child, spec.credentials, credsandbox.Writable{}, snapshots); refusal != "" {
+		return errors.New(refusal)
+	}
 	stdout, stderr := o.masker.Writer(stdio.out), o.masker.Writer(stdio.err)
 	child.Stdout, child.Stderr = stdout, stderr
-	runErr := child.Run()
+	runErr := child.Start()
+	credsandbox.Release(child)
+	if runErr == nil {
+		runErr = child.Wait()
+	}
 	_ = stdout.Close()
 	_ = stderr.Close()
 	for _, l := range o.lines {

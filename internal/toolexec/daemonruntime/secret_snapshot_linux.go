@@ -19,24 +19,28 @@ import (
 
 // snapshotSecretExec hashes the copies that actually run, not the host paths.
 // Sealed anonymous files cannot be changed by another tool while queued.
-func snapshotSecretExec(req daemon.RunCommandRequest) (argv []string, handles []*os.File, snapshots []credsandbox.Snapshot, err error) {
-	argv = append([]string(nil), req.Argv...)
+func snapshotSecretExec(req daemon.RunCommandRequest) ([]string, []*os.File, []credsandbox.Snapshot, error) {
+	return snapshotApprovedInputs(req.Argv, req.WorkingDir, req.SecretEnv.ScriptSHA256)
+}
+
+func snapshotApprovedInputs(args []string, dir, digest string) (argv []string, handles []*os.File, snapshots []credsandbox.Snapshot, err error) {
+	argv = append([]string(nil), args...)
 	defer func() {
 		if err != nil {
 			closeSecretSnapshots(handles)
 		}
 	}()
-	inputs, classifyErr := resolvedSecretExecInputs(req.Argv, req.WorkingDir)
+	inputs, classifyErr := resolvedSecretExecInputs(args, dir)
 	if classifyErr != nil {
 		err = classifyErr
 		return
 	}
 	var files []secretexec.PreparedFile
-	for i, arg := range req.Argv {
+	for i, arg := range args {
 		if !inputs[i] {
 			continue
 		}
-		path := resolveArgv(i, arg, req.WorkingDir)
+		path := resolveArgv(i, arg, dir)
 		if path == "" {
 			continue
 		}
@@ -73,7 +77,7 @@ func snapshotSecretExec(req daemon.RunCommandRequest) (argv []string, handles []
 		files = append(files, secretexec.PreparedFile{ArgvIndex: i, Path: path, SHA256: hex.EncodeToString(h.Sum(nil))})
 		snapshots = append(snapshots, credsandbox.Snapshot{FD: 3 + len(snapshots), Path: path})
 	}
-	if len(files) == 0 || files[0].ArgvIndex != 0 || secretexec.FilesDigest(files) != req.SecretEnv.ScriptSHA256 {
+	if len(files) == 0 || files[0].ArgvIndex != 0 || secretexec.FilesDigest(files) != digest {
 		err = fmt.Errorf("a file the command runs changed after approval: approve again")
 	}
 	return

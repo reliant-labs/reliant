@@ -5,6 +5,8 @@ import (
 	"flag"
 	"os"
 	"testing"
+
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 )
 
 // TestMain clears the platform-stated daemon identity. These tests also run
@@ -20,6 +22,7 @@ import (
 // Outside -short it starts evaluating this package's KCL fixtures in the
 // background (prewarmKCLFixtures, kcl_eval_cache_test.go).
 func TestMain(m *testing.M) {
+	credsandbox.Dispatch()
 	for _, name := range []string{
 		"RELIANT_DAEMON_TYPE",
 		"DAEMON_DATA_DIR",
