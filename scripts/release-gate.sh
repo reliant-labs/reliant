@@ -831,7 +831,25 @@ timed_out_packages() { lane_packages 'select(.Action == "output" and ((.Output /
 # v1.57.0-rc.1's lane lost it at 02:06 and every DB-backed test still running
 # failed on it, in 51 packages, while the 38 of them rerun alone (for a
 # timeout) all passed.
-pg_lost_packages() { lane_packages 'select(.Action == "output" and ((.Output // "") | test("SQLSTATE 57P0[13]|pgtest-check: FAILED")))' "$@"; }
+pg_lost_packages() {
+  local d
+  for d in "$@"; do
+    [ -s "$d/results.json" ] || continue
+    # Only retry when every failed test has attributable shutdown evidence.
+    # Parent failures may inherit evidence from failed descendants, but output
+    # from passing tests or the package itself cannot explain a test failure.
+    jq -srR '
+      [split("\n")[] | fromjson? | select(type == "object")]
+      | group_by(.Package)[]
+      | . as $events
+      | [ .[] | select(.Action == "fail" and (.Test // "") != "") | .Test ] | unique as $failed
+      | [$events[] | select(.Action == "output" and ((.Output // "") | test("SQLSTATE 57P0[13]|pgtest-check: FAILED")))
+         | .Test as $t | select($failed | index($t)) | $t] as $lost
+      | select(($failed | length) > 0)
+      | select(all($failed[]; . as $t | any($lost[]; . == $t or startswith($t + "/"))))
+      | $events[0].Package' "$d/results.json" 2>/dev/null
+  done | sort -u
+}
 # A package that failed (a test, its binary, its build).
 failed_packages() { lane_packages 'select(.Action == "fail" and (.Test // "") == "")' "$@"; }
 
@@ -877,9 +895,10 @@ go_test_lane() {
 #      rerun ONCE, alone, under its budget. When every failure of the step was
 #      a timeout and every rerun passed, the step passes; the record keeps
 #      what was rerun (go_reruns). A real failure is never rerun.
-#   3. A package that failed on the shared test Postgres going away
-#      (pg_lost_packages) is a host failure too: it is rerun once, alone,
-#      like a timeout, on a server that answers. Its rerun must pass.
+#   3. A package whose failed tests all report the shared test Postgres
+#      going away (pg_lost_packages) is a host failure too: it is rerun once,
+#      alone, like a timeout, on a server that answers. Its rerun must pass.
+#      Mixed or unattributable failures are retained without a rerun.
 # Without a test record (FORGE_TESTS=off) there is no event stream to tell a
 # timeout from a failure, so a failure stays a failure.
 test_go() {
