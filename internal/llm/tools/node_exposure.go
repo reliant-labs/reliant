@@ -92,12 +92,13 @@ var nodeExposedTools = []NodeExposure{
 	{Tool: ToolListGtmCrmOutbox, OutputType: reflect.TypeOf(ListGtmCrmOutboxOutput{})},
 	{Tool: ToolResolveGtmCrmStage, OutputType: reflect.TypeOf(ResolveGtmCrmStageOutput{})},
 	{Tool: ToolAckGtmCrmSync, OutputType: reflect.TypeOf(AckGtmCrmSyncOutput{})},
-	// The event finder's first and last steps (gtm_event_tools.go): read
-	// the org's preferences and enabled sources, and save the judged
-	// candidates as SUGGESTED. No model: the workflow fetches each source
+	// The event finder's steps (gtm_event_tools.go): read the org's
+	// preferences and enabled sources, parse each fetched body in Go, and
+	// save the judged candidates as SUGGESTED. No model: the workflow fetches each source
 	// with http/request@1 (the platform's egress rules), a person decides
 	// every status past SUGGESTED, and nothing leaves Reliant.
 	{Tool: ToolGetGtmEventFinderConfig, OutputType: reflect.TypeOf(GetGtmEventFinderConfigOutput{})},
+	{Tool: ToolParseGtmEventFeed, OutputType: reflect.TypeOf(ParseGtmEventFeedOutput{})},
 	{Tool: ToolSaveGtmEvents, OutputType: reflect.TypeOf(SaveGtmEventsOutput{})},
 }
 

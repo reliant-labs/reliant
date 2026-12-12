@@ -589,6 +589,11 @@ message Project {
   // case, sorted, each once (SetProjectTags). A project group's tag rule
   // selects projects by them.
   repeated string tags = 22;
+  // True for a project with no checkout: it lives only in Reliant, on no
+  // machine (CreateProjectRequest.no_checkout). Its chats, runs and
+  // automations run with no machine (server tools only), path names no
+  // folder, and nothing ever makes one for it. Fixed at creation.
+  bool no_checkout = 23;
 }
 
 // ProjectDaemon records that a daemon has a local clone of a project.
@@ -762,6 +767,14 @@ message CreateProjectRequest {
   // its own org. Unset is the caller's default org. An existing project that is
   // attached keeps its own org.
   optional string org_id = 6;
+
+  // Create a project with no checkout: no machine, no folder, no repository
+  // (Project.no_checkout). Its chats, runs and automations run with no
+  // machine. Only name is needed: path must be empty (the server names the
+  // project's path, which is never a folder) and daemon_id unset, or the
+  // request is INVALID_ARGUMENT. No machine is contacted. Unset or false
+  // creates a project on a machine, as before this field existed.
+  bool no_checkout = 7;
 }
 
 // CreateProjectResponse returns the created project

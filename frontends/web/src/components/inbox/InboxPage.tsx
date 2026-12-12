@@ -81,6 +81,7 @@ const SECTION_TITLE: Record<InboxItemKind, string> = {
   [InboxItemKind.AUTOMATION_NO_ORG_ACCOUNT]: "Automations paused: no organization AI account",
   [InboxItemKind.AUTOMATIONS_ON_PERSONAL_ACCOUNTS]: "Automations on your own AI accounts",
   [InboxItemKind.NOTICE]: "Notices",
+  [InboxItemKind.ML_REMEDIATION]: "ML remediation proposals",
 };
 
 /** Section the items by kind, preserving category priority and each kind's server order. */

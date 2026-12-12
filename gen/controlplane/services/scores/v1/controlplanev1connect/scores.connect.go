@@ -39,6 +39,12 @@ const (
 	// ScoresServiceListScoresProcedure is the fully-qualified name of the ScoresService's ListScores
 	// RPC.
 	ScoresServiceListScoresProcedure = "/controlplane.v1.ScoresService/ListScores"
+	// ScoresServiceListEvaluatorsProcedure is the fully-qualified name of the ScoresService's
+	// ListEvaluators RPC.
+	ScoresServiceListEvaluatorsProcedure = "/controlplane.v1.ScoresService/ListEvaluators"
+	// ScoresServiceSetEvaluatorStateProcedure is the fully-qualified name of the ScoresService's
+	// SetEvaluatorState RPC.
+	ScoresServiceSetEvaluatorStateProcedure = "/controlplane.v1.ScoresService/SetEvaluatorState"
 )
 
 // ScoresServiceClient is a client for the controlplane.v1.ScoresService service.
@@ -60,6 +66,25 @@ type ScoresServiceClient interface {
 	//
 	// forge:custom — see CreateScore.
 	ListScores(context.Context, *connect.Request[v1.ListScoresRequest]) (*connect.Response[v1.ListScoresResponse], error)
+	// ListEvaluators lists the online LLM-as-judge evaluators environment_id's
+	// CURRENT release declares (its evals.yaml, forge
+	// docs/proposals/llm-agent-observability.md §6.2) with each one's live
+	// state: off, with no budget, until a person turns it on. A state set for
+	// an evaluator the release no longer declares is listed with declared
+	// false: it judges nothing.
+	//
+	// forge:custom — what an evaluator is lives in the release shape and its
+	// live state in genai_evaluator_states; neither is a CRUD entity.
+	ListEvaluators(context.Context, *connect.Request[v1.ListEvaluatorsRequest]) (*connect.Response[v1.ListEvaluatorsResponse], error)
+	// SetEvaluatorState turns one evaluator on or off in environment_id, and
+	// sets its sample rate and monthly judge budget. Turning one on SPENDS the
+	// org's LLM wallet (each judge call bills at the gateway's passthrough
+	// price), so it is a person's act, by an owner or admin of the org: a
+	// machine credential is refused. The evaluator must be declared by the
+	// environment's current release to be turned on.
+	//
+	// forge:custom — see ListEvaluators.
+	SetEvaluatorState(context.Context, *connect.Request[v1.SetEvaluatorStateRequest]) (*connect.Response[v1.SetEvaluatorStateResponse], error)
 }
 
 // NewScoresServiceClient constructs a client for the controlplane.v1.ScoresService service. By
@@ -86,13 +111,28 @@ func NewScoresServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listEvaluators: connect.NewClient[v1.ListEvaluatorsRequest, v1.ListEvaluatorsResponse](
+			httpClient,
+			baseURL+ScoresServiceListEvaluatorsProcedure,
+			connect.WithSchema(scoresServiceMethods.ByName("ListEvaluators")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		setEvaluatorState: connect.NewClient[v1.SetEvaluatorStateRequest, v1.SetEvaluatorStateResponse](
+			httpClient,
+			baseURL+ScoresServiceSetEvaluatorStateProcedure,
+			connect.WithSchema(scoresServiceMethods.ByName("SetEvaluatorState")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // scoresServiceClient implements ScoresServiceClient.
 type scoresServiceClient struct {
-	createScore *connect.Client[v1.CreateScoreRequest, v1.CreateScoreResponse]
-	listScores  *connect.Client[v1.ListScoresRequest, v1.ListScoresResponse]
+	createScore       *connect.Client[v1.CreateScoreRequest, v1.CreateScoreResponse]
+	listScores        *connect.Client[v1.ListScoresRequest, v1.ListScoresResponse]
+	listEvaluators    *connect.Client[v1.ListEvaluatorsRequest, v1.ListEvaluatorsResponse]
+	setEvaluatorState *connect.Client[v1.SetEvaluatorStateRequest, v1.SetEvaluatorStateResponse]
 }
 
 // CreateScore calls controlplane.v1.ScoresService.CreateScore.
@@ -103,6 +143,16 @@ func (c *scoresServiceClient) CreateScore(ctx context.Context, req *connect.Requ
 // ListScores calls controlplane.v1.ScoresService.ListScores.
 func (c *scoresServiceClient) ListScores(ctx context.Context, req *connect.Request[v1.ListScoresRequest]) (*connect.Response[v1.ListScoresResponse], error) {
 	return c.listScores.CallUnary(ctx, req)
+}
+
+// ListEvaluators calls controlplane.v1.ScoresService.ListEvaluators.
+func (c *scoresServiceClient) ListEvaluators(ctx context.Context, req *connect.Request[v1.ListEvaluatorsRequest]) (*connect.Response[v1.ListEvaluatorsResponse], error) {
+	return c.listEvaluators.CallUnary(ctx, req)
+}
+
+// SetEvaluatorState calls controlplane.v1.ScoresService.SetEvaluatorState.
+func (c *scoresServiceClient) SetEvaluatorState(ctx context.Context, req *connect.Request[v1.SetEvaluatorStateRequest]) (*connect.Response[v1.SetEvaluatorStateResponse], error) {
+	return c.setEvaluatorState.CallUnary(ctx, req)
 }
 
 // ScoresServiceHandler is an implementation of the controlplane.v1.ScoresService service.
@@ -124,6 +174,25 @@ type ScoresServiceHandler interface {
 	//
 	// forge:custom — see CreateScore.
 	ListScores(context.Context, *connect.Request[v1.ListScoresRequest]) (*connect.Response[v1.ListScoresResponse], error)
+	// ListEvaluators lists the online LLM-as-judge evaluators environment_id's
+	// CURRENT release declares (its evals.yaml, forge
+	// docs/proposals/llm-agent-observability.md §6.2) with each one's live
+	// state: off, with no budget, until a person turns it on. A state set for
+	// an evaluator the release no longer declares is listed with declared
+	// false: it judges nothing.
+	//
+	// forge:custom — what an evaluator is lives in the release shape and its
+	// live state in genai_evaluator_states; neither is a CRUD entity.
+	ListEvaluators(context.Context, *connect.Request[v1.ListEvaluatorsRequest]) (*connect.Response[v1.ListEvaluatorsResponse], error)
+	// SetEvaluatorState turns one evaluator on or off in environment_id, and
+	// sets its sample rate and monthly judge budget. Turning one on SPENDS the
+	// org's LLM wallet (each judge call bills at the gateway's passthrough
+	// price), so it is a person's act, by an owner or admin of the org: a
+	// machine credential is refused. The evaluator must be declared by the
+	// environment's current release to be turned on.
+	//
+	// forge:custom — see ListEvaluators.
+	SetEvaluatorState(context.Context, *connect.Request[v1.SetEvaluatorStateRequest]) (*connect.Response[v1.SetEvaluatorStateResponse], error)
 }
 
 // NewScoresServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -146,12 +215,29 @@ func NewScoresServiceHandler(svc ScoresServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	scoresServiceListEvaluatorsHandler := connect.NewUnaryHandler(
+		ScoresServiceListEvaluatorsProcedure,
+		svc.ListEvaluators,
+		connect.WithSchema(scoresServiceMethods.ByName("ListEvaluators")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	scoresServiceSetEvaluatorStateHandler := connect.NewUnaryHandler(
+		ScoresServiceSetEvaluatorStateProcedure,
+		svc.SetEvaluatorState,
+		connect.WithSchema(scoresServiceMethods.ByName("SetEvaluatorState")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.ScoresService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ScoresServiceCreateScoreProcedure:
 			scoresServiceCreateScoreHandler.ServeHTTP(w, r)
 		case ScoresServiceListScoresProcedure:
 			scoresServiceListScoresHandler.ServeHTTP(w, r)
+		case ScoresServiceListEvaluatorsProcedure:
+			scoresServiceListEvaluatorsHandler.ServeHTTP(w, r)
+		case ScoresServiceSetEvaluatorStateProcedure:
+			scoresServiceSetEvaluatorStateHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -167,4 +253,12 @@ func (UnimplementedScoresServiceHandler) CreateScore(context.Context, *connect.R
 
 func (UnimplementedScoresServiceHandler) ListScores(context.Context, *connect.Request[v1.ListScoresRequest]) (*connect.Response[v1.ListScoresResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.ListScores is not implemented"))
+}
+
+func (UnimplementedScoresServiceHandler) ListEvaluators(context.Context, *connect.Request[v1.ListEvaluatorsRequest]) (*connect.Response[v1.ListEvaluatorsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.ListEvaluators is not implemented"))
+}
+
+func (UnimplementedScoresServiceHandler) SetEvaluatorState(context.Context, *connect.Request[v1.SetEvaluatorStateRequest]) (*connect.Response[v1.SetEvaluatorStateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ScoresService.SetEvaluatorState is not implemented"))
 }
