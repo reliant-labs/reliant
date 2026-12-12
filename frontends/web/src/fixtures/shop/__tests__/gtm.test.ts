@@ -910,6 +910,9 @@ describe("the writes", () => {
       listEventSources: () => client.listEventSources(other),
       upsertEventSource: () => client.upsertEventSource({ ...other, kind: GtmEventSourceKind.ICAL, url: "https://x.example/a.ics" }),
       deleteEventSource: () => client.deleteEventSource({ ...other, id: "x" }),
+      // Hosted blog.
+      getGtmBlog: () => client.getGtmBlog(other), saveGtmBlog: () => client.saveGtmBlog({ ...other, title: "x", channelId: "x" }),
+      publishItemToBlog: () => client.publishItemToBlog({ ...other, id: "x" }), unpublishItemFromBlog: () => client.unpublishItemFromBlog({ ...other, id: "x" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; N5 added seven
@@ -919,11 +922,11 @@ describe("the writes", () => {
     // prospects rpcs (gtm_prospects.proto), and N12 the eight CRM sync and
     // settings rpcs (gtm_crm.proto), compose added RecordItemPublication,
     // share links six (gtm_share.proto), events eleven
-    // (gtm_events.proto and UpdateGtmEventPreferences), the mail app
-    // MarkItemEmailSent, recorded metrics their list and upsert
-    // (gtm_metrics.proto), and RenderDeck renders a DECK item's preview
-    // (gtm_deck.proto).
-    expect(GtmService.methods.length).toBe(114);
+    // (gtm_events.proto and UpdateGtmEventPreferences),
+    // the hosted blog its four (gtm_blog.proto), the mail app MarkItemEmailSent,
+    // recorded metrics their list and upsert (gtm_metrics.proto), and
+    // RenderDeck renders a DECK item's preview (gtm_deck.proto).
+    expect(GtmService.methods.length).toBe(118);
   });
 
   it("records a compose publication in memory, validates its URL and refuses a second publication", async () => {
