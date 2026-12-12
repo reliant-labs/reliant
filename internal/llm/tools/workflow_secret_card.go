@@ -15,6 +15,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/secretasks"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
@@ -391,6 +393,11 @@ func (c workflowChange) card() (string, error) {
 	if c.DraftID != "" && c.OldName != c.NewName {
 		lines = append(lines, "Renamed: "+flattenLine(c.OldName)+" → "+name)
 	}
+	asks, err := c.secretAskLines()
+	if err != nil {
+		return "", err
+	}
+	lines = append(lines, asks...)
 
 	added, removed := setDiff(c.Before.allHosts(), c.After.allHosts())
 	if n := len(added) + len(removed); n > workflowCardHosts {
@@ -559,4 +566,37 @@ func sortedSet(set map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// workflowCardAsks is the most secret requests a card lists.
+const workflowCardAsks = 20
+
+// secretAskLines is one row per secret the definition after the change asks
+// for (mint: or request:), hosts first, and a note that approving the change
+// as an owner or admin of the organization approves them too: the save files
+// them, and the approver's app decides them at control-plane, as them.
+func (c workflowChange) secretAskLines() ([]string, error) {
+	if c.After.Unparsed || strings.TrimSpace(c.NewDef) == "" {
+		return nil, nil
+	}
+	wf, err := wfyaml.ParseDraftWorkflow([]byte(c.NewDef))
+	if err != nil {
+		return nil, nil
+	}
+	asks, _ := secretasks.All(wf)
+	if len(asks) == 0 {
+		return nil, nil
+	}
+	if len(asks) > workflowCardAsks {
+		return nil, errWorkflowCardTooLarge(fmt.Sprintf("it asks for %d secrets, more than %d", len(asks), workflowCardAsks))
+	}
+	lines := make([]string, 0, len(asks)+1)
+	for _, a := range asks {
+		lines = append(lines, "Secret request: "+flattenLine(a.Describe()))
+	}
+	note := "Secret requests: filed for the saved version; approving this as an owner or admin of the organization approves them too"
+	if c.status != db.WorkflowDraftStatusComplete {
+		note = "Secret requests: not filed while the workflow is a draft"
+	}
+	return append(lines, note), nil
 }

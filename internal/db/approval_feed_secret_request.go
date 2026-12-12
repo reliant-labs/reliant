@@ -30,7 +30,7 @@ func SecretRequestCardMessage(c *core.SecretRequestCard, status int32) *reliantv
 	out := &reliantv1.SecretRequestCard{
 		RequestId: c.RequestID, OrgId: c.OrgID, EnvironmentId: c.EnvironmentID, Environment: c.Environment,
 		SecretName: c.SecretName, Kind: c.RequestKind, Scopes: c.Scopes, Ttl: c.TTL, Hosts: c.Hosts,
-		Reason: c.Reason, RequestedBy: c.RequestedBy, RunId: c.RunID, DecidedBy: c.DecidedBy,
+		Reason: c.Reason, RequestedBy: c.RequestedBy, RunId: c.RunID, DecidedBy: c.DecidedBy, ToolCallId: c.ToolCallID,
 		RequestedAt: c.RequestedAt.UTC().Format(time.RFC3339),
 		Status:      secretRequestCardStatus(c, status),
 		Workflow: &reliantv1.ConnectionGrantWorkflow{

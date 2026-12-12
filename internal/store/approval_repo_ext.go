@@ -192,8 +192,8 @@ LEFT JOIN workflows rw ON rw.id = ch.workflow_id
 LEFT JOIN pending_input_gates g ON g.kind = 'approval' AND g.id = a.id
 WHERE a.status = 1
   AND (
-      ch.id IS NULL
-      OR ch.state = 3
+      ((ch.id IS NULL OR ch.state = 3)
+          AND a.entity_id NOT LIKE 'secret_request:%')
       OR CASE WHEN COALESCE(a.metadata, '') LIKE '%"` + core.ApprovalMetadataSecretExecCLI + `"%'
           THEN (a.metadata::jsonb -> '` + core.ApprovalMetadataSecretExecCLI + `' ->> 'expires_at')::timestamptz < CURRENT_TIMESTAMP
           ELSE false END
