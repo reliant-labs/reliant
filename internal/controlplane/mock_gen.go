@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=134d6da2fa8112deae61697f0e7c248fe33329404b52ee69dce0ac80b8cc3e20
+// forge:hash=9f8f0989b2c5830bb519c2b6afd169390e863de74b5508c81adaadf8d816ef3f
 
 // MockService is a test mock for the Service interface.
 //
@@ -50,6 +50,7 @@ type MockService struct {
 	PreviewProjectOrgMoveFunc               func(context.Context, ProjectOrgMovePreviewQuery) (*ProjectOrgMovePreview, error)
 	NotifyOrgKeyRejectedFunc                func(context.Context, OrgKeyRejectedNotice) (bool, error)
 	NotifyOrgAutomationNoOrgAccountFunc     func(context.Context, OrgAutomationNoOrgAccountNotice) (bool, error)
+	NotifyMemberUnreadNoticesFunc           func(context.Context, MemberUnreadNotice) (MemberUnreadAnswer, error)
 	PublishOrgSiteFunc                      func(context.Context, string, string, []byte) (OrgSite, bool, error)
 	GetOrgSiteFunc                          func(context.Context, string, string) (OrgSite, error)
 	GetModelListPricesFunc                  func(context.Context, []ModelRef) ([]ModelListPrice, time.Time, error)
@@ -275,6 +276,15 @@ func (m *MockService) NotifyOrgAutomationNoOrgAccount(ctx context.Context, n Org
 		return m.NotifyOrgAutomationNoOrgAccountFunc(ctx, n)
 	}
 	return false, contractkit.MockNotSet("MockService", "NotifyOrgAutomationNoOrgAccount")
+}
+
+// NotifyMemberUnreadNotices records the call and delegates to NotifyMemberUnreadNoticesFunc when set.
+func (m *MockService) NotifyMemberUnreadNotices(ctx context.Context, n MemberUnreadNotice) (MemberUnreadAnswer, error) {
+	m.Recorder.Record("NotifyMemberUnreadNotices", ctx, n)
+	if m.NotifyMemberUnreadNoticesFunc != nil {
+		return m.NotifyMemberUnreadNoticesFunc(ctx, n)
+	}
+	return MemberUnreadAnswer{}, contractkit.MockNotSet("MockService", "NotifyMemberUnreadNotices")
 }
 
 // PublishOrgSite records the call and delegates to PublishOrgSiteFunc when set.
@@ -869,6 +879,26 @@ func (m *MockService) NotifyOrgAutomationNoOrgAccountCalls() []MockServiceNotify
 		var r MockServiceNotifyOrgAutomationNoOrgAccountCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.N, _ = c.Args[1].(OrgAutomationNoOrgAccountNotice)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceNotifyMemberUnreadNoticesCall is one recorded call of MockService.NotifyMemberUnreadNotices, one
+// field per parameter.
+type MockServiceNotifyMemberUnreadNoticesCall struct {
+	Ctx context.Context
+	N   MemberUnreadNotice
+}
+
+// NotifyMemberUnreadNoticesCalls returns every recorded NotifyMemberUnreadNotices call, oldest first, with
+// its arguments typed. It reads the same log as Calls("NotifyMemberUnreadNotices").
+func (m *MockService) NotifyMemberUnreadNoticesCalls() []MockServiceNotifyMemberUnreadNoticesCall {
+	var out []MockServiceNotifyMemberUnreadNoticesCall
+	for _, c := range m.Recorder.Calls("NotifyMemberUnreadNotices") {
+		var r MockServiceNotifyMemberUnreadNoticesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.N, _ = c.Args[1].(MemberUnreadNotice)
 		out = append(out, r)
 	}
 	return out
