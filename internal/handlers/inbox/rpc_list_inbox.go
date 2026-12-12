@@ -80,7 +80,7 @@ func (s *Service) ListInbox(
 	}
 	// The read may be shared with concurrent calls (sharedRead): this
 	// response gets its own copies.
-	for _, shared := range [][]*reliantv1.InboxItem{read.failing, read.storage, read.declarations, read.recovery, read.orgKeys, read.automationNotices, read.notices} {
+	for _, shared := range [][]*reliantv1.InboxItem{read.failing, read.storage, read.declarations, read.recovery, read.orgKeys, read.automationNotices, read.notices, read.mlRemediations, read.connectionGrants} {
 		for _, it := range shared {
 			items = append(items, proto.CloneOf(it))
 		}
@@ -98,8 +98,10 @@ func (s *Service) ListInbox(
 	inProject := func(it *reliantv1.InboxItem) bool {
 		// A machine's storage, and its worktrees, are not any project's:
 		// they show in every scope.
+		// Nor is an org's ML fleet.
 		return it.ProjectId == projectID || it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE ||
-			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM
+			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM ||
+			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION
 	}
 	// What the Inbox lists of what is left: the categories asked for, or the
 	// person's filters. Every count below is of what is listed. Unscoped,
@@ -284,6 +286,15 @@ func (s *Service) readInbox(ctx context.Context, userID string) (*inboxReads, er
 	})
 	g.Go(func() error {
 		err := lim.do(gctx, func() (err error) {
+			out.connectionGrants, err = s.connectionGrantItems(gctx, userID)
+			return err
+		})
+		// Advisory: an administrator also finds them under the connection's Requests.
+		advisory("Failed to list the pending connection access requests of the caller for inbox", err)
+		return nil
+	})
+	g.Go(func() error {
+		err := lim.do(gctx, func() (err error) {
 			out.automationNotices, err = s.automationNoticeItems(gctx, userID)
 			return err
 		})
@@ -299,6 +310,11 @@ func (s *Service) readInbox(ctx context.Context, userID string) (*inboxReads, er
 		// Advisory: a notice is informational, and the run that sent it
 		// keeps its result.
 		advisory("Failed to list the caller's notices for inbox", err)
+		return nil
+	})
+	g.Go(func() error {
+		// No pool connection: control-plane calls only.
+		out.mlRemediations = s.mlRemediationItems(gctx, userID)
 		return nil
 	})
 	// Recoveries are durable catalog entries, NOT machine storage observations.

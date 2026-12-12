@@ -33,6 +33,7 @@ import { logger } from "../../lib/logger";
 import { useGitStatusRefreshTrigger } from "../../store/gitStatusStore";
 import { useFileTreePushRefresh } from "./useFileTreePushRefresh";
 import { withAncestorsExpanded } from "./treePaths";
+import { NO_CHECKOUT_EMPTY_COPY } from "../Projects/projectCopy";
 import type { FileNode } from "./index";
 import { useCurrentWorktree, useActiveWorktreeId } from "../../hooks/worktree-queries";
 
@@ -490,7 +491,9 @@ export function RightSidebar() {
   // arrow keys move along the strip (and open what they land on), and each
   // tab's status dot is in its accessible name, not only its colour.
   const tabRefs = useRef<Partial<Record<RightSidebarTab, HTMLButtonElement | null>>>({});
-  const tabs: Array<{
+  // A project with no checkout has no files, changes or terminal to show.
+  const noCheckout = Boolean(currentProject?.no_checkout);
+  const allTabs: Array<{
     id: RightSidebarTab;
     label: string;
     tooltip: string;
@@ -547,6 +550,7 @@ export function RightSidebar() {
         ]
       : []),
   ];
+  const tabs = noCheckout ? allTabs.filter((tab) => tab.id !== "files" && tab.id !== "changes") : allTabs;
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const last = tabs.length - 1;
@@ -633,7 +637,7 @@ export function RightSidebar() {
         {/* Terminal toggle. Not a tab — the terminal panel lives below the
             viewer, so this shows/hides it rather than switching sidebar
             content. Separated by a divider to make that distinction visible. */}
-        {currentProject && (
+        {currentProject && !noCheckout && (
           <>
             <span aria-hidden="true" className="self-center h-4 w-px shrink-0 bg-border mx-1" />
             <Tooltip content={withShortcut(isTerminalOpen ? "Hide terminal" : "Show terminal", shortcuts.terminal)} side="bottom" delay={300} triggerClassName="inline-flex h-full w-8 shrink-0">
@@ -662,8 +666,8 @@ export function RightSidebar() {
       </div>
 
       {/* Header and search bar - only show for files tab */}
-      {activeSidebarTab === "files" && currentProject && <FileScopeSwitcher hasChat={!!activeChatId} />}
-      {activeSidebarTab === "files" && fileScope === "project" && (
+      {activeSidebarTab === "files" && currentProject && !noCheckout && <FileScopeSwitcher hasChat={!!activeChatId} />}
+      {activeSidebarTab === "files" && fileScope === "project" && !noCheckout && (
         <FileTreeToolbar
           projectName={currentProject?.name}
           onNewFile={handleToolbarNewFile}
@@ -681,7 +685,14 @@ export function RightSidebar() {
         id="right-sidebar-panel"
         aria-labelledby={`right-sidebar-tab-${activeSidebarTab}`}
       >
+        {/* The tab saved for this project may be one it no longer offers. */}
+        {noCheckout && (activeSidebarTab === "files" || activeSidebarTab === "changes") && (
+          <div className="flex items-center justify-center h-full px-4 text-center text-muted-foreground text-sm" data-testid="right-sidebar-no-checkout">
+            {NO_CHECKOUT_EMPTY_COPY}
+          </div>
+        )}
         {/* Keep FileTree mounted but hidden to preserve state and scroll position */}
+        {!noCheckout && (
         <div className={cn("flex-1 overflow-y-auto", (activeSidebarTab !== "files" || fileScope !== "project") && "hidden")}>
           <FileTree
             ref={fileTreeRef}
@@ -704,7 +715,8 @@ export function RightSidebar() {
             enableUploads
           />
         </div>
-        {activeSidebarTab === "files" && fileScope !== "project" && currentProject && (
+        )}
+        {activeSidebarTab === "files" && fileScope !== "project" && currentProject && !noCheckout && (
           <div className="flex-1 min-h-0">
             <MachineBrowser
               key={fileScope}
@@ -716,7 +728,7 @@ export function RightSidebar() {
           </div>
         )}
         {activeSidebarTab === "files" && <UploadProgressPanel />}
-        {activeSidebarTab === "changes" && (
+        {activeSidebarTab === "changes" && !noCheckout && (
           <div className="flex-1 overflow-y-auto">
             {currentProject ? (
               <RecentChanges 

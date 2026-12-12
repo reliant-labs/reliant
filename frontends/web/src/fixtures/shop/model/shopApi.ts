@@ -114,5 +114,7 @@ function buildShopApi(now: number, app: string): ObservabilityApi {
     ...shopSessions(now),
     ...shopDashboards(now, app),
     ...shopMetrics(now),
+    // shop captures no GenAI content: the demo shows the honest "not captured" state.
+    getGenAIContent: async () => ({ state: "capture-off" as const, items: [], truncated: false }),
   };
 }

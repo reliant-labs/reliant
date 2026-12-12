@@ -13,12 +13,16 @@
  * neither can run, so the dialog leads with the step that fixes it: Connect a
  * machine (chatSetupPath: Settings › Machines, which creates a cloud machine
  * or pairs the person's computer; the wizard for one not yet onboarded).
+ * The third, Start without a repo, needs no machine (a project with no
+ * checkout), so it is offered always — beside Connect a machine, never
+ * instead of it.
  */
 
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Laptop, Loader2 } from "lucide-react";
 
 import Button from "../forge-ui/button";
+import Input from "../forge-ui/input";
 import Modal from "../forge-ui/modal";
 import { cn } from "../../lib/utils";
 import { useAddProjectDialogStore } from "../../store/addProjectDialogStore";
@@ -27,13 +31,21 @@ import { CloneTargetPicker } from "./CloneTargetPicker";
 import { DirectoryPicker } from "./DirectoryPicker";
 import { RepoSelector } from "./RepoSelector";
 import { pickerButton } from "./picker/buttonStyles";
-import { ADD_PROJECT_LABEL, CLONE_REPOSITORY_LABEL, CONNECT_MACHINE_LABEL, PROJECT_DEFINITION, PROJECT_NEEDS_MACHINE_COPY } from "./projectCopy";
+import {
+  ADD_PROJECT_LABEL,
+  CLONE_REPOSITORY_LABEL,
+  CONNECT_MACHINE_LABEL,
+  NO_CHECKOUT_PROJECT_COPY,
+  NO_CHECKOUT_PROJECT_LABEL,
+  PROJECT_DEFINITION,
+  PROJECT_NEEDS_MACHINE_COPY,
+} from "./projectCopy";
 import { useAddProject } from "./useAddProject";
 import { chatSetupPath } from "../OnboardingFlow/onboardingGatePolicy";
 import { useChatSetup } from "../OnboardingFlow/useChatSetup";
 import { demoAccountDialog } from "@/lib/demoLayer";
 
-type Step = "choose" | "clone";
+type Step = "choose" | "clone" | "new";
 
 export function AddProjectDialog() {
   const isOpen = useAddProjectDialogStore((state) => state.isOpen);
@@ -58,10 +70,12 @@ export function AddProjectDialog() {
     setChosenCloneDaemonId,
     cloneRepo,
     openFolderPath,
+    createNoCheckoutProject,
     cloneStatus,
   } = useAddProject({
     onAdded: handleClose,
     onChooseClone: () => setStep("clone"),
+    onChooseNew: () => setStep("new"),
     onChooseFolderInBrowser: () => {
       // The folder browser is its own dialog; this one steps aside for it.
       close();
@@ -82,6 +96,10 @@ export function AddProjectDialog() {
     setStep(!daemonLoading && !needsMachine ? "clone" : "choose");
   }, [isOpen, method, daemonLoading, needsMachine]);
 
+  useEffect(() => {
+    if (isOpen && method === "new") setStep("new");
+  }, [isOpen, method]);
+
   const openAction = actions.find((a) => a.kind === "open");
   useEffect(() => {
     if (!isOpen || !method) return;
@@ -100,11 +118,11 @@ export function AddProjectDialog() {
       <Modal
         open={isOpen}
         onClose={handleClose}
-        title={step === "clone" ? CLONE_REPOSITORY_LABEL : ADD_PROJECT_LABEL}
+        title={step === "clone" ? CLONE_REPOSITORY_LABEL : step === "new" ? NO_CHECKOUT_PROJECT_LABEL : ADD_PROJECT_LABEL}
         description={step === "choose" ? PROJECT_DEFINITION : undefined}
         size={step === "clone" ? "lg" : "md"}
         headerActions={
-          step === "clone" && method !== "clone" ? (
+          step !== "choose" && method !== step ? (
             <button
               type="button"
               onClick={() => setStep("choose")}
@@ -123,6 +141,8 @@ export function AddProjectDialog() {
               {needsMachine && <ConnectMachineFirst href={connectHref} onGo={handleClose} />}
               <AddProjectOptions actions={actions} />
             </div>
+          ) : step === "new" ? (
+            <NoCheckoutProjectForm onCreate={createNoCheckoutProject} />
           ) : (
             <>
               {/* The target comes FIRST: which machine the checkout lands on
@@ -170,7 +190,7 @@ export function AddProjectDialog() {
   );
 }
 
-/** Both methods need a machine and there is none: the one step that unblocks them. */
+/** Clone and Open need a machine and there is none: the one step that unblocks them. */
 function ConnectMachineFirst({ href, onGo }: { href: string; onGo: () => void }) {
   return (
     <section
@@ -181,7 +201,7 @@ function ConnectMachineFirst({ href, onGo }: { href: string; onGo: () => void })
       <Laptop className="h-4 w-4 shrink-0 text-ink-muted max-sm:hidden" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <h3 id="add-project-needs-machine" className="text-ui font-medium text-ink">
-          Adding a project needs a machine
+          A repository or folder needs a machine
         </h3>
         <p className="text-ui text-ink-muted">{PROJECT_NEEDS_MACHINE_COPY}</p>
       </div>
@@ -189,6 +209,48 @@ function ConnectMachineFirst({ href, onGo }: { href: string; onGo: () => void })
         {CONNECT_MACHINE_LABEL}
       </Button>
     </section>
+  );
+}
+
+/** Start without a repo: a name is all a project with no checkout needs. */
+function NoCheckoutProjectForm({ onCreate }: { onCreate: (name: string) => Promise<void> }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    try {
+      await onCreate(name);
+    } catch {
+      // createProject toasts the failure; the form stays for another try.
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+      data-testid="add-project-no-checkout-form"
+    >
+      <p className="text-ui text-ink-muted">{NO_CHECKOUT_PROJECT_COPY}</p>
+      <Input
+        aria-label="Project name"
+        placeholder="Project name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        autoFocus
+        data-testid="add-project-no-checkout-name"
+      />
+      <div className="flex justify-end">
+        <Button type="submit" variant="primary" size="sm" disabled={!name.trim() || busy} data-testid="add-project-no-checkout-create">
+          Create project
+        </Button>
+      </div>
+    </form>
   );
 }
 

@@ -228,6 +228,8 @@ const EVENT_KIND_LABELS: Record<MlFindingEventKind, string> = {
   [MlFindingEventKind.RESOLVED]: "Resolved",
   [MlFindingEventKind.REOPENED]: "Reopened",
   [MlFindingEventKind.SNOOZE_ENDED]: "Snooze ended",
+  [MlFindingEventKind.FIX_PROPOSED]: "Fix proposed",
+  [MlFindingEventKind.FIX_WITHDRAWN]: "Fix declined",
 };
 
 export const eventKindLabel = (k: MlFindingEventKind) => EVENT_KIND_LABELS[k] ?? "Changed";

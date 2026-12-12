@@ -13,7 +13,10 @@
  *               the ones the viewer may edit; + New group
  *   Projects    the projects in some group, pinned, or in view, each with the
  *               groups it is in; the rest folded under "N ungrouped" (Show),
- *               or listed when the person asked (Settings → Navigation & scope)
+ *               or listed when the person asked (Settings → Navigation & scope).
+ *               A row the person hid (`sidebar.projects`, Projects → Hide) is
+ *               left out unless it is in view; a search still finds it, as in
+ *               the project selector
  *   Tags        every tag with its count: the projects carrying it
  *
  * Keys (the Switch Project shortcut opens it): type to search (every project, folded or not); ↑ ↓ move; ↵ opens;
@@ -62,6 +65,7 @@ export function buildScopeItems({
   groups,
   tags,
   pinned,
+  hidden = new Set<string>(),
   query,
   showUngrouped,
   expanded,
@@ -72,6 +76,8 @@ export function buildScopeItems({
   groups: readonly ScopeGroup[];
   tags: readonly { tag: string; count: number }[];
   pinned: ReadonlySet<string>;
+  /** Rows the person hid: left out of browsing (not a search), unless kept. */
+  hidden?: ReadonlySet<string>;
   query: string;
   /** The person's setting: list the projects in no group. */
   showUngrouped: boolean;
@@ -103,8 +109,9 @@ export function buildScopeItems({
     const byId = new Map(rows.map((row) => [row.key, row]));
     const ordered: CatalogRow[] = [];
     const seen = new Set<string>();
+    const kept = new Set(keep);
     const add = (row: CatalogRow | undefined) => {
-      if (!row || seen.has(row.key)) return;
+      if (!row || seen.has(row.key) || (hidden.has(row.key) && !kept.has(row.key))) return;
       seen.add(row.key);
       ordered.push(row);
     };
@@ -179,12 +186,13 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
         groups,
         tags,
         pinned: prefs.pinned,
+        hidden: prefs.hidden,
         query,
         showUngrouped: prefs.showUngrouped,
         expanded,
         keep: zoomed ? [zoomed] : [],
       }),
-    [rows, groups, tags, prefs.pinned, prefs.showUngrouped, query, expanded, zoomed],
+    [rows, groups, tags, prefs.pinned, prefs.hidden, prefs.showUngrouped, query, expanded, zoomed],
   );
 
   // What is checked: the lens in view, else All, else the one project.

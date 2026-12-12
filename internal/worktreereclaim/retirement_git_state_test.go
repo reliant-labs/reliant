@@ -89,3 +89,44 @@ func TestRetirementGitPrivateStateMutationAtDisposalPreservesHistory(t *testing.
 		})
 	}
 }
+
+// A sweep reclaims a repository's checkouts concurrently: a sibling's capture
+// ref is not a change to this checkout's git state, its own capture ref and
+// any other ref still are.
+func TestRetirementGitStateIgnoresASiblingsCaptureRef(t *testing.T) {
+	f := newFixture(t)
+	w := f.worktree("state", "feat/state")
+	ctx := context.Background()
+	key := CaptureKey(w.Path)
+	state := func() retirementGitState {
+		t.Helper()
+		s, err := inspectRetirementGitState(ctx, w.Path, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	head := run(t, w.Path, "rev-parse", "HEAD")
+	base := state()
+	run(t, f.project, "update-ref", captureRefDir(CaptureKey(filepath.Join(f.root, "sibling")))+"1-a", head)
+	if state() != base {
+		t.Fatal("a sibling's capture ref changed the git state")
+	}
+	run(t, f.project, "update-ref", captureRefDir(key)+"1-a", head)
+	own := state()
+	if own == base {
+		t.Fatal("its own capture ref left the git state unchanged")
+	}
+	run(t, f.project, "update-ref", "refs/heads/elsewhere", head)
+	if state() == own {
+		t.Fatal("a branch left the git state unchanged")
+	}
+	all, err := inspectRetirementGitState(ctx, w.Path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, f.project, "update-ref", captureRefDir(CaptureKey(filepath.Join(f.root, "sibling")))+"2-b", head)
+	if s, err := inspectRetirementGitState(ctx, w.Path, ""); err != nil || s == all {
+		t.Fatalf("with no key a sibling's capture ref binds: %v", err)
+	}
+}

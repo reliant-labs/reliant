@@ -118,6 +118,9 @@ var serverSafeTools = map[string]struct{}{
 	ToolProposeConnection: {},
 	// Forge Changes live in the control plane, reached as the user.
 	ToolListChanges: {}, ToolGetChange: {}, ToolManageChange: {}, ToolChangeResults: {},
+	// Hosted secret names come from the control plane, as the user; the
+	// default project is the forge.yaml name the machine already reported.
+	ToolListSecrets: {},
 	// GTM is database reads and writes through internal/gtm; analytics is a
 	// control-plane query and an email goes out through the Gmail API.
 	ToolListGtmStrategies: {}, ToolSaveGtmStrategy: {},
@@ -125,12 +128,16 @@ var serverSafeTools = map[string]struct{}{
 	ToolSaveGtmItem: {}, ToolListGtmChannels: {}, ToolSaveGtmChannel: {}, ToolGetGtmPositioning: {},
 	ToolCheckGtmClaims: {}, ToolReadProductAnalytics: {}, ToolAttachGtmAsset: {}, ToolSendGtmEmail: {},
 	ToolSaveGtmPositioning: {}, ToolListGtmFacts: {}, ToolSaveGtmFact: {}, ToolSaveGtmFirstPartySources: {},
+	ToolListGtmMetrics: {}, ToolSaveGtmMetric: {},
 	ToolLinkGtmWorkflow: {}, ToolGetGtmWorkflowTemplate: {},
 	ToolListGtmCampaignSteps: {}, ToolUpdateGtmCampaignStep: {},
 	ToolSaveGtmProspect: {}, ToolListGtmProspects: {}, ToolSetGtmProspectStatus: {},
 	ToolGetGtmDraftingBrief: {}, ToolGetGtmCampaignBrief: {}, ToolListGtmAngles: {}, ToolSaveGtmAngle: {},
 	ToolGetGtmThread: {}, ToolRecordGtmReply: {}, ToolListGtmCrmOutbox: {}, ToolAckGtmCrmSync: {}, ToolPlanGtmCrmSetup: {}, ToolResolveGtmCrmStage: {},
+	ToolListGtmSignalMonitors: {}, ToolFilterNewGtmSignals: {}, ToolSaveGtmSignals: {}, ToolListGtmSignals: {}, ToolSaveGtmSignalMonitor: {}, ToolMarkGtmSignalsDigested: {},
 	ToolListGtmEvents: {}, ToolSaveGtmEvent: {}, ToolLinkGtmEventContact: {}, ToolGetGtmEventFinderConfig: {}, ToolSaveGtmEvents: {},
+	ToolRunGtmBlogPublisher: {},
+	ToolParseGtmEventFeed:   {},
 }
 
 // noMachineOnlyTools are tools that exist only for a run with no machine, and

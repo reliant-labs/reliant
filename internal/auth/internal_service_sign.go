@@ -21,9 +21,9 @@ import (
 //	alg = HS256, sub = "internal-service", role = "admin",
 //	iss = "control-plane", aud = "authenticated", exp = iat + 5m
 //
-// Reliant no longer RECEIVES internal-service tokens: the managed-daemon-token
-// RPCs they gated are gone (control-plane mints managed daemons' credentials
-// itself), so the verifier was deleted with them.
+// The api-server RECEIVES the same token on its internal-service routes
+// (ValidInternalServiceBearer): control-plane's /internal/* calls and the
+// worker's GTM asset relay (internal/gtm/assetrelay).
 
 // InternalServiceSubject is the sub claim of an internal-service token.
 const InternalServiceSubject = "internal-service"

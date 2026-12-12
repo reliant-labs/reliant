@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -26,6 +27,18 @@ type Deps struct {
 	// NotFound a refusal gets, and GetGtmAccess answers enabled = false.
 	// forge:optional-dep
 	Service ServiceService
+
+	// OrgFeatures is each org's own switch for GTM (internal/orgfeatures),
+	// which GetGtmOrgEnablement reads and SetGtmOrgEnabled writes. nil:
+	// both answer Unavailable.
+	// forge:optional-dep
+	OrgFeatures OrgFeatures
+
+	// Gtm is ServerProcessConfig.gtm: whether the switch is offered
+	// (all_orgs) and which orgs have GTM whatever it says
+	// (allowed_org_ids). nil is neither.
+	// forge:optional-dep
+	Gtm *configv1.GtmConfig
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

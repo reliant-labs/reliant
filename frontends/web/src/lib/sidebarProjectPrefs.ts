@@ -133,6 +133,8 @@ export function sidebarProjectPrefsFor(
 export type SidebarProjectChange =
   | { kind: "pin"; projectId: string; on: boolean }
   | { kind: "hide"; projectId: string; on: boolean }
+  /** Several rows at once (the Projects page's bulk Hide): one read and one write. */
+  | { kind: "hideMany"; projectIds: readonly string[]; on: boolean }
   | { kind: "showAll"; on: boolean }
   | { kind: "filter"; projectIds: readonly string[] }
   | { kind: "defaultScope"; value: string }
@@ -171,6 +173,12 @@ export function withSidebarProjectChange(
     case "hide":
       hidden = toggled(hidden, change.projectId, change.on);
       if (change.on) pinned = toggled(pinned, change.projectId, false);
+      break;
+    case "hideMany":
+      for (const id of change.projectIds) {
+        hidden = toggled(hidden, id, change.on);
+        if (change.on) pinned = toggled(pinned, id, false);
+      }
       break;
     case "showAll":
       showAll = change.on;

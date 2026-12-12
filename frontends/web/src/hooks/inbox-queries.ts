@@ -18,11 +18,12 @@
  * reads it again (see INBOX_STALE_MS for why not on every focus).
  */
 
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { create } from "@bufbuild/protobuf";
+import { skipToken, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { create as createStore } from "zustand";
 import { persist } from "zustand/middleware";
 
-import { InboxCategory, InboxItemKind, type InboxItem, type ListInboxResponse } from "../gen/reliant/v1/inbox_pb";
+import { InboxCategory, InboxItemKind, InboxItemSchema, type InboxMlRemediation, type InboxItem, type ListInboxResponse } from "../gen/reliant/v1/inbox_pb";
 import { UserUpdateType } from "../gen/reliant/v1/streaming_pb";
 import { orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "../lib/orgScope";
 import { queryClient as appQueryClient } from "../lib/query-client";
@@ -119,6 +120,8 @@ export interface InboxCounts {
    * their "housekeeping" filter is on.
    */
   hasHousekeeping: boolean;
+  /** An ML remediation proposal waits for a decision (informational, like a failure). */
+  hasMlRemediation: boolean;
 }
 
 // ── Query hooks ─────────────────────────────────────────────────────────────
@@ -142,14 +145,64 @@ function inboxRequest(projectId: string | undefined, orgId: string | null) {
  */
 export const INBOX_STALE_MS = 10_000;
 
+// Client-owned approval results must outlive server list refetches and row
+// unmounts. Keep them on the authenticated QueryClient, not in persisted storage.
+const approvedMlKey = ["approved-ml-remediations"] as const;
+type ApprovedMl = Record<string, { item: InboxItem; commands: string[] }>;
+const NO_APPROVED_ML: ApprovedMl = {};
+
+export function useApprovedMlRemediations(): ApprovedMl {
+  return useQuery<ApprovedMl>({
+    queryKey: approvedMlKey,
+    queryFn: skipToken,
+    initialData: {},
+    enabled: false,
+    gcTime: Infinity,
+  }).data ?? NO_APPROVED_ML;
+}
+
+export function retainApprovedMl(itemId: string, proposal: InboxMlRemediation, commands: string[], client: QueryClient) {
+  client.setQueryData<ApprovedMl>(approvedMlKey, (previous) => ({
+    ...previous,
+    [itemId]: {
+      item: create(InboxItemSchema, {
+        itemId, kind: InboxItemKind.ML_REMEDIATION, category: InboxCategory.NEEDS_YOU,
+        payload: { case: "mlRemediation", value: proposal },
+      }),
+      commands,
+    },
+  }));
+}
+
+export function forgetApprovedMl(itemId: string, client: QueryClient) {
+  client.setQueryData<ApprovedMl>(approvedMlKey, (previous) => {
+    const next = { ...previous };
+    delete next[itemId];
+    return next;
+  });
+}
+
 /** The Inbox's items in the server's priority order (default limit, 100). */
 export function useInbox(projectId?: string) {
   const org = useOrgScope();
+  const approved = useApprovedMlRemediations();
   return useQuery(
     withOrgFailure(
       inboxServiceQueries.listInbox(inboxRequest(projectId, org.orgId), {
         enabled: orgQueryEnabled(org),
         staleTime: INBOX_STALE_MS,
+        select: (response) => ({
+          ...response,
+          items: [
+            ...response.items,
+            ...Object.values(approved)
+              .filter(({ item }) =>
+                (!org.orgId || item.payload.case === "mlRemediation" && item.payload.value.orgId === org.orgId) &&
+                !response.items.some((existing) => existing.itemId === item.itemId),
+              )
+              .map(({ item }) => item),
+          ],
+        }),
       }),
       org,
     ),
@@ -162,6 +215,7 @@ function countsOf(response: ListInboxResponse): InboxCounts {
     hasInformational: response.hasInformational,
     hasHousekeeping:
       response.housekeepingCount > 0 || response.items.some((item) => item.category === InboxCategory.HOUSEKEEPING),
+    hasMlRemediation: response.items.some((item) => item.kind === InboxItemKind.ML_REMEDIATION),
   };
 }
 
