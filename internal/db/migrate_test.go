@@ -26,8 +26,16 @@ import (
 // tables with no record; dirty; and contended. Each run is judged by what the
 // database holds afterwards, not by what it logged.
 
+// migrate is Migrate on a pool that waits out a full pgtest server
+// (openWaitingTestDSN): Migrate is only its open and MigrateDB, and the
+// migration tests' own dial failed with SQLSTATE 53300 at reliant 76aaa7a11.
 func migrate(dsn string) (MigrateResult, error) {
-	return Migrate(context.Background(), dsn)
+	pool, err := openWaitingTestDSN(dsn)
+	if err != nil {
+		return MigrateResult{}, fmt.Errorf("open migration connection: %w", err)
+	}
+	defer func() { _ = pool.Close() }()
+	return MigrateDB(context.Background(), pool)
 }
 
 // migrationState reads what the migrator recorded.
@@ -43,7 +51,12 @@ func migrationState(t *testing.T, db *sql.DB) migratekit.State {
 // template; these tests need to watch the migrator build one.
 func newEmptyTestDB(t *testing.T) string {
 	t.Helper()
-	dsn, cleanup, err := pgtest.NewURL()
+	var dsn string
+	var cleanup func()
+	err := waitOutTooManyClients(context.Background(), func() (err error) {
+		dsn, cleanup, err = pgtest.NewURL()
+		return err
+	})
 	require.NoError(t, err, "create an empty test database")
 	t.Cleanup(cleanup)
 	return dsn
@@ -60,7 +73,7 @@ func newMigratedTestDB(t *testing.T) (string, *sql.DB) {
 
 func openTestDSN(t *testing.T, dsn string) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("pgx", dsn)
+	db, err := openWaitingTestDSN(dsn)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	return db
