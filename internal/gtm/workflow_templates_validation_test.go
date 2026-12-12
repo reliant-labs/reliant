@@ -1099,3 +1099,58 @@ func TestEventFollowUpTemplate(t *testing.T) {
 	assert.Contains(t, seed.Definition, "Never invent what was discussed")
 	assert.Contains(t, seed.Definition, `cron: ["0 14 * * *"]`)
 }
+
+// Deck writer: run by hand; the drafting agents read and check claims but
+// cannot save; the workflow checks the deck; the save step can only write a
+// DECK item in REVIEW in the campaign.
+func TestDeckWriterTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "deck-writer")
+	assert.False(t, seed.NeedsMachine)
+	assert.NotContains(t, seed.Definition, "triggers:", "run by hand")
+	for _, id := range []string{"draft", "redraft"} {
+		assert.Equal(t, []string{"get_gtm_campaign_brief", "get_gtm_positioning", "list_gtm_facts", "read_product_analytics", "list_gtm_calendar", "check_gtm_claims"}, agentTools(t, nodes[id]), id)
+	}
+	assert.Equal(t, []string{"list_gtm_calendar", "save_gtm_item"}, agentTools(t, nodes["save"]))
+	assert.Equal(t, map[string]any{"format": "DECK", "status": "REVIEW", "campaign_id": "{{ inputs.campaign_id }}"}, boundParams(nodes["save"], "save_gtm_item"))
+	var doc struct {
+		Inputs map[string]map[string]any `yaml:"inputs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(seed.Definition), &doc))
+	outline, _ := doc.Inputs["outline"]["default"].(string)
+	assert.Contains(t, outline, "1. Title")
+	assert.Contains(t, outline, "11. Team and the ask")
+	draft := nodes["draft"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
+	for _, s := range []string{"check_gtm_claims on the text of every slide", "Source: ", "[FOUNDER", "exactly ---", `"not measured"`} {
+		assert.Contains(t, draft, s)
+	}
+	for _, s := range []string{"fewer than 3 slides", "numbers with no Source: line", "an em dash", "claims not checked"} {
+		assert.Contains(t, seed.Definition, s)
+	}
+}
+
+// The deck writer's checks name each failure, and pass a well-formed deck.
+func TestDeckWriterChecks(t *testing.T) {
+	_, nodes := seedNodes(t, "deck-writer")
+	good := "# Acme\n\nOne line.\n\n---\n\n## Traction\n\n- 120 active users in November\n\nSource: read_product_analytics active_users, 2026-11-01 to 2026-12-01\n\n---\n\n## The ask\n\n[FOUNDER: the amount]\n\nNote: say it plainly."
+	for name, tc := range map[string]struct {
+		deck map[string]any
+		want []any
+	}{
+		"a good deck":             {map[string]any{"body_md": good, "slides": 3, "claims_checked": true}, []any{}},
+		"another slide unsourced": {map[string]any{"body_md": strings.ReplaceAll(good, "[FOUNDER: the amount]", "$500000 revenue"), "claims_checked": true}, []any{"numbers with no Source: line"}},
+		"source only in notes":    {map[string]any{"body_md": strings.ReplaceAll(good, "Source: read_product_analytics", "Note: internal\nSource: read_product_analytics"), "claims_checked": true}, []any{"numbers with no Source: line"}},
+		"numbers only in notes":   {map[string]any{"body_md": good + "\n2026 target: 500000", "claims_checked": true}, []any{}},
+		"plural sources":          {map[string]any{"body_md": strings.ReplaceAll(good, "Source:", "Sources:"), "claims_checked": true}, []any{}},
+		"source mentioned inline": {map[string]any{"body_md": strings.ReplaceAll(good, "Source:", "See Source:"), "claims_checked": true}, []any{"numbers with no Source: line"}},
+		"no claims check":         {map[string]any{"body_md": good, "slides": 3, "claims_checked": false}, []any{"claims not checked with check_gtm_claims"}},
+		"two slides":              {map[string]any{"body_md": "# A\n\n---\n\n## B", "claims_checked": true}, []any{"fewer than 3 slides: separate slides with a line that is exactly ---"}},
+		"a number unsourced":      {map[string]any{"body_md": strings.ReplaceAll(good, "Source: read_product_analytics active_users, 2026-11-01 to 2026-12-01", ""), "claims_checked": true}, []any{"numbers with no Source: line"}},
+		"an em dash":              {map[string]any{"body_md": good + " — yes", "claims_checked": true}, []any{"an em dash"}},
+		"a headless slide":        {map[string]any{"body_md": good + "\n\n---\n\nno heading", "claims_checked": true}, []any{"a slide that does not start with a heading"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := &wfcel.NodeResolutionContext{Nodes: map[string]any{"draft": map[string]any{"completed": true, "response": tc.deck}}}
+			assert.Equal(t, tc.want, investorEval(t, nodes, "check", "violations", ctx))
+		})
+	}
+}

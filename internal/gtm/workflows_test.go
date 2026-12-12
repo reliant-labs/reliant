@@ -323,13 +323,13 @@ func TestWorkflowTemplates(t *testing.T) {
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": true, "crm-sync": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
-			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false,
+			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
 			"event-finder": false, "event-follow-up": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": true, "crm-sync": false, "blog-publisher": true,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
-			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false,
+			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
 			"event-finder": false, "event-follow-up": false,
 		}, machine)
 		assert.Equal(t, map[string][]string{"reply-watcher": {"record_gtm_reply"}, "crm-sync": {"list_gtm_crm_outbox"}}, missing)

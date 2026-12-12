@@ -15,6 +15,11 @@
 //
 //	go run ./tools/test-affected changed-tests   # ./pkg<TAB>^(TestA|TestB)$
 //
+// control-plane's PR check runs the repo-wide guards, the packages whose tests
+// walk every Go file of the module, on any Go change (TreeWalkers, graph.go):
+//
+//	go run ./tools/test-affected walkers         # ./pkg<TAB>^(TestA|TestB)$, or ./pkg<TAB> for all its tests
+//
 // `task test:affected` is the front door. The decision is Classify (plan.go)
 // over rules.go, the Go package graph (graph.go) and the web import graph
 // (webgraph.go); this file is the I/O. A path no rule and no Go package claims,
@@ -55,6 +60,16 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	case "walkers":
+		walkers, err := TreeWalkers(context.Background(), mustAbs("."))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "test-affected "+cmd+":", err)
+			os.Exit(1)
+		}
+		for _, w := range walkers {
+			fmt.Println(w)
+		}
+		return
 	case "migration-order":
 		os.Exit(runMigrationOrder(args, os.Stdout, os.Stderr))
 	case "gate-verify":
@@ -63,7 +78,7 @@ func main() {
 		os.Exit(runGateReport(args, os.Stdout, os.Stderr))
 	case "plan", "run":
 	default:
-		fmt.Fprintf(os.Stderr, "test-affected: unknown command %q (want plan, run, migration-order or changed-tests)\n", cmd)
+		fmt.Fprintf(os.Stderr, "test-affected: unknown command %q (want plan, run, migration-order, changed-tests or walkers)\n", cmd)
 		os.Exit(2)
 	}
 	fs := newFlagSet(cmd)

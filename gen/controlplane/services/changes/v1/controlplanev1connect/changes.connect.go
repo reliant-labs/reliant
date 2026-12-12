@@ -34,16 +34,29 @@
 //     RequestChangeApproval: changes:write (org-wide or bound to the env).
 //   - LaunchChange, RampChange, RollOutChange, EndChangeRun: changes:launch
 //     (which implies changes:write).
+//   - GrantChangeApproval: changes:launch, and only from a person's browser
+//     session (never a CLI login, a token, or a call Reliant's server makes
+//     on a person's behalf).
 //
 // A PERSON APPROVES PRODUCTION. In a protected environment (protected, or
 // named prod / production) a launch, a ramp UP, a roll-out, and therefore any
-// change to a running experiment, needs a person: the request comes from a
-// browser session of the console, or carries step_up_code, a one-time code
-// RequestChangeApproval emailed to the person the credential acts for. A CLI
-// login or a token acting as a person (what an agent holds) is not, by
-// itself, a person's approval. Ramping DOWN, EndChangeRun and StopChange never
-// need approval: reducing exposure never waits for anyone. A refusal is
-// PermissionDenied, reason "approval_required".
+// change to a running experiment, needs a person. Any one of:
+//   - the request comes from a browser session of the console or the
+//     Reliant app (approval_method "console_session");
+//   - it carries step_up_code, a one-time code RequestChangeApproval emailed
+//     to the person the credential acts for ("step_up");
+//   - the person granted exactly this action from their browser session
+//     (GrantChangeApproval: the chat approval card), and the request is made
+//     for that person, on the revision and with the target the grant names
+//     ("chat_approval").
+//
+// A CLI login, a token acting as a person (what an agent holds), a reliant
+// identity bearer token, and a request carrying the header
+// `Reliant-Acting-For-User` (Reliant's server calling on a person's behalf
+// with their token) are not, by themselves, a person's approval. Ramping
+// DOWN, EndChangeRun and StopChange never need approval: reducing exposure
+// never waits for anyone. A refusal is PermissionDenied, reason
+// "approval_required".
 //
 // OPTIMISTIC CONCURRENCY. Every mutation names expected_revision, the change's
 // revision the caller read, and bumps it by one; a stale one is
@@ -101,6 +114,9 @@ const (
 	// ChangesServiceRequestChangeApprovalProcedure is the fully-qualified name of the ChangesService's
 	// RequestChangeApproval RPC.
 	ChangesServiceRequestChangeApprovalProcedure = "/controlplane.v1.ChangesService/RequestChangeApproval"
+	// ChangesServiceGrantChangeApprovalProcedure is the fully-qualified name of the ChangesService's
+	// GrantChangeApproval RPC.
+	ChangesServiceGrantChangeApprovalProcedure = "/controlplane.v1.ChangesService/GrantChangeApproval"
 	// ChangesServiceLaunchChangeProcedure is the fully-qualified name of the ChangesService's
 	// LaunchChange RPC.
 	ChangesServiceLaunchChangeProcedure = "/controlplane.v1.ChangesService/LaunchChange"
@@ -166,6 +182,19 @@ type ChangesServiceClient interface {
 	// is consumed by the action it approves. An org automation token has no
 	// person to ask: FailedPrecondition, reason "approval_unavailable".
 	RequestChangeApproval(context.Context, *connect.Request[v1.RequestChangeApprovalRequest]) (*connect.Response[v1.RequestChangeApprovalResponse], error)
+	// GrantChangeApproval: a person, from a browser session of the Reliant app,
+	// approves exactly one widening action an agent will take (the chat
+	// approval card). Session-only: refused for CLI logins, machine principals,
+	// and calls marked as made by Reliant's server on a person's behalf
+	// (PermissionDenied, reason "person_session_required"). Single use;
+	// expires after a short TTL (10 minutes); bound to the person, change,
+	// action, revision and target. The agent's LaunchChange / RampChange /
+	// RollOutChange naming exactly that action, revision and target, made for
+	// the same person, consumes it (approval_method "chat_approval"). Needs
+	// what the approved action needs: changes:launch. A stale
+	// expected_revision is FailedPrecondition, reason
+	// "change_revision_conflict".
+	GrantChangeApproval(context.Context, *connect.Request[v1.GrantChangeApprovalRequest]) (*connect.Response[v1.GrantChangeApprovalResponse], error)
 	// LaunchChange starts an experiment: a new run (a fresh salt) freezes the
 	// draft's unit, audience, split and metric and the declared variants, and
 	// the change delivers mode experiment to percent_bp of the audience. A
@@ -299,6 +328,12 @@ func NewChangesServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(changesServiceMethods.ByName("RequestChangeApproval")),
 			connect.WithClientOptions(opts...),
 		),
+		grantChangeApproval: connect.NewClient[v1.GrantChangeApprovalRequest, v1.GrantChangeApprovalResponse](
+			httpClient,
+			baseURL+ChangesServiceGrantChangeApprovalProcedure,
+			connect.WithSchema(changesServiceMethods.ByName("GrantChangeApproval")),
+			connect.WithClientOptions(opts...),
+		),
 		launchChange: connect.NewClient[v1.LaunchChangeRequest, v1.LaunchChangeResponse](
 			httpClient,
 			baseURL+ChangesServiceLaunchChangeProcedure,
@@ -368,6 +403,7 @@ type changesServiceClient struct {
 	updateChangeDraft        *connect.Client[v1.UpdateChangeDraftRequest, v1.UpdateChangeDraftResponse]
 	setChangePreview         *connect.Client[v1.SetChangePreviewRequest, v1.SetChangePreviewResponse]
 	requestChangeApproval    *connect.Client[v1.RequestChangeApprovalRequest, v1.RequestChangeApprovalResponse]
+	grantChangeApproval      *connect.Client[v1.GrantChangeApprovalRequest, v1.GrantChangeApprovalResponse]
 	launchChange             *connect.Client[v1.LaunchChangeRequest, v1.LaunchChangeResponse]
 	rampChange               *connect.Client[v1.RampChangeRequest, v1.RampChangeResponse]
 	rollOutChange            *connect.Client[v1.RollOutChangeRequest, v1.RollOutChangeResponse]
@@ -407,6 +443,11 @@ func (c *changesServiceClient) SetChangePreview(ctx context.Context, req *connec
 // RequestChangeApproval calls controlplane.v1.ChangesService.RequestChangeApproval.
 func (c *changesServiceClient) RequestChangeApproval(ctx context.Context, req *connect.Request[v1.RequestChangeApprovalRequest]) (*connect.Response[v1.RequestChangeApprovalResponse], error) {
 	return c.requestChangeApproval.CallUnary(ctx, req)
+}
+
+// GrantChangeApproval calls controlplane.v1.ChangesService.GrantChangeApproval.
+func (c *changesServiceClient) GrantChangeApproval(ctx context.Context, req *connect.Request[v1.GrantChangeApprovalRequest]) (*connect.Response[v1.GrantChangeApprovalResponse], error) {
+	return c.grantChangeApproval.CallUnary(ctx, req)
 }
 
 // LaunchChange calls controlplane.v1.ChangesService.LaunchChange.
@@ -490,6 +531,19 @@ type ChangesServiceHandler interface {
 	// is consumed by the action it approves. An org automation token has no
 	// person to ask: FailedPrecondition, reason "approval_unavailable".
 	RequestChangeApproval(context.Context, *connect.Request[v1.RequestChangeApprovalRequest]) (*connect.Response[v1.RequestChangeApprovalResponse], error)
+	// GrantChangeApproval: a person, from a browser session of the Reliant app,
+	// approves exactly one widening action an agent will take (the chat
+	// approval card). Session-only: refused for CLI logins, machine principals,
+	// and calls marked as made by Reliant's server on a person's behalf
+	// (PermissionDenied, reason "person_session_required"). Single use;
+	// expires after a short TTL (10 minutes); bound to the person, change,
+	// action, revision and target. The agent's LaunchChange / RampChange /
+	// RollOutChange naming exactly that action, revision and target, made for
+	// the same person, consumes it (approval_method "chat_approval"). Needs
+	// what the approved action needs: changes:launch. A stale
+	// expected_revision is FailedPrecondition, reason
+	// "change_revision_conflict".
+	GrantChangeApproval(context.Context, *connect.Request[v1.GrantChangeApprovalRequest]) (*connect.Response[v1.GrantChangeApprovalResponse], error)
 	// LaunchChange starts an experiment: a new run (a fresh salt) freezes the
 	// draft's unit, audience, split and metric and the declared variants, and
 	// the change delivers mode experiment to percent_bp of the audience. A
@@ -619,6 +673,12 @@ func NewChangesServiceHandler(svc ChangesServiceHandler, opts ...connect.Handler
 		connect.WithSchema(changesServiceMethods.ByName("RequestChangeApproval")),
 		connect.WithHandlerOptions(opts...),
 	)
+	changesServiceGrantChangeApprovalHandler := connect.NewUnaryHandler(
+		ChangesServiceGrantChangeApprovalProcedure,
+		svc.GrantChangeApproval,
+		connect.WithSchema(changesServiceMethods.ByName("GrantChangeApproval")),
+		connect.WithHandlerOptions(opts...),
+	)
 	changesServiceLaunchChangeHandler := connect.NewUnaryHandler(
 		ChangesServiceLaunchChangeProcedure,
 		svc.LaunchChange,
@@ -691,6 +751,8 @@ func NewChangesServiceHandler(svc ChangesServiceHandler, opts ...connect.Handler
 			changesServiceSetChangePreviewHandler.ServeHTTP(w, r)
 		case ChangesServiceRequestChangeApprovalProcedure:
 			changesServiceRequestChangeApprovalHandler.ServeHTTP(w, r)
+		case ChangesServiceGrantChangeApprovalProcedure:
+			changesServiceGrantChangeApprovalHandler.ServeHTTP(w, r)
 		case ChangesServiceLaunchChangeProcedure:
 			changesServiceLaunchChangeHandler.ServeHTTP(w, r)
 		case ChangesServiceRampChangeProcedure:
@@ -740,6 +802,10 @@ func (UnimplementedChangesServiceHandler) SetChangePreview(context.Context, *con
 
 func (UnimplementedChangesServiceHandler) RequestChangeApproval(context.Context, *connect.Request[v1.RequestChangeApprovalRequest]) (*connect.Response[v1.RequestChangeApprovalResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ChangesService.RequestChangeApproval is not implemented"))
+}
+
+func (UnimplementedChangesServiceHandler) GrantChangeApproval(context.Context, *connect.Request[v1.GrantChangeApprovalRequest]) (*connect.Response[v1.GrantChangeApprovalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ChangesService.GrantChangeApproval is not implemented"))
 }
 
 func (UnimplementedChangesServiceHandler) LaunchChange(context.Context, *connect.Request[v1.LaunchChangeRequest]) (*connect.Response[v1.LaunchChangeResponse], error) {
