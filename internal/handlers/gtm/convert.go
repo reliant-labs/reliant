@@ -369,6 +369,7 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		PublishedUrl:        i.PublishedURL,
 		SentFrom:            i.SentFrom,
 		SentNote:            i.SentNote,
+		SentVia:             enumOut[pb.GtmSendMethod](i.SentVia, pb.GtmSendMethod_value),
 		GmailThreadId:       i.GmailThreadID,
 		NeedsResponse:       i.NeedsResponse,
 		LastInboundAt:       optTimeOut(i.LastInboundAt),
@@ -486,6 +487,8 @@ func claimOut(c gtmsvc.Claim) *pb.GtmClaim {
 		Notes:              c.Notes,
 		Excerpt:            c.Excerpt,
 		CreatedByKind:      enumOut[pb.GtmActorKind](c.CreatedByKind, pb.GtmActorKind_value),
+		VerifiedByKind:     enumOut[pb.GtmActorKind](c.VerifiedByKind, pb.GtmActorKind_value),
+		VerificationMethod: enumOut[pb.GtmVerificationMethod](c.VerificationMethod, pb.GtmVerificationMethod_value),
 		Revision:           c.Revision,
 		CreatedAt:          timeOut(c.CreatedAt),
 		UpdatedAt:          timeOut(c.UpdatedAt),
@@ -504,15 +507,16 @@ func findingsOut(fs []gtmsvc.ClaimFinding) []*pb.GtmClaimFinding {
 	out := make([]*pb.GtmClaimFinding, 0, len(fs))
 	for _, f := range fs {
 		out = append(out, &pb.GtmClaimFinding{
-			Kind:        enumOut[pb.GtmClaimFindingKind](f.Kind, pb.GtmClaimFindingKind_value),
-			MentionKind: f.MentionKind,
-			Mention:     f.Mention,
-			Context:     f.Context,
-			ClaimId:     f.ClaimID,
-			ClaimText:   f.ClaimText,
-			Reason:      f.Reason,
-			Blocking:    f.Blocking,
-			ClaimClass:  f.ClaimClass,
+			Kind:                enumOut[pb.GtmClaimFindingKind](f.Kind, pb.GtmClaimFindingKind_value),
+			MentionKind:         f.MentionKind,
+			Mention:             f.Mention,
+			Context:             f.Context,
+			ClaimId:             f.ClaimID,
+			ClaimText:           f.ClaimText,
+			Reason:              f.Reason,
+			Blocking:            f.Blocking,
+			ClaimClass:          f.ClaimClass,
+			ClaimVerifiedByKind: enumOut[pb.GtmActorKind](f.ClaimVerifiedByKind, pb.GtmActorKind_value),
 		})
 	}
 	return out

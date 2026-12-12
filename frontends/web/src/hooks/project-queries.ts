@@ -105,6 +105,8 @@ export interface Project {
   shared_at?: string;
   /** The project's tags, `key:value` (Project.tags): what a group's tag rule and a `?tag=` scope match. */
   tags?: string[];
+  /** The project lives in Reliant only: no machine, folder or repository, and its chats run with no machine (Project.no_checkout). */
+  no_checkout?: boolean;
 }
 
 // ProjectDaemonInfo mirrors the proto ProjectDaemon row — one record per
@@ -174,6 +176,7 @@ export function projectFromProto(proto: ProtoProject): Project {
     visibility: proto.visibility === ResourceVisibility.ORG ? "org" : undefined,
     shared_at: proto.visibility === ResourceVisibility.ORG ? proto.sharedAt || undefined : undefined,
     tags: proto.tags?.length ? [...proto.tags] : undefined,
+    no_checkout: proto.noCheckout || undefined,
   };
 }
 
@@ -464,6 +467,11 @@ export interface CreateProjectInput {
    * project instead of creating a second one (`attached`).
    */
   daemon_id?: string;
+  /**
+   * A project with no checkout: it lives in Reliant only. The server picks
+   * the path and contacts no machine, so path and daemon_id are not sent.
+   */
+  no_checkout?: boolean;
 }
 
 export interface CreateProjectResult {
@@ -494,10 +502,11 @@ export async function createProjectWithResult(input: CreateProjectInput): Promis
   try {
     const response = await client.createProject({
       name: input.name,
-      path: input.path,
+      path: input.no_checkout ? "" : input.path,
       description: input.description,
       defaultBranch: input.default_branch,
-      daemonId: input.daemon_id || undefined,
+      daemonId: input.no_checkout ? undefined : input.daemon_id || undefined,
+      noCheckout: input.no_checkout || undefined,
     });
     if (!response.project) throw new Error("No project in response");
     const created = response.project;
@@ -517,7 +526,7 @@ export async function createProjectWithResult(input: CreateProjectInput): Promis
     // A server that knows daemon_id always answers with the checkout on that
     // machine. An older one ignores the field and registers the folder on the
     // user's default machine: refuse rather than open it on the chosen one.
-    if (input.daemon_id && projectDaemon?.daemon_id !== input.daemon_id) {
+    if (input.daemon_id && !input.no_checkout && projectDaemon?.daemon_id !== input.daemon_id) {
       throw new Error(
         `The server registered ${project.name} without the machine you chose; it does not support adding a folder from another machine yet`,
       );
@@ -564,7 +573,15 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
   return projectFromProto(updated);
 }
 
-export async function deleteProject(projectId: string): Promise<void> {
+export interface DeleteProjectOptions {
+  /**
+   * One of a batch (the Projects page's bulk delete): no toast and no
+   * refetch here; the batch reports and invalidates once, at its end.
+   */
+  quiet?: boolean;
+}
+
+export async function deleteProject(projectId: string, options: DeleteProjectOptions = {}): Promise<void> {
   await client.deleteProject({ projectId });
   // From whichever org's list holds it, not only the tab's current one.
   queryClient.setQueriesData<ListProjectsResponse>({ queryKey: projectServiceKeys.listProjects.all }, (prev) =>
@@ -572,6 +589,7 @@ export async function deleteProject(projectId: string): Promise<void> {
       ? { ...prev, projects: prev.projects.filter((row) => row.id !== projectId), total: Math.max(0, prev.total - 1) }
       : prev,
   );
+  if (options.quiet) return;
   await invalidateProjects();
   toast.success("Project deleted successfully");
 }

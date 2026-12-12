@@ -94,6 +94,44 @@ func TestLinkTagging_TagsAnAgentsDraftBeforeItsSnapshot(t *testing.T) {
 	assert.Equal(t, []DraftFeedbackKind{FeedbackApprovedAsIs}, kindsOf(f.store.feedback), "the tags are no person's edit")
 }
 
+func TestLinkTagging_ExistingAgentDraftFeedback(t *testing.T) {
+	for _, editBody := range []bool{false, true} {
+		name := "title only"
+		if editBody {
+			name = "real body edit"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			it := f.linkPost(t, agent, "linkedin", "", "Read https://acme.dev/forge")
+			f.enableLinks(t, nil)
+			saved := f.update(t, person, it, func(in *UpdateItemInput) {
+				in.Title = ptr("New title")
+				if editBody {
+					in.BodyMD = ptr("Try https://acme.dev/forge")
+				}
+			})
+			taggedAgent := "Read https://acme.dev/forge?utm_source=linkedin&utm_medium=social&utm_content=" + it.ID
+			assert.Equal(t, taggedAgent, f.store.items[it.ID].AgentBodyMd)
+			assert.Equal(t, 1, saved.TaggedLinks)
+			if editBody {
+				require.Equal(t, []DraftFeedbackKind{FeedbackEdit}, kindsOf(f.store.feedback))
+				assert.Equal(t, taggedAgent, f.store.feedback[0].BeforeMd)
+				assert.Equal(t, saved.BodyMD, f.store.feedback[0].AfterMd)
+				assert.EqualValues(t, 1, f.store.feedback[0].Distance)
+			} else {
+				assert.Empty(t, f.store.feedback, "automatic tags are not a person's edit")
+			}
+			f.approveItem(t, saved)
+			if editBody {
+				assert.Equal(t, []DraftFeedbackKind{FeedbackEdit, FeedbackApprovedAfterEdit}, kindsOf(f.store.feedback))
+			} else {
+				assert.Equal(t, []DraftFeedbackKind{FeedbackApprovedAsIs}, kindsOf(f.store.feedback))
+				assert.Zero(t, f.store.feedback[0].Distance)
+			}
+		})
+	}
+}
+
 func TestLinkTagging_NeverTagsAtApprovalOrAfter(t *testing.T) {
 	f := newFixture(t)
 	untagged := f.linkPost(t, person, "linkedin", "", "https://acme.dev/a")

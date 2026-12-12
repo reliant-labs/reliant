@@ -9,6 +9,30 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestTagLinks_InlineHTMLContents(t *testing.T) {
+	for _, content := range []string{
+		"<code>curl https://acme.dev/install.sh</code>",
+		"<CODE class=\"shell\">curl https://acme.dev/install.sh</CODE>",
+		"<span>https://acme.dev/page</span>",
+		"<span><code>curl https://acme.dev/install.sh</code> https://acme.dev/other</span>",
+		"<script>fetch('https://acme.dev/api')</script>",
+		"<style>url(https://acme.dev/style)</style>",
+		"<textarea>https://acme.dev/example</textarea>",
+		"<code>curl\nhttps://acme.dev/install.sh</code>",
+		"<br>",
+		"<img src=\"https://acme.dev/image\">",
+		"<span />",
+	} {
+		t.Run(content, func(t *testing.T) {
+			body := "Run " + content + ". Then https://acme.dev/docs"
+			got := TagLinks(body, []string{"acme.dev"}, UTMParams{Source: "test"})
+			assert.Equal(t, body+"?utm_source=test", got.Body)
+			assert.Equal(t, 1, got.Tagged)
+			assert.Equal(t, 1, CountTaggedLinks(got.Body, []string{"acme.dev"}))
+		})
+	}
+}
+
 func TestTagLinks(t *testing.T) {
 	domains := []string{"acme.dev"}
 	p := UTMParams{Source: "linkedin", Medium: "social", Campaign: "launch", Content: "01JF"}

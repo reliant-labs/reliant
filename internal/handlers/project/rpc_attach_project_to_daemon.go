@@ -62,6 +62,9 @@ func (s *Service) AttachProjectToDaemon(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get project"))
 	}
+	if project.NoCheckout {
+		return nil, svcerr.FailedPrecondition("a no-checkout project cannot be installed on a machine")
+	}
 	machine, err := s.ownedMachine(ctx, userID, daemonID)
 	if err != nil {
 		return nil, err

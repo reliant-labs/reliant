@@ -6,9 +6,10 @@
  * that is a fresh workspace (startAskReliantChat, send: false); otherwise it
  * is the project's new-chat view, the prompt handed to its composer. A
  * workspace that cannot be made falls back to the new chat, and a new chat
- * that cannot open to the prompt to copy. With no project, a projects read
- * that failed, or where no chat can start, the prompt is offered to copy, and
- * selected when the clipboard refuses.
+ * that cannot open to the prompt to copy. With no project, the person's GTM
+ * project (no checkout) is made and the chat opens there with no machine; if
+ * it cannot be made, a projects read failed, or no chat can start, the prompt
+ * is offered to copy, and selected when the clipboard refuses.
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -26,13 +27,16 @@ import { openNewChat } from "@/store/openChat";
 import { AskAgentModeProvider } from "../../../Forge/Observability/AskReliant/askAgentMode";
 import { AskAgentButton, PROMPT_COPIED, PROMPT_COPY_FAILED } from "../AskAgentButton";
 import type { GtmChatRoute } from "../askAgent";
+import { GTM_PROJECT_CREATED } from "../gtmProject";
 import { renderGtm } from "./gtmHarness";
 
 const state = vi.hoisted(() => ({
   started: [] as unknown[],
   startFails: false,
   current: null as { id: string; name: string } | null,
-  projects: [] as { id: string; name: string }[] | Error,
+  projects: [] as { id: string; name: string; no_checkout?: boolean }[] | Error,
+  created: [] as unknown[],
+  createFails: false,
 }));
 vi.mock("../../../Forge/Observability/AskReliant/startAskReliantChat", () => ({
   startAskReliantChat: async (args: { onWorktreeCreated?: (id: string) => void }) => {
@@ -54,6 +58,11 @@ vi.mock("@/hooks/project-queries", async (importOriginal) => ({
     if (state.projects instanceof Error) throw state.projects;
     return state.projects;
   },
+  createProjectWithResult: async (input: unknown) => {
+    state.created.push(input);
+    if (state.createFails) throw new Error("create refused");
+    return { project: { id: "gtm-1", name: "GTM", no_checkout: true }, attached: false };
+  },
 }));
 vi.mock("@/store/openChat", () => ({ openNewChat: vi.fn(async () => {}) }));
 vi.mock("@/store/addProjectDialogStore", () => ({ openAddProject: vi.fn() }));
@@ -66,6 +75,8 @@ afterEach(() => {
   state.startFails = false;
   state.current = null;
   state.projects = [];
+  state.created = [];
+  state.createFails = false;
   useComposerHandoffStore.setState({ pending: null });
 });
 
@@ -151,7 +162,28 @@ describe("AskAgentButton", () => {
     expect(useComposerHandoffStore.getState().pending?.text).toBe("someone else's");
   });
 
-  it("with no project, offers the prompt to copy and Add a project, and selects the prompt when the clipboard refuses", async () => {
+  it("with no project, makes the person's GTM project (no checkout) and opens the chat there with no machine", async () => {
+    renderGtm(<AskAgentButton slug="campaigns" prompt={byRoute} />, onlineMachine);
+    fireEvent.click(await screen.findByRole("button", { name: "Ask the agent" }));
+    await waitFor(() => expect(openNewChat).toHaveBeenCalledWith({ projectId: "gtm-1" }));
+    expect(state.created).toEqual([expect.objectContaining({ name: "GTM", path: "", no_checkout: true })]);
+    expect(useComposerHandoffStore.getState().pending).toEqual(expect.objectContaining({ projectId: "gtm-1", text: "prompt for no_machine" }));
+    expect(toast.success).toHaveBeenCalledWith(GTM_PROJECT_CREATED);
+    expect(state.started).toHaveLength(0);
+  });
+
+  it("starts in the person's GTM project rather than their most recent one, with no machine, and makes no second one", async () => {
+    state.projects = [project, { id: "gtm-0", name: "GTM", no_checkout: true }];
+    renderGtm(<AskAgentButton slug="campaigns" prompt={byRoute} />, onlineMachine);
+    fireEvent.click(await screen.findByRole("button", { name: "Ask the agent" }));
+    await waitFor(() => expect(openNewChat).toHaveBeenCalledWith({ projectId: "gtm-0" }));
+    expect(useComposerHandoffStore.getState().pending?.text).toBe("prompt for no_machine");
+    expect(state.created).toHaveLength(0);
+    expect(state.started).toHaveLength(0);
+  });
+
+  it("with no project and none can be made, offers the prompt to copy and Add a project, and selects the prompt when the clipboard refuses", async () => {
+    state.createFails = true;
     const writeText = vi.fn((_text: string): Promise<void> => Promise.reject(new Error("denied")));
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     renderGtm(<AskAgentButton slug="campaigns" prompt={byRoute} />, onlineMachine);

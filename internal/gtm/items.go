@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	itemFormats  = []ItemFormat{FormatShortPost, FormatLongPost, FormatEmail, FormatColdOutreach, FormatVideo, FormatMediaPitch, FormatAd, FormatOther}
+	itemFormats  = []ItemFormat{FormatShortPost, FormatLongPost, FormatEmail, FormatColdOutreach, FormatVideo, FormatMediaPitch, FormatAd, FormatOther, FormatDeck}
 	itemStatuses = []ItemStatus{ItemDraft, ItemReview, ItemApproved, ItemScheduled, ItemSent, ItemPublished, ItemPaused}
 )
 
@@ -174,7 +174,7 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		}
 		// Before the agent's snapshot and any auto-approval: the tagged
 		// body is the one reviewed and approved.
-		linkNote, domains, err := s.tagItem(ctx, row)
+		linkNote, domains, err := s.tagItem(ctx, row, nil)
 		if err != nil {
 			return err
 		}
@@ -307,7 +307,7 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		var linkNote string
 		var domains []string
 		if agentEditable(ItemStatus(row.Status)) && (agentEditable(cur) || itemContent(row) != before) {
-			if linkNote, domains, err = s.tagItem(ctx, row); err != nil {
+			if linkNote, domains, err = s.tagItem(ctx, row, &prev); err != nil {
 				return err
 			}
 			if err := checkLen("body_md", row.BodyMd, 0, MaxBodyLen); err != nil {

@@ -33,6 +33,16 @@ const (
 	ItemPaused    ItemStatus = "GTM_ITEM_STATUS_PAUSED"
 )
 
+// SendMethod is how a SENT email went out (gtm_items.sent_via): "" for an
+// item not sent, or one a release before the column sent (through Gmail).
+type SendMethod string
+
+// SendMethod values.
+const (
+	SendGmail   SendMethod = "GTM_SEND_METHOD_GMAIL"
+	SendMailApp SendMethod = "GTM_SEND_METHOD_MAIL_APP"
+)
+
 // ClaimCategory is what a claim states.
 type ClaimCategory string
 
@@ -199,6 +209,10 @@ type Item struct {
 	// address, not the channel's alias). Both "" until SENT.
 	SentFrom string
 	SentNote string
+	// SentVia is how a SENT email went out: Gmail, or the sender's own mail
+	// app (MarkItemEmailSent); "" until SENT, and for a Gmail send made
+	// before the field existed.
+	SentVia SendMethod
 	// The reply state of a SENT email (ThreadState): its Gmail thread ("" until
 	// known), whether it waits on a response, the newest reply, and a
 	// person's "no response needed".
@@ -396,9 +410,14 @@ type Claim struct {
 	Excerpt string
 	// CreatedByKind is who added it, fixed at creation.
 	CreatedByKind WrittenBy
-	Revision      int32
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// VerifiedByKind and VerificationMethod are who verified it and how;
+	// "" when it is not verified, or a person verified it before they were
+	// recorded.
+	VerifiedByKind     WrittenBy
+	VerificationMethod VerificationMethod
+	Revision           int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 	// SourceRevoked, set by ListClaims, marks a SOURCED claim whose source is
 	// no longer one of the org's first-party sources: claim checks treat it as
 	// unverified.
@@ -426,6 +445,9 @@ type ClaimFinding struct {
 	// ClaimClass is the mention's claim class (claimcheck.Class*): only a
 	// first_party claim may rest on a SOURCED fact.
 	ClaimClass string
+	// ClaimVerifiedByKind, on MATCHED_VERIFIED, is who verified the claim
+	// it matched: a person, or an agent on a quote the server found.
+	ClaimVerifiedByKind WrittenBy
 }
 
 // Paging. A page size of 0 is the default; above the maximum is refused.
