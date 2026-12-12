@@ -289,8 +289,10 @@ func channelSkipped(ch *store.GtmChannel, set LinkSettings) bool {
 
 // tagItem tags row's body in place for a save, and returns the note the
 // save's result carries ("" for none) and the org's first-party domains
-// (for Item.TaggedLinks). row.ID must be set.
-func (s *service) tagItem(ctx context.Context, row *store.GtmItem) (string, []string, error) {
+// (for Item.TaggedLinks). row.ID must be set. On updates, prev's body and
+// the agent snapshot receive the same automatic transformation so feedback
+// attributes only the caller's edits, not tracking parameters.
+func (s *service) tagItem(ctx context.Context, row, prev *store.GtmItem) (string, []string, error) {
 	set, err := s.linkSettings(ctx, row.OrgID)
 	if err != nil || !set.TaggingEnabled {
 		return "", nil, err
@@ -305,6 +307,12 @@ func (s *service) tagItem(ctx context.Context, row *store.GtmItem) (string, []st
 	}
 	res := TagLinks(row.BodyMd, fp.Domains, params)
 	row.BodyMd = res.Body
+	if prev != nil && res.Tagged > 0 {
+		prev.BodyMd = TagLinks(prev.BodyMd, fp.Domains, params).Body
+		if row.AgentSavedAt != nil {
+			row.AgentBodyMd = TagLinks(row.AgentBodyMd, fp.Domains, params).Body
+		}
+	}
 	return strings.Join(res.Notes, "; "), fp.Domains, nil
 }
 
