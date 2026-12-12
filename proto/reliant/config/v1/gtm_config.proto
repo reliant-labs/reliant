@@ -74,6 +74,20 @@ message GtmConfig {
     default_value: "true"
     description: "Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)"
   }];
+
+  // Whether GTM is self-serve: an owner or admin of ANY org may turn GTM on
+  // for it in Settings (GtmService.SetGtmOrgEnabled, stored in
+  // org_feature_opt_ins), and the Gate then lets that org's live members in,
+  // re-read within orgfeatures.CacheTTL, no restart. Off by default:
+  // then only the orgs allowed_org_ids lists (or control-plane entitles) have
+  // GTM, the switch is not offered and SetGtmOrgEnabled is refused
+  // (FailedPrecondition). An org the list names has GTM whatever its switch
+  // says. Turning this off again hides GTM from every org that only had the
+  // switch; their rows are kept and count again once it is back on.
+  bool all_orgs = 6 [(forge.v1.config) = {
+    env_var: "GTM_ALL_ORGS"
+    description: "Let an owner or admin of any organization turn GTM on for it in Settings (default false: only GTM_ALLOWED_ORG_IDS)"
+  }];
 }
 
 // GtmAssetsConfig is the bucket GTM's assets (the files attached to items and

@@ -412,6 +412,11 @@ export const SETTINGS_SECTION_IDS = [
   // for an admin or owner of an org holding the `service_accounts` entitlement
   // (hooks/useEngineAppsAccess.ts). Route: /settings/engine-apps.
   "engine-apps",
+  // The features the active org's owners and admins turn on themselves
+  // (GTM, on a deployment with GTM_ALL_ORGS: GtmService.SetGtmOrgEnabled).
+  // Cloud-only, beside Members, and listed only where the deployment offers
+  // a switch (Gtm/shared/orgEnablement.ts). Route: /settings/org-features.
+  "org-features",
   // The GitHub App installations linked to the active org (control-plane
   // OrganizationService's GitHub App rpcs, docs/design/org-sharing.md §7.1):
   // what lets the org's automations act as the App's bot and its

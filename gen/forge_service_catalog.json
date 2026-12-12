@@ -79,6 +79,7 @@
         "OrgProviderAccount",
         "OrgResolver",
         "OrgUsage",
+        "Orgfeatures",
         "PackageCommands",
         "PauseService",
         "PayloadGC",
@@ -601,6 +602,7 @@
         "OrgPolicyResolver",
         "OrgPolicyWatcher",
         "OrgResolver",
+        "Orgfeatures",
         "PauseService",
         "PayloadStore",
         "PipelineConfigRefresh",
@@ -23613,6 +23615,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetGtmOrgEnablement",
+          "name": "GetGtmOrgEnablement",
+          "input": "reliant.v1.GetGtmOrgEnablementRequest",
+          "output": "reliant.v1.GetGtmOrgEnablementResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetGtmSettings",
           "name": "GetGtmSettings",
           "input": "reliant.v1.GetGtmSettingsRequest",
@@ -24123,6 +24135,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/SetGtmOrgEnabled",
+          "name": "SetGtmOrgEnabled",
+          "input": "reliant.v1.SetGtmOrgEnabledRequest",
+          "output": "reliant.v1.SetGtmOrgEnabledResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "IDEMPOTENT",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/SetIdeaStatus",
           "name": "SetIdeaStatus",
           "input": "reliant.v1.SetIdeaStatusRequest",
@@ -24421,6 +24443,54 @@
               "None": "read-only: whether GTM is enabled for the org"
             },
             "Description": "GetGtmAccess reports whether GTM is enabled for the org. It is the one\nrpc an org without access gets an answer from (enabled = false); the web\nreads it to decide whether to show GTM at all. Every caller GTM refuses\ngets {enabled: false}; an unauthenticated request is refused\n(Unauthenticated) by the listener before the handler runs."
+          },
+          {
+            "Name": "GetGtmOrgEnablement",
+            "InputType": "GetGtmOrgEnablementRequest",
+            "OutputType": "GetGtmOrgEnablementResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetGtmOrgEnablementRequest",
+            "OutputTypeFQ": "reliant.v1.GetGtmOrgEnablementResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: the org's GTM switch"
+            },
+            "Description": "GetGtmOrgEnablement reports GTM's self-serve switch for the org: whether\nthis deployment offers it (self_serve: GtmConfig.all_orgs), whether the\norg's owners or admins turned it on (enabled, with who and when), and\nwhether the org has GTM whatever the switch says (on_by_deployment).\nUnlike every other rpc here it is not behind the GTM gate: it is how an\nadmin of an org without GTM finds the switch. Any live member of the org\nmay read it (PermissionDenied otherwise; Unavailable when membership\ncannot be checked)."
+          },
+          {
+            "Name": "SetGtmOrgEnabled",
+            "InputType": "SetGtmOrgEnabledRequest",
+            "OutputType": "SetGtmOrgEnabledResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENT",
+            "InputTypeFQ": "reliant.v1.SetGtmOrgEnabledRequest",
+            "OutputTypeFQ": "reliant.v1.SetGtmOrgEnabledResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_org_enablement",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SetGtmOrgEnabled turns GTM on or off for the org. Only an owner or admin\nof the org, signed in to the app as a person, may: any other credential\nis PermissionDenied with reason human_only, any other member with reason\norg_admin_required. A deployment that does not offer self-serve GTM\n(GtmConfig.all_orgs off) refuses it with FailedPrecondition. Setting the\nvalue already set succeeds and changes nothing but who and when."
           },
           {
             "Name": "ListStrategies",
@@ -28218,6 +28288,21 @@
               "IsOptional": false
             }
           ],
+          "GetGtmOrgEnablementRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetGtmOrgEnablementResponse": [
+            {
+              "Name": "enablement",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmOrgEnablement"
+            }
+          ],
           "GetGtmSettingsRequest": [
             {
               "Name": "org_id",
@@ -29864,6 +29949,26 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmEvent"
+            }
+          ],
+          "SetGtmOrgEnabledRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "SetGtmOrgEnabledResponse": [
+            {
+              "Name": "enablement",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmOrgEnablement"
             }
           ],
           "SetIdeaStatusRequest": [
@@ -32834,6 +32939,22 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.GetGtmOrgEnablementRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.GetGtmOrgEnablementResponse": [
+            {
+              "name": "enablement",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmOrgEnablement"
+            }
+          ],
           "reliant.v1.GetGtmSettingsRequest": [
             {
               "name": "org_id",
@@ -35710,6 +35831,33 @@
               "type_name": "google.protobuf.Timestamp"
             }
           ],
+          "reliant.v1.GtmOrgEnablement": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "self_serve",
+              "kind": "bool"
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "on_by_deployment",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.GtmPositioning": [
             {
               "name": "org_id",
@@ -37968,6 +38116,26 @@
               "type_name": "reliant.v1.GtmEvent"
             }
           ],
+          "reliant.v1.SetGtmOrgEnabledRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.SetGtmOrgEnabledResponse": [
+            {
+              "name": "enablement",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmOrgEnablement"
+            }
+          ],
           "reliant.v1.SetIdeaStatusRequest": [
             {
               "name": "org_id",
@@ -40025,6 +40193,8 @@
           "reliant.v1.GetGtmAccessResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmBlogRequest": "reliant/v1/gtm_blog.proto",
           "reliant.v1.GetGtmBlogResponse": "reliant/v1/gtm_blog.proto",
+          "reliant.v1.GetGtmOrgEnablementRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.GetGtmOrgEnablementResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmSettingsRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GetGtmSettingsResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GetIdeaRequest": "reliant/v1/gtm.proto",
@@ -40094,6 +40264,7 @@
           "reliant.v1.GtmLinkSettings": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GtmLinkSettingsUpdate": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GtmMetricSnapshot": "reliant/v1/gtm_metrics.proto",
+          "reliant.v1.GtmOrgEnablement": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioning": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioningRevision": "reliant/v1/gtm.proto",
           "reliant.v1.GtmProspectImportRow": "reliant/v1/gtm_prospects.proto",
@@ -40193,6 +40364,8 @@
           "reliant.v1.SetCampaignDefaultAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.SetEventStatusRequest": "reliant/v1/gtm_events.proto",
           "reliant.v1.SetEventStatusResponse": "reliant/v1/gtm_events.proto",
+          "reliant.v1.SetGtmOrgEnabledRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.SetGtmOrgEnabledResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetIdeaStatusRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetIdeaStatusResponse": "reliant/v1/gtm.proto",
           "reliant.v1.TestCrmConnectorRequest": "reliant/v1/gtm_crm.proto",
@@ -83653,6 +83826,43 @@
       "implementation_candidates": []
     },
     {
+      "id": "Orgfeatures",
+      "name": "Orgfeatures",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/orgfeatures.Service",
+      "source": {
+        "path": "internal/orgfeatures/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/orgfeatures.MockService",
+          "source": {
+            "path": "internal/orgfeatures/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/orgfeatures.forgeMiddlewareService",
+          "source": {
+            "path": "internal/orgfeatures/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/orgfeatures.service",
+          "source": {
+            "path": "internal/orgfeatures/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "PackageCommands",
       "name": "PackageCommands",
       "kind": "component",
@@ -86488,6 +86698,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "FeatureGate",
+      "field": "OptIns",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.OptIns",
+      "methods": [],
+      "candidates": [
+        "Orgfeatures"
+      ],
+      "providers": [
+        "Orgfeatures"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "FileSystem",
       "field": "Placement",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/file_system.Placement",
@@ -87499,6 +87722,24 @@
       "consumer": "OrgUsage",
       "field": "Usage",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/org_usage.OrgUsage",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Orgfeatures",
+      "field": "Rows",
+      "interface": "github.com/reliant-labs/reliant/internal/orgfeatures.Rows",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Orgfeatures",
+      "field": "Writes",
+      "interface": "github.com/reliant-labs/reliant/internal/orgfeatures.Writes",
       "methods": [],
       "candidates": [],
       "providers": [],
@@ -89034,6 +89275,19 @@
       ],
       "providers": [
         "UserUpdateHub"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SvcGtm",
+      "field": "OrgFeatures",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/gtm.OrgFeatures",
+      "methods": [],
+      "candidates": [
+        "Orgfeatures"
+      ],
+      "providers": [
+        "Orgfeatures"
       ],
       "resolution": "composition_expression"
     },
@@ -90942,6 +91196,22 @@
       "component": "OrgUsage.Usage",
       "source": {
         "path": "internal/handlers/org_usage/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Orgfeatures.Rows",
+      "source": {
+        "path": "internal/orgfeatures/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Orgfeatures.Writes",
+      "source": {
+        "path": "internal/orgfeatures/service.go",
         "symbol": "New"
       }
     },

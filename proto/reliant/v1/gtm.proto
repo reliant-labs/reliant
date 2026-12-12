@@ -31,10 +31,12 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 //
 // INTERNAL. It is never public (proto/public-api.txt withholds it) and it
 // answers only orgs that hold control-plane's "gtm" org entitlement, or that
-// the deployment lists in the deprecated GtmConfig.allowed_org_ids
-// (internal/featuregate), to their live members. For any other org
-// every rpc but GetGtmAccess is NotFound, never PermissionDenied, so the
-// surface cannot be probed; GetGtmAccess answers enabled = false.
+// the deployment lists in the deprecated GtmConfig.allowed_org_ids, or, on a
+// deployment with GtmConfig.all_orgs, whose owners or admins turned it on
+// (SetGtmOrgEnabled) (internal/featuregate), to their live members. For any
+// other org every rpc but GetGtmAccess, GetGtmOrgEnablement and
+// SetGtmOrgEnabled is NotFound, never PermissionDenied, so the surface cannot
+// be probed; GetGtmAccess answers enabled = false.
 //
 // Every request names its org (org_id), and every row read or written is that
 // org's. A link to a strategy, campaign, channel or item of another org
@@ -75,6 +77,45 @@ service GtmService {
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "read-only: whether GTM is enabled for the org"}
+    };
+  }
+
+  // GetGtmOrgEnablement reports GTM's self-serve switch for the org: whether
+  // this deployment offers it (self_serve: GtmConfig.all_orgs), whether the
+  // org's owners or admins turned it on (enabled, with who and when), and
+  // whether the org has GTM whatever the switch says (on_by_deployment).
+  // Unlike every other rpc here it is not behind the GTM gate: it is how an
+  // admin of an org without GTM finds the switch. Any live member of the org
+  // may read it (PermissionDenied otherwise; Unavailable when membership
+  // cannot be checked).
+  // forge:custom — an org's switch (org_feature_opt_ins) through internal/orgfeatures, not CRUD.
+  rpc GetGtmOrgEnablement(GetGtmOrgEnablementRequest) returns (GetGtmOrgEnablementResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only: the org's GTM switch"}
+    };
+  }
+
+  // SetGtmOrgEnabled turns GTM on or off for the org. Only an owner or admin
+  // of the org, signed in to the app as a person, may: any other credential
+  // is PermissionDenied with reason human_only, any other member with reason
+  // org_admin_required. A deployment that does not offer self-serve GTM
+  // (GtmConfig.all_orgs off) refuses it with FailedPrecondition. Setting the
+  // value already set succeeds and changes nothing but who and when.
+  rpc SetGtmOrgEnabled(SetGtmOrgEnabledRequest) returns (SetGtmOrgEnabledResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_org_enablement"
+          id: "org_id"
+        }
+        scope: "org_id"
+        detail: ["enabled"]
+      }
     };
   }
 
@@ -2968,6 +3009,41 @@ message GetGtmAccessRequest {
 
 message GetGtmAccessResponse {
   bool enabled = 1;
+}
+
+// GtmOrgEnablement is an org's GTM self-serve switch.
+message GtmOrgEnablement {
+  string org_id = 1;
+  // This deployment lets an org's owners and admins turn GTM on
+  // (GtmConfig.all_orgs). False: the switch is not offered, and enabled
+  // changes nothing.
+  bool self_serve = 2;
+  // The org's owners or admins turned GTM on. Counts only with self_serve.
+  bool enabled = 3;
+  // Who last set the switch (a user id) and when; empty and unset when it
+  // was never set.
+  string updated_by = 4;
+  google.protobuf.Timestamp updated_at = 5;
+  // The org has GTM whatever the switch says: the deployment lists it
+  // (GtmConfig.allowed_org_ids). Turning the switch off does not remove it.
+  bool on_by_deployment = 6;
+}
+
+message GetGtmOrgEnablementRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message GetGtmOrgEnablementResponse {
+  GtmOrgEnablement enablement = 1;
+}
+
+message SetGtmOrgEnabledRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  bool enabled = 2;
+}
+
+message SetGtmOrgEnabledResponse {
+  GtmOrgEnablement enablement = 1;
 }
 
 // ---------------------------------------------------------------------------
