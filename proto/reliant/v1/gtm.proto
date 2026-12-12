@@ -8,6 +8,7 @@ import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
 import "reliant/v1/gtm_common.proto";
 import "reliant/v1/gtm_crm.proto";
+import "reliant/v1/gtm_deck.proto";
 import "reliant/v1/gtm_events.proto";
 import "reliant/v1/gtm_outcomes.proto";
 import "reliant/v1/gtm_prospects.proto";
@@ -832,6 +833,20 @@ service GtmService {
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "read-only check: stores nothing"}
+    };
+  }
+
+  // RenderDeck renders DECK markdown (gtm_deck.proto) as one self-contained
+  // HTML slide deck: keyboard navigation, speaker notes, and a print
+  // stylesheet with one slide per page (the browser's "Save as PDF" is the
+  // deck's PDF). It renders the text given, saved or not, and stores
+  // nothing. The page carries its own Content-Security-Policy; show it in a
+  // sandboxed frame (allow-scripts, never allow-same-origin).
+  rpc RenderDeck(RenderDeckRequest) returns (RenderDeckResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only render: stores nothing"}
     };
   }
 
@@ -1921,6 +1936,11 @@ enum GtmItemFormat {
   GTM_ITEM_FORMAT_MEDIA_PITCH = 6;
   GTM_ITEM_FORMAT_AD = 7;
   GTM_ITEM_FORMAT_OTHER = 8;
+  // A slide deck: markdown, one slide per section separated by a "---"
+  // line; a "Note:" line starts the slide's speaker notes and a "Source:"
+  // line is its footnote (internal/gtm/deck). RenderDeck shows it as a
+  // presentation. No auto-approve rule covers a deck.
+  GTM_ITEM_FORMAT_DECK = 9;
 }
 
 // GtmAssetStatus is whether an asset's bytes are in place.

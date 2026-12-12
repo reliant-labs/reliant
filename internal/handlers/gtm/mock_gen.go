@@ -97,7 +97,7 @@ func (m *MockOrgFeatures) SetCalls() []MockOrgFeaturesSetCall {
 var _ OrgFeatures = (*MockOrgFeatures)(nil)
 
 // forge:section MockServiceService
-// forge:hash=4fe1b40bc76032c43d85d623f9e3ff5fb2dce4c333f225e6fdd9e19ee9235093
+// forge:hash=73d69d5061258cbc8be22f48ee20a5b38fffc8244b3746308d5c960aad90489c
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -181,6 +181,7 @@ type MockServiceService struct {
 	UpdatePositioningFunc          func(context.Context, gtm.Actor, gtm.UpdatePositioningInput) (gtm.Positioning, error)
 	UpdateStrategyFunc             func(context.Context, gtm.Actor, gtm.UpdateStrategyInput) (gtm.Strategy, error)
 	UpsertClaimFunc                func(context.Context, gtm.Actor, gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
+	RenderDeckFunc                 func(context.Context, gtm.Actor, gtm.RenderDeckInput) (gtm.RenderedDeck, error)
 	UpsertWorkflowTemplateFunc     func(context.Context, gtm.Actor, gtm.UpsertWorkflowTemplateInput) (gtm.UpsertWorkflowTemplateResult, error)
 	UseLibraryStrategyFunc         func(context.Context, gtm.Actor, gtm.UseLibraryStrategyInput) (gtm.UseLibraryStrategyResult, error)
 	ListCampaignTemplatesFunc      func(context.Context, gtm.Actor) (gtm.ListCampaignTemplatesResult, error)
@@ -864,6 +865,15 @@ func (m *MockServiceService) UpsertClaim(ctx context.Context, actor gtm.Actor, i
 		return m.UpsertClaimFunc(ctx, actor, in)
 	}
 	return *new(gtm.UpsertClaimResult), contractkit.MockNotSet("MockServiceService", "UpsertClaim")
+}
+
+// RenderDeck records the call and delegates to RenderDeckFunc when set.
+func (m *MockServiceService) RenderDeck(ctx context.Context, actor gtm.Actor, in gtm.RenderDeckInput) (gtm.RenderedDeck, error) {
+	m.Recorder.Record("RenderDeck", ctx, actor, in)
+	if m.RenderDeckFunc != nil {
+		return m.RenderDeckFunc(ctx, actor, in)
+	}
+	return *new(gtm.RenderedDeck), contractkit.MockNotSet("MockServiceService", "RenderDeck")
 }
 
 // UpsertWorkflowTemplate records the call and delegates to UpsertWorkflowTemplateFunc when set.
@@ -2689,6 +2699,28 @@ func (m *MockServiceService) UpsertClaimCalls() []MockServiceServiceUpsertClaimC
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.UpsertClaimInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceRenderDeckCall is one recorded call of MockServiceService.RenderDeck, one
+// field per parameter.
+type MockServiceServiceRenderDeckCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.RenderDeckInput
+}
+
+// RenderDeckCalls returns every recorded RenderDeck call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RenderDeck").
+func (m *MockServiceService) RenderDeckCalls() []MockServiceServiceRenderDeckCall {
+	var out []MockServiceServiceRenderDeckCall
+	for _, c := range m.Recorder.Calls("RenderDeck") {
+		var r MockServiceServiceRenderDeckCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.RenderDeckInput)
 		out = append(out, r)
 	}
 	return out
