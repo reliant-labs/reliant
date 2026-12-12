@@ -147,6 +147,10 @@ const (
 	// Ask a person to connect an integration, on an approval card.
 	ToolProposeConnection = "propose_connection"
 
+	// Run one command with stored secrets in its environment, after the
+	// person approves that exact use on a card.
+	ToolRunWithSecrets = "run_with_secrets"
+
 	// Forge Changes: list them, read one, and draft, preview, launch, ramp,
 	// roll out or stop one.
 	ToolListChanges  = "list_changes"
@@ -222,8 +226,6 @@ const (
 	// A DRAFT share link to an item or asset, for a person to activate
 	// (gtm_share_tools.go).
 	ToolCreateGtmShareLink = "create_gtm_share_link"
-<<<<<<< HEAD
-=======
 	// GTM signals: the signal watcher's steps (list_gtm_signal_monitors,
 	// filter_new_gtm_signals, save_gtm_signals, list_gtm_signals,
 	// mark_gtm_signals_digested; node-exposed, node_exposure.go) and a
@@ -247,7 +249,6 @@ const (
 	// The hosted blog publisher's step: publish due held posts, republish
 	// a stale blog, list posts awaiting a press (node-exposed).
 	ToolRunGtmBlogPublisher = "run_gtm_blog_publisher"
->>>>>>> refs/remotes/origin/main
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -256,6 +257,7 @@ var AllToolNames = []string{
 	ToolShell, ToolShellList, ToolShellOutput, ToolShellWait, ToolShellKill,
 	ToolWaitForMachine, ToolListMachines, ToolManageMachine, ToolManageMachinePool,
 	ToolProposeConnection,
+	ToolRunWithSecrets,
 	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults,
 	// GTM (feature-gated)
 	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
@@ -272,11 +274,8 @@ var AllToolNames = []string{
 	ToolListGtmSignalMonitors, ToolFilterNewGtmSignals, ToolSaveGtmSignals, ToolListGtmSignals, ToolSaveGtmSignalMonitor, ToolMarkGtmSignalsDigested,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolCreateGtmShareLink,
-<<<<<<< HEAD
-=======
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
 	ToolParseGtmEventFeed,
->>>>>>> refs/remotes/origin/main
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,

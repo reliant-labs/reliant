@@ -2018,6 +2018,17 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"run_with_secrets": {
+		Bindable: map[string]struct{}{
+			"argv":         {},
+			"credentials":  {},
+			"destinations": {},
+			"reason":       {},
+			"secrets":      {},
+			"working_dir":  {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"save_attachment": {
 		Bindable: map[string]struct{}{
 			"repo": {},
@@ -2709,10 +2720,7 @@ var generatedFeatureGated = map[string]string{
 	"attach_gtm_asset":             "gtm",
 	"check_gtm_claims":             "gtm",
 	"create_gtm_share_link":        "gtm",
-<<<<<<< HEAD
-=======
 	"filter_new_gtm_signals":       "gtm",
->>>>>>> refs/remotes/origin/main
 	"get_gtm_campaign_brief":       "gtm",
 	"get_gtm_drafting_brief":       "gtm",
 	"get_gtm_event_finder_config":  "gtm",

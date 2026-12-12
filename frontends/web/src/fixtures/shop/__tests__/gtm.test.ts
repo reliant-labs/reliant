@@ -929,7 +929,6 @@ describe("the writes", () => {
     // the mail app MarkItemEmailSent, recorded metrics their list and upsert
     // (gtm_metrics.proto), and RenderDeck renders a DECK item's preview (gtm_deck.proto).
     expect(GtmService.methods.length).toBe(120);
->>>>>>> refs/remotes/origin/main
   });
 
   it("records a compose publication in memory, validates its URL and refuses a second publication", async () => {

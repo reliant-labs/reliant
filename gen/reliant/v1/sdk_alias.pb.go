@@ -359,6 +359,9 @@ type (
 	ScheduleSource                           = sdk.ScheduleSource
 	SearchChatsRequest                       = sdk.SearchChatsRequest
 	SearchChatsResponse                      = sdk.SearchChatsResponse
+	SecretUse                                = sdk.SecretUse
+	SecretUseFile                            = sdk.SecretUseFile
+	SecretUseRef                             = sdk.SecretUseRef
 	SendAgentMessageRequest                  = sdk.SendAgentMessageRequest
 	SendAgentMessageResponse                 = sdk.SendAgentMessageResponse
 	SendMessageRequest                       = sdk.SendMessageRequest

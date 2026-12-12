@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/forge/pkg/testkit"
 )
 
 // This file is the sibling of
@@ -17,6 +19,7 @@ import (
 
 func shortWaitDelay(t *testing.T) {
 	t.Helper()
+	testkit.Slow(t, "runs real shell processes and waits for pipe-drain deadlines")
 	prev := ExecWaitDelay
 	ExecWaitDelay = time.Second
 	t.Cleanup(func() { ExecWaitDelay = prev })

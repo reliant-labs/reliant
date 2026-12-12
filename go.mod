@@ -60,6 +60,7 @@ require (
 	go.temporal.io/api v1.64.3
 	go.temporal.io/sdk v1.52.0
 	go.temporal.io/sdk/contrib/opentelemetry v0.9.0
+	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.48.0
 	golang.org/x/mod v0.43.0
 	golang.org/x/net v0.65.0
@@ -78,21 +79,6 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	mvdan.cc/sh/v3 v3.15.0
 )
-
-// The Go SDK (sdk/go) is its own module, published from this repository. The
-// app builds against THIS tree's copy, so a change to a public proto lands in
-// one PR: no pin bump after it, and no re-pin after its squash merge
-// (reliant#2824). A replace binds only this module: a program that requires
-// the SDK, or requires this module, never sees it and resolves the SDK by the
-// require line above.
-//
-// `go install github.com/reliant-labs/reliant/cmd/reliant@<version>` refuses a
-// module whose go.mod has a replace, so a release commit carries none: the RC
-// train's reliant pin commit runs scripts/sdk-release-pin.sh, which drops this
-// line and requires the SDK at the commit the release was cut from (whose
-// sdk/go is byte-identical). internal/buildmode's TestSDKModuleIsSelfContained
-// holds both halves.
-replace github.com/reliant-labs/reliant/sdk/go => ./sdk/go
 
 require (
 	buf.build/gen/go/bufbuild/bufplugin/protocolbuffers/go v1.36.8-20250718181942-e35f9b667443.1 // indirect
@@ -340,7 +326,6 @@ require (
 	go.uber.org/zap v1.28.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/exp v0.0.0-20261117202309-7a49493bfd90 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261116191925-e77a43154acb // indirect
@@ -370,6 +355,21 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
+
+// The Go SDK (sdk/go) is its own module, published from this repository. The
+// app builds against THIS tree's copy, so a change to a public proto lands in
+// one PR: no pin bump after it, and no re-pin after its squash merge
+// (reliant#2824). A replace binds only this module: a program that requires
+// the SDK, or requires this module, never sees it and resolves the SDK by the
+// require line above.
+//
+// `go install github.com/reliant-labs/reliant/cmd/reliant@<version>` refuses a
+// module whose go.mod has a replace, so a release commit carries none: the RC
+// train's reliant pin commit runs scripts/sdk-release-pin.sh, which drops this
+// line and requires the SDK at the commit the release was cut from (whose
+// sdk/go is byte-identical). internal/buildmode's TestSDKModuleIsSelfContained
+// holds both halves.
+replace github.com/reliant-labs/reliant/sdk/go => ./sdk/go
 
 tool (
 	connectrpc.com/connect/cmd/protoc-gen-connect-go
