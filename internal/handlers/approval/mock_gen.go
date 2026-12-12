@@ -650,3 +650,54 @@ func (m *MockRunDeciders) RunApprovalDecidersCalls() []MockRunDecidersRunApprova
 
 // Compile-time check.
 var _ RunDeciders = (*MockRunDeciders)(nil)
+
+// forge:section MockConnectionGrantDecider
+// forge:hash=a0db4e7d820455b94c09b5a5b044af46906b8b6a47da31ec3c955c94e27f056a
+
+// MockConnectionGrantDecider is a test mock for the ConnectionGrantDecider interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockConnectionGrantDecider.<Method>Func not set" error.
+type MockConnectionGrantDecider struct {
+	contractkit.Recorder
+	DecideFromCardFunc func(context.Context, string, string, bool) error
+}
+
+// DecideFromCard records the call and delegates to DecideFromCardFunc when set.
+func (m *MockConnectionGrantDecider) DecideFromCard(ctx context.Context, caller string, requestID string, approve bool) error {
+	m.Recorder.Record("DecideFromCard", ctx, caller, requestID, approve)
+	if m.DecideFromCardFunc != nil {
+		return m.DecideFromCardFunc(ctx, caller, requestID, approve)
+	}
+	return contractkit.MockNotSet("MockConnectionGrantDecider", "DecideFromCard")
+}
+
+// MockConnectionGrantDeciderDecideFromCardCall is one recorded call of MockConnectionGrantDecider.DecideFromCard, one
+// field per parameter.
+type MockConnectionGrantDeciderDecideFromCardCall struct {
+	Ctx       context.Context
+	Caller    string
+	RequestID string
+	Approve   bool
+}
+
+// DecideFromCardCalls returns every recorded DecideFromCard call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DecideFromCard").
+func (m *MockConnectionGrantDecider) DecideFromCardCalls() []MockConnectionGrantDeciderDecideFromCardCall {
+	var out []MockConnectionGrantDeciderDecideFromCardCall
+	for _, c := range m.Recorder.Calls("DecideFromCard") {
+		var r MockConnectionGrantDeciderDecideFromCardCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Caller, _ = c.Args[1].(string)
+		r.RequestID, _ = c.Args[2].(string)
+		r.Approve, _ = c.Args[3].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ConnectionGrantDecider = (*MockConnectionGrantDecider)(nil)

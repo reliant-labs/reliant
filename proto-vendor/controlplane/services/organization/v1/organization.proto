@@ -80,6 +80,35 @@ service OrganizationService {
     };
   }
 
+  // UpdateOrganization renames the org: it changes its display name. Admin or
+  // owner, read fresh inside the write (reasons "admin_required",
+  // "not_org_member"); an unclaimed org is refused ("org_unclaimed"). The
+  // name the org already has changes nothing and records nothing (changed
+  // false).
+  //
+  // The slug is NOT changed: it is the org's URL segment (/o/<slug>/…), and
+  // links keep working across a rename. Deployed app hostnames and namespaces
+  // never contain the org's name, so a rename does not touch them.
+  //
+  // forge:custom — not the generic CRUD of the shared Organization message:
+  // an admin-only rename read against the caller's live role.
+  rpc UpdateOrganization(UpdateOrganizationRequest) returns (UpdateOrganizationResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update_org"
+        target: {
+          kind: "org"
+          id: "org_id"
+          label: "response.organization.name"
+        }
+        scope: "org_id"
+        detail: ["name"]
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+
   // ListMembers lists the org's members (roster fields only) and its seat
   // usage. Any member may call it. Which permissions each member holds stays
   // on AccessTokenService.ListOrgMemberGrants.
@@ -600,6 +629,19 @@ message CreateOrganizationRequest {
 
 message CreateOrganizationResponse {
   MyOrganization organization = 1;
+}
+
+message UpdateOrganizationRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The new display name: 1-80 characters after trimming.
+  string name = 2;
+}
+
+message UpdateOrganizationResponse {
+  // The org after the call, as the caller sees it.
+  MyOrganization organization = 1;
+  // False when the org already had that name: nothing was written.
+  bool changed = 2;
 }
 
 message ListMembersRequest {

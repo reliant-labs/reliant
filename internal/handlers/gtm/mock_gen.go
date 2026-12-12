@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=4e649633c633e6f75d62943346c7ef6222c81ef8fd2ec6f4dd426ecc7951d3c9
+// forge:hash=c1c74b687d9b79c0fa94fe238b8eb939df68228e0802eb0819c0431da0e76aac
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -79,6 +79,7 @@ type MockServiceService struct {
 	ListWorkflowTemplatesFunc      func(context.Context, gtm.Actor, gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
 	ResolveInDoubtSendFunc         func(context.Context, gtm.Actor, gtm.ResolveInDoubtSendInput) (gtm.Item, error)
 	RecordItemPublicationFunc      func(context.Context, gtm.Actor, gtm.RecordItemPublicationInput) (gtm.Item, gtm.Publication, error)
+	MarkItemEmailSentFunc          func(context.Context, gtm.Actor, gtm.MarkItemEmailSentInput) (gtm.Item, error)
 	GetApprovalSettingsFunc        func(context.Context, gtm.Actor) (gtm.ApprovalSettings, error)
 	SetAutoRulesPausedFunc         func(context.Context, gtm.Actor, bool) (gtm.ApprovalSettings, error)
 	SetAutoSendCapsFunc            func(context.Context, gtm.Actor, int32, int32) (gtm.ApprovalSettings, error)
@@ -107,6 +108,9 @@ type MockServiceService struct {
 	UpdatePositioningFunc          func(context.Context, gtm.Actor, gtm.UpdatePositioningInput) (gtm.Positioning, error)
 	UpdateStrategyFunc             func(context.Context, gtm.Actor, gtm.UpdateStrategyInput) (gtm.Strategy, error)
 	UpsertClaimFunc                func(context.Context, gtm.Actor, gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
+	ListMetricSnapshotsFunc        func(context.Context, gtm.Actor, gtm.ListMetricSnapshotsInput) (gtm.ListMetricSnapshotsResult, error)
+	UpsertMetricSnapshotFunc       func(context.Context, gtm.Actor, gtm.UpsertMetricSnapshotInput) (gtm.UpsertMetricSnapshotResult, error)
+	RenderDeckFunc                 func(context.Context, gtm.Actor, gtm.RenderDeckInput) (gtm.RenderedDeck, error)
 	UpsertWorkflowTemplateFunc     func(context.Context, gtm.Actor, gtm.UpsertWorkflowTemplateInput) (gtm.UpsertWorkflowTemplateResult, error)
 	UseLibraryStrategyFunc         func(context.Context, gtm.Actor, gtm.UseLibraryStrategyInput) (gtm.UseLibraryStrategyResult, error)
 	ListCampaignTemplatesFunc      func(context.Context, gtm.Actor) (gtm.ListCampaignTemplatesResult, error)
@@ -603,6 +607,15 @@ func (m *MockServiceService) RecordItemPublication(ctx context.Context, actor gt
 	return *new(gtm.Item), *new(gtm.Publication), contractkit.MockNotSet("MockServiceService", "RecordItemPublication")
 }
 
+// MarkItemEmailSent records the call and delegates to MarkItemEmailSentFunc when set.
+func (m *MockServiceService) MarkItemEmailSent(ctx context.Context, actor gtm.Actor, in gtm.MarkItemEmailSentInput) (gtm.Item, error) {
+	m.Recorder.Record("MarkItemEmailSent", ctx, actor, in)
+	if m.MarkItemEmailSentFunc != nil {
+		return m.MarkItemEmailSentFunc(ctx, actor, in)
+	}
+	return *new(gtm.Item), contractkit.MockNotSet("MockServiceService", "MarkItemEmailSent")
+}
+
 // GetApprovalSettings records the call and delegates to GetApprovalSettingsFunc when set.
 func (m *MockServiceService) GetApprovalSettings(ctx context.Context, actor gtm.Actor) (gtm.ApprovalSettings, error) {
 	m.Recorder.Record("GetApprovalSettings", ctx, actor)
@@ -853,6 +866,33 @@ func (m *MockServiceService) UpsertClaim(ctx context.Context, actor gtm.Actor, i
 		return m.UpsertClaimFunc(ctx, actor, in)
 	}
 	return *new(gtm.UpsertClaimResult), contractkit.MockNotSet("MockServiceService", "UpsertClaim")
+}
+
+// ListMetricSnapshots records the call and delegates to ListMetricSnapshotsFunc when set.
+func (m *MockServiceService) ListMetricSnapshots(ctx context.Context, actor gtm.Actor, in gtm.ListMetricSnapshotsInput) (gtm.ListMetricSnapshotsResult, error) {
+	m.Recorder.Record("ListMetricSnapshots", ctx, actor, in)
+	if m.ListMetricSnapshotsFunc != nil {
+		return m.ListMetricSnapshotsFunc(ctx, actor, in)
+	}
+	return *new(gtm.ListMetricSnapshotsResult), contractkit.MockNotSet("MockServiceService", "ListMetricSnapshots")
+}
+
+// UpsertMetricSnapshot records the call and delegates to UpsertMetricSnapshotFunc when set.
+func (m *MockServiceService) UpsertMetricSnapshot(ctx context.Context, actor gtm.Actor, in gtm.UpsertMetricSnapshotInput) (gtm.UpsertMetricSnapshotResult, error) {
+	m.Recorder.Record("UpsertMetricSnapshot", ctx, actor, in)
+	if m.UpsertMetricSnapshotFunc != nil {
+		return m.UpsertMetricSnapshotFunc(ctx, actor, in)
+	}
+	return *new(gtm.UpsertMetricSnapshotResult), contractkit.MockNotSet("MockServiceService", "UpsertMetricSnapshot")
+}
+
+// RenderDeck records the call and delegates to RenderDeckFunc when set.
+func (m *MockServiceService) RenderDeck(ctx context.Context, actor gtm.Actor, in gtm.RenderDeckInput) (gtm.RenderedDeck, error) {
+	m.Recorder.Record("RenderDeck", ctx, actor, in)
+	if m.RenderDeckFunc != nil {
+		return m.RenderDeckFunc(ctx, actor, in)
+	}
+	return *new(gtm.RenderedDeck), contractkit.MockNotSet("MockServiceService", "RenderDeck")
 }
 
 // UpsertWorkflowTemplate records the call and delegates to UpsertWorkflowTemplateFunc when set.
@@ -2227,6 +2267,28 @@ func (m *MockServiceService) RecordItemPublicationCalls() []MockServiceServiceRe
 	return out
 }
 
+// MockServiceServiceMarkItemEmailSentCall is one recorded call of MockServiceService.MarkItemEmailSent, one
+// field per parameter.
+type MockServiceServiceMarkItemEmailSentCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.MarkItemEmailSentInput
+}
+
+// MarkItemEmailSentCalls returns every recorded MarkItemEmailSent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkItemEmailSent").
+func (m *MockServiceService) MarkItemEmailSentCalls() []MockServiceServiceMarkItemEmailSentCall {
+	var out []MockServiceServiceMarkItemEmailSentCall
+	for _, c := range m.Recorder.Calls("MarkItemEmailSent") {
+		var r MockServiceServiceMarkItemEmailSentCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.MarkItemEmailSentInput)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockServiceServiceGetApprovalSettingsCall is one recorded call of MockServiceService.GetApprovalSettings, one
 // field per parameter.
 type MockServiceServiceGetApprovalSettingsCall struct {
@@ -2832,6 +2894,72 @@ func (m *MockServiceService) UpsertClaimCalls() []MockServiceServiceUpsertClaimC
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.UpsertClaimInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListMetricSnapshotsCall is one recorded call of MockServiceService.ListMetricSnapshots, one
+// field per parameter.
+type MockServiceServiceListMetricSnapshotsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListMetricSnapshotsInput
+}
+
+// ListMetricSnapshotsCalls returns every recorded ListMetricSnapshots call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListMetricSnapshots").
+func (m *MockServiceService) ListMetricSnapshotsCalls() []MockServiceServiceListMetricSnapshotsCall {
+	var out []MockServiceServiceListMetricSnapshotsCall
+	for _, c := range m.Recorder.Calls("ListMetricSnapshots") {
+		var r MockServiceServiceListMetricSnapshotsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListMetricSnapshotsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpsertMetricSnapshotCall is one recorded call of MockServiceService.UpsertMetricSnapshot, one
+// field per parameter.
+type MockServiceServiceUpsertMetricSnapshotCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpsertMetricSnapshotInput
+}
+
+// UpsertMetricSnapshotCalls returns every recorded UpsertMetricSnapshot call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertMetricSnapshot").
+func (m *MockServiceService) UpsertMetricSnapshotCalls() []MockServiceServiceUpsertMetricSnapshotCall {
+	var out []MockServiceServiceUpsertMetricSnapshotCall
+	for _, c := range m.Recorder.Calls("UpsertMetricSnapshot") {
+		var r MockServiceServiceUpsertMetricSnapshotCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpsertMetricSnapshotInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceRenderDeckCall is one recorded call of MockServiceService.RenderDeck, one
+// field per parameter.
+type MockServiceServiceRenderDeckCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.RenderDeckInput
+}
+
+// RenderDeckCalls returns every recorded RenderDeck call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RenderDeck").
+func (m *MockServiceService) RenderDeckCalls() []MockServiceServiceRenderDeckCall {
+	var out []MockServiceServiceRenderDeckCall
+	for _, c := range m.Recorder.Calls("RenderDeck") {
+		var r MockServiceServiceRenderDeckCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.RenderDeckInput)
 		out = append(out, r)
 	}
 	return out

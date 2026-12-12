@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=8a6d52a0ba939a87e1fcb546ffab692e18c044245c95d1426f52373685226b11
+// forge:hash=81598808f2a29269a3eaa33b53240e8c112ed1f3de018ed79e4b612592d1d9eb
 
 // MockService is a test mock for the Service interface.
 //
@@ -26,33 +26,37 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	MintLLMKeyFunc                      func(context.Context, string, string) (LLMKey, error)
-	MintDaemonResumeTokenFunc           func(context.Context, string, string, string) (DaemonResumeToken, error)
-	RevokeDaemonResumeTokensFunc        func(context.Context, string, string) error
-	ListMyOrganizationsFunc             func(context.Context, string) ([]MyOrganization, error)
-	GetCurrentAccountFunc               func(context.Context, string) (*Account, error)
-	PreviewAccountDeletionWalletFunc    func(context.Context, string) (*AccountDeletionWalletQuote, error)
-	DeleteCurrentUserAccountFunc        func(context.Context, string) (*AccountDeletionResult, error)
-	CloneRepoOntoDaemonFunc             func(context.Context, string, CloneRepoRequest) (CloneRepoResult, error)
-	ResumeDaemonFunc                    func(context.Context, string, string) error
-	SuspendDaemonFunc                   func(context.Context, string, string) error
-	ResizeDaemonFunc                    func(context.Context, string, string, string) error
-	SetDaemonIdleTimeoutFunc            func(context.Context, string, string, string) error
-	RenameDaemonFunc                    func(context.Context, string, string, string) error
-	ResumeDaemonForRunFunc              func(context.Context, string, string) (bool, error)
-	UpsertAutopilotReceiverFunc         func(context.Context, AutopilotReceiver) error
-	DeleteAutopilotReceiverFunc         func(context.Context, string) error
-	ListAutopilotReceiversFunc          func(context.Context) ([]string, error)
-	PrepareProjectOrgMoveFunc           func(context.Context, ProjectOrgMoveStep, string) (int, error)
-	AbortProjectOrgMoveFunc             func(context.Context, ProjectOrgMoveStep) error
-	RecordProjectOrgMoveFunc            func(context.Context, ProjectOrgMoveStep, string, map[string]int64) error
-	PreviewProjectOrgMoveFunc           func(context.Context, ProjectOrgMovePreviewQuery) (*ProjectOrgMovePreview, error)
-	NotifyOrgKeyRejectedFunc            func(context.Context, OrgKeyRejectedNotice) (bool, error)
-	NotifyOrgAutomationNoOrgAccountFunc func(context.Context, OrgAutomationNoOrgAccountNotice) (bool, error)
-	GetModelListPricesFunc              func(context.Context, []ModelRef) ([]ModelListPrice, time.Time, error)
-	GetConversationTraceFunc            func(context.Context, ConversationTraceQuery) (ConversationTrace, error)
-	HasCoverageBlobFunc                 func(context.Context, string, string, string, string) (CoverageBlob, error)
-	ListHostedAppsFunc                  func(context.Context, string, string) ([]HostedApp, error)
+	MintLLMKeyFunc                          func(context.Context, string, string) (LLMKey, error)
+	MintDaemonResumeTokenFunc               func(context.Context, string, string, string) (DaemonResumeToken, error)
+	RevokeDaemonResumeTokensFunc            func(context.Context, string, string) error
+	ListMyOrganizationsFunc                 func(context.Context, string) ([]MyOrganization, error)
+	GetCurrentAccountFunc                   func(context.Context, string) (*Account, error)
+	ListPendingMlRemediationsFunc           func(context.Context, string, string, time.Time) ([]MlRemediation, error)
+	PreviewAccountDeletionWalletFunc        func(context.Context, string) (*AccountDeletionWalletQuote, error)
+	DeleteCurrentUserAccountFunc            func(context.Context, string) (*AccountDeletionResult, error)
+	CloneRepoOntoDaemonFunc                 func(context.Context, string, CloneRepoRequest) (CloneRepoResult, error)
+	ResumeDaemonFunc                        func(context.Context, string, string) error
+	SuspendDaemonFunc                       func(context.Context, string, string) error
+	ResizeDaemonFunc                        func(context.Context, string, string, string) error
+	SetDaemonIdleTimeoutFunc                func(context.Context, string, string, string) error
+	RenameDaemonFunc                        func(context.Context, string, string, string) error
+	ResumeDaemonForRunFunc                  func(context.Context, string, string) (bool, error)
+	UpsertAutopilotReceiverFunc             func(context.Context, AutopilotReceiver) error
+	DeleteAutopilotReceiverFunc             func(context.Context, string) error
+	ListAutopilotReceiversFunc              func(context.Context) ([]string, error)
+	PrepareProjectOrgMoveFunc               func(context.Context, ProjectOrgMoveStep, string) (int, error)
+	AbortProjectOrgMoveFunc                 func(context.Context, ProjectOrgMoveStep) error
+	RecordProjectOrgMoveFunc                func(context.Context, ProjectOrgMoveStep, string, map[string]int64) error
+	PreviewProjectOrgMoveFunc               func(context.Context, ProjectOrgMovePreviewQuery) (*ProjectOrgMovePreview, error)
+	NotifyOrgKeyRejectedFunc                func(context.Context, OrgKeyRejectedNotice) (bool, error)
+	NotifyOrgAutomationNoOrgAccountFunc     func(context.Context, OrgAutomationNoOrgAccountNotice) (bool, error)
+	GetModelListPricesFunc                  func(context.Context, []ModelRef) ([]ModelListPrice, time.Time, error)
+	GetConversationTraceFunc                func(context.Context, ConversationTraceQuery) (ConversationTrace, error)
+	HasCoverageBlobFunc                     func(context.Context, string, string, string, string) (CoverageBlob, error)
+	ListHostedAppsFunc                      func(context.Context, string, string) ([]HostedApp, error)
+	ScheduleAppDeletionForProjectDeleteFunc func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
+	CancelAppDeletionForProjectRestoreFunc  func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
+	AdvanceAppPurgeForProjectPurgeFunc      func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
 }
 
 // MintLLMKey records the call and delegates to MintLLMKeyFunc when set.
@@ -98,6 +102,15 @@ func (m *MockService) GetCurrentAccount(ctx context.Context, jwt string) (*Accou
 		return m.GetCurrentAccountFunc(ctx, jwt)
 	}
 	return nil, contractkit.MockNotSet("MockService", "GetCurrentAccount")
+}
+
+// ListPendingMlRemediations records the call and delegates to ListPendingMlRemediationsFunc when set.
+func (m *MockService) ListPendingMlRemediations(ctx context.Context, jwt string, orgID string, now time.Time) ([]MlRemediation, error) {
+	m.Recorder.Record("ListPendingMlRemediations", ctx, jwt, orgID, now)
+	if m.ListPendingMlRemediationsFunc != nil {
+		return m.ListPendingMlRemediationsFunc(ctx, jwt, orgID, now)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ListPendingMlRemediations")
 }
 
 // PreviewAccountDeletionWallet records the call and delegates to PreviewAccountDeletionWalletFunc when set.
@@ -298,6 +311,33 @@ func (m *MockService) ListHostedApps(ctx context.Context, jwt string, orgID stri
 	return nil, contractkit.MockNotSet("MockService", "ListHostedApps")
 }
 
+// ScheduleAppDeletionForProjectDelete records the call and delegates to ScheduleAppDeletionForProjectDeleteFunc when set.
+func (m *MockService) ScheduleAppDeletionForProjectDelete(ctx context.Context, call ProjectAppDeletionCall) (ProjectAppDeletionResult, error) {
+	m.Recorder.Record("ScheduleAppDeletionForProjectDelete", ctx, call)
+	if m.ScheduleAppDeletionForProjectDeleteFunc != nil {
+		return m.ScheduleAppDeletionForProjectDeleteFunc(ctx, call)
+	}
+	return ProjectAppDeletionResult{}, contractkit.MockNotSet("MockService", "ScheduleAppDeletionForProjectDelete")
+}
+
+// CancelAppDeletionForProjectRestore records the call and delegates to CancelAppDeletionForProjectRestoreFunc when set.
+func (m *MockService) CancelAppDeletionForProjectRestore(ctx context.Context, call ProjectAppDeletionCall) (ProjectAppDeletionResult, error) {
+	m.Recorder.Record("CancelAppDeletionForProjectRestore", ctx, call)
+	if m.CancelAppDeletionForProjectRestoreFunc != nil {
+		return m.CancelAppDeletionForProjectRestoreFunc(ctx, call)
+	}
+	return ProjectAppDeletionResult{}, contractkit.MockNotSet("MockService", "CancelAppDeletionForProjectRestore")
+}
+
+// AdvanceAppPurgeForProjectPurge records the call and delegates to AdvanceAppPurgeForProjectPurgeFunc when set.
+func (m *MockService) AdvanceAppPurgeForProjectPurge(ctx context.Context, call ProjectAppDeletionCall) (ProjectAppDeletionResult, error) {
+	m.Recorder.Record("AdvanceAppPurgeForProjectPurge", ctx, call)
+	if m.AdvanceAppPurgeForProjectPurgeFunc != nil {
+		return m.AdvanceAppPurgeForProjectPurgeFunc(ctx, call)
+	}
+	return ProjectAppDeletionResult{}, contractkit.MockNotSet("MockService", "AdvanceAppPurgeForProjectPurge")
+}
+
 // MockServiceMintLLMKeyCall is one recorded call of MockService.MintLLMKey, one
 // field per parameter.
 type MockServiceMintLLMKeyCall struct {
@@ -401,6 +441,30 @@ func (m *MockService) GetCurrentAccountCalls() []MockServiceGetCurrentAccountCal
 		var r MockServiceGetCurrentAccountCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Jwt, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListPendingMlRemediationsCall is one recorded call of MockService.ListPendingMlRemediations, one
+// field per parameter.
+type MockServiceListPendingMlRemediationsCall struct {
+	Ctx   context.Context
+	Jwt   string
+	OrgID string
+	Now   time.Time
+}
+
+// ListPendingMlRemediationsCalls returns every recorded ListPendingMlRemediations call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingMlRemediations").
+func (m *MockService) ListPendingMlRemediationsCalls() []MockServiceListPendingMlRemediationsCall {
+	var out []MockServiceListPendingMlRemediationsCall
+	for _, c := range m.Recorder.Calls("ListPendingMlRemediations") {
+		var r MockServiceListPendingMlRemediationsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Jwt, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Now, _ = c.Args[3].(time.Time)
 		out = append(out, r)
 	}
 	return out
@@ -873,6 +937,66 @@ func (m *MockService) ListHostedAppsCalls() []MockServiceListHostedAppsCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Jwt, _ = c.Args[1].(string)
 		r.OrgID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceScheduleAppDeletionForProjectDeleteCall is one recorded call of MockService.ScheduleAppDeletionForProjectDelete, one
+// field per parameter.
+type MockServiceScheduleAppDeletionForProjectDeleteCall struct {
+	Ctx  context.Context
+	Call ProjectAppDeletionCall
+}
+
+// ScheduleAppDeletionForProjectDeleteCalls returns every recorded ScheduleAppDeletionForProjectDelete call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ScheduleAppDeletionForProjectDelete").
+func (m *MockService) ScheduleAppDeletionForProjectDeleteCalls() []MockServiceScheduleAppDeletionForProjectDeleteCall {
+	var out []MockServiceScheduleAppDeletionForProjectDeleteCall
+	for _, c := range m.Recorder.Calls("ScheduleAppDeletionForProjectDelete") {
+		var r MockServiceScheduleAppDeletionForProjectDeleteCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Call, _ = c.Args[1].(ProjectAppDeletionCall)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceCancelAppDeletionForProjectRestoreCall is one recorded call of MockService.CancelAppDeletionForProjectRestore, one
+// field per parameter.
+type MockServiceCancelAppDeletionForProjectRestoreCall struct {
+	Ctx  context.Context
+	Call ProjectAppDeletionCall
+}
+
+// CancelAppDeletionForProjectRestoreCalls returns every recorded CancelAppDeletionForProjectRestore call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CancelAppDeletionForProjectRestore").
+func (m *MockService) CancelAppDeletionForProjectRestoreCalls() []MockServiceCancelAppDeletionForProjectRestoreCall {
+	var out []MockServiceCancelAppDeletionForProjectRestoreCall
+	for _, c := range m.Recorder.Calls("CancelAppDeletionForProjectRestore") {
+		var r MockServiceCancelAppDeletionForProjectRestoreCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Call, _ = c.Args[1].(ProjectAppDeletionCall)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceAdvanceAppPurgeForProjectPurgeCall is one recorded call of MockService.AdvanceAppPurgeForProjectPurge, one
+// field per parameter.
+type MockServiceAdvanceAppPurgeForProjectPurgeCall struct {
+	Ctx  context.Context
+	Call ProjectAppDeletionCall
+}
+
+// AdvanceAppPurgeForProjectPurgeCalls returns every recorded AdvanceAppPurgeForProjectPurge call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AdvanceAppPurgeForProjectPurge").
+func (m *MockService) AdvanceAppPurgeForProjectPurgeCalls() []MockServiceAdvanceAppPurgeForProjectPurgeCall {
+	var out []MockServiceAdvanceAppPurgeForProjectPurgeCall
+	for _, c := range m.Recorder.Calls("AdvanceAppPurgeForProjectPurge") {
+		var r MockServiceAdvanceAppPurgeForProjectPurgeCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Call, _ = c.Args[1].(ProjectAppDeletionCall)
 		out = append(out, r)
 	}
 	return out

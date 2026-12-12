@@ -172,13 +172,18 @@ const (
 	// Sends an APPROVED GTM email item, behind the owner's approval card.
 	ToolSendGtmEmail = "send_gtm_email"
 	// Write the positioning, and list and propose facts (the claims
-	// registry); a person verifies.
+	// registry); a person verifies, an agent only on evidence the server
+	// checks.
 	ToolSaveGtmPositioning = "save_gtm_positioning"
 	ToolListGtmFacts       = "list_gtm_facts"
 	ToolSaveGtmFact        = "save_gtm_fact"
 	// Set the org's first-party domains, repos and product names: where a
 	// SOURCED fact's evidence must be.
 	ToolSaveGtmFirstPartySources = "save_gtm_first_party_sources"
+	// Read and record an org's metric values by hand, for orgs whose product
+	// sends no product events (gtm_metric_tools.go); a person verifies.
+	ToolListGtmMetrics = "list_gtm_metrics"
+	ToolSaveGtmMetric  = "save_gtm_metric"
 	// GTM linked workflows (gtm_workflow_tools.go).
 	ToolLinkGtmWorkflow        = "link_gtm_workflow"
 	ToolGetGtmWorkflowTemplate = "get_gtm_workflow_template"
@@ -219,6 +224,7 @@ const (
 	ToolLinkGtmEventContact     = "link_gtm_event_contact"
 	ToolGetGtmEventFinderConfig = "get_gtm_event_finder_config"
 	ToolSaveGtmEvents           = "save_gtm_events"
+	ToolParseGtmEventFeed       = "parse_gtm_event_feed"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -234,6 +240,7 @@ var AllToolNames = []string{
 	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
 	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact, ToolSaveGtmFirstPartySources,
+	ToolListGtmMetrics, ToolSaveGtmMetric,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
@@ -241,6 +248,7 @@ var AllToolNames = []string{
 	ToolGetGtmThread, ToolRecordGtmReply,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
+	ToolParseGtmEventFeed,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -309,6 +317,8 @@ var AllToolNames = []string{
 	"twilio__message_send", "twilio__message_get", "twilio__message_list", "twilio__phone_number_list",
 	"sentry__project_list", "sentry__issue_list", "sentry__issue_get", "sentry__event_get", "sentry__issue_update",
 	"growth__inbox_status", "growth__agent_run_list", "growth__agent_run_create",
+	"apollo__people_search", "apollo__organizations_search", "apollo__people_enrich", "apollo__profile_get",
+	"attio__self_get",
 	// Scenarios
 	ToolListScenarios, ToolViewScenario, ToolEditScenario, ToolWriteScenario, ToolDeleteScenario, ToolRunScenario,
 }
@@ -344,7 +354,7 @@ var AllToolTags = []string{
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
 	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetGtmEventFinderConfig, ToolGetRun, ToolListGtmCrmOutbox, ToolPlanGtmCrmSetup,
-	ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolSaveGtmEvents, ToolSendToRun,
+	ToolParseGtmEventFeed, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolSaveGtmEvents, ToolSendToRun,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

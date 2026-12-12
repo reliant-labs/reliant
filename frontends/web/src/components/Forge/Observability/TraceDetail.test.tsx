@@ -10,6 +10,8 @@ import { TraceDetail } from "./TraceDetail";
 
 vi.mock("@/hooks/observability-queries", () => ({
   useTrace: () => ({ data: { spans: [span] }, dataUpdatedAt: 0 }),
+  // No environment in the scope or on the span: the content read never runs.
+  useGenAIContent: () => ({ data: undefined, error: null, isPending: true }),
 }));
 vi.mock("./AskReliant/AskReliant", () => ({ AskReliantButton: () => null }));
 vi.mock("./AskReliant/askReliantContext", () => ({ useObsAskContext: () => ({ environments: [] }) }));

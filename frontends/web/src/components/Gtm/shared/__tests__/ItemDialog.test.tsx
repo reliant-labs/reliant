@@ -32,6 +32,8 @@ import {
   GtmPublicationSchema,
   GtmPublicationSource,
   GtmPublicationStatus,
+  GtmSendMethod,
+  type MarkItemEmailSentRequest,
   type RecordItemPublicationRequest,
   type UpdateItemRequest,
 } from "@/gen/reliant/v1/gtm_pb";
@@ -167,6 +169,7 @@ describe("ItemDialog", () => {
         { mention: "your own machine", blocking: false, claimText: "Runs on the user's machine" },
         { mention: "SOC 2", blocking: true, reason: "unverified" },
         { mention: "free", blocking: true, reason: "ambiguous negation" },
+        { mention: "$7", kind: 1, blocking: false, claimText: "Render's Starter plan costs $7 a month", claimVerifiedByKind: 2 },
       ],
       blocking: true,
     }));
@@ -175,6 +178,8 @@ describe("ItemDialog", () => {
     expect(screen.getByText("SOC 2")).toBeInTheDocument();
     // The reason shows as written, so it is plain words.
     expect(screen.getByText(": ambiguous negation")).toBeInTheDocument();
+    // A fact an agent verified says so: the server found its quote at the source.
+    expect(screen.getByText(": supported by “Render's Starter plan costs $7 a month”, verified by an agent on a quote the server found at its source")).toBeInTheDocument();
     expect(check).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, text: post.bodyMd }));
   });
 
@@ -185,6 +190,129 @@ describe("ItemDialog", () => {
     expect(screen.getByTestId("gtm-email-send-note")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /send/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("opens an approved email in the mail app and marks it sent from there, on the revision opened", async () => {
+    const approved = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, bodyMd: "Hi Ada,\nWelcome." });
+    const mark = vi.fn((req: MarkItemEmailSentRequest) => ({
+      item: { ...approved, status: GtmItemStatus.SENT, sentVia: GtmSendMethod.MAIL_APP, revision: req.expectedRevision + 1 },
+    }));
+    renderGtm(<ItemDialog item={approved} onClose={() => {}} />, { ...reads, "GtmService.MarkItemEmailSent": (req: unknown) => mark(req as MarkItemEmailSentRequest) });
+    const step = await screen.findByTestId("gtm-mail-app-step");
+    expect(within(step).getByRole("link", { name: /Open in mail app/ })).toHaveAttribute(
+      "href",
+      "mailto:ada@example.com?subject=You're%20in&body=Hi%20Ada%2C%0D%0AWelcome.",
+    );
+    expect(within(step).queryByTestId("gtm-mail-app-no-body")).not.toBeInTheDocument();
+    fireEvent.click(within(step).getByRole("button", { name: "Mark as sent" }));
+    expect(mark).not.toHaveBeenCalled();
+    fireEvent.click(within(step).getByRole("button", { name: "I sent it" }));
+    await waitFor(() => expect(mark).toHaveBeenCalled());
+    expect(mark).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, id: "item-2", expectedRevision: 3 }));
+    expect(await screen.findByText(/Sent from your mail app/)).toBeInTheDocument();
+    expect(screen.queryByTestId("gtm-mail-app-step")).not.toBeInTheDocument();
+  });
+
+  it.each(["mail app", "copy", "manual"])("requires restarting the %s send flow when the live revision changes", async (flow) => {
+    const approved = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED });
+    let server = approved;
+    const mark = vi.fn(() => ({ item: { ...server, status: GtmItemStatus.SENT, revision: server.revision + 1 } }));
+    const { queryClient } = renderGtm(<ItemDialog item={approved} onClose={() => {}} />, {
+      ...reads,
+      "GtmService.GetItem": () => ({ item: server }),
+      "GtmService.MarkItemEmailSent": mark,
+    });
+    const step = await screen.findByTestId("gtm-mail-app-step");
+    if (flow === "mail app") {
+      const link = within(step).getByRole("link", { name: /Open in mail app/ });
+      // Exercise the click without asking jsdom to navigate to a mail client.
+      link.addEventListener("click", (event) => event.preventDefault());
+      fireEvent.click(link);
+    } else if (flow === "copy") {
+      fireEvent.click(within(step).getByRole("button", { name: "Copy body" }));
+    } else {
+      fireEvent.click(within(step).getByRole("button", { name: "Mark as sent" }));
+    }
+    server = create(GtmItemSchema, { ...approved, bodyMd: "Edited and reapproved elsewhere", revision: approved.revision + 2 });
+    await queryClient.invalidateQueries();
+    await screen.findByText(/This email changed/);
+    if (flow !== "manual") {
+      // Even starting confirmation after the refresh must not adopt the newer revision.
+      expect(within(step).getByRole("button", { name: "Mark as sent" })).toBeDisabled();
+      fireEvent.click(within(step).getByRole("button", { name: "Mark as sent" }));
+      expect(within(step).queryByRole("button", { name: "I sent it" })).not.toBeInTheDocument();
+    } else {
+      expect(within(step).getByRole("button", { name: "I sent it" })).toBeDisabled();
+      fireEvent.click(within(step).getByRole("button", { name: "I sent it" }));
+    }
+    expect(mark).not.toHaveBeenCalled();
+    fireEvent.click(within(step).getByRole("button", { name: /Copy body|Copied/ }));
+    if (flow !== "manual") fireEvent.click(within(step).getByRole("button", { name: "Mark as sent" }));
+    fireEvent.click(within(step).getByRole("button", { name: "I sent it" }));
+    await waitFor(() => expect(mark).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: server.revision })));
+  });
+
+  it.each(["mail app", "copy", "manual"])("retains the %s send revision through review and reapproval", async (flow) => {
+    const approved = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED });
+    let server = approved;
+    const mark = vi.fn(() => ({ item: { ...server, status: GtmItemStatus.SENT, revision: server.revision + 1 } }));
+    const { queryClient } = renderGtm(<ItemDialog item={approved} onClose={() => {}} />, {
+      ...reads,
+      "GtmService.GetItem": () => ({ item: server }),
+      "GtmService.MarkItemEmailSent": mark,
+    });
+    const step = await screen.findByTestId("gtm-mail-app-step");
+    if (flow === "mail app") {
+      const link = within(step).getByRole("link", { name: /Open in mail app/ });
+      link.addEventListener("click", (event) => event.preventDefault());
+      fireEvent.click(link);
+    } else {
+      fireEvent.click(within(step).getByRole("button", { name: flow === "copy" ? "Copy body" : "Mark as sent" }));
+    }
+
+    server = create(GtmItemSchema, { ...approved, status: GtmItemStatus.REVIEW, bodyMd: "Edited elsewhere", revision: approved.revision + 1 });
+    await queryClient.invalidateQueries();
+    await waitFor(() => expect(screen.queryByTestId("gtm-mail-app-step")).not.toBeInTheDocument());
+    server = create(GtmItemSchema, { ...server, status: GtmItemStatus.APPROVED, revision: server.revision + 1 });
+    await queryClient.invalidateQueries();
+    const reopened = await screen.findByTestId("gtm-mail-app-step");
+    expect(within(reopened).getByText(/This email changed/)).toBeInTheDocument();
+    const confirm = within(reopened).getByRole("button", { name: "Mark as sent" });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(within(reopened).queryByRole("button", { name: "I sent it" })).not.toBeInTheDocument();
+    expect(mark).not.toHaveBeenCalled();
+
+    fireEvent.click(within(reopened).getByRole("button", { name: "Copy body" }));
+    fireEvent.click(confirm);
+    fireEvent.click(within(reopened).getByRole("button", { name: "I sent it" }));
+    await waitFor(() => expect(mark).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: server.revision })));
+  });
+
+  it("opens a long approved email without its body, saying to paste it", async () => {
+    const approved = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, bodyMd: "word ".repeat(800) });
+    renderGtm(<ItemDialog item={approved} onClose={() => {}} />, reads);
+    const step = await screen.findByTestId("gtm-mail-app-step");
+    expect(within(step).getByTestId("gtm-mail-app-no-body")).toBeInTheDocument();
+    expect(within(step).getByRole("link", { name: /Open in mail app/ })).toHaveAttribute("href", "mailto:ada@example.com?subject=You're%20in");
+    expect(within(step).getByRole("button", { name: "Copy body" })).toBeInTheDocument();
+    expect(within(step).getByTestId("gtm-mail-app-no-body")).toHaveTextContent("opens without its body");
+  });
+
+  it("names a subject too long for a mail link, with Copy subject", async () => {
+    const approved = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, emailSubject: "🚀".repeat(500) });
+    renderGtm(<ItemDialog item={approved} onClose={() => {}} />, reads);
+    const step = await screen.findByTestId("gtm-mail-app-step");
+    expect(within(step).getByTestId("gtm-mail-app-no-body")).toHaveTextContent("opens without its subject and body");
+    expect(within(step).getByRole("link", { name: /Open in mail app/ })).toHaveAttribute("href", "mailto:ada@example.com");
+    expect(within(step).getByRole("button", { name: "Copy subject" })).toBeInTheDocument();
+    expect(within(step).queryByRole("button", { name: "Copy recipients" })).not.toBeInTheDocument();
+  });
+
+  it("offers no mail app for an email that is not approved, or has no recipients", async () => {
+    renderGtm(<ItemDialog item={create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, emailTo: [] })} onClose={() => {}} />, reads);
+    expect(await screen.findByTestId("gtm-item-dialog")).toBeInTheDocument();
+    expect(screen.queryByTestId("gtm-mail-app-step")).not.toBeInTheDocument();
   });
 
   it("edits an approved item, saying it goes back to review", async () => {

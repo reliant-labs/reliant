@@ -30,7 +30,8 @@ func Project(p *core.Project) *reliantv1.Project {
 		LastActive: p.LastActive.Format(time.RFC3339),
 		// Tags label the project for every reader, a viewer too: a shared
 		// project is selected by an org group's tag rule like anyone's.
-		Tags: append([]string{}, p.Tags...),
+		Tags:       append([]string{}, p.Tags...),
+		NoCheckout: p.NoCheckout,
 	}
 	if p.Description != nil {
 		proto.Description = p.Description
