@@ -261,6 +261,11 @@ type Service interface {
 	// the actor's org's product events, through Analytics.
 	ReadProductAnalytics(ctx context.Context, actor Actor, q AnalyticsQuery) (AnalyticsResult, error)
 
+	// RenderDeck renders DECK markdown as a self-contained HTML slide deck
+	// (internal/gtm/deck), for a preview: the text given, saved or not. It
+	// stores nothing.
+	RenderDeck(ctx context.Context, actor Actor, in RenderDeckInput) (RenderedDeck, error)
+
 	// ListStrategies lists the org's strategies, newest first.
 	ListStrategies(ctx context.Context, actor Actor, in ListStrategiesInput) (ListStrategiesResult, error)
 	// GetStrategy returns a strategy with its campaigns (capped, Truncated).

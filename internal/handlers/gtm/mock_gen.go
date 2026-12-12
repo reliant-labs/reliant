@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=2f576f008a5840f10577d12c53f568fa77a45ebd9046f698eedef06148dc189c
+// forge:hash=ac959226d3b9fd2e37c0c39b6f6568ec667d90fcbf5da144a576d35005bcf9f6
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -101,6 +101,7 @@ type MockServiceService struct {
 	UpdatePositioningFunc          func(context.Context, gtm.Actor, gtm.UpdatePositioningInput) (gtm.Positioning, error)
 	UpdateStrategyFunc             func(context.Context, gtm.Actor, gtm.UpdateStrategyInput) (gtm.Strategy, error)
 	UpsertClaimFunc                func(context.Context, gtm.Actor, gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
+	RenderDeckFunc                 func(context.Context, gtm.Actor, gtm.RenderDeckInput) (gtm.RenderedDeck, error)
 	UpsertWorkflowTemplateFunc     func(context.Context, gtm.Actor, gtm.UpsertWorkflowTemplateInput) (gtm.UpsertWorkflowTemplateResult, error)
 	UseLibraryStrategyFunc         func(context.Context, gtm.Actor, gtm.UseLibraryStrategyInput) (gtm.UseLibraryStrategyResult, error)
 	ListCampaignTemplatesFunc      func(context.Context, gtm.Actor) (gtm.ListCampaignTemplatesResult, error)
@@ -793,6 +794,15 @@ func (m *MockServiceService) UpsertClaim(ctx context.Context, actor gtm.Actor, i
 		return m.UpsertClaimFunc(ctx, actor, in)
 	}
 	return *new(gtm.UpsertClaimResult), contractkit.MockNotSet("MockServiceService", "UpsertClaim")
+}
+
+// RenderDeck records the call and delegates to RenderDeckFunc when set.
+func (m *MockServiceService) RenderDeck(ctx context.Context, actor gtm.Actor, in gtm.RenderDeckInput) (gtm.RenderedDeck, error) {
+	m.Recorder.Record("RenderDeck", ctx, actor, in)
+	if m.RenderDeckFunc != nil {
+		return m.RenderDeckFunc(ctx, actor, in)
+	}
+	return *new(gtm.RenderedDeck), contractkit.MockNotSet("MockServiceService", "RenderDeck")
 }
 
 // UpsertWorkflowTemplate records the call and delegates to UpsertWorkflowTemplateFunc when set.
@@ -2640,6 +2650,28 @@ func (m *MockServiceService) UpsertClaimCalls() []MockServiceServiceUpsertClaimC
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.UpsertClaimInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceRenderDeckCall is one recorded call of MockServiceService.RenderDeck, one
+// field per parameter.
+type MockServiceServiceRenderDeckCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.RenderDeckInput
+}
+
+// RenderDeckCalls returns every recorded RenderDeck call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RenderDeck").
+func (m *MockServiceService) RenderDeckCalls() []MockServiceServiceRenderDeckCall {
+	var out []MockServiceServiceRenderDeckCall
+	for _, c := range m.Recorder.Calls("RenderDeck") {
+		var r MockServiceServiceRenderDeckCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.RenderDeckInput)
 		out = append(out, r)
 	}
 	return out
