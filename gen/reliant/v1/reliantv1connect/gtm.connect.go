@@ -327,6 +327,8 @@ const (
 	// GtmServiceDeleteEventSourceProcedure is the fully-qualified name of the GtmService's
 	// DeleteEventSource RPC.
 	GtmServiceDeleteEventSourceProcedure = "/reliant.v1.GtmService/DeleteEventSource"
+	// GtmServiceGetGtmBlogProcedure is the fully-qualified name of the GtmService's GetGtmBlog RPC.
+	GtmServiceGetGtmBlogProcedure = "/reliant.v1.GtmService/GetGtmBlog"
 	// GtmServiceListSignalMonitorsProcedure is the fully-qualified name of the GtmService's
 	// ListSignalMonitors RPC.
 	GtmServiceListSignalMonitorsProcedure = "/reliant.v1.GtmService/ListSignalMonitors"
@@ -342,8 +344,16 @@ const (
 	GtmServiceGetSignalProcedure = "/reliant.v1.GtmService/GetSignal"
 	// GtmServiceUpdateSignalProcedure is the fully-qualified name of the GtmService's UpdateSignal RPC.
 	GtmServiceUpdateSignalProcedure = "/reliant.v1.GtmService/UpdateSignal"
+	// GtmServiceSaveGtmBlogProcedure is the fully-qualified name of the GtmService's SaveGtmBlog RPC.
+	GtmServiceSaveGtmBlogProcedure = "/reliant.v1.GtmService/SaveGtmBlog"
 	// GtmServiceCreateSignalProcedure is the fully-qualified name of the GtmService's CreateSignal RPC.
 	GtmServiceCreateSignalProcedure = "/reliant.v1.GtmService/CreateSignal"
+	// GtmServicePublishItemToBlogProcedure is the fully-qualified name of the GtmService's
+	// PublishItemToBlog RPC.
+	GtmServicePublishItemToBlogProcedure = "/reliant.v1.GtmService/PublishItemToBlog"
+	// GtmServiceUnpublishItemFromBlogProcedure is the fully-qualified name of the GtmService's
+	// UnpublishItemFromBlog RPC.
+	GtmServiceUnpublishItemFromBlogProcedure = "/reliant.v1.GtmService/UnpublishItemFromBlog"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -912,6 +922,10 @@ type GtmServiceClient interface {
 	// (which stay). A seeded one is FailedPrecondition: disable it instead. A
 	// person's act: an agent is PermissionDenied.
 	DeleteEventSource(context.Context, *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error)
+	// GetGtmBlog returns the org's hosted blog, unset when none is set up, and
+	// whether this deployment can host one.
+	// forge:custom — the org's hosted blog (gtm_blogs) through the domain service, not CRUD.
+	GetGtmBlog(context.Context, *connect.Request[v1.GetGtmBlogRequest]) (*connect.Response[v1.GetGtmBlogResponse], error)
 	// ListSignalMonitors lists the org's monitors, oldest first.
 	ListSignalMonitors(context.Context, *connect.Request[v1.ListSignalMonitorsRequest]) (*connect.Response[v1.ListSignalMonitorsResponse], error)
 	// UpsertSignalMonitor creates a monitor (no id, expected_revision 0;
@@ -931,10 +945,43 @@ type GtmServiceClient interface {
 	// read: REPLIED (with the reply's URL), DISMISSED (with a reason) or back
 	// to NEW, and its contact and item links.
 	UpdateSignal(context.Context, *connect.Request[v1.UpdateSignalRequest]) (*connect.Response[v1.UpdateSignalResponse], error)
+	// SaveGtmBlog sets the org's hosted blog up (expected_revision 0) or edits
+	// it: its title, description, author line and the channel it publishes.
+	// That channel becomes INTEGRATED with integration kind hosted_blog. When
+	// posts are already on the blog, the site is published again with the new
+	// settings; a publish that does not go live leaves the settings saved and
+	// says why in last_publish_error. A person's act: an agent is
+	// PermissionDenied. FailedPrecondition when this deployment cannot host a
+	// blog.
+	// forge:custom — the org's hosted blog (gtm_blogs) through the domain service, not CRUD.
+	SaveGtmBlog(context.Context, *connect.Request[v1.SaveGtmBlogRequest]) (*connect.Response[v1.SaveGtmBlogResponse], error)
 	// CreateSignal stores a thread a person pasted as a NEW MANUAL signal (the
 	// Reddit path while Reddit is not read); the one the org already has for
 	// that URL comes back with created false.
 	CreateSignal(context.Context, *connect.Request[v1.CreateSignalRequest]) (*connect.Response[v1.CreateSignalResponse], error)
+	// PublishItemToBlog publishes an approved long post to the org's hosted
+	// blog: a person's press, which approves exactly the post's text at its
+	// revision. A post scheduled for later is held (a HOSTED_BLOG publication,
+	// HELD, publish_at = its scheduled_at) and goes live at that time under the
+	// same approval (the blog publisher workflow publishes it); anything else
+	// goes live now, and the item becomes PUBLISHED with published_url = the
+	// post's address on the blog.
+	//
+	//   - The item is a LONG_POST, APPROVED or SCHEDULED, on the blog's
+	//     channel; FailedPrecondition otherwise, and when no blog is set up.
+	//   - expected_revision, when set, must be the item's revision (Aborted).
+	//   - A post already on the blog (or held for it) is FailedPrecondition.
+	//   - The site not going live (the org's hosting holds it, the platform
+	//     failed) is FailedPrecondition or Unavailable, and nothing is
+	//     recorded as published.
+	// A person's act only; an agent is PermissionDenied.
+	PublishItemToBlog(context.Context, *connect.Request[v1.PublishItemToBlogRequest]) (*connect.Response[v1.PublishItemToBlogResponse], error)
+	// UnpublishItemFromBlog takes a post off the org's hosted blog (or cancels
+	// a held one): its publication becomes WITHDRAWN, a published item goes
+	// back to APPROVED with no published_url, and the site is published again
+	// without it. FailedPrecondition when the post is not on the blog. A
+	// person's act only; an agent is PermissionDenied.
+	UnpublishItemFromBlog(context.Context, *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -1638,6 +1685,13 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("DeleteEventSource")),
 			connect.WithClientOptions(opts...),
 		),
+		getGtmBlog: connect.NewClient[v1.GetGtmBlogRequest, v1.GetGtmBlogResponse](
+			httpClient,
+			baseURL+GtmServiceGetGtmBlogProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetGtmBlog")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		listSignalMonitors: connect.NewClient[v1.ListSignalMonitorsRequest, v1.ListSignalMonitorsResponse](
 			httpClient,
 			baseURL+GtmServiceListSignalMonitorsProcedure,
@@ -1677,10 +1731,28 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("UpdateSignal")),
 			connect.WithClientOptions(opts...),
 		),
+		saveGtmBlog: connect.NewClient[v1.SaveGtmBlogRequest, v1.SaveGtmBlogResponse](
+			httpClient,
+			baseURL+GtmServiceSaveGtmBlogProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SaveGtmBlog")),
+			connect.WithClientOptions(opts...),
+		),
 		createSignal: connect.NewClient[v1.CreateSignalRequest, v1.CreateSignalResponse](
 			httpClient,
 			baseURL+GtmServiceCreateSignalProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("CreateSignal")),
+			connect.WithClientOptions(opts...),
+		),
+		publishItemToBlog: connect.NewClient[v1.PublishItemToBlogRequest, v1.PublishItemToBlogResponse](
+			httpClient,
+			baseURL+GtmServicePublishItemToBlogProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("PublishItemToBlog")),
+			connect.WithClientOptions(opts...),
+		),
+		unpublishItemFromBlog: connect.NewClient[v1.UnpublishItemFromBlogRequest, v1.UnpublishItemFromBlogResponse](
+			httpClient,
+			baseURL+GtmServiceUnpublishItemFromBlogProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UnpublishItemFromBlog")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -1796,13 +1868,17 @@ type gtmServiceClient struct {
 	listEventSources           *connect.Client[v1.ListEventSourcesRequest, v1.ListEventSourcesResponse]
 	upsertEventSource          *connect.Client[v1.UpsertEventSourceRequest, v1.UpsertEventSourceResponse]
 	deleteEventSource          *connect.Client[v1.DeleteEventSourceRequest, v1.DeleteEventSourceResponse]
+	getGtmBlog                 *connect.Client[v1.GetGtmBlogRequest, v1.GetGtmBlogResponse]
 	listSignalMonitors         *connect.Client[v1.ListSignalMonitorsRequest, v1.ListSignalMonitorsResponse]
 	upsertSignalMonitor        *connect.Client[v1.UpsertSignalMonitorRequest, v1.UpsertSignalMonitorResponse]
 	deleteSignalMonitor        *connect.Client[v1.DeleteSignalMonitorRequest, v1.DeleteSignalMonitorResponse]
 	listSignals                *connect.Client[v1.ListSignalsRequest, v1.ListSignalsResponse]
 	getSignal                  *connect.Client[v1.GetSignalRequest, v1.GetSignalResponse]
 	updateSignal               *connect.Client[v1.UpdateSignalRequest, v1.UpdateSignalResponse]
+	saveGtmBlog                *connect.Client[v1.SaveGtmBlogRequest, v1.SaveGtmBlogResponse]
 	createSignal               *connect.Client[v1.CreateSignalRequest, v1.CreateSignalResponse]
+	publishItemToBlog          *connect.Client[v1.PublishItemToBlogRequest, v1.PublishItemToBlogResponse]
+	unpublishItemFromBlog      *connect.Client[v1.UnpublishItemFromBlogRequest, v1.UnpublishItemFromBlogResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -2355,6 +2431,11 @@ func (c *gtmServiceClient) DeleteEventSource(ctx context.Context, req *connect.R
 	return c.deleteEventSource.CallUnary(ctx, req)
 }
 
+// GetGtmBlog calls reliant.v1.GtmService.GetGtmBlog.
+func (c *gtmServiceClient) GetGtmBlog(ctx context.Context, req *connect.Request[v1.GetGtmBlogRequest]) (*connect.Response[v1.GetGtmBlogResponse], error) {
+	return c.getGtmBlog.CallUnary(ctx, req)
+}
+
 // ListSignalMonitors calls reliant.v1.GtmService.ListSignalMonitors.
 func (c *gtmServiceClient) ListSignalMonitors(ctx context.Context, req *connect.Request[v1.ListSignalMonitorsRequest]) (*connect.Response[v1.ListSignalMonitorsResponse], error) {
 	return c.listSignalMonitors.CallUnary(ctx, req)
@@ -2385,9 +2466,24 @@ func (c *gtmServiceClient) UpdateSignal(ctx context.Context, req *connect.Reques
 	return c.updateSignal.CallUnary(ctx, req)
 }
 
+// SaveGtmBlog calls reliant.v1.GtmService.SaveGtmBlog.
+func (c *gtmServiceClient) SaveGtmBlog(ctx context.Context, req *connect.Request[v1.SaveGtmBlogRequest]) (*connect.Response[v1.SaveGtmBlogResponse], error) {
+	return c.saveGtmBlog.CallUnary(ctx, req)
+}
+
 // CreateSignal calls reliant.v1.GtmService.CreateSignal.
 func (c *gtmServiceClient) CreateSignal(ctx context.Context, req *connect.Request[v1.CreateSignalRequest]) (*connect.Response[v1.CreateSignalResponse], error) {
 	return c.createSignal.CallUnary(ctx, req)
+}
+
+// PublishItemToBlog calls reliant.v1.GtmService.PublishItemToBlog.
+func (c *gtmServiceClient) PublishItemToBlog(ctx context.Context, req *connect.Request[v1.PublishItemToBlogRequest]) (*connect.Response[v1.PublishItemToBlogResponse], error) {
+	return c.publishItemToBlog.CallUnary(ctx, req)
+}
+
+// UnpublishItemFromBlog calls reliant.v1.GtmService.UnpublishItemFromBlog.
+func (c *gtmServiceClient) UnpublishItemFromBlog(ctx context.Context, req *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error) {
+	return c.unpublishItemFromBlog.CallUnary(ctx, req)
 }
 
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
@@ -2956,6 +3052,10 @@ type GtmServiceHandler interface {
 	// (which stay). A seeded one is FailedPrecondition: disable it instead. A
 	// person's act: an agent is PermissionDenied.
 	DeleteEventSource(context.Context, *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error)
+	// GetGtmBlog returns the org's hosted blog, unset when none is set up, and
+	// whether this deployment can host one.
+	// forge:custom — the org's hosted blog (gtm_blogs) through the domain service, not CRUD.
+	GetGtmBlog(context.Context, *connect.Request[v1.GetGtmBlogRequest]) (*connect.Response[v1.GetGtmBlogResponse], error)
 	// ListSignalMonitors lists the org's monitors, oldest first.
 	ListSignalMonitors(context.Context, *connect.Request[v1.ListSignalMonitorsRequest]) (*connect.Response[v1.ListSignalMonitorsResponse], error)
 	// UpsertSignalMonitor creates a monitor (no id, expected_revision 0;
@@ -2975,10 +3075,43 @@ type GtmServiceHandler interface {
 	// read: REPLIED (with the reply's URL), DISMISSED (with a reason) or back
 	// to NEW, and its contact and item links.
 	UpdateSignal(context.Context, *connect.Request[v1.UpdateSignalRequest]) (*connect.Response[v1.UpdateSignalResponse], error)
+	// SaveGtmBlog sets the org's hosted blog up (expected_revision 0) or edits
+	// it: its title, description, author line and the channel it publishes.
+	// That channel becomes INTEGRATED with integration kind hosted_blog. When
+	// posts are already on the blog, the site is published again with the new
+	// settings; a publish that does not go live leaves the settings saved and
+	// says why in last_publish_error. A person's act: an agent is
+	// PermissionDenied. FailedPrecondition when this deployment cannot host a
+	// blog.
+	// forge:custom — the org's hosted blog (gtm_blogs) through the domain service, not CRUD.
+	SaveGtmBlog(context.Context, *connect.Request[v1.SaveGtmBlogRequest]) (*connect.Response[v1.SaveGtmBlogResponse], error)
 	// CreateSignal stores a thread a person pasted as a NEW MANUAL signal (the
 	// Reddit path while Reddit is not read); the one the org already has for
 	// that URL comes back with created false.
 	CreateSignal(context.Context, *connect.Request[v1.CreateSignalRequest]) (*connect.Response[v1.CreateSignalResponse], error)
+	// PublishItemToBlog publishes an approved long post to the org's hosted
+	// blog: a person's press, which approves exactly the post's text at its
+	// revision. A post scheduled for later is held (a HOSTED_BLOG publication,
+	// HELD, publish_at = its scheduled_at) and goes live at that time under the
+	// same approval (the blog publisher workflow publishes it); anything else
+	// goes live now, and the item becomes PUBLISHED with published_url = the
+	// post's address on the blog.
+	//
+	//   - The item is a LONG_POST, APPROVED or SCHEDULED, on the blog's
+	//     channel; FailedPrecondition otherwise, and when no blog is set up.
+	//   - expected_revision, when set, must be the item's revision (Aborted).
+	//   - A post already on the blog (or held for it) is FailedPrecondition.
+	//   - The site not going live (the org's hosting holds it, the platform
+	//     failed) is FailedPrecondition or Unavailable, and nothing is
+	//     recorded as published.
+	// A person's act only; an agent is PermissionDenied.
+	PublishItemToBlog(context.Context, *connect.Request[v1.PublishItemToBlogRequest]) (*connect.Response[v1.PublishItemToBlogResponse], error)
+	// UnpublishItemFromBlog takes a post off the org's hosted blog (or cancels
+	// a held one): its publication becomes WITHDRAWN, a published item goes
+	// back to APPROVED with no published_url, and the site is published again
+	// without it. FailedPrecondition when the post is not on the blog. A
+	// person's act only; an agent is PermissionDenied.
+	UnpublishItemFromBlog(context.Context, *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -3678,6 +3811,13 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("DeleteEventSource")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceGetGtmBlogHandler := connect.NewUnaryHandler(
+		GtmServiceGetGtmBlogProcedure,
+		svc.GetGtmBlog,
+		connect.WithSchema(gtmServiceMethods.ByName("GetGtmBlog")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceListSignalMonitorsHandler := connect.NewUnaryHandler(
 		GtmServiceListSignalMonitorsProcedure,
 		svc.ListSignalMonitors,
@@ -3717,10 +3857,28 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("UpdateSignal")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceSaveGtmBlogHandler := connect.NewUnaryHandler(
+		GtmServiceSaveGtmBlogProcedure,
+		svc.SaveGtmBlog,
+		connect.WithSchema(gtmServiceMethods.ByName("SaveGtmBlog")),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceCreateSignalHandler := connect.NewUnaryHandler(
 		GtmServiceCreateSignalProcedure,
 		svc.CreateSignal,
 		connect.WithSchema(gtmServiceMethods.ByName("CreateSignal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServicePublishItemToBlogHandler := connect.NewUnaryHandler(
+		GtmServicePublishItemToBlogProcedure,
+		svc.PublishItemToBlog,
+		connect.WithSchema(gtmServiceMethods.ByName("PublishItemToBlog")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUnpublishItemFromBlogHandler := connect.NewUnaryHandler(
+		GtmServiceUnpublishItemFromBlogProcedure,
+		svc.UnpublishItemFromBlog,
+		connect.WithSchema(gtmServiceMethods.ByName("UnpublishItemFromBlog")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -3941,6 +4099,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceUpsertEventSourceHandler.ServeHTTP(w, r)
 		case GtmServiceDeleteEventSourceProcedure:
 			gtmServiceDeleteEventSourceHandler.ServeHTTP(w, r)
+		case GtmServiceGetGtmBlogProcedure:
+			gtmServiceGetGtmBlogHandler.ServeHTTP(w, r)
 		case GtmServiceListSignalMonitorsProcedure:
 			gtmServiceListSignalMonitorsHandler.ServeHTTP(w, r)
 		case GtmServiceUpsertSignalMonitorProcedure:
@@ -3953,8 +4113,14 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceGetSignalHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateSignalProcedure:
 			gtmServiceUpdateSignalHandler.ServeHTTP(w, r)
+		case GtmServiceSaveGtmBlogProcedure:
+			gtmServiceSaveGtmBlogHandler.ServeHTTP(w, r)
 		case GtmServiceCreateSignalProcedure:
 			gtmServiceCreateSignalHandler.ServeHTTP(w, r)
+		case GtmServicePublishItemToBlogProcedure:
+			gtmServicePublishItemToBlogHandler.ServeHTTP(w, r)
+		case GtmServiceUnpublishItemFromBlogProcedure:
+			gtmServiceUnpublishItemFromBlogHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -4396,6 +4562,10 @@ func (UnimplementedGtmServiceHandler) DeleteEventSource(context.Context, *connec
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteEventSource is not implemented"))
 }
 
+func (UnimplementedGtmServiceHandler) GetGtmBlog(context.Context, *connect.Request[v1.GetGtmBlogRequest]) (*connect.Response[v1.GetGtmBlogResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetGtmBlog is not implemented"))
+}
+
 func (UnimplementedGtmServiceHandler) ListSignalMonitors(context.Context, *connect.Request[v1.ListSignalMonitorsRequest]) (*connect.Response[v1.ListSignalMonitorsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListSignalMonitors is not implemented"))
 }
@@ -4420,6 +4590,18 @@ func (UnimplementedGtmServiceHandler) UpdateSignal(context.Context, *connect.Req
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateSignal is not implemented"))
 }
 
+func (UnimplementedGtmServiceHandler) SaveGtmBlog(context.Context, *connect.Request[v1.SaveGtmBlogRequest]) (*connect.Response[v1.SaveGtmBlogResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SaveGtmBlog is not implemented"))
+}
+
 func (UnimplementedGtmServiceHandler) CreateSignal(context.Context, *connect.Request[v1.CreateSignalRequest]) (*connect.Response[v1.CreateSignalResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateSignal is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) PublishItemToBlog(context.Context, *connect.Request[v1.PublishItemToBlogRequest]) (*connect.Response[v1.PublishItemToBlogResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.PublishItemToBlog is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UnpublishItemFromBlog(context.Context, *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UnpublishItemFromBlog is not implemented"))
 }

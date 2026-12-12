@@ -69,6 +69,10 @@ type ToolsOptions struct {
 	// report that it is unavailable here, like a nil Repo.
 	Placement PlacementRecords
 	Workflows RunWorkflows
+	// InboxNotices stores the notices notify sends to the run's owner
+	// (store.InboxNoticeExtStore). Optional: nil makes notify report that it
+	// is unavailable here, like a nil Repo.
+	InboxNotices InboxNoticeWriter
 	// Refetch tells the chat's and the user's clients a plan, its tasks or the
 	// worktree list changed (chatupdates.Service). Optional: nil announces
 	// nothing, and clients fall back to their poll.
@@ -316,6 +320,14 @@ func (f *ToolsFactory) refetch() Refetcher {
 		return nil
 	}
 	return f.opts.Refetch
+}
+
+// inboxNotices is InboxNotices, a nil interface when there is none.
+func (f *ToolsFactory) inboxNotices() InboxNoticeWriter {
+	if f.opts == nil || f.opts.InboxNotices == nil {
+		return nil
+	}
+	return f.opts.InboxNotices
 }
 
 func (f *ToolsFactory) planning() toolPlanning {

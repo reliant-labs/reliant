@@ -36,7 +36,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { AlertTriangle, CalendarX, CheckCircle2, ChevronDown, Cpu, FolderX, HardDrive, HelpCircle, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
+import { AlertTriangle, Bell, CalendarX, CheckCircle2, ChevronDown, Cpu, FolderX, HardDrive, HelpCircle, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -79,6 +79,7 @@ import { isUnownedStorage, keepEverythingNote, StorageAction, totalHeldBytes } f
 import { reclaimDetail, WorktreeReclaimAction } from "./WorktreeReclaimAction";
 import { MarkedWorktreeAction, markedDetail, markedTitle } from "./MarkedWorktreeAction";
 import { RecoveryAction } from "./RecoveryAction";
+import { NoticeBody } from "./NoticeBody";
 import { MlRemediationAction, mlRemediationDetail, mlRemediationSubject } from "./MlRemediationAction";
 import { mobileChatPath, runPath, settingsPath } from "@/lib/paths";
 
@@ -508,6 +509,8 @@ function KindIcon({ kind, task = false }: { kind: InboxItemKind; task?: boolean 
       return <PauseCircle className={cn(className, "text-warning-ink")} aria-label="Automation paused: no organization AI account" />;
     case InboxItemKind.AUTOMATIONS_ON_PERSONAL_ACCOUNTS:
       return <HelpCircle className={className} aria-label="Automations on your own AI accounts" />;
+    case InboxItemKind.NOTICE:
+      return <Bell className={className} aria-label="Notice" />;
     case InboxItemKind.ML_REMEDIATION:
       return <Cpu className={cn(className, "text-warning-ink")} aria-label="ML remediation proposal" />;
     default:
@@ -532,6 +535,7 @@ export function subjectName(item: InboxItemData): string {
   if (item.payload.case === "worktreeMarked") return item.payload.value.name || "Worktree";
   if (item.payload.case === "orgProviderKeyRejected") return item.payload.value.label || "Organization AI key";
   if (item.payload.case === "automationsOnPersonalAccounts") return "Automations on your own AI accounts";
+  if (item.payload.case === "notice") return item.payload.value.title || "Notice";
   if (item.payload.case === "mlRemediation") return mlRemediationSubject(item.payload.value) || "ML remediation";
   const incidentKey = item.payload.case === "automationFailing" ? item.payload.value.incidentKey : "";
   return item.chatTitle || item.triggerName || incidentKey || "Untitled run";
@@ -750,6 +754,11 @@ function rowDetail(item: InboxItemData): { node: ReactNode; title: string } | nu
       const text = `${n} ${n === 1 ? "automation still runs" : "automations still run"} on your own AI accounts; new automations here run on the organization's`;
       return { node: text, title: `${text}. Switch each to the organization's accounts in its settings.` };
     }
+    case "notice": {
+      // Who sent it: the run, or its workflow once the run is gone.
+      const from = item.chatTitle || item.workflowName;
+      return from ? { node: `from ${from}`, title: `Sent by ${from}` } : null;
+    }
     case "mlRemediation": {
       const text = mlRemediationDetail(payload.value);
       return text ? { node: text, title: payload.value.reason ? `${text}. ${payload.value.reason}` : text } : null;
@@ -850,6 +859,7 @@ export function processesDetail(storage: InboxStorageData): string {
  */
 function hasExpansion(item: InboxItemData): boolean {
   if (item.payload.case === "approval") return true;
+  if (item.payload.case === "notice") return item.payload.value.bodyMd !== "" || item.payload.value.link !== "";
   return item.payload.case === "question" && askUserQuestionItems(item.payload.value.metadata) !== null;
 }
 
@@ -977,6 +987,14 @@ function InlineAction({ item, expanded, onToggle }: InlineActionProps) {
         </a>
       ) : null;
     }
+    case "notice":
+      // Read-only: the body opens below; the person dismisses it when done.
+      return onToggle ? (
+        <button type="button" className={actionButtonClass} aria-expanded={expanded} onClick={onToggle}>
+          {expanded ? "Hide" : "Read"}
+          <ChevronDown className={cn("h-3 w-3 transition-transform", expanded && "rotate-180")} aria-hidden="true" />
+        </button>
+      ) : null;
     case "automationRunPaused":
       return item.chatId ? (
         <RunLink chatId={item.chatId} className={actionButtonClass}>
@@ -1026,6 +1044,15 @@ function Expansion({
       </CardInset>
     );
   }
+  if (item.payload.case === "notice") {
+    const { bodyMd, link } = item.payload.value;
+    return (
+      <CardInset padding="sm" className="space-y-3">
+        {bodyMd && <NoticeBody body={bodyMd} />}
+        {link && <NoticeLink link={link} />}
+      </CardInset>
+    );
+  }
   if (item.payload.case !== "question") return null;
   return (
     <QuestionAnswerForm
@@ -1036,6 +1063,29 @@ function Expansion({
       onFailure={onRaceOrError(isTaskItem(item) ? "send the update" : "send the answer")}
     />
   );
+}
+
+/**
+ * A notice's link: an https URL opens in a new tab with no opener; a path in
+ * the app ("/gtm/…") opens here. The server accepts nothing else, and anything
+ * else is not rendered as a link.
+ */
+function NoticeLink({ link }: { link: string }) {
+  if (/^https:\/\//.test(link)) {
+    return (
+      <a href={link} target="_blank" rel="noopener noreferrer nofollow" className={actionButtonClass}>
+        Open link
+      </a>
+    );
+  }
+  if (/^\/[^/\\]/.test(link)) {
+    return (
+      <a href={link} className={actionButtonClass}>
+        Open
+      </a>
+    );
+  }
+  return null;
 }
 
 function ApprovalRowAction({

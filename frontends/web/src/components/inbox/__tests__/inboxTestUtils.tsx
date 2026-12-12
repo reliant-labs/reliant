@@ -313,3 +313,25 @@ export function onPersonalAccountsItem(overrides: Overrides<InboxItem> = {}): In
     ...overrides,
   });
 }
+
+/** A notice a workflow sent the person (notify). */
+export function noticeItem(overrides: Overrides<InboxItem> = {}): InboxItem {
+  return create(InboxItemSchema, {
+    ...base,
+    chatTitle: "GTM founder reminders",
+    workflowName: "gtm-founder-reminders",
+    kind: InboxItemKind.NOTICE,
+    itemId: "notice:n-1",
+    payload: {
+      case: "notice",
+      value: {
+        noticeId: "n-1",
+        title: "This week in GTM",
+        bodyMd: "**3** items wait on you\n\n<script>alert(1)</script>\n\n- [Calendar](https://example.com/cal)",
+        link: "/gtm/calendar",
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60_000).toISOString(),
+      },
+    },
+    ...overrides,
+  });
+}
