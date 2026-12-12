@@ -323,6 +323,8 @@ var projectMergeColumns = []projectMergeColumn{
 		why: "The project catalog a request's digest was computed in; the request is for the source's workflow, and is not carried over."},
 	{table: "pipeline_setting_changes", column: "project_id", policy: projectMergeLeave,
 		why: "Append-only audit of the settings and project that authorized a decision."},
+	{table: "project_app_deletions", column: "project_id", policy: projectMergeLeave,
+		why: "The outbox of a project delete's calls to the control plane, keyed by that delete's request key: a merge deletes no app (its repos, and so its apps, move to the target), and a row already there belongs to the source's own delete."},
 	{table: "pipeline_decisions", column: "project_id", policy: projectMergeLeave,
 		why: "Append-only decision ledger records the authority in force at the time."},
 	{table: "pipeline_attempts", column: "project_id", policy: projectMergeMove,
