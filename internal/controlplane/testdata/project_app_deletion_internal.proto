@@ -1,0 +1,196 @@
+// VENDORED from reliant-labs/control-plane at dfb1b81050 (control-plane#4898, not yet merged: re-vendor from its merge commit):
+// proto/services/project_app_deletion_internal/v1/project_app_deletion_internal.proto. Do not edit; re-vendor from control-plane main.
+// TestProjectAppDeletion_SpeaksTheVendoredContract holds the client to it.
+syntax = "proto3";
+
+// ProjectAppDeletionInternalService is control-plane's half of deleting a
+// reliant project that links a hosted forge app: deleting the project also
+// deletes the app (owner decision 2026-12-10, option (a)).
+//
+// reliant is the system of record for a project delete and calls this service
+// from DeleteProject (Schedule), RestoreProject (Cancel) and PurgeProjectNow
+// (Advance), keyed by its idempotency key for one project delete. Every rpc is
+// idempotent by (request_key, app), so reliant may retry any of them.
+//
+// The direct path, DeployService.ScheduleAppDeletion, needs an owner or admin
+// PERSON, an emailed app step-up and a step-up on each protected environment.
+// This service skips ONLY the emailed app step-up: reliant has already
+// authenticated the person and the owner chose to let a project delete carry
+// the app. Everything else is kept: the 7-day grace, the
+// deploy_pipeline.app_deletion_enabled switch, stopping the app's deployments,
+// the app fence, and a fresh owner/admin re-check before and under the app's
+// lock. An app with a protected environment is REFUSED (reason
+// app_protected_environment), never deleted without that environment's
+// step-up: the owner deletes it from the app's own page.
+//
+// Every RPC here requires an internal-service JWT (sub=internal-service,
+// role=admin, signed with INTERNAL_SERVICE_SECRET) and refuses every other
+// caller, including a human session and any `rlat_` access token.
+//
+// USER IDS ARE EXTERNAL. actor_user_id is the EXTERNAL id (the IdP subject),
+// the identity reliant holds; control-plane translates it to its internal
+// users.id at this boundary, as ProjectOrgMoveInternalService does. Org ids are
+// control-plane's organizations.id. `app` is the app's name
+// (hosted_projects.name, the forge.yaml name). project_id is reliant's.
+//
+// It is WITHHELD from the public contract (proto/public-api.txt): reliant
+// speaks it as plain Connect HTTP+JSON.
+package controlplane.v1;
+
+import "forge/v1/forge.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/control-plane/gen/services/project_app_deletion_internal/v1;project_app_deletion_internalv1";
+
+service ProjectAppDeletionInternalService {
+  option (forge.v1.service) = {
+    name: "ProjectAppDeletionInternalService"
+    version: "1.0.0"
+    description: "control-plane's steps of deleting a reliant project's hosted app: schedule its deletion, cancel it on restore, advance its purge on purge-now"
+  };
+
+  // ScheduleAppDeletionForProjectDelete does what ScheduleAppDeletion does
+  // (stops the app's deployments now and nudges them, schedules the purge
+  // after deploy.AppDeletionGrace, records deletion_scheduled_by = the actor)
+  // except that it skips the emailed app step-up.
+  //
+  // The actor must be an owner or admin of org_id, read fresh from
+  // org_memberships BEFORE and again UNDER the app's exclusive lock. An app
+  // with a protected environment is refused (also re-checked under the lock).
+  //
+  // Idempotent per (request_key, app): request_key is recorded on the app's
+  // row. A repeat of the same key answers SCHEDULED without a second event; an
+  // app already scheduled by anyone else, or whose purge started, answers
+  // ALREADY_SCHEDULED and nothing is written.
+  //
+  // Errors:
+  //   - INVALID_ARGUMENT: a required field is empty, or one is too long.
+  //   - PERMISSION_DENIED: the actor is not an owner or admin of org_id
+  //     (reason app_deletion_admin_required), or is no live user or no member
+  //     of org_id (actor_not_live).
+  //   - NOT_FOUND (app_not_found): org_id has no live app of that name.
+  //   - FAILED_PRECONDITION: the app has a protected environment
+  //     (app_protected_environment); app deletion is switched off
+  //     (app_deletion_disabled); or the app is being moved
+  //     (app_moving, app_moved).
+  rpc ScheduleAppDeletionForProjectDelete(ScheduleAppDeletionForProjectDeleteRequest) returns (ScheduleAppDeletionForProjectDeleteResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {none: "writes its own app_deletion_scheduled event, naming the actor and via=project_delete, once per (request_key, app); audit_log records every call"}
+    };
+  }
+
+  // CancelAppDeletionForProjectRestore is the compensation of our own act: it
+  // cancels ONLY a deletion whose recorded request_key is the one named, as
+  // CancelAppDeletion does otherwise (clears the schedule and starts nothing
+  // again) and clears the key. It checks no authority: compensation must always
+  // succeed. A deletion this key did not make, or none, answers
+  // NOT_THIS_REQUEST and changes nothing; a repeat after success does too.
+  //
+  // Errors:
+  //   - INVALID_ARGUMENT: a required field is empty, or one is too long.
+  //   - NOT_FOUND (app_not_found): org_id has no live app of that name.
+  //   - FAILED_PRECONDITION (app_purge_started): this key's deletion already
+  //     began its purge.
+  rpc CancelAppDeletionForProjectRestore(CancelAppDeletionForProjectRestoreRequest) returns (CancelAppDeletionForProjectRestoreResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {none: "writes its own app_deletion_cancelled event, naming the actor and via=project_restore, once per (request_key, app); audit_log records every call"}
+    };
+  }
+
+  // AdvanceAppPurgeForProjectPurge is reliant's PurgeProjectNow ("delete now"):
+  // when the app's deletion was made by request_key, its purge_after becomes now
+  // (never later than it was) so the app-deletion worker purges it on its next
+  // pass. The actor must be an owner or admin of org_id now, read fresh before
+  // and under the app's lock; otherwise the app keeps its normal grace.
+  //
+  // Writes an app_purge_advanced event naming the actor and via=project_purge,
+  // once per (request_key, app).
+  //
+  // Errors:
+  //   - INVALID_ARGUMENT: a required field is empty, or one is too long.
+  //   - PERMISSION_DENIED: as ScheduleAppDeletionForProjectDelete.
+  //   - NOT_FOUND (app_not_found): org_id has no live app of that name.
+  rpc AdvanceAppPurgeForProjectPurge(AdvanceAppPurgeForProjectPurgeRequest) returns (AdvanceAppPurgeForProjectPurgeResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {none: "writes its own app_purge_advanced event, naming the actor and via=project_purge, once per (request_key, app); audit_log records every call"}
+    };
+  }
+}
+
+// ProjectAppDeletionOutcome is what one call did.
+enum ProjectAppDeletionOutcome {
+  PROJECT_APP_DELETION_OUTCOME_UNSPECIFIED = 0;
+  // This request_key's deletion is scheduled (new, or a repeat of the same key).
+  PROJECT_APP_DELETION_OUTCOME_SCHEDULED = 1;
+  // The app was already scheduled for deletion by someone or something else
+  // (or its purge started): left as is, and NOT this key's.
+  PROJECT_APP_DELETION_OUTCOME_ALREADY_SCHEDULED = 2;
+  // This key's deletion was cancelled.
+  PROJECT_APP_DELETION_OUTCOME_CANCELLED = 3;
+  // Nothing to do: no deletion is scheduled, or one this key did not make
+  // (left as is).
+  PROJECT_APP_DELETION_OUTCOME_NOT_THIS_REQUEST = 4;
+  // This key's deletion now purges at once (purge_after = now).
+  PROJECT_APP_DELETION_OUTCOME_PURGE_ADVANCED = 5;
+}
+
+message ScheduleAppDeletionForProjectDeleteRequest {
+  string org_id = 1;
+  // app is the app's name (hosted_projects.name).
+  string app = 2;
+  // project_id is the reliant project whose delete this is.
+  string project_id = 3;
+  // request_key is reliant's idempotency key for one project delete,
+  // "project-delete:<project_id>:<n>". At most 200 characters.
+  string request_key = 4;
+  // actor_user_id is the EXTERNAL id (IdP subject) of the person acting.
+  string actor_user_id = 5;
+  // project_name is display only, for the activity event. At most 200
+  // characters; optional.
+  string project_name = 6;
+}
+
+message ScheduleAppDeletionForProjectDeleteResponse {
+  ProjectAppDeletionOutcome outcome = 1;
+  // purge_after is when the app is purged; set whenever a deletion stands
+  // after the call.
+  google.protobuf.Timestamp purge_after = 2;
+  // stopped_deployment_ids are the deployments this call stopped.
+  repeated string stopped_deployment_ids = 3;
+}
+
+message CancelAppDeletionForProjectRestoreRequest {
+  string org_id = 1;
+  string app = 2;
+  string project_id = 3;
+  string request_key = 4;
+  string actor_user_id = 5;
+  string project_name = 6;
+}
+
+message CancelAppDeletionForProjectRestoreResponse {
+  ProjectAppDeletionOutcome outcome = 1;
+  google.protobuf.Timestamp purge_after = 2;
+  repeated string stopped_deployment_ids = 3;
+}
+
+message AdvanceAppPurgeForProjectPurgeRequest {
+  string org_id = 1;
+  string app = 2;
+  string project_id = 3;
+  string request_key = 4;
+  string actor_user_id = 5;
+  string project_name = 6;
+}
+
+message AdvanceAppPurgeForProjectPurgeResponse {
+  ProjectAppDeletionOutcome outcome = 1;
+  google.protobuf.Timestamp purge_after = 2;
+  repeated string stopped_deployment_ids = 3;
+}
