@@ -349,34 +349,37 @@ describe("the packs' boundaries", () => {
     }
   };
 
+  function runtimeImports(text: string, file = "module.ts"): string[] {
+    // Parse without emitting modules; type-only imports are erased, and
+    // comments are not dependency edges.
+    const source = createSourceFile(file, text, ScriptTarget.Latest);
+    const specs: string[] = [];
+    const hasDynamicImports = /\bimport\s*\(/.test(text);
+    const collect = (node: Node) => {
+      if (isImportDeclaration(node) && !node.importClause?.isTypeOnly && isStringLiteral(node.moduleSpecifier)) {
+        const bindings = node.importClause?.namedBindings;
+        if (!bindings || !("elements" in bindings) || node.importClause?.name || bindings.elements.some((e) => !e.isTypeOnly)) specs.push(node.moduleSpecifier.text);
+      } else if (isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier && isStringLiteral(node.moduleSpecifier)) {
+        specs.push(node.moduleSpecifier.text);
+      } else if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword && node.arguments[0] && isStringLiteral(node.arguments[0])) {
+        specs.push(node.arguments[0].text);
+      }
+      // Only declarations and dynamic import expressions can add edges.
+      // Generated protobuf descriptors have enormous expression trees but
+      // no dynamic imports: do not walk every descriptor node for them.
+      if (hasDynamicImports) node.forEachChild(collect);
+    };
+    for (const statement of source.statements) collect(statement);
+    return specs;
+  }
+
   /** Every module under src/ that `entry` reaches by a runtime static or dynamic import. */
   function reach(entry: string): Set<string> {
     const seen = new Set<string>();
     const visit = (file: string) => {
       if (seen.has(file)) return;
       seen.add(file);
-      // Parse without emitting modules; type-only imports are erased, and
-      // comments are not dependency edges.
-      const text = readFileSync(file, "utf8");
-      const source = createSourceFile(file, text, ScriptTarget.Latest);
-      const specs: string[] = [];
-      const hasDynamicImports = /\bimport\s*\(/.test(text);
-      const collect = (node: Node) => {
-        if (isImportDeclaration(node) && !node.importClause?.isTypeOnly && isStringLiteral(node.moduleSpecifier)) {
-          const bindings = node.importClause?.namedBindings;
-          if (!bindings || !("elements" in bindings) || node.importClause?.name || bindings.elements.some((e) => !e.isTypeOnly)) specs.push(node.moduleSpecifier.text);
-        } else if (isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier && isStringLiteral(node.moduleSpecifier)) {
-          specs.push(node.moduleSpecifier.text);
-        } else if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword && node.arguments[0] && isStringLiteral(node.arguments[0])) {
-          specs.push(node.arguments[0].text);
-        }
-        // Only declarations and dynamic import expressions can add edges.
-        // Generated protobuf descriptors have enormous expression trees but
-        // no dynamic imports: do not walk every descriptor node for them.
-        if (hasDynamicImports) node.forEachChild(collect);
-      };
-      for (const statement of source.statements) collect(statement);
-      for (const spec of specs) {
+      for (const spec of runtimeImports(readFileSync(file, "utf8"), file)) {
         if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
         const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
         const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);

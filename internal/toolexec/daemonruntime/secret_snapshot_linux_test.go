@@ -140,8 +140,15 @@ func TestSecretExecKillsRedirectedDescendant(t *testing.T) {
 	if _, err := exec.LookPath("flock"); err != nil {
 		t.Skip("flock unavailable")
 	}
+	// Traversal directories have private entries in a secret exec. Pre-create
+	// the outputs so the sandbox writes the same inodes the host checks.
+	for _, name := range []string{"ready", "child.lock"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	script := writeScript(t, dir, "fork.sh", `flock -x child.lock -c 'echo ready > ready; exec sleep 600' </dev/null >/dev/null 2>&1 &
-while [ ! -f ready ]; do :; done
+while [ ! -s ready ]; do :; done
 `)
 	argv := []string{script}
 	prep := prepareExec(t, secretexec.PrepareRequest{Argv: argv, WorkingDir: dir, Keygen: true})
@@ -158,8 +165,8 @@ while [ ! -f ready ]; do :; done
 	if result.ExitCode != 0 {
 		t.Fatalf("%+v", result)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "ready")); err != nil {
-		t.Fatal(err)
+	if ready, err := os.ReadFile(filepath.Join(dir, "ready")); err != nil || string(ready) != "ready\n" {
+		t.Fatalf("descendant did not signal readiness: %q, %v", ready, err)
 	}
 	lock, err := os.OpenFile(filepath.Join(dir, "child.lock"), os.O_RDWR, 0)
 	if err != nil {

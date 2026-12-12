@@ -121,9 +121,14 @@ func freezeSnapshotDirectory(dir string) error {
 			return err
 		}
 		defer func() { _ = unix.Close(root) }()
+		// Legacy bind mounts cannot target a detached mount tree. Attach the
+		// private root first; the pinned proc cwd keeps source FDs reachable.
+		if err := unix.MoveMount(root, "", unix.AT_FDCWD, "/", unix.MOVE_MOUNT_F_EMPTY_PATH); err != nil {
+			return err
+		}
 		target = "/proc/self/fd/" + strconv.Itoa(root)
 	} else if err := unix.Mount("tmpfs", target, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "mode=0755"); err != nil {
-		return err
+		return fmt.Errorf("freezing directory %s: %w", target, err)
 	}
 	for _, e := range pinned {
 		to := filepath.Join(target, e.name)
@@ -144,12 +149,22 @@ func freezeSnapshotDirectory(dir string) error {
 			}
 			_ = f.Close()
 		}
-		if err := unix.Mount(strconv.Itoa(e.fd), to, "", unix.MS_BIND|unix.MS_REC, ""); err != nil {
-			return err
+		flags := uintptr(unix.MS_BIND)
+		if e.mode.IsDir() {
+			flags |= unix.MS_REC
+		}
+		if err := unix.Mount(strconv.Itoa(e.fd), to, "", flags, ""); err != nil {
+			return fmt.Errorf("pinning %s in %s: %w", e.name, dir, err)
 		}
 	}
 	if dir == "/" {
-		if err := unix.Chroot(target); err != nil {
+		if err := unix.Chdir(target); err != nil {
+			return err
+		}
+		if err := unix.PivotRoot(".", "."); err != nil {
+			return fmt.Errorf("entering private root: %w", err)
+		}
+		if err := unix.Unmount(".", unix.MNT_DETACH); err != nil {
 			return err
 		}
 	}
