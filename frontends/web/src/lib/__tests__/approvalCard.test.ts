@@ -6,6 +6,7 @@ import {
   DETAILS_HEADING,
   LEGACY_ACTIVATION_REASON,
   OPTIONS_REASON,
+  SECRET_USE_REASON,
   commonAllowValue,
   groupApprovalChoices,
   parseApprovalCard,
@@ -122,6 +123,21 @@ describe("parseApprovalCard", () => {
     expect(plan.apart).toEqual([{ approval: { id: "p", title: proposal }, reason: CONNECTION_PROPOSAL_REASON }]);
     // The structured field alone is enough, whatever the title says.
     const structured = { id: "s", title: "Connect Slack?", connectionProposal: { integrationId: "slack" } };
+    expect(planApprovalBatch([structured]).apart.map((a) => a.approval.id)).toEqual(["s"]);
+  });
+
+  it("leaves a secret-use card out of Approve all", () => {
+    const secretUse = [
+      "Run a command on laptop with 1 stored secret?",
+      "Command: scripts/downloads-cdn.sh --apply",
+      "",
+      DETAILS_HEADING,
+      "Operation: run_with_secrets",
+    ].join("\n");
+    const plan = planApprovalBatch([{ id: "u", title: secretUse }, { id: "r", title: "Deploy to production?" }]);
+    expect(plan.together.map((a) => a.id)).toEqual(["r"]);
+    expect(plan.apart).toEqual([{ approval: { id: "u", title: secretUse }, reason: SECRET_USE_REASON }]);
+    const structured = { id: "s", title: "Run it?", secretUse: { argv: ["x"] } };
     expect(planApprovalBatch([structured]).apart.map((a) => a.approval.id)).toEqual(["s"]);
   });
 

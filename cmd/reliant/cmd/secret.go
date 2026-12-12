@@ -24,8 +24,8 @@ import (
 // value. `list` answers "which secrets can I use, and where" in one call,
 // through the control plane's SecretStoreService.ListUsableSecrets as the CLI
 // login. It prints each as <project>/<env>/<NAME>, the form `reliant secret
-// exec` will take. Setting and rotating stay with `reliant forge env secret`
-// and the console's Secrets page; nothing here reads a value.
+// exec` takes (secret_exec.go). Setting and rotating stay with `reliant forge
+// env secret` and the console's Secrets page; nothing here prints a value.
 
 // secretListClient is the control plane's SecretStoreService as the CLI
 // login; tests replace it.
@@ -49,15 +49,17 @@ func newSecretCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "secret",
 		Aliases: []string{"secrets"},
-		Short:   "Find the stored secrets you can use, by name",
+		Short:   "Find the stored secrets you can use, and run a command with them after approval",
 		Long: `Find the hosted secrets you can use, across every org you belong to.
 
 Secrets are listed by NAME, never by value: no reliant command prints a
-secret's value. Each is named <project>/<env>/<NAME>, the form a command run
-with a secret will take. To set or rotate one, use 'reliant forge env secret'
-or the Secrets page.`,
+secret's value. Each is named <project>/<env>/<NAME>, the form 'reliant
+secret exec' takes to run a command with it, once a person approves that use
+in the Reliant app. To set or rotate one, use 'reliant forge env secret' or
+the Secrets page.`,
 	}
-	cmd.AddCommand(newSecretListCmd())
+	cmd.AddCommand(newSecretListCmd(), newSecretExecCmd())
+
 	return cmd
 }
 

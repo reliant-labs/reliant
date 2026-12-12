@@ -75,6 +75,13 @@ func (a *AutomationApprovalActivity) Execute(ctx context.Context, in types.Autom
 				return types.AutomationApprovalPreview{Refusal: strings.TrimSuffix(reason, ".") + "."}, nil
 			}
 			subject = "Connection proposal"
+		case tools.ToolRunWithSecrets:
+			// Its refusals are one line naming the fix (an admin's grant, a
+			// daemon update), written for the model whole.
+			if tools.ActivationRefusalReason(err) != "" {
+				return types.AutomationApprovalPreview{Refusal: strings.TrimSuffix(reason, ".") + "."}, nil
+			}
+			subject = "Secret use"
 		}
 		return types.AutomationApprovalPreview{Refusal: subject + " could not be validated for approval: " + reason + ". Nothing changed."}, nil
 	}
@@ -101,13 +108,23 @@ func (a *AutomationApprovalActivity) Execute(ctx context.Context, in types.Autom
 	if !ok {
 		return refuse(tools.RefuseActivation("this tool does not support activation approval", fmt.Errorf("%s is not an AutomationApprovalTool", in.ToolName)))
 	}
+	// run_with_secrets asks the run's own machine for the digests its card
+	// binds: route the preview to it as the call itself will be routed.
+	if in.ToolName == tools.ToolRunWithSecrets && !in.Unattended && a.executor != nil {
+		ctx = a.executor.withCallDaemonSelector(ctx, in)
+	}
 	preview, needsApproval, err := approval.PrepareAutomation(rctx.NewToolContext(ctx, in.ChatID, in.Thread, nil, nil), tools.ToolCall{ID: in.ToolCallID, Name: in.ToolName, Input: in.ToolInput}, in.Unattended)
 	if err != nil {
 		return refuse(err)
 	}
 	out := types.AutomationApprovalPreview{Title: preview.Title, Hash: preview.Hash, NoApproval: !needsApproval, Connection: preview.Connection}
-	if preview.Kind == tools.PreviewKindConnectionProposal {
+	switch preview.Kind {
+	case tools.PreviewKindConnectionProposal:
 		out.Kind = types.PreviewKindConnectionProposal
+	case tools.PreviewKindSecretUse:
+		out.Kind = types.PreviewKindSecretUse
+		out.SecretUse = preview.SecretUse
+		out.BodyMarkdown = preview.Body
 	}
 	return out, nil
 }

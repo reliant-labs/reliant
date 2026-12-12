@@ -16,7 +16,7 @@
  */
 
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { ArrowRight, CalendarDays, Compass, Inbox, SquareKanban } from "lucide-react";
+import { ArrowRight, CalendarDays, Compass, Inbox, Radar, SquareKanban } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import EmptyState from "@/components/forge-ui/empty_state";
@@ -24,7 +24,8 @@ import Link from "@/components/forge-ui/link";
 import PageHeader from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { GtmCampaignStatus, GtmItemStatus, GtmStrategyStatus, type GtmCampaign, type GtmItem, type GtmStrategy } from "@/gen/reliant/v1/gtm_pb";
-import { useListCampaigns, useListItems, useListStrategies } from "@/hooks/gtm-service-hooks_gen";
+import { GtmSignalStatus } from "@/gen/reliant/v1/gtm_signals_pb";
+import { useListCampaigns, useListItems, useListSignals, useListStrategies } from "@/hooks/gtm-service-hooks_gen";
 import { gtmPath, withSearch } from "@/lib/paths";
 
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
@@ -95,6 +96,9 @@ export function OverviewView() {
   const campaignsQ = useListCampaigns({ orgId, pageSize: 200 }, { enabled: !!orgId });
   const reviewQ = useListItems({ orgId, status: GtmItemStatus.REVIEW, pageSize: 200 }, { enabled: !!orgId });
   const datedQ = useListItems({ orgId, scheduledFrom: weekStart, pageSize: 200 }, { enabled: !!orgId });
+  // Only the count of NEW signals: a failed read hides the line, it never fails the page.
+  const signalsQ = useListSignals({ orgId, statuses: [GtmSignalStatus.NEW], pageSize: 1 }, { enabled: !!orgId });
+  const signalsToReview = Number(signalsQ.data?.newCount ?? 0n);
   const channels = useGtmChannels();
   // The open item's id: the dialog reads the item itself, so it stays current after an edit and once it leaves these lists.
   const [openItemId, setOpenItemId] = useState<string | null>(null);
@@ -148,8 +152,14 @@ export function OverviewView() {
           )}
           <div className="grid gap-6 lg:grid-cols-2">
             <Panel title="Awaiting your decision" testId="gtm-overview-decisions">
+              {signalsToReview > 0 && (
+                <Link href={gtmPath("signals")} className="flex items-center gap-3 border-b border-border px-4 py-3 text-sm font-medium text-ink underline-offset-2 hover:underline" data-testid="gtm-overview-signals">
+                  <Radar className="size-4 text-ink-muted" aria-hidden="true" />
+                  Signals to review · {signalsToReview}
+                </Link>
+              )}
               {proposed.length === 0 && review.length === 0 ? (
-                <p className="px-4 py-6 text-center text-sm text-ink-muted">Nothing waits for you. Proposals and posts in review show up here.</p>
+                signalsToReview > 0 ? null : <p className="px-4 py-6 text-center text-sm text-ink-muted">Nothing waits for you. Proposals and posts in review show up here.</p>
               ) : (
                 <ul className="divide-y divide-border">
                   {proposed.slice(0, LIST_LIMIT).map((s) => (

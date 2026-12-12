@@ -238,7 +238,11 @@ describe("what the token UI tells a person", () => {
     // obs:content:read is a separate personal grant, not an environment-bound
     // workload credential, so it remains in the offered catalog. ml:ledger
     // requires an environment binding and is excluded by bindingOnly above.
-    const notMintable = [...bindingOnly, ...oauthClientOnly];
+    // ml:remediate is the in-cluster ML remediation executor's machine
+    // credential; secret:use is granted only by name, for an approved exec
+    // with a stored secret. A person never mints either on this page.
+    const grantedElsewhere = ["ml:remediate", "secret:use"];
+    const notMintable = [...bindingOnly, ...oauthClientOnly, ...grantedElsewhere];
     const offered = FORGE_TOKEN_SCOPES.map((s) => s.scope);
 
     expect(catalog).toEqual(expect.arrayContaining(["vuln:read", "tests:read", "tests:write", "changes:write", "changes:launch"]));

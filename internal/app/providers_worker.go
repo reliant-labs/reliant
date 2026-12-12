@@ -80,6 +80,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/runstart"
+	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal"
@@ -644,6 +645,11 @@ type WorkerToolsFactoryDeps struct {
 	// offered.
 	// forge:optional-dep
 	SecretLister tools.SecretLister
+	// SecretExecResolver mints run_with_secrets' one-use tickets and
+	// resolves their values sealed to the machine; nil when self-hosted,
+	// and then the tool refuses.
+	// forge:optional-dep
+	SecretExecResolver secretexec.Resolver
 	// GTM is the worker's GTM domain the GTM tools act on, and the approver
 	// send_gtm_email sends through.
 	GTM *WorkerGtmDomain
@@ -718,6 +724,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		WorkflowSlugs:      store.NewWorkflowDraftExtStore(repo.ORM()),
 		Placement:          daemonplacement.NewRecords(repo.ORM()),
 		Workflows:          store.NewWorkflowExtStore(repo.ORM()),
+		InboxNotices:       store.NewInboxNoticeExtStore(repo.ORM()),
 		Planning:           planner,
 		Refetch:            d.Updates,
 		AllowPrivateEgress: AllowPrivateEgress(d.Network),
@@ -767,6 +774,10 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		ConnectionProposer: connectionproposer.New(connectionproposer.Deps{
 			Approvals: store.NewApprovalExtStore(repo.ORM()), Connections: d.ConnectionVault, Roles: d.Membership,
 		}),
+		// run_with_secrets runs one approved command on the run's own
+		// machine, pinned by id, with values sealed to it.
+		SecretExecMachines: secretExecMachines{router: d.Router.NATSDaemonRouter, daemons: store.NewDaemonExtStore(repo.ORM())},
+		SecretExecResolver: d.SecretExecResolver,
 		// http__request executes here, inside the ExecuteTools activity, and
 		// resolves its `connection` for the run's owner through the same
 		// source the action node uses: saved connections, plus GitHub tokens
@@ -938,6 +949,15 @@ type TemporalWorkerDeps struct {
 
 // orgAdminNotifier is the control plane as the worker's notifier of an org's
 // admins, nil without one (a nil interface, never a nil client in one).
+// memberNudger is the control plane as the daily unread-notices nudge's
+// sender, nil without one.
+func memberNudger(d TemporalWorkerDeps) workersetup.MemberNudger {
+	if d.Router == nil || d.Router.ControlPlane == nil {
+		return nil
+	}
+	return d.Router.ControlPlane
+}
+
 func orgAdminNotifier(d TemporalWorkerDeps) workersetup.OrgAdminNotifier {
 	if d.Router == nil || d.Router.ControlPlane == nil {
 		return nil
@@ -1152,6 +1172,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		StopNudges:             nudges,
 		AccountLimits:          d.Recorder.Recorder,
 		OrgAdmins:              orgAdminNotifier(d),
+		MemberNudges:           memberNudger(d),
 		TemporalClient:         d.Temporal.Client,
 		Database:               d.DB,
 		TransitionMessages:     d.TransitionMessages,

@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -72,6 +74,8 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("invalid payload: %w", err)
 	}
+	// Set only for a command with secrets; nil records nothing.
+	var secretAudit *secretExecAudit
 
 	// An absent working directory means the process inherits the DAEMON's cwd,
 	// which for a confined caller is outside the grant. Resolving maps empty
@@ -97,6 +101,35 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 		return json.Marshal(daemon.CommandResult{ExitCode: 1, Stderr: msg, Combined: msg})
 	}
 
+	// A command with stored secrets (run_with_secrets): checked against what
+	// was approved before anything is opened, then opened once.
+	var secrets *openedSecrets
+	var approvedFiles []*os.File
+	var snapshots []credsandbox.Snapshot
+	execReq := req
+	if req.SecretEnv != nil {
+		audit := newSecretExecAudit(req)
+		defer audit.record()
+		if err := checkSecretExec(ctx, req); err != nil {
+			audit.refuse(err.Error())
+			return nil, err
+		}
+		execReq.Argv, approvedFiles, snapshots, err = snapshotSecretExec(req)
+		if err != nil {
+			audit.refuse(err.Error())
+			return nil, err
+		}
+		defer closeSecretSnapshots(approvedFiles)
+		if secrets, err = openSecretExec(req.SecretEnv); err != nil {
+			audit.refuse(err.Error())
+			return nil, err
+		}
+		// The bytes opened are zeroed once the child has exited. The copies
+		// in cmd.Env are Go strings and cannot be.
+		defer secrets.zero()
+		secretAudit = audit
+	}
+
 	timeoutMs := req.TimeoutMs
 	if timeoutMs <= 0 {
 		timeoutMs = defaultExecTimeout
@@ -109,7 +142,8 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	deadline := daemon.StartExecDeadline(ctx, time.Duration(timeoutMs)*time.Millisecond)
 	defer deadline.Release()
 
-	cmd := buildExecCommand(deadline.Context(), req)
+	cmd := buildExecCommand(deadline.Context(), execReq)
+	cmd.ExtraFiles = approvedFiles
 
 	if req.WorkingDir != "" {
 		cmd.Dir = req.WorkingDir
@@ -131,6 +165,11 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	// A chat's command finds the gh shim first on PATH, so a pull request it
 	// opens with `gh pr create` names the chat (internal/ghshim).
 	cmd.Env = ghshim.Default().Env(cmd.Env)
+	// The secrets go last, after credentials were stripped above, so
+	// `credentials: none` cannot strip them; os/exec uses a key's last value.
+	if secrets != nil {
+		cmd.Env = append(cmd.Env, secrets.env...)
+	}
 
 	// A heavy command runs under the slot wrapper, waiting for one of the
 	// machine's heavy slots first; its timeout counts the wait. On a nearly
@@ -138,13 +177,21 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	heavy, err := heavyGateRef.Load().Prepare(cmd, heavyjob.Job{Command: req.Command, Argv: req.Argv, Declared: req.Heavy})
 	if err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
+		secretAudit.refuse(err.Error())
 		return json.Marshal(daemon.CommandResult{ExitCode: heavyjob.RefusedExitCode, Stderr: err.Error(), Combined: err.Error()})
 	}
 
 	// credentials: none is a sandbox, not just a scrubbed environment: the
 	// command runs where the daemon's credential files are absent. It wraps
 	// OUTSIDE the heavy-slot rewrite above, so the slot wrapper runs inside it.
-	if refusal := credsandbox.Wrap(cmd, credentials, req.SandboxWritable()); refusal != "" {
+	var refusal string
+	if secrets != nil {
+		refusal = credsandbox.WrapSecret(cmd, credentials, req.SandboxWritable(), snapshots)
+	} else {
+		refusal = credsandbox.Wrap(cmd, credentials, req.SandboxWritable())
+	}
+	if refusal != "" {
+		secretAudit.refuse(refusal)
 		return json.Marshal(daemon.CommandResult{ExitCode: credsandbox.RefusedExitCode, Stderr: refusal, Combined: refusal})
 	}
 	// A return before Start must not keep the sandbox's descriptors open.
@@ -154,8 +201,13 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	// Output stamps activity, so if the command is detached into the
 	// background its idle time starts from its last output, not the detach.
 	activity := shell.NewOutputActivity(nil)
-	cmd.Stdout = activity.Writer(&stdoutBuf)
-	cmd.Stderr = activity.Writer(&stderrBuf)
+	var stdoutW, stderrW io.Writer = &stdoutBuf, &stderrBuf
+	if secrets != nil {
+		// Masked as it is written, so no buffer ever holds a value.
+		stdoutW, stderrW = secrets.writer(&stdoutBuf), secrets.writer(&stderrBuf)
+	}
+	cmd.Stdout = activity.Writer(stdoutW)
+	cmd.Stderr = activity.Writer(stderrW)
 
 	// A bytes.Buffer stdout means os/exec reads through an OS pipe, and
 	// cmd.Wait() blocks until the LAST holder of that pipe exits — which is not
@@ -204,7 +256,12 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 		waitCh := make(chan error, 1)
 		go func() { waitCh <- cmd.Wait() }()
 
-		bgResp, backgrounded := daemon.PollForBackgroundDetach(ctx, daemon.DetachOptions{
+		// A command with secrets is never moved to the background: the
+		// background manager keeps output unmasked and outlives the values.
+		if secrets != nil {
+			err = <-waitCh
+			tree.Release()
+		} else if bgResp, backgrounded := daemon.PollForBackgroundDetach(ctx, daemon.DetachOptions{
 			Cmd:        cmd,
 			Command:    req.Command,
 			WorkingDir: req.WorkingDir,
@@ -217,22 +274,27 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 			ThreadID:   req.ThreadID,
 			KeepAlive:  req.KeepAlive,
 			Activity:   activity,
-		})
-		if backgrounded {
+		}); backgrounded {
 			// Adopted: the background manager owns the command now. Release
 			// the foreground deadline so neither the timeout nor this return
 			// stops it; the grace timer stays armed rather than being stopped.
 			deadline.Release()
 			return json.Marshal(bgResp)
+		} else {
+			err = <-waitCh
+			tree.Release()
 		}
-		err = <-waitCh
-		tree.Release()
 	}
 	// Finished: nothing may stop it now, and Err() below stays the reason it
 	// was stopped, if it was.
 	deadline.Release()
 	stopGrace()
 	duration := time.Since(start)
+	if secrets != nil {
+		// Write back what the maskers held for a match across writes, before
+		// the buffers are read.
+		secrets.flush()
+	}
 
 	// Shared with LocalClient.RunCommand so the two exec paths cannot drift on
 	// what a failure looks like — see daemon.ClassifyExecOutcome.
@@ -257,6 +319,13 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 		OutputIncomplete: outcome.OutputIncomplete,
 	}
 	resp.Combined = daemon.CombineOutput(resp.Stdout, resp.Stderr)
+	if secrets != nil {
+		// The streams were masked as written; the notes classification
+		// added to stderr were not.
+		resp.Stderr = secrets.masker.String(resp.Stderr)
+		resp.Combined = secrets.masker.String(resp.Combined)
+		secretAudit.finish(resp.ExitCode, duration, resp.TimedOut)
+	}
 
 	return json.Marshal(resp)
 }
@@ -269,6 +338,11 @@ func handleExecBGStart(ctx context.Context, payload []byte) ([]byte, error) {
 	var req daemon.RunCommandRequest
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("invalid payload: %w", err)
+	}
+	// The background manager keeps output unmasked and outlives the values,
+	// so a command with secrets runs in the foreground only (exec.run).
+	if req.SecretEnv != nil {
+		return nil, errSecretExecBackground
 	}
 
 	// Same reasoning as exec.run: an absent working directory would inherit

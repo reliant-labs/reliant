@@ -43,6 +43,9 @@ const (
 	// Publishes approved long posts to the org's site.
 	GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER GtmWorkflowPurpose = 6
 	GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_OTHER          GtmWorkflowPurpose = 7
+	// Searches public forums (Hacker News) for the org's signal monitors and
+	// stores the matches as signals, org-wide: no campaign.
+	GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_SIGNAL_WATCH GtmWorkflowPurpose = 10
 	// Suggests events (conferences, meetups) under the org's location rule,
 	// org-wide: no campaign.
 	GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_EVENT_FINDER GtmWorkflowPurpose = 8
@@ -54,16 +57,17 @@ const (
 // Enum value maps for GtmWorkflowPurpose.
 var (
 	GtmWorkflowPurpose_name = map[int32]string{
-		0: "GTM_WORKFLOW_PURPOSE_UNSPECIFIED",
-		1: "GTM_WORKFLOW_PURPOSE_PROSPECT_FINDER",
-		2: "GTM_WORKFLOW_PURPOSE_DRAFTER",
-		3: "GTM_WORKFLOW_PURPOSE_REPLY_WATCHER",
-		4: "GTM_WORKFLOW_PURPOSE_FOLLOW_UP_SENDER",
-		5: "GTM_WORKFLOW_PURPOSE_CRM_SYNC",
-		6: "GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER",
-		7: "GTM_WORKFLOW_PURPOSE_OTHER",
-		8: "GTM_WORKFLOW_PURPOSE_EVENT_FINDER",
-		9: "GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP",
+		0:  "GTM_WORKFLOW_PURPOSE_UNSPECIFIED",
+		1:  "GTM_WORKFLOW_PURPOSE_PROSPECT_FINDER",
+		2:  "GTM_WORKFLOW_PURPOSE_DRAFTER",
+		3:  "GTM_WORKFLOW_PURPOSE_REPLY_WATCHER",
+		4:  "GTM_WORKFLOW_PURPOSE_FOLLOW_UP_SENDER",
+		5:  "GTM_WORKFLOW_PURPOSE_CRM_SYNC",
+		6:  "GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER",
+		7:  "GTM_WORKFLOW_PURPOSE_OTHER",
+		10: "GTM_WORKFLOW_PURPOSE_SIGNAL_WATCH",
+		8:  "GTM_WORKFLOW_PURPOSE_EVENT_FINDER",
+		9:  "GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP",
 	}
 	GtmWorkflowPurpose_value = map[string]int32{
 		"GTM_WORKFLOW_PURPOSE_UNSPECIFIED":      0,
@@ -74,6 +78,7 @@ var (
 		"GTM_WORKFLOW_PURPOSE_CRM_SYNC":         5,
 		"GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER":   6,
 		"GTM_WORKFLOW_PURPOSE_OTHER":            7,
+		"GTM_WORKFLOW_PURPOSE_SIGNAL_WATCH":     10,
 		"GTM_WORKFLOW_PURPOSE_EVENT_FINDER":     8,
 		"GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP":  9,
 	}
@@ -1439,7 +1444,7 @@ const file_reliant_v1_gtm_workflows_proto_rawDesc = "" +
 	"\x0e_needs_machine\"w\n" +
 	"\x1eUpsertWorkflowTemplateResponse\x12;\n" +
 	"\btemplate\x18\x01 \x01(\v2\x1f.reliant.v1.GtmWorkflowTemplateR\btemplate\x12\x18\n" +
-	"\acreated\x18\x02 \x01(\bR\acreated*\x96\x03\n" +
+	"\acreated\x18\x02 \x01(\bR\acreated*\xbd\x03\n" +
 	"\x12GtmWorkflowPurpose\x12$\n" +
 	" GTM_WORKFLOW_PURPOSE_UNSPECIFIED\x10\x00\x12(\n" +
 	"$GTM_WORKFLOW_PURPOSE_PROSPECT_FINDER\x10\x01\x12 \n" +
@@ -1449,6 +1454,8 @@ const file_reliant_v1_gtm_workflows_proto_rawDesc = "" +
 	"\x1dGTM_WORKFLOW_PURPOSE_CRM_SYNC\x10\x05\x12'\n" +
 	"#GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER\x10\x06\x12\x1e\n" +
 	"\x1aGTM_WORKFLOW_PURPOSE_OTHER\x10\a\x12%\n" +
+	"!GTM_WORKFLOW_PURPOSE_SIGNAL_WATCH\x10\n" +
+	"\x12%\n" +
 	"!GTM_WORKFLOW_PURPOSE_EVENT_FINDER\x10\b\x12(\n" +
 	"$GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP\x10\t*\x99\x01\n" +
 	"\x19GtmWorkflowTemplateSource\x12,\n" +

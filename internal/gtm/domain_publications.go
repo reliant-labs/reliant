@@ -58,6 +58,9 @@ type Publication struct {
 	HeldAt      time.Time
 	PublishedAt *time.Time
 	CreatedAt   time.Time
+	// PublishAt is when a held hosted blog post goes live; nil for every
+	// other publication.
+	PublishAt *time.Time
 }
 
 // RecordItemPublicationInput is the input to Service.RecordItemPublication.

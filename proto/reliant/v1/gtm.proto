@@ -6,6 +6,7 @@ package reliant.v1;
 import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
+import "reliant/v1/gtm_blog.proto";
 import "reliant/v1/gtm_common.proto";
 import "reliant/v1/gtm_crm.proto";
 import "reliant/v1/gtm_deck.proto";
@@ -13,6 +14,8 @@ import "reliant/v1/gtm_events.proto";
 import "reliant/v1/gtm_metrics.proto";
 import "reliant/v1/gtm_outcomes.proto";
 import "reliant/v1/gtm_prospects.proto";
+import "reliant/v1/gtm_share.proto";
+import "reliant/v1/gtm_signals.proto";
 import "reliant/v1/gtm_steps.proto";
 import "reliant/v1/gtm_voice.proto";
 import "reliant/v1/gtm_workflows.proto";
@@ -30,10 +33,12 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 //
 // INTERNAL. It is never public (proto/public-api.txt withholds it) and it
 // answers only orgs that hold control-plane's "gtm" org entitlement, or that
-// the deployment lists in the deprecated GtmConfig.allowed_org_ids
-// (internal/featuregate), to their live members. For any other org
-// every rpc but GetGtmAccess is NotFound, never PermissionDenied, so the
-// surface cannot be probed; GetGtmAccess answers enabled = false.
+// the deployment lists in the deprecated GtmConfig.allowed_org_ids, or, on a
+// deployment with GtmConfig.all_orgs, whose owners or admins turned it on
+// (SetGtmOrgEnabled) (internal/featuregate), to their live members. For any
+// other org every rpc but GetGtmAccess, GetGtmOrgEnablement and
+// SetGtmOrgEnabled is NotFound, never PermissionDenied, so the surface cannot
+// be probed; GetGtmAccess answers enabled = false.
 //
 // Every request names its org (org_id), and every row read or written is that
 // org's. A link to a strategy, campaign, channel or item of another org
@@ -57,7 +62,9 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 // while they are DRAFT or REVIEW) and proposes claims. The item lifecycle is on
 // GtmItemStatus, the claim rules on UpsertClaim. Nothing here publishes or
 // sends: there is no publish rpc, and an item becomes SENT only through the
-// approved email path.
+// approved email path. The one thing that makes content readable outside
+// the org is a share link a person activates (CreateShareLink with
+// activate, ActivateShareLink; gtm_share.proto).
 //
 // Ideas are folded into strategies. The idea rpcs, messages and enums are
 // deprecated: every idea rpc answers Unimplemented (NotFound for an org GTM
@@ -74,6 +81,45 @@ service GtmService {
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "read-only: whether GTM is enabled for the org"}
+    };
+  }
+
+  // GetGtmOrgEnablement reports GTM's self-serve switch for the org: whether
+  // this deployment offers it (self_serve: GtmConfig.all_orgs), whether the
+  // org's owners or admins turned it on (enabled, with who and when), and
+  // whether the org has GTM whatever the switch says (on_by_deployment).
+  // Unlike every other rpc here it is not behind the GTM gate: it is how an
+  // admin of an org without GTM finds the switch. Any live member of the org
+  // may read it (PermissionDenied otherwise; Unavailable when membership
+  // cannot be checked).
+  // forge:custom — an org's switch (org_feature_opt_ins) through internal/orgfeatures, not CRUD.
+  rpc GetGtmOrgEnablement(GetGtmOrgEnablementRequest) returns (GetGtmOrgEnablementResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only: the org's GTM switch"}
+    };
+  }
+
+  // SetGtmOrgEnabled turns GTM on or off for the org. Only an owner or admin
+  // of the org, signed in to the app as a person, may: any other credential
+  // is PermissionDenied with reason human_only, any other member with reason
+  // org_admin_required. A deployment that does not offer self-serve GTM
+  // (GtmConfig.all_orgs off) refuses it with FailedPrecondition. Setting the
+  // value already set succeeds and changes nothing but who and when.
+  rpc SetGtmOrgEnabled(SetGtmOrgEnabledRequest) returns (SetGtmOrgEnabledResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_org_enablement"
+          id: "org_id"
+        }
+        scope: "org_id"
+        detail: ["enabled"]
+      }
     };
   }
 
@@ -473,6 +519,23 @@ service GtmService {
   // coverage: what it planned (planned_channel_ids x planned_formats) against
   // what its items are, counted by status, over ALL its items.
   rpc GetCampaign(GetCampaignRequest) returns (GetCampaignResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // GetCampaignAttribution returns what a campaign's tagged links brought
+  // (GTM link tagging, GtmSettings.links): per utm_content (a post, an
+  // email's step) and utm_source, the visitor-days that arrived on them and
+  // the signed-in users whose sign-up carried them, over at most 30 days of
+  // product analytics, joined to the campaign's items and the org's
+  // channels. Aggregates only: a count under 3 is withheld, a group with
+  // both under 3 hidden and counted. A campaign none of whose links was
+  // tagged answers not_tagged. Unavailable when product analytics is not
+  // configured.
+  rpc GetCampaignAttribution(GetCampaignAttributionRequest) returns (GetCampaignAttributionResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
@@ -1632,6 +1695,99 @@ service GtmService {
     };
   }
 
+  // CreateShareLink makes a share link to an item or a READY asset of the
+  // org (gtm_share.proto), and returns its url once. An agent makes DRAFT
+  // links only (activate is PermissionDenied for one); a person may make
+  // and activate one in the same call. A per-recipient link names a contact
+  // of the org. Share links off on this server (no share origin) is
+  // Unavailable; an asset link with storage not configured is Unavailable.
+  rpc CreateShareLink(CreateShareLinkRequest) returns (CreateShareLinkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "gtm_share_link"
+          id: "response.link.id"
+        }
+        scope: "org_id"
+        detail: ["response.link.status"]
+      }
+    };
+  }
+
+  // ActivateShareLink makes a DRAFT link serve: an item link snapshots the
+  // item as it is now. A person's act (PermissionDenied for an agent). A
+  // link that is not DRAFT is FailedPrecondition; a stale
+  // expected_revision is Aborted.
+  rpc ActivateShareLink(ActivateShareLinkRequest) returns (ActivateShareLinkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "activate"
+        target: {
+          kind: "gtm_share_link"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // RevokeShareLink stops a DRAFT or ACTIVE link for good: from then on it
+  // answers the same 404 an unknown link does. A person's act
+  // (PermissionDenied for an agent). Revoking a revoked link is
+  // FailedPrecondition.
+  rpc RevokeShareLink(RevokeShareLinkRequest) returns (RevokeShareLinkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "revoke"
+        target: {
+          kind: "gtm_share_link"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // UpdateShareLink changes a link that is not revoked: its label, its
+  // expiry, and (an active item link) re-snapshots the item. A person's act
+  // (PermissionDenied for an agent).
+  rpc UpdateShareLink(UpdateShareLinkRequest) returns (UpdateShareLinkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_share_link"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListShareLinks lists the links to an item or an asset (exactly one),
+  // newest first, without their urls.
+  rpc ListShareLinks(ListShareLinksRequest) returns (ListShareLinksResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // ListShareViews lists a link's recorded opens, newest first.
+  rpc ListShareViews(ListShareViewsRequest) returns (ListShareViewsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
   // GetGtmSettings returns the org's GTM settings (the defaults, revision
   // 0, when none is saved).
   // forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
@@ -1831,6 +1987,198 @@ service GtmService {
         target: {
           kind: "gtm_event_source"
           id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // --- Hosted blog (messages in gtm_blog.proto). ---
+
+  // GetGtmBlog returns the org's hosted blog, unset when none is set up, and
+  // whether this deployment can host one.
+  // forge:custom — the org's hosted blog (gtm_blogs) through the domain service, not CRUD.
+  rpc GetGtmBlog(GetGtmBlogRequest) returns (GetGtmBlogResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // --- Signals (messages in gtm_signals.proto). Nothing here posts: a
+  // person replies by hand. ---
+
+  // ListSignalMonitors lists the org's monitors, oldest first.
+  rpc ListSignalMonitors(ListSignalMonitorsRequest) returns (ListSignalMonitorsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpsertSignalMonitor creates a monitor (no id, expected_revision 0;
+  // PAUSED unless a status is given) or replaces one at the revision read.
+  // An agent creates PAUSED monitors and edits PAUSED ones it made; only a
+  // person makes a monitor ACTIVE (PermissionDenied otherwise).
+  rpc UpsertSignalMonitor(UpsertSignalMonitorRequest) returns (UpsertSignalMonitorResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_signal_monitor"
+          id: "response.monitor.id"
+          label: "response.monitor.name"
+        }
+        scope: "org_id"
+        detail: ["status"]
+      }
+    };
+  }
+
+  // DeleteSignalMonitor deletes a monitor; its signals stay, unlinked. A
+  // person's act: an agent is PermissionDenied.
+  rpc DeleteSignalMonitor(DeleteSignalMonitorRequest) returns (DeleteSignalMonitorResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "gtm_signal_monitor"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListSignals lists the org's signals, best score first (unscored last),
+  // then newest, with how many are NEW.
+  rpc ListSignals(ListSignalsRequest) returns (ListSignalsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // GetSignal returns one signal.
+  rpc GetSignal(GetSignalRequest) returns (GetSignalResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpdateSignal records a person's decision on a signal at the revision
+  // read: REPLIED (with the reply's URL), DISMISSED (with a reason) or back
+  // to NEW, and its contact and item links.
+  rpc UpdateSignal(UpdateSignalRequest) returns (UpdateSignalResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_signal"
+          id: "id"
+        }
+        scope: "org_id"
+        detail: ["status"]
+      }
+    };
+  }
+
+  // SaveGtmBlog sets the org's hosted blog up (expected_revision 0) or edits
+  // it: its title, description, author line and the channel it publishes.
+  // That channel becomes INTEGRATED with integration kind hosted_blog. When
+  // posts are already on the blog, the site is published again with the new
+  // settings; a publish that does not go live leaves the settings saved and
+  // says why in last_publish_error. A person's act: an agent is
+  // PermissionDenied. FailedPrecondition when this deployment cannot host a
+  // blog.
+  // forge:custom — the org's hosted blog (gtm_blogs) through the domain service, not CRUD.
+  rpc SaveGtmBlog(SaveGtmBlogRequest) returns (SaveGtmBlogResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_blog"
+          id: "response.blog.id"
+          label: "response.blog.title"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // CreateSignal stores a thread a person pasted as a NEW MANUAL signal (the
+  // Reddit path while Reddit is not read); the one the org already has for
+  // that URL comes back with created false.
+  rpc CreateSignal(CreateSignalRequest) returns (CreateSignalResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "gtm_signal"
+          id: "response.signal.id"
+          label: "response.signal.title"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // PublishItemToBlog publishes an approved long post to the org's hosted
+  // blog: a person's press, which approves exactly the post's text at its
+  // revision. A post scheduled for later is held (a HOSTED_BLOG publication,
+  // HELD, publish_at = its scheduled_at) and goes live at that time under the
+  // same approval (the blog publisher workflow publishes it); anything else
+  // goes live now, and the item becomes PUBLISHED with published_url = the
+  // post's address on the blog.
+  //
+  //   - The item is a LONG_POST, APPROVED or SCHEDULED, on the blog's
+  //     channel; FailedPrecondition otherwise, and when no blog is set up.
+  //   - expected_revision, when set, must be the item's revision (Aborted).
+  //   - A post already on the blog (or held for it) is FailedPrecondition.
+  //   - The site not going live (the org's hosting holds it, the platform
+  //     failed) is FailedPrecondition or Unavailable, and nothing is
+  //     recorded as published.
+  // A person's act only; an agent is PermissionDenied.
+  rpc PublishItemToBlog(PublishItemToBlogRequest) returns (PublishItemToBlogResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "publish_to_blog"
+        target: {
+          kind: "gtm_item"
+          id: "id"
+          label: "response.item.title"
+        }
+        scope: "org_id"
+        detail: ["response.publication.status"]
+      }
+    };
+  }
+
+  // UnpublishItemFromBlog takes a post off the org's hosted blog (or cancels
+  // a held one): its publication becomes WITHDRAWN, a published item goes
+  // back to APPROVED with no published_url, and the site is published again
+  // without it. FailedPrecondition when the post is not on the blog. A
+  // person's act only; an agent is PermissionDenied.
+  rpc UnpublishItemFromBlog(UnpublishItemFromBlogRequest) returns (UnpublishItemFromBlogResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "unpublish_from_blog"
+        target: {
+          kind: "gtm_item"
+          id: "id"
+          label: "response.item.title"
         }
         scope: "org_id"
       }
@@ -2659,6 +3007,8 @@ enum GtmPublicationStatus {
   GTM_PUBLICATION_STATUS_PUBLISHED = 2;
   // It did not post (failure_code says why).
   GTM_PUBLICATION_STATUS_NOT_PUBLISHED = 3;
+  // It was out and a person took it down (a hosted blog post).
+  GTM_PUBLICATION_STATUS_WITHDRAWN = 4;
 }
 
 // GtmPublicationSource is the door a publication came through.
@@ -2673,6 +3023,8 @@ enum GtmPublicationSource {
   // A person posted on the network's compose page and recorded the URL
   // (RecordItemPublication).
   GTM_PUBLICATION_SOURCE_COMPOSE = 4;
+  // A person published it to the org's hosted blog (PublishItemToBlog).
+  GTM_PUBLICATION_SOURCE_HOSTED_BLOG = 5;
 }
 
 // GtmPublication is one publication of an item to a channel
@@ -2707,6 +3059,9 @@ message GtmPublication {
   google.protobuf.Timestamp held_at = 15;
   google.protobuf.Timestamp published_at = 16;
   google.protobuf.Timestamp created_at = 17;
+  // A HOSTED_BLOG publication held for later: when it goes live. Unset for
+  // every other.
+  google.protobuf.Timestamp publish_at = 18;
 }
 
 // GtmPositioning is the org's positioning (gtm_positioning): one per org.
@@ -2871,6 +3226,41 @@ message GetGtmAccessRequest {
 
 message GetGtmAccessResponse {
   bool enabled = 1;
+}
+
+// GtmOrgEnablement is an org's GTM self-serve switch.
+message GtmOrgEnablement {
+  string org_id = 1;
+  // This deployment lets an org's owners and admins turn GTM on
+  // (GtmConfig.all_orgs). False: the switch is not offered, and enabled
+  // changes nothing.
+  bool self_serve = 2;
+  // The org's owners or admins turned GTM on. Counts only with self_serve.
+  bool enabled = 3;
+  // Who last set the switch (a user id) and when; empty and unset when it
+  // was never set.
+  string updated_by = 4;
+  google.protobuf.Timestamp updated_at = 5;
+  // The org has GTM whatever the switch says: the deployment lists it
+  // (GtmConfig.allowed_org_ids). Turning the switch off does not remove it.
+  bool on_by_deployment = 6;
+}
+
+message GetGtmOrgEnablementRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message GetGtmOrgEnablementResponse {
+  GtmOrgEnablement enablement = 1;
+}
+
+message SetGtmOrgEnabledRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  bool enabled = 2;
+}
+
+message SetGtmOrgEnabledResponse {
+  GtmOrgEnablement enablement = 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -3603,6 +3993,69 @@ message UpdateCampaignRequest {
   optional string utm_campaign = 15 [(buf.validate.field).string.pattern = "^[a-z0-9][a-z0-9-]{0,63}$"];
 }
 
+message GetCampaignAttributionRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+  // The window, half-open. Unset to: now. Unset from: 30 days before to.
+  // At most 30 days.
+  google.protobuf.Timestamp from = 3;
+  google.protobuf.Timestamp to = 4;
+  // A deploy environment's name ("prod"); empty reads every environment.
+  string environment = 5 [(buf.validate.field).string.max_len = 64];
+}
+
+// GtmAttributionRow is one (utm_campaign, utm_content, utm_source) group of
+// a campaign's results.
+message GtmAttributionRow {
+  string utm_campaign = 1;
+  string utm_content = 2;
+  string utm_source = 3;
+  // The post utm_content names (GtmItem.id), its title and format; empty
+  // for an email's step, "(other)" (a link GTM did not tag) or none.
+  string item_id = 4;
+  string item_title = 5;
+  GtmItemFormat item_format = 6;
+  // An email's step in its sequence (utm_content step-<n>); 0 otherwise.
+  int32 email_step = 7;
+  // The org's channel whose utm_source this is; empty for none.
+  string channel_id = 8;
+  // Visitor-days; 0 and visitor_days_hidden when 1 or 2 (withheld).
+  int64 visitor_days = 9;
+  bool visitor_days_hidden = 10;
+  // Signed-in users who signed up; 0 and signups_hidden when 1 or 2.
+  int64 signups = 11;
+  bool signups_hidden = 12;
+}
+
+// GtmAttributionChannel is a campaign's results summed per utm_source, over
+// the counts shown.
+message GtmAttributionChannel {
+  string utm_source = 1;
+  string channel_id = 2;
+  int64 visitor_days = 3;
+  int64 signups = 4;
+  // Some of its groups' counts were withheld: the sums leave them out.
+  bool partial = 5;
+}
+
+message GetCampaignAttributionResponse {
+  // Heaviest first.
+  repeated GtmAttributionRow rows = 1;
+  repeated GtmAttributionChannel channels = 2;
+  // The groups hidden and the counts withheld (under 3).
+  int32 hidden_groups = 3;
+  // Rows beyond the read's 200 were cut.
+  bool truncated = 4;
+  // What the numbers cannot say, to show with them.
+  string caveat = 5;
+  // The window read, and the environment ("" every environment).
+  google.protobuf.Timestamp from = 6;
+  google.protobuf.Timestamp to = 7;
+  string environment = 8;
+  // None of the campaign's links has been tagged yet: nothing was read.
+  bool not_tagged = 9;
+}
+
 message UpdateCampaignResponse {
   GtmCampaign campaign = 1;
 }
@@ -3838,6 +4291,36 @@ message RecordItemPublicationRequest {
   }];
   // Set: the item's revision the person published; a newer one is Aborted.
   optional int32 expected_revision = 5 [(buf.validate.field).int32.gt = 0];
+}
+
+message PublishItemToBlogRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The item (GtmItem.id).
+  string id = 2 [(buf.validate.field).required = true];
+  // Set: the item's revision the person approved; a newer one is Aborted.
+  optional int32 expected_revision = 3 [(buf.validate.field).int32.gt = 0];
+}
+
+message PublishItemToBlogResponse {
+  // The item: PUBLISHED with published_url, or as it was when the post is
+  // held for its scheduled time.
+  GtmItem item = 1;
+  // The publication (source HOSTED_BLOG): PUBLISHED, or HELD with
+  // publish_at.
+  GtmPublication publication = 2;
+  GtmBlog blog = 3;
+}
+
+message UnpublishItemFromBlogRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+}
+
+message UnpublishItemFromBlogResponse {
+  GtmItem item = 1;
+  // The publication, WITHDRAWN.
+  GtmPublication publication = 2;
+  GtmBlog blog = 3;
 }
 
 message RecordItemPublicationResponse {

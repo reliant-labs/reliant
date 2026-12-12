@@ -89,7 +89,7 @@ func TestPGStoreWorkflows(t *testing.T) {
 		require.Len(t, res.Templates, len(DefaultWorkflowTemplates()))
 		for _, tpl := range res.Templates {
 			assert.False(t, tpl.NeedsMCP, tpl.Key)
-			assert.Equal(t, tpl.Key == "blog-publisher", tpl.NeedsMachine, tpl.Key)
+			assert.False(t, tpl.NeedsMachine, tpl.Key)
 			assert.Empty(t, tpl.DefaultMachinePoolID, tpl.Key)
 		}
 		rows := []*store.GtmWorkflowTemplate{seededWorkflowTemplateRow(orgA, DefaultWorkflowTemplates()[0], time.Now())}

@@ -74,6 +74,35 @@ message GtmConfig {
     default_value: "true"
     description: "Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)"
   }];
+
+  // The origin GTM share links are served from (https://<host>, no path):
+  // a link is <share_origin>/s/<token>, and the API serves /s/ only to a
+  // request for this host. It must be a hostname of its own, never the
+  // app's or the API's: a shared page is content anyone with the link can
+  // read, kept off the origins a session lives on. The deployment routes
+  // the host to the API (in Reliant Cloud, control-plane's ingress; the
+  // owner names the host, proposed share.reliantlabs.io). Unset, share
+  // links are off: making or activating one is Unavailable, and no /s/
+  // page is served.
+  string share_origin = 5 [(forge.v1.config) = {
+    env_var: "GTM_SHARE_ORIGIN"
+    optional: true
+    description: "Origin GTM share links are served from, e.g. https://share.reliantlabs.io (unset: share links off)"
+  }];
+
+  // Whether GTM is self-serve: an owner or admin of ANY org may turn GTM on
+  // for it in Settings (GtmService.SetGtmOrgEnabled, stored in
+  // org_feature_opt_ins), and the Gate then lets that org's live members in,
+  // re-read within orgfeatures.CacheTTL, no restart. Off by default:
+  // then only the orgs allowed_org_ids lists (or control-plane entitles) have
+  // GTM, the switch is not offered and SetGtmOrgEnabled is refused
+  // (FailedPrecondition). An org the list names has GTM whatever its switch
+  // says. Turning this off again hides GTM from every org that only had the
+  // switch; their rows are kept and count again once it is back on.
+  bool all_orgs = 6 [(forge.v1.config) = {
+    env_var: "GTM_ALL_ORGS"
+    description: "Let an owner or admin of any organization turn GTM on for it in Settings (default false: only GTM_ALLOWED_ORG_IDS)"
+  }];
 }
 
 // GtmAssetsConfig is the bucket GTM's assets (the files attached to items and

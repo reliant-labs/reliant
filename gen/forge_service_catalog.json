@@ -59,6 +59,7 @@
         "GtmAssetSweep",
         "GtmAssets",
         "GtmDomain",
+        "GtmSharePage",
         "HTTPRoutes",
         "Inbox",
         "InputOptions",
@@ -79,6 +80,7 @@
         "OrgProviderAccount",
         "OrgResolver",
         "OrgUsage",
+        "Orgfeatures",
         "PackageCommands",
         "PauseService",
         "PayloadGC",
@@ -110,6 +112,7 @@
         "Scenario",
         "ScheduleSyncer",
         "Seatmatch",
+        "SecretExec",
         "Settings",
         "Sharing",
         "SignInSessions",
@@ -415,6 +418,13 @@
           "resolution": "declared_route_set"
         },
         {
+          "component": "SecretExec",
+          "service": "reliant.v1.SecretExecService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
           "component": "Settings",
           "service": "reliant.v1.SettingsService",
           "route_set": "UserRoutes",
@@ -601,6 +611,7 @@
         "OrgPolicyResolver",
         "OrgPolicyWatcher",
         "OrgResolver",
+        "Orgfeatures",
         "PauseService",
         "PayloadStore",
         "PipelineConfigRefresh",
@@ -620,6 +631,7 @@
         "RunLauncher",
         "RunLifecycle",
         "RunRetention",
+        "SecretExecResolver",
         "SecretLister",
         "StoredConfigProvider",
         "StreamingHub",
@@ -3087,6 +3099,12 @@
               "optional": true
             },
             {
+              "name": "secret_use",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretUse",
+              "optional": true
+            },
+            {
               "name": "connection_grant",
               "kind": "message",
               "type_name": "reliant.v1.ConnectionGrantCard",
@@ -3423,6 +3441,122 @@
               "name": "decided_by",
               "kind": "string"
             }
+          ],
+          "reliant.v1.SecretUse": [
+            {
+              "name": "secrets",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretUseRef",
+              "repeated": true
+            },
+            {
+              "name": "argv",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "working_dir",
+              "kind": "string"
+            },
+            {
+              "name": "machine_name",
+              "kind": "string"
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string"
+            },
+            {
+              "name": "argv_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "script_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "files",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretUseFile",
+              "repeated": true
+            },
+            {
+              "name": "head",
+              "kind": "string"
+            },
+            {
+              "name": "dirty",
+              "kind": "bool"
+            },
+            {
+              "name": "diff",
+              "kind": "string"
+            },
+            {
+              "name": "diff_truncated",
+              "kind": "bool"
+            },
+            {
+              "name": "credentials",
+              "kind": "string"
+            },
+            {
+              "name": "declared_destinations",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretUseFile": [
+            {
+              "name": "argv_index",
+              "kind": "int32"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "sha256",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretUseRef": [
+            {
+              "name": "env_var",
+              "kind": "string"
+            },
+            {
+              "name": "project",
+              "kind": "string"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "environment_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "version",
+              "kind": "uint32"
+            },
+            {
+              "name": "protected",
+              "kind": "bool"
+            },
+            {
+              "name": "org_name",
+              "kind": "string"
+            }
           ]
         },
         "SchemaFiles": {
@@ -3441,7 +3575,10 @@
           "reliant.v1.DenyResponse": "reliant/v1/approval.proto",
           "reliant.v1.ListApprovalsByChatRequest": "reliant/v1/approval.proto",
           "reliant.v1.ListApprovalsByChatResponse": "reliant/v1/approval.proto",
-          "reliant.v1.SecretRequestCard": "reliant/v1/approval.proto"
+          "reliant.v1.SecretRequestCard": "reliant/v1/approval.proto",
+          "reliant.v1.SecretUse": "reliant/v1/approval.proto",
+          "reliant.v1.SecretUseFile": "reliant/v1/approval.proto",
+          "reliant.v1.SecretUseRef": "reliant/v1/approval.proto"
         },
         "Enums": {
           "reliant.v1.ApprovalStatus": [
@@ -23384,6 +23521,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ActivateShareLink",
+          "name": "ActivateShareLink",
+          "input": "reliant.v1.ActivateShareLinkRequest",
+          "output": "reliant.v1.ActivateShareLinkResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/AddCampaignStep",
           "name": "AddCampaignStep",
           "input": "reliant.v1.AddCampaignStepRequest",
@@ -23524,6 +23671,26 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/CreateShareLink",
+          "name": "CreateShareLink",
+          "input": "reliant.v1.CreateShareLinkRequest",
+          "output": "reliant.v1.CreateShareLinkResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/CreateSignal",
+          "name": "CreateSignal",
+          "input": "reliant.v1.CreateSignalRequest",
+          "output": "reliant.v1.CreateSignalResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/CreateStrategy",
           "name": "CreateStrategy",
           "input": "reliant.v1.CreateStrategyRequest",
@@ -23578,6 +23745,16 @@
           "name": "DeleteEventSource",
           "input": "reliant.v1.DeleteEventSourceRequest",
           "output": "reliant.v1.DeleteEventSourceResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/DeleteSignalMonitor",
+          "name": "DeleteSignalMonitor",
+          "input": "reliant.v1.DeleteSignalMonitorRequest",
+          "output": "reliant.v1.DeleteSignalMonitorResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -23644,6 +23821,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetCampaignAttribution",
+          "name": "GetCampaignAttribution",
+          "input": "reliant.v1.GetCampaignAttributionRequest",
+          "output": "reliant.v1.GetCampaignAttributionResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetCampaignDefaultAngle",
           "name": "GetCampaignDefaultAngle",
           "input": "reliant.v1.GetCampaignDefaultAngleRequest",
@@ -23704,6 +23891,26 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetGtmBlog",
+          "name": "GetGtmBlog",
+          "input": "reliant.v1.GetGtmBlogRequest",
+          "output": "reliant.v1.GetGtmBlogResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/GetGtmOrgEnablement",
+          "name": "GetGtmOrgEnablement",
+          "input": "reliant.v1.GetGtmOrgEnablementRequest",
+          "output": "reliant.v1.GetGtmOrgEnablementResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetGtmSettings",
           "name": "GetGtmSettings",
           "input": "reliant.v1.GetGtmSettingsRequest",
@@ -23748,6 +23955,16 @@
           "name": "GetPositioning",
           "input": "reliant.v1.GetPositioningRequest",
           "output": "reliant.v1.GetPositioningResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/GetSignal",
+          "name": "GetSignal",
+          "input": "reliant.v1.GetSignalRequest",
+          "output": "reliant.v1.GetSignalResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
@@ -24014,6 +24231,46 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListShareLinks",
+          "name": "ListShareLinks",
+          "input": "reliant.v1.ListShareLinksRequest",
+          "output": "reliant.v1.ListShareLinksResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListShareViews",
+          "name": "ListShareViews",
+          "input": "reliant.v1.ListShareViewsRequest",
+          "output": "reliant.v1.ListShareViewsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListSignalMonitors",
+          "name": "ListSignalMonitors",
+          "input": "reliant.v1.ListSignalMonitorsRequest",
+          "output": "reliant.v1.ListSignalMonitorsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListSignals",
+          "name": "ListSignals",
+          "input": "reliant.v1.ListSignalsRequest",
+          "output": "reliant.v1.ListSignalsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListStrategies",
           "name": "ListStrategies",
           "input": "reliant.v1.ListStrategiesRequest",
@@ -24058,6 +24315,16 @@
           "name": "MarkItemEmailSent",
           "input": "reliant.v1.MarkItemEmailSentRequest",
           "output": "reliant.v1.MarkItemEmailSentResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/PublishItemToBlog",
+          "name": "PublishItemToBlog",
+          "input": "reliant.v1.PublishItemToBlogRequest",
+          "output": "reliant.v1.PublishItemToBlogResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -24144,6 +24411,26 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/RevokeShareLink",
+          "name": "RevokeShareLink",
+          "input": "reliant.v1.RevokeShareLinkRequest",
+          "output": "reliant.v1.RevokeShareLinkResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/SaveGtmBlog",
+          "name": "SaveGtmBlog",
+          "input": "reliant.v1.SaveGtmBlogRequest",
+          "output": "reliant.v1.SaveGtmBlogResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/SetAutoRulesPaused",
           "name": "SetAutoRulesPaused",
           "input": "reliant.v1.SetAutoRulesPausedRequest",
@@ -24194,6 +24481,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/SetGtmOrgEnabled",
+          "name": "SetGtmOrgEnabled",
+          "input": "reliant.v1.SetGtmOrgEnabledRequest",
+          "output": "reliant.v1.SetGtmOrgEnabledResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "IDEMPOTENT",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/SetIdeaStatus",
           "name": "SetIdeaStatus",
           "input": "reliant.v1.SetIdeaStatusRequest",
@@ -24218,6 +24515,16 @@
           "name": "UnlinkCampaignWorkflow",
           "input": "reliant.v1.UnlinkCampaignWorkflowRequest",
           "output": "reliant.v1.UnlinkCampaignWorkflowResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UnpublishItemFromBlog",
+          "name": "UnpublishItemFromBlog",
+          "input": "reliant.v1.UnpublishItemFromBlogRequest",
+          "output": "reliant.v1.UnpublishItemFromBlogResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -24334,6 +24641,26 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/UpdateShareLink",
+          "name": "UpdateShareLink",
+          "input": "reliant.v1.UpdateShareLinkRequest",
+          "output": "reliant.v1.UpdateShareLinkResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpdateSignal",
+          "name": "UpdateSignal",
+          "input": "reliant.v1.UpdateSignalRequest",
+          "output": "reliant.v1.UpdateSignalResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/UpdateStrategy",
           "name": "UpdateStrategy",
           "input": "reliant.v1.UpdateStrategyRequest",
@@ -24434,6 +24761,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/UpsertSignalMonitor",
+          "name": "UpsertSignalMonitor",
+          "input": "reliant.v1.UpsertSignalMonitorRequest",
+          "output": "reliant.v1.UpsertSignalMonitorResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/UpsertWorkflowTemplate",
           "name": "UpsertWorkflowTemplate",
           "input": "reliant.v1.UpsertWorkflowTemplateRequest",
@@ -24482,6 +24819,54 @@
               "None": "read-only: whether GTM is enabled for the org"
             },
             "Description": "GetGtmAccess reports whether GTM is enabled for the org. It is the one\nrpc an org without access gets an answer from (enabled = false); the web\nreads it to decide whether to show GTM at all. Every caller GTM refuses\ngets {enabled: false}; an unauthenticated request is refused\n(Unauthenticated) by the listener before the handler runs."
+          },
+          {
+            "Name": "GetGtmOrgEnablement",
+            "InputType": "GetGtmOrgEnablementRequest",
+            "OutputType": "GetGtmOrgEnablementResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetGtmOrgEnablementRequest",
+            "OutputTypeFQ": "reliant.v1.GetGtmOrgEnablementResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: the org's GTM switch"
+            },
+            "Description": "GetGtmOrgEnablement reports GTM's self-serve switch for the org: whether\nthis deployment offers it (self_serve: GtmConfig.all_orgs), whether the\norg's owners or admins turned it on (enabled, with who and when), and\nwhether the org has GTM whatever the switch says (on_by_deployment).\nUnlike every other rpc here it is not behind the GTM gate: it is how an\nadmin of an org without GTM finds the switch. Any live member of the org\nmay read it (PermissionDenied otherwise; Unavailable when membership\ncannot be checked)."
+          },
+          {
+            "Name": "SetGtmOrgEnabled",
+            "InputType": "SetGtmOrgEnabledRequest",
+            "OutputType": "SetGtmOrgEnabledResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENT",
+            "InputTypeFQ": "reliant.v1.SetGtmOrgEnabledRequest",
+            "OutputTypeFQ": "reliant.v1.SetGtmOrgEnabledResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_org_enablement",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SetGtmOrgEnabled turns GTM on or off for the org. Only an owner or admin\nof the org, signed in to the app as a person, may: any other credential\nis PermissionDenied with reason human_only, any other member with reason\norg_admin_required. A deployment that does not offer self-serve GTM\n(GtmConfig.all_orgs off) refuses it with FailedPrecondition. Setting the\nvalue already set succeeds and changes nothing but who and when."
           },
           {
             "Name": "ListStrategies",
@@ -25067,6 +25452,29 @@
               "None": "read-only"
             },
             "Description": "GetCampaign returns one campaign with the items linked to it, at most 200\n(truncated says when the list was cut; ListItems with campaign_id pages\nthrough all of them), and its\ncoverage: what it planned (planned_channel_ids x planned_formats) against\nwhat its items are, counted by status, over ALL its items."
+          },
+          {
+            "Name": "GetCampaignAttribution",
+            "InputType": "GetCampaignAttributionRequest",
+            "OutputType": "GetCampaignAttributionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetCampaignAttributionRequest",
+            "OutputTypeFQ": "reliant.v1.GetCampaignAttributionResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetCampaignAttribution returns what a campaign's tagged links brought\n(GTM link tagging, GtmSettings.links): per utm_content (a post, an\nemail's step) and utm_source, the visitor-days that arrived on them and\nthe signed-in users whose sign-up carried them, over at most 30 days of\nproduct analytics, joined to the campaign's items and the org's\nchannels. Aggregates only: a count under 3 is withheld, a group with\nboth under 3 hidden and counted. A campaign none of whose links was\ntagged answers not_tagged. Unavailable when product analytics is not\nconfigured."
           },
           {
             "Name": "CreateCampaign",
@@ -26693,6 +27101,148 @@
             "Description": "TestCrmConnector renders a made-up sample row of every kind with a\nmapping, stored or not, so a person sees the calls it would make. A\nperson's act: an agent is PermissionDenied."
           },
           {
+            "Name": "CreateShareLink",
+            "InputType": "CreateShareLinkRequest",
+            "OutputType": "CreateShareLinkResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateShareLinkRequest",
+            "OutputTypeFQ": "reliant.v1.CreateShareLinkResponse",
+            "InputProtoFile": "reliant/v1/gtm_share.proto",
+            "OutputProtoFile": "reliant/v1/gtm_share.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "gtm_share_link",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CreateShareLink makes a share link to an item or a READY asset of the\norg (gtm_share.proto), and returns its url once. An agent makes DRAFT\nlinks only (activate is PermissionDenied for one); a person may make\nand activate one in the same call. A per-recipient link names a contact\nof the org. Share links off on this server (no share origin) is\nUnavailable; an asset link with storage not configured is Unavailable."
+          },
+          {
+            "Name": "ActivateShareLink",
+            "InputType": "ActivateShareLinkRequest",
+            "OutputType": "ActivateShareLinkResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ActivateShareLinkRequest",
+            "OutputTypeFQ": "reliant.v1.ActivateShareLinkResponse",
+            "InputProtoFile": "reliant/v1/gtm_share.proto",
+            "OutputProtoFile": "reliant/v1/gtm_share.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "activate",
+              "TargetKind": "gtm_share_link",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ActivateShareLink makes a DRAFT link serve: an item link snapshots the\nitem as it is now. A person's act (PermissionDenied for an agent). A\nlink that is not DRAFT is FailedPrecondition; a stale\nexpected_revision is Aborted."
+          },
+          {
+            "Name": "RevokeShareLink",
+            "InputType": "RevokeShareLinkRequest",
+            "OutputType": "RevokeShareLinkResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RevokeShareLinkRequest",
+            "OutputTypeFQ": "reliant.v1.RevokeShareLinkResponse",
+            "InputProtoFile": "reliant/v1/gtm_share.proto",
+            "OutputProtoFile": "reliant/v1/gtm_share.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "revoke",
+              "TargetKind": "gtm_share_link",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "RevokeShareLink stops a DRAFT or ACTIVE link for good: from then on it\nanswers the same 404 an unknown link does. A person's act\n(PermissionDenied for an agent). Revoking a revoked link is\nFailedPrecondition."
+          },
+          {
+            "Name": "UpdateShareLink",
+            "InputType": "UpdateShareLinkRequest",
+            "OutputType": "UpdateShareLinkResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateShareLinkRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateShareLinkResponse",
+            "InputProtoFile": "reliant/v1/gtm_share.proto",
+            "OutputProtoFile": "reliant/v1/gtm_share.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_share_link",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateShareLink changes a link that is not revoked: its label, its\nexpiry, and (an active item link) re-snapshots the item. A person's act\n(PermissionDenied for an agent)."
+          },
+          {
+            "Name": "ListShareLinks",
+            "InputType": "ListShareLinksRequest",
+            "OutputType": "ListShareLinksResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListShareLinksRequest",
+            "OutputTypeFQ": "reliant.v1.ListShareLinksResponse",
+            "InputProtoFile": "reliant/v1/gtm_share.proto",
+            "OutputProtoFile": "reliant/v1/gtm_share.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListShareLinks lists the links to an item or an asset (exactly one),\nnewest first, without their urls."
+          },
+          {
+            "Name": "ListShareViews",
+            "InputType": "ListShareViewsRequest",
+            "OutputType": "ListShareViewsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListShareViewsRequest",
+            "OutputTypeFQ": "reliant.v1.ListShareViewsResponse",
+            "InputProtoFile": "reliant/v1/gtm_share.proto",
+            "OutputProtoFile": "reliant/v1/gtm_share.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListShareViews lists a link's recorded opens, newest first."
+          },
+          {
             "Name": "GetGtmSettings",
             "InputType": "GetGtmSettingsRequest",
             "OutputType": "GetGtmSettingsResponse",
@@ -27002,6 +27552,268 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "DeleteEventSource deletes a feed a person added, unlinking its events\n(which stay). A seeded one is FailedPrecondition: disable it instead. A\nperson's act: an agent is PermissionDenied."
+          },
+          {
+            "Name": "GetGtmBlog",
+            "InputType": "GetGtmBlogRequest",
+            "OutputType": "GetGtmBlogResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetGtmBlogRequest",
+            "OutputTypeFQ": "reliant.v1.GetGtmBlogResponse",
+            "InputProtoFile": "reliant/v1/gtm_blog.proto",
+            "OutputProtoFile": "reliant/v1/gtm_blog.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetGtmBlog returns the org's hosted blog, unset when none is set up, and\nwhether this deployment can host one."
+          },
+          {
+            "Name": "ListSignalMonitors",
+            "InputType": "ListSignalMonitorsRequest",
+            "OutputType": "ListSignalMonitorsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListSignalMonitorsRequest",
+            "OutputTypeFQ": "reliant.v1.ListSignalMonitorsResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListSignalMonitors lists the org's monitors, oldest first."
+          },
+          {
+            "Name": "UpsertSignalMonitor",
+            "InputType": "UpsertSignalMonitorRequest",
+            "OutputType": "UpsertSignalMonitorResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpsertSignalMonitorRequest",
+            "OutputTypeFQ": "reliant.v1.UpsertSignalMonitorResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "gtm_signal_monitor",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertSignalMonitor creates a monitor (no id, expected_revision 0;\nPAUSED unless a status is given) or replaces one at the revision read.\nAn agent creates PAUSED monitors and edits PAUSED ones it made; only a\nperson makes a monitor ACTIVE (PermissionDenied otherwise)."
+          },
+          {
+            "Name": "DeleteSignalMonitor",
+            "InputType": "DeleteSignalMonitorRequest",
+            "OutputType": "DeleteSignalMonitorResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DeleteSignalMonitorRequest",
+            "OutputTypeFQ": "reliant.v1.DeleteSignalMonitorResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "gtm_signal_monitor",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeleteSignalMonitor deletes a monitor; its signals stay, unlinked. A\nperson's act: an agent is PermissionDenied."
+          },
+          {
+            "Name": "ListSignals",
+            "InputType": "ListSignalsRequest",
+            "OutputType": "ListSignalsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListSignalsRequest",
+            "OutputTypeFQ": "reliant.v1.ListSignalsResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListSignals lists the org's signals, best score first (unscored last),\nthen newest, with how many are NEW."
+          },
+          {
+            "Name": "GetSignal",
+            "InputType": "GetSignalRequest",
+            "OutputType": "GetSignalResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetSignalRequest",
+            "OutputTypeFQ": "reliant.v1.GetSignalResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetSignal returns one signal."
+          },
+          {
+            "Name": "UpdateSignal",
+            "InputType": "UpdateSignalRequest",
+            "OutputType": "UpdateSignalResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateSignalRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateSignalResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_signal",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateSignal records a person's decision on a signal at the revision\nread: REPLIED (with the reply's URL), DISMISSED (with a reason) or back\nto NEW, and its contact and item links."
+          },
+          {
+            "Name": "SaveGtmBlog",
+            "InputType": "SaveGtmBlogRequest",
+            "OutputType": "SaveGtmBlogResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SaveGtmBlogRequest",
+            "OutputTypeFQ": "reliant.v1.SaveGtmBlogResponse",
+            "InputProtoFile": "reliant/v1/gtm_blog.proto",
+            "OutputProtoFile": "reliant/v1/gtm_blog.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_blog",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SaveGtmBlog sets the org's hosted blog up (expected_revision 0) or edits\nit: its title, description, author line and the channel it publishes.\nThat channel becomes INTEGRATED with integration kind hosted_blog. When\nposts are already on the blog, the site is published again with the new\nsettings; a publish that does not go live leaves the settings saved and\nsays why in last_publish_error. A person's act: an agent is\nPermissionDenied. FailedPrecondition when this deployment cannot host a\nblog."
+          },
+          {
+            "Name": "CreateSignal",
+            "InputType": "CreateSignalRequest",
+            "OutputType": "CreateSignalResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateSignalRequest",
+            "OutputTypeFQ": "reliant.v1.CreateSignalResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "gtm_signal",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CreateSignal stores a thread a person pasted as a NEW MANUAL signal (the\nReddit path while Reddit is not read); the one the org already has for\nthat URL comes back with created false."
+          },
+          {
+            "Name": "PublishItemToBlog",
+            "InputType": "PublishItemToBlogRequest",
+            "OutputType": "PublishItemToBlogResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.PublishItemToBlogRequest",
+            "OutputTypeFQ": "reliant.v1.PublishItemToBlogResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "publish_to_blog",
+              "TargetKind": "gtm_item",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "PublishItemToBlog publishes an approved long post to the org's hosted\nblog: a person's press, which approves exactly the post's text at its\nrevision. A post scheduled for later is held (a HOSTED_BLOG publication,\nHELD, publish_at = its scheduled_at) and goes live at that time under the\nsame approval (the blog publisher workflow publishes it); anything else\ngoes live now, and the item becomes PUBLISHED with published_url = the\npost's address on the blog.\n\n  - The item is a LONG_POST, APPROVED or SCHEDULED, on the blog's\n    channel; FailedPrecondition otherwise, and when no blog is set up.\n  - expected_revision, when set, must be the item's revision (Aborted).\n  - A post already on the blog (or held for it) is FailedPrecondition.\n  - The site not going live (the org's hosting holds it, the platform\n    failed) is FailedPrecondition or Unavailable, and nothing is\n    recorded as published.\nA person's act only; an agent is PermissionDenied."
+          },
+          {
+            "Name": "UnpublishItemFromBlog",
+            "InputType": "UnpublishItemFromBlogRequest",
+            "OutputType": "UnpublishItemFromBlogResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UnpublishItemFromBlogRequest",
+            "OutputTypeFQ": "reliant.v1.UnpublishItemFromBlogResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "unpublish_from_blog",
+              "TargetKind": "gtm_item",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UnpublishItemFromBlog takes a post off the org's hosted blog (or cancels\na held one): its publication becomes WITHDRAWN, a published item goes\nback to APPROVED with no published_url, and the site is published again\nwithout it. FailedPrecondition when the post is not on the blog. A\nperson's act only; an agent is PermissionDenied."
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
@@ -27050,6 +27862,31 @@
               "Name": "already_settled",
               "ProtoType": "bool",
               "IsOptional": false
+            }
+          ],
+          "ActivateShareLinkRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ActivateShareLinkResponse": [
+            {
+              "Name": "link",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmShareLink"
             }
           ],
           "AddCampaignStepRequest": [
@@ -27680,6 +28517,118 @@
               "MessageType": "reliant.v1.GtmItem"
             }
           ],
+          "CreateShareLinkRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "item_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "asset_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "recipient_contact_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "label",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expires_at",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "allow_download",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "notify_on_view",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "activate",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "CreateShareLinkResponse": [
+            {
+              "Name": "link",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmShareLink"
+            }
+          ],
+          "CreateSignalRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "where_label",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "author",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "excerpt",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "posted_at",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            }
+          ],
+          "CreateSignalResponse": [
+            {
+              "Name": "signal",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSignal"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
           "CreateStrategyRequest": [
             {
               "Name": "org_id",
@@ -27838,6 +28787,19 @@
             }
           ],
           "DeleteEventSourceResponse": null,
+          "DeleteSignalMonitorRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteSignalMonitorResponse": null,
           "DismissItemResponseRequest": [
             {
               "Name": "org_id",
@@ -27962,6 +28924,86 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmAsset"
+            }
+          ],
+          "GetCampaignAttributionRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "from",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "to",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "environment",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetCampaignAttributionResponse": [
+            {
+              "Name": "rows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAttributionRow"
+            },
+            {
+              "Name": "channels",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAttributionChannel"
+            },
+            {
+              "Name": "hidden_groups",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "truncated",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "caveat",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "from",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "to",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "environment",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "not_tagged",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "GetCampaignDefaultAngleRequest": [
@@ -28162,6 +29204,41 @@
               "IsOptional": false
             }
           ],
+          "GetGtmBlogRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetGtmBlogResponse": [
+            {
+              "Name": "blog",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmBlog"
+            },
+            {
+              "Name": "available",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "GetGtmOrgEnablementRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetGtmOrgEnablementResponse": [
+            {
+              "Name": "enablement",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmOrgEnablement"
+            }
+          ],
           "GetGtmSettingsRequest": [
             {
               "Name": "org_id",
@@ -28276,6 +29353,26 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmPositioning"
+            }
+          ],
+          "GetSignalRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetSignalResponse": [
+            {
+              "Name": "signal",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSignal"
             }
           ],
           "GetStrategyLibraryEntryRequest": [
@@ -29183,6 +30280,162 @@
               "IsOptional": false
             }
           ],
+          "ListShareLinksRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "item_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "asset_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListShareLinksResponse": [
+            {
+              "Name": "links",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmShareLink"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListShareViewsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "link_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListShareViewsResponse": [
+            {
+              "Name": "views",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmShareView"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListSignalMonitorsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "statuses",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            }
+          ],
+          "ListSignalMonitorsResponse": [
+            {
+              "Name": "monitors",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSignalMonitor"
+            }
+          ],
+          "ListSignalsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "statuses",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "sources",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "monitor_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "min_score",
+              "ProtoType": "double",
+              "IsOptional": true
+            },
+            {
+              "Name": "since",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListSignalsResponse": [
+            {
+              "Name": "signals",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSignal"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "new_count",
+              "ProtoType": "int64",
+              "IsOptional": false
+            }
+          ],
           "ListStrategiesRequest": [
             {
               "Name": "org_id",
@@ -29356,6 +30609,43 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItem"
+            }
+          ],
+          "PublishItemToBlogRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": true
+            }
+          ],
+          "PublishItemToBlogResponse": [
+            {
+              "Name": "item",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItem"
+            },
+            {
+              "Name": "publication",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmPublication"
+            },
+            {
+              "Name": "blog",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmBlog"
             }
           ],
           "RecordItemPublicationRequest": [
@@ -29570,6 +30860,71 @@
               "MessageType": "reliant.v1.GtmCrmOutboxRow"
             }
           ],
+          "RevokeShareLinkRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "RevokeShareLinkResponse": [
+            {
+              "Name": "link",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmShareLink"
+            }
+          ],
+          "SaveGtmBlogRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "description",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "author",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "channel_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "SaveGtmBlogResponse": [
+            {
+              "Name": "blog",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmBlog"
+            }
+          ],
           "SetAutoRulesPausedRequest": [
             {
               "Name": "org_id",
@@ -29733,6 +31088,26 @@
               "MessageType": "reliant.v1.GtmEvent"
             }
           ],
+          "SetGtmOrgEnabledRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "SetGtmOrgEnabledResponse": [
+            {
+              "Name": "enablement",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmOrgEnablement"
+            }
+          ],
           "SetIdeaStatusRequest": [
             {
               "Name": "org_id",
@@ -29811,6 +31186,38 @@
             }
           ],
           "UnlinkCampaignWorkflowResponse": null,
+          "UnpublishItemFromBlogRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "UnpublishItemFromBlogResponse": [
+            {
+              "Name": "item",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItem"
+            },
+            {
+              "Name": "publication",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmPublication"
+            },
+            {
+              "Name": "blog",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmBlog"
+            }
+          ],
           "UpdateAngleRequest": [
             {
               "Name": "org_id",
@@ -30460,6 +31867,102 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmPositioning"
+            }
+          ],
+          "UpdateShareLinkRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "label",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "expires_at",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "clear_expires_at",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "resnapshot",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "UpdateShareLinkResponse": [
+            {
+              "Name": "link",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmShareLink"
+            }
+          ],
+          "UpdateSignalRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "replied_url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "dismiss_reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "item_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "UpdateSignalResponse": [
+            {
+              "Name": "signal",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSignal"
             }
           ],
           "UpdateStrategyRequest": [
@@ -31233,6 +32736,66 @@
               "IsOptional": false
             }
           ],
+          "UpsertSignalMonitorRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "brief_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "queries",
+              "ProtoType": "message",
+              "IsOptional": false
+            },
+            {
+              "Name": "exclude_terms",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "min_score",
+              "ProtoType": "double",
+              "IsOptional": true
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ],
+          "UpsertSignalMonitorResponse": [
+            {
+              "Name": "monitor",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSignalMonitor"
+            }
+          ],
           "UpsertWorkflowTemplateRequest": [
             {
               "Name": "org_id",
@@ -31399,6 +32962,36 @@
             {
               "name": "already_settled",
               "kind": "bool"
+            }
+          ],
+          "reliant.v1.ActivateShareLinkRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            }
+          ],
+          "reliant.v1.ActivateShareLinkResponse": [
+            {
+              "name": "link",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmShareLink"
             }
           ],
           "reliant.v1.AddCampaignStepRequest": [
@@ -32115,6 +33708,136 @@
               "type_name": "reliant.v1.GtmItem"
             }
           ],
+          "reliant.v1.CreateShareLinkRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "item_id",
+              "kind": "string",
+              "oneof": "target",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "asset_id",
+              "kind": "string",
+              "oneof": "target",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "recipient_contact_id",
+              "kind": "string"
+            },
+            {
+              "name": "label",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "expires_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "allow_download",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "notify_on_view",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "activate",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.CreateShareLinkResponse": [
+            {
+              "name": "link",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmShareLink"
+            }
+          ],
+          "reliant.v1.CreateSignalRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^https://.+$"
+              }
+            },
+            {
+              "name": "title",
+              "kind": "string",
+              "validate": {
+                "max_len": 300
+              }
+            },
+            {
+              "name": "where_label",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "author",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "excerpt",
+              "kind": "string",
+              "validate": {
+                "max_len": 600
+              }
+            },
+            {
+              "name": "kind",
+              "kind": "string",
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "posted_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.CreateSignalResponse": [
+            {
+              "name": "signal",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSignal"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.CreateStrategyRequest": [
             {
               "name": "org_id",
@@ -32308,6 +34031,23 @@
             }
           ],
           "reliant.v1.DeleteEventSourceResponse": [],
+          "reliant.v1.DeleteSignalMonitorRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.DeleteSignalMonitorResponse": [],
           "reliant.v1.DismissItemResponseRequest": [
             {
               "name": "org_id",
@@ -32440,6 +34180,83 @@
               "name": "asset",
               "kind": "message",
               "type_name": "reliant.v1.GtmAsset"
+            }
+          ],
+          "reliant.v1.GetCampaignAttributionRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "from",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "to",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "environment",
+              "kind": "string",
+              "validate": {
+                "max_len": 64
+              }
+            }
+          ],
+          "reliant.v1.GetCampaignAttributionResponse": [
+            {
+              "name": "rows",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAttributionRow",
+              "repeated": true
+            },
+            {
+              "name": "channels",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAttributionChannel",
+              "repeated": true
+            },
+            {
+              "name": "hidden_groups",
+              "kind": "int32"
+            },
+            {
+              "name": "truncated",
+              "kind": "bool"
+            },
+            {
+              "name": "caveat",
+              "kind": "string"
+            },
+            {
+              "name": "from",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "to",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "not_tagged",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GetCampaignDefaultAngleRequest": [
@@ -32649,6 +34466,42 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.GetGtmBlogRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.GetGtmBlogResponse": [
+            {
+              "name": "blog",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmBlog"
+            },
+            {
+              "name": "available",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GetGtmOrgEnablementRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.GetGtmOrgEnablementResponse": [
+            {
+              "name": "enablement",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmOrgEnablement"
+            }
+          ],
           "reliant.v1.GetGtmSettingsRequest": [
             {
               "name": "org_id",
@@ -32770,6 +34623,29 @@
               "name": "positioning",
               "kind": "message",
               "type_name": "reliant.v1.GtmPositioning"
+            }
+          ],
+          "reliant.v1.GetSignalRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.GetSignalResponse": [
+            {
+              "name": "signal",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSignal"
             }
           ],
           "reliant.v1.GetStrategyLibraryEntryRequest": [
@@ -33093,6 +34969,79 @@
               "type_name": "reliant.v1.GtmAssetStatus"
             }
           ],
+          "reliant.v1.GtmAttributionChannel": [
+            {
+              "name": "utm_source",
+              "kind": "string"
+            },
+            {
+              "name": "channel_id",
+              "kind": "string"
+            },
+            {
+              "name": "visitor_days",
+              "kind": "int64"
+            },
+            {
+              "name": "signups",
+              "kind": "int64"
+            },
+            {
+              "name": "partial",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmAttributionRow": [
+            {
+              "name": "utm_campaign",
+              "kind": "string"
+            },
+            {
+              "name": "utm_content",
+              "kind": "string"
+            },
+            {
+              "name": "utm_source",
+              "kind": "string"
+            },
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "item_title",
+              "kind": "string"
+            },
+            {
+              "name": "item_format",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmItemFormat"
+            },
+            {
+              "name": "email_step",
+              "kind": "int32"
+            },
+            {
+              "name": "channel_id",
+              "kind": "string"
+            },
+            {
+              "name": "visitor_days",
+              "kind": "int64"
+            },
+            {
+              "name": "visitor_days_hidden",
+              "kind": "bool"
+            },
+            {
+              "name": "signups",
+              "kind": "int64"
+            },
+            {
+              "name": "signups_hidden",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.GtmAutoAction": [
             {
               "name": "id",
@@ -33350,6 +35299,65 @@
               "validate": {
                 "max_len": 320
               }
+            }
+          ],
+          "reliant.v1.GtmBlog": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "author",
+              "kind": "string"
+            },
+            {
+              "name": "channel_id",
+              "kind": "string"
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "hostname",
+              "kind": "string"
+            },
+            {
+              "name": "custom_domain",
+              "kind": "string"
+            },
+            {
+              "name": "site_project",
+              "kind": "string"
+            },
+            {
+              "name": "last_publish_error",
+              "kind": "string"
+            },
+            {
+              "name": "last_published_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "post_count",
+              "kind": "int32"
+            },
+            {
+              "name": "stale",
+              "kind": "bool"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
             }
           ],
           "reliant.v1.GtmBriefCap": [
@@ -35466,6 +37474,33 @@
               "type_name": "google.protobuf.Timestamp"
             }
           ],
+          "reliant.v1.GtmOrgEnablement": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "self_serve",
+              "kind": "bool"
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "on_by_deployment",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.GtmPositioning": [
             {
               "name": "org_id",
@@ -35662,6 +37697,11 @@
               "name": "created_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "publish_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
             }
           ],
           "reliant.v1.GtmSendAs": [
@@ -35721,6 +37761,361 @@
               "name": "links",
               "kind": "message",
               "type_name": "reliant.v1.GtmLinkSettings"
+            }
+          ],
+          "reliant.v1.GtmShareLink": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "target_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmShareTargetKind"
+            },
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "asset_id",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmShareLinkStatus"
+            },
+            {
+              "name": "recipient_contact_id",
+              "kind": "string"
+            },
+            {
+              "name": "recipient_label",
+              "kind": "string"
+            },
+            {
+              "name": "label",
+              "kind": "string"
+            },
+            {
+              "name": "snapshot_title",
+              "kind": "string"
+            },
+            {
+              "name": "snapshot_revision",
+              "kind": "int32"
+            },
+            {
+              "name": "expires_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "allow_download",
+              "kind": "bool"
+            },
+            {
+              "name": "notify_on_view",
+              "kind": "bool"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "activated_by",
+              "kind": "string"
+            },
+            {
+              "name": "activated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "revoked_by",
+              "kind": "string"
+            },
+            {
+              "name": "revoked_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "view_count",
+              "kind": "int32"
+            },
+            {
+              "name": "first_viewed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "last_viewed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "live",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmShareView": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "link_id",
+              "kind": "string"
+            },
+            {
+              "name": "viewed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmShareViewKind"
+            },
+            {
+              "name": "client",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmShareClient"
+            }
+          ],
+          "reliant.v1.GtmSignal": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "monitor_id",
+              "kind": "string"
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalSource"
+            },
+            {
+              "name": "external_id",
+              "kind": "string"
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "string"
+            },
+            {
+              "name": "where_label",
+              "kind": "string"
+            },
+            {
+              "name": "author",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "excerpt",
+              "kind": "string"
+            },
+            {
+              "name": "posted_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "score",
+              "kind": "double",
+              "optional": true
+            },
+            {
+              "name": "fit",
+              "kind": "bool"
+            },
+            {
+              "name": "why",
+              "kind": "string"
+            },
+            {
+              "name": "draft_md",
+              "kind": "string"
+            },
+            {
+              "name": "draft_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalDraftKind"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalStatus"
+            },
+            {
+              "name": "replied_url",
+              "kind": "string"
+            },
+            {
+              "name": "decided_by",
+              "kind": "string"
+            },
+            {
+              "name": "decided_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "dismiss_reason",
+              "kind": "string"
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
+            },
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "digested_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.GtmSignalMonitor": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "brief_md",
+              "kind": "string"
+            },
+            {
+              "name": "queries",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "message",
+              "map_value_type_name": "reliant.v1.GtmSignalQueryList"
+            },
+            {
+              "name": "exclude_terms",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "min_score",
+              "kind": "double"
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalMonitorStatus"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.GtmSignalQueryList": [
+            {
+              "name": "queries",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.GtmSkipChannelTypes": [
@@ -36987,6 +39382,186 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.ListShareLinksRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "item_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "asset_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListShareLinksResponse": [
+            {
+              "name": "links",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmShareLink",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListShareViewsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "link_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListShareViewsResponse": [
+            {
+              "name": "views",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmShareView",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListSignalMonitorsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "statuses",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalMonitorStatus",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ListSignalMonitorsResponse": [
+            {
+              "name": "monitors",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSignalMonitor",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ListSignalsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "statuses",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalStatus",
+              "repeated": true
+            },
+            {
+              "name": "sources",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalSource",
+              "repeated": true
+            },
+            {
+              "name": "monitor_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "min_score",
+              "kind": "double",
+              "optional": true,
+              "validate": {
+                "gte": "0",
+                "lte": "1"
+              }
+            },
+            {
+              "name": "since",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListSignalsResponse": [
+            {
+              "name": "signals",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSignal",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            },
+            {
+              "name": "new_count",
+              "kind": "int64"
+            }
+          ],
           "reliant.v1.ListStrategiesRequest": [
             {
               "name": "org_id",
@@ -37183,6 +39758,47 @@
               "name": "item",
               "kind": "message",
               "type_name": "reliant.v1.GtmItem"
+            }
+          ],
+          "reliant.v1.PublishItemToBlogRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "optional": true,
+              "validate": {
+                "gt": "0"
+              }
+            }
+          ],
+          "reliant.v1.PublishItemToBlogResponse": [
+            {
+              "name": "item",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItem"
+            },
+            {
+              "name": "publication",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmPublication"
+            },
+            {
+              "name": "blog",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmBlog"
             }
           ],
           "reliant.v1.RecordItemPublicationRequest": [
@@ -37439,6 +40055,88 @@
               "type_name": "reliant.v1.GtmCrmOutboxRow"
             }
           ],
+          "reliant.v1.RevokeShareLinkRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            }
+          ],
+          "reliant.v1.RevokeShareLinkResponse": [
+            {
+              "name": "link",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmShareLink"
+            }
+          ],
+          "reliant.v1.SaveGtmBlogRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "title",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 120
+              }
+            },
+            {
+              "name": "description",
+              "kind": "string",
+              "validate": {
+                "max_len": 500
+              }
+            },
+            {
+              "name": "author",
+              "kind": "string",
+              "validate": {
+                "max_len": 120
+              }
+            },
+            {
+              "name": "channel_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.SaveGtmBlogResponse": [
+            {
+              "name": "blog",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmBlog"
+            }
+          ],
           "reliant.v1.SetAutoRulesPausedRequest": [
             {
               "name": "org_id",
@@ -37626,6 +40324,26 @@
               "type_name": "reliant.v1.GtmEvent"
             }
           ],
+          "reliant.v1.SetGtmOrgEnabledRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.SetGtmOrgEnabledResponse": [
+            {
+              "name": "enablement",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmOrgEnablement"
+            }
+          ],
           "reliant.v1.SetIdeaStatusRequest": [
             {
               "name": "org_id",
@@ -37720,6 +40438,39 @@
             }
           ],
           "reliant.v1.UnlinkCampaignWorkflowResponse": [],
+          "reliant.v1.UnpublishItemFromBlogRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.UnpublishItemFromBlogResponse": [
+            {
+              "name": "item",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItem"
+            },
+            {
+              "name": "publication",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmPublication"
+            },
+            {
+              "name": "blog",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmBlog"
+            }
+          ],
           "reliant.v1.UpdateAngleRequest": [
             {
               "name": "org_id",
@@ -38484,6 +41235,118 @@
               "name": "positioning",
               "kind": "message",
               "type_name": "reliant.v1.GtmPositioning"
+            }
+          ],
+          "reliant.v1.UpdateShareLinkRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            },
+            {
+              "name": "label",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "expires_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "clear_expires_at",
+              "kind": "bool"
+            },
+            {
+              "name": "resnapshot",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.UpdateShareLinkResponse": [
+            {
+              "name": "link",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmShareLink"
+            }
+          ],
+          "reliant.v1.UpdateSignalRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "1"
+              }
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalStatus",
+              "optional": true
+            },
+            {
+              "name": "replied_url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https://.+)?$"
+              }
+            },
+            {
+              "name": "dismiss_reason",
+              "kind": "string",
+              "validate": {
+                "max_len": 500
+              }
+            },
+            {
+              "name": "contact_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "item_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.UpdateSignalResponse": [
+            {
+              "name": "signal",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSignal"
             }
           ],
           "reliant.v1.UpdateStrategyRequest": [
@@ -39446,6 +42309,78 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.UpsertSignalMonitorRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 200
+              }
+            },
+            {
+              "name": "brief_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 4000
+              }
+            },
+            {
+              "name": "queries",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "message",
+              "map_value_type_name": "reliant.v1.GtmSignalQueryList"
+            },
+            {
+              "name": "exclude_terms",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "min_score",
+              "kind": "double",
+              "optional": true,
+              "validate": {
+                "gte": "0",
+                "lte": "1"
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalMonitorStatus"
+            }
+          ],
+          "reliant.v1.UpsertSignalMonitorResponse": [
+            {
+              "name": "monitor",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSignalMonitor"
+            }
+          ],
           "reliant.v1.UpsertWorkflowTemplateRequest": [
             {
               "name": "org_id",
@@ -39584,6 +42519,8 @@
         "SchemaFiles": {
           "reliant.v1.AckCrmSyncRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.AckCrmSyncResponse": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.ActivateShareLinkRequest": "reliant/v1/gtm_share.proto",
+          "reliant.v1.ActivateShareLinkResponse": "reliant/v1/gtm_share.proto",
           "reliant.v1.AddCampaignStepRequest": "reliant/v1/gtm_steps.proto",
           "reliant.v1.AddCampaignStepResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.AddContactsToCampaignRequest": "reliant/v1/gtm_prospects.proto",
@@ -39612,6 +42549,10 @@
           "reliant.v1.CreateIdeaResponse": "reliant/v1/gtm.proto",
           "reliant.v1.CreateItemRequest": "reliant/v1/gtm.proto",
           "reliant.v1.CreateItemResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.CreateShareLinkRequest": "reliant/v1/gtm_share.proto",
+          "reliant.v1.CreateShareLinkResponse": "reliant/v1/gtm_share.proto",
+          "reliant.v1.CreateSignalRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.CreateSignalResponse": "reliant/v1/gtm_signals.proto",
           "reliant.v1.CreateStrategyRequest": "reliant/v1/gtm.proto",
           "reliant.v1.CreateStrategyResponse": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteAssetRequest": "reliant/v1/gtm.proto",
@@ -39624,6 +42565,8 @@
           "reliant.v1.DeleteEventResponse": "reliant/v1/gtm_events.proto",
           "reliant.v1.DeleteEventSourceRequest": "reliant/v1/gtm_events.proto",
           "reliant.v1.DeleteEventSourceResponse": "reliant/v1/gtm_events.proto",
+          "reliant.v1.DeleteSignalMonitorRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.DeleteSignalMonitorResponse": "reliant/v1/gtm_signals.proto",
           "reliant.v1.DismissItemResponseRequest": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.DismissItemResponseResponse": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GetAngleRequest": "reliant/v1/gtm_voice.proto",
@@ -39634,6 +42577,8 @@
           "reliant.v1.GetAssetDownloadResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetCampaignAttributionRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.GetCampaignAttributionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetCampaignDefaultAngleRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetCampaignDefaultAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetCampaignRequest": "reliant/v1/gtm.proto",
@@ -39648,6 +42593,10 @@
           "reliant.v1.GetFirstPartySourcesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetGtmBlogRequest": "reliant/v1/gtm_blog.proto",
+          "reliant.v1.GetGtmBlogResponse": "reliant/v1/gtm_blog.proto",
+          "reliant.v1.GetGtmOrgEnablementRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.GetGtmOrgEnablementResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmSettingsRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GetGtmSettingsResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GetIdeaRequest": "reliant/v1/gtm.proto",
@@ -39658,6 +42607,8 @@
           "reliant.v1.GetItemThreadResponse": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GetPositioningRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetPositioningResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetSignalRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.GetSignalResponse": "reliant/v1/gtm_signals.proto",
           "reliant.v1.GetStrategyLibraryEntryRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetStrategyLibraryEntryResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetStrategyRequest": "reliant/v1/gtm.proto",
@@ -39670,9 +42621,12 @@
           "reliant.v1.GtmAngle": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAngleProof": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAsset": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmAttributionChannel": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmAttributionRow": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoAction": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoRule": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoRuleSettings": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmBlog": "reliant/v1/gtm_blog.proto",
           "reliant.v1.GtmBriefCap": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmBriefChannel": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmBriefEvent": "reliant/v1/gtm_voice.proto",
@@ -39716,12 +42670,18 @@
           "reliant.v1.GtmLinkSettings": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GtmLinkSettingsUpdate": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GtmMetricSnapshot": "reliant/v1/gtm_metrics.proto",
+          "reliant.v1.GtmOrgEnablement": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioning": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioningRevision": "reliant/v1/gtm.proto",
           "reliant.v1.GtmProspectImportRow": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmPublication": "reliant/v1/gtm.proto",
           "reliant.v1.GtmSendAs": "reliant/v1/gtm.proto",
           "reliant.v1.GtmSettings": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.GtmShareLink": "reliant/v1/gtm_share.proto",
+          "reliant.v1.GtmShareView": "reliant/v1/gtm_share.proto",
+          "reliant.v1.GtmSignal": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.GtmSignalMonitor": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.GtmSignalQueryList": "reliant/v1/gtm_signals.proto",
           "reliant.v1.GtmSkipChannelTypes": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GtmStrategy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategyLibraryEntry": "reliant/v1/gtm.proto",
@@ -39775,6 +42735,14 @@
           "reliant.v1.ListMetricSnapshotsResponse": "reliant/v1/gtm_metrics.proto",
           "reliant.v1.ListPositioningRevisionsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListPositioningRevisionsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListShareLinksRequest": "reliant/v1/gtm_share.proto",
+          "reliant.v1.ListShareLinksResponse": "reliant/v1/gtm_share.proto",
+          "reliant.v1.ListShareViewsRequest": "reliant/v1/gtm_share.proto",
+          "reliant.v1.ListShareViewsResponse": "reliant/v1/gtm_share.proto",
+          "reliant.v1.ListSignalMonitorsRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.ListSignalMonitorsResponse": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.ListSignalsRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.ListSignalsResponse": "reliant/v1/gtm_signals.proto",
           "reliant.v1.ListStrategiesRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategiesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategyLibraryRequest": "reliant/v1/gtm.proto",
@@ -39785,6 +42753,8 @@
           "reliant.v1.ListWorkflowTemplatesResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.MarkItemEmailSentRequest": "reliant/v1/gtm.proto",
           "reliant.v1.MarkItemEmailSentResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.PublishItemToBlogRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.PublishItemToBlogResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RecordItemPublicationRequest": "reliant/v1/gtm.proto",
           "reliant.v1.RecordItemPublicationResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RemoveEventContactRequest": "reliant/v1/gtm_events.proto",
@@ -39801,6 +42771,10 @@
           "reliant.v1.RestorePositioningRevisionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RetryCrmSyncRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.RetryCrmSyncResponse": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.RevokeShareLinkRequest": "reliant/v1/gtm_share.proto",
+          "reliant.v1.RevokeShareLinkResponse": "reliant/v1/gtm_share.proto",
+          "reliant.v1.SaveGtmBlogRequest": "reliant/v1/gtm_blog.proto",
+          "reliant.v1.SaveGtmBlogResponse": "reliant/v1/gtm_blog.proto",
           "reliant.v1.SetAutoRulesPausedRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoRulesPausedResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoSendCapsRequest": "reliant/v1/gtm.proto",
@@ -39811,12 +42785,16 @@
           "reliant.v1.SetCampaignDefaultAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.SetEventStatusRequest": "reliant/v1/gtm_events.proto",
           "reliant.v1.SetEventStatusResponse": "reliant/v1/gtm_events.proto",
+          "reliant.v1.SetGtmOrgEnabledRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.SetGtmOrgEnabledResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetIdeaStatusRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetIdeaStatusResponse": "reliant/v1/gtm.proto",
           "reliant.v1.TestCrmConnectorRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.TestCrmConnectorResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.UnlinkCampaignWorkflowRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UnlinkCampaignWorkflowResponse": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.UnpublishItemFromBlogRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.UnpublishItemFromBlogResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateAngleRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.UpdateAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.UpdateAutoRuleRequest": "reliant/v1/gtm.proto",
@@ -39839,6 +42817,10 @@
           "reliant.v1.UpdateItemResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdatePositioningRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdatePositioningResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UpdateShareLinkRequest": "reliant/v1/gtm_share.proto",
+          "reliant.v1.UpdateShareLinkResponse": "reliant/v1/gtm_share.proto",
+          "reliant.v1.UpdateSignalRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.UpdateSignalResponse": "reliant/v1/gtm_signals.proto",
           "reliant.v1.UpdateStrategyRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateStrategyResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateStyleGuideRequest": "reliant/v1/gtm_voice.proto",
@@ -39859,6 +42841,8 @@
           "reliant.v1.UpsertEventSourceResponse": "reliant/v1/gtm_events.proto",
           "reliant.v1.UpsertMetricSnapshotRequest": "reliant/v1/gtm_metrics.proto",
           "reliant.v1.UpsertMetricSnapshotResponse": "reliant/v1/gtm_metrics.proto",
+          "reliant.v1.UpsertSignalMonitorRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.UpsertSignalMonitorResponse": "reliant/v1/gtm_signals.proto",
           "reliant.v1.UpsertWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UpsertWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UseLibraryStrategyRequest": "reliant/v1/gtm.proto",
@@ -40171,18 +43155,70 @@
             "GTM_PUBLICATION_SOURCE_DIALOG",
             "GTM_PUBLICATION_SOURCE_AGENT_CARD",
             "GTM_PUBLICATION_SOURCE_RESOLVED",
-            "GTM_PUBLICATION_SOURCE_COMPOSE"
+            "GTM_PUBLICATION_SOURCE_COMPOSE",
+            "GTM_PUBLICATION_SOURCE_HOSTED_BLOG"
           ],
           "reliant.v1.GtmPublicationStatus": [
             "GTM_PUBLICATION_STATUS_UNSPECIFIED",
             "GTM_PUBLICATION_STATUS_HELD",
             "GTM_PUBLICATION_STATUS_PUBLISHED",
-            "GTM_PUBLICATION_STATUS_NOT_PUBLISHED"
+            "GTM_PUBLICATION_STATUS_NOT_PUBLISHED",
+            "GTM_PUBLICATION_STATUS_WITHDRAWN"
           ],
           "reliant.v1.GtmSendMethod": [
             "GTM_SEND_METHOD_UNSPECIFIED",
             "GTM_SEND_METHOD_GMAIL",
             "GTM_SEND_METHOD_MAIL_APP"
+          ],
+          "reliant.v1.GtmShareClient": [
+            "GTM_SHARE_CLIENT_UNSPECIFIED",
+            "GTM_SHARE_CLIENT_BROWSER",
+            "GTM_SHARE_CLIENT_MAIL_SCANNER",
+            "GTM_SHARE_CLIENT_LINK_PREVIEW",
+            "GTM_SHARE_CLIENT_OTHER"
+          ],
+          "reliant.v1.GtmShareLinkStatus": [
+            "GTM_SHARE_LINK_STATUS_UNSPECIFIED",
+            "GTM_SHARE_LINK_STATUS_DRAFT",
+            "GTM_SHARE_LINK_STATUS_ACTIVE",
+            "GTM_SHARE_LINK_STATUS_REVOKED"
+          ],
+          "reliant.v1.GtmShareTargetKind": [
+            "GTM_SHARE_TARGET_KIND_UNSPECIFIED",
+            "GTM_SHARE_TARGET_KIND_ITEM",
+            "GTM_SHARE_TARGET_KIND_ASSET"
+          ],
+          "reliant.v1.GtmShareViewKind": [
+            "GTM_SHARE_VIEW_KIND_UNSPECIFIED",
+            "GTM_SHARE_VIEW_KIND_VIEW",
+            "GTM_SHARE_VIEW_KIND_DOWNLOAD"
+          ],
+          "reliant.v1.GtmSignalDraftKind": [
+            "GTM_SIGNAL_DRAFT_KIND_UNSPECIFIED",
+            "GTM_SIGNAL_DRAFT_KIND_REPLY",
+            "GTM_SIGNAL_DRAFT_KIND_TALKING_POINTS"
+          ],
+          "reliant.v1.GtmSignalMonitorStatus": [
+            "GTM_SIGNAL_MONITOR_STATUS_UNSPECIFIED",
+            "GTM_SIGNAL_MONITOR_STATUS_ACTIVE",
+            "GTM_SIGNAL_MONITOR_STATUS_PAUSED"
+          ],
+          "reliant.v1.GtmSignalSource": [
+            "GTM_SIGNAL_SOURCE_UNSPECIFIED",
+            "GTM_SIGNAL_SOURCE_HN",
+            "GTM_SIGNAL_SOURCE_LOBSTERS",
+            "GTM_SIGNAL_SOURCE_STACKEXCHANGE",
+            "GTM_SIGNAL_SOURCE_EMAIL_ALERT",
+            "GTM_SIGNAL_SOURCE_MANUAL",
+            "GTM_SIGNAL_SOURCE_PRODUCT",
+            "GTM_SIGNAL_SOURCE_INTEGRATION"
+          ],
+          "reliant.v1.GtmSignalStatus": [
+            "GTM_SIGNAL_STATUS_UNSPECIFIED",
+            "GTM_SIGNAL_STATUS_NEW",
+            "GTM_SIGNAL_STATUS_REPLIED",
+            "GTM_SIGNAL_STATUS_DISMISSED",
+            "GTM_SIGNAL_STATUS_BELOW_THRESHOLD"
           ],
           "reliant.v1.GtmStrategyCategory": [
             "GTM_STRATEGY_CATEGORY_UNSPECIFIED",
@@ -40246,6 +43282,7 @@
             "GTM_WORKFLOW_PURPOSE_CRM_SYNC",
             "GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER",
             "GTM_WORKFLOW_PURPOSE_OTHER",
+            "GTM_WORKFLOW_PURPOSE_SIGNAL_WATCH",
             "GTM_WORKFLOW_PURPOSE_EVENT_FINDER",
             "GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP"
           ],
@@ -40572,18 +43609,70 @@
             1,
             2,
             3,
-            4
+            4,
+            5
           ],
           "reliant.v1.GtmPublicationStatus": [
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "reliant.v1.GtmSendMethod": [
             0,
             1,
             2
+          ],
+          "reliant.v1.GtmShareClient": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.GtmShareLinkStatus": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.GtmShareTargetKind": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.GtmShareViewKind": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.GtmSignalDraftKind": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.GtmSignalMonitorStatus": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.GtmSignalSource": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "reliant.v1.GtmSignalStatus": [
+            0,
+            1,
+            2,
+            3,
+            4
           ],
           "reliant.v1.GtmStrategyCategory": [
             0,
@@ -40647,6 +43736,7 @@
             5,
             6,
             7,
+            10,
             8,
             9
           ],
@@ -40846,6 +43936,38 @@
           "reliant.v1.GtmSendMethod": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmSendMethod"
+          },
+          "reliant.v1.GtmShareClient": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmShareClient"
+          },
+          "reliant.v1.GtmShareLinkStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmShareLinkStatus"
+          },
+          "reliant.v1.GtmShareTargetKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmShareTargetKind"
+          },
+          "reliant.v1.GtmShareViewKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmShareViewKind"
+          },
+          "reliant.v1.GtmSignalDraftKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmSignalDraftKind"
+          },
+          "reliant.v1.GtmSignalMonitorStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmSignalMonitorStatus"
+          },
+          "reliant.v1.GtmSignalSource": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmSignalSource"
+          },
+          "reliant.v1.GtmSignalStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmSignalStatus"
           },
           "reliant.v1.GtmStrategyCategory": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -41793,6 +44915,12 @@
               "oneof": "payload"
             },
             {
+              "name": "notice",
+              "kind": "message",
+              "type_name": "reliant.v1.InboxNotice",
+              "oneof": "payload"
+            },
+            {
               "name": "secret_request",
               "kind": "message",
               "type_name": "reliant.v1.InboxSecretRequest",
@@ -41866,6 +44994,32 @@
             },
             {
               "name": "org_slug",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.InboxNotice": [
+            {
+              "name": "notice_id",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "body_md",
+              "kind": "string"
+            },
+            {
+              "name": "link",
+              "kind": "string"
+            },
+            {
+              "name": "expires_at",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
               "kind": "string"
             }
           ],
@@ -42504,6 +45658,7 @@
           "reliant.v1.InboxConnectionGrantRequest": "reliant/v1/inbox.proto",
           "reliant.v1.InboxItem": "reliant/v1/inbox.proto",
           "reliant.v1.InboxMlRemediation": "reliant/v1/inbox.proto",
+          "reliant.v1.InboxNotice": "reliant/v1/inbox.proto",
           "reliant.v1.InboxOrgProviderKeyRejected": "reliant/v1/inbox.proto",
           "reliant.v1.InboxQuestion": "reliant/v1/inbox.proto",
           "reliant.v1.InboxRefusedAutomation": "reliant/v1/inbox.proto",
@@ -42573,7 +45728,8 @@
             "INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS",
             "INBOX_ITEM_KIND_ML_REMEDIATION",
             "INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST",
-            "INBOX_ITEM_KIND_SECRET_REQUEST"
+            "INBOX_ITEM_KIND_SECRET_REQUEST",
+            "INBOX_ITEM_KIND_NOTICE"
           ],
           "reliant.v1.SecretRequestCardStatus": [
             "SECRET_REQUEST_CARD_STATUS_UNSPECIFIED",
@@ -42637,6 +45793,7 @@
             17,
             19,
             18,
+            21,
             20
           ],
           "reliant.v1.SecretRequestCardStatus": [
@@ -59668,6 +62825,663 @@
           "reliant.v1.SimulatedEvent": "reliant/v1/scenario.proto",
           "reliant.v1.UploadScenarioRequest": "reliant/v1/scenario.proto",
           "reliant.v1.UploadScenarioResponse": "reliant/v1/scenario.proto"
+        }
+      }
+    },
+    {
+      "name": "reliant.v1.SecretExecService",
+      "proto_file": "reliant/v1/secret_exec.proto",
+      "methods": [
+        {
+          "id": "reliant.v1.SecretExecService/CancelSecretExec",
+          "name": "CancelSecretExec",
+          "input": "reliant.v1.CancelSecretExecRequest",
+          "output": "reliant.v1.CancelSecretExecResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.SecretExecService/GetSecretExec",
+          "name": "GetSecretExec",
+          "input": "reliant.v1.GetSecretExecRequest",
+          "output": "reliant.v1.GetSecretExecResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.SecretExecService/RequestSecretExec",
+          "name": "RequestSecretExec",
+          "input": "reliant.v1.RequestSecretExecRequest",
+          "output": "reliant.v1.RequestSecretExecResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.SecretExecService/ResolveSecretExec",
+          "name": "ResolveSecretExec",
+          "input": "reliant.v1.ResolveSecretExecRequest",
+          "output": "reliant.v1.ResolveSecretExecResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "SecretExecService",
+        "Package": "reliant.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/v1",
+        "PkgName": "reliantv1",
+        "Methods": [
+          {
+            "Name": "RequestSecretExec",
+            "InputType": "RequestSecretExecRequest",
+            "OutputType": "RequestSecretExecResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RequestSecretExecRequest",
+            "OutputTypeFQ": "reliant.v1.RequestSecretExecResponse",
+            "InputProtoFile": "reliant/v1/secret_exec.proto",
+            "OutputProtoFile": "reliant/v1/secret_exec.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "request_secret_exec",
+              "TargetKind": "approval",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "RequestSecretExec raises a secret_use card in a chat the caller owns,\nfor the command the CLI described on its machine (secretexec.Describe).\nThe card is the one run_with_secrets raises for the same command."
+          },
+          {
+            "Name": "GetSecretExec",
+            "InputType": "GetSecretExecRequest",
+            "OutputType": "GetSecretExecResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.GetSecretExecRequest",
+            "OutputTypeFQ": "reliant.v1.GetSecretExecResponse",
+            "InputProtoFile": "reliant/v1/secret_exec.proto",
+            "OutputProtoFile": "reliant/v1/secret_exec.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetSecretExec reports where a card raised by RequestSecretExec stands.\nA card still pending past its deadline is closed as expired."
+          },
+          {
+            "Name": "ResolveSecretExec",
+            "InputType": "ResolveSecretExecRequest",
+            "OutputType": "ResolveSecretExecResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ResolveSecretExecRequest",
+            "OutputTypeFQ": "reliant.v1.ResolveSecretExecResponse",
+            "InputProtoFile": "reliant/v1/secret_exec.proto",
+            "OutputProtoFile": "reliant/v1/secret_exec.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "resolve_secret_exec",
+              "TargetKind": "approval",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ResolveSecretExec, for an approved card, mints its one-use ticket and\nreturns each secret sealed to recipient_public_key. The digests must be\nthe card's; a second call for one card is refused."
+          },
+          {
+            "Name": "CancelSecretExec",
+            "InputType": "CancelSecretExecRequest",
+            "OutputType": "CancelSecretExecResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CancelSecretExecRequest",
+            "OutputTypeFQ": "reliant.v1.CancelSecretExecResponse",
+            "InputProtoFile": "reliant/v1/secret_exec.proto",
+            "OutputProtoFile": "reliant/v1/secret_exec.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "cancel_secret_exec",
+              "TargetKind": "approval",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CancelSecretExec closes a card still pending (the CLI gave up waiting,\nor was interrupted). A card already decided is left as it is."
+          }
+        ],
+        "ProtoFile": "reliant/v1/secret_exec.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "CancelSecretExecRequest": [
+            {
+              "Name": "approval_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "CancelSecretExecResponse": [
+            {
+              "Name": "cancelled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "GetSecretExecRequest": [
+            {
+              "Name": "approval_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetSecretExecResponse": [
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RequestSecretExecRequest": [
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "thread_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "argv",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "working_dir",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "secrets",
+              "ProtoType": "message",
+              "IsOptional": false
+            },
+            {
+              "Name": "destinations",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "credentials",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "prepare",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.SecretExecPrepare"
+            },
+            {
+              "Name": "timeout_seconds",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "RequestSecretExecResponse": [
+            {
+              "Name": "approval_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "card",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.SecretUse"
+            },
+            {
+              "Name": "expires_at",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ResolveSecretExecRequest": [
+            {
+              "Name": "approval_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "recipient_public_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "argv_sha256",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "script_sha256",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ResolveSecretExecResponse": [
+            {
+              "Name": "values",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.SecretExecValue"
+            },
+            {
+              "Name": "exec_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.v1.CancelSecretExecRequest": [
+            {
+              "name": "approval_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.CancelSecretExecResponse": [
+            {
+              "name": "cancelled",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GetSecretExecRequest": [
+            {
+              "name": "approval_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GetSecretExecResponse": [
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.SecretExecStatus"
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.RequestSecretExecRequest": [
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "thread_id",
+              "kind": "string"
+            },
+            {
+              "name": "argv",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "working_dir",
+              "kind": "string"
+            },
+            {
+              "name": "secrets",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            },
+            {
+              "name": "destinations",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "credentials",
+              "kind": "string"
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            },
+            {
+              "name": "prepare",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretExecPrepare"
+            },
+            {
+              "name": "timeout_seconds",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.RequestSecretExecResponse": [
+            {
+              "name": "approval_id",
+              "kind": "string"
+            },
+            {
+              "name": "card",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretUse"
+            },
+            {
+              "name": "expires_at",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ResolveSecretExecRequest": [
+            {
+              "name": "approval_id",
+              "kind": "string"
+            },
+            {
+              "name": "recipient_public_key",
+              "kind": "string"
+            },
+            {
+              "name": "argv_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "script_sha256",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ResolveSecretExecResponse": [
+            {
+              "name": "values",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretExecValue",
+              "repeated": true
+            },
+            {
+              "name": "exec_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretExecFile": [
+            {
+              "name": "argv_index",
+              "kind": "int32"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "sha256",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretExecPrepare": [
+            {
+              "name": "argv_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "argv0_resolved",
+              "kind": "string"
+            },
+            {
+              "name": "files",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretExecFile",
+              "repeated": true
+            },
+            {
+              "name": "script_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "in_checkout",
+              "kind": "bool"
+            },
+            {
+              "name": "head",
+              "kind": "string"
+            },
+            {
+              "name": "dirty",
+              "kind": "bool"
+            },
+            {
+              "name": "diff",
+              "kind": "string"
+            },
+            {
+              "name": "diff_truncated",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.SecretExecValue": [
+            {
+              "name": "env_var",
+              "kind": "string"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "label",
+              "kind": "string"
+            },
+            {
+              "name": "version",
+              "kind": "int64"
+            },
+            {
+              "name": "protected",
+              "kind": "bool"
+            },
+            {
+              "name": "sealed",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretUse": [
+            {
+              "name": "secrets",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretUseRef",
+              "repeated": true
+            },
+            {
+              "name": "argv",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "working_dir",
+              "kind": "string"
+            },
+            {
+              "name": "machine_name",
+              "kind": "string"
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string"
+            },
+            {
+              "name": "argv_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "script_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "files",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretUseFile",
+              "repeated": true
+            },
+            {
+              "name": "head",
+              "kind": "string"
+            },
+            {
+              "name": "dirty",
+              "kind": "bool"
+            },
+            {
+              "name": "diff",
+              "kind": "string"
+            },
+            {
+              "name": "diff_truncated",
+              "kind": "bool"
+            },
+            {
+              "name": "credentials",
+              "kind": "string"
+            },
+            {
+              "name": "declared_destinations",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretUseFile": [
+            {
+              "name": "argv_index",
+              "kind": "int32"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "sha256",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretUseRef": [
+            {
+              "name": "env_var",
+              "kind": "string"
+            },
+            {
+              "name": "project",
+              "kind": "string"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "environment_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "version",
+              "kind": "uint32"
+            },
+            {
+              "name": "protected",
+              "kind": "bool"
+            },
+            {
+              "name": "org_name",
+              "kind": "string"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.v1.CancelSecretExecRequest": "reliant/v1/secret_exec.proto",
+          "reliant.v1.CancelSecretExecResponse": "reliant/v1/secret_exec.proto",
+          "reliant.v1.GetSecretExecRequest": "reliant/v1/secret_exec.proto",
+          "reliant.v1.GetSecretExecResponse": "reliant/v1/secret_exec.proto",
+          "reliant.v1.RequestSecretExecRequest": "reliant/v1/secret_exec.proto",
+          "reliant.v1.RequestSecretExecResponse": "reliant/v1/secret_exec.proto",
+          "reliant.v1.ResolveSecretExecRequest": "reliant/v1/secret_exec.proto",
+          "reliant.v1.ResolveSecretExecResponse": "reliant/v1/secret_exec.proto",
+          "reliant.v1.SecretExecFile": "reliant/v1/secret_exec.proto",
+          "reliant.v1.SecretExecPrepare": "reliant/v1/secret_exec.proto",
+          "reliant.v1.SecretExecValue": "reliant/v1/secret_exec.proto",
+          "reliant.v1.SecretUse": "reliant/v1/approval.proto",
+          "reliant.v1.SecretUseFile": "reliant/v1/approval.proto",
+          "reliant.v1.SecretUseRef": "reliant/v1/approval.proto"
+        },
+        "Enums": {
+          "reliant.v1.SecretExecStatus": [
+            "SECRET_EXEC_STATUS_UNSPECIFIED",
+            "SECRET_EXEC_STATUS_PENDING",
+            "SECRET_EXEC_STATUS_APPROVED",
+            "SECRET_EXEC_STATUS_DENIED",
+            "SECRET_EXEC_STATUS_EXPIRED",
+            "SECRET_EXEC_STATUS_CANCELLED",
+            "SECRET_EXEC_STATUS_USED"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.SecretExecStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.SecretExecStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "SecretExecStatus"
+          }
         }
       }
     },
@@ -82934,6 +86748,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "GtmSharePage",
+      "name": "GtmSharePage",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.GtmSharePage",
+      "source": {
+        "path": "internal/app/providers_gtm.go",
+        "symbol": "NewGtmSharePage"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "HTTPRoutes",
       "name": "HTTPRoutes",
       "kind": "provider",
@@ -83343,6 +87169,43 @@
       },
       "methods": [],
       "implementation_candidates": []
+    },
+    {
+      "id": "Orgfeatures",
+      "name": "Orgfeatures",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/orgfeatures.Service",
+      "source": {
+        "path": "internal/orgfeatures/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/orgfeatures.MockService",
+          "source": {
+            "path": "internal/orgfeatures/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/orgfeatures.forgeMiddlewareService",
+          "source": {
+            "path": "internal/orgfeatures/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/orgfeatures.service",
+          "source": {
+            "path": "internal/orgfeatures/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
     },
     {
       "id": "PackageCommands",
@@ -84006,6 +87869,30 @@
           "methods": []
         }
       ]
+    },
+    {
+      "id": "SecretExec",
+      "name": "SecretExec",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/secret_exec.Service",
+      "source": {
+        "path": "internal/handlers/secret_exec/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "SecretExecResolver",
+      "name": "SecretExecResolver",
+      "kind": "provider",
+      "type": "github.com/reliant-labs/reliant/internal/secretexec.Resolver",
+      "source": {
+        "path": "internal/app/providers_secret_exec.go",
+        "symbol": "NewSecretExecResolver"
+      },
+      "methods": [],
+      "implementation_candidates": []
     },
     {
       "id": "SecretLister",
@@ -86193,6 +90080,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "FeatureGate",
+      "field": "OptIns",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.OptIns",
+      "methods": [],
+      "candidates": [
+        "Orgfeatures"
+      ],
+      "providers": [
+        "Orgfeatures"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "FileSystem",
       "field": "Placement",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/file_system.Placement",
@@ -86411,6 +90311,17 @@
       "consumer": "Inbox",
       "field": "GrantRequests",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.GrantRequests",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Inbox",
+      "field": "InboxNotices",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.InboxNotices",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -87206,6 +91117,24 @@
       "consumer": "OrgUsage",
       "field": "Usage",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/org_usage.OrgUsage",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Orgfeatures",
+      "field": "Rows",
+      "interface": "github.com/reliant-labs/reliant/internal/orgfeatures.Rows",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Orgfeatures",
+      "field": "Writes",
+      "interface": "github.com/reliant-labs/reliant/internal/orgfeatures.Writes",
       "methods": [],
       "candidates": [],
       "providers": [],
@@ -88407,6 +92336,98 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "SecretExec",
+      "field": "Approvals",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Approvals",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Catalogs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Catalogs",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Chats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Chats",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Closer",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Closer",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Daemons",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Daemons",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Repo",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Repository",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Resolver",
+      "interface": "github.com/reliant-labs/reliant/internal/secretexec.Resolver",
+      "methods": [],
+      "candidates": [
+        "SecretExecResolver"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Tickets",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Tickets",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Settings",
       "field": "Accounts",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/settings.Accounts",
@@ -88746,6 +92767,19 @@
     },
     {
       "consumer": "SvcGtm",
+      "field": "OrgFeatures",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/gtm.OrgFeatures",
+      "methods": [],
+      "candidates": [
+        "Orgfeatures"
+      ],
+      "providers": [
+        "Orgfeatures"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SvcGtm",
       "field": "Service",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/gtm.ServiceService",
       "methods": [],
@@ -88755,6 +92789,19 @@
       ],
       "providers": [
         "GtmDomain"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SvcGtm",
+      "field": "SharePage",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/gtm.SharePageRoutes",
+      "methods": [],
+      "candidates": [
+        "GtmSharePage"
+      ],
+      "providers": [
+        "GtmSharePage"
       ],
       "resolution": "composition_expression"
     },
@@ -89906,6 +93953,19 @@
     },
     {
       "consumer": "WorkerToolsFactory",
+      "field": "SecretExecResolver",
+      "interface": "github.com/reliant-labs/reliant/internal/secretexec.Resolver",
+      "methods": [],
+      "candidates": [
+        "SecretExecResolver"
+      ],
+      "providers": [
+        "SecretExecResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerToolsFactory",
       "field": "SecretLister",
       "interface": "github.com/reliant-labs/reliant/internal/llm/tools.SecretLister",
       "methods": [],
@@ -90654,6 +94714,22 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Orgfeatures.Rows",
+      "source": {
+        "path": "internal/orgfeatures/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Orgfeatures.Writes",
+      "source": {
+        "path": "internal/orgfeatures/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "PauseService.Updates",
       "source": {
         "path": "internal/app/providers.go",
@@ -90857,6 +94933,14 @@
       "component": "Seatmatch.Rollout",
       "source": {
         "path": "internal/seatmatch/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "SecretExec.Catalogs",
+      "source": {
+        "path": "internal/handlers/secret_exec/service.go",
         "symbol": "New"
       }
     },

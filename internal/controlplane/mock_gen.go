@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=114df7d609092ea246f6bee0e4c111c3c0478a590a38b31e9068a9f8e705a9fb
+// forge:hash=4706b68388ea099906a62024e73cc4197e2198c673f6f0784d532fc13e0f85ea
 
 // MockService is a test mock for the Service interface.
 //
@@ -53,6 +53,9 @@ type MockService struct {
 	NotifyOrgCredentialRequestedFunc        func(context.Context, OrgCredentialRequestedNotice) (bool, error)
 	RequestCredentialFunc                   func(context.Context, string, CredentialRequestInput) (CredentialRequest, bool, error)
 	GetCredentialRequestFunc                func(context.Context, string, string, string) (CredentialRequest, error)
+	NotifyMemberUnreadNoticesFunc           func(context.Context, MemberUnreadNotice) (MemberUnreadAnswer, error)
+	PublishOrgSiteFunc                      func(context.Context, string, string, []byte) (OrgSite, bool, error)
+	GetOrgSiteFunc                          func(context.Context, string, string) (OrgSite, error)
 	GetModelListPricesFunc                  func(context.Context, []ModelRef) ([]ModelListPrice, time.Time, error)
 	GetConversationTraceFunc                func(context.Context, ConversationTraceQuery) (ConversationTrace, error)
 	HasCoverageBlobFunc                     func(context.Context, string, string, string, string) (CoverageBlob, error)
@@ -303,6 +306,33 @@ func (m *MockService) GetCredentialRequest(ctx context.Context, token string, en
 		return m.GetCredentialRequestFunc(ctx, token, environmentID, id)
 	}
 	return CredentialRequest{}, contractkit.MockNotSet("MockService", "GetCredentialRequest")
+}
+
+// NotifyMemberUnreadNotices records the call and delegates to NotifyMemberUnreadNoticesFunc when set.
+func (m *MockService) NotifyMemberUnreadNotices(ctx context.Context, n MemberUnreadNotice) (MemberUnreadAnswer, error) {
+	m.Recorder.Record("NotifyMemberUnreadNotices", ctx, n)
+	if m.NotifyMemberUnreadNoticesFunc != nil {
+		return m.NotifyMemberUnreadNoticesFunc(ctx, n)
+	}
+	return MemberUnreadAnswer{}, contractkit.MockNotSet("MockService", "NotifyMemberUnreadNotices")
+}
+
+// PublishOrgSite records the call and delegates to PublishOrgSiteFunc when set.
+func (m *MockService) PublishOrgSite(ctx context.Context, orgID string, site string, siteTarGz []byte) (OrgSite, bool, error) {
+	m.Recorder.Record("PublishOrgSite", ctx, orgID, site, siteTarGz)
+	if m.PublishOrgSiteFunc != nil {
+		return m.PublishOrgSiteFunc(ctx, orgID, site, siteTarGz)
+	}
+	return OrgSite{}, false, contractkit.MockNotSet("MockService", "PublishOrgSite")
+}
+
+// GetOrgSite records the call and delegates to GetOrgSiteFunc when set.
+func (m *MockService) GetOrgSite(ctx context.Context, orgID string, site string) (OrgSite, error) {
+	m.Recorder.Record("GetOrgSite", ctx, orgID, site)
+	if m.GetOrgSiteFunc != nil {
+		return m.GetOrgSiteFunc(ctx, orgID, site)
+	}
+	return OrgSite{}, contractkit.MockNotSet("MockService", "GetOrgSite")
 }
 
 // GetModelListPrices records the call and delegates to GetModelListPricesFunc when set.
@@ -945,6 +975,72 @@ func (m *MockService) GetCredentialRequestCalls() []MockServiceGetCredentialRequ
 		r.Token, _ = c.Args[1].(string)
 		r.EnvironmentID, _ = c.Args[2].(string)
 		r.ID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceNotifyMemberUnreadNoticesCall is one recorded call of MockService.NotifyMemberUnreadNotices, one
+// field per parameter.
+type MockServiceNotifyMemberUnreadNoticesCall struct {
+	Ctx context.Context
+	N   MemberUnreadNotice
+}
+
+// NotifyMemberUnreadNoticesCalls returns every recorded NotifyMemberUnreadNotices call, oldest first, with
+// its arguments typed. It reads the same log as Calls("NotifyMemberUnreadNotices").
+func (m *MockService) NotifyMemberUnreadNoticesCalls() []MockServiceNotifyMemberUnreadNoticesCall {
+	var out []MockServiceNotifyMemberUnreadNoticesCall
+	for _, c := range m.Recorder.Calls("NotifyMemberUnreadNotices") {
+		var r MockServiceNotifyMemberUnreadNoticesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.N, _ = c.Args[1].(MemberUnreadNotice)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServicePublishOrgSiteCall is one recorded call of MockService.PublishOrgSite, one
+// field per parameter.
+type MockServicePublishOrgSiteCall struct {
+	Ctx       context.Context
+	OrgID     string
+	Site      string
+	SiteTarGz []byte
+}
+
+// PublishOrgSiteCalls returns every recorded PublishOrgSite call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PublishOrgSite").
+func (m *MockService) PublishOrgSiteCalls() []MockServicePublishOrgSiteCall {
+	var out []MockServicePublishOrgSiteCall
+	for _, c := range m.Recorder.Calls("PublishOrgSite") {
+		var r MockServicePublishOrgSiteCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Site, _ = c.Args[2].(string)
+		r.SiteTarGz, _ = c.Args[3].([]byte)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetOrgSiteCall is one recorded call of MockService.GetOrgSite, one
+// field per parameter.
+type MockServiceGetOrgSiteCall struct {
+	Ctx   context.Context
+	OrgID string
+	Site  string
+}
+
+// GetOrgSiteCalls returns every recorded GetOrgSite call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetOrgSite").
+func (m *MockService) GetOrgSiteCalls() []MockServiceGetOrgSiteCall {
+	var out []MockServiceGetOrgSiteCall
+	for _, c := range m.Recorder.Calls("GetOrgSite") {
+		var r MockServiceGetOrgSiteCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Site, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

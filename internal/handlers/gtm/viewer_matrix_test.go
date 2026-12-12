@@ -5,6 +5,7 @@ package gtm_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"testing"
 
@@ -61,7 +62,7 @@ func matrixService(t *testing.T) (*gtm.Service, gtmsvc.Service) {
 // and, where it takes one, the row id.
 type rpcCall func(ctx context.Context, s *gtm.Service, org, id string) error
 
-// everyRPC is every GtmService rpc but GetGtmAccess (which never errors).
+// everyRPC is every GtmService rpc but the ungated ones (ungatedRPCs).
 // TestGtmViewerMatrixCoversEveryRPC holds it to the proto.
 func everyRPC() map[string]rpcCall {
 	return map[string]rpcCall{
@@ -163,6 +164,10 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.GetCampaign(ctx, connect.NewRequest(&pb.GetCampaignRequest{OrgId: org, Id: id}))
 			return err
 		},
+		"GetCampaignAttribution": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetCampaignAttribution(ctx, connect.NewRequest(&pb.GetCampaignAttributionRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
 		"CreateCampaign": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.CreateCampaign(ctx, connect.NewRequest(&pb.CreateCampaignRequest{OrgId: org, Name: "C", StrategyId: id}))
 			return err
@@ -185,6 +190,30 @@ func everyRPC() map[string]rpcCall {
 		},
 		"UpdateItem": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.UpdateItem(ctx, connect.NewRequest(&pb.UpdateItemRequest{OrgId: org, Id: id, ExpectedRevision: 1, Title: proto.String("T2")}))
+			return err
+		},
+		"CreateShareLink": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.CreateShareLink(ctx, connect.NewRequest(&pb.CreateShareLinkRequest{OrgId: org, Target: &pb.CreateShareLinkRequest_ItemId{ItemId: id}}))
+			return err
+		},
+		"ActivateShareLink": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ActivateShareLink(ctx, connect.NewRequest(&pb.ActivateShareLinkRequest{OrgId: org, Id: id, ExpectedRevision: 1}))
+			return err
+		},
+		"RevokeShareLink": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.RevokeShareLink(ctx, connect.NewRequest(&pb.RevokeShareLinkRequest{OrgId: org, Id: id, ExpectedRevision: 1}))
+			return err
+		},
+		"UpdateShareLink": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpdateShareLink(ctx, connect.NewRequest(&pb.UpdateShareLinkRequest{OrgId: org, Id: id, ExpectedRevision: 1}))
+			return err
+		},
+		"ListShareLinks": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListShareLinks(ctx, connect.NewRequest(&pb.ListShareLinksRequest{OrgId: org, ItemId: proto.String(id)}))
+			return err
+		},
+		"ListShareViews": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListShareViews(ctx, connect.NewRequest(&pb.ListShareViewsRequest{OrgId: org, LinkId: id}))
 			return err
 		},
 		"RecordItemPublication": func(ctx context.Context, s *gtm.Service, org, id string) error {
@@ -445,6 +474,22 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.UpdateGtmSettings(ctx, connect.NewRequest(&pb.UpdateGtmSettingsRequest{OrgId: org, ExpectedRevision: 0}))
 			return err
 		},
+		"GetGtmBlog": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.GetGtmBlog(ctx, connect.NewRequest(&pb.GetGtmBlogRequest{OrgId: org}))
+			return err
+		},
+		"SaveGtmBlog": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.SaveGtmBlog(ctx, connect.NewRequest(&pb.SaveGtmBlogRequest{OrgId: org, Title: "Blog", ChannelId: id}))
+			return err
+		},
+		"PublishItemToBlog": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.PublishItemToBlog(ctx, connect.NewRequest(&pb.PublishItemToBlogRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"UnpublishItemFromBlog": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UnpublishItemFromBlog(ctx, connect.NewRequest(&pb.UnpublishItemFromBlogRequest{OrgId: org, Id: id}))
+			return err
+		},
 		// Voice and messaging (gtm_voice.proto).
 		"GetStyleGuides": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.GetStyleGuides(ctx, connect.NewRequest(&pb.GetStyleGuidesRequest{OrgId: org}))
@@ -482,6 +527,37 @@ func everyRPC() map[string]rpcCall {
 		},
 		"GetDraftingBrief": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.GetDraftingBrief(ctx, connect.NewRequest(&pb.GetDraftingBriefRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
+		// Signals (gtm_signals.proto).
+		"ListSignalMonitors": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListSignalMonitors(ctx, connect.NewRequest(&pb.ListSignalMonitorsRequest{OrgId: org}))
+			return err
+		},
+		"UpsertSignalMonitor": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpsertSignalMonitor(ctx, connect.NewRequest(&pb.UpsertSignalMonitorRequest{OrgId: org, Id: id, ExpectedRevision: 1, Name: "Deploy"}))
+			return err
+		},
+		"DeleteSignalMonitor": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DeleteSignalMonitor(ctx, connect.NewRequest(&pb.DeleteSignalMonitorRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"ListSignals": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListSignals(ctx, connect.NewRequest(&pb.ListSignalsRequest{OrgId: org, MonitorId: proto.String(id)}))
+			return err
+		},
+		"GetSignal": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetSignal(ctx, connect.NewRequest(&pb.GetSignalRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"UpdateSignal": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpdateSignal(ctx, connect.NewRequest(&pb.UpdateSignalRequest{
+				OrgId: org, Id: id, ExpectedRevision: 1, Status: pb.GtmSignalStatus_GTM_SIGNAL_STATUS_DISMISSED.Enum(),
+			}))
+			return err
+		},
+		"CreateSignal": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.CreateSignal(ctx, connect.NewRequest(&pb.CreateSignalRequest{OrgId: org, Url: "https://lobste.rs/s/abc123"}))
 			return err
 		},
 		// Events (gtm_events.proto).
@@ -592,8 +668,21 @@ func withBadTimestamp() map[string]rpcCall {
 			}))
 			return err
 		},
+		"ListSignals": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListSignals(ctx, connect.NewRequest(&pb.ListSignalsRequest{OrgId: org, Since: badTimestamp}))
+			return err
+		},
+		"CreateSignal": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.CreateSignal(ctx, connect.NewRequest(&pb.CreateSignalRequest{OrgId: org, Url: "https://lobste.rs/s/abc123", PostedAt: badTimestamp}))
+			return err
+		},
 	}
 }
+
+// ungatedRPCs are the GtmService rpcs outside the GTM gate: GetGtmAccess
+// (which never errors) and the org switch, which a member of an org without
+// GTM must reach (org_enablement_test.go covers who may).
+var ungatedRPCs = []string{"GetGtmAccess", "GetGtmOrgEnablement", "SetGtmOrgEnabled"}
 
 // deprecatedIdeaRPCs are the idea rpcs ideas-into-strategies deprecated: each
 // answers Unimplemented to a caller GTM admits, and the bare NotFound to
@@ -610,7 +699,7 @@ func TestGtmViewerMatrixCoversEveryRPC(t *testing.T) {
 	var want []string
 	methods := pb.File_reliant_v1_gtm_proto.Services().ByName("GtmService").Methods()
 	for i := 0; i < methods.Len(); i++ {
-		if name := string(methods.Get(i).Name()); name != "GetGtmAccess" {
+		if name := string(methods.Get(i).Name()); !slices.Contains(ungatedRPCs, name) {
 			want = append(want, name)
 		}
 	}

@@ -34,6 +34,10 @@ type Deps struct {
 	Machines DaemonReader
 	// OrgKeys lists the org keys a provider rejected (credentials/orgaccounts).
 	OrgKeys OrgKeys
+	// InboxNotices lists the notices workflows sent the caller (notify).
+	// store.InboxNoticeExtStore satisfies it. nil lists none.
+	// forge:optional-dep
+	InboxNotices InboxNotices
 	// Items, Firings and Notices are the Inbox's own reads (deps.go).
 	Items   Items
 	Firings Firings

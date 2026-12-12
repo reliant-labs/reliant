@@ -23,6 +23,20 @@ func TestPGStoreSignals(t *testing.T) {
 	testSignalStore(t, NewStore(storetest.New(t).ORM))
 }
 
+// storetest builds its template from an empty database using the complete
+// production migration set. Duplicate signal CREATE TABLE migrations must fail
+// that setup rather than being hidden by an already-migrated database.
+func TestPGSignalMigrations(t *testing.T) {
+	env := storetest.New(t)
+	var monitors, signals bool
+	err := env.SQL.QueryRowContext(context.Background(), `SELECT
+		to_regclass('public.gtm_signal_monitors') IS NOT NULL,
+		to_regclass('public.gtm_signals') IS NOT NULL`).Scan(&monitors, &signals)
+	require.NoError(t, err)
+	assert.True(t, monitors)
+	assert.True(t, signals)
+}
+
 // Decimal score boundaries must survive a round trip through Postgres,
 // both when comparing against a monitor and when filtering the saved score.
 func TestPGSignalScoreBoundaries(t *testing.T) {

@@ -166,7 +166,7 @@ func MinimumPermissionForTool(toolName string) string {
 	// user can see, so it belongs to the agent the user talks to, not to
 	// every sub-agent (the agent-secret-use proposal, #4389).
 	switch toolName {
-	case ToolStartRun, ToolControlRun, ToolSendToRun, ToolFireTrigger, ToolCreateTriggerActivation, ToolUpdateTriggerActivation, ToolEnableTrigger, ToolPauseTrigger, ToolDeleteTrigger, ToolManageMachine, ToolManageMachinePool, ToolProposeConnection, ToolManageChange, ToolListSecrets:
+	case ToolStartRun, ToolControlRun, ToolSendToRun, ToolFireTrigger, ToolCreateTriggerActivation, ToolUpdateTriggerActivation, ToolEnableTrigger, ToolPauseTrigger, ToolDeleteTrigger, ToolManageMachine, ToolManageMachinePool, ToolProposeConnection, ToolManageChange, ToolListSecrets, ToolRunWithSecrets:
 		return PermissionOrchestrator
 	}
 

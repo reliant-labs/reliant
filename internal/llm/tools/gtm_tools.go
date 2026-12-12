@@ -67,6 +67,7 @@ const (
 // satisfies it. Optional on the factory: nil makes every GTM tool report
 // that GTM is unavailable here.
 type GTMService interface {
+	RunBlogPublisher(ctx context.Context, actor gtm.Actor) (gtm.BlogPublisherRun, error)
 	ListStrategies(ctx context.Context, actor gtm.Actor, in gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
 	GetStrategy(ctx context.Context, actor gtm.Actor, in gtm.GetStrategyInput) (gtm.StrategyDetail, error)
 	CreateStrategy(ctx context.Context, actor gtm.Actor, in gtm.CreateStrategyInput) (gtm.Strategy, error)
@@ -129,6 +130,15 @@ type GTMService interface {
 	ResolveCrmStage(ctx context.Context, actor gtm.Actor, in gtm.ResolveCrmStageInput) (gtm.CRMStageResolution, error)
 	// The reply watcher's step (gtm_reply_tools.go).
 	RecordReply(ctx context.Context, actor gtm.Actor, in gtm.RecordReplyInput) (gtm.RecordReplyResult, error)
+	// A DRAFT share link (gtm_share_tools.go).
+	CreateShareLink(ctx context.Context, actor gtm.Actor, in gtm.CreateShareLinkInput) (gtm.ShareLink, error)
+	// Signals (gtm_signal_tools.go).
+	ListSignalMonitors(ctx context.Context, actor gtm.Actor, in gtm.ListSignalMonitorsInput) ([]gtm.SignalMonitor, error)
+	UpsertSignalMonitor(ctx context.Context, actor gtm.Actor, in gtm.UpsertSignalMonitorInput) (gtm.SignalMonitor, error)
+	ListSignals(ctx context.Context, actor gtm.Actor, in gtm.ListSignalsInput) (gtm.ListSignalsResult, error)
+	FilterNewSignals(ctx context.Context, actor gtm.Actor, in gtm.FilterNewSignalsInput) ([]string, error)
+	SaveSignals(ctx context.Context, actor gtm.Actor, in gtm.SaveSignalsInput) (gtm.SaveSignalsResult, error)
+	MarkSignalsDigested(ctx context.Context, actor gtm.Actor, ids []string) (int64, error)
 	// Events (gtm_event_tools.go).
 	ListEvents(ctx context.Context, actor gtm.Actor, in gtm.ListEventsInput) (gtm.ListEventsResult, error)
 	GetEvent(ctx context.Context, actor gtm.Actor, id string) (gtm.EventDetail, error)
@@ -208,6 +218,9 @@ type gtmTool[P any] struct {
 	// guard, when set, may refuse a call before run, from the call's own
 	// context (its run and thread), which run does not see.
 	guard func(ctx *rctx.ToolContext, d gtmDeps, actor gtm.Actor, p P) *ToolResponse
+	// exec, when set, runs instead of run, for a call that needs its own
+	// context (save_gtm_signals records the run it executes in).
+	exec func(ctx *rctx.ToolContext, svc GTMService, actor gtm.Actor, p P) ToolResponse
 }
 
 func newGTMTool[P any](d gtmDeps, name, description string, run func(context.Context, GTMService, gtm.Actor, P) ToolResponse) Tool {
@@ -233,6 +246,9 @@ func (t *gtmTool[P]) Execute(ctx *rctx.ToolContext, p P) (ToolResponse, error) {
 		if refused := t.guard(ctx, t.gtmDeps, actor, p); refused != nil {
 			return *refused, nil
 		}
+	}
+	if t.exec != nil {
+		return t.exec(ctx, t.svc, actor, p), nil
 	}
 	return t.run(ctx.Context, t.svc, actor, p), nil
 }
@@ -327,6 +343,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrCRMAlreadySettled, gtm.ErrCRMNotRetryable,
 	gtm.ErrCRMNoSetup, gtm.ErrCRMOwnerUnset, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMSetupIncomplete, gtm.ErrCRMNotHTTPStage,
 	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed, gtm.ErrFromNotSendable,
+	gtm.ErrShareLinksUnavailable, gtm.ErrShareLinkNotDraft, gtm.ErrShareLinkRevoked, gtm.ErrShareLinkNotActive, gtm.ErrShareLinkExpired, gtm.ErrShareLinkNotSendable,
 }
 
 func gtmNotFound(entity, id, lister string) string {
@@ -2063,7 +2080,7 @@ type SendGtmEmailParams struct {
 	ExpectedRevision int32  `json:"expected_revision" jsonschema:"required,description=The item's revision as you read it: the one the owner approved."`
 }
 
-const sendGtmEmailDescription = "Send an APPROVED GTM email item (format EMAIL or COLD_OUTREACH) through the owner's Gmail, once. A send shows the owner an approval card with exactly what goes out: recipients, subject, body and the sending account. It is sent only if they approve that card and the item has not changed since. When an auto-send rule a person set in GTM Settings > Approvals covers the email (its campaign, format, recipients, caps, sending account, claims and suppression list), it goes out without a card, and the result says which rule approved it; such a rule can also cover an email still in review. You cannot approve the item yourself: a person sets it to APPROVED in the GTM pages of the Reliant web app. The email is built from the stored item, so edit it with save_gtm_item (which takes it back to review) rather than here. Refused in an unattended run, for an item that is not APPROVED, already SENT, or at another revision, and when no Gmail account is connected; you cannot connect one. A send that may have gone out without being recorded holds the item until a person checks the sent mail."
+const sendGtmEmailDescription = "Send an APPROVED GTM email item (format EMAIL or COLD_OUTREACH) through the owner's Gmail, once. A send shows the owner an approval card with exactly what goes out: recipients, subject, body and the sending account. It is sent only if they approve that card and the item has not changed since. When an auto-send rule a person set in GTM Settings > Approvals covers the email (its campaign, format, recipients, caps, sending account, claims and suppression list), it goes out without a card, and the result says which rule approved it; such a rule can also cover an email still in review. You cannot approve the item yourself: a person sets it to APPROVED in the GTM pages of the Reliant web app. The email is built from the stored item, so edit it with save_gtm_item (which takes it back to review) rather than here. Refused in an unattended run, for an item that is not APPROVED, already SENT, or at another revision, and when no Gmail account is connected; you cannot connect one. A send that may have gone out without being recorded holds the item until a person checks the sent mail. A share link in the body (create_gtm_share_link) is activated by the owner's approval of the card, with the send: an email naming a DRAFT link always needs the card (no auto-send rule covers it), and one naming a revoked, expired or unknown link is refused."
 
 // gtmUnattendedSend is send_gtm_email's refusal in an unattended run that
 // no auto-send rule covers.

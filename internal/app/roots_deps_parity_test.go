@@ -53,6 +53,8 @@ var rootDepsOnlySomeRoots = map[string]string{
 	"gtmsvc.Email":                 "worker-only: only send_gtm_email sends, through the worker's integration credentials; no GtmService rpc sends (providers_gtm.go)",
 	"gtmsvc.SendAs":                "api-only: only the ListGmailSendAs rpc (a person's channel alias picker) reads it; no agent tool lists send-as addresses (providers_gtm.go)",
 	"controlplane.Sign":            "only the clients that call the control plane as this process sign; the per-caller (bearer) clients do not",
+	"secretlisting.Client":         "api-only: `reliant secret exec` lists as the caller with one shared client (secret_exec_api.go); the worker's list_secrets builds its own",
+	"secretlisting.Session":        "api-only: `reliant secret exec` lists with the request's own bearer (secret_exec_api.go); the worker's list_secrets uses the run's session (auth.GetUserJWT, the default)",
 }
 
 // Every construction of one service's Deps in this package's wiring sets the

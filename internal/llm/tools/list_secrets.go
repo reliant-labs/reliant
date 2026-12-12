@@ -147,7 +147,9 @@ type secretProjects interface {
 
 // NeedsControlPlane reports whether name exists only to reach the control
 // plane, so a deployment without one (self-hosted) is not offered it.
-func NeedsControlPlane(name string) bool { return name == ToolListSecrets }
+func NeedsControlPlane(name string) bool {
+	return name == ToolListSecrets || name == ToolRunWithSecrets
+}
 
 const secretsUnavailable = "Hosted secrets are not available in this runtime (they need the hosted control plane)."
 
