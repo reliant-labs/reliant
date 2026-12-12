@@ -245,9 +245,11 @@ nodes:
       command: |
         d='{{ nodes.proj.path }}'
         [ -f "$d/forge.yaml" ] || { echo "$d has no forge.yaml: set the project input to the forge project's path in the worktree" >&2; exit 1; }
-        if [ -n '{{ inputs.event_project }}' ]; then
+        # '-' cannot be a validated project name; it means no triggering project.
+        expected='{{ inputs.event_project != '' ? inputs.event_project : '-' }}'
+        if [ "$expected" != '-' ]; then
           actual=$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["name"])' "$d/forge.yaml") || { echo "Cannot verify forge project identity (python3 and PyYAML required)" >&2; exit 1; }
-          [ "$actual" = '{{ inputs.event_project }}' ] || { echo "Event project does not match the selected forge project" >&2; exit 1; }
+          [ "$actual" = "$expected" ] || { echo "Event project does not match the selected forge project" >&2; exit 1; }
         fi
         root=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null) || { echo "$d is not in a git checkout" >&2; exit 1; }
         url=$(git -C "$root" remote get-url origin 2>/dev/null) || { echo "$root has no origin remote" >&2; exit 1; }

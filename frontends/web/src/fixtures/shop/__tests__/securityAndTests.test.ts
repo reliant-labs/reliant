@@ -407,6 +407,7 @@ describe("the demo transport's Security and Tests RPCs", () => {
   /** Each client method the pages call, asked once over the transport with a request it answers. */
   const calls: Record<string, () => Promise<unknown>> = {
     getVulnerabilitySummary: () => vulnReads.getVulnerabilitySummary(req),
+    listVulnerabilityEvents: () => vulnQueries.fetchQuery(vulnerabilityServiceQueries.listVulnerabilityEvents({ project: req.project })),
     listVulnerabilities: () => vulnReads.listVulnerabilities({ ...req, filters: {} }),
     getVulnerability: () => vulnReads.getVulnerability({ ...req, advisoryId: SHOP_ADVISORIES[0]!.advisory.id }),
     getReleaseVulnerabilities: () => vulnReads.getReleaseVulnerabilities({ ...req, version: VERSIONS[0]! }),
@@ -444,6 +445,13 @@ describe("the demo transport's Security and Tests RPCs", () => {
       [VulnerabilityService, TestsService, CoverageSourceService].flatMap((s) => s.methods.map((m): [string, DescMethod] => [`${s.typeName}/${m.name}`, m]))
     );
     for (const rpc of asked) expect(isDeclaredRead(methods.get(rpc)!), rpc).toBe(true);
+  });
+
+  it("has no vulnerability events in the fixed snapshot", async () => {
+    const response = await createClient(VulnerabilityService, transport).listVulnerabilityEvents({ project: req.project });
+    expect(response.events).toEqual([]);
+    expect(response.nextCursor).toBe("");
+    expect(response.headCursor).toBe("");
   });
 
   it("refuses their writes", async () => {

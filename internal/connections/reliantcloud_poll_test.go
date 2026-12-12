@@ -32,7 +32,7 @@ func TestReliantCloudPollRealCredentialRefusesForeignHost(t *testing.T) {
 	resolver := connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(e.repo.ORM()), Runs: store.NewWorkflowExtStore(e.repo.ORM()), Store: e.store, Tokens: tokens})
 	conn := e.apiKeyConnectionFor("reliant_cloud", "alice", "", "", "poll-host-pin-canary")
 	trigger := e.newTrigger("alice", "reliant_cloud", &conn.ID)
-	cred, err := connauth.New(connauth.Deps{Resolver: resolver}).ForTrigger(context.Background(), trigger)
+	cred, err := connauth.New(connauth.Deps{Resolver: resolver, Broker: connauth.NewBrokers().Get}).ForTrigger(context.Background(), trigger)
 	require.NoError(t, err)
 	calls := 0
 	p, err := reliantcloud.New(reliantcloud.Deps{BaseURL: "https://foreign.example", Runner: pollRunner{&http.Client{Transport: pollTransport(func(r *http.Request) (*http.Response, error) {

@@ -16,7 +16,12 @@ params:
   properties:
     owner: { $ref: ../schemas/owner.yaml }
     repo: { $ref: ../schemas/repo.yaml }
-    marker: { type: string, minLength: 1 }
+    marker:
+      type: string
+      minLength: 1
+      title: Body marker
+      description: Exact text to match in an open pull request's body.
+      examples: ["<!-- vuln-patch -->"]
     connection: { $ref: ../schemas/connection.yaml }
 request:
   method: GET
