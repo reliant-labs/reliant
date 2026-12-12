@@ -13,8 +13,13 @@ option go_package = "github.com/reliant-labs/control-plane/gen/services/runbooks
 // Hosted runbook pages: the half of a project's runbooks its members and
 // agents write live, without a pull request (forge
 // docs/proposals/runbooks.md, sections 3, 4, 6, 8 and 9). The other half, repo
-// pages under docs/runbooks/, reach the control plane only through releases;
-// this store never holds a copy of one.
+// pages under docs/runbooks/, reach the control plane only through releases:
+// each release bundle carries them (runbooks/), and ListPages, GetPage and
+// ResolvePages serve those of the release an environment is running, read-only
+// and marked store REPO, to a request that asks for them (`stores`). A request
+// that names no store gets hosted pages only, as before repo pages existed.
+// Writes are hosted only: a hosted page may take a repo page's name (PutPage
+// warns, "shadows_repo_page"), and both pages show.
 //
 // A PAGE IS A FILE. Its content is markdown with YAML frontmatter, the exact
 // document a repo page holds, so a hosted page can be exported or promoted to
@@ -262,6 +267,19 @@ enum RunbookTrust {
   RUNBOOK_TRUST_REVIEWED = 2;
 }
 
+// RunbookStore is where a page lives. Every page has exactly one owner (forge
+// docs/proposals/runbooks.md, section 4).
+enum RunbookStore {
+  RUNBOOK_STORE_UNSPECIFIED = 0;
+  // A hosted page: written live through PutPage, with revisions and review.
+  RUNBOOK_STORE_HOSTED = 1;
+  // A repo page: a file under the project's docs/runbooks/ (or the legacy
+  // docs/runbook.md), carried by the release an environment is running.
+  // Read-only here; it has no revisions, and the PR that merged it is its
+  // review, so its revision reads REVIEWED with no RunbookReview.
+  RUNBOOK_STORE_REPO = 2;
+}
+
 // RunbookAuthorKind says who wrote a revision.
 enum RunbookAuthorKind {
   RUNBOOK_AUTHOR_KIND_UNSPECIFIED = 0;
@@ -354,8 +372,13 @@ message RunbookRevision {
   google.protobuf.Timestamp created_at = 12;
 }
 
-// RunbookPage is a hosted page: its identity, the parsed frontmatter of its
-// current revision, and that revision.
+// RunbookPage is a page: its identity, the parsed frontmatter of its current
+// revision, and that revision.
+//
+// A REPO PAGE (store REPO) has no id and no revision history: its revision
+// carries the page file (content, per the RPC), its content_hash and trust
+// REVIEWED (the PR that merged it), and nothing else. path, generated, legacy,
+// environment and release_version say where it came from.
 message RunbookPage {
   string id = 1;
   string org_id = 2;
@@ -372,12 +395,30 @@ message RunbookPage {
   // Set on an archived page (GetPage of an archived page by revision).
   google.protobuf.Timestamp archived_at = 12;
   string archive_note = 13;
+  // Where the page lives. Servers that predate repo pages leave it unset,
+  // which means HOSTED.
+  RunbookStore store = 14;
+  // A repo page's file in the project, relative to its root
+  // (docs/runbooks/alerts/error-rate_gen.md): where an edit goes, by PR.
+  string path = 15;
+  // A repo page forge generates (a *_gen.md file): copy it without _gen to
+  // own it.
+  bool generated = 16;
+  // The scaffolded docs/runbook.md that predates docs/runbooks/.
+  bool legacy = 17;
+  // The environment (name) whose running release carried a repo page.
+  string environment = 18;
+  // The version of that release.
+  string release_version = 19;
 }
 
 // RunbookWarning is something a write allowed but the writer should know.
 message RunbookWarning {
   // Stable: "shadows_repo_page" (a repo page of the running release has this
-  // name; both pages show).
+  // name; both pages show); "legacy_page_rules" (an edit accepted under the
+  // rules the page was written under because the revision it edits already
+  // relied on them: a description over 300 bytes, binds or links values
+  // padded with spaces; the message says what to fix).
   string code = 1;
   string message = 2;
 }
@@ -418,6 +459,21 @@ message ListPagesRequest {
   ];
   // next_page_token from the previous page.
   string page_token = 7 [(buf.validate.field).string.max_len = 512];
+  // Which stores to list. Empty: HOSTED only, what a client that predates
+  // repo pages expects. Within one name a hosted page lists before the repo
+  // page.
+  repeated RunbookStore stores = 8 [
+    (buf.validate.field).repeated.max_items = 2,
+    (buf.validate.field).repeated.items.enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // The environment (name) whose running release's repo pages to list.
+  // Empty: the running releases of every persistent and self-managed
+  // environment of the project, one page per name, the newest promotion
+  // winning. Hosted pages span environments and are not narrowed by it.
+  string env = 9 [(buf.validate.field).string.max_len = 128];
 }
 
 message ListPagesResponse {
@@ -436,11 +492,22 @@ message GetPageRequest {
     (buf.validate.field).string.min_len = 1,
     (buf.validate.field).string.max_len = 200
   ];
-  // An earlier revision of the page. Unset: the current one.
+  // An earlier revision of the page. Unset: the current one. A hosted page
+  // only: a repo page has no revisions.
   optional string revision_id = 4 [
     (buf.validate.field).string.min_len = 1,
     (buf.validate.field).string.max_len = 128
   ];
+  // Which store's page. Unset: HOSTED, what a client that predates repo
+  // pages expects. A name may be taken in both stores; both pages show.
+  optional RunbookStore store = 5 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // For store REPO: the environment (name) whose running release to read.
+  // Empty: every persistent and self-managed environment, the newest
+  // promotion winning.
+  string env = 6 [(buf.validate.field).string.max_len = 128];
 }
 
 message GetPageResponse {
@@ -584,8 +651,23 @@ message ResolvePagesRequest {
   string issue = 5 [(buf.validate.field).string.max_len = 128];
   // The issue's fingerprint: a page may bind either.
   string issue_fingerprint = 6 [(buf.validate.field).string.max_len = 128];
-  // An environment name. Empty: env narrowing is not applied.
+  // An environment name. Empty: env narrowing is not applied. It also
+  // selects the release whose repo pages are resolved: that environment's
+  // running release; empty, those of every persistent and self-managed
+  // environment, one page per name, the newest promotion winning.
   string env = 7 [(buf.validate.field).string.max_len = 128];
+  // Which stores to resolve. Empty: HOSTED only, what a client that predates
+  // repo pages expects. Repo pages are REVIEWED (by the PR that merged
+  // them), so they order among the reviewed hosted pages; at the same trust
+  // and match count a repo page comes before a hosted one, and a page the
+  // project owns before a generated one.
+  repeated RunbookStore stores = 8 [
+    (buf.validate.field).repeated.max_items = 2,
+    (buf.validate.field).repeated.items.enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
 }
 
 message ResolvePagesResponse {

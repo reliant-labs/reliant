@@ -25,6 +25,7 @@ import * as alerting from "./alertingApi";
 import * as appDatabase from "./appDatabaseApi";
 import * as rpc from "./api";
 import * as frontendReplay from "./frontendReplayApi";
+import * as genaiContent from "./genaiContentApi";
 import * as graph from "./graphApi";
 import * as dashboards from "./dashboardsApi";
 import * as delivery from "./deliveryApi";
@@ -111,6 +112,8 @@ export interface ObservabilityApi {
   // Postgres panels (AppDatabaseService, C3): one environment's database, read live.
   queryDatabasePanel: typeof appDatabase.queryDatabasePanel;
   listDashboardDatabases: typeof appDatabase.listDashboardDatabases;
+  // Captured GenAI content (GenAIContentService, obs:content:read per env): audited on every read.
+  getGenAIContent: typeof genaiContent.getGenAIContent;
 }
 
 /**
@@ -185,6 +188,7 @@ function apiOn(transport: Transport | undefined): ObservabilityApi {
     promoteDashboardToCode: (orgId, ref, version) => dashboards.promoteDashboardToCode(orgId, ref, version, transport),
     queryDatabasePanel: (req, options) => appDatabase.queryDatabasePanel(req, options, transport),
     listDashboardDatabases: (environmentId, options) => appDatabase.listDashboardDatabases(environmentId, options, transport),
+    getGenAIContent: (req, options) => genaiContent.getGenAIContent(req, options, transport),
   };
 }
 

@@ -59,6 +59,16 @@ type MachineCheckouts interface {
 	WithMachineCheckoutsLocked(ctx context.Context, daemonID string, fn func(ctx context.Context) error) error
 }
 
+// ProjectPathDismissals is the folders of the projects a user deleted: once
+// a deleted project's purge removed its row, a machine still reporting the
+// folder (its config watcher, its working directory) must not create it
+// again. store.ProjectPathDismissalExtStore satisfies it.
+type ProjectPathDismissals interface {
+	// ProjectPathDismissed reports whether userID deleted a project at path
+	// in any of orgKeys (an org id, "" for no org).
+	ProjectPathDismissed(ctx context.Context, userID string, orgKeys []string, path string) (bool, error)
+}
+
 // MachineDetachments is what a reconcile pass does with the machine's
 // detachments.
 type MachineDetachments interface {

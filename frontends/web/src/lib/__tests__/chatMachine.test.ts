@@ -82,6 +82,12 @@ describe("defaultChatMachine", () => {
     expect(defaultChatMachine({ daemons: [], loading: false })).toBe(NO_MACHINE);
   });
 
+  it("is No machine for a project with no checkout, whatever machines the user has, and without waiting for the list", () => {
+    expect(defaultChatMachine({ daemons: [machine(DaemonStatus.ACTIVE)], loading: false, noCheckout: true })).toBe(NO_MACHINE);
+    expect(defaultChatMachine({ daemons: [], loading: true, noCheckout: true })).toBe(NO_MACHINE);
+    expect(defaultChatMachine({ daemons: [machine(DaemonStatus.ACTIVE)], loading: false, surface: "mobile", noCheckout: true })).toBe(NO_MACHINE);
+  });
+
   it("decides nothing until it can know: loading, or the desktop app's own daemon still registering", () => {
     expect(defaultChatMachine({ daemons: [], loading: true })).toBeUndefined();
     expect(defaultChatMachine({ daemons: [], loading: false, awaitingBundledDaemon: true })).toBeUndefined();

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 )
 
@@ -37,6 +38,42 @@ const (
 	// period before only (churned), and in it only (new: first seen, or back
 	// after a gap). Events, when given, counts only those events as activity.
 	AnalyticsRetention AnalyticsTemplate = "retention"
+	// AnalyticsCampaignAttribution is, per utm_campaign of Campaigns and
+	// its utm_content and utm_source, the visitor-days whose page views
+	// carried it and the signed-in users whose sign-up event (Events,
+	// DefaultSignupEvents when empty) carried it: what a GTM campaign's
+	// tagged links brought. A group is shown when either count reaches
+	// MinAttributionGroup; a count under it is withheld (AnalyticsRow.Hidden),
+	// and a group with both under it is hidden. utm_content values not in
+	// Contents (nor an email's step-<n>) come back as OtherContent.
+	AnalyticsCampaignAttribution AnalyticsTemplate = "campaign_attribution"
+)
+
+// The campaign_attribution template's limits and fixed values.
+const (
+	// MaxAttributionCampaigns bounds Campaigns: a campaign's current key
+	// and the keys it had before.
+	MaxAttributionCampaigns = 20
+	// MaxAttributionContents bounds Contents: a campaign's item ids.
+	MaxAttributionContents = 500
+	// MinAttributionGroup is the k of campaign_attribution's k-anonymity:
+	// a count of visitor-days or of signed-in users under it is withheld.
+	MinAttributionGroup = 3
+	// OtherContent is a utm_content the query did not name (and no
+	// step-<n>): a hand-made or rewritten link.
+	OtherContent = "(other)"
+)
+
+// DefaultSignupEvents are the sign-up events campaign_attribution reads when
+// a query names none: Reliant's own, which carries the visit's utm_* (the
+// control plane's first-touch attribution).
+var DefaultSignupEvents = []string{"user_signed_up"}
+
+// attributionKey is a utm_campaign key campaign_attribution reads, and
+// attributionContent a utm_content it names.
+var (
+	attributionKey     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	attributionContent = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
 // PeriodTemplate reports whether t reads its window as consecutive periods
@@ -167,6 +204,17 @@ type AnalyticsQuery struct {
 	// ProjectID narrows Environment to one project's environments, or,
 	// alone, the read to one project. Empty: every project.
 	ProjectID string
+	// CampaignID is campaign_attribution's campaign: ReadProductAnalytics
+	// reads it for the org's own keys of it (Campaigns) and its items
+	// (Contents), whatever the caller set there. Empty for the others.
+	CampaignID string
+	// Campaigns are campaign_attribution's utm_campaign keys (1 to
+	// MaxAttributionCampaigns); empty for the others.
+	Campaigns []string
+	// Contents are the utm_content values campaign_attribution returns as
+	// they are (a campaign's item ids, at most MaxAttributionContents); any
+	// other is OtherContent. Empty for the others.
+	Contents []string
 }
 
 // Resolve fills the zero window and limit from now, as the Service does
@@ -195,6 +243,9 @@ func (q AnalyticsQuery) Resolve(now time.Time) AnalyticsQuery {
 	}
 	if q.From.IsZero() {
 		q.From = q.To.Add(-DefaultAnalyticsWindow)
+	}
+	if q.Template == AnalyticsCampaignAttribution && len(q.Events) == 0 {
+		q.Events = slices.Clone(DefaultSignupEvents)
 	}
 	if q.Limit == 0 {
 		q.Limit = DefaultAnalyticsRows
@@ -243,6 +294,13 @@ func (q AnalyticsQuery) Validate() error {
 			}
 			seen[e] = true
 		}
+	case AnalyticsCampaignAttribution:
+		if n < 1 || n > MaxTrendEvents {
+			return invalid("events", fmt.Sprintf("1 to %d sign-up events", MaxTrendEvents))
+		}
+		if err := checkAttribution(q); err != nil {
+			return err
+		}
 	case AnalyticsActiveUsers, AnalyticsRetention:
 		if n > MaxTrendEvents {
 			return invalid("events", fmt.Sprintf("at most %d", MaxTrendEvents))
@@ -260,6 +318,9 @@ func (q AnalyticsQuery) Validate() error {
 	}
 	if q.Template != AnalyticsPropertyBreakdown && q.Property != "" {
 		return invalid("property", "only property_breakdown takes a property")
+	}
+	if q.Template != AnalyticsCampaignAttribution && (len(q.Campaigns) > 0 || len(q.Contents) > 0 || q.CampaignID != "") {
+		return invalid("campaign_id", "only campaign_attribution takes a campaign")
 	}
 	if !q.Template.PeriodTemplate() && q.Period != "" {
 		return invalid("period", "only active_users and retention take a period")
@@ -303,6 +364,27 @@ func (q AnalyticsQuery) Validate() error {
 	return nil
 }
 
+// checkAttribution checks campaign_attribution's campaigns and contents.
+func checkAttribution(q AnalyticsQuery) error {
+	if len(q.Campaigns) < 1 || len(q.Campaigns) > MaxAttributionCampaigns {
+		return invalid("campaigns", fmt.Sprintf("1 to %d utm_campaign keys", MaxAttributionCampaigns))
+	}
+	for _, c := range q.Campaigns {
+		if !attributionKey.MatchString(c) {
+			return invalid("campaigns", fmt.Sprintf("%q must match %s", c, attributionKey.String()))
+		}
+	}
+	if len(q.Contents) > MaxAttributionContents {
+		return invalid("contents", fmt.Sprintf("at most %d", MaxAttributionContents))
+	}
+	for _, c := range q.Contents {
+		if !attributionContent.MatchString(c) {
+			return invalid("contents", fmt.Sprintf("%q must match %s", c, attributionContent.String()))
+		}
+	}
+	return nil
+}
+
 // AnalyticsRow is one aggregate row. Which fields are set depends on the
 // template; none is ever a user or any other identifier.
 type AnalyticsRow struct {
@@ -335,6 +417,16 @@ type AnalyticsRow struct {
 	// (k-anonymity, k=3): each is 0 here and must be reported as withheld,
 	// never as 0. A count of no one is 0 and not hidden.
 	Hidden HiddenCounts
+	// Campaign, Content and Source are campaign_attribution's group: the
+	// utm_campaign, utm_content (an item id, an email's step-<n>, "" for
+	// none, or OtherContent) and utm_source. Visitors are its visitor-days,
+	// Signups its signed-in users who signed up (Hidden says which is
+	// withheld).
+	Campaign string
+	Content  string
+	Source   string
+	Visitors int64
+	Signups  int64
 }
 
 // HiddenCounts says which of an active_users or retention row's counts are
@@ -347,6 +439,9 @@ const (
 	HiddenRetained
 	HiddenChurned
 	HiddenNew
+	// HiddenVisitors and HiddenSignups are campaign_attribution's.
+	HiddenVisitors
+	HiddenSignups
 )
 
 // Has reports whether every count in c is withheld.
@@ -392,11 +487,16 @@ func (s *service) ReadProductAnalytics(ctx context.Context, actor Actor, q Analy
 	if s.analytics == nil {
 		return AnalyticsResult{}, ErrAnalyticsUnavailable
 	}
+	if q.Template == AnalyticsCampaignAttribution {
+		if err := s.attributionScope(ctx, actor.OrgID, &q); err != nil {
+			return AnalyticsResult{}, err
+		}
+	}
 	q = q.Resolve(s.now())
 	if err := q.Validate(); err != nil {
 		return AnalyticsResult{}, err
 	}
-	res, err := s.analytics.Query(ctx, actor.OrgID, q)
+	res, err := s.analytics.Query(ctx, actor.UserID, actor.OrgID, q)
 	if err != nil {
 		// The domain's own errors carry fixed, actionable messages (a refused
 		// window, name or property is the caller's to fix, not to retry):
@@ -417,4 +517,39 @@ func (s *service) ReadProductAnalytics(ctx context.Context, actor Actor, q Analy
 		res.Truncated = true
 	}
 	return res, nil
+}
+
+// attributionScope fills campaign_attribution's Campaigns and Contents from
+// q.CampaignID, the org's own: every utm_campaign key the campaign has had
+// (so links that went out under a key renamed since still count), and its
+// items' ids (what a post's utm_content is). The read never names another
+// campaign's key.
+func (s *service) attributionScope(ctx context.Context, orgID string, q *AnalyticsQuery) error {
+	if err := checkID("campaign_id", q.CampaignID); err != nil {
+		return err
+	}
+	if _, err := s.store.GetCampaign(ctx, orgID, q.CampaignID); err != nil {
+		return s.notFound(ctx, err, "campaign", q.CampaignID)
+	}
+	keys, err := s.store.ListCampaignUTMKeys(ctx, orgID, q.CampaignID)
+	if err != nil {
+		return err
+	}
+	if len(keys) == 0 {
+		return invalid("campaign_id", "the campaign has no utm_campaign key yet: none of its links has been tagged, so there is nothing to attribute")
+	}
+	if len(keys) > MaxAttributionCampaigns {
+		return invalid("campaign_id", "the campaign has too many historical utm_campaign keys to attribute completely")
+	}
+	items, err := s.store.ListItems(ctx, ItemFilter{OrgID: orgID, CampaignID: &q.CampaignID, Limit: MaxAttributionContents})
+	if err != nil {
+		return err
+	}
+	q.Campaigns, q.Contents = keys, make([]string, 0, len(items))
+	for _, it := range items {
+		if !ItemFormat(it.Format).EmailType() {
+			q.Contents = append(q.Contents, it.ID)
+		}
+	}
+	return nil
 }

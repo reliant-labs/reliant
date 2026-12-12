@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/config/v1/gtm_config.proto.
  */
 export const file_reliant_config_v1_gtm_config: GenFile = /*@__PURE__*/
-  fileDesc("CiJyZWxpYW50L2NvbmZpZy92MS9ndG1fY29uZmlnLnByb3RvEhFyZWxpYW50LmNvbmZpZy52MSLlBgoJR3RtQ29uZmlnErQBCg9hbGxvd2VkX29yZ19pZHMYASADKAlCmgEYAYLOGJMBChNHVE1fQUxMT1dFRF9PUkdfSURTKnxEZXByZWNhdGVkOiBncmFudCB0aGUgZ3RtIG9yZyBlbnRpdGxlbWVudCBhdCBjb250cm9sLXBsYW5lIGluc3RlYWQuIENvbW1hLXNlcGFyYXRlZCBvcmdhbml6YXRpb24gaWRzIEdUTSBpcyBhbHNvIGVuYWJsZWQgZm9yEqABCg9hbmFseXRpY3NfdG9rZW4YAiABKAlChgGCzhiBAQoTR1RNX0FOQUxZVElDU19UT0tFTipmQ29udHJvbC1wbGFuZSBhY2Nlc3MgdG9rZW4gKG9iczpyZWFkLCBvcmctYm91bmQpIGZvciBHVE0ncyBwcm9kdWN0LWFuYWx5dGljcyByZWFkICh1bnNldDogdW5hdmFpbGFibGUpMAFQARKqAQoYYXR0YWNoX2Zyb21fY2hhdF9lbmFibGVkGAMgASgIQocBgs4YggEKHEdUTV9BVFRBQ0hfRlJPTV9DSEFUX0VOQUJMRUQqYkxldCBHVE0ncyBhZ2VudCBjb3B5IGFuIGF0dGFjaG1lbnQgc3RhbXBlZCB3aXRoIHRoZSBHVE0gb3JnIGludG8gdGhlIGFzc2V0IGxpYnJhcnkgKGRlZmF1bHQgZmFsc2UpErsBChVzZW5kX2FzX2FsaWFzX2VuYWJsZWQYBCABKAhCmwGCzhiWAQoZR1RNX1NFTkRfQVNfQUxJQVNfRU5BQkxFRBoEdHJ1ZSpzTGV0IGEgcGVyc29uIHNldCBhIEdtYWlsIHNlbmQtYXMgYWxpYXMgb24gYSBHVE0gY2hhbm5lbCBvciBhdXRvLXNlbmQgcnVsZSAoZGVmYXVsdCB0cnVlOyBmYWxzZSByZWZ1c2VzIGEgbmV3IGFsaWFzKRKSAQoMc2hhcmVfb3JpZ2luGAUgASgJQnyCzhh4ChBHVE1fU0hBUkVfT1JJR0lOKmJPcmlnaW4gR1RNIHNoYXJlIGxpbmtzIGFyZSBzZXJ2ZWQgZnJvbSwgZS5nLiBodHRwczovL3NoYXJlLnJlbGlhbnRsYWJzLmlvICh1bnNldDogc2hhcmUgbGlua3Mgb2ZmKVABIswJCg9HdG1Bc3NldHNDb25maWcSeQoIZW5kcG9pbnQYASABKAlCZ4LOGGMKE0dUTV9BU1NFVFNfRU5EUE9JTlQqTEdUTSBhc3NldHMgYnVja2V0OiB0aGUgUzMgQVBJIGJhc2UgVVJMIHRoaXMgcHJvY2VzcyBkaWFscyAoZm9yZ2UuYnVja2V0X2VudikSqwEKD3B1YmxpY19lbmRwb2ludBgCIAEoCUKRAYLOGIwBChpHVE1fQVNTRVRTX1BVQkxJQ19FTkRQT0lOVCpuR1RNIGFzc2V0cyBidWNrZXQ6IHRoZSBTMyBBUEkgYmFzZSBVUkwgYSBicm93c2VyIHJlYWNoZXMsIHdoZW4gaXQgZGlmZmVycyBmcm9tIHRoZSBlbmRwb2ludCAoZm9yZ2UuYnVja2V0X2VudikSZwoGcmVnaW9uGAMgASgJQleCzhhTChFHVE1fQVNTRVRTX1JFR0lPTio+R1RNIGFzc2V0cyBidWNrZXQ6IHJlZ2lvbiAoZm9yZ2UuYnVja2V0X2VudjsgdW5zZXQ6IHVzLWVhc3QtMSkScgoGYnVja2V0GAQgASgJQmKCzhheChFHVE1fQVNTRVRTX0JVQ0tFVCpJR1RNIGFzc2V0cyBidWNrZXQ6IGl0cyBuYW1lIChmb3JnZS5idWNrZXRfZW52OyB1bnNldDogR1RNIGFzc2V0cyBhcmUgb2ZmKRJxCg1hY2Nlc3Nfa2V5X2lkGAUgASgJQlqCzhhWChhHVE1fQVNTRVRTX0FDQ0VTU19LRVlfSUQqNkdUTSBhc3NldHMgYnVja2V0OiBTMyBhY2Nlc3Mga2V5IGlkIChmb3JnZS5idWNrZXRfZW52KTABUAESfQoRc2VjcmV0X2FjY2Vzc19rZXkYBiABKAlCYoLOGF4KHEdUTV9BU1NFVFNfU0VDUkVUX0FDQ0VTU19LRVkqOkdUTSBhc3NldHMgYnVja2V0OiBTMyBzZWNyZXQgYWNjZXNzIGtleSAoZm9yZ2UuYnVja2V0X2VudikwAVABEnwKCnBhdGhfc3R5bGUYByABKAhCaILOGGQKFUdUTV9BU1NFVFNfUEFUSF9TVFlMRSpLR1RNIGFzc2V0cyBidWNrZXQ6IHBhdGgtc3R5bGUgYWRkcmVzc2luZyAoZm9yZ2UuYnVja2V0X2VudjsgTWluSU8gbmVlZHMgaXQpOvYBukjyARrvAQoaZ3RtX2Fzc2V0c19idWNrZXRfY29tcGxldGUSaUdUTV9BU1NFVFNfQlVDS0VUIHJlcXVpcmVzIEdUTV9BU1NFVFNfRU5EUE9JTlQsIEdUTV9BU1NFVFNfQUNDRVNTX0tFWV9JRCBhbmQgR1RNX0FTU0VUU19TRUNSRVRfQUNDRVNTX0tFWRpmdGhpcy5idWNrZXQgPT0gJycgfHwgKHRoaXMuZW5kcG9pbnQgIT0gJycgJiYgdGhpcy5hY2Nlc3Nfa2V5X2lkICE9ICcnICYmIHRoaXMuc2VjcmV0X2FjY2Vzc19rZXkgIT0gJycpSgQICBAJSgQICRAKSgQIChALUg9tYXhfYXNzZXRfYnl0ZXNSFm1heF9jb3BpZWRfYXNzZXRfYnl0ZXNSD29yZ19xdW90YV9ieXRlc0JAWj5naXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L2NvbmZpZy92MTtjb25maWd2MWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge]);
+  fileDesc("CiJyZWxpYW50L2NvbmZpZy92MS9ndG1fY29uZmlnLnByb3RvEhFyZWxpYW50LmNvbmZpZy52MSK8CAoJR3RtQ29uZmlnErQBCg9hbGxvd2VkX29yZ19pZHMYASADKAlCmgEYAYLOGJMBChNHVE1fQUxMT1dFRF9PUkdfSURTKnxEZXByZWNhdGVkOiBncmFudCB0aGUgZ3RtIG9yZyBlbnRpdGxlbWVudCBhdCBjb250cm9sLXBsYW5lIGluc3RlYWQuIENvbW1hLXNlcGFyYXRlZCBvcmdhbml6YXRpb24gaWRzIEdUTSBpcyBhbHNvIGVuYWJsZWQgZm9yEtoBCg9hbmFseXRpY3NfdG9rZW4YAiABKAlCwAEYAYLOGLkBChNHVE1fQU5BTFlUSUNTX1RPS0VOKp0BRGVwcmVjYXRlZDogbGVhdmUgdW5zZXQ7IEdUTSBtaW50cyBhIHNob3J0LWxpdmVkIHRva2VuIHBlciBjYWxsZXIuIFdoZW4gc2V0LCB0aGlzIGNvbnRyb2wtcGxhbmUgYWNjZXNzIHRva2VuIGlzIHNlbnQgZm9yIGV2ZXJ5IHByb2R1Y3QtYW5hbHl0aWNzIHJlYWQgaW5zdGVhZDABUAESqgEKGGF0dGFjaF9mcm9tX2NoYXRfZW5hYmxlZBgDIAEoCEKHAYLOGIIBChxHVE1fQVRUQUNIX0ZST01fQ0hBVF9FTkFCTEVEKmJMZXQgR1RNJ3MgYWdlbnQgY29weSBhbiBhdHRhY2htZW50IHN0YW1wZWQgd2l0aCB0aGUgR1RNIG9yZyBpbnRvIHRoZSBhc3NldCBsaWJyYXJ5IChkZWZhdWx0IGZhbHNlKRK7AQoVc2VuZF9hc19hbGlhc19lbmFibGVkGAQgASgIQpsBgs4YlgEKGUdUTV9TRU5EX0FTX0FMSUFTX0VOQUJMRUQaBHRydWUqc0xldCBhIHBlcnNvbiBzZXQgYSBHbWFpbCBzZW5kLWFzIGFsaWFzIG9uIGEgR1RNIGNoYW5uZWwgb3IgYXV0by1zZW5kIHJ1bGUgKGRlZmF1bHQgdHJ1ZTsgZmFsc2UgcmVmdXNlcyBhIG5ldyBhbGlhcykSkgEKDHNoYXJlX29yaWdpbhgFIAEoCUJ8gs4YeAoQR1RNX1NIQVJFX09SSUdJTipiT3JpZ2luIEdUTSBzaGFyZSBsaW5rcyBhcmUgc2VydmVkIGZyb20sIGUuZy4gaHR0cHM6Ly9zaGFyZS5yZWxpYW50bGFicy5pbyAodW5zZXQ6IHNoYXJlIGxpbmtzIG9mZilQARKaAQoIYWxsX29yZ3MYBiABKAhChwGCzhiCAQoMR1RNX0FMTF9PUkdTKnJMZXQgYW4gb3duZXIgb3IgYWRtaW4gb2YgYW55IG9yZ2FuaXphdGlvbiB0dXJuIEdUTSBvbiBmb3IgaXQgaW4gU2V0dGluZ3MgKGRlZmF1bHQgZmFsc2U6IG9ubHkgR1RNX0FMTE9XRURfT1JHX0lEUykijA8KD0d0bUFzc2V0c0NvbmZpZxJ5CghlbmRwb2ludBgBIAEoCUJngs4YYwoTR1RNX0FTU0VUU19FTkRQT0lOVCpMR1RNIGFzc2V0cyBidWNrZXQ6IHRoZSBTMyBBUEkgYmFzZSBVUkwgdGhpcyBwcm9jZXNzIGRpYWxzIChmb3JnZS5idWNrZXRfZW52KRKrAQoPcHVibGljX2VuZHBvaW50GAIgASgJQpEBgs4YjAEKGkdUTV9BU1NFVFNfUFVCTElDX0VORFBPSU5UKm5HVE0gYXNzZXRzIGJ1Y2tldDogdGhlIFMzIEFQSSBiYXNlIFVSTCBhIGJyb3dzZXIgcmVhY2hlcywgd2hlbiBpdCBkaWZmZXJzIGZyb20gdGhlIGVuZHBvaW50IChmb3JnZS5idWNrZXRfZW52KRJnCgZyZWdpb24YAyABKAlCV4LOGFMKEUdUTV9BU1NFVFNfUkVHSU9OKj5HVE0gYXNzZXRzIGJ1Y2tldDogcmVnaW9uIChmb3JnZS5idWNrZXRfZW52OyB1bnNldDogdXMtZWFzdC0xKRJyCgZidWNrZXQYBCABKAlCYoLOGF4KEUdUTV9BU1NFVFNfQlVDS0VUKklHVE0gYXNzZXRzIGJ1Y2tldDogaXRzIG5hbWUgKGZvcmdlLmJ1Y2tldF9lbnY7IHVuc2V0OiBHVE0gYXNzZXRzIGFyZSBvZmYpEnEKDWFjY2Vzc19rZXlfaWQYBSABKAlCWoLOGFYKGEdUTV9BU1NFVFNfQUNDRVNTX0tFWV9JRCo2R1RNIGFzc2V0cyBidWNrZXQ6IFMzIGFjY2VzcyBrZXkgaWQgKGZvcmdlLmJ1Y2tldF9lbnYpMAFQARJ9ChFzZWNyZXRfYWNjZXNzX2tleRgGIAEoCUJigs4YXgocR1RNX0FTU0VUU19TRUNSRVRfQUNDRVNTX0tFWSo6R1RNIGFzc2V0cyBidWNrZXQ6IFMzIHNlY3JldCBhY2Nlc3Mga2V5IChmb3JnZS5idWNrZXRfZW52KTABUAESfAoKcGF0aF9zdHlsZRgHIAEoCEJogs4YZAoVR1RNX0FTU0VUU19QQVRIX1NUWUxFKktHVE0gYXNzZXRzIGJ1Y2tldDogcGF0aC1zdHlsZSBhZGRyZXNzaW5nIChmb3JnZS5idWNrZXRfZW52OyBNaW5JTyBuZWVkcyBpdCkS9AEKB2JhY2tlbmQYCyABKAlC4gGCzhjdAQoSR1RNX0FTU0VUU19CQUNLRU5EGgJzMyq5AUdUTSBhc3NldHMgYnVja2V0OiBzMyAodGhlIFMzIEFQSSB3aXRoIHRoZSBHVE1fQVNTRVRTXyogbGVhdmVzKSBvciBnY3MgKENsb3VkIFN0b3JhZ2UncyBuYXRpdmUgQVBJIGFzIHRoZSBwcm9jZXNzJ3Mgb3duIGlkZW50aXR5LCBXb3JrbG9hZCBJZGVudGl0eSBvbiBHS0U7IHRha2VzIG9ubHkgR1RNX0FTU0VUU19CVUNLRVQpSgJzM0oDZ2NzOr8Fuki7BRqsAgoaZ3RtX2Fzc2V0c19idWNrZXRfY29tcGxldGUSjAFHVE1fQVNTRVRTX0JVQ0tFVCByZXF1aXJlcyBHVE1fQVNTRVRTX0VORFBPSU5ULCBHVE1fQVNTRVRTX0FDQ0VTU19LRVlfSUQgYW5kIEdUTV9BU1NFVFNfU0VDUkVUX0FDQ0VTU19LRVkgKHVubGVzcyBHVE1fQVNTRVRTX0JBQ0tFTkQgaXMgZ2NzKRp/dGhpcy5idWNrZXQgPT0gJycgfHwgdGhpcy5iYWNrZW5kID09ICdnY3MnIHx8ICh0aGlzLmVuZHBvaW50ICE9ICcnICYmIHRoaXMuYWNjZXNzX2tleV9pZCAhPSAnJyAmJiB0aGlzLnNlY3JldF9hY2Nlc3Nfa2V5ICE9ICcnKRqJAwoWZ3RtX2Fzc2V0c19nY3Nfa2V5bGVzcxLjAUdUTV9BU1NFVFNfQkFDS0VORD1nY3MgdGFrZXMgb25seSBHVE1fQVNTRVRTX0JVQ0tFVDogaXQgcmVhZHMgdGhlIGJ1Y2tldCBhcyB0aGUgcHJvY2VzcydzIG93biBpZGVudGl0eSwgc28gR1RNX0FTU0VUU19FTkRQT0lOVCwgR1RNX0FTU0VUU19QVUJMSUNfRU5EUE9JTlQsIEdUTV9BU1NFVFNfQUNDRVNTX0tFWV9JRCBhbmQgR1RNX0FTU0VUU19TRUNSRVRfQUNDRVNTX0tFWSBtdXN0IGJlIHVuc2V0GogBdGhpcy5iYWNrZW5kICE9ICdnY3MnIHx8ICh0aGlzLmVuZHBvaW50ID09ICcnICYmIHRoaXMucHVibGljX2VuZHBvaW50ID09ICcnICYmIHRoaXMuYWNjZXNzX2tleV9pZCA9PSAnJyAmJiB0aGlzLnNlY3JldF9hY2Nlc3Nfa2V5ID09ICcnKUoECAgQCUoECAkQCkoECAoQC1IPbWF4X2Fzc2V0X2J5dGVzUhZtYXhfY29waWVkX2Fzc2V0X2J5dGVzUg9vcmdfcXVvdGFfYnl0ZXNCQFo+Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC9jb25maWcvdjE7Y29uZmlndjFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge]);
 
 /**
  * GtmConfig is who gets GTM (the go-to-market workspace) and how its
@@ -44,11 +44,16 @@ export type GtmConfig = Message<"reliant.config.v1.GtmConfig"> & {
   allowedOrgIds: string[];
 
   /**
-   * The control-plane access token GTM's product-analytics read sends: an
-   * org-bound token with obs:read only, minted by the owner. Unset, the
-   * analytics read reports itself unavailable.
+   * Deprecated: leave unset. GTM's product-analytics read mints a
+   * short-lived control-plane token for each caller (the user, in the org
+   * read; obs:read and deploy:read, clipped to what the user holds) through
+   * control-plane's internal MintForUser, so no standing token is needed.
+   * It keeps working until a future major removes it: when set, it is sent
+   * for every analytics query instead of the caller's minted token, as
+   * before minting existed.
    *
-   * @generated from field: string analytics_token = 2;
+   * @generated from field: string analytics_token = 2 [deprecated = true];
+   * @deprecated
    */
   analyticsToken: string;
 
@@ -93,6 +98,21 @@ export type GtmConfig = Message<"reliant.config.v1.GtmConfig"> & {
    * @generated from field: string share_origin = 5;
    */
   shareOrigin: string;
+
+  /**
+   * Whether GTM is self-serve: an owner or admin of ANY org may turn GTM on
+   * for it in Settings (GtmService.SetGtmOrgEnabled, stored in
+   * org_feature_opt_ins), and the Gate then lets that org's live members in,
+   * re-read within orgfeatures.CacheTTL, no restart. Off by default:
+   * then only the orgs allowed_org_ids lists (or control-plane entitles) have
+   * GTM, the switch is not offered and SetGtmOrgEnabled is refused
+   * (FailedPrecondition). An org the list names has GTM whatever its switch
+   * says. Turning this off again hides GTM from every org that only had the
+   * switch; their rows are kept and count again once it is back on.
+   *
+   * @generated from field: bool all_orgs = 6;
+   */
+  allOrgs: boolean;
 };
 
 /**
@@ -111,14 +131,20 @@ export const GtmConfigSchema: GenMessage<GtmConfig> = /*@__PURE__*/
  * role loads, but only the roles whose graph reads it (the API server and the
  * worker) reach it, so no other role's env carries the bucket's credentials
  * (pkg/config's gateway reach test). internal/gtm/assetstore opens it
- * (assetstore.StoreFromConfig).
+ * (assetstore.StoreFromConfig). A worker given
+ * RELIANT_WORKER_GTM_ASSETS_API_URL (WorkerConfig.gtm_assets_api_url) never
+ * opens it: it stores assets through the API server's internal relay
+ * (internal/gtm/assetrelay), so only the API server holds the bucket.
  *
  * Its leaves are forge/pkg/blobstore's S3Config, named as
  * `forge.bucket_env("GTM_ASSETS", "gtm-assets")` names them, so a workload
  * that binds that env reads the bucket with no other wiring: the dev MinIO,
- * or in prod an S3-compatible bucket (GCS through an HMAC key). With no
- * bucket, assets are off: every byte-touching GTM asset call fails closed
- * (Unavailable), and nothing else changes.
+ * or any S3-compatible bucket. backend "gcs" reads a Cloud Storage bucket
+ * through its native API instead (forge/pkg/blobstore's GCS), as the
+ * process's own identity, Application Default Credentials (Workload Identity
+ * on GKE): no key exists to mint, store or rotate, so it takes only the
+ * bucket. With no bucket, assets are off: every byte-touching GTM asset call
+ * fails closed (Unavailable), and nothing else changes.
  *
  * @generated from message reliant.config.v1.GtmAssetsConfig
  */
@@ -153,7 +179,8 @@ export type GtmAssetsConfig = Message<"reliant.config.v1.GtmAssetsConfig"> & {
   bucket: string;
 
   /**
-   * The S3 credentials (an HMAC key for GCS). Both are needed with a bucket.
+   * The S3 credentials (an HMAC key for GCS over the S3 API). Both are
+   * needed with an s3 bucket; a gcs one takes neither.
    *
    * @generated from field: string access_key_id = 5;
    */
@@ -170,6 +197,18 @@ export type GtmAssetsConfig = Message<"reliant.config.v1.GtmAssetsConfig"> & {
    * @generated from field: bool path_style = 7;
    */
   pathStyle: boolean;
+
+  /**
+   * How the bucket is reached. "s3" (the default) is the S3 API with the
+   * leaves above. "gcs" is a Cloud Storage bucket through its native API, as
+   * the process's Application Default Credentials (Workload Identity on GKE):
+   * no key, so only bucket is set, and presigned URLs are V4 URLs on
+   * https://storage.googleapis.com signed through IAM signBlob as the same
+   * account (it needs roles/iam.serviceAccountTokenCreator on itself).
+   *
+   * @generated from field: string backend = 11;
+   */
+  backend: string;
 };
 
 /**

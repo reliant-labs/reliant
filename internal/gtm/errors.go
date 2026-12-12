@@ -151,8 +151,22 @@ var (
 	// can be first-party yet. An UNVERIFIED claim still can be.
 	ErrNoFirstPartySources = svcerr.FailedPrecondition("set your first-party domains and repos in Positioning & facts first")
 
+	// ErrEvidenceNotFound is an agent's verification whose evidence the
+	// server could not confirm: the excerpt is not at the source, or the
+	// source could not be read (FailedPrecondition). *EvidenceError says
+	// why.
+	ErrEvidenceNotFound = svcerr.FailedPrecondition("the server could not confirm the evidence")
+
+	// ErrEvidenceUnavailable is an agent's verification in a process that
+	// cannot check evidence (FailedPrecondition). A person still verifies.
+	ErrEvidenceUnavailable = svcerr.FailedPrecondition("checking an agent's evidence is not available here; a person verifies the fact")
+
 	// ErrClaimExists is a claim text the org already holds (AlreadyExists).
 	ErrClaimExists = svcerr.AlreadyExists("a claim with this text already exists")
+
+	// ErrMetricSnapshotExists is a second live value for a metric and period
+	// (AlreadyExists): change the one there is, or retire it first.
+	ErrMetricSnapshotExists = svcerr.AlreadyExists("this metric already has a value for this period; change that one or retire it first")
 
 	// ErrAnalyticsUnavailable is ReadProductAnalytics in a process with no
 	// analytics client (Unavailable).
@@ -443,6 +457,24 @@ func personOnly(action string) error { return &PersonOnlyError{Action: action} }
 func conflict(id string, expected, current int32) error {
 	return &RevisionConflictError{ID: id, Expected: expected, Current: current}
 }
+
+// EvidenceError is an agent's verification whose evidence the server could
+// not confirm. Reason says why, in fixed words the agent can act on: never
+// the source's text. It is ErrEvidenceNotFound.
+type EvidenceError struct {
+	Reason string
+}
+
+// Error implements error.
+func (e *EvidenceError) Error() string {
+	return "the server could not confirm the evidence: " + e.Reason
+}
+
+// Unwrap returns ErrEvidenceNotFound.
+func (e *EvidenceError) Unwrap() error { return ErrEvidenceNotFound }
+
+// CallerDetail implements CallerDetailError.
+func (e *EvidenceError) CallerDetail() string { return e.Reason }
 
 // AutoRefusalError is a send an auto rule does not cover. Reason says why,
 // in words fit for the agent and the owner (no recipient, subject or body).

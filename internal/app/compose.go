@@ -33,6 +33,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/projectappdelete"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runlog"
 
@@ -124,6 +125,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/providerusage"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llmusage"
+	"github.com/reliant-labs/reliant/internal/orgfeatures"
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
@@ -244,6 +246,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Attachments:     store.NewDaemonAttachmentExtStore(g.Database().ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.Database().ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.Database().ORM()),
+		Dismissals:      store.NewProjectPathDismissalExtStore(g.Database().ORM()),
 		Pools:           store.NewMachinePoolExtStore(g.Database().ORM()),
 		UserUpdateHub:   g.UserUpdateHub(),
 		StatePublisher:  g.DaemonStatePublisher(),
@@ -640,6 +643,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		MachineController: g.MachineController(),
 		WorkflowDrafts:    g.Workflowdrafts(),
 		GTM:               g.WorkerGtmDomain(),
+		SecretLister:      g.SecretLister(),
 	})
 }
 
@@ -790,6 +794,10 @@ func (g *Graph) newProjectPurge() (*ProjectPurge, error) {
 	return NewProjectPurge(ProjectPurgeDeps{Purges: g.Projectpurge()})
 }
 
+func (g *Graph) newProjectAppDeletions() (*ProjectAppDeletions, error) {
+	return NewProjectAppDeletions(ProjectAppDeletionsDeps{Deletions: g.Projectappdelete()})
+}
+
 func (g *Graph) newLedgerRetention() (*LedgerRetention, error) {
 	return NewLedgerRetention(LedgerRetentionDeps{
 		DB:                     g.Database(),
@@ -873,6 +881,8 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		DB:           g.Database(),
 		Membership:   g.OrgResolver(),
+		GtmAssets:    g.GtmAssets(),
+		Gate:         g.FeatureGate(),
 	})
 }
 
@@ -1200,6 +1210,10 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	grants, err := connectionGrants(g.Database())
+	if err != nil {
+		return nil, err
+	}
 	return approval.New(approval.Deps{
 		Logger:      g.Log,
 		Config:      g.Cfg,
@@ -1210,6 +1224,9 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		Connections: g.APIConnections().Service,
 		Grants:      capabilityGrants,
 		Deciders:    store.NewWorkflowExtStore(g.Database().ORM()),
+		// An access request's card is decided as the connection's
+		// administrator, through the grants service.
+		ConnectionGrants: connectionGrantCards{grants},
 	})
 }
 
@@ -1243,7 +1260,13 @@ func (g *Graph) newConnection() (*connection.Service, error) {
 		Config:        g.Cfg,
 		Connections:   g.APIConnections().Service,
 		OrgGitHubApps: nil, // optional — no provider
+		Grants:        nil, // optional — no provider
 	}
+	grants, err := connectionGrants(g.Database())
+	if err != nil {
+		return nil, err
+	}
+	deps.Grants = grants
 	// The org's linked GitHub App installations, from control-plane: none
 	// when self-hosted.
 	apps, err := gitTokens(g.ServerProcessConfig.GetControlPlane())
@@ -1476,6 +1499,7 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		Items:         store.NewInboxDismissalExtStore(g.Database().ORM()),
 		Firings:       store.NewTriggerEventExtStore(g.Database().ORM()),
 		Notices:       store.NewTriggerExtStore(g.Database().ORM()),
+		InboxNotices:  store.NewInboxNoticeExtStore(g.Database().ORM()),
 		Registrations: store.NewTriggerRegistrationExtStore(g.Database().ORM()),
 		Recoveries:    store.NewWorktreeRecoveryExtStore(g.Database().ORM()),
 		Marks:         store.NewWorktreeExtStore(g.Database().ORM()),
@@ -1485,11 +1509,16 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		// The caller's live orgs, asked of the control plane as the caller;
 		// nil when self-hosted. A nil Service converts to a nil OrgLister.
 		MyOrgs: g.CallerControlPlane().Client(),
+		// The ML remediation proposals of the caller's orgs, asked of the
+		// control plane as the caller; nil when self-hosted.
+		MlRemediations: g.CallerControlPlane().Client(),
 		// Which of the caller's orgs are teams, for the notice of their
 		// automations still on their own accounts; nil without orgs.
 		Members: inboxMembers(g.OrgResolver()),
 		// The person's Inbox filters (inbox.show_*).
 		Preferences: store.NewSettingExtStore(g.Database().ORM()),
+		// The pending access requests of host-pinned connections.
+		GrantRequests: store.NewConnectionGrantRequestExtStore(g.Database().ORM()),
 	})
 }
 
@@ -1620,7 +1649,9 @@ func (g *Graph) newProject() (*project.Service, error) {
 		// The Projects list reads the org's hosted apps as the caller; nil
 		// self-hosted, where it lists them as unavailable.
 		Apps: g.CallerControlPlane().Client(),
-		Orgs: g.OrgResolver(),
+		// A project's delete, restore and purge take its hosted apps along.
+		AppDeletions: g.Projectappdelete(),
+		Orgs:         g.OrgResolver(),
 		// Moving a project is off until control-plane's half is in prod and
 		// in the rollback target (orgs.project_moves_enabled).
 		OrgRollout: ProjectOrgRollout(g.ApiServerConfig),
@@ -1790,6 +1821,21 @@ func (g *Graph) newToolCall() (*tool_call.Service, error) {
 		Chats:     store.NewChatExtStore(g.Database().ORM()),
 		Temporal:  g.TemporalClient().Client,
 		Router:    g.APIDaemonRouter().NATSDaemonRouter,
+	})
+}
+
+// newOrgfeatures constructs the orgfeatures package (internal/orgfeatures):
+// each org's own switch for a self-serve feature, which the FeatureGate asks
+// (with GTM_ALL_ORGS) and GtmService's org switch rpcs read and write. One
+// per process, so a switch set in the api is seen by its gate at once.
+func (g *Graph) newOrgfeatures() (orgfeatures.Service, error) {
+	s := store.NewStore(g.Database().ORM())
+	return orgfeatures.NewInstrumented(orgfeatures.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Rows:   s.OrgFeatureOptIns(),
+		Writes: s.OrgFeatureOptInsExt(),
+		Now:    time.Now, // framework clock
 	})
 }
 
@@ -2179,6 +2225,13 @@ func (g *Graph) newChangeController() (tools.ChangeController, error) {
 	}), nil
 }
 
+// newSecretLister constructs the SecretLister provider (NewSecretLister, internal/app/providers_worker.go).
+func (g *Graph) newSecretLister() (tools.SecretLister, error) {
+	return NewSecretLister(SecretListerDeps{
+		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+	}), nil
+}
+
 // newRecordOnlyChecks constructs the RecordOnlyChecks provider (NewRecordOnlyChecks, internal/app/variant_record_only_checks.go).
 func (g *Graph) newRecordOnlyChecks() (*RecordOnlyChecks, error) {
 	return NewRecordOnlyChecks(RecordOnlyChecksDeps{
@@ -2192,6 +2245,22 @@ func (g *Graph) newSyncingChecks() (*SyncingChecks, error) {
 		DB:          g.Database(),
 		Credentials: g.WorkerIntegrationCredentials(),
 	})
+}
+
+// newProjectappdelete is the deletion of a deleted project's hosted apps,
+// over the control plane signed as this process (its internal service): the
+// control plane re-checks the acting person's role itself. Self-hosted (no
+// control plane) deletes no apps.
+func (g *Graph) newProjectappdelete() (projectappdelete.Service, error) {
+	d := projectappdelete.Deps{
+		DB:           g.Database().ORM(),
+		ControlPlane: nil, // set below when this process can sign as the internal service
+		Now:          nil, // optional — no provider
+	}
+	if cp := g.InternalControlPlane().Client(); cp != nil {
+		d.ControlPlane = cp
+	}
+	return projectappdelete.NewServiceWithForgeMiddleware(projectappdelete.New(d)), nil
 }
 
 // newProjectpurge constructs the projectpurge package (internal/projectpurge).
@@ -2269,6 +2338,7 @@ func (g *Graph) newInternalControlPlane() (*InternalControlPlane, error) {
 func (g *Graph) newFeatureGate() (featuregate.Gate, error) {
 	return NewFeatureGate(FeatureGateDeps{
 		Gtm:        g.ServerProcessConfig.GetGtm(),
+		OptIns:     g.Orgfeatures(),
 		Membership: g.OrgResolver(),
 		Logger:     g.Log,
 	})
@@ -2286,6 +2356,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		WorkflowDrafts:  g.Workflowdrafts(),
 		Gtm:             g.ServerProcessConfig.GetGtm(),
+		Network:         g.ServerProcessConfig.GetNetwork(),
 	})
 }
 
@@ -2293,6 +2364,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 // internal/app/providers_gtm.go): the GTM assets bucket, or none.
 func (g *Graph) newGtmAssets() (*GtmAssets, error) {
 	return NewGtmAssets(GtmAssetsDeps{
+		Ctx:    g.Ctx,
 		Assets: g.ServerProcessConfig.GetGtmAssets(),
 		Logger: g.Log,
 	})
@@ -2310,6 +2382,24 @@ func (g *Graph) newGtmAssetSweep() (*GtmAssetSweep, error) {
 // newWorkerGtmDomain constructs the WorkerGtmDomain provider
 // (NewWorkerGtmDomain, internal/app/providers_gtm.go).
 func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
+	// Where the worker's GTM domain stores assets: through the API server's
+	// relay when RELIANT_WORKER_GTM_ASSETS_API_URL is set (the worker then
+	// never opens the bucket, so it holds no bucket identity), else the
+	// GTM_ASSETS_* bucket itself (GtmAssets), as before.
+	var assets *GtmAssets
+	if g.WorkerConfig.GetGtmAssetsApiUrl() != "" {
+		relay, err := buildWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{
+			Worker:       g.WorkerConfig,
+			ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+			Logger:       g.Log,
+		})
+		if err != nil {
+			return nil, err
+		}
+		assets = relay
+	} else {
+		assets = g.GtmAssets()
+	}
 	return NewWorkerGtmDomain(WorkerGtmDomainDeps{
 		DB:              g.Database(),
 		Gate:            g.FeatureGate(),
@@ -2317,10 +2407,12 @@ func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
 		Credentials:     g.WorkerIntegrationCredentials(),
 		WriteLedger:     g.IntegrationsWriteledger(),
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
+		Tokens:          g.TokenAuthority(),
 		Gtm:             g.ServerProcessConfig.GetGtm(),
 		Logger:          g.Log,
-		Assets:          g.GtmAssets(),
+		Assets:          assets,
 		WorkflowDrafts:  g.Workflowdrafts(),
+		Network:         g.ServerProcessConfig.GetNetwork(),
 	})
 }
 
@@ -2348,10 +2440,12 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 // newSvcGtm constructs the gtm handler (internal/handlers/gtm).
 func (g *Graph) newSvcGtm() (*svcGtm.Service, error) {
 	return svcGtm.New(svcGtm.Deps{
-		Logger:    g.Log,
-		Config:    g.Cfg,
-		Service:   g.GtmDomain().Service,
-		SharePage: g.GtmSharePage(),
+		Logger:      g.Log,
+		Config:      g.Cfg,
+		Service:     g.GtmDomain().Service,
+		SharePage:   g.GtmSharePage(),
+		OrgFeatures: g.Orgfeatures(),
+		Gtm:         g.ServerProcessConfig.GetGtm(),
 	})
 }
 

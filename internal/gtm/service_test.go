@@ -55,6 +55,9 @@ type fixture struct {
 	blobs     *fakeBlobs
 	files     *fakeAttachments
 	conns     *MockConnections
+	// evidence is the server's check of an agent's evidence: by default it
+	// finds nothing.
+	evidence *MockEvidenceChecker
 	// now is the service's clock; advance moves it.
 	now time.Time
 }
@@ -71,13 +74,16 @@ func newFixture(t *testing.T) *fixture {
 		now:   t0,
 		store: newFakeStore(),
 		email: &MockEmail{SendFunc: sendsAs("gmail-1")},
-		analytics: &MockAnalytics{QueryFunc: func(_ context.Context, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
+		analytics: &MockAnalytics{QueryFunc: func(_ context.Context, _, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
 			return AnalyticsResult{Template: q.Template, From: q.From, To: q.To}, nil
 		}},
 		blobs: newFakeBlobs(),
 		files: &fakeAttachments{files: map[string]fakeFile{}},
 		conns: &MockConnections{StateFunc: func(context.Context, Actor, string, string) (ConnectionState, error) {
 			return ConnectionConnected, nil
+		}},
+		evidence: &MockEvidenceChecker{CheckQuoteFunc: func(context.Context, string, string) (VerificationMethod, error) {
+			return "", &EvidenceError{Reason: "the excerpt is not on that page"}
 		}},
 	}
 	f.blobs.now = func() time.Time { return f.now }
@@ -95,6 +101,7 @@ func newFixture(t *testing.T) *fixture {
 		Connections: f.conns,
 		Assets:      f.blobs,
 		Attachments: f.files,
+		Evidence:    f.evidence,
 		// Aliases on: the alias tests configure them; the gate itself is
 		// TestSendAsAliasGate's.
 		Cfg: aliasesOn,
@@ -173,6 +180,10 @@ func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 		},
 		"RecordItemPublication": func(s Service, a Actor) error {
 			_, _, err := s.RecordItemPublication(ctx(), a, RecordItemPublicationInput{ItemID: "x", ChannelID: "c", PostURL: "https://x.com/a/status/1"})
+			return err
+		},
+		"MarkItemEmailSent": func(s Service, a Actor) error {
+			_, err := s.MarkItemEmailSent(ctx(), a, MarkItemEmailSentInput{ItemID: "x", ExpectedRevision: 1})
 			return err
 		},
 		"ResolveInDoubtSend": func(s Service, a Actor) error {
@@ -358,9 +369,10 @@ func TestCrossOrgLinksAreRefused(t *testing.T) {
 
 	t.Run("the foreign key's refusal is the same LinkError", func(t *testing.T) {
 		st := &MockStore{
-			InTxFunc:        func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
-			GetCampaignFunc: func(context.Context, string, string) (*store.GtmCampaign, error) { return &store.GtmCampaign{}, nil },
-			CreateItemFunc:  func(context.Context, *store.GtmItem) error { return &LinkError{Field: "campaign_id"} },
+			InTxFunc:           func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
+			GetCampaignFunc:    func(context.Context, string, string) (*store.GtmCampaign, error) { return &store.GtmCampaign{}, nil },
+			CreateItemFunc:     func(context.Context, *store.GtmItem) error { return &LinkError{Field: "campaign_id"} },
+			GetOrgSettingsFunc: func(context.Context, string) (*store.GtmOrgSetting, error) { return nil, ErrNotFound },
 		}
 		svc := New(Deps{Store: st, Gate: allowGate(orgA)})
 		_, err := svc.CreateItem(ctx(), person, CreateItemInput{Format: FormatLongPost, Title: "t", CampaignID: "c"})
@@ -584,13 +596,13 @@ func TestAgentLimits(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, ItemDraft, it.Status)
 	})
-	t.Run("only a person verifies a claim or changes a verified one's evidence", func(t *testing.T) {
+	t.Run("an agent verifies only on checked evidence, and never changes a person's verification", func(t *testing.T) {
 		f := newFixture(t)
 		_, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{
 			Text: ptr("Hosting costs $5 a month."), Category: ptr(ClaimPricing), Status: ptr(ClaimVerified),
 			SourceURL: ptr("https://example.com/pricing"), SourceKind: ptr(ClaimSourcePricingCatalog),
 		})
-		require.ErrorIs(t, err, ErrPersonOnly)
+		require.ErrorIs(t, err, ErrInvalidArgument, "no excerpt: nothing for the server to check")
 
 		res, err := f.svc.UpsertClaim(ctx(), person, UpsertClaimInput{
 			Text: ptr("Hosting costs $5 a month."), Category: ptr(ClaimPricing), Status: ptr(ClaimVerified),
@@ -724,8 +736,9 @@ func TestReadProductAnalytics(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, f.analytics.CallCount("Query"))
 	call := f.analytics.Calls("Query")[0]
-	assert.Equal(t, orgA, call.Args[1], "the actor's org, never one the caller names")
-	q := call.Args[2].(AnalyticsQuery)
+	assert.Equal(t, agent.UserID, call.Args[1], "the actor's user: the token is minted for them")
+	assert.Equal(t, orgA, call.Args[2], "the actor's org, never one the caller names")
+	q := call.Args[3].(AnalyticsQuery)
 	assert.Equal(t, t0, q.To)
 	assert.Equal(t, t0.Add(-DefaultAnalyticsWindow), q.From)
 	assert.Equal(t, DefaultAnalyticsRows, q.Limit)
@@ -770,7 +783,7 @@ func TestReadProductAnalytics(t *testing.T) {
 	})
 	t.Run("the client's error text never reaches the caller", func(t *testing.T) {
 		f := newFixture(t)
-		f.analytics.QueryFunc = func(context.Context, string, AnalyticsQuery) (AnalyticsResult, error) {
+		f.analytics.QueryFunc = func(context.Context, string, string, AnalyticsQuery) (AnalyticsResult, error) {
 			return AnalyticsResult{}, errors.New(`control-plane 10.1.2.3: SELECT secret FROM product_events failed`)
 		}
 		_, err := f.svc.ReadProductAnalytics(ctx(), agent, AnalyticsQuery{Template: AnalyticsEventCounts})
@@ -780,7 +793,7 @@ func TestReadProductAnalytics(t *testing.T) {
 	})
 	t.Run("rows are capped at the limit in the domain", func(t *testing.T) {
 		f := newFixture(t)
-		f.analytics.QueryFunc = func(_ context.Context, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
+		f.analytics.QueryFunc = func(_ context.Context, _, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
 			rows := make([]AnalyticsRow, 30)
 			return AnalyticsResult{Template: "other", Rows: rows}, nil
 		}

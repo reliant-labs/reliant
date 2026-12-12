@@ -357,6 +357,12 @@ var purgeSteps = []step{
 	{"visibility_overrides", `DELETE FROM visibility_overrides WHERE user_id = $1`},
 	{"command_favorites", `DELETE FROM command_favorites WHERE user_id = $1`},
 	{"settings", `DELETE FROM settings WHERE user_id = $1`},
+	// The folders of the projects the person deleted (keyed by them, no
+	// foreign key): what keeps a machine from re-creating those projects.
+	{"project_path_dismissals", `DELETE FROM project_path_dismissals WHERE user_id = $1`},
+	// The app deletions the person's project deletes asked for: they name
+	// the person, and the control plane refuses a departed actor anyway.
+	{"project_app_deletions", `DELETE FROM project_app_deletions WHERE actor_user_id = $1`},
 	{"attachments", `DELETE FROM attachments WHERE user_id = $1`},
 
 	// The LLM usage ledger and its daily rollup: counts keyed by the user. Both
@@ -380,6 +386,9 @@ var purgeSteps = []step{
 	// The person's pick of a chat's root provider, their consent to spend
 	// their own account there: it goes with them. Chats cascade it too.
 	{"chat_person_picks", `DELETE FROM chat_person_picks WHERE user_id = $1`},
+	// The notices the person's workflows put in their Inbox (notify), and any
+	// their runs sent to someone else: the text is theirs either way.
+	{"inbox_notices", `DELETE FROM inbox_notices WHERE user_id = $1 OR sender_user_id = $1`},
 	// The GitHub checks the person's automations posted (workflowcheck):
 	// where each was written, and the run's check output. Their firings
 	// cascade them too; this covers a firing kept.

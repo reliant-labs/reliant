@@ -11,8 +11,8 @@
 
 import { create } from "zustand";
 
-/** The two ways to add a project. */
-export type AddProjectMethod = "clone" | "folder";
+/** The ways to add a project: "new" is one with no checkout (Project.no_checkout). */
+export type AddProjectMethod = "clone" | "folder" | "new";
 
 export interface AddProjectOptions {
   /**

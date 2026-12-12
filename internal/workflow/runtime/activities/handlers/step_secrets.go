@@ -12,6 +12,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/secretmask"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
@@ -248,11 +249,17 @@ func anyHasMarker(in any) bool {
 type secretHeaderCredential struct {
 	headers []secretHeader
 	values  stepsecrets.Values
+	mask    *secretmask.Masker
 }
+
+// scrubbedSecret is what Scrub puts in place of a value: the same text for
+// every secret, as the step's recorded output has always shown.
+const scrubbedSecret = "[secret]"
 
 // newSecretHeaderCredential checks every resolved value can be a header value
 // before anything is sent. The error names the secret, never its value.
 func newSecretHeaderCredential(slots []secretHeader, values stepsecrets.Values) (*secretHeaderCredential, error) {
+	secrets := make([]secretmask.Secret, 0, len(slots))
 	for _, h := range slots {
 		v, ok := values[h.secret]
 		if !ok || v == "" {
@@ -261,8 +268,16 @@ func newSecretHeaderCredential(slots []secretHeader, values stepsecrets.Values) 
 		if !httpguts.ValidHeaderFieldValue(h.prefix + v) {
 			return nil, fmt.Errorf("secret %s cannot be sent in header %s: it holds a line break or a control character", h.secret, h.name)
 		}
+		secrets = append(secrets, secretmask.Secret{Name: h.secret, Value: []byte(v)})
 	}
-	return &secretHeaderCredential{headers: slots, values: values}, nil
+	// A value shorter than secretmask.MinValueLen is still masked, in its raw
+	// form only, as it was before the encodings were.
+	mask, err := secretmask.New(secrets, secretmask.AllowShort(),
+		secretmask.WithReplacement(func(string) string { return scrubbedSecret }))
+	if err != nil {
+		return nil, err
+	}
+	return &secretHeaderCredential{headers: slots, values: values, mask: mask}, nil
 }
 
 func (c *secretHeaderCredential) ConnectionID() string      { return "" }
@@ -277,12 +292,8 @@ func (c *secretHeaderCredential) Apply(req *http.Request) error {
 
 // Scrub is the Credential contract every authenticated call shares: the runner
 // passes errors and results through it. The value is never put into either by
-// this step; this only covers a server that echoes it back verbatim.
+// this step; this only covers a server that echoes it back, raw or in a common
+// encoding (base64, hex, URL or JSON escaping: see secretmask).
 func (c *secretHeaderCredential) Scrub(s string) string {
-	for _, h := range c.headers {
-		if v := c.values[h.secret]; v != "" {
-			s = strings.ReplaceAll(s, v, "[secret]")
-		}
-	}
-	return s
+	return c.mask.String(s)
 }

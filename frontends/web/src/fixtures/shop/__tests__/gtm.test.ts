@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmEventSourceKind, GtmEventStatus } from "@/gen/reliant/v1/gtm_events_pb";
 import { GtmEmailDirection } from "@/gen/reliant/v1/gtm_outcomes_pb";
 import { GtmAngleStatus, GtmStyleScope } from "@/gen/reliant/v1/gtm_voice_pb";
 import {
@@ -839,6 +840,8 @@ describe("the writes", () => {
       getStrategyLibraryEntry: () => client.getStrategyLibraryEntry({ ...other, key: "x" }), listIdeas: () => client.listIdeas(other), getIdea: () => client.getIdea({ ...other, id: "x" }),
       listCampaigns: () => client.listCampaigns(other), getCampaign: () => client.getCampaign({ ...other, id: "x" }), listItems: () => client.listItems(other),
       getItem: () => client.getItem({ ...other, id: "x" }), getPositioning: () => client.getPositioning(other), listClaims: () => client.listClaims(other),
+      listMetricSnapshots: () => client.listMetricSnapshots(other), upsertMetricSnapshot: () => client.upsertMetricSnapshot({ ...other, metricKey: "mau", periodStart: "2026-11-01", periodEnd: "2026-11-30", value: 1 }),
+      renderDeck: () => client.renderDeck({ ...other, bodyMd: "# x" }),
       checkClaims: () => client.checkClaims({ ...other, text: "x" }), createStrategy: () => client.createStrategy({ ...other, name: "x" }),
       updateItem: () => client.updateItem({ ...other, id: "x", expectedRevision: 1 }), resolveItemSend: () => client.resolveItemSend({ ...other, id: "x", approvalHash: "x" }),
       useLibraryStrategy: () => client.useLibraryStrategy({ ...other, libraryKey: "host-local-meetup-series" }),
@@ -895,6 +898,23 @@ describe("the writes", () => {
       updateShareLink: () => client.updateShareLink({ ...other, id: "x", expectedRevision: 1 }),
       listShareLinks: () => client.listShareLinks({ ...other, itemId: "x" }),
       listShareViews: () => client.listShareViews({ ...other, linkId: "x" }),
+      // The org switch.
+      getGtmOrgEnablement: () => client.getGtmOrgEnablement(other), setGtmOrgEnabled: () => client.setGtmOrgEnabled({ ...other, enabled: true }),
+      markItemEmailSent: () => client.markItemEmailSent({ ...other, id: "x", expectedRevision: 1 }),
+      // Events (gtm_events.proto).
+      updateGtmEventPreferences: () => client.updateGtmEventPreferences({ ...other, preferences: {} }),
+      listEvents: () => client.listEvents(other), getEvent: () => client.getEvent({ ...other, id: "x" }),
+      upsertEvent: () => client.upsertEvent({ ...other, name: "x", startsOn: "2026-03-05" }),
+      setEventStatus: () => client.setEventStatus({ ...other, id: "x", expectedRevision: 1, status: GtmEventStatus.CONSIDERING }),
+      deleteEvent: () => client.deleteEvent({ ...other, id: "x" }),
+      addEventContacts: () => client.addEventContacts({ ...other, eventId: "x", contacts: [{ contactId: "x" }] }),
+      removeEventContact: () => client.removeEventContact({ ...other, eventId: "x", contactId: "x" }),
+      listEventSources: () => client.listEventSources(other),
+      upsertEventSource: () => client.upsertEventSource({ ...other, kind: GtmEventSourceKind.ICAL, url: "https://x.example/a.ics" }),
+      deleteEventSource: () => client.deleteEventSource({ ...other, id: "x" }),
+      // Hosted blog.
+      getGtmBlog: () => client.getGtmBlog(other), saveGtmBlog: () => client.saveGtmBlog({ ...other, title: "x", channelId: "x" }),
+      publishItemToBlog: () => client.publishItemToBlog({ ...other, id: "x" }), unpublishItemFromBlog: () => client.unpublishItemFromBlog({ ...other, id: "x" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; N5 added seven
@@ -902,9 +922,14 @@ describe("the writes", () => {
     // wave 5 the positioning's revisions and restore, and the first-party sources;
     // approvals added ten, send-as aliases one, threads two, N4 the eight
     // prospects rpcs (gtm_prospects.proto), and N12 the eight CRM sync and
-    // settings rpcs (gtm_crm.proto), compose added RecordItemPublication, and
-    // share links six (gtm_share.proto).
-    expect(GtmService.methods.length).toBe(99);
+    // settings rpcs (gtm_crm.proto), compose added RecordItemPublication,
+    // share links six (gtm_share.proto), events eleven
+    // (gtm_events.proto and UpdateGtmEventPreferences),
+    // the org switch its read and its write, the hosted blog its four (gtm_blog.proto),
+    // the mail app MarkItemEmailSent, recorded metrics their list and upsert
+    // (gtm_metrics.proto), and RenderDeck renders a DECK item's preview (gtm_deck.proto).
+    expect(GtmService.methods.length).toBe(120);
+>>>>>>> refs/remotes/origin/main
   });
 
   it("records a compose publication in memory, validates its URL and refuses a second publication", async () => {

@@ -3,9 +3,11 @@
 package sharepage
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -13,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/middleware"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -141,6 +144,34 @@ func TestAssetPageAndFile(t *testing.T) {
 	rec = serve(t, o, http.MethodHead, "share.example.com", "/s/"+token+"/file", browser)
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.False(t, o.got[len(o.got)-1].Record, "a HEAD records nothing")
+}
+
+func TestProductionStackPrivacy(t *testing.T) {
+	for _, suffix := range []string{"", "/file"} {
+		t.Run("route"+suffix, func(t *testing.T) {
+			var logs bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&logs, nil))
+			o := &fakeOpener{share: gtm.SharedContent{Kind: gtm.ShareTargetItem, Title: "Shared", BodyMD: "Hello"}}
+			h := New(o, Config{Origin: "https://share.example.com", Logger: logger, TrustedProxyHops: 1})
+			mux := http.NewServeMux()
+			h.Register(mux, middleware.HTTPStack(logger, nil))
+			req := httptest.NewRequest(http.MethodGet, "https://share.example.com/s/"+token+suffix+"?secret="+token, nil)
+			req.RemoteAddr = "192.0.2.17:1234"
+			req.Header.Set("X-Forwarded-For", "198.51.100.42")
+			req.Header.Set("User-Agent", browser)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code)
+			require.Len(t, o.got, 1)
+			assert.Equal(t, token, o.got[0].Token)
+			assert.Equal(t, gtm.ShareClientBrowser, o.got[0].Client)
+			assert.Contains(t, logs.String(), "http request")
+			assert.Contains(t, logs.String(), "audit")
+			for _, secret := range []string{token, "192.0.2.17", "198.51.100.42"} {
+				assert.NotContains(t, logs.String(), secret)
+			}
+		})
+	}
 }
 
 func TestClassify(t *testing.T) {

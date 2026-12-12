@@ -270,6 +270,10 @@ func normalizeAutoSettings(kind AutoRuleKind, in AutoRuleSettings) (AutoRuleSett
 		if !slices.Contains(itemFormats, f) {
 			return out, invalid("formats", "unknown format")
 		}
+		// A deck is investor and sales material: a person approves each one.
+		if f == FormatDeck {
+			return out, invalid("formats", "a deck is approved by a person; no rule covers it")
+		}
 		if (kind == AutoRuleEmailSend) != f.EmailType() {
 			if kind == AutoRuleEmailSend {
 				return out, invalid("formats", "an email-send rule covers EMAIL and COLD_OUTREACH only")

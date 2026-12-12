@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -336,6 +337,9 @@ func TestLimitCPU_OnARealCommandCgroup(t *testing.T) {
 	if inherited, capped := inheritedCPUs(cgroupFS, rel); capped && inherited <= 1 {
 		t.Skip("capped at 1 CPU or less already")
 	}
+	if pid := strangerIn(t, dir); pid != "" {
+		t.Skipf("the cgroup is shared with process %s, which is not this test's line: splitting it would move a whole test run", pid)
+	}
 	cpuMax, err := os.ReadFile(filepath.Join(dir, "cpu.max"))
 	if err != nil {
 		t.Fatal(err)
@@ -376,6 +380,43 @@ func TestLimitCPU_OnARealCommandCgroup(t *testing.T) {
 	if sc, _ := os.ReadFile(filepath.Join(dir, "cgroup.subtree_control")); strings.TrimSpace(string(sc)) != "" {
 		t.Errorf("release left controllers enabled for children: %q", sc)
 	}
+}
+
+// strangerIn returns a process in cgroup dir that is neither this one nor one
+// of its ancestors, or "" when there is none. A daemon command cgroup holds
+// one command's line (the shell, go test, this binary), which is what the
+// wrapper splits. A release gate that runs `go test` over every package from
+// one command shares it with every other package's test binary, forking all
+// the while: the split moves them all, and release cannot empty its caller
+// cgroup while they fork into it (v1.56.2-rc.2: "release left
+// heavy-<pid>-caller in the cgroup").
+func strangerIn(t *testing.T, dir string) string {
+	t.Helper()
+	line := map[string]bool{}
+	for pid := strconv.Itoa(os.Getpid()); pid != "0" && pid != "" && !line[pid]; {
+		line[pid] = true
+		stat, err := os.ReadFile(filepath.Join("/proc", pid, "stat"))
+		if err != nil {
+			break
+		}
+		// The ppid is the second field after the parenthesised command,
+		// which may itself hold spaces and parentheses.
+		f := strings.Fields(string(stat[strings.LastIndexByte(string(stat), ')')+1:]))
+		if len(f) < 2 {
+			break
+		}
+		pid = f[1]
+	}
+	procs, err := os.ReadFile(filepath.Join(dir, "cgroup.procs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pid := range strings.Fields(string(procs)) {
+		if !line[pid] {
+			return pid
+		}
+	}
+	return ""
 }
 
 // inheritedShare is share clamped as the wrapper clamps it: to the cpu.max
