@@ -90,6 +90,9 @@ const (
 	// Defect reporting: an agent files a Reliant or forge bug with engineering
 	ToolReportBug = "report_bug"
 
+	// Inbox notices: a workflow tells the run's owner something in the Inbox
+	ToolNotify = "notify"
+
 	// Media tools
 	ToolGenerateImage = "generate_image"
 
@@ -236,6 +239,9 @@ const (
 	ToolGetGtmEventFinderConfig = "get_gtm_event_finder_config"
 	ToolSaveGtmEvents           = "save_gtm_events"
 	ToolParseGtmEventFeed       = "parse_gtm_event_feed"
+	// The hosted blog publisher's step: publish due held posts, republish
+	// a stale blog, list posts awaiting a press (node-exposed).
+	ToolRunGtmBlogPublisher = "run_gtm_blog_publisher"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -256,7 +262,7 @@ var AllToolNames = []string{
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
-	ToolGetGtmThread, ToolRecordGtmReply,
+	ToolGetGtmThread, ToolRecordGtmReply, ToolRunGtmBlogPublisher,
 	ToolListGtmSignalMonitors, ToolFilterNewGtmSignals, ToolSaveGtmSignals, ToolListGtmSignals, ToolSaveGtmSignalMonitor, ToolMarkGtmSignalsDigested,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
@@ -280,6 +286,7 @@ var AllToolNames = []string{
 	ToolSaveRecommendations,
 	ToolMetadataWriter,
 	ToolReportBug,
+	ToolNotify,
 	ToolComponentLibrary,
 	// Workflow editing
 	ToolCreateWorkflow, ToolEditWorkflow, ToolWriteWorkflow,
@@ -366,8 +373,8 @@ var AllToolTags = []string{
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
 	ToolAckGtmCrmSync, ToolFilterNewGtmSignals, ToolGenerateImage, ToolGetGtmDraftingBrief, ToolGetGtmEventFinderConfig,
-	ToolGetRun, ToolListGtmCrmOutbox, ToolListGtmSignalMonitors, ToolListGtmSignals, ToolMarkGtmSignalsDigested,
-	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolSaveGtmEvents, ToolSaveGtmSignals,
+	ToolGetRun, ToolListGtmCrmOutbox, ToolListGtmSignalMonitors, ToolListGtmSignals, ToolMarkGtmSignalsDigested, ToolNotify,
+	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvents, ToolSaveGtmSignals,
 	ToolSendToRun,
 }
 

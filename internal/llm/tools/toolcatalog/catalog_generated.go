@@ -1849,6 +1849,16 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"notify": {
+		Bindable: map[string]struct{}{
+			"body":            {},
+			"dedupe_key":      {},
+			"expires_in_days": {},
+			"link":            {},
+			"title":           {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"parse_gtm_event_feed": {
 		Bindable: map[string]struct{}{
 			"error":     {},
@@ -1985,6 +1995,10 @@ var generatedToolParams = map[string]ToolParams{
 			"id":       {},
 			"response": {},
 		},
+		Unbindable: map[string]string{},
+	},
+	"run_gtm_blog_publisher": {
+		Bindable:   map[string]struct{}{},
 		Unbindable: map[string]string{},
 	},
 	"run_scenario": {
@@ -2713,6 +2727,7 @@ var generatedFeatureGated = map[string]string{
 	"read_product_analytics":       "gtm",
 	"record_gtm_reply":             "gtm",
 	"resolve_gtm_crm_stage":        "gtm",
+	"run_gtm_blog_publisher":       "gtm",
 	"save_gtm_angle":               "gtm",
 	"save_gtm_campaign":            "gtm",
 	"save_gtm_channel":             "gtm",

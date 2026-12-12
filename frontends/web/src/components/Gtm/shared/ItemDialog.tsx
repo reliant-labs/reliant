@@ -44,7 +44,7 @@
 
 import { Code, ConnectError } from "@connectrpc/connect";
 import { AlertTriangle, CalendarCheck, CheckCircle2, Copy, ExternalLink, Hand, Mail, MailCheck, Pause, Pencil, Play, Send } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
 import Input from "@/components/forge-ui/input";
@@ -83,7 +83,10 @@ import { AssetPanel } from "./Assets";
 import { DeckPreview } from "./DeckPreview";
 import { useGtmOrgId } from "./GtmShell";
 import { composeLabel, composeTarget, isComposeNetwork, isPostUrlFor, postHosts, type ComposeNetwork } from "./compose";
+import { HostedBlogStep } from "./HostedBlogStep";
+import { ItemSavedContext } from "./itemSaved";
 import {
+  blogStepApplies,
   canApprove,
   canEdit,
   canMarkPublished,
@@ -113,8 +116,6 @@ export function ItemDialog({ itemId, item, onClose }: { itemId?: string | null; 
   return <LiveItemDialog key={id} id={id} seed={item?.id === id ? item : undefined} onClose={onClose} />;
 }
 
-/** A write in the dialog hands back the item it wrote, so the dialog shows that revision at once. */
-const ItemSavedContext = createContext<(item: GtmItem | undefined) => void>(() => {});
 
 /** The newest of the candidates, by revision; the first wins a tie. */
 export function newestItem(...candidates: (GtmItem | undefined)[]): GtmItem | undefined {
@@ -275,6 +276,8 @@ function OpenItemDialog({
               : []),
           ]}
         />
+
+        {blogStepApplies(item, channel) && <HostedBlogStep item={item} />}
 
         {postsByHand(item, channel) &&
           channel &&
@@ -715,6 +718,9 @@ function publishedNote(item: GtmItem): string {
   const pub = item.latestPublication;
   if (pub?.source === GtmPublicationSource.COMPOSE && isComposeNetwork(pub.integrationKind)) {
     return `Published on ${composeLabel(pub.integrationKind)} from its compose page.`;
+  }
+  if (pub?.source === GtmPublicationSource.HOSTED_BLOG) {
+    return "Published on the org's blog.";
   }
   return "Published outside GTM.";
 }

@@ -109,6 +109,8 @@ var serverSafeTools = map[string]struct{}{
 	ToolRequestMachine: {},
 	// Database reads and a Sentry event.
 	ToolReportBug: {},
+	// One row in the run owner's Inbox.
+	ToolNotify: {},
 	// The user's machines are acted on through the control plane, not by
 	// the run's own machine.
 	ToolListMachines: {}, ToolManageMachine: {}, ToolManageMachinePool: {},
@@ -134,7 +136,8 @@ var serverSafeTools = map[string]struct{}{
 	ToolGetGtmThread: {}, ToolRecordGtmReply: {}, ToolListGtmCrmOutbox: {}, ToolAckGtmCrmSync: {}, ToolPlanGtmCrmSetup: {}, ToolResolveGtmCrmStage: {},
 	ToolListGtmSignalMonitors: {}, ToolFilterNewGtmSignals: {}, ToolSaveGtmSignals: {}, ToolListGtmSignals: {}, ToolSaveGtmSignalMonitor: {}, ToolMarkGtmSignalsDigested: {},
 	ToolListGtmEvents: {}, ToolSaveGtmEvent: {}, ToolLinkGtmEventContact: {}, ToolGetGtmEventFinderConfig: {}, ToolSaveGtmEvents: {},
-	ToolParseGtmEventFeed: {},
+	ToolRunGtmBlogPublisher: {},
+	ToolParseGtmEventFeed:   {},
 }
 
 // noMachineOnlyTools are tools that exist only for a run with no machine, and

@@ -67,6 +67,7 @@ const (
 // satisfies it. Optional on the factory: nil makes every GTM tool report
 // that GTM is unavailable here.
 type GTMService interface {
+	RunBlogPublisher(ctx context.Context, actor gtm.Actor) (gtm.BlogPublisherRun, error)
 	ListStrategies(ctx context.Context, actor gtm.Actor, in gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
 	GetStrategy(ctx context.Context, actor gtm.Actor, in gtm.GetStrategyInput) (gtm.StrategyDetail, error)
 	CreateStrategy(ctx context.Context, actor gtm.Actor, in gtm.CreateStrategyInput) (gtm.Strategy, error)

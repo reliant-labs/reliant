@@ -198,6 +198,7 @@ type (
 	InboxItem_AutomationsOnPersonalAccounts  = sdk.InboxItem_AutomationsOnPersonalAccounts
 	InboxItem_ConnectionGrantRequest         = sdk.InboxItem_ConnectionGrantRequest
 	InboxItem_MlRemediation                  = sdk.InboxItem_MlRemediation
+	InboxItem_Notice                         = sdk.InboxItem_Notice
 	InboxItem_OrgProviderKeyRejected         = sdk.InboxItem_OrgProviderKeyRejected
 	InboxItem_Question                       = sdk.InboxItem_Question
 	InboxItem_Recovery                       = sdk.InboxItem_Recovery
@@ -206,6 +207,7 @@ type (
 	InboxItem_WorktreeMarked                 = sdk.InboxItem_WorktreeMarked
 	InboxItem_WorktreeReclaim                = sdk.InboxItem_WorktreeReclaim
 	InboxMlRemediation                       = sdk.InboxMlRemediation
+	InboxNotice                              = sdk.InboxNotice
 	InboxOrgProviderKeyRejected              = sdk.InboxOrgProviderKeyRejected
 	InboxQuestion                            = sdk.InboxQuestion
 	InboxRefusedAutomation                   = sdk.InboxRefusedAutomation
@@ -612,6 +614,7 @@ const (
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_RUN_PAUSED                        = sdk.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_RUN_PAUSED
 	InboxItemKind_INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST                     = sdk.InboxItemKind_INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST
 	InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION                               = sdk.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION
+	InboxItemKind_INBOX_ITEM_KIND_NOTICE                                       = sdk.InboxItemKind_INBOX_ITEM_KIND_NOTICE
 	InboxItemKind_INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED                    = sdk.InboxItemKind_INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED
 	InboxItemKind_INBOX_ITEM_KIND_PERSONAL_FUNDING                             = sdk.InboxItemKind_INBOX_ITEM_KIND_PERSONAL_FUNDING
 	InboxItemKind_INBOX_ITEM_KIND_QUESTION                                     = sdk.InboxItemKind_INBOX_ITEM_KIND_QUESTION
