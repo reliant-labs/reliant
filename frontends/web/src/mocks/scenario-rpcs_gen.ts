@@ -274,7 +274,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=ed6b25959cd13b7497520c5c4c877a64bd5e912745cb2e12aeafdaa56e993baf
+  // forge:hash=b9f822faa5e6d5eda48dc0cb545a05c596a42ab5d527302155be61cc7d94a17e
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/GetGtmOrgEnablement"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementResponseSchema>>;
@@ -374,6 +374,12 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/ListCrmConnectors"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").ListCrmConnectorsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").ListCrmConnectorsResponseSchema>>;
     "reliant.v1.GtmService/UpsertCrmConnector"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").UpsertCrmConnectorRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").UpsertCrmConnectorResponseSchema>>;
     "reliant.v1.GtmService/TestCrmConnector"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").TestCrmConnectorRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").TestCrmConnectorResponseSchema>>;
+    "reliant.v1.GtmService/CreateShareLink"?: (req: import("@/gen/reliant/v1/gtm_share_pb").CreateShareLinkRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_share_pb").CreateShareLinkResponseSchema>>;
+    "reliant.v1.GtmService/ActivateShareLink"?: (req: import("@/gen/reliant/v1/gtm_share_pb").ActivateShareLinkRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_share_pb").ActivateShareLinkResponseSchema>>;
+    "reliant.v1.GtmService/RevokeShareLink"?: (req: import("@/gen/reliant/v1/gtm_share_pb").RevokeShareLinkRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_share_pb").RevokeShareLinkResponseSchema>>;
+    "reliant.v1.GtmService/UpdateShareLink"?: (req: import("@/gen/reliant/v1/gtm_share_pb").UpdateShareLinkRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_share_pb").UpdateShareLinkResponseSchema>>;
+    "reliant.v1.GtmService/ListShareLinks"?: (req: import("@/gen/reliant/v1/gtm_share_pb").ListShareLinksRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_share_pb").ListShareLinksResponseSchema>>;
+    "reliant.v1.GtmService/ListShareViews"?: (req: import("@/gen/reliant/v1/gtm_share_pb").ListShareViewsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_share_pb").ListShareViewsResponseSchema>>;
     "reliant.v1.GtmService/GetGtmSettings"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").GetGtmSettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").GetGtmSettingsResponseSchema>>;
     "reliant.v1.GtmService/UpdateGtmSettings"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").UpdateGtmSettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").UpdateGtmSettingsResponseSchema>>;
     "reliant.v1.GtmService/UpdateGtmEventPreferences"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").UpdateGtmEventPreferencesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").UpdateGtmEventPreferencesResponseSchema>>;

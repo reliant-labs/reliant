@@ -343,6 +343,27 @@ type Service interface {
 	// them to the asset's own key; a refusal deletes both objects and the
 	// row. An expired PENDING asset is ErrAssetUploadExpired, and deleted.
 	ConfirmAssetUpload(ctx context.Context, actor Actor, in ConfirmAssetUploadInput) (Asset, error)
+	// CreateShareLink makes a share link to an item or a READY asset of the
+	// org, and returns its URL (the only time it is returned). An agent
+	// makes DRAFT links only; Activate is a person's. No share origin is
+	// ErrShareLinksUnavailable.
+	CreateShareLink(ctx context.Context, actor Actor, in CreateShareLinkInput) (ShareLink, error)
+	// ActivateShareLink makes a DRAFT link serve, snapshotting its item. A
+	// person's act.
+	ActivateShareLink(ctx context.Context, actor Actor, in ShareLinkRef) (ShareLink, error)
+	// RevokeShareLink stops a link for good. A person's act.
+	RevokeShareLink(ctx context.Context, actor Actor, in ShareLinkRef) (ShareLink, error)
+	// UpdateShareLink changes a link's label or expiry, or re-snapshots an
+	// active item link. A person's act.
+	UpdateShareLink(ctx context.Context, actor Actor, in UpdateShareLinkInput) (ShareLink, error)
+	// ListShareLinks lists the links to one item or one asset.
+	ListShareLinks(ctx context.Context, actor Actor, in ListShareLinksInput) (ListShareLinksResult, error)
+	// ListShareViews lists a link's recorded opens.
+	ListShareViews(ctx context.Context, actor Actor, in ListShareViewsInput) (ListShareViewsResult, error)
+	// OpenShare is the public share page's read of a token, recording the
+	// open: no actor. Every refusal is the bare ErrNotFound.
+	OpenShare(ctx context.Context, in OpenShareInput) (SharedContent, error)
+
 	// GetAssetDownload returns a short-lived URL for a READY asset: inline
 	// for raster images and mp4/webm, an attachment otherwise. A READY row
 	// whose object is missing is ErrAssetNotReady.
@@ -1017,6 +1038,26 @@ type Store interface {
 	// LivePublication returns orgID's HELD or PUBLISHED publication of item
 	// itemID to channel channelID; ErrNotFound when none.
 	LivePublication(ctx context.Context, orgID, itemID, channelID string) (*store.GtmPublication, error)
+	// CreateShareLink inserts row (its ID and token hash set by the caller).
+	CreateShareLink(ctx context.Context, row *store.GtmShareLink) error
+	// GetShareLink returns orgID's share link id.
+	GetShareLink(ctx context.Context, orgID, id string) (*store.GtmShareLink, error)
+	// ShareLinkByTokenHash returns the share link whose token hashes to
+	// hash, in any org; none is ErrNotFound.
+	ShareLinkByTokenHash(ctx context.Context, hash string) (*store.GtmShareLink, error)
+	// UpdateShareLink writes row's status, label, expiry, snapshot,
+	// activation and revocation at revision expected
+	// (ErrRevisionConflict otherwise), stamping revision expected+1.
+	UpdateShareLink(ctx context.Context, row *store.GtmShareLink, expected int32) error
+	// ListShareLinks returns the links f matches, newest first.
+	ListShareLinks(ctx context.Context, f ShareLinkFilter) ([]*store.GtmShareLink, error)
+	// RecordShareView records view on its ACTIVE link: counted moves the
+	// link's view_count, first_viewed_at and last_viewed_at; the view row
+	// is stored while the link has stored fewer than maxStored. first
+	// reports that this was the link's first counted view.
+	RecordShareView(ctx context.Context, view *store.GtmShareView, counted bool, maxStored int) (first bool, err error)
+	// ListShareViews returns orgID's views of link linkID, newest first.
+	ListShareViews(ctx context.Context, orgID, linkID string, limit, offset int) ([]*store.GtmShareView, error)
 	// ListPublications returns orgID's publications of item itemID, every
 	// channel and status, newest first: the newest limit of them (every one
 	// for limit 0).
@@ -1543,6 +1584,10 @@ type Deps struct {
 	// workflow template available.
 	// forge:optional-dep
 	Tools ToolCatalog
+	// ShareNotices tells a share link's creator of its first open (the
+	// Inbox notice); nil records the open only.
+	// forge:optional-dep
+	ShareNotices ShareNotices
 	// BlogHost publishes the org's hosted blog site (control-plane); nil
 	// means this deployment cannot host a blog, and every blog write is
 	// ErrBlogUnavailable.

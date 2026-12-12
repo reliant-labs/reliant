@@ -59,6 +59,7 @@
         "GtmAssetSweep",
         "GtmAssets",
         "GtmDomain",
+        "GtmSharePage",
         "HTTPRoutes",
         "Inbox",
         "InputOptions",
@@ -23285,6 +23286,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ActivateShareLink",
+          "name": "ActivateShareLink",
+          "input": "reliant.v1.ActivateShareLinkRequest",
+          "output": "reliant.v1.ActivateShareLinkResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/AddCampaignStep",
           "name": "AddCampaignStep",
           "input": "reliant.v1.AddCampaignStepRequest",
@@ -23419,6 +23430,16 @@
           "name": "CreateItem",
           "input": "reliant.v1.CreateItemRequest",
           "output": "reliant.v1.CreateItemResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/CreateShareLink",
+          "name": "CreateShareLink",
+          "input": "reliant.v1.CreateShareLinkRequest",
+          "output": "reliant.v1.CreateShareLinkResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -23945,6 +23966,26 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListShareLinks",
+          "name": "ListShareLinks",
+          "input": "reliant.v1.ListShareLinksRequest",
+          "output": "reliant.v1.ListShareLinksResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListShareViews",
+          "name": "ListShareViews",
+          "input": "reliant.v1.ListShareViewsRequest",
+          "output": "reliant.v1.ListShareViewsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListStrategies",
           "name": "ListStrategies",
           "input": "reliant.v1.ListStrategiesRequest",
@@ -24079,6 +24120,16 @@
           "name": "RetryCrmSync",
           "input": "reliant.v1.RetryCrmSyncRequest",
           "output": "reliant.v1.RetryCrmSyncResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/RevokeShareLink",
+          "name": "RevokeShareLink",
+          "input": "reliant.v1.RevokeShareLinkRequest",
+          "output": "reliant.v1.RevokeShareLinkResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -24299,6 +24350,16 @@
           "name": "UpdatePositioning",
           "input": "reliant.v1.UpdatePositioningRequest",
           "output": "reliant.v1.UpdatePositioningResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpdateShareLink",
+          "name": "UpdateShareLink",
+          "input": "reliant.v1.UpdateShareLinkRequest",
+          "output": "reliant.v1.UpdateShareLinkResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -26735,6 +26796,148 @@
             "Description": "TestCrmConnector renders a made-up sample row of every kind with a\nmapping, stored or not, so a person sees the calls it would make. A\nperson's act: an agent is PermissionDenied."
           },
           {
+            "Name": "CreateShareLink",
+            "InputType": "CreateShareLinkRequest",
+            "OutputType": "CreateShareLinkResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateShareLinkRequest",
+            "OutputTypeFQ": "reliant.v1.CreateShareLinkResponse",
+            "InputProtoFile": "reliant/v1/gtm_share.proto",
+            "OutputProtoFile": "reliant/v1/gtm_share.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "gtm_share_link",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CreateShareLink makes a share link to an item or a READY asset of the\norg (gtm_share.proto), and returns its url once. An agent makes DRAFT\nlinks only (activate is PermissionDenied for one); a person may make\nand activate one in the same call. A per-recipient link names a contact\nof the org. Share links off on this server (no share origin) is\nUnavailable; an asset link with storage not configured is Unavailable."
+          },
+          {
+            "Name": "ActivateShareLink",
+            "InputType": "ActivateShareLinkRequest",
+            "OutputType": "ActivateShareLinkResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ActivateShareLinkRequest",
+            "OutputTypeFQ": "reliant.v1.ActivateShareLinkResponse",
+            "InputProtoFile": "reliant/v1/gtm_share.proto",
+            "OutputProtoFile": "reliant/v1/gtm_share.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "activate",
+              "TargetKind": "gtm_share_link",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ActivateShareLink makes a DRAFT link serve: an item link snapshots the\nitem as it is now. A person's act (PermissionDenied for an agent). A\nlink that is not DRAFT is FailedPrecondition; a stale\nexpected_revision is Aborted."
+          },
+          {
+            "Name": "RevokeShareLink",
+            "InputType": "RevokeShareLinkRequest",
+            "OutputType": "RevokeShareLinkResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RevokeShareLinkRequest",
+            "OutputTypeFQ": "reliant.v1.RevokeShareLinkResponse",
+            "InputProtoFile": "reliant/v1/gtm_share.proto",
+            "OutputProtoFile": "reliant/v1/gtm_share.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "revoke",
+              "TargetKind": "gtm_share_link",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "RevokeShareLink stops a DRAFT or ACTIVE link for good: from then on it\nanswers the same 404 an unknown link does. A person's act\n(PermissionDenied for an agent). Revoking a revoked link is\nFailedPrecondition."
+          },
+          {
+            "Name": "UpdateShareLink",
+            "InputType": "UpdateShareLinkRequest",
+            "OutputType": "UpdateShareLinkResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateShareLinkRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateShareLinkResponse",
+            "InputProtoFile": "reliant/v1/gtm_share.proto",
+            "OutputProtoFile": "reliant/v1/gtm_share.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_share_link",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateShareLink changes a link that is not revoked: its label, its\nexpiry, and (an active item link) re-snapshots the item. A person's act\n(PermissionDenied for an agent)."
+          },
+          {
+            "Name": "ListShareLinks",
+            "InputType": "ListShareLinksRequest",
+            "OutputType": "ListShareLinksResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListShareLinksRequest",
+            "OutputTypeFQ": "reliant.v1.ListShareLinksResponse",
+            "InputProtoFile": "reliant/v1/gtm_share.proto",
+            "OutputProtoFile": "reliant/v1/gtm_share.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListShareLinks lists the links to an item or an asset (exactly one),\nnewest first, without their urls."
+          },
+          {
+            "Name": "ListShareViews",
+            "InputType": "ListShareViewsRequest",
+            "OutputType": "ListShareViewsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListShareViewsRequest",
+            "OutputTypeFQ": "reliant.v1.ListShareViewsResponse",
+            "InputProtoFile": "reliant/v1/gtm_share.proto",
+            "OutputProtoFile": "reliant/v1/gtm_share.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListShareViews lists a link's recorded opens, newest first."
+          },
+          {
             "Name": "GetGtmSettings",
             "InputType": "GetGtmSettingsRequest",
             "OutputType": "GetGtmSettingsResponse",
@@ -27189,6 +27392,31 @@
               "Name": "already_settled",
               "ProtoType": "bool",
               "IsOptional": false
+            }
+          ],
+          "ActivateShareLinkRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ActivateShareLinkResponse": [
+            {
+              "Name": "link",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmShareLink"
             }
           ],
           "AddCampaignStepRequest": [
@@ -27817,6 +28045,62 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItem"
+            }
+          ],
+          "CreateShareLinkRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "item_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "asset_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "recipient_contact_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "label",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expires_at",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "allow_download",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "notify_on_view",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "activate",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "CreateShareLinkResponse": [
+            {
+              "Name": "link",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmShareLink"
             }
           ],
           "CreateStrategyRequest": [
@@ -29437,6 +29721,81 @@
               "IsOptional": false
             }
           ],
+          "ListShareLinksRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "item_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "asset_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListShareLinksResponse": [
+            {
+              "Name": "links",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmShareLink"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListShareViewsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "link_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListShareViewsResponse": [
+            {
+              "Name": "views",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmShareView"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
           "ListStrategiesRequest": [
             {
               "Name": "org_id",
@@ -29859,6 +30218,31 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmCrmOutboxRow"
+            }
+          ],
+          "RevokeShareLinkRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "RevokeShareLinkResponse": [
+            {
+              "Name": "link",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmShareLink"
             }
           ],
           "SaveGtmBlogRequest": [
@@ -30845,6 +31229,52 @@
               "MessageType": "reliant.v1.GtmPositioning"
             }
           ],
+          "UpdateShareLinkRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "label",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "expires_at",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "clear_expires_at",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "resnapshot",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "UpdateShareLinkResponse": [
+            {
+              "Name": "link",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmShareLink"
+            }
+          ],
           "UpdateStrategyRequest": [
             {
               "Name": "org_id",
@@ -31784,6 +32214,36 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.ActivateShareLinkRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            }
+          ],
+          "reliant.v1.ActivateShareLinkResponse": [
+            {
+              "name": "link",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmShareLink"
+            }
+          ],
           "reliant.v1.AddCampaignStepRequest": [
             {
               "name": "org_id",
@@ -32496,6 +32956,68 @@
               "name": "item",
               "kind": "message",
               "type_name": "reliant.v1.GtmItem"
+            }
+          ],
+          "reliant.v1.CreateShareLinkRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "item_id",
+              "kind": "string",
+              "oneof": "target",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "asset_id",
+              "kind": "string",
+              "oneof": "target",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "recipient_contact_id",
+              "kind": "string"
+            },
+            {
+              "name": "label",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "expires_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "allow_download",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "notify_on_view",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "activate",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.CreateShareLinkResponse": [
+            {
+              "name": "link",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmShareLink"
             }
           ],
           "reliant.v1.CreateStrategyRequest": [
@@ -36383,6 +36905,151 @@
               "type_name": "reliant.v1.GtmLinkSettings"
             }
           ],
+          "reliant.v1.GtmShareLink": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "target_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmShareTargetKind"
+            },
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "asset_id",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmShareLinkStatus"
+            },
+            {
+              "name": "recipient_contact_id",
+              "kind": "string"
+            },
+            {
+              "name": "recipient_label",
+              "kind": "string"
+            },
+            {
+              "name": "label",
+              "kind": "string"
+            },
+            {
+              "name": "snapshot_title",
+              "kind": "string"
+            },
+            {
+              "name": "snapshot_revision",
+              "kind": "int32"
+            },
+            {
+              "name": "expires_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "allow_download",
+              "kind": "bool"
+            },
+            {
+              "name": "notify_on_view",
+              "kind": "bool"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "activated_by",
+              "kind": "string"
+            },
+            {
+              "name": "activated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "revoked_by",
+              "kind": "string"
+            },
+            {
+              "name": "revoked_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "view_count",
+              "kind": "int32"
+            },
+            {
+              "name": "first_viewed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "last_viewed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "live",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmShareView": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "link_id",
+              "kind": "string"
+            },
+            {
+              "name": "viewed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmShareViewKind"
+            },
+            {
+              "name": "client",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmShareClient"
+            }
+          ],
           "reliant.v1.GtmSkipChannelTypes": [
             {
               "name": "types",
@@ -37647,6 +38314,95 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.ListShareLinksRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "item_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "asset_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListShareLinksResponse": [
+            {
+              "name": "links",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmShareLink",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListShareViewsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "link_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListShareViewsResponse": [
+            {
+              "name": "views",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmShareView",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.ListStrategiesRequest": [
             {
               "name": "org_id",
@@ -38138,6 +38894,36 @@
               "name": "row",
               "kind": "message",
               "type_name": "reliant.v1.GtmCrmOutboxRow"
+            }
+          ],
+          "reliant.v1.RevokeShareLinkRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            }
+          ],
+          "reliant.v1.RevokeShareLinkResponse": [
+            {
+              "name": "link",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmShareLink"
             }
           ],
           "reliant.v1.SaveGtmBlogRequest": [
@@ -39292,6 +40078,57 @@
               "type_name": "reliant.v1.GtmPositioning"
             }
           ],
+          "reliant.v1.UpdateShareLinkRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            },
+            {
+              "name": "label",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "expires_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "clear_expires_at",
+              "kind": "bool"
+            },
+            {
+              "name": "resnapshot",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.UpdateShareLinkResponse": [
+            {
+              "name": "link",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmShareLink"
+            }
+          ],
           "reliant.v1.UpdateStrategyRequest": [
             {
               "name": "org_id",
@@ -40390,6 +41227,8 @@
         "SchemaFiles": {
           "reliant.v1.AckCrmSyncRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.AckCrmSyncResponse": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.ActivateShareLinkRequest": "reliant/v1/gtm_share.proto",
+          "reliant.v1.ActivateShareLinkResponse": "reliant/v1/gtm_share.proto",
           "reliant.v1.AddCampaignStepRequest": "reliant/v1/gtm_steps.proto",
           "reliant.v1.AddCampaignStepResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.AddContactsToCampaignRequest": "reliant/v1/gtm_prospects.proto",
@@ -40418,6 +41257,8 @@
           "reliant.v1.CreateIdeaResponse": "reliant/v1/gtm.proto",
           "reliant.v1.CreateItemRequest": "reliant/v1/gtm.proto",
           "reliant.v1.CreateItemResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.CreateShareLinkRequest": "reliant/v1/gtm_share.proto",
+          "reliant.v1.CreateShareLinkResponse": "reliant/v1/gtm_share.proto",
           "reliant.v1.CreateStrategyRequest": "reliant/v1/gtm.proto",
           "reliant.v1.CreateStrategyResponse": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteAssetRequest": "reliant/v1/gtm.proto",
@@ -40538,6 +41379,8 @@
           "reliant.v1.GtmPublication": "reliant/v1/gtm.proto",
           "reliant.v1.GtmSendAs": "reliant/v1/gtm.proto",
           "reliant.v1.GtmSettings": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.GtmShareLink": "reliant/v1/gtm_share.proto",
+          "reliant.v1.GtmShareView": "reliant/v1/gtm_share.proto",
           "reliant.v1.GtmSkipChannelTypes": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GtmStrategy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategyLibraryEntry": "reliant/v1/gtm.proto",
@@ -40591,6 +41434,10 @@
           "reliant.v1.ListMetricSnapshotsResponse": "reliant/v1/gtm_metrics.proto",
           "reliant.v1.ListPositioningRevisionsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListPositioningRevisionsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListShareLinksRequest": "reliant/v1/gtm_share.proto",
+          "reliant.v1.ListShareLinksResponse": "reliant/v1/gtm_share.proto",
+          "reliant.v1.ListShareViewsRequest": "reliant/v1/gtm_share.proto",
+          "reliant.v1.ListShareViewsResponse": "reliant/v1/gtm_share.proto",
           "reliant.v1.ListStrategiesRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategiesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategyLibraryRequest": "reliant/v1/gtm.proto",
@@ -40619,6 +41466,8 @@
           "reliant.v1.RestorePositioningRevisionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RetryCrmSyncRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.RetryCrmSyncResponse": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.RevokeShareLinkRequest": "reliant/v1/gtm_share.proto",
+          "reliant.v1.RevokeShareLinkResponse": "reliant/v1/gtm_share.proto",
           "reliant.v1.SaveGtmBlogRequest": "reliant/v1/gtm_blog.proto",
           "reliant.v1.SaveGtmBlogResponse": "reliant/v1/gtm_blog.proto",
           "reliant.v1.SetAutoRulesPausedRequest": "reliant/v1/gtm.proto",
@@ -40663,6 +41512,8 @@
           "reliant.v1.UpdateItemResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdatePositioningRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdatePositioningResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UpdateShareLinkRequest": "reliant/v1/gtm_share.proto",
+          "reliant.v1.UpdateShareLinkResponse": "reliant/v1/gtm_share.proto",
           "reliant.v1.UpdateStrategyRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateStrategyResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateStyleGuideRequest": "reliant/v1/gtm_voice.proto",
@@ -41009,6 +41860,29 @@
             "GTM_SEND_METHOD_UNSPECIFIED",
             "GTM_SEND_METHOD_GMAIL",
             "GTM_SEND_METHOD_MAIL_APP"
+          ],
+          "reliant.v1.GtmShareClient": [
+            "GTM_SHARE_CLIENT_UNSPECIFIED",
+            "GTM_SHARE_CLIENT_BROWSER",
+            "GTM_SHARE_CLIENT_MAIL_SCANNER",
+            "GTM_SHARE_CLIENT_LINK_PREVIEW",
+            "GTM_SHARE_CLIENT_OTHER"
+          ],
+          "reliant.v1.GtmShareLinkStatus": [
+            "GTM_SHARE_LINK_STATUS_UNSPECIFIED",
+            "GTM_SHARE_LINK_STATUS_DRAFT",
+            "GTM_SHARE_LINK_STATUS_ACTIVE",
+            "GTM_SHARE_LINK_STATUS_REVOKED"
+          ],
+          "reliant.v1.GtmShareTargetKind": [
+            "GTM_SHARE_TARGET_KIND_UNSPECIFIED",
+            "GTM_SHARE_TARGET_KIND_ITEM",
+            "GTM_SHARE_TARGET_KIND_ASSET"
+          ],
+          "reliant.v1.GtmShareViewKind": [
+            "GTM_SHARE_VIEW_KIND_UNSPECIFIED",
+            "GTM_SHARE_VIEW_KIND_VIEW",
+            "GTM_SHARE_VIEW_KIND_DOWNLOAD"
           ],
           "reliant.v1.GtmStrategyCategory": [
             "GTM_STRATEGY_CATEGORY_UNSPECIFIED",
@@ -41413,6 +42287,29 @@
             1,
             2
           ],
+          "reliant.v1.GtmShareClient": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.GtmShareLinkStatus": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.GtmShareTargetKind": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.GtmShareViewKind": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.GtmStrategyCategory": [
             0,
             1,
@@ -41674,6 +42571,22 @@
           "reliant.v1.GtmSendMethod": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmSendMethod"
+          },
+          "reliant.v1.GtmShareClient": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmShareClient"
+          },
+          "reliant.v1.GtmShareLinkStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmShareLinkStatus"
+          },
+          "reliant.v1.GtmShareTargetKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmShareTargetKind"
+          },
+          "reliant.v1.GtmShareViewKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmShareViewKind"
           },
           "reliant.v1.GtmStrategyCategory": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -83682,6 +84595,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "GtmSharePage",
+      "name": "GtmSharePage",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.GtmSharePage",
+      "source": {
+        "path": "internal/app/providers_gtm.go",
+        "symbol": "NewGtmSharePage"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "HTTPRoutes",
       "name": "HTTPRoutes",
       "kind": "provider",
@@ -89569,6 +90494,19 @@
       ],
       "providers": [
         "GtmDomain"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SvcGtm",
+      "field": "SharePage",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/gtm.SharePageRoutes",
+      "methods": [],
+      "candidates": [
+        "GtmSharePage"
+      ],
+      "providers": [
+        "GtmSharePage"
       ],
       "resolution": "composition_expression"
     },

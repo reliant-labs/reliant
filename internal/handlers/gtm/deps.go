@@ -5,6 +5,7 @@ package gtm
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/gtm"
@@ -68,6 +69,12 @@ type ServiceService interface {
 	ListWorkflowTemplates(ctx context.Context, actor gtm.Actor, in gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
 	ResolveInDoubtSend(ctx context.Context, actor gtm.Actor, in gtm.ResolveInDoubtSendInput) (gtm.Item, error)
 	RecordItemPublication(ctx context.Context, actor gtm.Actor, in gtm.RecordItemPublicationInput) (gtm.Item, gtm.Publication, error)
+	CreateShareLink(ctx context.Context, actor gtm.Actor, in gtm.CreateShareLinkInput) (gtm.ShareLink, error)
+	ActivateShareLink(ctx context.Context, actor gtm.Actor, in gtm.ShareLinkRef) (gtm.ShareLink, error)
+	RevokeShareLink(ctx context.Context, actor gtm.Actor, in gtm.ShareLinkRef) (gtm.ShareLink, error)
+	UpdateShareLink(ctx context.Context, actor gtm.Actor, in gtm.UpdateShareLinkInput) (gtm.ShareLink, error)
+	ListShareLinks(ctx context.Context, actor gtm.Actor, in gtm.ListShareLinksInput) (gtm.ListShareLinksResult, error)
+	ListShareViews(ctx context.Context, actor gtm.Actor, in gtm.ListShareViewsInput) (gtm.ListShareViewsResult, error)
 	GetBlog(ctx context.Context, actor gtm.Actor) (gtm.BlogStatus, error)
 	SaveBlog(ctx context.Context, actor gtm.Actor, in gtm.SaveBlogInput) (gtm.Blog, error)
 	PublishItemToBlog(ctx context.Context, actor gtm.Actor, in gtm.PublishItemToBlogInput) (gtm.Item, gtm.Publication, gtm.Blog, error)
@@ -130,4 +137,10 @@ type ServiceService interface {
 	SetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetDraftingBrief(ctx context.Context, actor gtm.Actor, in gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
+}
+
+// SharePageRoutes mounts the public share-link page (internal/gtm/sharepage)
+// on the API's plain-HTTP mux.
+type SharePageRoutes interface {
+	Register(mux *http.ServeMux, stack func(http.Handler) http.Handler)
 }

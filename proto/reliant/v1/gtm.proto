@@ -14,6 +14,7 @@ import "reliant/v1/gtm_events.proto";
 import "reliant/v1/gtm_metrics.proto";
 import "reliant/v1/gtm_outcomes.proto";
 import "reliant/v1/gtm_prospects.proto";
+import "reliant/v1/gtm_share.proto";
 import "reliant/v1/gtm_steps.proto";
 import "reliant/v1/gtm_voice.proto";
 import "reliant/v1/gtm_workflows.proto";
@@ -60,7 +61,9 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 // while they are DRAFT or REVIEW) and proposes claims. The item lifecycle is on
 // GtmItemStatus, the claim rules on UpsertClaim. Nothing here publishes or
 // sends: there is no publish rpc, and an item becomes SENT only through the
-// approved email path.
+// approved email path. The one thing that makes content readable outside
+// the org is a share link a person activates (CreateShareLink with
+// activate, ActivateShareLink; gtm_share.proto).
 //
 // Ideas are folded into strategies. The idea rpcs, messages and enums are
 // deprecated: every idea rpc answers Unimplemented (NotFound for an org GTM
@@ -1688,6 +1691,99 @@ service GtmService {
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "renders sample rows; stores nothing"}
+    };
+  }
+
+  // CreateShareLink makes a share link to an item or a READY asset of the
+  // org (gtm_share.proto), and returns its url once. An agent makes DRAFT
+  // links only (activate is PermissionDenied for one); a person may make
+  // and activate one in the same call. A per-recipient link names a contact
+  // of the org. Share links off on this server (no share origin) is
+  // Unavailable; an asset link with storage not configured is Unavailable.
+  rpc CreateShareLink(CreateShareLinkRequest) returns (CreateShareLinkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "gtm_share_link"
+          id: "response.link.id"
+        }
+        scope: "org_id"
+        detail: ["response.link.status"]
+      }
+    };
+  }
+
+  // ActivateShareLink makes a DRAFT link serve: an item link snapshots the
+  // item as it is now. A person's act (PermissionDenied for an agent). A
+  // link that is not DRAFT is FailedPrecondition; a stale
+  // expected_revision is Aborted.
+  rpc ActivateShareLink(ActivateShareLinkRequest) returns (ActivateShareLinkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "activate"
+        target: {
+          kind: "gtm_share_link"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // RevokeShareLink stops a DRAFT or ACTIVE link for good: from then on it
+  // answers the same 404 an unknown link does. A person's act
+  // (PermissionDenied for an agent). Revoking a revoked link is
+  // FailedPrecondition.
+  rpc RevokeShareLink(RevokeShareLinkRequest) returns (RevokeShareLinkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "revoke"
+        target: {
+          kind: "gtm_share_link"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // UpdateShareLink changes a link that is not revoked: its label, its
+  // expiry, and (an active item link) re-snapshots the item. A person's act
+  // (PermissionDenied for an agent).
+  rpc UpdateShareLink(UpdateShareLinkRequest) returns (UpdateShareLinkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_share_link"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListShareLinks lists the links to an item or an asset (exactly one),
+  // newest first, without their urls.
+  rpc ListShareLinks(ListShareLinksRequest) returns (ListShareLinksResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // ListShareViews lists a link's recorded opens, newest first.
+  rpc ListShareViews(ListShareViewsRequest) returns (ListShareViewsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
     };
   }
 

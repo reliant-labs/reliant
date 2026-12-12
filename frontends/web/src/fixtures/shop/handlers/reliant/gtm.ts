@@ -275,6 +275,11 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/ListCrmConnectors",
   "reliant.v1.GtmService/UpsertCrmConnector",
   "reliant.v1.GtmService/UpdateGtmSettings",
+  // Share links (gtm_share.proto).
+  "reliant.v1.GtmService/CreateShareLink",
+  "reliant.v1.GtmService/ActivateShareLink",
+  "reliant.v1.GtmService/RevokeShareLink",
+  "reliant.v1.GtmService/UpdateShareLink",
   // The org switch (GtmService.SetGtmOrgEnabled): refused, the preview offers no switch.
   "reliant.v1.GtmService/SetGtmOrgEnabled",
   // Events (gtm_events.proto).
@@ -1733,6 +1738,34 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       });
       const next = create(GtmItemSchema, { ...current, status: GtmItemStatus.PUBLISHED, publishedUrl: postUrl, revision: current.revision + 1, updatedAt: nowTs() });
       return { item: put(state().items, next), publication };
+    },
+    // ── Share links ──────────────────────────────────────────────────────────
+    // The preview has no share site: the lists are empty, and making or
+    // changing a link answers as a server without share links does.
+    listShareLinks: (req) => {
+      org(req.orgId);
+      if ((req.itemId === undefined) === (req.assetId === undefined)) throw invalid("item_id", "exactly one of item_id and asset_id");
+      return { links: [], nextPageToken: "" };
+    },
+    listShareViews: (req) => {
+      org(req.orgId);
+      throw new ConnectError("not found", Code.NotFound);
+    },
+    createShareLink: (req) => {
+      org(req.orgId);
+      throw new ConnectError("share links are not turned on in the preview", Code.Unavailable);
+    },
+    activateShareLink: (req) => {
+      org(req.orgId);
+      throw new ConnectError("share links are not turned on in the preview", Code.Unavailable);
+    },
+    revokeShareLink: (req) => {
+      org(req.orgId);
+      throw new ConnectError("not found", Code.NotFound);
+    },
+    updateShareLink: (req) => {
+      org(req.orgId);
+      throw new ConnectError("not found", Code.NotFound);
     },
     // Sent from the person's own mail app: SENT with no Gmail message.
     markItemEmailSent: (req) => {

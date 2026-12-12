@@ -173,15 +173,20 @@ _migrate = wl.migrate | _host_only | {
 }
 _migrate = _migrate | {env = _env(_migrate)}
 
+# GTM share links are served by the API on their own host (GtmConfig
+# share_origin). A dev stack has one host, so the API's own address stands
+# in for it; the worker names the same origin in the links its agent makes.
+_share_origin = {GTM_SHARE_ORIGIN = "http://localhost:${ports.api}"}
+
 _api = wl.api_server | _host_only | {
     runtime = _host(".air.api.toml", [ports.api, ports.api_health])
-    env = {PUBLIC_URL = "http://localhost:${ports.api}", **wl.GTM_ASSETS_ENV}
+    env = {PUBLIC_URL = "http://localhost:${ports.api}", **wl.GTM_ASSETS_ENV, **_share_origin}
 }
 _api = _api | {env = _env(_api)}
 
 _worker = wl.temporal_worker | _host_only | {
     runtime = _host(".air.worker.toml", [ports.worker_health])
-    env = wl.GTM_ASSETS_ENV
+    env = {**wl.GTM_ASSETS_ENV, **_share_origin}
 }
 _worker = _worker | {env = _env(_worker)}
 
