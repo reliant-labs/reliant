@@ -29,6 +29,49 @@ const (
 
 var testSecretRef = secretexec.SecretRef{Environment: "reliant/prod", Name: "CLOUDFLARE_API_TOKEN"}
 
+<<<<<<< HEAD
+=======
+func TestSecretExecRejectsLaunchersAndTracksInterpreterAliases(t *testing.T) {
+	skipUnlessPOSIX(t)
+	dir := t.TempDir()
+	script := writeScript(t, dir, "use.sh", "true")
+	argv := []string{"/usr/bin/env", "/bin/sh", script}
+	// Neither the original nor mutated env-launched script may be approved.
+	if _, err := preparedFiles(argv, dir); err == nil {
+		t.Fatal("env launcher accepted")
+	}
+	writeScript(t, dir, "use.sh", "echo replacement")
+	if _, err := preparedFiles(argv, dir); err == nil {
+		t.Fatal("mutated env launcher accepted")
+	}
+	// A forged/old approval must be refused by exec.run before it can take
+	// or open any sealed secret (there is deliberately no pending key).
+	err := checkSecretExec(context.Background(), daemon.RunCommandRequest{
+		Argv: argv, WorkingDir: dir,
+		SecretEnv: &secretexec.SealedSecretEnv{ExecID: "no-key", ArgvSHA256: secretexec.ArgvDigest(argv), Vars: []secretexec.SealedVar{{EnvVar: "TOKEN"}}},
+	})
+	if err == nil || !strings.Contains(err.Error(), "launcher") {
+		t.Fatalf("expected launcher refusal before secrets: %v", err)
+	}
+	alias := filepath.Join(dir, "custom-interpreter")
+	if err := os.Symlink("/bin/sh", alias); err != nil {
+		t.Fatal(err)
+	}
+	before, err := preparedFiles([]string{alias, script}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeScript(t, dir, "use.sh", "echo changed-again")
+	after, err := preparedFiles([]string{alias, script}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before) != 2 || secretexec.FilesDigest(before) == secretexec.FilesDigest(after) {
+		t.Fatal("alias omitted script from approval")
+	}
+}
+
+>>>>>>> refs/remotes/origin/main
 func skipUnlessPOSIX(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -429,9 +472,15 @@ func TestExecPrepare_DescribesTheCheckout(t *testing.T) {
 		t.Fatalf("untracked script: %+v", untracked)
 	}
 
+<<<<<<< HEAD
 	writeScript(t, repo, "big.sh", strings.Repeat("echo é\n", secretexec.MaxPrepareDiff))
 	big := prepareExec(t, secretexec.PrepareRequest{Argv: []string{"./big.sh"}, WorkingDir: repo})
 	if !big.DiffTruncated || len(big.Diff) > secretexec.MaxPrepareDiff || !utf8Valid(big.Diff) {
+=======
+	writeScript(t, repo, "big.sh", strings.Repeat("echo é\n", maxPrepareDiff))
+	big := prepareExec(t, secretexec.PrepareRequest{Argv: []string{"./big.sh"}, WorkingDir: repo})
+	if !big.DiffTruncated || len(big.Diff) > maxPrepareDiff || !utf8Valid(big.Diff) {
+>>>>>>> refs/remotes/origin/main
 		t.Fatalf("big diff: truncated=%v len=%d", big.DiffTruncated, len(big.Diff))
 	}
 }
@@ -458,3 +507,20 @@ func TestExecPrepare_RefusesNoArgv(t *testing.T) {
 		t.Fatal("exec.prepare without argv must be refused")
 	}
 }
+<<<<<<< HEAD
+=======
+
+func TestBoundedBufferCutsAtACharacter(t *testing.T) {
+	b := &boundedBuffer{limit: 4}
+	_, _ = b.Write([]byte("abé"))  // 4 bytes, fits
+	_, _ = b.Write([]byte("cdef")) // dropped
+	if s, tr := b.text(); s != "abé" || !tr {
+		t.Fatalf("got %q %v", s, tr)
+	}
+	b = &boundedBuffer{limit: 3}
+	_, _ = b.Write([]byte("abé"))
+	if s, tr := b.text(); s != "ab" || !tr {
+		t.Fatalf("got %q %v", s, tr)
+	}
+}
+>>>>>>> refs/remotes/origin/main

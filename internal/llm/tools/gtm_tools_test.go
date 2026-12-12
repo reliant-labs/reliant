@@ -111,25 +111,33 @@ var gtmToolNames = []string{
 	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem, ToolListGtmChannels,
 	ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims, ToolReadProductAnalytics, ToolAttachGtmAsset,
-	ToolSendGtmEmail, ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
+	ToolSendGtmEmail, ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact, ToolSaveGtmFirstPartySources,
+	ToolListGtmMetrics, ToolSaveGtmMetric,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolGetGtmThread, ToolRecordGtmReply,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
+	ToolCreateGtmShareLink,
+	ToolListGtmSignalMonitors, ToolFilterNewGtmSignals, ToolSaveGtmSignals, ToolListGtmSignals, ToolSaveGtmSignalMonitor, ToolMarkGtmSignalsDigested,
+	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
+	ToolRunGtmBlogPublisher,
+	ToolParseGtmEventFeed,
 }
 
 var gtmReadTools = map[string]bool{
 	ToolListGtmStrategies: true, ToolListGtmStrategyLibrary: true, ToolListGtmCampaigns: true,
 	ToolListGtmCalendar: true, ToolListGtmChannels: true, ToolGetGtmPositioning: true, ToolCheckGtmClaims: true,
-	ToolReadProductAnalytics: true, ToolListGtmFacts: true,
+	ToolReadProductAnalytics: true, ToolListGtmFacts: true, ToolListGtmMetrics: true,
 	ToolGetGtmWorkflowTemplate: true,
 	ToolListGtmCampaignSteps:   true,
 	ToolGetGtmDraftingBrief:    true, ToolGetGtmCampaignBrief: true, ToolListGtmAngles: true,
 	ToolGetGtmThread:     true,
 	ToolListGtmProspects: true,
 	ToolListGtmCrmOutbox: true,
+	ToolListGtmEvents:    true, ToolGetGtmEventFinderConfig: true,
+	ToolListGtmSignalMonitors: true, ToolFilterNewGtmSignals: true, ToolListGtmSignals: true,
 }
 
 // gtmChats is the chat store: chat-1 in tenant zero, another chat in an org
@@ -190,6 +198,8 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolCheckGtmClaims: NewCheckGtmClaimsTool, ToolReadProductAnalytics: NewReadProductAnalyticsTool,
 		ToolAttachGtmAsset: NewAttachGtmAssetTool, ToolSaveGtmPositioning: NewSaveGtmPositioningTool,
 		ToolListGtmFacts: NewListGtmFactsTool, ToolSaveGtmFact: NewSaveGtmFactTool,
+		ToolSaveGtmFirstPartySources: NewSaveGtmFirstPartySourcesTool,
+		ToolListGtmMetrics:           NewListGtmMetricsTool, ToolSaveGtmMetric: NewSaveGtmMetricTool,
 		ToolLinkGtmWorkflow:        NewLinkGtmWorkflowTool,
 		ToolGetGtmWorkflowTemplate: NewGetGtmWorkflowTemplateTool,
 		ToolListGtmCampaignSteps:   NewListGtmCampaignStepsTool, ToolUpdateGtmCampaignStep: NewUpdateGtmCampaignStepTool,
@@ -200,6 +210,15 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolGetGtmThread: NewGetGtmThreadTool, ToolRecordGtmReply: NewRecordGtmReplyTool,
 		ToolListGtmCrmOutbox: NewListGtmCrmOutboxTool, ToolAckGtmCrmSync: NewAckGtmCrmSyncTool,
 		ToolPlanGtmCrmSetup: NewPlanGtmCrmSetupTool, ToolResolveGtmCrmStage: NewResolveGtmCrmStageTool,
+		ToolCreateGtmShareLink:    NewCreateGtmShareLinkTool,
+		ToolListGtmSignalMonitors: NewListGtmSignalMonitorsTool, ToolFilterNewGtmSignals: NewFilterNewGtmSignalsTool,
+		ToolSaveGtmSignals: NewSaveGtmSignalsTool, ToolListGtmSignals: NewListGtmSignalsTool,
+		ToolSaveGtmSignalMonitor: NewSaveGtmSignalMonitorTool, ToolMarkGtmSignalsDigested: NewMarkGtmSignalsDigestedTool,
+		ToolListGtmEvents: NewListGtmEventsTool, ToolSaveGtmEvent: NewSaveGtmEventTool,
+		ToolLinkGtmEventContact: NewLinkGtmEventContactTool, ToolGetGtmEventFinderConfig: NewGetGtmEventFinderConfigTool,
+		ToolSaveGtmEvents:       NewSaveGtmEventsTool,
+		ToolRunGtmBlogPublisher: NewRunGtmBlogPublisherTool,
+		ToolParseGtmEventFeed:   NewParseGtmEventFeedTool,
 	}[name]
 	if !ok {
 		panic("not a GTM tool: " + name)
@@ -423,6 +442,19 @@ func gtmMock(t *testing.T) *gtm.MockService {
 		},
 		ReadProductAnalyticsFunc: func(_ context.Context, a gtm.Actor, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error) {
 			agent(a)
+			if q.Template == gtm.AnalyticsCampaignAttribution {
+				return gtm.AnalyticsResult{Template: q.Template, From: q.From, To: q.To, HiddenGroups: 3, Rows: []gtm.AnalyticsRow{
+					{Campaign: "launch", Content: "item-1", Source: "linkedin", Visitors: 40, Signups: 3, Count: 40},
+					{Campaign: "launch", Content: "step-1", Source: "email", Visitors: 5, Count: 5, Hidden: gtm.HiddenSignups},
+				}}, nil
+			}
+			if q.Template.PeriodTemplate() {
+				start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+				return gtm.AnalyticsResult{Template: q.Template, From: start, To: start.AddDate(0, 0, 14), HiddenGroups: 1, Rows: []gtm.AnalyticsRow{
+					{PeriodStart: start, PeriodEnd: start.AddDate(0, 0, 7), Count: 0},
+					{PeriodStart: start.AddDate(0, 0, 7), PeriodEnd: start.AddDate(0, 0, 14), Count: 12, Retained: 0, Churned: 0, New: 12, Hidden: gtm.HiddenRetained},
+				}}, nil
+			}
 			return gtm.AnalyticsResult{Template: q.Template, From: q.From, To: q.To, HiddenGroups: 2, Environment: q.Environment, ProjectID: q.ProjectID, Rows: []gtm.AnalyticsRow{{Event: "run.started", Value: "", Count: 12}}}, nil
 		},
 		AttachFromAttachmentFunc: func(_ context.Context, a gtm.Actor, in gtm.AttachFromAttachmentInput) (gtm.Asset, error) {
@@ -648,6 +680,42 @@ func TestGTMTools_HappyPaths(t *testing.T) {
 			assert.Equal(t, "proj-1", q.ProjectID)
 			assert.Equal(t, "prod", out["environment"])
 			assert.Equal(t, "proj-1", out["project_id"])
+		}},
+		{ToolReadProductAnalytics, `{"template":"active_users","period":"week","events":["chat.started"]}`, func(t *testing.T, m *gtm.MockService, out map[string]any) {
+			q := lastInput[gtm.AnalyticsQuery](t, m, "ReadProductAnalytics")
+			assert.Equal(t, gtm.AnalyticsActiveUsers, q.Template)
+			assert.Equal(t, gtm.PeriodWeek, q.Period)
+			assert.Equal(t, []string{"chat.started"}, q.Events)
+			assert.True(t, q.From.IsZero(), "the service picks the default periods")
+			assert.Equal(t, "week", out["period"])
+			assert.Equal(t, float64(1), out["hidden_groups"])
+			assert.Equal(t, []any{
+				map[string]any{"period_start": "2026-11-01T00:00:00Z", "period_end": "2026-11-08T00:00:00Z", "users": float64(0)},
+				map[string]any{"period_start": "2026-11-08T00:00:00Z", "period_end": "2026-11-15T00:00:00Z", "users": float64(12)},
+			}, out["rows"])
+		}},
+		{ToolReadProductAnalytics, `{"template":"retention","period":"month","days":90}`, func(t *testing.T, m *gtm.MockService, out map[string]any) {
+			q := lastInput[gtm.AnalyticsQuery](t, m, "ReadProductAnalytics")
+			assert.Equal(t, gtm.AnalyticsRetention, q.Template)
+			assert.Equal(t, gtm.PeriodMonth, q.Period)
+			assert.Equal(t, 90*24*time.Hour, q.To.Sub(q.From))
+			rows := out["rows"].([]any)
+			assert.Equal(t, map[string]any{"period_start": "2026-11-01T00:00:00Z", "period_end": "2026-11-08T00:00:00Z",
+				"users": float64(0), "retained": float64(0), "churned": float64(0), "new": float64(0)}, rows[0])
+			assert.Equal(t, map[string]any{"period_start": "2026-11-08T00:00:00Z", "period_end": "2026-11-15T00:00:00Z",
+				"users": float64(12), "retained": nil, "churned": float64(0), "new": float64(12), "hidden": []any{"retained"}}, rows[1],
+				"a withheld count is null and named, never 0")
+		}},
+		{ToolReadProductAnalytics, `{"template":"campaign_attribution","campaign_id":" camp-1 ","days":30}`, func(t *testing.T, m *gtm.MockService, out map[string]any) {
+			q := lastInput[gtm.AnalyticsQuery](t, m, "ReadProductAnalytics")
+			assert.Equal(t, gtm.AnalyticsCampaignAttribution, q.Template)
+			assert.Equal(t, "camp-1", q.CampaignID)
+			assert.Empty(t, q.Campaigns, "the service reads the campaign's keys, never the agent")
+			assert.Equal(t, float64(3), out["hidden_groups"])
+			assert.Equal(t, []any{
+				map[string]any{"utm_campaign": "launch", "utm_content": "item-1", "utm_source": "linkedin", "visitor_days": float64(40), "signups": float64(3)},
+				map[string]any{"utm_campaign": "launch", "utm_content": "step-1", "utm_source": "email", "visitor_days": float64(5), "signups": nil, "hidden": []any{"signups"}},
+			}, out["rows"], "a withheld count is null and named, never 0")
 		}},
 		{ToolAttachGtmAsset, `{"attachment_id":"att-1","item_id":"item-1"}`, func(t *testing.T, m *gtm.MockService, out map[string]any) {
 			assert.Equal(t, gtm.AttachFromAttachmentInput{AttachmentID: "att-1", ItemID: "item-1"}, lastInput[gtm.AttachFromAttachmentInput](t, m, "AttachFromAttachment"))
@@ -1044,6 +1112,8 @@ func TestGTMTools_LibraryGuidance(t *testing.T) {
 		`"all environments"`, "preview and local environments", "events with no environment",
 		"matched exactly", "unless project_id is given", "list of available environment names",
 		"at most 30 days", "at most 90 days", "at most 200 rows",
+		"active_users", "retention", "retained", "churned", "30-day months", "internal (staff and test) users",
+		"null and named in the row's hidden", "Up to 90 days, 52 weeks or 13 months",
 	} {
 		assert.Contains(t, a, want)
 	}

@@ -252,6 +252,10 @@ func TestCRMSeeds(t *testing.T) {
 	for _, scope := range []string{"record_permission:read-write", "object_configuration:read-write", "note:read-write", "user_management:read"} {
 		assert.Contains(t, attio.InstructionsMD, scope)
 	}
+	// The sync's token is a saved Attio connection; the hosted secret is
+	// for a CRM sync made from an earlier template.
+	assert.Contains(t, attio.InstructionsMD, "sent through a saved Attio connection")
+	assert.Contains(t, attio.InstructionsMD, "earlier version of its template reads the token from the hosted workflow secret ATTIO_SECRET")
 	// Allowing the secret is a person's act, and only once the org has
 	// approved it: an agent reading the instructions must never run it.
 	allow := strings.Index(attio.InstructionsMD, "reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET")

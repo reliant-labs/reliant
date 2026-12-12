@@ -63,6 +63,8 @@ vi.mock("@/hooks/sidebar-project-queries", () => ({
     setShowAll: vi.fn(),
   }),
 }));
+// Bulk selection's role check (ProjectsPage.bulk.test.tsx covers what it changes).
+vi.mock("../../Forge/orgAuthority", () => ({ useOrgAuthority: () => "admin" }));
 vi.mock("@/hooks/useDaemonStatus", () => ({ useDaemonStatus: () => ({ daemons: state.daemons }) }));
 vi.mock("@/store/addProjectDialogStore", () => ({ openAddProject: state.openAddProject }));
 vi.mock("../../Layout/AreaShell", () => ({ AreaShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
@@ -447,6 +449,9 @@ describe("ProjectsBody with no machine connected", () => {
     expect(within(empty).getByRole("button", { name: "Open a folder" })).toHaveAccessibleDescription(/needs a connected machine/);
     fireEvent.click(clone);
     expect(state.openAddProject).toHaveBeenCalledWith("clone");
+    // Needs no machine: a project that lives in Reliant only.
+    fireEvent.click(within(empty).getByRole("button", { name: "Start without a repo" }));
+    expect(state.openAddProject).toHaveBeenLastCalledWith("new");
   });
 
   it("shows the empty list as before to a person with a machine", () => {

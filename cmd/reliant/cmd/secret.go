@@ -59,6 +59,7 @@ in the Reliant app. To set or rotate one, use 'reliant forge env secret' or
 the Secrets page.`,
 	}
 	cmd.AddCommand(newSecretListCmd(), newSecretExecCmd())
+
 	return cmd
 }
 

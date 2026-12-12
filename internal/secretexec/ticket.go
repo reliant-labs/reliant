@@ -127,6 +127,7 @@ func mayMint(ctx context.Context, approvalID string) bool {
 // daemon ownership are checked against the database, not taken on trust.
 func mint(ctx context.Context, store Store, req ticketRequest) (string, error) {
 	if !mayMint(ctx, req.in.ApprovalID) {
+
 		return "", errors.New("run_with_secrets runs only inside a tool-call activity")
 	}
 	expires := time.Now().UTC().Add(TicketTTL)

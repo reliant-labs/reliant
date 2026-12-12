@@ -274,9 +274,11 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=3a97d3e9b3a4374d499e647b808ec9b757f4c32a72450b8a76ccf41a3e3cc313
+  // forge:hash=8b7bab4d7b5e3919f7b3af1e16d192a5d65587ca6051c511c4a9733eae50c966
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
+    "reliant.v1.GtmService/GetGtmOrgEnablement"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementResponseSchema>>;
+    "reliant.v1.GtmService/SetGtmOrgEnabled"?: (req: import("@/gen/reliant/v1/gtm_pb").SetGtmOrgEnabledRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").SetGtmOrgEnabledResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
     "reliant.v1.GtmService/GetStrategy"?: (req: import("@/gen/reliant/v1/gtm_pb").GetStrategyRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetStrategyResponseSchema>>;
     "reliant.v1.GtmService/CreateStrategy"?: (req: import("@/gen/reliant/v1/gtm_pb").CreateStrategyRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").CreateStrategyResponseSchema>>;
@@ -310,6 +312,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/UpdateItem"?: (req: import("@/gen/reliant/v1/gtm_pb").UpdateItemRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpdateItemResponseSchema>>;
     "reliant.v1.GtmService/ResolveItemSend"?: (req: import("@/gen/reliant/v1/gtm_pb").ResolveItemSendRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ResolveItemSendResponseSchema>>;
     "reliant.v1.GtmService/RecordItemPublication"?: (req: import("@/gen/reliant/v1/gtm_pb").RecordItemPublicationRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").RecordItemPublicationResponseSchema>>;
+    "reliant.v1.GtmService/MarkItemEmailSent"?: (req: import("@/gen/reliant/v1/gtm_pb").MarkItemEmailSentRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").MarkItemEmailSentResponseSchema>>;
     "reliant.v1.GtmService/GetPositioning"?: (req: import("@/gen/reliant/v1/gtm_pb").GetPositioningRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetPositioningResponseSchema>>;
     "reliant.v1.GtmService/UpdatePositioning"?: (req: import("@/gen/reliant/v1/gtm_pb").UpdatePositioningRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpdatePositioningResponseSchema>>;
     "reliant.v1.GtmService/ListPositioningRevisions"?: (req: import("@/gen/reliant/v1/gtm_pb").ListPositioningRevisionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListPositioningRevisionsResponseSchema>>;
@@ -319,6 +322,9 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/ListClaims"?: (req: import("@/gen/reliant/v1/gtm_pb").ListClaimsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListClaimsResponseSchema>>;
     "reliant.v1.GtmService/UpsertClaim"?: (req: import("@/gen/reliant/v1/gtm_pb").UpsertClaimRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpsertClaimResponseSchema>>;
     "reliant.v1.GtmService/CheckClaims"?: (req: import("@/gen/reliant/v1/gtm_pb").CheckClaimsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").CheckClaimsResponseSchema>>;
+    "reliant.v1.GtmService/ListMetricSnapshots"?: (req: import("@/gen/reliant/v1/gtm_metrics_pb").ListMetricSnapshotsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_metrics_pb").ListMetricSnapshotsResponseSchema>>;
+    "reliant.v1.GtmService/UpsertMetricSnapshot"?: (req: import("@/gen/reliant/v1/gtm_metrics_pb").UpsertMetricSnapshotRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_metrics_pb").UpsertMetricSnapshotResponseSchema>>;
+    "reliant.v1.GtmService/RenderDeck"?: (req: import("@/gen/reliant/v1/gtm_deck_pb").RenderDeckRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_deck_pb").RenderDeckResponseSchema>>;
     "reliant.v1.GtmService/ListCampaignWorkflows"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").ListCampaignWorkflowsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").ListCampaignWorkflowsResponseSchema>>;
     "reliant.v1.GtmService/ListCampaignTemplates"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").ListCampaignTemplatesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").ListCampaignTemplatesResponseSchema>>;
     "reliant.v1.GtmService/UpsertCampaignTemplate"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").UpsertCampaignTemplateRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").UpsertCampaignTemplateResponseSchema>>;
@@ -367,8 +373,36 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/ListCrmConnectors"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").ListCrmConnectorsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").ListCrmConnectorsResponseSchema>>;
     "reliant.v1.GtmService/UpsertCrmConnector"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").UpsertCrmConnectorRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").UpsertCrmConnectorResponseSchema>>;
     "reliant.v1.GtmService/TestCrmConnector"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").TestCrmConnectorRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").TestCrmConnectorResponseSchema>>;
+    "reliant.v1.GtmService/CreateShareLink"?: (req: import("@/gen/reliant/v1/gtm_share_pb").CreateShareLinkRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_share_pb").CreateShareLinkResponseSchema>>;
+    "reliant.v1.GtmService/ActivateShareLink"?: (req: import("@/gen/reliant/v1/gtm_share_pb").ActivateShareLinkRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_share_pb").ActivateShareLinkResponseSchema>>;
+    "reliant.v1.GtmService/RevokeShareLink"?: (req: import("@/gen/reliant/v1/gtm_share_pb").RevokeShareLinkRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_share_pb").RevokeShareLinkResponseSchema>>;
+    "reliant.v1.GtmService/UpdateShareLink"?: (req: import("@/gen/reliant/v1/gtm_share_pb").UpdateShareLinkRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_share_pb").UpdateShareLinkResponseSchema>>;
+    "reliant.v1.GtmService/ListShareLinks"?: (req: import("@/gen/reliant/v1/gtm_share_pb").ListShareLinksRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_share_pb").ListShareLinksResponseSchema>>;
+    "reliant.v1.GtmService/ListShareViews"?: (req: import("@/gen/reliant/v1/gtm_share_pb").ListShareViewsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_share_pb").ListShareViewsResponseSchema>>;
     "reliant.v1.GtmService/GetGtmSettings"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").GetGtmSettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").GetGtmSettingsResponseSchema>>;
     "reliant.v1.GtmService/UpdateGtmSettings"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").UpdateGtmSettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").UpdateGtmSettingsResponseSchema>>;
+    "reliant.v1.GtmService/UpdateGtmEventPreferences"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").UpdateGtmEventPreferencesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").UpdateGtmEventPreferencesResponseSchema>>;
+    "reliant.v1.GtmService/ListEvents"?: (req: import("@/gen/reliant/v1/gtm_events_pb").ListEventsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").ListEventsResponseSchema>>;
+    "reliant.v1.GtmService/GetEvent"?: (req: import("@/gen/reliant/v1/gtm_events_pb").GetEventRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").GetEventResponseSchema>>;
+    "reliant.v1.GtmService/UpsertEvent"?: (req: import("@/gen/reliant/v1/gtm_events_pb").UpsertEventRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").UpsertEventResponseSchema>>;
+    "reliant.v1.GtmService/SetEventStatus"?: (req: import("@/gen/reliant/v1/gtm_events_pb").SetEventStatusRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").SetEventStatusResponseSchema>>;
+    "reliant.v1.GtmService/DeleteEvent"?: (req: import("@/gen/reliant/v1/gtm_events_pb").DeleteEventRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").DeleteEventResponseSchema>>;
+    "reliant.v1.GtmService/AddEventContacts"?: (req: import("@/gen/reliant/v1/gtm_events_pb").AddEventContactsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").AddEventContactsResponseSchema>>;
+    "reliant.v1.GtmService/RemoveEventContact"?: (req: import("@/gen/reliant/v1/gtm_events_pb").RemoveEventContactRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").RemoveEventContactResponseSchema>>;
+    "reliant.v1.GtmService/ListEventSources"?: (req: import("@/gen/reliant/v1/gtm_events_pb").ListEventSourcesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").ListEventSourcesResponseSchema>>;
+    "reliant.v1.GtmService/UpsertEventSource"?: (req: import("@/gen/reliant/v1/gtm_events_pb").UpsertEventSourceRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").UpsertEventSourceResponseSchema>>;
+    "reliant.v1.GtmService/DeleteEventSource"?: (req: import("@/gen/reliant/v1/gtm_events_pb").DeleteEventSourceRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").DeleteEventSourceResponseSchema>>;
+    "reliant.v1.GtmService/GetGtmBlog"?: (req: import("@/gen/reliant/v1/gtm_blog_pb").GetGtmBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_blog_pb").GetGtmBlogResponseSchema>>;
+    "reliant.v1.GtmService/ListSignalMonitors"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").ListSignalMonitorsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").ListSignalMonitorsResponseSchema>>;
+    "reliant.v1.GtmService/UpsertSignalMonitor"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").UpsertSignalMonitorRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").UpsertSignalMonitorResponseSchema>>;
+    "reliant.v1.GtmService/DeleteSignalMonitor"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").DeleteSignalMonitorRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").DeleteSignalMonitorResponseSchema>>;
+    "reliant.v1.GtmService/ListSignals"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").ListSignalsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").ListSignalsResponseSchema>>;
+    "reliant.v1.GtmService/GetSignal"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").GetSignalRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").GetSignalResponseSchema>>;
+    "reliant.v1.GtmService/UpdateSignal"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").UpdateSignalRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").UpdateSignalResponseSchema>>;
+    "reliant.v1.GtmService/SaveGtmBlog"?: (req: import("@/gen/reliant/v1/gtm_blog_pb").SaveGtmBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_blog_pb").SaveGtmBlogResponseSchema>>;
+    "reliant.v1.GtmService/CreateSignal"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").CreateSignalRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").CreateSignalResponseSchema>>;
+    "reliant.v1.GtmService/PublishItemToBlog"?: (req: import("@/gen/reliant/v1/gtm_pb").PublishItemToBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").PublishItemToBlogResponseSchema>>;
+    "reliant.v1.GtmService/UnpublishItemFromBlog"?: (req: import("@/gen/reliant/v1/gtm_pb").UnpublishItemFromBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UnpublishItemFromBlogResponseSchema>>;
   }
 
   // forge:section reliant.v1.InboxService

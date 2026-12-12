@@ -22,6 +22,7 @@ import {
   GtmFirstPartySourcesSchema,
   GtmPositioningRevisionSchema,
   GtmPositioningSchema,
+  GtmVerificationMethod,
   type UpdateFirstPartySourcesRequest,
   type UpdatePositioningRequest,
 } from "@/gen/reliant/v1/gtm_pb";
@@ -149,6 +150,24 @@ describe("PositioningView", () => {
     await waitFor(() => expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ sourceKind: GtmClaimSourceKind.PRIMARY_THIRD_PARTY })));
   });
 
+  it("badges a fact an agent verified, says how the server checked it, and lets a person verify it or mark it unverified", async () => {
+    const byAgent = create(GtmClaimSchema, {
+      id: "c-5", orgId: TEST_ORG, text: "Render's Starter plan costs $7 a month", category: GtmClaimCategory.COMPARISON, status: GtmClaimStatus.VERIFIED, revision: 2,
+      sourceUrl: "https://render.example/pricing", sourceKind: GtmClaimSourceKind.PRIMARY_THIRD_PARTY, excerpt: "The Starter plan costs $7 per month",
+      createdByKind: GtmActorKind.AGENT, verifiedBy: "Ada", verifiedByKind: GtmActorKind.AGENT, verificationMethod: GtmVerificationMethod.QUOTE_FOUND,
+    });
+    const upsert = vi.fn((_input: unknown) => ({ claim: create(GtmClaimSchema, { ...byAgent, status: GtmClaimStatus.UNVERIFIED, revision: 3 }) }));
+    renderGtm(<PositioningView />, { ...reads, "GtmService.ListClaims": { response: { claims: [verified, byAgent] } }, "GtmService.UpsertClaim": upsert }, { path: "/gtm/positioning" });
+    const badge = await screen.findByTestId("gtm-fact-agent-verified");
+    expect(within(badge).getByText("Verified by agent")).toBeInTheDocument();
+    expect(badge).toHaveTextContent("Quote found on render.example");
+    expect(screen.getByText(/2 of 2 verified \(1 by an agent/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Verify: Render's Starter plan costs $7 a month" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark unverified: Deploys finish in a minute" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mark unverified: Render's Starter plan costs $7 a month" }));
+    await waitFor(() => expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, id: "c-5", expectedRevision: 2, status: GtmClaimStatus.UNVERIFIED })));
+  });
+
   it("shows a sourced fact's evidence and excerpt, badges the agent's fact, and lets a person verify it", async () => {
     const upsert = vi.fn(() => ({ claim: { ...sourced, status: GtmClaimStatus.VERIFIED } }));
     renderGtm(<PositioningView />, { ...reads, "GtmService.ListClaims": { response: { claims: [sourced, verified] } }, "GtmService.UpsertClaim": upsert }, { path: "/gtm/positioning" });
@@ -215,9 +234,35 @@ describe("PositioningView", () => {
     );
   });
 
-  it("says nothing can be sourced until a person sets the first-party sources", async () => {
+  it("says nothing can be sourced until the first-party sources are set", async () => {
     renderGtm(<PositioningView />, { ...reads, "GtmService.GetFirstPartySources": { response: { sources: create(GtmFirstPartySourcesSchema, { orgId: TEST_ORG }) } } }, { path: "/gtm/positioning" });
     expect(await screen.findByTestId("gtm-first-party-empty")).toHaveTextContent("no fact can be sourced");
+    expect(screen.queryByTestId("gtm-first-party-set-by")).toBeNull();
+  });
+
+  it("says who set the first-party sources: a person", async () => {
+    const byPerson = create(GtmFirstPartySourcesSchema, { ...sources, updatedBy: "Ada", updatedByKind: GtmActorKind.PERSON });
+    renderGtm(<PositioningView />, { ...reads, "GtmService.GetFirstPartySources": { response: { sources: byPerson } } }, { path: "/gtm/positioning" });
+    expect(await screen.findByTestId("gtm-first-party-set-by")).toHaveTextContent("Set by Ada");
+    expect(screen.queryByText("Set by an agent")).toBeNull();
+  });
+
+  it("marks first-party sources an agent set, with its chat, and a person can still edit them", async () => {
+    const byAgent = create(GtmFirstPartySourcesSchema, { ...sources, updatedBy: "Ada", updatedByKind: GtmActorKind.AGENT, updatedChatId: "chat-7", confirmedByPerson: true });
+    renderGtm(<PositioningView />, { ...reads, "GtmService.GetFirstPartySources": { response: { sources: byAgent } } }, { path: "/gtm/positioning" });
+    const setBy = await screen.findByTestId("gtm-first-party-set-by");
+    expect(within(setBy).getByText("Set by an agent")).toBeInTheDocument();
+    expect(within(setBy).getByRole("link", { name: "in a chat for Ada" })).toHaveAttribute("href", expect.stringContaining("chat-7"));
+    expect(setBy).toHaveTextContent("confirmed by Ada");
+    expect(screen.getByRole("button", { name: "Edit first-party sources" })).toBeEnabled();
+  });
+
+  it("says an agent with an access token set them when there is no chat", async () => {
+    const byToken = create(GtmFirstPartySourcesSchema, { ...sources, updatedBy: "Ada", updatedByKind: GtmActorKind.AGENT });
+    renderGtm(<PositioningView />, { ...reads, "GtmService.GetFirstPartySources": { response: { sources: byToken } } }, { path: "/gtm/positioning" });
+    const setBy = await screen.findByTestId("gtm-first-party-set-by");
+    expect(setBy).toHaveTextContent("with Ada's access token");
+    expect(within(setBy).queryByRole("link")).toBeNull();
   });
 
   it("shows no agent badge or diff for a person's positioning with no recorded history", async () => {

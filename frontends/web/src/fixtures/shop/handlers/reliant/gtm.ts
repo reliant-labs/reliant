@@ -75,6 +75,7 @@ import { timestampFromMs, timestampMs, type Timestamp } from "@bufbuild/protobuf
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmMetricSnapshotSchema, GtmMetricSnapshotStatus, type GtmMetricSnapshot } from "@/gen/reliant/v1/gtm_metrics_pb";
 import {
   GtmBusinessModel,
   GtmBusinessType,
@@ -101,6 +102,7 @@ import {
   GtmPublicationSchema,
   GtmPublicationSource,
   GtmPublicationStatus,
+  GtmSendMethod,
   GtmItemStatus,
   GtmItemStatusCountSchema,
   GtmFirstPartySourcesSchema,
@@ -124,6 +126,7 @@ import {
   type GtmPositioning,
   type GtmStrategyLibraryEntry,
   type GtmTailorAnswer,
+  GtmVerificationMethod,
 } from "@/gen/reliant/v1/gtm_pb";
 import {
   GtmAngleProofSchema,
@@ -177,12 +180,40 @@ import {
   type GtmCampaignContact,
   type GtmContact,
 } from "@/gen/reliant/v1/gtm_prospects_pb";
-import { GtmSettingsSchema, type GtmSettings } from "@/gen/reliant/v1/gtm_crm_pb";
+import { GtmLinkSettingsSchema, GtmSettingsSchema, GtmUtmEmailContent, type GtmSettings } from "@/gen/reliant/v1/gtm_crm_pb";
+import {
+  GtmSignalDraftKind,
+  GtmSignalMonitorSchema,
+  GtmSignalMonitorStatus,
+  GtmSignalQueryListSchema,
+  GtmSignalSchema,
+  GtmSignalSource,
+  GtmSignalStatus,
+  type GtmSignal,
+  type GtmSignalMonitor,
+} from "@/gen/reliant/v1/gtm_signals_pb";
+import {
+  GtmEventContactRole,
+  GtmEventContactSchema,
+  GtmEventPlacement,
+  GtmEventSchema,
+  GtmEventSourceKind,
+  GtmEventSourceSchema,
+  GtmEventStatus,
+  type GtmEvent,
+  type GtmEventContact,
+  type GtmEventSource,
+} from "@/gen/reliant/v1/gtm_events_pb";
 
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
 import { isComposeNetwork, isPostUrlFor } from "@/components/Gtm/shared/compose";
+
+/** The org's link settings before any is saved: off, forum and community skipped, emails by step. */
+function defaultLinkSettings() {
+  return create(GtmLinkSettingsSchema, { taggingEnabled: false, skipChannelTypes: ["forum", "community"], emailContent: GtmUtmEmailContent.CAMPAIGN });
+}
 
 /**
  * The GtmService rpcs the pack answers although its transport is read-only:
@@ -209,10 +240,15 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/UpdateItem",
   "reliant.v1.GtmService/ResolveItemSend",
   "reliant.v1.GtmService/RecordItemPublication",
+  "reliant.v1.GtmService/SaveGtmBlog",
+  "reliant.v1.GtmService/PublishItemToBlog",
+  "reliant.v1.GtmService/UnpublishItemFromBlog",
+  "reliant.v1.GtmService/MarkItemEmailSent",
   "reliant.v1.GtmService/UpdatePositioning",
   "reliant.v1.GtmService/RestorePositioningRevision",
   "reliant.v1.GtmService/UpdateFirstPartySources",
   "reliant.v1.GtmService/UpsertClaim",
+  "reliant.v1.GtmService/UpsertMetricSnapshot",
   "reliant.v1.GtmService/SetAutoRulesPaused",
   "reliant.v1.GtmService/SetAutoSendCaps",
   "reliant.v1.GtmService/CreateAutoRule",
@@ -250,6 +286,27 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/ListCrmConnectors",
   "reliant.v1.GtmService/UpsertCrmConnector",
   "reliant.v1.GtmService/UpdateGtmSettings",
+  // Signals (gtm_signals.proto).
+  "reliant.v1.GtmService/UpsertSignalMonitor",
+  "reliant.v1.GtmService/DeleteSignalMonitor",
+  "reliant.v1.GtmService/UpdateSignal",
+  "reliant.v1.GtmService/CreateSignal",
+  // Share links (gtm_share.proto).
+  "reliant.v1.GtmService/CreateShareLink",
+  "reliant.v1.GtmService/ActivateShareLink",
+  "reliant.v1.GtmService/RevokeShareLink",
+  "reliant.v1.GtmService/UpdateShareLink",
+  // The org switch (GtmService.SetGtmOrgEnabled): refused, the preview offers no switch.
+  "reliant.v1.GtmService/SetGtmOrgEnabled",
+  // Events (gtm_events.proto).
+  "reliant.v1.GtmService/UpdateGtmEventPreferences",
+  "reliant.v1.GtmService/UpsertEvent",
+  "reliant.v1.GtmService/SetEventStatus",
+  "reliant.v1.GtmService/DeleteEvent",
+  "reliant.v1.GtmService/AddEventContacts",
+  "reliant.v1.GtmService/RemoveEventContact",
+  "reliant.v1.GtmService/UpsertEventSource",
+  "reliant.v1.GtmService/DeleteEventSource",
 ] as const;
 
 /** The services GTM_ANSWERS names, for the app pack's check of its answers (../../app.ts). */
@@ -398,7 +455,7 @@ const ideasRemoved = () => new ConnectError("ideas are folded into strategies: u
 const SOURCED_KINDS = [GtmClaimSourceKind.CODE, GtmClaimSourceKind.DOCS, GtmClaimSourceKind.PRICING_CATALOG, GtmClaimSourceKind.PRODUCT_PAGE];
 const SHA = /^[0-9a-f]{40}$/;
 const MAX_EXCERPT_LEN = 2000;
-const NO_FIRST_PARTY = "a person must set your first-party domains and repos in Positioning & facts first";
+const NO_FIRST_PARTY = "set your first-party domains and repos in Positioning & facts first";
 
 const isCodeHost = (h: string) =>
   ["github.com", "githubusercontent.com", "bitbucket.org", "gitlab.com"].some((c) => h === c || h.endsWith(`.${c}`)) || h.split(".")[0] === "gitlab" || h.includes(".gitlab.");
@@ -547,6 +604,21 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   const nextId = (prefix: string) => `${prefix}-new-${++seq}`;
   /** The org's GTM settings once a person saved them (none: the defaults). */
   let gtmSettings: GtmSettings | null = null;
+  /** The org's signal monitors and signals: one monitor, and three signals waiting for a person. */
+  let signalData: { monitors: GtmSignalMonitor[]; signals: GtmSignal[] } | null = null;
+  const signalState = () => (signalData ??= sampleSignals(demoNow()));
+  const signal = (orgId: string, id: string) => {
+    org(orgId);
+    return find(signalState().signals, id, "signal");
+  };
+  /** The org's events, the people met there and the finder's feeds: none until a person adds them. */
+  const events: GtmEvent[] = [];
+  const eventContacts: GtmEventContact[] = [];
+  const eventSources: GtmEventSource[] = [];
+  const gtmEvent = (orgId: string, id: string) => {
+    org(orgId);
+    return find(events, id, "event");
+  };
 
   /** The org the call names: the shop user's, or NotFound (never PermissionDenied: GTM cannot be probed). */
   const org = (orgId: string) => {
@@ -966,6 +1038,16 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
 
   return serve(GtmService, {
     getGtmAccess: gtmAccess(false),
+    // The org switch: like the default deployment, the preview does not offer it
+    // (self_serve false), so Settings › Features is not listed.
+    getGtmOrgEnablement: (req) => {
+      org(req.orgId);
+      return { enablement: { orgId: req.orgId, selfServe: false, enabled: false, onByDeployment: false, updatedBy: "" } };
+    },
+    setGtmOrgEnabled: (req) => {
+      org(req.orgId);
+      throw precondition("this deployment does not let an organization turn GTM on itself");
+    },
 
     // ── Approvals ────────────────────────────────────────────────────────────
     getApprovalSettings: (req) => {
@@ -1675,6 +1757,50 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       const next = create(GtmItemSchema, { ...current, status: GtmItemStatus.PUBLISHED, publishedUrl: postUrl, revision: current.revision + 1, updatedAt: nowTs() });
       return { item: put(state().items, next), publication };
     },
+    // ── Share links ──────────────────────────────────────────────────────────
+    // The preview has no share site: the lists are empty, and making or
+    // changing a link answers as a server without share links does.
+    listShareLinks: (req) => {
+      org(req.orgId);
+      if ((req.itemId === undefined) === (req.assetId === undefined)) throw invalid("item_id", "exactly one of item_id and asset_id");
+      return { links: [], nextPageToken: "" };
+    },
+    listShareViews: (req) => {
+      org(req.orgId);
+      throw new ConnectError("not found", Code.NotFound);
+    },
+    createShareLink: (req) => {
+      org(req.orgId);
+      throw new ConnectError("share links are not turned on in the preview", Code.Unavailable);
+    },
+    activateShareLink: (req) => {
+      org(req.orgId);
+      throw new ConnectError("share links are not turned on in the preview", Code.Unavailable);
+    },
+    revokeShareLink: (req) => {
+      org(req.orgId);
+      throw new ConnectError("not found", Code.NotFound);
+    },
+    updateShareLink: (req) => {
+      org(req.orgId);
+      throw new ConnectError("not found", Code.NotFound);
+    },
+    // Sent from the person's own mail app: SENT with no Gmail message.
+    markItemEmailSent: (req) => {
+      const current = item(req.orgId, req.id);
+      if (!isEmailType(current.format)) throw invalid("id", "only an email is sent from a mail app");
+      if (current.status === GtmItemStatus.SENT) throw precondition("the item was already sent");
+      if (isHeld(current)) throw precondition("the item has a send in doubt; resolve it first");
+      checkRevision(req.id, req.expectedRevision, current.revision);
+      if (current.status !== GtmItemStatus.APPROVED) throw precondition("the item is not an approved email");
+      if (current.emailTo.length === 0) throw invalid("email_to", "the email has no recipients");
+      if (!current.emailSubject.trim()) throw invalid("email_subject", "the email has no subject");
+      const next = create(GtmItemSchema, {
+        ...current, status: GtmItemStatus.SENT, sentVia: GtmSendMethod.MAIL_APP, sentAt: nowTs(), sentBy: GTM_SAMPLE_PERSON,
+        approvalHash: `mail-app-${current.id}-${current.revision}`, revision: current.revision + 1, updatedAt: nowTs(),
+      });
+      return { item: put(state().items, next) };
+    },
     resolveItemSend: (req) => {
       const current = item(req.orgId, req.id);
       if (current.status === GtmItemStatus.SENT) throw precondition("the item was already sent");
@@ -1736,18 +1862,248 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       org(req.orgId);
       return { results: [], mappingError: "the preview does not render CRM calls" };
     },
+    // ── Hosted blog: the preview hosts no site, so the blog is unavailable
+    // and every write is refused, as on a deployment without the platform. ──
+    getGtmBlog: (req) => {
+      org(req.orgId);
+      return { available: false };
+    },
+    saveGtmBlog: (req) => {
+      org(req.orgId);
+      throw precondition("this deployment cannot host a blog");
+    },
+    publishItemToBlog: (req) => {
+      item(req.orgId, req.id);
+      throw precondition("this deployment cannot host a blog");
+    },
+    unpublishItemFromBlog: (req) => {
+      item(req.orgId, req.id);
+      throw precondition("this post is not on the blog");
+    },
     getGtmSettings: (req) => {
       org(req.orgId);
-      return { settings: gtmSettings ?? create(GtmSettingsSchema, { orgId: req.orgId }) };
+      return { settings: gtmSettings ?? create(GtmSettingsSchema, { orgId: req.orgId, links: defaultLinkSettings() }) };
     },
     updateGtmSettings: (req) => {
       org(req.orgId);
       checkRevision("settings", req.expectedRevision, gtmSettings?.revision ?? 0);
+      // The link settings a write leaves out are kept, as the server keeps them.
+      const links = create(GtmLinkSettingsSchema, gtmSettings?.links ?? defaultLinkSettings());
+      if (req.links?.taggingEnabled !== undefined) links.taggingEnabled = req.links.taggingEnabled;
+      if (req.links?.skipChannelTypes) links.skipChannelTypes = [...req.links.skipChannelTypes.types];
+      if (req.links?.emailContent !== undefined) links.emailContent = req.links.emailContent;
       gtmSettings = create(GtmSettingsSchema, {
         orgId: req.orgId, crmIncludeBodies: req.crmIncludeBodies, revision: (gtmSettings?.revision ?? 0) + 1,
-        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(), links, eventPreferences: gtmSettings?.eventPreferences,
       });
       return { settings: gtmSettings };
+    },
+    // ── Signals ──────────────────────────────────────────────────────────────
+    // Nothing posts: a person replies by hand and records it. Monitors search
+    // Hacker News only.
+    listSignalMonitors: (req) => {
+      org(req.orgId);
+      return { monitors: signalState().monitors.filter((m) => !req.statuses.length || req.statuses.includes(m.status)) };
+    },
+    upsertSignalMonitor: (req) => {
+      org(req.orgId);
+      const all = signalState();
+      for (const key of Object.keys(req.queries)) if (key !== "hn") throw invalid("queries", `unknown source "${key}": only "hn"`);
+      if (req.campaignId) campaign(req.orgId, req.campaignId);
+      const cur = req.id ? find(all.monitors, req.id, "signal monitor") : null;
+      checkRevision(req.id || "signal monitor", req.expectedRevision, cur?.revision ?? 0);
+      const next = create(GtmSignalMonitorSchema, {
+        ...(cur ?? { id: nextId("signal-monitor"), createdBy: GTM_SAMPLE_PERSON, createdByKind: GtmActorKind.PERSON, createdAt: nowTs() }),
+        name: req.name, briefMd: req.briefMd, queries: req.queries, excludeTerms: req.excludeTerms, minScore: req.minScore ?? 0.6,
+        campaignId: req.campaignId, status: req.status || cur?.status || GtmSignalMonitorStatus.PAUSED,
+        updatedBy: GTM_SAMPLE_PERSON, updatedByKind: GtmActorKind.PERSON, revision: (cur?.revision ?? 0) + 1, updatedAt: nowTs(),
+      });
+      if (cur) all.monitors[all.monitors.indexOf(cur)] = next;
+      else all.monitors.push(next);
+      return { monitor: next };
+    },
+    deleteSignalMonitor: (req) => {
+      org(req.orgId);
+      const all = signalState();
+      const cur = find(all.monitors, req.id, "signal monitor");
+      all.monitors.splice(all.monitors.indexOf(cur), 1);
+      all.signals = all.signals.map((x) => (x.monitorId === cur.id ? create(GtmSignalSchema, { ...x, monitorId: "" }) : x));
+      return {};
+    },
+    listSignals: (req) => {
+      org(req.orgId);
+      const all = signalState().signals;
+      const since = req.since ? timestampMs(req.since) : undefined;
+      const rows = all
+        .filter((x) => {
+          if (req.statuses.length ? !req.statuses.includes(x.status) : x.status === GtmSignalStatus.BELOW_THRESHOLD) return false;
+          if (req.sources.length && !req.sources.includes(x.source)) return false;
+          if (req.monitorId !== undefined && x.monitorId !== req.monitorId) return false;
+          if (req.minScore !== undefined && (x.score === undefined || x.score < req.minScore)) return false;
+          if (since !== undefined && x.createdAt && timestampMs(x.createdAt) < since) return false;
+          return true;
+        })
+        .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || ms(b.createdAt) - ms(a.createdAt));
+      const { rows: out, next } = page(rows, req.pageSize, 50, req.pageToken);
+      return { signals: out, nextPageToken: next, newCount: BigInt(all.filter((x) => x.status === GtmSignalStatus.NEW).length) };
+    },
+    getSignal: (req) => ({ signal: signal(req.orgId, req.id) }),
+    updateSignal: (req) => {
+      const cur = signal(req.orgId, req.id);
+      checkRevision(req.id, req.expectedRevision, cur.revision);
+      const status = req.status ?? cur.status;
+      if (req.status === GtmSignalStatus.BELOW_THRESHOLD) throw invalid("status", "not a person's to set");
+      if (status === GtmSignalStatus.REPLIED && !(req.repliedUrl || cur.repliedUrl)) throw invalid("replied_url", "required to mark it replied");
+      if (req.repliedUrl && !/^https:\/\/.+$/.test(req.repliedUrl)) throw invalid("replied_url", "an https URL");
+      if (req.contactId) find(pros(req.orgId).contacts, req.contactId, "contact");
+      if (req.itemId) item(req.orgId, req.itemId);
+      const moved = req.status !== undefined && req.status !== cur.status;
+      const next = create(GtmSignalSchema, {
+        ...cur, status,
+        repliedUrl: status === GtmSignalStatus.REPLIED ? req.repliedUrl || cur.repliedUrl : "",
+        dismissReason: status === GtmSignalStatus.DISMISSED ? req.dismissReason || cur.dismissReason : "",
+        contactId: req.contactId ?? cur.contactId, itemId: req.itemId ?? cur.itemId,
+        ...(moved ? { decidedBy: status === GtmSignalStatus.NEW ? "" : GTM_SAMPLE_PERSON, decidedAt: status === GtmSignalStatus.NEW ? undefined : nowTs() } : {}),
+        revision: cur.revision + 1, updatedAt: nowTs(),
+      });
+      put(signalState().signals, next);
+      return { signal: next };
+    },
+    createSignal: (req) => {
+      org(req.orgId);
+      if (!/^https:\/\/.+$/.test(req.url)) throw invalid("url", "an https URL");
+      const all = signalState();
+      const had = all.signals.find((x) => x.source === GtmSignalSource.MANUAL && x.url === req.url);
+      if (had) return { signal: had, created: false };
+      const next = create(GtmSignalSchema, {
+        id: nextId("signal"), source: GtmSignalSource.MANUAL, externalId: `manual:${all.signals.length + 1}`, url: req.url,
+        kind: req.kind, whereLabel: req.whereLabel, author: req.author, title: req.title, excerpt: req.excerpt, postedAt: req.postedAt,
+        draftKind: GtmSignalDraftKind.REPLY, status: GtmSignalStatus.NEW, createdBy: GTM_SAMPLE_PERSON, createdByKind: GtmActorKind.PERSON,
+        revision: 1, createdAt: nowTs(), updatedAt: nowTs(),
+      });
+      put(all.signals, next);
+      return { signal: next, created: true };
+    },
+    // ── Events ───────────────────────────────────────────────────────────────
+    // A person's calls only: no seeded confs.tech sources, no finder.
+    updateGtmEventPreferences: (req) => {
+      org(req.orgId);
+      checkRevision("settings", req.expectedRevision, gtmSettings?.revision ?? 0);
+      if ((req.preferences?.homeLatitude === undefined) !== (req.preferences?.homeLongitude === undefined)) throw invalid("preferences", "both a latitude and a longitude, or neither");
+      gtmSettings = create(GtmSettingsSchema, {
+        orgId: req.orgId, crmIncludeBodies: gtmSettings?.crmIncludeBodies ?? false, revision: (gtmSettings?.revision ?? 0) + 1,
+        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(), links: gtmSettings?.links, eventPreferences: req.preferences,
+      });
+      return { settings: gtmSettings };
+    },
+    listEvents: (req) => {
+      org(req.orgId);
+      const rows = events
+        .filter((e) => {
+          if (req.statuses.length && !req.statuses.includes(e.status)) return false;
+          if (req.placement !== undefined && e.placement !== req.placement) return false;
+          if (req.campaignId !== undefined && e.campaignId !== req.campaignId) return false;
+          if (req.cfpBefore && !(e.cfpDeadline && e.cfpDeadline < req.cfpBefore)) return false;
+          const last = e.endsOn || e.startsOn;
+          if (req.from && last < req.from) return false;
+          if (req.to && e.startsOn >= req.to) return false;
+          return true;
+        })
+        .sort((a, b) => a.startsOn.localeCompare(b.startsOn) || a.name.localeCompare(b.name));
+      const { rows: out, next } = page(rows, req.pageSize, 100, req.pageToken);
+      return { events: out, nextPageToken: next };
+    },
+    getEvent: (req) => {
+      const event = gtmEvent(req.orgId, req.id);
+      return {
+        event,
+        contacts: eventContacts.filter((c) => c.eventId === event.id),
+        itemIds: org(req.orgId).items.filter((i) => i.eventId === event.id).map((i) => i.id),
+      };
+    },
+    upsertEvent: (req) => {
+      org(req.orgId);
+      checkDate("starts_on", req.startsOn);
+      checkDate("ends_on", req.endsOn);
+      checkDate("cfp_deadline", req.cfpDeadline);
+      if (req.endsOn && req.endsOn < req.startsOn) throw invalid("ends_on", "before starts_on");
+      const cur = req.id ? gtmEvent(req.orgId, req.id) : null;
+      checkRevision(req.id || "event", req.expectedRevision, cur?.revision ?? 0);
+      const { $typeName: _t, $unknown: _u, orgId: _o, id: _i, expectedRevision: _r, status, sourceKind, sourceRef, ...fields } = req;
+      const next = create(GtmEventSchema, {
+        ...(cur ?? { id: nextId("event"), orgId: req.orgId, status: status || GtmEventStatus.CONSIDERING, sourceKind: sourceKind || GtmEventSourceKind.PERSON, sourceRef, createdBy: GTM_SAMPLE_PERSON, createdByKind: GtmActorKind.PERSON, createdAt: nowTs() }),
+        ...fields,
+        endsOn: fields.endsOn || fields.startsOn,
+        placement: fields.placement || GtmEventPlacement.UNKNOWN,
+        updatedBy: GTM_SAMPLE_PERSON, updatedByKind: GtmActorKind.PERSON, revision: (cur?.revision ?? 0) + 1, updatedAt: nowTs(),
+      });
+      put(events, next);
+      return { event: next, created: !cur };
+    },
+    setEventStatus: (req) => {
+      const cur = gtmEvent(req.orgId, req.id);
+      checkRevision(req.id, req.expectedRevision, cur.revision);
+      const next = create(GtmEventSchema, {
+        ...cur, status: req.status, statusReason: req.reason, statusChangedBy: GTM_SAMPLE_PERSON, statusChangedByKind: GtmActorKind.PERSON,
+        statusChangedAt: nowTs(), revision: cur.revision + 1, updatedAt: nowTs(),
+      });
+      put(events, next);
+      return { event: next };
+    },
+    deleteEvent: (req) => {
+      const cur = gtmEvent(req.orgId, req.id);
+      events.splice(events.indexOf(cur), 1);
+      for (let i = eventContacts.length - 1; i >= 0; i--) if (eventContacts[i]!.eventId === cur.id) eventContacts.splice(i, 1);
+      return {};
+    },
+    addEventContacts: (req) => {
+      const event = gtmEvent(req.orgId, req.eventId);
+      const all = pros(req.orgId);
+      const out = req.contacts.map((input) => {
+        const contact = find(all.contacts, input.contactId, "contact");
+        const at = eventContacts.findIndex((c) => c.eventId === event.id && c.contactId === contact.id);
+        const cur = at >= 0 ? eventContacts[at] : undefined;
+        const next = create(GtmEventContactSchema, {
+          ...(cur ?? { eventId: event.id, contactId: contact.id, createdBy: GTM_SAMPLE_PERSON, createdByKind: GtmActorKind.PERSON, createdAt: nowTs() }),
+          role: input.role || GtmEventContactRole.MET, noteMd: input.noteMd, updatedBy: GTM_SAMPLE_PERSON, revision: (cur?.revision ?? 0) + 1, updatedAt: nowTs(),
+          contactName: contact.name, contactEmail: contact.email,
+        });
+        if (at >= 0) eventContacts[at] = next;
+        else eventContacts.push(next);
+        return next;
+      });
+      return { contacts: out };
+    },
+    removeEventContact: (req) => {
+      gtmEvent(req.orgId, req.eventId);
+      const at = eventContacts.findIndex((c) => c.eventId === req.eventId && c.contactId === req.contactId);
+      if (at < 0) throw notFound("event contact");
+      eventContacts.splice(at, 1);
+      return {};
+    },
+    listEventSources: (req) => {
+      org(req.orgId);
+      return { sources: [...eventSources] };
+    },
+    upsertEventSource: (req) => {
+      org(req.orgId);
+      if (![GtmEventSourceKind.CONFS_TECH, GtmEventSourceKind.ICAL, GtmEventSourceKind.RSS].includes(req.kind)) throw invalid("kind", "CONFS_TECH, ICAL or RSS");
+      if (!/^https:\/\/.+$/.test(req.url)) throw invalid("url", "an https URL");
+      const cur = req.id ? find(eventSources, req.id, "event source") : null;
+      checkRevision(req.id || "event source", req.expectedRevision, cur?.revision ?? 0);
+      const next = create(GtmEventSourceSchema, {
+        ...(cur ?? { id: nextId("event-source"), createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }),
+        kind: req.kind, url: req.url, label: req.label, enabled: req.enabled, revision: (cur?.revision ?? 0) + 1, updatedAt: nowTs(),
+      });
+      if (cur) eventSources[eventSources.indexOf(cur)] = next;
+      else eventSources.push(next);
+      return { source: next };
+    },
+    deleteEventSource: (req) => {
+      org(req.orgId);
+      const cur = find(eventSources, req.id, "event source");
+      eventSources.splice(eventSources.indexOf(cur), 1);
+      return {};
     },
     // ── Positioning ──────────────────────────────────────────────────────────
     getPositioning: (req) => ({ positioning: org(req.orgId).positioning }),
@@ -1779,7 +2135,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       const names = [...new Map(req.productNames.map((n) => n.trim().replace(/\s+/g, " ")).filter(Boolean).map((n) => [n.toLowerCase(), n] as const)).values()];
       all.firstPartySources = create(GtmFirstPartySourcesSchema, {
         orgId: req.orgId, domains: norm("domains", req.domains), repos: norm("repos", req.repos), productNames: names,
-        revision: all.firstPartySources.revision + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+        revision: all.firstPartySources.revision + 1, updatedBy: GTM_SAMPLE_PERSON, updatedByKind: GtmActorKind.PERSON, updatedAt: nowTs(),
       });
       return { sources: all.firstPartySources };
     },
@@ -1829,6 +2185,10 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         text, textNorm, category, status, sourceUrl, sourceKind, excerpt,
         verifiedAt: status !== GtmClaimStatus.VERIFIED ? undefined : verifying ? nowTs() : existing?.verifiedAt,
         verifiedBy: status !== GtmClaimStatus.VERIFIED ? "" : verifying ? GTM_SAMPLE_PERSON : (existing?.verifiedBy ?? ""),
+        // The shop's verifier is a person, vouching.
+        verifiedByKind: status !== GtmClaimStatus.VERIFIED ? GtmActorKind.UNSPECIFIED : verifying ? GtmActorKind.PERSON : (existing?.verifiedByKind ?? GtmActorKind.UNSPECIFIED),
+        verificationMethod:
+          status !== GtmClaimStatus.VERIFIED ? GtmVerificationMethod.UNSPECIFIED : verifying ? GtmVerificationMethod.PERSON : (existing?.verificationMethod ?? GtmVerificationMethod.UNSPECIFIED),
         expiresOrRecheckAt: req.clearExpiresOrRecheckAt ? undefined : (req.expiresOrRecheckAt ?? existing?.expiresOrRecheckAt),
         notes: req.notes ?? existing?.notes ?? "",
         revision: (existing?.revision ?? 0) + 1,
@@ -1837,9 +2197,67 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       put(all.claims, next);
       return { claim: next, created: !existing };
     },
+    // The preview has no Go renderer: a plain stand-in deck, one escaped text block per slide, so the item drawer's
+    // frame and slide count work (internal/gtm/deck is the real one).
+    renderDeck: (req) => {
+      org(req.orgId);
+      const slides = req.bodyMd.replace(/\r\n/g, "\n").split(/\n---\n/).map((s) => s.trim()).filter(Boolean);
+      if (slides.length === 0) throw invalid("body_md", "it has no slides");
+      const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${esc(req.title)}</title></head><body style="font-family:system-ui;margin:0">${slides
+        .map((s, i) => `<section style="padding:2rem;border-bottom:1px solid #ddd"><pre style="white-space:pre-wrap">${esc(s)}</pre><small>${i + 1} / ${slides.length} (sample preview)</small></section>`)
+        .join("")}</body></html>`;
+      return { html, slideCount: slides.length, renderVersion: "fixture" };
+    },
     checkClaims: (req) => {
       const findings = checkClaims(req.text, org(req.orgId).claims, demoNow());
       return { findings, blocking: findings.some((f) => f.blocking) };
+    },
+
+    // ── Recorded metrics (gtm_metrics.proto) ─────────────────────────────────
+    listMetricSnapshots: (req) => {
+      const key = req.metricKey?.trim().toLowerCase();
+      const rows = org(req.orgId).metrics
+        .filter((m) => (!key || m.metricKey === key) && (req.status !== undefined ? m.status === req.status : req.includeRetired || m.status !== GtmMetricSnapshotStatus.RETIRED))
+        .filter((m) => (!req.from || m.periodEnd >= req.from) && (!req.to || m.periodStart <= req.to))
+        .sort((a, b) => b.periodEnd.localeCompare(a.periodEnd) || a.metricKey.localeCompare(b.metricKey));
+      const { rows: snapshots, next } = page(rows, req.pageSize, 200, req.pageToken);
+      return { snapshots, nextPageToken: next };
+    },
+    upsertMetricSnapshot: (req) => {
+      const all = org(req.orgId);
+      const existing = req.id ? all.metrics.find((m) => m.id === req.id) : undefined;
+      if (req.id && !existing) throw notFound("metric snapshot");
+      if (existing) checkRevision(req.id, req.expectedRevision, existing.revision);
+      const metricKey = existing?.metricKey ?? (req.metricKey ?? "").trim().toLowerCase().split(/[\s-]+/).join("_");
+      const periodStart = existing?.periodStart ?? req.periodStart ?? "";
+      const periodEnd = existing?.periodEnd ?? req.periodEnd ?? "";
+      if (!existing && (!/^[a-z][a-z0-9_]{0,63}$/.test(metricKey) || !periodStart || !periodEnd || req.value === undefined)) {
+        throw new ConnectError("a new value needs its metric, period and value", Code.InvalidArgument);
+      }
+      if (periodEnd < periodStart) throw invalid("period_end", "must not be before period_start");
+      if (!existing && req.status === GtmMetricSnapshotStatus.RETIRED) throw invalid("status", "a new snapshot cannot be retired");
+      // The shop's writer is a person: their record is verified unless they say otherwise.
+      const status = req.status ?? existing?.status ?? GtmMetricSnapshotStatus.VERIFIED;
+      const live = (m: GtmMetricSnapshot) => m.status !== GtmMetricSnapshotStatus.RETIRED;
+      if (status !== GtmMetricSnapshotStatus.RETIRED && all.metrics.some((m) => m.id !== existing?.id && live(m) && m.metricKey === metricKey && m.periodStart === periodStart && m.periodEnd === periodEnd)) {
+        throw new ConnectError("this metric already has a value for this period; change that one or retire it first", Code.AlreadyExists);
+      }
+      const value = req.value ?? existing?.value ?? 0;
+      const verifying = status === GtmMetricSnapshotStatus.VERIFIED && (existing?.status !== GtmMetricSnapshotStatus.VERIFIED || value !== existing?.value);
+      const next = create(GtmMetricSnapshotSchema, {
+        ...(existing ?? { id: nextId("gtm-metric"), orgId: req.orgId, metricKey, periodStart, periodEnd, recordedBy: GTM_SAMPLE_PERSON, recordedByKind: GtmActorKind.PERSON, createdAt: nowTs() }),
+        value, status,
+        unit: req.unit ?? existing?.unit ?? "",
+        source: req.source ?? existing?.source ?? "",
+        notes: req.notes ?? existing?.notes ?? "",
+        verifiedBy: status !== GtmMetricSnapshotStatus.VERIFIED ? "" : verifying ? GTM_SAMPLE_PERSON : (existing?.verifiedBy ?? ""),
+        verifiedAt: status !== GtmMetricSnapshotStatus.VERIFIED ? undefined : verifying ? nowTs() : existing?.verifiedAt,
+        revision: (existing?.revision ?? 0) + 1,
+        updatedAt: nowTs(),
+      });
+      put(all.metrics, next);
+      return { snapshot: next, created: !existing };
     },
 
     // ── Voice and messaging ──────────────────────────────────────────────────
@@ -2099,4 +2517,49 @@ function sampleWorkflowTemplates(orgId: string, at: Timestamp): GtmWorkflowTempl
       source: GtmWorkflowTemplateSource.SEED, needsMcp: true, needsMachine: true, available: true, revision: 1, createdAt: at, updatedAt: at,
     }),
   ];
+}
+
+/** The sample signal inbox: a Hacker News monitor, and three signals a person has not answered yet. */
+function sampleSignals(now: number): { monitors: GtmSignalMonitor[]; signals: GtmSignal[] } {
+  const ago = (hours: number) => timestampFromMs(now - hours * 60 * MINUTE);
+  const monitor = create(GtmSignalMonitorSchema, {
+    id: "gtm-signal-monitor-subscriptions", name: "Coffee subscriptions for teams",
+    briefMd: "People asking where to buy good coffee on a schedule: for an office, a remote team or themselves. Not espresso machine repairs.",
+    queries: { hn: create(GtmSignalQueryListSchema, { queries: ["coffee subscription", "\"office coffee\""] }) },
+    excludeTerms: ["hiring"], minScore: 0.6, status: GtmSignalMonitorStatus.ACTIVE,
+    createdBy: GTM_SAMPLE_PERSON, createdByKind: GtmActorKind.PERSON, updatedBy: GTM_SAMPLE_PERSON, updatedByKind: GtmActorKind.PERSON,
+    revision: 2, createdAt: ago(24 * 20), updatedAt: ago(24 * 3),
+  });
+  const found = { createdBy: "signal-watch", createdByKind: GtmActorKind.AGENT, revision: 1, status: GtmSignalStatus.NEW };
+  const signals = [
+    create(GtmSignalSchema, {
+      ...found, id: "gtm-signal-hn-remote-team", monitorId: monitor.id, source: GtmSignalSource.HN, externalId: "hn:41230077",
+      url: "https://news.ycombinator.com/item?id=41230077", kind: "story", whereLabel: "Hacker News", author: "quietbyte",
+      title: "Ask HN: How does your remote team do coffee perks?",
+      excerpt: "We used to have a good office machine. Now everyone is remote and the stipend just gets spent on whatever is at the store. Has anyone found a subscription that ships to each person?",
+      postedAt: ago(5), score: 0.86, fit: true,
+      why: "Asks for a per-person coffee subscription for a remote team: the Tasting Club ships exactly that.",
+      draftMd: "- Ship to each person, not one office: what they asked for\n- A new origin each month gives the team something to talk about\n- Say you run a roastery; offer no discount code in the thread",
+      draftKind: GtmSignalDraftKind.TALKING_POINTS, runId: "run-signal-watch-1", createdAt: ago(4), updatedAt: ago(4),
+    }),
+    create(GtmSignalSchema, {
+      ...found, id: "gtm-signal-lobsters-pour-over", source: GtmSignalSource.LOBSTERS, externalId: "lobsters:c_k2x9ab",
+      url: "https://lobste.rs/s/k2x9ab", kind: "comment", whereLabel: "lobste.rs/t/practices", author: "mtn_dev",
+      title: "What's on your desk for long debugging sessions?",
+      excerpt: "Pour-over with beans from wherever is cheapest. I'd pay more for something fresher if I didn't have to think about reordering.",
+      postedAt: ago(30), score: 0.71, fit: true,
+      why: "Would pay for fresher beans without reordering: a subscription answers it.",
+      draftMd: "Same problem here, which is half of why we started roasting. A monthly bag roasted the week it ships keeps pour-over honest, and you never think about reordering. Happy to say more if useful.",
+      draftKind: GtmSignalDraftKind.REPLY, runId: "run-signal-watch-0", createdAt: ago(28), updatedAt: ago(28),
+    }),
+    create(GtmSignalSchema, {
+      id: "gtm-signal-manual-reddit", source: GtmSignalSource.MANUAL, externalId: "manual:1",
+      url: "https://www.reddit.com/r/Coffee/comments/1h8qz3x/", kind: "story", whereLabel: "r/Coffee", author: "",
+      title: "Gift idea: a coffee subscription that isn't all dark roast?",
+      excerpt: "My dad drinks light roasts only. Every gift subscription I find is dark roast blends.",
+      postedAt: ago(50), draftKind: GtmSignalDraftKind.REPLY, status: GtmSignalStatus.NEW,
+      createdBy: GTM_SAMPLE_PERSON, createdByKind: GtmActorKind.PERSON, revision: 1, createdAt: ago(48), updatedAt: ago(48),
+    }),
+  ];
+  return { monitors: [monitor], signals };
 }

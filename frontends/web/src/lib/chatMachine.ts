@@ -126,6 +126,8 @@ export interface DefaultChatMachineInput {
    */
   awaitingBundledDaemon?: boolean;
   surface?: "desktop" | "mobile";
+  /** The project has no checkout (Project.no_checkout): its chats always run with no machine. */
+  noCheckout?: boolean;
 }
 
 /**
@@ -137,14 +139,17 @@ export interface DefaultChatMachineInput {
  * state, and No machine only when they have none at all (hasMachine).
  * Mobile (§2.5): No machine unless one of their machines is awake or starting
  * by itself, because waking one from a phone is an explicit choice; the
- * picker still offers every machine.
+ * picker still offers every machine. A project with no checkout is always
+ * No machine: the server refuses any other.
  */
 export function defaultChatMachine({
   daemons,
   loading,
   awaitingBundledDaemon = false,
   surface = "desktop",
+  noCheckout = false,
 }: DefaultChatMachineInput): ChatMachineChoice | undefined {
+  if (noCheckout) return NO_MACHINE;
   if (loading || awaitingBundledDaemon) return undefined;
   if (surface === "mobile") {
     return daemons.some((d) => isAwakeMachine(d) || isStartingMachine(d)) ? DEFAULT_MACHINE : NO_MACHINE;

@@ -183,6 +183,20 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			}
 		}
 	}
+	// A connection-grant card gives a workflow standing use of a credential,
+	// and its decider is the connection's administrator, not the chat's
+	// owner: it is decided only on its own, through Approve or Deny, never in
+	// a batch ("Approve all" leaves it pending).
+	if kept, heldCard := withoutConnectionGrantCards(ctx, s, ids); heldCard != nil {
+		if len(kept) == 0 {
+			if heldCard.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+				return "", 0, 0, notActionable(heldCard)
+			}
+			return "", 0, 0, svcerr.WithReason(svcerr.FailedPrecondition(
+				"An access request for a connection is decided on its own, by an administrator of that connection: not in a batch."), ReasonGrantApprovedAlone)
+		}
+		ids = kept
+	}
 	// A connection proposal is approved only by making its connection, one
 	// at a time: a batch leaves it pending, and approving it alone needs the
 	// connection, checked against the proposal (connection_proposal.go).

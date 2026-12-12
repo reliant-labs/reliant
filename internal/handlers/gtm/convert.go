@@ -155,6 +155,9 @@ func channelOut(c gtmsvc.Channel) *pb.GtmChannel {
 		ChannelTypes:         c.ChannelTypes,
 		FromAddress:          c.FromAddress,
 		ComposeNetwork:       c.ComposeNetwork,
+		UtmSource:            c.UTMSource,
+		UtmMedium:            c.UTMMedium,
+		LinkTagging:          enumOut[pb.GtmChannelLinkTagging](c.LinkTagging, pb.GtmChannelLinkTagging_value),
 	}
 }
 
@@ -310,6 +313,7 @@ func campaignOut(c gtmsvc.Campaign) *pb.GtmCampaign {
 		DirectionUpdatedBy:     c.DirectionUpdatedBy,
 		DirectionUpdatedByKind: enumOut[pb.GtmActorKind](c.DirectionUpdatedByKind, pb.GtmActorKind_value),
 		DirectionUpdatedAt:     optTimeOut(c.DirectionUpdatedAt),
+		UtmCampaign:            c.UTMCampaign,
 	}
 }
 
@@ -365,6 +369,7 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		PublishedUrl:        i.PublishedURL,
 		SentFrom:            i.SentFrom,
 		SentNote:            i.SentNote,
+		SentVia:             enumOut[pb.GtmSendMethod](i.SentVia, pb.GtmSendMethod_value),
 		GmailThreadId:       i.GmailThreadID,
 		NeedsResponse:       i.NeedsResponse,
 		LastInboundAt:       optTimeOut(i.LastInboundAt),
@@ -375,7 +380,11 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		FollowUpAfterDays:   i.FollowUpAfterDays,
 		InThread:            i.InThread,
 		PublishPrUrl:        i.PublishPRURL,
+		EventId:             i.EventID,
 		LatestPublication:   publicationOut(i.LatestPublication),
+		UtmTagging:          enumOut[pb.GtmUtmTagging](i.UTMTagging, pb.GtmUtmTagging_value),
+		TaggedLinks:         count32(i.TaggedLinks),
+		LinkNote:            i.LinkNote,
 	}
 }
 
@@ -402,6 +411,7 @@ func publicationOut(p *gtmsvc.Publication) *pb.GtmPublication {
 		HeldAt:               timeOut(p.HeldAt),
 		PublishedAt:          optTimeOut(p.PublishedAt),
 		CreatedAt:            timeOut(p.CreatedAt),
+		PublishAt:            optTimeOut(p.PublishAt),
 	}
 }
 
@@ -446,12 +456,15 @@ func positioningRevisionOut(orgID string, r gtmsvc.PositioningRevision) *pb.GtmP
 
 func firstPartySourcesOut(f gtmsvc.FirstPartySources) *pb.GtmFirstPartySources {
 	out := &pb.GtmFirstPartySources{
-		OrgId:        f.OrgID,
-		Domains:      f.Domains,
-		Repos:        f.Repos,
-		Revision:     f.Revision,
-		ProductNames: f.ProductNames,
-		UpdatedBy:    f.UpdatedBy,
+		OrgId:             f.OrgID,
+		Domains:           f.Domains,
+		Repos:             f.Repos,
+		Revision:          f.Revision,
+		ProductNames:      f.ProductNames,
+		UpdatedBy:         f.UpdatedBy,
+		UpdatedByKind:     enumOut[pb.GtmActorKind](f.UpdatedByKind, pb.GtmActorKind_value),
+		UpdatedChatId:     f.UpdatedChatID,
+		ConfirmedByPerson: f.ConfirmedByPerson,
 	}
 	if f.Revision > 0 {
 		out.UpdatedAt = timeOut(f.UpdatedAt)
@@ -475,6 +488,8 @@ func claimOut(c gtmsvc.Claim) *pb.GtmClaim {
 		Notes:              c.Notes,
 		Excerpt:            c.Excerpt,
 		CreatedByKind:      enumOut[pb.GtmActorKind](c.CreatedByKind, pb.GtmActorKind_value),
+		VerifiedByKind:     enumOut[pb.GtmActorKind](c.VerifiedByKind, pb.GtmActorKind_value),
+		VerificationMethod: enumOut[pb.GtmVerificationMethod](c.VerificationMethod, pb.GtmVerificationMethod_value),
 		Revision:           c.Revision,
 		CreatedAt:          timeOut(c.CreatedAt),
 		UpdatedAt:          timeOut(c.UpdatedAt),
@@ -493,15 +508,16 @@ func findingsOut(fs []gtmsvc.ClaimFinding) []*pb.GtmClaimFinding {
 	out := make([]*pb.GtmClaimFinding, 0, len(fs))
 	for _, f := range fs {
 		out = append(out, &pb.GtmClaimFinding{
-			Kind:        enumOut[pb.GtmClaimFindingKind](f.Kind, pb.GtmClaimFindingKind_value),
-			MentionKind: f.MentionKind,
-			Mention:     f.Mention,
-			Context:     f.Context,
-			ClaimId:     f.ClaimID,
-			ClaimText:   f.ClaimText,
-			Reason:      f.Reason,
-			Blocking:    f.Blocking,
-			ClaimClass:  f.ClaimClass,
+			Kind:                enumOut[pb.GtmClaimFindingKind](f.Kind, pb.GtmClaimFindingKind_value),
+			MentionKind:         f.MentionKind,
+			Mention:             f.Mention,
+			Context:             f.Context,
+			ClaimId:             f.ClaimID,
+			ClaimText:           f.ClaimText,
+			Reason:              f.Reason,
+			Blocking:            f.Blocking,
+			ClaimClass:          f.ClaimClass,
+			ClaimVerifiedByKind: enumOut[pb.GtmActorKind](f.ClaimVerifiedByKind, pb.GtmActorKind_value),
 		})
 	}
 	return out

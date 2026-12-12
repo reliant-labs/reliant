@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -103,6 +104,9 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	// A command with stored secrets (run_with_secrets): checked against what
 	// was approved before anything is opened, then opened once.
 	var secrets *openedSecrets
+	var approvedFiles []*os.File
+	var snapshots []credsandbox.Snapshot
+	execReq := req
 	if req.SecretEnv != nil {
 		audit := newSecretExecAudit(req)
 		defer audit.record()
@@ -110,6 +114,12 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 			audit.refuse(err.Error())
 			return nil, err
 		}
+		execReq.Argv, approvedFiles, snapshots, err = snapshotSecretExec(req)
+		if err != nil {
+			audit.refuse(err.Error())
+			return nil, err
+		}
+		defer closeSecretSnapshots(approvedFiles)
 		if secrets, err = openSecretExec(req.SecretEnv); err != nil {
 			audit.refuse(err.Error())
 			return nil, err
@@ -132,7 +142,8 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	deadline := daemon.StartExecDeadline(ctx, time.Duration(timeoutMs)*time.Millisecond)
 	defer deadline.Release()
 
-	cmd := buildExecCommand(deadline.Context(), req)
+	cmd := buildExecCommand(deadline.Context(), execReq)
+	cmd.ExtraFiles = approvedFiles
 
 	if req.WorkingDir != "" {
 		cmd.Dir = req.WorkingDir
@@ -173,7 +184,13 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	// credentials: none is a sandbox, not just a scrubbed environment: the
 	// command runs where the daemon's credential files are absent. It wraps
 	// OUTSIDE the heavy-slot rewrite above, so the slot wrapper runs inside it.
-	if refusal := credsandbox.Wrap(cmd, credentials, req.SandboxWritable()); refusal != "" {
+	var refusal string
+	if secrets != nil {
+		refusal = credsandbox.WrapSecret(cmd, credentials, req.SandboxWritable(), snapshots)
+	} else {
+		refusal = credsandbox.Wrap(cmd, credentials, req.SandboxWritable())
+	}
+	if refusal != "" {
 		secretAudit.refuse(refusal)
 		return json.Marshal(daemon.CommandResult{ExitCode: credsandbox.RefusedExitCode, Stderr: refusal, Combined: refusal})
 	}

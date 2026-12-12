@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -104,4 +105,28 @@ func TestRecordGtmReply_NodeExposedAndUnattended(t *testing.T) {
 	}
 	assert.Empty(t, UnattendedWithholding(ToolRecordGtmReply))
 	assert.True(t, gtmCaps([]string{ToolRecordGtmReply}, nil, true).Offers(ToolRecordGtmReply))
+}
+
+// run_gtm_blog_publisher runs the blog publisher as the run's agent and
+// hands the workflow what it did and what waits for a press.
+func TestRunGtmBlogPublisher(t *testing.T) {
+	m := gtmMock(t)
+	at := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	m.RunBlogPublisherFunc = func(_ context.Context, a gtm.Actor) (gtm.BlogPublisherRun, error) {
+		assert.Equal(t, gtmAgent, a)
+		return gtm.BlogPublisherRun{
+			Published:   []gtm.BlogReadyPost{{ItemID: "item-1", Title: "Launch", Revision: 2}},
+			Republished: true,
+			Ready:       []gtm.BlogReadyPost{{ItemID: "item-2", Title: "Next", Revision: 4, ScheduledAt: &at}},
+			URL:         "https://blog.acme.com",
+		}, nil
+	}
+	resp := runGTM(t, newGTMTestTool(ToolRunGtmBlogPublisher, m, nil), gtmTestChat, `{}`)
+	out := decodeGTM(t, resp)
+	assert.Equal(t, "https://blog.acme.com", out["url"])
+	assert.Equal(t, true, out["republished"])
+	assert.Equal(t, []any{map[string]any{"item_id": "item-2", "title": "Next", "revision": float64(4), "scheduled_at": "2026-12-12T09:00:00Z"}}, out["ready"])
+	var meta RunGtmBlogPublisherOutput
+	require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &meta), "the structured output a node reads")
+	require.Len(t, meta.Published, 1)
 }

@@ -213,6 +213,31 @@ enum InboxItemKind {
   // automation owner only, one item per org; dismissing it holds until
   // another of their automations there joins the set. Informational.
   INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS = 17;
+  // The ML remediation planner proposed an action for the org's fleet
+  // (cordon a node with a failing GPU, replace a run's pods, resume it;
+  // forge docs/proposals/ml-remediation.md §7.4), and it waits for a
+  // decision. Read live from the control plane (MlRemediationService), as
+  // the caller, for each org they are a member of that has the "ml"
+  // entitlement: only PROPOSED actions within their expiry. Recommend mode:
+  // approving it (ApproveMlRemediation, on the control plane) records the
+  // decision and answers the commands to run; nothing runs in the cluster.
+  // It leaves the list once it is decided or expires. Category NEEDS_YOU;
+  // it blocks no run, so the badge shows a dot, not a count.
+  INBOX_ITEM_KIND_ML_REMEDIATION = 19;
+  // A workflow was refused a grants-mode connection and filed an access
+  // request that waits for an administrator: the owners and admins of the
+  // connection's organization (the connection's owner, for a personal one),
+  // and no one else, as live roles. One item per pending request. It is
+  // decided with ConnectionService.DecideConnectionGrantRequest; nothing
+  // waits on it, since the refused run already failed.
+  INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST = 18;
+  // A notice a workflow put in the person's Inbox (the notify tool, as an
+  // invoke_tool node or an agent's call): a digest, a run's result. It is
+  // stored, not derived from run state, and read-only: the person reads it
+  // and dismisses it. It leaves the list when dismissed or when it expires.
+  // The item's chat_id, run_id, project and workflow are the run that sent
+  // it. Informational: nothing waits on it.
+  INBOX_ITEM_KIND_NOTICE = 20;
 }
 
 // InboxCategory is what an item is about, and so whether the Inbox lists it
@@ -233,7 +258,8 @@ enum InboxCategory {
   // AUTOMATION_RUN_PAUSED. Listed when the automation was healthy before
   // (InboxItem.habitual false); an automation that keeps failing is listed
   // only with the person's "every automation failure" filter. Its health is
-  // on the automations page either way.
+  // on the automations page either way. A NOTICE an automation sent is in
+  // this category too, and is never habitual.
   INBOX_CATEGORY_AUTOMATION = 3;
   // Machine housekeeping: a disk under pressure, archived worktrees a
   // machine holds, worktree-reclaim proposals awaiting
@@ -325,7 +351,7 @@ message InboxItem {
   // embeds the automation and when it was paused, so a later pause is a new
   // item. Automations on personal accounts ("automations_on_personal_accounts:")
   // embeds the org and the set of automations, so dismissing it holds until
-  // the set gains one.
+  // the set gains one. A notice ("notice:") is its stored id.
   string item_id = 2;
 
   // The chat the item belongs to. Empty for automation failure kinds that have
@@ -375,10 +401,32 @@ message InboxItem {
     InboxOrgProviderKeyRejected org_provider_key_rejected = 33;
     InboxAutomationNoOrgAccount automation_no_org_account = 34;
     InboxAutomationsOnPersonalAccounts automations_on_personal_accounts = 35;
+    InboxConnectionGrantRequest connection_grant_request = 36;
+    InboxMlRemediation ml_remediation = 37;
+    InboxNotice notice = 38;
   }
   // 25 was run_finished (InboxRunFinished); see INBOX_ITEM_KIND 6.
   reserved 25;
   reserved "run_finished";
+}
+
+// InboxNotice is a notice a workflow sent the person (INBOX_ITEM_KIND_NOTICE).
+// The item's item_id is "notice:<notice_id>"; DismissInboxItem hides it and
+// RestoreInboxItem brings it back. waiting_since is when it was sent.
+message InboxNotice {
+  // The notice (inbox_notices.id).
+  string notice_id = 1;
+  // One line, at most 200 characters.
+  string title = 2;
+  // The body, in Markdown, at most 40,000 characters. Written by a workflow
+  // or an agent: render it as untrusted text (no raw HTML).
+  string body_md = 3;
+  // An optional link: an https URL, or a path in the app starting with "/".
+  string link = 4;
+  // RFC 3339. When it leaves the Inbox on its own.
+  string expires_at = 5;
+  // The org of the run that sent it; empty for a run of no org.
+  string org_id = 6;
 }
 
 // InboxOrgProviderKeyRejected is one of an org's own AI provider keys that the
@@ -398,6 +446,21 @@ message InboxOrgProviderKeyRejected {
   string key_hint = 5;
   // Why the provider refused it, as recorded.
   string reason = 6;
+}
+
+// InboxConnectionGrantRequest is a pending access request for a grants-mode
+// connection (INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST). The item's item_id is
+// "connection_grant_request:" and the request id; waiting_since is when it was
+// filed. The item names no chat, run or project.
+message InboxConnectionGrantRequest {
+  string request_id = 1;
+  string connection_id = 2;
+  string connection_name = 3;
+  // The connection's organization; empty for a personal connection.
+  string org_id = 4;
+  // The workflow version asked for, with its definition digest.
+  ConnectionGrantWorkflow workflow = 5;
+  string requested_by = 6;
 }
 
 // InboxAutomationNoOrgAccount is an automation paused because none of its
@@ -430,6 +493,48 @@ message InboxAutomationsOnPersonalAccounts {
   int32 count = 2;
   // Their ids (triggers.id), at most 50, oldest first.
   repeated string trigger_ids = 3;
+}
+
+// InboxMlRemediation is one remediation action the ML remediation planner
+// proposed (INBOX_ITEM_KIND_ML_REMEDIATION), as the control plane's
+// MlRemediationService holds it (controlplane.v1.MlRemediation). The item's
+// waiting_since is when it was proposed; it names no chat or project. The
+// client decides it with ApproveMlRemediation / DeclineMlRemediation on the
+// control plane, naming org_id and action_id.
+message InboxMlRemediation {
+  // The org whose fleet it acts on.
+  string org_id = 1;
+  // The planner's action id (MlRemediation.id).
+  string action_id = 2;
+  string cluster_id = 3;
+  // The deploy env of the cluster; empty when it reports no single env.
+  string env = 4;
+  // The rule's trigger: "gpu_error", "node_lost".
+  string rule = 5;
+  // The action: "cordon_node", "replace", "resume".
+  string action = 6;
+  // What it acts on: "Node", "JobSet", "Job"; its name, and namespace
+  // (empty for a Node).
+  string subject_kind = 7;
+  string subject_name = 8;
+  string subject_namespace = 9;
+  // The run on the subject, when there is one.
+  string run_name = 10;
+  string run_namespace = 11;
+  // The MlFinding.id that triggered it, when a finding did.
+  string finding_id = 12;
+  // Why the planner proposed it.
+  string reason = 13;
+  // RFC 3339. Until when it can be approved.
+  string expires_at = 14;
+  // The action's state as the control plane read it: "proposed". A later
+  // server may list others; a client shows what it does not know as is.
+  string state = 15;
+  // The declared mode it was planned under: "recommend" or "act".
+  string mode = 16;
+  // The org's URL slug, for a link into that org (its ML Recommendations)
+  // whatever org the Inbox is showing. Empty when the control plane gave none.
+  string org_slug = 17;
 }
 
 // InboxAutomationRunPaused is a paused run of an automation. The item's

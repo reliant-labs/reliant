@@ -33,6 +33,7 @@ var (
 		store.GtmCampaignFieldStrategyID, store.GtmCampaignFieldPlannedChannelIds, store.GtmCampaignFieldPlannedFormats,
 		store.GtmCampaignFieldDirectionMd, store.GtmCampaignFieldDirectionUpdatedBy,
 		store.GtmCampaignFieldDirectionUpdatedByKind, store.GtmCampaignFieldDirectionUpdatedAt,
+		store.GtmCampaignFieldUtmCampaign,
 	}
 	itemUpdateCols = []string{
 		store.GtmItemFieldCampaignID, store.GtmItemFieldFormat, store.GtmItemFieldChannelID,
@@ -41,10 +42,10 @@ var (
 		store.GtmItemFieldSentAt, store.GtmItemFieldSentBy, store.GtmItemFieldApprovalHash, store.GtmItemFieldRevision,
 		store.GtmItemFieldPublishedURL, store.GtmItemFieldSentFrom, store.GtmItemFieldSentNote,
 		store.GtmItemFieldGmailThreadID, store.GtmItemFieldGmailConnectionID,
-		store.GtmItemFieldContactID,
+		store.GtmItemFieldContactID, store.GtmItemFieldUtmTagging,
 		store.GtmItemFieldAgentBodyMd, store.GtmItemFieldAgentSubject, store.GtmItemFieldAgentSavedAt, store.GtmItemFieldStyleVersion,
 		store.GtmItemFieldFollowUpOfItemID, store.GtmItemFieldFollowUpAfterDays, store.GtmItemFieldInThread, store.GtmItemFieldPublishPrURL,
-		store.GtmItemFieldEventID,
+		store.GtmItemFieldEventID, store.GtmItemFieldSentVia,
 	}
 	strategyUpdateCols = []string{
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,
@@ -58,11 +59,15 @@ var (
 		store.GtmChannelFieldConnectionID, store.GtmChannelFieldManualInstructionsMd, store.GtmChannelFieldStatus,
 		store.GtmChannelFieldChannelTypes, store.GtmChannelFieldFromAddress,
 		store.GtmChannelFieldRevision,
+		store.GtmChannelFieldUtmSource, store.GtmChannelFieldUtmMedium, store.GtmChannelFieldUtmSkip,
 	}
 	firstPartySourceUpdateCols = []string{
 		store.GtmFirstPartySourceFieldDomains, store.GtmFirstPartySourceFieldRepos, store.GtmFirstPartySourceFieldProductNames,
 		store.GtmFirstPartySourceFieldUpdatedBy, store.GtmFirstPartySourceFieldRevision,
-		store.GtmFirstPartySourceFieldUpdatedAt,
+		store.GtmFirstPartySourceFieldUpdatedAt, store.GtmFirstPartySourceFieldUpdatedByKind,
+		store.GtmFirstPartySourceFieldUpdatedChatID, store.GtmFirstPartySourceFieldConfirmedByPerson,
+		store.GtmFirstPartySourceFieldDomainsWrittenBy, store.GtmFirstPartySourceFieldReposWrittenBy,
+		store.GtmFirstPartySourceFieldProductNamesWrittenBy, store.GtmFirstPartySourceFieldAuthorshipRevision,
 	}
 	positioningUpdateCols = []string{
 		store.GtmPositioningFieldPositioningMd, store.GtmPositioningFieldAudiences,
@@ -74,6 +79,7 @@ var (
 		store.GtmClaimFieldStatus, store.GtmClaimFieldSourceURL, store.GtmClaimFieldSourceKind,
 		store.GtmClaimFieldVerifiedAt, store.GtmClaimFieldVerifiedBy, store.GtmClaimFieldExpiresOrRecheckAt,
 		store.GtmClaimFieldNotes, store.GtmClaimFieldExcerpt, store.GtmClaimFieldRevision,
+		store.GtmClaimFieldVerifiedByKind, store.GtmClaimFieldVerificationMethod, store.GtmClaimFieldVerificationRevision,
 	}
 )
 
@@ -82,6 +88,22 @@ var (
 type prospectBatchKey struct{}
 
 func (p pgStore) InTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if locked, _ := ctx.Value(blogPublishLockKey{}).(string); locked != "" {
+		// RunTx joins the lock transaction; handled errors still need rollback.
+		if _, err := p.db.Exec(ctx, "SAVEPOINT blog_operation"); err != nil {
+			return err
+		}
+		err := fn(ctx)
+		if err != nil {
+			if _, rollbackErr := p.db.Exec(ctx, "ROLLBACK TO SAVEPOINT blog_operation"); rollbackErr != nil {
+				return rollbackErr
+			}
+		}
+		if _, releaseErr := p.db.Exec(ctx, "RELEASE SAVEPOINT blog_operation"); releaseErr != nil {
+			return releaseErr
+		}
+		return err
+	}
 	if batch, _ := ctx.Value(prospectBatchKey{}).(bool); batch {
 		return p.db.RunTx(ctx, orm.Serializable.WithRetryOn(func(err error) bool {
 			switch orm.ConstraintName(err) {
@@ -126,6 +148,44 @@ func (p pgStore) UpdateCampaign(ctx context.Context, row *store.GtmCampaign, exp
 	v.Revision = expected + 1
 	n, err := store.UpdateGtmCampaignWhere(ctx, p.db, &v, campaignUpdateCols, atRevision(row.OrgID, row.ID, expected)...)
 	return updated(n, err, "update gtm campaign")
+}
+
+func (p pgStore) GetCampaignUTMKey(ctx context.Context, orgID, key string) (*store.GtmCampaignUtmKey, error) {
+	rows, err := store.ListGtmCampaignUtmKey(ctx, p.db,
+		orm.WhereEq(store.GtmCampaignUtmKeyFieldOrgID, orgID), orm.WhereEq(store.GtmCampaignUtmKeyFieldUtmCampaign, key), orm.WithLimit(1))
+	return one(rows, err, "gtm campaign utm key")
+}
+
+// SetCampaignUTMKey is a raw statement: it leaves revision and updated_at
+// alone (the generated UpdateWhere stamps the wall clock).
+func (p pgStore) SetCampaignUTMKey(ctx context.Context, orgID, campaignID, key string, at time.Time) error {
+	res, err := p.db.Exec(ctx, `UPDATE gtm_campaigns SET utm_campaign = $1 WHERE org_id = $2 AND id = $3 AND utm_campaign = ''`,
+		key, orgID, campaignID)
+	if err := execUpdated(res, err, "set gtm campaign utm key"); err != nil {
+		return err
+	}
+	return p.RecordCampaignUTMKey(ctx, &store.GtmCampaignUtmKey{OrgID: orgID, UtmCampaign: key, CampaignID: campaignID, CreatedAt: at})
+}
+
+func (p pgStore) RecordCampaignUTMKey(ctx context.Context, row *store.GtmCampaignUtmKey) error {
+	_, err := p.db.Exec(ctx, `INSERT INTO gtm_campaign_utm_keys (org_id, utm_campaign, campaign_id, created_at)
+		VALUES ($1, $2, $3, $4) ON CONFLICT (org_id, utm_campaign) DO NOTHING`,
+		row.OrgID, row.UtmCampaign, row.CampaignID, row.CreatedAt)
+	return classify(err, "record gtm campaign utm key")
+}
+
+func (p pgStore) ListCampaignUTMKeys(ctx context.Context, orgID, campaignID string) ([]string, error) {
+	rows, err := store.ListGtmCampaignUtmKey(ctx, p.db,
+		orm.WhereEq(store.GtmCampaignUtmKeyFieldOrgID, orgID), orm.WhereEq(store.GtmCampaignUtmKeyFieldCampaignID, campaignID),
+		orm.WithOrderBy("created_at ASC, utm_campaign ASC", orm.Asc))
+	if err != nil {
+		return nil, classify(err, "list gtm campaign utm keys")
+	}
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.UtmCampaign)
+	}
+	return out, nil
 }
 
 // --- items ---
@@ -298,6 +358,7 @@ func (p pgStore) CreateFirstPartySources(ctx context.Context, row *store.GtmFirs
 func (p pgStore) UpdateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource, expected int32) error {
 	v := *row
 	v.Revision = expected + 1
+	v.AuthorshipRevision = v.Revision
 	n, err := store.UpdateGtmFirstPartySourceWhere(ctx, p.db, &v, firstPartySourceUpdateCols,
 		orm.WhereEq(store.GtmFirstPartySourceFieldOrgID, row.OrgID),
 		orm.WhereEq(store.GtmFirstPartySourceFieldRevision, expected))
@@ -337,6 +398,7 @@ func (p pgStore) CreateClaim(ctx context.Context, row *store.GtmClaim) error {
 func (p pgStore) UpdateClaim(ctx context.Context, row *store.GtmClaim, expected int32) error {
 	v := *row
 	v.Revision = expected + 1
+	v.VerificationRevision = v.Revision
 	n, err := store.UpdateGtmClaimWhere(ctx, p.db, &v, claimUpdateCols, atRevision(row.OrgID, row.ID, expected)...)
 	return updated(n, err, "update gtm claim")
 }
@@ -433,6 +495,8 @@ func classify(err error, op string) error {
 		return ErrChannelExists
 	case store.GtmClaimConstraintOrgIDTextNormKey:
 		return ErrClaimExists
+	case store.GtmMetricSnapshotConstraintOneLiveIdx:
+		return ErrMetricSnapshotExists
 	default:
 		if orm.IsCheckViolation(err) {
 			return &ValidationError{Field: name, Reason: "violates a constraint"}

@@ -1148,7 +1148,7 @@ func TestAnalyticsErrorsAndHiddenGroups(t *testing.T) {
 			"wrapped bare": {fmt.Errorf("pq 10.0.0.9: %w", ErrInvalidArgument), ErrAnalyticsFailed, ErrAnalyticsFailed.Error()},
 		} {
 			f := newFixture(t)
-			f.analytics.QueryFunc = func(context.Context, string, AnalyticsQuery) (AnalyticsResult, error) {
+			f.analytics.QueryFunc = func(context.Context, string, string, AnalyticsQuery) (AnalyticsResult, error) {
 				return AnalyticsResult{}, tc.err
 			}
 			_, err := f.svc.ReadProductAnalytics(ctx(), agent, AnalyticsQuery{Template: AnalyticsEventCounts})
@@ -1165,7 +1165,7 @@ func TestAnalyticsErrorsAndHiddenGroups(t *testing.T) {
 	})
 	t.Run("the re-cap keeps HiddenGroups", func(t *testing.T) {
 		f := newFixture(t)
-		f.analytics.QueryFunc = func(_ context.Context, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
+		f.analytics.QueryFunc = func(_ context.Context, _, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
 			return AnalyticsResult{Rows: make([]AnalyticsRow, 20), HiddenGroups: 4}, nil
 		}
 		res, err := f.svc.ReadProductAnalytics(ctx(), agent, AnalyticsQuery{Template: AnalyticsPropertyBreakdown, Events: []string{"signup"}, Property: "plan", Limit: 5})
@@ -1179,7 +1179,7 @@ func TestAnalyticsErrorsAndHiddenGroups(t *testing.T) {
 func TestAnalyticsEnvironmentScope(t *testing.T) {
 	f := newFixture(t)
 	var seen AnalyticsQuery
-	f.analytics.QueryFunc = func(_ context.Context, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
+	f.analytics.QueryFunc = func(_ context.Context, _, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
 		seen = q
 		return AnalyticsResult{EnvironmentIDs: []string{"env-1", "env-2"}}, nil
 	}
@@ -1203,4 +1203,61 @@ func TestAnalyticsEnvironmentScope(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalidArgument, name)
 		assert.Equal(t, calls, f.analytics.CallCount("Query"), name)
 	}
+}
+
+func TestAnalyticsPeriodWindow(t *testing.T) {
+	now := time.Date(2026, 12, 1, 9, 30, 15, 123456789, time.UTC)
+	to := now.Truncate(time.Second)
+	for name, tc := range map[string]struct {
+		q        AnalyticsQuery
+		from     time.Time
+		periods  int
+		hasLimit int
+	}{
+		"days by default":   {AnalyticsQuery{Template: AnalyticsActiveUsers, Period: PeriodDay}, to.AddDate(0, 0, -30), 30, MaxAnalyticsRows},
+		"weeks by default":  {AnalyticsQuery{Template: AnalyticsRetention, Period: PeriodWeek}, to.AddDate(0, 0, -84), 12, MaxAnalyticsRows},
+		"months by default": {AnalyticsQuery{Template: AnalyticsActiveUsers, Period: PeriodMonth}, to.AddDate(0, 0, -180), 6, MaxAnalyticsRows},
+		"from moves up to a whole period": {AnalyticsQuery{Template: AnalyticsActiveUsers, Period: PeriodWeek, From: to.AddDate(0, 0, -20)},
+			to.AddDate(0, 0, -14), 2, MaxAnalyticsRows},
+		"a given limit stays": {AnalyticsQuery{Template: AnalyticsActiveUsers, Period: PeriodDay, Limit: 40}, to.AddDate(0, 0, -30), 30, 40},
+	} {
+		t.Run(name, func(t *testing.T) {
+			q := tc.q.Resolve(now)
+			require.NoError(t, q.Validate())
+			assert.Equal(t, to, q.To, "to is cut to the second")
+			assert.Equal(t, tc.from, q.From)
+			assert.Equal(t, tc.periods, q.Periods())
+			assert.Equal(t, tc.hasLimit, q.Limit)
+		})
+	}
+	t.Run("a window shorter than a period is refused", func(t *testing.T) {
+		q := AnalyticsQuery{Template: AnalyticsActiveUsers, Period: PeriodMonth, From: to.AddDate(0, 0, -29)}.Resolve(now)
+		var ve *ValidationError
+		require.ErrorAs(t, q.Validate(), &ve)
+		assert.Equal(t, "window", ve.Field)
+	})
+	t.Run("other templates keep their window", func(t *testing.T) {
+		q := AnalyticsQuery{Template: AnalyticsEventCounts}.Resolve(now)
+		assert.Equal(t, now, q.To)
+		assert.Equal(t, now.Add(-DefaultAnalyticsWindow), q.From)
+		assert.Equal(t, DefaultAnalyticsRows, q.Limit)
+		assert.Zero(t, q.Periods())
+	})
+	t.Run("the service hands Analytics the resolved periods", func(t *testing.T) {
+		f := newFixture(t)
+		var seen AnalyticsQuery
+		f.analytics.QueryFunc = func(_ context.Context, _, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
+			seen = q
+			return AnalyticsResult{Rows: make([]AnalyticsRow, q.Periods()), HiddenGroups: 2}, nil
+		}
+		res, err := f.svc.ReadProductAnalytics(ctx(), agent, AnalyticsQuery{Template: AnalyticsRetention, Period: PeriodMonth, Events: []string{"chat.started"}})
+		require.NoError(t, err)
+		assert.Equal(t, 6, seen.Periods())
+		assert.Len(t, res.Rows, 6, "one row per period, not cut to the default 50")
+		assert.False(t, res.Truncated)
+		assert.Equal(t, 2, res.HiddenGroups)
+
+		_, err = f.svc.ReadProductAnalytics(ctx(), agent, AnalyticsQuery{Template: AnalyticsRetention, Period: PeriodDay})
+		require.ErrorIs(t, err, ErrInvalidArgument, "retention is weekly or monthly")
+	})
 }

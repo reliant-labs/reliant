@@ -558,6 +558,7 @@ func SecretUseRefusalLine(err error) string { return secretUseLine(err) }
 func resolveSecretUseRef(ctx context.Context, catalog SecretUseCatalog, userID string, slot secretUseSlot) (core.SecretUseRef, error) {
 	q := slot.query
 	found, err := catalog.FindSecrets(ctx, userID, q)
+
 	if err != nil {
 		line := "the stored secrets could not be listed right now; try again later"
 		if svcerr.IsUserError(err) {

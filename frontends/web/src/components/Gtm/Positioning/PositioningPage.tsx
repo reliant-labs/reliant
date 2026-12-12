@@ -6,13 +6,18 @@
  * and the facts copy may claim (ListClaims), each with its source. Facts have
  * tiers: UNVERIFIED (proposed), SOURCED (first-party evidence and the words
  * quoted from it, which an agent may set; claim checks accept it for
- * first-party product claims only) and VERIFIED, a person's act that needs
- * the evidence (UpsertClaim status VERIFIED with source_url and source_kind;
- * a comparison needs a primary third-party source). A fact an agent added is
+ * first-party product claims only) and VERIFIED, which needs the evidence
+ * (UpsertClaim status VERIFIED with source_url and source_kind; a comparison
+ * needs a primary third-party source). A person verifies by vouching for it;
+ * an agent only when the server finds its quote at the source itself, and
+ * such a fact is badged "Verified by agent" with how, for a person to verify
+ * themselves or mark unverified. A fact an agent added is
  * badged, and so is a positioning an agent drafted, with its history: the
- * diff against the revision before, and a person's restore. A person sets the
- * org's first-party sources (its own domains and repos), which a sourced
- * fact's evidence must be on; with none set, nothing can be sourced.
+ * diff against the revision before, and a person's restore. A person or an
+ * agent sets the org's first-party sources (its own domains and repos), which
+ * a sourced fact's evidence must be on; an agent's are marked with its chat,
+ * and a person changes or clears them. With none set, nothing can be sourced.
+ * Below the facts, the metrics an org records by hand (MetricsSection).
  */
 
 import { Code } from "@connectrpc/connect";
@@ -25,6 +30,7 @@ import Combobox from "@/components/forge-ui/combobox";
 import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_table";
 import EmptyState from "@/components/forge-ui/empty_state";
 import Input from "@/components/forge-ui/input";
+import Link from "@/components/forge-ui/link";
 import PageHeader from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
@@ -36,7 +42,9 @@ import {
   GtmClaimCategory,
   GtmClaimSourceKind,
   GtmClaimStatus,
+  GtmVerificationMethod,
   type GtmClaim,
+  type GtmFirstPartySources,
   type GtmPositioning,
 } from "@/gen/reliant/v1/gtm_pb";
 import {
@@ -47,10 +55,12 @@ import {
   useUpdatePositioning,
   useUpsertClaim,
 } from "@/hooks/gtm-service-hooks_gen";
+import { chatPath } from "@/lib/paths";
 
 import { draftPositioningPrompt, POSITIONING_ASK_PROMPT } from "../shared/askAgent";
 import { AskAgentButton } from "../shared/AskAgentButton";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
+import { MetricsSection } from "./MetricsSection";
 import { DraftedByAgentTag, PositioningHistory } from "./PositioningHistory";
 import { PersonActionButton, PersonActionDialog } from "../shared/PersonAction";
 import { BUSINESS_MODELS, BUSINESS_TYPES, businessModelLabel, businessTypeLabel, ClaimStatusBadge, formatDay, OutboundLink } from "../shared/ui";
@@ -86,6 +96,43 @@ const splitList = (s: string) =>
 
 type ClaimRow = GtmClaim & Record<string, unknown>;
 
+/** An agent's verification: the server found its quote at the source itself. */
+const agentVerified = (c: GtmClaim) => c.status === GtmClaimStatus.VERIFIED && c.verifiedByKind === GtmActorKind.AGENT;
+
+/** How the server checked an agent's verification, and when. */
+function AgentVerification({ claim }: { claim: GtmClaim }) {
+  const how =
+    claim.verificationMethod === GtmVerificationMethod.CODE_PERMALINK
+      ? "Quote found in the file at its commit"
+      : `Quote found${sourceHost(claim.sourceUrl) ? ` on ${sourceHost(claim.sourceUrl)}` : " at the source"}`;
+  return (
+    <span className="flex flex-col items-start gap-1" data-testid="gtm-fact-agent-verified">
+      <Tag icon={<Bot className="size-3" aria-hidden="true" />}>Verified by agent</Tag>
+      <span className="text-xs text-ink-muted">
+        {how}, {formatDay(claim.verifiedAt)}
+      </span>
+    </span>
+  );
+}
+
+/** Marks an agent's verification unverified: a person reverting it (an agent may verify it again). */
+function UnverifyButton({ claim }: { claim: GtmClaim }) {
+  const orgId = useGtmOrgId();
+  const onError = useGtmWriteError();
+  const upsert = useUpsertClaim({ onError });
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      loading={upsert.isPending}
+      aria-label={`Mark unverified: ${claim.text}`}
+      onClick={() => upsert.mutate({ orgId, id: claim.id, expectedRevision: claim.revision, status: GtmClaimStatus.UNVERIFIED })}
+    >
+      Mark unverified
+    </Button>
+  );
+}
+
 export function PositioningPage() {
   return (
     <GtmShell page="positioning">
@@ -102,6 +149,7 @@ export function PositioningView() {
   const claims = useMemo(() => claimsQ.data?.claims ?? [], [claimsQ.data]);
   const verified = claims.filter((c) => c.status === GtmClaimStatus.VERIFIED).length;
   const sourcedCount = claims.filter((c) => c.status === GtmClaimStatus.SOURCED).length;
+  const byAgent = claims.filter(agentVerified).length;
 
   const columns: DataTableColumn<ClaimRow>[] = useMemo(
     () => [
@@ -151,12 +199,13 @@ export function PositioningView() {
       },
       {
         key: "status",
-        header: "Verified by a person",
+        header: "Verified",
         width: "200px",
         render: (_, row) => (
           <span className="flex flex-col items-start gap-1">
             <ClaimStatusBadge status={row.status} />
-            {row.status === GtmClaimStatus.VERIFIED && row.verifiedBy && (
+            {agentVerified(row) && <AgentVerification claim={row} />}
+            {row.status === GtmClaimStatus.VERIFIED && !agentVerified(row) && row.verifiedBy && (
               <span className="text-xs text-ink-muted">
                 {row.verifiedBy}, {formatDay(row.verifiedAt)}
               </span>
@@ -171,7 +220,14 @@ export function PositioningView() {
         interactive: true,
         width: "120px",
         render: (_, row) =>
-          row.status === GtmClaimStatus.UNVERIFIED || row.status === GtmClaimStatus.SOURCED ? <PersonActionButton action="verify" size="xs" subject={row.text} onClick={() => setVerifying(row)} /> : null,
+          row.status === GtmClaimStatus.UNVERIFIED || row.status === GtmClaimStatus.SOURCED ? (
+            <PersonActionButton action="verify" size="xs" subject={row.text} onClick={() => setVerifying(row)} />
+          ) : agentVerified(row) ? (
+            <span className="flex flex-col items-start gap-1">
+              <PersonActionButton action="verify" size="xs" subject={row.text} onClick={() => setVerifying(row)} />
+              <UnverifyButton claim={row} />
+            </span>
+          ) : null,
       },
     ],
     [],
@@ -204,7 +260,7 @@ export function PositioningView() {
           </h2>
           {claimsQ.isSuccess && (
             <span className="text-sm text-ink-muted">
-              {verified} of {claims.length} verified by a person{sourcedCount ? `, ${sourcedCount} sourced` : ""}. Claim checks accept verified facts, and sourced ones for first-party product claims only.
+              {verified} of {claims.length} verified{byAgent ? ` (${byAgent} by an agent, on a quote the server found at the source)` : " by a person"}{sourcedCount ? `, ${sourcedCount} sourced` : ""}. Claim checks accept verified facts, and sourced ones for first-party product claims only.
             </span>
           )}
         </div>
@@ -228,6 +284,8 @@ export function PositioningView() {
           </p>
         ) : null}
       </section>
+
+      <MetricsSection />
       {verifying && <VerifyDialog key={verifying.id} claim={verifying} onClose={() => setVerifying(null)} />}
     </>
   );
@@ -364,11 +422,42 @@ function PositioningCard({ positioning }: { positioning: GtmPositioning | undefi
 }
 
 /**
+ * Who set the first-party sources: a person, or an agent (with its chat, and
+ * the person who said yes when it changed a person's lists).
+ */
+function FirstPartySetBy({ sources }: { sources: GtmFirstPartySources }) {
+  if (sources.revision === 0) return null;
+  const when = formatDay(sources.updatedAt);
+  if (sources.updatedByKind !== GtmActorKind.AGENT) {
+    return (
+      <p className="mb-3 text-xs text-ink-muted" data-testid="gtm-first-party-set-by">
+        Set by {sources.updatedBy}, {when}
+      </p>
+    );
+  }
+  return (
+    <p className="mb-3 flex flex-wrap items-center gap-2 text-xs text-ink-muted" data-testid="gtm-first-party-set-by">
+      <Tag icon={<Bot className="size-3" aria-hidden="true" />}>Set by an agent</Tag>
+      <span>
+        {sources.updatedChatId ? (
+          <Link href={chatPath(sources.updatedChatId)} className="underline underline-offset-2">
+            in a chat for {sources.updatedBy}
+          </Link>
+        ) : (
+          `with ${sources.updatedBy}'s access token`
+        )}
+        {sources.confirmedByPerson && `, confirmed by ${sources.updatedBy}`}, {when}. Check them, and edit or clear any that are not yours.
+      </span>
+    </p>
+  );
+}
+
+/**
  * The org's first-party sources (GetFirstPartySources /
- * UpdateFirstPartySources, a person's act): the domains and repos that are
- * the org's own. A sourced fact's page must be on one of the domains, and its
- * code permalink under one of the repos; with none set, nothing can be
- * sourced and an agent proposes unverified facts only.
+ * UpdateFirstPartySources, a person's or an agent's): the domains and repos
+ * that are the org's own. A sourced fact's page must be on one of the
+ * domains, and its code permalink under one of the repos; with none set,
+ * nothing can be sourced and an agent proposes unverified facts only.
  */
 function FirstPartySourcesCard() {
   const orgId = useGtmOrgId();
@@ -418,6 +507,7 @@ function FirstPartySourcesCard() {
         }
       />
       <CardBody>
+        {!editing && sources && <FirstPartySetBy sources={sources} />}
         {editing ? (
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block space-y-1.5 text-sm" htmlFor="gtm-first-party-domains">
@@ -443,7 +533,7 @@ function FirstPartySourcesCard() {
           <p className="text-sm text-ink-muted">Couldn't load the first-party sources.</p>
         ) : empty ? (
           <p className="text-sm text-ink-muted" data-testid="gtm-first-party-empty">
-            None set. Until a person sets them, no fact can be sourced: the agent proposes unverified facts only.
+            None set. Until you or an agent set them, no fact can be sourced: the agent proposes unverified facts only.
           </p>
         ) : (
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]" data-testid="gtm-first-party-sources">
