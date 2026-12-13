@@ -195,6 +195,82 @@ describe("the server requires a newer build (upgrade_required)", () => {
   });
 });
 
+describe("provided secret failures through connect-web", () => {
+  it.each(["internal", "unauthenticated"])("discards an echoed value from a %s response before logging or showing it", async (code) => {
+    const { createConnectTransport } = await import("@connectrpc/connect-web");
+    const { buildInterceptors } = await import("../transport");
+    const { SecretStoreService } = await import("@/gen/controlplane/services/secret_store/v1/secret_store_pb");
+    const { SecretRequestCardSchema } = await import("@/gen/reliant/v1/approval_pb");
+    const { create } = await import("@bufbuild/protobuf");
+    const { decideSecretRequest, VALUE_REJECTED_MESSAGE } = await import("@/services/secretRequests");
+    const { logger } = await import("@/lib/logger");
+    const secret = "echoed-private-value";
+    const client = createClient(SecretStoreService, createConnectTransport({
+      baseUrl: "https://api.test",
+      interceptors: buildInterceptors({ withAuth: false, backend: "control-plane" }),
+      fetch: vi.fn(async () => new Response(JSON.stringify({
+        code,
+        message: `rejected ${secret}`,
+        details: [{ type: "test.Echo", value: btoa(secret) }],
+      }), {
+        status: code === "internal" ? 500 : 401,
+        headers: { "Content-Type": "application/json", "x-forge-error-reason": secret, "x-echo": secret },
+      })),
+    }));
+    const error = await decideSecretRequest({
+      decideCredentialRequest: (req) => client.decideCredentialRequest(req),
+      withStepUp: (write) => write(),
+      approve: vi.fn(),
+      deny: vi.fn(),
+    }, create(SecretRequestCardSchema, { kind: "provide" }), "approval", "approve", secret).catch((e: unknown) => e);
+    expect(error).toMatchObject({ message: VALUE_REJECTED_MESSAGE });
+    if (code === "internal") {
+      expect(logger.error).toHaveBeenCalled();
+      expect(reporting.reportError).toHaveBeenCalled();
+    } else {
+      expect(logger.debug).toHaveBeenCalled();
+      expect(reporting.reportError).not.toHaveBeenCalled();
+    }
+
+    // Inspect non-enumerable Error fields too (especially cause and stack),
+    // not just the message the card displays or JSON.stringify(Error).
+    const seen = new Set<object>();
+    function assertSafe(value: unknown): void {
+      if (typeof value === "string") {
+        expect(value).not.toContain(secret);
+        expect(value).not.toContain(btoa(secret));
+      } else if (value && typeof value === "object" && !seen.has(value)) {
+        seen.add(value);
+        if (value instanceof Headers) value.forEach(assertSafe);
+        for (const key of Object.getOwnPropertyNames(value)) {
+          assertSafe((value as Record<string, unknown>)[key]);
+        }
+      }
+    }
+    assertSafe(error);
+    for (const log of Object.values(logger)) assertSafe(vi.mocked(log).mock.calls);
+    for (const report of Object.values(reporting)) assertSafe(report.mock.calls);
+  });
+
+  it.each(["step_up_required", "credential_request_stale", "credential_request_not_pending"])("preserves the safe %s reason", async (reason) => {
+    const { buildInterceptors } = await import("../transport");
+    const wire = (async () => {
+      throw new ConnectError("echoed-private-value", Code.FailedPrecondition, {
+        "x-forge-error-reason": reason,
+      }, [], new Error("echoed-private-value"));
+    }) as unknown as Next;
+    const run = buildInterceptors({ withAuth: false, backend: "control-plane" }).reduceRight<Next>((next, i) => i(next), wire);
+    await expect(run({
+      stream: false,
+      service: { typeName: "controlplane.v1.SecretStoreService" },
+      method: { name: "DecideCredentialRequest" },
+      header: new Headers(),
+      signal: new AbortController().signal,
+      message: { value: "echoed-private-value" },
+    } as unknown as Req)).rejects.toMatchObject({ reason, code: Code.FailedPrecondition });
+  });
+});
+
 describe("ELECTRON-74 end to end through connect-web", () => {
   // The real sequence: the stream's owner aborts (a reconnect superseded it)
   // while an earlier interceptor is still awaiting the auth token. connect
