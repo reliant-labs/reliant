@@ -937,6 +937,36 @@ const unauthInterceptor: Interceptor = (next) => async (req) => {
   }
 };
 
+// Discard server-controlled payloads before ANY interceptor can log, report,
+// or render them. A value-carrying decision can echo a credential in its
+// message, metadata, details or cause; replacing just the message is not safe.
+// Keep only the closed set of reasons needed for step-up and reconciliation.
+const sensitiveSecretErrorInterceptor: Interceptor = (next) => async (req) => {
+  if (
+    req.service.typeName !== "controlplane.v1.SecretStoreService" ||
+    req.method.name !== "DecideCredentialRequest" ||
+    !(req.message as { value?: string }).value
+  ) {
+    return next(req);
+  }
+  try {
+    return await next(req);
+  } catch (error) {
+    const metadata = new Headers();
+    if (error instanceof ConnectError) {
+      const reason = error.metadata.get("x-forge-error-reason");
+      if (reason && ["step_up_required", "credential_request_stale", "credential_request_not_pending"].includes(reason)) {
+        metadata.set("x-forge-error-reason", reason);
+      }
+    }
+    throw new ConnectError(
+      "control-plane refused the value.",
+      error instanceof ConnectError ? error.code : Code.Unknown,
+      metadata,
+    );
+  }
+};
+
 /**
  * Which server a transport dials.
  *
@@ -993,6 +1023,7 @@ export function buildInterceptors(
     ...(withAuth && backend === "control-plane" ? [signupAttributionInterceptor] : []),
     // Innermost: everything above (the token above all) is settled.
     requestSentInterceptor,
+    sensitiveSecretErrorInterceptor,
   ];
   return chain;
 }

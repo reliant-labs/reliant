@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Reliant Labs
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 
 import { SecretRequestCardSchema, SecretRequestCardStatus } from "@/gen/reliant/v1/approval_pb";
@@ -69,5 +69,40 @@ describe("SecretRequestCard", () => {
     render(<SecretRequestCard approvalId="a2" card={card({ requestId: "req-2", toolCallId: "tc-9" })} />);
     await new Promise((r) => setTimeout(r, 0));
     expect(decide).not.toHaveBeenCalled();
+  });
+
+  it("sends a provide value on approve and clears it from the card", async () => {
+    const { container } = render(<SecretRequestCard approvalId="a1" card={card({ kind: "provide" })} />);
+    const input = screen.getByLabelText(/Value for/) as HTMLInputElement;
+    expect(input.type).toBe("password");
+    expect(input.getAttribute("name")).toBeNull();
+    expect(screen.getByText(/Reliant never stores it/)).toBeTruthy();
+    fireEvent.change(input, { target: { value: "s3cr3t-value" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("approve", { quiet: false, value: "s3cr3t-value" }));
+    expect(input.value).toBe("");
+    expect(container.innerHTML).not.toContain("s3cr3t-value");
+  });
+
+  it("approves a provide with no value, and never sends one on deny", async () => {
+    render(<SecretRequestCard approvalId="a1" card={card({ kind: "provide" })} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith("approve", { quiet: false }));
+    fireEvent.change(screen.getByLabelText(/Value for/), { target: { value: "typed" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Deny/ }));
+    await waitFor(() => expect(decide).toHaveBeenLastCalledWith("deny", { quiet: false }));
+    expect((screen.getByLabelText(/Value for/) as HTMLInputElement).value).toBe("");
+  });
+
+  it("refuses a value over 64 KiB before sending it", () => {
+    render(<SecretRequestCard approvalId="a1" card={card({ kind: "provide" })} />);
+    fireEvent.change(screen.getByLabelText(/Value for/), { target: { value: "é".repeat(32 * 1024 + 1) } });
+    expect(screen.getByText(/larger than 64 KiB/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: /^Approve/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("asks for no value on grant cards", () => {
+    render(<SecretRequestCard approvalId="a1" card={card()} />);
+    expect(screen.queryByLabelText(/Value for/)).toBeNull();
   });
 });
