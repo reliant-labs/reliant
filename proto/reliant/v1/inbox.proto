@@ -213,8 +213,6 @@ enum InboxItemKind {
   // automation owner only, one item per org; dismissing it holds until
   // another of their automations there joins the set. Informational.
   INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS = 17;
-<<<<<<< HEAD
-=======
   // The ML remediation planner proposed an action for the org's fleet
   // (cordon a node with a failing GPU, replace a run's pods, resume it;
   // forge docs/proposals/ml-remediation.md §7.4), and it waits for a
@@ -226,7 +224,6 @@ enum InboxItemKind {
   // It leaves the list once it is decided or expires. Category NEEDS_YOU;
   // it blocks no run, so the badge shows a dot, not a count.
   INBOX_ITEM_KIND_ML_REMEDIATION = 19;
->>>>>>> refs/remotes/origin/main
   // A workflow was refused a grants-mode connection and filed an access
   // request that waits for an administrator: the owners and admins of the
   // connection's organization (the connection's owner, for a personal one),
@@ -241,9 +238,6 @@ enum InboxItemKind {
   // to no one else; one item per pending request. A person decides it with
   // control-plane SecretStoreService.DecideCredentialRequest, then Approve or
   // Deny on its approval records the outcome.
-<<<<<<< HEAD
-  INBOX_ITEM_KIND_SECRET_REQUEST = 19;
-=======
   INBOX_ITEM_KIND_SECRET_REQUEST = 21;
   // A notice a workflow put in the person's Inbox (the notify tool, as an
   // invoke_tool node or an agent's call): a digest, a run's result. It is
@@ -252,7 +246,6 @@ enum InboxItemKind {
   // The item's chat_id, run_id, project and workflow are the run that sent
   // it. Informational: nothing waits on it.
   INBOX_ITEM_KIND_NOTICE = 20;
->>>>>>> refs/remotes/origin/main
 }
 
 // InboxCategory is what an item is about, and so whether the Inbox lists it
@@ -417,13 +410,9 @@ message InboxItem {
     InboxAutomationNoOrgAccount automation_no_org_account = 34;
     InboxAutomationsOnPersonalAccounts automations_on_personal_accounts = 35;
     InboxConnectionGrantRequest connection_grant_request = 36;
-<<<<<<< HEAD
-    InboxSecretRequest secret_request = 37;
-=======
     InboxMlRemediation ml_remediation = 37;
     InboxNotice notice = 38;
     InboxSecretRequest secret_request = 39;
->>>>>>> refs/remotes/origin/main
   }
   // 25 was run_finished (InboxRunFinished); see INBOX_ITEM_KIND 6.
   reserved 25;

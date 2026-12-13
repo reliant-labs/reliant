@@ -36,11 +36,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-<<<<<<< HEAD
-import { AlertTriangle, CalendarX, CheckCircle2, ChevronDown, FolderX, HardDrive, HelpCircle, KeyRound, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
-=======
 import { AlertTriangle, Bell, CalendarX, CheckCircle2, ChevronDown, Cpu, FolderX, HardDrive, HelpCircle, KeyRound, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
->>>>>>> refs/remotes/origin/main
 import { toast } from "sonner";
 
 import {
@@ -872,10 +868,7 @@ export function processesDetail(storage: InboxStorageData): string {
  */
 function hasExpansion(item: InboxItemData): boolean {
   if (item.payload.case === "approval" || item.payload.case === "secretRequest") return true;
-<<<<<<< HEAD
-=======
   if (item.payload.case === "notice") return item.payload.value.bodyMd !== "" || item.payload.value.link !== "";
->>>>>>> refs/remotes/origin/main
   return item.payload.case === "question" && askUserQuestionItems(item.payload.value.metadata) !== null;
 }
 
@@ -1075,8 +1068,6 @@ function Expansion({
       </CardInset>
     );
   }
-<<<<<<< HEAD
-=======
   if (item.payload.case === "notice") {
     const { bodyMd, link } = item.payload.value;
     return (
@@ -1086,7 +1077,6 @@ function Expansion({
       </CardInset>
     );
   }
->>>>>>> refs/remotes/origin/main
   if (item.payload.case !== "question") return null;
   return (
     <QuestionAnswerForm

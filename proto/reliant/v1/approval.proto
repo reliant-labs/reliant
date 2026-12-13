@@ -151,8 +151,6 @@ message Approval {
   // (an MCP tool's elicitation message, a confirmation's call summary).
   optional string body_markdown = 26;
 
-<<<<<<< HEAD
-=======
   // Set when an agent's run_with_secrets call raised this approval: it asks
   // the person to run one exact command, on one machine, with stored secrets
   // in its environment. Approving it allows that one run (Run once), never
@@ -160,7 +158,6 @@ message Approval {
   // client that does not know this one.
   optional SecretUse secret_use = 28;
 
->>>>>>> refs/remotes/origin/main
   // Set when a run was refused a grants-mode connection and filed an access
   // request: the card is informational for the run's chat and is decided by
   // an owner or admin of the connection's organization (the connection's
@@ -176,11 +173,7 @@ message Approval {
   // themselves, and then Approve or Deny on this approval records what
   // control-plane decided. It is decided on its own: never by BatchApprove or
   // BatchDeny.
-<<<<<<< HEAD
-  optional SecretRequestCard secret_request = 28;
-=======
   optional SecretRequestCard secret_request = 29;
->>>>>>> refs/remotes/origin/main
 
   // Tool approvals (the removed APPROVAL_TYPE_TOOL) asked about one call to an
   // integration action, and described it with these.

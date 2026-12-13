@@ -336,32 +336,6 @@ describe("the app layer's data/*.json", () => {
 });
 
 describe("the packs' boundaries", () => {
-<<<<<<< HEAD
-  const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-  const APP_LAYER = [/\/fixtures\/shop\/app\.ts$/, /\/fixtures\/shop\/workspace\.ts$/, /\/fixtures\/shop\/handlers\/reliant\//, /\/fixtures\/shop\/handlers\/(billing|account|serve)\.ts$/];
-  const exists = (p: string) => {
-    try {
-      return readFileSync(p) && true;
-    } catch {
-      return false;
-    }
-  };
-
-  /** Every module under src/ that `entry` reaches by static or dynamic import. */
-  function reach(entry: string): Set<string> {
-    const seen = new Set<string>();
-    const visit = (file: string) => {
-      if (seen.has(file)) return;
-      seen.add(file);
-      // Parse imports without emitting each module (especially the large
-      // generated protos). Type-only edges never load the app's providers.
-      const text = readFileSync(file, "utf8");
-      for (const [, spec] of text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
-        if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
-        const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
-        const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);
-        if (target && /\.tsx?$/.test(target)) visit(target);
-=======
   function runtimeImports(text: string, file = "module.ts"): string[] {
     // Parse without emitting modules; type-only imports are erased, and
     // comments are not dependency edges.
@@ -377,7 +351,6 @@ describe("the packs' boundaries", () => {
         if (!clause || !("elements" in clause) || clause.elements.length === 0 || clause.elements.some((e) => !e.isTypeOnly)) specs.push(node.moduleSpecifier.text);
       } else if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword && node.arguments[0] && isStringLiteral(node.arguments[0])) {
         specs.push(node.arguments[0].text);
->>>>>>> refs/remotes/origin/main
       }
       // Only declarations and dynamic import expressions can add edges.
       // Generated protobuf descriptors have enormous expression trees but
