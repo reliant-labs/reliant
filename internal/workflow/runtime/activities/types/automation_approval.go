@@ -42,6 +42,10 @@ type AutomationApprovalPreview struct {
 	SecretUse *core.SecretUse `json:",omitempty"`
 	// BodyMarkdown is the card's markdown body, when it has one.
 	BodyMarkdown string `json:",omitempty"`
+	// ChangeApproval is set for a manage_change card in an environment that
+	// needs a person's approval: recorded on the approval, where the Reliant
+	// app reads what to ask the control plane to grant.
+	ChangeApproval *core.ChangeApprovalCard `json:",omitempty"`
 }
 
 // PreviewKindConnectionProposal is the Kind of a propose_connection card: it

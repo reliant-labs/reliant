@@ -199,6 +199,83 @@ service MlRemediationService {
       activity: {none: "the store writes ml.remediation.proposed | applied | failed | suppressed in the report's transaction, with a deterministic event id"}
     };
   }
+
+  // ListMlRunCheckpoints lists a run's published (fenced, durable)
+  // checkpoints on the training-run ledger, oldest step first: the
+  // candidates a rewind past a loss spike chooses from (forge
+  // docs/proposals/ml-remediation.md §2.5, slice 7). Only checkpoints the
+  // ledger published are listed: never a refused, orphaned or unreported
+  // one.
+  //
+  // CALLER: as PullMlRemediationWork. The run must be of the token's org;
+  // a run an attempt of which is recorded on another cluster is
+  // PermissionDenied (cluster_mismatch). A run the ledger never saw is
+  // NotFound.
+  //
+  // forge:custom — a read of the ledger scoped to an executor's cluster.
+  rpc ListMlRunCheckpoints(ListMlRunCheckpointsRequest) returns (ListMlRunCheckpointsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      errors: [
+        "InvalidArgument",
+        "Unauthenticated",
+        "PermissionDenied",
+        "NotFound",
+        "Unavailable"
+      ]
+      activity: {none: "a read: lists a run's published checkpoints and changes nothing"}
+    };
+  }
+
+  // RewindMlRun records a rewind on the training-run ledger BEFORE the
+  // executor restarts the run's workers: in one transaction holding the
+  // run phase's fence it opens attempt from_attempt + 1 with
+  // rewound_to_step, the skipped data range and an initialized_from edge
+  // from the checkpoint, fences from_attempt (its ledger publishes are
+  // refused attempt_fenced from this commit on), ends it with reason
+  // rewind, and orphans the checkpoints published past the rewound step.
+  // Remediation, not rollback (reliant-for-ml.md §4.8): nothing is
+  // promoted and the lineage stays exact. Idempotent on action_id: a retry
+  // answers the first rewind.
+  //
+  // Refusals: FailedPrecondition reason attempt_superseded when an attempt
+  // after from_attempt has begun (the action is stale); FailedPrecondition
+  // reason checkpoint_not_resumable when the checkpoint is not a published
+  // one of the phase before spike_step; NotFound for a run the ledger never
+  // saw; PermissionDenied cluster_mismatch as ListMlRunCheckpoints.
+  //
+  // CALLER: as PullMlRemediationWork.
+  //
+  // forge:custom — the fence of a training run, written by its cluster's
+  // executor.
+  rpc RewindMlRun(RewindMlRunRequest) returns (RewindMlRunResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      errors: [
+        "InvalidArgument",
+        "Unauthenticated",
+        "PermissionDenied",
+        "NotFound",
+        "FailedPrecondition",
+        "Unavailable"
+      ]
+      activity: {
+        verb: "rewind"
+        target: {
+          kind: "ml_run"
+          id: "run_id"
+        }
+        detail: [
+          "action_id",
+          "checkpoint_id",
+          "spike_step"
+        ]
+      }
+    };
+  }
 }
 
 // MlRemediationState is an action's state as read. EXPIRED is a PROPOSED
@@ -404,6 +481,22 @@ message MlRemediationSignal {
   string node = 3;
   // When the finding was last seen.
   google.protobuf.Timestamp observed_at = 4;
+  // For a finding about a training run (rule loss-spike): the run's JobSet
+  // uid (MlRun.id), name and namespace; empty otherwise.
+  string run_uid = 5;
+  string run_name = 6;
+  string run_namespace = 7;
+  // For a loss-spike finding: the step the spike was seen at; 0 otherwise.
+  int64 step = 8;
+  // When the condition began within the run's current attempt (run-stalled,
+  // hang-detected, straggler-rank); a new attempt starts it over. Unset for
+  // a finding with no such start.
+  google.protobuf.Timestamp since = 9;
+  // The rank a hang-detected or straggler-rank finding is about; unset
+  // otherwise (rank 0 is a rank).
+  optional int32 rank = 10;
+  // That rank's pod name (in the run's namespace); empty when unknown.
+  string pod = 11;
 }
 
 message PullMlRemediationWorkResponse {
@@ -470,4 +563,98 @@ message ReportMlRemediationResponse {
   // How many reports were recorded (a retried occurrence counts: it is
   // accepted, and recorded once).
   int32 accepted = 1;
+}
+
+// MlRunCheckpoint is one published checkpoint of a run on the training-run
+// ledger.
+message MlRunCheckpoint {
+  // The ledger's id of the checkpoint: what RewindMlRun names.
+  string checkpoint_id = 1;
+  // The phase; "train" for a run with no declared phases.
+  string phase_key = 2;
+  int64 step = 3;
+  // The attempt (1-based) that published it.
+  int32 attempt = 4;
+  // The file: URI of its manifest, inside the run's checkpoint root.
+  string uri = 5;
+  string manifest_digest = 6;
+  // "ledger" or "file".
+  string fence = 7;
+}
+
+message ListMlRunCheckpointsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string cluster_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // The run: its JobSet uid (FORGE_RUN).
+  string run_id = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 256
+  ];
+  // The executor's policy cluster, as on PullMlRemediationWork: the cluster
+  // the ledger records the run's rewound attempt under.
+  string policy_cluster = 4 [(buf.validate.field).string.max_len = 253];
+}
+
+message ListMlRunCheckpointsResponse {
+  repeated MlRunCheckpoint checkpoints = 1;
+}
+
+message RewindMlRunRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string cluster_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // The remediation action (forge pkg/mlremediate Action.id): the
+  // idempotency key.
+  string action_id = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string run_id = 4 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 256
+  ];
+  // The phase of the checkpoint; "train" for a run with no declared phases.
+  string phase_key = 5 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 64
+  ];
+  // The ledger attempt (1-based) being rewound: the run's current one.
+  int32 from_attempt = 6 [
+    (buf.validate.field).int32.gte = 1,
+    (buf.validate.field).int32.lte = 1000000
+  ];
+  // The published checkpoint to rewind to (MlRunCheckpoint.checkpoint_id).
+  string checkpoint_id = 7 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 32
+  ];
+  // The step the loss spike was seen at: the checkpoint must be before it.
+  int64 spike_step = 8 [(buf.validate.field).int64.gte = 1];
+  // Skip the data of steps (checkpoint step, spike_step]: the rule's
+  // skip_data.
+  bool skip_data = 9;
+  // The run's namespace, for display.
+  string namespace = 10 [(buf.validate.field).string.max_len = 256];
+  // The executor's policy cluster, as on PullMlRemediationWork: the cluster
+  // the ledger records the run's rewound attempt under.
+  string policy_cluster = 11 [(buf.validate.field).string.max_len = 253];
+}
+
+message RewindMlRunResponse {
+  // The attempt the run's workers begin when they restart: from_attempt + 1.
+  int32 attempt = 1;
+  int64 rewound_to_step = 2;
+  // The skipped steps, (from, to]; unset when nothing is skipped.
+  optional int64 skip_data_from_step = 3;
+  optional int64 skip_data_to_step = 4;
+  MlRunCheckpoint checkpoint = 5;
+  // Every attempt below this is fenced on the ledger.
+  int32 fenced_below = 6;
+  // The checkpoints published past the rewound step, now orphaned.
+  int32 orphaned = 7;
 }

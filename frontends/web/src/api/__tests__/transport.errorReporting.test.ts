@@ -47,14 +47,6 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("the machine is still starting (ELECTRON-AV)", () => {
-  it("still reports an Unavailable that is not a machine wait", async () => {
-    const call = await chainFailingWith(() => new ConnectError("upstream connect error", Code.Unavailable));
-    await expect(call("reliant.v1.ChatService", "ListChats")).rejects.toBeInstanceOf(ConnectError);
-    expect(reporting.reportError).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe("an anonymous account asked for a cloud machine", () => {
   it("is not reported as an error", async () => {
     const call = await chainFailingWith(

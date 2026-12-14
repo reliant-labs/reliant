@@ -37,6 +37,7 @@ type (
 	CancelQueuedAgentMessageResponse         = sdk.CancelQueuedAgentMessageResponse
 	CancelRunRequest                         = sdk.CancelRunRequest
 	CancelRunResponse                        = sdk.CancelRunResponse
+	ChangeApprovalCard                       = sdk.ChangeApprovalCard
 	ChangedFile                              = sdk.ChangedFile
 	Chat                                     = sdk.Chat
 	ChatActivity                             = sdk.ChatActivity

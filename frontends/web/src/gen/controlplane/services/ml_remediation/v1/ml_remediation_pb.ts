@@ -15,7 +15,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file services/ml_remediation/v1/ml_remediation.proto.
  */
 export const file_services_ml_remediation_v1_ml_remediation: GenFile = /*@__PURE__*/
-  fileDesc("Ci9zZXJ2aWNlcy9tbF9yZW1lZGlhdGlvbi92MS9tbF9yZW1lZGlhdGlvbi5wcm90bxIPY29udHJvbHBsYW5lLnYxIkUKFE1sUmVtZWRpYXRpb25TdWJqZWN0EgwKBGtpbmQYASABKAkSDAoEbmFtZRgCIAEoCRIRCgluYW1lc3BhY2UYAyABKAkiUQoQTWxSZW1lZGlhdGlvblJ1bhILCgN1aWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCgluYW1lc3BhY2UYAyABKAkSDwoHYXR0ZW1wdBgEIAEoBSLfBAoNTWxSZW1lZGlhdGlvbhIKCgJpZBgBIAEoCRISCgpjbHVzdGVyX2lkGAIgASgJEgsKA2VudhgDIAEoCRIMCgRydWxlGAQgASgJEg4KBmFjdGlvbhgFIAEoCRI2CgdzdWJqZWN0GAYgASgLMiUuY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb25TdWJqZWN0Ei4KA3J1bhgHIAEoCzIhLmNvbnRyb2xwbGFuZS52MS5NbFJlbWVkaWF0aW9uUnVuEjIKBXN0YXRlGAggASgOMiMuY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb25TdGF0ZRIMCgRtb2RlGAkgASgJEhUKDXBvbGljeV9kaWdlc3QYCiABKAkSEgoKZmluZGluZ19pZBgLIAEoCRIQCghjb21tYW5kcxgMIAMoCRIQCghldmlkZW5jZRgNIAMoCRINCgVuZWVkcxgOIAMoCRIOCgZyZWFzb24YDyABKAkSLgoKY3JlYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgRIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgSIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKZGVjaWRlZF9ieRgTIAEoCRIuCgpkZWNpZGVkX2F0GBQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9kZWNpc2lvbl9yZWFzb24YFSABKAkiswEKGUxpc3RNbFJlbWVkaWF0aW9uc1JlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESFwoKY2x1c3Rlcl9pZBgCIAEoCUgAiAEBEhcKCmZpbmRpbmdfaWQYAyABKAlIAYgBARIbCg5pbmNsdWRlX2Nsb3NlZBgEIAEoCEgCiAEBQg0KC19jbHVzdGVyX2lkQg0KC19maW5kaW5nX2lkQhEKD19pbmNsdWRlX2Nsb3NlZCJSChpMaXN0TWxSZW1lZGlhdGlvbnNSZXNwb25zZRI0CgxyZW1lZGlhdGlvbnMYASADKAsyHi5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvbiJVChdHZXRNbFJlbWVkaWF0aW9uUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIiCg5yZW1lZGlhdGlvbl9pZBgCIAEoCUIKukgHcgUQARiAASJPChhHZXRNbFJlbWVkaWF0aW9uUmVzcG9uc2USMwoLcmVtZWRpYXRpb24YASABKAsyHi5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvbiJzChtBcHByb3ZlTWxSZW1lZGlhdGlvblJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESIgoOcmVtZWRpYXRpb25faWQYAiABKAlCCrpIB3IFEAEYgAESGAoGcmVhc29uGAMgASgJQgi6SAVyAxjQDyJlChxBcHByb3ZlTWxSZW1lZGlhdGlvblJlc3BvbnNlEjMKC3JlbWVkaWF0aW9uGAEgASgLMh4uY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb24SEAoIY29tbWFuZHMYAiADKAkidQobRGVjbGluZU1sUmVtZWRpYXRpb25SZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEiIKDnJlbWVkaWF0aW9uX2lkGAIgASgJQgq6SAdyBRABGIABEhoKBnJlYXNvbhgDIAEoCUIKukgHcgUQARjQDyJTChxEZWNsaW5lTWxSZW1lZGlhdGlvblJlc3BvbnNlEjMKC3JlbWVkaWF0aW9uGAEgASgLMh4uY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb24ibgoaUmVzdW1lTWxSZW1lZGlhdGlvblJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESHgoKY2x1c3Rlcl9pZBgCIAEoCUIKukgHcgUQARiAARIYCgZyZWFzb24YAyABKAlCCLpIBXIDGNAPIjEKG1Jlc3VtZU1sUmVtZWRpYXRpb25SZXNwb25zZRISCgp3YXNfaGFsdGVkGAEgASgIIp0BChVNbFJlbWVkaWF0aW9uRXhlY3V0b3ISGQoHdmVyc2lvbhgBIAEoCUIIukgFcgMYgAESHwoNcG9saWN5X2RpZ2VzdBgCIAEoCUIIukgFcgMYgAISFQoEbW9kZRgDIAEoCUIHukgEcgIYIBIYCgZsZWFkZXIYBCABKAlCCLpIBXIDGIACEhcKBHJiYWMYBSADKAlCCbpIBpIBAxCAAiLMAQocUHVsbE1sUmVtZWRpYXRpb25Xb3JrUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIeCgpjbHVzdGVyX2lkGAIgASgJQgq6SAdyBRABGIABEhgKBmN1cnNvchgDIAEoCUIIukgFcgMYgAISOAoIZXhlY3V0b3IYBCABKAsyJi5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvbkV4ZWN1dG9yEiAKDnBvbGljeV9jbHVzdGVyGAUgASgJQgi6SAVyAxj9ASK3AQoVTWxSZW1lZGlhdGlvbkFwcHJvdmFsEhEKCWFjdGlvbl9pZBgBIAEoCRITCgthcHByb3ZlZF9ieRgCIAEoCRIvCgthcHByb3ZlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNcG9saWN5X2RpZ2VzdBgFIAEoCSJ5ChNNbFJlbWVkaWF0aW9uU2lnbmFsEhIKCmZpbmRpbmdfaWQYASABKAkSDwoHcnVsZV9pZBgCIAEoCRIMCgRub2RlGAMgASgJEi8KC29ic2VydmVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLFAQodUHVsbE1sUmVtZWRpYXRpb25Xb3JrUmVzcG9uc2USDgoGY3Vyc29yGAEgASgJEg4KBmhhbHRlZBgCIAEoCBITCgtoYWx0X3JlYXNvbhgDIAEoCRI4CghhcHByb3ZlZBgEIAMoCzImLmNvbnRyb2xwbGFuZS52MS5NbFJlbWVkaWF0aW9uQXBwcm92YWwSNQoHc2lnbmFscxgFIAMoCzIkLmNvbnRyb2xwbGFuZS52MS5NbFJlbWVkaWF0aW9uU2lnbmFsIoMCChNNbFJlbWVkaWF0aW9uUmVwb3J0EicKBmFjdGlvbhgBIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSQAoKdHJhbnNpdGlvbhgCIAEoCUIsukgpcidSCHByb3Bvc2VkUgdhcHBsaWVkUgZmYWlsZWRSCnN1cHByZXNzZWQSHwoNb2NjdXJyZW5jZV9pZBgDIAEoCUIIukgFcgMYgAESGAoGcmVhc29uGAQgASgJQgi6SAVyAxjQDxIeChZ0aW1lX3RvX3Jlc3VtZV9zZWNvbmRzGAUgASgDEiYKAmF0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLvAQoaUmVwb3J0TWxSZW1lZGlhdGlvblJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESHgoKY2x1c3Rlcl9pZBgCIAEoCUIKukgHcgUQARiAARIfCg1wb2xpY3lfZGlnZXN0GAMgASgJQgi6SAVyAxiAAhIVCgRtb2RlGAQgASgJQge6SARyAhggEj8KB3JlcG9ydHMYBSADKAsyJC5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvblJlcG9ydEIIukgFkgECEGQSIAoOcG9saWN5X2NsdXN0ZXIYBiABKAlCCLpIBXIDGP0BIi8KG1JlcG9ydE1sUmVtZWRpYXRpb25SZXNwb25zZRIQCghhY2NlcHRlZBgBIAEoBSqtAgoSTWxSZW1lZGlhdGlvblN0YXRlEiQKIE1MX1JFTUVESUFUSU9OX1NUQVRFX1VOU1BFQ0lGSUVEEAASIQodTUxfUkVNRURJQVRJT05fU1RBVEVfUFJPUE9TRUQQARIhCh1NTF9SRU1FRElBVElPTl9TVEFURV9BUFBST1ZFRBACEiEKHU1MX1JFTUVESUFUSU9OX1NUQVRFX0RFQ0xJTkVEEAMSIAocTUxfUkVNRURJQVRJT05fU1RBVEVfRVhQSVJFRBAEEiAKHE1MX1JFTUVESUFUSU9OX1NUQVRFX0FQUExJRUQQBRIfChtNTF9SRU1FRElBVElPTl9TVEFURV9GQUlMRUQQBhIjCh9NTF9SRU1FRElBVElPTl9TVEFURV9TVVBQUkVTU0VEEAcysRAKFE1sUmVtZWRpYXRpb25TZXJ2aWNlEuMBChJMaXN0TWxSZW1lZGlhdGlvbnMSKi5jb250cm9scGxhbmUudjEuTGlzdE1sUmVtZWRpYXRpb25zUmVxdWVzdBorLmNvbnRyb2xwbGFuZS52MS5MaXN0TWxSZW1lZGlhdGlvbnNSZXNwb25zZSJ0kAIBorsYbQgBGAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDILVW5hdmFpbGFibGU6Nzo1YSByZWFkOiBsaXN0cyByZW1lZGlhdGlvbiBhY3Rpb25zIGFuZCBjaGFuZ2VzIG5vdGhpbmcS6wEKEEdldE1sUmVtZWRpYXRpb24SKC5jb250cm9scGxhbmUudjEuR2V0TWxSZW1lZGlhdGlvblJlcXVlc3QaKS5jb250cm9scGxhbmUudjEuR2V0TWxSZW1lZGlhdGlvblJlc3BvbnNlIoEBkAIBorsYeggBGAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDIITm90Rm91bmQyC1VuYXZhaWxhYmxlOjo6OGEgcmVhZDogcmVhZHMgb25lIHJlbWVkaWF0aW9uIGFjdGlvbiBhbmQgY2hhbmdlcyBub3RoaW5nErQCChRBcHByb3ZlTWxSZW1lZGlhdGlvbhIsLmNvbnRyb2xwbGFuZS52MS5BcHByb3ZlTWxSZW1lZGlhdGlvblJlcXVlc3QaLS5jb250cm9scGxhbmUudjEuQXBwcm92ZU1sUmVtZWRpYXRpb25SZXNwb25zZSK+AaK7GLkBCAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDIITm90Rm91bmQyEkZhaWxlZFByZWNvbmRpdGlvbjILVW5hdmFpbGFibGU6ZzpldGhlIHN0b3JlIHdyaXRlcyBtbC5yZW1lZGlhdGlvbi5hcHByb3ZlZCBpbiB0aGUgZGVjaXNpb24ncyB0cmFuc2FjdGlvbiwgd2l0aCBhIGRldGVybWluaXN0aWMgZXZlbnQgaWQStAIKFERlY2xpbmVNbFJlbWVkaWF0aW9uEiwuY29udHJvbHBsYW5lLnYxLkRlY2xpbmVNbFJlbWVkaWF0aW9uUmVxdWVzdBotLmNvbnRyb2xwbGFuZS52MS5EZWNsaW5lTWxSZW1lZGlhdGlvblJlc3BvbnNlIr4BorsYuQEIATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMghOb3RGb3VuZDISRmFpbGVkUHJlY29uZGl0aW9uMgtVbmF2YWlsYWJsZTpnOmV0aGUgc3RvcmUgd3JpdGVzIG1sLnJlbWVkaWF0aW9uLmRlY2xpbmVkIGluIHRoZSBkZWNpc2lvbidzIHRyYW5zYWN0aW9uLCB3aXRoIGEgZGV0ZXJtaW5pc3RpYyBldmVudCBpZBL7AQoTUmVzdW1lTWxSZW1lZGlhdGlvbhIrLmNvbnRyb2xwbGFuZS52MS5SZXN1bWVNbFJlbWVkaWF0aW9uUmVxdWVzdBosLmNvbnRyb2xwbGFuZS52MS5SZXN1bWVNbFJlbWVkaWF0aW9uUmVzcG9uc2UiiAGiuxiDAQgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyCE5vdEZvdW5kMgtVbmF2YWlsYWJsZTpFOkN0aGUgc3RvcmUgd3JpdGVzIG1sLnJlbWVkaWF0aW9uLnJlc3VtZWQgaW4gdGhlIHJlc3VtZSdzIHRyYW5zYWN0aW9uEpACChVQdWxsTWxSZW1lZGlhdGlvbldvcmsSLS5jb250cm9scGxhbmUudjEuUHVsbE1sUmVtZWRpYXRpb25Xb3JrUmVxdWVzdBouLmNvbnRyb2xwbGFuZS52MS5QdWxsTWxSZW1lZGlhdGlvbldvcmtSZXNwb25zZSKXAaK7GJIBCAEyD0ludmFsaWRBcmd1bWVudDIPVW5hdXRoZW50aWNhdGVkMhBQZXJtaXNzaW9uRGVuaWVkMgtVbmF2YWlsYWJsZTpNOkthIG1hY2hpbmUgaGVhcnRiZWF0OiB1cHNlcnRzIHRoZSBleGVjdXRvcidzIHN0YXRlIHJvdyBhbmQgY2hhbmdlcyBubyBhY3Rpb24SxAIKE1JlcG9ydE1sUmVtZWRpYXRpb24SKy5jb250cm9scGxhbmUudjEuUmVwb3J0TWxSZW1lZGlhdGlvblJlcXVlc3QaLC5jb250cm9scGxhbmUudjEuUmVwb3J0TWxSZW1lZGlhdGlvblJlc3BvbnNlItEBorsYzAEIATIPSW52YWxpZEFyZ3VtZW50Mg9VbmF1dGhlbnRpY2F0ZWQyEFBlcm1pc3Npb25EZW5pZWQyC1VuYXZhaWxhYmxlOoYBOoMBdGhlIHN0b3JlIHdyaXRlcyBtbC5yZW1lZGlhdGlvbi5wcm9wb3NlZCB8IGFwcGxpZWQgfCBmYWlsZWQgfCBzdXBwcmVzc2VkIGluIHRoZSByZXBvcnQncyB0cmFuc2FjdGlvbiwgd2l0aCBhIGRldGVybWluaXN0aWMgZXZlbnQgaWQaf4K1GHsKFE1sUmVtZWRpYXRpb25TZXJ2aWNlEgUwLjEuMBpcRWFybHkgYWNjZXNzOiByZXZpZXcgdGhlIE1MIHJlbWVkaWF0aW9uIGFjdGlvbnMgcHJvcG9zZWQgZm9yIGFuIG9yZydzIGZsZWV0IChyZWNvbW1lbmQgbW9kZSlC4gEKE2NvbS5jb250cm9scGxhbmUudjFCEk1sUmVtZWRpYXRpb25Qcm90b1ABWlpnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvbWxfcmVtZWRpYXRpb24vdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("Ci9zZXJ2aWNlcy9tbF9yZW1lZGlhdGlvbi92MS9tbF9yZW1lZGlhdGlvbi5wcm90bxIPY29udHJvbHBsYW5lLnYxIkUKFE1sUmVtZWRpYXRpb25TdWJqZWN0EgwKBGtpbmQYASABKAkSDAoEbmFtZRgCIAEoCRIRCgluYW1lc3BhY2UYAyABKAkiUQoQTWxSZW1lZGlhdGlvblJ1bhILCgN1aWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCgluYW1lc3BhY2UYAyABKAkSDwoHYXR0ZW1wdBgEIAEoBSLfBAoNTWxSZW1lZGlhdGlvbhIKCgJpZBgBIAEoCRISCgpjbHVzdGVyX2lkGAIgASgJEgsKA2VudhgDIAEoCRIMCgRydWxlGAQgASgJEg4KBmFjdGlvbhgFIAEoCRI2CgdzdWJqZWN0GAYgASgLMiUuY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb25TdWJqZWN0Ei4KA3J1bhgHIAEoCzIhLmNvbnRyb2xwbGFuZS52MS5NbFJlbWVkaWF0aW9uUnVuEjIKBXN0YXRlGAggASgOMiMuY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb25TdGF0ZRIMCgRtb2RlGAkgASgJEhUKDXBvbGljeV9kaWdlc3QYCiABKAkSEgoKZmluZGluZ19pZBgLIAEoCRIQCghjb21tYW5kcxgMIAMoCRIQCghldmlkZW5jZRgNIAMoCRINCgVuZWVkcxgOIAMoCRIOCgZyZWFzb24YDyABKAkSLgoKY3JlYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgRIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgSIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKZGVjaWRlZF9ieRgTIAEoCRIuCgpkZWNpZGVkX2F0GBQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9kZWNpc2lvbl9yZWFzb24YFSABKAkiswEKGUxpc3RNbFJlbWVkaWF0aW9uc1JlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESFwoKY2x1c3Rlcl9pZBgCIAEoCUgAiAEBEhcKCmZpbmRpbmdfaWQYAyABKAlIAYgBARIbCg5pbmNsdWRlX2Nsb3NlZBgEIAEoCEgCiAEBQg0KC19jbHVzdGVyX2lkQg0KC19maW5kaW5nX2lkQhEKD19pbmNsdWRlX2Nsb3NlZCJSChpMaXN0TWxSZW1lZGlhdGlvbnNSZXNwb25zZRI0CgxyZW1lZGlhdGlvbnMYASADKAsyHi5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvbiJVChdHZXRNbFJlbWVkaWF0aW9uUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIiCg5yZW1lZGlhdGlvbl9pZBgCIAEoCUIKukgHcgUQARiAASJPChhHZXRNbFJlbWVkaWF0aW9uUmVzcG9uc2USMwoLcmVtZWRpYXRpb24YASABKAsyHi5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvbiJzChtBcHByb3ZlTWxSZW1lZGlhdGlvblJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESIgoOcmVtZWRpYXRpb25faWQYAiABKAlCCrpIB3IFEAEYgAESGAoGcmVhc29uGAMgASgJQgi6SAVyAxjQDyJlChxBcHByb3ZlTWxSZW1lZGlhdGlvblJlc3BvbnNlEjMKC3JlbWVkaWF0aW9uGAEgASgLMh4uY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb24SEAoIY29tbWFuZHMYAiADKAkidQobRGVjbGluZU1sUmVtZWRpYXRpb25SZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEiIKDnJlbWVkaWF0aW9uX2lkGAIgASgJQgq6SAdyBRABGIABEhoKBnJlYXNvbhgDIAEoCUIKukgHcgUQARjQDyJTChxEZWNsaW5lTWxSZW1lZGlhdGlvblJlc3BvbnNlEjMKC3JlbWVkaWF0aW9uGAEgASgLMh4uY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb24ibgoaUmVzdW1lTWxSZW1lZGlhdGlvblJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESHgoKY2x1c3Rlcl9pZBgCIAEoCUIKukgHcgUQARiAARIYCgZyZWFzb24YAyABKAlCCLpIBXIDGNAPIjEKG1Jlc3VtZU1sUmVtZWRpYXRpb25SZXNwb25zZRISCgp3YXNfaGFsdGVkGAEgASgIIp0BChVNbFJlbWVkaWF0aW9uRXhlY3V0b3ISGQoHdmVyc2lvbhgBIAEoCUIIukgFcgMYgAESHwoNcG9saWN5X2RpZ2VzdBgCIAEoCUIIukgFcgMYgAISFQoEbW9kZRgDIAEoCUIHukgEcgIYIBIYCgZsZWFkZXIYBCABKAlCCLpIBXIDGIACEhcKBHJiYWMYBSADKAlCCbpIBpIBAxCAAiLMAQocUHVsbE1sUmVtZWRpYXRpb25Xb3JrUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIeCgpjbHVzdGVyX2lkGAIgASgJQgq6SAdyBRABGIABEhgKBmN1cnNvchgDIAEoCUIIukgFcgMYgAISOAoIZXhlY3V0b3IYBCABKAsyJi5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvbkV4ZWN1dG9yEiAKDnBvbGljeV9jbHVzdGVyGAUgASgJQgi6SAVyAxj9ASK3AQoVTWxSZW1lZGlhdGlvbkFwcHJvdmFsEhEKCWFjdGlvbl9pZBgBIAEoCRITCgthcHByb3ZlZF9ieRgCIAEoCRIvCgthcHByb3ZlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNcG9saWN5X2RpZ2VzdBgFIAEoCSKVAgoTTWxSZW1lZGlhdGlvblNpZ25hbBISCgpmaW5kaW5nX2lkGAEgASgJEg8KB3J1bGVfaWQYAiABKAkSDAoEbm9kZRgDIAEoCRIvCgtvYnNlcnZlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHcnVuX3VpZBgFIAEoCRIQCghydW5fbmFtZRgGIAEoCRIVCg1ydW5fbmFtZXNwYWNlGAcgASgJEgwKBHN0ZXAYCCABKAMSKQoFc2luY2UYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKBHJhbmsYCiABKAVIAIgBARILCgNwb2QYCyABKAlCBwoFX3JhbmsixQEKHVB1bGxNbFJlbWVkaWF0aW9uV29ya1Jlc3BvbnNlEg4KBmN1cnNvchgBIAEoCRIOCgZoYWx0ZWQYAiABKAgSEwoLaGFsdF9yZWFzb24YAyABKAkSOAoIYXBwcm92ZWQYBCADKAsyJi5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvbkFwcHJvdmFsEjUKB3NpZ25hbHMYBSADKAsyJC5jb250cm9scGxhbmUudjEuTWxSZW1lZGlhdGlvblNpZ25hbCKDAgoTTWxSZW1lZGlhdGlvblJlcG9ydBInCgZhY3Rpb24YASABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EkAKCnRyYW5zaXRpb24YAiABKAlCLLpIKXInUghwcm9wb3NlZFIHYXBwbGllZFIGZmFpbGVkUgpzdXBwcmVzc2VkEh8KDW9jY3VycmVuY2VfaWQYAyABKAlCCLpIBXIDGIABEhgKBnJlYXNvbhgEIAEoCUIIukgFcgMY0A8SHgoWdGltZV90b19yZXN1bWVfc2Vjb25kcxgFIAEoAxImCgJhdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAi7wEKGlJlcG9ydE1sUmVtZWRpYXRpb25SZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEh4KCmNsdXN0ZXJfaWQYAiABKAlCCrpIB3IFEAEYgAESHwoNcG9saWN5X2RpZ2VzdBgDIAEoCUIIukgFcgMYgAISFQoEbW9kZRgEIAEoCUIHukgEcgIYIBI/CgdyZXBvcnRzGAUgAygLMiQuY29udHJvbHBsYW5lLnYxLk1sUmVtZWRpYXRpb25SZXBvcnRCCLpIBZIBAhBkEiAKDnBvbGljeV9jbHVzdGVyGAYgASgJQgi6SAVyAxj9ASIvChtSZXBvcnRNbFJlbWVkaWF0aW9uUmVzcG9uc2USEAoIYWNjZXB0ZWQYASABKAUijwEKD01sUnVuQ2hlY2twb2ludBIVCg1jaGVja3BvaW50X2lkGAEgASgJEhEKCXBoYXNlX2tleRgCIAEoCRIMCgRzdGVwGAMgASgDEg8KB2F0dGVtcHQYBCABKAUSCwoDdXJpGAUgASgJEhcKD21hbmlmZXN0X2RpZ2VzdBgGIAEoCRINCgVmZW5jZRgHIAEoCSKTAQobTGlzdE1sUnVuQ2hlY2twb2ludHNSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEh4KCmNsdXN0ZXJfaWQYAiABKAlCCrpIB3IFEAEYgAESGgoGcnVuX2lkGAMgASgJQgq6SAdyBRABGIACEiAKDnBvbGljeV9jbHVzdGVyGAQgASgJQgi6SAVyAxj9ASJVChxMaXN0TWxSdW5DaGVja3BvaW50c1Jlc3BvbnNlEjUKC2NoZWNrcG9pbnRzGAEgAygLMiAuY29udHJvbHBsYW5lLnYxLk1sUnVuQ2hlY2twb2ludCLZAgoSUmV3aW5kTWxSdW5SZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEh4KCmNsdXN0ZXJfaWQYAiABKAlCCrpIB3IFEAEYgAESHQoJYWN0aW9uX2lkGAMgASgJQgq6SAdyBRABGIABEhoKBnJ1bl9pZBgEIAEoCUIKukgHcgUQARiAAhIcCglwaGFzZV9rZXkYBSABKAlCCbpIBnIEEAEYQBIhCgxmcm9tX2F0dGVtcHQYBiABKAVCC7pICBoGGMCEPSgBEiAKDWNoZWNrcG9pbnRfaWQYByABKAlCCbpIBnIEEAEYIBIbCgpzcGlrZV9zdGVwGAggASgDQge6SAQiAigBEhEKCXNraXBfZGF0YRgJIAEoCBIbCgluYW1lc3BhY2UYCiABKAlCCLpIBXIDGIACEiAKDnBvbGljeV9jbHVzdGVyGAsgASgJQgi6SAVyAxj9ASKNAgoTUmV3aW5kTWxSdW5SZXNwb25zZRIPCgdhdHRlbXB0GAEgASgFEhcKD3Jld291bmRfdG9fc3RlcBgCIAEoAxIgChNza2lwX2RhdGFfZnJvbV9zdGVwGAMgASgDSACIAQESHgoRc2tpcF9kYXRhX3RvX3N0ZXAYBCABKANIAYgBARI0CgpjaGVja3BvaW50GAUgASgLMiAuY29udHJvbHBsYW5lLnYxLk1sUnVuQ2hlY2twb2ludBIUCgxmZW5jZWRfYmVsb3cYBiABKAUSEAoIb3JwaGFuZWQYByABKAVCFgoUX3NraXBfZGF0YV9mcm9tX3N0ZXBCFAoSX3NraXBfZGF0YV90b19zdGVwKq0CChJNbFJlbWVkaWF0aW9uU3RhdGUSJAogTUxfUkVNRURJQVRJT05fU1RBVEVfVU5TUEVDSUZJRUQQABIhCh1NTF9SRU1FRElBVElPTl9TVEFURV9QUk9QT1NFRBABEiEKHU1MX1JFTUVESUFUSU9OX1NUQVRFX0FQUFJPVkVEEAISIQodTUxfUkVNRURJQVRJT05fU1RBVEVfREVDTElORUQQAxIgChxNTF9SRU1FRElBVElPTl9TVEFURV9FWFBJUkVEEAQSIAocTUxfUkVNRURJQVRJT05fU1RBVEVfQVBQTElFRBAFEh8KG01MX1JFTUVESUFUSU9OX1NUQVRFX0ZBSUxFRBAGEiMKH01MX1JFTUVESUFUSU9OX1NUQVRFX1NVUFBSRVNTRUQQBzLMFAoUTWxSZW1lZGlhdGlvblNlcnZpY2US4wEKEkxpc3RNbFJlbWVkaWF0aW9ucxIqLmNvbnRyb2xwbGFuZS52MS5MaXN0TWxSZW1lZGlhdGlvbnNSZXF1ZXN0GisuY29udHJvbHBsYW5lLnYxLkxpc3RNbFJlbWVkaWF0aW9uc1Jlc3BvbnNlInSQAgGiuxhtCAEYATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMgtVbmF2YWlsYWJsZTo3OjVhIHJlYWQ6IGxpc3RzIHJlbWVkaWF0aW9uIGFjdGlvbnMgYW5kIGNoYW5nZXMgbm90aGluZxLrAQoQR2V0TWxSZW1lZGlhdGlvbhIoLmNvbnRyb2xwbGFuZS52MS5HZXRNbFJlbWVkaWF0aW9uUmVxdWVzdBopLmNvbnRyb2xwbGFuZS52MS5HZXRNbFJlbWVkaWF0aW9uUmVzcG9uc2UigQGQAgGiuxh6CAEYATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMghOb3RGb3VuZDILVW5hdmFpbGFibGU6Ojo4YSByZWFkOiByZWFkcyBvbmUgcmVtZWRpYXRpb24gYWN0aW9uIGFuZCBjaGFuZ2VzIG5vdGhpbmcStAIKFEFwcHJvdmVNbFJlbWVkaWF0aW9uEiwuY29udHJvbHBsYW5lLnYxLkFwcHJvdmVNbFJlbWVkaWF0aW9uUmVxdWVzdBotLmNvbnRyb2xwbGFuZS52MS5BcHByb3ZlTWxSZW1lZGlhdGlvblJlc3BvbnNlIr4BorsYuQEIATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMghOb3RGb3VuZDISRmFpbGVkUHJlY29uZGl0aW9uMgtVbmF2YWlsYWJsZTpnOmV0aGUgc3RvcmUgd3JpdGVzIG1sLnJlbWVkaWF0aW9uLmFwcHJvdmVkIGluIHRoZSBkZWNpc2lvbidzIHRyYW5zYWN0aW9uLCB3aXRoIGEgZGV0ZXJtaW5pc3RpYyBldmVudCBpZBK0AgoURGVjbGluZU1sUmVtZWRpYXRpb24SLC5jb250cm9scGxhbmUudjEuRGVjbGluZU1sUmVtZWRpYXRpb25SZXF1ZXN0Gi0uY29udHJvbHBsYW5lLnYxLkRlY2xpbmVNbFJlbWVkaWF0aW9uUmVzcG9uc2UivgGiuxi5AQgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyCE5vdEZvdW5kMhJGYWlsZWRQcmVjb25kaXRpb24yC1VuYXZhaWxhYmxlOmc6ZXRoZSBzdG9yZSB3cml0ZXMgbWwucmVtZWRpYXRpb24uZGVjbGluZWQgaW4gdGhlIGRlY2lzaW9uJ3MgdHJhbnNhY3Rpb24sIHdpdGggYSBkZXRlcm1pbmlzdGljIGV2ZW50IGlkEvsBChNSZXN1bWVNbFJlbWVkaWF0aW9uEisuY29udHJvbHBsYW5lLnYxLlJlc3VtZU1sUmVtZWRpYXRpb25SZXF1ZXN0GiwuY29udHJvbHBsYW5lLnYxLlJlc3VtZU1sUmVtZWRpYXRpb25SZXNwb25zZSKIAaK7GIMBCAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDIITm90Rm91bmQyC1VuYXZhaWxhYmxlOkU6Q3RoZSBzdG9yZSB3cml0ZXMgbWwucmVtZWRpYXRpb24ucmVzdW1lZCBpbiB0aGUgcmVzdW1lJ3MgdHJhbnNhY3Rpb24SkAIKFVB1bGxNbFJlbWVkaWF0aW9uV29yaxItLmNvbnRyb2xwbGFuZS52MS5QdWxsTWxSZW1lZGlhdGlvbldvcmtSZXF1ZXN0Gi4uY29udHJvbHBsYW5lLnYxLlB1bGxNbFJlbWVkaWF0aW9uV29ya1Jlc3BvbnNlIpcBorsYkgEIATIPSW52YWxpZEFyZ3VtZW50Mg9VbmF1dGhlbnRpY2F0ZWQyEFBlcm1pc3Npb25EZW5pZWQyC1VuYXZhaWxhYmxlOk06S2EgbWFjaGluZSBoZWFydGJlYXQ6IHVwc2VydHMgdGhlIGV4ZWN1dG9yJ3Mgc3RhdGUgcm93IGFuZCBjaGFuZ2VzIG5vIGFjdGlvbhLEAgoTUmVwb3J0TWxSZW1lZGlhdGlvbhIrLmNvbnRyb2xwbGFuZS52MS5SZXBvcnRNbFJlbWVkaWF0aW9uUmVxdWVzdBosLmNvbnRyb2xwbGFuZS52MS5SZXBvcnRNbFJlbWVkaWF0aW9uUmVzcG9uc2Ui0QGiuxjMAQgBMg9JbnZhbGlkQXJndW1lbnQyD1VuYXV0aGVudGljYXRlZDIQUGVybWlzc2lvbkRlbmllZDILVW5hdmFpbGFibGU6hgE6gwF0aGUgc3RvcmUgd3JpdGVzIG1sLnJlbWVkaWF0aW9uLnByb3Bvc2VkIHwgYXBwbGllZCB8IGZhaWxlZCB8IHN1cHByZXNzZWQgaW4gdGhlIHJlcG9ydCdzIHRyYW5zYWN0aW9uLCB3aXRoIGEgZGV0ZXJtaW5pc3RpYyBldmVudCBpZBKQAgoUTGlzdE1sUnVuQ2hlY2twb2ludHMSLC5jb250cm9scGxhbmUudjEuTGlzdE1sUnVuQ2hlY2twb2ludHNSZXF1ZXN0Gi0uY29udHJvbHBsYW5lLnYxLkxpc3RNbFJ1bkNoZWNrcG9pbnRzUmVzcG9uc2UimgGQAgGiuxiSAQgBGAEyD0ludmFsaWRBcmd1bWVudDIPVW5hdXRoZW50aWNhdGVkMhBQZXJtaXNzaW9uRGVuaWVkMghOb3RGb3VuZDILVW5hdmFpbGFibGU6QTo/YSByZWFkOiBsaXN0cyBhIHJ1bidzIHB1Ymxpc2hlZCBjaGVja3BvaW50cyBhbmQgY2hhbmdlcyBub3RoaW5nEoUCCgtSZXdpbmRNbFJ1bhIjLmNvbnRyb2xwbGFuZS52MS5SZXdpbmRNbFJ1blJlcXVlc3QaJC5jb250cm9scGxhbmUudjEuUmV3aW5kTWxSdW5SZXNwb25zZSKqAaK7GKUBCAEYATIPSW52YWxpZEFyZ3VtZW50Mg9VbmF1dGhlbnRpY2F0ZWQyEFBlcm1pc3Npb25EZW5pZWQyCE5vdEZvdW5kMhJGYWlsZWRQcmVjb25kaXRpb24yC1VuYXZhaWxhYmxlOkAKBnJld2luZBIQCgZtbF9ydW4SBnJ1bl9pZCoJYWN0aW9uX2lkKg1jaGVja3BvaW50X2lkKgpzcGlrZV9zdGVwGn+CtRh7ChRNbFJlbWVkaWF0aW9uU2VydmljZRIFMC4xLjAaXEVhcmx5IGFjY2VzczogcmV2aWV3IHRoZSBNTCByZW1lZGlhdGlvbiBhY3Rpb25zIHByb3Bvc2VkIGZvciBhbiBvcmcncyBmbGVldCAocmVjb21tZW5kIG1vZGUpQuIBChNjb20uY29udHJvbHBsYW5lLnYxQhJNbFJlbWVkaWF0aW9uUHJvdG9QAVpaZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vY29udHJvbHBsYW5lL3NlcnZpY2VzL21sX3JlbWVkaWF0aW9uL3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * MlRemediationSubject is the object an action acts on: a Node, or a run's
@@ -648,6 +648,55 @@ export type MlRemediationSignal = Message<"controlplane.v1.MlRemediationSignal">
    * @generated from field: google.protobuf.Timestamp observed_at = 4;
    */
   observedAt?: Timestamp | undefined;
+
+  /**
+   * For a finding about a training run (rule loss-spike): the run's JobSet
+   * uid (MlRun.id), name and namespace; empty otherwise.
+   *
+   * @generated from field: string run_uid = 5;
+   */
+  runUid: string;
+
+  /**
+   * @generated from field: string run_name = 6;
+   */
+  runName: string;
+
+  /**
+   * @generated from field: string run_namespace = 7;
+   */
+  runNamespace: string;
+
+  /**
+   * For a loss-spike finding: the step the spike was seen at; 0 otherwise.
+   *
+   * @generated from field: int64 step = 8;
+   */
+  step: bigint;
+
+  /**
+   * When the condition began within the run's current attempt (run-stalled,
+   * hang-detected, straggler-rank); a new attempt starts it over. Unset for
+   * a finding with no such start.
+   *
+   * @generated from field: google.protobuf.Timestamp since = 9;
+   */
+  since?: Timestamp | undefined;
+
+  /**
+   * The rank a hang-detected or straggler-rank finding is about; unset
+   * otherwise (rank 0 is a rank).
+   *
+   * @generated from field: optional int32 rank = 10;
+   */
+  rank?: number | undefined;
+
+  /**
+   * That rank's pod name (in the run's namespace); empty when unknown.
+   *
+   * @generated from field: string pod = 11;
+   */
+  pod: string;
 };
 
 /**
@@ -836,6 +885,261 @@ export type ReportMlRemediationResponse = Message<"controlplane.v1.ReportMlRemed
  */
 export const ReportMlRemediationResponseSchema: GenMessage<ReportMlRemediationResponse> = /*@__PURE__*/
   messageDesc(file_services_ml_remediation_v1_ml_remediation, 20);
+
+/**
+ * MlRunCheckpoint is one published checkpoint of a run on the training-run
+ * ledger.
+ *
+ * @generated from message controlplane.v1.MlRunCheckpoint
+ */
+export type MlRunCheckpoint = Message<"controlplane.v1.MlRunCheckpoint"> & {
+  /**
+   * The ledger's id of the checkpoint: what RewindMlRun names.
+   *
+   * @generated from field: string checkpoint_id = 1;
+   */
+  checkpointId: string;
+
+  /**
+   * The phase; "train" for a run with no declared phases.
+   *
+   * @generated from field: string phase_key = 2;
+   */
+  phaseKey: string;
+
+  /**
+   * @generated from field: int64 step = 3;
+   */
+  step: bigint;
+
+  /**
+   * The attempt (1-based) that published it.
+   *
+   * @generated from field: int32 attempt = 4;
+   */
+  attempt: number;
+
+  /**
+   * The file: URI of its manifest, inside the run's checkpoint root.
+   *
+   * @generated from field: string uri = 5;
+   */
+  uri: string;
+
+  /**
+   * @generated from field: string manifest_digest = 6;
+   */
+  manifestDigest: string;
+
+  /**
+   * "ledger" or "file".
+   *
+   * @generated from field: string fence = 7;
+   */
+  fence: string;
+};
+
+/**
+ * Describes the message controlplane.v1.MlRunCheckpoint.
+ * Use `create(MlRunCheckpointSchema)` to create a new message.
+ */
+export const MlRunCheckpointSchema: GenMessage<MlRunCheckpoint> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 21);
+
+/**
+ * @generated from message controlplane.v1.ListMlRunCheckpointsRequest
+ */
+export type ListMlRunCheckpointsRequest = Message<"controlplane.v1.ListMlRunCheckpointsRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string cluster_id = 2;
+   */
+  clusterId: string;
+
+  /**
+   * The run: its JobSet uid (FORGE_RUN).
+   *
+   * @generated from field: string run_id = 3;
+   */
+  runId: string;
+
+  /**
+   * The executor's policy cluster, as on PullMlRemediationWork: the cluster
+   * the ledger records the run's rewound attempt under.
+   *
+   * @generated from field: string policy_cluster = 4;
+   */
+  policyCluster: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ListMlRunCheckpointsRequest.
+ * Use `create(ListMlRunCheckpointsRequestSchema)` to create a new message.
+ */
+export const ListMlRunCheckpointsRequestSchema: GenMessage<ListMlRunCheckpointsRequest> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 22);
+
+/**
+ * @generated from message controlplane.v1.ListMlRunCheckpointsResponse
+ */
+export type ListMlRunCheckpointsResponse = Message<"controlplane.v1.ListMlRunCheckpointsResponse"> & {
+  /**
+   * @generated from field: repeated controlplane.v1.MlRunCheckpoint checkpoints = 1;
+   */
+  checkpoints: MlRunCheckpoint[];
+};
+
+/**
+ * Describes the message controlplane.v1.ListMlRunCheckpointsResponse.
+ * Use `create(ListMlRunCheckpointsResponseSchema)` to create a new message.
+ */
+export const ListMlRunCheckpointsResponseSchema: GenMessage<ListMlRunCheckpointsResponse> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 23);
+
+/**
+ * @generated from message controlplane.v1.RewindMlRunRequest
+ */
+export type RewindMlRunRequest = Message<"controlplane.v1.RewindMlRunRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string cluster_id = 2;
+   */
+  clusterId: string;
+
+  /**
+   * The remediation action (forge pkg/mlremediate Action.id): the
+   * idempotency key.
+   *
+   * @generated from field: string action_id = 3;
+   */
+  actionId: string;
+
+  /**
+   * @generated from field: string run_id = 4;
+   */
+  runId: string;
+
+  /**
+   * The phase of the checkpoint; "train" for a run with no declared phases.
+   *
+   * @generated from field: string phase_key = 5;
+   */
+  phaseKey: string;
+
+  /**
+   * The ledger attempt (1-based) being rewound: the run's current one.
+   *
+   * @generated from field: int32 from_attempt = 6;
+   */
+  fromAttempt: number;
+
+  /**
+   * The published checkpoint to rewind to (MlRunCheckpoint.checkpoint_id).
+   *
+   * @generated from field: string checkpoint_id = 7;
+   */
+  checkpointId: string;
+
+  /**
+   * The step the loss spike was seen at: the checkpoint must be before it.
+   *
+   * @generated from field: int64 spike_step = 8;
+   */
+  spikeStep: bigint;
+
+  /**
+   * Skip the data of steps (checkpoint step, spike_step]: the rule's
+   * skip_data.
+   *
+   * @generated from field: bool skip_data = 9;
+   */
+  skipData: boolean;
+
+  /**
+   * The run's namespace, for display.
+   *
+   * @generated from field: string namespace = 10;
+   */
+  namespace: string;
+
+  /**
+   * The executor's policy cluster, as on PullMlRemediationWork: the cluster
+   * the ledger records the run's rewound attempt under.
+   *
+   * @generated from field: string policy_cluster = 11;
+   */
+  policyCluster: string;
+};
+
+/**
+ * Describes the message controlplane.v1.RewindMlRunRequest.
+ * Use `create(RewindMlRunRequestSchema)` to create a new message.
+ */
+export const RewindMlRunRequestSchema: GenMessage<RewindMlRunRequest> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 24);
+
+/**
+ * @generated from message controlplane.v1.RewindMlRunResponse
+ */
+export type RewindMlRunResponse = Message<"controlplane.v1.RewindMlRunResponse"> & {
+  /**
+   * The attempt the run's workers begin when they restart: from_attempt + 1.
+   *
+   * @generated from field: int32 attempt = 1;
+   */
+  attempt: number;
+
+  /**
+   * @generated from field: int64 rewound_to_step = 2;
+   */
+  rewoundToStep: bigint;
+
+  /**
+   * The skipped steps, (from, to]; unset when nothing is skipped.
+   *
+   * @generated from field: optional int64 skip_data_from_step = 3;
+   */
+  skipDataFromStep?: bigint | undefined;
+
+  /**
+   * @generated from field: optional int64 skip_data_to_step = 4;
+   */
+  skipDataToStep?: bigint | undefined;
+
+  /**
+   * @generated from field: controlplane.v1.MlRunCheckpoint checkpoint = 5;
+   */
+  checkpoint?: MlRunCheckpoint | undefined;
+
+  /**
+   * Every attempt below this is fenced on the ledger.
+   *
+   * @generated from field: int32 fenced_below = 6;
+   */
+  fencedBelow: number;
+
+  /**
+   * The checkpoints published past the rewound step, now orphaned.
+   *
+   * @generated from field: int32 orphaned = 7;
+   */
+  orphaned: number;
+};
+
+/**
+ * Describes the message controlplane.v1.RewindMlRunResponse.
+ * Use `create(RewindMlRunResponseSchema)` to create a new message.
+ */
+export const RewindMlRunResponseSchema: GenMessage<RewindMlRunResponse> = /*@__PURE__*/
+  messageDesc(file_services_ml_remediation_v1_ml_remediation, 25);
 
 /**
  * MlRemediationState is an action's state as read. EXPIRED is a PROPOSED
@@ -1048,6 +1352,58 @@ export const MlRemediationService: GenService<{
     methodKind: "unary";
     input: typeof ReportMlRemediationRequestSchema;
     output: typeof ReportMlRemediationResponseSchema;
+  },
+  /**
+   * ListMlRunCheckpoints lists a run's published (fenced, durable)
+   * checkpoints on the training-run ledger, oldest step first: the
+   * candidates a rewind past a loss spike chooses from (forge
+   * docs/proposals/ml-remediation.md §2.5, slice 7). Only checkpoints the
+   * ledger published are listed: never a refused, orphaned or unreported
+   * one.
+   *
+   * CALLER: as PullMlRemediationWork. The run must be of the token's org;
+   * a run an attempt of which is recorded on another cluster is
+   * PermissionDenied (cluster_mismatch). A run the ledger never saw is
+   * NotFound.
+   *
+   * forge:custom — a read of the ledger scoped to an executor's cluster.
+   *
+   * @generated from rpc controlplane.v1.MlRemediationService.ListMlRunCheckpoints
+   */
+  listMlRunCheckpoints: {
+    methodKind: "unary";
+    input: typeof ListMlRunCheckpointsRequestSchema;
+    output: typeof ListMlRunCheckpointsResponseSchema;
+  },
+  /**
+   * RewindMlRun records a rewind on the training-run ledger BEFORE the
+   * executor restarts the run's workers: in one transaction holding the
+   * run phase's fence it opens attempt from_attempt + 1 with
+   * rewound_to_step, the skipped data range and an initialized_from edge
+   * from the checkpoint, fences from_attempt (its ledger publishes are
+   * refused attempt_fenced from this commit on), ends it with reason
+   * rewind, and orphans the checkpoints published past the rewound step.
+   * Remediation, not rollback (reliant-for-ml.md §4.8): nothing is
+   * promoted and the lineage stays exact. Idempotent on action_id: a retry
+   * answers the first rewind.
+   *
+   * Refusals: FailedPrecondition reason attempt_superseded when an attempt
+   * after from_attempt has begun (the action is stale); FailedPrecondition
+   * reason checkpoint_not_resumable when the checkpoint is not a published
+   * one of the phase before spike_step; NotFound for a run the ledger never
+   * saw; PermissionDenied cluster_mismatch as ListMlRunCheckpoints.
+   *
+   * CALLER: as PullMlRemediationWork.
+   *
+   * forge:custom — the fence of a training run, written by its cluster's
+   * executor.
+   *
+   * @generated from rpc controlplane.v1.MlRemediationService.RewindMlRun
+   */
+  rewindMlRun: {
+    methodKind: "unary";
+    input: typeof RewindMlRunRequestSchema;
+    output: typeof RewindMlRunResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_services_ml_remediation_v1_ml_remediation, 0);
