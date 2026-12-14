@@ -185,6 +185,23 @@ jobs:
               task ci:migration-order BASE="${base}" ;;
           esac
 
+  # ── main's go.mod builds against this tree's Go SDK (every event) ─────────
+  # `replace github.com/reliant-labs/reliant/sdk/go => ./sdk/go`: without it a
+  # PR that changes a public proto plus the app code using it fails forge
+  # generate. Only a release commit drops it (scripts/sdk-release-pin.sh, on an
+  # RC branch, which this workflow never runs on); release-lane fixes carried
+  # that drop to main three times (#4463, #4474, #4485). Like migration-order
+  # it runs on every event, an unlabelled PR included, and a push to main
+  # without the line fails main's CI result and so its release record.
+  sdk-replace:
+    name: Go SDK replace
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: go.mod replaces the Go SDK with ./sdk/go
+        run: scripts/check-sdk-replace.sh
+
   # ── The merge tier on a ci:run pull request (the queue: merge-queue.yml) ──
   merge-gate:
     name: Merge gate
@@ -942,7 +959,7 @@ jobs:
   # succeeded.
   ci-result:
     name: CI result
-    needs: [lanes, migration-order, merge-gate, golangci, release-gate, release-record, go-cache, cp-contract, web-bundle, playwright, electron-package]
+    needs: [lanes, migration-order, sdk-replace, merge-gate, golangci, release-gate, release-record, go-cache, cp-contract, web-bundle, playwright, electron-package]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
