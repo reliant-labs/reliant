@@ -31,9 +31,12 @@ import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AppWindow, Check, Lock, Pencil, Pin, Plus, Search } from "lucide-react";
 import { createPortal } from "react-dom";
 
+import { useObsReadOnly } from "@/components/Forge/Observability/obsReadOnly";
 import { useModalDialog } from "@/components/forge-ui/modal";
+import { ADD_PROJECT_LABEL } from "@/components/Projects/projectCopy";
 import { useProjectTagCounts } from "@/hooks/project-group-queries";
 import { useSidebarProjectPrefs } from "@/hooks/sidebar-project-queries";
+import { openAddProject } from "@/store/addProjectDialogStore";
 import { useShortcutLabel } from "@/store/shortcutsStore";
 import { foldUngrouped, groupNamesOf, tagCountsOf, tagRuleLabel, type ScopeGroup } from "@/lib/projectGroups";
 import { lensKey } from "@/lib/urlState/shellScope";
@@ -159,13 +162,16 @@ export interface ScopeSwitcherPanelProps {
   /** Runs after a pick has navigated (closes a drawer). */
   onPicked?: () => void;
   inputRef?: React.RefObject<HTMLInputElement | null>;
+  /** Restores focus to the trigger after closing Add project. */
+  addProjectFallbackFocus?: () => void;
 }
 
-export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: givenInputRef }: ScopeSwitcherPanelProps) {
+export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: givenInputRef, addProjectFallbackFocus }: ScopeSwitcherPanelProps) {
   const { catalog, loading } = useSelectorCatalog(undefined);
   const { groups, available } = useScopeGroups();
   const serverTags = useProjectTagCounts();
   const { prefs } = useSidebarProjectPrefs();
+  const { unavailableReason } = useObsReadOnly();
   const now = useScopeNow();
   const actions = useScopeActions(pathname, onPicked);
   // The Switch Project shortcut (the registry's, so a remap shows), which opens this panel over the page.
@@ -469,20 +475,25 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
           rendered
         )}
       </div>
-      <div className="hidden items-center gap-3 border-t border-border px-3 py-2 text-meta text-muted-foreground sm:flex">
-        <span className="flex items-center gap-1">
-          <Kbd>↑</Kbd>
-          <Kbd>↓</Kbd> move
-        </span>
-        <span className="flex items-center gap-1">
-          <Kbd>↵</Kbd> open
-        </span>
-        <span className="flex items-center gap-1">
-          <Kbd>⇧↵</Kbd> add to view
-        </span>
-        <span className="ml-auto flex items-center gap-1">
-          <Kbd>⌫</Kbd> zoom out
-        </span>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border px-2 py-1.5">
+        <button
+          type="button"
+          disabled={!!unavailableReason}
+          title={unavailableReason}
+          className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-ui font-medium text-primary-ink not-disabled:hover:bg-foreground/5 disabled:opacity-50"
+          onClick={() => {
+            onClose();
+            openAddProject(undefined, { fallbackFocus: addProjectFallbackFocus });
+          }}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          {ADD_PROJECT_LABEL}
+        </button>
+        <div className="ml-auto hidden items-center gap-2 text-meta text-muted-foreground sm:flex">
+          <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span>
+          <span className="flex items-center gap-1"><Kbd>↵</Kbd> open</span>
+          <span className="flex items-center gap-1"><Kbd>⌫</Kbd> zoom out</span>
+        </div>
       </div>
     </div>
   );

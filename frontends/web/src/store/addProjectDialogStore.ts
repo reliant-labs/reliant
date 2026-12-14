@@ -20,6 +20,8 @@ export interface AddProjectOptions {
    * code it wants (a forge app's recorded source). The reader still confirms.
    */
   repoUrl?: string;
+  /** Where to restore focus if the action that opened the dialog has unmounted. */
+  fallbackFocus?: () => void;
 }
 
 interface AddProjectDialogState {
@@ -28,6 +30,7 @@ interface AddProjectDialogState {
   method: AddProjectMethod | null;
   /** The clone form's starting URL; null leaves it empty. */
   repoUrl: string | null;
+  fallbackFocus?: () => void;
   openAddProject: (method?: AddProjectMethod, options?: AddProjectOptions) => void;
   closeAddProject: () => void;
 }
@@ -36,8 +39,8 @@ export const useAddProjectDialogStore = create<AddProjectDialogState>((set) => (
   isOpen: false,
   method: null,
   repoUrl: null,
-  openAddProject: (method, options) => set({ isOpen: true, method: method ?? null, repoUrl: options?.repoUrl?.trim() || null }),
-  closeAddProject: () => set({ isOpen: false, method: null, repoUrl: null }),
+  openAddProject: (method, options) => set({ isOpen: true, method: method ?? null, repoUrl: options?.repoUrl?.trim() || null, fallbackFocus: options?.fallbackFocus }),
+  closeAddProject: () => set({ isOpen: false, method: null, repoUrl: null, fallbackFocus: undefined }),
 }));
 
 /** Open the Add project dialog from outside React. */
