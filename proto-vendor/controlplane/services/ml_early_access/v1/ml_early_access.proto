@@ -1827,6 +1827,10 @@ message MlAttempt {
   MlKueueWorkload workload = 23;
   // How it came back from the previous attempt's end: unset for attempt 1.
   MlRecovery recovery = 24;
+  // The training-run ledger's epoch of the attempt's newest process-group
+  // incarnation (MlTrainingLedgerService); 0 when the run is not tracked by
+  // the ledger.
+  int64 epoch = 25;
 }
 
 // MlRecovery is the time from a failure to the next attempt's first step,
@@ -1960,6 +1964,13 @@ message MlCheckpoint {
   google.protobuf.Timestamp saved_at = 17;
   string model_version_id = 18;
   repeated string eval_run_ids = 19;
+  // What decided its publish, for a run the training-run ledger tracks: the
+  // ledger, or the SDK's file fence while the ledger was unreachable.
+  // UNSPECIFIED for a run the ledger does not track.
+  MlCheckpointFence fence = 20;
+  // The ledger epoch of the incarnation that saved it; 0 for a file-fenced
+  // claim or an untracked run.
+  int64 epoch = 21;
 }
 
 message MlHealthCheck {

@@ -13,9 +13,11 @@
 // changes.yaml and ship in the environment's release shape (`changes` key).
 // Launching, ramping or rolling out a variant the environment's CURRENT
 // release does not declare is refused (FailedPrecondition, reason
-// "change_not_declared" / "variant_not_declared"). Drafts, previews and Stop
-// are allowed against an undeclared change, so a team can prepare a change
-// before the release that declares it ships.
+// "change_not_declared" / "variant_not_declared"), as is delivering a prompt
+// change's variant whose prompt file that release does not carry for it
+// (reason "prompt_not_carried"). Drafts, previews and Stop are allowed
+// against an undeclared change, so a team can prepare a change before the
+// release that declares it ships.
 //
 // WHO MAY DO WHAT. Every rpc names its environment or change; a caller who is
 // not a member of the environment's org, or a credential of another org,
