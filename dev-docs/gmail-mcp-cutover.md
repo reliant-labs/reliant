@@ -61,10 +61,13 @@ additional granted scope is safe; no database migration needs reversing.
 
 After rollback, open a fresh chat (old chats can retain loaded MCP tool names).
 Verify that default loading offers REST tools `gmail__message_list`,
-`gmail__message_get` and `gmail__message_send`; read the test message, send one
-small attachment to the test mailbox, and retrieve it with
-`gmail__attachment_get`. Expect successful REST calls and identical downloaded
-bytes, with the normal human approval policy still enforced. Confirm existing
+`gmail__message_get` and `gmail__message_send`; read the test message and send
+one plain-text message (no attachment) to the test mailbox. Expect successful
+REST calls, with the normal human approval policy still enforced. Do not test
+attachments: the pre-cutover release (v1.55.0 or earlier) has no attachment
+input on `gmail__message_send` and no `gmail__attachment_get`, so sending and
+downloading attachments are unavailable again until the cutover is
+redeployed. `gmail__message_get` still lists attachment names. Confirm existing
 REST workflow action nodes still run. Do not retry failed sends blindly: check
 the mailbox for delivery first. Keep the cutover blocked until Google-side
 configuration is corrected and the authenticated round trip passes again.
