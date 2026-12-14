@@ -143,7 +143,7 @@ func captureAudit(t *testing.T) *bytes.Buffer {
 }
 
 func TestSecretExec_InjectsValueAndMasksEveryForm(t *testing.T) {
-	skipUnlessPOSIX(t)
+	requireSecretContainment(t)
 	audit := captureAudit(t)
 	dir := t.TempDir()
 	script := writeScript(t, dir, "use.sh", `printf 'raw=%s\n' "$`+testSecretVar+`"
