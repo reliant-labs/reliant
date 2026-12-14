@@ -66,6 +66,8 @@ type (
 	ContentBlock                             = sdk.ContentBlock
 	ContentBlockBody                         = sdk.ContentBlockBody
 	ContentBlockType                         = sdk.ContentBlockType
+	ContinueChatInProjectRequest             = sdk.ContinueChatInProjectRequest
+	ContinueChatInProjectResponse            = sdk.ContinueChatInProjectResponse
 	CreateTriggerRequest                     = sdk.CreateTriggerRequest
 	CreateTriggerResponse                    = sdk.CreateTriggerResponse
 	CreateWorktreePRRequest                  = sdk.CreateWorktreePRRequest

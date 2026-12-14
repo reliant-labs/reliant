@@ -47,6 +47,12 @@ function renderPage(value: unknown, onChange = vi.fn()) {
 }
 
 describe("ModelSettingsPage local models", () => {
+  it("excludes machine-local models for a general conversation", () => {
+    render(<ModelSettingsPage value={{ id: "claude-5-opus@anthropic" }} onChange={() => {}} onBack={() => {}} onClose={() => {}} withoutSandbox />);
+    expect(screen.getByRole("button", { name: /Claude 5 Opus/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /qwen3:latest/ })).toBeNull();
+  });
+
   it("groups local models under one 'Local · <machine>' heading per machine", () => {
     renderPage({ id: "claude-5-opus@anthropic" });
     expect(screen.getByText("Local · MacBook")).toBeTruthy();

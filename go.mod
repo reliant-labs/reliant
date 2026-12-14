@@ -1,5 +1,8 @@
 module github.com/reliant-labs/reliant
 
+// Use the SDK generated from this checkout. Release cuts pin the published SDK.
+replace github.com/reliant-labs/reliant/sdk/go => ./sdk/go
+
 go 1.27.0
 
 toolchain go1.27.5
