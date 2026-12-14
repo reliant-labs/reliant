@@ -1,0 +1,125 @@
+{
+  "output": {
+    "applier": null,
+    "cluster_target": {
+      "cluster": "gke_acme_h100",
+      "connected_cluster": null,
+      "domain": null,
+      "image_pull_secrets": [],
+      "namespace": "acme-prod",
+      "platform": "amd64"
+    },
+    "clusters": [],
+    "config_maps": [],
+    "connected_clusters": null,
+    "control_plane_secrets": [],
+    "databases": [],
+    "env": "prod",
+    "external_secrets_operators": [],
+    "frontends": [],
+    "gateways": [],
+    "grpc_routes": [],
+    "helm_charts": [],
+    "http_routes": [],
+    "image_tag": "stable",
+    "infra": [],
+    "kubeconfig_secrets": [],
+    "lifecycle": null,
+    "manifest_owners": [],
+    "manifests": [
+      {
+        "apiVersion": "v1",
+        "kind": "Namespace",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/managed-by": "forge",
+            "forge.dev/cluster": "gke_acme_h100",
+            "forge.dev/env": "prod",
+            "pod-security.kubernetes.io/audit": "restricted",
+            "pod-security.kubernetes.io/enforce": "restricted",
+            "pod-security.kubernetes.io/warn": "restricted"
+          },
+          "name": "acme-prod"
+        }
+      },
+      {
+        "apiVersion": "v1",
+        "data": {
+          "policy.json": "{\"schema\":\"forge.dev/ml-remediation/v1\",\"cluster\":\"gke_acme_h100\",\"mode\":\"recommend\",\"namespaces\":[],\"queues\":[],\"gpu_conditions\":[\"GPUProblem\",\"NvidiaXid*\"],\"rules\":[{\"on\":\"gpu_error\",\"do\":[\"cordon_node\",\"replace\",\"resume\"],\"after\":\"\",\"approve\":false},{\"on\":\"node_lost\",\"do\":[\"replace\",\"resume\"],\"after\":\"\",\"approve\":false}],\"max_actions_per_hour\":6,\"max_cordoned\":\"10%\",\"signal_max_age\":\"10m\",\"notify\":[]}"
+        },
+        "kind": "ConfigMap",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/managed-by": "forge",
+            "app.kubernetes.io/name": "forge-ml-remediation",
+            "app.kubernetes.io/part-of": "acme",
+            "forge.dev/cluster": "gke_acme_h100",
+            "forge.dev/component": "ml-remediation",
+            "forge.dev/component-owner": "acme.prod",
+            "forge.dev/env": "prod"
+          },
+          "name": "forge-ml-remediation",
+          "namespace": "acme-prod"
+        }
+      }
+    ],
+    "ml_remediation": [
+      {
+        "cluster": "gke_acme_h100",
+        "gpu_conditions": [
+          "GPUProblem",
+          "NvidiaXid*"
+        ],
+        "max_actions_per_hour": 6,
+        "max_cordoned": "10%",
+        "mode": "recommend",
+        "namespaces": [],
+        "notify": [],
+        "queues": [],
+        "rules": [
+          {
+            "after": "",
+            "approve": false,
+            "do": [
+              "cordon_node",
+              "replace",
+              "resume"
+            ],
+            "on": "gpu_error"
+          },
+          {
+            "after": "",
+            "approve": false,
+            "do": [
+              "replace",
+              "resume"
+            ],
+            "on": "node_lost"
+          }
+        ],
+        "schema": "forge.dev/ml-remediation/v1",
+        "signal_max_age": "10m"
+      }
+    ],
+    "ml_stacks": [
+      {
+        "accelerators": [],
+        "cluster": "gke_acme_h100",
+        "components": [],
+        "decisions": [],
+        "namespace": "acme-prod",
+        "observed": [],
+        "observed_at": ""
+      }
+    ],
+    "network_policy": null,
+    "overrides": {},
+    "project": "acme",
+    "release_manifest_consumers": [],
+    "rendered_secrets": [],
+    "required_dns": [],
+    "required_secrets": [],
+    "runtime_classes": [],
+    "workloads": []
+  }
+}
