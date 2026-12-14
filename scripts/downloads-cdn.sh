@@ -63,14 +63,19 @@
 # Every run starts with a token block, before its first read: the token's id
 # and status (GET /user/tokens/verify, which needs no permission; neither is a
 # secret), then one line per probe, `endpoint → HTTP code`, for the zone, the
-# cache ruleset and Tiered Cache. A 403 there names what the token lacks, and
-# the id says WHICH token the caller holds (a CI secret cannot be read back).
+# cache ruleset and Tiered Cache, and Cache Purge (release.yml's Finalize and
+# cdn-purge.yml purge with this same secret, and a refused purge there only
+# warns). The purge probe purges ONE URL that is never served,
+# $HOST/$PURGE_PROBE_PATH: the only write a plan makes, and a no-op. A 403 there
+# names what the token lacks, and the id says WHICH token the caller holds (a CI
+# secret cannot be read back).
 #
 # Exit: 0 in sync (plan) or applied · 1 an error · 2 usage · 3 plan: changes pending
 #       4 --strict: another rule overrides these (checked before 3)
 set -euo pipefail
 
 HOST="downloads.reliantlabs.io"
+PURGE_PROBE_PATH=".well-known/downloads-cdn-purge-probe"
 ZONE_NAME="reliantlabs.io"
 API="${CLOUDFLARE_API:-https://api.cloudflare.com/client/v4}"
 YEAR=31536000
@@ -159,9 +164,10 @@ SUBSET='def sub($w; $h): if ($w|type) == "object" then ($h|type) == "object" and
 # ---- token: which one, and what it can read (nothing here is secret)
 api GET /user/tokens/verify
 echo "token id=$(jq -r '.result.id // "?"' <<< "$BODY" 2> /dev/null) status=$(jq -r '.result.status // "?"' <<< "$BODY" 2> /dev/null)$(jq -r '(.result.expires_on // empty | " expires_on=\(.)"), (.result.not_before // empty | " not_before=\(.)")' <<< "$BODY" 2> /dev/null | tr -d '\n')"
-probe() { # probe <path>: one line, the path and its HTTP code (and Cloudflare's error codes)
-  api GET "$1"
-  printf '  probe    GET %s → HTTP %s%s\n' "$1" "$CODE" "$(jq -r 'if .success then "" else " " + ([.errors[]? | "\(.code) \(.message)"] | join("; ")) end' <<< "$BODY" 2> /dev/null)"
+probe() { # probe <path> [POST json]: one line, the request and its HTTP code (and Cloudflare's error codes)
+  local m=GET
+  if [ -n "${2:-}" ]; then m=POST; api POST "$1" "$2"; else api GET "$1"; fi
+  printf '  probe    %s %s → HTTP %s%s\n' "$m" "$1" "$CODE" "$(jq -r 'if .success then "" else " " + ([.errors[]? | "\(.code) \(.message)"] | join("; ")) end' <<< "$BODY" 2> /dev/null)"
 }
 probe "/user/tokens/verify"
 probe "/zones?name=$ZONE_NAME"
@@ -170,6 +176,7 @@ if [ -n "$pz" ]; then
   probe "/zones/$pz/rulesets/phases/http_request_cache_settings/entrypoint"
   probe "/zones/$pz/argo/tiered_caching"
   probe "/zones/$pz/cache/tiered_cache_smart_topology_enable"
+  probe "/zones/$pz/purge_cache" "$(jq -nc --arg u "https://$HOST/$PURGE_PROBE_PATH" '{files: [$u]}')"
 else
   echo "  probe    no zone $ZONE_NAME visible: the ruleset and Tiered Cache probes are skipped"
 fi

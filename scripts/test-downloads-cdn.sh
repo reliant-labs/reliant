@@ -68,7 +68,9 @@ zone() { # zone: a fresh zone with a foreign rule, no Tiered Cache, no Logpush j
   put POST /zones/z1/logpush/ownership '{"success":true,"result":{"filename":"downloads/20261203/ownership-challenge-1.txt","valid":true}}'
 }
 run() { : > "$fx/calls"; bash "$src" "$@" > "$fx/out" 2>&1; }
-writes() { grep -v '^GET ' "$fx/calls" || true; }
+# The token block's purge probe (one never-served URL) is not a write of the plan.
+PROBE='POST /zones/z1/purge_cache {"files":["https://downloads.reliantlabs.io/.well-known/downloads-cdn-purge-probe"]}'
+writes() { grep -v '^GET ' "$fx/calls" | grep -vxF "$PROBE" || true; }
 DEST='gs://dl-logs/downloads/{DATE}'
 
 # 1. A plan reads and prints, and writes nothing.
@@ -254,11 +256,16 @@ rc=0; run --whoami || rc=$?
 [ "$rc" = 0 ] || fail "--whoami exited $rc: $(cat "$fx/out")"
 grep -qx 'token id=tok-abc123 status=active expires_on=2027-01-01T00:00:00Z' "$fx/out" || fail "no token line: $(cat "$fx/out")"
 for want in "GET /zones?name=reliantlabs.io → HTTP 200" "GET $RS → HTTP 403 10000 Authentication error" \
-            "GET /zones/z1/argo/tiered_caching → HTTP 200" "GET /zones/z1/cache/tiered_cache_smart_topology_enable → HTTP 200"; do
+            "GET /zones/z1/argo/tiered_caching → HTTP 200" "GET /zones/z1/cache/tiered_cache_smart_topology_enable → HTTP 200" \
+            "POST /zones/z1/purge_cache → HTTP 200"; do
   grep -qF "  probe    $want" "$fx/out" || fail "no probe line '$want': $(cat "$fx/out")"
 done
 ! grep -q 'cache rules\|logpush' "$fx/calls" "$fx/out" || fail "--whoami went on past the token block: $(cat "$fx/out")"
 [ -z "$(writes)" ] || fail "--whoami wrote: $(writes)"
+[ "$(grep -v '^GET ' "$fx/calls")" = "$PROBE" ] || fail "the purge probe is not exactly one never-served URL: $(grep -v '^GET ' "$fx/calls")"
+put POST /zones/z1/purge_cache '{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}' 403
+run --whoami || fail "--whoami with purge refused: $(cat "$fx/out")"
+grep -qF '  probe    POST /zones/z1/purge_cache → HTTP 403 10000 Authentication error' "$fx/out" || fail "a refused purge is not shown: $(cat "$fx/out")"
 ! grep -q "$TOKEN" "$fx/argv" "$fx/out" || fail "the token reached argv or the output"
 rc=0; run --skip logpush || rc=$?
 [ "$rc" = 1 ] && grep -q 'probe    GET /zones/z1/rulesets/.* → HTTP 403' "$fx/out" && grep -q 'GET cache ruleset: HTTP 403' "$fx/out" ||
