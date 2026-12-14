@@ -684,7 +684,7 @@ func TestResolve_CodexTagTargetsArePinned(t *testing.T) {
 	// cheap tiers; it sits below gpt-5.4-mini and gpt-5-mini there, so no
 	// OpenAI or Copilot user's pick moves.
 	for tag, want := range map[string]string{
-		TagPowerful:  "gpt-6.2-astra",
+		TagPowerful:  "gpt-6.3-astra",
 		TagFlagship:  "gpt-6.2-sol",
 		TagModerate:  "gpt-6.1-terra",
 		TagReasoning: "gpt-6.2-sol",
@@ -705,6 +705,19 @@ func TestResolve_CodexTagTargetsArePinned(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "gpt-6-luna", bare.Definition.ID)
 	assert.True(t, bare.Definition.Capabilities.CanOutput(ModalityText))
+}
+
+func TestResolve_PowerfulFallsBackWhenAstraRolloutHasNotReachedAccount(t *testing.T) {
+	reg := MustGetRegistry().WithAvailability(func(driver, modelID string) ModelAvailability {
+		if driver == "codex" && modelID == string(GPT63Astra) {
+			return ModelAvailability{Disabled: true, Reason: "not on this plan"}
+		}
+		return ModelAvailability{}
+	})
+	resolved, err := reg.Resolve(ModelSelector{Tags: []string{TagPowerful}}, []string{"codex"})
+	require.NoError(t, err)
+	assert.Equal(t, string(GPT62Astra), resolved.Definition.ID)
+	assert.Equal(t, "xhigh", resolved.ThinkingLevel)
 }
 
 // A plan whose /codex/models omits gpt-6-luna still resolves every cheap tier:

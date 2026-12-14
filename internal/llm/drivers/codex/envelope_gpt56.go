@@ -64,7 +64,7 @@ import (
 func usesAdditionalToolsEnvelope(id models.ModelID) bool {
 	switch id {
 	case models.GPT56Sol, models.GPT56Luna, models.GPT56Terra,
-		models.GPT6Astra, models.GPT62Astra, models.GPT62Sol, models.GPT61Sol, models.GPT61Terra, models.GPT6Sol, models.GPT6Luna:
+		models.GPT6Astra, models.GPT63Astra, models.GPT62Astra, models.GPT62Sol, models.GPT61Sol, models.GPT61Terra, models.GPT6Sol, models.GPT6Luna:
 		return true
 	default:
 		return false
@@ -131,7 +131,7 @@ func routingHint(id models.ModelID, apiModel string) string {
 func modelSupportsReasoningSummaries(id models.ModelID) bool {
 	switch id {
 	case models.GPT56Sol, models.GPT56Luna, models.GPT56Terra,
-		models.GPT6Astra, models.GPT62Astra, models.GPT62Sol, models.GPT61Sol, models.GPT61Terra, models.GPT6Sol, models.GPT6Luna:
+		models.GPT6Astra, models.GPT63Astra, models.GPT62Astra, models.GPT62Sol, models.GPT61Sol, models.GPT61Terra, models.GPT6Sol, models.GPT6Luna:
 		return false
 	default:
 		return true

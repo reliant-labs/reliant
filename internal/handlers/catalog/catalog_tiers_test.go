@@ -44,7 +44,7 @@ func TestTierResolutions_DefaultProviderChoosesBetweenConnectedProviders(t *test
 	codexFirst := modelprefs.ProviderPreference{Providers: []string{"codex"}}
 	tiers := tiersByTag(tierResolutions(models.MustGetRegistry(), providers, nil, codexFirst, nil))
 	for tag, want := range map[string]string{
-		"powerful": "gpt-6.2-astra@codex",
+		"powerful": "gpt-6.3-astra@codex",
 		"flagship": "gpt-6.2-sol@codex",
 		"moderate": "gpt-6.1-terra@codex",
 		"fast":     "gpt-6-luna@codex",
@@ -60,7 +60,7 @@ func TestTierResolutions_DefaultProviderChoosesBetweenConnectedProviders(t *test
 	pinned := map[string]modelprefs.TagPrefs{"flagship": {ModelID: "claude-5.5-opus"}}
 	tiers = tiersByTag(tierResolutions(models.MustGetRegistry(), providers, pinned, codexFirst, nil))
 	assert.Equal(t, "claude-5.5-opus@claude", tiers["flagship"].ModelId)
-	assert.Equal(t, "gpt-6.2-astra@codex", tiers["powerful"].ModelId)
+	assert.Equal(t, "gpt-6.3-astra@codex", tiers["powerful"].ModelId)
 }
 
 // What the composer's tier labels show a codex-only user (ListModels.tiers):
@@ -68,7 +68,7 @@ func TestTierResolutions_DefaultProviderChoosesBetweenConnectedProviders(t *test
 func TestTierResolutions_CodexUserGetsCurrentCodexModels(t *testing.T) {
 	tiers := tiersByTag(tierResolutions(models.MustGetRegistry(), []string{"codex"}, nil, modelprefs.ProviderPreference{}, nil))
 	for tag, want := range map[string]string{
-		"powerful": "gpt-6.2-astra@codex",
+		"powerful": "gpt-6.3-astra@codex",
 		"flagship": "gpt-6.2-sol@codex",
 		"moderate": "gpt-6.1-terra@codex",
 		"fast":     "gpt-6-luna@codex",
