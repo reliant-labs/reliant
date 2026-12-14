@@ -246,4 +246,25 @@ grep -q 'has no field(s) EdgeStartTimestamp' "$fx/out" || fail "the field refusa
 ! bash "$src" --skip nope > /dev/null 2>&1 || fail "an unknown --skip was accepted"
 ! bash "$src" --logpush-dest https://x > /dev/null 2>&1 || fail "a non-GCS destination was accepted"
 echo "ok: another zone, unknown fields and bad arguments are refused; the token is never in argv or output"
+# 11. The token block: id and status, one probe line per endpoint with its code, no secret.
+zone
+put GET /user/tokens/verify '{"success":true,"result":{"id":"tok-abc123","status":"active","expires_on":"2027-01-01T00:00:00Z"}}'
+put GET "$RS" '{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}' 403
+rc=0; run --whoami || rc=$?
+[ "$rc" = 0 ] || fail "--whoami exited $rc: $(cat "$fx/out")"
+grep -qx 'token id=tok-abc123 status=active expires_on=2027-01-01T00:00:00Z' "$fx/out" || fail "no token line: $(cat "$fx/out")"
+for want in "GET /zones?name=reliantlabs.io → HTTP 200" "GET $RS → HTTP 403 10000 Authentication error" \
+            "GET /zones/z1/argo/tiered_caching → HTTP 200" "GET /zones/z1/cache/tiered_cache_smart_topology_enable → HTTP 200"; do
+  grep -qF "  probe    $want" "$fx/out" || fail "no probe line '$want': $(cat "$fx/out")"
+done
+! grep -q 'cache rules\|logpush' "$fx/calls" "$fx/out" || fail "--whoami went on past the token block: $(cat "$fx/out")"
+[ -z "$(writes)" ] || fail "--whoami wrote: $(writes)"
+! grep -q "$TOKEN" "$fx/argv" "$fx/out" || fail "the token reached argv or the output"
+rc=0; run --skip logpush || rc=$?
+[ "$rc" = 1 ] && grep -q 'probe    GET /zones/z1/rulesets/.* → HTTP 403' "$fx/out" && grep -q 'GET cache ruleset: HTTP 403' "$fx/out" ||
+  fail "a plan does not print the token block before failing on the 403 (exit $rc): $(cat "$fx/out")"
+zone
+run --whoami || fail "--whoami with no verify answer: $(cat "$fx/out")"
+grep -qx 'token id=? status=?' "$fx/out" || fail "an unverifiable token is not shown as ?: $(cat "$fx/out")"
+echo "ok: every run starts with the token's id, status and one probe line per endpoint; --whoami stops there"
 echo "PASS: downloads-cdn.sh"

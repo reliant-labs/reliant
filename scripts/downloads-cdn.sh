@@ -44,6 +44,7 @@
 #       --logpush-dest 'gs://<bucket>/downloads/{DATE}'
 #   ... --skip logpush           # everything but Logpush (repeatable, or a,b)
 #   ... --cache-reserve          # also Cache Reserve (cost: see the doc)
+#   ... --whoami                 # only the token block below, then exit 0
 #   ... --strict                 # an enabled rule after the catch-all, not provably
 #                                # for another host, is a CONFLICT: exit 4
 #
@@ -58,6 +59,12 @@
 # Zone Settings Edit (Tiered Cache, Cache Reserve) and Logs Edit; a plan needs
 # only their Read halves. Logpush to GCS also needs `gcloud` signed in as
 # someone who can read the bucket (the ownership challenge is a file there).
+#
+# Every run starts with a token block, before its first read: the token's id
+# and status (GET /user/tokens/verify, which needs no permission; neither is a
+# secret), then one line per probe, `endpoint → HTTP code`, for the zone, the
+# cache ruleset and Tiered Cache. A 403 there names what the token lacks, and
+# the id says WHICH token the caller holds (a CI secret cannot be read back).
 #
 # Exit: 0 in sync (plan) or applied · 1 an error · 2 usage · 3 plan: changes pending
 #       4 --strict: another rule overrides these (checked before 3)
@@ -86,6 +93,7 @@ LOGPUSH_FIELDS=(
 APPLY=0
 CACHE_RESERVE=0
 STRICT=0
+WHOAMI=0
 CONFLICTS=0
 CONFLICTS_FILE="$(mktemp)"
 trap 'rm -f "$CONFLICTS_FILE"' EXIT
@@ -96,6 +104,7 @@ while [ $# -gt 0 ]; do
     --apply) APPLY=1; shift ;;
     --cache-reserve) CACHE_RESERVE=1; shift ;;
     --strict) STRICT=1; shift ;;
+    --whoami) WHOAMI=1; shift ;;
     --logpush-dest) LOGPUSH_DEST="${2:?--logpush-dest needs a destination}"; shift 2 ;;
     --skip) SKIP="$SKIP${2:?--skip needs a section},"; shift 2 ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; /^set -euo/d'; exit 0 ;;
@@ -146,6 +155,25 @@ warn() { printf '  WARNING  %s\n' "$*"; }
 # jq: does every key of $want hold the same value in $have (recursively)? The
 # API adds defaults to what it stores, so equality would never hold.
 SUBSET='def sub($w; $h): if ($w|type) == "object" then ($h|type) == "object" and all($w|keys[]; . as $k | sub($w[$k]; $h[$k])) else $w == $h end;'
+
+# ---- token: which one, and what it can read (nothing here is secret)
+api GET /user/tokens/verify
+echo "token id=$(jq -r '.result.id // "?"' <<< "$BODY" 2> /dev/null) status=$(jq -r '.result.status // "?"' <<< "$BODY" 2> /dev/null)$(jq -r '(.result.expires_on // empty | " expires_on=\(.)"), (.result.not_before // empty | " not_before=\(.)")' <<< "$BODY" 2> /dev/null | tr -d '\n')"
+probe() { # probe <path>: one line, the path and its HTTP code (and Cloudflare's error codes)
+  api GET "$1"
+  printf '  probe    GET %s → HTTP %s%s\n' "$1" "$CODE" "$(jq -r 'if .success then "" else " " + ([.errors[]? | "\(.code) \(.message)"] | join("; ")) end' <<< "$BODY" 2> /dev/null)"
+}
+probe "/user/tokens/verify"
+probe "/zones?name=$ZONE_NAME"
+pz="$(jq -r '.result[0].id // empty' <<< "$BODY" 2> /dev/null)"
+if [ -n "$pz" ]; then
+  probe "/zones/$pz/rulesets/phases/http_request_cache_settings/entrypoint"
+  probe "/zones/$pz/argo/tiered_caching"
+  probe "/zones/$pz/cache/tiered_cache_smart_topology_enable"
+else
+  echo "  probe    no zone $ZONE_NAME visible: the ruleset and Tiered Cache probes are skipped"
+fi
+[ "$WHOAMI" = 0 ] || exit 0
 
 # ---- zone
 call GET "/zones?name=$ZONE_NAME"
