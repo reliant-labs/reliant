@@ -33,9 +33,9 @@
  * projects chosen it is their Home, the summary rows alone (ProjectsOverview),
  * and this list is one click away at `?browse=1`. A person who cannot run a
  * chat yet lands here (the daemonless home), so the way to set chats up leads
- * the page: the header's action is Connect a machine rather than Add project
- * (which needs one), and an empty list leads with deploying an app, which
- * does not. The filters keep U6's first Projects page's values
+ * the page: the header's primary action is Connect a machine, while Add project
+ * remains available for starting without a repo; an empty list leads with
+ * deploying an app, which also needs no machine. The filters keep U6's first Projects page's values
  * (`?show=apps|sites`), which the retired /apps and /sites redirect to.
  *
  * A finished claim lands on `?show=apps&claimed=<app>` (with `pausedSite`
@@ -207,9 +207,9 @@ export function ProjectsBody() {
 
   // One action in the header (it must fit a phone beside the title); the
   // org's Observability and Build an app (the apps list's own action, U6) are
-  // links in the meta line, not more buttons. With no machine connected, Add
-  // project cannot work (a project's code lives on a machine), so the header's
-  // action is connecting one and Add project steps down to the meta line.
+  // links in the meta line, not more buttons. With no machine connected, the
+  // header's action is connecting one; Add project steps down to the meta line
+  // and still offers starting without a repository.
   // While the machine list is still being read, neither leads: a primary that
   // flips a moment later is worse than none.
   const needsMachine = chatSetupNeeded(setup);
@@ -256,24 +256,31 @@ export function ProjectsBody() {
   // the list whatever the shell's selection.
   if (several && browse === undefined && filterOfShow(show) === "all") {
     return (
-      <div className="space-y-4" data-testid="projects-page" data-mode="home">
-        <div className="forge-ui">
-          <ProjectsOverview />
-        </div>
-        <div className="mx-auto max-w-[var(--page-max)] text-right">
-          <a
-            href={`${projectsPath()}?browse=1`}
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-              event.preventDefault();
-              void navigate({ href: `${projectsPath()}?browse=1` });
-            }}
-            className="no-color text-meta text-muted-foreground hover:text-foreground hover:underline"
-            data-testid="projects-browse-all"
-          >
-            Browse all projects
-          </a>
-        </div>
+      <div className="forge-ui" data-testid="projects-page" data-mode="home">
+        <ProjectsOverview
+          headerActions={actions.map((action) => (
+            <Button key={action.label} variant={action.variant === "primary" ? "primary" : "secondary"} href={action.href} onClick={action.onClick} leftIcon={action.icon}>
+              {action.label}
+            </Button>
+          ))}
+          headerNavigation={
+            <>
+              <a
+                href={`${projectsPath()}?browse=1`}
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                  event.preventDefault();
+                  void navigate({ href: `${projectsPath()}?browse=1` });
+                }}
+                className="no-color font-medium text-primary-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                data-testid="projects-browse-all"
+              >
+                Browse all projects
+              </a>
+              {addProjectLink}
+            </>
+          }
+        />
       </div>
     );
   }

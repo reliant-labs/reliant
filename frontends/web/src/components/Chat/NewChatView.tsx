@@ -476,14 +476,18 @@ export function NewChatView({
   // With several machines and none chosen, each workspace says where it is.
   const showWorkspaceMachines = daemons.length > 1 && !workspaceMachineId;
 
-  // Auto-focus input when new chat view is shown
+  // Focus the composer on entry, but don't pull focus out of a control the
+  // person reached while it was mounting (that would dismiss the switcher).
   useEffect(() => {
-    if (isFocused) {
-      const timer = setTimeout(() => {
-        chatInputRef.current?.focus();
-      }, 100);
-      return () => clearTimeout(timer);
-    }
+    if (!isFocused) return;
+    const initialFocus = document.activeElement;
+    const timer = setTimeout(() => {
+      const active = document.activeElement;
+      if (active !== document.body && active !== initialFocus) return;
+      if (active?.closest('[role="dialog"]')) return;
+      chatInputRef.current?.focus();
+    }, 100);
+    return () => clearTimeout(timer);
   }, [isFocused]);
 
   // NOTE: We intentionally do NOT clear tempNewChatParams on mount.

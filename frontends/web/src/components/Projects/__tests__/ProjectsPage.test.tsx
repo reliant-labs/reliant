@@ -74,9 +74,16 @@ vi.mock("@/hooks/useGoToBilling", () => ({ useGoToBilling: (from: string) => () 
 // The first-visit tour offer: a signed-in person, no machine.
 vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => state.user }));
 vi.mock("@/hooks/useOnboardingQueries", () => ({ useDaemonList: () => ({ data: [] }) }));
-// The summary of several projects (the project shell's Home) has its own tests.
-vi.mock("../../Forge/Console/ProjectsOverview", () => ({ ProjectsOverview: () => null }));
-vi.mock("../../Layout/sidebar/shellProject", () => ({ useShellSeveral: () => ({ mode: state.several, rows: [] }) }));
+// Render the real aggregate header, with its data reads isolated from this page test.
+vi.mock("../../Forge/Console/severalProjects", () => ({ useSeveralApps: () => state.several ? { mode: state.several, apps: [] } : null }));
+vi.mock("@/hooks/apps-queries", () => ({ useApps: () => ({ apps: [], loading: false }) }));
+vi.mock("@/hooks/organization-usage-queries", () => ({ useProjectCost: () => ({ data: undefined }) }));
+vi.mock("@/hooks/observability-queries", () => ({ useObservabilityOrg: () => ({ orgId: null }), usePanelQuery: () => ({ data: undefined }) }));
+vi.mock("@/hooks/test-queries", () => ({ useTestPortfolio: () => ({ data: undefined, capped: false }) }));
+vi.mock("../../Layout/sidebar/shellProject", () => ({
+  useShellSeveral: () => ({ mode: state.several, rows: [] }),
+  useShellLastPick: (select: (store: { set: () => void }) => unknown) => select({ set: vi.fn() }),
+}));
 // The merge dialog has its own tests (MergeProjectsDialog.test.tsx); here, only which pair it opens on.
 vi.mock("../MergeProjectsDialog", () => ({
   MergeProjectsDialog: ({ source, target, onClose }: { source: { key: string }; target: { key: string }; onClose: () => void }) => (
@@ -301,14 +308,29 @@ describe("merging two projects of one repository", () => {
 });
 
 describe("ProjectsBody with several projects in the shell", () => {
-  it("is their Home: the summary alone, with a quiet way to browse every project", () => {
-    state.several = "all";
+  it.each(["all", "many"] as const)("offers Add project and browsing in the %s Overview header", (several) => {
+    state.several = several;
     render(<ProjectsBody />);
-    expect(screen.getByTestId("projects-page")).toHaveAttribute("data-mode", "home");
-    expect(screen.queryByRole("heading", { name: "Projects" })).toBeNull();
-    expect(screen.queryByTestId("projects-row")).toBeNull();
-    fireEvent.click(screen.getByTestId("projects-browse-all"));
+    const overview = screen.getByTestId("projects-overview");
+    const heading = within(overview).getByRole("heading", { name: "Overview" });
+    const add = within(heading.parentElement!).getByRole("button", { name: "Add project" });
+    fireEvent.click(add);
+    expect(state.openAddProject).toHaveBeenCalledWith();
+    const browse = within(overview).getByRole("link", { name: "Browse all projects" });
+    expect(browse).toHaveAttribute("href", "/projects?browse=1");
+    fireEvent.click(browse);
     expect(state.navigate).toHaveBeenCalledWith({ href: "/projects?browse=1" });
+    expect(screen.queryByTestId("projects-row")).toBeNull();
+  });
+
+  it.each([["onboard", "/onboarding"], ["connect-machine", "/settings/machines"]])("keeps Connect a machine primary and Add project available for %s", (setup, href) => {
+    state.several = "all";
+    state.setup = setup;
+    render(<ProjectsBody />);
+    const overview = screen.getByTestId("projects-overview");
+    expect(within(overview).getByRole("link", { name: "Connect a machine" })).toHaveAttribute("href", href);
+    fireEvent.click(within(overview).getByRole("button", { name: "Add project" }));
+    expect(state.openAddProject).toHaveBeenCalledWith();
   });
 
   it.each(["all", "many"] as const)("shows the list a filter names (the retired /apps and /sites), with %s projects", (several) => {

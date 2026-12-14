@@ -51,6 +51,7 @@ export function AddProjectDialog() {
   const isOpen = useAddProjectDialogStore((state) => state.isOpen);
   const method = useAddProjectDialogStore((state) => state.method);
   const repoUrl = useAddProjectDialogStore((state) => state.repoUrl);
+  const fallbackFocus = useAddProjectDialogStore((state) => state.fallbackFocus);
   const close = useAddProjectDialogStore((state) => state.closeAddProject);
   const [step, setStep] = useState<Step>("choose");
   const [isBrowsingFolders, setIsBrowsingFolders] = useState(false);
@@ -58,7 +59,14 @@ export function AddProjectDialog() {
   const handleClose = useCallback(() => {
     setStep("choose");
     close();
-  }, [close]);
+    // A touch-opened popover can be gone before the modal records its opener.
+    // Wait for the modal to release the drawer's inert state before restoring.
+    if (fallbackFocus) {
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) fallbackFocus();
+      });
+    }
+  }, [close, fallbackFocus]);
 
   const {
     actions,
