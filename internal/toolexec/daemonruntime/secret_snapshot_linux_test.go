@@ -23,18 +23,29 @@ import (
 	"github.com/reliant-labs/reliant/internal/secretexec"
 )
 
+// requireSecretContainment skips a test that runs a secret exec for real on a
+// host that cannot build its namespaces (secret exec fails closed there, and
+// TestMain's DispatchForTest has turned the sandbox off), unless the run
+// requires the sandbox (credsandbox.RequiredEnv), which fails instead.
 func requireSecretContainment(t *testing.T) {
 	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
+	reason := ""
 	if !credsandbox.Enabled() {
-		t.Skip("host lacks PID namespace containment")
+		reason = "the sandbox is off in this test binary"
+	} else if err := credsandbox.Available(self); err != nil {
+		reason = err.Error()
 	}
-	if err := credsandbox.Available(self); err != nil {
-		t.Skipf("host lacks PID namespace containment: %v", err)
+	if reason == "" {
+		return
 	}
+	if os.Getenv(credsandbox.RequiredEnv) == "1" { //nolint:forbidigo // the gate's explicit request, not the host's state
+		t.Fatalf("%s=1 but host lacks PID namespace containment: %s", credsandbox.RequiredEnv, reason)
+	}
+	t.Skipf("host lacks PID namespace containment: %s", reason)
 }
 
 func TestSecretSnapshotPreservesOperands(t *testing.T) {
