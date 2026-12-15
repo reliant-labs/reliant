@@ -16,8 +16,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/serveraction"
 )
 
-// Store is the pipeline's database as the actions use it. *db.Repo
-// satisfies it.
+// Store is the pipeline's database as the actions use it.
+// pipelinestore.Repo satisfies it.
 type Store interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 

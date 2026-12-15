@@ -12,10 +12,11 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/pipeline/practions"
 	"github.com/reliant-labs/reliant/internal/pipeline/prpolicy"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/serveraction"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
@@ -156,7 +157,7 @@ func newHarness(t *testing.T, mode core.PipelineRepoMode) *harness {
 	h.files = &fakeFiles{gh: h.gh}
 	h.repo = h.enrol(mode)
 	h.record = h.addPR(h.number, "head-1")
-	svc, err := practions.New(practions.Deps{Store: rowreads.WithRepo(h.env.Repo), GitHub: h.gh, Files: h.files, Inbox: h.inbox, Now: func() time.Time { return h.now }})
+	svc, err := practions.New(practions.Deps{Store: pipelinestore.WithRepo(h.env.Repo), GitHub: h.gh, Files: h.files, Inbox: h.inbox, Now: func() time.Time { return h.now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,7 @@ func newHarness(t *testing.T, mode core.PipelineRepoMode) *harness {
 }
 
 func (h *harness) enrol(mode core.PipelineRepoMode) *core.PipelineRepo {
-	r, err := h.env.Repo.UpsertPipelineRepo(h.ctx, core.PipelineRepoEnrolment{
+	r, err := store.UpsertPipelineRepo(h.ctx, h.env.ORM, core.PipelineRepoEnrolment{
 		OrgID: testOrg, ProjectID: storetest.SeedProjectID, Provider: "github", AccountKey: "inst-1",
 		RepositoryID: "rid-1", Repository: "acme/app", CreatedByUserID: storetest.SeedUserID,
 	})
@@ -173,7 +174,7 @@ func (h *harness) enrol(mode core.PipelineRepoMode) *core.PipelineRepo {
 		h.t.Fatal(err)
 	}
 	if mode != r.Mode {
-		if r, err = h.env.Repo.SetPipelineRepoMode(h.ctx, r.ID, r.Version, mode); err != nil {
+		if r, err = store.SetPipelineRepoMode(h.ctx, h.env.ORM, r.ID, r.Version, mode); err != nil {
 			h.t.Fatal(err)
 		}
 	}
@@ -200,7 +201,7 @@ func (h *harness) addPR(number int, head string) string {
 // config sets the repository's pipeline.yaml (as config_json).
 func (h *harness) config(cfg string) {
 	h.t.Helper()
-	r, err := h.env.Repo.SetPipelineRepoConfig(h.ctx, h.repo.ID, h.repo.Version, "cfg-1", json.RawMessage(cfg))
+	r, err := store.SetPipelineRepoConfig(h.ctx, h.env.ORM, h.repo.ID, h.repo.Version, "cfg-1", json.RawMessage(cfg))
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -531,7 +532,7 @@ func TestVerdictOnAMovedHeadIsRefused(t *testing.T) {
 
 // racingStore moves the PR's row on between an action's read and its write.
 type racingStore struct {
-	rowreads.Repo
+	pipelinestore.Repo
 	once sync.Once
 }
 
@@ -550,7 +551,7 @@ func (r *racingStore) GetPRPipeline(ctx context.Context, id string) (*core.PRPip
 func TestALostCompareAndSetIsRefused(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, core.PipelineRepoModeShadow)
-	svc, err := practions.New(practions.Deps{Store: &racingStore{Repo: rowreads.WithRepo(h.env.Repo)}, GitHub: h.gh, Files: h.files, Now: func() time.Time { return h.now }})
+	svc, err := practions.New(practions.Deps{Store: &racingStore{Repo: pipelinestore.WithRepo(h.env.Repo)}, GitHub: h.gh, Files: h.files, Now: func() time.Time { return h.now }})
 	if err != nil {
 		t.Fatal(err)
 	}
