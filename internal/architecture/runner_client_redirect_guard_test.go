@@ -29,9 +29,11 @@ func TestRunnerClientIsOnlyUsedWithoutRedirects(t *testing.T) {
 	t.Parallel()
 
 	audited := map[string]string{
+		"internal/integrations/gmail/attachment.go":    "newAPI copies the client and returns http.ErrUseLastResponse for every redirect",
 		"internal/integrations/gmail/executors.go":     "newAPI copies the client and returns http.ErrUseLastResponse for every redirect",
 		"internal/integrations/gmail/poller.go":        "newAPI copies the client and returns http.ErrUseLastResponse for every redirect",
 		"internal/integrations/mcpaction/mcpaction.go": "takes only the Transport; serverclient builds the client and returns http.ErrUseLastResponse",
+		"internal/integrations/reliantcloud/poller.go": "client takes only the Transport and builds a client that returns http.ErrUseLastResponse",
 	}
 	repo := root(t)
 	fset := token.NewFileSet()
