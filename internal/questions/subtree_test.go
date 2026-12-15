@@ -29,6 +29,7 @@ type questionTree struct {
 	repo   *db.Repo
 	svc    *Service
 	chatID string
+	userID string
 }
 
 func newQuestionTree(t *testing.T) *questionTree {
@@ -44,7 +45,7 @@ func newQuestionTree(t *testing.T) *questionTree {
 		ID: chatID, Title: "question tree", ProjectID: "test-project", UserID: "test-user",
 		State: 2, WorkflowID: &chatID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	c := &questionTree{t: t, repo: repo, svc: NewFromRepo(repo), chatID: chatID}
+	c := &questionTree{t: t, repo: repo, svc: NewFromRepo(repo), chatID: chatID, userID: "test-user"}
 	c.thread(chatID, nil)
 	c.thread("sa-a", &chatID)
 	c.thread("sa-b", &chatID)
@@ -111,7 +112,7 @@ func (c *questionTree) status(id string) *db.Question {
 
 func (c *questionTree) inboxQuestionKeys() map[string]int32 {
 	c.t.Helper()
-	items, err := store.ListInboxPending(context.Background(), c.repo.ORM(), "test-user")
+	items, err := store.ListInboxPending(context.Background(), c.repo.ORM(), c.userID)
 	require.NoError(c.t, err)
 	keys := map[string]int32{}
 	for _, it := range items {
@@ -125,7 +126,7 @@ func (c *questionTree) inboxQuestionKeys() map[string]int32 {
 // inboxRefetches counts the inbox refetches on the user's update stream.
 func (c *questionTree) inboxRefetches() int {
 	c.t.Helper()
-	updates, err := store.UserUpdatesSince(context.Background(), c.repo.ORM(), "test-user", 0, 1000)
+	updates, err := store.UserUpdatesSince(context.Background(), c.repo.ORM(), c.userID, 0, 1000)
 	require.NoError(c.t, err)
 	n := 0
 	for _, u := range updates {
@@ -224,4 +225,67 @@ func TestWithdrawAsyncQuestion(t *testing.T) {
 	outcome, err = c.svc.WithdrawAsyncQuestion(ctx, c.chatID, c.chatID, "q-a", "again")
 	require.NoError(t, err)
 	assert.Equal(t, store.WithdrawNotFound, outcome)
+}
+
+// foreignChat adds a second chat, owned by another user, to the tree's
+// database: a root thread with one async question, q-foreign.
+func (c *questionTree) foreignChat() *questionTree {
+	c.t.Helper()
+	chatID := "chat-foreign"
+	now := time.Now()
+	require.NoError(c.t, c.repo.CreateChat(context.Background(), &db.Chat{
+		ID: chatID, Title: "foreign", ProjectID: "test-project", UserID: "other-user",
+		State: 2, WorkflowID: &chatID, CreatedAt: now, UpdatedAt: now, LastActive: now,
+	}))
+	f := &questionTree{t: c.t, repo: c.repo, svc: c.svc, chatID: chatID, userID: "other-user"}
+	f.thread(chatID, nil)
+	f.ask("q-foreign", chatID, true)
+	return f
+}
+
+// A chat's agents never see or withdraw another chat's questions, whichever
+// half of the (chat, thread, question) triple names the other chat.
+func TestQuestionSubtreeIsolatesChats(t *testing.T) {
+	t.Parallel()
+
+	c := newQuestionTree(t)
+	f := c.foreignChat()
+	ctx := context.Background()
+
+	// Listing: the other chat's thread under this chat, and this chat's
+	// thread under the other chat, both see nothing.
+	rows, err := c.svc.ListPendingQuestionsInThreadSubtree(ctx, c.chatID, f.chatID)
+	require.NoError(t, err)
+	assert.Empty(t, rows, "a foreign thread under this chat lists nothing")
+	rows, err = c.svc.ListPendingQuestionsInThreadSubtree(ctx, f.chatID, "sa-a")
+	require.NoError(t, err)
+	assert.Empty(t, rows, "this chat's thread under the foreign chat lists nothing")
+	assert.NotContains(t, c.listFrom(c.chatID), "q-foreign", "the root sees only its own chat")
+	assert.Equal(t, []string{"q-foreign"}, f.listFrom(f.chatID))
+
+	ownRefetches, foreignRefetches := c.inboxRefetches(), f.inboxRefetches()
+
+	// Withdrawing: a foreign question from this chat's root, and this chat's
+	// question from the foreign root, are both not found and untouched.
+	outcome, err := c.svc.WithdrawAsyncQuestion(ctx, c.chatID, c.chatID, "q-foreign", "moot")
+	require.NoError(t, err)
+	assert.Equal(t, store.WithdrawNotFound, outcome)
+	assert.Equal(t, db.QuestionStatusPending, f.status("q-foreign").Status)
+	assert.Nil(t, f.status("q-foreign").WithdrawnReason)
+
+	outcome, err = c.svc.WithdrawAsyncQuestion(ctx, f.chatID, f.chatID, "q-a", "moot")
+	require.NoError(t, err)
+	assert.Equal(t, store.WithdrawNotFound, outcome)
+	assert.Equal(t, db.QuestionStatusPending, c.status("q-a").Status)
+
+	// A mismatched pair (the foreign chat with this chat's thread) is no key either.
+	outcome, err = c.svc.WithdrawAsyncQuestion(ctx, f.chatID, "sa-a", "q-a", "moot")
+	require.NoError(t, err)
+	assert.Equal(t, store.WithdrawNotFound, outcome)
+	assert.Equal(t, db.QuestionStatusPending, c.status("q-a").Status)
+
+	// Nothing was announced to either user, and this user's inbox keeps q-a.
+	assert.Equal(t, ownRefetches, c.inboxRefetches())
+	assert.Equal(t, foreignRefetches, f.inboxRefetches())
+	assert.Contains(t, c.inboxQuestionKeys(), "q-a")
 }
