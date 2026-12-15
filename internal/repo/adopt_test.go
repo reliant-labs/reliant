@@ -135,6 +135,104 @@ func TestAdoptFromDaemon_NothingOnDiskIsNoErrorAndNoRepos(t *testing.T) {
 	assert.Empty(t, *rows)
 }
 
+// registeredNested is a multi-repo project's registry: reliant and forge,
+// registered when the project was created.
+func registeredNested(t *testing.T, store *MockAdoptStore) []*core.Repo {
+	t.Helper()
+	var out []*core.Repo
+	for _, rel := range []string{"reliant", "forge"} {
+		r := &core.Repo{ID: "id-" + rel, ProjectID: "p1", Name: rel, RelativePath: rel}
+		require.NoError(t, store.CreateRepo(context.Background(), r))
+		out = append(out, r)
+	}
+	return out
+}
+
+// A repository cloned beside the others after the project was created (the
+// prod report: landing-page next to reliant and forge) is registered when a
+// workspace is made, from the machine it is made on, and checked out with
+// the rest.
+func TestRefreshFromDaemon_RegistersANestedRepoClonedLater(t *testing.T) {
+	router := &pinRecorder{discovered: []map[string]any{
+		{"relative_path": "forge", "name": "forge"},
+		{"relative_path": "landing-page", "name": "landing-page", "remote_url": "https://github.com/acme/landing-page.git"},
+		{"relative_path": "reliant", "name": "reliant"},
+	}}
+	store, rows := memAdoptStore()
+	registered := registeredNested(t, store)
+
+	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "cloud-machine"), adoptProject(), checkoutPath, registered)
+	require.Len(t, repos, 3)
+	assert.Equal(t, registered, repos[:2], "the registered repos keep their rows and order")
+	added := repos[2]
+	assert.Equal(t, "landing-page", added.RelativePath)
+	assert.Equal(t, "landing-page", added.Name)
+	require.NotNil(t, added.RemoteURL)
+	assert.Equal(t, "https://github.com/acme/landing-page.git", *added.RemoteURL)
+	assert.Equal(t, []string{"cloud-machine"}, router.pinnedTo, "asked the machine the workspace goes on")
+	assert.Equal(t, []string{checkoutPath}, router.paths)
+	require.Len(t, *rows, 3, "registered once, so the next workspace and every tool's repo parameter know it")
+
+	// The next workspace adds nothing more.
+	again := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "cloud-machine"), adoptProject(), checkoutPath, repos)
+	assert.Len(t, again, 3)
+	assert.Len(t, *rows, 3)
+}
+
+// A repository another workspace registered after the caller read its list
+// is checked out too, from its existing row: never registered twice.
+func TestRefreshFromDaemon_TakesARowRegisteredMeanwhile(t *testing.T) {
+	router := &pinRecorder{discovered: []map[string]any{{"relative_path": "reliant"}, {"relative_path": "status"}}}
+	store, rows := memAdoptStore()
+	registered := registeredNested(t, store)
+	meanwhile := &core.Repo{ID: "id-status", ProjectID: "p1", Name: "status", RelativePath: "status"}
+	require.NoError(t, store.CreateRepo(context.Background(), meanwhile))
+
+	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject(), checkoutPath, registered)
+	require.Len(t, repos, 3)
+	assert.Same(t, meanwhile, repos[2])
+	assert.Len(t, *rows, 3)
+}
+
+// A project whose root is a registered repository is that repository: a
+// checkout nested in it (a submodule, a clone it gitignores) is its content.
+// The machine is not asked, and nothing is added.
+func TestRefreshFromDaemon_LeavesASingleRepoProjectAlone(t *testing.T) {
+	router := &pinRecorder{discovered: []map[string]any{{"relative_path": "third_party/lib"}}}
+	store, rows := memAdoptStore()
+	root := &core.Repo{ID: "id-root", ProjectID: "p1", Name: "control-plane", RelativePath: ""}
+	require.NoError(t, store.CreateRepo(context.Background(), root))
+
+	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject(), checkoutPath, []*core.Repo{root})
+	assert.Equal(t, []*core.Repo{root}, repos)
+	assert.Empty(t, router.pinnedTo)
+	assert.Len(t, *rows, 1)
+}
+
+// A root the machine reports (the project folder was `git init`ed since) is
+// not added beside the nested repositories.
+func TestRefreshFromDaemon_NeverAddsTheRootBesideNestedRepos(t *testing.T) {
+	router := &pinRecorder{discovered: []map[string]any{{"relative_path": "", "name": "reliant-labs"}}}
+	store, rows := memAdoptStore()
+	registered := registeredNested(t, store)
+
+	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject(), checkoutPath, registered)
+	assert.Equal(t, registered, repos)
+	assert.Len(t, *rows, 2)
+}
+
+// The workspace never waits on the refresh: a machine that cannot answer
+// leaves the registered repos as they are.
+func TestRefreshFromDaemon_AMachineThatCannotAnswerKeepsTheRegistry(t *testing.T) {
+	router := &pinRecorder{err: errors.New("daemon command repo.discover: nats: timeout")}
+	store, rows := memAdoptStore()
+	registered := registeredNested(t, store)
+
+	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject(), checkoutPath, registered)
+	assert.Equal(t, registered, repos)
+	assert.Len(t, *rows, 2)
+}
+
 func TestNoReposMessageNamesTheFolder(t *testing.T) {
 	msg := NoReposMessage(checkoutPath)
 	assert.Contains(t, msg, "/home/workspace/projects/control-plane")
