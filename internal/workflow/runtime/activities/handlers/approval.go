@@ -127,13 +127,14 @@ type ApprovalResolveOutput struct {
 // The workflow then waits on a signal channel for resolution — no polling needed.
 type ApprovalCreateActivity struct {
 	repo      ApprovalCreateStore
+	writes    ApprovalWriter
 	approvals ApprovalLookup
 	runEvents runevents.Store
 }
 
 // NewApprovalCreateActivity creates a new ApprovalCreateActivity
 func NewApprovalCreateActivity(deps ApprovalCreateDeps) *ApprovalCreateActivity {
-	return &ApprovalCreateActivity{repo: deps.Repo, approvals: deps.Approvals, runEvents: deps.RunEvents}
+	return &ApprovalCreateActivity{repo: deps.Repo, writes: deps.ApprovalWrites, approvals: deps.Approvals, runEvents: deps.RunEvents}
 }
 
 // Name returns the activity name for registration
@@ -323,7 +324,7 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	//     14 approvals deadlocked in prod (store.LockChatForRunEvent).
 	// The full attempt budget keeps the Repo ladder (a deadlock, 40P01).
 	err = a.repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
-		if err := a.repo.CreateApproval(txCtx, approval); err != nil {
+		if err := a.writes.CreateApproval(txCtx, approval); err != nil {
 			return fmt.Errorf("failed to create approval: %w", err)
 		}
 

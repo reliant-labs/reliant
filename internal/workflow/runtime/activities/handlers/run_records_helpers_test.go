@@ -4,6 +4,7 @@ package handlers
 import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
@@ -37,6 +38,9 @@ func workflowRunsOf(repo interface{ ORM() *orm.Client }) WorkflowRuns {
 // approvalCreateDeps wires the approval lookup through the generated store.
 func approvalCreateDeps(repo ApprovalCreateStore) ApprovalCreateDeps {
 	d := ApprovalCreateDeps{Repo: repo}
+	if w, ok := repo.(approvalwrite.Repo); ok && w.ORM() != nil {
+		d.ApprovalWrites = approvalwrite.NewFromRepo(w)
+	}
 	if o, ok := repo.(interface{ ORM() *orm.Client }); ok && o.ORM() != nil {
 		d.Approvals = store.NewApprovalExtStore(o.ORM())
 		d.RunEvents = runevents.NewStore(o.ORM())

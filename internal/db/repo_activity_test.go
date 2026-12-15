@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -84,7 +85,7 @@ func insertTestApproval(t *testing.T, repo *Repo, id, chatID string, status int3
 		Title:        "test approval",
 		CreatedAt:    time.Now(),
 	}
-	if err := repo.CreateApproval(ctx, approval); err != nil {
+	if err := approvalwrite.NewFromRepo(repo).CreateApproval(ctx, approval); err != nil {
 		t.Fatalf("insertTestApproval: %v", err)
 	}
 }

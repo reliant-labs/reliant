@@ -52,7 +52,7 @@ func (s *Service) Handlers() map[string]serveraction.Handler {
 // It is refused for a run no activation launched, an activation on no
 // machine pool, and a run, activation or pool with different owners.
 func (s *Service) RequestGrant(ctx context.Context, req *serveraction.Request) (*serveraction.Result, error) {
-	if s.deps.Cards == nil {
+	if s.deps.Cards == nil || s.deps.ApprovalWrites == nil {
 		return nil, serveraction.Errorf(serveraction.CodeUnavailable, "capability grants cannot be requested on this server")
 	}
 	pr, inv := req.Principal, req.Invocation
@@ -210,7 +210,7 @@ func (s *Service) raiseCard(ctx context.Context, inv serveraction.Invocation, en
 		approval.ThreadID = &thread
 	}
 	err = s.deps.Cards.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(ctx context.Context) error {
-		if err := s.deps.Cards.CreateApproval(ctx, approval); err != nil {
+		if err := s.deps.ApprovalWrites.CreateApproval(ctx, approval); err != nil {
 			return fmt.Errorf("create capability grant card: %w", err)
 		}
 		if err := s.deps.Cards.UpdateChatUnread(ctx, inv.ChatID, true, "approval_required"); err != nil {

@@ -5,6 +5,7 @@ package app
 import (
 	"log/slog"
 
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/connectiongrants"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -17,19 +18,20 @@ import (
 func connectionGrants(repo *db.Repo) (*connectiongrants.Service, error) {
 	orm := repo.ORM()
 	return connectiongrants.New(connectiongrants.Deps{
-		Connections: store.NewConnectionExtStore(orm),
-		Grants:      store.NewConnectionGrantExtStore(orm),
-		Requests:    store.NewConnectionGrantRequestExtStore(orm),
-		Drafts:      store.NewWorkflowDraftExtStore(orm),
-		Projects:    store.NewProjectExtStore(orm),
-		Runs:        store.NewWorkflowExtStore(orm),
-		Chats:       store.NewChatsWithActivityExtStore(orm),
-		Source:      repo,
-		Pins:        repo,
-		Tx:          repo,
-		Cards:       repo,
-		Approvals:   store.NewApprovalExtStore(orm),
-		Logger:      slog.Default(),
+		Connections:    store.NewConnectionExtStore(orm),
+		Grants:         store.NewConnectionGrantExtStore(orm),
+		Requests:       store.NewConnectionGrantRequestExtStore(orm),
+		Drafts:         store.NewWorkflowDraftExtStore(orm),
+		Projects:       store.NewProjectExtStore(orm),
+		Runs:           store.NewWorkflowExtStore(orm),
+		Chats:          store.NewChatsWithActivityExtStore(orm),
+		Source:         repo,
+		Pins:           repo,
+		Tx:             repo,
+		Cards:          repo,
+		ApprovalWrites: approvalwrite.NewFromRepo(repo),
+		Approvals:      store.NewApprovalExtStore(orm),
+		Logger:         slog.Default(),
 	})
 }
 

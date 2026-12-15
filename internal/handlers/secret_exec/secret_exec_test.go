@@ -23,6 +23,7 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -137,7 +138,7 @@ func newFixture(t *testing.T) *fixture {
 	cat := &catalog{}
 	svc := NewTestSecretExec(t, WithSecretExecDeps(Deps{
 		Logger: slog.Default(), Config: &config.Config{},
-		Repo: repo, Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Daemons: store.NewDaemonExtStore(repo.ORM()), Closer: approvalclose.NewFromRepo(repo), Tickets: tickets,
 		Catalogs: cat, Resolver: resolver,
 	}))
@@ -205,7 +206,7 @@ func (f *fixture) request(t *testing.T, ctx context.Context, chatID string) (*re
 func (f *fixture) decide(t *testing.T, id string, status reliantv1.ApprovalStatus) {
 	t.Helper()
 	action := "run_once"
-	require.NoError(t, f.repo.UpdateApprovalStatus(context.Background(), id, int32(status), nil, &action, nil))
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo).UpdateApprovalStatus(context.Background(), id, int32(status), nil, &action, nil))
 }
 
 func (f *fixture) status(t *testing.T, ctx context.Context, id string) reliantv1.SecretExecStatus {
@@ -240,7 +241,7 @@ func TestRequestRaisesTheToolsCard(t *testing.T) {
 
 	want, err := tools.PlanSecretUseCard(ctx, f.catalog, owner, f.params(), tools.SecretExecMachine{DaemonID: f.daemonID, SecretExec: true}, f.prepare(t))
 	require.NoError(t, err)
-	a, err := f.repo.GetApproval(ctx, resp.GetApprovalId())
+	a, err := store.NewApprovalExtStore(f.repo.ORM()).GetApproval(ctx, resp.GetApprovalId())
 	require.NoError(t, err)
 	assert.Equal(t, int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL), a.ApprovalType)
 	assert.Equal(t, want.Title, a.Title)
@@ -355,7 +356,7 @@ func TestDeniedExpiredAndCancelledCardsNeverResolve(t *testing.T) {
 
 	expired, err := f.request(t, ctx, f.chatID)
 	require.NoError(t, err)
-	a, err := f.repo.GetApproval(ctx, expired.GetApprovalId())
+	a, err := store.NewApprovalExtStore(f.repo.ORM()).GetApproval(ctx, expired.GetApprovalId())
 	require.NoError(t, err)
 	var meta map[string]any
 	require.NoError(t, json.Unmarshal([]byte(*a.Metadata), &meta))
@@ -364,7 +365,7 @@ func TestDeniedExpiredAndCancelledCardsNeverResolve(t *testing.T) {
 	_, err = f.repo.ORM().Bun().NewRaw(`UPDATE approvals SET metadata=? WHERE id=?`, string(raw), a.ID).Exec(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, reliantv1.SecretExecStatus_SECRET_EXEC_STATUS_EXPIRED, f.status(t, ctx, a.ID))
-	a, err = f.repo.GetApproval(ctx, a.ID)
+	a, err = store.NewApprovalExtStore(f.repo.ORM()).GetApproval(ctx, a.ID)
 	require.NoError(t, err)
 	assert.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_EXPIRED), a.Status, "the card is closed in the app too")
 }
@@ -378,7 +379,7 @@ func TestOnlyCardsThisServiceRaised(t *testing.T) {
 	m := string(meta)
 	a := &db.Approval{ID: uuid.NewString(), ChatID: f.chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
 		EntityID: uuid.NewString(), Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), Title: "t", Metadata: &m, CreatedAt: time.Now().UTC()}
-	require.NoError(t, f.repo.CreateApproval(ctx, a))
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo).CreateApproval(ctx, a))
 	_, err = f.svc.GetSecretExec(ctx, connect.NewRequest(&reliantv1.GetSecretExecRequest{ApprovalId: a.ID}))
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
 }

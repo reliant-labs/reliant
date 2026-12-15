@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -70,7 +71,7 @@ func setupProposalService(t *testing.T) (*Service, *db.Repo, *mockTemporalSignal
 	t.Helper()
 	repo := db.NewTestRepo(t)
 	mockClient := &mockTemporalSignalClient{}
-	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: repo, Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: mockClient, Store: repo, Workflows: store.NewWorkflowExtStore(repo.ORM())}), Connections: proposalConnections()}))
+	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: mockClient, Store: repo, Workflows: store.NewWorkflowExtStore(repo.ORM())}), Connections: proposalConnections()}))
 	return service, repo, mockClient
 }
 
@@ -82,7 +83,7 @@ func createProposalApproval(t *testing.T, repo *db.Repo, chatID, workflowID stri
 	require.NoError(t, err)
 	metadata := string(meta)
 	id := uuid.New().String()
-	require.NoError(t, repo.CreateApproval(context.Background(), &db.Approval{
+	require.NoError(t, approvalwrite.NewFromRepo(repo).CreateApproval(context.Background(), &db.Approval{
 		ID: id, ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL), EntityID: workflowID + ":" + id,
 		Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), Title: "The agent asks you to connect Slack.", Metadata: &metadata,
 		TemporalWorkflowID: workflowID, CreatedAt: time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC),

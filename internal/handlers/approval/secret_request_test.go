@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -30,7 +31,7 @@ type fakeReconciler struct {
 }
 
 func (r *fakeReconciler) Reconcile(ctx context.Context, caller, id string, _ bool) (bool, error) {
-	a, err := r.repo.GetApproval(ctx, id)
+	a, err := store.NewApprovalExtStore(r.repo.ORM()).GetApproval(ctx, id)
 	if err != nil || a == nil || a.SecretRequestCard() == nil {
 		return false, nil
 	}
@@ -54,7 +55,7 @@ func secretCardApproval(t *testing.T, repo *db.Repo, chatID string) *db.Approval
 	a := &db.Approval{ID: uuid.NewString(), ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
 		EntityID: core.SecretRequestCardEntityPrefix + "cr-1", Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
 		Title: "Waiting for an owner or admin", Metadata: &m, CreatedAt: time.Now().UTC()}
-	require.NoError(t, repo.CreateApproval(context.Background(), a))
+	require.NoError(t, approvalwrite.NewFromRepo(repo).CreateApproval(context.Background(), a))
 	return a
 }
 
@@ -64,7 +65,7 @@ func secretCardService(t *testing.T, withReconciler bool) (*Service, *db.Repo, *
 	rec := &fakeReconciler{repo: repo}
 	deps := Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Repo: repo, Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Signals: &MockSignaler{}, Connections: &MockProposalConnections{},
 	}
 	if withReconciler {

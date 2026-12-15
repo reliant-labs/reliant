@@ -5,6 +5,7 @@ package app
 import (
 	"log/slog"
 
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
@@ -19,8 +20,9 @@ import (
 // writes nothing until the pipeline.enabled switch lets a caller reach it.
 func pipelineGrants(repo *db.Repo) (*grants.Service, error) {
 	return grants.New(grants.Deps{
-		Store:  store.NewPipelineGrantExtStore(repo.ORM()),
-		Cards:  pipelinestore.WithRepo(repo),
-		Logger: slog.Default(),
+		Store:          store.NewPipelineGrantExtStore(repo.ORM()),
+		Cards:          pipelinestore.WithRepo(repo),
+		ApprovalWrites: approvalwrite.NewFromRepo(repo),
+		Logger:         slog.Default(),
 	})
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -70,7 +71,7 @@ func newEngineFixture(t *testing.T) *engineFixture {
 	pause := workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: f.temporal, Store: f.repo, Workflows: store.NewWorkflowExtStore(f.repo.ORM())})
 	f.svc = NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: slog.Default(), Config: &config.Config{}, Connections: &MockProposalConnections{},
-		Repo: f.repo, Approvals: store.NewApprovalExtStore(f.repo.ORM()), Chats: store.NewChatExtStore(f.repo.ORM()),
+		Repo: f.repo, ApprovalWrites: approvalwrite.NewFromRepo(f.repo), Approvals: store.NewApprovalExtStore(f.repo.ORM()), Chats: store.NewChatExtStore(f.repo.ORM()),
 		Signals: pause, Deciders: store.NewWorkflowExtStore(f.repo.ORM()),
 	}))
 	var err error
@@ -110,7 +111,7 @@ func (f *engineFixture) run(t *testing.T, owner, org, endUser string, decider *s
 		require.NoError(t, err)
 	}
 	approvalID = uuid.NewString()
-	require.NoError(t, f.repo.CreateApproval(ctx, &db.Approval{
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo).CreateApproval(ctx, &db.Approval{
 		ID: approvalID, ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP),
 		EntityID: runID + ":gate:" + approvalID, Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
 		Title: "Send the refund?", TemporalWorkflowID: runID, CreatedAt: now,
@@ -150,7 +151,7 @@ func person(userID string) context.Context {
 
 func (f *engineFixture) status(t *testing.T, approvalID string) reliantv1.ApprovalStatus {
 	t.Helper()
-	a, err := f.repo.GetApproval(context.Background(), approvalID)
+	a, err := store.NewApprovalExtStore(f.repo.ORM()).GetApproval(context.Background(), approvalID)
 	require.NoError(t, err)
 	return reliantv1.ApprovalStatus(a.Status)
 }
@@ -254,7 +255,7 @@ func TestEndUserDecisionIsIdempotentAndFinal(t *testing.T) {
 	require.Equal(t, "signal.approval."+approvalID, f.temporal.signalName)
 	require.Equal(t, "approved", f.temporal.signalArg.(map[string]interface{})["status"])
 
-	stored, err := f.repo.GetApproval(context.Background(), approvalID)
+	stored, err := store.NewApprovalExtStore(f.repo.ORM()).GetApproval(context.Background(), approvalID)
 	require.NoError(t, err)
 	rec, ok := recordedEngineDecision(stored)
 	require.True(t, ok)
