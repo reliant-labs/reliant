@@ -48,10 +48,13 @@ and every client read them from there.
 
 A versioned key names one version's bytes for as long as it exists, so the
 edge and clients can keep it for a year. A feed changes with every release.
-`release.yml`'s Finalize job purges the feeds when a release is published.
-With a 60-second max-age, a failed purge leaves clients on the previous
-release for one minute. Under the old 1-day TTL it was a day: v1.7.7's clients
-were served 1.7.5 for about 20 hours.
+Nothing purges the CDN. The edge follows each object's Cache-Control
+(`downloads_all_cacheable`), so a new feed reaches every client within a
+minute of its upload. Every un-versioned path is a feed, `daemon-channels.json`
+or a `/Reliant-latest-*` redirect (answered by a Worker, never cached), all
+at most 60 seconds. Under the old 1-day dashboard TTL a missed purge cost a
+day: v1.7.7's clients were served 1.7.5 for about 20 hours. With no purge,
+the token needs no Cache Purge permission.
 
 **Every release uploads through `release-prebuild.sh publish`.** That covers
 both a fresh build and a reused prebuild. electron-builder now packages with
@@ -59,11 +62,14 @@ both a fresh build and a reused prebuild. electron-builder now packages with
 script uploads to the same keys electron-builder used, with the update feeds
 last. It refuses to upload anything unless every feed names the version.
 
-**When a key is uploaded again.** Only re-running a platform job of the same
-release does this: the rebuild has new signatures under the same names.
-Finalize purges every versioned URL after the platform jobs finish, so the
-edge drops the first upload's bytes. A client that already downloaded the
-first upload keeps those bytes, which is unchanged from before.
+**A versioned key is write-once.** The edge keeps it a year and nothing
+purges it, so new bytes under a published name would be served against a feed
+whose sha512 names other bytes. `release-prebuild.sh publish` stores each
+versioned object with its sha256 as metadata and checks every key before its
+first upload: a key holding the same bytes (a re-run that reused the prebuild)
+is skipped, and a key holding other bytes (a rebuild of a published version)
+refuses the publish with nothing uploaded. Recover by cutting a new version.
+`cli/<tag>/*` is already never overwritten (`release-cli.sh`).
 
 ## The Cloudflare side: `scripts/downloads-cdn.sh`
 
@@ -98,10 +104,16 @@ therefore comes after the catch-all, and the script keeps it there.
   Cloudflare Worker (`contributing/RELEASE_SETUP.md`). They are left out of the
   versioned rule because what they point to changes.
 
-The plan lists every other rule in the ruleset that names the host, and says
-whether that rule runs before these rules (they override it) or after them
-(it overrides them). The hand-made dashboard rule that produces today's 1-day
-TTL should appear there: delete it after applying. The plan also prints the
+A rule left by hand that the catch-all fully overrides is deleted by the
+apply, and the plan lists it as a `delete rule` change first. Fully means: it
+runs before the enabled catch-all, its expression starts
+`http.host eq "downloads.reliantlabs.io"` (ANDed, no `or`/`xor`), and it sets
+only `cache`, `edge_ttl` and `browser_ttl`, which the catch-all sets for every
+request of the host: the hand-made 1-day dashboard rules ("Cache Download
+Files", "download manifests") are what this is for. Every other rule that
+names the host is kept and listed as a WARNING saying why (it runs after these
+rules and overrides them, it sets something else, or it may match another
+host). The plan also prints the
 zone's Browser Cache TTL. Both rules override it for this host.
 
 ### Tiered Cache, Smart Topology
@@ -262,8 +274,9 @@ Nothing in this change writes to Cloudflare or GCP. These steps do, in order.
    `--strict` and fails on drift, so a dashboard edit that undoes this config,
    or a rule added after these that overrides them, turns it red.
 
-   Then delete the dashboard rule the plan's WARNING names, the one setting
-   `edge_ttl 86400`.
+   The apply also deletes the dashboard rules the catch-all fully overrides
+   (the 1-day `edge_ttl 86400` one among them); a WARNING names any it keeps,
+   and why.
 
 3. **Create the log bucket and let Cloudflare write to it.**
 

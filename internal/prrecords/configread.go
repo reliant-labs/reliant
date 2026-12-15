@@ -15,8 +15,8 @@ import (
 )
 
 // ConfigStore is what the [ConfigRefresher] reads and writes: the pending
-// reads the projector left, and the config they record. *db.Repo satisfies
-// it.
+// reads the projector left, and the config they record. pipelinestore.Stores
+// satisfies it.
 type ConfigStore interface {
 	GetPipelineRepo(ctx context.Context, id string) (*core.PipelineRepo, error)
 	ListDuePipelineConfigReads(ctx context.Context, now time.Time, limit int) ([]*core.PipelineRepo, error)

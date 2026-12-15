@@ -93,8 +93,8 @@ tag.
      own installers and update feeds to R2 independently, so one platform can
      be live while another failed.
    - `finalize` runs whenever `prepare` succeeded (`if: always()`), even when a
-     platform job failed: it purges the CDN cache and creates the GitHub
-     Release for the tag regardless.
+     platform job failed: it creates the GitHub Release for the tag
+     regardless.
    - `build-images.yml` can push the image to the nonprod GAR and then fail
      before `Mirror digest to prod GAR`.
 
