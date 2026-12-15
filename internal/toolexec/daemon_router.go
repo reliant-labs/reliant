@@ -514,3 +514,16 @@ type DaemonConnectionManager interface {
 	SubscribeTerminalOutput(userID, daemonID string, sessionID string) (<-chan *TerminalOutputEvent, func(), error)
 	SubscribeProcessOutput(userID, daemonID string, processID string, newOnly bool) (<-chan *ProcessOutputEvent, func(), error)
 }
+
+// DaemonStreamTraceSender is implemented by a DaemonConnectionManager that
+// carries the caller's trace context to the daemon with streamed terminal and
+// process traffic (the trace_context fields of TerminalInputMessage,
+// TerminalResizeMessage, TerminalOutputSubscribeMessage and
+// ProcessOutputSubscribeMessage). The bridge prefers it; a manager without it
+// is sent the same messages untraced, through DaemonConnectionManager.
+type DaemonStreamTraceSender interface {
+	SendTerminalInputContext(ctx context.Context, userID, daemonID, sessionID string, data []byte) error
+	SendTerminalResizeContext(ctx context.Context, userID, daemonID, sessionID string, cols, rows uint32) error
+	SubscribeTerminalOutputContext(ctx context.Context, userID, daemonID, sessionID string) (<-chan *TerminalOutputEvent, func(), error)
+	SubscribeProcessOutputContext(ctx context.Context, userID, daemonID, processID string, newOnly bool) (<-chan *ProcessOutputEvent, func(), error)
+}

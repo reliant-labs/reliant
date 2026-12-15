@@ -216,7 +216,11 @@ func checkPlatformSteps(t *testing.T, id string, j *releaseJob, ctx map[string]a
 // (control-plane#4858), and a signed rebuild has other bytes under the same names,
 // which release-prebuild.sh publish refuses for a key already on R2 (write-once).
 // So each platform job saves its build as this run's artifact BEFORE "Upload to
-// R2", and a later attempt that finds it publishes it instead of building.
+// R2", and a later attempt that finds it publishes it instead of building. The
+// lookup is release-prebuild.sh earlier (retried with backoff; proven by
+// scripts/test-release-prebuild.sh): one that never answers builds like an
+// attempt with nothing saved, and tells "Upload to R2" so (SAVED_BUILD_LOOKUP),
+// which then refuses a key a feed references that R2 holds with other bytes.
 func TestReleaseRetryPublishesTheSavedBuild(t *testing.T) {
 	wf := loadReleaseWorkflow(t)
 	artifact := map[string]string{"release-macos": "macos-builds", "release-linux": "linux-builds", "release-windows": "windows-builds"}
@@ -242,8 +246,11 @@ func TestReleaseRetryPublishesTheSavedBuild(t *testing.T) {
 		if reuseAt >= buildAt || buildAt >= saveAt || saveAt >= r2At {
 			t.Errorf("%s: want reuse (%d) < build (%d) < save %s (%d) < Upload to R2 (%d): a partial upload must come from a saved build", id, reuseAt, buildAt, artifact[id], saveAt, r2At)
 		}
-		if want := "artifacts?name=" + artifact[id] + `"`; !strings.Contains(j.Steps[reuseAt].Run, want) {
-			t.Errorf("%s: the reuse step does not look for this run's %s", id, artifact[id])
+		if want := `bash scripts/release-prebuild.sh earlier "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" ` + artifact[id] + ` >> "$GITHUB_OUTPUT"`; strings.TrimSpace(j.Steps[reuseAt].Run) != want {
+			t.Errorf("%s: the reuse step runs %q, want %q", id, j.Steps[reuseAt].Run, want)
+		}
+		if got := j.Steps[r2At].Env["SAVED_BUILD_LOOKUP"]; got != "${{ steps.earlier.outputs.lookup }}" {
+			t.Errorf("%s: Upload to R2 has SAVED_BUILD_LOOKUP %q, want the reuse step's lookup: a rebuild after a failed lookup must publish under its rules", id, got)
 		}
 		for _, c := range []struct {
 			name           string
@@ -252,6 +259,7 @@ func TestReleaseRetryPublishesTheSavedBuild(t *testing.T) {
 			wantSaved      bool
 		}{
 			{"a first attempt builds and saves", "1", "", false, false},
+			// Also a retry whose lookup failed: lookup=failed sets no run.
 			{"a retry with no saved build builds and saves", "2", "", true, false},
 			{"a retry with a saved build publishes it", "3", "4242", true, true},
 		} {

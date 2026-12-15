@@ -800,22 +800,19 @@ jobs:
       # anything on R2 came from a saved build: a later attempt publishes that
       # build, its keys already on R2 skipped as the same bytes, the rest
       # uploaded, the feeds last. An attempt with no saved build (the first, or
-      # one whose build failed) builds.
+      # one whose build failed) builds. The lookup is retried (4 attempts, 5s,
+      # 15s, 45s apart); one that never answers (lookup=failed) builds too, and
+      # its save below is refused if an earlier attempt did save a build, so a
+      # rebuild never replaces it. "Upload to R2" then refuses a key a feed
+      # references that R2 holds with other bytes (scripts/release-prebuild.sh
+      # earlier and publish).
       - name: Reuse this run's earlier build
         id: earlier
         if: needs.prepare.outputs.prebuilt_run == '' && github.run_attempt != '1'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=macos-builds" \
-            -q '[.artifacts[] | select(.expired | not)] | length')"
-          if [ "$n" -gt 0 ]; then
-            echo "Attempt $GITHUB_RUN_ATTEMPT publishes the build an earlier attempt saved as macos-builds: no rebuild"
-            echo "run=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
-          else
-            echo "No earlier attempt saved macos-builds: building"
-          fi
+        run: bash scripts/release-prebuild.sh earlier "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" macos-builds >> "$GITHUB_OUTPUT"
 
       - name: Install pnpm
         if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
@@ -986,6 +983,7 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          SAVED_BUILD_LOOKUP: ${{ steps.earlier.outputs.lookup }}
         run: bash scripts/release-prebuild.sh publish mac "$CHANNEL" "$VERSION" electron/dist
 
       - name: macOS job timing and cache summary
@@ -1069,22 +1067,19 @@ jobs:
       # anything on R2 came from a saved build: a later attempt publishes that
       # build, its keys already on R2 skipped as the same bytes, the rest
       # uploaded, the feeds last. An attempt with no saved build (the first, or
-      # one whose build failed) builds.
+      # one whose build failed) builds. The lookup is retried (4 attempts, 5s,
+      # 15s, 45s apart); one that never answers (lookup=failed) builds too, and
+      # its save below is refused if an earlier attempt did save a build, so a
+      # rebuild never replaces it. "Upload to R2" then refuses a key a feed
+      # references that R2 holds with other bytes (scripts/release-prebuild.sh
+      # earlier and publish).
       - name: Reuse this run's earlier build
         id: earlier
         if: needs.prepare.outputs.prebuilt_run == '' && github.run_attempt != '1'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=linux-builds" \
-            -q '[.artifacts[] | select(.expired | not)] | length')"
-          if [ "$n" -gt 0 ]; then
-            echo "Attempt $GITHUB_RUN_ATTEMPT publishes the build an earlier attempt saved as linux-builds: no rebuild"
-            echo "run=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
-          else
-            echo "No earlier attempt saved linux-builds: building"
-          fi
+        run: bash scripts/release-prebuild.sh earlier "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" linux-builds >> "$GITHUB_OUTPUT"
 
       - name: Install pnpm
         if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
@@ -1225,6 +1220,7 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          SAVED_BUILD_LOOKUP: ${{ steps.earlier.outputs.lookup }}
         run: bash scripts/release-prebuild.sh publish linux "$CHANNEL" "$VERSION" electron/dist
 
       - name: Linux job timing and cache summary
@@ -1301,22 +1297,19 @@ jobs:
       # anything on R2 came from a saved build: a later attempt publishes that
       # build, its keys already on R2 skipped as the same bytes, the rest
       # uploaded, the feeds last. An attempt with no saved build (the first, or
-      # one whose build failed) builds.
+      # one whose build failed) builds. The lookup is retried (4 attempts, 5s,
+      # 15s, 45s apart); one that never answers (lookup=failed) builds too, and
+      # its save below is refused if an earlier attempt did save a build, so a
+      # rebuild never replaces it. "Upload to R2" then refuses a key a feed
+      # references that R2 holds with other bytes (scripts/release-prebuild.sh
+      # earlier and publish).
       - name: Reuse this run's earlier build
         id: earlier
         if: needs.prepare.outputs.prebuilt_run == '' && github.run_attempt != '1'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=windows-builds" \
-            -q '[.artifacts[] | select(.expired | not)] | length')"
-          if [ "$n" -gt 0 ]; then
-            echo "Attempt $GITHUB_RUN_ATTEMPT publishes the build an earlier attempt saved as windows-builds: no rebuild"
-            echo "run=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
-          else
-            echo "No earlier attempt saved windows-builds: building"
-          fi
+        run: bash scripts/release-prebuild.sh earlier "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" windows-builds >> "$GITHUB_OUTPUT"
 
       - name: Install pnpm
         if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
@@ -1470,6 +1463,7 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          SAVED_BUILD_LOOKUP: ${{ steps.earlier.outputs.lookup }}
         run: bash scripts/release-prebuild.sh publish win "$CHANNEL" "$VERSION" electron/dist
 
       - name: Windows job timing and cache summary

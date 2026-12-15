@@ -58,4 +58,21 @@ describe("ModelStep — provider tiles", () => {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
   });
+
+  // On a phone the tiles stack: side by side at 390px each name wrapped and the
+  // "Needs the Reliant desktop app or CLI" hint ran to four lines.
+  it("stacks the provider tiles in one column below the sm breakpoint", () => {
+    render(
+      <ModelStep
+        plan={{ compute: "cloud_free_trial" } as LaunchPlan}
+        updatePlan={vi.fn()}
+        onNext={vi.fn()}
+        onBack={vi.fn()}
+      />,
+      { wrapper },
+    );
+    const grid = screen.getByTestId("onboarding-provider-grid");
+    expect(grid).toHaveClass("grid-cols-1", "sm:grid-cols-2");
+    expect(grid).not.toHaveClass("grid-cols-2");
+  });
 });

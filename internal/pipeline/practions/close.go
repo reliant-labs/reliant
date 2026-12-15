@@ -89,7 +89,7 @@ func closeSignature(evidence any) string {
 // evidence sig, in another execution than this one: the PR is open again
 // only because a person reopened it.
 func (s *Service) closedBefore(ctx context.Context, p *prCall, sig string) (bool, error) {
-	closes, err := s.deps.Store.ListPipelineAttempts(ctx, core.PipelineAttemptSubjectPR, p.rec.ID, core.PipelineAttemptClose)
+	closes, err := s.deps.Reads.ListPipelineAttempts(ctx, core.PipelineAttemptSubjectPR, p.rec.ID, core.PipelineAttemptClose)
 	if err != nil {
 		return false, err
 	}
@@ -105,7 +105,7 @@ func (s *Service) closedBefore(ctx context.Context, p *prCall, sig string) (bool
 // retried), before the close is made, so a reopen can be recognised.
 func (s *Service) recordClose(ctx context.Context, p *prCall, sig, evidence string) error {
 	key := p.req.Invocation.ExecutionKey
-	closes, err := s.deps.Store.ListPipelineAttempts(ctx, core.PipelineAttemptSubjectPR, p.rec.ID, core.PipelineAttemptClose)
+	closes, err := s.deps.Reads.ListPipelineAttempts(ctx, core.PipelineAttemptSubjectPR, p.rec.ID, core.PipelineAttemptClose)
 	if err != nil {
 		return err
 	}
@@ -113,14 +113,14 @@ func (s *Service) recordClose(ctx context.Context, p *prCall, sig, evidence stri
 		return nil
 	}
 	detail := attemptDetail{Kind: attemptClose, ExecutionKey: key, Evidence: map[string]any{"text": evidence}}
-	a, err := s.deps.Store.NextPipelineAttempt(ctx, core.PipelineAttempt{
+	a, err := s.deps.PRs.NextPipelineAttempt(ctx, core.PipelineAttempt{
 		OrgID: p.repo.OrgID, ProjectID: p.repo.ProjectID, SubjectKind: core.PipelineAttemptSubjectPR, SubjectID: p.rec.ID,
 		HeadSHA: p.row.StateHeadSHA, Stage: core.PipelineAttemptClose, Signature: sig, RunID: p.as.RunID, DetailJSON: detail.raw(),
 	})
 	if err != nil {
 		return err
 	}
-	_, err = s.deps.Store.FinishPipelineAttempt(ctx, a.ID, core.PipelineAttemptSucceeded, nil)
+	_, err = s.deps.PRs.FinishPipelineAttempt(ctx, a.ID, core.PipelineAttemptSucceeded, nil)
 	return err
 }
 

@@ -184,8 +184,14 @@ export function LiveSecretsSection({
       // the managed store is the only thing that can answer that. Leaving
       // `verifiable` unset keeps the join reading the store rather than
       // inventing a presence.
+      // Each secret keeps its OWN provider. An `external` one (a
+      // forge.ExternalSecret such as cert-manager's `cloudflare-api-token`)
+      // is a Kubernetes Secret provisioned in the cluster: the join shows it
+      // as provided there rather than "Not set" with a write the store
+      // refuses, whatever the env's other secrets use.
       secrets: shape.secrets.map((secret) => ({
         name: secret.name,
+        provider: secret.provider || undefined,
         declared_by: secret.declaredBy.map((workload) => ({ workload })),
       })),
     };

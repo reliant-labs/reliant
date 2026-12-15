@@ -628,6 +628,7 @@
         "RecordOnlyChecks",
         "RemoteExecutor",
         "RepoUpdateFeed",
+        "Retention",
         "RunLauncher",
         "RunLifecycle",
         "RunRetention",
@@ -57550,6 +57551,10 @@
               "name": "hosted",
               "kind": "message",
               "type_name": "reliant.v1.HostedApp"
+            },
+            {
+              "name": "owns",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectAppDeletion": [
@@ -73474,6 +73479,12 @@
             {
               "name": "handler_elapsed_ms",
               "kind": "int64"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.DaemonHeartbeat": [
@@ -74390,6 +74401,12 @@
             {
               "name": "new_only",
               "kind": "bool"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.ProcessOutputUnsubscribeMessage": [
@@ -74890,6 +74907,12 @@
             {
               "name": "data",
               "kind": "bytes"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalOutputMessage": [
@@ -74906,6 +74929,12 @@
             {
               "name": "session_id",
               "kind": "string"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalResizeMessage": [
@@ -74920,6 +74949,12 @@
             {
               "name": "rows",
               "kind": "uint32"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalSessionEvent": [
@@ -75035,6 +75070,12 @@
               "kind": "message",
               "type_name": "reliant.v1.ToolResponseMedia",
               "repeated": true
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.ToolResponseMedia": [
@@ -88042,6 +88083,35 @@
       "implementation_candidates": []
     },
     {
+      "id": "Retention",
+      "name": "Retention",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/retention.Service",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/retention.MockService",
+          "source": {
+            "path": "internal/retention/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/retention.service",
+          "source": {
+            "path": "internal/retention/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "Run",
       "name": "Run",
       "kind": "component",
@@ -89038,7 +89108,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -89347,7 +89416,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Backoff",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -89875,9 +89943,7 @@
       "field": "Projects",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/coverage_source.Projects",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -90944,6 +91010,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "LedgerRetention",
+      "field": "Retention",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Service",
+      "methods": [],
+      "candidates": [
+        "Retention"
+      ],
+      "providers": [
+        "Retention"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Llmusage",
       "field": "Ledger",
       "interface": "github.com/reliant-labs/reliant/internal/llmusage.Ledger",
@@ -91344,7 +91423,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -91553,6 +91631,17 @@
     },
     {
       "consumer": "Pipeline",
+      "field": "Queue",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/pipeline.PipelineQueueExtStore",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Pipeline",
       "field": "Store",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/pipeline.Store",
       "methods": [],
@@ -91713,6 +91802,15 @@
         "Projectappdelete"
       ],
       "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Project",
+      "field": "AppLinks",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.HostedAppLinks",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Project",
@@ -92389,6 +92487,60 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Retention",
+      "field": "ChatUpdates",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.ChatUpdates",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "Cursors",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Cursors",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "Observations",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Observations",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "RunLogs",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.RunLogs",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "StartKeys",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.StartKeys",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "Steps",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Steps",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
       "consumer": "Run",
       "field": "ChatRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/run.ChatRows",
@@ -92517,11 +92669,23 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
         "Providerbackoff"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunRetention",
+      "field": "Retention",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Service",
+      "methods": [],
+      "candidates": [
+        "Retention"
+      ],
+      "providers": [
+        "Retention"
       ],
       "resolution": "composition_expression"
     },
@@ -94093,7 +94257,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -94248,7 +94411,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -95130,6 +95292,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Project.AppLinks",
+      "source": {
+        "path": "internal/handlers/project/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Project.Detachments",
       "source": {
         "path": "internal/handlers/project/service.go",
@@ -95269,6 +95439,54 @@
       "component": "Question.Refetch",
       "source": {
         "path": "internal/handlers/question/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.ChatUpdates",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.Cursors",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.Observations",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.RunLogs",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.StartKeys",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.Steps",
+      "source": {
+        "path": "internal/retention/service.go",
         "symbol": "New"
       }
     },

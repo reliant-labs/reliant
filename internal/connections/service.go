@@ -5,8 +5,10 @@ package connections
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -61,6 +63,13 @@ type Service struct {
 	// orgConnections lets an org's owners and admins create and reconnect
 	// org-owned connections (WithOrgConnections, org.go).
 	orgConnections bool
+	// testGate decides whether Test may read a connection's secret at all.
+	// Nil is refuseTest. Only tests in this package set it.
+	testGate func(*core.Connection) error
+	// now and unpinnedAfter judge a create without allowed hosts by the same
+	// deadline the resolver judges a legacy connection's use by.
+	now           func() time.Time
+	unpinnedAfter string
 }
 
 // NewService wires the service.
@@ -68,7 +77,7 @@ func NewService(store serviceStore, v Sealer, providers *Registry, tokens *Token
 	if doer == nil {
 		doer = NewHTTPClient()
 	}
-	return &Service{store: store, vault: v, providers: providers, tokens: tokens, broker: broker, doer: doer}
+	return &Service{store: store, vault: v, providers: providers, tokens: tokens, broker: broker, doer: doer, now: time.Now, unpinnedAfter: UnpinnedRefuseAfter}
 }
 
 // WithDelegated tells the service which delegated brokers this deployment
@@ -98,6 +107,9 @@ type Integration struct {
 	// (IntegrationManifest.feature); "" for every org. The caller hides an
 	// integration whose feature the viewer is not entitled to.
 	Feature string
+	// RequiresAllowedHosts is true when a pasted-credential connection must
+	// name the hosts its credential may be sent to (CreateAPIKeyParams.AllowedHosts).
+	RequiresAllowedHosts bool
 }
 
 // ListIntegrations returns every integration that declares auth, with each
@@ -108,7 +120,7 @@ type Integration struct {
 func (s *Service) ListIntegrations() []Integration {
 	var out []Integration
 	for _, p := range s.providers.List() {
-		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams(), Feature: p.Feature}
+		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams(), Feature: p.Feature, RequiresAllowedHosts: p.RequiresAllowedHosts()}
 		for _, a := range p.spec.GetAuth() {
 			in.Methods = append(in.Methods, p.methodStatus(manifest.AuthKind(a), s.delegated))
 		}
@@ -209,6 +221,39 @@ type CreateAPIKeyParams struct {
 	// OrgID, when set, makes it a connection of that organization, which
 	// UserID must be an owner or admin of (org.go); "" is UserID's own.
 	OrgID string
+	// AllowedHosts are the hosts the credential may be sent to, normalized
+	// (see hostlist), for an integration that requires them, and refused for
+	// any other. Leaving them out for an integration that requires them is
+	// the deprecated shape of clients older than allowed_hosts: it creates a
+	// legacy unpinned connection (judgeUnpinnedCreate).
+	AllowedHosts []string
+}
+
+// judgeUnpinnedCreate handles a create without allowed hosts for an
+// integration that requires them, the request older clients still send
+// (semver v1: it keeps working). The connection is the legacy kind, held to
+// the host its call starts at and judged by UnpinnedRefuseAfter on each use;
+// once that deadline has passed such a connection could not be used, so the
+// create is refused with the same reason.
+func (s *Service) judgeUnpinnedCreate(ctx context.Context, prov *Provider) error {
+	now := time.Now
+	if s.now != nil {
+		now = s.now
+	}
+	refuse, scheduled := unpinnedRefusal(s.unpinnedAfter, now())
+	if refuse {
+		return &Error{
+			Code: CodeInvalidArgument, Reason: ReasonUnpinnedExpired,
+			Message: prov.DisplayName + " needs allowed_hosts: the hosts this credential may be sent to",
+		}
+	}
+	when := "no refusal date is set yet"
+	if scheduled {
+		when = "its uses are refused after " + s.unpinnedAfter
+	}
+	slog.WarnContext(ctx, "deprecated: connection created without allowed hosts; "+when,
+		"integration_id", prov.ID)
+	return nil
 }
 
 // CreateAPIKey saves an api_key or basic connection for a catalog integration
@@ -226,11 +271,24 @@ func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core
 	if err != nil {
 		return nil, err
 	}
+	hosts, err := prov.checkAllowedHosts(p.AllowedHosts)
+	if err != nil {
+		return nil, err
+	}
+	if hosts == nil && prov.RequiresAllowedHosts() {
+		if err := s.judgeUnpinnedCreate(ctx, prov); err != nil {
+			return nil, err
+		}
+	}
 
 	id := uuidConnID()
 	conn := &core.Connection{
 		ID: id, OwnerKind: core.ConnectionOwnerUser, UserID: p.UserID, IntegrationID: p.IntegrationID,
 		Name: name, Status: core.ConnectionStatusActive, Scopes: []string{}, Params: params,
+		AccessMode: core.ConnectionAccessOwner,
+	}
+	if hosts != nil {
+		conn.AllowedHosts, conn.AccessMode = hosts, core.ConnectionAccessGrants
 	}
 	if p.OrgID != "" {
 		if !s.orgConnections {
@@ -319,9 +377,15 @@ func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core
 		}
 	}
 
+	// Only a pasted credential is ever grants-mode: an OAuth connection's
+	// refreshes are not audited. CreateAPIKey is the one place that sets it.
+	if conn.AccessMode == core.ConnectionAccessGrants && conn.AuthKind != core.ConnectionAuthAPIKey && conn.AuthKind != core.ConnectionAuthBasic {
+		return nil, &Error{Code: CodeInternal, Message: "grants access is for api_key and basic connections only"}
+	}
+
 	secrets := make([]core.ConnectionSecret, 0, len(plain))
 	for _, f := range plain {
-		ct, err := s.vault.Seal(ctx, tenantOf(conn), []byte(f.value), SecretAAD(id, f.field))
+		ct, err := s.vault.Seal(ctx, tenantOf(conn), []byte(f.value), PinnedSecretAAD(id, f.field, conn.AllowedHosts))
 		if err != nil {
 			return nil, &Error{Code: CodeInternal, Message: "sealing credential", Err: err}
 		}
@@ -399,6 +463,15 @@ func (s *Service) test(ctx context.Context, userID string, owner core.Connection
 	conn, err := s.store.GetOwnedConnection(ctx, owner, id)
 	if err != nil {
 		return nil, mapStoreErr(err)
+	}
+	// First, before the audit and before the secret is read: a grants-mode or
+	// host-pinned connection is not tested until the grant check exists.
+	gate := refuseTest
+	if s.testGate != nil {
+		gate = s.testGate
+	}
+	if err := gate(conn); err != nil {
+		return nil, err
 	}
 	if err := auditPreflight(conn); err != nil {
 		return nil, err

@@ -29,7 +29,7 @@ import { logger } from "@/lib/logger";
 import { trackEvent } from "@/lib/analytics";
 import { TOUR_PICKER } from "@/components/Onboarding/tourParam";
 import { startForIntent } from "@/components/Apps/appStart";
-import { stepsViewedCount } from "./analytics";
+import { markOnboardingLeftForApp, stepsViewedCount } from "./analytics";
 import { isOnboardingReturnTo } from "./onboardingGatePolicy";
 import type { OnboardingIntent } from "./types";
 import { authPath, homePath } from "@/lib/paths";
@@ -186,6 +186,7 @@ export async function leaveOnboarding(
     steps_viewed_count: stepsViewed,
     ...("href" in target ? { return_to: target.href } : {}),
   });
+  if (RETURNS_TO_APP.has(reason)) markOnboardingLeftForApp();
   trackEvent("onboarding_exited", {
     reason,
     steps_viewed_count: stepsViewed,

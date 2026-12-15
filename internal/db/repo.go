@@ -21,7 +21,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/planning"
-	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
@@ -140,10 +139,6 @@ type Repo struct {
 	planningSvc  planning.Service
 	planningErr  error
 
-	// backoffSvc is the providerbackoff package over this Repo, built on first use.
-	backoffOnce sync.Once
-	backoffSvc  providerbackoff.Service
-	backoffErr  error
 	// drafts is the workflow-draft package over this Repo, built on first use.
 	draftsOnce sync.Once
 	drafts     workflowdrafts.Service
