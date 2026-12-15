@@ -108,7 +108,23 @@ vi.mock("@/services/controlPlane/client", async (importOriginal) => ({
   }),
 }));
 
+import { environmentShapeHandlers, type ShapeLike } from "@/test/deployReads";
+
 import { LiveSecretsSection, notBuiltRemedy } from "../LiveSecretsSection";
+
+/** The declared shape, as DeployService.GetEnvironmentShape serves it. */
+const SHAPE: ShapeLike = {
+  kind: "persistent",
+  workloads: [{ name: "api", runtime: "cluster", cluster: "gke" }],
+  secrets: [
+    { name: "STRIPE_WEBHOOK_SECRET", provider: "hosted", declaredBy: ["api"] },
+    // A forge.ExternalSecret: a Kubernetes Secret provisioned in the cluster
+    // (cert-manager's DNS-01 token), declared by the env, read by no workload.
+    { name: "cloudflare-api-token", provider: "external", declaredBy: [] },
+  ],
+  domains: [],
+  clusters: [],
+};
 
 /** A built environment: §10 state 1. Its kind is on the row; its declared names are one read away. */
 const BUILT: LiveEnv = {
@@ -150,7 +166,9 @@ afterEach(() => setTransport(null));
 
 beforeEach(() => {
   daemonCalls.length = 0;
-  setTransport(mockTransport({ ...forgeServiceTripwires(), ...secretStore() }));
+  setTransport(
+    mockTransport({ ...forgeServiceTripwires(), ...secretStore(), ...environmentShapeHandlers(() => SHAPE) })
+  );
   vi.clearAllMocks();
   listSecrets.mockResolvedValue({
     secrets: [
@@ -216,6 +234,27 @@ describe("§10 state 1: a row exists", () => {
     // The row exists, so nothing re-declares it — and in particular nothing
     // re-states its immutable kind.
     expect(ensureEnvironment).not.toHaveBeenCalled();
+    expect(daemonCalls).toEqual([]);
+  });
+});
+
+describe("a secret the declaration places in the cluster", () => {
+  it("is listed as provided in-cluster, not as a missing store secret", async () => {
+    renderSection();
+    const row = await screen.findByTestId("secret-row-cloudflare-api-token");
+    expect(row.textContent).toMatch(/Provided in-cluster/);
+    expect(row.textContent).not.toMatch(/Not set/);
+    // The one hosted secret is set, so nothing on the screen is "not set".
+    expect(screen.queryByText("not set")).toBeNull();
+  });
+
+  it("says how to provide it and offers no write", async () => {
+    renderSection({ selectedSecret: "cloudflare-api-token" });
+    const explanation = await screen.findByTestId("secret-detail-explanation");
+    expect(explanation.textContent).toMatch(/cannot be set here/);
+    expect(explanation.textContent).toMatch(/kubectl create secret generic cloudflare-api-token/);
+    expect(screen.queryByTestId("set-new-version")).toBeNull();
+    expect(setSecret).not.toHaveBeenCalled();
     expect(daemonCalls).toEqual([]);
   });
 });

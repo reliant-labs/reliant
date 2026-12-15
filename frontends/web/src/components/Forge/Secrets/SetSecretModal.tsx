@@ -120,6 +120,24 @@ export interface SetSecretModalProps {
 /** forge's env-var naming shape. Matching it early beats a server rejection. */
 const NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 
+/**
+ * The managed store's own rule for a key (control-plane secretstore): letters,
+ * digits and underscores, not starting with a digit. Looser than NAME_PATTERN,
+ * which a NEW name is held to; an existing name only has to be one the store
+ * can take, or the save is refused with a regex the reader cannot act on.
+ */
+const STORE_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * Why `name` cannot be written to the managed store, in a sentence, or null
+ * when it can. Exported for the view's tests and any caller that offers a
+ * name it did not type.
+ */
+export function storeNameProblem(name: string): string | null {
+  if (name === "" || STORE_NAME_PATTERN.test(name)) return null;
+  return `“${name}” cannot be stored here: managed-store names use only letters, digits and underscores, and cannot start with a digit. A name with hyphens or dots is usually a Kubernetes Secret provisioned in the cluster, not a value this store holds.`;
+}
+
 export function SetSecretModal({
   open,
   onClose,
@@ -166,11 +184,17 @@ export function SetSecretModal({
   const nameCollision =
     !isUpdate && trimmedName !== "" && takenNames.includes(trimmedName);
   const nameMalformed = !isUpdate && trimmedName !== "" && !NAME_PATTERN.test(trimmedName);
+  // An update's name is fixed and was offered, not typed, so it is checked
+  // against the store's own rule: a name the store refuses must not reach
+  // the save button.
+  const unstorable = isUpdate ? storeNameProblem(trimmedName) : null;
   const nameError = nameCollision
     ? "A secret with this name already exists in this environment. Choose another name, or set a new version on the existing one."
-    : nameMalformed
-      ? "Use upper-case letters, digits and underscores, starting with a letter — the same shape as the environment variable it becomes."
-      : null;
+    : unstorable
+      ? unstorable
+      : nameMalformed
+        ? "Use upper-case letters, digits and underscores, starting with a letter — the same shape as the environment variable it becomes."
+        : null;
 
   const canSubmit = !disabled && trimmedName !== "" && value !== "" && !nameError && !isSubmitting;
 
@@ -269,7 +293,13 @@ export function SetSecretModal({
               nameError ? "border-danger-border" : "border-border"
             )}
           />
-          {isUpdate ? (
+          {unstorable ? (
+            // Shown at once, not on blur: the field is disabled, so there is
+            // no blur, and this is the reason nothing below can be saved.
+            <p id={`${nameId}-error`} className="text-xs text-danger-ink" data-testid="set-secret-name-error">
+              {unstorable}
+            </p>
+          ) : isUpdate ? (
             <p className="text-xs text-ink-muted">
               A secret&apos;s name is its identity in the store and cannot be changed.
             </p>
