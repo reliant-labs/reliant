@@ -57,7 +57,7 @@ func TestRebuildOutreachTemplate(t *testing.T) {
 	assert.True(t, seed.NeedsMachine, "it clones and builds on a machine")
 	assert.False(t, seed.NeedsMCP)
 	assert.Equal(t, gtm.WorkflowDrafter, seed.Purpose)
-	for _, s := range []string{"I deployed your repo", "72 hours", "never uses their secrets or data", "never load-tests", "never requests their site", "Nothing is sent"} {
+	for _, s := range []string{"I deployed your repo", "I tried deploying your repo", "content scan", "never blamed on their code", "72 hours", "never uses their secrets or data", "never load-tests", "never requests their site", "Nothing is sent"} {
 		assert.Contains(t, seed.DescriptionMD, s)
 	}
 	assert.Contains(t, seed.Definition, "default: 2", "max_prospects: high touch, low volume")
@@ -107,8 +107,10 @@ func TestRebuildOutreachTemplate(t *testing.T) {
 	assert.Contains(t, cmd("clone"), "-name '.env*' ! -name '*.example'", "committed env files are deleted before anything runs")
 	assert.Contains(t, cmd("clone"), "origin '{{ iter.item.sha }}'", "the pinned commit")
 	assert.Contains(t, cmd("inspect"), "obs check prod")
-	assert.Equal(t, 1, strings.Count(cmd("inspect"), "curl "), "three GETs of the deploy itself, in one loop")
-	assert.Contains(t, cmd("inspect"), `for i in 1 2 3; do curl -sS -o /dev/null --max-time 30`)
+	assert.Equal(t, 1, strings.Count(cmd("inspect"), "curl "), "GETs of the deploy itself, in one place")
+	assert.Contains(t, cmd("inspect"), `for i in 1 2 3 4 5 6 7 8 9 10 11 12; do`, "bounded: it waits for the deploy to answer")
+	assert.Regexp(t, `if \[ "\$ok" = 1 \]; then\s+get >>"\$d.probes"; get >>"\$d.probes"\s+timeout 900 [^\n]*obs check prod`, cmd("inspect"), "obs check only once the deploy answered")
+	assert.Contains(t, cmd("inspect"), "obs check prod --wait --json", "obs check only once the deploy answered")
 	assert.Contains(t, cmd("inspect"), `"$url"`)
 	for id, n := range runs {
 		assert.NotEmpty(t, n["timeout"], id)
@@ -166,10 +168,12 @@ func TestRebuildTargetsAndEligibility(t *testing.T) {
 	}
 }
 
-// The evidence: a failure the workflow can tell is ours is decided without
-// a model, and the claim link never reaches the evidence; the observations
-// kept are those that quote the evidence word for word; the notes and the
-// evidence file never carry the claim link; and the emails are checked.
+// The evidence: each outcome is decided by the workflow (a content-scan
+// refusal, a deploy that never answers and a platform refusal are ours,
+// never their code's); the claim link never reaches the evidence; the
+// observations kept quote the evidence word for word; a build that failed in
+// their repository is a "tried" email with the fix, a healthy deploy a
+// "deployed" one with the claim link; and the emails are checked by mode.
 func TestRebuildEvidenceFindingsAndEmailChecks(t *testing.T) {
 	_, nodes := seedNodes(t, "rebuild-outreach")
 	sha := strings.Repeat("c", 40)
@@ -180,17 +184,32 @@ func TestRebuildEvidenceFindingsAndEmailChecks(t *testing.T) {
 		merge(base, map[string]any{"contact_id": "C1", "repo": "busy/app"}),
 		merge(base, map[string]any{"contact_id": "C2", "repo": "broken/app"}),
 		merge(base, map[string]any{"contact_id": "C3", "repo": "gpl/app", "skip": "its license (GPL-3.0) is not one of: MIT"}),
+		merge(base, map[string]any{"contact_id": "C4", "repo": "scanned/app"}),
+		merge(base, map[string]any{"contact_id": "C5", "repo": "slow/app"}),
+		merge(base, map[string]any{"contact_id": "C6", "repo": "registry/app"}),
+		merge(base, map[string]any{"contact_id": "C7", "repo": "plain/lib"}),
 	}
+	healthy := map[string]any{"published": true, "url": "https://example-app.forge.example", "claim_url": claim, "expires_at": "2027-01-04T09:00:00Z",
+		"probes": []any{"503 0.100s text/plain", "200 1.912s text/html", "200 0.081s text/html"}, "probes_sent": 4, "answered": true,
+		"obs_exit": 2, "obs_verdict": "", "obs_reason": "", "obs_summary": "", "obs_err": "forge obs needs you signed in"}
 	build := map[string]any{
 		"C0": map[string]any{"contact_id": "C0", "clone_exit": 0, "kind": "dockerfile", "removed": 1, "deploy_exit": 0,
-			"deploy_log": "Step 4/9 : RUN npm ci\nclaim it at " + claim + "\nRESULT: ok env=prod url=https://example-app.forge.example release=r1",
-			"inspect": map[string]any{"published": true, "url": "https://example-app.forge.example", "claim_url": claim, "expires_at": "2027-01-04T09:00:00Z",
-				"probes": []any{"200 1.912s text/html", "200 0.081s text/html"}, "obs_exit": 2, "obs_verdict": "", "obs_reason": "", "obs_summary": "", "obs_err": "forge obs needs you signed in"}},
+			"deploy_log": "Step 4/9 : RUN npm ci\nclaim it at " + claim + "\nRESULT: ok env=prod url=https://example-app.forge.example release=r1", "inspect": healthy},
 		"C1": map[string]any{"contact_id": "C1", "clone_exit": 0, "kind": "dockerfile", "removed": 0, "deploy_exit": 4,
 			"deploy_log": "RESULT: failed stage=claim reason=\"claimable_throttled\"", "inspect": map[string]any{}},
 		"C2": map[string]any{"contact_id": "C2", "clone_exit": 0, "kind": "dockerfile", "removed": 0, "deploy_exit": 1,
 			"deploy_log": "ERROR: failed to solve: lstat /src/web/dist: no such file or directory\nRESULT: failed stage=build env=prod reason=\"docker build: exit status 1\"",
 			"inspect":    map[string]any{"published": false, "last_attempt_error": "build failed"}},
+		// Built, then refused by the platform's content scan (seen 2026-12-15).
+		"C4": map[string]any{"contact_id": "C4", "clone_exit": 0, "kind": "dockerfile", "removed": 0, "deploy_exit": 1,
+			"deploy_log": "built image sha256:abc\nRESULT: failed stage=publish env=prod reason=\"publish refused (claimable_content_refused)\"", "inspect": map[string]any{"published": false}},
+		// Published with a claim link, then 503 for every GET (seen 2026-12-15).
+		"C5": map[string]any{"contact_id": "C5", "clone_exit": 0, "kind": "dockerfile", "removed": 0, "deploy_exit": 0,
+			"deploy_log": "RESULT: ok env=prod url=https://slow-app.forge.example release=r1",
+			"inspect":    merge(healthy, map[string]any{"probes": []any{"503 0.090s text/plain", "503 0.088s text/plain", "503 0.091s text/plain"}, "probes_sent": 12, "answered": false, "obs_exit": -1})},
+		"C6": map[string]any{"contact_id": "C6", "clone_exit": 0, "kind": "dockerfile", "removed": 0, "deploy_exit": 1,
+			"deploy_log": "ERROR: failed to solve: failed to fetch base image: 503 Service Unavailable\nRESULT: failed stage=build env=prod reason=\"docker build: exit status 1\"", "inspect": map[string]any{"published": false}},
+		"C7": map[string]any{"contact_id": "C7", "clone_exit": 0, "kind": "none", "removed": 0, "deploy_exit": -1, "deploy_log": "", "inspect": map[string]any{}},
 	}
 	ctx := &wfcel.NodeResolutionContext{
 		Inputs: map[string]any{"max_chars": 1200},
@@ -200,46 +219,71 @@ func TestRebuildEvidenceFindingsAndEmailChecks(t *testing.T) {
 		},
 	}
 	ev := teardownEval(t, output(nodes["evidence"], "targets"), ctx).([]any)
-	require.Len(t, ev, 3, "the skipped repository was never built")
-	c0, c1, c2 := ev[0].(map[string]any), ev[1].(map[string]any), ev[2].(map[string]any)
-	assert.Equal(t, false, c0["ours"])
-	assert.Equal(t, true, c0["published"])
+	require.Len(t, ev, 7, "the skipped repository was never built")
+	by := map[string]map[string]any{}
+	for _, e := range ev {
+		by[e.(map[string]any)["contact_id"].(string)] = e.(map[string]any)
+	}
+	for cid, want := range map[string]string{"C0": "healthy", "C1": "platform_failed", "C2": "build_failed", "C4": "scan_refused", "C5": "unhealthy", "C6": "build_failed", "C7": "nothing_to_deploy"} {
+		assert.Equal(t, want, by[cid]["outcome"], cid)
+	}
+	for _, cid := range []string{"C1", "C4", "C5"} {
+		assert.Equal(t, true, by[cid]["ours"], "%s: decided by the workflow, never by a model", cid)
+	}
+	c0 := by["C0"]
 	assert.Equal(t, claim, c0["claim_url"])
 	assert.NotContains(t, c0["text"], claim, "the claim link is never evidence")
 	assert.Contains(t, c0["text"], "[claim link]")
 	assert.Contains(t, c0["text"], "1 committed .env file(s) were deleted before the build.")
-	assert.Contains(t, c0["text"], "GETs of the deploy: 200 1.912s text/html; 200 0.081s text/html")
-	assert.Equal(t, true, c1["ours"], "a refused or throttled deploy is ours, decided by the workflow")
-	assert.Equal(t, false, c2["ours"])
-	assert.Equal(t, `RESULT: failed stage=build env=prod reason="docker build: exit status 1"`, c2["result"])
+	assert.Contains(t, c0["text"], "GETs of the deploy: 4 sent, the last: 503 0.100s text/plain; 200 1.912s text/html; 200 0.081s text/html")
+	assert.Equal(t, `RESULT: failed stage=build env=prod reason="docker build: exit status 1"`, by["C2"]["result"])
+	// Healthy needs obs check to have run.
+	unverified := merge(build["C0"].(map[string]any), map[string]any{"inspect": merge(healthy, map[string]any{"obs_exit": 124})})
+	ctx.Nodes["build"] = map[string]any{"_results": map[string]any{"C0": unverified}}
+	assert.Equal(t, "unverified", teardownEval(t, output(nodes["evidence"], "targets"), ctx).([]any)[0].(map[string]any)["outcome"])
+	ctx.Nodes["build"] = map[string]any{"_results": build}
 
 	ctx.Nodes["evidence"] = map[string]any{"targets": ev}
 	ctx.Nodes["observe"] = map[string]any{"completed": true, "response": map[string]any{"prospects": []any{
 		map[string]any{"contact_id": "C0", "side": "none", "observations": []any{
-			map[string]any{"kind": "deployed", "statement": "It came up as it is; the first request took 1.9 s.", "excerpt": "200 1.912s text/html"},
+			map[string]any{"kind": "deployed", "statement": "It came up as it is; the first answer took 1.9 s.", "excerpt": "200 1.912s text/html"},
 			map[string]any{"kind": "observed", "statement": "Invented.", "excerpt": "p95 latency 40ms on /api"},
+			map[string]any{"kind": "broke", "statement": "Not a healthy deploy's kind.", "excerpt": "Step 4/9 : RUN npm ci"},
 		}},
-		map[string]any{"contact_id": "C1", "side": "theirs", "observations": []any{map[string]any{"kind": "broke", "statement": "x", "excerpt": "claimable_throttled"}}},
+		map[string]any{"contact_id": "C1", "side": "theirs", "observations": []any{map[string]any{"kind": "broke", "statement": "x", "excerpt": "claimable_throttled", "fix": "y"}}},
 		map[string]any{"contact_id": "C2", "side": "theirs", "side_reason": "Their Dockerfile copies a build output it never builds.", "observations": []any{
 			map[string]any{"kind": "broke", "statement": "The Docker build copies web/dist, which the build never makes.", "excerpt": "lstat /src/web/dist: no such file or directory", "fix": "Run npm run build in the builder stage before the COPY."},
+		}},
+		map[string]any{"contact_id": "C5", "side": "theirs", "observations": []any{map[string]any{"kind": "broke", "statement": "Their app is down.", "excerpt": "503 0.090s text/plain", "fix": "z"}}},
+		map[string]any{"contact_id": "C6", "side": "ours", "side_reason": "The base image registry answered 503.", "observations": []any{
+			map[string]any{"kind": "broke", "statement": "The base image could not be fetched.", "excerpt": "failed to fetch base image: 503 Service Unavailable", "fix": "Retry."},
 		}},
 	}}}
 	targets := teardownEval(t, output(nodes["findings"], "targets"), ctx).([]any)
 	skipped := teardownEval(t, output(nodes["findings"], "skipped"), ctx).([]any)
-	require.Len(t, targets, 3)
-	f0, f1, f2 := targets[0].(map[string]any), targets[1].(map[string]any), targets[2].(map[string]any)
-	assert.Equal(t, "ready", f0["status"])
-	require.Len(t, f0["observations"], 1, "an observation whose excerpt is not in the evidence is dropped")
-	assert.Equal(t, "o1", field(f0["observations"].([]any)[0], "id"))
-	assert.Equal(t, "2027-01-04", f0["expires_on"])
-	for _, field := range []string{"notes_section", "evidence_md"} {
-		assert.NotContains(t, f0[field], claim, field)
+	require.Len(t, targets, 7)
+	f := map[string]map[string]any{}
+	for _, x := range targets {
+		f[x.(map[string]any)["contact_id"].(string)] = x.(map[string]any)
 	}
-	assert.True(t, strings.HasPrefix(f0["notes_section"].(string), "## Rebuild "))
-	assert.Equal(t, "ours", f1["status"], "the model cannot overrule a failure the workflow decided is ours")
-	assert.Contains(t, f1["notes_section"], "failed on our side")
-	assert.Equal(t, "ready", f2["status"], "a failure of theirs with its fix is worth an email")
-	assert.Equal(t, false, f2["published"])
+	assert.Equal(t, "ready", f["C0"]["status"])
+	assert.Equal(t, "deployed", f["C0"]["mode"])
+	require.Len(t, f["C0"]["observations"], 1, "an excerpt not in the evidence, and a kind the outcome cannot have, are dropped")
+	assert.Equal(t, "o1", field(f["C0"]["observations"].([]any)[0], "id"))
+	assert.Equal(t, "2027-01-04", f["C0"]["expires_on"])
+	for _, fld := range []string{"notes_section", "evidence_md"} {
+		assert.NotContains(t, f["C0"][fld], claim, fld)
+	}
+	assert.True(t, strings.HasPrefix(f["C0"]["notes_section"].(string), "## Rebuild "))
+	assert.Equal(t, "ready", f["C2"]["status"], "a build that failed in their repository, with its fix, is a hook")
+	assert.Equal(t, "tried", f["C2"]["mode"])
+	for _, cid := range []string{"C1", "C4", "C5", "C6"} {
+		assert.Equal(t, "ours", f[cid]["status"], "%s: no email, and never their code's fault", cid)
+		assert.Contains(t, f[cid]["notes_section"], "Not a problem in their repository. No email.", cid)
+	}
+	assert.Contains(t, f["C4"]["notes_section"], "content scan refused")
+	assert.Contains(t, f["C5"]["notes_section"], "never answered a GET with 2xx or 3xx (12 tried)")
+	assert.Equal(t, "none", f["C7"]["status"])
 	require.Len(t, skipped, 1)
 	assert.Contains(t, skipped[0].(map[string]any)["notes_section"], "was not deployed because its license (GPL-3.0)")
 
@@ -249,32 +293,38 @@ func TestRebuildEvidenceFindingsAndEmailChecks(t *testing.T) {
 		split[name] = teardownEval(t, output(nodes["split"], name), ctx)
 	}
 	require.Len(t, split["ready"], 2)
-	require.Len(t, split["ours"], 1)
-	require.Len(t, split["notes"], 4, "every target's section, the skipped one's too")
+	require.Len(t, split["ours"], 4)
+	require.Len(t, split["notes"], 8, "every target's section, the skipped one's too")
 	ctx.Nodes["split"] = split
 
 	good := map[string]any{"contact_id": "C0", "channel_id": "ch-email", "lead_observation_id": "o1", "angle_key": "deploys",
 		"email_subject": "your app, running", "claims_checked": true,
-		"body_md": "Hi Ada,\n\nI deployed your repo example/app as it is and it came up; the first request took 1.9 s. It is live for 72 hours: " + claim + " (claiming it is free).\n\nSean"}
-	broke := map[string]any{"contact_id": "C2", "channel_id": "ch-email", "lead_observation_id": "o1", "angle_key": "deploys",
+		"body_md": "Hi Ada,\n\nI deployed your repo example/app as it is and it came up; the first answer took 1.9 s. It is live for 72 hours: " + claim + " (claiming it is free).\n\nSean"}
+	tried := map[string]any{"contact_id": "C2", "channel_id": "ch-email", "lead_observation_id": "o1", "angle_key": "deploys",
 		"email_subject": "web/dist in your Dockerfile", "claims_checked": true,
-		"body_md": "Hi Bo,\n\nI deployed your repo broken/app and the Docker build stopped: it copies web/dist, which it never builds. Running npm run build in the builder stage fixes it.\n\nSean"}
+		"body_md": "Hi Bo,\n\nI tried deploying your repo broken/app and the Docker build stopped: it copies web/dist, which it never builds. Running npm run build in the builder stage fixes it.\n\nSean"}
 	checks := teardownEval(t, output(nodes["check"], "results"), withSelect(ctx, []any{
 		good,
-		broke,
+		tried,
 		merge(good, map[string]any{"body_md": "Hi Ada,\n\nWe are the best deploy tool \u2014 try us at " + claim + "."}),
-		merge(broke, map[string]any{"body_md": "Hi Bo,\n\nI deployed your repo broken/app. Claim it here."}),
-		merge(good, map[string]any{"contact_id": "C1"}),
+		merge(tried, map[string]any{"body_md": "Hi Bo,\n\nI deployed your repo broken/app. Claim it here."}),
+		merge(good, map[string]any{"contact_id": "C5"}),
+		merge(good, map[string]any{"contact_id": "C4"}),
 	})).([]any)
-	require.Len(t, checks, 5)
+	require.Len(t, checks, 6)
 	assert.Empty(t, checks[0].(map[string]any)["violations"])
 	assert.Empty(t, checks[1].(map[string]any)["violations"])
 	bad := strings.Join(toStrings(checks[2].(map[string]any)["violations"]), "; ")
 	for _, s := range []string{`does not open with "I deployed your repo"`, "does not name the repository", "does not say the deploy expires", "an em dash", "a superlative"} {
 		assert.Contains(t, bad, s)
 	}
-	assert.Contains(t, toStrings(checks[3].(map[string]any)["violations"]), "a claim link or offer for a deploy that is not live")
-	assert.Contains(t, toStrings(checks[4].(map[string]any)["violations"]), "a contact_id that is not one of the prospects given", "no email when the failure was ours")
+	badTried := strings.Join(toStrings(checks[3].(map[string]any)["violations"]), "; ")
+	for _, s := range []string{`does not open with "I tried deploying your repo"`, "a claim link or offer for a deploy that is not live", `"I deployed" for a deploy that failed`} {
+		assert.Contains(t, badTried, s)
+	}
+	for _, i := range []int{4, 5} {
+		assert.Contains(t, toStrings(checks[i].(map[string]any)["violations"]), "a contact_id that is not one of the prospects given", "no email when the failure was ours")
+	}
 }
 
 // Event finder v2: the digest goes to the Inbox by default, each new event
