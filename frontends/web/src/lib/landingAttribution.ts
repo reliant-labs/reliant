@@ -34,6 +34,15 @@
  * user_signed_up. That copy is not the runtime's, so telemetry starting (or
  * consent being off) does not drop it: it is the landing site's own handoff to
  * its own product, counted server-side.
+ *
+ * AD CLICK IDS. The landing site adds the visit's ad click ids (`gclid`,
+ * `gbraid`, `wbraid`, Meta's `fbc`) with `ads=1` only when the visitor granted
+ * its ads (ad measurement) consent (forge-web-runtime grantAdsConsent). The
+ * handoff keeps them only beside `ads=1`, and never when this browser sends
+ * GPC or Do Not Track; a click id that arrives without `ads=1` (an ad landing
+ * straight on the app, which asks no ads consent) is dropped. They travel only
+ * to the control plane's signup attribution (internal/signupattr), for the
+ * server-side conversion upload, and never onto an event.
  */
 
 import { isJourneyId, type JourneyId } from "../components/Onboarding/tourParam";
@@ -58,6 +67,34 @@ const REF_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a
 
 /** An entry page (`lp`): a path, no query or fragment. */
 const LP_RE = /^\/[A-Za-z0-9/_.~-]{0,127}$/;
+
+/** Google's click ids (gclid, gbraid, wbraid): opaque, URL-safe. */
+const GOOGLE_CLICK_RE = /^[A-Za-z0-9_-]{1,256}$/;
+
+/** Meta's click id in its `fbc` form: `fb.<subdomain index>.<ms>.<fbclid>`. */
+const FBC_RE = /^fb\.[0-9]\.[0-9]{10,13}\.[A-Za-z0-9_-]{1,256}$/;
+
+/**
+ * The longest X-Reliant-Attribution a control plane accepted before it read ad
+ * click ids (it ignores a longer header whole). The click ids are dropped
+ * first to stay within it, so a long click id never costs the campaign.
+ */
+export const SIGNUP_HEADER_MAX = 1024;
+
+/** Whether this browser asks not to be tracked (GPC, or DNT in any spelling). Fails closed. */
+function privacySignal(): boolean {
+  try {
+    if (typeof navigator === "undefined") return false;
+    const nav = navigator as Navigator & { globalPrivacyControl?: boolean; msDoNotTrack?: string };
+    const legacy = typeof window === "undefined" ? undefined : (window as Window & { doNotTrack?: string }).doNotTrack;
+    return (
+      nav.globalPrivacyControl === true ||
+      [nav.doNotTrack, nav.msDoNotTrack, legacy].some((v) => v === "1" || v === "yes")
+    );
+  } catch {
+    return true;
+  }
+}
 
 /** localStorage key of the signup copy of the handoff (see SIGNUP ATTRIBUTION). */
 export const SIGNUP_ATTRIBUTION_KEY = "reliant.signup_attribution";
@@ -97,8 +134,25 @@ export function handoffQuery(search: string): string {
   if (ref && ref.length <= 253 && REF_RE.test(ref)) out.set("ref", ref);
   const lp = params.get("lp")?.trim();
   if (lp && LP_RE.test(lp)) out.set("lp", lp);
+  if (params.get("ads")?.trim() === "1" && !privacySignal()) {
+    out.set("ads", "1");
+    for (const key of ["gclid", "gbraid", "wbraid"] as const) {
+      const v = params.get(key)?.trim();
+      if (v && GOOGLE_CLICK_RE.test(v)) out.set(key, v);
+    }
+    const fbc = params.get("fbc")?.trim();
+    if (fbc && FBC_RE.test(fbc)) out.set("fbc", fbc);
+  }
   const q = out.toString();
   return q ? `?${q}` : "";
+}
+
+/** q without the ad click ids, when it is longer than SIGNUP_HEADER_MAX. */
+function withinHeaderMax(q: string): string {
+  if (q.length <= SIGNUP_HEADER_MAX) return q;
+  const params = new URLSearchParams(q);
+  for (const key of ["gclid", "gbraid", "wbraid", "fbc"]) params.delete(key);
+  return params.toString();
 }
 
 /**
@@ -143,7 +197,7 @@ export function readSignupAttribution(now: number = Date.now()): string | undefi
     dropSignupAttribution();
     return undefined;
   }
-  return q.slice(1);
+  return withinHeaderMax(q.slice(1));
 }
 
 /** Forget the signup copy: a signed-in control-plane request carrying it succeeded. */
