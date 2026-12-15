@@ -12,14 +12,21 @@
  * are not collected, so there are no node ids, pod-start breakdowns, ranks or
  * cost. A Ray Train run whose workers report through forge's SDK
  * (reliant_forge.train.ray) is not UNTRACKED: control-plane puts each Ray
- * cluster's steps, loss and checkpoints on its attempt, as for a TrainJob.
+ * cluster's steps, loss and checkpoints on its attempt, as for a TrainJob. A
+ * run whose Ray nodes were scraped (forge's deploy/ray "Metrics") carries
+ * Ray's own figures in its summary under the `ray.*` keys (control-plane
+ * internal/mltraining/raymetrics.go): its newest Ray cluster's CPU
+ * utilisation, memory, object store, nodes and CPUs.
  *
  *   - reranker-distill-ray: a RayJob that succeeded on its second Ray cluster
- *     (the first one's job failed), 5 days ago, in the eval queue.
+ *     (the first one's job failed), 5 days ago, in the eval queue; its
+ *     second cluster's Ray metrics.
  *   - support-sft-embed-ray: a RayJob Kueue holds in team-research.
- *   - ray-dev-priya: a standalone RayCluster, running, CPU only.
+ *   - ray-dev-priya: a standalone RayCluster, running, CPU only, with its Ray
+ *     metrics.
  *   - reranker-raytrain: a Ray Train RayJob tracked by forge's SDK, retried on
  *     a second Ray cluster that resumed from checkpoint 1,000, 9 days ago.
+ * The queued RayJob has no Ray cluster yet, so no Ray metrics.
  */
 
 import type { DescMessage, MessageInitShape } from "@bufbuild/protobuf";
@@ -80,7 +87,11 @@ interface RaySpec {
     checkpoints: CheckpointInit[];
     stepBreakdown: { stage: string; msP50: number; share: number }[];
   };
+  /** Ray's own metrics (the `ray.*` summary keys), when its nodes were scraped. */
+  summary?: Record<string, number>;
 }
+
+const GIB = 1024 ** 3;
 
 function workloadOf(name: string, queue: { localQueue: string; clusterQueue: string; cohort: string; flavor: string }, gpus: number, priorityClass: string, created: number, admitted: number | undefined, now: Now): Init<typeof MlKueueWorkloadSchema> {
   return {
@@ -122,6 +133,15 @@ function distillSpec(now: Now): RaySpec {
     product: POOLS.a100.product,
     queueId: QUEUES.eval.id,
     params: { "ray.version": RAY_VERSION, "ray.submission_mode": "K8sJobMode" },
+    // The second Ray cluster's, as it last reported: 1 head and the workers, 8 CPUs each.
+    summary: {
+      "ray.cpu_utilization": 0.62,
+      "ray.memory_used_bytes": 41 * GIB * pods,
+      "ray.object_store_used_bytes": 18.5 * GIB,
+      "ray.object_store_bytes": 30 * GIB * pods,
+      "ray.nodes": pods,
+      "ray.cpus": 8 * pods,
+    },
     attempts: [
       {
         n: 1,
@@ -189,6 +209,14 @@ function devSpec(now: Now): RaySpec {
     product: "",
     queueId: "",
     params: { "ray.version": RAY_VERSION },
+    summary: {
+      "ray.cpu_utilization": 0.08,
+      "ray.memory_used_bytes": 3.2 * GIB,
+      "ray.object_store_used_bytes": 0.25 * GIB,
+      "ray.object_store_bytes": 2 * GIB * (1 + RAY_DEV.workers),
+      "ray.nodes": 1 + RAY_DEV.workers,
+      "ray.cpus": 4 * (1 + RAY_DEV.workers),
+    },
     attempts: [
       {
         n: 1,
@@ -297,7 +325,7 @@ function buildRayRun(s: RaySpec, now: Now): RunInit {
     badges: s.sdk ? [] : [MlRunBadge.UNTRACKED],
     step: s.sdk ? BigInt(s.sdk.step) : undefined,
     totalSteps: s.sdk ? BigInt(s.sdk.totalSteps) : undefined,
-    summary: s.sdk?.summary,
+    summary: { ...s.sdk?.summary, ...s.summary },
     goodput: s.sdk?.goodput,
     createdAt: at(s.createdAt, now),
     startedAt: started,
@@ -328,7 +356,7 @@ function buildRayRun(s: RaySpec, now: Now): RunInit {
         step: s.sdk ? BigInt(s.sdk.step) : undefined,
         totalSteps: s.sdk ? BigInt(s.sdk.totalSteps) : undefined,
         goodput: s.sdk?.goodput,
-        summary: s.sdk?.summary,
+        summary: { ...s.sdk?.summary, ...s.summary },
       },
     ],
   };

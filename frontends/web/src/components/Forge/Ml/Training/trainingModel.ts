@@ -89,6 +89,57 @@ export const rayPods = (worldSize: number): string => (worldSize <= 1 ? "1 head"
 export const rayVersionOf = (run: MlRun): string => run.params["ray.version"] ?? "";
 
 /**
+ * Ray's own metrics on a Ray run: the summary keys control-plane fills from
+ * the scrape of the run's Ray nodes (internal/mltraining/raymetrics.go; forge's
+ * deploy/ray skill declares the scrape). A figure not collected is absent.
+ */
+export const RAY_SUMMARY = {
+  cpuUtilization: "ray.cpu_utilization",
+  objectStoreUsed: "ray.object_store_used_bytes",
+  objectStore: "ray.object_store_bytes",
+  memoryUsed: "ray.memory_used_bytes",
+  nodes: "ray.nodes",
+  cpus: "ray.cpus",
+} as const;
+
+export type RayMetrics = { [K in keyof typeof RAY_SUMMARY]: number | null };
+
+/** The run's Ray metrics, each null when not collected; null when none is. */
+export function rayMetricsOf(run: MlRun): RayMetrics | null {
+  const read = (key: string): number | null => {
+    const v = run.summary[key];
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  };
+  const out: RayMetrics = {
+    cpuUtilization: read(RAY_SUMMARY.cpuUtilization),
+    objectStoreUsed: read(RAY_SUMMARY.objectStoreUsed),
+    objectStore: read(RAY_SUMMARY.objectStore),
+    memoryUsed: read(RAY_SUMMARY.memoryUsed),
+    nodes: read(RAY_SUMMARY.nodes),
+    cpus: read(RAY_SUMMARY.cpus),
+  };
+  return Object.values(out).some((v) => v !== null) ? out : null;
+}
+
+/**
+ * The id of forge's built-in Ray dashboard (pkg/obsbuiltin.RayID): a project
+ * that declares Ray's telemetry ships it in its release, and the console
+ * lists it among the project's dashboards.
+ */
+export const RAY_DASHBOARD_ID = "ray";
+
+/**
+ * The listed dashboard to open for a Ray run: the Ray dashboard a project
+ * ships (a release one first), preferring the project the run's namespace
+ * names, else the newest-listed. Null when no project ships it.
+ */
+export function rayDashboardOf<T extends { ref: { kind: string; projectId: string; key: string } }>(dashboards: readonly T[], project?: string): T | null {
+  const ray = dashboards.filter((d) => d.ref.key === RAY_DASHBOARD_ID && d.ref.projectId !== "" && d.ref.kind !== "template");
+  const rank = (d: T) => (project && d.ref.projectId === project ? 0 : 2) + (d.ref.kind === "release" ? 0 : 1);
+  return [...ray].sort((a, b) => rank(a) - rank(b))[0] ?? null;
+}
+
+/**
  * The accelerators an attempt holds. A training attempt's world size is its
  * GPUs; a Ray attempt's is its pods (one head and the workers), and its GPUs
  * are the cluster's desired GPUs, which the phase carries.

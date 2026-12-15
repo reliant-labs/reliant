@@ -27,6 +27,7 @@ import {
   EmptyNote,
   endReasonOf,
   FactList,
+  fmtBytes,
   fmtMs,
   fmtPct,
   fmtTime,
@@ -51,7 +52,11 @@ import {
 import { RankHeat } from "../obs/RankHeat";
 import { attemptOfScope, attemptSubjectOf, firstCrossing, rankHeatmap, stragglersOf } from "../obs/obsModel";
 import { scopeRange, type RunScope } from "../runScope";
-import { attemptGpus, isRayRun, RAY_NOT_COLLECTED, rayPods, rayVersionOf } from "../trainingModel";
+import { useDashboardIndex } from "@/hooks/dashboard-queries";
+
+import { orgDashboardHref } from "../../../Org/OrgDashboards";
+import { useMlGate } from "../../MlParts";
+import { attemptGpus, isRayRun, RAY_NOT_COLLECTED, rayDashboardOf, rayMetricsOf, rayPods, rayVersionOf, type RayMetrics } from "../trainingModel";
 
 const SYNC = "ml-run-system";
 
@@ -159,10 +164,59 @@ function RaySystem({ scope }: { scope: RunScope }) {
           ]}
         />
       </Panel>
+      <RayMetricsPanel run={scope.run} />
       <EmptyNote>
         Nodes, ranks, GPU series and the pod-start breakdown: {RAY_NOT_COLLECTED}. Reliant reads the RayJob and its RayClusters, not the Ray pods, so it cannot place the cluster on nodes or GPUs.
       </EmptyNote>
     </div>
+  );
+}
+
+/**
+ * Ray's own metrics for the run's Ray cluster (the newest one that reported):
+ * what control-plane reads from the scrape of its Ray nodes into the run's
+ * summary, and a link to forge's built-in Ray dashboard where a project of
+ * the org ships it.
+ */
+function RayMetricsPanel({ run }: { run: Parameters<typeof rayMetricsOf>[0] }) {
+  const { orgId } = useMlGate();
+  const index = useDashboardIndex(orgId, undefined, undefined);
+  const dashboard = rayDashboardOf(index.data?.dashboards ?? [], run.project);
+  const href = dashboard ? orgDashboardHref(dashboard.ref) : "";
+  const m = rayMetricsOf(run);
+  return (
+    <Panel
+      title="Ray metrics"
+      note={m ? "the newest Ray cluster of the run, from Ray's own metrics" : undefined}
+      actions={href ? <MlLink href={href} testId="ml-system-ray-dashboard">Open Ray dashboard</MlLink> : undefined}
+      testId="ml-system-ray-metrics"
+    >
+      {m ? (
+        <RayMetricsFacts m={m} />
+      ) : (
+        <EmptyNote>
+          Not collected: no Ray node of this run reported its metrics. Declare Ray&apos;s telemetry (forge&apos;s deploy/ray skill, &quot;Metrics&quot;) to collect CPU, memory and object store use{dashboard ? "" : ", and the built-in Ray dashboard ships with it"}.
+        </EmptyNote>
+      )}
+    </Panel>
+  );
+}
+
+function RayMetricsFacts({ m }: { m: RayMetrics }) {
+  const store = m.objectStoreUsed !== null && m.objectStore ? m.objectStoreUsed / m.objectStore : null;
+  return (
+    <FactList
+      columns={2}
+      facts={[
+        { label: "CPU utilisation", value: m.cpuUtilization !== null ? <Meter ratio={m.cpuUtilization} label={fmtPct(m.cpuUtilization)} /> : "not collected" },
+        { label: "Nodes", value: m.nodes !== null ? `${m.nodes}${m.cpus !== null ? ` · ${m.cpus} CPU${m.cpus === 1 ? "" : "s"}` : ""}` : "not collected" },
+        {
+          label: "Object store",
+          value: m.objectStoreUsed !== null ? <Meter ratio={store} label={`${fmtBytes(m.objectStoreUsed)}${m.objectStore ? ` of ${fmtBytes(m.objectStore)}` : ""}`} /> : "not collected",
+        },
+        { label: "Memory used", value: m.memoryUsed !== null ? fmtBytes(m.memoryUsed) : "not collected" },
+      ]}
+    />
   );
 }
 

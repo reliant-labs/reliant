@@ -35,6 +35,7 @@ import { MlGatedView } from "@/components/Forge/Ml/MlRoute";
 
 import recordedList from "./recorded/ray/list_ml_runs.json";
 import recordedRun from "./recorded/ray/get_ml_run.json";
+import recordedCluster from "./recorded/ray/get_ml_run_raycluster.json";
 
 const WL = { localQueue: "train-queue", clusterQueue: "train-cluster-queue", flavor: "a100", gpus: 4 };
 
@@ -217,6 +218,7 @@ type Answer = "hand" | "recorded";
 /** The recording's runs by name: GetMlRun answers the recorded detail for ray-retry, the list's row (as control-plane would) for the other. */
 const recordedRuns = (recordedList as unknown as { runs: { id: string; name: string }[] }).runs;
 const RECORDED_DETAIL = recordedRun as unknown as { run: { id: string; name: string } };
+const RECORDED_CLUSTER = recordedCluster as unknown as { run: { id: string; name: string } };
 
 function transport(answer: Answer): Transport {
   return createRouterTransport(({ service }) => {
@@ -226,6 +228,7 @@ function transport(answer: Answer): Transport {
       getMlRun: (req) => {
         if (answer === "recorded") {
           if (req.run === RECORDED_DETAIL.run.name || req.run === RECORDED_DETAIL.run.id) return fromJson(GetMlRunResponseSchema, recordedRun as unknown as JsonValue);
+          if (req.run === RECORDED_CLUSTER.run.name || req.run === RECORDED_CLUSTER.run.id) return fromJson(GetMlRunResponseSchema, recordedCluster as unknown as JsonValue);
           const row = recordedRuns.find((r) => r.name === req.run || r.id === req.run);
           if (!row) throw new ConnectError("no such run", Code.NotFound);
           return fromJson(GetMlRunResponseSchema, { run: row } as unknown as JsonValue);
@@ -455,5 +458,15 @@ describe("ML Training on the real KubeRay recording (control-plane#5119)", () =>
     expect(screen.getByTestId("ml-run-workload")).toHaveTextContent("raycluster-ray-standalone-00001");
     expect(screen.getByTestId("ml-run-failures")).toHaveTextContent("No Ray cluster of this run has failed.");
     noNumbersInvented(screen.getByTestId("ml-page-run"));
+  });
+
+  it("the standalone RayCluster's System tab: Ray's own metrics as the live scrape recorded them", async () => {
+    mount(["ray-standalone", "phases", "train"], "?attempt=1&tab=system", "recorded");
+    const panel = await screen.findByTestId("ml-system-ray-metrics");
+    expect(panel).toHaveTextContent("Nodes1 · 1 CPU");
+    expect(panel).toHaveTextContent(/CPU utilisation\d+%/);
+    expect(panel).toHaveTextContent(/Object store0 B of \d+(\.\d)? MiB/);
+    expect(panel).toHaveTextContent(/Memory used\d+(\.\d)? GiB/);
+    expect(panel.textContent).not.toMatch(/not collected|NaN|undefined/);
   });
 });
