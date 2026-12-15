@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -45,7 +46,7 @@ func seedMultiRepoProject(t *testing.T, ctx context.Context, repo *db.Repo, user
 		{ID: uuid.NewString(), ProjectID: p.ID, Name: "scratch", RelativePath: "scratch"},
 	} {
 		r.CreatedAt, r.UpdatedAt = now, now
-		require.NoError(t, repo.CreateRepo(ctx, r))
+		require.NoError(t, rowreads.Of(repo).CreateRepo(ctx, r))
 	}
 	return p
 }

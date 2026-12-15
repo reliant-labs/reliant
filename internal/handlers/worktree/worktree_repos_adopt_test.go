@@ -215,7 +215,7 @@ func TestWorkspaceReposRegistersANestedRepoClonedLater(t *testing.T) {
 	project := newAdoptTestProject(t, repo)
 	now := time.Now().UTC()
 	for _, rel := range []string{"forge", "reliant"} {
-		require.NoError(t, repo.CreateRepo(ctx, &core.Repo{ID: uuid.NewString(), ProjectID: project.ID, Name: rel, RelativePath: rel, CreatedAt: now, UpdatedAt: now}))
+		require.NoError(t, rowreads.Of(repo).CreateRepo(ctx, &core.Repo{ID: uuid.NewString(), ProjectID: project.ID, Name: rel, RelativePath: rel, CreatedAt: now, UpdatedAt: now}))
 	}
 	router := &adoptTestDaemonRouter{discovered: []map[string]any{
 		{"relative_path": "forge", "name": "forge"},

@@ -7,6 +7,7 @@ import Button from "@/components/forge-ui/button";
 import { ensureProject, finalizeOnboardingSideEffects } from "../useOnboardingComplete";
 import { leaveOnboarding } from "../leaveOnboarding";
 import { markOnboardingFinalized } from "../analytics";
+import { describeOnboardingFailure } from "../onboardingErrors";
 import { ProvisioningGate } from "../ProvisioningGate";
 import { useCommitLaunchPlan } from "../useCommitLaunchPlan";
 import type { StepProps } from "../types";
@@ -46,7 +47,7 @@ export function FinishStep({ plan, updatePlan, onBack, returnTo }: StepProps) {
       await runCommit(plan);
     } catch (err) {
       logger.warn("[FinishStep] finalize failed", err);
-      setError(err instanceof Error ? err.message : "Failed to finish onboarding");
+      setError(describeOnboardingFailure(err, "We couldn't finish setting up. Try again."));
     }
   }, [completeOnboardingMutation, plan, runCommit]);
 
