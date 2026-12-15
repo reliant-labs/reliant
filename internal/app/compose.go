@@ -1350,6 +1350,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		ProjectRows:      store.NewProjectExtStore(g.Database().ORM()), TriggerEvents: store.NewTriggerEventExtStore(g.Database().ORM()),
 		Questions:         store.NewQuestionExtStore(g.Database().ORM()),
 		Spawns:            store.NewToolCallExtStore(g.Database().ORM()),
+		ChatProjects:      store.NewChatProjectExtStore(g.Database().ORM()),
 		Selections:        store.NewChatSelectionExtStore(g.Database().ORM()),
 		Messages:          store.NewMessageExtStore(g.Database().ORM()),
 		ToolBlocks:        store.NewMessageContentBlockExtStore(g.Database().ORM()),

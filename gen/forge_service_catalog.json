@@ -89428,6 +89428,17 @@
     },
     {
       "consumer": "Chat",
+      "field": "ChatProjects",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ChatProjects",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "ChatRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ChatRows",
       "methods": [],

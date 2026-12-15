@@ -64,7 +64,7 @@ func TestChatSnapshot_ToolCallsAreBoundedToWindowAndLive(t *testing.T) {
 		}
 		require.NoError(t, repo.UpsertToolCall(ctx, call))
 		// Stale history for every call: the old read would have replayed this.
-		require.NoError(t, repo.EmitToolCallUpdate(ctx, fixture.ChatID, db.ToolCallUpdate{
+		require.NoError(t, db.EmitToolCallUpdate(ctx, repo, fixture.ChatID, db.ToolCallUpdate{
 			ToolCallID: id, ToolName: "bash", Status: db.ToolCallStatusPending,
 		}))
 	}
