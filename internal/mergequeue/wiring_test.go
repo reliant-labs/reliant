@@ -110,7 +110,7 @@ func TestTheQueueRejectsABuildReportOutsideItsRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := mergequeue.New(mergequeue.Deps{Store: f.db, Leader: mergequeue.AdvisoryLeader{Locks: locks}, Refs: f.wd, Builder: lie, Gate: f.gate, Authorizer: f.auth})
+	s, err := mergequeue.New(mergequeue.Deps{Store: f.db, PRs: f.pipelines, Decisions: f.decisions, Leader: mergequeue.AdvisoryLeader{Locks: locks}, Refs: f.wd, Builder: lie, Gate: f.gate, Authorizer: f.auth})
 	if err != nil {
 		t.Fatal(err)
 	}

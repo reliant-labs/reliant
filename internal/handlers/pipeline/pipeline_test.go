@@ -288,7 +288,7 @@ func TestPipelineReadsNeedOrgMembership(t *testing.T) {
 		head_sha, snapshot_at, observed_at) VALUES ('rec-1', 'github', ?, ?, ?, 17, 'open', 'aaaa', now(), now())`,
 		install, repoGHID, repoName).Exec(ctx)
 	require.NoError(t, err)
-	_, _, err = e.repo.EnsurePRPipeline(ctx, core.PRPipelineNew{RecordID: "rec-1", OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(),
+	_, _, err = store.EnsurePRPipeline(ctx, e.repo.ORM(), core.PRPipelineNew{RecordID: "rec-1", OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(),
 		State: core.PRPipelineAwaitingReview, StateHeadSHA: "aaaa"})
 	require.NoError(t, err)
 	_, _, err = e.repo.EnqueueQueueEntry(ctx, core.QueueEntryNew{ID: "q-1", OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(),
