@@ -33,7 +33,7 @@ func TestCapabilityGrantsListAndRevoke(t *testing.T) {
 	require.NoError(t, err)
 	svc := pipeline.NewTestPipeline(t, pipeline.WithPipelineDeps(pipeline.Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{}, Pipeline: &configv1.PipelineConfig{Enabled: true},
-		Store: pipelinestore.WithRepo(e.repo), Grants: g,
+		Store: pipelinestore.WithRepo(e.repo), Queue: store.NewPipelineQueueExtStore(e.repo.ORM()), Grants: g,
 	}))
 	f := grantstest.Seed(t, e.repo, adminID, org, "p-ada")
 	meta, _ := json.Marshal(core.CapabilityGrantRequest{Kind: core.ApprovalKindPipelineCapabilityGrant,

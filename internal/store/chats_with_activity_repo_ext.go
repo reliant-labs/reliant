@@ -136,10 +136,59 @@ func whereProjectIn(column string, projects []string) orm.QueryOption {
 	return orm.WhereIn(column, projects)
 }
 
+// searchChatsSQL finds a user's chats whose title, or any text block of any
+// of their messages, contains ?5, a pattern matched case-insensitively with
+// its wildcards escaped (orm.EscapeLike).
+//
+// The match is per chat, not per message: the title is tested first, and the
+// messages only by an EXISTS that stops at the first matching block, so no
+// chat's whole transcript is joined in and de-duplicated. The hits are
+// picked, ordered and paged over chats k, as listArchivedChatsSQL does, with
+// k's origin/adopted_at clause (the base-column half of list_in_sidebar)
+// leaving an automation's runs out before their messages are read; only the
+// page then joins the view for its computed columns.
+//
+// ?1 narrows it to one project ("" searches all of the user's), ?2 to one
+// state (NULL: any), and ?3/?4 to one org as listArchivedChatsSQL's ?1/?2 do.
+// ?6/?7 are LIMIT (NULL: no limit) and OFFSET.
+//
+// block_type 1 is CONTENT_BLOCK_TYPE_TEXT.
+var searchChatsSQL = `
+SELECT
+    ` + columnsOf[ChatsWithActivity]("c") + `
+FROM (
+    SELECT k.id, k.last_active
+    FROM chats k
+    JOIN chats_with_activity s ON s.id = k.id
+    WHERE k.user_id = ?0
+      AND (k.origin IS NULL OR k.origin = 1 OR k.adopted_at IS NOT NULL)
+      AND s.list_in_sidebar
+      AND (?1 = '' OR k.project_id = ?1)
+      AND (?2::integer IS NULL OR k.state = ?2::integer)
+      AND (?3 = '' OR k.org_id = ?3 OR (?4 AND k.org_id IS NULL))
+      AND NOT EXISTS (SELECT 1 FROM projects dp WHERE dp.id = k.project_id AND dp.delete_after IS NOT NULL)
+      AND (
+        k.title ILIKE ?5 ESCAPE '\'
+        OR EXISTS (
+          SELECT 1
+          FROM messages m
+          JOIN message_content_blocks b ON b.message_id = m.id
+          WHERE m.chat_id = k.id
+            AND b.block_type = 1
+            AND b.content ILIKE ?5 ESCAPE '\'
+        )
+      )
+    ORDER BY k.last_active DESC, k.id DESC
+    LIMIT ?6 OFFSET ?7
+) hit
+JOIN chats_with_activity c ON c.id = hit.id
+ORDER BY hit.last_active DESC, hit.id DESC`
+
 // SearchChats lists a user's chats whose title, or any text block of any of
-// their messages, contains the query; most recently active first. A non-empty
-// ProjectID narrows it to that project; empty searches all of the user's. A
-// blank query matches nothing.
+// their messages, contains the query, ignoring case and taking %, _ and \ as
+// themselves; most recently active first. A non-empty ProjectID narrows it to
+// that project; empty searches all of the user's. A blank query matches
+// nothing.
 //
 // It searches the chat list, so it applies the chat list's policy
 // (list_in_sidebar): an automation's runs are searched in Runs, not here.
@@ -148,37 +197,22 @@ func SearchChats(ctx context.Context, db orm.Context, f core.ChatSearchFilters) 
 	if query == "" {
 		return []*core.Chat{}, nil
 	}
-	pattern := "%" + query + "%"
-	var rows []*ChatsWithActivity
-	q := db.Bun().NewSelect().Model(&rows).Distinct().
-		Join("LEFT JOIN messages m ON chats_with_activity.id = m.chat_id").
-		// block_type 1 is CONTENT_BLOCK_TYPE_TEXT.
-		Join("LEFT JOIN message_content_blocks mcb ON m.id = mcb.message_id AND mcb.block_type = 1").
-		Where("chats_with_activity.user_id = ?", f.UserID).
-		Where("chats_with_activity.list_in_sidebar").
-		Where("NOT EXISTS (SELECT 1 FROM projects dp WHERE dp.id = chats_with_activity.project_id AND dp.delete_after IS NOT NULL)")
-	if f.ProjectID != "" {
-		q = q.Where("chats_with_activity.project_id = ?", f.ProjectID)
-	}
-	if f.State != nil {
-		q = q.Where("chats_with_activity.state = ?", *f.State)
-	}
+	pattern := "%" + orm.EscapeLike(query) + "%"
+	orgID, unassigned := "", false
 	if f.Org != nil {
-		if f.Org.IncludeUnassigned {
-			q = q.Where("(chats_with_activity.org_id = ? OR chats_with_activity.org_id IS NULL)", f.Org.OrgID)
-		} else {
-			q = q.Where("chats_with_activity.org_id = ?", f.Org.OrgID)
-		}
+		orgID, unassigned = f.Org.OrgID, f.Org.IncludeUnassigned
 	}
-	q = q.Where("(chats_with_activity.title LIKE ? OR mcb.content LIKE ?)", pattern, pattern).
-		OrderExpr("chats_with_activity.last_active DESC")
+	var state *int32
+	if f.State != nil {
+		s := int32(*f.State)
+		state = &s
+	}
+	var limit *int
 	if f.Limit > 0 {
-		q = q.Limit(int64(f.Limit))
+		limit = &f.Limit
 	}
-	if f.Offset > 0 {
-		q = q.Offset(int64(f.Offset))
-	}
-	if err := q.Scan(ctx); err != nil {
+	var rows []*ChatsWithActivity
+	if err := db.Bun().NewRaw(searchChatsSQL, f.UserID, f.ProjectID, state, orgID, unassigned, pattern, limit, max(f.Offset, 0)).Scan(ctx, &rows); err != nil {
 		return nil, fmt.Errorf("failed to search chats: %w", err)
 	}
 	return chatsFromView(rows), nil

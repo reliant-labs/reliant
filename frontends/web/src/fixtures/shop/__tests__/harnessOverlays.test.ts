@@ -6,6 +6,7 @@
 import { createClient } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { TestsService } from "@/gen/controlplane/services/tests/v1/tests_pb";
 import { BackgroundService } from "@/gen/reliant/v1/background_pb";
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
@@ -116,5 +117,22 @@ describe("the shop app pack's overlays", () => {
     expect(outcome).toBe("pending");
     abort.abort();
     await expect(call).rejects.toThrow();
+  });
+
+  it("overview-portfolio: more than shop live, its reads across projects answered", async () => {
+    const transport = served("overview-portfolio");
+    const deploy = createClient(DeployService, transport);
+    const envs = (await deploy.listEnvironments({})).environments;
+    expect(envs.map((e) => e.project)).toEqual(expect.arrayContaining(["shop", "billing", "mobile-api", "docs"]));
+    const billing = envs.find((e) => e.project === "billing")!;
+    const status = await deploy.getStatus({ environmentId: billing.id });
+    expect(status.deployments.map((d) => d.deployment?.name)).toEqual(["billing-api", "ledger-worker", "invoicer"]);
+    const releases = (await deploy.listReleases({ projects: ["billing", "shop"], limit: 50 })).releases;
+    expect(new Set(releases.map((r) => r.project))).toEqual(new Set(["billing", "shop"]));
+    const portfolio = await createClient(TestsService, transport).getTestPortfolio({ projects: ["billing", "shop", "design-system"] });
+    expect(portfolio.projects.map((row) => [row.project, row.hasRuns])).toEqual([["billing", true], ["shop", true], ["design-system", true]]);
+    expect(portfolio.totals?.passRateRuns).toBe(portfolio.projects.reduce((sum, row) => sum + row.passRateRuns, 0));
+    const catalog = await createClient(ProjectService, transport).listProjectsWithApps({});
+    expect(catalog.projects.filter((row) => row.project?.name === "infra").map((row) => row.project?.path)).toEqual(["/home/alex/code/infra", "/home/alex/work/infra"]);
   });
 });

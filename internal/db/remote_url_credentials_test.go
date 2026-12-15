@@ -58,7 +58,7 @@ func TestStoreNeverPersistsRemoteCredentials(t *testing.T) {
 
 	now := time.Now().UTC()
 	r := &core.Repo{ID: "rc-repo", ProjectID: p.ID, Name: "app", RelativePath: ".", RemoteURL: &leaked, CreatedAt: now, UpdatedAt: now}
-	require.NoError(t, repo.CreateRepo(ctx, r))
+	require.NoError(t, store.InsertRepo(ctx, repo.ORM(), r))
 	assert.Equal(t, cleanRemote, rawRemote(t, raw, "repos", r.ID).String, "CreateRepo")
 
 	// A lookup by the leaked form finds the clean row: a caller that still
@@ -76,7 +76,7 @@ func TestStoreNeverPersistsRemoteCredentials(t *testing.T) {
 	gp, err := store.GetProject(ctx, repo.ORM(), p.ID)
 	require.NoError(t, err)
 	assert.Equal(t, cleanRemote, *gp.RemoteURL, "GetProject")
-	gr, err := repo.GetRepo(ctx, r.ID)
+	gr, err := store.GetRepo(ctx, repo.ORM(), r.ID)
 	require.NoError(t, err)
 	assert.Equal(t, cleanRemote, *gr.RemoteURL, "GetRepo")
 	lr, err := store.ListReposByProject(ctx, repo.ORM(), p.ID)

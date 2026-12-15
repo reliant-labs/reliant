@@ -99,8 +99,8 @@ func (f *deleteAuthFixture) withApps() {
 		{"root-" + f.project, "", []core.RepoForgeApp{{Subpath: "", Name: "doomed-app"}, {Subpath: "tools", Name: "doomed-tools"}}},
 		{"nested-" + f.project, "nested", []core.RepoForgeApp{{Subpath: "", Name: "nested-app"}}},
 	} {
-		require.NoError(f.t, f.repo.CreateRepo(ctx, &core.Repo{ID: r.id, ProjectID: f.project, Name: r.id, RelativePath: r.rel, CreatedAt: deleteNow, UpdatedAt: deleteNow}))
-		require.NoError(f.t, f.repo.SetRepoForgeApps(ctx, r.id, r.apps, true))
+		require.NoError(f.t, rowreads.Of(f.repo).CreateRepo(ctx, &core.Repo{ID: r.id, ProjectID: f.project, Name: r.id, RelativePath: r.rel, CreatedAt: deleteNow, UpdatedAt: deleteNow}))
+		require.NoError(f.t, rowreads.Of(f.repo).SetRepoForgeApps(ctx, r.id, r.apps, true))
 	}
 }
 
@@ -412,8 +412,8 @@ func TestDeleteProject_KeepsAnOwnedAppAnotherProjectNames(t *testing.T) {
 			org, other := deleteOrg, "other-"+f.project
 			require.NoError(t, f.repo.CreateProject(ctx, &db.Project{ID: other, UserID: f.admin, OrgID: &org, Name: "other",
 				Path: "/home/admin/" + other, CreatedAt: deleteNow, UpdatedAt: deleteNow, LastActive: deleteNow}))
-			require.NoError(t, f.repo.CreateRepo(ctx, &core.Repo{ID: "root-" + other, ProjectID: other, Name: other, CreatedAt: deleteNow, UpdatedAt: deleteNow}))
-			require.NoError(t, f.repo.SetRepoForgeApps(ctx, "root-"+other, []core.RepoForgeApp{{Subpath: "", Name: "doomed-app"}}, true))
+			require.NoError(t, rowreads.Of(f.repo).CreateRepo(ctx, &core.Repo{ID: "root-" + other, ProjectID: other, Name: other, CreatedAt: deleteNow, UpdatedAt: deleteNow}))
+			require.NoError(t, rowreads.Of(f.repo).SetRepoForgeApps(ctx, "root-"+other, []core.RepoForgeApp{{Subpath: "", Name: "doomed-app"}}, true))
 			_, err := f.repo.ORM().Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project) VALUES
 				(?0, 'doomed-app', ?1, 'checkout', false)`, org, f.project).Exec(ctx)
 			require.NoError(t, err)

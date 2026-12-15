@@ -62,9 +62,12 @@ type fixture struct {
 	db  pipelinestore.Repo
 	raw *sql.DB
 	// pipelines and decisions are the generated stores of pr_pipeline
-	// (with its verdicts) and of the owner decisions, over db.
+	// (with its verdicts) and of the owner decisions, over db; qstore is
+	// the queue's tables and records its PR record reads.
 	pipelines store.PipelinePrExtStore
 	decisions store.PipelineDecisionExtStore
+	qstore    store.PipelineQueueExtStore
+	records   store.PipelineSchedulerExtStore
 	g         *fakegithub.GitHub
 	r         *fakegithub.Repo
 	repo      *core.PipelineRepo
@@ -107,6 +110,7 @@ func newFixture(t *testing.T, mode core.PipelineRepoMode) *fixture {
 	return &fixture{
 		t: t, ctx: ctx, db: repo, raw: raw, g: g, r: r, repo: pr,
 		pipelines: store.NewPipelinePrExtStore(repo.ORM()), decisions: store.NewPipelineDecisionExtStore(repo.ORM()),
+		qstore: store.NewPipelineQueueExtStore(repo.ORM()), records: store.NewPipelineSchedulerExtStore(repo.ORM()),
 		wd:   localBuilder{job: candidate.Job{Ports: candidate.Ports{Git: wk, Remote: r.URL(), GitHub: g}}, g: g},
 		gate: &fakeGate{g: g, r: r}, land: &fakeLander{}, auth: &fakeAuth{}, prs: map[string]*testPR{},
 	}
@@ -137,7 +141,7 @@ func (f *fixture) schedulerWith(builder mergequeue.Builder) *mergequeue.Schedule
 		f.t.Fatal(err)
 	}
 	s, err := mergequeue.New(mergequeue.Deps{
-		Store: f.db, PRs: f.pipelines, Decisions: f.decisions, Leader: mergequeue.AdvisoryLeader{Locks: locks},
+		Store: f.db, PRs: f.pipelines, Decisions: f.decisions, Queue: f.qstore, Records: f.records, Leader: mergequeue.AdvisoryLeader{Locks: locks},
 		Refs: f.wd, Builder: builder, Gate: f.gate, Lander: f.land, Authorizer: f.auth,
 	})
 	if err != nil {
@@ -214,7 +218,7 @@ func (f *fixture) pass(p *testPR, head string) {
 func (f *fixture) queue(branch string, priority int, files map[string]string) *testPR {
 	f.t.Helper()
 	p := f.open(branch, priority, files)
-	e, _, err := f.db.EnqueueQueueEntry(f.ctx, core.QueueEntryNew{
+	e, _, err := f.qstore.EnqueueQueueEntry(f.ctx, core.QueueEntryNew{
 		OrgID: testOrg, ProjectID: testProject, RepoID: f.repo.ID, RecordID: p.recordID, HeadSHA: p.head, Priority: priority,
 	})
 	if err != nil {
@@ -235,7 +239,7 @@ func (f *fixture) tick(s *mergequeue.Scheduler) mergequeue.Report {
 
 func (f *fixture) batch(id string) *core.QueueBatch {
 	f.t.Helper()
-	b, err := f.db.GetQueueBatch(f.ctx, id)
+	b, err := f.qstore.GetQueueBatch(f.ctx, id)
 	if err != nil || b == nil {
 		f.t.Fatalf("batch %s: %v %v", id, b, err)
 	}
