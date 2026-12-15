@@ -107,4 +107,26 @@ describe("MobileChatSearchTab", () => {
     renderTab("nonexistent");
     expect(await screen.findByText(/no chats found/i)).toBeInTheDocument();
   });
+
+  it("does not call server hits title matches", async () => {
+    search.mockResolvedValue([{ id: "c1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" }]);
+    renderTab("login");
+    expect(await screen.findByText("Fix login bug")).toBeInTheDocument();
+    expect(screen.queryByText(/title matches only/i)).not.toBeInTheDocument();
+  });
+
+  it("says the hits are title matches only when the server search fails", async () => {
+    search.mockRejectedValue(new Error("deadline exceeded"));
+    renderTab("LOGIN");
+    expect(await screen.findByText(/showing title matches only/i)).toBeInTheDocument();
+    expect(screen.getByText("Fix login bug")).toBeInTheDocument();
+    expect(screen.queryByText("Add search screen")).not.toBeInTheDocument();
+  });
+
+  it("says so too when the title-only fallback finds nothing", async () => {
+    search.mockRejectedValue(new Error("deadline exceeded"));
+    renderTab("nonexistent");
+    expect(await screen.findByText(/showing title matches only/i)).toBeInTheDocument();
+    expect(screen.getByText(/no chats found/i)).toBeInTheDocument();
+  });
 });
