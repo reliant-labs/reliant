@@ -28,7 +28,7 @@ var machineFingerprintPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 type daemonFingerprintLookup interface {
 	ListDaemonsByMachineFingerprint(ctx context.Context, userID, fingerprint string) ([]*db.Daemon, error)
 	IsDaemonIDAttached(ctx context.Context, daemonID string, staleThreshold time.Duration) (bool, error)
-	ClaimOfflineDaemon(ctx context.Context, daemonID, userID, credentialOrg string, staleThreshold time.Duration) (bool, error)
+	ClaimOfflineDaemon(ctx context.Context, daemonID, userID, credentialOrg string, attachedAt time.Time, staleThreshold time.Duration) (bool, error)
 }
 
 // unboundRegistration is what an unbound registration that asserted no
@@ -41,8 +41,16 @@ type unboundRegistration struct {
 	// fingerprint is the validated DaemonRegister.machine_fingerprint, ""
 	// when the daemon sent none (a managed or containerized daemon, or one
 	// that predates the field) or sent a malformed one.
-	fingerprint string
-	hostname    string
+	fingerprint   string
+	hostname      string
+	reservation   *machineReservation
+	candidateOnly bool
+}
+
+// machineReservation fences cleanup to the lease this registration acquired.
+type machineReservation struct {
+	daemonID   string
+	attachedAt time.Time
 }
 
 // validMachineFingerprint returns the fingerprint a registration sent when
@@ -169,12 +177,19 @@ type fingerprintFilteredLookup struct {
 }
 
 func claimMachineID(ctx context.Context, repo daemonFingerprintLookup, reg unboundRegistration, id string) string {
-	claimed, err := repo.ClaimOfflineDaemon(ctx, id, reg.userID, reg.credentialOrg, fingerprintAttachmentStaleThreshold)
+	if reg.candidateOnly {
+		return id
+	}
+	attachedAt := leaseTime(time.Now())
+	claimed, err := repo.ClaimOfflineDaemon(ctx, id, reg.userID, reg.credentialOrg, attachedAt, fingerprintAttachmentStaleThreshold)
 	if err != nil {
 		logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Could not claim an offline machine; generating a new id", "error", err, "daemonID", id)
 	}
 	if !claimed || err != nil {
 		return uuid.NewString()
+	}
+	if reg.reservation != nil {
+		*reg.reservation = machineReservation{daemonID: id, attachedAt: attachedAt}
 	}
 	return id
 }

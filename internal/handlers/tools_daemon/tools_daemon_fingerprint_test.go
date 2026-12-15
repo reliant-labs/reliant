@@ -53,7 +53,7 @@ func (f *fakeFingerprintRepo) IsDaemonIDAttached(_ context.Context, daemonID str
 	return f.attached[daemonID], nil
 }
 
-func (f *fakeFingerprintRepo) ClaimOfflineDaemon(_ context.Context, daemonID, _, _ string, _ time.Duration) (bool, error) {
+func (f *fakeFingerprintRepo) ClaimOfflineDaemon(_ context.Context, daemonID, _, _ string, _ time.Time, _ time.Duration) (bool, error) {
 	if f.attachErr != nil {
 		return false, f.attachErr
 	}

@@ -54,8 +54,9 @@ export interface AuthTokenProvider {
 
   /**
    * Whether the credential is a long-lived API key rather than a session.
-   * A key cannot be refreshed, so a 401 that only says a person-only RPC
-   * refused a machine credential must not sign it out; every other 401 does.
+   * A key cannot be refreshed, so a 401 signs it out only once the reliant
+   * api-server, asked directly, rejects the key itself; a person-only RPC
+   * refusing a valid key does not (transport.ts probeCredential).
    * Optional: a provider without it is treated as a session.
    */
   isApiKey?(): boolean;

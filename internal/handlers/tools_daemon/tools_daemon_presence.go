@@ -135,6 +135,58 @@ func (s *Service) recordMachineHealth(ctx context.Context, conn *daemonConnectio
 	conn.lastHealth, conn.healthWritten = next, true
 }
 
+// recordUpgrade stores the restart a heartbeat reported on the attachment
+// lease when it differs from what this connection last stored. Heartbeats
+// repeat the status every 15s while a restart is in progress; only a new
+// state, deadline or explanation is written. The routing decision does not
+// wait for this: the receive loop stops sending tool requests the moment it
+// reads the heartbeat (recordUpgradeStatus).
+func (s *Service) recordUpgrade(ctx context.Context, conn *daemonConnection, st *reliantv1.DaemonUpgradeStatus) {
+	next := upgradeFromHeartbeat(st)
+	if conn.upgradeWritten && next == conn.lastUpgrade {
+		return
+	}
+	if !conn.upgradeWritten && next == (db.DaemonUpgrade{}) {
+		// A new lease starts with none stored (UpsertDaemonAttachment).
+		conn.upgradeWritten = true
+		return
+	}
+	if s.deps.Attachments == nil {
+		return
+	}
+	if err := s.deps.Attachments.SetDaemonAttachmentUpgrade(ctx, conn.daemonID, next); err != nil {
+		logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Failed to record the daemon's restart", "error", err, "daemonID", conn.daemonID)
+		return
+	}
+	conn.lastUpgrade, conn.upgradeWritten = next, true
+	// Tell the user's clients to re-read the daemon list now, not at their
+	// next poll: chats waiting on this machine say why.
+	s.publishDaemonListChanged(conn.userID, conn.daemonID)
+}
+
+// upgradeFromHeartbeat is the stored form of a heartbeat's restart status;
+// the zero value for none (no status, CURRENT, or a state this gateway does
+// not know).
+func upgradeFromHeartbeat(st *reliantv1.DaemonUpgradeStatus) db.DaemonUpgrade {
+	switch st.GetState() {
+	case reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_UNSPECIFIED,
+		reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_CURRENT:
+		return db.DaemonUpgrade{}
+	}
+	name, ok := reliantv1.DaemonUpgradeState_name[int32(st.GetState())]
+	if !ok {
+		return db.DaemonUpgrade{}
+	}
+	u := db.DaemonUpgrade{
+		State:  strings.ToLower(strings.TrimPrefix(name, "DAEMON_UPGRADE_STATE_")),
+		Detail: st.GetDetail(),
+	}
+	if ms := st.GetDeadlineUnixMs(); ms > 0 {
+		u.Deadline = time.UnixMilli(ms).UTC()
+	}
+	return u
+}
+
 // machineHealthFromHeartbeat is the stored form of a heartbeat's health:
 // degraded only when the daemon says so, healthy otherwise (unset, OK, or a
 // state this gateway does not know).

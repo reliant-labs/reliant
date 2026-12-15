@@ -197,7 +197,7 @@ func (c *Controller) ListUsableSecrets(ctx context.Context, userID string, f too
 	jwt, ok := c.session(userID)
 	if !ok || strings.TrimSpace(jwt) == "" {
 		// The user's state to fix, not a fault of ours: logged at INFO.
-		return tools.SecretListing{}, svcerr.FailedPrecondition("no live sign-in to act as the user: they can run `reliant secret list` or open the Secrets page, or send a message in this chat to refresh the session")
+		return tools.SecretListing{}, svcerr.FailedPrecondition("no live sign-in to act as the user: they can run `reliant secret list` or open the Secrets page, or, signed in to Reliant, send a message in this chat or answer its question, which hands this run their current sign-in")
 	}
 	listing, err := List(ctx, c.client, jwt, f)
 	if err != nil {

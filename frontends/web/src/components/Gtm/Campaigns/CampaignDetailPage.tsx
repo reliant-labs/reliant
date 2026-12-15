@@ -8,9 +8,11 @@
  *   Overview   the goal, the agent direction (direction_md, who last changed
  *              it and when; a person edits it, and once the campaign is live
  *              an agent can only propose a change), and the Steps checklist.
+ *   Prospects  the campaign's contacts with their status, picked in bulk to
+ *              set a status, add to another campaign or research; CSV import.
  *   Workflows  the linked workflows, and "Create a tailored workflow".
  *
- * Prospects (U3), Items and Activity (U2) join as more tabs.
+ * Items and Activity (U2) join as more tabs.
  */
 
 import { Code } from "@connectrpc/connect";
@@ -37,13 +39,15 @@ import { PersonOnlyTag } from "../shared/PersonAction";
 import { CampaignStatusBadge, CategoryIcon, formatDay, formatWhen } from "../shared/ui";
 import { useGtmWriteError } from "../shared/writes";
 import { CampaignForm } from "./CampaignForm";
+import { ProspectsPanel } from "./Prospects";
 import { StepsPanel } from "./Steps";
 import { WorkflowsPanel } from "./Workflows";
 
-export type CampaignTab = "overview" | "workflows";
+export type CampaignTab = "overview" | "prospects" | "workflows";
 
 const TABS: { id: CampaignTab; label: string }[] = [
   { id: "overview", label: "Overview" },
+  { id: "prospects", label: "Prospects" },
   { id: "workflows", label: "Workflows" },
 ];
 
@@ -51,7 +55,7 @@ const TABS: { id: CampaignTab; label: string }[] = [
 export const DIRECTION_MAX = 20000;
 
 export function campaignTabOf(param: unknown): CampaignTab {
-  return param === "workflows" ? "workflows" : "overview";
+  return param === "workflows" || param === "prospects" ? param : "overview";
 }
 
 /** "Last changed by Ada (a person), Nov 20" / "by an agent"; empty when it was never set. */
@@ -175,6 +179,8 @@ export function CampaignDetailView() {
           </div>
           <StepsPanel campaignId={campaign.id} />
         </div>
+      ) : tab === "prospects" ? (
+        <ProspectsPanel campaign={campaign} />
       ) : (
         <WorkflowsPanel campaign={campaign} />
       )}

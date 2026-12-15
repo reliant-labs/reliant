@@ -18,7 +18,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=34dab6f223eb085e45a449d7cb96620633940ee7f951fafa4a634dc8a8ec2cba
+// forge:hash=02bbca35fbbc89fc552450343c4cb905626d53b6a0260981169d765fda78bd3e
 
 // MockService is a test mock for the Service interface.
 //
@@ -29,14 +29,15 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	CredentialFunc         func(context.Context, httpaction.CredentialRequest) (httpaction.Credential, error)
-	UsableIntegrationsFunc func(context.Context, string, map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
-	UsableConnectionsFunc  func(context.Context, string, map[string]string) (map[string]bool, error)
-	ForTriggerFunc         func(context.Context, string) (httpaction.Credential, error)
-	BrokerFunc             func(string) (DelegatedBroker, bool)
-	ForUserFunc            func(string) httpaction.CredentialSource
-	AdmitIntegrationFunc   func(context.Context, string, string) (context.Context, error)
-	RunOrgOfFunc           func(context.Context, string) (string, error)
+	CredentialFunc             func(context.Context, httpaction.CredentialRequest) (httpaction.Credential, error)
+	UsableIntegrationsFunc     func(context.Context, string, map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
+	UsableConnectionsFunc      func(context.Context, string, map[string]string) (map[string]bool, error)
+	ForTriggerFunc             func(context.Context, string) (httpaction.Credential, error)
+	BrokerFunc                 func(string) (DelegatedBroker, bool)
+	ForUserFunc                func(string) httpaction.CredentialSource
+	AdmitIntegrationFunc       func(context.Context, string, string) (context.Context, error)
+	RunOrgOfFunc               func(context.Context, string) (string, error)
+	ActivationRepositoryOfFunc func(context.Context, string) (string, error)
 }
 
 // Credential records the call and delegates to CredentialFunc when set.
@@ -109,6 +110,15 @@ func (m *MockService) RunOrgOf(ctx context.Context, runID string) (string, error
 		return m.RunOrgOfFunc(ctx, runID)
 	}
 	return "", contractkit.MockNotSet("MockService", "RunOrgOf")
+}
+
+// ActivationRepositoryOf records the call and delegates to ActivationRepositoryOfFunc when set.
+func (m *MockService) ActivationRepositoryOf(ctx context.Context, runID string) (string, error) {
+	m.Recorder.Record("ActivationRepositoryOf", ctx, runID)
+	if m.ActivationRepositoryOfFunc != nil {
+		return m.ActivationRepositoryOfFunc(ctx, runID)
+	}
+	return "", contractkit.MockNotSet("MockService", "ActivationRepositoryOf")
 }
 
 // MockServiceCredentialCall is one recorded call of MockService.Credential, one
@@ -266,6 +276,26 @@ func (m *MockService) RunOrgOfCalls() []MockServiceRunOrgOfCall {
 	var out []MockServiceRunOrgOfCall
 	for _, c := range m.Recorder.Calls("RunOrgOf") {
 		var r MockServiceRunOrgOfCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.RunID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceActivationRepositoryOfCall is one recorded call of MockService.ActivationRepositoryOf, one
+// field per parameter.
+type MockServiceActivationRepositoryOfCall struct {
+	Ctx   context.Context
+	RunID string
+}
+
+// ActivationRepositoryOfCalls returns every recorded ActivationRepositoryOf call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ActivationRepositoryOf").
+func (m *MockService) ActivationRepositoryOfCalls() []MockServiceActivationRepositoryOfCall {
+	var out []MockServiceActivationRepositoryOfCall
+	for _, c := range m.Recorder.Calls("ActivationRepositoryOf") {
+		var r MockServiceActivationRepositoryOfCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.RunID, _ = c.Args[1].(string)
 		out = append(out, r)

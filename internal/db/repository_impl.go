@@ -1582,8 +1582,7 @@ func (r *Repo) IsDaemonAttached(ctx context.Context, userID string, staleThresho
 }
 
 // ClaimOfflineDaemon atomically reserves an offline machine for registration.
-func (r *Repo) ClaimOfflineDaemon(ctx context.Context, daemonID, userID, credentialOrg string, staleThreshold time.Duration) (bool, error) {
-	now := time.Now().UTC()
+func (r *Repo) ClaimOfflineDaemon(ctx context.Context, daemonID, userID, credentialOrg string, now time.Time, staleThreshold time.Duration) (bool, error) {
 	return store.ClaimOfflineDaemon(ctx, r.ORM(), daemonID, userID, credentialOrg, now, now.Add(-staleThreshold))
 }
 

@@ -110,16 +110,30 @@ func (s *Service) ConnectDaemon(
 	boundID := auth.GetDaemonIDFromContext(ctx)
 	boundCredential := strings.TrimSpace(boundID) != ""
 	machineFingerprint := validMachineFingerprint(ctx, userID, reg.GetMachineFingerprint())
+	reservation := &machineReservation{}
+	registration := unboundRegistration{
+		userID:        userID,
+		credentialOrg: auth.GetCredentialOrgFromContext(ctx),
+		fingerprint:   machineFingerprint,
+		hostname:      reg.GetHostname(),
+		reservation:   reservation,
+		candidateOnly: true,
+	}
+	connectionOwnsLease := false
+	defer func() {
+		if !connectionOwnsLease && reservation.daemonID != "" && s.deps.Attachments != nil {
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			if err := s.deps.Attachments.ReleaseDaemonAttachment(cleanupCtx, reservation.daemonID, reservation.attachedAt); err != nil {
+				logging.ErrorContext(cleanupCtx, LOG_PREFIX_TOOLS_DAEMON+" Failed to release registration reservation", "error", err, "daemonID", reservation.daemonID)
+			}
+		}
+	}()
 	daemonID := resolveDaemonID(
 		boundID,
 		reg.GetDaemonId(),
 		func() string {
-			return resolveUnboundMachineID(ctx, s.deps.Repo, s.deps.Repo, unboundRegistration{
-				userID:        userID,
-				credentialOrg: auth.GetCredentialOrgFromContext(ctx),
-				fingerprint:   machineFingerprint,
-				hostname:      reg.GetHostname(),
-			}, s.connectedOnThisReplica)
+			return resolveUnboundMachineID(ctx, s.deps.Repo, s.deps.Repo, registration, s.connectedOnThisReplica)
 		},
 	)
 
@@ -143,7 +157,22 @@ func (s *Service) ConnectDaemon(
 		return svcerr.WrapOr(err, svcerr.Internal("failed to list project paths"))
 	}
 
+	if !boundCredential && strings.TrimSpace(reg.GetDaemonId()) == "" {
+		registration.candidateOnly = false
+		claimedID := claimMachineID(ctx, s.deps.Repo, registration, daemonID)
+		if claimedID != daemonID {
+			daemonID = claimedID
+			requestedProjectPaths, err = s.daemonProjectPaths(ctx, daemonID)
+			if err != nil {
+				return svcerr.WrapOr(err, svcerr.Internal("failed to list project paths"))
+			}
+		}
+	}
+
 	now := leaseTime(time.Now())
+	if reservation.daemonID != "" {
+		now = reservation.attachedAt
+	}
 	capabilitiesJSON, err := jsonStringSlicePtr(reg.Capabilities)
 	if err != nil {
 		return svcerr.WrapOr(err, svcerr.Internal("failed to encode capabilities"))
@@ -196,6 +225,8 @@ func (s *Service) ConnectDaemon(
 		logging.ErrorContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Failed to write the reachability lease for a new daemon stream; "+
 			"the registry reports it detached until its first keepalive re-creates the lease",
 			"error", err, "daemonID", daemonID, "userID", userID)
+	} else {
+		*reservation = machineReservation{daemonID: daemonID, attachedAt: now}
 	}
 
 	logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Daemon registered",
@@ -271,6 +302,8 @@ func (s *Service) ConnectDaemon(
 		s.teardownConnection(conn, "inbound stream ended")
 		logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Daemon disconnected", "userID", userID, "daemonID", daemonID)
 	}()
+
+	connectionOwnsLease = true
 
 	// Close old connection if this daemon id was already connected.
 	s.supersedeIncumbent(oldConn)

@@ -27,6 +27,20 @@ import (
 // (State.RestartRequests); the CLI signals no daemon that does not. A bare
 // RestartSignal with no request (`kill -USR2 <pid>`, `systemctl kill -s USR2
 // reliant-daemon`) is a drained restart with the daemon's own limit.
+//
+// A daemon that guards restarts (State.RestartGuard) refuses one that would
+// pause other chats' running tool calls unless the request says
+// InterruptChats, and records the refusal (UpgradeRefused, Upgrade.Chats)
+// instead of draining. The guard is the daemon's, not the CLI's, so it holds
+// however the request arrives: on 2026-12-10 an agent restarted ovh-build-1
+// through `sudo systemd-run --on-active=10 … reliant daemon restart`, out of
+// its own process tree and environment, and 14 other chats waited 7 minutes.
+// A bare signal carries no InterruptChats and is guarded the same way.
+
+// ChatIDEnv names the chat a shell command runs for; every command a chat runs
+// carries it (llm/tools.ChatIDEnv, which a test holds equal). The CLI sends it
+// as RestartRequest.FromChat.
+const ChatIDEnv = "RELIANT_CHAT_ID"
 
 // RestartRequestFile is the request's basename inside the daemon's data dir.
 const RestartRequestFile = "restart-request.json"
@@ -50,6 +64,14 @@ type RestartRequest struct {
 	TimeoutMs int64 `json:"timeout_ms,omitempty"`
 	// RequestedAt is when the CLI wrote the request.
 	RequestedAt time.Time `json:"requested_at"`
+	// InterruptChats accepts the restart while other chats have tool calls
+	// running on this daemon (`--interrupting-chats`). Without it a daemon
+	// that guards restarts (State.RestartGuard) refuses one that would pause
+	// them, and records them in Upgrade.Chats (UpgradeRefused).
+	InterruptChats bool `json:"interrupt_chats,omitempty"`
+	// FromChat is the chat the command runs in (RELIANT_CHAT_ID), whose own
+	// calls the guard does not count; "" outside a chat.
+	FromChat string `json:"from_chat,omitempty"`
 }
 
 // RestartRequestPath returns the request's location inside dataDir.

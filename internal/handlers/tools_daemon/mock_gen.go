@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockRepository
-// forge:hash=2b879b18b66695d83d741fef242ebc8d738b4e663187bf19a91c99f7ddd8eed0
+// forge:hash=a32b7069409d716dbc99a5ae59bf179b28c0391d73c4997cc2d431a1af2cb591
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -53,7 +53,7 @@ type MockRepository struct {
 	ListDaemonsByUserIDFunc                       func(context.Context, string) ([]*db.Daemon, error)
 	ListDaemonsByMachineFingerprintFunc           func(context.Context, string, string) ([]*db.Daemon, error)
 	IsDaemonIDAttachedFunc                        func(context.Context, string, time.Duration) (bool, error)
-	ClaimOfflineDaemonFunc                        func(context.Context, string, string, string, time.Duration) (bool, error)
+	ClaimOfflineDaemonFunc                        func(context.Context, string, string, string, time.Time, time.Duration) (bool, error)
 }
 
 // GetDaemon records the call and delegates to GetDaemonFunc when set.
@@ -264,10 +264,10 @@ func (m *MockRepository) IsDaemonIDAttached(ctx context.Context, daemonID string
 }
 
 // ClaimOfflineDaemon records the call and delegates to ClaimOfflineDaemonFunc when set.
-func (m *MockRepository) ClaimOfflineDaemon(ctx context.Context, daemonID string, userID string, credentialOrg string, staleThreshold time.Duration) (bool, error) {
-	m.Recorder.Record("ClaimOfflineDaemon", ctx, daemonID, userID, credentialOrg, staleThreshold)
+func (m *MockRepository) ClaimOfflineDaemon(ctx context.Context, daemonID string, userID string, credentialOrg string, attachedAt time.Time, staleThreshold time.Duration) (bool, error) {
+	m.Recorder.Record("ClaimOfflineDaemon", ctx, daemonID, userID, credentialOrg, attachedAt, staleThreshold)
 	if m.ClaimOfflineDaemonFunc != nil {
-		return m.ClaimOfflineDaemonFunc(ctx, daemonID, userID, credentialOrg, staleThreshold)
+		return m.ClaimOfflineDaemonFunc(ctx, daemonID, userID, credentialOrg, attachedAt, staleThreshold)
 	}
 	return false, contractkit.MockNotSet("MockRepository", "ClaimOfflineDaemon")
 }
@@ -795,6 +795,7 @@ type MockRepositoryClaimOfflineDaemonCall struct {
 	DaemonID       string
 	UserID         string
 	CredentialOrg  string
+	AttachedAt     time.Time
 	StaleThreshold time.Duration
 }
 
@@ -808,7 +809,8 @@ func (m *MockRepository) ClaimOfflineDaemonCalls() []MockRepositoryClaimOfflineD
 		r.DaemonID, _ = c.Args[1].(string)
 		r.UserID, _ = c.Args[2].(string)
 		r.CredentialOrg, _ = c.Args[3].(string)
-		r.StaleThreshold, _ = c.Args[4].(time.Duration)
+		r.AttachedAt, _ = c.Args[4].(time.Time)
+		r.StaleThreshold, _ = c.Args[5].(time.Duration)
 		out = append(out, r)
 	}
 	return out
@@ -2037,7 +2039,7 @@ func (m *MockProjectReconcileRepo) SetRepoForgeAppsCalls() []MockProjectReconcil
 var _ ProjectReconcileRepo = (*MockProjectReconcileRepo)(nil)
 
 // forge:section MockAttachments
-// forge:hash=cb154eca16058f3d51efcf0e5feae37949bca12780182604d8654f3f39ebbb8e
+// forge:hash=cc5283f5580d6f01e37897f06c7b5870202b8e371aa67d03dd882a4a40c5e739
 
 // MockAttachments is a test mock for the Attachments interface.
 //
@@ -2053,6 +2055,7 @@ type MockAttachments struct {
 	SetDaemonAttachmentPortsFunc     func(context.Context, string, []uint32) error
 	SetDaemonAttachmentMemoryFunc    func(context.Context, string, int64, int64, bool) error
 	SetDaemonAttachmentHealthFunc    func(context.Context, string, core.MachineHealth) error
+	SetDaemonAttachmentUpgradeFunc   func(context.Context, string, core.DaemonUpgrade) error
 	SetDaemonAttachmentResourcesFunc func(context.Context, string, string) error
 }
 
@@ -2099,6 +2102,15 @@ func (m *MockAttachments) SetDaemonAttachmentHealth(ctx context.Context, daemonI
 		return m.SetDaemonAttachmentHealthFunc(ctx, daemonID, health)
 	}
 	return contractkit.MockNotSet("MockAttachments", "SetDaemonAttachmentHealth")
+}
+
+// SetDaemonAttachmentUpgrade records the call and delegates to SetDaemonAttachmentUpgradeFunc when set.
+func (m *MockAttachments) SetDaemonAttachmentUpgrade(ctx context.Context, daemonID string, upgrade core.DaemonUpgrade) error {
+	m.Recorder.Record("SetDaemonAttachmentUpgrade", ctx, daemonID, upgrade)
+	if m.SetDaemonAttachmentUpgradeFunc != nil {
+		return m.SetDaemonAttachmentUpgradeFunc(ctx, daemonID, upgrade)
+	}
+	return contractkit.MockNotSet("MockAttachments", "SetDaemonAttachmentUpgrade")
 }
 
 // SetDaemonAttachmentResources records the call and delegates to SetDaemonAttachmentResourcesFunc when set.
@@ -2217,6 +2229,28 @@ func (m *MockAttachments) SetDaemonAttachmentHealthCalls() []MockAttachmentsSetD
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.DaemonID, _ = c.Args[1].(string)
 		r.Health, _ = c.Args[2].(core.MachineHealth)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAttachmentsSetDaemonAttachmentUpgradeCall is one recorded call of MockAttachments.SetDaemonAttachmentUpgrade, one
+// field per parameter.
+type MockAttachmentsSetDaemonAttachmentUpgradeCall struct {
+	Ctx      context.Context
+	DaemonID string
+	Upgrade  core.DaemonUpgrade
+}
+
+// SetDaemonAttachmentUpgradeCalls returns every recorded SetDaemonAttachmentUpgrade call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetDaemonAttachmentUpgrade").
+func (m *MockAttachments) SetDaemonAttachmentUpgradeCalls() []MockAttachmentsSetDaemonAttachmentUpgradeCall {
+	var out []MockAttachmentsSetDaemonAttachmentUpgradeCall
+	for _, c := range m.Recorder.Calls("SetDaemonAttachmentUpgrade") {
+		var r MockAttachmentsSetDaemonAttachmentUpgradeCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DaemonID, _ = c.Args[1].(string)
+		r.Upgrade, _ = c.Args[2].(core.DaemonUpgrade)
 		out = append(out, r)
 	}
 	return out

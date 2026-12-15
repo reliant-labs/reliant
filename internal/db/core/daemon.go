@@ -141,6 +141,28 @@ type DaemonAttachment struct {
 	// reading from the heartbeat, protojson of reliantv1.DaemonResourceStats
 	// (resource_stats). "" while the session has reported none.
 	ResourceStats string
+	// Upgrade is the restart the daemon is going through, as its heartbeat
+	// last reported it. The zero value is "none".
+	Upgrade DaemonUpgrade
+}
+
+// DaemonUpgrade is the restart a daemon is going through (the drain protocol,
+// reliantv1.DaemonUpgradeStatus), as stored on its attachment lease.
+type DaemonUpgrade struct {
+	// State is the drain-protocol state in lower case without its prefix
+	// ("updating", "drained", "awaiting_owner", "failed", "staged"); "" when
+	// none is in progress.
+	State string
+	// Deadline is when a drain ends at the latest; zero when there is none.
+	Deadline time.Time
+	// Detail is the daemon's explanation, for a person or an agent.
+	Detail string
+}
+
+// Restarting reports whether the daemon is draining for a restart: connected,
+// but taking no new tool call until it is back.
+func (u DaemonUpgrade) Restarting() bool {
+	return u.State == "updating" || u.State == "drained"
 }
 
 // MachineHealthState is MachineHealth's verdict, as stored.
