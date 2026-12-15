@@ -1,0 +1,17 @@
+{
+  "ok": true,
+  "exit_code": 0,
+  "schema": "forge.db.backups/v1",
+  "environment": "prod",
+  "databases": [
+    {
+      "name": "shop",
+      "phase": "ready",
+      "instances": 1,
+      "storage_gib": 1,
+      "backups_active": false,
+      "backups_activity_unknown": true,
+      "backups": []
+    }
+  ]
+}

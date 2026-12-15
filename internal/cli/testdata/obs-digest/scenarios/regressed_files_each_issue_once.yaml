@@ -1,0 +1,28 @@
+description: A regressed env files one GitHub issue per new or regressed obs issue it has not filed yet, creates the digest issue, and ends failed so it reaches the Inbox.
+inputs:
+  repository: acme/shop
+events:
+- node: digest
+  output: {exit_code: 1, stdout: '{"schema":"forge.obs.digest/v1","ok":false,"exit_code":1,"health":"regressed","reasons":["1 new issue","1 regressed issue"],"new_issues":[{"id":"ISS-new1","service":"worker","title":"nil map | `write`","status":"new","events":12,"first_seen":"2026-10-22T11:41:00Z","first_version":"v2"}],"regressed_issues":[{"id":"ISS-7f3a","service":"api","title":"boom","status":"regressed","events":42,"culprit":"store.Exec"}],"open_issues":[]}', stderr: ''}
+- node: report
+  output: {exit_code: 1, stdout: "# Health: prod\n\n**Regressed**", stderr: ''}
+- node: find
+  output:
+    is_error: false
+    data:
+      items:
+      - {number: 7, title: 'obs prod ISS-7f3a: boom', state: open}
+- node: file_issues.create
+  output: {is_error: false, data: {number: 8}}
+- node: create_digest
+  output: {is_error: false, data: {number: 9}}
+expect:
+  outcome: failed
+  completed: [file_issues, create_digest, regressed]
+  skipped: [update_digest]
+  not_reached: [done, broken, not_filed]
+  node_outputs:
+    plan:
+      digest_number: 0
+    count:
+      filing: 1
