@@ -27,20 +27,33 @@ type sourceStore struct {
 	readErr  error
 }
 
-func (s *sourceStore) RecordRunWorkflowSource(_ context.Context, _ string, src db.RunWorkflowSource) (bool, error) {
+func (s *sourceStore) RecordWorkflowSource(_ context.Context, _ string, sourceJSON string) (bool, error) {
 	s.writes++
 	if s.failFrom > 0 && s.writes >= s.failFrom {
 		return false, errors.New("store down")
 	}
-	s.row = &src
+	return s.store(sourceJSON)
+}
+
+// store keeps the recorded JSON as the row's source.
+func (s *sourceStore) store(sourceJSON string) (bool, error) {
+	src, err := db.DecodeRunWorkflowSource(&sourceJSON)
+	if err != nil {
+		return false, err
+	}
+	s.row = src
 	return true, nil
 }
 
-func (s *sourceStore) GetRunWorkflowSource(context.Context, string) (*db.RunWorkflowSource, error) {
-	return s.row, s.readErr
+func (s *sourceStore) GetWorkflowSourceJSON(context.Context, string) (*string, error) {
+	if s.readErr != nil || s.row == nil {
+		return nil, s.readErr
+	}
+	encoded, err := s.row.Encode()
+	return &encoded, err
 }
 
-func (s *sourceStore) MarkRunShadowedChildren(context.Context, string) error {
+func (s *sourceStore) MarkWorkflowShadowedChildren(context.Context, string) error {
 	if s.row != nil {
 		s.row.ShadowedChildren = true
 	}
@@ -62,7 +75,7 @@ func TestWorkflowStatus_RecordWorkflowSourceNeverLeavesAStaleDigest(t *testing.T
 		return &db.RunWorkflowSource{CatalogPin: "pin1", Root: db.RunRootDefinition{Ref: "release", Source: "user", ClosureDigest: "wfc1:old"}}
 	}
 	record := func(s *sourceStore, in WorkflowStatusInput) error {
-		return (&WorkflowStatusActivity{repo: s}).recordWorkflowSource(context.Background(), in)
+		return (&WorkflowStatusActivity{repo: s, sources: s}).recordWorkflowSource(context.Background(), in)
 	}
 
 	t.Run("healthy store replaces it", func(t *testing.T) {
@@ -76,7 +89,7 @@ func TestWorkflowStatus_RecordWorkflowSourceNeverLeavesAStaleDigest(t *testing.T
 		s := &sourceStore{MockWorkflowStatusStore: &MockWorkflowStatusStore{}, row: old()}
 		s.failFrom = 1
 		failOnce := &onceFailing{sourceStore: s}
-		require.NoError(t, (&WorkflowStatusActivity{repo: failOnce}).recordWorkflowSource(context.Background(), input("wfc1:new")))
+		require.NoError(t, (&WorkflowStatusActivity{repo: failOnce, sources: failOnce}).recordWorkflowSource(context.Background(), input("wfc1:new")))
 		assert.Empty(t, s.row.Root.ClosureDigest, "the stale digest is gone")
 		assert.Equal(t, "pin2", s.row.CatalogPin)
 	})
@@ -84,7 +97,7 @@ func TestWorkflowStatus_RecordWorkflowSourceNeverLeavesAStaleDigest(t *testing.T
 	t.Run("failed write of an empty digest clears the old one", func(t *testing.T) {
 		s := &sourceStore{MockWorkflowStatusStore: &MockWorkflowStatusStore{}, row: old()}
 		failOnce := &onceFailing{sourceStore: s}
-		require.NoError(t, (&WorkflowStatusActivity{repo: failOnce}).recordWorkflowSource(context.Background(), input("")))
+		require.NoError(t, (&WorkflowStatusActivity{repo: failOnce, sources: failOnce}).recordWorkflowSource(context.Background(), input("")))
 		assert.Empty(t, s.row.Root.ClosureDigest)
 	})
 
@@ -110,7 +123,7 @@ func TestWorkflowStatus_RecordWorkflowSourceNeverLeavesAStaleDigest(t *testing.T
 
 		s = &sourceStore{MockWorkflowStatusStore: &MockWorkflowStatusStore{}, row: old(), readErr: errors.New("read down")}
 		failOnce := &onceFailing{sourceStore: s}
-		require.NoError(t, (&WorkflowStatusActivity{repo: failOnce}).recordWorkflowSource(context.Background(), input("wfc1:new")))
+		require.NoError(t, (&WorkflowStatusActivity{repo: failOnce, sources: failOnce}).recordWorkflowSource(context.Background(), input("wfc1:new")))
 		assert.Empty(t, s.row.Root.ClosureDigest, "cleared without knowing whether it was needed")
 	})
 
@@ -132,13 +145,12 @@ func TestWorkflowStatus_RecordWorkflowSourceNeverLeavesAStaleDigest(t *testing.T
 // onceFailing fails the first write only.
 type onceFailing struct{ *sourceStore }
 
-func (o *onceFailing) RecordRunWorkflowSource(ctx context.Context, id string, src db.RunWorkflowSource) (bool, error) {
+func (o *onceFailing) RecordWorkflowSource(_ context.Context, _ string, sourceJSON string) (bool, error) {
 	o.writes++
 	if o.writes == 1 {
 		return false, errors.New("store down")
 	}
-	o.row = &src
-	return true, nil
+	return o.store(sourceJSON)
 }
 
 // The record path runs even when the "started" status write itself failed:
@@ -156,7 +168,7 @@ func TestWorkflowStatus_StartedRecordsTheSourceEvenWhenTheStatusWriteFails(t *te
 		s.UpdateWorkflowStatusFunc = func(context.Context, string, db.WorkflowStatus) error { return errors.New("status write failed") }
 		s.CreateChatUpdateFunc = func(context.Context, string, reliantv1.ChatUpdateType, string, string) error { return nil }
 		return NewWorkflowStatusActivity(WorkflowStatusDeps{
-			Repo: s, Triggers: &MockStatusTriggers{}, Runs: &MockRunRecords{}, Workflows: workflows, RunEvents: runevents.NewStore(nil),
+			Repo: s, Triggers: &MockStatusTriggers{}, Runs: &MockRunRecords{}, Workflows: workflows, RunEvents: runevents.NewStore(nil), Sources: s,
 		})
 	}
 	in := WorkflowStatusInput{
@@ -186,7 +198,7 @@ func TestWorkflowStatus_StartedRecordsTheSourceEvenWhenTheStatusWriteFails(t *te
 	t.Run("a stale digest that can be cleared is cleared over the failed status write", func(t *testing.T) {
 		s := &sourceStore{MockWorkflowStatusStore: &MockWorkflowStatusStore{}, row: stale()}
 		a := build(s)
-		a.repo = &onceFailing{sourceStore: s}
+		a.sources = &onceFailing{sourceStore: s}
 		_, err := a.Execute(context.Background(), in)
 		require.NoError(t, err)
 		assert.Empty(t, s.row.Root.ClosureDigest)
@@ -214,7 +226,7 @@ func TestWorkflowStatus_StartedFailureAfterTheSourceLandedIsTyped(t *testing.T) 
 		s.UpdateWorkflowStatusFunc = func(context.Context, string, db.WorkflowStatus) error { return nil }
 		s.CreateChatUpdateFunc = func(context.Context, string, reliantv1.ChatUpdateType, string, string) error { return chatUpdate }
 		return NewWorkflowStatusActivity(WorkflowStatusDeps{
-			Repo: s, Triggers: &MockStatusTriggers{}, Runs: &MockRunRecords{}, Workflows: workflows, RunEvents: runevents.NewStore(nil),
+			Repo: s, Triggers: &MockStatusTriggers{}, Runs: &MockRunRecords{}, Workflows: workflows, RunEvents: runevents.NewStore(nil), Sources: s,
 		})
 	}
 

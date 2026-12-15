@@ -38,7 +38,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/connectiongrants"
 	"github.com/reliant-labs/reliant/internal/controlplane"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -108,9 +107,11 @@ type Chats interface {
 	GetChat(ctx context.Context, id string) (*core.Chat, error)
 }
 
-// Sources reads where a run's definitions came from. *db.Repo satisfies it.
+// Sources reads where a run's definitions came from: the db.RunWorkflowSource
+// JSON on its workflows row (db.DecodeRunWorkflowSource).
+// store.WorkflowExtStore satisfies it.
 type Sources interface {
-	GetRunWorkflowSource(ctx context.Context, workflowID string) (*db.RunWorkflowSource, error)
+	GetWorkflowSourceJSON(ctx context.Context, id string) (*string, error)
 }
 
 // Drafts reads saved workflows. store.WorkflowDraftExtStore satisfies it.

@@ -104,9 +104,11 @@ func (f *engineFixture) run(t *testing.T, owner, org, endUser string, decider *s
 	require.NoError(t, f.repo.CreateChat(ctx, chat))
 	require.NoError(t, f.repo.CreateWorkflow(ctx, &db.Workflow{ID: runID, ChatID: chatID, WorkflowName: "wf", Thread: "/", Status: db.Active()}))
 	if decider != nil {
-		_, err := f.repo.RecordRunWorkflowSource(ctx, runID, db.RunWorkflowSource{
+		src, err := db.RunWorkflowSource{
 			Kind: db.RunSourceNone, Root: db.RunRootDefinition{Ref: "wf", Source: "user"}, ApprovalDecider: *decider,
-		})
+		}.Encode()
+		require.NoError(t, err)
+		_, err = store.RecordWorkflowSource(ctx, f.repo.ORM(), runID, src)
 		require.NoError(t, err)
 	}
 	approvalID = uuid.NewString()

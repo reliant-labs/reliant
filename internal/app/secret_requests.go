@@ -44,7 +44,7 @@ func secretRequests(repo *db.Repo, authority tokenauthority.Authority, cp contro
 		Tx:           repo,
 		Runs:         store.NewWorkflowExtStore(orm),
 		Chats:        store.NewChatsWithActivityExtStore(orm),
-		Sources:      repo,
+		Sources:      store.NewWorkflowExtStore(orm),
 		Drafts:       store.NewWorkflowDraftExtStore(orm),
 		Versions:     versions,
 		OrgAdmin:     authz.RequireOrgAdmin,

@@ -8664,84 +8664,114 @@ func (m *MockLoadPresetParamsStore) GetPinnedProjectCatalogCalls() []MockLoadPre
 // Compile-time check.
 var _ LoadPresetParamsStore = (*MockLoadPresetParamsStore)(nil)
 
-// forge:section MockRunSourceRecorder
-// forge:hash=60e8b1acf9d4eb26f7e47d3e1fafecd4195519918ae4bf08eb54f02ef7e65fcd
+// forge:section MockRunSourceStore
+// forge:hash=f72f09b49f056ab16f229f7bc01d010c444e3ab8fc38a03e752a9d3ab12d7ca6
 
-// MockRunSourceRecorder is a test mock for the RunSourceRecorder interface.
+// MockRunSourceStore is a test mock for the RunSourceStore interface.
 //
 // The embedded contractkit.Recorder records every call so tests can
 // assert call counts and captured arguments; each method's <Method>Calls
 // returns its calls with every argument as a named, typed field. Set
 // XxxFunc fields to override per-method behaviour; unset methods return the
-// canonical "MockRunSourceRecorder.<Method>Func not set" error.
-type MockRunSourceRecorder struct {
+// canonical "MockRunSourceStore.<Method>Func not set" error.
+type MockRunSourceStore struct {
 	contractkit.Recorder
-	RecordRunWorkflowSourceFunc func(context.Context, string, db.RunWorkflowSource) (bool, error)
-	MarkRunShadowedChildrenFunc func(context.Context, string) error
+	RecordWorkflowSourceFunc         func(context.Context, string, string) (bool, error)
+	GetWorkflowSourceJSONFunc        func(context.Context, string) (*string, error)
+	MarkWorkflowShadowedChildrenFunc func(context.Context, string) error
 }
 
-// RecordRunWorkflowSource records the call and delegates to RecordRunWorkflowSourceFunc when set.
-func (m *MockRunSourceRecorder) RecordRunWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) (bool, error) {
-	m.Recorder.Record("RecordRunWorkflowSource", ctx, workflowID, src)
-	if m.RecordRunWorkflowSourceFunc != nil {
-		return m.RecordRunWorkflowSourceFunc(ctx, workflowID, src)
+// RecordWorkflowSource records the call and delegates to RecordWorkflowSourceFunc when set.
+func (m *MockRunSourceStore) RecordWorkflowSource(ctx context.Context, id string, sourceJSON string) (bool, error) {
+	m.Recorder.Record("RecordWorkflowSource", ctx, id, sourceJSON)
+	if m.RecordWorkflowSourceFunc != nil {
+		return m.RecordWorkflowSourceFunc(ctx, id, sourceJSON)
 	}
-	return false, contractkit.MockNotSet("MockRunSourceRecorder", "RecordRunWorkflowSource")
+	return false, contractkit.MockNotSet("MockRunSourceStore", "RecordWorkflowSource")
 }
 
-// MarkRunShadowedChildren records the call and delegates to MarkRunShadowedChildrenFunc when set.
-func (m *MockRunSourceRecorder) MarkRunShadowedChildren(ctx context.Context, workflowID string) error {
-	m.Recorder.Record("MarkRunShadowedChildren", ctx, workflowID)
-	if m.MarkRunShadowedChildrenFunc != nil {
-		return m.MarkRunShadowedChildrenFunc(ctx, workflowID)
+// GetWorkflowSourceJSON records the call and delegates to GetWorkflowSourceJSONFunc when set.
+func (m *MockRunSourceStore) GetWorkflowSourceJSON(ctx context.Context, id string) (*string, error) {
+	m.Recorder.Record("GetWorkflowSourceJSON", ctx, id)
+	if m.GetWorkflowSourceJSONFunc != nil {
+		return m.GetWorkflowSourceJSONFunc(ctx, id)
 	}
-	return contractkit.MockNotSet("MockRunSourceRecorder", "MarkRunShadowedChildren")
+	return nil, contractkit.MockNotSet("MockRunSourceStore", "GetWorkflowSourceJSON")
 }
 
-// MockRunSourceRecorderRecordRunWorkflowSourceCall is one recorded call of MockRunSourceRecorder.RecordRunWorkflowSource, one
+// MarkWorkflowShadowedChildren records the call and delegates to MarkWorkflowShadowedChildrenFunc when set.
+func (m *MockRunSourceStore) MarkWorkflowShadowedChildren(ctx context.Context, id string) error {
+	m.Recorder.Record("MarkWorkflowShadowedChildren", ctx, id)
+	if m.MarkWorkflowShadowedChildrenFunc != nil {
+		return m.MarkWorkflowShadowedChildrenFunc(ctx, id)
+	}
+	return contractkit.MockNotSet("MockRunSourceStore", "MarkWorkflowShadowedChildren")
+}
+
+// MockRunSourceStoreRecordWorkflowSourceCall is one recorded call of MockRunSourceStore.RecordWorkflowSource, one
 // field per parameter.
-type MockRunSourceRecorderRecordRunWorkflowSourceCall struct {
+type MockRunSourceStoreRecordWorkflowSourceCall struct {
 	Ctx        context.Context
-	WorkflowID string
-	Src        db.RunWorkflowSource
+	ID         string
+	SourceJSON string
 }
 
-// RecordRunWorkflowSourceCalls returns every recorded RecordRunWorkflowSource call, oldest first, with
-// its arguments typed. It reads the same log as Calls("RecordRunWorkflowSource").
-func (m *MockRunSourceRecorder) RecordRunWorkflowSourceCalls() []MockRunSourceRecorderRecordRunWorkflowSourceCall {
-	var out []MockRunSourceRecorderRecordRunWorkflowSourceCall
-	for _, c := range m.Recorder.Calls("RecordRunWorkflowSource") {
-		var r MockRunSourceRecorderRecordRunWorkflowSourceCall
+// RecordWorkflowSourceCalls returns every recorded RecordWorkflowSource call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordWorkflowSource").
+func (m *MockRunSourceStore) RecordWorkflowSourceCalls() []MockRunSourceStoreRecordWorkflowSourceCall {
+	var out []MockRunSourceStoreRecordWorkflowSourceCall
+	for _, c := range m.Recorder.Calls("RecordWorkflowSource") {
+		var r MockRunSourceStoreRecordWorkflowSourceCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.WorkflowID, _ = c.Args[1].(string)
-		r.Src, _ = c.Args[2].(db.RunWorkflowSource)
+		r.ID, _ = c.Args[1].(string)
+		r.SourceJSON, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out
 }
 
-// MockRunSourceRecorderMarkRunShadowedChildrenCall is one recorded call of MockRunSourceRecorder.MarkRunShadowedChildren, one
+// MockRunSourceStoreGetWorkflowSourceJSONCall is one recorded call of MockRunSourceStore.GetWorkflowSourceJSON, one
 // field per parameter.
-type MockRunSourceRecorderMarkRunShadowedChildrenCall struct {
-	Ctx        context.Context
-	WorkflowID string
+type MockRunSourceStoreGetWorkflowSourceJSONCall struct {
+	Ctx context.Context
+	ID  string
 }
 
-// MarkRunShadowedChildrenCalls returns every recorded MarkRunShadowedChildren call, oldest first, with
-// its arguments typed. It reads the same log as Calls("MarkRunShadowedChildren").
-func (m *MockRunSourceRecorder) MarkRunShadowedChildrenCalls() []MockRunSourceRecorderMarkRunShadowedChildrenCall {
-	var out []MockRunSourceRecorderMarkRunShadowedChildrenCall
-	for _, c := range m.Recorder.Calls("MarkRunShadowedChildren") {
-		var r MockRunSourceRecorderMarkRunShadowedChildrenCall
+// GetWorkflowSourceJSONCalls returns every recorded GetWorkflowSourceJSON call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetWorkflowSourceJSON").
+func (m *MockRunSourceStore) GetWorkflowSourceJSONCalls() []MockRunSourceStoreGetWorkflowSourceJSONCall {
+	var out []MockRunSourceStoreGetWorkflowSourceJSONCall
+	for _, c := range m.Recorder.Calls("GetWorkflowSourceJSON") {
+		var r MockRunSourceStoreGetWorkflowSourceJSONCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.WorkflowID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRunSourceStoreMarkWorkflowShadowedChildrenCall is one recorded call of MockRunSourceStore.MarkWorkflowShadowedChildren, one
+// field per parameter.
+type MockRunSourceStoreMarkWorkflowShadowedChildrenCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// MarkWorkflowShadowedChildrenCalls returns every recorded MarkWorkflowShadowedChildren call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkWorkflowShadowedChildren").
+func (m *MockRunSourceStore) MarkWorkflowShadowedChildrenCalls() []MockRunSourceStoreMarkWorkflowShadowedChildrenCall {
+	var out []MockRunSourceStoreMarkWorkflowShadowedChildrenCall
+	for _, c := range m.Recorder.Calls("MarkWorkflowShadowedChildren") {
+		var r MockRunSourceStoreMarkWorkflowShadowedChildrenCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
 }
 
 // Compile-time check.
-var _ RunSourceRecorder = (*MockRunSourceRecorder)(nil)
+var _ RunSourceStore = (*MockRunSourceStore)(nil)
 
 // forge:section MockLoadWorkflowStore
 // forge:hash=31a946a713ef23e8c647fff6b9bd4a4d4b4e3177d5035fe05b4fa6aa62f703e1

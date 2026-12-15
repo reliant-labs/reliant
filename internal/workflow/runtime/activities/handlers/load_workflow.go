@@ -84,6 +84,9 @@ type LoadWorkflowActivity struct {
 	rows ProjectWorktreeReader
 	// engine decides EngineMetered on a root load; nil is Engine off.
 	engine EngineSwitch
+	// sources marks a run whose later load shadowed a same-named definition
+	// (WithSources); nil marks nothing.
+	sources RunSourceStore
 }
 
 // WithEngineSwitch sets the switch a root load asks whether the run's org
@@ -96,6 +99,14 @@ func (a *LoadWorkflowActivity) WithEngineSwitch(s EngineSwitch) *LoadWorkflowAct
 // NewLoadWorkflowActivity creates a new LoadWorkflow activity
 func NewLoadWorkflowActivity(repo LoadWorkflowStore, rows ProjectWorktreeReader) *LoadWorkflowActivity {
 	return &LoadWorkflowActivity{repo: repo, rows: rows}
+}
+
+// WithSources records on the run when a definition it loads after its root
+// shadows a same-named one. Without it (a scenario's, a test's) nothing is
+// recorded.
+func (a *LoadWorkflowActivity) WithSources(sources RunSourceStore) *LoadWorkflowActivity {
+	a.sources = sources
+	return a
 }
 
 // Name returns the activity name
@@ -235,11 +246,10 @@ func (a *LoadWorkflowActivity) markShadowedLoad(ctx context.Context, input LoadW
 	if loaded.Source != workflowref.SourceProject || loaded.Shadowed == "" {
 		return nil
 	}
-	recorder, ok := a.repo.(RunSourceRecorder)
-	if !ok {
+	if a.sources == nil {
 		return nil
 	}
-	if err := recorder.MarkRunShadowedChildren(ctx, input.WorkflowID); err != nil {
+	if err := a.sources.MarkWorkflowShadowedChildren(ctx, input.WorkflowID); err != nil {
 		return fmt.Errorf("record that workflow %q shadows %s for run %s: %w", input.WorkflowName, loaded.Shadowed, input.WorkflowID, err)
 	}
 	return nil
