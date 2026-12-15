@@ -42,6 +42,12 @@ message IntegrationManifest {
   // selected tool of its snapshot expands into an agent-only action run by
   // the server MCP client. Curated manifests only.
   McpBackend mcp = 12;
+  // Feature names the gated feature the integration exists for, when it is
+  // one: "" (every org) or "gtm". To a caller whose organization is not
+  // entitled to the feature the integration does not exist: it is not
+  // listed by the catalog or in Settings, and its tools are neither offered
+  // nor callable. Curated manifests only.
+  string feature = 13;
 }
 
 // McpBackend is a vendor's hosted MCP server and the tools taken from it. The
@@ -74,6 +80,19 @@ message McpBackend {
   // actions: "never" (the default), "mutating" (confirm every action that
   // mutates) or "always".
   string confirm = 10;
+  // ReadTools lists the snapshot tools that only read, as names or globs
+  // (path.Match: `get_*`, `list_*`): each derived action whose tool matches
+  // does not mutate, unless tools[name].mutates says otherwise. A tool the
+  // vendor marks destructive may match only with that override set. A tool
+  // whose class nothing decides (no override, no match, annotations not
+  // trusted or not saying read-only) mutates.
+  repeated string read_tools = 11;
+  // TrustAnnotations says whether the vendor's tool annotations classify a
+  // tool no override or read_tools entry decides: a readOnlyHint tool (not
+  // also destructiveHint) is then a read. Unset means true; set false for a
+  // vendor whose annotations are unverified, so only read_tools and the
+  // overrides make a read.
+  optional bool trust_annotations = 12;
 }
 
 // McpToolOverride adjusts how one MCP tool becomes an action. Every field is
@@ -84,7 +103,8 @@ message McpToolOverride {
   string id = 1;
   // ToolName overrides the agent tool name.
   string tool_name = 2;
-  // Mutates defaults to !annotations.read_only_hint.
+  // Mutates decides whether the tool's action mutates, over read_tools and
+  // the annotations (see McpBackend.read_tools and trust_annotations).
   optional bool mutates = 3;
   string display_name = 4;
   string summary = 5;

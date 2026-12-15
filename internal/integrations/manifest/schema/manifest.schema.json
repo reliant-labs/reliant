@@ -1330,6 +1330,17 @@
             }
           ]
         },
+        "feature": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Feature names the gated feature the integration exists for, when it is one: \"\" (every org) or \"gtm\". To a caller whose organization is not entitled to the feature the integration does not exist: it is not listed by the catalog or in Settings, and its tools are neither offered nor callable. Curated manifests only."
+        },
         "icon": {
           "anyOf": [
             {
@@ -1609,6 +1620,27 @@
           ],
           "description": "MaxResponseBytes caps one tool result: default 4 MiB, at most 10 MiB."
         },
+        "read_tools": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "ReadTools lists the snapshot tools that only read, as names or globs (path.Match: `get_*`, `list_*`): each derived action whose tool matches does not mutate, unless tools[name].mutates says otherwise. A tool the vendor marks destructive may match only with that override set. A tool whose class nothing decides (no override, no match, annotations not trusted or not saying read-only) mutates."
+        },
         "snapshot": {
           "anyOf": [
             {
@@ -1678,6 +1710,17 @@
             }
           ],
           "description": "Transport is \"streamable_http\" (the default and only value)."
+        },
+        "trust_annotations": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "TrustAnnotations says whether the vendor's tool annotations classify a tool no override or read_tools entry decides: a readOnlyHint tool (not also destructiveHint) is then a read. Unset means true; set false for a vendor whose annotations are unverified, so only read_tools and the overrides make a read."
         },
         "url": {
           "anyOf": [
@@ -1969,7 +2012,7 @@
               "$ref": "#/$defs/FragmentRef"
             }
           ],
-          "description": "Mutates defaults to !annotations.read_only_hint."
+          "description": "Mutates decides whether the tool's action mutates, over read_tools and the annotations (see McpBackend.read_tools and trust_annotations)."
         },
         "params": {
           "anyOf": [

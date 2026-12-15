@@ -227,8 +227,10 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 		createInput["change_approval"] = input.ChangeApproval
 	}
 	// ApprovalCreate records these keys in the approval's metadata
-	// (handlers.ApprovalCreateInput.Options / BodyMarkdown).
-	for _, key := range []string{"options", "body_markdown"} {
+	// (handlers.ApprovalCreateInput.Options / BodyMarkdown / Arguments). An
+	// older worker's ApprovalCreate ignores arguments, so the card shows the
+	// summary alone, as before.
+	for _, key := range []string{"options", "body_markdown", "arguments"} {
 		if v, ok := input.InputCard[key]; ok {
 			createInput[key] = v
 		}

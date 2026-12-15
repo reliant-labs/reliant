@@ -9,7 +9,8 @@
  * An integration tool's approval also carries a markdown body (the vendor's
  * elicitation message, or Reliant's summary of the call's arguments): it is
  * rendered under the lead by the chat's markdown renderer, which renders no
- * raw HTML.
+ * raw HTML. When that summary cuts the call's arguments short, the card also
+ * carries them in full (approval.proto call_arguments), behind a disclosure.
  */
 
 import { ChevronRight } from "lucide-react";
@@ -21,12 +22,14 @@ interface ApprovalCardViewProps {
   title: string;
   /** The approval's markdown body (approval.proto body_markdown), when it has one. */
   bodyMarkdown?: string;
+  /** The call's full arguments (approval.proto call_arguments), when the body cuts them short. */
+  callArguments?: string;
   /** Hide the lead, when the surrounding row already shows it. */
   hideLead?: boolean;
   className?: string;
 }
 
-export function ApprovalCardView({ title, bodyMarkdown, hideLead, className }: ApprovalCardViewProps) {
+export function ApprovalCardView({ title, bodyMarkdown, callArguments, hideLead, className }: ApprovalCardViewProps) {
   const card = parseApprovalCard(title);
   return (
     <div className={cn("min-w-0 space-y-2 text-ui text-foreground", className)}>
@@ -54,6 +57,17 @@ export function ApprovalCardView({ title, bodyMarkdown, hideLead, className }: A
         <div data-testid="approval-body">
           <MarkdownRenderer content={bodyMarkdown} className="text-ui" blockRemoteImages />
         </div>
+      )}
+      {callArguments && (
+        <details className="group" data-testid="approval-call-arguments">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-md py-1 text-ui text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden="true" />
+            All arguments
+          </summary>
+          <pre className="mt-1 max-h-96 overflow-auto rounded-md border border-border/60 bg-background p-3 font-mono text-code text-foreground whitespace-pre-wrap break-words">
+            {callArguments}
+          </pre>
+        </details>
       )}
       {card.details.length > 0 && (
         <details className="group">

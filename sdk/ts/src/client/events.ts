@@ -32,6 +32,8 @@ export interface ToolApprovalUpdate {
   title: string;
   description?: string;
   body_markdown?: string;
+  /** The call's full arguments, when body_markdown cuts them short (ApprovalCreate only). */
+  call_arguments?: string;
   options?: { value: string; label: string; denies?: boolean }[];
   /**
    * A Forge Change approval (Approval.changeApproval): the widening action the

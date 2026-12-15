@@ -52,6 +52,30 @@ const (
 	RedirectsReturn = "return"
 )
 
+// FeatureGTM is the gated feature a manifest's feature field may name
+// (featuregate.GTM, which this package cannot import).
+const FeatureGTM = "gtm"
+
+// Features are the values a manifest's feature field may take besides ""
+// (no gate).
+var Features = []string{FeatureGTM}
+
+// validateFeature holds a manifest's feature to a known gated feature, on a
+// curated manifest: hiding an integration is the catalog's decision.
+func validateFeature(m *reliantv1.IntegrationManifest, trust Trust) error {
+	f := m.GetFeature()
+	if f == "" {
+		return nil
+	}
+	if trust != TrustCurated {
+		return fmt.Errorf("feature may only be declared by curated integrations")
+	}
+	if !slices.Contains(Features, f) {
+		return fmt.Errorf("feature %q must be one of %s", f, strings.Join(Features, ", "))
+	}
+	return nil
+}
+
 // The values each templatable enum-like request field may take, the first
 // being the default an empty value means.
 var (
@@ -306,6 +330,9 @@ func Validate(m *reliantv1.IntegrationManifest, trust Trust) error {
 		return fmt.Errorf("version must be >= 1 (the manifest major version)")
 	}
 	if err := validateKeywords("", m.GetKeywords()); err != nil {
+		return err
+	}
+	if err := validateFeature(m, trust); err != nil {
 		return err
 	}
 	conn := m.GetConnection()

@@ -94,6 +94,10 @@ type Integration struct {
 	ConnectsThrough string
 	// RequiredScopes are the scopes it needs on ConnectsThrough's grant.
 	RequiredScopes []string
+	// Feature is the gated feature the integration exists for
+	// (IntegrationManifest.feature); "" for every org. The caller hides an
+	// integration whose feature the viewer is not entitled to.
+	Feature string
 }
 
 // ListIntegrations returns every integration that declares auth, with each
@@ -104,7 +108,7 @@ type Integration struct {
 func (s *Service) ListIntegrations() []Integration {
 	var out []Integration
 	for _, p := range s.providers.List() {
-		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams()}
+		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams(), Feature: p.Feature}
 		for _, a := range p.spec.GetAuth() {
 			in.Methods = append(in.Methods, p.methodStatus(manifest.AuthKind(a), s.delegated))
 		}
@@ -118,7 +122,7 @@ func (s *Service) ListIntegrations() []Integration {
 		}
 		out = append(out, Integration{
 			ID: c.ID, DisplayName: c.DisplayName, ConnectsThrough: c.Owner,
-			RequiredScopes: append([]string(nil), c.Scopes...),
+			RequiredScopes: append([]string(nil), c.Scopes...), Feature: c.Feature,
 		})
 	}
 	return out
