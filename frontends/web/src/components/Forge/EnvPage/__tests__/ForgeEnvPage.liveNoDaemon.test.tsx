@@ -659,7 +659,7 @@ describe("a queued deploy", () => {
     expect(navigate).toHaveBeenCalledWith(
       expect.objectContaining({
         to: "/settings/billing",
-        // The hosting tab's agreement card: a queued deploy waits on app hosting billing.
+        // The hosting tab's agreement card: a queued deploy waits on Reliant Cloud billing.
         search: expect.objectContaining({ tab: "hosting", from: "forge", returnTo: expect.stringMatching(/^\//) }),
         hash: "app-hosting",
       })

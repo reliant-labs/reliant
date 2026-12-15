@@ -28,6 +28,7 @@ const Family models.Family = "codex"
 // codex model tagged `fast`, so chat titling resolved to it and 400'd on
 // every chat.
 var SupportedModels = []models.ModelID{
+	models.GPT63Astra,
 	models.GPT62Sol,
 	models.GPT62Astra,
 	models.GPT61Sol,

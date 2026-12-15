@@ -61,6 +61,14 @@ var serviceAccountProcedures = map[string]bool{
 	reliantv1connect.InboxServiceDismissInboxItemProcedure: true,
 	reliantv1connect.InboxServiceRestoreInboxItemProcedure: true,
 
+	// Reliant Engine's runs (reliant.engine.v1): the app principal is who
+	// Engine serves. CancelRun is the app's; deciding an approval never is.
+	enginev1connect.EngineRunServiceStartRunProcedure:        true,
+	enginev1connect.EngineRunServiceGetRunProcedure:          true,
+	enginev1connect.EngineRunServiceListRunsProcedure:        true,
+	enginev1connect.EngineRunServiceCancelRunProcedure:       true,
+	enginev1connect.EngineRunServiceStreamRunEventsProcedure: true,
+
 	// Reliant Engine's end-user management (reliant.engine.v1): the app
 	// key's alone. Its handler also refuses every caller but an unbound
 	// service-account key (app_key_required), and an end-user session never
@@ -70,13 +78,7 @@ var serviceAccountProcedures = map[string]bool{
 	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       true,
 	enginev1connect.EngineEndUserServiceDeleteEndUserProcedure:      true,
 	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: true,
-	// Reliant Engine's runs (reliant.engine.v1): the app principal is who
-	// Engine serves. CancelRun is the app's; deciding an approval never is.
-	enginev1connect.EngineRunServiceStartRunProcedure:        true,
-	enginev1connect.EngineRunServiceGetRunProcedure:          true,
-	enginev1connect.EngineRunServiceListRunsProcedure:        true,
-	enginev1connect.EngineRunServiceCancelRunProcedure:       true,
-	enginev1connect.EngineRunServiceStreamRunEventsProcedure: true,
+
 	// Reliant Engine's human in the loop: the app key lists what its runs
 	// wait on. Deciding and answering are never the app key's (D4): they are
 	// an end-user session's alone (endUserOnlyProcedures), admitted by its own
@@ -131,7 +133,7 @@ func requireServiceAccountProcedure(procedure string, verified *auth.Verified) e
 func allowedServiceAccountProcedures() string {
 	names := make([]string, 0, len(serviceAccountProcedures))
 	for p := range serviceAccountProcedures {
-		names = append(names, strings.TrimPrefix(strings.TrimPrefix(p, "/reliant.v1."), "/reliant."))
+		names = append(names, strings.TrimPrefix(strings.TrimPrefix(p, "/reliant.v1."), "/"))
 	}
 	slices.Sort(names)
 	return strings.Join(names, ", ")

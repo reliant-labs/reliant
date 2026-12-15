@@ -19,10 +19,17 @@
 # --- Runs: start a workflow for an end user, read, cancel, stream events. ---
 export   EngineRunService
 
-# --- End users: manage an app's end users and mint their session tokens. ---
+# --- End users: manage an app's users and mint their session tokens. ---
 export   EngineEndUserService
 
 # --- Human in the loop: list what runs wait on; end users decide and answer. ---
 export   EngineApprovalService
+
 # --- Workflows: publish immutable versions, list, read, promote, deprecate. ---
 export   EngineWorkflowService
+
+# --- Webhooks out: an app's Standard Webhooks endpoints for run events. ---
+export   EngineWebhookEndpointService
+
+# --- Usage: what an app's runs consumed, read and exported for billing. ---
+export   EngineUsageService

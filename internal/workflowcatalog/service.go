@@ -85,11 +85,18 @@ type Deps struct {
 	// forge:optional-dep
 	Logger *slog.Logger
 	// forge:optional-dep
-	Config    *pkgconfig.Config
+	Config *pkgconfig.Config
+	// Workflows, Versions, Labels and Tx are the catalog's stores. New
+	// refuses a nil one, and the service reads only the copies New checked,
+	// so an unwired instance is never built.
+	// forge:optional-dep
 	Workflows Workflows
-	Versions  Versions
-	Labels    Labels
-	Tx        Transactor
+	// forge:optional-dep
+	Versions Versions
+	// forge:optional-dep
+	Labels Labels
+	// forge:optional-dep
+	Tx Transactor
 	// forge:optional-dep
 	Orgs Orgs
 	// OrgConnections checks, at publish, the connections a bundle names for
@@ -107,6 +114,11 @@ type Deps struct {
 type service struct {
 	deps   Deps
 	limits Limits
+	// The stores, checked non-nil by New.
+	workflows Workflows
+	versions  Versions
+	labels    Labels
+	tx        Transactor
 }
 
 // New creates a catalog service over deps, under DefaultLimits.
@@ -116,7 +128,10 @@ func New(deps Deps) (Service, error) {
 	if deps.Workflows == nil || deps.Versions == nil || deps.Labels == nil || deps.Tx == nil {
 		return nil, errors.New("workflowcatalog: Deps.Workflows, Versions, Labels and Tx are required")
 	}
-	return &service{deps: deps, limits: defaultLimits}, nil
+	return &service{
+		deps: deps, limits: defaultLimits,
+		workflows: deps.Workflows, versions: deps.Versions, labels: deps.Labels, tx: deps.Tx,
+	}, nil
 }
 
 // PublishRequest is one publish.
@@ -267,13 +282,13 @@ func (s *service) Publish(ctx context.Context, userID string, req PublishRequest
 
 	var out *PublishResult
 	now := time.Now().UTC()
-	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err = s.tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		out = nil
-		if err := s.deps.Workflows.LockPublishedWorkflowOrg(ctx, org); err != nil {
+		if err := s.workflows.LockPublishedWorkflowOrg(ctx, org); err != nil {
 			return err
 		}
 		if key != "" {
-			prior, err := s.deps.Versions.FindPublishedWorkflowVersionByIdempotencyKey(ctx, org, key, now.Add(-IdempotencyWindow))
+			prior, err := s.versions.FindPublishedWorkflowVersionByIdempotencyKey(ctx, org, key, now.Add(-IdempotencyWindow))
 			if err != nil {
 				return err
 			}
@@ -293,12 +308,12 @@ func (s *service) Publish(ctx context.Context, userID string, req PublishRequest
 			}
 		}
 
-		wf, created, err := s.deps.Workflows.LockPublishedWorkflow(ctx, org, prepared.Name, userID)
+		wf, created, err := s.workflows.LockPublishedWorkflow(ctx, org, prepared.Name, userID)
 		if err != nil {
 			return err
 		}
 		if created || wf.LatestVersion == 0 {
-			n, err := s.deps.Workflows.CountPublishedWorkflows(ctx, org)
+			n, err := s.workflows.CountPublishedWorkflows(ctx, org)
 			if err != nil {
 				return err
 			}
@@ -322,10 +337,10 @@ func (s *service) Publish(ctx context.Context, userID string, req PublishRequest
 				MachineRequirements: prepared.MachineRequirements, SizeBytes: prepared.Size,
 				Description: req.Description, IdempotencyKey: key, PublishedBy: userID, CreatedAt: now,
 			}
-			if err := s.deps.Versions.InsertPublishedWorkflowVersion(ctx, version); err != nil {
+			if err := s.versions.InsertPublishedWorkflowVersion(ctx, version); err != nil {
 				return err
 			}
-			if err := s.deps.Workflows.SetPublishedWorkflowLatestVersion(ctx, org, prepared.Name, version.Version); err != nil {
+			if err := s.workflows.SetPublishedWorkflowLatestVersion(ctx, org, prepared.Name, version.Version); err != nil {
 				return err
 			}
 		}
@@ -368,7 +383,7 @@ func (s *service) existingVersion(ctx context.Context, org string, p *Prepared, 
 			}
 			return nil, nil
 		}
-		v, err := s.deps.Versions.GetPublishedWorkflowVersion(ctx, org, p.Name, named)
+		v, err := s.versions.GetPublishedWorkflowVersion(ctx, org, p.Name, named)
 		if err != nil {
 			return nil, err
 		}
@@ -385,7 +400,7 @@ func (s *service) existingVersion(ctx context.Context, org string, p *Prepared, 
 	if latest == 0 {
 		return nil, nil
 	}
-	newest, err := s.deps.Versions.GetPublishedWorkflowVersion(ctx, org, p.Name, latest)
+	newest, err := s.versions.GetPublishedWorkflowVersion(ctx, org, p.Name, latest)
 	if err != nil {
 		return nil, err
 	}
@@ -435,7 +450,7 @@ func (s *service) List(ctx context.Context, userID, orgID, pageToken string, pag
 	case pageSize > MaxPageSize:
 		pageSize = MaxPageSize
 	}
-	workflows, err := s.deps.Workflows.ListPublishedWorkflows(ctx, org, pageToken, pageSize+1)
+	workflows, err := s.workflows.ListPublishedWorkflows(ctx, org, pageToken, pageSize+1)
 	if err != nil {
 		return nil, "", svcerr.WrapOr(err, svcerr.Internal("failed to list published workflows"))
 	}
@@ -446,11 +461,11 @@ func (s *service) List(ctx context.Context, userID, orgID, pageToken string, pag
 	}
 	out := make([]*WorkflowSummary, 0, len(workflows))
 	for _, w := range workflows {
-		newest, err := s.deps.Versions.GetNewestActivePublishedWorkflowVersion(ctx, org, w.Name)
+		newest, err := s.versions.GetNewestActivePublishedWorkflowVersion(ctx, org, w.Name)
 		if err != nil {
 			return nil, "", svcerr.WrapOr(err, svcerr.Internal("failed to list published workflows"))
 		}
-		labels, err := s.deps.Labels.ListPublishedWorkflowLabels(ctx, org, w.Name)
+		labels, err := s.labels.ListPublishedWorkflowLabels(ctx, org, w.Name)
 		if err != nil {
 			return nil, "", svcerr.WrapOr(err, svcerr.Internal("failed to list published workflows"))
 		}
@@ -482,7 +497,7 @@ func (s *service) Get(ctx context.Context, userID, orgID, ref string) (*VersionD
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the published workflow"))
 	}
-	wf, err := s.deps.Workflows.GetPublishedWorkflow(ctx, org, v.Name)
+	wf, err := s.workflows.GetPublishedWorkflow(ctx, org, v.Name)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the published workflow"))
 	}
@@ -511,10 +526,10 @@ func (s *service) Deprecate(ctx context.Context, userID, orgID, name string, ver
 	if len(reason) > maxReasonLen {
 		return nil, svcerr.InvalidArgument(fmt.Sprintf("reason is longer than %d characters", maxReasonLen))
 	}
-	if _, err := s.deps.Versions.DeprecatePublishedWorkflowVersion(ctx, org, name, version, userID, reason, time.Now().UTC()); err != nil {
+	if _, err := s.versions.DeprecatePublishedWorkflowVersion(ctx, org, name, version, userID, reason, time.Now().UTC()); err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to deprecate the version"))
 	}
-	v, err := s.deps.Versions.GetPublishedWorkflowVersion(ctx, org, name, version)
+	v, err := s.versions.GetPublishedWorkflowVersion(ctx, org, name, version)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to deprecate the version"))
 	}
@@ -541,11 +556,11 @@ func (s *service) Promote(ctx context.Context, userID, orgID, name string, versi
 	if version < 1 {
 		return 0, svcerr.InvalidArgument("version must be at least 1")
 	}
-	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err = s.tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		if _, _, err := s.lockExisting(ctx, org, name, userID); err != nil {
 			return err
 		}
-		v, err := s.deps.Versions.GetPublishedWorkflowVersion(ctx, org, name, version)
+		v, err := s.versions.GetPublishedWorkflowVersion(ctx, org, name, version)
 		if err != nil {
 			return err
 		}
@@ -556,7 +571,7 @@ func (s *service) Promote(ctx context.Context, userID, orgID, name string, versi
 			return deprecatedError(v)
 		}
 		previous = 0
-		prev, err := s.deps.Labels.GetPublishedWorkflowLabel(ctx, org, name, label)
+		prev, err := s.labels.GetPublishedWorkflowLabel(ctx, org, name, label)
 		if err != nil {
 			return err
 		}
@@ -575,14 +590,14 @@ func (s *service) Promote(ctx context.Context, userID, orgID, name string, versi
 // version of it was published): NotFound otherwise, so a name of another
 // org's is indistinguishable from one never published.
 func (s *service) lockExisting(ctx context.Context, org, name, userID string) (*core.PublishedWorkflow, bool, error) {
-	wf, err := s.deps.Workflows.GetPublishedWorkflow(ctx, org, name)
+	wf, err := s.workflows.GetPublishedWorkflow(ctx, org, name)
 	if err != nil {
 		return nil, false, err
 	}
 	if wf == nil {
 		return nil, false, svcerr.NotFound("published workflow")
 	}
-	return s.deps.Workflows.LockPublishedWorkflow(ctx, org, name, userID)
+	return s.workflows.LockPublishedWorkflow(ctx, org, name, userID)
 }
 
 // Resolve resolves a catalog ref to the version a run is pinned to: "name"
@@ -619,19 +634,19 @@ func (s *service) resolveVersion(ctx context.Context, org string, ref Ref, anyVe
 	)
 	switch {
 	case ref.Version > 0:
-		v, err = s.deps.Versions.GetPublishedWorkflowVersion(ctx, org, ref.Name, ref.Version)
+		v, err = s.versions.GetPublishedWorkflowVersion(ctx, org, ref.Name, ref.Version)
 	case ref.Label != "":
 		var l *core.PublishedWorkflowLabel
-		l, err = s.deps.Labels.GetPublishedWorkflowLabel(ctx, org, ref.Name, ref.Label)
+		l, err = s.labels.GetPublishedWorkflowLabel(ctx, org, ref.Name, ref.Label)
 		if err == nil && l != nil {
-			v, err = s.deps.Versions.GetPublishedWorkflowVersion(ctx, org, ref.Name, l.Version)
+			v, err = s.versions.GetPublishedWorkflowVersion(ctx, org, ref.Name, l.Version)
 		}
 	default:
-		v, err = s.deps.Versions.GetNewestActivePublishedWorkflowVersion(ctx, org, ref.Name)
+		v, err = s.versions.GetNewestActivePublishedWorkflowVersion(ctx, org, ref.Name)
 		if err == nil && v == nil && anyVersion {
 			var wf *core.PublishedWorkflow
-			if wf, err = s.deps.Workflows.GetPublishedWorkflow(ctx, org, ref.Name); err == nil && wf != nil {
-				v, err = s.deps.Versions.GetPublishedWorkflowVersion(ctx, org, ref.Name, wf.LatestVersion)
+			if wf, err = s.workflows.GetPublishedWorkflow(ctx, org, ref.Name); err == nil && wf != nil {
+				v, err = s.versions.GetPublishedWorkflowVersion(ctx, org, ref.Name, wf.LatestVersion)
 			}
 		}
 	}
@@ -640,7 +655,7 @@ func (s *service) resolveVersion(ctx context.Context, org string, ref Ref, anyVe
 	}
 	if v == nil {
 		if ref.Version == 0 && ref.Label == "" {
-			if wf, err := s.deps.Workflows.GetPublishedWorkflow(ctx, org, ref.Name); err == nil && wf != nil {
+			if wf, err := s.workflows.GetPublishedWorkflow(ctx, org, ref.Name); err == nil && wf != nil {
 				return nil, "", svcerr.FailedPrecondition(fmt.Sprintf(
 					"every version of %q is deprecated: name a version (%s@v%d) or a label", ref.Name, ref.Name, wf.LatestVersion))
 			}
@@ -652,7 +667,7 @@ func (s *service) resolveVersion(ctx context.Context, org string, ref Ref, anyVe
 
 // labelsOf is the labels pointing at one version, sorted.
 func (s *service) labelsOf(ctx context.Context, org, name string, version int) ([]string, error) {
-	labels, err := s.deps.Labels.ListPublishedWorkflowLabels(ctx, org, name)
+	labels, err := s.labels.ListPublishedWorkflowLabels(ctx, org, name)
 	if err != nil {
 		return nil, err
 	}
@@ -668,7 +683,7 @@ func (s *service) labelsOf(ctx context.Context, org, name string, version int) (
 
 // setLabels points labels at version, within the workflow's label limit.
 func (s *service) setLabels(ctx context.Context, org, name string, labels []string, version int, by string, at time.Time) error {
-	existing, err := s.deps.Labels.ListPublishedWorkflowLabels(ctx, org, name)
+	existing, err := s.labels.ListPublishedWorkflowLabels(ctx, org, name)
 	if err != nil {
 		return err
 	}
@@ -683,7 +698,7 @@ func (s *service) setLabels(ctx context.Context, org, name string, labels []stri
 		return limitError(fmt.Sprintf("workflow %q would have %d labels; at most %d", name, len(have), s.limits.MaxLabelsPerWorkflow))
 	}
 	for _, l := range labels {
-		if _, err := s.deps.Labels.SetPublishedWorkflowLabel(ctx, org, name, l, version, by, at); err != nil {
+		if _, err := s.labels.SetPublishedWorkflowLabel(ctx, org, name, l, version, by, at); err != nil {
 			return err
 		}
 	}

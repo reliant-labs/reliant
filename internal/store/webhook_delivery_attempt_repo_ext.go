@@ -23,7 +23,8 @@ func ListWebhookDeliveryAttempts(ctx context.Context, db orm.Context, deliveryID
 	}
 	rows, err := db.Query(ctx, `
 SELECT delivery_id, attempt, attempted_at, status_code, latency_ms, error, succeeded FROM (
-    SELECT a.*, row_number() OVER (PARTITION BY a.delivery_id ORDER BY a.attempt DESC) AS rn
+    SELECT a.delivery_id, a.attempt, a.attempted_at, a.status_code, a.latency_ms, a.error, a.succeeded,
+           row_number() OVER (PARTITION BY a.delivery_id ORDER BY a.attempt DESC) AS rn
       FROM webhook_delivery_attempts a
      WHERE a.delivery_id = ANY($1::text[])
 ) t WHERE rn <= $2

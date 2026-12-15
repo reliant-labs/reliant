@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
@@ -31,7 +32,7 @@ func TestWorkflowStatus_DeclaredSkipIsNotAFailure(t *testing.T) {
 		Outcome: model.OutcomeSkipped, OutcomeNode: "unhealthy", LaunchRun: true,
 	}
 	var out WorkflowStatusOutput
-	require.NoError(t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(f.h.Repo())).Execute, in, &out))
+	require.NoError(t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(f.h.Repo()))).Execute, in, &out))
 
 	var runStatus, eventOutcome, rowOutcome sql.NullString
 	require.NoError(t, f.h.DB().QueryRowContext(ctx,

@@ -20,7 +20,7 @@
  * than asserting on a mock, because the bug lives in router semantics: a
  * spy-based test would have happily passed against the broken call.
  */
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import {
   createRootRoute,

@@ -64,6 +64,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/repo"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/handlers/scenario"
+	"github.com/reliant-labs/reliant/internal/handlers/secret_exec"
 	"github.com/reliant-labs/reliant/internal/handlers/settings"
 	"github.com/reliant-labs/reliant/internal/handlers/sharing"
 	streaminghandler "github.com/reliant-labs/reliant/internal/handlers/streaming"
@@ -106,6 +107,7 @@ var userServices = []string{
 	reliantv1connect.ChatTraceServiceName, reliantv1connect.PipelineServiceName,
 	reliantv1connect.GtmServiceName, reliantv1connect.ProjectGroupServiceName,
 	enginev1connect.EngineRunServiceName, enginev1connect.EngineEndUserServiceName, enginev1connect.EngineApprovalServiceName,
+	reliantv1connect.SecretExecServiceName,
 	enginev1connect.EngineWorkflowServiceName, enginev1connect.EngineWebhookEndpointServiceName,
 	enginev1connect.EngineUsageServiceName,
 }
@@ -137,9 +139,10 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		EngineRun:             &engine_run.Service{},
 		EngineEndUser:         &engine_end_user.Service{},
 		EngineApproval:        &engine_approval.Service{},
-		EngineWorkflow:        &engine_workflow.Service{},
+		SecretExec:            &secret_exec.Service{},
 		Logger:                slog.Default(),
 		Options:               opts,
+		EngineWorkflow:        &engine_workflow.Service{},
 		EngineWebhookEndpoint: &engine_webhook_endpoint.Service{},
 		EngineUsage:           &engine_usage.Service{},
 	})

@@ -40,8 +40,8 @@ export type MethodOptions = Message<"forge.v1.MethodOptions"> & {
   idempotent: boolean;
 
   /**
-   * Server-side deadline for this method. forge projects it into
-   * pkg/middleware/procedures_gen.go (ProcedureDeadlines), which the
+   * Server-side deadline for this method. forge projects it into the
+   * project's middleware package's procedures_gen.go (ProcedureDeadlines), which the
    * scaffolded chain hands its Deadline slot; that slot runs ahead of
    * authentication, so the deadline bounds the credential lookup too. Unset
    * or zero is the slot's default (serverkit.DefaultUnaryDeadline for a unary

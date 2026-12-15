@@ -434,6 +434,9 @@ func (req *ToolRequest) toolContextMap() map[string]interface{} {
 	if sel := req.DaemonSelector; sel != nil && (sel.ID != "" || sel.Name != "") {
 		contextMap[RunMachineContextKey] = map[string]interface{}{"id": sel.ID, "name": sel.Name}
 	}
+	if req.CPUWeight > 0 {
+		contextMap[RunCPUWeightContextKey] = req.CPUWeight
+	}
 	// Server-built from the org's policy (refuseMCPByOrgPolicy,
 	// applyMachinePolicy), never from tool input; absent when no rule is
 	// enforced.
@@ -464,6 +467,27 @@ const RunStepContextKey = "run_step"
 // to the executing tool (rctx.ToolContext.BoundParams). Built here, from the
 // server's capability set; a model's tool input never reaches it.
 const BoundParamsContextKey = "bound_params"
+
+// RunCPUWeightContextKey is the context-map key carrying ToolRequest.CPUWeight
+// to the executing tool (rctx.ToolContext.CPUWeight), which hands it to the
+// daemon with each command it runs (daemon.RunCommandRequest.CPUWeight).
+// Server-built; a daemon older than the key ignores it, and its commands keep
+// the default weight.
+const RunCPUWeightContextKey = "run_cpu_weight"
+
+// cpuWeightFromContext reads RunCPUWeightContextKey back, in process (an int)
+// or over JSON (a float64); 0 when absent or not a positive whole number.
+func cpuWeightFromContext(contextMap map[string]interface{}) int {
+	switch w := contextMap[RunCPUWeightContextKey].(type) {
+	case int:
+		return max(w, 0)
+	case float64:
+		if w > 0 && w == float64(int(w)) {
+			return int(w)
+		}
+	}
+	return 0
+}
 
 // executeOnDaemon dispatches a tool request to the user's daemon and waits for the result.
 // Used for tools that must run in the user's environment (e.g., bash, shell commands).

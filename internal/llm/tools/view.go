@@ -69,51 +69,29 @@ const (
 	// requiring an explicit page range. Larger PDFs must be read a range at a time
 	// so a single view call doesn't flood the context window.
 	PDFAutoInlinePageLimit = 10
-	viewDescription        = `File viewing tool that reads and displays the contents of files with line numbers, allowing you to examine code, logs, or text data.
+	viewDescription        = `Read a file with line numbers: source code, configs, logs, text data, images and PDFs.
 
-WHEN TO USE:
-- Reading contents of specific files (source code, configs, logs)
-- Examining text-based file formats
-
-HOW TO USE:
-- Provide the file path
-- Optional: offset (starting line) and limit (number of lines)
-- For PDFs: use the pages parameter to read a page range (e.g. "1-5"). PDFs larger than 10 pages require a page range; max 20 pages per request.
-- Issue multiple view tools in a single request for improved performance
-
-FEATURES:
-- Displays file contents with line numbers for easy reference
-- Can read from any position in a file using the offset parameter
-- Handles large files by limiting the number of lines read
-- Automatically truncates very long lines for better display
-- Suggests similar file names when the requested file isn't found
-
-LIMITATIONS:
-- Maximum output size is 64KB (~16K tokens), line numbers included - a larger read stops at the last whole line that fits and names the offset to continue from
-- Default reading limit is 1500 lines, which reads most source files whole
-- Lines longer than 500 characters are truncated
-- Cannot display binary files (executables, archives, etc.)
-- Images (PNG, JPEG, GIF, WebP, BMP) up to 3.75MB and 8000px on a side are shown to you as images; SVG files are read as text
-- Viewing an image shows it to YOU, not the user; to show the user an image, use present_image
-- PDFs up to 5MB are supported; large PDFs are read a page range at a time via the pages parameter
+- offset (1-based starting line) and limit (default 1500 lines, which reads most
+  source files whole) select a range. Lines over 500 characters are truncated.
+- Output is capped at 64KB (~16K tokens), line numbers included: a larger read stops
+  at the last whole line that fits and names the total line count and the offset to
+  continue from.
+- Images (PNG, JPEG, GIF, WebP, BMP) up to 3.75MB and 8000px a side are shown to YOU
+  as images, not to the user (present_image shows the user one); SVG is read as text.
+- PDFs up to 5MB: pages selects a range ("1-5"); a PDF over 10 pages requires one,
+  max 20 pages per request. Binary files cannot be displayed.
+- A missing file gets suggestions of similarly named ones.
 
 TIPS:
 - Prefer ONE whole-file read over several paged reads: each call costs a model
-  round-trip, while the read itself takes milliseconds. Omit offset/limit unless
-  the file is genuinely too big to arrive in one piece.
-- A file OVER ~64KB cannot arrive whole whatever limit you pass — the read stops
-  at the last whole line that fits. Two calls settle it, and neither is a
-  search: read the head (default) to get the shape, then ONE offset read for
-  the region you need. The truncation notice tells you the total line count and
-  the offset to continue from, so you can aim the second call directly.
-- Do NOT fall back to repeated 'grep' on a large file to page through it by
-  symbol. Measured: eleven agents greping one 52KB proto one message at a time
-  was the single largest recoverable cost in a long run — each grep is a whole
-  turn and returns less context than one offset read.
-- Issue several view calls in a SINGLE message to read independent files at once
-- Use with Glob tool to first find files you want to view
-- For code exploration, first use Grep to find relevant files, then View to examine them
-- If output is truncated, use offset to read the remaining section`
+  round-trip, while the read itself takes milliseconds. Omit offset/limit unless the
+  file is genuinely too big to arrive in one piece.
+- A file OVER ~64KB cannot arrive whole whatever limit you pass. Read the head
+  (default) for its shape, then ONE offset read aimed by the truncation notice.
+- Do NOT page through a large file with repeated greps by symbol: each grep is a
+  whole turn and returns less context than one offset read (measured: the single
+  largest recoverable cost in a long run).
+- Issue several view calls in a SINGLE message to read independent files at once.`
 )
 
 func NewViewTool() Tool {

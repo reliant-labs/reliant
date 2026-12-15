@@ -94,6 +94,13 @@ type ToolRequest struct {
 	// [A-Za-z0-9_-]{1,128}; anything else is replaced by a fresh id.
 	RequestID string
 
+	// CPUWeight is the cpu.weight the run the call belongs to declared (its
+	// root workflow's placement.cpu_weight): the daemon starts the commands
+	// the call runs in cgroups at it. Set by the worker from the activity's
+	// runtime context; it travels in the server-built context map
+	// (RunCPUWeightContextKey), never in ToolInput. 0 for none.
+	CPUWeight int
+
 	// BoundParams names the parameters the run's configuration bound for
 	// this call (tools.ApplyBindings already merged their values into
 	// ToolInput and refused a model value that differs). Only execute_tools

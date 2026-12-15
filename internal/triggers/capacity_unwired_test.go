@@ -20,10 +20,13 @@ type unwiredCapacity struct{}
 func (unwiredCapacity) EnqueueTriggerCapacitySuperseding(context.Context, *core.TriggerEvent, store.TriggerCapacityScope) ([]*core.TriggerEvent, error) {
 	return nil, errCapacityUnwired
 }
+func (unwiredCapacity) RescopeTriggerCapacityEvents(context.Context, string, store.TriggerCapacityScope, store.TriggerCapacityScope) (int, error) {
+	return 0, errCapacityUnwired
+}
 func (unwiredCapacity) CanLaunchTriggerCapacity(context.Context, string, store.TriggerCapacityScope, store.TriggerCapacityLimits) (bool, error) {
 	return false, errCapacityUnwired
 }
-func (unwiredCapacity) NextAdmissibleTriggerCapacityEvent(context.Context, store.TriggerCapacityScope, store.TriggerCapacityLimits) (*core.TriggerEvent, error) {
+func (unwiredCapacity) NextAdmissibleTriggerCapacityEvents(context.Context, store.TriggerCapacityScope, store.TriggerCapacityLimits) ([]*core.TriggerEvent, error) {
 	return nil, errCapacityUnwired
 }
 func (unwiredCapacity) BindTriggerCapacityExecution(context.Context, string, string, string) error {

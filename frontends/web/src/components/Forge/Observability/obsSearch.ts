@@ -23,7 +23,7 @@ import type { RangePreset } from "@/services/controlPlane/observability/window";
  * › Dashboards). Usage is not one: the organization's allowance is the app's
  * Settings › Billing.
  */
-export const OBS_VIEWS = ["overview", "graph", "rpc", "alerts", "errors", "sessions", "logs", "traces", "profiles"] as const;
+export const OBS_VIEWS = ["overview", "graph", "rpc", "alerts", "errors", "sessions", "logs", "traces", "ai", "profiles"] as const;
 export type ObsView = (typeof OBS_VIEWS)[number];
 
 export const OBS_VIEW_LABELS: Record<ObsView, string> = {
@@ -35,6 +35,7 @@ export const OBS_VIEW_LABELS: Record<ObsView, string> = {
   sessions: "Sessions",
   logs: "Logs",
   traces: "Traces",
+  ai: "AI sessions",
   profiles: "Profiles",
 };
 
@@ -92,7 +93,7 @@ export interface ObsSearch {
   span?: string;
   profileType?: string;
   live?: boolean;
-  /** Traces: only the ones with a failed span. Sessions: only the ones that raised a browser error. */
+  /** Traces: only the ones with a failed span. Sessions: only the ones that raised a browser error. AI sessions: only the ones with a failed AI step. */
   errors?: boolean;
   /** Traces: only the ones slower than this ("500ms", "1s"). */
   minDuration?: string;
@@ -153,12 +154,17 @@ export interface ObsSearch {
   /** Errors: only the issues with an event of this build. */
   build?: string;
   /**
-   * Sessions: the page tokens walked to reach the page shown, oldest first —
-   * the last is the page's own. Absent: the first page. A trail, not one
-   * token, so Previous is a link too.
+   * Sessions and AI sessions: the page tokens walked to reach the page shown,
+   * oldest first — the last is the page's own. Absent: the first page. A
+   * trail, not one token, so Previous is a link too.
    */
   cursor?: string[];
+  /** AI sessions: one row per user (`users`). Absent: one row per conversation. */
+  aiBy?: AIGrouping;
 }
+
+export const AI_GROUPINGS = ["users"] as const;
+export type AIGrouping = (typeof AI_GROUPINGS)[number];
 
 export const ALERTS_TABS = ["firing", "history", "silences", "rules", "receivers"] as const;
 export type AlertsTab = (typeof ALERTS_TABS)[number];
@@ -208,6 +214,7 @@ export const OBS_SEARCH_KEYS = [
   "be",
   "build",
   "cursor",
+  "aiBy",
 ] as const satisfies readonly (keyof ObsSearch)[];
 
 /**

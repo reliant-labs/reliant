@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/integrations/tmpl"
 	"github.com/reliant-labs/reliant/internal/netguard"
+	"github.com/reliant-labs/reliant/internal/toolinput"
 	"github.com/reliant-labs/reliant/pkg/guardedhttp"
 
 	gojsonschema "github.com/google/jsonschema-go/jsonschema"
@@ -64,6 +65,12 @@ type Result struct {
 	// 429, or a 403 that says so): the provider refused the call, so it
 	// changed nothing, and RateLimitedError says when to retry it.
 	RateLimited RateLimitReason
+	// InputRequired is set when the call paused for a person's input (a
+	// vendor's MCP elicitation): nothing was done yet, and the call is
+	// replayed with their decision (toolinput). Content then only says that
+	// it is waiting; the agent tool layer carries this in the response's
+	// metadata.
+	InputRequired *toolinput.InputRequired
 }
 
 // Runner executes actions through a guarded HTTP client, and dispatches
@@ -107,7 +114,7 @@ func (r *Runner) run(ctx context.Context, m *reliantv1.IntegrationManifest, a *r
 		defer func() {
 			scrubResult(cred, res)
 			if err != nil {
-				err = errors.New(cred.Scrub(err.Error()))
+				err = scrubError(cred, err)
 			}
 		}()
 	}
@@ -138,7 +145,7 @@ func (r *Runner) run(ctx context.Context, m *reliantv1.IntegrationManifest, a *r
 		return stamp(run.result, run.pages, run.last), nil
 	}
 	if req.GetPagination() != nil {
-		res := success(run.last, map[string]any{"items": run.items})
+		res := success(run.last, map[string]any{"items": run.items, "truncated": run.truncated})
 		res.Truncated = run.truncated
 		return stamp(res, run.pages, run.last), nil
 	}
@@ -336,6 +343,13 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 		}
 		if err := checkPinned(next.URL); err != nil {
 			return fmt.Errorf("redirect refused: %w", err)
+		}
+		// The credential rides this hop without Apply running again: an
+		// audited credential records it, and refuses the hop if it cannot.
+		if a, ok := cred.(redirectAuditor); ok {
+			if err := a.AuditRedirect(next); err != nil {
+				return fmt.Errorf("redirect refused: %w", err)
+			}
 		}
 		return nil
 	}}
@@ -860,6 +874,10 @@ func success(p *page, data map[string]any) *Result {
 	content, _ := json.Marshal(data)
 	return &Result{Content: truncate(string(content)), StatusCode: p.status, Data: data}
 }
+
+// Truncate bounds the text an agent sees of a result as the runner does, for
+// an executor that converts a provider's answer itself.
+func Truncate(text string) string { return truncate(text) }
 
 // truncate bounds the text an agent sees of a result (Data, which a workflow
 // node reads, is never cut). A cut result says so in words, with how much was

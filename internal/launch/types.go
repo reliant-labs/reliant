@@ -63,6 +63,10 @@ type Event struct {
 	// Definition is which workflow definition the firing resolved, recorded
 	// on its event row. nil for a start that records none.
 	Definition *core.TriggerEventDefinition
+	// PlacementPriority is a FireTrigger request's own placement priority,
+	// recorded on the event row (core.TriggerEvent.PlacementPriority). nil
+	// for every other start.
+	PlacementPriority *int32
 }
 
 // SeedMessage is one message written to the root thread before the run starts.

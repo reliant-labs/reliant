@@ -755,7 +755,27 @@ func (o *OpenaiClient) convertMessagesToResponsesInput(prompts []string, message
 					textParts = append(textParts, tc.Text)
 				}
 			}
-			items = append(items, responses.ResponseInputItemParamOfMessage(strings.Join(textParts, "\n\n"), responses.EasyInputMessageRoleUser))
+			text := strings.Join(textParts, "\n\n")
+			var images responses.ResponseInputMessageContentListParam
+			for _, binaryContent := range msg.BinaryContent() {
+				if responseswire.IsImageMIMEType(binaryContent.MIMEType) {
+					image := responses.ResponseInputImageParam{
+						Detail:   responses.ResponseInputImageDetailAuto,
+						ImageURL: param.NewOpt(binaryContent.String(Family)),
+					}
+					images = append(images, responses.ResponseInputContentUnionParam{OfInputImage: &image})
+				}
+			}
+			if len(images) == 0 {
+				items = append(items, responses.ResponseInputItemParamOfMessage(text, responses.EasyInputMessageRoleUser))
+			} else {
+				content := make(responses.ResponseInputMessageContentListParam, 0, len(images)+1)
+				if text != "" {
+					content = append(content, responses.ResponseInputContentParamOfInputText(text))
+				}
+				content = append(content, images...)
+				items = append(items, responses.ResponseInputItemParamOfMessage(content, responses.EasyInputMessageRoleUser))
+			}
 
 		case message.Assistant:
 			// Preserve assistant tool calls for Responses so that subsequent

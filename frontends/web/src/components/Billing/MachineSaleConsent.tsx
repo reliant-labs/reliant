@@ -92,7 +92,7 @@ function NewSale({ orgId, planId, canManage, terms, children, onRetry, onUseOwnC
   return <div className="space-y-3">
     <h3 className="text-sm font-semibold">Your machine plan</h3>
     <p className="text-sm" data-testid="machine-sale-summary">{size} · {price}/mo · includes {hours} hours, then {overage}/hr · cancel anytime</p>
-    <p className="text-xs text-muted-foreground">App hosting and AI credit are billed separately.</p>
+    <p className="text-xs text-muted-foreground">Reliant Cloud usage and AI credit are billed separately.</p>
     {!canManage ? <p className="text-sm">Only an organization owner or admin can buy a machine plan.</p> : accepted
       ? <MachineSaleContext.Provider value={{ orgId, planId, pricingVersion: terms.pricingVersion, termsSha256: terms.termsSha256 }}>{children(Number(terms.monthlyPriceCents))}</MachineSaleContext.Provider>
       : <div className="space-y-2">

@@ -22,6 +22,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatselection"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 type optedIn struct{}
@@ -55,11 +57,13 @@ func (b *lockedBuf) records(t *testing.T) []map[string]any {
 	return out
 }
 
-// product events this test's analytics client wrote, by event name.
+// product events this test's analytics client wrote for user-1, the user these
+// tests track, by event name. An earlier test's detached trackMessageSent may
+// still write another user's events into the shared log.
 func eventsNamed(recs []map[string]any, name string) []map[string]any {
 	var out []map[string]any
 	for _, r := range recs {
-		if r[analytics.AttrEventName] == name {
+		if r[analytics.AttrEventName] == name && r[analytics.AttrUserID] == "user-1" {
 			out = append(out, r)
 		}
 	}
@@ -106,7 +110,7 @@ func TestTrackMessageSentSeparatesPerChatFromFirstForUser(t *testing.T) {
 			return true, nil
 		},
 	}
-	svc := &Service{deps: Deps{Repo: repo, Chats: chataccesstest.For(repo), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: messages, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
+	svc := &Service{deps: Deps{Repo: repo, Chats: chataccesstest.For(repo), Projects: projectaccesstest.For(repo), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: messages, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
 	chatA := &db.Chat{ID: "chat-a", ProjectID: "proj-1"}
 	chatB := &db.Chat{ID: "chat-b", ProjectID: "proj-1"}
 
@@ -155,7 +159,7 @@ func TestUserFirstMessageIsNotEmittedAgainOnReplay(t *testing.T) {
 			return true, nil
 		},
 	}
-	svc := &Service{deps: Deps{Repo: repo, Chats: chataccesstest.For(repo), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: messages, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
+	svc := &Service{deps: Deps{Repo: repo, Chats: chataccesstest.For(repo), Projects: projectaccesstest.For(repo), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: messages, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
 	chat := &db.Chat{ID: "chat-a", ProjectID: "proj-1"}
 	for range 3 {
 		svc.trackMessageSent(context.Background(), "user-1", chat, "msg-1", "thread-a", "hello", 0)
@@ -174,7 +178,7 @@ func TestUserFirstMessageCarriesOpaqueIDsOnly(t *testing.T) {
 	messages := &MockMessages{
 		ClaimUserActivationFunc: func(context.Context, string, string, string) (bool, error) { return true, nil },
 	}
-	svc := &Service{deps: Deps{Repo: repo, Chats: chataccesstest.For(repo), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: messages, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
+	svc := &Service{deps: Deps{Repo: repo, Chats: chataccesstest.For(repo), Projects: projectaccesstest.For(repo), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: messages, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
 	svc.trackMessageSent(context.Background(), "user-1", &db.Chat{ID: "chat-a", ProjectID: "proj-1", WorkflowName: &name},
 		"msg-1", "thread-a", "private prompt text", 0)
 
@@ -198,7 +202,7 @@ func TestUserFirstMessageNotEmittedWhenTheClaimFails(t *testing.T) {
 	messages := &MockMessages{
 		ClaimUserActivationFunc: func(context.Context, string, string, string) (bool, error) { return false, errors.New("db down") },
 	}
-	svc := &Service{deps: Deps{Repo: repo, Chats: chataccesstest.For(repo), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: messages, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
+	svc := &Service{deps: Deps{Repo: repo, Chats: chataccesstest.For(repo), Projects: projectaccesstest.For(repo), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: messages, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
 	svc.trackMessageSent(context.Background(), "user-1", &db.Chat{ID: "chat-a"}, "msg-1", "thread-a", "hi", 0)
 
 	recs := out.records(t)
@@ -219,7 +223,7 @@ func TestTrackMessageSentCarriesTheChatsOrigin(t *testing.T) {
 	messages := &MockMessages{
 		ClaimUserActivationFunc: func(context.Context, string, string, string) (bool, error) { return false, nil },
 	}
-	svc := &Service{deps: Deps{Repo: repo, Chats: chataccesstest.For(repo), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: messages, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
+	svc := &Service{deps: Deps{Repo: repo, Chats: chataccesstest.For(repo), Projects: projectaccesstest.For(repo), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: messages, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
 
 	chats := map[string]core.ChatOrigin{
 		"origin-user":       core.ChatOriginUser,
@@ -249,12 +253,12 @@ func TestTrackMessageSentCarriesTheChatsOrigin(t *testing.T) {
 	}
 }
 
-// eventsForChat narrows events to one chat: earlier tests' detached tracking
-// may still write into the shared log.
+// eventsForChat narrows events to one chat, for any user: earlier tests'
+// detached tracking may still write into the shared log.
 func eventsForChat(recs []map[string]any, name, chatID string) []map[string]any {
 	var out []map[string]any
-	for _, r := range eventsNamed(recs, name) {
-		if r["product.chat_id"] == chatID {
+	for _, r := range recs {
+		if r[analytics.AttrEventName] == name && r["product.chat_id"] == chatID {
 			out = append(out, r)
 		}
 	}
@@ -270,6 +274,7 @@ type sendAnalyticsRead struct {
 
 type sendAnalyticsRepo struct {
 	*db.Repo
+	rowreads.Reads
 	requestDone <-chan struct{}
 	read        chan sendAnalyticsRead
 }
@@ -297,6 +302,7 @@ func TestSendMessageAnalyticsSurvivesRequestCancellation(t *testing.T) {
 	defer cancel()
 	analyticsRepo := &sendAnalyticsRepo{
 		Repo:        repo,
+		Reads:       rowreads.Of(repo),
 		requestDone: requestCtx.Done(),
 		read:        make(chan sendAnalyticsRead, 1),
 	}

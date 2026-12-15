@@ -92,6 +92,8 @@ type subAgentFailureEnv struct {
 	// workflowJSONs, beside it, returns a recorded definition verbatim, as
 	// a run's history holds it (one written by an older release).
 	workflowJSONs map[string]string
+	// loadInputs is every ActivityLoadWorkflow input, in order.
+	loadInputs []types.LoadWorkflowInput
 	// failFirstCallOf, when set, is asked before every CallLLM with the thread
 	// it runs on; a non-nil error fails that call.
 	failFirstCallOf func(thread string) error
@@ -182,6 +184,9 @@ func newSubAgentFailureEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment,
 	}
 
 	register("ActivityLoadWorkflow", func(_ context.Context, in types.LoadWorkflowInput) (LoadedWorkflow, error) {
+		e.mu.Lock()
+		e.loadInputs = append(e.loadInputs, in)
+		e.mu.Unlock()
 		if recorded, ok := e.workflowJSONs[in.WorkflowName]; ok {
 			return LoadedWorkflow{WorkflowJSON: []byte(recorded)}, nil
 		}

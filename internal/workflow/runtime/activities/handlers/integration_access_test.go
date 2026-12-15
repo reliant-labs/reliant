@@ -4,10 +4,13 @@ package handlers
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 
@@ -115,7 +118,7 @@ func setupIntegrationFixtureWith(t *testing.T, noMachine bool, source httpaction
 	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo(), IntegrationCredentials: source})
 	return &integrationFixture{
 		h: h, project: project, chat: chat, driver: driver,
-		callLLM: NewCallLLMActivity(CallLLMDeps{Store: tools.WithChats(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: factory, ConfigProvider: &staticConfigProvider{}, DriverResolver: resolver, MCPBinder: nil}),
+		callLLM: NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: factory, ConfigProvider: &staticConfigProvider{}, DriverResolver: resolver, MCPBinder: nil}),
 	}
 }
 
@@ -156,14 +159,29 @@ func TestUnusableIntegrationsAreWithheldByTheResolver(t *testing.T) {
 	}
 
 	everything := map[string]bool{
-		"github": true, "slack": true, "gmail": true, "twilio": true, "sentry": true, "growth": true,
-		"google_calendar": true, "google_sheets": true,
+		"github": true, "slack": true, "gmail": true, "twilio": true, "sentry": true, "growth": true, "attio": true, "apollo": true,
+		"google_calendar": true, "google_sheets": true, "google_drive": true, "google_docs": true,
 	}
 	caps := resolve(tools.ToolAccess{LoadableAll: true, Preloaded: []string{"github__issue_get", tools.ToolFetch}}, everything)
 	assert.True(t, caps.LoadableAll, "nothing withheld: still unrestricted")
 	assert.Empty(t, caps.WithheldIntegrations)
 	assert.True(t, caps.Offers("github__issue_get"))
 	assert.True(t, caps.Offers(tools.ToolFetch))
+	assert.True(t, caps.CanLoad("google_drive__search_files"))
+	assert.True(t, caps.CanLoad("google_docs__update_doc"))
+
+	// Drive and Docs connect through the owner's Google connection
+	// (connection.use) and are usable only once it grants their scope: a
+	// Google connection that allowed Drive but not Docs withholds Docs alone.
+	driveOnly := map[string]bool{}
+	for id := range everything {
+		driveOnly[id] = id != "google_docs"
+	}
+	caps = resolve(tools.ToolAccess{LoadableAll: true, Preloaded: []string{"google_drive__search_files", "google_docs__read_doc"}}, driveOnly)
+	assert.Equal(t, []string{"google_docs"}, slices.Collect(maps.Keys(caps.WithheldIntegrations)))
+	assert.True(t, caps.Offers("google_drive__search_files"))
+	assert.False(t, caps.Offers("google_docs__read_doc"))
+	assert.False(t, caps.CanLoad("google_docs__update_doc"))
 
 	onlyGitHub := map[string]bool{"github": true}
 	caps = resolve(tools.ToolAccess{LoadableAll: true, Preloaded: []string{"slack__message_post", "http__request"}}, onlyGitHub)
@@ -175,6 +193,11 @@ func TestUnusableIntegrationsAreWithheldByTheResolver(t *testing.T) {
 	assert.True(t, caps.CanLoad("github__issue_get"))
 	assert.True(t, caps.CanLoad(tools.ToolFetch))
 	assert.True(t, caps.CanLoad("mcp__srv__probe"), "the connected MCP tools stay loadable")
+	for _, id := range []string{"google_drive", "google_docs"} {
+		assert.Contains(t, caps.WithheldIntegrations, id, "without a Google connection %s is withheld", id)
+	}
+	assert.False(t, caps.CanLoad("google_drive__search_files"))
+	assert.False(t, caps.CanLoad("google_docs__read_doc"))
 
 	caps = resolve(tools.ToolAccess{Loadable: []string{"github__issue_get", "slack__message_post", tools.ToolFetch}}, nil)
 	assert.True(t, caps.CanLoad(tools.ToolFetch), "an explicit list just loses the gated names")

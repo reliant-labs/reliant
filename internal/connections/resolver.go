@@ -41,6 +41,16 @@ type Ref struct {
 	// (D10).
 	ConnectionID  string
 	IntegrationID string
+	// Via is the integration whose connection IntegrationID authenticates
+	// through, when its manifest declares connection.use ("google" for
+	// google_docs): the default resolved, and the connection a named id must
+	// be, is Via's. The catalog is the authority; a Via it disagrees with is
+	// refused, and a consumer resolves through its owner even with Via unset.
+	Via string
+	// RequiredScopes are the scopes the use needs on Via's grant
+	// (connection.use.scopes). A connection without them is refused with
+	// ReasonMissingScopes, not CodeNeedsReauth.
+	RequiredScopes Scopes
 }
 
 // CallSite identifies one call for authorization and audit. UserID is
@@ -79,6 +89,7 @@ type runOwners interface {
 
 type resolverStore interface {
 	tokenStore
+	auditSink
 	// GetConnection and DefaultConnection read the user's PERSONAL
 	// connections; an org's are read through GetOwnedConnection.
 	GetConnection(ctx context.Context, userID, id string) (*core.Connection, error)
@@ -122,7 +133,10 @@ func NewResolver(d ResolverDeps) *Resolver {
 // Resolved is a connection ready to authenticate one call. The plaintext is
 // held as a vault.Secret and reaches a request only through Apply.
 type Resolved struct {
-	ConnectionID  string
+	ConnectionID string
+	// IntegrationID is the integration the use is for: for one resolved
+	// through connection.use, the consumer (google_docs), not the owner whose
+	// connection it is.
 	IntegrationID string
 	// Redactor scrubs the applied credential out of anything the caller is
 	// about to return or log.
@@ -141,6 +155,8 @@ type Resolved struct {
 	// takes any public host (the generic HTTP one), where the runtime's
 	// start-host pin is the guard.
 	hosts map[string]bool
+	// audit writes this connection's "sent" and "denied" rows (audit.go).
+	audit *resolvedAudit
 }
 
 // Params are the connection's non-secret settings (a Shopify shop).
@@ -172,9 +188,17 @@ func (r *Resolved) Apply(req *http.Request) error {
 		return newError(CodeFailedPrecondition, "a %s credential is only sent over https", r.IntegrationID)
 	}
 	if len(r.hosts) > 0 && !r.hosts[strings.ToLower(req.URL.Host)] && !r.hosts[strings.ToLower(req.URL.Hostname())] {
+		r.audit.denied(req.Context(), req.URL.Hostname(), core.ConnectionReasonHostNotAllowed)
 		return newError(CodeFailedPrecondition, "a %s credential is never sent to %q: it is not one of the integration's hosts", r.IntegrationID, req.URL.Host)
 	}
-	return r.auth.Apply(req, r.secret, r.Redactor)
+	if err := r.audit.sent(req); err != nil {
+		return err
+	}
+	if err := r.auth.Apply(req, r.secret, r.Redactor); err != nil {
+		r.audit.sendFailed(req)
+		return err
+	}
+	return nil
 }
 
 // RefreshAfterRejection replaces a credential the provider refused (a 401 for
@@ -376,7 +400,10 @@ func (r *Resolver) Usable(ctx context.Context, call CallSite, refs []Ref) (map[R
 	for _, ref := range refs {
 		// Quiet: asked before every model turn with no use behind it, so it
 		// applies the org's integrations policy without counting it.
-		_, err := r.lookup(ctx, a, ref, true)
+		found, err := r.lookup(ctx, a, ref, true)
+		if err == nil {
+			err = auditPreflight(found.conn)
+		}
 		out[ref] = err
 	}
 	return out, nil
@@ -394,8 +421,11 @@ func (r *Resolver) UsableBy(ctx context.Context, userID, orgID string, ref Ref) 
 	if userID == "" {
 		return newError(CodeFailedPrecondition, "no user to resolve a connection for")
 	}
-	_, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true)
-	return err
+	found, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true)
+	if err != nil {
+		return err
+	}
+	return auditPreflight(found.conn)
 }
 
 // OrgConnectionUsable is UsableBy for a connection that must be orgID's own:
@@ -470,6 +500,9 @@ type usableConnection struct {
 	conn  *core.Connection
 	auth  Authenticator
 	hosts map[string]bool
+	// integrationID is the integration the use is for: the consumer's id for
+	// a ref resolved through connection.use, else the connection's own.
+	integrationID string
 }
 
 // lookup is the half of resolve that decides WHICH connection (actor, ref)
@@ -490,30 +523,47 @@ type usableConnection struct {
 // authority. A ref that names only a connection id is judged by the
 // connection's integration once it is found. quiet applies the policy
 // without counting the decision (Usable).
+//
+// A ref for an integration that connects through another's grant
+// (connection.use; use.go) resolves the owner's connection instead: the
+// default is the owner's, a named id must be one of the owner's, the
+// connection must carry every scope the use needs (else ReasonMissingScopes),
+// and the credential is pinned to the consumer's hosts, not the owner's. The
+// policy admits the use by the consumer's id, the integration it is for.
 func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*usableConnection, error) {
 	if ref.IntegrationID != "" {
 		if _, err := admitIntegration(ctx, a, ref.IntegrationID, quiet); err != nil {
 			return nil, err
 		}
 	}
-	var (
-		conn *core.Connection
-		err  error
-	)
+	var reg *Registry
+	if r.tokens != nil {
+		reg = r.tokens.providers
+	}
+	through, err := useOf(reg, ref)
+	if err != nil {
+		return nil, err
+	}
+	// connRef is the ref as the connection's own integration reads it.
+	connRef := Ref{ConnectionID: ref.ConnectionID, IntegrationID: ref.IntegrationID}
+	if through != nil {
+		connRef.IntegrationID = through.consumer.Owner
+	}
+	var conn *core.Connection
 	switch {
-	case ref.ConnectionID != "":
-		conn, err = r.store.GetConnection(ctx, a.userID, ref.ConnectionID)
+	case connRef.ConnectionID != "":
+		conn, err = r.store.GetConnection(ctx, a.userID, connRef.ConnectionID)
 		if isNotFound(err) && a.orgID != "" {
-			conn, err = r.store.GetOwnedConnection(ctx, core.OrgConnectionOwner(a.orgID), ref.ConnectionID)
+			conn, err = r.store.GetOwnedConnection(ctx, core.OrgConnectionOwner(a.orgID), connRef.ConnectionID)
 		}
-	case ref.IntegrationID != "":
-		conn, err = r.store.DefaultConnection(ctx, a.userID, ref.IntegrationID)
+	case connRef.IntegrationID != "":
+		conn, err = r.store.DefaultConnection(ctx, a.userID, connRef.IntegrationID)
 	default:
 		return nil, newError(CodeFailedPrecondition, "the action names no connection or integration")
 	}
 	if err != nil {
 		if isNotFound(err) {
-			return nil, noConnection(ref)
+			return nil, noConnection(connRef)
 		}
 		return nil, mapStoreErr(err)
 	}
@@ -521,10 +571,10 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 		if errors.Is(err, authz.ErrMembershipUnavailable) {
 			return nil, &Error{Code: CodeUnavailable, Message: "could not check organization membership; try again", Err: err}
 		}
-		return nil, noConnection(ref)
+		return nil, noConnection(connRef)
 	}
-	if ref.IntegrationID != "" && conn.IntegrationID != ref.IntegrationID {
-		return nil, newError(CodeFailedPrecondition, "connection %q is for %q, not %q", conn.Name, conn.IntegrationID, ref.IntegrationID)
+	if connRef.IntegrationID != "" && conn.IntegrationID != connRef.IntegrationID {
+		return nil, newError(CodeFailedPrecondition, "connection %q is for %q, not %q", conn.Name, conn.IntegrationID, connRef.IntegrationID)
 	}
 	if ref.IntegrationID == "" {
 		if _, err := admitIntegration(ctx, a, conn.IntegrationID, quiet); err != nil {
@@ -539,19 +589,33 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 		return nil, noConnection(ref)
 	}
 
-	prov, ok := r.tokens.providers.Get(conn.IntegrationID)
+	// Auth and refresh are always the connection's own provider's: the
+	// owner's, for a use.
+	prov, ok := reg.Get(conn.IntegrationID)
 	if !ok {
 		return nil, newError(CodeFailedPrecondition, "integration %q is not in this deployment's catalog", conn.IntegrationID)
+	}
+	if through != nil {
+		if missing := MissingScopes(through.scopes, conn.Scopes); len(missing) > 0 {
+			return nil, missingScopesError(through.consumer, prov.DisplayName, conn.Name, missing)
+		}
 	}
 	auth, err := authenticatorFor(prov, conn)
 	if err != nil {
 		return nil, err
 	}
-	hosts, err := prov.hosts(conn.Params)
+	var hosts map[string]bool
+	integrationID := conn.IntegrationID
+	if through != nil {
+		hosts, err = through.consumer.hosts(conn.Params)
+		integrationID = through.consumer.ID
+	} else {
+		hosts, err = prov.hosts(conn.Params)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return &usableConnection{conn: conn, auth: auth, hosts: hosts}, nil
+	return &usableConnection{conn: conn, auth: auth, hosts: hosts, integrationID: integrationID}, nil
 }
 
 // mayUse is the ownership rule of a use: a personal connection is its owner's
@@ -582,20 +646,25 @@ func (r *Resolver) resolve(ctx context.Context, a actor, ref Ref, use core.Conne
 		return nil, err
 	}
 	conn, auth, hosts := found.conn, found.auth, found.hosts
+	if err := auditPreflight(conn); err != nil {
+		return nil, err
+	}
 	owner := conn.Owner()
+	use.ConnectionID, use.UserID, use.Kind = conn.ID, a.userID, core.ConnectionEventUsed
+	if err := auditUseBeforeToken(ctx, r.store, conn, use); err != nil {
+		return nil, err
+	}
 	secret, gen, err := r.tokens.token(ctx, owner, conn.ID)
 	if err != nil {
 		return nil, err
 	}
-
-	use.ConnectionID, use.UserID, use.Kind = conn.ID, a.userID, core.ConnectionEventUsed
-	appendBestEffort(ctx, r.store, use)
+	auditUseAfterToken(ctx, r.store, conn, use)
 	_ = r.store.TouchOwnedConnectionUsed(context.WithoutCancel(ctx), owner, conn.ID)
 
 	return &Resolved{
-		ConnectionID: conn.ID, IntegrationID: conn.IntegrationID, Redactor: NewRedactor(),
+		ConnectionID: conn.ID, IntegrationID: found.integrationID, Redactor: NewRedactor(),
 		auth: auth, secret: secret, owner: owner, generation: gen, tokens: r.tokens,
-		params: conn.Params, hosts: hosts,
+		params: conn.Params, hosts: hosts, audit: newResolvedAudit(r.store, conn, use),
 	}, nil
 }
 

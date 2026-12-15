@@ -95,6 +95,21 @@ Placement happens **once**. A workflow-level `pool` picks a machine when the run
 
 The order is the one above: a node's `daemon:` wins over the workflow's, which wins over the chat's or automation's machine. A run an automation already placed on a pool stays on the member it was placed on when the workflow names the same pool, so the run never leaves its checkout.
 
+### Who goes first when a pool is full
+
+Runs waiting for a full pool wait in one queue, whichever workflow or automation they come from. They are placed highest **placement priority** first, and first come first among equal priorities. The default priority is 0. Set it on the workflow:
+
+```yaml
+placement:
+  priority: 10        # or a CEL expression over `trigger`, e.g. "'main-red:fix' in trigger.payload.labels ? 10 : 0"
+```
+
+An automation can set its own `placement_priority`, which wins over the workflow's, and a manual "run now" can set one for that run alone. `concurrency.priority` still orders the runs of one workflow among themselves; `placement.priority` orders runs across every workflow that shares the pool.
+
+A run that has waited a long time moves up one priority level for every 15 minutes it has waited, so a stream of newer, higher-priority runs never starves it. A run that is already going is never stopped to make room.
+
+A pool can also hold slots back for urgent work: with `reserved_slots: 2` and `reserved_min_priority: 10`, runs below priority 10 use at most `max_runs_per_member - 2` slots on each member, and the last 2 are kept for runs at priority 10 or above (`reliant machine pool put <name> --reserved 2 --reserved-min-priority 10`). `reliant machine pool ls` shows the reservation and the runs waiting, in order. A waiting run says where it is, for example `waiting for a machine in pool pipeline (3 runs ahead at priority ≥ 0; build-1: full (8/8 runs, 2 reserved for priority ≥ 10))`.
+
 <Note>
 Pinning a machine by name or id keeps working unchanged. [`reliant workflow lint`](/workflows/lint#daemon-machine-pin) warns about it, so a workflow that should survive a machine swap moves to a pool.
 </Note>

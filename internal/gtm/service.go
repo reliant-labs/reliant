@@ -29,6 +29,31 @@ type service struct {
 	connections Connections
 	assets      AssetStore
 	attachments Attachments
+	// sendAs lists a person's Gmail send-as addresses (nil: unavailable).
+	sendAs SendAs
+	// aliases lets a person set a send-as alias (Deps.Cfg
+	// send_as_alias_enabled).
+	aliases bool
+	// threads reads a sent email's thread as its sender (nil: stored only).
+	threads Threads
+	// limits is the drafting brief's view of the sending limits; nil
+	// leaves them out.
+	limits BriefLimits
+	// workflows, triggers and pools are the linked workflows' (workflows.go).
+	workflows WorkflowCatalog
+	triggers  TriggerStatus
+	pools     MachinePools
+	tools     ToolCatalog
+	// shareOrigin is where share links are served (Deps.Cfg share_origin,
+	// canonical; "" is share links off), and shareNotices tells a link's
+	// creator it was first opened (nil: recorded only).
+	shareOrigin  string
+	shareNotices ShareNotices
+	// blogHost publishes the hosted blog (nil: unavailable).
+	blogHost BlogHost
+	// evidence checks an agent's evidence for a fact (nil: an agent cannot
+	// verify one).
+	evidence EvidenceChecker
 	// log is where causes withheld from the caller go.
 	log *slog.Logger
 	// sendTimeout bounds one Email.Send (EmailSendTimeout; tests shorten it).
@@ -42,17 +67,36 @@ func New(deps Deps) Service {
 	if clock == nil {
 		clock = wallClock{}
 	}
+	shareOrigin, err := ShareOrigin(deps.Cfg.GetShareOrigin())
+	if err != nil {
+		// A malformed origin turns share links off rather than serving
+		// them from somewhere unintended.
+		slog.Default().Error("gtm: share links off: the share origin is invalid", "error", err)
+		shareOrigin = ""
+	}
 	return &service{
-		store:       deps.Store,
-		gate:        deps.Gate,
-		clock:       clock,
-		analytics:   deps.Analytics,
-		email:       deps.Email,
-		connections: deps.Connections,
-		assets:      deps.Assets,
-		attachments: deps.Attachments,
-		log:         slog.Default(),
-		sendTimeout: EmailSendTimeout,
+		shareOrigin:  shareOrigin,
+		shareNotices: deps.ShareNotices,
+		store:        deps.Store,
+		gate:         deps.Gate,
+		clock:        clock,
+		analytics:    deps.Analytics,
+		email:        deps.Email,
+		connections:  deps.Connections,
+		assets:       deps.Assets,
+		attachments:  deps.Attachments,
+		sendAs:       deps.SendAs,
+		threads:      deps.Threads,
+		aliases:      deps.Cfg.GetSendAsAliasEnabled(),
+		limits:       deps.BriefLimits,
+		workflows:    deps.Workflows,
+		triggers:     deps.Triggers,
+		pools:        deps.Pools,
+		tools:        deps.Tools,
+		blogHost:     deps.BlogHost,
+		evidence:     deps.Evidence,
+		log:          slog.Default(),
+		sendTimeout:  EmailSendTimeout,
 	}
 }
 
@@ -250,6 +294,13 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+func derefTime(t *time.Time) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return *t
 }
 
 func utcPtr(t *time.Time) *time.Time {

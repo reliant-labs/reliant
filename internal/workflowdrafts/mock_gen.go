@@ -18,7 +18,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=614c4447574958795aaa3155db316704803bf465f7c108a9a13d3c80780fd60c
+// forge:hash=4d70c5e6679a0f5d49fed1263bf02d73d9bfc100ecec1b40c9c3abcdfdb66ae8
 
 // MockService is a test mock for the Service interface.
 //
@@ -37,6 +37,7 @@ type MockService struct {
 	GetUsableWorkflowBySlugFunc                func(context.Context, string, string) (*core.WorkflowDraft, error)
 	GetWorkflowDraftsBySlugsFunc               func(context.Context, string, []string) (*DraftsBySlug, error)
 	ListWorkflowDraftsByUserFunc               func(context.Context, string) ([]*core.WorkflowDraft, error)
+	AssignOrgFunc                              func(context.Context, string, string, string) (string, error)
 	UpdateWorkflowDraftFunc                    func(context.Context, *core.WorkflowDraft) error
 	UpdateWorkflowDraftDefinitionFunc          func(context.Context, string, string, string, string, core.WorkflowDraftStatus) error
 	UpdateWorkflowDraftDefinitionAtVersionFunc func(context.Context, string, int64, string, string, string, core.WorkflowDraftStatus) error
@@ -116,6 +117,15 @@ func (m *MockService) ListWorkflowDraftsByUser(ctx context.Context, userID strin
 		return m.ListWorkflowDraftsByUserFunc(ctx, userID)
 	}
 	return nil, contractkit.MockNotSet("MockService", "ListWorkflowDraftsByUser")
+}
+
+// AssignOrg records the call and delegates to AssignOrgFunc when set.
+func (m *MockService) AssignOrg(ctx context.Context, ownerID string, workflowID string, orgID string) (string, error) {
+	m.Recorder.Record("AssignOrg", ctx, ownerID, workflowID, orgID)
+	if m.AssignOrgFunc != nil {
+		return m.AssignOrgFunc(ctx, ownerID, workflowID, orgID)
+	}
+	return "", contractkit.MockNotSet("MockService", "AssignOrg")
 }
 
 // UpdateWorkflowDraft records the call and delegates to UpdateWorkflowDraftFunc when set.
@@ -344,6 +354,30 @@ func (m *MockService) ListWorkflowDraftsByUserCalls() []MockServiceListWorkflowD
 		var r MockServiceListWorkflowDraftsByUserCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceAssignOrgCall is one recorded call of MockService.AssignOrg, one
+// field per parameter.
+type MockServiceAssignOrgCall struct {
+	Ctx        context.Context
+	OwnerID    string
+	WorkflowID string
+	OrgID      string
+}
+
+// AssignOrgCalls returns every recorded AssignOrg call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AssignOrg").
+func (m *MockService) AssignOrgCalls() []MockServiceAssignOrgCall {
+	var out []MockServiceAssignOrgCall
+	for _, c := range m.Recorder.Calls("AssignOrg") {
+		var r MockServiceAssignOrgCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OwnerID, _ = c.Args[1].(string)
+		r.WorkflowID, _ = c.Args[2].(string)
+		r.OrgID, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out
@@ -664,7 +698,7 @@ func (m *MockUserUpdates) CreateUserUpdateCalls() []MockUserUpdatesCreateUserUpd
 var _ UserUpdates = (*MockUserUpdates)(nil)
 
 // forge:section MockDrafts
-// forge:hash=b5894d7d25256ec7a1eca4a2e49fcbbe00e08512dacf2e6639cd3365b42b5a17
+// forge:hash=bc53befe521210c6f53dd771847d24c0aa3ed846f1894ac8f837542318a78311
 
 // MockDrafts is a test mock for the Drafts interface.
 //
@@ -682,6 +716,7 @@ type MockDrafts struct {
 	SetWorkflowDraftStatusFunc     func(context.Context, string, core.WorkflowDraftStatus) (*core.WorkflowDraft, error)
 	SetWorkflowDraftHiddenFunc     func(context.Context, string, bool) (*core.WorkflowDraft, error)
 	SetWorkflowDraftForkedFromFunc func(context.Context, string, string) (*core.WorkflowDraft, error)
+	SetWorkflowDraftOrgFunc        func(context.Context, string, string, string) (string, error)
 	RemoveWorkflowDraftFunc        func(context.Context, string) (*core.WorkflowDraft, error)
 	LockWorkflowDraftFunc          func(context.Context, string) (*core.WorkflowDraft, error)
 	LockWorkflowDraftBySlugFunc    func(context.Context, string, string) (*core.WorkflowDraft, error)
@@ -755,6 +790,15 @@ func (m *MockDrafts) SetWorkflowDraftForkedFrom(ctx context.Context, id string, 
 		return m.SetWorkflowDraftForkedFromFunc(ctx, id, forkedFrom)
 	}
 	return nil, contractkit.MockNotSet("MockDrafts", "SetWorkflowDraftForkedFrom")
+}
+
+// SetWorkflowDraftOrg records the call and delegates to SetWorkflowDraftOrgFunc when set.
+func (m *MockDrafts) SetWorkflowDraftOrg(ctx context.Context, id string, ownerID string, orgID string) (string, error) {
+	m.Recorder.Record("SetWorkflowDraftOrg", ctx, id, ownerID, orgID)
+	if m.SetWorkflowDraftOrgFunc != nil {
+		return m.SetWorkflowDraftOrgFunc(ctx, id, ownerID, orgID)
+	}
+	return "", contractkit.MockNotSet("MockDrafts", "SetWorkflowDraftOrg")
 }
 
 // RemoveWorkflowDraft records the call and delegates to RemoveWorkflowDraftFunc when set.
@@ -998,6 +1042,30 @@ func (m *MockDrafts) SetWorkflowDraftForkedFromCalls() []MockDraftsSetWorkflowDr
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.ForkedFrom, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockDraftsSetWorkflowDraftOrgCall is one recorded call of MockDrafts.SetWorkflowDraftOrg, one
+// field per parameter.
+type MockDraftsSetWorkflowDraftOrgCall struct {
+	Ctx     context.Context
+	ID      string
+	OwnerID string
+	OrgID   string
+}
+
+// SetWorkflowDraftOrgCalls returns every recorded SetWorkflowDraftOrg call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetWorkflowDraftOrg").
+func (m *MockDrafts) SetWorkflowDraftOrgCalls() []MockDraftsSetWorkflowDraftOrgCall {
+	var out []MockDraftsSetWorkflowDraftOrgCall
+	for _, c := range m.Recorder.Calls("SetWorkflowDraftOrg") {
+		var r MockDraftsSetWorkflowDraftOrgCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.OwnerID, _ = c.Args[2].(string)
+		r.OrgID, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out

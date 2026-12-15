@@ -62,7 +62,7 @@ Run `forge lint --quiet` to see only the failures, with the verdict on the last 
 | 3 | The environment moved since the plan was read | Someone else deployed. Look at `forge env status <env>` before deploying again. |
 | 4 | Another rollout is still in progress | Wait and retry, or `--supersede`. |
 | 5 | The plan was not confirmed | No terminal and no `--yes`. Nothing was deployed; add `--yes` (CI) or approve the printed plan. |
-| 7 | Queued on billing | Set up a compute plan; the deploy goes live by itself. See [Hosting on Reliant](/hosting/overview#queued-deploys). |
+| 7 | Queued on billing | Set up a compute plan; the deploy goes live by itself. See [Reliant Cloud](/hosting/overview#queued-deploys). |
 | 8 | The wait ran out while the rollout was still progressing | Run `forge env status <env> --wait` to keep waiting; do not redeploy. |
 
 Other common causes:

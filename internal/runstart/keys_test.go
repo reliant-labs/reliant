@@ -79,6 +79,8 @@ func TestKeysClaim(t *testing.T) {
 	}{
 		{"proceed", store.RunStartKeyClaim{Outcome: store.RunStartKeyProceed, Generation: "g-stored"},
 			runstart.Claim{Outcome: runstart.Proceed, Generation: "g-stored", ClientMessageID: runstart.ClientMessageID("u", "k", "g-stored")}},
+		{"recover", store.RunStartKeyClaim{Outcome: store.RunStartKeyProceed, Generation: "g-stored", Recovering: true},
+			runstart.Claim{Outcome: runstart.Proceed, Generation: "g-stored", Recovering: true, ClientMessageID: runstart.ClientMessageID("u", "k", "g-stored")}},
 		{"replay", store.RunStartKeyClaim{Outcome: store.RunStartKeyReplay, RunID: "run-1"},
 			runstart.Claim{Outcome: runstart.Replay, RunID: "run-1"}},
 		{"conflict", store.RunStartKeyClaim{Outcome: store.RunStartKeyConflict, RunID: "run-1"},

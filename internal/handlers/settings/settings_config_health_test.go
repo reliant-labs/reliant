@@ -2,7 +2,6 @@ package settings
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -56,35 +55,35 @@ func (m stubMinter) MintForUser(context.Context, accesstokenclient.MintRequest) 
 	return accesstokenclient.Minted{Plaintext: m.key}, m.err
 }
 
-func TestGetConfigHealth_HealsLegacyKeyAndReportsOnlyOnFailure(t *testing.T) {
+// GetConfigHealth is a read (NO_SIDE_EFFECTS): with a healer installed it
+// reports a legacy key as not yet replaced and leaves the stored key alone,
+// even when the healer would succeed. Replacing it is the sweep's.
+func TestGetConfigHealth_ReportsLegacyKeyWithoutReplacingIt(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 	t.Cleanup(func() { drivers.SetReliantKeyHealer(nil) })
 
 	svc := newTestService(t, Deps{Repo: repo})
 	ctx := newSettingsServiceTestContext()
-	reliantError := func() *reliantv1.ConfigError {
-		resp, err := svc.GetConfigHealth(ctx, connect.NewRequest(&reliantv1.GetConfigHealthRequest{}))
-		require.NoError(t, err)
-		for _, e := range resp.Msg.Errors {
-			if e.Source == "provider:reliant" {
-				return e
-			}
-		}
-		return nil
-	}
-	db.SeedProviderAccount(t, repo, "test-user", "reliant", "rlnt_abcdef0123456789")
-
-	drivers.SetReliantKeyHealer(drivers.NewReliantKeyHealer(db.TestAccounts(t, repo), repo, stubMinter{err: errors.New("control-plane 503")}))
-	got := reliantError()
-	require.NotNil(t, got)
-	assert.Contains(t, got.Message, "control-plane 503", "failure must say what failed")
-
+	const legacy = "rlnt_abcdef0123456789"
+	db.SeedProviderAccount(t, repo, "test-user", "reliant", legacy)
 	validKey := accesstoken.Prefix + strings.Repeat("a", accesstoken.TokenLen-len(accesstoken.Prefix))
 	drivers.SetReliantKeyHealer(drivers.NewReliantKeyHealer(db.TestAccounts(t, repo), repo, stubMinter{key: validKey}))
-	assert.Nil(t, reliantError(), "healed: no message")
+
+	resp, err := svc.GetConfigHealth(ctx, connect.NewRequest(&reliantv1.GetConfigHealthRequest{}))
+	require.NoError(t, err)
+	var got *reliantv1.ConfigError
+	for _, e := range resp.Msg.Errors {
+		if e.Source == "provider:reliant" {
+			got = e
+		}
+	}
+	require.NotNil(t, got, "a legacy key is reported")
+	assert.Contains(t, got.Message, "has not succeeded yet")
+	assert.Contains(t, got.Message, "Reconnect")
+
 	accounts, err := db.TestAccounts(t, repo).ListProviderAccountsWithSecrets(ctx, "test-user")
 	require.NoError(t, err)
 	require.Len(t, accounts, 1)
-	assert.Equal(t, validKey, accounts[0].Secrets.Secret)
+	assert.Equal(t, legacy, accounts[0].Secrets.Secret, "a read replaces nothing")
 }

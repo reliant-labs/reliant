@@ -155,11 +155,12 @@ func TestMergeGateRunsGenerateAloneOnASmallHost(t *testing.T) {
 	}
 }
 
-// The queue's 16 GiB runner ran out of memory with the demo and release vite
-// builds (9.1 and 11.8 GB RSS) beside test, tsc -b and lint (#2935 and #3009,
-// two entries each). On a small host the gate defers both until every other
-// phase has been waited for, and runs them before an --amend failure resets
-// the tree; on a bigger host they still launch beside the rest.
+// The queue's 16 GiB runner ran out of memory with vite builds (the renderer's
+// release build alone peaked at 11.8 GB RSS) beside test, tsc -b and lint
+// (#2935 and #3009, two entries each). On a small host the gate defers the
+// release build until every other phase has been waited for, and runs it
+// before an --amend failure resets the tree; on a bigger host it still
+// launches beside the rest.
 func TestMergeGateDefersTheViteBuildsOnASmallHost(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "merge-gate.sh"))
 	if err != nil {
@@ -167,27 +168,25 @@ func TestMergeGateDefersTheViteBuildsOnASmallHost(t *testing.T) {
 	}
 	src := string(b)
 	defer_ := strings.Index(src, "if [ \"$gen_alone\" = 1 ]; then\n    bundles_after=1\n  else\n")
-	demoBG := strings.Index(src, "phase demo demo_build & pids+=($!)")
 	webBG := strings.Index(src, "phase webbuild scripts/web-release-build.sh & pids+=($!)")
 	waitAll := strings.Index(src, "\nfor p in ${pids[@]+\"${pids[@]}\"}; do wait \"$p\" || fail=1; done\n")
 	run := strings.Index(src, "\nif [ \"${bundles_after:-0}\" = 1 ]; then run_bundles || fail=1; fi\n")
 	reset := strings.Index(src, "\nif [ \"$amend\" = 1 ] && [ \"$fail\" != 0 ]")
-	for name, i := range map[string]int{"the small-host branch": defer_, "the background demo build": demoBG,
+	for name, i := range map[string]int{"the small-host branch": defer_,
 		"the background release build": webBG, "the wait for every phase": waitAll, "the deferred run": run, "the --amend reset": reset} {
 		if i < 0 {
 			t.Fatalf("merge-gate.sh has no %s", name)
 		}
 	}
-	if !(defer_ < demoBG && demoBG < webBG && webBG < waitAll && waitAll < run && run < reset) {
-		t.Fatal("merge-gate.sh must launch the vite builds in the background only off a small host, and run the deferred ones after waiting for every phase and before the --amend reset")
+	if !(defer_ < webBG && webBG < waitAll && waitAll < run && run < reset) {
+		t.Fatal("merge-gate.sh must launch the release build in the background only off a small host, and run it deferred after waiting for every phase and before the --amend reset")
 	}
-	if !strings.Contains(src, " demo webbuild golangci ") {
+	if !strings.Contains(src, " typecheck webbuild golangci ") {
 		t.Error("the summary table must list the webbuild phase's row")
 	}
 }
 
-// run_bundles runs the selected vite builds one after the other, both even
-// when the first fails, and fails if either did.
+// run_bundles runs the selected release build, and fails if it did.
 func TestMergeGateRunBundlesRunsEachSelectedBuildInTurn(t *testing.T) {
 	root := scriptFixture(t, "merge-gate.sh")
 	b, err := os.ReadFile(filepath.Join(root, "scripts/merge-gate.sh"))
@@ -204,20 +203,18 @@ func TestMergeGateRunBundlesRunsEachSelectedBuildInTurn(t *testing.T) {
 		t.Fatal("run_bundles does not end")
 	}
 	for _, tc := range []struct {
-		name, demo, web, fail, want string
-		rc                          int
+		name, web, fail, want string
+		rc                    int
 	}{
-		{"both", "true", "true", "", "demo webbuild", 0},
-		{"a failed demo still runs the release build", "true", "true", "demo", "demo webbuild", 1},
-		{"release build only", "false", "true", "", "webbuild", 0},
-		{"demo only, failing", "true", "false", "demo", "demo", 1},
-		{"neither", "false", "false", "", "", 0},
+		{"release build", "true", "", "webbuild", 0},
+		{"release build, failing", "true", "webbuild", "webbuild", 1},
+		{"none selected", "false", "", "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := filepath.Join(t.TempDir(), "calls")
 			script := fn + "\n}\n" + `phase() { printf '%s ' "$1" >>"$CALLS"; [ "$1" != "$FAIL" ]; }` + "\nrun_bundles"
 			cmd := exec.Command("bash", "-c", script)
-			cmd.Env = append(os.Environ(), "CALLS="+calls, "FAIL="+tc.fail, "webdemo="+tc.demo, "webbuild="+tc.web, "mem_gib=15")
+			cmd.Env = append(os.Environ(), "CALLS="+calls, "FAIL="+tc.fail, "webbuild="+tc.web, "mem_gib=15")
 			out, err := cmd.CombinedOutput()
 			rc := 0
 			if ee, ok := err.(*exec.ExitError); ok {

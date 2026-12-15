@@ -161,7 +161,7 @@ export function DeployUsageSection({
           These are estimates, not an invoice.
         </span>{" "}
         We measure what your deployments are running once a minute and price
-        it at app hosting usage rates, so figures trail slightly behind. Your final
+        it at Reliant Cloud usage rates, so figures trail slightly behind. Your final
         invoice is produced when the period closes and may differ.
       </p>
 
@@ -196,13 +196,13 @@ export function DeployUsageSection({
       ) : null}
 
       <p className="text-sm text-muted-foreground">
-        Pay-as-you-go app hosting has no included CPU, memory or storage allowance.
+        Pay-as-you-go Reliant Cloud has no included CPU, memory or storage allowance.
         Machine subscriptions are separate. Authorizing hosting does not bill historical unpaid usage.
       </p>
 
       {/* 1. Resource usage, independent of machine entitlements. */}
       {hasDimensions ? (
-        <Panel title="App hosting resource usage">
+        <Panel title="Reliant Cloud resource usage">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {summary.dimensions.map((reading) => (
               <AllowanceMeter
@@ -265,8 +265,8 @@ export function DeployUsageSection({
               {summary.cap.kind === "capped"
                 ? `Against your ${formatCents(summary.cap.budgetCents)} monthly ceiling.`
                 : summary.accruedOverageCents > 0
-                  ? "Metered app hosting usage, independent of machine billing."
-                  : "No app hosting usage charges reported for this period."}
+                  ? "Metered Reliant Cloud usage, independent of machine billing."
+                  : "No Reliant Cloud usage charges reported for this period."}
             </p>
             {summary.budgetCapReached ? (
               <p className="text-xs font-medium text-destructive-ink">
@@ -290,7 +290,7 @@ export function DeployUsageSection({
       {/* 4. How do I stop it? — plus where the tenant sits on the ladder. */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Monthly admission budget">
-          <p className="text-sm">Your organization’s budget is set on the app hosting billing card above, where any owner or admin can change it.</p>
+          <p className="text-sm">Your organization’s budget is set on the Reliant Cloud billing card above, where any owner or admin can change it.</p>
           <p className="mt-2 text-xs text-muted-foreground">Admission and suspension follow measured usage. Enforcement can lag and in-flight work may keep accruing charges; this is not a guaranteed maximum bill. Storage is not deleted.</p>
         </Panel>
         <Panel title="Enforcement">

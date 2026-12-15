@@ -124,4 +124,17 @@ describe("the Analytics box's reads", () => {
     expect(topEvent(events)).toEqual({ name: "add_to_cart", events: 120 });
     expect(topEvent(result({ rows: [] }))).toBeNull();
   });
+
+  it("reads names as product_events stores them, without `product.`, skipping forge's reserved prefixes", () => {
+    const rows = [
+      { group: { event: "page_viewed" }, values: [900, 1, 0] },
+      { group: { event: "auth_signed_in" }, values: [400, 1, 0] },
+      { group: { event: "flag_evaluated" }, values: [300, 1, 0] },
+      { group: { event: "view_product" }, values: [250, 1, 0] },
+      { group: { event: "add_to_cart" }, values: [120, 1, 0] },
+    ];
+    expect(topEvent(result({ columns: ["events", "users", "last_seen"], rows }))).toEqual({ name: "view_product", events: 250 });
+    // Only forge's own events: the app sends none of its own.
+    expect(topEvent(result({ columns: ["events", "users", "last_seen"], rows: rows.slice(0, 3) }))).toBeNull();
+  });
 });

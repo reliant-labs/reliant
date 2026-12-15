@@ -3,8 +3,11 @@ package engine_approval_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/pkg/config"
 
 	"connectrpc.com/connect"
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
@@ -63,6 +66,7 @@ func newFixture(t *testing.T) *fixture {
 	}}
 	orgs := &engine_approval.MockOrgResolver{ActingOrgFunc: func(context.Context, string, string) (string, error) { return acme, nil }}
 	f.svc = engine_approval.NewTestEngineApproval(t, engine_approval.WithEngineApprovalDeps(engine_approval.Deps{
+		Logger: slog.Default(), Config: &config.Config{},
 		Approvals: f.approvals, Questions: f.questions, Pending: f.pending, Gate: gate, Orgs: orgs,
 	}))
 	return f

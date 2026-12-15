@@ -17,6 +17,10 @@
  *
  * This is the app's one project filter: the chat list follows it, and has
  * no project filter of its own.
+ *
+ * Where the nav always shows one project's sections (the public demo, which
+ * sets `useObsReadOnly().unavailableReason`), "All projects" and "Select
+ * several…" stay listed, disabled with that reason as their title.
  */
 
 import { useRef, useState } from "react";
@@ -25,6 +29,7 @@ import { AppWindow, ChevronsUpDown } from "lucide-react";
 import Popover from "@/components/forge-ui/popover";
 import { cn } from "@/lib/utils";
 
+import { useObsReadOnly } from "../../Forge/Observability/obsReadOnly";
 import { ForgeBrand } from "../../ForgeShell/ForgeBrand";
 import { OrgSwitcher } from "../../Orgs/OrgSwitcher";
 import { isForgeShell } from "../../../lib/shell";
@@ -133,9 +138,11 @@ export function ProjectSwitcherRow({
 }) {
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const { label, kind } = scopeLabelOf(shell);
   const word = inline ? undefined : KIND_WORD[kind];
 
+  const unavailable = useObsReadOnly().unavailableReason;
   const control = (
     <>
       <Popover
@@ -148,6 +155,10 @@ export function ProjectSwitcherRow({
         trigger={(props) => (
           <button
             {...props}
+            ref={(node) => {
+              props.ref(node);
+              triggerRef.current = node;
+            }}
             type="button"
             data-testid="shell-project-switcher"
             data-mode={shell.mode}
@@ -174,7 +185,23 @@ export function ProjectSwitcherRow({
           </button>
         )}
       >
-        {({ close }) => <ScopeSwitcherPanel pathname={pathname} onClose={close} onPicked={onPicked} inputRef={inputRef} />}
+        {({ close }) => (
+          <fieldset
+            disabled={!!unavailable}
+            aria-disabled={!!unavailable}
+            title={unavailable}
+            onClickCapture={unavailable ? (event) => { event.preventDefault(); event.stopPropagation(); } : undefined}
+            onKeyDownCapture={unavailable ? (event) => { if (event.key !== "Escape") { event.preventDefault(); event.stopPropagation(); } } : undefined}
+          >
+            <ScopeSwitcherPanel
+              pathname={pathname}
+              onClose={close}
+              onPicked={onPicked}
+              inputRef={inputRef}
+              addProjectFallbackFocus={() => triggerRef.current?.focus({ preventScroll: true })}
+            />
+          </fieldset>
+        )}
       </Popover>
       {/* The one group editor (its New group, pencil, and the breadcrumb's Edit group open it). */}
       <GroupEditor />

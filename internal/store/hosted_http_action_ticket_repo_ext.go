@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -55,4 +56,49 @@ func RedeemHostedHTTPActionTicket(ctx context.Context, db orm.Context, id, grant
 		return nil, err
 	}
 	return &ticket, nil
+}
+
+// GetRunDefinitionProvenance is what the root of runID's run recorded about
+// the definition it resolved (db.RunWorkflowSource): runID's own row, or the
+// root above it for a workflow a run started. A run that does not exist, or
+// whose root recorded nothing usable, is Recorded=false, never an error.
+func GetRunDefinitionProvenance(ctx context.Context, db orm.Context, runID string) (*core.RunDefinitionProvenance, error) {
+	var raw sql.NullString
+	err := db.Bun().NewRaw(`
+ WITH RECURSIVE up (id, parent_id, workflow_source_json, depth) AS (
+   SELECT id, parent_id, workflow_source_json, 0 FROM workflows WHERE id = ?
+   UNION
+   SELECT w.id, w.parent_id, w.workflow_source_json, up.depth + 1
+   FROM workflows w JOIN up ON w.id = up.parent_id
+   WHERE up.depth < 64
+ )
+ SELECT workflow_source_json FROM up WHERE parent_id IS NULL OR parent_id = '' LIMIT 1`, runID).Scan(ctx, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return &core.RunDefinitionProvenance{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !raw.Valid {
+		return &core.RunDefinitionProvenance{}, nil
+	}
+	var src struct {
+		Root struct {
+			Ref      string  `json:"ref"`
+			Source   string  `json:"source"`
+			Shadowed *string `json:"shadowed"`
+		} `json:"root"`
+		ShadowedChildren bool `json:"shadowed_children"`
+	}
+	if err := json.Unmarshal([]byte(raw.String), &src); err != nil {
+		return &core.RunDefinitionProvenance{}, nil
+	}
+	if src.Root.Source == "" {
+		return &core.RunDefinitionProvenance{ShadowedChildren: src.ShadowedChildren}, nil
+	}
+	p := &core.RunDefinitionProvenance{Recorded: true, Ref: src.Root.Ref, Source: src.Root.Source, ShadowedChildren: src.ShadowedChildren}
+	if src.Root.Shadowed != nil {
+		p.ShadowKnown, p.Shadowed = true, *src.Root.Shadowed
+	}
+	return p, nil
 }

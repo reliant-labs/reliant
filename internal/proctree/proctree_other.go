@@ -24,9 +24,24 @@ func (t *Tree) cgroupVanished(error) bool { return false }
 
 func (t *Tree) recreateCgroup(*exec.Cmd, error) {}
 
+// cloneIntoCgroupFailed is false outside Linux: no command has a cgroup.
+func (t *Tree) cloneIntoCgroupFailed(*exec.Cmd, error) bool { return false }
+
+func (t *Tree) dropCgroup(*exec.Cmd) {}
+
+func (t *Tree) rememberCgroupRefusal(error) {}
+
 // prepareGoTmp gives a command no GOTMPDIR of its own outside Linux: nothing
 // there proves when its processes are gone.
 func (t *Tree) prepareGoTmp(*exec.Cmd, uint64) {}
+
+// prepareGoTreeCache gives a command no Go build cache overlay outside
+// Linux: nothing there proves when no process uses one, so none could be
+// removed.
+func (l *Limiter) prepareGoTreeCache(*exec.Cmd) {}
+
+// goTreeCacheSupported: no command gets an overlay here.
+const goTreeCacheSupported = false
 
 func (t *Tree) closeFD() {}
 

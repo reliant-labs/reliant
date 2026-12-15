@@ -42,7 +42,7 @@ func newApprovalFixture(t *testing.T, names ...string) (*approvalFixture, map[st
 		write(t, filepath.Join(p, "a.txt"), "uncommitted "+n+"\n")
 		paths = append(paths, p)
 	}
-	rep := s.r.SweepMachine(a.ctx, s.opts(SweepOn))
+	rep := s.r.SweepMachine(a.ctx, a.opts(SweepOn))
 	got := map[string]SweepEntry{}
 	for i, p := range paths {
 		e := entryFor(t, rep, p)
@@ -52,6 +52,14 @@ func newApprovalFixture(t *testing.T, names ...string) (*approvalFixture, map[st
 		got[names[i]] = e
 	}
 	return a, got
+}
+
+// opts are the fixture's passes with auto-capture off: an approval command
+// acts only on a proposal, and only such a pass proposes one.
+func (a *approvalFixture) opts(mode SweepMode) SweepOptions {
+	o := a.sweepFixture.opts(mode)
+	o.CaptureIdle = -1
+	return o
 }
 
 func (a *approvalFixture) commandFor(e SweepEntry) ApprovalCommand {

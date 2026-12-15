@@ -461,7 +461,7 @@ func (s *Service) createBranchNoteMessage(
 	// SaveMessageToThread handles ordinal and context_sequence, inheriting
 	// the forked thread's context sequence.
 	hiddenStyle := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
-	if _, err := s.deps.Repo.SaveMessageToThread(ctx, branchChat.ID, branchWorkflowID, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), messageContent, &branchWorkflowID, nil, &hiddenStyle); err != nil {
+	if _, err := s.deps.Writer.SaveMessageToThread(ctx, branchChat.ID, branchWorkflowID, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), messageContent, &branchWorkflowID, nil, &hiddenStyle); err != nil {
 		return fmt.Errorf("failed to save branch note: %w", err)
 	}
 	return nil

@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/runlimit"
 	"github.com/reliant-labs/reliant/internal/runstart"
 )
 
@@ -71,9 +72,16 @@ type StartKeys interface {
 	Release(ctx context.Context, userID, key, generation string) error
 }
 
+// StartLimits admits the run starts a service account makes.
+// *runlimit.Limiter satisfies it.
+type StartLimits interface {
+	Admit(ctx context.Context) (*runlimit.Admission, error)
+}
+
 // Chat is the slice of the chat service a run is controlled through. The
 // chat service implements it; run never imports it.
 type Chat interface {
+	StartWorkflow(ctx context.Context, req *connect.Request[pb.StartChatRequest]) (*connect.Response[pb.StartChatResponse], error)
 	StartChat(ctx context.Context, req *connect.Request[pb.StartChatRequest]) (*connect.Response[pb.StartChatResponse], error)
 	SendMessage(ctx context.Context, req *connect.Request[pb.SendMessageRequest]) (*connect.Response[pb.SendMessageResponse], error)
 	PauseChat(ctx context.Context, req *connect.Request[pb.PauseChatRequest]) (*connect.Response[pb.PauseChatResponse], error)

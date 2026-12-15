@@ -29,7 +29,7 @@ It depends on where the environment's telemetry goes. The environment's `observa
 | Environment | `signals.profiles` unset | To change it |
 |---|---|---|
 | Local (`forge env up dev`, the default local stack) | **On** | `profiles = False` turns it off |
-| Reliant hosting (`forge.OnHosted`) | **Off** | `profiles = True` turns it on |
+| Reliant Cloud (`forge.OnHosted`) | **Off** | `profiles = True` turns it on |
 | A cluster you run, or an environment with a `destination` | **Off** | `profiles = True` sends them; the destination must accept OTLP profiles |
 
 So the five-minute CPU and two-hour heap cadence is what a process does once profiling is on, and a hosted environment does not collect profiles until you opt in. To turn it on for an environment, declare the signal in its `main.k` and deploy:

@@ -125,7 +125,7 @@ func (r *Reclaimer) finishDisposal(ctx context.Context, e *SweepEntry, q, orig, 
 	}
 	defer tree.close()
 	inspection = append(inspection, tree.inspectionFiles()...)
-	gitState, err := inspectRetirementGitState(ctx, q)
+	gitState, err := inspectRetirementGitState(ctx, q, e.Key)
 	if err != nil {
 		keep(ReasonUnverified, err.Error())
 		return
@@ -152,7 +152,7 @@ func (r *Reclaimer) finishDisposal(ctx context.Context, e *SweepEntry, q, orig, 
 		if err != nil || !info.Locked || info.Reason != reclaimingLock(e.Key, fence) {
 			return errors.New("the reclaim lock changed")
 		}
-		if s, err := inspectRetirementGitState(ctx, q); err != nil || s != gitState {
+		if s, err := inspectRetirementGitState(ctx, q, e.Key); err != nil || s != gitState {
 			return errors.New("its git state changed")
 		}
 		return nil

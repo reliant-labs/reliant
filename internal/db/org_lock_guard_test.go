@@ -40,6 +40,7 @@ var draftStoreWrites = map[string]bool{
 	"SetWorkflowDraftStatus":     true,
 	"SetWorkflowDraftHidden":     true,
 	"SetWorkflowDraftForkedFrom": true,
+	"SetWorkflowDraftOrg":        true,
 }
 
 // orgWritingDecls are the internal/store declarations whose SQL writes an
@@ -64,6 +65,12 @@ var orgWritingDecls = map[string]string{
 	// lock guards a user's rows against the lazy backfill, which never
 	// stamps daemons: nothing races it.
 	"UpsertDaemonRegistration": "mirrors a machine's org (daemons.org_id) from control-plane at connect; no org lock: the backfill never stamps daemons",
+	// GTM linking a saved workflow with no org (draftStoreWrites).
+	"SetWorkflowDraftOrg": "stamps an org-less saved workflow's org (workflowdrafts.AssignOrg takes the owner's org lock first)",
+	// The outbox of a project delete's app deletions: the org the deleted
+	// project was in, as the control plane's call names it. Nothing is
+	// scoped by it in reliant, and the project is already hidden.
+	"wantAppsDeleted": "records the deleted project's org on its app-deletion outbox rows (project_app_deletions); no org lock: it scopes nothing, the control plane re-checks the org",
 }
 
 var writesOrgID = regexp.MustCompile(`(?i)\bSET\s+org_id\b|\borg_id\s*=\s*COALESCE\(`)

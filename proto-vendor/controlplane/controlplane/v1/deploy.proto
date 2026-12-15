@@ -56,6 +56,11 @@ enum DeployTier {
   // A workload inside the tenant's own cluster. No forge CR and no hosted
   // render path: this tier is declared and refused, not deployed.
   DEPLOY_TIER_CLUSTER = 4;
+  // A managed key-value store: one dedicated single-node Valkey (the
+  // Redis-protocol server) with its own volume when durable, run by the
+  // platform in the environment's namespace (forge.KeyValueStore on
+  // forge.OnHosted; CR kind ManagedKeyValueStore).
+  DEPLOY_TIER_KEY_VALUE_STORE = 5;
 }
 
 // DEPRECATED: placement is per workload (forge
@@ -140,6 +145,12 @@ enum DeploySuspendReason {
   // An unclaimed claimable deploy reached its expiry and the platform
   // suspended it (ClaimableExpired). Fix: claim it before it is purged.
   DEPLOY_SUSPEND_REASON_CLAIMABLE_EXPIRED = 4;
+  // The platform scaled it to zero because nothing used it for its idle window
+  // (scale-to-zero; condition reason Idle). It wakes by itself on the next
+  // request to its hostname, on a deploy, or on "Wake now". The observed state
+  // stays SUSPENDED, so a client that predates this value still renders a
+  // stopped workload, never an unhealthy one.
+  DEPLOY_SUSPEND_REASON_SLEEPING = 5;
 }
 
 // DeployVerdict is forge's deploystate verdict: whether what was OBSERVED is
@@ -341,9 +352,17 @@ message DeployEnvironment {
   // does NOT stop storage: a bound volume keeps billing at zero replicas, and
   // that asymmetry is what makes the feature trustworthy rather than a
   // billing trap.
+  //
+  // On Reliant Cloud it applies to the environment's services that declare
+  // no autoscale block and one replica: they sleep together after the idle
+  // window with no request to any of the environment's hosts, and the next
+  // request (or a deploy) wakes them together. Workers, autoscaled services
+  // and services with more replicas stay up. A free or claimable environment
+  // sleeps by its plan whatever this says.
   bool scale_to_zero_enabled = 9;
   // Meaningful only when scale_to_zero_enabled. Must be positive — a zero
-  // timeout would idle a workload the instant it started.
+  // timeout would idle a workload the instant it started. Hosting sleeps no
+  // sooner than 300 seconds: a shorter window is applied as 300.
   int32 scale_to_zero_idle_seconds = 10;
 
   google.protobuf.Timestamp created_at = 11;
@@ -554,6 +573,41 @@ message DeployEnvironmentSpec {
   // read-modify-write client that predates the field cannot clear it. Turning
   // protection OFF needs a fresh step-up; turning it on does not.
   optional bool protected = 16;
+
+  // The env DOCUMENT's observability declaration, for an environment no
+  // deploy declares: `forge obs init` sends it for a monitoring-only env
+  // (one whose app runs elsewhere and only sends telemetry here).
+  //
+  // STORED BESIDE `shape`, NEVER IN IT. A deploy's declaration (`shape`, and
+  // each release's bundle shape) always wins: a reader honours this only
+  // while the environment has no current bundle and no declared shape, so
+  // sending it can neither overwrite nor merge into what a deploy recorded,
+  // and a later deploy takes over without erasing it.
+  //
+  // Absent leaves the stored declaration untouched (an older forge, and every
+  // deploy path, never send it). Present REPLACES it: an
+  // `observability_policy` declaring nothing clears it, which is how removing
+  // `genai_content` from the document turns capture off. Honoured by
+  // EnsureEnvironment only, and needs the same org-wide authority as `shape`.
+  // A server advertises it by naming "env-document-observability" in
+  // GetCapabilities.bundle_document_features; a server that predates it
+  // ignores the field, which leaves capture off.
+  EnvDocumentObservability document_observability = 17;
+}
+
+// What an env document declares about the environment's observability
+// (DeployEnvironmentSpec.document_observability).
+message EnvDocumentObservability {
+  // The document's `observability_policy`, in the release shape's JSON
+  // (snake_case, as forge's release.ShapeObservabilityPolicy writes it). Only
+  // `genai_content` is accepted today; any other key is InvalidArgument
+  // (strict, like `shape`). Empty or absent declares nothing.
+  google.protobuf.Struct observability_policy = 1;
+  // The forge run that declared it: a claim, like DeployEnvironmentSpec.declared_by.
+  DeploySourceProvenance declared_by = 2;
+  // The env document's project-relative path (e.g. "forge/env/prod.yaml"),
+  // so a reader can say where the declaration came from.
+  string document_path = 3;
 }
 
 // ClusterBinding maps ONE cluster the bundle renders for to ONE registered
@@ -716,7 +770,8 @@ message DeployCustomDomainStatus {
 
 // DeployDnsRecord is one record a tenant publishes at their registrar.
 message DeployDnsRecord {
-  // 'A', 'CNAME' or 'TXT'.
+  // 'A', 'CNAME', 'TXT' or (a sending domain's return path) 'MX', whose
+  // value is '<preference> <host>'.
   string type = 1;
   // The name to create, fully qualified: 'example.com',
   // 'www.example.com', '_reliant-challenge.example.com'.
@@ -756,6 +811,35 @@ message DeployDnsRecord {
   // internal resolver addresses, and this string is rendered verbatim in
   // a browser.
   string detail = 5;
+
+  // What this record is for, so a client can describe it: a routing CNAME
+  // points the name at Reliant's load balancer, a DKIM CNAME delegates to the
+  // mail provider's signing key. UNSPECIFIED is a record from a server older than
+  // this field, whose role is implied by its type and name.
+  DeployDnsRecordPurpose purpose = 6;
+}
+
+// DeployDnsRecordPurpose is the role of one DNS record a tenant publishes.
+enum DeployDnsRecordPurpose {
+  DEPLOY_DNS_RECORD_PURPOSE_UNSPECIFIED = 0;
+  // Points the name at the platform (an A record per ingress address, or a
+  // CNAME to the ingress or the CDN edge).
+  DEPLOY_DNS_RECORD_PURPOSE_ROUTING = 1;
+  // The _reliant-challenge TXT token that proves the org controls the zone.
+  DEPLOY_DNS_RECORD_PURPOSE_OWNERSHIP = 2;
+  // The CDN edge certificate's DNS authorization CNAME.
+  DEPLOY_DNS_RECORD_PURPOSE_CERT_AUTH = 3;
+  // The mail provider's DKIM key: a CNAME at <token>._domainkey to the
+  // provider's key (SES Easy DKIM, three of them), or a TXT carrying it.
+  DEPLOY_DNS_RECORD_PURPOSE_DKIM = 4;
+  // The bounce (Return-Path) domain: SES's custom MAIL FROM MX to the
+  // provider's feedback endpoint.
+  DEPLOY_DNS_RECORD_PURPOSE_RETURN_PATH = 5;
+  // An SPF TXT record (on the MAIL FROM domain, authorising the provider,
+  // which aligns SPF with the From domain).
+  DEPLOY_DNS_RECORD_PURPOSE_SPF = 6;
+  // A DMARC policy TXT at _dmarc.<domain>.
+  DEPLOY_DNS_RECORD_PURPOSE_DMARC = 7;
 }
 
 // DeployCustomDomainState is where a domain is in acquisition.
@@ -895,6 +979,7 @@ message Deployment {
   // This is the JSON of forge's `v1alpha1.<Tier>Spec` for this deployment's
   // tier (github.com/reliant-labs/forge/pkg/deploy/v1alpha1): WorkloadSpec
   // for BACKEND, StaticSiteSpec for STATIC, ManagedDatabaseSpec for DATABASE,
+  // ManagedKeyValueStoreSpec for KEY_VALUE_STORE,
   // in forge's own camelCase json tags. There is deliberately NO proto mirror
   // of those types. One Go type defines the tier, forge's, and a second
   // schema here could only ever disagree with it. The same document is what
@@ -1752,6 +1837,26 @@ message DeployPromotion {
   // older promotion's link may answer 404 "release not available". Every
   // response from it is noindex.
   repeated DeployReleaseURL release_urls = 32;
+
+  // The snapshot of a promotion whose bundle carried it BY LAYER REFERENCE
+  // (forge release.BundleSnapshotLayer), PACKED: forge's
+  // release.PackedSnapshot of the stored snapshot, every resource spec and
+  // asset datum elided, their digests kept. The bundle's manifests layer
+  // holds those bytes, and a reader that needs them fetches the bundle from
+  // the registry, which hydrates it (release.BundleDoc.HydrateSnapshot).
+  //
+  // For such a promotion snapshot (29) and snapshot_digest (26) stay EMPTY
+  // and these two are set instead. A hydrated snapshot that needed a layer
+  // is several MB, over this server's response bound and forge's; and a
+  // forge that predates the layered form, handed a packed snapshot in
+  // `snapshot`, would fail its digest check on it. With the legacy fields
+  // empty that forge reads the promotion as one without a snapshot, which is
+  // what it already does for a legacy cut. A promotion whose bundle carried
+  // its snapshot inline keeps 26 and 29 and leaves these empty.
+  google.protobuf.Struct layered_snapshot = 33;
+  // The digest of the LOGICAL snapshot (release.Snapshot.Digest of the
+  // hydrated form), exactly what snapshot_digest carries for an inline one.
+  string layered_snapshot_digest = 34;
 }
 
 // DeployReleaseURL is one hosted static site's per-release URL.
@@ -2008,6 +2113,26 @@ message DeployBundle {
   string snapshot_digest = 13;
   // Exact forge Snapshot semantic document; resource specs retain original bytes.
   google.protobuf.Struct snapshot = 14;
+
+  // The snapshot of a bundle that carried it BY LAYER REFERENCE (forge
+  // release.BundleSnapshotLayer), PACKED: forge's release.PackedSnapshot of
+  // the stored snapshot, every resource spec and asset datum elided, their
+  // digests kept. The bundle's manifests layer holds those bytes, and a
+  // reader that needs them fetches the bundle from the registry, which
+  // hydrates it (release.BundleDoc.HydrateSnapshot).
+  //
+  // For such a bundle snapshot (14) and snapshot_digest (13) stay EMPTY and
+  // these two are set instead. A hydrated snapshot that needed a layer is
+  // several MB, over this server's response bound and forge's; and a forge
+  // that predates the layered form, handed a packed snapshot in `snapshot`,
+  // would fail its digest check on it. With the legacy fields empty that
+  // forge reads the bundle as one without a snapshot, which is what it
+  // already does for a legacy cut. A bundle that carried its snapshot inline
+  // keeps 13 and 14 and leaves these empty.
+  google.protobuf.Struct layered_snapshot = 15;
+  // The digest of the LOGICAL snapshot (release.Snapshot.Digest of the
+  // hydrated form), exactly what snapshot_digest carries for an inline one.
+  string layered_snapshot_digest = 16;
 }
 
 // WorkloadKind is how a declared workload runs, as the recorded bundle

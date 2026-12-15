@@ -159,6 +159,20 @@ describe("ChatTracePanel", () => {
     expect(totals).not.toHaveTextContent("$0.0215");
   });
 
+  it("reads no scores: a chat's are not in the org's telemetry tenant ListScores reads", async () => {
+    const listScores = vi.fn(() => ({ scores: [] }));
+    renderWithTransport(<ChatTracePanel chatId="chat-1" />, {
+      transport: mockTransport({
+        "ChatTraceService.GetChatTrace": { response: { chatId: "chat-1", completeness: ChatTraceCompleteness.COMPLETE, spans: ownerSpans, totals: ownerTotals } },
+        "ScoresService.ListScores": listScores,
+      }),
+    });
+    expect(await screen.findByTestId("genai-steps")).toBeInTheDocument();
+    expect(screen.queryByTestId("genai-scores")).toBeNull();
+    expect(screen.queryByTestId("genai-step-scores")).toBeNull();
+    expect(listScores).not.toHaveBeenCalled();
+  });
+
   it("shows a viewer no cost, and says why", async () => {
     renderPanel({
       chatId: "chat-1",

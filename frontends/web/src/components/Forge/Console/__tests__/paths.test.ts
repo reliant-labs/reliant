@@ -125,6 +125,18 @@ describe("console paths", () => {
     expect(consolePageOf("/forge/p/shop/security/sboms/x")).toBeNull();
   });
 
+  it("puts Runbooks under Observability, a page by its slash-path name, one segment per part", () => {
+    expect(consolePath("shop", { kind: "runbooks" })).toBe("/forge/p/shop/observability/runbooks");
+    const page = consolePath("shop", { kind: "runbook", name: "alerts/error rate" });
+    // The slash stays a real separator (no %2F for a proxy to refuse); the rest is encoded.
+    expect(page).toBe("/forge/p/shop/observability/runbooks/alerts/error%20rate");
+    expect(consolePageOf(page)).toEqual({ project: "shop", page: { kind: "runbook", name: "alerts/error rate" } });
+    expect(consolePageOf("/forge/p/shop/observability/runbooks")).toEqual({ project: "shop", page: { kind: "runbooks" } });
+    expect(consolePageOf("/forge/p/shop/observability/runbooks/notes/payments/timeouts")?.page).toEqual({ kind: "runbook", name: "notes/payments/timeouts" });
+    // What forge writes into an alert's runbook_url: the index, narrowed by its search.
+    expect(withSearch(consolePath("shop", { kind: "runbooks" }), { alert: "error-rate", env: "prod" })).toBe("/forge/p/shop/observability/runbooks?alert=error-rate&env=prod");
+  });
+
   it("puts a dashboard under Observability › Dashboards, by kind and key", () => {
     expect(consolePath("shop", { kind: "dashboard", dashKind: "workspace", key: "checkout-latency" })).toBe("/forge/p/shop/observability/dashboards/workspace/checkout-latency");
   });
@@ -222,6 +234,18 @@ const ORG_PAGES: OrgPage[] = [
   { kind: "obs-view", view: "errors" },
   { kind: "obs-view", view: "dashboards" },
   { kind: "obs-view", view: "alerts" },
+  { kind: "ml", view: "overview" },
+  { kind: "ml", view: "fleet" },
+  { kind: "ml", view: "setup" },
+  { kind: "ml", view: "queues" },
+  { kind: "ml", view: "recommendations" },
+  { kind: "ml", view: "runs" },
+  { kind: "ml", view: "evals" },
+  { kind: "ml", view: "models" },
+  { kind: "ml", view: "inference" },
+  { kind: "ml", view: "runs", sub: ["llama-8b-support-v3", "phases", "sft"] },
+  { kind: "ml", view: "fleet", sub: ["gke-us-central1-train", "gke-train-h100-r4vb"] },
+  { kind: "ml", view: "models", sub: ["support-assistant", "v2"] },
 ];
 
 describe("org paths", () => {
@@ -236,6 +260,16 @@ describe("org paths", () => {
 
   it("tolerate a trailing slash", () => {
     expect(orgPageOf("/forge/observability/")).toEqual({ kind: "observability" });
+    expect(orgPageOf("/forge/ml/setup/")).toEqual({ kind: "ml", view: "setup" });
+  });
+
+  it("put the ML tab at /forge/ml/<view>, in both forms", () => {
+    expect(orgPath({ kind: "ml", view: "runs" })).toBe("/forge/ml/runs");
+    expect(orgPageOf("/o/acme/ml/models")).toEqual({ kind: "ml", view: "models" });
+    // The bare segment redirects to Machines (forgeConsoleRoutes.tsx); an unknown view is no page.
+    expect(orgPageOf("/forge/ml")).toBeNull();
+    expect(orgPageOf("/forge/ml/gpus")).toBeNull();
+    expect(orgPageOf("/forge/ml/runs/extra")).toEqual({ kind: "ml", view: "runs", sub: ["extra"] });
   });
 
   it("are null outside the org pages", () => {

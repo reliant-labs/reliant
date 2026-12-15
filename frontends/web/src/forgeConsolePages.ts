@@ -1,7 +1,7 @@
 /**
  * The forge console's pages: the lazy chunk for every route
- * createForgeConsoleRoutes declares, as both trees mount them — the app's
- * (routes.tsx, on both hosts) and the public demo's (demoShellRoutes.tsx).
+ * createForgeConsoleRoutes declares, as the app's tree (routes.tsx, on every
+ * host, the public demo included) mounts them.
  */
 
 import type { ForgeConsoleComponents } from './forgeConsoleRoutes'
@@ -18,6 +18,8 @@ export const forgeConsolePages: ForgeConsoleComponents = {
   observabilityView: lazyRoute(() => import('./components/Forge/Console/ConsolePages'), 'ObservabilityViewPage'),
   dashboards: lazyRoute(() => import('./components/Forge/Observability/Dashboards/DashboardsPages'), 'DashboardsPage'),
   dashboard: lazyRoute(() => import('./components/Forge/Observability/Dashboards/DashboardsPages'), 'DashboardPage'),
+  runbooks: lazyRoute(() => import('./components/Forge/Observability/Runbooks/RunbooksPages'), 'RunbooksPage'),
+  runbook: lazyRoute(() => import('./components/Forge/Observability/Runbooks/RunbooksPages'), 'RunbookPage'),
   storage: lazyRoute(() => import('./components/Forge/Storage/StoragePage'), 'StoragePage'),
   environments: lazyRoute(() => import('./components/Forge/Overview/EnvironmentsPage'), 'EnvironmentsPage'),
   environment: lazyRoute(() => import('./components/Forge/EnvPage/ForgeEnvPage'), 'ForgeEnvPage'),
@@ -45,6 +47,7 @@ export const forgeConsolePages: ForgeConsoleComponents = {
   testsFlakyTest: lazyRoute(() => import('./components/Forge/Tests/TestsFlakyTestPage'), 'TestsFlakyTestPage'),
   orgLayout: lazyRoute(() => import('./components/Forge/Org'), 'OrgConsoleLayout'),
   orgObservability: lazyRoute(() => import('./components/Forge/Console/ForgeEntryRoutes'), 'OrgObservabilityRoute'),
+  orgMl: lazyRoute(() => import('./components/Forge/Ml/MlRoute'), 'MlRoute'),
   landing: lazyRoute(() => import('./components/Forge/Console/ForgeEntryRoutes'), 'ForgeLandingRoute'),
   legacyEnv: lazyRoute(() => import('./components/Forge/Console/ForgeEntryRoutes'), 'LegacyEnvRoute'),
   legacyDomains: lazyRoute(() => import('./components/Forge/Console/ForgeEntryRoutes'), 'LegacyDomainsRoute'),

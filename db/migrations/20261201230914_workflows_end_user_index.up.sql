@@ -1,0 +1,25 @@
+-- forge:backward-compatible — additive partial index; the previous release's queries never filter on end_user_id and are unchanged.
+
+-- Migration: workflows_end_user_index
+-- Created: 2026-12-01T23:09:10Z
+--
+-- The runs of one Engine end user (workflows.end_user_id = $1): per-end-user
+-- attribution and usage, and what ON DELETE SET NULL looks up when an end
+-- user is deleted. Partial: only Engine runs carry an end user, and an
+-- equality on end_user_id implies the predicate.
+--
+-- CONCURRENTLY cannot run in a transaction block, so this is the only
+-- statement in the file.
+--
+-- Post-deploy verification (prod, once the release carrying this file is
+-- deployed): the build finished and is usable (indisvalid = true, not left
+-- INVALID):
+--   reliant forge db query prod --database reliant --confirm-env prod --reason "verify idx_workflows_end_user" \
+--     "SELECT indisvalid, indisready FROM pg_index WHERE indexrelid = 'public.idx_workflows_end_user'::regclass"
+-- An INVALID index (a failed concurrent build) is dropped with
+-- DROP INDEX CONCURRENTLY idx_workflows_end_user and rebuilt by re-running
+-- this statement; IF NOT EXISTS would otherwise keep the invalid one.
+--
+-- Rollback: none needed. An extra index changes no result; the previous
+-- release ignores it.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_workflows_end_user ON public.workflows USING btree (end_user_id) WHERE end_user_id IS NOT NULL;

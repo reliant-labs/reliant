@@ -183,6 +183,10 @@ func TestEventFireRefusedBeforeLaunchConcludesItsCheckFailed(t *testing.T) {
 			var appErr *temporal.ApplicationError
 			require.ErrorAs(t, err, &appErr, "the refusal ends the fire")
 			require.True(t, appErr.NonRetryable())
+			// Recorded on the event below, so it is the owner's to fix: the
+			// worker declares this type and the SDK's line about it does not
+			// page (prod obs 66161f2d: inputs.pr_number, no such key).
+			require.Equal(t, FireRefusedErrorType, appErr.Type())
 			require.Empty(t, launcher.snapshot(), "a refused firing launches nothing")
 			events := repo.eventsFor(trig.ID)
 			require.Len(t, events, 1)

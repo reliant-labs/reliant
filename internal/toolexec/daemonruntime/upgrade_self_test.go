@@ -121,7 +121,9 @@ func (s *selfUpdatingDaemon) start(t *testing.T) {
 func (s *selfUpdatingDaemon) waitInstalled(t *testing.T) {
 	t.Helper()
 	require.Eventually(t, s.d.upgrade.exitRequested, 5*time.Second, time.Millisecond, "the daemon never stopped for the install")
-	assert.True(t, s.stopped.Load(), "the install stops the runtime")
+	// upgradeExit marks the exit under its lock and stops the runtime after
+	// releasing it: the stop can land a moment after exitRequested reads true.
+	require.Eventually(t, s.stopped.Load, 5*time.Second, time.Millisecond, "the install stops the runtime")
 }
 
 // A staged release is installed by itself once nothing has happened for the

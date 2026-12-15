@@ -43,9 +43,9 @@ func newSweepEnv(t *testing.T) *sweepEnv {
 		now: time.Now().UTC().Truncate(time.Microsecond)}
 	ctx := context.Background()
 	for _, org := range []string{orgA, orgB} {
-		s := &store.GtmStrategy{OrgID: org, Name: "S", Status: string(gtm.StrategyDraft), Revision: 1, CreatedBy: "u", UpdatedBy: "u", CreatedAt: e.now, UpdatedAt: e.now}
+		s := &store.GtmStrategy{OrgID: org, Name: "S", Status: string(gtm.StrategyProposed), Revision: 1, CreatedBy: "u", UpdatedBy: "u", CreatedAt: e.now, UpdatedAt: e.now}
 		require.NoError(t, e.st.CreateStrategy(ctx, s))
-		c := &store.GtmCampaign{OrgID: org, Name: "C", Status: string(gtm.CampaignDraft), StrategyID: s.ID, Revision: 1, CreatedAt: e.now, UpdatedAt: e.now}
+		c := &store.GtmCampaign{OrgID: org, Name: "C", Status: string(gtm.CampaignDraft), StrategyID: &s.ID, Revision: 1, CreatedAt: e.now, UpdatedAt: e.now}
 		require.NoError(t, e.st.CreateCampaign(ctx, c))
 		e.campaigns[org] = c.ID
 	}

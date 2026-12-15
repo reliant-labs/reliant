@@ -90,7 +90,7 @@ type Service interface {
 	// endUserID in orgID. Idempotent. A control plane that predates the rpc
 	// answers ErrEndUserTokensUnsupported.
 	RevokeEndUserTokens(ctx context.Context, orgID, endUserID string) (int64, error)
-	// ResolveEntitledOrgs lists the orgs granted feature now
+	// ResolveEntitledOrgs lists the orgs granted feature now, ordered by id
 	// (controlplane.org_entitlements): Reliant grants such features by
 	// request, one org at a time. It says nothing about membership. A
 	// control plane that predates the rpc answers ErrUnsupported; one that
@@ -119,6 +119,7 @@ type Deps struct {
 	// Sign supplies a fresh internal-service token per call.
 	Sign Signer
 	// HTTPClient performs the calls. nil uses a client with a 10s timeout.
+	// forge:optional-dep
 	HTTPClient *http.Client
 }
 

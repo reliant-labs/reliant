@@ -62,6 +62,11 @@ func (s *Service) AnswerAsEndUser(ctx context.Context, questionID, response stri
 		return replayAnswer(question, response)
 	}
 	if _, err := s.resolvePending(ctx, chat, question, userID, "reply", response); err != nil {
+		// A competing answer may have won the conditional update. Only its
+		// answer is final; identical contenders replay it without side effects.
+		if current, readErr := s.deps.Repo.GetQuestionByID(ctx, questionID); readErr == nil && current != nil && current.Status != db.QuestionStatusPending {
+			return replayAnswer(current, response)
+		}
 		return time.Time{}, false, err
 	}
 	endUserID, _ := auth.EndUserID(ctx)

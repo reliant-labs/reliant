@@ -10,6 +10,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	llmtools "github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // marshalParams builds a request for the given model and returns it as a
@@ -113,6 +115,26 @@ func TestBuildParams_GPT56UsesAdditionalToolsEnvelope(t *testing.T) {
 			if text, _ := part["text"].(string); text == "" {
 				t.Error("expected the system prompt text to be carried in the developer message")
 			}
+		})
+	}
+}
+
+func TestGPT63AstraUsesGPT62WireShape(t *testing.T) {
+	for _, effort := range []string{"low", "medium", "high", "xhigh", "max"} {
+		t.Run(effort, func(t *testing.T) {
+			tools := []llmtools.Tool{stubTool{name: "bash"}}
+			got := marshalParams(t, gpt56Model(models.GPT63Astra, "gpt-6.3-astra"), effort, tools)
+			want := marshalParams(t, gpt56Model(models.GPT62Astra, "gpt-6.2-astra"), effort, tools)
+			assert.Equal(t, "gpt-6.3-astra", got["model"])
+			delete(got, "model")
+			delete(want, "model")
+			assert.Equal(t, want, got)
+			assert.NotContains(t, got, "service_tier")
+			reasoning, ok := got["reasoning"].(map[string]any)
+			require.True(t, ok)
+			assert.Equal(t, effort, reasoning["effort"])
+			assert.NotContains(t, reasoning, "summary")
+			assert.Empty(t, routingHint(models.GPT63Astra, "gpt-6.3-astra"))
 		})
 	}
 }

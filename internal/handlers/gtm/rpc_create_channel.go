@@ -28,6 +28,10 @@ func (s *Service) CreateChannel(
 		ManualInstructionsMD: m.GetManualInstructionsMd(),
 		ChannelTypes:         m.GetChannelTypes(),
 		Status:               enumIn[gtmsvc.ChannelStatus](m.GetStatus()),
+		FromAddress:          m.GetFromAddress(),
+		UTMSource:            m.GetUtmSource(),
+		UTMMedium:            m.GetUtmMedium(),
+		LinkTagging:          enumIn[gtmsvc.ChannelLinkTagging](m.GetLinkTagging()),
 	})
 	if err != nil {
 		return nil, wireErr(err)

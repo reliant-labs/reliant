@@ -156,6 +156,31 @@ func TestEntitledFeatures_Cache(t *testing.T) {
 	assert.Equal(t, 5, gate.CallCount("Allowed"), "answers are per user")
 }
 
+// The cache keys on the org as well as the user: one user entitled in org A
+// and not in org B gets each org's own answer, in either order, with A's yes
+// never standing for B (an invoke_tool node and call_llm share this cache).
+func TestEntitledFeatures_CacheIsPerOrg(t *testing.T) {
+	tools.GateToolForTest(t, tools.ToolWebSearch, featuregate.GTM)
+	ctx := context.Background()
+	const orgB = "0b7d4c4e-6a43-4f43-9a8e-2f1f8f0f7b11"
+	gate := &featuregate.MockGate{AllowedFunc: func(_ context.Context, _ featuregate.Feature, userID, orgID string) (bool, error) {
+		return userID == entitlementOwner && orgID == entitlementOrg, nil
+	}}
+	inOrg := func(org string) *db.Chat {
+		chat := entitlementChat()
+		chat.OrgID = &org
+		return chat
+	}
+	cache := newEntitlementCache(nil)
+	assert.Equal(t, map[string]bool{"gtm": true}, entitledFeatures(ctx, gate, cache, inOrg(entitlementOrg), reachesEverything()), "org A: entitled")
+	assert.Empty(t, entitledFeatures(ctx, gate, cache, inOrg(orgB), reachesEverything()), "org B: A's cached yes does not stand for B")
+
+	cache = newEntitlementCache(nil)
+	assert.Empty(t, entitledFeatures(ctx, gate, cache, inOrg(orgB), reachesEverything()), "org B first: not entitled")
+	assert.Equal(t, map[string]bool{"gtm": true}, entitledFeatures(ctx, gate, cache, inOrg(entitlementOrg), reachesEverything()), "B's cached no does not stand for A")
+	assert.Equal(t, 4, gate.CallCount("Allowed"), "each (user, org) asked once")
+}
+
 // call_llm hands the gate's answer to the capability resolver: the seam that
 // fails if getAvailableTools stops passing EntitledFeatures.
 func TestGetAvailableTools_OffersGatedToolsOnlyWhenEntitled(t *testing.T) {

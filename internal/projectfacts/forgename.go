@@ -13,9 +13,10 @@ import (
 //
 // projects.forge_project_name is the key the web joins a project to its
 // control-plane deploy environments on, and it has to be readable with the
-// daemon OFFLINE. Until this existed the only writer was
-// ForgeService.rememberForgeProjectName, which runs when a forge TOPOLOGY RPC
-// succeeds — so a freshly cloned forge project reported "this project's forge
+// daemon OFFLINE. Until this existed the only writer was ForgeService's
+// topology read, which stored the name whenever a forge TOPOLOGY RPC
+// succeeded (it no longer writes: the daemon's config sync reports the name)
+// — so a freshly cloned forge project reported "this project's forge
 // name has not been read from its forge.yaml by a daemon yet" until someone
 // opened the Forge tab while a daemon happened to be online. The name was
 // sitting in a file the daemon had just written.
@@ -30,9 +31,9 @@ import (
 // write of "".
 //
 // Best effort throughout. The clone succeeded and the project is usable
-// whether or not this lands, and the topology path still backfills later — so
-// a daemon that drops between the clone and this read costs a deferred label,
-// never the install.
+// whether or not this lands, and the daemon's config sync still backfills it
+// later (ProjectConfigSnapshot.forge_project_name) — so a daemon that drops
+// between the clone and this read costs a deferred label, never the install.
 
 // ── WHY THIS CANNOT RUN ON THE RECEIVE LOOP ───────────────────────────
 //
@@ -93,7 +94,7 @@ func LearnForgeName(
 	respBytes, err := daemons.SendDaemonCommandToDaemon(
 		ctx, userID, daemonID, "forge.project_name", payload, forgeNameReadTimeoutMs)
 	if err != nil {
-		logging.InfoContext(ctx, "could not read forge.yaml's name from the daemon; the Forge tab will backfill it",
+		logging.InfoContext(ctx, "could not read forge.yaml's name from the daemon; its config sync will backfill it",
 			"error", err, "project_id", projectID, "daemon_id", daemonID)
 		return ""
 	}

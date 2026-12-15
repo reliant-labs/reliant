@@ -25,6 +25,16 @@ func (s *Service) ResolveQuestion(
 	if req.Msg.Action == "" {
 		return nil, svcerr.InvalidArgument("action is required")
 	}
+	// A machine-bound credential (a daemon's, or one exchanged from it) is
+	// what an agent's run executes with, so it never answers a question: an
+	// agent must not answer what its own run asked a person. A person's own
+	// access token still does (the CLI's `workflow supervise answer`, the
+	// SDK's Gates.Answer, the questions:answer scope), and a service account
+	// never reaches here (the service-account allowlist). Refused before
+	// anything is read, as approvals are.
+	if err := auth.RequireNotMachineBound(ctx, "answer a question"); err != nil {
+		return nil, err
+	}
 
 	// Look up the question
 	question, err := s.deps.Repo.GetQuestionByID(ctx, req.Msg.QuestionId)

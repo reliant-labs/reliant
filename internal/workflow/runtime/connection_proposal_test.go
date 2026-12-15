@@ -28,6 +28,15 @@ func runProposals(t *testing.T, calls []*pb.ToolCallMsg, answer map[string]map[s
 
 func runProposalsWith(t *testing.T, calls []*pb.ToolCallMsg, answer map[string]map[string]interface{}, preview func(types.AutomationApprovalInput) types.AutomationApprovalPreview) ([]map[string]interface{}, types.RuntimeContext) {
 	t.Helper()
+	return runCardsWith(t, names.ToolProposeConnection, calls, answer, preview)
+}
+
+// runCardsWith runs one turn's calls to the offered tool through their
+// cards: preview answers each call's preview, answer signals each card's
+// decision (by tool call id). It returns what each ApprovalCreate was given
+// and the runtime context ExecuteTools ran with.
+func runCardsWith(t *testing.T, offered string, calls []*pb.ToolCallMsg, answer map[string]map[string]interface{}, preview func(types.AutomationApprovalInput) types.AutomationApprovalPreview) ([]map[string]interface{}, types.RuntimeContext) {
+	t.Helper()
 	var suite temporaltest.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
 	var mu sync.Mutex
@@ -56,7 +65,7 @@ func runProposalsWith(t *testing.T, calls []*pb.ToolCallMsg, answer map[string]m
 	}, time.Second)
 	env.ExecuteWorkflow(func(ctx workflow.Context) error {
 		ac := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
-		node := &pb.Node{Args: &pb.Node_ExecuteTools{ExecuteTools: &pb.ExecuteToolsArgs{Capabilities: &pb.ToolCapabilities{Offered: []string{names.ToolProposeConnection}}, ResolvedToolCalls: calls}}}
+		node := &pb.Node{Args: &pb.Node_ExecuteTools{ExecuteTools: &pb.ExecuteToolsArgs{Capabilities: &pb.ToolCapabilities{Offered: []string{offered}}, ResolvedToolCalls: calls}}}
 		return executeWithActivationApprovals(ctx, ac, types.RuntimeContext{ChatID: "chat", Thread: "thread"}, node, false).Get(ctx, nil)
 	})
 	require.NoError(t, env.GetWorkflowError())

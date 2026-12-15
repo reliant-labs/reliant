@@ -1,0 +1,353 @@
+{
+  "run": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "name": "gloo-resume",
+    "project": "train",
+    "state": "ML_RUN_STATE_SUCCEEDED",
+    "template": "torch-forge",
+    "createdAt": "2026-12-01T12:00:00Z",
+    "startedAt": "2026-12-01T12:00:01Z",
+    "endedAt": "2026-12-01T12:03:15Z",
+    "currentPhaseKey": "train",
+    "step": "599",
+    "totalSteps": "600",
+    "accelerators": 2,
+    "goodput": 0.8786693776874999,
+    "restarts": 1,
+    "summary": {
+      "grad_norm": 0.2685360610485077,
+      "lr": 0,
+      "tokens_per_second": 3592.4065848198006,
+      "train/loss": 0.03342829644680023
+    },
+    "params": {
+      "batch_size": "32",
+      "ckpt_every": "60",
+      "python.version": "3.12.16",
+      "torch.version": "2.15.0+cpu",
+      "total_steps": "600",
+      "world_size": "2"
+    },
+    "phases": [
+      {
+        "key": "train",
+        "kind": "ML_PHASE_KIND_CUSTOM",
+        "label": "train",
+        "state": "ML_PHASE_STATE_SUCCEEDED",
+        "clusterId": "ml-train-e2e",
+        "queueId": "train-queue",
+        "orchestrator": "TrainJob",
+        "startedAt": "2026-12-01T12:00:01Z",
+        "endedAt": "2026-12-01T12:03:15Z",
+        "step": "599",
+        "totalSteps": "600",
+        "attempts": [
+          {
+            "n": 1,
+            "state": "ML_PHASE_STATE_FAILED",
+            "endReason": "ML_ATTEMPT_END_REASON_UNKNOWN",
+            "endDetail": "pod gloo-resume-node-0-1-fzfcx deleted (exit 1)",
+            "queuedAt": "2026-12-01T12:00:01Z",
+            "admittedAt": "2026-12-01T12:00:01Z",
+            "runningAt": "2026-12-01T12:00:01Z",
+            "endedAt": "2026-12-01T12:00:30Z",
+            "endStep": "72",
+            "stepsLost": "13",
+            "worldSize": 2,
+            "nodeIds": [
+              "k3d-ml-train-e2e-agent-0",
+              "k3d-ml-train-e2e-agent-1"
+            ],
+            "imageDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "spans": [
+              {
+                "state": "queued",
+                "start": "2026-12-01T12:00:01Z",
+                "end": "2026-12-01T12:00:01Z"
+              },
+              {
+                "state": "starting",
+                "start": "2026-12-01T12:00:01Z",
+                "end": "2026-12-01T12:00:01Z"
+              },
+              {
+                "state": "running",
+                "start": "2026-12-01T12:00:01Z",
+                "end": "2026-12-01T12:00:30Z"
+              }
+            ],
+            "workload": {
+              "name": "trainjob-gloo-resume-45cdb",
+              "uid": "00000000-0000-0000-0000-000000000002",
+              "localQueue": "train-queue",
+              "clusterQueue": "train-cluster-queue",
+              "createdAt": "2026-12-01T12:00:01Z",
+              "quotaReservedAt": "2026-12-01T12:00:01Z",
+              "admittedAt": "2026-12-01T12:00:01Z",
+              "flavor": "a100",
+              "gpus": 2
+            }
+          },
+          {
+            "n": 2,
+            "state": "ML_PHASE_STATE_SUCCEEDED",
+            "endReason": "ML_ATTEMPT_END_REASON_COMPLETED",
+            "endDetail": "jobset gloo-resume completed",
+            "queuedAt": "2026-12-01T12:00:30Z",
+            "admittedAt": "2026-12-01T12:00:30Z",
+            "runningAt": "2026-12-01T12:00:31Z",
+            "endedAt": "2026-12-01T12:03:15Z",
+            "startStep": "60",
+            "endStep": "599",
+            "resumedFromCheckpointId": "00000000-0000-0000-0000-000000000001/train/59",
+            "worldSize": 2,
+            "nodeIds": [
+              "k3d-ml-train-e2e-agent-0",
+              "k3d-ml-train-e2e-agent-1"
+            ],
+            "imageDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "spans": [
+              {
+                "state": "queued",
+                "start": "2026-12-01T12:00:30Z",
+                "end": "2026-12-01T12:00:30Z"
+              },
+              {
+                "state": "starting",
+                "start": "2026-12-01T12:00:30Z",
+                "end": "2026-12-01T12:00:31Z"
+              },
+              {
+                "state": "running",
+                "start": "2026-12-01T12:00:31Z",
+                "end": "2026-12-01T12:03:15Z"
+              }
+            ],
+            "workload": {
+              "name": "trainjob-gloo-resume-45cdb",
+              "uid": "00000000-0000-0000-0000-000000000002",
+              "localQueue": "train-queue",
+              "clusterQueue": "train-cluster-queue",
+              "createdAt": "2026-12-01T12:00:01Z",
+              "quotaReservedAt": "2026-12-01T12:00:01Z",
+              "admittedAt": "2026-12-01T12:00:01Z",
+              "flavor": "a100",
+              "gpus": 2
+            },
+            "recovery": {
+              "stages": [
+                {
+                  "stage": "detect",
+                  "seconds": 5,
+                  "detail": "pod gloo-resume-node-0-1-fzfcx deleted (exit 1)"
+                },
+                {
+                  "stage": "drain",
+                  "seconds": 0.103903462,
+                  "detail": "2 pods of attempt 1"
+                },
+                {
+                  "stage": "reschedule",
+                  "detail": "k3d-ml-train-e2e-agent-0, k3d-ml-train-e2e-agent-1"
+                },
+                {
+                  "stage": "image pull",
+                  "seconds": 0.896096538,
+                  "detail": "image already present"
+                },
+                {
+                  "stage": "NCCL init",
+                  "seconds": 3.167217254,
+                  "detail": "gloo"
+                },
+                {
+                  "stage": "checkpoint load",
+                  "seconds": 1.293219606,
+                  "detail": "step 59 (written by attempt 1)"
+                },
+                {
+                  "stage": "first step",
+                  "seconds": 0.267788573,
+                  "detail": "step 60"
+                }
+              ],
+              "totalSeconds": 10.728225433000002,
+              "remediation": "Checkpoint more often to shorten the work redone after a restart; JobSet restarted the run and it resumed from step 59",
+              "resumedFromCheckpointId": "00000000-0000-0000-0000-000000000001/train/59",
+              "resumedStep": "59",
+              "gpuHoursLost": 0.007910253753680556
+            }
+          }
+        ],
+        "accelerators": 2,
+        "worldSize": 2,
+        "goodput": 0.8786693776874999,
+        "summary": {
+          "grad_norm": 0.2685360610485077,
+          "lr": 0,
+          "tokens_per_second": 3592.4065848198006,
+          "train/loss": 0.03342829644680023
+        }
+      }
+    ],
+    "clusterIds": [
+      "ml-train-e2e"
+    ],
+    "launchedVia": "observed",
+    "orchestrator": "TrainJob"
+  },
+  "checkpoints": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001/train/59",
+      "runId": "00000000-0000-0000-0000-000000000001",
+      "phaseKey": "train",
+      "attempt": 1,
+      "step": "59",
+      "sizeBytes": "29556",
+      "saveSeconds": 0.007612366,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "savedAt": "2026-12-01T12:00:22.078707766Z"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000001/train/119",
+      "runId": "00000000-0000-0000-0000-000000000001",
+      "phaseKey": "train",
+      "attempt": 2,
+      "step": "119",
+      "sizeBytes": "29556",
+      "saveSeconds": 0.058779662,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "savedAt": "2026-12-01T12:00:52.706960366Z"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000001/train/179",
+      "runId": "00000000-0000-0000-0000-000000000001",
+      "phaseKey": "train",
+      "attempt": 2,
+      "step": "179",
+      "sizeBytes": "29556",
+      "saveSeconds": 0.408625924,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "savedAt": "2026-12-01T12:01:10.212257533Z"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000001/train/239",
+      "runId": "00000000-0000-0000-0000-000000000001",
+      "phaseKey": "train",
+      "attempt": 2,
+      "step": "239",
+      "sizeBytes": "29556",
+      "saveSeconds": 0.006052944,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "savedAt": "2026-12-01T12:01:27.594196582Z"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000001/train/299",
+      "runId": "00000000-0000-0000-0000-000000000001",
+      "phaseKey": "train",
+      "attempt": 2,
+      "step": "299",
+      "sizeBytes": "29556",
+      "saveSeconds": 0.006858866,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "savedAt": "2026-12-01T12:01:44.483304763Z"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000001/train/359",
+      "runId": "00000000-0000-0000-0000-000000000001",
+      "phaseKey": "train",
+      "attempt": 2,
+      "step": "359",
+      "sizeBytes": "29556",
+      "saveSeconds": 0.635760892,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "savedAt": "2026-12-01T12:02:02.553563576Z"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000001/train/419",
+      "runId": "00000000-0000-0000-0000-000000000001",
+      "phaseKey": "train",
+      "attempt": 2,
+      "step": "419",
+      "sizeBytes": "29556",
+      "saveSeconds": 0.032410452,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "savedAt": "2026-12-01T12:02:19.764773483Z"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000001/train/479",
+      "runId": "00000000-0000-0000-0000-000000000001",
+      "phaseKey": "train",
+      "attempt": 2,
+      "step": "479",
+      "sizeBytes": "29556",
+      "saveSeconds": 0.017853948,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "savedAt": "2026-12-01T12:02:36.704848723Z"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000001/train/539",
+      "runId": "00000000-0000-0000-0000-000000000001",
+      "phaseKey": "train",
+      "attempt": 2,
+      "step": "539",
+      "sizeBytes": "29556",
+      "saveSeconds": 0.009110656,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "savedAt": "2026-12-01T12:02:53.4204428Z"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000001/train/599",
+      "runId": "00000000-0000-0000-0000-000000000001",
+      "phaseKey": "train",
+      "attempt": 2,
+      "step": "599",
+      "sizeBytes": "29556",
+      "saveSeconds": 0.008517092,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "savedAt": "2026-12-01T12:03:10.267886966Z"
+    }
+  ],
+  "stepBreakdown": [
+    {
+      "stage": "data_wait",
+      "msP50": 2500,
+      "share": 0.00031529497776780523
+    },
+    {
+      "stage": "forward",
+      "msP50": 2500,
+      "share": 0.03214302934426856
+    },
+    {
+      "stage": "backward",
+      "msP50": 2500,
+      "share": 0.07791980404708307
+    },
+    {
+      "stage": "optimizer",
+      "msP50": 2500,
+      "share": 0.0017922204203755236
+    },
+    {
+      "stage": "checkpoint",
+      "msP50": 2500,
+      "share": 0.006875707726375481
+    },
+    {
+      "stage": "other",
+      "msP50": 2500,
+      "share": 0.8809539434841296
+    }
+  ]
+}

@@ -1,11 +1,16 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * Create or edit a campaign: its strategy (every campaign belongs to one),
- * name, goal, period and status, and what it plans: the channels it means to
+ * Create or edit a campaign: its strategy (optional: "No strategy" is a
+ * choice, never filled in for the person), name, goal, period and status, and what it plans: the channels it means to
  * show up on and the formats it means to use, which its coverage holds
  * against its items. An edit names the revision it read (expected_revision)
  * and sends the planned lists whole (GtmChannelIdList, GtmItemFormatList).
+ *
+ * The strategy on an edit is sent only when the person changed it:
+ * UpdateCampaign reads strategy_id "" as "unlink", so a campaign with no
+ * strategy is never attached to one, and one with a strategy is unlinked
+ * only by picking "No strategy".
  */
 
 import { create } from "@bufbuild/protobuf";
@@ -33,6 +38,9 @@ import { useGtmWriteError } from "../shared/writes";
 
 const SELECT =
   "h-9 w-full rounded-md border border-border-strong bg-surface px-2.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** A utm_campaign key: lower-case letters, digits and -, at most 64 (the server's rule). */
+const UTM_CAMPAIGN_KEY = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 const STATUSES = [GtmCampaignStatus.DRAFT, GtmCampaignStatus.ACTIVE, GtmCampaignStatus.DONE, GtmCampaignStatus.ARCHIVED];
 
@@ -74,6 +82,7 @@ export function CampaignForm({
   const [status, setStatus] = useState(campaign?.status ?? GtmCampaignStatus.DRAFT);
   const [plannedChannels, setPlannedChannels] = useState<string[]>(campaign?.plannedChannelIds ?? []);
   const [plannedFormats, setPlannedFormats] = useState<GtmItemFormat[]>(campaign?.plannedFormats ?? []);
+  const [utmCampaign, setUtmCampaign] = useState(campaign?.utmCampaign ?? "");
   const onError = useGtmWriteError();
   const done = (id: string) => {
     onSaved?.(id);
@@ -82,15 +91,17 @@ export function CampaignForm({
   const createC = useCreateCampaign({ onSuccess: (r) => done(r.campaign?.id ?? ""), onError });
   const updateC = useUpdateCampaign({ onSuccess: (r) => done(r.campaign?.id ?? ""), onError });
   const busy = createC.isPending || updateC.isPending;
-  const strategyId_ = strategyId || strategies[0]?.id || "";
   const badPeriod = start !== "" && end !== "" && end < start;
-  const valid = name.trim() !== "" && strategyId_ !== "" && !badPeriod;
+  const badKey = utmCampaign !== "" && !UTM_CAMPAIGN_KEY.test(utmCampaign);
+  // A key once set is renamed, never cleared.
+  const clearedKey = !!campaign?.utmCampaign && utmCampaign === "";
+  const valid = name.trim() !== "" && !badPeriod && !badKey && !clearedKey;
 
   function save() {
     if (!campaign) {
       createC.mutate({
         orgId,
-        strategyId: strategyId_,
+        strategyId,
         name: name.trim(),
         goal,
         periodStart: tsOfDay(start),
@@ -98,6 +109,7 @@ export function CampaignForm({
         status,
         plannedChannelIds: plannedChannels,
         plannedFormats,
+        utmCampaign,
       });
       return;
     }
@@ -107,12 +119,13 @@ export function CampaignForm({
       expectedRevision: campaign.revision,
       name: name.trim(),
       goal,
-      strategyId: strategyId_,
+      ...(strategyId !== campaign.strategyId ? { strategyId } : {}),
       status,
       ...(start ? { periodStart: tsOfDay(start) } : { clearPeriodStart: campaign.periodStart !== undefined }),
       ...(end ? { periodEnd: tsOfDay(end) } : { clearPeriodEnd: campaign.periodEnd !== undefined }),
       plannedChannelIds: create(GtmChannelIdListSchema, { ids: plannedChannels }),
       plannedFormats: create(GtmItemFormatListSchema, { formats: plannedFormats }),
+      ...(utmCampaign !== campaign.utmCampaign ? { utmCampaign } : {}),
     });
   }
 
@@ -146,8 +159,10 @@ export function CampaignForm({
           </label>
           <label className="block space-y-1.5">
             <span className="font-medium text-ink">Strategy</span>
-            <select className={SELECT} value={strategyId_} onChange={(e) => setStrategyId(e.target.value)} aria-label="Strategy">
-              {strategies.length === 0 && <option value="">No strategy yet: create one on the Strategy page</option>}
+            <select className={SELECT} value={strategyId} onChange={(e) => setStrategyId(e.target.value)} aria-label="Strategy">
+              <option value="">No strategy</option>
+              {/* A strategy the list no longer holds (archived out of the first page) stays the picked one. */}
+              {strategyId && !strategies.some((s) => s.id === strategyId) && <option value={strategyId}>The current strategy</option>}
               {strategies.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -181,6 +196,17 @@ export function CampaignForm({
           </label>
         </div>
         {badPeriod && <p className="text-danger-ink">The end is before the start.</p>}
+        <label className="block space-y-1.5">
+          <span className="font-medium text-ink">Link key (utm_campaign)</span>
+          <Input value={utmCampaign} onChange={(e) => setUtmCampaign(e.target.value.trim().toLowerCase())} placeholder="Made from the name when a link first needs it" />
+          <span className="block text-xs text-ink-muted">
+            {badKey
+              ? "Lower-case letters, digits and -, at most 64 characters."
+              : clearedKey
+                ? "A key can be renamed, not cleared."
+                : "Tagged links to your sites carry it. Renaming it keeps the links already out counted for this campaign."}
+          </span>
+        </label>
         <fieldset className="space-y-2">
           <legend className="font-medium text-ink">Planned channels</legend>
           <div className="flex flex-wrap gap-x-4 gap-y-2">

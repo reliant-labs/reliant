@@ -315,21 +315,47 @@ function errorMessage(error) {
 }
 
 /**
- * The app menu's "Check for Updates…". It always answers: an update opens the
- * in-app update dialog (`reveal`, which brings a window forward first), and
- * every other outcome gets a native dialog, so there is an answer even with no
- * window open.
+ * The app menu's "Check for Updates…". It always answers, and answers at
+ * once: the in-app update dialog opens on "Checking for Updates" before the
+ * feed is read (`reveal`, which brings a window forward first, opening one
+ * when none is), and the check's answer replaces it in the same dialog: the
+ * update with its Download button, "You're up to date", or the error. A
+ * native dialog answers only when no window took the reveal (the app is
+ * quitting or installing), and for a build that does not update itself.
+ *
+ * Before, only an update reached the in-app dialog; every other answer was a
+ * native dialog that appeared when the check finished, so the click showed
+ * nothing while the feed was read.
  *
  * @param {object} deps
  * @param {() => object|null} deps.getStatus   the updater's current state (nextUpdateState)
  * @param {() => boolean} [deps.isDownloading]   a download has been asked for and not finished
+ * @param {() => boolean} [deps.isActive]   the updater can update this build (autoUpdater.isUpdaterActive)
  * @param {() => Promise<object|null>} deps.check   autoUpdater.checkForUpdates
- * @param {(status: object) => void} deps.reveal   shows the update dialog with `status`
+ * @param {(status: object) => (Promise<boolean>|boolean|void)} deps.reveal   shows the update dialog with
+ *   `status`; resolves whether a window took it
  * @param {(options: object) => Promise<unknown>} deps.showMessage   a native message box
  * @param {() => string} deps.currentVersion
  */
-function createMenuUpdateCheck({ getStatus, isDownloading = () => false, check, reveal, showMessage, currentVersion }) {
+function createMenuUpdateCheck({
+  getStatus, isDownloading = () => false, isActive = () => true, check, reveal, showMessage, currentVersion,
+}) {
   let inFlight = null;
+
+  const inactiveMessage = {
+    type: "info",
+    title: "Updates unavailable",
+    message: "This build of Reliant doesn't update itself.",
+    detail: "Install Reliant from the download page to get automatic updates.",
+  };
+
+  async function revealed(status) {
+    try {
+      return (await reveal(status)) === true;
+    } catch {
+      return false;
+    }
+  }
 
   async function run() {
     // A download in flight or done: show it rather than re-check.
@@ -338,19 +364,29 @@ function createMenuUpdateCheck({ getStatus, isDownloading = () => false, check, 
       reveal(before);
       return "revealed";
     }
+    if (!isActive()) {
+      await showMessage(inactiveMessage);
+      return "inactive";
+    }
 
+    // The dialog opens while the feed is read; the check does not wait for it.
+    const checking = revealed({ type: "checking" });
     let result;
     try {
       result = await check();
     } catch (error) {
-      await showMessage({
-        type: "error",
-        title: "Update check failed",
-        message: "Reliant couldn't check for updates.",
-        detail: errorMessage(error),
-      });
+      const detail = errorMessage(error);
+      if (!(await checking) || !(await revealed({ type: "error", error: detail }))) {
+        await showMessage({
+          type: "error",
+          title: "Update check failed",
+          message: "Reliant couldn't check for updates.",
+          detail,
+        });
+      }
       return "error";
     }
+    const inWindow = await checking;
 
     switch (classifyCheckResult(result)) {
       case "available": {
@@ -359,20 +395,21 @@ function createMenuUpdateCheck({ getStatus, isDownloading = () => false, check, 
         return "available";
       }
       case "up-to-date":
-        await showMessage({
-          type: "info",
-          title: "No updates",
-          message: "You're up to date.",
-          detail: `Reliant ${currentVersion()} is the latest version.`,
-        });
+        if (!inWindow || !(await revealed({ type: "not-available", version: currentVersion() }))) {
+          await showMessage({
+            type: "info",
+            title: "No updates",
+            message: "You're up to date.",
+            detail: `Reliant ${currentVersion()} is the latest version.`,
+          });
+        }
         return "up-to-date";
       default:
-        await showMessage({
-          type: "info",
-          title: "Updates unavailable",
-          message: "This build of Reliant doesn't update itself.",
-          detail: "Install Reliant from the download page to get automatic updates.",
-        });
+        if (inWindow) {
+          await revealed({ type: "error", error: `${inactiveMessage.message} ${inactiveMessage.detail}` });
+        } else {
+          await showMessage(inactiveMessage);
+        }
         return "inactive";
     }
   }

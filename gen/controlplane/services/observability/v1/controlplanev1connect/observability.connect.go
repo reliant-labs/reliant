@@ -42,6 +42,9 @@ const (
 	// ObservabilityServiceGetTraceProcedure is the fully-qualified name of the ObservabilityService's
 	// GetTrace RPC.
 	ObservabilityServiceGetTraceProcedure = "/controlplane.v1.ObservabilityService/GetTrace"
+	// ObservabilityServiceListAISessionsProcedure is the fully-qualified name of the
+	// ObservabilityService's ListAISessions RPC.
+	ObservabilityServiceListAISessionsProcedure = "/controlplane.v1.ObservabilityService/ListAISessions"
 	// ObservabilityServiceListMetricsProcedure is the fully-qualified name of the
 	// ObservabilityService's ListMetrics RPC.
 	ObservabilityServiceListMetricsProcedure = "/controlplane.v1.ObservabilityService/ListMetrics"
@@ -112,6 +115,17 @@ type ObservabilityServiceClient interface {
 	// spans and a reply size budget (GetTraceResponse.spans_omitted says what
 	// the budget left out). Max range 7 days (the traces TTL).
 	GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error)
+	// ListAISessions returns the GenAI trace view's Sessions and Users lists:
+	// one row per conversation (gen_ai.conversation.id) or per user (user.id)
+	// over the AI spans in the range, with each group's totals (traces, model
+	// calls, tool calls, agent turns, failures, tokens, reported cost, models).
+	// The statement is forge's (obsquery.ListAISessions), so the local and
+	// hosted answers agree. Metadata only: no prompt, completion or tool
+	// argument is read. Max range 7 days (the traces TTL).
+	//
+	// forge:custom — an aggregate over spans; an AISessionSummary row is not a
+	// stored entity.
+	ListAISessions(context.Context, *connect.Request[v1.ListAISessionsRequest]) (*connect.Response[v1.ListAISessionsResponse], error)
 	// ListMetrics returns the metric names the org has, with their type and unit,
 	// so a metric picker has something to offer. Max range 30 days.
 	ListMetrics(context.Context, *connect.Request[v1.ListMetricsRequest]) (*connect.Response[v1.ListMetricsResponse], error)
@@ -198,7 +212,7 @@ type ObservabilityServiceClient interface {
 	// range 7 days.
 	GetWorkload(context.Context, *connect.Request[v1.GetWorkloadRequest]) (*connect.Response[v1.GetWorkloadResponse], error)
 	// GetManagedDatabaseMetrics returns the health series of the org's managed
-	// Postgres databases (Reliant hosting's ManagedDatabase, a CloudNativePG
+	// Postgres databases (Reliant Cloud's ManagedDatabase, a CloudNativePG
 	// cluster per database): connections (active, idle, max), transactions per
 	// second, cache hit ratio, the database instances' CPU and memory, and
 	// storage. The platform's node agent collects them from the database's own
@@ -286,6 +300,13 @@ func NewObservabilityServiceClient(httpClient connect.HTTPClient, baseURL string
 			httpClient,
 			baseURL+ObservabilityServiceGetTraceProcedure,
 			connect.WithSchema(observabilityServiceMethods.ByName("GetTrace")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listAISessions: connect.NewClient[v1.ListAISessionsRequest, v1.ListAISessionsResponse](
+			httpClient,
+			baseURL+ObservabilityServiceListAISessionsProcedure,
+			connect.WithSchema(observabilityServiceMethods.ByName("ListAISessions")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
@@ -423,6 +444,7 @@ type observabilityServiceClient struct {
 	searchLogs                *connect.Client[v1.SearchLogsRequest, v1.SearchLogsResponse]
 	listTraces                *connect.Client[v1.ListTracesRequest, v1.ListTracesResponse]
 	getTrace                  *connect.Client[v1.GetTraceRequest, v1.GetTraceResponse]
+	listAISessions            *connect.Client[v1.ListAISessionsRequest, v1.ListAISessionsResponse]
 	listMetrics               *connect.Client[v1.ListMetricsRequest, v1.ListMetricsResponse]
 	getMetric                 *connect.Client[v1.GetMetricRequest, v1.GetMetricResponse]
 	listMetricExemplars       *connect.Client[v1.ListMetricExemplarsRequest, v1.ListMetricExemplarsResponse]
@@ -456,6 +478,11 @@ func (c *observabilityServiceClient) ListTraces(ctx context.Context, req *connec
 // GetTrace calls controlplane.v1.ObservabilityService.GetTrace.
 func (c *observabilityServiceClient) GetTrace(ctx context.Context, req *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error) {
 	return c.getTrace.CallUnary(ctx, req)
+}
+
+// ListAISessions calls controlplane.v1.ObservabilityService.ListAISessions.
+func (c *observabilityServiceClient) ListAISessions(ctx context.Context, req *connect.Request[v1.ListAISessionsRequest]) (*connect.Response[v1.ListAISessionsResponse], error) {
+	return c.listAISessions.CallUnary(ctx, req)
 }
 
 // ListMetrics calls controlplane.v1.ObservabilityService.ListMetrics.
@@ -563,6 +590,17 @@ type ObservabilityServiceHandler interface {
 	// spans and a reply size budget (GetTraceResponse.spans_omitted says what
 	// the budget left out). Max range 7 days (the traces TTL).
 	GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error)
+	// ListAISessions returns the GenAI trace view's Sessions and Users lists:
+	// one row per conversation (gen_ai.conversation.id) or per user (user.id)
+	// over the AI spans in the range, with each group's totals (traces, model
+	// calls, tool calls, agent turns, failures, tokens, reported cost, models).
+	// The statement is forge's (obsquery.ListAISessions), so the local and
+	// hosted answers agree. Metadata only: no prompt, completion or tool
+	// argument is read. Max range 7 days (the traces TTL).
+	//
+	// forge:custom — an aggregate over spans; an AISessionSummary row is not a
+	// stored entity.
+	ListAISessions(context.Context, *connect.Request[v1.ListAISessionsRequest]) (*connect.Response[v1.ListAISessionsResponse], error)
 	// ListMetrics returns the metric names the org has, with their type and unit,
 	// so a metric picker has something to offer. Max range 30 days.
 	ListMetrics(context.Context, *connect.Request[v1.ListMetricsRequest]) (*connect.Response[v1.ListMetricsResponse], error)
@@ -649,7 +687,7 @@ type ObservabilityServiceHandler interface {
 	// range 7 days.
 	GetWorkload(context.Context, *connect.Request[v1.GetWorkloadRequest]) (*connect.Response[v1.GetWorkloadResponse], error)
 	// GetManagedDatabaseMetrics returns the health series of the org's managed
-	// Postgres databases (Reliant hosting's ManagedDatabase, a CloudNativePG
+	// Postgres databases (Reliant Cloud's ManagedDatabase, a CloudNativePG
 	// cluster per database): connections (active, idle, max), transactions per
 	// second, cache hit ratio, the database instances' CPU and memory, and
 	// storage. The platform's node agent collects them from the database's own
@@ -733,6 +771,13 @@ func NewObservabilityServiceHandler(svc ObservabilityServiceHandler, opts ...con
 		ObservabilityServiceGetTraceProcedure,
 		svc.GetTrace,
 		connect.WithSchema(observabilityServiceMethods.ByName("GetTrace")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	observabilityServiceListAISessionsHandler := connect.NewUnaryHandler(
+		ObservabilityServiceListAISessionsProcedure,
+		svc.ListAISessions,
+		connect.WithSchema(observabilityServiceMethods.ByName("ListAISessions")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
@@ -870,6 +915,8 @@ func NewObservabilityServiceHandler(svc ObservabilityServiceHandler, opts ...con
 			observabilityServiceListTracesHandler.ServeHTTP(w, r)
 		case ObservabilityServiceGetTraceProcedure:
 			observabilityServiceGetTraceHandler.ServeHTTP(w, r)
+		case ObservabilityServiceListAISessionsProcedure:
+			observabilityServiceListAISessionsHandler.ServeHTTP(w, r)
 		case ObservabilityServiceListMetricsProcedure:
 			observabilityServiceListMetricsHandler.ServeHTTP(w, r)
 		case ObservabilityServiceGetMetricProcedure:
@@ -925,6 +972,10 @@ func (UnimplementedObservabilityServiceHandler) ListTraces(context.Context, *con
 
 func (UnimplementedObservabilityServiceHandler) GetTrace(context.Context, *connect.Request[v1.GetTraceRequest]) (*connect.Response[v1.GetTraceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ObservabilityService.GetTrace is not implemented"))
+}
+
+func (UnimplementedObservabilityServiceHandler) ListAISessions(context.Context, *connect.Request[v1.ListAISessionsRequest]) (*connect.Response[v1.ListAISessionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ObservabilityService.ListAISessions is not implemented"))
 }
 
 func (UnimplementedObservabilityServiceHandler) ListMetrics(context.Context, *connect.Request[v1.ListMetricsRequest]) (*connect.Response[v1.ListMetricsResponse], error) {

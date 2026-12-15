@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	dbstore "github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
@@ -110,13 +111,13 @@ func testCoordinatedDrains(t *testing.T, serializable bool) {
 
 	retries := db.RecordRetryBackoffs(h.Repo())
 	store := &coordinatedDrainStore{
-		DrainAgentMessagesStore: h.Repo(),
+		DrainAgentMessagesStore: rowreads.WithRepo(h.Repo()),
 		MailboxQueue:            dbstore.NewAgentMessageExtStore(h.Repo().ORM()),
 		serializable:            serializable,
 		arrived:                 make(chan struct{}, threadsInChat),
 		release:                 make(chan struct{}),
 	}
-	act := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{Store: store, Mailbox: store, Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: dbstore.NewMessageExtStore(h.Repo().ORM()), Senders: dbstore.NewThreadExtStore(h.Repo().ORM())})})
+	act := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{Store: store, Mailbox: store, Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: dbstore.NewMessageExtStore(h.Repo().ORM()), Senders: dbstore.NewThreadExtStore(h.Repo().ORM())})})
 	start := make(chan struct{})
 	outputs := make([]DrainAgentMessagesOutput, threadsInChat)
 	errs := make([]error, threadsInChat)

@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
@@ -23,7 +24,7 @@ func TestProjectTags(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := newProjectService(t, repo, nil)
+	svc := newProjectService(t, rowreads.WithRepo(repo), nil)
 	svc.deps.Orgs = f.Membership
 	set := func(ctx context.Context, id string, tags ...string) (*reliantv1.SetProjectTagsResponse, error) {
 		resp, err := svc.SetProjectTags(ctx, connect.NewRequest(&reliantv1.SetProjectTagsRequest{ProjectId: id, Tags: tags}))
@@ -90,7 +91,7 @@ func TestProjectTagsOrgAdmin(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := newProjectService(t, repo, nil)
+	svc := newProjectService(t, rowreads.WithRepo(repo), nil)
 	svc.deps.Orgs = f.Membership
 	set := func(ctx context.Context, id string, tags ...string) error {
 		_, err := svc.SetProjectTags(ctx, connect.NewRequest(&reliantv1.SetProjectTagsRequest{ProjectId: id, Tags: tags}))
@@ -153,7 +154,7 @@ func TestProjectTagsRejectChangedAuthorization(t *testing.T) {
 			repo, cleanup := db.SetupTestDB(t)
 			t.Cleanup(cleanup)
 			f := viewertest.New(t, repo)
-			svc := newProjectService(t, repo, nil)
+			svc := newProjectService(t, rowreads.WithRepo(repo), nil)
 			svc.deps.Orgs = f.Membership
 			_, err := svc.SetProjectTags(f.Owner, connect.NewRequest(&reliantv1.SetProjectTagsRequest{
 				ProjectId: f.ProjectID, Tags: []string{"team:original"},

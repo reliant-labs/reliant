@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/secretrequests"
 	"github.com/reliant-labs/reliant/internal/triggers"
 )
 
@@ -32,6 +33,12 @@ type OrgMoveResumer interface {
 	// for reason still stands and the row is the version checked (seen, its
 	// updated_at), recording it in the trigger's change history.
 	ResumePausedTrigger(ctx context.Context, id, reason string, seen time.Time) (bool, error)
+}
+
+// SecretAskFiler files the secrets an enabled workflow asks for (mint: and
+// request: in its secrets:). *secretrequests.Service satisfies it.
+type SecretAskFiler interface {
+	FileDeclared(ctx context.Context, in secretrequests.DeclaredInput) ([]secretrequests.DeclaredResult, error)
 }
 
 // Repository is everything the trigger handlers read and write.

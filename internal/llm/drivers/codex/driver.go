@@ -57,7 +57,7 @@ const (
 	// testdata/codex_models.json is the catalog bundled with a release, and
 	// TestCodexVersionServesEveryListedModel holds this at or above that
 	// release: refresh the two together.
-	CodexVersion = "0.169.0"
+	CodexVersion = "0.177.4"
 
 	// CodexOriginator identifies the client to the Codex backend.
 	CodexOriginator = "codex-tui"

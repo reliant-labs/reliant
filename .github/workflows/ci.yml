@@ -274,9 +274,7 @@ jobs:
   # was one of the three jobs that set the run's wall time (~15 min). The
   # webbuild part is also the renderer's release build on main: the
   # `web-bundle` job runs the same `task build:web:verify` and now runs only on
-  # a ci:run pull request, where no release gate runs. It also holds the
-  # forge demo bundle to its size budget (demo-size, task demo:bundle-size)
-  # after the renderer's build: release-only. The RC train
+  # a ci:run pull request, where no release gate runs. The RC train
   # (control-plane scripts/rc/rl-gate.sh) still runs static whole; assemble
   # takes either.
   #
@@ -393,7 +391,16 @@ jobs:
         with:
           path: ~/.cache/golangci-lint
           key: release-gate-golangci-${{ runner.os }}-${{ hashFiles('.golangci.yml', 'go.mod') }}-${{ github.sha }}
-          restore-keys: release-gate-golangci-${{ runner.os }}-${{ hashFiles('.golangci.yml', 'go.mod') }}-
+          # Then any entry of the same .golangci.yml, then any at all. The cache is
+          # content-addressed, so an entry keyed on another go.mod is still correct:
+          # packages whose inputs moved miss and are re-linted, the rest hit. Without
+          # these fallbacks every RC set's reliant pin commit (scripts/sdk-release-pin.sh
+          # rewrites go.mod) restored nothing and linted cold, ~780s against
+          # golangci-lint's run.timeout, and v1.46.0-rc.1's lint part timed out
+          # loading packages (1124s, context deadline exceeded).
+          restore-keys: |
+            release-gate-golangci-${{ runner.os }}-${{ hashFiles('.golangci.yml', 'go.mod') }}-
+            release-gate-golangci-${{ runner.os }}-
       - name: task release:gate (part ${{ matrix.label }})
         env:
           PART: ${{ matrix.part }}

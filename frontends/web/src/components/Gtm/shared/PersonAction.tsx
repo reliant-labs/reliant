@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The person-only actions (plan B.3 rule 4): approve an item, verify a claim.
- * (Accepting or rejecting an idea is the third; it is on the idea's page.)
- * An agent can never make them: the server refuses an agent actor. Everyone
+ * The person-only actions (plan B.3 rule 4): approve an item, verify a claim
+ * on your own word. (Accepting or rejecting an idea is the third; it is on
+ * the idea's page.) An agent can never make them: the server refuses an
+ * agent actor, and verifies an agent's fact only when it finds the agent's
+ * quote at the source itself, which it records as the agent's. Everyone
  * using this web app is a person, so the buttons are real; each opens a
  * dialog that says what the action records before it is confirmed.
  *
@@ -108,7 +110,9 @@ export function PersonActionDialog({
       <div className="space-y-4 text-sm text-ink" data-testid={`person-action-dialog-${action}`}>
         <div className="flex items-center gap-2">
           <PersonOnlyTag />
-          <span className="text-ink-muted">Agents cannot do this.</span>
+          <span className="text-ink-muted">
+            {action === "verify" ? "Agents cannot vouch for a fact: they verify one only when the server finds their quote at its source." : "Agents cannot do this."}
+          </span>
         </div>
         {action === "approve" && (
           <p>
@@ -134,8 +138,9 @@ export function EmailSendNote() {
     <p className="flex items-start gap-2 text-ink-muted" data-testid="gtm-email-send-note">
       <Mail className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>
-        Sending happens through the agent: it raises an approval card in the chat with exactly these recipients, this
-        subject and this body, and sends from your Gmail only after you approve it there. Nothing sends from this page.
+        Sending through Gmail happens through the agent: it raises an approval card in the chat with exactly these
+        recipients, this subject and this body, and sends from your Gmail only after you approve it there. Without Gmail,
+        open the approved email in your own mail app and mark it sent here. Nothing sends from this page.
       </span>
     </p>
   );

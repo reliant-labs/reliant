@@ -183,7 +183,7 @@ describe("FreeTierView", () => {
   it.each([
     ["not_org_member", Code.PermissionDenied, "permission denied", "You're not a member of Acme"],
     ["free_hosting_founder_only", Code.PermissionDenied, "permission denied", "Only the founder who owns the free allowance can move it"],
-    ["free_hosting_target_billed", Code.FailedPrecondition, "target billed", "Acme already pays for app hosting"],
+    ["free_hosting_target_billed", Code.FailedPrecondition, "target billed", "Acme already pays for Reliant Cloud"],
     ["free_hosting_move_cooldown", Code.FailedPrecondition, "free hosting moved recently; next move allowed at 2026-12-01T00:00:00Z", "You can move it again after 2026-12-01"],
   ])("explains the %s refusal", async (reason, code, message, expected) => {
     const onMove = vi.fn(async (dryRun: boolean) => {

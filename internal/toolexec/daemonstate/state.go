@@ -203,6 +203,18 @@ type State struct {
 	// polling this file (Electron) reads it instead of seeing the daemon
 	// vanish.
 	Upgrade *Upgrade `json:"upgrade,omitempty"`
+
+	// Supervisor is what starts this daemon again when it exits for a
+	// restart (UpgradeExitCode): what its parent declared in SupervisorEnv
+	// ("electron"), else "systemd:<unit>" when a systemd service runs it,
+	// else "" — nothing known restarts it. `reliant daemon restart` refuses
+	// a daemon with none: its exit would leave the machine offline.
+	Supervisor string `json:"supervisor,omitempty"`
+	// RestartRequests is set by a daemon that acts on `reliant daemon
+	// restart` (RestartSignal and RestartRequestFile, restart.go). A daemon
+	// that predates the command never sets it, so the command refuses it
+	// rather than signal a process that would ignore the request.
+	RestartRequests bool `json:"restart_requests,omitempty"`
 }
 
 // UpgradeExited is Upgrade.State once the daemon has exited to restart for an
@@ -218,6 +230,13 @@ type Upgrade struct {
 	TargetVersion string    `json:"target_version,omitempty"`
 	RolloutID     string    `json:"rollout_id,omitempty"`
 	Detail        string    `json:"detail,omitempty"`
+	// RequestID is the RestartRequest.ID of the owner's `reliant daemon
+	// restart` this restart answers; "" for one the platform asked for.
+	// The command reads it as the daemon's acknowledgement.
+	RequestID string `json:"request_id,omitempty"`
+	// Running counts the tool calls and commands still running in an
+	// owner's drain, as of the last change.
+	Running int `json:"running,omitempty"`
 }
 
 // SetUpgrade records the daemon's state in a requested restart; nil clears it.
@@ -376,6 +395,9 @@ type Startup struct {
 	// Managed is true for a daemon the platform runs (a cloud workspace),
 	// whose lifecycle is the platform's and not the CLI's; see State.Managed.
 	Managed bool
+	// Supervisor and RestartRequests: see State.
+	Supervisor      string
+	RestartRequests bool
 }
 
 // Init stamps the process and binary identity and marks the stream as not yet
@@ -406,6 +428,8 @@ func Init(dataDir string, s Startup) error {
 		TLSMode:         s.TLSMode,
 		ServerMode:      s.ServerMode,
 		Managed:         s.Managed,
+		Supervisor:      s.Supervisor,
+		RestartRequests: s.RestartRequests,
 		Stream:          stream,
 		StreamChangedAt: now,
 	})

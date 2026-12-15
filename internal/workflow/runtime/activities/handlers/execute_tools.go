@@ -34,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/toolinput"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
@@ -83,6 +84,10 @@ type toolExecutionContext struct {
 	// model's.
 	boundParams []string
 
+	// cpuWeight is the cpu.weight the run declared (RuntimeContext.CPUWeight),
+	// for the cgroups of the commands the call starts; 0 for none.
+	cpuWeight int
+
 	// projectPathOverride allows sub-workflows to specify a different working directory
 	// When set, this path is used (rebased onto the call machine's checkout)
 	// instead of the branch worktree's or the checkout itself
@@ -116,6 +121,7 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 		dispatchInput:       toolInput,
 		toolCallID:          toolCallID,
 		projectPathOverride: projectPathOverride,
+		cpuWeight:           runCPUWeightOf(ctx),
 	}
 
 	// Load chat directly from chatID
@@ -248,6 +254,7 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		DaemonSelector:   tec.daemonSelector,
 		Repos:            tec.repos,
 		BoundParams:      tec.boundParams,
+		CPUWeight:        tec.cpuWeight,
 	}
 }
 
@@ -462,7 +469,13 @@ func (a *ExecuteToolsActivity) Category() schema.ActivityCategory {
 // Execute contains PURE BUSINESS LOGIC only
 func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput) (*reliantv1.ExecuteToolsOutput, error) {
 	rtx := input.Runtime
-	ctx = automationpolicy.WithExecution(ctx, automationpolicy.Execution{Unattended: rtx.Unattended, Approvals: rtx.ActivationApprovals, Connections: rtx.ApprovedConnections})
+	ctx = automationpolicy.WithExecution(ctx, automationpolicy.Execution{Unattended: rtx.Unattended, Approvals: rtx.ActivationApprovals, Connections: rtx.ApprovedConnections, ApprovalIDs: rtx.ApprovalIDs, ChangeApprovalGrants: rtx.ChangeApprovalGrants})
+	// The person's decisions on the cards of calls this dispatch replays
+	// after they paused for input (runtime/mcp_input_flow.go); the tool or
+	// its executor reads its own with toolinput.ResumeFor.
+	if len(rtx.InputResumes) > 0 {
+		ctx = toolinput.WithResumes(ctx, rtx.InputResumes)
+	}
 	// The run's own funding order, which may only tighten what the person
 	// chose, for the run scope of its tool calls (runFunding).
 	ctx = context.WithValue(ctx, runFundingOrderKey{}, rtx.Failover.Funding)
@@ -470,6 +483,8 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	// and machine tools read auth.GetUserJWT). Hydrated per call once the
 	// chat names its user; see offerRunUserJWT.
 	ctx = context.WithValue(ctx, runUserJWTKey{}, rtx.UserJWT)
+	// The run's CPU weight, for the cgroups of the commands its calls start.
+	ctx = context.WithValue(ctx, runCPUWeightKey{}, rtx.CPUWeight)
 	protoArgs := model.GetExecuteToolsArgs(input.Node)
 	if protoArgs == nil {
 		return nil, fmt.Errorf("expected execute_tools node, got %s", model.NodeType(input.Node))
@@ -651,6 +666,11 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 		results[result.index] = result.result
 	}
 
+	// Calls that paused for a person's input (toolinput): their payload
+	// leaves the per-tool metadata, so it never reaches response_data under
+	// the tool's name, and goes to the workflow on its own channel.
+	pausedCalls := liftInputRequired(results, rtx.CollectsInputRequired)
+
 	// What happened to the workspace is said once, ahead of the first result
 	// that ran on the machine, so the model reads it before the output it
 	// explains.
@@ -709,6 +729,9 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 					"metadataBytes", len(r.Metadata))
 			}
 		}
+	}
+	if len(pausedCalls) > 0 {
+		responseData[types.InputRequiredResponseKey] = pausedCalls
 	}
 
 	// Build output with explicit Message initialization
@@ -839,8 +862,17 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// Idempotency: a call that already reached a terminal status in a prior
 	// dispatch of this same tool_call_id must not run again -- see
 	// checkPriorTerminalResult.
-	if result, ok := a.checkPriorTerminalResult(ctx, chatID, thread, toolCallID, toolName); ok {
-		return result
+	//
+	// A replay after an input pause is the exception: the paused dispatch
+	// recorded the call terminal, and the workflow re-dispatches the same
+	// tool_call_id with the person's decision so that it runs again. The
+	// resume is the workflow's word that the recorded outcome was that
+	// pause; Temporal never re-executes the completed replay activity, and a
+	// retried attempt of it is refused just below.
+	if _, replay := toolinput.ResumeFor(ctx, toolCallID); !replay {
+		if result, ok := a.checkPriorTerminalResult(ctx, chatID, thread, toolCallID, toolName); ok {
+			return result
+		}
 	}
 
 	// Idempotency, the other half: a Temporal ACTIVITY RETRY.
@@ -1150,6 +1182,16 @@ func (a *ExecuteToolsActivity) checkPriorTerminalResult(ctx context.Context, cha
 		return a.buildToolResult(toolCallID, toolName, InterruptedToolResultContent, "", true, nil, nil), true
 	}
 	return a.buildToolResult(toolCallID, toolName, result.Content, recordedGrantMetadata(result.GrantedTools), result.IsError, nil, nil), true
+}
+
+// runCPUWeightKey carries the batch's RuntimeContext.CPUWeight to each call.
+type runCPUWeightKey struct{}
+
+// runCPUWeightOf is the run's CPU weight the batch carries (runCPUWeightKey);
+// 0 for none.
+func runCPUWeightOf(ctx context.Context) int {
+	w, _ := ctx.Value(runCPUWeightKey{}).(int)
+	return w
 }
 
 // runUserJWTKey carries the batch's RuntimeContext.UserJWT to each call.
@@ -2060,6 +2102,56 @@ func messageToolCallsToProto(toolCalls []message.ToolCall) []*reliantv1.ToolCall
 		}
 	}
 	return result
+}
+
+// InputRequiredUnhandledContent answers a call that paused for a person's
+// input (toolinput) in a dispatch whose workflow does not ask for it: one
+// recorded before runtime/mcp_input_flow.go, or a path that never replays.
+const InputRequiredUnhandledContent = "This call needs a person's approval, and this run cannot ask for it; nothing was done. Do not retry it here."
+
+// liftInputRequired takes each paused call's toolinput payload out of its
+// result's metadata. With collect it returns the payloads by tool call id,
+// for the workflow to raise their cards and replay the calls; without, each
+// paused call is answered as needing an approval the run cannot ask for.
+// Either way the payload, which carries the vendor's opaque request state,
+// never reaches response_data under the tool's name, and is never logged.
+func liftInputRequired(results []message.ToolResult, collect bool) map[string]interface{} {
+	var paused map[string]interface{}
+	for i := range results {
+		r := &results[i]
+		if r.Metadata == "" || !strings.Contains(r.Metadata, toolinput.MetadataKey) {
+			continue
+		}
+		var md map[string]interface{}
+		if err := json.Unmarshal([]byte(r.Metadata), &md); err != nil {
+			continue
+		}
+		if _, has := md[toolinput.MetadataKey]; !has {
+			continue
+		}
+		ir, ok := toolinput.Decode(md)
+		delete(md, toolinput.MetadataKey)
+		r.Metadata = ""
+		if len(md) > 0 {
+			if b, err := json.Marshal(md); err == nil {
+				r.Metadata = string(b)
+			}
+		}
+		switch {
+		case !ok:
+			// A payload that does not decode is no pause: the tool's own
+			// answer stands, without it.
+		case !collect:
+			r.Content = InputRequiredUnhandledContent
+			r.IsError = true
+		default:
+			if paused == nil {
+				paused = map[string]interface{}{}
+			}
+			paused[r.ToolCallID] = toolinput.Encode(ir)[toolinput.MetadataKey]
+		}
+	}
+	return paused
 }
 
 // messageToolResultsToProto converts message.ToolResult slice to proto ToolResultMsg slice.

@@ -39,5 +39,6 @@ func (s *Service) GetDaemon(
 	info := daemonToProto(daemon, attached[daemon.ID])
 	info.LocalModels = localModelsFromJSON(s.storedLocalModels(ctx, userID)[daemon.ID])
 	info.Disk = diskwatch.Decode(s.storedDiskReports(ctx, userID)[daemon.ID])
+	s.withUpdateNotice(ctx, info)
 	return connect.NewResponse(&reliantv1.GetDaemonResponse{Daemon: info}), nil
 }

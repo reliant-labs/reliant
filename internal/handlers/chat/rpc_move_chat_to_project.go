@@ -448,7 +448,7 @@ func (s *Service) writeMoveNote(txCtx context.Context, chatID string, at *noteTh
 		return nil
 	}
 	hidden := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
-	if _, err := s.deps.Repo.SaveMessageToThread(txCtx, chatID, at.thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM),
+	if _, err := s.deps.Writer.SaveMessageToThread(txCtx, chatID, at.thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM),
 		note, &at.workflowID, nil, &hidden); err != nil {
 		return fmt.Errorf("save the move note: %w", err)
 	}

@@ -24,6 +24,13 @@ type Account struct {
 	ConnectionID string
 	// Address is the mailbox's own address, as the connection recorded it.
 	Address string
+	// FromAddress is the send-as alias the send goes out as (the item's
+	// channel's from_address); "" is Address itself.
+	FromAddress string
+	// Thread is the Gmail thread a follow-up replies in
+	// (gtm.Service.ResolveEmailThread); zero for a new thread. The approver
+	// sets it after the account is resolved: Accounts never does.
+	Thread gtm.EmailThread
 }
 
 // Accounts names the Gmail account a send as an actor goes out from, for

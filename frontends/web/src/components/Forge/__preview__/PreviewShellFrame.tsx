@@ -1,8 +1,7 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * DEV-ONLY: the app's shell around a preview harness, as the public demo wears
- * it (Forge/Demo/DemoShellFrame): the app's frame (Layout/shell/AppShell.tsx
+ * DEV-ONLY: the app's shell around a preview harness: the app's frame (Layout/shell/AppShell.tsx
  * AppShellFrame) with the shell's own nav column
  * (Layout/sidebar/ShellNavColumn) drawing the console's rows from a nav
  * config (PREVIEW_NAV). The harness is a signed-in reader, so the frame is on
@@ -39,6 +38,7 @@ import {
   dashboards,
   data,
   deploymentsGroup,
+  mlArea,
   observabilityArea,
   overview,
   securityGroup,
@@ -57,19 +57,18 @@ import { DEMO_ENVS, DEMO_PROJECT } from "@/fixtures/shop/handlers/scope";
 import type { FixturePack } from "@/fixtures/transport";
 
 import { ConsoleFrame } from "../Console/ConsoleFrame";
-import { consolePageOf, consolePath, type ConsolePage } from "../Console/paths";
+import { consolePageOf, consolePath, orgPageOf, type ConsolePage } from "../Console/paths";
 
 /** The harness's signed-in reader: a session that never changes, with no token. */
 const PREVIEW_SESSION = fixedSession({ id: "preview", email: "preview@example.com", name: "preview" });
 
 /**
  * The console's rows of the app's own nav (navConfig/hybrid.ts), drawn from
- * the same item objects and in its order, as the demo's nav is
- * (Forge/Demo/demoNavConfig.ts): without the app's chats, Inbox, Settings and
+ * the same item objects and in its order: without the app's chats, Inbox, Settings and
  * billing, which a preview of the console has nothing behind.
  */
 export const PREVIEW_NAV: NavConfig = {
-  items: [overview, dashboards, observabilityArea, analyticsGroup, deploymentsGroup, testsGroup, data, storage, auth, securityGroup, configureGroup],
+  items: [overview, dashboards, observabilityArea, mlArea, analyticsGroup, deploymentsGroup, testsGroup, data, storage, auth, securityGroup, configureGroup],
   footer: [],
 };
 
@@ -79,8 +78,9 @@ const PreviewPageContext = createContext<ConsolePage | null>(null);
 function PreviewNav({ pathname, search, onNavigate }: ShellNavProps) {
   const page = useContext(PreviewPageContext);
   // A console path is the nav's own; a harness at a route of its own reads as the console page it shows.
-  const path = consolePageOf(pathname) ? pathname : consolePath(DEMO_PROJECT, page ?? { kind: "overview" });
-  const resolved = useShellProject(path, search);
+  // An org page (the ML tab, org Observability) is the nav's own too: its area lights there.
+  const path = consolePageOf(pathname) || orgPageOf(pathname) ? pathname : consolePath(DEMO_PROJECT, page ?? { kind: "overview" });
+  const resolved = useShellProject(consolePageOf(path) ? path : consolePath(DEMO_PROJECT, { kind: "overview" }), search);
   const shell = useMemo<ShellProject>(() => ({ ...resolved, mode: "one", ids: resolved.projectId ? [resolved.projectId] : [], app: DEMO_PROJECT, deployed: true }), [resolved]);
   const narrow = useNarrowViewport();
   return (

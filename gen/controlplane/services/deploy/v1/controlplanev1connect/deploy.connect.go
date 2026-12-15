@@ -77,12 +77,33 @@ const (
 	// DeployServiceGetManagedDatabaseProcedure is the fully-qualified name of the DeployService's
 	// GetManagedDatabase RPC.
 	DeployServiceGetManagedDatabaseProcedure = "/controlplane.v1.DeployService/GetManagedDatabase"
+	// DeployServiceGetManagedKeyValueStoreProcedure is the fully-qualified name of the DeployService's
+	// GetManagedKeyValueStore RPC.
+	DeployServiceGetManagedKeyValueStoreProcedure = "/controlplane.v1.DeployService/GetManagedKeyValueStore"
+	// DeployServiceRestoreManagedDatabaseProcedure is the fully-qualified name of the DeployService's
+	// RestoreManagedDatabase RPC.
+	DeployServiceRestoreManagedDatabaseProcedure = "/controlplane.v1.DeployService/RestoreManagedDatabase"
+	// DeployServiceListDatabaseRestoresProcedure is the fully-qualified name of the DeployService's
+	// ListDatabaseRestores RPC.
+	DeployServiceListDatabaseRestoresProcedure = "/controlplane.v1.DeployService/ListDatabaseRestores"
+	// DeployServiceDiscardRestoredDatabaseProcedure is the fully-qualified name of the DeployService's
+	// DiscardRestoredDatabase RPC.
+	DeployServiceDiscardRestoredDatabaseProcedure = "/controlplane.v1.DeployService/DiscardRestoredDatabase"
+	// DeployServiceExtendRestoredDatabaseProcedure is the fully-qualified name of the DeployService's
+	// ExtendRestoredDatabase RPC.
+	DeployServiceExtendRestoredDatabaseProcedure = "/controlplane.v1.DeployService/ExtendRestoredDatabase"
 	// DeployServiceBeginAppStepUpProcedure is the fully-qualified name of the DeployService's
 	// BeginAppStepUp RPC.
 	DeployServiceBeginAppStepUpProcedure = "/controlplane.v1.DeployService/BeginAppStepUp"
 	// DeployServiceCompleteAppStepUpProcedure is the fully-qualified name of the DeployService's
 	// CompleteAppStepUp RPC.
 	DeployServiceCompleteAppStepUpProcedure = "/controlplane.v1.DeployService/CompleteAppStepUp"
+	// DeployServiceBeginAppsStepUpProcedure is the fully-qualified name of the DeployService's
+	// BeginAppsStepUp RPC.
+	DeployServiceBeginAppsStepUpProcedure = "/controlplane.v1.DeployService/BeginAppsStepUp"
+	// DeployServiceCompleteAppsStepUpProcedure is the fully-qualified name of the DeployService's
+	// CompleteAppsStepUp RPC.
+	DeployServiceCompleteAppsStepUpProcedure = "/controlplane.v1.DeployService/CompleteAppsStepUp"
 	// DeployServiceScheduleAppDeletionProcedure is the fully-qualified name of the DeployService's
 	// ScheduleAppDeletion RPC.
 	DeployServiceScheduleAppDeletionProcedure = "/controlplane.v1.DeployService/ScheduleAppDeletion"
@@ -126,6 +147,9 @@ const (
 	// DeployServiceSetEnvironmentRunStateProcedure is the fully-qualified name of the DeployService's
 	// SetEnvironmentRunState RPC.
 	DeployServiceSetEnvironmentRunStateProcedure = "/controlplane.v1.DeployService/SetEnvironmentRunState"
+	// DeployServiceWakeEnvironmentProcedure is the fully-qualified name of the DeployService's
+	// WakeEnvironment RPC.
+	DeployServiceWakeEnvironmentProcedure = "/controlplane.v1.DeployService/WakeEnvironment"
 	// DeployServiceRestartWorkloadProcedure is the fully-qualified name of the DeployService's
 	// RestartWorkload RPC.
 	DeployServiceRestartWorkloadProcedure = "/controlplane.v1.DeployService/RestartWorkload"
@@ -169,6 +193,9 @@ const (
 	DeployServiceRecordBundleProcedure = "/controlplane.v1.DeployService/RecordBundle"
 	// DeployServiceGetBundleProcedure is the fully-qualified name of the DeployService's GetBundle RPC.
 	DeployServiceGetBundleProcedure = "/controlplane.v1.DeployService/GetBundle"
+	// DeployServiceListBundlesProcedure is the fully-qualified name of the DeployService's ListBundles
+	// RPC.
+	DeployServiceListBundlesProcedure = "/controlplane.v1.DeployService/ListBundles"
 	// DeployServiceGetWorkloadConfigProcedure is the fully-qualified name of the DeployService's
 	// GetWorkloadConfig RPC.
 	DeployServiceGetWorkloadConfigProcedure = "/controlplane.v1.DeployService/GetWorkloadConfig"
@@ -250,10 +277,14 @@ type DeployServiceClient interface {
 	DeleteEnvironment(context.Context, *connect.Request[v1.DeleteDeployEnvironmentRequest]) (*connect.Response[v1.DeleteDeployEnvironmentResponse], error)
 	// ListRetainedDatabases lists the caller's org's databases that outlived a
 	// deleted environment (DeleteEnvironment with keep_data). Their data still
-	// exists and still bills as storage.
+	// exists and still bills as storage. Durable managed key-value stores kept
+	// the same way are listed too, each with resource_kind
+	// RETAINED_RESOURCE_KIND_KEY_VALUE_STORE.
 	ListRetainedDatabases(context.Context, *connect.Request[v1.ListRetainedDatabasesRequest]) (*connect.Response[v1.ListRetainedDatabasesResponse], error)
 	// DeleteRetainedDatabase destroys one retained database's cluster, volumes
 	// and (when it was the last in its namespace) the namespace. ADMIN.
+	// A retained key-value store's id destroys its volume and credential the
+	// same way.
 	// IRREVERSIBLE. A retained database kept with a grace window
 	// (KEEP_DATA_RETENTION_GRACE_WINDOW) is also purged automatically once its
 	// purge_after has passed; one kept without (every keep_data delete before
@@ -273,6 +304,33 @@ type DeployServiceClient interface {
 	// caller's org, so another org's database is NotFound, never readable.
 	// forge:custom
 	GetManagedDatabase(context.Context, *connect.Request[v1.GetManagedDatabaseRequest]) (*connect.Response[v1.GetManagedDatabaseResponse], error)
+	// GetManagedKeyValueStore reports one managed key-value store of an
+	// environment: its lifecycle phase, mode, memory and volume, the engine
+	// version it runs, and what the platform observed about its persistence.
+	// It states that the store is not backed up. Never the credential. MEMBER
+	// (deploy:read for a machine credential), like the other environment
+	// reads. The environment is addressed by (project, environment) inside the
+	// caller's org, so another org's store is NotFound, never readable.
+	// forge:custom
+	GetManagedKeyValueStore(context.Context, *connect.Request[v1.GetManagedKeyValueStoreRequest]) (*connect.Response[v1.GetManagedKeyValueStoreResponse], error)
+	// RestoreManagedDatabase restores one managed database of an environment
+	// to a point in time, as a new restored database. The copy is created by
+	// the platform shortly after the call returns: state REQUESTED, then
+	// RESTORING, then READY (or FAILED with failure_reason).
+	RestoreManagedDatabase(context.Context, *connect.Request[v1.RestoreManagedDatabaseRequest]) (*connect.Response[v1.RestoreManagedDatabaseResponse], error)
+	// ListDatabaseRestores lists an environment's restores, newest first,
+	// whatever their state. MEMBER (deploy:read for a machine credential).
+	// forge:custom
+	ListDatabaseRestores(context.Context, *connect.Request[v1.ListDatabaseRestoresRequest]) (*connect.Response[v1.ListDatabaseRestoresResponse], error)
+	// DiscardRestoredDatabase deletes a restored database that was not
+	// adopted, with every row written to it. The database it was restored from
+	// is never touched. confirm_name must repeat the restored database's name.
+	// Repeating it on a discarded or expired restore returns it unchanged.
+	DiscardRestoredDatabase(context.Context, *connect.Request[v1.DiscardRestoredDatabaseRequest]) (*connect.Response[v1.DiscardRestoredDatabaseResponse], error)
+	// ExtendRestoredDatabase keeps a READY restored database 14 more days,
+	// never past 60 days after it was asked for. ADMIN, without a step-up: it
+	// only keeps data longer.
+	ExtendRestoredDatabase(context.Context, *connect.Request[v1.ExtendRestoredDatabaseRequest]) (*connect.Response[v1.ExtendRestoredDatabaseResponse], error)
 	// BeginAppStepUp starts a step-up re-authentication for ONE app: the server
 	// emails a one-time code to the caller's verified account address (for a
 	// personal token, its person's). Nothing changes until CompleteAppStepUp.
@@ -283,8 +341,34 @@ type DeployServiceClient interface {
 	// cancel the app's deletion until `valid_until`; the grant belongs to the
 	// caller, to this app, and to nothing else.
 	CompleteAppStepUp(context.Context, *connect.Request[v1.CompleteAppStepUpRequest]) (*connect.Response[v1.CompleteAppStepUpResponse], error)
+	// BeginAppsStepUp starts ONE step-up for scheduling the deletion of several
+	// apps: the server records the batch (the apps listed, each resolved to
+	// the org's app of that name) and emails one code to the caller's verified
+	// address, naming every app. Nothing changes until CompleteAppsStepUp. The
+	// whole request is refused when any name is not an app of the org
+	// (NOT_FOUND), the list is empty, longer than 100 or repeats a name
+	// (INVALID_ARGUMENT), or inside a minute of the caller's last batch in the
+	// org (RESOURCE_EXHAUSTED). Owner or admin, as a person, admitted as
+	// BeginAppStepUp is. The audit trail records the batch with every app it
+	// lists. UNIMPLEMENTED where this deployment has no batch step-up: a client
+	// asks for one code per app (BeginAppStepUp) instead.
+	BeginAppsStepUp(context.Context, *connect.Request[v1.BeginAppsStepUpRequest]) (*connect.Response[v1.BeginAppsStepUpResponse], error)
+	// CompleteAppsStepUp redeems the batch's code. On success, until
+	// `valid_until`, the caller may schedule the deletion of each listed app
+	// ONCE, by naming the batch in ScheduleAppDeletionRequest.batch_id. The
+	// grant is the caller's, for exactly the listed apps, and authorizes
+	// nothing else: not cancelling a deletion, not secrets, and not a protected
+	// environment, each of which still needs its own step-up. Owner or admin,
+	// as a person, read again here.
+	CompleteAppsStepUp(context.Context, *connect.Request[v1.CompleteAppsStepUpRequest]) (*connect.Response[v1.CompleteAppsStepUpResponse], error)
 	// ScheduleAppDeletion schedules the app's deletion and stops it. Idempotent:
 	// scheduling a scheduled app keeps its date and stops anything started since.
+	// With batch_id, the batch's grant (CompleteAppsStepUp) stands in for the
+	// app's own step-up, and is used up for this app; an app the batch does not
+	// cover (not listed, already used, the grant expired or another person's)
+	// is refused FAILED_PRECONDITION with reason app_batch_step_up_required. A
+	// protected environment's step-up is still required, with reason
+	// step_up_required, and is checked before the batch is used.
 	ScheduleAppDeletion(context.Context, *connect.Request[v1.ScheduleAppDeletionRequest]) (*connect.Response[v1.ScheduleAppDeletionResponse], error)
 	// CancelAppDeletion clears a scheduled deletion, and nothing else: the
 	// app's environments stay stopped until someone starts them
@@ -365,6 +449,25 @@ type DeployServiceClient interface {
 	// refused with the billing reason instead. ADMIN, like Scale and
 	// DeleteEnvironment.
 	SetEnvironmentRunState(context.Context, *connect.Request[v1.SetEnvironmentRunStateRequest]) (*connect.Response[v1.SetEnvironmentRunStateResponse], error)
+	// WakeEnvironment wakes every workload of an environment that the platform
+	// put to sleep for inactivity (scale-to-zero), and its databases and
+	// key-value stores when the whole environment sleeps: the console's "Wake
+	// now" button. A sleeping environment also wakes by itself on the next
+	// request to any of its hostnames, and on a deploy.
+	//
+	// IT ONLY UNDOES SLEEP. A workload its owner stopped, or one the platform
+	// holds for billing (no compute plan, a lapsed plan, an expired claimable
+	// deploy), is refused with FailedPrecondition naming the hold: a wake never
+	// lifts a higher-precedence hold. Resuming an owner's stop is
+	// SetEnvironmentRunState.
+	//
+	// IDEMPOTENT. An environment with nothing asleep, or already waking, is a
+	// success that says so (sleeping false, or already_waking). The response
+	// returns once the wake is RECORDED, not once the workloads are ready;
+	// GetDeploymentStatus shows them coming up. A MEMBER may wake: waking
+	// changes no declared state and costs only what the environment was
+	// already allowed to run.
+	WakeEnvironment(context.Context, *connect.Request[v1.WakeEnvironmentRequest]) (*connect.Response[v1.WakeEnvironmentResponse], error)
 	// RestartWorkload asks the platform to restart one workload's pods, one at a
 	// time behind their readiness gates (a rolling restart). The release and the
 	// declared spec do NOT change, and nothing here scales: replicas are declared
@@ -513,6 +616,15 @@ type DeployServiceClient interface {
 	// created=false.
 	RecordBundle(context.Context, *connect.Request[v1.RecordDeployBundleRequest]) (*connect.Response[v1.RecordDeployBundleResponse], error)
 	GetBundle(context.Context, *connect.Request[v1.GetDeployBundleRequest]) (*connect.Response[v1.GetDeployBundleResponse], error)
+	// ListBundles pages one environment's recorded bundles, newest first.
+	//
+	// The general reader beside GetBundle's exact lookups: the console, forge's
+	// listing commands, an audit. A list row is the bundle WITHOUT its snapshot
+	// document (see ListDeployBundlesResponse); call GetBundle for that.
+	//
+	// Member, like GetBundle (deploy:read for a machine credential), and org
+	// scoped: another org's environment is NotFound, never an empty page.
+	ListBundles(context.Context, *connect.Request[v1.ListDeployBundlesRequest]) (*connect.Response[v1.ListDeployBundlesResponse], error)
 	// Values require BOTH deploy:read and deploy:config:read. Every read is
 	// synchronously audited. The names-only GetBundle endpoint is unchanged.
 	GetWorkloadConfig(context.Context, *connect.Request[v1.GetWorkloadConfigRequest]) (*connect.Response[v1.GetWorkloadConfigResponse], error)
@@ -805,6 +917,38 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getManagedKeyValueStore: connect.NewClient[v1.GetManagedKeyValueStoreRequest, v1.GetManagedKeyValueStoreResponse](
+			httpClient,
+			baseURL+DeployServiceGetManagedKeyValueStoreProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("GetManagedKeyValueStore")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		restoreManagedDatabase: connect.NewClient[v1.RestoreManagedDatabaseRequest, v1.RestoreManagedDatabaseResponse](
+			httpClient,
+			baseURL+DeployServiceRestoreManagedDatabaseProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("RestoreManagedDatabase")),
+			connect.WithClientOptions(opts...),
+		),
+		listDatabaseRestores: connect.NewClient[v1.ListDatabaseRestoresRequest, v1.ListDatabaseRestoresResponse](
+			httpClient,
+			baseURL+DeployServiceListDatabaseRestoresProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("ListDatabaseRestores")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		discardRestoredDatabase: connect.NewClient[v1.DiscardRestoredDatabaseRequest, v1.DiscardRestoredDatabaseResponse](
+			httpClient,
+			baseURL+DeployServiceDiscardRestoredDatabaseProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("DiscardRestoredDatabase")),
+			connect.WithClientOptions(opts...),
+		),
+		extendRestoredDatabase: connect.NewClient[v1.ExtendRestoredDatabaseRequest, v1.ExtendRestoredDatabaseResponse](
+			httpClient,
+			baseURL+DeployServiceExtendRestoredDatabaseProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("ExtendRestoredDatabase")),
+			connect.WithClientOptions(opts...),
+		),
 		beginAppStepUp: connect.NewClient[v1.BeginAppStepUpRequest, v1.BeginAppStepUpResponse](
 			httpClient,
 			baseURL+DeployServiceBeginAppStepUpProcedure,
@@ -815,6 +959,18 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DeployServiceCompleteAppStepUpProcedure,
 			connect.WithSchema(deployServiceMethods.ByName("CompleteAppStepUp")),
+			connect.WithClientOptions(opts...),
+		),
+		beginAppsStepUp: connect.NewClient[v1.BeginAppsStepUpRequest, v1.BeginAppsStepUpResponse](
+			httpClient,
+			baseURL+DeployServiceBeginAppsStepUpProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("BeginAppsStepUp")),
+			connect.WithClientOptions(opts...),
+		),
+		completeAppsStepUp: connect.NewClient[v1.CompleteAppsStepUpRequest, v1.CompleteAppsStepUpResponse](
+			httpClient,
+			baseURL+DeployServiceCompleteAppsStepUpProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("CompleteAppsStepUp")),
 			connect.WithClientOptions(opts...),
 		),
 		scheduleAppDeletion: connect.NewClient[v1.ScheduleAppDeletionRequest, v1.ScheduleAppDeletionResponse](
@@ -909,6 +1065,12 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DeployServiceSetEnvironmentRunStateProcedure,
 			connect.WithSchema(deployServiceMethods.ByName("SetEnvironmentRunState")),
+			connect.WithClientOptions(opts...),
+		),
+		wakeEnvironment: connect.NewClient[v1.WakeEnvironmentRequest, v1.WakeEnvironmentResponse](
+			httpClient,
+			baseURL+DeployServiceWakeEnvironmentProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("WakeEnvironment")),
 			connect.WithClientOptions(opts...),
 		),
 		restartWorkload: connect.NewClient[v1.RestartWorkloadRequest, v1.RestartWorkloadResponse](
@@ -1015,6 +1177,13 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DeployServiceGetBundleProcedure,
 			connect.WithSchema(deployServiceMethods.ByName("GetBundle")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listBundles: connect.NewClient[v1.ListDeployBundlesRequest, v1.ListDeployBundlesResponse](
+			httpClient,
+			baseURL+DeployServiceListBundlesProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("ListBundles")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
@@ -1142,8 +1311,15 @@ type deployServiceClient struct {
 	deleteRetainedDatabase       *connect.Client[v1.DeleteRetainedDatabaseRequest, v1.DeleteRetainedDatabaseResponse]
 	setRetainedDatabaseRetention *connect.Client[v1.SetRetainedDatabaseRetentionRequest, v1.SetRetainedDatabaseRetentionResponse]
 	getManagedDatabase           *connect.Client[v1.GetManagedDatabaseRequest, v1.GetManagedDatabaseResponse]
+	getManagedKeyValueStore      *connect.Client[v1.GetManagedKeyValueStoreRequest, v1.GetManagedKeyValueStoreResponse]
+	restoreManagedDatabase       *connect.Client[v1.RestoreManagedDatabaseRequest, v1.RestoreManagedDatabaseResponse]
+	listDatabaseRestores         *connect.Client[v1.ListDatabaseRestoresRequest, v1.ListDatabaseRestoresResponse]
+	discardRestoredDatabase      *connect.Client[v1.DiscardRestoredDatabaseRequest, v1.DiscardRestoredDatabaseResponse]
+	extendRestoredDatabase       *connect.Client[v1.ExtendRestoredDatabaseRequest, v1.ExtendRestoredDatabaseResponse]
 	beginAppStepUp               *connect.Client[v1.BeginAppStepUpRequest, v1.BeginAppStepUpResponse]
 	completeAppStepUp            *connect.Client[v1.CompleteAppStepUpRequest, v1.CompleteAppStepUpResponse]
+	beginAppsStepUp              *connect.Client[v1.BeginAppsStepUpRequest, v1.BeginAppsStepUpResponse]
+	completeAppsStepUp           *connect.Client[v1.CompleteAppsStepUpRequest, v1.CompleteAppsStepUpResponse]
 	scheduleAppDeletion          *connect.Client[v1.ScheduleAppDeletionRequest, v1.ScheduleAppDeletionResponse]
 	cancelAppDeletion            *connect.Client[v1.CancelAppDeletionRequest, v1.CancelAppDeletionResponse]
 	getAppDeletion               *connect.Client[v1.GetAppDeletionRequest, v1.GetAppDeletionResponse]
@@ -1159,6 +1335,7 @@ type deployServiceClient struct {
 	listRollbackFloors           *connect.Client[v1.ListRollbackFloorsRequest, v1.ListRollbackFloorsResponse]
 	scale                        *connect.Client[v1.ScaleDeploymentRequest, v1.ScaleDeploymentResponse]
 	setEnvironmentRunState       *connect.Client[v1.SetEnvironmentRunStateRequest, v1.SetEnvironmentRunStateResponse]
+	wakeEnvironment              *connect.Client[v1.WakeEnvironmentRequest, v1.WakeEnvironmentResponse]
 	restartWorkload              *connect.Client[v1.RestartWorkloadRequest, v1.RestartWorkloadResponse]
 	getStatus                    *connect.Client[v1.GetDeploymentStatusRequest, v1.GetDeploymentStatusResponse]
 	streamLogs                   *connect.Client[v1.StreamDeploymentLogsRequest, v1.StreamDeploymentLogsResponse]
@@ -1175,6 +1352,7 @@ type deployServiceClient struct {
 	listUsage                    *connect.Client[v1.ListDeployUsageRequest, v1.ListDeployUsageResponse]
 	recordBundle                 *connect.Client[v1.RecordDeployBundleRequest, v1.RecordDeployBundleResponse]
 	getBundle                    *connect.Client[v1.GetDeployBundleRequest, v1.GetDeployBundleResponse]
+	listBundles                  *connect.Client[v1.ListDeployBundlesRequest, v1.ListDeployBundlesResponse]
 	getWorkloadConfig            *connect.Client[v1.GetWorkloadConfigRequest, v1.GetWorkloadConfigResponse]
 	listConvergences             *connect.Client[v1.ListDeployConvergencesRequest, v1.ListDeployConvergencesResponse]
 	openDeployAttempt            *connect.Client[v1.OpenDeployAttemptRequest, v1.OpenDeployAttemptResponse]
@@ -1263,6 +1441,31 @@ func (c *deployServiceClient) GetManagedDatabase(ctx context.Context, req *conne
 	return c.getManagedDatabase.CallUnary(ctx, req)
 }
 
+// GetManagedKeyValueStore calls controlplane.v1.DeployService.GetManagedKeyValueStore.
+func (c *deployServiceClient) GetManagedKeyValueStore(ctx context.Context, req *connect.Request[v1.GetManagedKeyValueStoreRequest]) (*connect.Response[v1.GetManagedKeyValueStoreResponse], error) {
+	return c.getManagedKeyValueStore.CallUnary(ctx, req)
+}
+
+// RestoreManagedDatabase calls controlplane.v1.DeployService.RestoreManagedDatabase.
+func (c *deployServiceClient) RestoreManagedDatabase(ctx context.Context, req *connect.Request[v1.RestoreManagedDatabaseRequest]) (*connect.Response[v1.RestoreManagedDatabaseResponse], error) {
+	return c.restoreManagedDatabase.CallUnary(ctx, req)
+}
+
+// ListDatabaseRestores calls controlplane.v1.DeployService.ListDatabaseRestores.
+func (c *deployServiceClient) ListDatabaseRestores(ctx context.Context, req *connect.Request[v1.ListDatabaseRestoresRequest]) (*connect.Response[v1.ListDatabaseRestoresResponse], error) {
+	return c.listDatabaseRestores.CallUnary(ctx, req)
+}
+
+// DiscardRestoredDatabase calls controlplane.v1.DeployService.DiscardRestoredDatabase.
+func (c *deployServiceClient) DiscardRestoredDatabase(ctx context.Context, req *connect.Request[v1.DiscardRestoredDatabaseRequest]) (*connect.Response[v1.DiscardRestoredDatabaseResponse], error) {
+	return c.discardRestoredDatabase.CallUnary(ctx, req)
+}
+
+// ExtendRestoredDatabase calls controlplane.v1.DeployService.ExtendRestoredDatabase.
+func (c *deployServiceClient) ExtendRestoredDatabase(ctx context.Context, req *connect.Request[v1.ExtendRestoredDatabaseRequest]) (*connect.Response[v1.ExtendRestoredDatabaseResponse], error) {
+	return c.extendRestoredDatabase.CallUnary(ctx, req)
+}
+
 // BeginAppStepUp calls controlplane.v1.DeployService.BeginAppStepUp.
 func (c *deployServiceClient) BeginAppStepUp(ctx context.Context, req *connect.Request[v1.BeginAppStepUpRequest]) (*connect.Response[v1.BeginAppStepUpResponse], error) {
 	return c.beginAppStepUp.CallUnary(ctx, req)
@@ -1271,6 +1474,16 @@ func (c *deployServiceClient) BeginAppStepUp(ctx context.Context, req *connect.R
 // CompleteAppStepUp calls controlplane.v1.DeployService.CompleteAppStepUp.
 func (c *deployServiceClient) CompleteAppStepUp(ctx context.Context, req *connect.Request[v1.CompleteAppStepUpRequest]) (*connect.Response[v1.CompleteAppStepUpResponse], error) {
 	return c.completeAppStepUp.CallUnary(ctx, req)
+}
+
+// BeginAppsStepUp calls controlplane.v1.DeployService.BeginAppsStepUp.
+func (c *deployServiceClient) BeginAppsStepUp(ctx context.Context, req *connect.Request[v1.BeginAppsStepUpRequest]) (*connect.Response[v1.BeginAppsStepUpResponse], error) {
+	return c.beginAppsStepUp.CallUnary(ctx, req)
+}
+
+// CompleteAppsStepUp calls controlplane.v1.DeployService.CompleteAppsStepUp.
+func (c *deployServiceClient) CompleteAppsStepUp(ctx context.Context, req *connect.Request[v1.CompleteAppsStepUpRequest]) (*connect.Response[v1.CompleteAppsStepUpResponse], error) {
+	return c.completeAppsStepUp.CallUnary(ctx, req)
 }
 
 // ScheduleAppDeletion calls controlplane.v1.DeployService.ScheduleAppDeletion.
@@ -1346,6 +1559,11 @@ func (c *deployServiceClient) Scale(ctx context.Context, req *connect.Request[v1
 // SetEnvironmentRunState calls controlplane.v1.DeployService.SetEnvironmentRunState.
 func (c *deployServiceClient) SetEnvironmentRunState(ctx context.Context, req *connect.Request[v1.SetEnvironmentRunStateRequest]) (*connect.Response[v1.SetEnvironmentRunStateResponse], error) {
 	return c.setEnvironmentRunState.CallUnary(ctx, req)
+}
+
+// WakeEnvironment calls controlplane.v1.DeployService.WakeEnvironment.
+func (c *deployServiceClient) WakeEnvironment(ctx context.Context, req *connect.Request[v1.WakeEnvironmentRequest]) (*connect.Response[v1.WakeEnvironmentResponse], error) {
+	return c.wakeEnvironment.CallUnary(ctx, req)
 }
 
 // RestartWorkload calls controlplane.v1.DeployService.RestartWorkload.
@@ -1426,6 +1644,11 @@ func (c *deployServiceClient) RecordBundle(ctx context.Context, req *connect.Req
 // GetBundle calls controlplane.v1.DeployService.GetBundle.
 func (c *deployServiceClient) GetBundle(ctx context.Context, req *connect.Request[v1.GetDeployBundleRequest]) (*connect.Response[v1.GetDeployBundleResponse], error) {
 	return c.getBundle.CallUnary(ctx, req)
+}
+
+// ListBundles calls controlplane.v1.DeployService.ListBundles.
+func (c *deployServiceClient) ListBundles(ctx context.Context, req *connect.Request[v1.ListDeployBundlesRequest]) (*connect.Response[v1.ListDeployBundlesResponse], error) {
+	return c.listBundles.CallUnary(ctx, req)
 }
 
 // GetWorkloadConfig calls controlplane.v1.DeployService.GetWorkloadConfig.
@@ -1540,10 +1763,14 @@ type DeployServiceHandler interface {
 	DeleteEnvironment(context.Context, *connect.Request[v1.DeleteDeployEnvironmentRequest]) (*connect.Response[v1.DeleteDeployEnvironmentResponse], error)
 	// ListRetainedDatabases lists the caller's org's databases that outlived a
 	// deleted environment (DeleteEnvironment with keep_data). Their data still
-	// exists and still bills as storage.
+	// exists and still bills as storage. Durable managed key-value stores kept
+	// the same way are listed too, each with resource_kind
+	// RETAINED_RESOURCE_KIND_KEY_VALUE_STORE.
 	ListRetainedDatabases(context.Context, *connect.Request[v1.ListRetainedDatabasesRequest]) (*connect.Response[v1.ListRetainedDatabasesResponse], error)
 	// DeleteRetainedDatabase destroys one retained database's cluster, volumes
 	// and (when it was the last in its namespace) the namespace. ADMIN.
+	// A retained key-value store's id destroys its volume and credential the
+	// same way.
 	// IRREVERSIBLE. A retained database kept with a grace window
 	// (KEEP_DATA_RETENTION_GRACE_WINDOW) is also purged automatically once its
 	// purge_after has passed; one kept without (every keep_data delete before
@@ -1563,6 +1790,33 @@ type DeployServiceHandler interface {
 	// caller's org, so another org's database is NotFound, never readable.
 	// forge:custom
 	GetManagedDatabase(context.Context, *connect.Request[v1.GetManagedDatabaseRequest]) (*connect.Response[v1.GetManagedDatabaseResponse], error)
+	// GetManagedKeyValueStore reports one managed key-value store of an
+	// environment: its lifecycle phase, mode, memory and volume, the engine
+	// version it runs, and what the platform observed about its persistence.
+	// It states that the store is not backed up. Never the credential. MEMBER
+	// (deploy:read for a machine credential), like the other environment
+	// reads. The environment is addressed by (project, environment) inside the
+	// caller's org, so another org's store is NotFound, never readable.
+	// forge:custom
+	GetManagedKeyValueStore(context.Context, *connect.Request[v1.GetManagedKeyValueStoreRequest]) (*connect.Response[v1.GetManagedKeyValueStoreResponse], error)
+	// RestoreManagedDatabase restores one managed database of an environment
+	// to a point in time, as a new restored database. The copy is created by
+	// the platform shortly after the call returns: state REQUESTED, then
+	// RESTORING, then READY (or FAILED with failure_reason).
+	RestoreManagedDatabase(context.Context, *connect.Request[v1.RestoreManagedDatabaseRequest]) (*connect.Response[v1.RestoreManagedDatabaseResponse], error)
+	// ListDatabaseRestores lists an environment's restores, newest first,
+	// whatever their state. MEMBER (deploy:read for a machine credential).
+	// forge:custom
+	ListDatabaseRestores(context.Context, *connect.Request[v1.ListDatabaseRestoresRequest]) (*connect.Response[v1.ListDatabaseRestoresResponse], error)
+	// DiscardRestoredDatabase deletes a restored database that was not
+	// adopted, with every row written to it. The database it was restored from
+	// is never touched. confirm_name must repeat the restored database's name.
+	// Repeating it on a discarded or expired restore returns it unchanged.
+	DiscardRestoredDatabase(context.Context, *connect.Request[v1.DiscardRestoredDatabaseRequest]) (*connect.Response[v1.DiscardRestoredDatabaseResponse], error)
+	// ExtendRestoredDatabase keeps a READY restored database 14 more days,
+	// never past 60 days after it was asked for. ADMIN, without a step-up: it
+	// only keeps data longer.
+	ExtendRestoredDatabase(context.Context, *connect.Request[v1.ExtendRestoredDatabaseRequest]) (*connect.Response[v1.ExtendRestoredDatabaseResponse], error)
 	// BeginAppStepUp starts a step-up re-authentication for ONE app: the server
 	// emails a one-time code to the caller's verified account address (for a
 	// personal token, its person's). Nothing changes until CompleteAppStepUp.
@@ -1573,8 +1827,34 @@ type DeployServiceHandler interface {
 	// cancel the app's deletion until `valid_until`; the grant belongs to the
 	// caller, to this app, and to nothing else.
 	CompleteAppStepUp(context.Context, *connect.Request[v1.CompleteAppStepUpRequest]) (*connect.Response[v1.CompleteAppStepUpResponse], error)
+	// BeginAppsStepUp starts ONE step-up for scheduling the deletion of several
+	// apps: the server records the batch (the apps listed, each resolved to
+	// the org's app of that name) and emails one code to the caller's verified
+	// address, naming every app. Nothing changes until CompleteAppsStepUp. The
+	// whole request is refused when any name is not an app of the org
+	// (NOT_FOUND), the list is empty, longer than 100 or repeats a name
+	// (INVALID_ARGUMENT), or inside a minute of the caller's last batch in the
+	// org (RESOURCE_EXHAUSTED). Owner or admin, as a person, admitted as
+	// BeginAppStepUp is. The audit trail records the batch with every app it
+	// lists. UNIMPLEMENTED where this deployment has no batch step-up: a client
+	// asks for one code per app (BeginAppStepUp) instead.
+	BeginAppsStepUp(context.Context, *connect.Request[v1.BeginAppsStepUpRequest]) (*connect.Response[v1.BeginAppsStepUpResponse], error)
+	// CompleteAppsStepUp redeems the batch's code. On success, until
+	// `valid_until`, the caller may schedule the deletion of each listed app
+	// ONCE, by naming the batch in ScheduleAppDeletionRequest.batch_id. The
+	// grant is the caller's, for exactly the listed apps, and authorizes
+	// nothing else: not cancelling a deletion, not secrets, and not a protected
+	// environment, each of which still needs its own step-up. Owner or admin,
+	// as a person, read again here.
+	CompleteAppsStepUp(context.Context, *connect.Request[v1.CompleteAppsStepUpRequest]) (*connect.Response[v1.CompleteAppsStepUpResponse], error)
 	// ScheduleAppDeletion schedules the app's deletion and stops it. Idempotent:
 	// scheduling a scheduled app keeps its date and stops anything started since.
+	// With batch_id, the batch's grant (CompleteAppsStepUp) stands in for the
+	// app's own step-up, and is used up for this app; an app the batch does not
+	// cover (not listed, already used, the grant expired or another person's)
+	// is refused FAILED_PRECONDITION with reason app_batch_step_up_required. A
+	// protected environment's step-up is still required, with reason
+	// step_up_required, and is checked before the batch is used.
 	ScheduleAppDeletion(context.Context, *connect.Request[v1.ScheduleAppDeletionRequest]) (*connect.Response[v1.ScheduleAppDeletionResponse], error)
 	// CancelAppDeletion clears a scheduled deletion, and nothing else: the
 	// app's environments stay stopped until someone starts them
@@ -1655,6 +1935,25 @@ type DeployServiceHandler interface {
 	// refused with the billing reason instead. ADMIN, like Scale and
 	// DeleteEnvironment.
 	SetEnvironmentRunState(context.Context, *connect.Request[v1.SetEnvironmentRunStateRequest]) (*connect.Response[v1.SetEnvironmentRunStateResponse], error)
+	// WakeEnvironment wakes every workload of an environment that the platform
+	// put to sleep for inactivity (scale-to-zero), and its databases and
+	// key-value stores when the whole environment sleeps: the console's "Wake
+	// now" button. A sleeping environment also wakes by itself on the next
+	// request to any of its hostnames, and on a deploy.
+	//
+	// IT ONLY UNDOES SLEEP. A workload its owner stopped, or one the platform
+	// holds for billing (no compute plan, a lapsed plan, an expired claimable
+	// deploy), is refused with FailedPrecondition naming the hold: a wake never
+	// lifts a higher-precedence hold. Resuming an owner's stop is
+	// SetEnvironmentRunState.
+	//
+	// IDEMPOTENT. An environment with nothing asleep, or already waking, is a
+	// success that says so (sleeping false, or already_waking). The response
+	// returns once the wake is RECORDED, not once the workloads are ready;
+	// GetDeploymentStatus shows them coming up. A MEMBER may wake: waking
+	// changes no declared state and costs only what the environment was
+	// already allowed to run.
+	WakeEnvironment(context.Context, *connect.Request[v1.WakeEnvironmentRequest]) (*connect.Response[v1.WakeEnvironmentResponse], error)
 	// RestartWorkload asks the platform to restart one workload's pods, one at a
 	// time behind their readiness gates (a rolling restart). The release and the
 	// declared spec do NOT change, and nothing here scales: replicas are declared
@@ -1803,6 +2102,15 @@ type DeployServiceHandler interface {
 	// created=false.
 	RecordBundle(context.Context, *connect.Request[v1.RecordDeployBundleRequest]) (*connect.Response[v1.RecordDeployBundleResponse], error)
 	GetBundle(context.Context, *connect.Request[v1.GetDeployBundleRequest]) (*connect.Response[v1.GetDeployBundleResponse], error)
+	// ListBundles pages one environment's recorded bundles, newest first.
+	//
+	// The general reader beside GetBundle's exact lookups: the console, forge's
+	// listing commands, an audit. A list row is the bundle WITHOUT its snapshot
+	// document (see ListDeployBundlesResponse); call GetBundle for that.
+	//
+	// Member, like GetBundle (deploy:read for a machine credential), and org
+	// scoped: another org's environment is NotFound, never an empty page.
+	ListBundles(context.Context, *connect.Request[v1.ListDeployBundlesRequest]) (*connect.Response[v1.ListDeployBundlesResponse], error)
 	// Values require BOTH deploy:read and deploy:config:read. Every read is
 	// synchronously audited. The names-only GetBundle endpoint is unchanged.
 	GetWorkloadConfig(context.Context, *connect.Request[v1.GetWorkloadConfigRequest]) (*connect.Response[v1.GetWorkloadConfigResponse], error)
@@ -2091,6 +2399,38 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	deployServiceGetManagedKeyValueStoreHandler := connect.NewUnaryHandler(
+		DeployServiceGetManagedKeyValueStoreProcedure,
+		svc.GetManagedKeyValueStore,
+		connect.WithSchema(deployServiceMethods.ByName("GetManagedKeyValueStore")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceRestoreManagedDatabaseHandler := connect.NewUnaryHandler(
+		DeployServiceRestoreManagedDatabaseProcedure,
+		svc.RestoreManagedDatabase,
+		connect.WithSchema(deployServiceMethods.ByName("RestoreManagedDatabase")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceListDatabaseRestoresHandler := connect.NewUnaryHandler(
+		DeployServiceListDatabaseRestoresProcedure,
+		svc.ListDatabaseRestores,
+		connect.WithSchema(deployServiceMethods.ByName("ListDatabaseRestores")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceDiscardRestoredDatabaseHandler := connect.NewUnaryHandler(
+		DeployServiceDiscardRestoredDatabaseProcedure,
+		svc.DiscardRestoredDatabase,
+		connect.WithSchema(deployServiceMethods.ByName("DiscardRestoredDatabase")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceExtendRestoredDatabaseHandler := connect.NewUnaryHandler(
+		DeployServiceExtendRestoredDatabaseProcedure,
+		svc.ExtendRestoredDatabase,
+		connect.WithSchema(deployServiceMethods.ByName("ExtendRestoredDatabase")),
+		connect.WithHandlerOptions(opts...),
+	)
 	deployServiceBeginAppStepUpHandler := connect.NewUnaryHandler(
 		DeployServiceBeginAppStepUpProcedure,
 		svc.BeginAppStepUp,
@@ -2101,6 +2441,18 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		DeployServiceCompleteAppStepUpProcedure,
 		svc.CompleteAppStepUp,
 		connect.WithSchema(deployServiceMethods.ByName("CompleteAppStepUp")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceBeginAppsStepUpHandler := connect.NewUnaryHandler(
+		DeployServiceBeginAppsStepUpProcedure,
+		svc.BeginAppsStepUp,
+		connect.WithSchema(deployServiceMethods.ByName("BeginAppsStepUp")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceCompleteAppsStepUpHandler := connect.NewUnaryHandler(
+		DeployServiceCompleteAppsStepUpProcedure,
+		svc.CompleteAppsStepUp,
+		connect.WithSchema(deployServiceMethods.ByName("CompleteAppsStepUp")),
 		connect.WithHandlerOptions(opts...),
 	)
 	deployServiceScheduleAppDeletionHandler := connect.NewUnaryHandler(
@@ -2195,6 +2547,12 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		DeployServiceSetEnvironmentRunStateProcedure,
 		svc.SetEnvironmentRunState,
 		connect.WithSchema(deployServiceMethods.ByName("SetEnvironmentRunState")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceWakeEnvironmentHandler := connect.NewUnaryHandler(
+		DeployServiceWakeEnvironmentProcedure,
+		svc.WakeEnvironment,
+		connect.WithSchema(deployServiceMethods.ByName("WakeEnvironment")),
 		connect.WithHandlerOptions(opts...),
 	)
 	deployServiceRestartWorkloadHandler := connect.NewUnaryHandler(
@@ -2301,6 +2659,13 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		DeployServiceGetBundleProcedure,
 		svc.GetBundle,
 		connect.WithSchema(deployServiceMethods.ByName("GetBundle")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceListBundlesHandler := connect.NewUnaryHandler(
+		DeployServiceListBundlesProcedure,
+		svc.ListBundles,
+		connect.WithSchema(deployServiceMethods.ByName("ListBundles")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
@@ -2439,10 +2804,24 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 			deployServiceSetRetainedDatabaseRetentionHandler.ServeHTTP(w, r)
 		case DeployServiceGetManagedDatabaseProcedure:
 			deployServiceGetManagedDatabaseHandler.ServeHTTP(w, r)
+		case DeployServiceGetManagedKeyValueStoreProcedure:
+			deployServiceGetManagedKeyValueStoreHandler.ServeHTTP(w, r)
+		case DeployServiceRestoreManagedDatabaseProcedure:
+			deployServiceRestoreManagedDatabaseHandler.ServeHTTP(w, r)
+		case DeployServiceListDatabaseRestoresProcedure:
+			deployServiceListDatabaseRestoresHandler.ServeHTTP(w, r)
+		case DeployServiceDiscardRestoredDatabaseProcedure:
+			deployServiceDiscardRestoredDatabaseHandler.ServeHTTP(w, r)
+		case DeployServiceExtendRestoredDatabaseProcedure:
+			deployServiceExtendRestoredDatabaseHandler.ServeHTTP(w, r)
 		case DeployServiceBeginAppStepUpProcedure:
 			deployServiceBeginAppStepUpHandler.ServeHTTP(w, r)
 		case DeployServiceCompleteAppStepUpProcedure:
 			deployServiceCompleteAppStepUpHandler.ServeHTTP(w, r)
+		case DeployServiceBeginAppsStepUpProcedure:
+			deployServiceBeginAppsStepUpHandler.ServeHTTP(w, r)
+		case DeployServiceCompleteAppsStepUpProcedure:
+			deployServiceCompleteAppsStepUpHandler.ServeHTTP(w, r)
 		case DeployServiceScheduleAppDeletionProcedure:
 			deployServiceScheduleAppDeletionHandler.ServeHTTP(w, r)
 		case DeployServiceCancelAppDeletionProcedure:
@@ -2473,6 +2852,8 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 			deployServiceScaleHandler.ServeHTTP(w, r)
 		case DeployServiceSetEnvironmentRunStateProcedure:
 			deployServiceSetEnvironmentRunStateHandler.ServeHTTP(w, r)
+		case DeployServiceWakeEnvironmentProcedure:
+			deployServiceWakeEnvironmentHandler.ServeHTTP(w, r)
 		case DeployServiceRestartWorkloadProcedure:
 			deployServiceRestartWorkloadHandler.ServeHTTP(w, r)
 		case DeployServiceGetStatusProcedure:
@@ -2505,6 +2886,8 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 			deployServiceRecordBundleHandler.ServeHTTP(w, r)
 		case DeployServiceGetBundleProcedure:
 			deployServiceGetBundleHandler.ServeHTTP(w, r)
+		case DeployServiceListBundlesProcedure:
+			deployServiceListBundlesHandler.ServeHTTP(w, r)
 		case DeployServiceGetWorkloadConfigProcedure:
 			deployServiceGetWorkloadConfigHandler.ServeHTTP(w, r)
 		case DeployServiceListConvergencesProcedure:
@@ -2602,12 +2985,40 @@ func (UnimplementedDeployServiceHandler) GetManagedDatabase(context.Context, *co
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.GetManagedDatabase is not implemented"))
 }
 
+func (UnimplementedDeployServiceHandler) GetManagedKeyValueStore(context.Context, *connect.Request[v1.GetManagedKeyValueStoreRequest]) (*connect.Response[v1.GetManagedKeyValueStoreResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.GetManagedKeyValueStore is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) RestoreManagedDatabase(context.Context, *connect.Request[v1.RestoreManagedDatabaseRequest]) (*connect.Response[v1.RestoreManagedDatabaseResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.RestoreManagedDatabase is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) ListDatabaseRestores(context.Context, *connect.Request[v1.ListDatabaseRestoresRequest]) (*connect.Response[v1.ListDatabaseRestoresResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ListDatabaseRestores is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) DiscardRestoredDatabase(context.Context, *connect.Request[v1.DiscardRestoredDatabaseRequest]) (*connect.Response[v1.DiscardRestoredDatabaseResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.DiscardRestoredDatabase is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) ExtendRestoredDatabase(context.Context, *connect.Request[v1.ExtendRestoredDatabaseRequest]) (*connect.Response[v1.ExtendRestoredDatabaseResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ExtendRestoredDatabase is not implemented"))
+}
+
 func (UnimplementedDeployServiceHandler) BeginAppStepUp(context.Context, *connect.Request[v1.BeginAppStepUpRequest]) (*connect.Response[v1.BeginAppStepUpResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.BeginAppStepUp is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) CompleteAppStepUp(context.Context, *connect.Request[v1.CompleteAppStepUpRequest]) (*connect.Response[v1.CompleteAppStepUpResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.CompleteAppStepUp is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) BeginAppsStepUp(context.Context, *connect.Request[v1.BeginAppsStepUpRequest]) (*connect.Response[v1.BeginAppsStepUpResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.BeginAppsStepUp is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) CompleteAppsStepUp(context.Context, *connect.Request[v1.CompleteAppsStepUpRequest]) (*connect.Response[v1.CompleteAppsStepUpResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.CompleteAppsStepUp is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) ScheduleAppDeletion(context.Context, *connect.Request[v1.ScheduleAppDeletionRequest]) (*connect.Response[v1.ScheduleAppDeletionResponse], error) {
@@ -2668,6 +3079,10 @@ func (UnimplementedDeployServiceHandler) Scale(context.Context, *connect.Request
 
 func (UnimplementedDeployServiceHandler) SetEnvironmentRunState(context.Context, *connect.Request[v1.SetEnvironmentRunStateRequest]) (*connect.Response[v1.SetEnvironmentRunStateResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.SetEnvironmentRunState is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) WakeEnvironment(context.Context, *connect.Request[v1.WakeEnvironmentRequest]) (*connect.Response[v1.WakeEnvironmentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.WakeEnvironment is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) RestartWorkload(context.Context, *connect.Request[v1.RestartWorkloadRequest]) (*connect.Response[v1.RestartWorkloadResponse], error) {
@@ -2732,6 +3147,10 @@ func (UnimplementedDeployServiceHandler) RecordBundle(context.Context, *connect.
 
 func (UnimplementedDeployServiceHandler) GetBundle(context.Context, *connect.Request[v1.GetDeployBundleRequest]) (*connect.Response[v1.GetDeployBundleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.GetBundle is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) ListBundles(context.Context, *connect.Request[v1.ListDeployBundlesRequest]) (*connect.Response[v1.ListDeployBundlesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ListBundles is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) GetWorkloadConfig(context.Context, *connect.Request[v1.GetWorkloadConfigRequest]) (*connect.Response[v1.GetWorkloadConfigResponse], error) {

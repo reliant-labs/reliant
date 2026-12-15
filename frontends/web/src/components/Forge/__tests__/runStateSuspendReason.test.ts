@@ -25,18 +25,18 @@ describe("runStateOf with a reported suspend reason", () => {
     expect(v).toMatchObject({ kind: "stopped", label: "Stopped by you" });
   });
 
-  it("reports missing hosting billing without requiring a machine purchase", () => {
+  it("reports missing Reliant Cloud billing without requiring a machine purchase", () => {
     const v = runStateOf(wl({ suspend_reason: "no_compute_plan" }));
     expect(v.kind).toBe("billing");
-    expect(v.label).toBe("Suspended — app hosting billing required");
-    expect(v.detail).toContain("Enable independent app hosting billing");
+    expect(v.label).toBe("Suspended — Reliant Cloud billing required");
+    expect(v.detail).toContain("Enable independent Reliant Cloud billing");
   });
 
   it("billing_lapsed → billing label telling the user to settle the invoice, with no error needed", () => {
     const v = runStateOf(wl({ suspend_reason: "billing_lapsed", last_error: "" }));
     expect(v.kind).toBe("billing");
     expect(v.detail).toContain("Settle the invoice in Billing");
-    expect(v.detail).not.toContain("Enable independent app hosting billing");
+    expect(v.detail).not.toContain("Enable independent Reliant Cloud billing");
   });
 
   it("claimable_expired → expired (unclaimed), telling the user to claim it, not to press Start", () => {
@@ -66,6 +66,24 @@ describe("runStateOf with a reported suspend reason", () => {
   });
 });
 
+describe("runStateOf: asleep (scale-to-zero) is its own state", () => {
+  it("sleeping → Asleep, wakes on the next request, with the idle reason", () => {
+    const v = runStateOf(wl({ suspend_reason: "sleeping" }));
+    expect(v).toMatchObject({ kind: "asleep", label: "Asleep — wakes on the next request" });
+    expect(v.detail).toContain("Nothing used it for its idle window");
+    expect(v.detail).not.toContain("billing");
+    expect(v.label).not.toContain("Stopped");
+  });
+
+  it("is never read as billing, even with a stale last_error", () => {
+    expect(runStateOf(wl({ suspend_reason: "sleeping", last_error: "old error" })).kind).toBe("asleep");
+  });
+
+  it("an owner's stop of a sleeping workload reads as stopping until the platform reports it", () => {
+    expect(runStateOf(wl({ declared_run_state: "suspended", suspend_reason: "sleeping" })).kind).toBe("stopping");
+  });
+});
+
 describe("runStateOf falls back to inference when the reason is unspecified", () => {
   for (const reason of [undefined, "unspecified"]) {
     it(`reason=${reason}: declared suspended + observed suspended is the owner's stop`, () => {
@@ -88,8 +106,8 @@ describe("envHeadline with a reported suspend reason", () => {
 
   it("shows the exact billing fix as a problem", () => {
     const line = envHeadline(live, status([wl({ suspend_reason: "no_compute_plan" })]));
-    expect(line).toMatchObject({ tone: "problem", text: "Suspended — app hosting billing required" });
-    expect(line.detail).toContain("Enable independent app hosting billing");
+    expect(line).toMatchObject({ tone: "problem", text: "Suspended — Reliant Cloud billing required" });
+    expect(line.detail).toContain("Enable independent Reliant Cloud billing");
   });
 
   it("billing lapse beats a whole-environment owner stop", () => {
@@ -104,6 +122,26 @@ describe("envHeadline with a reported suspend reason", () => {
     expect(line.detail).toContain("Claim it");
   });
 
+  it("an environment whose compute is all asleep says it wakes on the next request, quietly", () => {
+    const line = envHeadline(
+      live,
+      status([wl({ suspend_reason: "sleeping" }), wl({ name: "worker", suspend_reason: "sleeping" }), wl({ name: "web", tier: "static", observed_state: "ready" })]),
+    );
+    expect(line).toMatchObject({ tone: "quiet", text: "Asleep — wakes on the next request" });
+    expect(line.detail).toContain("idle window");
+  });
+
+  it("one sleeping workload beside a running one does not call the environment asleep", () => {
+    const released = { ...live, release: "v1.8.3", declared: true } as LiveEnv;
+    const line = envHeadline(released, status([wl({ suspend_reason: "sleeping" }), wl({ name: "worker", observed_state: "ready" })]));
+    expect(line.text).toMatch(/^Running/);
+  });
+
+  it("billing still outranks sleep", () => {
+    const line = envHeadline(live, status([wl({ suspend_reason: "sleeping" }), wl({ name: "worker", suspend_reason: "billing_lapsed" })]));
+    expect(line).toMatchObject({ tone: "problem", text: "Suspended — billing" });
+  });
+
   it("owner reason is Stopped by you", () => {
     const line = envHeadline(live, status([wl({ declared_run_state: "suspended", suspend_reason: "owner" })]));
     expect(line).toMatchObject({ tone: "quiet", text: "Stopped by you" });
@@ -116,8 +154,8 @@ describe("toCloudEnvStatus maps the wire enum", () => {
       deployments: [{ deployment: { id: "d", name: "api", observed: { suspendReason: r } } }],
     }) as unknown as Parameters<typeof toCloudEnvStatus>[0];
   const cases: [DeploySuspendReason | number, string][] = [
-    // DEPLOY_SUSPEND_REASON_CLAIMABLE_EXPIRED: not in the vendored enum until the next re-vendor.
-    [4, "claimable_expired"],
+    [DeploySuspendReason.CLAIMABLE_EXPIRED, "claimable_expired"],
+    [DeploySuspendReason.SLEEPING, "sleeping"],
     [99, "unspecified"],
     [DeploySuspendReason.OWNER, "owner"],
     [DeploySuspendReason.NO_COMPUTE_PLAN, "no_compute_plan"],

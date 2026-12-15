@@ -128,6 +128,13 @@ describe("startAskReliantChat", () => {
     expect(selectProject).toHaveBeenCalledWith(shop);
   });
 
+  it("names the workspace as soon as it exists, so a step that fails after it can be traced", async () => {
+    switchWorktreeContext.mockRejectedValueOnce(new Error("switch failed"));
+    const onWorktreeCreated = vi.fn();
+    await expect(startAskReliantChat({ project: shop, prompt: "p", workspaceName: "ask-x", openProject: vi.fn(), onWorktreeCreated })).rejects.toThrow("switch failed");
+    expect(onWorktreeCreated).toHaveBeenCalledWith("w9");
+  });
+
   it("offers nothing and does not navigate when the workspace cannot be created", async () => {
     createWorktree.mockRejectedValueOnce(new Error("no git"));
     const openProject = vi.fn();

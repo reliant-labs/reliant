@@ -181,34 +181,44 @@ async function renderAt(path: string): Promise<QueryClient> {
 }
 
 /**
- * Until the page rendered, the sample's scope answered it, and no rpc it had
- * not called yet was called, by either transport, for ten checks in a row. Distinct rpcs, not calls or
- * in-flight reads: a view that polls is never idle, and what this test judges
- * is WHICH reads the page makes.
+ * Until the page rendered on the sample's data (its scope answered a read)
+ * and the step's target is in the document. Polled in 30ms ticks, each one
+ * flushing React, so a loaded host only makes it take longer; the bound is
+ * ticks, not wall time, and failing it names what was missing.
  */
-async function settle(path: string): Promise<void> {
+async function waitForTarget(path: string, target: string): Promise<void> {
   const isReleases = new URL(path, "https://sample.test").pathname === `${SAMPLE}/releases`;
-  let quiet = 0;
-  let seen = -1;
-  for (let i = 0; i < 300 && quiet < 10; i++) {
-    if (i === 299) throw new Error("the page never settled: no console page, or it kept calling new rpcs");
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 30));
-    });
-    const rpcs = new Set([...liveCalls.map((call) => call.rpc), ...scopeCalls.map((call) => `${call.rpc} ${call.code}`)]).size;
+  const state = () => {
     const releases = document.querySelector("[data-testid='console-releases']");
     // The console frame can commit before Releases' dependent reads mount.
     // Wait for its own data-backed page as well, rather than declaring the
     // layout's first answered read sufficient for this route.
     const releasesReady = !isReleases || !!releases?.querySelector("[data-testid='releases'][data-state='ready']");
-    const rendered = !!document.querySelector("[data-testid='forge-console-page']") && !document.querySelector("[data-testid='forge-console-loading']") && releasesReady;
-    const answered = scopeCalls.some((call) => call.code === null);
-    quiet = rpcs === seen && answered && rendered ? quiet + 1 : 0;
-    seen = rpcs;
+    return {
+      rendered: !!document.querySelector("[data-testid='forge-console-page']") && !document.querySelector("[data-testid='forge-console-loading']") && releasesReady,
+      answered: scopeCalls.some((call) => call.code === null),
+      found: !!document.querySelector(target),
+    };
+  };
+  for (let i = 0; i < 1_000; i++) {
+    const { rendered, answered, found } = state();
+    if (rendered && answered && found) return;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
   }
+  const rpcs = [...new Set([...liveCalls.map((call) => `live ${call.rpc}`), ...scopeCalls.map((call) => `sample ${call.rpc} ${call.code ?? "ok"}`)])];
+  throw new Error(`${path}: ${JSON.stringify({ target, ...state() })} after 1000 ticks; rpcs: ${rpcs.join(", ")}`);
 }
 
 let restore = () => undefined as void;
+// Every console page's chunk and the sample's shop pack (fixtures/scope.tsx
+// imports it on first use), once, before the first test: importing them is
+// most of a cold page's time (the first route took 4s of an idle run, the
+// rest under 1s), and it belongs to the file, not to whichever step runs first.
+beforeAll(async () => {
+  await Promise.all([import("@/fixtures/shop"), ...Object.values(forgeConsolePages).map((page) => page.preload?.())]);
+}, 120_000);
 beforeAll(() => {
   resetDemoNowForTests(STORY_NOW);
   restore = setTransport(recordingLive);
@@ -260,13 +270,10 @@ describe("each step of the forge tour finds its target on the sample's pages", (
     const open = step.route!.open as RouteTarget;
     const search = Object.fromEntries(Object.entries(open.search ?? {}).filter(([, value]) => value !== undefined)) as Record<string, string>;
     const path = withSearch(open.to, search);
-    await renderAt(path);
-    await settle(path);
     const target = NOT_IN_JSDOM[step.id]?.instead ?? presentStep(step).target!;
+    await renderAt(path);
     // The spotlight's selector, on the sample's own data: the nav's anchors, a trace row, a span, an issue.
-    await act(async () => {
-      for (let i = 0; i < 100 && !document.querySelector(target); i++) await new Promise((resolve) => setTimeout(resolve, 30));
-    });
+    await waitForTarget(path, target);
     expect(document.querySelector(target), target).not.toBeNull();
   }, 30_000);
 });

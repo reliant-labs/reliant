@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // CheckProcessUse inspects same-owner Linux processes' cwd, executable, open
@@ -210,31 +211,104 @@ func processZombie(base string) (bool, error) {
 	return data[pos+2] == 'Z' || data[pos+2] == 'X', nil
 }
 
-// processExiting reports whether base is a single-threaded process that has
-// entered exit: stat's flags carry PF_EXITING and its group has one thread.
-// A multi-threaded group is not proven: its leader can exit while other
-// threads run on, and the leader's links then read ENOENT too. Unreadable or
-// short stat is not proof either.
+// processExiting reports whether base is a process that has entered exit:
+// stat's flags carry PF_EXITING, and so does every other thread of its group
+// (or the group has one thread). exit_group, how a Go program or any
+// multi-threaded tool exits, flags each thread as it dies, and its leader is
+// often already a zombie while the others finish (2026-12-10: every pass of
+// the reclaimer on a busy build box met a compile, vet or link in that state,
+// and its fd links read EACCES). A leader that exited alone (pthread_exit) is
+// not proven: its other threads run on unflagged, so it holds. Unreadable or
+// short stat is not proof either. A group whose leader is exiting but whose
+// threads are not all flagged yet is read again, for up to
+// exitingGroupWait, as exit_group reaches them.
 func processExiting(base string) bool {
-	data, err := os.ReadFile(filepath.Join(base, "stat"))
+	deadline := time.Now().Add(exitingGroupWait)
+	for {
+		leader, threads, ok := taskExiting(filepath.Join(base, "stat"))
+		if !ok || !leader {
+			return false
+		}
+		if threads == "1" || groupExiting(base) {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(exitingGroupPoll)
+	}
+}
+
+// exitingGroupWait bounds how long processExiting waits for exit_group to
+// flag every thread of an exiting leader's group; exitingGroupPoll is how
+// often it looks.
+var (
+	exitingGroupWait = 500 * time.Millisecond
+	exitingGroupPoll = 25 * time.Millisecond
+)
+
+// taskExiting reads one task's stat: whether it carries PF_EXITING, and its
+// group's num_threads. ok is false when the stat cannot be read or is short.
+func taskExiting(stat string) (exiting bool, threads string, ok bool) {
+	data, err := os.ReadFile(stat)
 	if err != nil || len(data) > 1<<20 {
-		return false
+		return false, "", false
 	}
 	pos := strings.LastIndexByte(string(data), ')')
 	if pos < 0 {
-		return false
+		return false, "", false
 	}
 	// Fields after the comm, from field 3 (state): flags is field 9,
 	// num_threads field 20.
 	fields := strings.Fields(string(data[pos+1:]))
 	if len(fields) < 18 {
-		return false
+		return false, "", false
 	}
 	flags, err := strconv.ParseUint(fields[6], 10, 64)
 	if err != nil {
+		return false, "", false
+	}
+	return flags&pfExiting != 0, fields[17], true
+}
+
+// groupExiting reports whether every remaining thread under base/task carries
+// PF_EXITING. Re-enumeration after flag verification must find only verified
+// exiting threads: a running thread could have spawned another before exiting.
+// Unreadable state is not proof.
+func groupExiting(base string) bool {
+	return groupExitingWithTaskReader(base, taskExiting)
+}
+
+func groupExitingWithTaskReader(base string, readTask func(string) (bool, string, bool)) bool {
+	tasks, err := os.ReadDir(filepath.Join(base, "task"))
+	if err != nil || len(tasks) == 0 {
 		return false
 	}
-	return flags&pfExiting != 0 && fields[17] == "1"
+	verified := make(map[string]bool, len(tasks))
+	for _, t := range tasks {
+		stat := filepath.Join(base, "task", t.Name(), "stat")
+		exiting, _, ok := readTask(stat)
+		if !ok {
+			if _, err := os.Stat(stat); os.IsNotExist(err) {
+				continue
+			}
+			return false
+		}
+		if !exiting {
+			return false
+		}
+		verified[t.Name()] = true
+	}
+	tasks, err = os.ReadDir(filepath.Join(base, "task"))
+	if err != nil {
+		return false
+	}
+	for _, t := range tasks {
+		if !verified[t.Name()] {
+			return false
+		}
+	}
+	return true
 }
 
 // pfExiting is the kernel's PF_EXITING task flag (include/linux/sched.h).
@@ -243,7 +317,7 @@ const pfExiting = 0x00000004
 func processGone(base string) bool { _, err := os.Stat(base); return os.IsNotExist(err) }
 
 // processDone reports whether an unreadable piece of base's state is explained
-// by the process having gone, or being a single-threaded task inside exit.
+// by the process having gone, or being inside exit (processExiting).
 // Exit drops the task's mm and fs (cwd and exe read ENOENT, a maps read fails
 // ESRCH) and tears down its descriptors (fd links read EACCES) before it is a
 // zombie; such a task never touches the filesystem again. PF_EXITING stays set
