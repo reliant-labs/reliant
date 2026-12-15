@@ -89,6 +89,54 @@ func TestHeaders_SignWithEveryKeyAndVerifyWithEither(t *testing.T) {
 	}
 }
 
+// A receiver refuses a delivery whose signed headers were tampered with, one
+// signed under a key it does not hold, one stamped too far ahead or behind,
+// and one missing a header: the id and timestamp are inside the signed
+// content, so changing either breaks every signature.
+func TestVerify_RefusesTamperedHeadersAndForeignKeys(t *testing.T) {
+	key := vectorKey(t)
+	now := time.Unix(vectorTimestamp, 0)
+	signed := func() http.Header {
+		h := http.Header{}
+		if err := Headers(h, [][]byte{key}, vectorMsgID, now, []byte(vectorPayload)); err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	if err := Verify(key, signed(), []byte(vectorPayload), now, 5*time.Minute); err != nil {
+		t.Fatalf("an untouched delivery did not verify: %v", err)
+	}
+
+	foreign, err := NewSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreignKey, err := DecodeSecret(foreign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		key    []byte
+		mutate func(http.Header)
+	}{
+		"another message id":     {key, func(h http.Header) { h.Set(HeaderID, "msg_other") }},
+		"an earlier timestamp":   {key, func(h http.Header) { h.Set(HeaderTimestamp, "1614265329") }},
+		"a future timestamp":     {key, func(h http.Header) { h.Set(HeaderTimestamp, "1614266330") }},
+		"a garbled timestamp":    {key, func(h http.Header) { h.Set(HeaderTimestamp, "soon") }},
+		"a forged signature":     {key, func(h http.Header) { h.Set(HeaderSignature, "v1,"+strings.Repeat("A", 43)+"=") }},
+		"no signature":           {key, func(h http.Header) { h.Del(HeaderSignature) }},
+		"no message id":          {key, func(h http.Header) { h.Del(HeaderID) }},
+		"no timestamp":           {key, func(h http.Header) { h.Del(HeaderTimestamp) }},
+		"a key the sender lacks": {foreignKey, func(http.Header) {}},
+	} {
+		h := signed()
+		tc.mutate(h)
+		if err := Verify(tc.key, h, []byte(vectorPayload), now, 5*time.Minute); err == nil {
+			t.Errorf("%s: verified", name)
+		}
+	}
+}
+
 func TestHeaders_RefusesAMessageIDWithADot(t *testing.T) {
 	if err := Headers(http.Header{}, [][]byte{vectorKey(t)}, "msg.1", time.Unix(0, 0), nil); err == nil {
 		t.Fatal("a message id containing '.' was signed")
