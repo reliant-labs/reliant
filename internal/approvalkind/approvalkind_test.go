@@ -43,12 +43,19 @@ func TestFor(t *testing.T) {
 		{tools.ToolManageMachinePool, approvalkind.Source{ToolCall: true, ToolName: tools.ToolManageMachinePool}, approvalkind.Owner},
 		// Every GTM email send requires the owner's approval.
 		{tools.ToolSendGtmEmail, approvalkind.Source{ToolCall: true, ToolName: tools.ToolSendGtmEmail}, approvalkind.Owner},
+		// A change to a workflow that declares secrets: owner.
+		{tools.ToolCreateWorkflow, approvalkind.Source{ToolCall: true, ToolName: tools.ToolCreateWorkflow}, approvalkind.Owner},
+		{tools.ToolEditWorkflow, approvalkind.Source{ToolCall: true, ToolName: tools.ToolEditWorkflow}, approvalkind.Owner},
+		{tools.ToolWriteWorkflow, approvalkind.Source{ToolCall: true, ToolName: tools.ToolWriteWorkflow}, approvalkind.Owner},
 		// A Forge Change: owner (design open question 3).
 		{tools.ToolManageChange, approvalkind.Source{ToolCall: true, ToolName: tools.ToolManageChange}, approvalkind.Owner},
 		// A connection proposal: owner, forced.
 		{tools.ToolProposeConnection, approvalkind.Source{ToolCall: true, ToolName: tools.ToolProposeConnection, ConnectionProposal: true}, approvalkind.Owner},
 		{"a connection proposal under any tool name", approvalkind.Source{ToolCall: true, ToolName: tools.ToolEnableTrigger, ConnectionProposal: true}, approvalkind.Owner},
 		{"a connection proposal on a step", approvalkind.Source{ConnectionProposal: true}, approvalkind.Owner},
+		// A secret use: owner, forced.
+		{tools.ToolRunWithSecrets, approvalkind.Source{ToolCall: true, ToolName: tools.ToolRunWithSecrets, SecretUse: true}, approvalkind.Owner},
+		{"a secret use under any tool name", approvalkind.Source{ToolCall: true, ToolName: tools.ToolEnableTrigger, SecretUse: true}, approvalkind.Owner},
 
 		// Fail closed.
 		{"an unclassified tool", approvalkind.Source{ToolCall: true, ToolName: "some_new_tool"}, approvalkind.Owner},
@@ -77,6 +84,7 @@ func TestStored(t *testing.T) {
 		{"reply", ptr("reply"), approvalkind.Reply},
 		{"manage", ptr("manage"), approvalkind.Manage},
 		{"owner", ptr("owner"), approvalkind.Owner},
+		{"org admin", ptr("org_admin"), approvalkind.OrgAdmin},
 		{"unknown", ptr("view"), approvalkind.Owner},
 		{"case matters", ptr("Reply"), approvalkind.Owner},
 	}
@@ -88,7 +96,7 @@ func TestStored(t *testing.T) {
 		})
 	}
 	// What For writes, Stored reads back unchanged.
-	for _, r := range []approvalkind.Role{approvalkind.Reply, approvalkind.Manage, approvalkind.Owner} {
+	for _, r := range []approvalkind.Role{approvalkind.Reply, approvalkind.Manage, approvalkind.Owner, approvalkind.OrgAdmin} {
 		s := r.String()
 		if got := approvalkind.Stored(&s); got != r {
 			t.Fatalf("Stored(%q) = %q, want it back", s, got)
@@ -98,7 +106,7 @@ func TestStored(t *testing.T) {
 
 // Levels nest, and an unknown level or requirement fails closed.
 func TestAllows(t *testing.T) {
-	levels := []approvalkind.Role{approvalkind.Reply, approvalkind.Manage, approvalkind.Owner, "view", ""}
+	levels := []approvalkind.Role{approvalkind.Reply, approvalkind.Manage, approvalkind.Owner, approvalkind.OrgAdmin, "view", ""}
 	want := map[[2]approvalkind.Role]bool{
 		{approvalkind.Reply, approvalkind.Reply}:   true,
 		{approvalkind.Manage, approvalkind.Reply}:  true,
@@ -109,6 +117,15 @@ func TestAllows(t *testing.T) {
 		// An unknown requirement is owner's.
 		{approvalkind.Owner, "view"}: true,
 		{approvalkind.Owner, ""}:     true,
+		// OrgAdmin is decided off the chat: no chat level allows it. Held,
+		// it allows everything a chat level needs; nothing grants it as a
+		// chat level.
+		{approvalkind.OrgAdmin, approvalkind.Reply}:    true,
+		{approvalkind.OrgAdmin, approvalkind.Manage}:   true,
+		{approvalkind.OrgAdmin, approvalkind.Owner}:    true,
+		{approvalkind.OrgAdmin, approvalkind.OrgAdmin}: true,
+		{approvalkind.OrgAdmin, "view"}:                true,
+		{approvalkind.OrgAdmin, ""}:                    true,
 	}
 	for _, have := range levels {
 		for _, need := range levels {
@@ -129,7 +146,7 @@ func TestEveryCardRaisingToolIsClassified(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("listing internal/llm/tools: %v (%d files)", err, len(files))
 	}
-	impl := regexp.MustCompile(`(?m)^func \(\w+ \*?(\w+)\) PrepareAutomation\(`)
+	impl := regexp.MustCompile(`(?m)^func \(\w+ \*?(\w+)(?:\[\w+(?:, \w+)*\])?\) PrepareAutomation\(`)
 	var got []string
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
@@ -151,7 +168,9 @@ func TestEveryCardRaisingToolIsClassified(t *testing.T) {
 		"machinePoolTool",       // manage_machine_pool: owner
 		"machineTool",           // manage_machine: owner
 		"proposeConnectionTool", // propose_connection: owner
+		"runWithSecretsTool",    // run_with_secrets: owner
 		"sendGtmEmailTool",      // send_gtm_email: owner
+		"workflowApprovalTool",  // create/edit/write_workflow: owner
 	}
 	if len(got) != len(classified) {
 		t.Fatalf("PrepareAutomation implementers = %v, want %v: classify the new card-raising tool in internal/approvalkind", got, classified)

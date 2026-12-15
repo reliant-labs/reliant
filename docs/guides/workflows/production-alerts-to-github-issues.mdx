@@ -7,7 +7,7 @@ keywords: ["AI on-call alert triage", "alerts to GitHub issues", "AI incident tr
 
 By the end of this guide, each new production alert or error becomes one GitHub issue, investigated read-only and written up with a severity, evidence, a suspected cause and a proposed fix. A repeat of the same alert comments on that issue instead of opening another.
 
-There is no alert route or token to set up: on Reliant hosting the on-call trigger is declared `webhook: {source: alerting}`, so turning it on connects it to your organization's alerts ([Webhooks](/automations/webhooks#your-organizations-alerts)).
+There is no alert route or token to set up: on Reliant Cloud the on-call trigger is declared `webhook: {source: alerting}`, so turning it on connects it to your organization's alerts ([Webhooks](/automations/webhooks#your-organizations-alerts)).
 
 ## Before you begin
 
@@ -103,7 +103,7 @@ There is no alert route or token to set up: on Reliant hosting the on-call trigg
     ISSUE                                 STATUS  SERVICE                    EVENTS  LAST SEEN  TITLE
     74c29185-252c-428c-9d32-894fd570b0f3  new     guides-sandbox-oncall-web  4       2m         TypeError: Cannot read properties of undefined (reading <st…
 
-    FIRING   NewIssue: New issue in guides-sandbox-oncall-web (prod): TypeError: Cannot read properties of undefined (reading ‹str›). Details: https://forge.reliantlabs.io/forge/p/guides-sandbox-oncall/observability/errors?env=prod&issue=74c29185-…
+    FIRING   NewIssue: New issue in guides-sandbox-oncall-web (prod): TypeError: Cannot read properties of undefined (reading ‹str›). Details: https://app.reliantlabs.io/forge/p/guides-sandbox-oncall/observability/errors?env=prod&issue=74c29185-…
     ```
   </Step>
 

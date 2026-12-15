@@ -14,7 +14,7 @@ import { MlSubjectKind, type GetMlRunResponse } from "@/gen/controlplane/service
 import { FilterChip } from "@/components/forge-ui/filter_bar";
 
 import { MlFrame, MlRead, type MlCrumb } from "../MlParts";
-import { endReasonOf, useCompareTray, fmtAgo, fmtCompact, fmtDuration, fmtGpuHours, fmtPct, fmtStep, fmtUsd, KpiStrip, MlLink, MlTabs, mlHref, num, Panel, SubjectLink, tsMs, useActiveTab, useMl, useMlSearch, xAxisOf, type MlTabDef } from "../kit";
+import { endReasonOf, useCompareTray, fmtAgo, fmtCompact, fmtDuration, fmtGpuHours, fmtPct, fmtStep, fmtUsd, has, KpiStrip, MlLink, MlTabs, mlHref, num, Panel, SubjectLink, tsMs, useActiveTab, useMl, useMlSearch, xAxisOf, type MlTabDef } from "../kit";
 import { runScopeOf, type RunScope } from "./runScope";
 import { DemoAction, RunState } from "./parts";
 import { RunTimeline, type TimelineAxis } from "./RunTimeline";
@@ -93,18 +93,24 @@ function RunDetailBody({ detail, phaseKey }: { detail: GetMlRunResponse; phaseKe
           {exp && <SubjectLink subject={{ kind: MlSubjectKind.EXPERIMENT, id: exp.id, label: exp.name }} />}
           {run.template && (
             <>
-              <span>·</span>
+              {exp && <span>·</span>}
               <span>
-                {run.template}@{run.templateRelease} <span className="font-mono text-code">({run.commit.slice(0, 7)})</span>
+                {run.template}
+                {run.templateRelease && `@${run.templateRelease}`}
+                {run.commit && <span className="font-mono text-code"> ({run.commit.slice(0, 7)})</span>}
               </span>
             </>
           )}
-          <span>·</span>
-          <span>{run.owner}</span>
-          <span>·</span>
+          {run.owner && (
+            <>
+              {(exp || run.template) && <span>·</span>}
+              <span>{run.owner}</span>
+            </>
+          )}
+          {(exp || run.template || run.owner) && <span>·</span>}
           <span>started {fmtAgo(tsMs(run.startedAt) ?? tsMs(run.createdAt), now)}</span>
           {run.sweepId && <span>· {run.sweepId} trial {run.trial}</span>}
-          {run.launchedVia === "observed" && <span>· observed from the cluster</span>}
+          {run.launchedVia === "observed" && <span>· observed from the cluster{run.orchestrator ? ` (${run.orchestrator})` : ""}</span>}
         </span>
       }
       actions={
@@ -137,12 +143,12 @@ function RunDetailBody({ detail, phaseKey }: { detail: GetMlRunResponse; phaseKe
             ? { label: "ETA", value: fmtDuration(scoped.etaSeconds), sub: current ? `${current.key} to ${fmtStep(current.totalSteps)}` : undefined }
             : { label: scope.attempt ? "Ran for" : "Duration", value: scoped.ranSeconds !== null ? fmtDuration(scoped.ranSeconds) : "—", sub: scope.attempt ? endReasonOf(scope.attempt.endReason).label : undefined },
           { label: "GPUs", value: `${scoped.accelerators}×${productShort(run.acceleratorProduct)}`, sub: par ? `mesh ${meshLabel(par)}` : undefined },
-          { label: "Goodput", value: fmtPct(scoped.goodput), sub: `productive share · ${scoped.scopeLabel}`, href: mlHref("runs", [base], { tab: "cost" }) },
-          { label: "GPU-h · $", value: fmtGpuHours(scoped.gpuHours), sub: fmtUsd(scoped.usd), href: mlHref("runs", [base], { tab: "cost" }) },
+          { label: "Goodput", value: has(scoped.goodput) ? fmtPct(scoped.goodput) : "not collected", sub: `productive share · ${scoped.scopeLabel}`, href: mlHref("runs", [base], { tab: "cost" }) },
+          { label: "GPU-h · $", value: has(scoped.gpuHours) ? fmtGpuHours(scoped.gpuHours) : "not collected", sub: has(scoped.usd) ? fmtUsd(scoped.usd) : "no price sheet", href: mlHref("runs", [base], { tab: "cost" }) },
           {
             label: "Lost to failures",
             value: scoped.lost.count ? fmtGpuHours(scoped.lost.gpuHours) : "none",
-            sub: scoped.lost.count ? `${fmtUsd(scoped.lost.usd)} · ${scoped.lost.count} failure${scoped.lost.count === 1 ? "" : "s"}` : scoped.scopeLabel,
+            sub: scoped.lost.count ? `${has(scoped.lost.usd) ? fmtUsd(scoped.lost.usd) : "$ not collected"} · ${scoped.lost.count} failure${scoped.lost.count === 1 ? "" : "s"}` : scoped.scopeLabel,
             tone: scoped.lost.count ? "warning" : undefined,
           },
         ]}
@@ -230,7 +236,7 @@ function RunTab({ tab, scope, now }: { tab: string; scope: RunScope; now: number
 }
 
 function productShort(product: string): string {
-  return product.includes("H100") ? "H100" : product.includes("A100") ? "A100" : product.includes("L4") ? "L4" : product;
+  return product.includes("H100") ? "H100" : product.includes("A100") ? "A100" : product.includes("L4") ? "L4" : product === "nvidia.com/gpu" || !product ? "GPU" : product;
 }
 
 /** Adds the run to the compare tray, or takes it out. */

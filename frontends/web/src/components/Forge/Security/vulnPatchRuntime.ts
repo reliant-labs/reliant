@@ -5,11 +5,6 @@
  * list, the project's repositories, the caller's GitHub credential or
  * connection, and ChatService.RunNow (the "Run now" start, as the workflow
  * page's Run now dialog makes it). The decisions are vulnPatchModel.ts's.
- *
- * One module so the forge demo's bundle can replace it whole: its twin,
- * vulnPatchRuntime.demo.ts, has no Reliant projects, no GitHub and no runs
- * (vite-plugin-demo-bundle.ts, "demo twins"). Keep the two files' exports the
- * same.
  */
 
 import * as chatActions from "@/hooks/chat-actions";

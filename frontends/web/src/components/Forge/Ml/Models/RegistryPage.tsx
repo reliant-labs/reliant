@@ -13,7 +13,7 @@ import { MlSubjectKind, type MlModel } from "@/gen/controlplane/services/ml_earl
 import type { MlOutcome } from "@/services/controlPlane/ml/types";
 
 import { MlFrame, MlRead } from "../MlParts";
-import { Chip, EmptyNote, fmtCompact, KpiStrip, MlLink, mlHref, MlTable, Panel, StatusDot, SubjectLink, tsMs, useMl } from "../kit";
+import { Chip, EmptyNote, fmtRps, has, KpiStrip, MlLink, mlHref, MlTable, NOT_COLLECTED, Panel, StatusDot, SubjectLink, tsMs, useMl } from "../kit";
 import { aliasOf, candidateRow, gateTone, gateWord, versionOf } from "./modelsModel";
 import { VersionLink } from "./parts";
 
@@ -52,6 +52,7 @@ export function RegistryPage() {
   const suites = useMl("listMlEvalSuites", {});
   const gateSuite = dataOf(suites)?.suites[0]?.id;
   const list = dataOf(models)?.models ?? [];
+  const served = list.filter((m) => has(m.servingRps));
   const lastGate = [...list].filter((m) => m.lastGateStatus).sort((a, b) => (tsMs(b.updatedAt) ?? 0) - (tsMs(a.updatedAt) ?? 0))[0];
 
   return (
@@ -62,7 +63,7 @@ export function RegistryPage() {
           { label: "Models", value: models.data ? `${list.length}` : "—", sub: "in the OCI registry" },
           { label: "Versions", value: models.data ? `${list.reduce((s, m) => s + m.versionCount, 0)}` : "—", sub: "by digest" },
           { label: "Serving services", value: models.data ? `${list.reduce((s, m) => s + m.servingServices, 0)}` : "—", sub: "across prod and staging", href: mlHref("inference") },
-          { label: "Requests served", value: models.data ? `${fmtCompact(list.reduce((s, m) => s + m.servingRps, 0))} rps` : "—", sub: "now" },
+          { label: "Requests served", value: !models.data ? "—" : served.length ? `${fmtRps(served.reduce((s, m) => s + m.servingRps, 0))} rps` : NOT_COLLECTED, sub: "now" },
           {
             label: "Last gate",
             value: lastGate ? `${lastGate.name} ${versionOf(lastGate.lastGateVersionId)}` : "—",
@@ -81,7 +82,11 @@ export function RegistryPage() {
               rows={d.models}
               rowKey={(m) => m.id}
               rowHref={(m) => mlHref("models", [m.id])}
-              empty={<EmptyNote>No model has been pushed or trained yet.</EmptyNote>}
+              empty={
+                <EmptyNote>
+                  No model on the release ledger yet. Declare one with <code className="font-mono text-code">forge.Model</code> and cut a release: each release records the model by its ModelPack digest.
+                </EmptyNote>
+              }
               columns={[
                 {
                   key: "model",
@@ -110,10 +115,10 @@ export function RegistryPage() {
                   key: "serving",
                   header: "Serving",
                   numeric: true,
-                  sort: (m) => m.servingRps,
+                  sort: (m) => (has(m.servingRps) ? m.servingRps : -1),
                   render: (m) => (
                     <MlLink href={mlHref("inference")}>
-                      {m.servingServices} {m.servingServices === 1 ? "service" : "services"} · {fmtCompact(m.servingRps)} rps
+                      {m.servingServices} {m.servingServices === 1 ? "service" : "services"} · {has(m.servingRps) ? `${fmtRps(m.servingRps)} rps` : `rps ${NOT_COLLECTED}`}
                     </MlLink>
                   ),
                 },

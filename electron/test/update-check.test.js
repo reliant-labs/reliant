@@ -325,12 +325,15 @@ test("cleanMinVersion passes a version token and nothing else", () => {
   assert.equal(cleanMinVersion({}), "");
 });
 
-function menuCheck({ status = null, downloading = false, check }) {
+// `delivered` is whether a window takes the reveal (main.js resolves it from
+// surfaceAndSend); false models an app that is quitting or installing.
+function menuCheck({ status = null, downloading = false, active = true, delivered = true, check }) {
   const calls = { reveal: [], messages: [], checks: 0 };
   let current = status;
   const run = createMenuUpdateCheck({
     getStatus: () => current,
     isDownloading: () => downloading,
+    isActive: () => active,
     check: async () => {
       calls.checks += 1;
       const result = await check();
@@ -340,44 +343,97 @@ function menuCheck({ status = null, downloading = false, check }) {
       }
       return result;
     },
-    reveal: (s) => calls.reveal.push(s),
+    reveal: async (s) => {
+      calls.reveal.push(s);
+      return delivered;
+    },
     showMessage: async (options) => calls.messages.push(options),
     currentVersion: () => "1.13.0",
   });
   return { run, calls };
 }
 
-test("menu check says the app is up to date", async () => {
+test("menu check opens the dialog on checking before the feed answers", async () => {
+  let resolve;
+  const { run, calls } = menuCheck({ check: () => new Promise((r) => (resolve = r)) });
+  const pending = run();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(calls.reveal, [{ type: "checking" }], "the click shows something at once");
+  resolve(UP_TO_DATE);
+  await pending;
+});
+
+test("menu check says the app is up to date, in the dialog it opened", async () => {
   const { run, calls } = menuCheck({ check: async () => UP_TO_DATE });
   assert.equal(await run(), "up-to-date");
-  assert.equal(calls.reveal.length, 0);
-  assert.equal(calls.messages.length, 1);
-  assert.equal(calls.messages[0].message, "You're up to date.");
-  assert.match(calls.messages[0].detail, /1\.13\.0/);
+  assert.deepEqual(calls.reveal, [{ type: "checking" }, { type: "not-available", version: "1.13.0" }]);
+  assert.equal(calls.messages.length, 0);
 });
 
 test("menu check reveals the update dialog when an update exists", async () => {
   const { run, calls } = menuCheck({ check: async () => AVAILABLE });
   assert.equal(await run(), "available");
-  assert.deepEqual(calls.reveal, [{ type: "available", version: "1.14.0" }]);
+  assert.deepEqual(calls.reveal, [{ type: "checking" }, { type: "available", version: "1.14.0" }]);
   assert.equal(calls.messages.length, 0);
 });
 
-test("menu check reports a failed check", async () => {
+test("menu check reports a failed check in the dialog", async () => {
   const { run, calls } = menuCheck({
     check: async () => {
       throw new Error("net::ERR_INTERNET_DISCONNECTED");
     },
   });
   assert.equal(await run(), "error");
-  assert.equal(calls.messages[0].type, "error");
-  assert.match(calls.messages[0].detail, /ERR_INTERNET_DISCONNECTED/);
+  assert.deepEqual(calls.reveal, [{ type: "checking" }, { type: "error", error: "net::ERR_INTERNET_DISCONNECTED" }]);
+  assert.equal(calls.messages.length, 0);
 });
 
-test("menu check explains an inactive updater", async () => {
+test("menu check answers natively when no window takes the dialog", async () => {
+  const upToDate = menuCheck({ delivered: false, check: async () => UP_TO_DATE });
+  assert.equal(await upToDate.run(), "up-to-date");
+  assert.equal(upToDate.calls.messages.length, 1);
+  assert.equal(upToDate.calls.messages[0].message, "You're up to date.");
+  assert.match(upToDate.calls.messages[0].detail, /1\.13\.0/);
+
+  const failed = menuCheck({
+    delivered: false,
+    check: async () => {
+      throw new Error("net::ERR_INTERNET_DISCONNECTED");
+    },
+  });
+  assert.equal(await failed.run(), "error");
+  assert.equal(failed.calls.messages[0].type, "error");
+  assert.match(failed.calls.messages[0].detail, /ERR_INTERNET_DISCONNECTED/);
+
+  // A reveal that throws counts as not taken.
+  const messages = [];
+  const run = createMenuUpdateCheck({
+    getStatus: () => null,
+    check: async () => UP_TO_DATE,
+    reveal: async () => {
+      throw new Error("window gone");
+    },
+    showMessage: async (options) => messages.push(options),
+    currentVersion: () => "1.13.0",
+  });
+  assert.equal(await run(), "up-to-date");
+  assert.equal(messages.length, 1);
+});
+
+test("menu check explains an updater that cannot update this build, without checking", async () => {
+  const { run, calls } = menuCheck({ active: false, check: async () => null });
+  assert.equal(await run(), "inactive");
+  assert.equal(calls.checks, 0);
+  assert.equal(calls.reveal.length, 0);
+  assert.equal(calls.messages.length, 1);
+});
+
+test("menu check closes its checking dialog on an inactive answer", async () => {
   const { run, calls } = menuCheck({ check: async () => null });
   assert.equal(await run(), "inactive");
-  assert.equal(calls.messages.length, 1);
+  assert.equal(calls.reveal.at(-1).type, "error");
+  assert.match(calls.reveal.at(-1).error, /doesn't update itself/);
+  assert.equal(calls.messages.length, 0);
 });
 
 test("menu check shows a downloaded update instead of re-checking", async () => {
@@ -405,7 +461,8 @@ test("a second menu click joins the running check", async () => {
   resolve(UP_TO_DATE);
   await first;
   assert.equal(calls.checks, 1);
-  assert.equal(calls.messages.length, 1);
+  assert.equal(calls.reveal.filter((s) => s.type === "checking").length, 1);
+  assert.equal(calls.reveal.filter((s) => s.type === "not-available").length, 1);
 });
 
 // The daemon's upgrade request (createDaemonUpgradeResponder). These model

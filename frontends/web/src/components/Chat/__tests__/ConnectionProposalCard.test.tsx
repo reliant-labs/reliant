@@ -85,6 +85,7 @@ function proposal(scope: ConnectionProposalScope, orgId?: string): Approval {
     title: proposalTitle,
     status: ApprovalStatus.PENDING,
     createdAt: CREATED_AT,
+    options: [],
     connectionProposal: {
       $typeName: "reliant.v1.ConnectionProposal",
       integrationId: "slack",
@@ -105,6 +106,7 @@ const routine: Approval = {
   title: "Deploy to production?",
   status: ApprovalStatus.PENDING,
   createdAt: CREATED_AT,
+  options: [],
 };
 
 function renderPanel(...approvals: Approval[]) {

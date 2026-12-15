@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+  <title>Example events blog</title>
+  <link>https://blog.example/</link>
+  <item>
+    <title>Announcing   DevConf&nbsp;Miami 2027</title>
+    <link>https://blog.example/devconf-miami</link>
+    <guid>https://blog.example/?p=42</guid>
+    <pubDate>Mon, 11 Jan 2027 15:04:05 -0500</pubDate>
+    <description><![CDATA[<p>Join us <b>March 3</b> &amp; 4.</p>]]></description>
+  </item>
+  <item>
+    <title>No guid post</title>
+    <link>https://blog.example/no-guid</link>
+    <pubDate>Fri, 01 Jan 2027 10:00:00 GMT</pubDate>
+  </item>
+  <item>
+    <title>Undated post</title>
+    <link>https://blog.example/undated</link>
+  </item>
+  <item>
+    <title>Bad link</title>
+    <link>javascript:alert(1)</link>
+    <guid>bad-link</guid>
+    <pubDate>Fri, 01 Jan 2027 10:00:00 GMT</pubDate>
+  </item>
+</channel>
+</rss>

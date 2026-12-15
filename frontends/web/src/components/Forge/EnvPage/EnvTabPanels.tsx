@@ -88,6 +88,8 @@ export interface OverviewTabProps {
   /** forge's own ledger row for this env, when the daemon answered. */
   forgeEnv: ForgeTopologyEnv | null;
   daemon: DaemonSide;
+  /** Why the daemon side failed, when it did: a machine's own failure is shown as that. */
+  daemonError?: unknown;
   projectId: string | null;
   forgeProject: string | null;
   /** The org's domains; this tab shows the ones bound here. */
@@ -157,6 +159,7 @@ export function OverviewTab(props: OverviewTabProps) {
             <DaemonNeeded
               what={`the shape forge renders for ${envName}, which registering records`}
               forgeDisabled={props.daemon === "disabled"}
+              error={props.daemonError}
             />
           )}
         </Panel>
@@ -403,6 +406,7 @@ export function RunningTab({
       <DaemonNeeded
         what={`what forge env up is running for ${envName} on your machine`}
         detail={envStatusError?.message}
+        error={envStatusError}
         onRetry={onRetry}
         retrying={retrying}
         forgeDisabled={daemon === "disabled" || isForgeAPIDisabled(envStatusError)}

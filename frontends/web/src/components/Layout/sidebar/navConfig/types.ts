@@ -21,8 +21,8 @@
  * billing, Help, Settings). `sectionPages` are pages whose own section list takes the
  * nav column on their routes (Settings), reached by a plain link, not a drill-in.
  *
- * DISABLED. A host that shows an item it cannot serve (the public demo: the
- * account's pages, Forge/Demo/demoNavConfig.ts) names it in the config's
+ * DISABLED. A host that shows an item it cannot serve (the separate demo
+ * bundle, since deleted, did so for the account's pages) names it in the config's
  * `disabled`, by id or by the console page a row opens. The renderer draws
  * it from its own label and icon, grayed out and inert: no link, no click,
  * out of the tab order, `aria-disabled` with the reason as its tooltip, never
@@ -60,7 +60,7 @@ export interface NavCtx {
    * Org-gated areas the server says this org may see (GTM). Optional and
    * fail-closed: absent, or a feature not named, is hidden.
    */
-  features?: { gtm?: boolean; engineApps?: boolean };
+  features?: { gtm?: boolean; engineApps?: boolean; gtmSwitch?: boolean };
 }
 
 export type NavHref = (ctx: NavCtx) => string | undefined;
@@ -85,13 +85,14 @@ export type NavSlotId =
   | "update-button"
   /** The footer's Help row: a tour, the docs, keyboard shortcuts (sidebar/HelpMenu). */
   | "help"
-  /** A host's own actions in the footer: the public demo's tour, Install Forge and telemetry notice in a phone's drawer (Forge/Demo/demoNavConfig.ts). */
+  /** A host's own actions in the footer, in a phone's drawer (the separate demo bundle's tour, Install Forge and telemetry notice did). */
   | "host-actions";
 
 /**
  * A count, a dot or a word after a row's label. A `label` is a stage the
- * page is in (Experiments: "Beta"), not something asking for attention: a
- * group draws only its own badge, so a closed group never carries one up.
+ * page is in (ML's early-access views: "Early access"), not something asking
+ * for attention: a group draws only its own badge, so a closed group never
+ * carries one up.
  */
 export type NavBadge =
   | { type: "count"; value: number; tone?: "danger"; label?: string }

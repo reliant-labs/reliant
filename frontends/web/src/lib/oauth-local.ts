@@ -15,6 +15,7 @@
 import { Code, ConnectError } from '@connectrpc/connect'
 
 import { DAEMON_CONNECTING_REASONS, hasErrorReason } from '@/lib/errorReasons'
+import { recordOAuthHelperProbe } from '@/lib/oauthHelperProbeTelemetry'
 
 export const OAUTH_LOCAL_SERVER_PORT = 19284
 export const OAUTH_LOCAL_SERVER_URL = `http://127.0.0.1:${OAUTH_LOCAL_SERVER_PORT}`
@@ -33,6 +34,76 @@ export interface OAuthHelperHealth {
 }
 
 /**
+ * How one probe of the helper ended. Each is a different story for whoever is
+ * debugging a user's "Connect is greyed out":
+ *
+ *  - `ok`: reliant answered, with its version and which command serves it.
+ *  - `network_error`: the fetch itself failed. The browser deliberately reports
+ *    a refused connection (nothing listening), a CORS refusal (a helper that
+ *    does not admit this origin) and a Private Network Access block (Chrome /
+ *    Brave refusing a public page's request to loopback, or a helper too old to
+ *    answer that preflight) as the SAME opaque TypeError. They cannot be told
+ *    apart from here; the helper's own request log can (no line at all means
+ *    the browser never reached it).
+ *  - `wrong_service`: something answered, but not reliant (another process on
+ *    the port, or a body that is not the /health document).
+ *  - `timeout`: no answer within the probe's budget.
+ *  - `http_error`: an HTTP error status from whatever holds the port.
+ */
+export type OAuthHelperProbeResult =
+  | { outcome: 'ok'; health: OAuthHelperHealth }
+  | { outcome: 'network_error' }
+  | { outcome: 'wrong_service'; detail: 'not_json' | 'other_service' }
+  | { outcome: 'timeout' }
+  | { outcome: 'http_error'; status: number }
+
+export type OAuthHelperProbeOutcome = OAuthHelperProbeResult['outcome']
+
+/** AbortSignal.timeout rejects with a DOMException named TimeoutError. */
+function isTimeout(err: unknown): boolean {
+  return (err as { name?: unknown } | null)?.name === 'TimeoutError'
+}
+
+/**
+ * Probe the helper and classify the answer. `probeOAuthHelper` is this plus
+ * the telemetry record, reduced to "the identity, or null".
+ */
+export async function classifyOAuthHelperProbe(
+  timeoutMs = 2000,
+): Promise<OAuthHelperProbeResult> {
+  let resp: Response
+  try {
+    resp = await fetch(`${OAUTH_LOCAL_SERVER_URL}/health`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+  } catch (err) {
+    return isTimeout(err) ? { outcome: 'timeout' } : { outcome: 'network_error' }
+  }
+  if (!resp.ok) return { outcome: 'http_error', status: resp.status }
+  let body: Partial<OAuthHelperHealth> | null
+  try {
+    body = (await resp.json()) as Partial<OAuthHelperHealth> | null
+  } catch (err) {
+    // The budget also covers reading the body.
+    if (isTimeout(err)) return { outcome: 'timeout' }
+    return { outcome: 'wrong_service', detail: 'not_json' }
+  }
+  if (body?.service !== OAUTH_HELPER_SERVICE) {
+    return { outcome: 'wrong_service', detail: 'other_service' }
+  }
+  return {
+    outcome: 'ok',
+    health: {
+      status: body.status ?? 'unknown',
+      service: body.service,
+      ready: body.ready ?? false,
+      version: body.version ?? 'unknown',
+      source: body.source ?? 'unknown',
+    },
+  }
+}
+
+/**
  * Probe the helper and return its identity, or null when nothing reliant is
  * there.
  *
@@ -41,27 +112,17 @@ export interface OAuthHelperHealth {
  * health probe too, and the UI would then offer an OAuth flow that silently
  * fails. Requiring `service === 'reliant'` distinguishes "reliant is here"
  * from "a port is here".
+ *
+ * Every probe's outcome is recorded (recordOAuthHelperProbe), once per change
+ * rather than once per poll, so "why can this user's browser not reach the
+ * helper" has an answer without asking them for screenshots.
  */
 export async function probeOAuthHelper(
   timeoutMs = 2000,
 ): Promise<OAuthHelperHealth | null> {
-  try {
-    const resp = await fetch(`${OAUTH_LOCAL_SERVER_URL}/health`, {
-      signal: AbortSignal.timeout(timeoutMs),
-    })
-    if (!resp.ok) return null
-    const body = (await resp.json()) as Partial<OAuthHelperHealth>
-    if (body?.service !== OAUTH_HELPER_SERVICE) return null
-    return {
-      status: body.status ?? 'unknown',
-      service: body.service,
-      ready: body.ready ?? false,
-      version: body.version ?? 'unknown',
-      source: body.source ?? 'unknown',
-    }
-  } catch {
-    return null
-  }
+  const result = await classifyOAuthHelperProbe(timeoutMs)
+  recordOAuthHelperProbe(result)
+  return result.outcome === 'ok' ? result.health : null
 }
 
 /** What a provider sign-in's callback receiver hands back. */

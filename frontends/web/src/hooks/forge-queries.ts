@@ -1552,10 +1552,15 @@ export function useSetEnvironmentRunState(environmentId: string | null | undefin
  */
 export function useWakeEnvironment(environmentId: string | null | undefined) {
   const invalidate = useInvalidateAfterRunStateWrite();
+  const queryClient = useQueryClient();
   const transport = useTransport(appTransport);
   return useMutation<WakeOutcome, Error, void>({
     mutationFn: () => wakeEnvironment(transport, environmentId ?? ""),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      invalidate();
+      // A sleeping database wakes with it: its card reads GetManagedDatabase.
+      void queryClient.invalidateQueries({ queryKey: deployServiceKeys.getManagedDatabase.all });
+    },
   });
 }
 

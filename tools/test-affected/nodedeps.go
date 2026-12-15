@@ -20,7 +20,6 @@ import (
 // tools/protoc-gen-es is not here: task generate:check installs it itself.
 func (r *runner) installSteps(pl *Plan, enabled map[lane]bool) []step {
 	web := enabled[laneWeb] && len(r.webStepsOf(pl)) > 0 ||
-		enabled[laneWebDemo] && pl.WebDemo.Full ||
 		enabled[laneWebBuild] && pl.WebBuild.Full
 	var out []step
 	if web {

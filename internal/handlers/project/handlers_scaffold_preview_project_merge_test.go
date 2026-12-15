@@ -32,6 +32,7 @@ func TestPreviewProjectMerge_Generated(t *testing.T) {
 	deleted := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	projects := map[string]*db.Project{
 		"p-a":       {ID: "p-a", UserID: "test-user"},
+		"p-free":    {ID: "p-free", UserID: "test-user", NoCheckout: true},
 		"p-b":       {ID: "p-b", UserID: "test-user"},
 		"p-theirs":  {ID: "p-theirs", UserID: "someone-else"},
 		"p-deleted": {ID: "p-deleted", UserID: "test-user", DeleteAfter: &deleted},
@@ -96,6 +97,8 @@ func TestPreviewProjectMerge_Generated(t *testing.T) {
 				}
 			},
 		},
+		{Name: "no-checkout source", Req: req("p-free", "p-b"), Ctx: project.AuthedContext(t), WantErr: connect.CodeFailedPrecondition},
+		{Name: "no-checkout target", Req: req("p-a", "p-free"), Ctx: project.AuthedContext(t), WantErr: connect.CodeFailedPrecondition},
 		{Name: "another user's source", Req: req("p-theirs", "p-b"), Ctx: project.AuthedContext(t), WantErr: connect.CodeNotFound},
 		{Name: "another user's target", Req: req("p-a", "p-theirs"), Ctx: project.AuthedContext(t), WantErr: connect.CodeNotFound},
 		{Name: "a target scheduled for deletion", Req: req("p-a", "p-deleted"), Ctx: project.AuthedContext(t), WantErr: connect.CodeNotFound},

@@ -12,6 +12,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/nomachine"
 )
 
@@ -55,9 +56,14 @@ type Capabilities struct {
 	// Offered is every tool name in the request's tool array, sorted. A call
 	// to anything else is refused at execution.
 	Offered []string
-	// LoadableAll means load_tool may reach any reachable tool.
+	// LoadableAll means load_tool may reach any reachable tool but a
+	// deprecated one (DeprecatedTool).
 	LoadableAll bool
 	// Loadable is what load_tool may reach when LoadableAll is false, sorted.
+	// When LoadableAll is true it lists the deprecated tools the declaration
+	// names exactly (ToolAccess.Loadable), the only ones "*" leaves loadable.
+	// An execute_tools that predates deprecation ignores it under
+	// LoadableAll, which only makes it as permissive as it always was.
 	Loadable []string
 	// Permission is the resolved tier. Never empty on a resolved set.
 	Permission string
@@ -98,6 +104,10 @@ type Capabilities struct {
 	// other feature (FeatureGate) is excluded as if it did not exist. Carried
 	// on the wire, so execute_tools on any worker agrees with call_llm.
 	EntitledFeatures []string
+	// NoControlPlane: the deployment has no control plane (self-hosted), so
+	// a tool that exists only to reach one (NeedsControlPlane) is excluded
+	// as if it did not exist. Carried on the wire like EntitledFeatures.
+	NoControlPlane bool
 }
 
 // BoundParam is one bound parameter as a turn's capability set records it.
@@ -157,6 +167,13 @@ type CapabilityInputs struct {
 	// named here is withheld, so a caller that could not ask — or never asked
 	// — offers no tool that would answer with a 401.
 	UsableIntegrations map[string]bool
+	// MissingScopes names the unusable integrations that connect through
+	// another's connection (connection.use) where the owner's connection
+	// exists but has not granted the integration's scopes
+	// (connections.ReasonMissingScopes). Optional, and it never makes an
+	// integration usable: it only lets the withheld reason say which of the
+	// two is missing. Left nil, the reason covers both.
+	MissingScopes map[string]bool
 	// Unattended is the run's runtime.IsUnattended, carried on the
 	// RuntimeContext: a trigger-fired run, every sub-workflow and spawned
 	// sub-agent of one, and never a person's turn.
@@ -171,6 +188,10 @@ type CapabilityInputs struct {
 	// entitled, and every tool gated behind it is excluded as if it did not
 	// exist.
 	EntitledFeatures map[string]bool
+	// NoControlPlane: the worker reaches no control plane
+	// (ToolsFactory.HasControlPlane is false), so the tools that exist only
+	// to reach one (NeedsControlPlane) are excluded as if they did not exist.
+	NoControlPlane bool
 }
 
 // ResolveCapabilities computes a turn's capability set. Pure: no I/O and no
@@ -195,6 +216,7 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 
 		SpawnDepthExhausted: in.SpawnDepthExhausted,
 		EntitledFeatures:    entitledFeatureNames(in.EntitledFeatures),
+		NoControlPlane:      in.NoControlPlane,
 	}
 	if in.Unattended {
 		for _, name := range in.Access.Named {
@@ -204,9 +226,7 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 		}
 		caps.UnattendedOptIn = sortedUnique(caps.UnattendedOptIn)
 	}
-	if !caps.LoadableAll {
-		caps.Loadable = sortedUnique(in.Access.Loadable)
-	}
+	caps.Loadable = sortedUnique(in.Access.Loadable)
 	// Every user-configured MCP server is daemon-placed, so a no-machine run
 	// has none to reach.
 	if !in.NoMachine {
@@ -219,9 +239,7 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 		if caps.WithheldIntegrations == nil {
 			caps.WithheldIntegrations = map[string]string{}
 		}
-		caps.WithheldIntegrations[id] = fmt.Sprintf(
-			"it needs a %s connection, and the run's owner has none it can use (connect one in Settings → Integrations)",
-			integrationDisplayName(id))
+		caps.WithheldIntegrations[id] = withheldIntegrationReason(id, in.MissingScopes[id])
 	}
 
 	registry := registryIndex()
@@ -298,9 +316,13 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 func ReachedGatedIntegrations(access ToolAccess) []string {
 	lists := [][]string{access.Preloaded, access.Loadable}
 	if access.LoadableAll {
+		// "*" reaches no deprecated tool; one the declaration names is in
+		// Loadable already.
 		gated := make([]string, 0, len(connectionGated()))
 		for name := range connectionGated() {
-			gated = append(gated, name)
+			if DeprecatedTool(name) == "" {
+				gated = append(gated, name)
+			}
 		}
 		lists = append(lists, gated)
 	}
@@ -328,7 +350,8 @@ const (
 	// excludedNotEntitled: a feature-gated tool (FeatureGate) whose feature
 	// the run's owner is not entitled to. Checked before anything else, and
 	// every refusal of it reads exactly as excludedUnknown's: to this caller
-	// the tool does not exist.
+	// the tool does not exist. A tool that needs a control plane
+	// (NeedsControlPlane) on a run without one is excluded the same way.
 	excludedNotEntitled
 	// excludedNotConnected: an MCP tool that is not connected.
 	excludedNotConnected
@@ -349,7 +372,7 @@ const (
 )
 
 func (c *Capabilities) exclusion(registry map[string]ToolDefinition, name string) exclusion {
-	if c.notEntitled(name) {
+	if c.notEntitled(name) || (c.NoControlPlane && NeedsControlPlane(name)) {
 		return excludedNotEntitled
 	}
 	if strings.HasPrefix(name, MCPToolPrefix) {
@@ -525,6 +548,9 @@ func (c *Capabilities) LoadRefusal(name string) string {
 		return fmt.Sprintf("Tool '%s' was not loaded: %s. %s", name, c.withheldUnattended(name), unattendedNote)
 	}
 	if !c.declaresLoadable(name) {
+		if deprecated := DeprecatedTool(name); deprecated != "" {
+			return deprecatedRefusal(name, deprecated, "was not loaded")
+		}
 		return fmt.Sprintf("%s '%s' is not loadable in this workflow (see loadable_tools).", label, name)
 	}
 	switch c.exclusion(registryIndex(), name) {
@@ -571,6 +597,9 @@ func (c *Capabilities) Explain(name string) string {
 	if c.CanLoad(name) {
 		return fmt.Sprintf("Tool '%s' was not offered on this turn, so the call was not run. Load it first with load_tool(name=%q); it becomes callable on your next turn.", name, name)
 	}
+	if deprecated := DeprecatedTool(name); deprecated != "" {
+		return deprecatedRefusal(name, deprecated, "was not offered, so the call was not run")
+	}
 	return fmt.Sprintf("Tool '%s' was not offered to this agent, so the call was not run: this workflow step does not grant it. Use only the tools you were given.", name)
 }
 
@@ -583,6 +612,7 @@ func (c *Capabilities) ExplainPreset(preset string) string {
 // tools available" list load_tool's description advertises. It agrees with
 // enforcement by construction — the model reads that list as a promise, and a
 // name there that loading would refuse cannot be told apart from a malfunction.
+// So a deprecated tool is listed only where the declaration names it.
 func (c *Capabilities) Deferred() []string {
 	var deferred []string
 	for _, def := range GetToolRegistry() {
@@ -613,9 +643,18 @@ func (c *Capabilities) Searchable(name string) bool {
 }
 
 // declaresLoadable is the declaration half of CanLoad: what loadable_tools
-// said, before reachability.
+// said, before reachability. "*" does not declare a deprecated tool; only its
+// name in the list does, which Loadable records.
 func (c *Capabilities) declaresLoadable(name string) bool {
-	return c.LoadableAll || containsSorted(c.Loadable, name)
+	return (c.LoadableAll && DeprecatedTool(name) == "") || containsSorted(c.Loadable, name)
+}
+
+// deprecatedRefusal is why a deprecated tool the declaration does not name is
+// refused. It leads with the deprecation, which names the replacement, so the
+// model goes there rather than retrying.
+func deprecatedRefusal(name, deprecated, outcome string) string {
+	return fmt.Sprintf("Tool '%s' is deprecated and %s: %s A workflow keeps a deprecated tool only by naming it in tools or loadable_tools, and this one does not.",
+		name, outcome, deprecated)
 }
 
 // Proto is the set's wire form, recorded in CallLLMOutput.capabilities and
@@ -638,6 +677,7 @@ func (c *Capabilities) Proto() *reliantv1.ToolCapabilities {
 		UnattendedOptIn:      c.UnattendedOptIn,
 		SpawnDepthExhausted:  c.SpawnDepthExhausted,
 		EntitledFeatures:     c.EntitledFeatures,
+		NoControlPlane:       c.NoControlPlane,
 	}
 }
 
@@ -726,6 +766,7 @@ func CapabilitiesFromProto(p *reliantv1.ToolCapabilities) *Capabilities {
 
 		SpawnDepthExhausted: p.GetSpawnDepthExhausted(),
 		EntitledFeatures:    sortedUnique(p.GetEntitledFeatures()),
+		NoControlPlane:      p.GetNoControlPlane(),
 	}
 	if caps.Unattended {
 		caps.UnattendedOptIn = sortedUnique(p.GetUnattendedOptIn())
@@ -843,4 +884,54 @@ func integrationDisplayName(id string) string {
 		}
 	}
 	return id
+}
+
+// withheldIntegrationReason is why a connection-gated integration the owner
+// cannot use is withheld. An integration that connects through another's
+// connection (connection.use: google_docs through google) points at that
+// owner connection, which is what the user connects, and at the access the
+// integration needs on it. missingScopes says the owner connection exists
+// and lacks that access.
+func withheldIntegrationReason(id string, missingScopes bool) string {
+	name := integrationDisplayName(id)
+	owner, ok := connectionOwnerDisplayName(id)
+	switch {
+	case !ok:
+		return fmt.Sprintf(
+			"it needs a %s connection, and the run's owner has none it can use (connect one in Settings → Integrations)", name)
+	case missingScopes:
+		return fmt.Sprintf(
+			"it needs your %s connection with access to %s, and the run's owner has not allowed that access yet (allow %s access on the %s connection in Settings → Integrations)",
+			owner, name, name, owner)
+	default:
+		return fmt.Sprintf(
+			"it needs your %s connection with access to %s, and the run's owner has none it can use (connect %s, or allow it access to %s, in Settings → Integrations)",
+			owner, name, owner, name)
+	}
+}
+
+// connectionOwnerDisplayName is the display name of the integration whose
+// connection id connects through (its connection.use), and false for one
+// that holds its own connection.
+func connectionOwnerDisplayName(id string) (string, bool) {
+	var ownerID string
+	for _, m := range connectionGated() {
+		if m.GetId() == id {
+			ownerID = m.GetConnection().GetUse().GetIntegration()
+			break
+		}
+	}
+	if ownerID == "" {
+		return "", false
+	}
+	// The owner usually exposes no tools of its own (google holds only the
+	// connection), so it is looked up in the catalog, not connectionGated.
+	if cat, err := catalog.Builtin(); err == nil {
+		for _, m := range cat.Manifests() {
+			if m.GetId() == ownerID && m.GetDisplayName() != "" {
+				return m.GetDisplayName(), true
+			}
+		}
+	}
+	return ownerID, true
 }

@@ -1,0 +1,136 @@
+{
+  "summary": {
+    "gpusTotal": 32,
+    "gpusAllocated": 1,
+    "busyRatio": 0.68,
+    "gpusUnallocated": 31,
+    "gpusFaulty": 2,
+    "gpusThrottled": 1,
+    "usdPerDay": "NaN",
+    "idleUsdPerDay": "NaN",
+    "trainingGoodput": "NaN"
+  },
+  "clusters": [
+    {
+      "id": "ml-fleet-e2e",
+      "name": "ml-fleet-e2e",
+      "provider": "other",
+      "kubernetesVersion": "v1.35.5+k3s1",
+      "lastSeenAt": "2026-11-26T12:00:00Z",
+      "nodeCount": 4,
+      "gpuCount": 32,
+      "health": "ML_HEALTH_FAULTY"
+    }
+  ],
+  "pools": [
+    {
+      "id": "ml-fleet-e2e/a100",
+      "clusterId": "ml-fleet-e2e",
+      "name": "a100",
+      "vendor": "nvidia",
+      "product": "NVIDIA-A100-SXM4-80GB",
+      "memoryGb": 80,
+      "nodeCount": 4,
+      "gpusTotal": 32,
+      "gpusAllocated": 1,
+      "gpusFaulty": 2,
+      "smActiveP50": "NaN",
+      "busyRatio": 0.68,
+      "nodesUnhealthy": 2,
+      "usdPerGpuHour": "NaN",
+      "usdPerDay": "NaN"
+    }
+  ],
+  "unhealthy": [
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_NODE",
+        "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+        "label": "k3d-ml-fleet-e2e-agent-0"
+      },
+      "score": 100,
+      "health": "ML_HEALTH_FAULTY",
+      "reason": "GPUProblem: GPUXid79",
+      "events24h": 2,
+      "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_NODE",
+        "id": "ml-fleet-e2e/kwok-gpu-1",
+        "label": "kwok-gpu-1"
+      },
+      "score": 100,
+      "health": "ML_HEALTH_FAULTY",
+      "reason": "gpu-fractioning.nvidia.com/Ready: FakeGpuSimulation",
+      "nodeId": "ml-fleet-e2e/kwok-gpu-1"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_DEVICE",
+        "id": "GPU-00000000-0000-0000-0000-000000000000",
+        "label": "GPU 0"
+      },
+      "score": 60,
+      "health": "ML_HEALTH_FAULTY",
+      "reason": "fatal Xid 79 in the last 7d",
+      "nodeId": "ml-fleet-e2e/kwok-gpu-1"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_DEVICE",
+        "id": "GPU-00000000-0000-0000-0000-000000000001",
+        "label": "GPU 1"
+      },
+      "score": 60,
+      "health": "ML_HEALTH_FAULTY",
+      "reason": "ECC double-bit errors",
+      "nodeId": "ml-fleet-e2e/kwok-gpu-1"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_NODE",
+        "id": "ml-fleet-e2e/kwok-gpu-0",
+        "label": "kwok-gpu-0"
+      },
+      "score": 55,
+      "health": "ML_HEALTH_DEGRADED",
+      "reason": "gpu-fractioning.nvidia.com/Ready: FakeGpuSimulation",
+      "nodeId": "ml-fleet-e2e/kwok-gpu-0"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_DEVICE",
+        "id": "GPU-00000000-0000-0000-0000-000000000002",
+        "label": "GPU 3"
+      },
+      "score": 25,
+      "health": "ML_HEALTH_DEGRADED",
+      "reason": "row remap pending: true",
+      "nodeId": "ml-fleet-e2e/kwok-gpu-0"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_NODE",
+        "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+        "label": "k3d-ml-fleet-e2e-agent-1"
+      },
+      "score": 20,
+      "health": "ML_HEALTH_DEGRADED",
+      "reason": "gpu-fractioning.nvidia.com/Ready: FakeGpuSimulation",
+      "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_DEVICE",
+        "id": "GPU-00000000-0000-0000-0000-000000000003",
+        "label": "GPU 2"
+      },
+      "score": 10,
+      "health": "ML_HEALTH_DEGRADED",
+      "reason": "HW slowdown, thermal or power-brake time, 24h: 100%",
+      "nodeId": "ml-fleet-e2e/kwok-gpu-0"
+    }
+  ],
+  "observedAt": "2026-11-26T12:00:00Z"
+}

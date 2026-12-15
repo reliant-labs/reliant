@@ -9,8 +9,9 @@ import (
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 )
 
-// UpdateFirstPartySources replaces the org's own domains and repos: a
-// person's act (the domain refuses an agent or access token).
+// UpdateFirstPartySources replaces the org's own domains and repos, as a
+// person or (an access token) an agent; the domain records which, and
+// refuses an agent's change to a list a person set.
 func (s *Service) UpdateFirstPartySources(
 	ctx context.Context,
 	req *connect.Request[pb.UpdateFirstPartySourcesRequest],

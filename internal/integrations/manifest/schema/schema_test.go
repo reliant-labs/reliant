@@ -79,6 +79,22 @@ func TestCatalogManifestsSatisfyTheSchema(t *testing.T) {
 	}
 }
 
+// The loader's mcp fixtures satisfy the schema too: an mcp block with a
+// snapshot fragment, mcp_oauth with a tool probe, and a grant-only manifest.
+func TestMcpFixturesSatisfyTheSchema(t *testing.T) {
+	r := compile(t)
+	dir := filepath.Join("..", "testdata", "mcp")
+	for _, id := range []string{"attio", "google"} {
+		doc, err := manifest.AssembledJSONDir(dir, id+"/manifest.yaml")
+		if err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		if err := validate(t, r, doc); err != nil {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+}
+
 func TestSchemaRejectsWhatTheLoaderRejects(t *testing.T) {
 	r := compile(t)
 	const base = `{"id":"demo","version":1,"connection":{"base_url":"https://api.example.com"},
@@ -86,18 +102,42 @@ func TestSchemaRejectsWhatTheLoaderRejects(t *testing.T) {
 	if err := validate(t, r, []byte(base)); err != nil {
 		t.Fatalf("base manifest: %v", err)
 	}
+	const overrides = `{"id":"demo","version":1,"mcp":{"url":"https://x","include":["*"],"snapshot":[{"name":"t"}],
+	  "tools":{"t":{"params":{"a[].content":{"from_attachment":{"param":"attachment_id","filename":"filename",
+	  "mime_type":"mimeType","encoding":"base64url","max_bytes":26214400}}}}}},
+	  "actions":[{"id":"a","placement":"server","tool":{"expose":true,"deprecated":"Use demo__b."}}]}`
+	if err := validate(t, r, []byte(overrides)); err != nil {
+		t.Fatalf("param overrides and tool.deprecated: %v", err)
+	}
 	cases := map[string]string{
-		"unknown field":     `{"id":"demo","version":1,"bogus":1}`,
-		"bad id":            `{"id":"Demo","version":1}`,
-		"version 0":         `{"id":"demo","version":0}`,
-		"bad placement":     `{"id":"demo","version":1,"actions":[{"id":"a","placement":"cloud"}]}`,
-		"bad method":        `{"id":"demo","version":1,"actions":[{"id":"a","placement":"server","request":{"method":"FETCH","path":"/"}}]}`,
-		"params not obj":    `{"id":"demo","version":1,"actions":[{"id":"a","placement":"server","params":{"type":"string"}}]}`,
-		"two auth arms":     `{"id":"demo","version":1,"connection":{"auth":[{"basic":{},"delegated":{"broker":"b"}}]}}`,
-		"trigger no events": `{"id":"demo","version":1,"triggers":[{"id":"t","data":{"type":"object"}}]}`,
-		"bad pkce":          `{"id":"demo","version":1,"connection":{"auth":[{"oauth2":{"pkce":"S512"}}]}}`,
-		"bad keyword":       `{"id":"demo","version":1,"keywords":["Upper"]}`,
-		"param_order set":   `{"id":"demo","version":1,"actions":[{"id":"a","placement":"server","param_order":["x"]}]}`,
+		"unknown field":      `{"id":"demo","version":1,"bogus":1}`,
+		"bad id":             `{"id":"Demo","version":1}`,
+		"version 0":          `{"id":"demo","version":0}`,
+		"bad placement":      `{"id":"demo","version":1,"actions":[{"id":"a","placement":"cloud"}]}`,
+		"bad method":         `{"id":"demo","version":1,"actions":[{"id":"a","placement":"server","request":{"method":"FETCH","path":"/"}}]}`,
+		"params not obj":     `{"id":"demo","version":1,"actions":[{"id":"a","placement":"server","params":{"type":"string"}}]}`,
+		"two auth arms":      `{"id":"demo","version":1,"connection":{"auth":[{"basic":{},"delegated":{"broker":"b"}}]}}`,
+		"trigger no events":  `{"id":"demo","version":1,"triggers":[{"id":"t","data":{"type":"object"}}]}`,
+		"bad pkce":           `{"id":"demo","version":1,"connection":{"auth":[{"oauth2":{"pkce":"S512"}}]}}`,
+		"bad keyword":        `{"id":"demo","version":1,"keywords":["Upper"]}`,
+		"param_order set":    `{"id":"demo","version":1,"actions":[{"id":"a","placement":"server","param_order":["x"]}]}`,
+		"action confirm":     `{"id":"demo","version":1,"actions":[{"id":"a","placement":"server","confirm":"mutating"}]}`,
+		"mcp no url":         `{"id":"demo","version":1,"mcp":{"include":["*"],"snapshot":[{"name":"t"}]}}`,
+		"mcp empty include":  `{"id":"demo","version":1,"mcp":{"url":"https://x","include":[],"snapshot":[{"name":"t"}]}}`,
+		"mcp transport":      `{"id":"demo","version":1,"mcp":{"url":"https://x","include":["*"],"snapshot":[{"name":"t"}],"transport":"sse"}}`,
+		"mcp confirm":        `{"id":"demo","version":1,"mcp":{"url":"https://x","include":["*"],"snapshot":[{"name":"t"}],"confirm":"sometimes"}}`,
+		"mcp timeout":        `{"id":"demo","version":1,"mcp":{"url":"https://x","include":["*"],"snapshot":[{"name":"t"}],"timeout_seconds":121}}`,
+		"override confirm":   `{"id":"demo","version":1,"mcp":{"url":"https://x","include":["*"],"snapshot":[{"name":"t"}],"tools":{"t":{"confirm":"mutating"}}}}`,
+		"use no scopes":      `{"id":"demo","version":1,"connection":{"use":{"integration":"google","scopes":[]}}}`,
+		"mcp_oauth resource": `{"id":"demo","version":1,"connection":{"auth":[{"mcp_oauth":{"resource":"maybe"}}]}}`,
+		"mcp_oauth client":   `{"id":"demo","version":1,"connection":{"auth":[{"mcp_oauth":{"client_registration":["magic"]}}]}}`,
+		"attachment encoding": `{"id":"demo","version":1,"mcp":{"url":"https://x","include":["*"],"snapshot":[{"name":"t"}],
+		  "tools":{"t":{"params":{"a[].content":{"from_attachment":{"encoding":"hex"}}}}}}}`,
+		"attachment param": `{"id":"demo","version":1,"mcp":{"url":"https://x","include":["*"],"snapshot":[{"name":"t"}],
+		  "tools":{"t":{"params":{"a[].content":{"from_attachment":{"param":"file-id"}}}}}}}`,
+		"attachment max_bytes": `{"id":"demo","version":1,"mcp":{"url":"https://x","include":["*"],"snapshot":[{"name":"t"}],
+		  "tools":{"t":{"params":{"a[].content":{"from_attachment":{"max_bytes":26214401}}}}}}}`,
+		"deprecated too long": `{"id":"demo","version":1,"actions":[{"id":"a","placement":"server","tool":{"expose":true,"deprecated":"` + strings.Repeat("x", manifest.MaxToolDeprecated+1) + `"}}]}`,
 	}
 	for name, doc := range cases {
 		if err := validate(t, r, []byte(doc)); err == nil {

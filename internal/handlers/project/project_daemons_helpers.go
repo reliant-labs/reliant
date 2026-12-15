@@ -241,6 +241,12 @@ func (s *Service) ensureProjectDirsOnDaemon(userID, daemonID string) error {
 			skippedDetached++
 			continue
 		}
+		if project.NoCheckout {
+			// On no machine by design: a folder made here would become
+			// its checkout.
+			skippedRepository++
+			continue
+		}
 		if !projectDirIsHealable(project) {
 			skippedRepository++
 			continue

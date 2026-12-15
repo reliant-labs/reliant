@@ -70,7 +70,7 @@ function sleepingStatus(name: string, stopped: readonly string[] = []): FixtureP
 }
 
 /** The observability verdict of staging's long-running workloads: SUSPENDED, saying it wakes (or the owner's stop). */
-function sleepingWorkloads(name: string, stopped: readonly string[] = []): FixturePack[] {
+export function sleepingWorkloads(name: string, stopped: readonly string[] = []): FixturePack[] {
   const turn = (workloads: Workload[]) => {
     for (const w of workloads) {
       if (w.envName !== ENV.name) continue;
@@ -94,7 +94,7 @@ function sleepingWorkloads(name: string, stopped: readonly string[] = []): Fixtu
 }
 
 /** "Wake now", as WakeEnvironment records it. */
-function wakes(name: string, data: boolean): FixturePack {
+export function wakes(name: string, data: boolean): FixturePack {
   return answering(name, deploy.wakeEnvironment, () => ({ sleeping: true, woken: 3, alreadyWaking: 0, data }));
 }
 

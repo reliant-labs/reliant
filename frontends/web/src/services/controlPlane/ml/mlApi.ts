@@ -70,7 +70,7 @@ export type MlResponse<M extends MlMethod> = Awaited<ReturnType<MlClient[M]>>;
  * scope's own transport (a fixture pack's) needs no control plane; none, or
  * the app's, is today's client.
  */
-function client<T extends DescService>(service: T, transport?: Transport): Client<T> {
+export function client<T extends DescService>(service: T, transport?: Transport): Client<T> {
   const scoped = transport !== undefined && transport !== appTransport;
   if (!scoped && !CONTROL_PLANE_API_URL) throw new ConnectError("no control plane is configured", Code.Unimplemented);
   return getControlPlaneClient(service, transport);

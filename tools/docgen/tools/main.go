@@ -30,6 +30,9 @@ type ToolInfo struct {
 	Description string
 	Tags        []string
 	ParamSchema string // JSON schema as string
+	// Deprecated is the tool's deprecation, naming its replacement
+	// (tools.DeprecatedTool), or "".
+	Deprecated string
 }
 
 // TagInfo holds tag metadata
@@ -97,6 +100,7 @@ func extractFromRegistry() ([]ToolInfo, []TagInfo) {
 			Description: tool.Description(),
 			Tags:        tagStrs,
 			ParamSchema: paramSchemaJSON,
+			Deprecated:  tools.DeprecatedTool(def.Name),
 		})
 	}
 
@@ -260,6 +264,9 @@ description: Auto-generated quick reference for all tools (tags, names, descript
 		sb.WriteString("|------|------|-------------|\n")
 		for _, tool := range cat.Tools {
 			shortDesc := getShortDescription(tool.Description)
+			if tool.Deprecated != "" {
+				shortDesc = "**Deprecated.** " + strings.ReplaceAll(tool.Deprecated, "|", "\\|")
+			}
 			tagsStr := strings.Join(tool.Tags, ", ")
 			if tagsStr == "" {
 				tagsStr = "-"
@@ -279,6 +286,10 @@ description: Auto-generated quick reference for all tools (tags, names, descript
 			fmt.Fprintf(&sb, "### %s\n\n", tool.Name)
 			if len(tool.Tags) > 0 {
 				fmt.Fprintf(&sb, "**Tags:** `%s`\n\n", strings.Join(tool.Tags, "`, `"))
+			}
+			// A tag or glob no longer reaches a deprecated tool; its name does.
+			if tool.Deprecated != "" {
+				fmt.Fprintf(&sb, "**Deprecated:** %s A tag, a glob or `*` no longer reaches it; a workflow that names it exactly keeps it.\n\n", tool.Deprecated)
 			}
 
 			if tool.Description != "" {

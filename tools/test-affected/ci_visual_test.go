@@ -479,6 +479,9 @@ func TestVisualStaleIssueScript(t *testing.T) {
 		logFile := filepath.Join(dir, "gh.log")
 		scratchWrite(t, dir, "bin/gh", "#!/usr/bin/env bash\necho \"$*\" >>\"$GH_LOG\"\n"+
 			"case \"$1 $2\" in\n  \"issue list\") [ -z \"$LATEST\" ] || echo \"$LATEST\" ;;\n  \"issue view\") echo \"$SEEN\" ;;\nesac\n")
+		// Duplicate detection must not mistake a failed external grep for an
+		// unreported run (for example when the runner cannot start it).
+		scratchWrite(t, dir, "bin/grep", "#!/usr/bin/env bash\nexit 2\n")
 		scratchWrite(t, dir, "report.md", "### visual: 1 of 166 captures differ\n")
 		cmd := exec.Command("bash", script)
 		cmd.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
@@ -512,6 +515,8 @@ func TestVisualStaleIssueScript(t *testing.T) {
 		{"a mismatch reopens a closed issue and reports there", "mismatch", "7 CLOSED", "old", []string{"issue reopen", "issue comment"}},
 		{"a new mismatch comments on the open issue", "mismatch", "7 OPEN", "old run", []string{"issue comment"}},
 		{"a reported run is said once", "mismatch", "7 OPEN", "Run: " + runURL, nil},
+		{"a reported run in a long thread is said once", "mismatch", "7 OPEN", strings.Repeat("old report\n", 10000) + "Run: " + runURL + "\nmore comments", nil},
+		{"the run URL is matched literally", "mismatch", "7 OPEN", strings.ReplaceAll(runURL, ".", "x"), []string{"issue comment"}},
 		{"a pass closes the open issue", "pass", "7 OPEN", "", []string{"issue close"}},
 		{"a pass with the issue closed does nothing", "pass", "7 CLOSED", "", nil},
 		{"a pass with no issue does nothing", "pass", "", "", nil},

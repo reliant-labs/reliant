@@ -20,8 +20,9 @@
 //  3. A write names the revision it read; a row that moved on is a
 //     *RevisionConflictError carrying the current revision.
 //  4. Only a Person moves a strategy to ACTIVE, REJECTED or DONE, approves,
-//     schedules, publishes or pauses an item, or verifies or retires a
-//     claim. An Agent creates and edits PROPOSED strategies (and may
+//     schedules, publishes or pauses an item, retires a claim, or verifies
+//     one by vouching for it; an Agent verifies a claim only on evidence the
+//     server checks itself (EvidenceChecker). An Agent creates and edits PROPOSED strategies (and may
 //     withdraw an agent's proposal, ARCHIVED), DRAFT / REVIEW items (content, status between
 //     the two, and scheduled_at, which records a date and never publishes)
 //     and UNVERIFIED claims, and touches nothing else. The item lifecycle is
@@ -39,6 +40,7 @@ package gtm
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"time"
 
@@ -109,6 +111,44 @@ type Service interface {
 	// twice EmailSendTimeout, and it advances the revision so every earlier
 	// approval card is void. An item that is not held is ErrNotHeld.
 	ResolveInDoubtSend(ctx context.Context, actor Actor, in ResolveInDoubtSendInput) (Item, error)
+	// RecordItemPublication records a post a person made on its network's
+	// own compose page (Channel.ComposeNetwork), with the URL they pasted
+	// back: a COMPOSE publication, PUBLISHED, and the item PUBLISHED with
+	// published_url, in one write. A person's act only. The item is a SHORT
+	// or LONG post, APPROVED or SCHEDULED, on ChannelID (else
+	// ErrChannelMoved); the URL is https on the network's host; one live
+	// publication per item and channel (ErrPublicationLive). Nothing is
+	// posted from here.
+	RecordItemPublication(ctx context.Context, actor Actor, in RecordItemPublicationInput) (Item, Publication, error)
+	// MarkItemEmailSent records an approved email a person sent from their
+	// own mail app (a mailto: link with its recipients, subject and body):
+	// the item SENT, sent_via MAIL_APP, under the approved text's
+	// ApprovalHash, with every effect of a Gmail send (the contact SENT in
+	// its campaign, follow-ups due, the CRM outbox) but no Gmail message or
+	// thread. A person's act only. The item is EMAIL or COLD_OUTREACH,
+	// APPROVED, at ExpectedRevision, with recipients and a subject, and not
+	// held (a Gmail send in doubt is resolved with ResolveInDoubtSend).
+	// Nothing is sent from here.
+	MarkItemEmailSent(ctx context.Context, actor Actor, in MarkItemEmailSentInput) (Item, error)
+
+	// GetBlog returns the org's hosted blog (Blog nil when none is set up)
+	// and whether this deployment can host one, recording the blog's
+	// address once the platform has minted it (blog.go).
+	GetBlog(ctx context.Context, actor Actor) (BlogStatus, error)
+	// SaveBlog sets the org's hosted blog up (ExpectedRevision 0) or edits
+	// it, makes its channel INTEGRATED with kind hosted_blog, and publishes
+	// the site again. A person's act; ErrBlogUnavailable without a
+	// BlogHost.
+	SaveBlog(ctx context.Context, actor Actor, in SaveBlogInput) (Blog, error)
+	// PublishItemToBlog is a person's press publishing an approved long
+	// post to the blog (held until its scheduled_at when that is later).
+	PublishItemToBlog(ctx context.Context, actor Actor, in PublishItemToBlogInput) (Item, Publication, Blog, error)
+	// UnpublishItemFromBlog takes a post off the blog: a person's act.
+	UnpublishItemFromBlog(ctx context.Context, actor Actor, itemID string) (Item, Publication, Blog, error)
+	// RunBlogPublisher is the blog publisher workflow's step: held posts
+	// whose time came go live, a stale blog is republished, and the
+	// approved posts waiting for a press are listed.
+	RunBlogPublisher(ctx context.Context, actor Actor) (BlogPublisherRun, error)
 
 	// EvaluateAutoSend reports the auto-send rule that covers sending the
 	// item at the revision named from the account named, and records what it
@@ -155,6 +195,26 @@ type Service interface {
 	// email (*PersonOnlyError for an agent; ErrNotSentEmail otherwise):
 	// needs_response clears until a reply newer than it is stored.
 	DismissItemResponse(ctx context.Context, actor Actor, in DismissItemResponseInput) (ThreadState, error)
+	// ResolveEmailThread is the Gmail thread an email item would go out in
+	// through in.ConnectionID (followups.go): a follow-up in thread replies
+	// in its first email's thread, a zero EmailThread is a new thread. A
+	// follow-up whose first email is not sent is ErrFollowUpParentNotSent,
+	// one sent through another connection than that email
+	// ErrThreadMailbox, and one whose reply headers cannot be told
+	// ErrThreadNotResolved. The approval card binds what it returns, and
+	// SendItemEmail refuses a send whose EmailRun.Thread is not it.
+	ResolveEmailThread(ctx context.Context, actor Actor, in ResolveEmailThreadInput) (EmailThread, error)
+	// RecordReply records a new Gmail message (the reply watcher's
+	// record_gtm_reply) when it belongs to the thread of an email the actor
+	// sent: the actor's own SENT items in that thread are the only match,
+	// and no match stores nothing (Matched false). On a match it reads the
+	// thread from the actor's own Gmail, as N1's refresh does, through the
+	// connection the send went out on, stores the messages not stored yet
+	// (idempotent on the Gmail message id), recomputes needs_response
+	// (auto-replies never set it) and moves the item's contact in its
+	// campaign to REPLIED on a reply that is not an auto-reply. A Gmail
+	// read that fails is ErrReplyReadFailed; nothing is stored.
+	RecordReply(ctx context.Context, actor Actor, in RecordReplyInput) (RecordReplyResult, error)
 
 	// Approvals settings. Every one is a person's: an agent is
 	// *PersonOnlyError (there is no agent tool for any of them).
@@ -216,9 +276,29 @@ type Service interface {
 	// stores nothing.
 	CheckClaims(ctx context.Context, actor Actor, in CheckClaimsInput) (CheckClaimsResult, error)
 
+	// ListMetricSnapshots lists the org's manually recorded metric values,
+	// latest period first (metrics.go).
+	ListMetricSnapshots(ctx context.Context, actor Actor, in ListMetricSnapshotsInput) (ListMetricSnapshotsResult, error)
+	// UpsertMetricSnapshot records a metric's value for a period (no ID) or
+	// changes one. A person's record is VERIFIED unless they say otherwise;
+	// an agent's is UNVERIFIED and names its source. VERIFIED and RETIRED
+	// are a person's call; an agent edits only an UNVERIFIED value an agent
+	// recorded. The metric and period never change, and a second live value
+	// for the same metric and period is ErrMetricSnapshotExists.
+	UpsertMetricSnapshot(ctx context.Context, actor Actor, in UpsertMetricSnapshotInput) (UpsertMetricSnapshotResult, error)
+
 	// ReadProductAnalytics runs one aggregate product-analytics template over
 	// the actor's org's product events, through Analytics.
 	ReadProductAnalytics(ctx context.Context, actor Actor, q AnalyticsQuery) (AnalyticsResult, error)
+	// GetCampaignAttribution reads what the campaign's tagged links brought:
+	// campaign_attribution joined to its items and the org's channels
+	// (attribution.go).
+	GetCampaignAttribution(ctx context.Context, actor Actor, in GetCampaignAttributionInput) (CampaignAttribution, error)
+
+	// RenderDeck renders DECK markdown as a self-contained HTML slide deck
+	// (internal/gtm/deck), for a preview: the text given, saved or not. It
+	// stores nothing.
+	RenderDeck(ctx context.Context, actor Actor, in RenderDeckInput) (RenderedDeck, error)
 
 	// ListStrategies lists the org's strategies, newest first.
 	ListStrategies(ctx context.Context, actor Actor, in ListStrategiesInput) (ListStrategiesResult, error)
@@ -263,6 +343,27 @@ type Service interface {
 	// them to the asset's own key; a refusal deletes both objects and the
 	// row. An expired PENDING asset is ErrAssetUploadExpired, and deleted.
 	ConfirmAssetUpload(ctx context.Context, actor Actor, in ConfirmAssetUploadInput) (Asset, error)
+	// CreateShareLink makes a share link to an item or a READY asset of the
+	// org, and returns its URL (the only time it is returned). An agent
+	// makes DRAFT links only; Activate is a person's. No share origin is
+	// ErrShareLinksUnavailable.
+	CreateShareLink(ctx context.Context, actor Actor, in CreateShareLinkInput) (ShareLink, error)
+	// ActivateShareLink makes a DRAFT link serve, snapshotting its item. A
+	// person's act.
+	ActivateShareLink(ctx context.Context, actor Actor, in ShareLinkRef) (ShareLink, error)
+	// RevokeShareLink stops a link for good. A person's act.
+	RevokeShareLink(ctx context.Context, actor Actor, in ShareLinkRef) (ShareLink, error)
+	// UpdateShareLink changes a link's label or expiry, or re-snapshots an
+	// active item link. A person's act.
+	UpdateShareLink(ctx context.Context, actor Actor, in UpdateShareLinkInput) (ShareLink, error)
+	// ListShareLinks lists the links to one item or one asset.
+	ListShareLinks(ctx context.Context, actor Actor, in ListShareLinksInput) (ListShareLinksResult, error)
+	// ListShareViews lists a link's recorded opens.
+	ListShareViews(ctx context.Context, actor Actor, in ListShareViewsInput) (ListShareViewsResult, error)
+	// OpenShare is the public share page's read of a token, recording the
+	// open: no actor. Every refusal is the bare ErrNotFound.
+	OpenShare(ctx context.Context, in OpenShareInput) (SharedContent, error)
+
 	// GetAssetDownload returns a short-lived URL for a READY asset: inline
 	// for raster images and mp4/webm, an attachment otherwise. A READY row
 	// whose object is missing is ErrAssetNotReady.
@@ -274,6 +375,11 @@ type Service interface {
 	// a READY asset of an item or a campaign (MaxCopiedAssetBytes), with the
 	// same checks as ConfirmAssetUpload. PR-7's attach_gtm_asset calls it.
 	AttachFromAttachment(ctx context.Context, actor Actor, in AttachFromAttachmentInput) (Asset, error)
+	// AttachText stores a plain text an agent wrote (a teardown's evidence,
+	// say) as a READY text/plain asset of an item or a campaign, source
+	// WORKFLOW (at most MaxTextAssetBytes), with ConfirmAssetUpload's checks.
+	// attach_gtm_asset calls it when given text instead of an attachment.
+	AttachText(ctx context.Context, actor Actor, in AttachTextInput) (Asset, error)
 
 	// ListStrategyLibrary lists the strategy library, the embedded idea
 	// bank (internal/gtm/library; read-only, the same for every org): by
@@ -402,6 +508,124 @@ type Service interface {
 	// with the drafting brief for its main channel and format: what every
 	// run working on the campaign reads first (get_gtm_campaign_brief).
 	GetCampaignBrief(ctx context.Context, actor Actor, in GetCampaignBriefInput) (CampaignBrief, error)
+
+	// CRM sync (crm.go). ListCrmOutbox lists outbox rows of a status
+	// (PENDING by default), oldest first, each PENDING one rendered with the
+	// org's enabled connector.
+	ListCrmOutbox(ctx context.Context, actor Actor, in ListCrmOutboxInput) (ListCrmOutboxResult, error)
+	// AckCrmSync settles a PENDING row (DONE writes a synced upsert's CRM
+	// record id back); repeating a settlement changes nothing, and another
+	// on a settled row is ErrCRMAlreadySettled.
+	AckCrmSync(ctx context.Context, actor Actor, in AckCrmSyncInput) (AckCrmSyncResult, error)
+	// RetryCrmSync puts a FAILED or SKIPPED row back to PENDING. A person's.
+	RetryCrmSync(ctx context.Context, actor Actor, in RetryCrmSyncInput) (CRMOutboxRow, error)
+	// ListCrmConnectors lists the org's connectors by name, seeding the
+	// defaults (disabled) first.
+	ListCrmConnectors(ctx context.Context, actor Actor) ([]CRMConnector, error)
+	// UpsertCrmConnector creates or replaces a connector, its mapping
+	// checked (ParseCRMMapping); enabling one disables the others. A
+	// person's.
+	UpsertCrmConnector(ctx context.Context, actor Actor, in UpsertCrmConnectorInput) (CRMConnector, error)
+	// TestCrmConnector renders a made-up sample row of every kind with a
+	// mapping. A person's.
+	TestCrmConnector(ctx context.Context, actor Actor, in TestCrmConnectorInput) (TestCrmConnectorResult, error)
+	// PlanCrmSetup is an HTTP connector's setup, for the CRM sync
+	// workflow (which calls the CRM): without the CRM's answers, whether a
+	// setup is needed and which reads to make; with them, which stages to
+	// create and who owns the deals, recording the setup's state (no
+	// revision) when nothing is left to create.
+	PlanCrmSetup(ctx context.Context, actor Actor, in PlanCrmSetupInput) (CRMSetupPlan, error)
+	// ResolveCrmStage decides a deal stage row from the CRM's answer to its
+	// read: the write to make, or the row settled (a stage a person set is
+	// never overwritten).
+	ResolveCrmStage(ctx context.Context, actor Actor, in ResolveCrmStageInput) (CRMStageResolution, error)
+	// GetGtmSettings returns the org's settings (revision 0: the defaults).
+	GetGtmSettings(ctx context.Context, actor Actor) (Settings, error)
+	// UpdateGtmSettings writes them at the revision read. A person's.
+	UpdateGtmSettings(ctx context.Context, actor Actor, in UpdateGtmSettingsInput) (Settings, error)
+
+	// Signals (signals.go). Nothing here posts: a person replies by hand
+	// and records it.
+	//
+	// ListSignalMonitors lists the org's monitors, oldest first.
+	ListSignalMonitors(ctx context.Context, actor Actor, in ListSignalMonitorsInput) ([]SignalMonitor, error)
+	// UpsertSignalMonitor creates a monitor (PAUSED unless a status is
+	// given) or replaces one at the revision read. An agent creates PAUSED
+	// monitors and edits only PAUSED ones an agent created; only a person
+	// makes one ACTIVE.
+	UpsertSignalMonitor(ctx context.Context, actor Actor, in UpsertSignalMonitorInput) (SignalMonitor, error)
+	// DeleteSignalMonitor deletes a monitor; its signals stay, unlinked. A
+	// person's.
+	DeleteSignalMonitor(ctx context.Context, actor Actor, id string) error
+	// ListSignals lists the org's signals, best score first, then newest,
+	// with the org's count of NEW ones.
+	ListSignals(ctx context.Context, actor Actor, in ListSignalsInput) (ListSignalsResult, error)
+	// GetSignal returns one signal.
+	GetSignal(ctx context.Context, actor Actor, id string) (Signal, error)
+	// UpdateSignal records a person's decision on a signal (REPLIED with
+	// the URL of their reply, DISMISSED, or NEW again) and sets its contact
+	// and item links. An agent sets only the links.
+	UpdateSignal(ctx context.Context, actor Actor, in UpdateSignalInput) (Signal, error)
+	// CreateSignal stores a pasted thread as a NEW MANUAL signal; the org's
+	// signal for the same URL comes back unchanged (Created false).
+	CreateSignal(ctx context.Context, actor Actor, in CreateSignalInput) (CreateSignalResult, error)
+	// FilterNewSignals returns the source's ids the org has not stored:
+	// what a watcher still has to rank.
+	FilterNewSignals(ctx context.Context, actor Actor, in FilterNewSignalsInput) ([]string, error)
+	// SaveSignals stores up to MaxSaveSignals ranked matches (NEW, or
+	// BELOW_THRESHOLD and stripped under the monitor's minimum score),
+	// leaving the ones the org has, refusing each bad one on its own.
+	SaveSignals(ctx context.Context, actor Actor, in SaveSignalsInput) (SaveSignalsResult, error)
+	// MarkSignalsDigested records that a digest listed the org's ids.
+	MarkSignalsDigested(ctx context.Context, actor Actor, ids []string) (int64, error)
+
+	// UpdateEventPreferences writes the event preferences at the settings
+	// revision read, moving it once; the other settings are kept. A
+	// person's.
+	UpdateEventPreferences(ctx context.Context, actor Actor, in UpdateEventPreferencesInput) (Settings, error)
+
+	// Events (events.go). GTM never registers, pays or submits a form:
+	// every status past SUGGESTED is a person's marker.
+	//
+	// ListEvents lists the org's events by first day, then name.
+	ListEvents(ctx context.Context, actor Actor, in ListEventsInput) (ListEventsResult, error)
+	// GetEvent returns an event with its contacts and its items' ids.
+	GetEvent(ctx context.Context, actor Actor, id string) (EventDetail, error)
+	// UpsertEvent creates an event (no ID) or replaces one at the revision
+	// read; its status is never written here. An agent creates SUGGESTED
+	// events, edits a SUGGESTED one whole and on any other only its notes,
+	// fit, fit reason, cost note and size note (*PersonOnlyError).
+	UpsertEvent(ctx context.Context, actor Actor, in UpsertEventInput) (UpsertEventResult, error)
+	// SetEventStatus moves an event's status. An agent only moves
+	// SUGGESTED to SKIPPED, with a reason.
+	SetEventStatus(ctx context.Context, actor Actor, in SetEventStatusInput) (Event, error)
+	// DeleteEvent deletes an event and its contact links; its items stay,
+	// unlinked. A person's.
+	DeleteEvent(ctx context.Context, actor Actor, id string) error
+	// AddEventContacts links contacts to an event, or changes the links
+	// they have (role, note, follow-up item).
+	AddEventContacts(ctx context.Context, actor Actor, in AddEventContactsInput) ([]EventContact, error)
+	// RemoveEventContact unlinks a contact from an event. A person's.
+	RemoveEventContact(ctx context.Context, actor Actor, eventID, contactID string) error
+	// ListEventSources lists the finder's sources, oldest first, seeding
+	// the confs.tech topic files of this year and next the org lacks.
+	ListEventSources(ctx context.Context, actor Actor) ([]EventSource, error)
+	// UpsertEventSource adds or changes a source. A person's: a URL the
+	// finder fetches is an egress decision.
+	UpsertEventSource(ctx context.Context, actor Actor, in UpsertEventSourceInput) (EventSource, error)
+	// DeleteEventSource deletes a source a person added
+	// (ErrEventSourceSeeded for a seeded one). A person's.
+	DeleteEventSource(ctx context.Context, actor Actor, id string) error
+	// GetEventFinderConfig is the preferences, topics and enabled sources
+	// the event finder reads first.
+	GetEventFinderConfig(ctx context.Context, actor Actor) (EventFinderConfig, error)
+	// SaveEvents saves up to MaxSaveEvents events as SUGGESTED, each on
+	// its own, reporting what it did with each (save_gtm_events).
+	SaveEvents(ctx context.Context, actor Actor, in SaveEventsInput) (SaveEventsResult, error)
+	// ParseEventFeed parses a source's fetched body into placed candidates
+	// (events_finder.go), dropping what the org holds unchanged, and
+	// records the source's read. It saves no event.
+	ParseEventFeed(ctx context.Context, actor Actor, in ParseEventFeedInput) (ParseEventFeedResult, error)
 }
 
 // BriefLimits is what the drafting brief shows of the org's sending limits:
@@ -505,8 +729,42 @@ type Clock interface {
 // Anything else, a bare svcerr.InvalidArgument included, is logged and
 // becomes ErrAnalyticsFailed.
 type Analytics interface {
-	// Query runs q over orgID's product events.
-	Query(ctx context.Context, orgID string, q AnalyticsQuery) (AnalyticsResult, error)
+	// Query runs q over orgID's product events, as userID: the actor the
+	// Service admitted (a person, or the person an agent acts for), whose
+	// own rights in orgID bound what the read may see.
+	Query(ctx context.Context, userID, orgID string, q AnalyticsQuery) (AnalyticsResult, error)
+}
+
+// VerificationMethod is how a VERIFIED claim was verified, as stored
+// (GtmVerificationMethod names); "" on a claim not verified, or verified
+// before the method was recorded (by a person).
+type VerificationMethod string
+
+// VerificationMethod values.
+const (
+	// VerifiedByPerson is a person vouching for the claim.
+	VerifiedByPerson VerificationMethod = "GTM_VERIFICATION_METHOD_PERSON"
+	// VerifiedQuoteFound is the server finding the excerpt on the page at
+	// the claim's source URL.
+	VerifiedQuoteFound VerificationMethod = "GTM_VERIFICATION_METHOD_QUOTE_FOUND"
+	// VerifiedCodePermalink is the server finding the excerpt in the file a
+	// commit-pinned repo permalink names, at that commit.
+	VerifiedCodePermalink VerificationMethod = "GTM_VERIFICATION_METHOD_CODE_PERMALINK"
+)
+
+// EvidenceChecker checks an agent's evidence for a fact itself
+// (internal/gtm/evidence): it reads sourceURL, a public https page or a
+// commit-pinned repo permalink, bounded in size and time and through the
+// deployment's egress guard, and reports how it found excerpt there. It
+// is called outside any transaction, only for an agent's verification.
+//
+// When excerpt is not there, or the source cannot be read, it returns an
+// error wrapping ErrEvidenceNotFound whose CallerDetail (CallerDetailError)
+// says why in fixed words the agent can act on: never the page's text, a
+// header or a dependency's error. Any other error is logged and becomes
+// ErrEvidenceNotFound with a generic reason.
+type EvidenceChecker interface {
+	CheckQuote(ctx context.Context, sourceURL, excerpt string) (VerificationMethod, error)
 }
 
 // Email sends one email through Gmail as the actor (internal/gtm/email). It
@@ -552,6 +810,9 @@ type Threads interface {
 	// MessageThreadID reads the thread id of messageID (message.get
 	// metadata), as GetThread reads.
 	MessageThreadID(ctx context.Context, userID, connectionID, messageID string) (string, error)
+	// MessageRFC822ID reads the Message-ID header of messageID (message.get
+	// metadata), as GetThread reads.
+	MessageRFC822ID(ctx context.Context, userID, connectionID, messageID string) (string, error)
 }
 
 // SendAs lists what a person's own Gmail connection can send as
@@ -565,13 +826,26 @@ type SendAs interface {
 	ListSendAs(ctx context.Context, userID, connectionID string) ([]SendAsAddress, error)
 }
 
-// SentFromReader reads back the From a sent message went out with, as the
-// mailbox recorded it (a bare lower-cased address). An Email that can
-// implements it (internal/gtm/email's Gmail, by message.get metadata);
-// SendItemEmail then checks that an alias send was not rewritten to the
-// primary address.
-type SentFromReader interface {
-	SentFrom(ctx context.Context, actor Actor, run EmailRun, messageID string) (string, error)
+// SentHeaders is what SentHeadersReader reads back of a sent message.
+type SentHeaders struct {
+	// From is the From it went out with, a bare lower-cased address.
+	From string
+	// MessageID is its Message-ID header; "" when Gmail's copy has none.
+	MessageID string
+}
+
+// SentHeadersReader reads back the headers a sent message went out with, as
+// the mailbox recorded them, in one call. An Email that can implements it
+// (internal/gtm/email's Gmail, by message.get metadata). SendItemEmail reads
+// every sent message back with it, after SENT is recorded, through the
+// send's own run and connection (the run-owner check Send makes, not a
+// person's ForUser read): it checks that an alias send was not rewritten to
+// the primary address, and stores the Message-ID, so a follow-up in thread
+// can reply to the message without anyone reading the thread from Gmail
+// first. A read whose From cannot be told returns an error and, when Gmail
+// returned one, the Message-ID still.
+type SentHeadersReader interface {
+	SentHeaders(ctx context.Context, actor Actor, run EmailRun, messageID string) (SentHeaders, error)
 }
 
 // Store is GTM's persistence, over the generated internal/store entities.
@@ -586,6 +860,11 @@ type Store interface {
 	// conflict: fn may run more than once and must do nothing outside the
 	// database. Store calls with the ctx fn receives join it.
 	InTx(ctx context.Context, fn func(ctx context.Context) error) error
+	// WithBlogPublishLock serializes an org's rendering, hosting replacement and
+	// bookkeeping across processes. It must never replay fn after an external write.
+	WithBlogPublishLock(ctx context.Context, orgID string, fn func(context.Context) error) error
+	// SnapshotBlogPost persists the exact text approved by this publication.
+	SnapshotBlogPost(ctx context.Context, publication *store.GtmPublication, title, body string) error
 
 	// ListCampaigns returns the campaigns f matches, newest first.
 	ListCampaigns(ctx context.Context, f CampaignFilter) ([]*store.GtmCampaign, error)
@@ -595,6 +874,20 @@ type Store interface {
 	CreateCampaign(ctx context.Context, row *store.GtmCampaign) error
 	// UpdateCampaign is UpdateStrategy for a campaign.
 	UpdateCampaign(ctx context.Context, row *store.GtmCampaign, expected int32) error
+	// GetCampaignUTMKey returns the org's record of utm_campaign key: the
+	// campaign that has, or had, it. ErrNotFound when no campaign has.
+	GetCampaignUTMKey(ctx context.Context, orgID, key string) (*store.GtmCampaignUtmKey, error)
+	// SetCampaignUTMKey assigns key to orgID's campaign campaignID while it
+	// has none, without moving its revision (no person changed it), and
+	// records the key (RecordCampaignUTMKey). A campaign that has a key by
+	// then is ErrRevisionConflict.
+	SetCampaignUTMKey(ctx context.Context, orgID, campaignID, key string, at time.Time) error
+	// RecordCampaignUTMKey records that row's campaign has row's key; a key
+	// already recorded is left as it is.
+	RecordCampaignUTMKey(ctx context.Context, row *store.GtmCampaignUtmKey) error
+	// ListCampaignUTMKeys returns every utm_campaign key orgID's campaign
+	// has had, oldest first.
+	ListCampaignUTMKeys(ctx context.Context, orgID, campaignID string) ([]string, error)
 
 	// ListItems returns the items f matches: scheduled ones soonest first,
 	// then the rest newest first.
@@ -696,12 +989,25 @@ type Store interface {
 	// rfc822_message_id takes the new row's. It returns how many rows it
 	// wrote. A row for an item the org does not have is a *LinkError.
 	PutEmailMessages(ctx context.Context, rows []*store.GtmEmailMessage) (int, error)
+	// HeldEmailMessageIDs returns those of gmailIDs orgID holds a message
+	// of, on any item.
+	HeldEmailMessageIDs(ctx context.Context, orgID string, gmailIDs []string) ([]string, error)
 	// ListEmailMessages returns orgID's item's stored messages, oldest
 	// first: the newest limit of them (every one for limit 0).
 	ListEmailMessages(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error)
+	// ListThreadMessages returns the stored messages of every orgID item
+	// sent in Gmail thread threadID, oldest first (by sent_at, then id):
+	// the newest limit of them (every one for limit 0).
+	ListThreadMessages(ctx context.Context, orgID, threadID string, limit int) ([]*store.GtmEmailMessage, error)
+	// RecordMessageRFC822ID sets a stored message's rfc822_message_id
+	// while it is ''; one already set is left.
+	RecordMessageRFC822ID(ctx context.Context, orgID, gmailMessageID, rfc822ID string) error
 	// RecordThreadID sets a SENT item's gmail_thread_id while it is '',
 	// without moving its revision (a backfill); one already set is left.
 	RecordThreadID(ctx context.Context, orgID, itemID, threadID string) error
+	// ListSentItemsInThread returns orgID's SENT items in Gmail thread
+	// threadID that sentBy sent, the earliest sent first.
+	ListSentItemsInThread(ctx context.Context, orgID, threadID, sentBy string) ([]*store.GtmItem, error)
 	// SetItemReplyState writes an item's needs_response and
 	// last_inbound_at, without moving its revision.
 	SetItemReplyState(ctx context.Context, orgID, itemID string, needsResponse bool, lastInboundAt *time.Time) error
@@ -709,6 +1015,90 @@ type Store interface {
 	// SENT item (response_dismissed_at and _by, needs_response false),
 	// without moving its revision. An item that is not SENT is ErrNotFound.
 	DismissItemResponse(ctx context.Context, orgID, itemID, by string, at time.Time) error
+
+	// HoldPublication inserts row as a HELD publication (status HELD
+	// whatever row says; its ID assigned when empty): the hold a publish
+	// takes before it posts. An item or channel the org does not have is a
+	// *LinkError. A live (HELD or PUBLISHED) publication of the same item to
+	// the same channel is ErrRevisionConflict: the database holds at most
+	// one, so a racing second press loses.
+	HoldPublication(ctx context.Context, row *store.GtmPublication) error
+	// RecordPublished moves orgID's publication id, HELD under hash, to
+	// PUBLISHED with rec's post id, URL and time (updated_at = rec.At). With
+	// rec.ResolvedBy it is a person's settlement of an in-doubt publish:
+	// resolved_by is written and source becomes RESOLVED. A row not HELD
+	// under hash is ErrRevisionConflict; a record the table refuses (a
+	// direct publish without a post id) is a *ValidationError.
+	RecordPublished(ctx context.Context, orgID, id, hash string, rec PublicationRecord) error
+	// ReleasePublication moves orgID's publication id, HELD under hash, to
+	// NOT_PUBLISHED with rel's failure code and settler (updated_at =
+	// rel.At), freeing its item and channel for another publish. A row not
+	// HELD under hash is ErrRevisionConflict.
+	ReleasePublication(ctx context.Context, orgID, id, hash string, rel PublicationRelease) error
+	// LivePublication returns orgID's HELD or PUBLISHED publication of item
+	// itemID to channel channelID; ErrNotFound when none.
+	LivePublication(ctx context.Context, orgID, itemID, channelID string) (*store.GtmPublication, error)
+	// CreateShareLink inserts row (its ID and token hash set by the caller).
+	CreateShareLink(ctx context.Context, row *store.GtmShareLink) error
+	// GetShareLink returns orgID's share link id.
+	GetShareLink(ctx context.Context, orgID, id string) (*store.GtmShareLink, error)
+	// ShareLinkByTokenHash returns the share link whose token hashes to
+	// hash, in any org; none is ErrNotFound.
+	ShareLinkByTokenHash(ctx context.Context, hash string) (*store.GtmShareLink, error)
+	// UpdateShareLink writes row's status, label, expiry, snapshot,
+	// activation and revocation at revision expected
+	// (ErrRevisionConflict otherwise), stamping revision expected+1.
+	UpdateShareLink(ctx context.Context, row *store.GtmShareLink, expected int32) error
+	// ListShareLinks returns the links f matches, newest first.
+	ListShareLinks(ctx context.Context, f ShareLinkFilter) ([]*store.GtmShareLink, error)
+	// RecordShareView records view on its ACTIVE link: counted moves the
+	// link's view_count, first_viewed_at and last_viewed_at; the view row
+	// is stored while the link has stored fewer than maxStored. first
+	// reports that this was the link's first counted view.
+	RecordShareView(ctx context.Context, view *store.GtmShareView, counted bool, maxStored int) (first bool, err error)
+	// ListShareViews returns orgID's views of link linkID, newest first.
+	ListShareViews(ctx context.Context, orgID, linkID string, limit, offset int) ([]*store.GtmShareView, error)
+	// ListPublications returns orgID's publications of item itemID, every
+	// channel and status, newest first: the newest limit of them (every one
+	// for limit 0).
+	ListPublications(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmPublication, error)
+
+	// GetBlog returns orgID's hosted blog; ErrNotFound when none.
+	GetBlog(ctx context.Context, orgID string) (*store.GtmBlog, error)
+	// CreateBlog inserts orgID's blog; one that exists is
+	// ErrRevisionConflict, a channel the org does not have a *LinkError.
+	CreateBlog(ctx context.Context, row *store.GtmBlog) error
+	// UpdateBlog writes the blog's settings at expected (its revision moves
+	// on); ErrRevisionConflict when it is not at expected.
+	UpdateBlog(ctx context.Context, row *store.GtmBlog, expected int32) error
+	// BumpBlogContent moves orgID's blog's content_version on and answers
+	// it.
+	BumpBlogContent(ctx context.Context, orgID string, at time.Time) (int64, error)
+	// RecordBlogPublish records a publish of the content at version: where
+	// the site lives, published_version raised to version (never lowered,
+	// never past content_version), and no publish error.
+	RecordBlogPublish(ctx context.Context, orgID string, version int64, site BlogSite, at time.Time) error
+	// RecordBlogPublishError records why the last publish did not go live.
+	RecordBlogPublishError(ctx context.Context, orgID, code string, at time.Time) error
+	// SetBlogAddress records site's hostname and custom domain, moving the
+	// content on when either changed; changed reports a change.
+	SetBlogAddress(ctx context.Context, orgID string, site BlogSite, at time.Time) (changed bool, err error)
+	// ListBlogPosts returns orgID's PUBLISHED hosted blog posts and the held
+	// ones named in also, with their items' text, newest first.
+	ListBlogPosts(ctx context.Context, orgID string, also []string) ([]BlogPost, error)
+	// BlogSlugTaken reports whether a live (HELD or PUBLISHED) post of
+	// orgID's blog holds slug.
+	BlogSlugTaken(ctx context.Context, orgID, slug string) (bool, error)
+	// ListDueBlogHolds returns orgID's held blog posts whose publish_at is
+	// at or before now.
+	ListDueBlogHolds(ctx context.Context, orgID string, now time.Time) ([]*store.GtmPublication, error)
+	// WithdrawPublication moves orgID's HELD or PUBLISHED publication id to
+	// WITHDRAWN; ErrRevisionConflict when it is neither.
+	WithdrawPublication(ctx context.Context, orgID, id string, at time.Time) error
+	// ListBlogReady returns the APPROVED and SCHEDULED long posts on
+	// channelID with no live publication there, soonest scheduled first, at
+	// most limit.
+	ListBlogReady(ctx context.Context, orgID, channelID string, limit int) ([]BlogReadyPost, error)
 
 	// GetPositioning returns orgID's positioning.
 	GetPositioning(ctx context.Context, orgID string) (*store.GtmPositioning, error)
@@ -748,6 +1138,20 @@ type Store interface {
 	// UpdateClaim is UpdateStrategy for a claim; text and category are never
 	// written.
 	UpdateClaim(ctx context.Context, row *store.GtmClaim, expected int32) error
+
+	// ListMetricSnapshots returns the metric snapshots f matches, latest
+	// period first (pgstore_metrics.go).
+	ListMetricSnapshots(ctx context.Context, f MetricSnapshotFilter) ([]*store.GtmMetricSnapshot, error)
+	// GetMetricSnapshot returns orgID's metric snapshot id.
+	GetMetricSnapshot(ctx context.Context, orgID, id string) (*store.GtmMetricSnapshot, error)
+	// CreateMetricSnapshot inserts row, assigning its ID when empty. A live
+	// value the org holds for the same metric and period is
+	// ErrMetricSnapshotExists.
+	CreateMetricSnapshot(ctx context.Context, row *store.GtmMetricSnapshot) error
+	// UpdateMetricSnapshot is UpdateStrategy for a metric snapshot; its
+	// metric and period are never written. Un-retiring onto a period that
+	// has a live value is ErrMetricSnapshotExists.
+	UpdateMetricSnapshot(ctx context.Context, row *store.GtmMetricSnapshot, expected int32) error
 
 	// ListStrategies returns the strategies f matches, newest first.
 	ListStrategies(ctx context.Context, f StrategyFilter) ([]*store.GtmStrategy, error)
@@ -865,6 +1269,8 @@ type Store interface {
 	GetAccount(ctx context.Context, orgID, id string) (*store.GtmAccount, error)
 	// GetAccountsByID returns those of ids that are orgID's accounts.
 	GetAccountsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmAccount, error)
+	// GetContactsByID returns those of ids that are orgID's contacts.
+	GetContactsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmContact, error)
 	// GetAccountByDomain returns orgID's account with domain.
 	GetAccountByDomain(ctx context.Context, orgID, domain string) (*store.GtmAccount, error)
 	// FindAccountByName returns orgID's oldest account with no domain whose
@@ -953,6 +1359,165 @@ type Store interface {
 	// CreateDraftFeedback inserts row; an item, campaign, channel or angle
 	// the org does not hold is a *LinkError.
 	CreateDraftFeedback(ctx context.Context, row *store.GtmDraftFeedback) error
+
+	// CreateCRMOutbox inserts an outbox row (its ID set by the caller).
+	CreateCRMOutbox(ctx context.Context, row *store.GtmCrmOutbox) error
+	// ListCRMOutbox returns orgID's rows in status, oldest first.
+	ListCRMOutbox(ctx context.Context, orgID string, status CRMOutboxStatus, limit, offset int) ([]*store.GtmCrmOutbox, error)
+	// GetCRMOutbox returns orgID's row id.
+	GetCRMOutbox(ctx context.Context, orgID, id string) (*store.GtmCrmOutbox, error)
+	// SettleCRMOutbox writes row's status, attempts, error, CRM ref,
+	// skipped_by and done_at while the stored row is still in status from at attempts
+	// (ErrRevisionConflict otherwise).
+	SettleCRMOutbox(ctx context.Context, row *store.GtmCrmOutbox, from CRMOutboxStatus, attempts int32) error
+	// HasPendingCRMOutbox reports whether orgID holds a PENDING row of kind
+	// for contactID.
+	HasPendingCRMOutbox(ctx context.Context, orgID string, kind CRMOutboxKind, contactID string) (bool, error)
+	// ListCRMOutboxFor returns orgID's rows in status linked to contactID,
+	// or (contactID "") to accountID or one of its contacts, oldest first,
+	// at most limit.
+	ListCRMOutboxFor(ctx context.Context, orgID string, status CRMOutboxStatus, contactID, accountID string, limit int) ([]*store.GtmCrmOutbox, error)
+	// SetContactCRMID and SetAccountCRMID record a CRM record id, writing
+	// no revision.
+	SetContactCRMID(ctx context.Context, orgID, id, system, crmID string) error
+	SetAccountCRMID(ctx context.Context, orgID, id, system, crmID string) error
+	// ListCRMConnectors returns orgID's connectors by name.
+	ListCRMConnectors(ctx context.Context, orgID string) ([]*store.GtmCrmConnector, error)
+	// GetCRMConnector returns orgID's connector id.
+	GetCRMConnector(ctx context.Context, orgID, id string) (*store.GtmCrmConnector, error)
+	// GetEnabledCRMConnector returns orgID's enabled connector
+	// (ErrNotFound: none).
+	GetEnabledCRMConnector(ctx context.Context, orgID string) (*store.GtmCrmConnector, error)
+	// SeedCRMConnector inserts a seeded connector unless the org holds its
+	// seed key or name.
+	SeedCRMConnector(ctx context.Context, row *store.GtmCrmConnector) error
+	// RefreshSeededCRMConnector rewrites a SEED row of an older version.
+	RefreshSeededCRMConnector(ctx context.Context, row *store.GtmCrmConnector) error
+	// CreateCRMConnector inserts row; a name the org holds is
+	// ErrCRMConnectorExists.
+	CreateCRMConnector(ctx context.Context, row *store.GtmCrmConnector) error
+	// UpdateCRMConnector is UpdateIdea for a connector.
+	UpdateCRMConnector(ctx context.Context, row *store.GtmCrmConnector, expected int32) error
+	// DisableOtherCRMConnectors disables orgID's connectors but keepID.
+	DisableOtherCRMConnectors(ctx context.Context, orgID, keepID string) error
+	// SetCRMConnectorSetupState writes orgID's connector id's setup_state,
+	// with no revision (ErrNotFound: no such connector).
+	SetCRMConnectorSetupState(ctx context.Context, orgID, id string, state json.RawMessage) error
+	// GetOrgSettings returns orgID's settings (ErrNotFound: none saved).
+	GetOrgSettings(ctx context.Context, orgID string) (*store.GtmOrgSetting, error)
+	// PutOrgSettings inserts (expected 0) or rewrites at revision expected;
+	// ErrRevisionConflict otherwise.
+	PutOrgSettings(ctx context.Context, row *store.GtmOrgSetting, expected int32) error
+	// PutEventPreferences writes row's event preferences (the event_*
+	// columns) and updated_by on orgID's settings row, as PutOrgSettings
+	// does: insert at expected 0 (the other settings their defaults), else
+	// rewrite at revision expected, moving the row's one revision. The
+	// other settings are never written.
+	PutEventPreferences(ctx context.Context, row *store.GtmOrgSetting, expected int32) error
+
+	// Events (pgstore_events.go). ListEvents returns the events f
+	// matches, by first day, then name, then id.
+	ListEvents(ctx context.Context, f EventFilter) ([]*store.GtmEvent, error)
+	// GetEvent returns orgID's event id.
+	GetEvent(ctx context.Context, orgID, id string) (*store.GtmEvent, error)
+	// GetEventsByID returns those of ids that are orgID's events.
+	GetEventsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmEvent, error)
+	// FindEventBySourceRef returns orgID's event from kind with ref.
+	FindEventBySourceRef(ctx context.Context, orgID string, kind EventSourceKind, ref string) (*store.GtmEvent, error)
+	// FindEventByNameDay returns orgID's event named name (trimmed,
+	// white space collapsed, case-insensitively) whose first day is day's.
+	FindEventByNameDay(ctx context.Context, orgID, name string, day time.Time) (*store.GtmEvent, error)
+	// CreateEvent inserts row, assigning its ID when empty. One the org
+	// holds (the same name on the same first day, or the same record of
+	// the same source) is ErrEventExists; a campaign or source the org does
+	// not have is a *LinkError.
+	CreateEvent(ctx context.Context, row *store.GtmEvent) error
+	// UpdateEvent is UpdateStrategy for an event (its source kind, ref
+	// and creator are never written); a rename onto another event's name
+	// and day is ErrEventExists.
+	UpdateEvent(ctx context.Context, row *store.GtmEvent, expected int32) error
+	// DeleteEvent deletes orgID's event id with its contact links, and
+	// unlinks its items; a missing one is ErrNotFound.
+	DeleteEvent(ctx context.Context, orgID, id string) error
+	// ListEventContacts returns the event contacts f matches.
+	ListEventContacts(ctx context.Context, f EventContactFilter) ([]*store.GtmEventContact, error)
+	// GetEventContact returns contactID's link to orgID's eventID.
+	GetEventContact(ctx context.Context, orgID, eventID, contactID string) (*store.GtmEventContact, error)
+	// CreateEventContact inserts row; a contact already linked to the
+	// event is ErrRevisionConflict, and an event, contact or item the org
+	// does not have a *LinkError.
+	CreateEventContact(ctx context.Context, row *store.GtmEventContact) error
+	// UpdateEventContact writes row's role, note, follow-up item and
+	// updated_by at revision expected (ErrRevisionConflict otherwise).
+	UpdateEventContact(ctx context.Context, row *store.GtmEventContact, expected int32) error
+	// DeleteEventContact removes contactID's link to orgID's eventID and
+	// reports whether it did.
+	DeleteEventContact(ctx context.Context, orgID, eventID, contactID string) (bool, error)
+	// ListEventSources returns orgID's event sources, oldest first.
+	ListEventSources(ctx context.Context, orgID string) ([]*store.GtmEventSource, error)
+	// GetEventSource returns orgID's event source id.
+	GetEventSource(ctx context.Context, orgID, id string) (*store.GtmEventSource, error)
+	// CountEventSources counts orgID's event sources.
+	CountEventSources(ctx context.Context, orgID string) (int64, error)
+	// SeedEventSources inserts rows (their IDs set by the caller), each
+	// skipped when its org already reads its URL.
+	SeedEventSources(ctx context.Context, rows []*store.GtmEventSource) error
+	// CreateEventSource inserts row (its ID set by the caller); a URL the
+	// org reads is ErrEventSourceExists.
+	CreateEventSource(ctx context.Context, row *store.GtmEventSource) error
+	// UpdateEventSource writes row's kind, URL, label, enabled and
+	// updated_by at revision expected (ErrRevisionConflict otherwise); a
+	// URL the org reads in another source is ErrEventSourceExists.
+	UpdateEventSource(ctx context.Context, row *store.GtmEventSource, expected int32) error
+	// RecordEventSourceRead writes the finder's read of orgID's source id
+	// (last_read_at, last_count, last_error), writing no revision; a
+	// missing one is ErrNotFound.
+	RecordEventSourceRead(ctx context.Context, orgID, id string, read EventSourceRead) error
+	// DeleteEventSource deletes orgID's source id, unlinking its events; a
+	// missing one is ErrNotFound.
+	DeleteEventSource(ctx context.Context, orgID, id string) error
+
+	// Signals (pgstore_signals.go). ListSignalMonitors returns orgID's
+	// monitors in one of statuses (any, when none), oldest first.
+	ListSignalMonitors(ctx context.Context, orgID string, statuses []SignalMonitorStatus) ([]*store.GtmSignalMonitor, error)
+	// CountSignalMonitors counts orgID's monitors.
+	CountSignalMonitors(ctx context.Context, orgID string) (int64, error)
+	// GetSignalMonitor returns orgID's monitor id.
+	GetSignalMonitor(ctx context.Context, orgID, id string) (*store.GtmSignalMonitor, error)
+	// CreateSignalMonitor inserts row (its ID set by the caller); a
+	// campaign the org does not have is a *LinkError.
+	CreateSignalMonitor(ctx context.Context, row *store.GtmSignalMonitor) error
+	// UpdateSignalMonitor is UpdateStrategy for a monitor.
+	UpdateSignalMonitor(ctx context.Context, row *store.GtmSignalMonitor, expected int32) error
+	// DeleteSignalMonitor deletes orgID's monitor id, unlinking its
+	// signals; a missing one is ErrNotFound.
+	DeleteSignalMonitor(ctx context.Context, orgID, id string) error
+	// ListSignals returns the signals f matches.
+	ListSignals(ctx context.Context, f SignalFilter) ([]*store.GtmSignal, error)
+	// CountSignals counts orgID's signals in status.
+	CountSignals(ctx context.Context, orgID string, status SignalStatus) (int64, error)
+	// GetSignal returns orgID's signal id.
+	GetSignal(ctx context.Context, orgID, id string) (*store.GtmSignal, error)
+	// FindSignal returns orgID's signal from source with externalID.
+	FindSignal(ctx context.Context, orgID string, source SignalSource, externalID string) (*store.GtmSignal, error)
+	// StoredSignalIDs returns those of externalIDs orgID has a signal for
+	// from source.
+	StoredSignalIDs(ctx context.Context, orgID string, source SignalSource, externalIDs []string) ([]string, error)
+	// InsertSignals inserts rows (their IDs set by the caller) in one
+	// statement, skipping each the org already has from its source (the
+	// unique index), and returns the IDs it inserted. A monitor, contact or
+	// item the org does not have is a *LinkError.
+	InsertSignals(ctx context.Context, rows []*store.GtmSignal) ([]string, error)
+	// UpdateSignal writes row's status, reply URL, decision, dismiss
+	// reason and links at revision expected, moving it on; a row that moved
+	// on is ErrRevisionConflict.
+	UpdateSignal(ctx context.Context, row *store.GtmSignal, expected int32) error
+	// MarkSignalsDigested stamps digested_at on those of orgID's ids not
+	// stamped yet, writing no revision, and returns how many it stamped.
+	MarkSignalsDigested(ctx context.Context, orgID string, ids []string, at time.Time) (int64, error)
+	// SweepSignals applies the retention rules to orgID's signals as of
+	// now (SignalBelowThresholdTTL, SignalDismissedTextTTL, SignalNewTTL).
+	SweepSignals(ctx context.Context, orgID string, now time.Time) (SignalSweep, error)
 }
 
 // Deps are the service's collaborators.
@@ -1019,4 +1584,18 @@ type Deps struct {
 	// workflow template available.
 	// forge:optional-dep
 	Tools ToolCatalog
+	// ShareNotices tells a share link's creator of its first open (the
+	// Inbox notice); nil records the open only.
+	// forge:optional-dep
+	ShareNotices ShareNotices
+	// BlogHost publishes the org's hosted blog site (control-plane); nil
+	// means this deployment cannot host a blog, and every blog write is
+	// ErrBlogUnavailable.
+	// forge:optional-dep
+	BlogHost BlogHost
+	// Evidence checks an agent's evidence for a fact itself; nil means an
+	// agent cannot verify a fact (ErrEvidenceUnavailable), and a person
+	// still can.
+	// forge:optional-dep
+	Evidence EvidenceChecker
 }

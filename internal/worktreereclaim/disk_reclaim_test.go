@@ -46,7 +46,10 @@ func TestSweepReclaimsArchivedCheckoutsTheProtocolLeft(t *testing.T) {
 	write(t, filepath.Join(work, "wip.txt"), "only here\n")
 	archive(t, work, "row-work", now.Add(-48*time.Hour))
 
-	rep := s.r.SweepMachine(context.Background(), s.opts(SweepOn))
+	// The approval path, which only a pass with auto-capture off takes.
+	opts := s.opts(SweepOn)
+	opts.CaptureIdle = -1
+	rep := s.r.SweepMachine(context.Background(), opts)
 	e := entryFor(t, rep, stale)
 	if e.Outcome != OutcomeReclaimed || e.CaptureRef == "" || exists(stale) {
 		t.Fatalf("archived, clean and pushed, past the grace: %+v exists=%v; want reclaimed with a capture", e, exists(stale))

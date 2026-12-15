@@ -266,6 +266,7 @@ func (s *Service) RegisterOutboundConnection(
 			"the registry reports it detached until its first keepalive re-creates the lease",
 			"error", err, "daemonID", daemonID, "userID", userID)
 	}
+	s.warnIfFarBehind(ctx, userID, daemonID, daemonBuildFromRegister(reg))
 
 	outboundOrg, outboundOrgUnresolved := s.machineOrgAtConnect(ctx, userID, daemonID, org)
 	conn := &daemonConnection{
@@ -280,21 +281,24 @@ func (s *Service) RegisterOutboundConnection(
 		daemonType:             reg.GetDaemonType(),
 		boundCredential:        true,
 		drainsOnRestartRequest: reg.GetDrainsOnRestartRequest(),
-		connectedAt:            now,
-		lastActivity:           now,
-		lastReceived:           now,
-		attachedAt:             now,
-		stream:                 &outboundStream{stream: stream, cancel: cancel},
-		attachSource:           db.DaemonAttachmentSourceOutbound,
-		podIP:                  &podIP,
-		podPort:                &podPort,
-		sendCh:                 make(chan *reliantv1.ServerMessage, 256),
-		link:                   newLinkState(now),
-		done:                   make(chan struct{}),
-		pendingCommands:        make(map[string]chan *reliantv1.DaemonCommandResponse),
-		pendingToolRequests:    make(map[string]chan *toolexec.ToolExecutionResponse),
-		terminalSubs:           make(map[string][]*toolexec.TerminalOutputQueue),
-		processOutputSubs:      make(map[string][]chan *toolexec.ProcessOutputEvent),
+		// As the inbound path keeps it: the fleet gauges, the connected
+		// event and a re-created lease all read the build from here.
+		build:               daemonBuildFromRegister(reg),
+		connectedAt:         now,
+		lastActivity:        now,
+		lastReceived:        now,
+		attachedAt:          now,
+		stream:              &outboundStream{stream: stream, cancel: cancel},
+		attachSource:        db.DaemonAttachmentSourceOutbound,
+		podIP:               &podIP,
+		podPort:             &podPort,
+		sendCh:              make(chan *reliantv1.ServerMessage, 256),
+		link:                newLinkState(now),
+		done:                make(chan struct{}),
+		pendingCommands:     make(map[string]chan *reliantv1.DaemonCommandResponse),
+		pendingToolRequests: make(map[string]chan *toolexec.ToolExecutionResponse),
+		terminalSubs:        make(map[string][]*toolexec.TerminalOutputQueue),
+		processOutputSubs:   make(map[string][]chan *toolexec.ProcessOutputEvent),
 	}
 
 	// Register connection.

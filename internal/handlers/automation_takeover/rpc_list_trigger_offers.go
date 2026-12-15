@@ -14,8 +14,9 @@ import (
 
 // ListTriggerOffers lists the caller's live offers, each with the offered
 // trigger's definition (values withheld, as an admin sees it). An offer found
-// dead as it is read (expired, a party left, the trigger re-owned) is settled
-// and left out. Person-only, like accepting: the liveness check reads other
+// dead as it is read (expired, a party left, the trigger re-owned) is left
+// out, and its row is left as it is: this is a read, and the write that next
+// acts on the offer settles it. Person-only, like accepting: the liveness check reads other
 // people's membership, which a credential bound to another org cannot.
 func (s *Service) ListTriggerOffers(
 	ctx context.Context,

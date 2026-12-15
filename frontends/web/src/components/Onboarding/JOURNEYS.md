@@ -35,12 +35,17 @@ The URL is the source of truth for what is open:
 ?tour=wf-new               a bare step id (step ids are unique across journeys)
 ?tour=workflows            the journey's first step
 ?tour=pick / pick:menu     the journey picker (after onboarding / from a menu)
+?tour=pick:menu:forge      … opened with a journey selected
 ?tour=chat-and-sidebars    a retired single-tour id: opens its successor journey
 ```
 
 The picker's entries in Reliant: the nav footer's **Help › Take a tour**
 (`Layout/sidebar/HelpMenu.tsx`), the command palette, Settings › About, the
 Setup Guide's "Take a tour" and the chat home's "Prefer a quick tour first?".
+A person with no tour recorded at all is offered it once, quietly, by the
+"Take a 2-minute tour" card on Projects and on an app's Overview
+(`TourOffer.tsx`; with forge selected when they have no machine). Onboarding
+still ends without one.
 
 The root route **retains `?tour=` across navigations** that don't name it
 (`routes.tsx`, `retainTourParam`). So a journey can span pages that the user
@@ -376,7 +381,7 @@ Declared today, matching journeys-spec §6: `workflow:draftCreated`,
 `checklist:itemCompleted`. The last one is emitted by the checklist store; the
 emit sites for the rest are the content work.
 
-## Shells (Reliant and forge.reliantlabs.io)
+## Shells (Reliant and the forge brand)
 
 The engine runs in both shells. The forge shell has no daemon, chat, settings
 service or signed-in user. To run journeys there, call this once at boot,
@@ -384,7 +389,7 @@ before rendering:
 
 ```ts
 import { setTourShell, setTourStorage, localStorageTourStorage } from "@/components/Onboarding/tourShell";
-setTourShell("forge");                                    // the hostname forge.reliantlabs.io implies it too
+setTourShell("forge");                                    // a forge journey (lib/forgeJourney.ts) implies it too
 setTourStorage(localStorageTourStorage("forge.tour.v1")); // instead of settings RPCs
 ```
 
@@ -408,28 +413,16 @@ by ForgeShell/landingJourney.ts:
 - `workflows` never runs there; a card links to Reliant
   (`<APP_URL>/?journey=workflows`).
 
-The public demo host (`demo.reliantlabs.io`, the `demo` shell,
-`demoShellRoutes.tsx`) boots the tour as the forge shell does, but with
-`memoryTourStorage()`: nothing is remembered. Its pages render in the app's
-one shell with the demo's nav (`Forge/Demo/demoNavConfig.ts`), so its steps ring the
-same anchors as the app's ("The nav's anchors", above). A bare entry **opens
-on the Home** (`/forge/demo?section=home`), free to explore:
-- The Home's hero and the action row under every page's header offer **Take
-  the tour** (`TOUR_START`, `Forge/Demo/DemoScreenActions.tsx`). Nothing starts
-  the tour by itself. (`DemoTourToast` has rendered nothing since #2334.)
-- On the demo host the tour walks the **sample app's own console pages**
-  (`/forge/p/shop/…`, the led console a visitor explores): each step's route is
-  built per shell in `journeys/forge.tsx` (`stop`). The root route keeps
-  `?tour=` across the console's links (`retainTourParam`), and an older
-  `/forge/demo?view=…&tour=…` link is redirected to the console page it names
-  (`consoleTourHref`), which is also where Reliant's and the forge shell's
-  `/forge/demo` hand a tour off to.
-- `Forge/Demo/tips` explains each page (below, "Page tours"). Its card opens by
-  itself on a section's first visit this session; tips are off while the tour
-  is open.
-
-The forge journey runs its own cut there, chosen with `isAvailable`
-(`lib/demoTour.ts`, runtime config `DEMO_TOUR`).
+The public demo host (`demo.reliantlabs.io`) is the production build in
+fixture mode under the demo layer (`src/lib/demoLayer.ts`, `src/demoLayer/`),
+whose own tour supersedes this journey (below). Until 2026-12-01 it was a
+separate demo bundle, the `demo` shell, which ran this journey on its own cut
+(`lib/demoTour.ts`, runtime config `DEMO_TOUR`) through the demo's tour hooks
+(`tourShell.ts` `setDemoTourHooks`). That bundle is deleted and nothing
+installs those hooks any more, so the "demo" columns below are what the
+journey still declares for a demo host, not what any host runs; its step ids
+remain a link surface, which the public demo's tour resolves
+(`DEMO_TOUR_ALIASES`).
 
 **Signed in, on either app host, it walks the sample app inside the shell**
 (`/forge/p/sample_shop/…`, `Forge/Sample/sampleApp.ts`): the shell's real nav
@@ -446,7 +439,8 @@ started (`returnToStart`). While the tour is live (`onLiveChange`, below) the
 switcher lists "shop (sample)"; when it stops, the row goes and the sample's
 cache is cleared. A signed-in `/forge/demo` or `/demo` link opens the page it
 names there (`Forge/Sample/ForgeDemoEntry.ts`). Signed out, those links leave
-for the demo host (`Forge/Demo/demoHandoff.ts`), where the demo's cut runs.
+for the demo host (`Forge/Demo/demoHandoff.ts`), whose demo layer resolves
+them (`src/demoLayer/legacyLinks.ts`).
 
 **In fixture mode** (the hosted preview and the visual harness:
 `lib/fixturesConfig.ts`) the whole world is the shop pack, so there is no
@@ -502,37 +496,6 @@ The short cut takes the best moments only; each view's tip covers the rest.
 `forgeJourney.test.tsx` pins it. `finish` returns null on the demo host, so
 the visitor stays on the console.
 
-### Page tours (the demo)
-
-The public demo gives each page one compact, non-modal explanation: what it
-is, why it helps, and how to use it (2–3 sentences). Done closes it and leaves an
-accessible `?` restore button. Secondary agent help is a click/tap/keyboard
-disclosure, not hover-only. Deploy yours free is primary (the only button on a phone), Install forge and Sign up free secondary.
-There is no global toast or automatic local multi-stop sequence.
-
-A section's first visit this session opens that page's explanation by itself
-on a laptop; a reload, coming back, or a sub-page does not (a phone gets a
-closed "About this page" disclosure instead). `DemoTips` owns `PageEntryTour`,
-with Done (and "How an agent helps", where the page has no agent card of its
-own) inside its callout. There is no full-site
-sequence or prerequisite action. `?` replays it. Same-page filters, polling and
-rerenders do not restart it. Legacy `/forge/demo?view=logs&tour=forge:fg-logs`
-explains Logs.
-Phone callouts use a bottom sheet after the drawer closes; their targets scroll
-into view above it. No auth or modal is required to explore.
-
-Copy and a single optional anchor live in `tips/tipCopy.ts`; page mapping is
-`tips/tipKeys.ts`: every page the demo's nav lists has a tip (the pages it does
-not serve, `DEMO_HIDDEN_PAGES`, have none). `DemoTipsAndToast.test.tsx` pins automatic entry, Done /
-restore, current-page legacy links, real navigation and plain-language copy.
-
-| Event | Props |
-|---|---|
-| `demo_tip_shown`, `demo_tip_dismissed`, `demo_tips_exited` | `tip` |
-| `demo_page_tour_started`, `demo_page_tour_completed` | `tip` |
-| `demo_page_tour_exited` | `tip, at` (the stop it was on) |
-| `demo_cta_clicked` | `cta: signup\|install, placement: banner\|corner\|end_card\|page_card\|toast\|tour_intro` |
-
 ## Analytics (through `trackEvent`)
 
 | Event | Props |
@@ -541,10 +504,12 @@ restore, current-page legacy links, real navigation and plain-language copy.
 | `journey_step_viewed` | `journey, step, version, step_index, total_steps` |
 | `journey_step_completed` | `journey, step, version, via: action\|next\|skip, duration_ms, signal?` |
 | `journey_completed` | `journey, version, duration_ms` |
-| `journey_skipped` | `journey, step, version` (`journey: "none", step: "picker"` when the picker is dismissed) |
+| `journey_skipped` | `journey, step, version` (`journey: "none", step: "picker"` when the picker is dismissed; `step: "offer"` when the first-visit offer is) |
+| `onboarding_tour_chosen` | `from: starter_heading\|first_visit_offer` (the chat home's link; the first-visit offer's Start the tour) |
 | `journey_offered` | `journey, version, reason: version_bump` |
 | `onboarding_completed` | Also carries `journey`. The tour sends it at Finish; the setup flow sends the landing journey. |
 | `tour_deferred_mobile` | — |
+| `demo_cta_clicked` | `cta: signup\|deploy\|install, placement` (the public demo's calls to action: `src/demoLayer/signup.ts`, `Forge/Demo/DemoCta.tsx`) |
 
 ## Testing your journey
 

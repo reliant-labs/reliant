@@ -58,6 +58,20 @@ const (
 	// ForgeAPIDisabled: the operator turned the forge rpc surface off
 	// (RELIANT_DISABLE_FORGE_API). FailedPrecondition.
 	ForgeAPIDisabled = "forge_api_disabled"
+	// ForgeCommandFailed: the machine ran forge for a forge.* rpc and forge
+	// exited non-zero with no report (handlers/forge). FailedPrecondition;
+	// the message is the machine's own account of it, forge's stderr
+	// included, which the client shows as the reason rather than calling
+	// the machine unreachable. The machine answered: retrying the same state
+	// gives the same answer.
+	ForgeCommandFailed = "forge_command_failed"
+	// MachineForgeTooOld: ForgeCommandFailed whose cause is that the
+	// machine's forge is older than the project's forge.yaml pins and the
+	// pinned forge could not be fetched, so updating Reliant on that machine
+	// fixes it. FailedPrecondition, with a google.rpc.ErrorInfo detail
+	// (reason MACHINE_FORGE_TOO_OLD, domain reliantlabs.io) whose metadata
+	// carries machine_forge_version, project_forge_version and daemon_id.
+	MachineForgeTooOld = "machine_forge_too_old"
 	// FileTooLargeToDownload: DownloadFile on a file over its whole-file cap
 	// (25 MB). FailedPrecondition; the message names the size and the cap.
 	FileTooLargeToDownload = "file_too_large_to_download"

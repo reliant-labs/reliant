@@ -70,13 +70,14 @@ type ReliantWebConfig struct {
 	ControlPlaneApiUrl string `protobuf:"bytes,2,opt,name=control_plane_api_url,json=controlPlaneApiUrl,proto3" json:"control_plane_api_url,omitempty"`
 	GatewayUrl         string `protobuf:"bytes,3,opt,name=gateway_url,json=gatewayUrl,proto3" json:"gateway_url,omitempty"`
 	AppUrl             string `protobuf:"bytes,4,opt,name=app_url,json=appUrl,proto3" json:"app_url,omitempty"`
-	// 37: the next free number (24 and 11-15, 17 are reserved).
-	GtmAssetsOrigin string `protobuf:"bytes,34,opt,name=gtm_assets_origin,json=gtmAssetsOrigin,proto3" json:"gtm_assets_origin,omitempty"`
-	ForgeAppHost    string `protobuf:"bytes,23,opt,name=forge_app_host,json=forgeAppHost,proto3" json:"forge_app_host,omitempty"`
-	DemoTelemetry   string `protobuf:"bytes,25,opt,name=demo_telemetry,json=demoTelemetry,proto3" json:"demo_telemetry,omitempty"`
-	DemoTour        string `protobuf:"bytes,26,opt,name=demo_tour,json=demoTour,proto3" json:"demo_tour,omitempty"`
-	DemoDataSource  string `protobuf:"bytes,27,opt,name=demo_data_source,json=demoDataSource,proto3" json:"demo_data_source,omitempty"`
-	DemoDataUrl     string `protobuf:"bytes,28,opt,name=demo_data_url,json=demoDataUrl,proto3" json:"demo_data_url,omitempty"`
+	// 39: the next free number (24 and 11-15, 17 are reserved).
+	GtmAssetsOrigin  string `protobuf:"bytes,34,opt,name=gtm_assets_origin,json=gtmAssetsOrigin,proto3" json:"gtm_assets_origin,omitempty"`
+	ForgeAppHost     string `protobuf:"bytes,23,opt,name=forge_app_host,json=forgeAppHost,proto3" json:"forge_app_host,omitempty"`
+	CanonicalAppHost string `protobuf:"bytes,37,opt,name=canonical_app_host,json=canonicalAppHost,proto3" json:"canonical_app_host,omitempty"`
+	DemoTelemetry    string `protobuf:"bytes,25,opt,name=demo_telemetry,json=demoTelemetry,proto3" json:"demo_telemetry,omitempty"`
+	DemoTour         string `protobuf:"bytes,26,opt,name=demo_tour,json=demoTour,proto3" json:"demo_tour,omitempty"`
+	DemoDataSource   string `protobuf:"bytes,27,opt,name=demo_data_source,json=demoDataSource,proto3" json:"demo_data_source,omitempty"`
+	DemoDataUrl      string `protobuf:"bytes,28,opt,name=demo_data_url,json=demoDataUrl,proto3" json:"demo_data_url,omitempty"`
 	// ── The public demo layer (this bundle in fixture mode) ───────────────
 	DemoLayer     string `protobuf:"bytes,35,opt,name=demo_layer,json=demoLayer,proto3" json:"demo_layer,omitempty"`
 	DemoSignupUrl string `protobuf:"bytes,36,opt,name=demo_signup_url,json=demoSignupUrl,proto3" json:"demo_signup_url,omitempty"`
@@ -98,6 +99,7 @@ type ReliantWebConfig struct {
 	DownloadBaseUrl string `protobuf:"bytes,21,opt,name=download_base_url,json=downloadBaseUrl,proto3" json:"download_base_url,omitempty"`
 	// 32: 30 and 31 are identity_data_links and org_routes.
 	ChangesUi         string `protobuf:"bytes,32,opt,name=changes_ui,json=changesUi,proto3" json:"changes_ui,omitempty"`
+	RunbooksUi        string `protobuf:"bytes,38,opt,name=runbooks_ui,json=runbooksUi,proto3" json:"runbooks_ui,omitempty"`
 	CliDefaultsBaked  string `protobuf:"bytes,22,opt,name=cli_defaults_baked,json=cliDefaultsBaked,proto3" json:"cli_defaults_baked,omitempty"`
 	IdentityDataLinks string `protobuf:"bytes,30,opt,name=identity_data_links,json=identityDataLinks,proto3" json:"identity_data_links,omitempty"`
 	// ── Routing ───────────────────────────────────────────────────────────
@@ -174,6 +176,13 @@ func (x *ReliantWebConfig) GetGtmAssetsOrigin() string {
 func (x *ReliantWebConfig) GetForgeAppHost() string {
 	if x != nil {
 		return x.ForgeAppHost
+	}
+	return ""
+}
+
+func (x *ReliantWebConfig) GetCanonicalAppHost() string {
+	if x != nil {
+		return x.CanonicalAppHost
 	}
 	return ""
 }
@@ -318,6 +327,13 @@ func (x *ReliantWebConfig) GetChangesUi() string {
 	return ""
 }
 
+func (x *ReliantWebConfig) GetRunbooksUi() string {
+	if x != nil {
+		return x.RunbooksUi
+	}
+	return ""
+}
+
 func (x *ReliantWebConfig) GetCliDefaultsBaked() string {
 	if x != nil {
 		return x.CliDefaultsBaked
@@ -343,7 +359,7 @@ var File_reliant_config_v1_web_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_web_config_proto_rawDesc = "" +
 	"\n" +
-	"\"reliant/config/v1/web_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xc9L\n" +
+	"\"reliant/config/v1/web_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xaaU\n" +
 	"\x10ReliantWebConfig\x12\xa0\x03\n" +
 	"\aapi_url\x18\x01 \x01(\tB\x86\x03\x82\xce\x18\x81\x03\n" +
 	"\aAPI_URL*\xe1\x02Origin of the reliant api-server (Connect RPCs, the terminal WebSocket). Also what the onboarding's `reliant daemon start` command tells a daemon to dial. Unset: the generated dev floor (src/lib/apiurl_gen.ts). Under the Vite dev server the browser calls its own origin and the dev proxy forwards to the API, so this is only the CLI-command value there.r\x12\n" +
@@ -355,11 +371,13 @@ const file_reliant_config_v1_web_config_proto_rawDesc = "" +
 	"\vGATEWAY_URL*\xbf\x01Origin of the daemon gateway (ToolsDaemonService). The browser never dials it; the onboarding renders it into the `reliant daemon start` command, which cannot derive it for a loopback server.R\n" +
 	"gatewayUrl\x12\x98\x02\n" +
 	"\aapp_url\x18\x04 \x01(\tB\xfe\x01\x82\xce\x18\xf9\x01\n" +
-	"\aAPP_URL*\xed\x01This app's own public origin: the base of every URL that leaves the process and comes back (the OAuth redirectTo). Unset: the document origin in a browser; in the desktop app, whose origin no system browser can reach, the hosted default.R\x06appUrl\x12\xfa\x04\n" +
-	"\x11gtm_assets_origin\x18\" \x01(\tB\xcd\x04\x82\xce\x18\xc8\x04\n" +
-	"\x11GTM_ASSETS_ORIGIN*\xb2\x04The origin (scheme://host[:port]) the GTM assets bucket's presigned URLs name, which a browser PUTs uploads to and loads previews from. With path-style addressing (GTM_ASSETS_PATH_STYLE) it is GTM_ASSETS_PUBLIC_ENDPOINT's origin; with virtual-hosted S3 it is https://<bucket>.s3.<region>.amazonaws.com. Set to an https origin, or loopback http: the runtime Content-Security-Policy allows it for connect-src and media-src (vite-plugin-csp.ts). Unset, or plain http off loopback: GTM uploads and video previews to a bucket off this origin and loopback are blocked.R\x0fgtmAssetsOrigin\x12\xef\x02\n" +
-	"\x0eforge_app_host\x18\x17 \x01(\tB\xc8\x02\x82\xce\x18\xc3\x02\n" +
-	"\x0eFORGE_APP_HOST\x1a\x14forge.reliantlabs.io*\x9a\x02Hostname that serves the Forge by Reliant brand of this same bundle. Every host mounts the one shell (the same routes and pages); a document loaded on this host shows it with forge branding, every other host with Reliant's. Also the origin the public demo's links into the app open.R\fforgeAppHost\x12\x81\x03\n" +
+	"\aAPP_URL*\xed\x01This app's own public origin: the base of every URL that leaves the process and comes back (the OAuth redirectTo). Unset: the document origin in a browser; in the desktop app, whose origin no system browser can reach, the hosted default.R\x06appUrl\x12\xcc\x05\n" +
+	"\x11gtm_assets_origin\x18\" \x01(\tB\x9f\x05\x82\xce\x18\x9a\x05\n" +
+	"\x11GTM_ASSETS_ORIGIN*\x84\x05The origin (scheme://host[:port]) the GTM assets bucket's presigned URLs name, which a browser PUTs uploads to and loads previews from. With path-style addressing (GTM_ASSETS_PATH_STYLE) it is GTM_ASSETS_PUBLIC_ENDPOINT's origin; with virtual-hosted S3 it is https://<bucket>.s3.<region>.amazonaws.com; with Cloud Storage (GTM_ASSETS_BACKEND=gcs) it is https://storage.googleapis.com. Set to an https origin, or loopback http: the runtime Content-Security-Policy allows it for connect-src and media-src (vite-plugin-csp.ts). Unset, or plain http off loopback: GTM uploads and video previews to a bucket off this origin and loopback are blocked.R\x0fgtmAssetsOrigin\x12\xd9\x04\n" +
+	"\x0eforge_app_host\x18\x17 \x01(\tB\xb2\x04\x82\xce\x18\xad\x04\n" +
+	"\x0eFORGE_APP_HOST\x1a\x14forge.reliantlabs.io*\x84\x04A second host serving this same bundle. Defaults to forge.reliantlabs.io for existing configurations; deployments retiring that host must explicitly set this to an empty string. When configured, an OAuth or magic-link sign-in started on that host returns to it, a GitHub connect started there lands back there, and CANONICAL_APP_HOST redirects page loads away from it. It never picks the brand (the forge journey does: ?journey=forge, a /claim entry, a held landing journey or a forge tour in progress, on any host).R\fforgeAppHost\x12\xa4\x03\n" +
+	"\x12canonical_app_host\x18% \x01(\tB\xf5\x02\x82\xce\x18\xf0\x02\n" +
+	"\x12CANONICAL_APP_HOST*\xd9\x02The canonical app host (e.g. app.reliantlabs.io). Set, with FORGE_APP_HOST also set: a page load on the FORGE_APP_HOST host is sent to the same path, query and fragment on this host before the app boots, except the sign-in and OAuth return paths, which finish on the host that started them. Unset (the default): no redirect, and nothing changes.R\x10canonicalAppHost\x12\x81\x03\n" +
 	"\x0edemo_telemetry\x18\x19 \x01(\tB\xd9\x02\x82\xce\x18\xd4\x02\n" +
 	"\x0eDEMO_TELEMETRY\x1a\x06replay*\xa1\x02What the demo host records about its anonymous visitors, under service reliant-forge-demo. \"replay\": page and tour analytics and masked session replay. \"analytics\": page and tour analytics only. \"off\": nothing. A browser that sends Do Not Track or Global Privacy Control is never recorded.J\x06replayJ\tanalyticsJ\x03offR\rdemoTelemetry\x12\xea\x01\n" +
 	"\tdemo_tour\x18\x1a \x01(\tB\xcc\x01\x82\xce\x18\xc7\x01\n" +
@@ -408,7 +426,10 @@ const file_reliant_config_v1_web_config_proto_rawDesc = "" +
 	"\n" +
 	"changes_ui\x18  \x01(\tB\xa0\x02\x82\xce\x18\x9b\x02\n" +
 	"\n" +
-	"CHANGES_UI*\x8c\x02\"true\": show the Experiments row in the forge console's nav (Forge Changes: remote config, gradual rollouts and A/B tests, components/Forge/Experiments). Unset: hidden, though /forge/p/<app>/experiments still opens. Set it once the control plane serves ChangesService.R\tchangesUi\x12\xe3\x02\n" +
+	"CHANGES_UI*\x8c\x02\"true\": show the Experiments row in the forge console's nav (Forge Changes: remote config, gradual rollouts and A/B tests, components/Forge/Experiments). Unset: hidden, though /forge/p/<app>/experiments still opens. Set it once the control plane serves ChangesService.R\tchangesUi\x12\xfb\x02\n" +
+	"\vrunbooks_ui\x18& \x01(\tB\xd9\x02\x82\xce\x18\xd4\x02\n" +
+	"\vRUNBOOKS_UI*\xc4\x02\"true\": show the Runbooks row under Observability in the forge console's nav, and the Runbooks panel on an issue (components/Forge/Observability/Runbooks). Unset: both hidden, though /forge/p/<app>/observability/runbooks still opens (an alert's runbook_url links there). Set it once the control plane serves RunbooksService.R\n" +
+	"runbooksUi\x12\xe3\x02\n" +
 	"\x12cli_defaults_baked\x18\x16 \x01(\tB\xb4\x02\x82\xce\x18\xaf\x02\n" +
 	"\x12CLI_DEFAULTS_BAKED*\x98\x02\"true\": the `reliant` binary released beside this deployment has its server, gateway and auth defaults compiled in, so the copy-paste CLI commands render bare instead of behind RELIANT_*= overrides. Only the release knows this; set it where that release is the one users download.R\x10cliDefaultsBaked\x12\xa5\x03\n" +
 	"\x13identity_data_links\x18\x1e \x01(\tB\xf4\x02\x82\xce\x18\xef\x02\n" +

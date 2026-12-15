@@ -47,6 +47,7 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 		"run_retention",
 		// The deleted-project purge (internal/db/project_schedule.go).
 		"project_purge",
+		"project_app_deletions",
 		"account_recorder",
 		"streaming_hub",
 		"temporal_client",

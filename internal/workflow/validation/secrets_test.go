@@ -380,3 +380,59 @@ func TestSecretRefsAreParserOutputNotAuthored(t *testing.T) {
 	_, err := parseForTest(src)
 	require.Error(t, err, "secret_refs is bound from the declarations; it cannot be written")
 }
+
+func secretAskWorkflow(entry string) string {
+	return `
+name: ask-wf
+entry: [call]
+secrets:
+  KEY:
+` + entry + `
+nodes:
+  - id: call
+    type: action
+    uses: http/request@1
+    with:
+      url: https://api.attio.com/v2/x
+      headers: {Authorization: "Bearer {{ secrets.KEY }}"}
+`
+}
+
+// mint: and request: are judged where the workflow is validated, so an
+// agent learns what is wrong before anything is filed.
+func TestSecretAsksAreValidated(t *testing.T) {
+	valid := map[string]string{
+		"mint":             "    environment: reliant/prod\n    mint: {access_token: {scopes: [obs:read, deploy:read], ttl: 30d}, hosts: [api.reliantlabs.io]}",
+		"mint default ttl": "    environment: reliant/prod\n    mint: {access_token: {scopes: [obs:read]}, hosts: [api.reliantlabs.io]}",
+		"grant":            "    environment: reliant/prod\n    request: {hosts: [api.attio.com], reason: CRM sync}",
+		"provide":          "    environment: reliant/prod\n    request: {kind: provide, hosts: [api.attio.com]}",
+		"neither":          "    environment: reliant/prod",
+	}
+	for name, entry := range valid {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, "", secretErrors(t, secretAskWorkflow(entry)))
+		})
+	}
+	refused := map[string]struct{ entry, want string }{
+		"both":           {"    environment: reliant/prod\n    mint: {access_token: {scopes: [obs:read]}, hosts: [a.example.com]}\n    request: {hosts: [a.example.com]}", "not both"},
+		"expr env":       {"    environment: \"{{ inputs.env }}\"\n    request: {hosts: [api.attio.com]}", "literal environment"},
+		"no hosts":       {"    environment: reliant/prod\n    request: {reason: x}", "at least one host"},
+		"bad host":       {"    environment: reliant/prod\n    request: {hosts: [\"*.attio.com\"]}", "hosts"},
+		"bad kind":       {"    environment: reliant/prod\n    request: {kind: mint, hosts: [api.attio.com]}", "provide"},
+		"no token":       {"    environment: reliant/prod\n    mint: {hosts: [api.reliantlabs.io]}", "access_token"},
+		"no scopes":      {"    environment: reliant/prod\n    mint: {access_token: {ttl: 30d}, hosts: [api.reliantlabs.io]}", "at least one scope"},
+		"unknown scope":  {"    environment: reliant/prod\n    mint: {access_token: {scopes: [obs:everything]}, hosts: [api.reliantlabs.io]}", "not a control-plane scope"},
+		"personal scope": {"    environment: reliant/prod\n    mint: {access_token: {scopes: [reliant:api]}, hosts: [api.reliantlabs.io]}", "acts as a person"},
+		"token:write":    {"    environment: reliant/prod\n    mint: {access_token: {scopes: [token:write]}, hosts: [api.reliantlabs.io]}", "mint tokens"},
+		"ttl too long":   {"    environment: reliant/prod\n    mint: {access_token: {scopes: [obs:read], ttl: 91d}, hosts: [api.reliantlabs.io]}", "at most 90d"},
+	}
+	for name, tc := range refused {
+		t.Run(name, func(t *testing.T) {
+			src := secretAskWorkflow(tc.entry)
+			if strings.Contains(tc.entry, "inputs.env") {
+				src = strings.Replace(src, "secrets:", "inputs:\n  env: {type: string, default: reliant/prod}\nsecrets:", 1)
+			}
+			require.Contains(t, secretErrors(t, src), tc.want)
+		})
+	}
+}

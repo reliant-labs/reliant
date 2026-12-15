@@ -103,7 +103,7 @@ func (f *gitFlagFixture) push(t *testing.T, ts int64, isGit *bool) {
 
 func (f *gitFlagFixture) storedIsGit(t *testing.T) bool {
 	t.Helper()
-	p, err := f.repo.GetProjectWithUserCheck(context.Background(), f.projectID, f.userID)
+	p, err := f.svc.deps.Access.GetProjectWithUserCheck(context.Background(), f.projectID, f.userID)
 	require.NoError(t, err)
 	return p.IsGitRepo
 }

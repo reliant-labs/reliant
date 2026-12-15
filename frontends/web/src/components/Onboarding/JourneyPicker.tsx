@@ -22,6 +22,8 @@ interface JourneyPickerProps {
   source: "onboarding" | "menu";
   /** `<journey>:<step>` the user last ended a tour on; offered as "Resume". */
   resumeStep?: string | null;
+  /** The journey to open with selected (`?tour=pick:…:<journey>`), when it runs here. */
+  preselect?: JourneyId;
   /** `atStep` is set when resuming. */
   onStart: (journey: JourneyId, source: JourneySource, atStep?: string) => void;
   onDismiss: () => void;
@@ -37,15 +39,18 @@ export function selectionSource(
   return landing === chosen ? "landing" : "picker";
 }
 
-export function JourneyPicker({ source, resumeStep, onStart, onDismiss }: JourneyPickerProps) {
+export function JourneyPicker({ source, resumeStep, preselect, onStart, onDismiss }: JourneyPickerProps) {
   const journeys = availableJourneys();
   const resume = resolveTour(parseTourParam(resumeStep));
   const [landing] = useState(() => {
     const held = readLandingJourney();
     return journeys.some((j) => j.id === held) ? held : undefined;
   });
+  // The link's own choice wins over the landing page's: it was made in the app, for this person.
   const [selected, setSelected] = useState<JourneyId | undefined>(
-    landing ?? (journeys.length === 1 ? journeys[0].id : undefined),
+    (journeys.some((j) => j.id === preselect) ? preselect : undefined) ??
+      landing ??
+      (journeys.length === 1 ? journeys[0].id : undefined),
   );
   const startRef = useRef<HTMLButtonElement>(null);
   const firstCardRef = useRef<HTMLButtonElement>(null);

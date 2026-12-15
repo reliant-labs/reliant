@@ -76,10 +76,13 @@ import { isForgeAuth } from '@/lib/auth/forge-api'
 
 // ─── One router, two brands ─────────────────────────────────────────────────
 //
-// Both hosts mount THIS tree (components/App.tsx): app.reliantlabs.io and
-// forge.reliantlabs.io serve the same routes, guards and pages. The host is
-// only a brand (lib/shell.ts, getShell / isForgeShell), and the forge brand
-// differs in exactly these places, all in this file unless named:
+// Every host mounts THIS tree (components/App.tsx): app.reliantlabs.io serves
+// the same routes, guards and pages under either brand. The brand
+// follows the visitor's JOURNEY, never the hostname (lib/shell.ts, getShell /
+// isForgeShell; lib/forgeJourney.ts: ?journey=forge, a /claim entry, a held
+// landing journey, a forge journey this tab entered, or a forge tour in
+// progress), and the forge brand differs in exactly these places, all in this
+// file unless named:
 //
 //   - the root carries `data-shell="forge"` (RootShell);
 //   - the first page_visited event carries the landing handoff (forgeEntry,
@@ -93,8 +96,9 @@ import { isForgeAuth } from '@/lib/auth/forge-api'
 //   - the phone's chat list sends a person who has not onboarded to their
 //     apps rather than to the wizard (OnboardingFlow/onboardingGatePolicy.ts,
 //     homeTarget; the desktop home's rule is the same on both brands);
-//   - telemetry reports as `forge-web` (lib/telemetry.ts), and the brand mark
-//     is ForgeBrand (the nav, AuthLayout).
+//   - page_visited carries `brand_journey` and `brand_entry` (PageVisitTracker;
+//     the service is `reliant-web` for both brands), and the brand mark is
+//     ForgeBrand (the nav, AuthLayout).
 //
 // Brand is fixed for the page load, so it is read once, here.
 const forgeBrand = isForgeShell()
@@ -237,8 +241,12 @@ const GtmCampaignsPage = lazyRoute(
   () => import('./components/Gtm/Campaigns/CampaignsPage'), 'CampaignsPage')
 const GtmCalendarPage = lazyRoute(
   () => import('./components/Gtm/Calendar/CalendarPage'), 'CalendarPage')
+const GtmEventsPage = lazyRoute(
+  () => import('./components/Gtm/Events/EventsPage'), 'EventsPage')
 const GtmPositioningPage = lazyRoute(
   () => import('./components/Gtm/Positioning/PositioningPage'), 'PositioningPage')
+const GtmSignalsPage = lazyRoute(
+  () => import('./components/Gtm/Signals/SignalsPage'), 'SignalsPage')
 const GtmOverviewPage = lazyRoute(
   () => import('./components/Gtm/Overview/OverviewPage'), 'OverviewPage')
 const GtmSettingsPage = lazyRoute(
@@ -1085,10 +1093,12 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   const gtmIdeaRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas/$ideaId', component: () => <Navigate to={gtmPath('strategy')} replace /> })
   const gtmCampaignsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns', component: GtmCampaignsPage })
   const gtmCalendarRoute = createRoute({ getParentRoute: authParent, path: '/gtm/calendar', component: GtmCalendarPage })
+  const gtmEventsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/events', component: GtmEventsPage })
   const gtmPositioningRoute = createRoute({ getParentRoute: authParent, path: '/gtm/positioning', component: GtmPositioningPage })
+  const gtmSignalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/signals', component: GtmSignalsPage })
   const gtmApprovalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings/approvals', component: GtmApprovalsPage })
   const gtmSettingsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings', component: GtmSettingsPage })
-  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmPositioningRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
+  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;

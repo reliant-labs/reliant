@@ -48,6 +48,7 @@ import { rowForRef } from "../../Layout/sidebar/shellProject";
 import { ProjectChats } from "../../Projects/ProjectChats";
 import { NoAppLanding } from "../../Projects/NoAppLanding";
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
+import { TourOfferCard } from "../../Onboarding/TourOffer";
 
 /** The roster's recorded, deployed environments as the Overview's strip needs them: prod first, previews last. */
 export function useStripEnvs(): { envs: StripEnv[]; loading: boolean } {
@@ -223,6 +224,8 @@ function ProjectOverviewPage() {
       <CloudNotice availability={roster.live.data?.availability} detail={roster.live.data?.detail} />
       {/* A scheduled deletion stops every environment: the app's front page says so first. */}
       <AppDeletionBanner project={forgeProject} secretsHref={(envName) => href({ kind: "secrets" }, { env: envName })} />
+      {/* The app's home is where a person with no machine lands from Projects: the tour, offered once. */}
+      <TourOfferCard />
       <OverviewHome
         project={forgeProject}
         env={env}

@@ -15,6 +15,12 @@
  * - Completeness: a PARTIAL answer says why, in words, never an empty chart.
  * - A viewer of a shared chat gets the viewer's shape: no cost, and the tab
  *   says so.
+ * - No scores: the lens shows them only when its host reads them, and this
+ *   host does not. ScoresService.ListScores reads the caller's org's own
+ *   telemetry tenant, while a chat's spans, and the thumbs its replies get
+ *   (messageFeedback.ts, the ai_feedback event), are in Reliant's own store,
+ *   which this tab reaches only through GetChatTrace. Scores come here when
+ *   GetChatTrace carries them.
  *
  * Metadata only: no prompt, reply or tool argument is read or shown.
  */

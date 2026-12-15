@@ -521,3 +521,39 @@ func TestCleanupActivity_MultipleOrphanedToolCalls(t *testing.T) {
 		require.True(t, *resultBlock.IsError)
 	}
 }
+
+// An access request for a connection waits on no run: the run that was
+// refused has already failed, and an administrator decides it whenever they
+// get to it. The run-end cleanup closes the run's own approvals and leaves
+// the card pending.
+func TestCleanupActivity_LeavesAnAccessRequestCardPending(t *testing.T) {
+	t.Parallel()
+
+	repo := setupTestRepo(t)
+	ctx := context.Background()
+	chatID := createTestChat(t, repo)
+	meta := `{"kind":"connection_grant_request","request_id":"r-1","connection_id":"c-1"}`
+	card := &db.Approval{
+		ID: uuid.New().String(), ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
+		EntityID: "connection_grant_request:r-1", Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
+		Title: "access request", Metadata: &meta, CreatedAt: time.Now(),
+	}
+	plain := &db.Approval{
+		ID: uuid.New().String(), ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP),
+		EntityID: "entity-1", Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), Title: "step", CreatedAt: time.Now(),
+	}
+	require.NoError(t, repo.CreateApproval(ctx, card))
+	require.NoError(t, repo.CreateApproval(ctx, plain))
+
+	activity := NewCleanupActivity(CleanupDeps{Store: tools.WithChats(repo), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Approvals: approvalclose.NewFromRepo(repo), Workflows: workflowRunsOf(repo)})
+	output, err := activity.Execute(ctx, CleanupInput{ChatID: chatID})
+	require.NoError(t, err)
+	require.Equal(t, 1, output.ApprovalsCancelled)
+
+	got, err := store.GetApproval(ctx, repo.ORM(), card.ID)
+	require.NoError(t, err)
+	require.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), got.Status, "the card survives its run")
+	got, err = store.GetApproval(ctx, repo.ORM(), plain.ID)
+	require.NoError(t, err)
+	require.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_CANCELLED), got.Status)
+}

@@ -772,6 +772,7 @@ func (e *InlineWorkflowExecutor) loadSubWorkflow() error {
 		ChatID:       e.chatID,
 		WorkflowName: workflowRef,
 		CatalogPin:   catalogPinFrom(e.ctx),
+		WorkflowID:   e.workflowID,
 	}
 	// LoadedWorkflow matches the output of ActivityLoadWorkflow (LoadWorkflowOutput in handlers)
 	var loadedWf LoadedWorkflow

@@ -14,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -185,7 +186,7 @@ func TestStartChatOnGroupNeverWorksInASharedProject(t *testing.T) {
 	f := viewertest.New(t, repo)
 	o := repo.ORM()
 	svc := &Service{deps: Deps{
-		Repo:          rowreads.WithRepo(repo),
+		Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 		ProjectGroups: store.NewProjectGroupExtStore(o),
 		GroupMembers:  projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)},
 	}}

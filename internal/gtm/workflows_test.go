@@ -5,6 +5,8 @@ package gtm
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -319,12 +321,16 @@ func TestWorkflowTemplates(t *testing.T) {
 			assert.Empty(t, tpl.DefaultMachinePoolID)
 		}
 		assert.Equal(t, map[string]bool{
-			"prospect-finder": true, "crm-sync": true,
+			"prospect-finder": false, "crm-sync": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
+			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
+			"event-finder": false, "event-follow-up": false, "signal-watch": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
-			"prospect-finder": true, "crm-sync": true, "blog-publisher": true,
+			"prospect-finder": false, "crm-sync": false, "blog-publisher": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
+			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
+			"event-finder": false, "event-follow-up": false, "signal-watch": false,
 		}, machine)
 		assert.Equal(t, map[string][]string{"reply-watcher": {"record_gtm_reply"}, "crm-sync": {"list_gtm_crm_outbox"}}, missing)
 		again, err := f.svc.ListWorkflowTemplates(ctx(), person, ListWorkflowTemplatesInput{Purpose: WorkflowCRMSync})
@@ -350,7 +356,7 @@ func TestWorkflowTemplates(t *testing.T) {
 		assert.Equal(t, "pool-1", res.Template.DefaultMachinePoolID)
 		assert.Equal(t, "pool pool-1", res.Template.DefaultMachinePoolName, "named for its owner")
 		assert.Equal(t, WorkflowTemplateSeed, res.Template.Source)
-		assert.True(t, res.Template.NeedsMCP)
+		assert.False(t, res.Template.NeedsMCP, "prospect-finder v2 runs with no machine")
 
 		mate := Actor{UserID: "u-mate", OrgID: orgA, Kind: ActorAgent}
 		got, err := f.svc.GetWorkflowTemplate(ctx(), mate, GetWorkflowTemplateInput{Key: "prospect-finder"})
@@ -358,13 +364,13 @@ func TestWorkflowTemplates(t *testing.T) {
 		assert.Equal(t, "pool-1", got.DefaultMachinePoolID)
 		assert.Empty(t, got.DefaultMachinePoolName, "another user's pool is not named")
 
-		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: tpl.Revision, NeedsMCP: ptr(false)})
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: tpl.Revision, NeedsMCP: ptr(true)})
 		var conflict *RevisionConflictError
 		require.ErrorAs(t, err, &conflict)
 
-		res, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: res.Template.Revision, NeedsMCP: ptr(false)})
+		res, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: res.Template.Revision, NeedsMCP: ptr(true)})
 		require.NoError(t, err)
-		assert.False(t, res.Template.NeedsMCP)
+		assert.True(t, res.Template.NeedsMCP)
 		assert.Equal(t, WorkflowTemplatePerson, res.Template.Source, "a content edit makes it the person's")
 	})
 
@@ -391,6 +397,21 @@ func TestWorkflowTemplates(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalidArgument)
 		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{Key: "pool", Name: ptr("P"), Purpose: ptr(WorkflowOther), Definition: ptr(def), DefaultMachinePoolID: ptr("bad pool id")})
 		require.ErrorIs(t, err, ErrInvalidArgument)
+	})
+
+	// A reply watcher works for no one campaign (one per mailbox), so its
+	// definition needs no campaign_id; it cannot then become another
+	// purpose's, whose definition must name the campaign.
+	t.Run("a reply watcher's definition needs no campaign_id, and keeps its purpose", func(t *testing.T) {
+		def := "name: watch\nnodes: []\n"
+		res, err := f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{Key: "watch", Name: ptr("Watch"), Purpose: ptr(WorkflowReplyWatcher), Definition: ptr(def)})
+		require.NoError(t, err)
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: res.Template.ID, ExpectedRevision: res.Template.Revision, Purpose: ptr(WorkflowOther)})
+		require.ErrorIs(t, err, ErrInvalidArgument, "its definition names no campaign")
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: res.Template.ID, ExpectedRevision: res.Template.Revision, Definition: ptr("name: watch2\nnodes: []\n")})
+		require.NoError(t, err, "a change that gives no purpose is checked for the stored one")
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{Key: "other", Name: ptr("Other"), Purpose: ptr(WorkflowOther), Definition: ptr(def)})
+		require.ErrorIs(t, err, ErrInvalidArgument, "any other purpose's must name the campaign")
 	})
 
 	t.Run("an unknown key is not found", func(t *testing.T) {
@@ -429,38 +450,81 @@ func TestWorkflowTemplateSeedRefresh(t *testing.T) {
 	}
 }
 
-// Every seed: a purpose, YAML that declares inputs.campaign_id and never
-// enables itself, and (but the per-message reply watcher) a prompt that
-// starts from the campaign brief. Nothing org-specific in a public repo.
+// actionRef is an action node's uses reference (integration/action@major).
+var actionRef = regexp.MustCompile(`uses: [a-z][a-z0-9_]*/[a-z][a-z0-9_.]*@[0-9]+`)
+
+// Every seed: a purpose, YAML that declares inputs.campaign_id (but the
+// per-mailbox reply watcher, which has none) and never enables itself, and
+// (but the reply watcher and the org-wide CRM sync) a prompt that starts
+// from the campaign brief. Nothing org-specific in a public repo.
 func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 	purposes := map[WorkflowPurpose]bool{}
 	for _, d := range DefaultWorkflowTemplates() {
 		t.Run(d.Key, func(t *testing.T) {
-			require.NoError(t, CheckWorkflowTemplateDefinition(d.Definition))
+			require.NoError(t, CheckWorkflowTemplateDefinition(d.Purpose, d.Definition))
 			assert.True(t, workflowTemplateKey.MatchString(d.Key))
 			assert.Positive(t, d.Version)
 			assert.Equal(t, RequiredTools(d.Definition), d.RequiredTools, "RequiredTools lists what the definition names")
 			assert.True(t, !d.NeedsMCP || d.NeedsMachine, "MCP needs a machine")
 			assert.Contains(t, d.DescriptionMD, "Enable it in a GTM project you own. Create one if you don't have one; it needs no repo.")
 			assert.NotContains(t, d.Definition, "enabled:")
-			if d.Purpose != WorkflowReplyWatcher {
+			orgWide := slices.Contains(orgWidePurposes, d.Purpose)
+			if d.Purpose == WorkflowReplyWatcher {
+				assert.NotContains(t, d.Definition, "campaign_id", "one per mailbox: no campaign to name")
+				assert.Contains(t, d.DescriptionMD, "stored where every member of the org can read them")
+			} else if orgWide {
+				assert.NotContains(t, d.Definition, "campaign_id", "org-wide: no campaign to name")
+				if d.Purpose != WorkflowSignalWatch {
+					assert.Contains(t, d.DescriptionMD, "no campaign to set")
+				}
+			} else if d.Purpose != WorkflowCRMSync && d.Purpose != WorkflowBlogPublisher {
+				// The CRM sync drains the org's outbox and the blog publisher
+				// the org's hosted blog: they name no campaign.
 				assert.Contains(t, d.Definition, "{{ inputs.campaign_id }}")
+			}
+			// The CRM sync drains the org's outbox and the blog publisher
+			// publishes texts a person approved: no campaign's brief.
+			if !orgWide && d.Purpose != WorkflowCRMSync && d.Purpose != WorkflowBlogPublisher {
 				assert.Contains(t, d.Definition, "get_gtm_campaign_brief", "a run reads the brief first")
 			}
-			lower := strings.ToLower(d.Definition + d.DescriptionMD)
+			text := d.Definition + d.DescriptionMD
+			if d.Purpose == WorkflowCRMSync {
+				// The one exception, by decision (Attio is the CRM GTM syncs
+				// to): the CRM sync calls one CRM's REST API through that
+				// CRM's integration, which fixes the origin the key goes to,
+				// on an Attio connection; its description names the hosted
+				// secret earlier versions read. Nothing else vendor- or
+				// org-specific is allowed in it. (The attio actions' versions
+				// would otherwise fail the "@" check.)
+				for _, literal := range []string{"attio/request@1", "attio/self.get@1", "ATTIO_SECRET"} {
+					require.Contains(t, text, literal)
+					text = strings.ReplaceAll(text, literal, "")
+				}
+				text = regexp.MustCompile(`(?i)attio`).ReplaceAllString(text, "")
+			}
+			// An action node's uses names its integration action at a
+			// major version (slack/message.post@1): the "@" there is the
+			// reference's syntax, not an address.
+			text = actionRef.ReplaceAllString(text, "uses: ")
+			lower := strings.ToLower(text)
 			for _, specific := range []string{"attio", "hubspot", "reliantlabs", "reliant-labs", "@"} {
 				assert.NotContains(t, lower, specific)
 			}
 		})
 		purposes[d.Purpose] = true
 	}
-	followUp := DefaultWorkflowTemplates()[3]
+	var followUp DefaultWorkflowTemplate
+	for _, d := range DefaultWorkflowTemplates() {
+		if d.Key == "follow-up-sender" {
+			followUp = d
+		}
+	}
 	require.Equal(t, "follow-up-sender", followUp.Key)
 	assert.Equal(t, int32(2), followUp.Version)
 	assert.Contains(t, followUp.Definition, "send_gtm_email")
 	assert.Contains(t, followUp.Definition, "An unattended send that no auto-approve rule covers is refused: leave that follow-up APPROVED for a person to send, and say so in your output.")
 	assert.Contains(t, followUp.DescriptionMD, "unattended only where an auto-approve rule a person made covers the send")
-	for _, p := range []WorkflowPurpose{WorkflowProspectFinder, WorkflowDrafter, WorkflowReplyWatcher, WorkflowFollowUpSender, WorkflowCRMSync, WorkflowBlogPublisher} {
+	for _, p := range workflowPurposes {
 		assert.True(t, purposes[p], "no seed for %s", p)
 	}
 }
@@ -470,6 +534,8 @@ func TestRequiredTools(t *testing.T) {
 	def := "name: x\nnodes:\n  - id: a\n    args:\n      tools: [b_tool, \"tag:web\", \"mcp__apollo__*\", \"mcp__crm__x\", \"!shell\", \"gtm_*\", \"{{ inputs.tools }}\", a_tool]\n  - id: b\n    args:\n      tools: [a_tool, c_tool]\n"
 	assert.Equal(t, []string{"a_tool", "b_tool", "c_tool"}, RequiredTools(def))
 	assert.Empty(t, RequiredTools("- not: [a mapping"))
+	invoke := "name: x\nnodes:\n  - id: a\n    type: invoke_tool\n    tool: d_tool\n  - id: b\n    type: compute\n    tool: not_a_tool\n"
+	assert.Equal(t, []string{"d_tool"}, RequiredTools(invoke), "an invoke_tool node's tool, and only its")
 }
 
 // An org-less workflow that took another org between the read and the stamp:

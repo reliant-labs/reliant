@@ -204,6 +204,27 @@ describe("AddDomainDialog", () => {
     );
   });
 
+  it("never says there is nothing to bind to while the environments are loading or unread", () => {
+    setup({ envs: [], envsState: "loading" });
+    expect(screen.getByTestId("domain-envs-loading")).toBeInTheDocument();
+    expect(screen.queryByTestId("domain-envs-none")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/a workload or site/i)).toBeDisabled();
+  });
+
+  it("says the environments could not be read when the control plane read failed", async () => {
+    const user = userEvent.setup();
+    const { onSubmit } = setup({ envs: [], envsState: "failed" });
+
+    expect(screen.getByTestId("domain-envs-unread")).toHaveTextContent(/could not be read/i);
+    expect(screen.queryByTestId("domain-envs-none")).not.toBeInTheDocument();
+    // Claiming does not depend on the environments, so it still works.
+    await user.type(screen.getByLabelText(/hostname/i), "example.com");
+    await user.click(screen.getByRole("button", { name: /add domain/i }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ hostname: "example.com", environmentId: undefined })
+    );
+  });
+
   it("explains an environment with nothing to serve instead of offering a text box", async () => {
     const user = userEvent.setup();
     const { onSubmit } = setup({

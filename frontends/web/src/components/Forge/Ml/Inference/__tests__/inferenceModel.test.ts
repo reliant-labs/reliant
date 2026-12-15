@@ -10,7 +10,7 @@ import { mlObs } from "@/fixtures/shop/model/ml/__tests__/mlObs";
 import { REVISIONS, SERVICES } from "@/fixtures/shop/model/ml/world";
 import { subjectAlertLabels } from "@/services/controlPlane/ml/telemetry";
 
-import { armDeltaLabel, armMetricRows, armVerdict, byKey, ciScaleX, deltaTone, fmtDelta, heatmapRows, notApplicable, orderRevisions, owningServiceId, relDelta, servicesKpis, servingAlertBelongsToServices, sloTone } from "../inferenceModel";
+import { armDeltaLabel, armMetricRows, armVerdict, byKey, checksSummary, checkStatusOf, ciScaleX, deltaTone, fmtCheckLimit, fmtChecksSummary, fmtDelta, heatmapRows, notApplicable, orderRevisions, owningServiceId, relDelta, servicesKpis, servingAlertBelongsToServices, sloTone } from "../inferenceModel";
 
 const NOW = Date.UTC(2026, 10, 26, 15, 30);
 const method = (name: string) => MlEarlyAccessService.methods.find((m) => m.localName === name)!;
@@ -131,4 +131,47 @@ describe("inferenceModel", () => {
     expect(notApplicable(byKey(series, "serve.e2e"))).toBeNull();
   });
 
+  it("never reads a check that was not evaluated as a pass", () => {
+    expect(checkStatusOf("pass")).toEqual({ label: "Pass", tone: "success" });
+    expect(checkStatusOf("warn").tone).toBe("warning");
+    expect(checkStatusOf("fail").tone).toBe("danger");
+    expect(checkStatusOf("not_evaluated")).toEqual({ label: "Not evaluated", tone: "neutral" });
+    // A status a newer server adds reads as itself, neutral.
+    expect(checkStatusOf("skipped")).toEqual({ label: "skipped", tone: "neutral" });
+    expect(checkStatusOf("")).toEqual({ label: "Unknown", tone: "neutral" });
+  });
+
+  it("tallies a service's checks, naming the gating ones that were not evaluated", () => {
+    const s = checksSummary([
+      { status: "pass", gating: true },
+      { status: "warn", gating: false },
+      { status: "not_evaluated", gating: true },
+      { status: "not_evaluated", gating: false },
+      { status: "fail", gating: true },
+    ]);
+    expect(s).toEqual({ total: 5, pass: 1, warn: 1, fail: 1, notEvaluated: 2, gatingNotEvaluated: 1 });
+    expect(fmtChecksSummary(s)).toBe("1 fail · 1 warn · 2 not evaluated (1 gating) · 1 pass");
+    expect(fmtChecksSummary(checksSummary([]))).toBe("");
+  });
+
+  it("states a check's limit in its unit: at least for throughput, at most otherwise", () => {
+    expect(fmtCheckLimit({ code: "inference_ttft", threshold: 592.5, unit: "ms" })).toBe("≤ 593 ms");
+    expect(fmtCheckLimit({ code: "inference_kv_cache", threshold: 0.9, unit: "ratio" })).toBe("≤ 90%");
+    expect(fmtCheckLimit({ code: "inference_throughput", threshold: 21.84, unit: "tokens/s" })).toBe("≥ 22 tok/s");
+    expect(fmtCheckLimit({ code: "inference_itl", threshold: NaN, unit: "ms" })).toBe("—");
+  });
+
+  it("gives every fixture service its current revision's verdict, checks and judgement", () => {
+    const { services } = ask<ListMlInferenceServicesResponse>("listMlInferenceServices", {});
+    const byId = new Map(services.map((s) => [s.id, s]));
+    const p = byId.get(SERVICES.prod.id)!;
+    expect(p.verdict).toBe(MlReleaseVerdict.PASS);
+    expect(fmtChecksSummary(checksSummary(p.checks))).toBe("1 warn · 5 pass");
+    expect(p.verdictEvidence).toMatchObject({ kind: MlSubjectKind.REVISION, id: REVISIONS.prodCurrent });
+    expect(p.verdictCheckedAt).toBeDefined();
+    const staging = byId.get(SERVICES.staging.id)!;
+    expect(staging.verdict).toBe(MlReleaseVerdict.NOT_PROVEN);
+    expect(checksSummary(staging.checks)).toMatchObject({ notEvaluated: 6, gatingNotEvaluated: 1, pass: 0 });
+    expect(checksSummary(byId.get(SERVICES.reranker.id)!.checks)).toMatchObject({ notEvaluated: 6, gatingNotEvaluated: 0, pass: 0 });
+  });
 });

@@ -276,7 +276,7 @@ function NoApps({ onBuild }: { onBuild: () => void }) {
         <div className="max-w-xl space-y-1">
           <p className="text-sm font-medium text-foreground">Nothing deployed yet.</p>
           <p className="text-sm text-muted-foreground">
-            Describe an app in a chat. Reliant builds it with forge, deploys it to Reliant hosting, and it shows up here with
+            Describe an app in a chat. Reliant builds it with forge, deploys it to Reliant Cloud, and it shows up here with
             the links to open it — one per environment.
           </p>
         </div>

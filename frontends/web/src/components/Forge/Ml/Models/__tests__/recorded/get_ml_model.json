@@ -1,0 +1,112 @@
+{
+  "model": {
+    "id": "shop.support-assistant",
+    "name": "support-assistant",
+    "project": "shop",
+    "repository": "registry.example/acme/models/support-assistant",
+    "latestVersionId": "shop.support-assistant/v3",
+    "versionCount": 2,
+    "aliases": [
+      {
+        "name": "prod",
+        "versionId": "shop.support-assistant/v1",
+        "env": "prod",
+        "movedAt": "2026-12-01T12:00:00Z"
+      },
+      {
+        "name": "staging",
+        "versionId": "shop.support-assistant/v3",
+        "env": "staging",
+        "movedAt": "2026-12-01T12:00:00Z"
+      }
+    ],
+    "servingServices": 2,
+    "servingRps": 0.16666666666666666,
+    "lastGateStatus": "fail",
+    "lastGateVersionId": "shop.support-assistant/v3",
+    "updatedAt": "2026-12-01T12:00:00Z"
+  },
+  "versions": [
+    {
+      "id": "shop.support-assistant/v3",
+      "modelId": "shop.support-assistant",
+      "version": "v3",
+      "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "createdAt": "2026-12-01T12:00:00Z",
+      "source": "ML_VERSION_SOURCE_PUSHED",
+      "gateStatus": "fail",
+      "gateTotal": 1,
+      "aliases": [
+        "staging"
+      ],
+      "serving": [
+        {
+          "serviceId": "shop.staging.support-assistant",
+          "env": "staging",
+          "revisionId": "shop.staging.support-assistant/v3",
+          "trafficShare": 1
+        }
+      ]
+    },
+    {
+      "id": "shop.support-assistant/v1",
+      "modelId": "shop.support-assistant",
+      "version": "v1",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "createdAt": "2026-12-01T12:00:00Z",
+      "source": "ML_VERSION_SOURCE_PUSHED",
+      "gateStatus": "pass",
+      "gatePassed": 1,
+      "gateTotal": 1,
+      "aliases": [
+        "prod"
+      ],
+      "serving": [
+        {
+          "serviceId": "shop.prod.support-assistant",
+          "env": "prod",
+          "revisionId": "shop.prod.support-assistant/v2",
+          "trafficShare": 1
+        }
+      ]
+    }
+  ],
+  "aliasHistory": [
+    {
+      "alias": "staging",
+      "toVersionId": "shop.support-assistant/v3",
+      "at": "2026-12-01T12:00:00Z",
+      "reason": "promote",
+      "release": "v3"
+    },
+    {
+      "alias": "prod",
+      "toVersionId": "shop.support-assistant/v1",
+      "at": "2026-12-01T12:00:00Z",
+      "reason": "promote",
+      "release": "v1"
+    }
+  ],
+  "promotion": [
+    {
+      "env": "prod",
+      "versionId": "shop.support-assistant/v1",
+      "checks": [
+        {
+          "name": "smoke",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "env": "staging",
+      "versionId": "shop.support-assistant/v3",
+      "checks": [
+        {
+          "name": "eval:support-assistant",
+          "status": "fail"
+        }
+      ]
+    }
+  ]
+}

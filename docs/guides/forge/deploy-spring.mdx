@@ -1,17 +1,17 @@
 ---
 title: "Deploy Spring Boot with Reliant Forge"
 sidebarTitle: "Deploy Spring Boot"
-description: "Deploy a Spring Boot app with Postgres from its own Dockerfile: Forge adopts it in place, you map the managed database to a JDBC URL, Flyway or Liquibase migrates on startup, and it ships to Reliant hosting."
+description: "Deploy a Spring Boot app with Postgres from its own Dockerfile: Forge adopts it in place, you map the managed database to a JDBC URL, Flyway or Liquibase migrates on startup, and it ships to Reliant Cloud."
 keywords: ["deploy spring boot", "spring boot postgres hosting", "deploy java docker", "spring boot flyway production", "JAVA_OPTS container memory", "forge project new --kind app"]
 ---
 
-You will deploy an existing Spring Boot app, with a Dockerfile, to [Reliant hosting](/hosting/overview) with a managed Postgres. Forge reads the Dockerfile and writes its declarations beside it. Spring needs more hand edits than other stacks, because the detector reads the port from the Dockerfile but does not read `pom.xml` or `build.gradle`: you add the database yourself. The detector output here is from Forge `v1.10.1-0.20261123064811-54313eead62f`.
+You will deploy an existing Spring Boot app, with a Dockerfile, to [Reliant Cloud](/hosting/overview) with a managed Postgres. Forge reads the Dockerfile and writes its declarations beside it. Spring needs more hand edits than other stacks, because the detector reads the port from the Dockerfile but does not read `pom.xml` or `build.gradle`: you add the database yourself. The detector output here is from Forge `v1.10.1-0.20261123064811-54313eead62f`.
 
 ## Before you begin
 
 - Docker, and the app in a git repository with a root `Dockerfile` that builds on its own.
 - Forge: `reliant forge` inside Reliant, or `npx -y @reliantlabs/forge@latest` anywhere else.
-- A Reliant account with [app hosting billing](/hosting/overview#billing). A JVM doesn't fit the anonymous plan (below).
+- A Reliant account with [Reliant Cloud billing](/hosting/overview#billing). A JVM doesn't fit the anonymous plan (below).
 
 ## What the Dockerfile must do
 
@@ -37,7 +37,7 @@ The detector takes the port from `EXPOSE` and sets `PORT=8080` in the container.
 
 ## Postgres: a JDBC URL
 
-Hosting hands each environment's managed Postgres to the app as a URL in `DATABASE_URL` (`postgres://user:pass@host/db` form). Spring's datasource wants `jdbc:postgresql://host/db` with the user and password separate, and doesn't parse the URL form. The least code is a small `DataSource` bean that reads `DATABASE_URL`:
+Reliant Cloud hands each environment's managed Postgres to the app as a URL in `DATABASE_URL` (`postgres://user:pass@host/db` form). Spring's datasource wants `jdbc:postgresql://host/db` with the user and password separate, and doesn't parse the URL form. The least code is a small `DataSource` bean that reads `DATABASE_URL`:
 
 ```java DatabaseConfig.java
 @Bean

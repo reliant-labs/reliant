@@ -110,6 +110,20 @@ describe("ModelStep — choose a subscription now, connect it later", () => {
     expect(screen.getByPlaceholderText("sk-ant-...")).toBeInTheDocument();
   });
 
+  // A real user read "no machine… needs the desktop app or CLI" above "run
+  // `reliant auth serve`" as "run this and your machine is connected".
+  it("says the sign-in helper does not connect a machine, and where one is connected", async () => {
+    renderStep();
+    fireEvent.click(screen.getByRole("button", { name: "Claude subscription" }));
+
+    const problem = await screen.findByTestId("oauth-helper-problem");
+    expect(problem).toHaveTextContent(/you don't need one to sign in to claude subscription/i);
+    expect(problem).toHaveTextContent(/does not connect a machine/i);
+    expect(screen.getByTestId("oauth-helper-connect-machine")).toHaveAttribute("href", "/settings/machines");
+    // The way out that needs neither a helper nor a machine.
+    expect(screen.getByRole("button", { name: /use an api key instead/i })).toBeInTheDocument();
+  });
+
   it("is not offered when the helper IS available — the normal sign-in runs", () => {
     mocks.availability = { available: true, loading: false, recheck: vi.fn(), problem: null, stopped: false };
     renderStep();

@@ -21,6 +21,7 @@ import (
 func TestMain(m *testing.M) {
 	Dispatch()
 	runTestStarter()
+	removeKilledRunFixtures()
 	code := m.Run()
 	// A sandboxed script whose `cd` into its fixture failed once wrote its
 	// probes (a .bashrc, newtop) into this package's directory, and they were
@@ -38,6 +39,34 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// fixturePrefix starts the name of every fixture directory a test makes in
+// this package's directory (os.MkdirTemp(".", ".credsandbox-<what>-")), where
+// the sandboxed command can reach it: its /tmp is private.
+const fixturePrefix = ".credsandbox-"
+
+// removeKilledRunFixtures removes the fixture directories a run killed
+// mid-test left behind: its t.Cleanup never ran. The release gate reruns a
+// package that timed out in the same checkout, and the leftover failed the
+// rerun's check below though every test passed (v1.56.2-rc.2). No test of
+// this package runs in parallel, so none is live when its binary starts. The
+// re-executed run of TestSandbox_ALinkedTargetIsReadOnlyThroughItsOtherMounts
+// starts inside its parent's run, so it leaves the directory alone. Anything
+// else left behind still fails the check.
+func removeKilledRunFixtures() {
+	if os.Getenv(aliasMountEnv) != "" {
+		return
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() && strings.HasPrefix(e.Name(), fixturePrefix) {
+			_ = os.RemoveAll(e.Name())
+		}
+	}
+}
+
 func selfPath(t *testing.T) string {
 	t.Helper()
 	self, err := os.Executable()
@@ -46,12 +75,28 @@ func selfPath(t *testing.T) string {
 }
 
 // requireSandbox skips on a host that does not allow unprivileged user, mount
-// and PID namespaces (the package fails closed there; see TestRefusesWhen...).
+// and PID namespaces (the package fails closed there; see TestRefusesWhen...),
+// unless the run requires the sandbox (RequiredEnv): a gate that must prove it
+// fails instead of passing with every sandbox test skipped.
 func requireSandbox(t *testing.T) {
 	t.Helper()
 	if err := Available(selfPath(t)); err != nil {
+		if os.Getenv(RequiredEnv) == "1" { //nolint:forbidigo // the gate's explicit request, not the host's state
+			t.Fatalf("%s=1 but %s: %v", RequiredEnv, SandboxHostRequirement, err)
+		}
 		t.Skipf("this host does not allow the sandbox: %v", err)
 	}
+}
+
+// TestHostAllowsTheSandbox is a gate's preflight: with RequiredEnv=1 it fails,
+// naming what the host lacks, unless this process can build the sandbox. Run
+// it up front (go test -run '^TestHostAllowsTheSandbox$' ./internal/credsandbox/)
+// to call a host that cannot prove the sandbox unproven before any test runs.
+func TestHostAllowsTheSandbox(t *testing.T) {
+	if os.Getenv(RequiredEnv) != "1" { //nolint:forbidigo // the gate's explicit request, not the host's state
+		t.Skipf("only a gate that requires the sandbox (%s=1) asks", RequiredEnv)
+	}
+	requireSandbox(t)
 }
 
 // coverageWarning is what the Go runtime of a binary built with -cover prints

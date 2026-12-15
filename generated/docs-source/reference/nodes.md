@@ -236,6 +236,7 @@ Send a prompt to a language model and get a response
 | `skills` | array | No | - | Skills to preload into this call, by path, so the model starts with their instructions |
 | `exclude_ambient_memory` | boolean | No | - | Exclude automatic saved memories (default false); not full context isolation |
 | `exclude_skill_catalog` | boolean | No | - | Exclude configured skills for this call (default false); rejects skill preloads, does not redact history or restrict other tools |
+| `connections` | map | No | - | Per-integration connection ids this agent's integration tools authenticate with (for example an organization's GitHub connection). Never shown to the model; never falls back. |
 
 ### Outputs
 

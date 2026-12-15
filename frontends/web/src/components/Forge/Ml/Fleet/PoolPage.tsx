@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 import { MlFrame, MlRead } from "../MlParts";
 import { ChartTile, EmptyNote, fmtInt, fmtPct, fmtUnit, fmtUsd, lastValue, Grid, has, healthOf, KpiStrip, MlChart, mlHref, MlTable, Panel, StackedBar, StatusDot, useMl, useMlEvents, useMlSeries } from "../kit";
-import { allocShare, utilFill } from "./fleetModel";
+import { allocShare, fmtScore, isHwClockReason, utilFill } from "./fleetModel";
 import { dataOf, NO_PRICE_SHEET, Uncollected } from "./parts";
 
 const SYNC = "ml-pool";
@@ -92,7 +92,7 @@ function PoolBody({ data }: { data: GetMlPoolResponse }) {
               segments={data.throttleReasons.map((r) => ({
                 label: r.name,
                 value: r.share,
-                tone: r.name.startsWith("HW") ? "danger" : r.name === "SW power cap" ? "warning" : undefined,
+                tone: isHwClockReason(r.name) ? "danger" : r.name === "SW power cap" ? "warning" : undefined,
               }))}
               format={(v) => fmtPct(v, 1)}
             />
@@ -132,7 +132,7 @@ function NodeTile({ node }: { node: MlNode }) {
     <Link href={mlHref("fleet", [cluster, name])} className="block rounded-xl border border-border bg-surface p-3 hover:border-ink-muted" data-testid={`ml-pool-tile-${node.name}`}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="truncate text-ui font-medium text-ink">{node.name}</span>
-        <StatusDot tone={h.tone} label={node.healthState === MlHealth.HEALTHY ? `${Math.round(node.healthScore)}` : `${h.label} · ${Math.round(node.healthScore)}`} />
+        <StatusDot tone={h.tone} label={node.healthState === MlHealth.HEALTHY ? `${fmtScore(node.healthScore)}` : `${h.label} · ${fmtScore(node.healthScore)}`} />
       </div>
       <div className={cn("grid gap-1", node.devices.length > 4 ? "grid-cols-8" : "grid-cols-4")}>
         {node.devices.map((d) => {

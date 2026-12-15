@@ -32,6 +32,7 @@ const maxSecretLen = 8 << 10
 // serviceStore is what Service needs from persistence.
 type serviceStore interface {
 	tokenStore
+	auditSink
 	brokerStore
 	GetConnection(ctx context.Context, userID, id string) (*core.Connection, error)
 	ListConnections(ctx context.Context, userID, integrationID string) ([]*core.Connection, error)
@@ -40,11 +41,10 @@ type serviceStore interface {
 	SetDefaultOwnedConnection(ctx context.Context, owner core.ConnectionOwner, id string, ev core.ConnectionEvent) error
 	SoftDeleteOwnedConnection(ctx context.Context, owner core.ConnectionOwner, id string, ev core.ConnectionEvent) error
 	RecordOwnedTestResult(ctx context.Context, owner core.ConnectionOwner, id, accountLabel, senderID string) error
-	ListAllConnectionEvents(ctx context.Context, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error)
+	QueryConnectionEvents(ctx context.Context, f core.ConnectionEventFilter) ([]core.ConnectionEvent, error)
 	RenameConnection(ctx context.Context, userID, id, name string, ev core.ConnectionEvent) error
 	SetDefaultConnection(ctx context.Context, userID, id string, ev core.ConnectionEvent) error
 	DeleteConnection(ctx context.Context, userID, id string, ev core.ConnectionEvent) error
-	ListConnectionEvents(ctx context.Context, userID, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error)
 }
 
 // Service is the business logic behind ConnectionService. Every method takes
@@ -87,11 +87,20 @@ type Integration struct {
 	Methods []MethodStatus
 	// Params are the non-secret settings a new connection asks for.
 	Params []*reliantv1.ConnectionParam
+	// ConnectsThrough is the integration whose connection this one uses
+	// (connection.use: "google" for google_drive); "" for one with
+	// connections of its own. Such an integration has no Methods: it is
+	// connected by connecting, or adding scopes to, ConnectsThrough.
+	ConnectsThrough string
+	// RequiredScopes are the scopes it needs on ConnectsThrough's grant.
+	RequiredScopes []string
 }
 
 // ListIntegrations returns every integration that declares auth, with each
-// method's availability. An unconfigured method is listed, with an operator
-// reason, rather than hidden.
+// method's availability, then every integration that connects through
+// another's grant (connection.use), with the integration it uses and the
+// scopes it needs. An unconfigured method is listed, with an operator reason,
+// rather than hidden.
 func (s *Service) ListIntegrations() []Integration {
 	var out []Integration
 	for _, p := range s.providers.List() {
@@ -100,6 +109,17 @@ func (s *Service) ListIntegrations() []Integration {
 			in.Methods = append(in.Methods, p.methodStatus(manifest.AuthKind(a), s.delegated))
 		}
 		out = append(out, in)
+	}
+	for _, c := range s.providers.Consumers() {
+		if _, ok := s.providers.Get(c.Owner); !ok {
+			// Nothing to connect through: listing it would offer a
+			// connection that cannot be made.
+			continue
+		}
+		out = append(out, Integration{
+			ID: c.ID, DisplayName: c.DisplayName, ConnectsThrough: c.Owner,
+			RequiredScopes: append([]string(nil), c.Scopes...),
+		})
 	}
 	return out
 }
@@ -342,7 +362,7 @@ func (s *Service) Delete(ctx context.Context, userID, id string) error {
 	}
 	if prov, ok := s.providers.Get(conn.IntegrationID); ok && conn.AuthKind == core.ConnectionAuthOAuth2 {
 		if tok, err := s.tokens.Token(ctx, conn.UserID, conn.ID); err == nil {
-			prov.revoke(ctx, s.doer, conn.Params, tok)
+			prov.revokeConnection(ctx, s.doer, conn, tok)
 		}
 	}
 	if err := s.store.DeleteConnection(ctx, userID, id, userEvent(core.ConnectionEventDeleted, userID)); err != nil {
@@ -364,14 +384,24 @@ type TestResult struct {
 // be) credential and records the account label. An integration that declares
 // no probe can only prove that the stored secret opens.
 func (s *Service) Test(ctx context.Context, userID, id string) (*TestResult, error) {
-	return s.test(ctx, core.UserConnectionOwner(userID), id)
+	return s.test(ctx, userID, core.UserConnectionOwner(userID), id)
 }
 
-// test is Test for owner's connection.
-func (s *Service) test(ctx context.Context, owner core.ConnectionOwner, id string) (*TestResult, error) {
+// test is Test for owner's connection, run by userID. A connection that is
+// audited fail-closed is audited here too: its "used" row is written before
+// the secret is read, and its probe request writes a "sent" row before the
+// credential is applied, exactly as a run's use of it does.
+func (s *Service) test(ctx context.Context, userID string, owner core.ConnectionOwner, id string) (*TestResult, error) {
 	conn, err := s.store.GetOwnedConnection(ctx, owner, id)
 	if err != nil {
 		return nil, mapStoreErr(err)
+	}
+	if err := auditPreflight(conn); err != nil {
+		return nil, err
+	}
+	probeUse := core.ConnectionEvent{UserID: userID, Actor: ActorUser(userID)}
+	if err := auditUseBeforeToken(ctx, s.store, conn, probeUse); err != nil {
+		return nil, err
 	}
 	secret, _, err := s.tokens.token(ctx, owner, id)
 	if err != nil {
@@ -391,9 +421,21 @@ func (s *Service) test(ctx context.Context, owner core.ConnectionOwner, id strin
 	if err != nil {
 		return nil, err
 	}
-	who, perr := prov.identify(ctx, s.doer, conn.Params, func(r *http.Request) error {
-		return auth.Apply(r, secret, NewRedactor())
+	audit := newResolvedAudit(s.store, conn, probeUse)
+	var auditErr error
+	who, perr := prov.identify(ctx, statusRecordingDoer{s.doer}, conn.Params, func(r *http.Request) error {
+		if auditErr = audit.sent(r); auditErr != nil {
+			return auditErr
+		}
+		if err := auth.Apply(r, secret, NewRedactor()); err != nil {
+			audit.sendFailed(r)
+			return err
+		}
+		return nil
 	})
+	if auditErr != nil {
+		return nil, auditErr
+	}
 	if perr != nil {
 		var pe *probeError
 		class := "unreachable"
@@ -406,14 +448,6 @@ func (s *Service) test(ctx context.Context, owner core.ConnectionOwner, id strin
 		return nil, mapStoreErr(err)
 	}
 	return &TestResult{OK: true, Probed: true, AccountLabel: who.AccountLabel}, nil
-}
-
-func (s *Service) Events(ctx context.Context, userID, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error) {
-	if _, err := s.store.GetConnection(ctx, userID, id); err != nil {
-		return nil, mapStoreErr(err)
-	}
-	evs, err := s.store.ListConnectionEvents(ctx, userID, id, limit, beforeID)
-	return evs, mapStoreErr(err)
 }
 
 // identifyPasted runs the integration's identity probe with a credential that

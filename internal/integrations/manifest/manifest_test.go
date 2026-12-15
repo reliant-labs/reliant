@@ -177,6 +177,36 @@ func TestReservedAndInvalidRejected(t *testing.T) {
 	}
 }
 
+// tool.deprecated retires an exposed tool from agents' default reach, so it
+// needs an exposed tool, and its text is one short line naming the
+// replacement.
+func TestToolDeprecated(t *testing.T) {
+	const tool = "tool: { expose: true }"
+	deprecate := func(spec string) string { return strings.Replace(validHTTP, tool, spec, 1) }
+	m, err := Parse([]byte(deprecate(`tool: { expose: true, deprecated: "Use demo__thing_fetch." }`)), TrustCurated)
+	if err != nil {
+		t.Fatalf("a deprecated exposed tool loads: %v", err)
+	}
+	if got := m.GetActions()[0].GetTool().GetDeprecated(); got != "Use demo__thing_fetch." {
+		t.Errorf("deprecated = %q", got)
+	}
+	if _, err := Parse([]byte(deprecate(`tool: { expose: true, deprecated: "`+strings.Repeat("x", MaxToolDeprecated)+`" }`)), TrustCurated); err != nil {
+		t.Errorf("%d characters load: %v", MaxToolDeprecated, err)
+	}
+	for name, c := range map[string]struct{ spec, want string }{
+		"not exposed":  {`tool: { expose: false, deprecated: "Use x." }`, "tool.deprecated needs tool.expose"},
+		"no tool":      {`tool: { deprecated: "Use x." }`, "tool.deprecated needs tool.expose"},
+		"blank":        {`tool: { expose: true, deprecated: "  " }`, "tool.deprecated must be one non-empty line"},
+		"two lines":    {`tool: { expose: true, deprecated: "Use x.\nOr y." }`, "tool.deprecated must be one non-empty line"},
+		"carriage ret": {`tool: { expose: true, deprecated: "Use x.\r" }`, "tool.deprecated must be one non-empty line"},
+		"too long":     {`tool: { expose: true, deprecated: "` + strings.Repeat("é", MaxToolDeprecated+1) + `" }`, "at most 200 characters"},
+	} {
+		if _, err := Parse([]byte(deprecate(c.spec)), TrustCurated); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error mentioning %q, got %v", name, c.want, err)
+		}
+	}
+}
+
 func TestAllowAnyPublicHostShape(t *testing.T) {
 	doc := `
 id: web

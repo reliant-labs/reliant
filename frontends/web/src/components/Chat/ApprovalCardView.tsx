@@ -5,20 +5,28 @@
  * sentence, its labelled rows, and the technical lines behind a disclosure.
  * Used by the chat's approval panel and the Inbox, so both show the same
  * card. A one-sentence approval ("Deploy to production?") is just its lead.
+ *
+ * An integration tool's approval also carries a markdown body (the vendor's
+ * elicitation message, or Reliant's summary of the call's arguments): it is
+ * rendered under the lead by the chat's markdown renderer, which renders no
+ * raw HTML.
  */
 
 import { ChevronRight } from "lucide-react";
 import { parseApprovalCard } from "@/lib/approvalCard";
+import { MarkdownRenderer } from "./MarkdownRenderer";
 import { cn } from "@/lib/utils";
 
 interface ApprovalCardViewProps {
   title: string;
+  /** The approval's markdown body (approval.proto body_markdown), when it has one. */
+  bodyMarkdown?: string;
   /** Hide the lead, when the surrounding row already shows it. */
   hideLead?: boolean;
   className?: string;
 }
 
-export function ApprovalCardView({ title, hideLead, className }: ApprovalCardViewProps) {
+export function ApprovalCardView({ title, bodyMarkdown, hideLead, className }: ApprovalCardViewProps) {
   const card = parseApprovalCard(title);
   return (
     <div className={cn("min-w-0 space-y-2 text-ui text-foreground", className)}>
@@ -42,6 +50,11 @@ export function ApprovalCardView({ title, hideLead, className }: ApprovalCardVie
           ))}
         </div>
       )}
+      {bodyMarkdown && (
+        <div data-testid="approval-body">
+          <MarkdownRenderer content={bodyMarkdown} className="text-ui" blockRemoteImages />
+        </div>
+      )}
       {card.details.length > 0 && (
         <details className="group">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-md py-1 text-ui text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
@@ -50,7 +63,7 @@ export function ApprovalCardView({ title, hideLead, className }: ApprovalCardVie
           </summary>
           <ul className="ml-2 mt-1 space-y-1 border-l border-border-subtle pl-4 font-mono text-code text-muted-foreground">
             {card.details.map((line, index) => (
-              <li key={index} className="break-words">
+              <li key={index} className="whitespace-pre-wrap break-words">
                 {line}
               </li>
             ))}

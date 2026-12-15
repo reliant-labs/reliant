@@ -161,6 +161,28 @@ container engine's socket), sees only its own processes, and has no capabilities
 write its working directory, and on macOS and Windows only the environment is scrubbed. Never tell an agent to look
 elsewhere for a token; publish with a `git_publish` node.
 
+### An agent on an organization's connection
+
+An agent's integration tools use the run owner's default connection. An organization's connection is never a
+default, and a Reliant Engine app's service account has no connection of its own, so name the connection on the
+agent's `call_llm` node in its `connections` argument, per integration id:
+
+```yaml
+- id: agent
+  type: call_llm
+  args:
+    tools_config: {preloaded_tools: [github__pr_get]}
+    connections:
+      github: "{{ inputs.github_connection }}"   # a connection id, literal or expression
+```
+
+The whole map may be one expression (`connections: "{{ inputs.connections }}"`). The model never sees the id.
+Every tool of a named integration is bound to it and offered only while it is usable; a call never falls back to the
+owner's default or a delegated broker. An empty value names nothing (the usual resolution). It is an argument, not
+a `tools_config` key, so a release older than it refuses the workflow instead of ignoring it. Do not also set a tool's
+own `tools_config.tools.<tool>.connection` for that integration: validation refuses it. `builtin://autopilot-agent`
+takes the map as its `connections` input.
+
 ### Threading
 
 Modes: `inherit` (default), `new`, `fork`
@@ -799,6 +821,9 @@ existing workflow requires its `id` (returned by `create_workflow`, or listed by
 | `string.trimPrefix(string) -> string` | Remove prefix from string | `nodes.run.stdout.trimPrefix("Error: ")` |
 | `string.trimSuffix(string) -> string` | Remove suffix from string | `nodes.run.stdout.trimSuffix("\n")` |
 | `untrustedJson(dyn[, int]) -> string` | Outside data as compact JSON that is safe to quote in a prompt: every string treated as untrustedText, keys sorted, lists and nesting bounded, and <, > and & escaped so a value cannot close the tag it sits in | `untrustedJson(inputs.alerts[0].labels)` |
+| `untrustedLeaks(string, list[, string]) -> list<string>` | Where a document an agent wrote repeats outside text outside its ```telemetry fences: every run of five words of the quotes (or a whole quote of three or four) found in the document's own words and not already in the base document it revises. Empty when telemetry stayed quoted | `untrustedLeaks(nodes.draft.page, [inputs.issue_title], nodes.current.page)` |
+| `untrustedMarkdown(string[, int]) -> string` | A multi-line document (a runbook page, a README) kept as markdown so it can be quoted in a prompt between tags: lines, backticks and code fences kept, control and invisible characters dropped, angle brackets neutralized so it cannot spell a tag or close the one it sits in, at most 8000 runes (or the given length) | `untrustedMarkdown(nodes.page.stdout, 4000)` |
+| `untrustedPage(string[, int]) -> string` | A page an agent wrote for other agents to read, with the telemetry it quotes made inert: the body of each ```telemetry block cleaned like untrustedMarkdown and cut at 2000 runes (or the given length), control and invisible characters dropped everywhere else, an unclosed block closed | `untrustedPage(nodes.agent.response.content)` |
 | `untrustedText(string[, int]) -> string` | Text an outside party can write (an error message, an alert label, a webhook body) as one plain line: control and invisible characters dropped, backticks neutralized, at most 400 runes (or the given length). Use it on every such value before it goes into a prompt | `untrustedText(trigger.payload.body.title, 120)` |
 
 ### Common patterns
@@ -849,7 +874,7 @@ condition: "nodes.check.exit_code == 0"
 | Name | Description |
 |------|-------------|
 | `agent` | Standard interactive agent. Loops while LLM returns tool calls, returns when LLM responds with no tool calls. Will always start on a thread that is seeded with the user's message. User interaction occurs outside of the workflow. Uses inline save_message for frontend activity association. |
-| `autopilot-agent` | The one agent loop every Autopilot workflow runs. It is a building block, not something to start. Structural limits: - The agent is offered EXACTLY the tools its caller names in `tools`, and nothing is loadable (loadable_tools: []), so it can never reach pr_review_create, issue_update, git_publish or any tool the caller did not name. - `tool_params` binds tool parameters the model can neither see nor override. The machine workflows bind the shell to `credentials: none`. - Tier `mutating`; no ask or approval nodes, so an unattended run never waits on a human. It loops until the response tool is called, at most max_turns turns. |
+| `autopilot-agent` | The one agent loop every Autopilot workflow runs. It is a building block, not something to start. Structural limits: - The agent is offered EXACTLY the tools its caller names in `tools`, and nothing is loadable (loadable_tools: []), so it can never reach pr_review_create, issue_update, git_publish or any tool the caller did not name. - `tool_params` binds tool parameters the model can neither see nor override. The machine workflows bind the shell to `credentials: none`. - `connections` names the connection each integration's tools authenticate with (an organization's, say); the model never sees it, and a named connection never falls back to the owner's default. - Tier `mutating`; no ask or approval nodes, so an unattended run never waits on a human. It loops until the response tool is called, at most max_turns turns. |
 | `autopilot-ensure-labels` | Makes sure the labels an Autopilot workflow uses exist in a repository, with a colour and a description. Building block of the Autopilot pack; not meant to be started on its own. |
 | `autopilot-failure-note` | Tells the people on a pull request or issue that an Autopilot run could not finish, once. Building block of the Autopilot pack's on_failure handlers; not meant to be started on its own. |
 | `autopilot-issue-worker` | Works an issue that someone you trust opted in, by labelling it agent:ready or by mentioning @reliant in a comment. It takes a lease on the issue, makes a worktree from the default branch, lets a restricted agent (a shell with no credentials, nothing loadable) write a failing test and then the fix, runs the repo's fast gate, and then git_publish pushes an autopilot/ branch (never the default branch, never a force) and a PR is opened that closes the issue. If it cannot be done the issue is labelled agent:punted or agent:blocked with exactly what is missing. Never merges, never approves. Part of the Autopilot pack. |
@@ -858,6 +883,8 @@ condition: "nodes.check.exit_code == 0"
 | `autopilot-oncall` | Your on-call first responder. Every alert that pages, and every new, regressed or spiking error, becomes a GitHub issue in the repository its service maps to (see service_repos), investigated read-only and written up with severity, evidence, suspected cause and a proposed fix. |
 | `autopilot-pr-review` | An independent reviewer for every non-draft pull request in the repositories you enable it for. It reads the diff and the surrounding code through GitHub, then posts ONE review: a COMMENT, or REQUEST_CHANGES when it found a defect that must be fixed before merge. It NEVER approves and never merges: the review event is computed in one place (node `decide`) by an expression that can only yield those two values, and the reviewer holds no tool that can post a review itself. |
 | `autopilot-review-responder` | Addresses review feedback on pull requests an agent wrote (labelled agent:authored, or agent:respond for any PR you want it to look after). It takes a lease on the PR, checks the PR branch out into a worktree, lets a restricted agent (a shell with no credentials, nothing loadable) change the code, runs the repo's fast gate, then git_publish pushes to THAT PR branch only (never the default branch, never a force), and the run replies to each thread, posts a round summary, releases the lease and re-checks for feedback that arrived meanwhile. It stops after max_review_rounds rounds and labels the PR agent:blocked. |
+| `autopilot-runbook-ingest` | Your runbooks learn from every error a person resolves. When someone marks an issue resolved, this reads what happened (the issue, its events and stack, its comments and status changes, the chats and the pull request linked to it, and what changed in the environment around it), reads the runbook pages bound to it, and writes down what was learned that the pages do not already say: at most five page revisions, each citing the issue it came from. |
+| `autopilot-runbook-upkeep` | Keeps a project's runbook pages current, once a week (forge docs/proposals/runbooks.md, section 7, "Lint: static and semantic"). In the project's checkout it reads the runbook index (`reliant forge runbook index`), the static lint (`reliant forge runbook lint`), the hosted runbook log and the last week's issues (`reliant forge obs issues`), with the pages each resolved issue is bound to, and reports: pages that contradict each other, pages whose advice recent resolutions did not follow, pages left untouched while their alert or error fired repeatedly, and the static lint findings. |
 | `autopilot-security-review` | A read-only security reviewer for the pull requests in the repositories you enable it for. It threat-models the diff (authentication and authorization on new endpoints, injection, SSRF, secrets, unsafe deserialization, path traversal, dependency changes and their advisories, multi-tenant data scoping, CSRF/CORS) and posts ONE review comment: findings grouped by severity, each with file:line evidence, an exploit sketch, confirmed or suspected, and a fix. The review is always a COMMENT: it never approves, never requests changes and never merges. |
 | `autopilot-set-labels` | Adds and removes labels on an issue or pull request, one atomic request per label. Building block of the Autopilot pack; not meant to be started on its own. |
 | `build-workflow` | Build Workflow — create a custom Reliant workflow from a conversation. |

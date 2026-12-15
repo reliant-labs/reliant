@@ -31,6 +31,10 @@ type Activities struct {
 	Repo *db.Repo
 	// TransitionMessages writes the best-effort workflow transition note.
 	TransitionMessages handlers.TransitionMessageWriter
+	// GreenfieldMessages writes hidden greenfield guidance.
+	GreenfieldMessages handlers.GreenfieldMessageWriter
+	// FailureMessages writes the best-effort automation failure message once.
+	FailureMessages handlers.AutomationFailureMessageWriter
 	// LLMUsage records every model request in the usage ledger. Optional: nil
 	// records nothing.
 	LLMUsage handlers.LLMUsageRecorder
@@ -61,6 +65,9 @@ type Activities struct {
 	// run a command or a request. Optional: nil makes a step that uses a secret
 	// fail rather than run with the placeholder.
 	SecretResolver handlers.SecretResolver
+	// SecretRequests files a request to use a secret control-plane refused a
+	// step because its workflow is not on the access list. nil files none.
+	SecretRequests handlers.SecretRequestFiler
 	// AllowPrivateEgress picks the dial policy for user-supplied model
 	// endpoint URLs (netguard.ForDeployment); false refuses private targets.
 	AllowPrivateEgress bool
@@ -68,8 +75,9 @@ type Activities struct {
 	// Optional: nil records nothing.
 	WriteLedger writeledger.Service
 	// FeatureGate decides which feature-gated tools call_llm offers a run's
-	// owner (CallLLMActivity.WithFeatureGate). Optional: nil entitles
-	// nothing, so every gated tool is absent.
+	// owner (CallLLMActivity.WithFeatureGate), and whether an invoke_tool
+	// node may run a gated tool it names (InvokeToolActivity.WithFeatureGate).
+	// Optional: nil entitles nothing, so every gated tool is absent.
 	FeatureGate featuregate.Gate
 	// EngineSwitch decides, when a run's root loads, whether its org has
 	// Reliant Engine on, so its node executions are metered

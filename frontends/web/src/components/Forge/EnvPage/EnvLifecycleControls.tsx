@@ -27,6 +27,9 @@
  * owner's stop, billing, an expired unclaimed preview): the control plane
  * refuses those, so the button is disabled and says which hold and what does
  * lift it, and a refusal that still comes back is shown verbatim, inline.
+ * A sleeping DATABASE counts as asleep (a database sleeps on its own clock, so
+ * it can be the only thing asleep): the wake covers it, and says it takes
+ * about a minute.
  */
 
 import { useState } from "react";
@@ -40,7 +43,7 @@ import type { CloudEnvStatus } from "@/services/forge/cloudEnvs";
 
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { DELETE_ENV_NEEDS_ADMIN, refusalText, useOrgAuthority } from "../orgAuthority";
-import { asleepWorkloads, environmentStopped, wakeBlockedReason, wakeOutcomeText } from "../runStateVocabulary";
+import { asleepWorkloads, databasesBeingWoken, environmentStopped, wakeActionTitle, wakeBlockedReason, wakeOutcomeText } from "../runStateVocabulary";
 import { DeleteEnvironmentDialog } from "./DeleteEnvironmentDialog";
 
 export { DeleteEnvironmentDialog };
@@ -72,7 +75,9 @@ export function EnvLifecycleControls({
 
   const workloads = status?.workloads ?? [];
   const stopped = environmentStopped(workloads);
-  const asleep = asleepWorkloads(workloads).length > 0;
+  // A database an app is already waking is still reported asleep: nothing left to wake.
+  const waking = databasesBeingWoken(workloads);
+  const asleep = asleepWorkloads(workloads).some((w) => w.tier !== "database" || !waking.has(w.name ?? ""));
   const wakeBlocked = asleep ? wakeBlockedReason(workloads) : null;
   const startError = setRunState.isError && setRunState.variables === "running" ? setRunState.error : null;
   const lock = useObsReadOnly();
@@ -107,7 +112,7 @@ export function EnvLifecycleControls({
             leftIcon={<Sunrise className="h-3.5 w-3.5" />}
             loading={wake.isPending}
             disabled={wake.isPending || wakeBlocked !== null}
-            title={wakeBlocked ?? `Wake ${envName} now instead of on its next request`}
+            title={wakeBlocked ?? wakeActionTitle(envName, workloads)}
             onClick={() => wake.mutate()}
             data-testid="env-action-wake"
           >

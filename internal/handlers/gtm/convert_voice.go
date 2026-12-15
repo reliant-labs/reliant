@@ -97,6 +97,7 @@ func draftingBriefOut(b gtmsvc.DraftingBrief) *pb.GtmDraftingBrief {
 		Audiences:     b.Audiences,
 		Format:        string(b.Format),
 		Truncated:     b.Truncated,
+		Event:         briefEventOut(b.Event),
 	}
 	for _, g := range b.Guides {
 		out.Guides = append(out.Guides, &pb.GtmBriefGuide{

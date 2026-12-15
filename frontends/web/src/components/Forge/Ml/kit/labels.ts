@@ -131,6 +131,8 @@ export const verdictOf = table<MlReleaseVerdict>({
   [MlReleaseVerdict.REGRESSED]: { label: "Regressed", tone: "danger" },
   [MlReleaseVerdict.NOT_PROVEN]: { label: "Not proven", tone: "warning" },
   [MlReleaseVerdict.PENDING]: { label: "Pending", tone: "info" },
+  // No release-health check has judged the revision (the control plane sends none yet).
+  [MlReleaseVerdict.UNSPECIFIED]: { label: "Not checked", tone: "neutral" },
 });
 
 export const componentStateOf = table<MlComponentState>({
@@ -159,6 +161,7 @@ export const findingStateOf = table<MlFindingState>({
   [MlFindingState.FIXED]: { label: "Fixed", tone: "success" },
   [MlFindingState.DISMISSED]: { label: "Dismissed", tone: "neutral" },
   [MlFindingState.SNOOZED]: { label: "Snoozed", tone: "neutral" },
+  [MlFindingState.RESOLVED]: { label: "Resolved", tone: "success" },
 });
 
 export const impactUnitOf = table<MlImpactUnit>({
@@ -181,6 +184,8 @@ export const costCategoryOf = table<MlCostCategory>({
 });
 
 export const pendingReasonOf = table<MlPendingReason>({
+  // Kueue's message says why, and the inventory does not ship it: the server could not classify the wait.
+  [MlPendingReason.UNSPECIFIED]: { label: "Not classified", tone: "neutral" },
   [MlPendingReason.INSUFFICIENT_QUOTA]: { label: "Insufficient quota", tone: "warning" },
   [MlPendingReason.NO_CAPACITY]: { label: "No capacity", tone: "warning" },
   [MlPendingReason.WAITING_FOR_PREEMPTION]: { label: "Waiting for preemption", tone: "neutral" },
