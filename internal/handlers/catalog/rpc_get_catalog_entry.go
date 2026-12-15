@@ -26,6 +26,11 @@ func (s *Service) GetCatalogEntry(ctx context.Context, req *connect.Request[reli
 		return nil, svcerr.InvalidArgument("ref is required")
 	}
 	e, connected, err := s.deps.Search.Get(ctx, userID, req.Msg.GetRef())
+	if err == nil && !e.VisibleTo(s.entitledFeature(ctx)) {
+		// An integration gated behind a feature the caller is not entitled
+		// to does not exist for them.
+		err = catalogindex.ErrNotFound
+	}
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("catalog search failed"))
 	}

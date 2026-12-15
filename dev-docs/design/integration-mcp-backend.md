@@ -380,7 +380,7 @@ The code lives in `internal/integrations/manifest/mcp.go` (new).
 | `tool` | `{expose: true, name: tools[name].tool_name, tags}` → `<id>__<action id>` |
 | `placement`, `executor` | `server`, `go:mcp` |
 | `mcp_tool` | `name`, verbatim |
-| `mutates` | the override, else `!(read_only_hint == true)` |
+| `mutates` | `manifest.McpToolMutates`: the override, else a match in `mcp.read_tools` (names or `path.Match` globs) is a read, else — when `mcp.trust_annotations` is unset or true — `read_only_hint` without `destructive_hint` is a read, else a write |
 | `confirm` | `tools[name].confirm`, else `mcp.confirm` resolved: `mutating` → `always` iff `mutates`; `never`/`""` → `never` |
 | `params` | snapshot `input_schema` + optional `connection` string param (`credential.go:195`) |
 | `param_order` | the snapshot schema's property order |
@@ -397,7 +397,13 @@ The code lives in `internal/integrations/manifest/mcp.go` (new).
    - `transport`, `elicitation` and the `confirm` values must be valid enum values.
    - Timeouts and sizes must be within their bounds.
 3. **Tool names exist.** `include` is non-empty, and every name in include, exclude or tools exists
-   in the snapshot.
+   in the snapshot. Each `read_tools` entry is a valid glob other than `"*"` that matches a snapshot
+   tool, and matches no tool with `destructive_hint` unless that tool's `mutates` override decides it.
+
+**Feature-gated manifests.** `IntegrationManifest.feature` (curated only; today `gtm`) hides the
+integration from every caller not entitled to the feature: its tools are feature-gated like the GTM
+tools (`tools.FeatureGate`), the catalog's search, browse and entry reads leave it out
+(`catalogindex` `Entitled`), and `ConnectionService.ListIntegrations` does not list it.
 4. **Ids and names.**
    - A normalised id must not collide with another action id.
    - A tool name must be at most 64 characters.
@@ -761,9 +767,11 @@ derived or hand-written. The logic lives in `integrationTool.Run`.
 
 **No Reliant resume.** The tool returns `InputRequired` with:
 - Source reliant and Key `confirm`;
-- title `"<Display name>: <action display name>"`;
+- title `"<Display name>: <action display name>"`, plus `" (destructive)"` when the tool's
+  snapshot has `destructive_hint` (whatever `trust_annotations` says: it only adds a warning);
 - body: a markdown summary of the arguments, as a fenced JSON block of at most 2 KiB, with bound
-  params included;
+  params included. When that cuts them, `Arguments` holds them in full (at most 64 KiB), stored
+  in the approval's metadata (`arguments`) and shown on the card as `Approval.call_arguments`;
 - options `ALLOW_ONCE` ("Allow once") and `DENY_ONCE` ("Don't allow");
 - `RequestState = toolinput.ArgsHash(tool, args)`.
 

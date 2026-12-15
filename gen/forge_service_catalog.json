@@ -3109,6 +3109,11 @@
               "optional": true
             },
             {
+              "name": "call_arguments",
+              "kind": "string",
+              "optional": true
+            },
+            {
               "name": "secret_use",
               "kind": "message",
               "type_name": "reliant.v1.SecretUse",
@@ -89626,6 +89631,20 @@
       "candidates": [],
       "providers": [
         "APIConnections"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Connection",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "EngineGate",
+        "FeatureGate"
+      ],
+      "providers": [
+        "FeatureGate"
       ],
       "resolution": "composition_expression"
     },

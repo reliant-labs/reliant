@@ -151,6 +151,13 @@ message Approval {
   // (an MCP tool's elicitation message, a confirmation's call summary).
   optional string body_markdown = 26;
 
+  // CallArguments is the exact arguments (JSON) of the tool call a
+  // confirmation card asks about, set when body_markdown cannot show them
+  // whole (its summary is cut at 2 KiB), so the card can show them in full
+  // when expanded. It holds at most 64 KiB, and says so when cut. The
+  // approval binds the call by a hash of its arguments, not by this text.
+  optional string call_arguments = 32;
+
   // Set when an agent's run_with_secrets call raised this approval: it asks
   // the person to run one exact command, on one machine, with stored secrets
   // in its environment. Approving it allows that one run (Run once), never

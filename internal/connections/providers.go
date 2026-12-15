@@ -100,6 +100,9 @@ type Identity struct {
 type Provider struct {
 	ID          string
 	DisplayName string
+	// Feature is the gated feature the integration exists for
+	// (IntegrationManifest.feature); "" for every org.
+	Feature string
 
 	spec *reliantv1.ConnectionSpec
 
@@ -388,6 +391,7 @@ func ProvidersFromCatalog(ms []*reliantv1.IntegrationManifest, clients OAuthClie
 		}
 		p := &Provider{
 			ID: m.GetId(), DisplayName: orDefault(m.GetDisplayName(), m.GetId()), spec: m.GetConnection(),
+			Feature:       m.GetFeature(),
 			ClientID:      clientID,
 			ClientSecret:  vault.NewSecret([]byte(clientSecret)),
 			clientIDVar:   idVar,

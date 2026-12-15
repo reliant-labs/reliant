@@ -185,6 +185,22 @@ describe("useApprovals", () => {
     expect(result.current.approvals[0]?.decidedBy).toBeUndefined();
   });
 
+  it("takes a confirmation card's full arguments from the stream", async () => {
+    const h = harness({ ...approvalServer().handlers, ListApprovalsByChat: () => ({ approvals: [], total: 0 }) });
+    const { result } = h.render(() => useApprovals(CHAT));
+    await settle();
+
+    const conn = h.server.chatStreams()[0]!;
+    const full = '{\n  "name": "Launch"\n}';
+    const created = { ...JSON.parse(approvalData(10, "pending").dataJson), body_markdown: "cut … (truncated)", call_arguments: full };
+    act(() => {
+      conn.push(snapshotFrame(10, [textMessage("m-1", 1, 1, "go")], [{ ...approvalData(10, "pending"), dataJson: JSON.stringify(created) }]));
+      conn.push(caughtUpFrame(10));
+    });
+    await waitFor(() => expect(result.current.pending).toHaveLength(1));
+    expect(result.current.pending[0]).toMatchObject({ bodyMarkdown: "cut … (truncated)", callArguments: full });
+  });
+
   it("shares the chat's stream with the other hooks on it under the same project scope", async () => {
     const h = harness({ ...approvalServer().handlers });
     h.render(() => useChat(CHAT, { projectId: "p-1" }));
