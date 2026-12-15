@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -123,6 +125,40 @@ func TestGroupFolder_AGroupChatsCallsStartInItsFolder(t *testing.T) {
 	assert.Equal(t, f.chat, sent[0].ChatID)
 	assert.Equal(t, []groupworkspace.Link{{Name: "Test-Project", Target: f.primaryDir}, {Name: "api", Target: f.apiDir}}, sent[0].Links)
 	assert.Equal(t, []string{"cloud-box"}, router.daemons, "on the chat's machine")
+}
+
+func TestGroupFolder_AdvertisedFolderCannotSilentlyFallBack(t *testing.T) {
+	t.Parallel()
+	f, router := groupChat(t)
+	ctx := context.Background()
+	projects := []chatProject{{project: &db.Project{ID: f.project, Name: "Test Project"}, primary: true, value: "Test Project"}, {project: f.api, value: "api"}}
+	checkouts := []callCheckout{{main: projectcheckout.Target{Path: f.primaryDir}}, {main: projectcheckout.Target{Path: f.apiDir}}}
+	chat, err := f.h.Repo().GetChat(ctx, f.chat)
+	require.NoError(t, err)
+	folder := ensureGroupFolder(ctx, router, chat, "u", &toolexec.DaemonSelector{ID: "cloud-box"}, projects, checkouts)
+	require.NotNil(t, folder, "turn ensure succeeded")
+	for _, dir := range []string{f.primaryDir, folder.path} {
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "api"), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "api", "file"), []byte("original"), 0o644))
+	}
+	router.respond = func(groupworkspace.EnsureRequest) (*groupworkspace.EnsureResponse, error) {
+		return nil, errors.New("batch ensure failed")
+	}
+	executor := &daemonLikeExecutor{}
+	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(f.h.Repo()).WithDaemonRouter(router)
+	input := (ExecuteToolsInput{ChatID: f.chat, Thread: f.chat, ProjectPath: f.primaryDir, ToolCalls: []message.ToolCall{{ID: "toolu_" + uuid.NewString(), Name: tools.ShellToolName, Input: `{"command":"echo changed > api/file"}`}}}).V3()
+	input.Node.GetExecuteTools().ResolvedToolCalls[0].AdvertisedGroupFolder = folder.path
+	var output ExecuteToolsOutput
+	require.NoError(t, f.h.ExecuteActivity(act.Execute, input, &output))
+	require.Len(t, output.ToolResults, 1)
+	assert.True(t, output.ToolResults[0].GetIsError())
+	assert.Contains(t, output.ToolResults[0].GetContent(), "fresh turn")
+	assert.Empty(t, executor.requests, "no call is sent against either candidate path")
+	for _, dir := range []string{f.primaryDir, folder.path} {
+		data, err := os.ReadFile(filepath.Join(dir, "api", "file"))
+		require.NoError(t, err)
+		assert.Equal(t, "original", string(data))
+	}
 }
 
 // `project` keeps routing exactly as before: to the named project's checkout,

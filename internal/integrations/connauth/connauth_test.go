@@ -12,9 +12,11 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -93,9 +95,57 @@ func (e *env) apiKey(userID, integration, name, header string) string {
 	}
 	conn, err := e.svc.CreateAPIKey(context.Background(), connections.CreateAPIKeyParams{
 		UserID: userID, IntegrationID: integration, Name: name, Kind: connections.APIKeyKindAPIKey, Fields: fields,
+		AllowedHosts: e.hostsFor(integration),
 	})
 	require.NoError(e.t, err)
+	e.legacy(conn.ID, integration)
 	return conn.ID
+}
+
+// hostsFor is the host list the generic HTTP integration needs to save a key.
+func (e *env) hostsFor(integration string) []string {
+	if integration == "http" {
+		return []string{"api.example.com"}
+	}
+	return nil
+}
+
+// legacy makes a connection look like one saved before the generic HTTP
+// integration required hosts: no list, owner access. These tests drive local
+// servers a pinned connection (port 443, DNS names) cannot reach, and the
+// unpinned behaviour stays live until connections.UnpinnedRefuseAfter (unset).
+func (e *env) legacy(connID, integration string) {
+	e.t.Helper()
+	if integration != "http" {
+		return
+	}
+	e.resealPlain(connID)
+	_, err := e.raw.Exec(`UPDATE connections c SET allowed_hosts = NULL, access_mode = 'owner',
+		is_default = NOT EXISTS (SELECT 1 FROM connections o WHERE o.user_id = c.user_id AND o.integration_id = c.integration_id AND o.is_default AND o.id <> c.id)
+		WHERE c.id = $1`, connID)
+	require.NoError(e.t, err)
+}
+
+// resealPlain re-seals a pinned connection's secrets with the plain AAD, as a
+// row saved before hosts existed has them.
+func (e *env) resealPlain(connID string) {
+	e.t.Helper()
+	ctx := context.Background()
+	var userID string
+	require.NoError(e.t, e.raw.QueryRow(`SELECT user_id FROM connections WHERE id = $1`, connID).Scan(&userID))
+	conn, err := e.store.GetConnection(ctx, userID, connID)
+	require.NoError(e.t, err)
+	secrets, err := e.store.GetOwnedSecrets(ctx, conn.Owner(), connID)
+	require.NoError(e.t, err)
+	tenant := vault.UserTenant(userID)
+	for field, sec := range secrets {
+		plain, err := e.vault.Open(ctx, tenant, sec.Ciphertext, connections.PinnedSecretAAD(connID, field, conn.AllowedHosts))
+		require.NoError(e.t, err)
+		ct, err := e.vault.Seal(ctx, tenant, plain, connections.SecretAAD(connID, field))
+		require.NoError(e.t, err)
+		_, err = e.raw.Exec(`UPDATE connection_secrets SET ciphertext = $1 WHERE connection_id = $2 AND field = $3`, ct, connID, field)
+		require.NoError(e.t, err)
+	}
 }
 
 // githubPAT saves a GitHub personal access token: a credential for a different
@@ -114,9 +164,10 @@ func (e *env) basic(userID, integration, name string) string {
 	e.t.Helper()
 	conn, err := e.svc.CreateAPIKey(context.Background(), connections.CreateAPIKeyParams{
 		UserID: userID, IntegrationID: integration, Name: name, Kind: connections.APIKeyKindBasic,
-		Fields: map[string]string{"username": "svc", "password": canary},
+		Fields: map[string]string{"username": "svc", "password": canary}, AllowedHosts: e.hostsFor(integration),
 	})
 	require.NoError(e.t, err)
+	e.legacy(conn.ID, integration)
 	return conn.ID
 }
 
@@ -409,4 +460,138 @@ func TestToolFormUsesTheRunOwner(t *testing.T) {
 	denied := call(aliceRun, bobKey)
 	assert.True(t, denied.IsError, "another user's connection id is refused when alice's run calls the tool")
 	assert.Empty(t, got.Get("Authorization"))
+}
+
+// pinnedKey saves a host-pinned http key, then puts it in owner mode by hand
+// (its host list untouched): grants mode is refused by every door until the
+// grant check exists, and what is under test here is the host list.
+func (e *env) pinnedKey(userID, name, header string, hosts ...string) string {
+	e.t.Helper()
+	conn, err := e.svc.CreateAPIKey(context.Background(), connections.CreateAPIKeyParams{
+		UserID: userID, IntegrationID: "http", Name: name, Kind: connections.APIKeyKindAPIKey,
+		Fields: map[string]string{"api_key": canary, "header": header}, AllowedHosts: hosts,
+	})
+	require.NoError(e.t, err)
+	_, err = e.raw.Exec(`UPDATE connections SET access_mode = 'owner' WHERE id = $1`, conn.ID)
+	require.NoError(e.t, err)
+	return conn.ID
+}
+
+// hostsRunner sends every request to srv whatever host its URL names, trusting
+// srv's certificate (valid for *.example.com): the URL is what the host rules
+// judge, srv is where it lands.
+func hostsRunner(srv *httptest.Server) *httpaction.Runner {
+	r := trusting(srv)
+	tr := r.Client().Transport.(*http.Transport)
+	dial := tr.DialContext
+	tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return dial(ctx, network, strings.TrimPrefix(srv.URL, "https://"))
+	}
+	tr.TLSClientConfig.ServerName = "tenant.example.com"
+	return r
+}
+
+// A redirect from one listed host to ANOTHER listed host is followed, and to
+// an unlisted one is refused, with the real connection credential: the
+// start-host pin would refuse both, so it is the host list that decides.
+//
+// What the redirected request carries is Go's doing, not ours: it drops
+// Authorization when a redirect leaves the domain and copies every other
+// header (X-Api-Key) as it is. Either way the hop is to a listed host only.
+func TestPinnedConnectionRedirectsFollowTheListOnly(t *testing.T) {
+	type hit struct{ host, path, bearer, apiKey string }
+	for name, tc := range map[string]struct {
+		header string
+		second hit // what the second listed host receives
+	}{
+		"bearer":    {"bearer", hit{"b.example.com", "/landed", "", ""}},
+		"x-api-key": {"x-api-key", hit{"b.example.com", "/landed", "", canary}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			var mu sync.Mutex
+			var hits []hit
+			srv := netguardtest.NewTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				hits = append(hits, hit{r.Host, r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("X-Api-Key")})
+				mu.Unlock()
+				switch r.URL.Path {
+				case "/to-listed":
+					http.Redirect(w, r, "https://b.example.com/landed", http.StatusFound)
+				case "/to-unlisted":
+					http.Redirect(w, r, "https://evil.example.com/stolen", http.StatusFound)
+				case "/to-listed-port":
+					http.Redirect(w, r, "https://b.example.com:8443/landed", http.StatusFound)
+				case "/to-http":
+					http.Redirect(w, r, "http://b.example.com/landed", http.StatusFound)
+				default:
+					_, _ = w.Write([]byte(`{"ok":true}`))
+				}
+			}))
+			runner := hostsRunner(srv)
+			a, params := httpRequest(t)
+			run := e.newRun("alice")
+			params["connection"] = e.pinnedKey("alice", "pinned", tc.header, "a.example.com", "b.example.com")
+			call := func(path string) (*httpaction.Result, error) {
+				mu.Lock()
+				hits = nil
+				mu.Unlock()
+				params["url"] = "https://a.example.com" + path
+				return runner.RunAuthenticated(context.Background(), a.Manifest, a.Spec, params, e.source, httpaction.CallSite{RunID: run})
+			}
+
+			res, err := call("/to-listed")
+			require.NoError(t, err)
+			require.False(t, res.IsError, "%+v", res)
+			mu.Lock()
+			require.Len(t, hits, 2)
+			first := hit{"a.example.com", "/to-listed", "Bearer " + canary, ""}
+			if tc.header == "x-api-key" {
+				first = hit{"a.example.com", "/to-listed", "", canary}
+			}
+			assert.Equal(t, first, hits[0], "the first host gets the credential")
+			assert.Equal(t, tc.second, hits[1], "the second listed host is reached, with what Go carries across")
+			mu.Unlock()
+
+			for _, path := range []string{"/to-unlisted", "/to-listed-port", "/to-http"} {
+				_, err = call(path)
+				require.Error(t, err, path)
+				assert.Contains(t, err.Error(), "redirect refused", path)
+				assert.NotContains(t, err.Error(), canary, path)
+				mu.Lock()
+				require.Len(t, hits, 1, "%s: the target was never requested", path)
+				mu.Unlock()
+			}
+
+			// A start outside the list never gets as far as a request.
+			mu.Lock()
+			hits = nil
+			mu.Unlock()
+			params["url"] = "https://evil.example.com/x"
+			_, err = runner.RunAuthenticated(context.Background(), a.Manifest, a.Spec, params, e.source, httpaction.CallSite{RunID: run})
+			require.Error(t, err)
+			mu.Lock()
+			assert.Empty(t, hits)
+			mu.Unlock()
+		})
+	}
+}
+
+// A legacy unpinned connection keeps the start-host pin: a redirect to a
+// second host, listed or not, is refused.
+func TestUnpinnedConnectionStillHoldsTheStartHost(t *testing.T) {
+	e := newEnv(t)
+	srv := netguardtest.NewTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/to-other" {
+			http.Redirect(w, r, "https://b.example.com/landed", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	runner := hostsRunner(srv)
+	a, params := httpRequest(t)
+	params["connection"] = e.apiKey("alice", "http", "legacy", "")
+	params["url"] = "https://a.example.com/to-other"
+	_, err := runner.RunAuthenticated(context.Background(), a.Manifest, a.Spec, params, e.source, httpaction.CallSite{RunID: e.newRun("alice")})
+	require.ErrorContains(t, err, "a credential is never sent to a second host")
 }

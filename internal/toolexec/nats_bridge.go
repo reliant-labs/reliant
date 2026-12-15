@@ -356,7 +356,7 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 
 	// 5. daemon.terminal.input.{userID}.{daemonID}.> (wildcard on sessionID)
 	addSub(b.nc.Subscribe(daemonSubject(terminalInputSubject, userID, daemonID)+".>", func(msg *nats.Msg) {
-		_, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.input")
+		ctx, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.input")
 		defer span.End()
 		observability.NATSReceiveTotal.WithLabelValues("daemon.terminal.input").Inc()
 
@@ -376,14 +376,14 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 			return
 		}
 
-		if err := b.mgr.SendTerminalInput(userID, daemonID, sessionID, req.Data); err != nil {
+		if err := b.sendTerminalInput(ctx, userID, daemonID, sessionID, req.Data); err != nil {
 			logging.Warn("[NATSToolBridge] Failed to forward terminal input", "error", err, "userID", userID, "sessionID", sessionID)
 		}
 	}))
 
 	// 6. daemon.terminal.resize.{userID}.{daemonID}.> (wildcard on sessionID)
 	addSub(b.nc.Subscribe(daemonSubject(terminalResizeSubject, userID, daemonID)+".>", func(msg *nats.Msg) {
-		_, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.resize")
+		ctx, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.resize")
 		defer span.End()
 		observability.NATSReceiveTotal.WithLabelValues("daemon.terminal.resize").Inc()
 
@@ -404,14 +404,14 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 			return
 		}
 
-		if err := b.mgr.SendTerminalResize(userID, daemonID, sessionID, req.Cols, req.Rows); err != nil {
+		if err := b.sendTerminalResize(ctx, userID, daemonID, sessionID, req.Cols, req.Rows); err != nil {
 			logging.Warn("[NATSToolBridge] Failed to forward terminal resize", "error", err, "userID", userID, "sessionID", sessionID)
 		}
 	}))
 
 	// 7. daemon.process.subscribe.{userID}.{daemonID}
 	addSub(b.nc.Subscribe(daemonSubject(processOutputSubscribeSubject, userID, daemonID), func(msg *nats.Msg) {
-		_, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.process.subscribe")
+		ctx, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.process.subscribe")
 		defer span.End()
 		observability.NATSReceiveTotal.WithLabelValues("daemon.process.subscribe").Inc()
 
@@ -424,7 +424,7 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 			return
 		}
 
-		b.startProcessOutputForwarder(daemonCtx, userID, daemonID, req.ProcessID, req.NewOnly)
+		b.startProcessOutputForwarder(daemonCtx, ctx, userID, daemonID, req.ProcessID, req.NewOnly)
 	}))
 
 	// 7b. daemon.terminal.subscribe.{userID}.{daemonID}.{sessionID}
@@ -433,7 +433,7 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 	// turn sends the terminal-output-subscribe message down to the daemon and
 	// starts its PTY pump. Mirrors the process-output subscribe handler above.
 	addSub(b.nc.Subscribe(daemonSubject(terminalSubscribeSubject, userID, daemonID)+".*", func(msg *nats.Msg) {
-		_, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.subscribe")
+		ctx, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.subscribe")
 		defer span.End()
 		observability.NATSReceiveTotal.WithLabelValues("daemon.terminal.subscribe").Inc()
 
@@ -445,7 +445,7 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 		}
 		sessionID := parts[5]
 
-		b.startTerminalOutputForwarder(daemonCtx, userID, daemonID, sessionID)
+		b.startTerminalOutputForwarder(daemonCtx, ctx, userID, daemonID, sessionID)
 	}))
 
 	// -----------------------------------------------------------------------
@@ -659,8 +659,8 @@ func (b *NATSToolBridge) respondDaemonCommand(ctx context.Context, msg *nats.Msg
 	// error reply in the same envelope format.
 	// The reply is its own span: a multi-MB reply is chunked, and its
 	// publish is part of the round trip the requester waits on.
-	_, replySpan := natsotel.StartProducerSpan(ctx, msg.Reply, "nats.reply daemon.command")
-	chunks, err := publishReply(b.nc, msg.Reply, respData)
+	replyCtx, replySpan := natsotel.StartProducerSpan(ctx, msg.Reply, "nats.reply daemon.command")
+	chunks, err := publishReply(replyCtx, b.nc, msg.Reply, respData)
 	replySpan.SetAttributes(
 		attribute.Int("messaging.message.body.size", len(respData)),
 		attribute.Int("reliant.nats.reply.chunks", chunks),
@@ -715,7 +715,7 @@ func (b *NATSToolBridge) respondToolRequestSync(ctx context.Context, msg *nats.M
 	// structured error, with Content set (not just ErrorMessage) because the
 	// LLM sees the tool result's Content — that's what lets the model react by
 	// narrowing its search.
-	chunks, err := publishReply(b.nc, msg.Reply, respData)
+	chunks, err := publishReply(ctx, b.nc, msg.Reply, respData)
 	switch {
 	case errors.Is(err, errReplyExceedsAbsoluteCap):
 		logging.ErrorContext(ctx, "[NATSToolBridge] Tool sync reply exceeds absolute reply cap",
@@ -921,13 +921,18 @@ func (b *NATSToolBridge) OnDaemonDisconnected(userID, daemonID string) {
 // Deferring the pump until a subscriber's interest chain is fully established is
 // the whole point of the terminal-output race fix — it mirrors the
 // process-output subscribe flow.
-func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx context.Context, userID, daemonID, sessionID string) {
+//
+// traceCtx is the subscribe request's span. It goes to the daemon with the
+// subscribe, and on the FIRST output message published, never on the rest:
+// the subscriber links that one message to it (recordStreamOpened), and a
+// trace context on every keystroke echo would be header bytes nobody reads.
+func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx, traceCtx context.Context, userID, daemonID, sessionID string) {
 	if sessionID == "" {
 		logging.WarnContext(userCtx, "[NATSToolBridge] Empty sessionID for terminal output forwarder", "userID", userID)
 		return
 	}
 
-	outputCh, unsub, err := b.mgr.SubscribeTerminalOutput(userID, daemonID, sessionID)
+	outputCh, unsub, err := b.subscribeTerminalOutput(traceCtx, userID, daemonID, sessionID)
 	if err != nil {
 		logging.WarnContext(userCtx, "[NATSToolBridge] Failed to subscribe to terminal output for forwarding",
 			"error", err, "userID", userID, "sessionID", sessionID)
@@ -940,6 +945,7 @@ func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx context.Context, u
 
 	started := b.goTracked(func() {
 		defer unsub()
+		first := true
 		for {
 			select {
 			case <-userCtx.Done():
@@ -954,7 +960,12 @@ func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx context.Context, u
 					logging.ErrorContext(userCtx, "[NATSToolBridge] Failed to marshal terminal output event", "error", err)
 					continue
 				}
-				if err := b.nc.Publish(subject, data); err != nil {
+				out := &nats.Msg{Subject: subject, Data: data}
+				if first {
+					injectTraceHeaders(traceCtx, out)
+					first = false
+				}
+				if err := b.nc.PublishMsg(out); err != nil {
 					logging.WarnContext(userCtx, "[NATSToolBridge] Failed to publish terminal output to NATS",
 						"error", err, "subject", subject)
 					return
@@ -971,8 +982,9 @@ func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx context.Context, u
 // startProcessOutputForwarder subscribes to local process output and publishes
 // events to NATS on daemon.process.output.{userID}.{processID}.
 // Note: process output subjects are NOT per-daemon — a processID is already unique.
-func (b *NATSToolBridge) startProcessOutputForwarder(userCtx context.Context, userID, daemonID, processID string, newOnly bool) {
-	outputCh, unsub, err := b.mgr.SubscribeProcessOutput(userID, daemonID, processID, newOnly)
+// traceCtx is the subscribe request's span, carried as startTerminalOutputForwarder's.
+func (b *NATSToolBridge) startProcessOutputForwarder(userCtx, traceCtx context.Context, userID, daemonID, processID string, newOnly bool) {
+	outputCh, unsub, err := b.subscribeProcessOutput(traceCtx, userID, daemonID, processID, newOnly)
 	if err != nil {
 		logging.WarnContext(userCtx, "[NATSToolBridge] Failed to subscribe to process output for forwarding",
 			"error", err, "userID", userID, "processID", processID)
@@ -985,6 +997,7 @@ func (b *NATSToolBridge) startProcessOutputForwarder(userCtx context.Context, us
 
 	started := b.goTracked(func() {
 		defer unsub()
+		first := true
 		for {
 			select {
 			case <-userCtx.Done():
@@ -999,7 +1012,12 @@ func (b *NATSToolBridge) startProcessOutputForwarder(userCtx context.Context, us
 					logging.ErrorContext(userCtx, "[NATSToolBridge] Failed to marshal process output event", "error", err)
 					continue
 				}
-				if err := b.nc.Publish(subject, data); err != nil {
+				out := &nats.Msg{Subject: subject, Data: data}
+				if first {
+					injectTraceHeaders(traceCtx, out)
+					first = false
+				}
+				if err := b.nc.PublishMsg(out); err != nil {
 					logging.WarnContext(userCtx, "[NATSToolBridge] Failed to publish process output to NATS",
 						"error", err, "subject", subject)
 					return
@@ -1011,6 +1029,39 @@ func (b *NATSToolBridge) startProcessOutputForwarder(userCtx context.Context, us
 	if !started {
 		unsub() // the bridge is closing
 	}
+}
+
+// sendTerminalInput forwards terminal input to the daemon, with ctx's trace
+// context when the manager can carry it (DaemonStreamTraceSender).
+func (b *NATSToolBridge) sendTerminalInput(ctx context.Context, userID, daemonID, sessionID string, data []byte) error {
+	if t, ok := b.mgr.(DaemonStreamTraceSender); ok {
+		return t.SendTerminalInputContext(ctx, userID, daemonID, sessionID, data)
+	}
+	return b.mgr.SendTerminalInput(userID, daemonID, sessionID, data)
+}
+
+// sendTerminalResize is sendTerminalInput for a resize.
+func (b *NATSToolBridge) sendTerminalResize(ctx context.Context, userID, daemonID, sessionID string, cols, rows uint32) error {
+	if t, ok := b.mgr.(DaemonStreamTraceSender); ok {
+		return t.SendTerminalResizeContext(ctx, userID, daemonID, sessionID, cols, rows)
+	}
+	return b.mgr.SendTerminalResize(userID, daemonID, sessionID, cols, rows)
+}
+
+// subscribeTerminalOutput is sendTerminalInput for a terminal output subscribe.
+func (b *NATSToolBridge) subscribeTerminalOutput(ctx context.Context, userID, daemonID, sessionID string) (<-chan *TerminalOutputEvent, func(), error) {
+	if t, ok := b.mgr.(DaemonStreamTraceSender); ok {
+		return t.SubscribeTerminalOutputContext(ctx, userID, daemonID, sessionID)
+	}
+	return b.mgr.SubscribeTerminalOutput(userID, daemonID, sessionID)
+}
+
+// subscribeProcessOutput is sendTerminalInput for a process output subscribe.
+func (b *NATSToolBridge) subscribeProcessOutput(ctx context.Context, userID, daemonID, processID string, newOnly bool) (<-chan *ProcessOutputEvent, func(), error) {
+	if t, ok := b.mgr.(DaemonStreamTraceSender); ok {
+		return t.SubscribeProcessOutputContext(ctx, userID, daemonID, processID, newOnly)
+	}
+	return b.mgr.SubscribeProcessOutput(userID, daemonID, processID, newOnly)
 }
 
 // sanitizePendingSubjectToken mirrors control-plane's
@@ -1425,11 +1476,24 @@ func (b *NATSToolBridge) drainPendingCommands(ctx context.Context, userID, daemo
 				}
 			}
 			dispatchCtx, dispatchCancel := context.WithTimeout(ctx, dispatchTimeout)
+			// One trace per delivery, linked to the enqueue (whose context
+			// the message headers carry, when the enqueuer set it): a queued
+			// command runs long after, and maybe far from, the request that
+			// queued it, so it is not that request's child.
+			dispatchCtx, dispatchSpan := startLinkedConsumerSpan(trace.ContextWithSpanContext(dispatchCtx, trace.SpanContext{}),
+				msg.Subject(), msg.Headers(), "nats.handle daemon.pending")
+			dispatchSpan.SetAttributes(
+				attribute.String("reliant.daemon.id", daemonID),
+				attribute.String("reliant.daemon.command.type", envelope.CommandType),
+				attribute.String("reliant.daemon.command.request_id", envelope.RequestID),
+			)
 			// Pinned to the daemon whose queue this is. Dispatching by user
 			// would run it on the user's DEFAULT daemon, which prefers a
 			// local machine over a cloud one — so a clone queued for the
 			// cloud machine landed on the user's laptop.
 			_, err = b.mgr.SendDaemonCommandToDaemon(dispatchCtx, userID, daemonID, protoReq)
+			natsotel.RecordError(dispatchSpan, err)
+			dispatchSpan.End()
 			dispatchCancel()
 			if err != nil {
 				// Dispatch failed. This is often transient — the daemon may be

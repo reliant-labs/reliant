@@ -126,6 +126,7 @@ func (g *groupWorkspaces) ensure(ctx context.Context, req groupworkspace.EnsureR
 
 	resp := &groupworkspace.EnsureResponse{Path: dir, Links: make([]groupworkspace.LinkResult, 0, len(req.Links))}
 	wanted := make(map[string]bool, len(req.Links))
+	retained := make(map[string]fs.FileInfo, len(req.Links))
 	for _, l := range req.Links {
 		result := groupworkspace.LinkResult{Name: l.Name, Target: l.Target}
 		switch {
@@ -135,11 +136,17 @@ func (g *groupWorkspaces) ensure(ctx context.Context, req groupworkspace.EnsureR
 			result.Status, result.Detail = groupworkspace.LinkFailed, "another link has this name"
 		default:
 			wanted[strings.ToLower(l.Name)] = true
-			result.Status, result.Detail = g.ensureLink(filepath.Join(dir, l.Name), l.Target, realRoot)
+			entry := filepath.Join(dir, l.Name)
+			result.Status, result.Detail = g.ensureLink(entry, l.Target, realRoot)
+			if result.Status == groupworkspace.LinkReady {
+				if info, err := os.Lstat(entry); err == nil {
+					retained[l.Name] = info
+				}
+			}
 		}
 		resp.Links = append(resp.Links, result)
 	}
-	removeStaleLinks(ctx, dir, wanted)
+	removeStaleLinks(ctx, dir, retained)
 
 	now := g.now()
 	if err := os.Chtimes(dir, now, now); err != nil {
@@ -197,17 +204,30 @@ func (g *groupWorkspaces) ensureLink(entry, target, realRoot string) (status, de
 
 // removeStaleLinks removes the links in dir that no requested link names:
 // projects detached from the chat, or renamed.
-func removeStaleLinks(ctx context.Context, dir string, wanted map[string]bool) {
+func removeStaleLinks(ctx context.Context, dir string, retained map[string]fs.FileInfo) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
 	for _, e := range entries {
-		if wanted[strings.ToLower(e.Name())] {
+		if _, ok := retained[e.Name()]; ok {
 			continue
 		}
 		entry := filepath.Join(dir, e.Name())
 		if fi, err := os.Lstat(entry); err == nil && isLink(fi) {
+			// A case-insensitive filesystem may retain the old spelling of a
+			// link we successfully reused. Keep that entry only if it is the
+			// very same link, not a separate, obsolete case-only alias.
+			keep := false
+			for name, info := range retained {
+				if strings.EqualFold(name, e.Name()) && os.SameFile(fi, info) {
+					keep = true
+					break
+				}
+			}
+			if keep {
+				continue
+			}
 			if err := os.Remove(entry); err != nil {
 				logging.DebugContext(ctx, "[GroupWorkspace] Could not remove a stale link", "entry", entry, "error", err)
 			}

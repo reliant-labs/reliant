@@ -5,7 +5,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/observe/natsotel"
 	"github.com/reliant-labs/forge/pkg/serverkit"
+	"go.opentelemetry.io/otel/trace"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -150,7 +152,7 @@ func (s *Service) routeToolResponse(conn *daemonConnection, tr *reliantv1.ToolRe
 	// A buffered local waiter is not delivery ownership: its gateway may die
 	// before publishing the reply. Keep the daemon's durable copy until the
 	// result subject publication has been confirmed, even with a local waiter.
-	conn.deliverToolResponse(resp)
+	local := conn.deliverToolResponse(resp)
 	if s.deps.ResultPublisher == nil {
 		logging.Warn(LOG_PREFIX_TOOLS_DAEMON+" Tool result with no waiter and nowhere to publish it; leaving it with the daemon",
 			"daemonID", conn.daemonID, "requestID", tr.RequestId)
@@ -160,7 +162,18 @@ func (s *Service) routeToolResponse(conn *daemonConnection, tr *reliantv1.ToolRe
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), resultPublishTimeout)
 		defer cancel()
+		if !local {
+			// A redelivery: its dispatch is in another trace, on another
+			// stream. Traced, and linked to that dispatch. A result with a
+			// waiter here is already in the dispatch's trace, through the
+			// waiter's reply; a span per tool call for its durable copy
+			// would only double the volume.
+			var span trace.Span
+			ctx, span = startToolResultPublishSpan(ctx, conn, tr)
+			defer span.End()
+		}
 		if err := s.deps.ResultPublisher.PublishToolResult(ctx, conn.userID, conn.daemonID, resp); err != nil {
+			natsotel.RecordError(trace.SpanFromContext(ctx), err)
 			logging.Warn(LOG_PREFIX_TOOLS_DAEMON+" Could not deliver a redelivered tool result; the daemon keeps it",
 				"daemonID", conn.daemonID, "requestID", tr.RequestId, "error", err)
 			return

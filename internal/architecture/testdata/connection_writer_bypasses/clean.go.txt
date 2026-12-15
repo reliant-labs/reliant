@@ -1,0 +1,22 @@
+package fixture
+
+import (
+	"context"
+
+	"github.com/reliant-labs/forge/pkg/crud"
+)
+
+// Code the guard leaves alone: reading the columns, writing others, the
+// helpers that are not the generic repo.
+func read(ctx context.Context, db DB, id string) (bool, error) {
+	return db.Bun().NewSelect().Table("connections").ColumnExpr("1").
+		Where("id = ?", id).
+		Where("access_mode = ?", "grants").
+		Exists(ctx)
+}
+
+func renamed(ctx context.Context, db DB, row *Chat) error {
+	return UpdateChatMasked(ctx, db, row, []string{"title"}, crud.NoReadBack())
+}
+
+func handler(op GetOp) { _ = crud.HandleGet(op) }

@@ -68,6 +68,8 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChatInput } from "../Chat/ChatInput";
+import { GeneralChatComposer } from "../Chat/GeneralChatComposer";
+import { isGeneralChatIntent } from "@/lib/chatRoute";
 import { NewChatDraftBoundary, newChatAttachmentDraftId } from "../Chat/NewChatDraftBoundary";
 import { useChatParamsStore } from "../../store/chatParamsStore";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -213,7 +215,13 @@ export function MobileNewChat() {
     listed,
   });
   const project = projects.find((p) => p.id === projectId) ?? (contextProject?.id === projectId ? contextProject : undefined);
-  if (!projectId) return <MobileScreenHeader title="New chat" subtitle="No project" />;
+  if (isGeneralChatIntent(search)) return <GeneralChatComposer mobile />;
+  if (!projectId) return (
+    <div className="flex h-full flex-col">
+      <MobileScreenHeader title="New chat" subtitle="No project" />
+      {!isLoading && <Link to={mobileNewChatPath()} search={{ general: 1 }} className="mx-4 mt-4 flex min-h-[44px] items-center rounded-md px-3 text-ui text-primary-ink active:bg-foreground/5">Chat without a project</Link>}
+    </div>
+  );
   if (!project) {
     return (
       <div className="flex h-full min-h-0 flex-col">
@@ -618,6 +626,7 @@ function MobileNewChatDraft({
       )}
 
       <div ref={canvasRef} className="mx-auto min-h-0 w-full max-w-3xl flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        <Link to={mobileNewChatPath()} search={{ general: 1 }} className="flex min-h-[44px] items-center rounded-md px-3 text-ui text-primary-ink active:bg-foreground/5">Chat without a project</Link>
         {currentProject && (
           <div data-testid="mobile-new-chat-project">
           <MobileCardGroup>

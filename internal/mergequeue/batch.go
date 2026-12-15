@@ -168,7 +168,7 @@ func (r *round) abandon(ctx context.Context, batch *core.QueueBatch, v Verdict, 
 // head is admissible without another review. It carries the reviewed
 // verdict's activation and machine, which the land grant is judged on.
 func (r *round) recordGeneratedOnly(ctx context.Context, e *core.QueueEntry, newHead string) error {
-	st := r.s.deps.Store
+	st := r.s.deps.PRs
 	reviewed, err := st.LatestPRHeadVerdict(ctx, e.RecordID, e.HeadSHA)
 	if err != nil {
 		return err
@@ -397,7 +397,7 @@ func (r *round) land(ctx context.Context, batch *core.QueueBatch, v Verdict) err
 func (r *round) landRefusals(ctx context.Context, entries []*core.QueueEntry) ([]LandRefusal, error) {
 	var out []LandRefusal
 	for _, e := range entries {
-		v, err := r.s.deps.Store.LatestPRHeadVerdict(ctx, e.RecordID, e.HeadSHA)
+		v, err := r.s.deps.PRs.LatestPRHeadVerdict(ctx, e.RecordID, e.HeadSHA)
 		if err != nil {
 			return nil, err
 		}

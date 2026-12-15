@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -118,6 +119,29 @@ func TestGroupWorkspaceEnsure_Reconciles(t *testing.T) {
 	assert.True(t, errors.Is(err, os.ErrNotExist), "a detached project's link is removed")
 	requireUntouched(t, f.landing)
 	assert.Equal(t, f.reliant, readLink(t, filepath.Join(f.dir(), "reliant")))
+}
+
+func TestGroupWorkspaceEnsure_CaseOnlyRename(t *testing.T) {
+	t.Parallel()
+	for _, changedTarget := range []bool{false, true} {
+		t.Run(fmt.Sprint(changedTarget), func(t *testing.T) {
+			f := newGroupWorkspaceFixture(t)
+			f.ensure(t, groupworkspace.Link{Name: "api", Target: f.reliant})
+			target := f.reliant
+			if changedTarget {
+				target = f.landing
+			}
+			resp := f.ensure(t, groupworkspace.Link{Name: "API", Target: target})
+			require.True(t, resp.Ready("API"))
+			assert.Equal(t, target, readLink(t, filepath.Join(f.dir(), "API")))
+			entries, err := os.ReadDir(f.dir())
+			require.NoError(t, err)
+			require.Len(t, entries, 1, "no obsolete case-only alias remains")
+			assert.Equal(t, target, readLink(t, filepath.Join(f.dir(), entries[0].Name())))
+			requireUntouched(t, f.reliant)
+			requireUntouched(t, f.landing)
+		})
+	}
 }
 
 // A checkout that is not on the machine gets no link (and loses a stale one);

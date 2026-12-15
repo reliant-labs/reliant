@@ -85,6 +85,9 @@ export async function openChatInWorkspace(
   // Selection starts the chat stream immediately, even while its project row
   // is loading. Persistence waits for the matching project/workspace below.
   useChatStore.getState().selectChat(chat, { deferPersist: true, openEntry: options.openEntry });
+  // The backing row is deliberately absent from the project picker. A regular
+  // chat also must not overwrite the active chat or queue of a real workspace.
+  if (chat.generalChat) return;
 
   // Pass the fence into the switch too: it must recheck after its own import,
   // BEFORE it writes viewer, navigation or workspace routing state.

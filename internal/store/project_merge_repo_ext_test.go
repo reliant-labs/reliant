@@ -655,3 +655,23 @@ func assertMergeBlocker(t *testing.T, what string, blockers []core.ProjectMergeB
 	}
 	t.Errorf("%s blockers = %+v, want a kind %d blocker naming %s", what, blockers, kind, id)
 }
+
+// TestMergeProjectsRepointsAppLinks: the apps the merged-away project owns
+// are the survivor's (project_hosted_apps), and the target's own stay.
+func TestMergeProjectsRepointsAppLinks(t *testing.T) {
+	f := newMergeFixture(t, "org-a", "org-a")
+	f.exec(`INSERT INTO project_hosted_apps (org_id, app_name, hosted_app_id, project_id, linked_by, created_project) VALUES
+		('org-a', 'shop', 'app-1', $1, 'created', true), ('org-a', 'cart', NULL, $2, 'name', false)`, mergeSource, mergeTarget)
+	if _, err := f.merge(); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(`SELECT count(*) FROM project_hosted_apps WHERE project_id = $1`, mergeSource); n != 0 {
+		t.Fatalf("the merged-away project still owns %d apps", n)
+	}
+	if n := f.count(`SELECT count(*) FROM project_hosted_apps WHERE project_id = $1`, mergeTarget); n != 2 {
+		t.Fatalf("the survivor owns %d apps, want 2", n)
+	}
+	if got := f.str(`SELECT linked_by FROM project_hosted_apps WHERE app_name = 'shop'`); got != "created" {
+		t.Fatalf("shop's link: linked_by %q, want it kept", got)
+	}
+}
