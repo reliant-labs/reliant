@@ -149,6 +149,9 @@ vi.mock("../../../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), 
 vi.mock("sonner", () => ({ toast: { error: toastError, success: vi.fn(), info: vi.fn() } }));
 
 
+import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { ProjectCheckoutMissingSchema, ProjectCheckoutState } from "@/gen/reliant/v1/filesystem_pb";
 import { ProjectInstallState } from "@/gen/reliant/v1/project_pb";
 import { listenForGroupEditorRequests, useGroupEditorStore } from "@/components/Layout/scope/groupEditorStore";
 import { resetNewChatScopeForTests } from "../../../store/newChatScopeStore";
@@ -203,6 +206,16 @@ beforeEach(() => {
     group("g-mobile", "Mobile", ["p4"], { membership: "tag_rule", tagRule: ["team:mobile"] }),
   ];
 });
+
+// StartChat's refusal of a member not checked out on the chat's machine
+// (projectcheckout.NotOnError).
+const notCheckedOut = (projectId: string, fields: { remoteUrl?: string; availableDaemonIds?: string[] } = {}) =>
+  new ConnectError(`project ${projectId} isn't checked out on laptop`, Code.FailedPrecondition, undefined, [
+    {
+      desc: ProjectCheckoutMissingSchema,
+      value: create(ProjectCheckoutMissingSchema, { projectId, daemonId: "d-laptop", state: ProjectCheckoutState.ABSENT, ...fields }),
+    },
+  ]);
 
 const sent = () => {
   const call = startChat.mock.calls[0];
@@ -314,6 +327,71 @@ describe("NewChatView: what a new chat starts on", () => {
     expect(sent()?.worktreeId).toBeUndefined();
     // The group went with that chat: the next one starts from the shell's scope.
     expect(screen.getByTestId("new-chat-scope-chip")).toHaveAttribute("data-scope", "project");
+  });
+
+  it("clones a member with no checkout recorded anywhere before the start", async () => {
+    mocks.installs = mocks.installs.filter((row) => row.project_id !== "p3");
+    mocks.createProjectFromRepo.mockImplementation(async () => {
+      mocks.installs = [...mocks.installs, { project_id: "p3", daemon_id: "d-laptop", install_state: INSTALLED }];
+      return { queued: true };
+    });
+    mocks.shellGroupId = "g-platform";
+    render(<NewChatView tabId="t1" showProjectChip />);
+    expect(screen.getByTestId("chat-scope-strip")).toHaveTextContent("control-plane is cloned there first");
+    await send();
+    expect(mocks.createProjectFromRepo).toHaveBeenCalledWith(
+      expect.objectContaining({ cloneUrl: "https://github.com/acme/cp", daemonId: "d-laptop", name: "control-plane" }),
+    );
+    expect(startChat).toHaveBeenCalledTimes(1);
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("sets up a member the server found missing (the picker's record was stale), then starts again", async () => {
+    // The picker read control-plane as checked out on the laptop; it is not.
+    startChat.mockRejectedValueOnce(notCheckedOut("p3", { remoteUrl: "https://github.com/acme/cp" }));
+    mocks.createProjectFromRepo.mockResolvedValue({ queued: true });
+    mocks.shellGroupId = "g-platform";
+    render(<NewChatView tabId="t1" showProjectChip />);
+    await send();
+    expect(mocks.createProjectFromRepo).toHaveBeenCalledTimes(1);
+    expect(mocks.createProjectFromRepo).toHaveBeenCalledWith(
+      expect.objectContaining({ cloneUrl: "https://github.com/acme/cp", daemonId: "d-laptop", name: "control-plane" }),
+    );
+    expect(startChat).toHaveBeenCalledTimes(2);
+    expect(startChat.mock.calls[1][7]).toEqual({ projectGroupId: "g-platform" });
+    expect(toastError).not.toHaveBeenCalled();
+    expect(selectChat).toHaveBeenCalledWith({ id: "chat-new" });
+  });
+
+  it("sets a missing member up once: a second refusal hands the message back", async () => {
+    startChat.mockRejectedValue(notCheckedOut("p3", { remoteUrl: "https://github.com/acme/cp" }));
+    mocks.createProjectFromRepo.mockResolvedValue({ queued: true });
+    mocks.shellGroupId = "g-platform";
+    render(<NewChatView tabId="t1" showProjectChip />);
+    await send();
+    expect(mocks.createProjectFromRepo).toHaveBeenCalledTimes(1);
+    expect(startChat).toHaveBeenCalledTimes(2);
+    expect(toastError).toHaveBeenCalledWith("Couldn't start the chat", expect.objectContaining({
+      description: expect.stringContaining("control-plane isn't set up on laptop yet."),
+    }));
+    expect(screen.getByTestId("composer-prefill")).toHaveTextContent("refactor the parser");
+  });
+
+  it("explains a member that cannot be cloned, offering the machine that has it", async () => {
+    // The picker read notes as checked out on the laptop; it is a plain folder on old-branch.
+    mocks.installs = [...mocks.installs, { project_id: "p5", daemon_id: "d-laptop", install_state: INSTALLED }];
+    startChat.mockRejectedValue(notCheckedOut("p5", { availableDaemonIds: ["d-old-branch"] }));
+    mocks.shellGroupId = "g-notes";
+    render(<NewChatView tabId="t1" showProjectChip />);
+    await send();
+    expect(mocks.createProjectFromRepo).not.toHaveBeenCalled();
+    expect(startChat).toHaveBeenCalledTimes(1);
+    const [, options] = toastError.mock.calls[0] as [string, { description: string; action?: { label: string } }];
+    expect(options.description).toContain(
+      "notes is a folder on old-branch with no repository to clone, so it can't be put on laptop. Start the chat on old-branch or take notes out of the group.",
+    );
+    expect(options.action?.label).toBe("Switch to old-branch");
+    expect(screen.getByTestId("composer-prefill")).toHaveTextContent("refactor the parser");
   });
 
   it("refuses more than 11 owned members before cloning and explains the picker limit", async () => {
