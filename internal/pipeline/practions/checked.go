@@ -144,14 +144,14 @@ func (s *Service) Checked(ctx context.Context, req *serveraction.Request) (*serv
 			}
 			detail := attemptDetail{Kind: attemptCheck, ExecutionKey: key, FixAttemptID: fix.ID, Sessions: []string{inv.ThreadID},
 				Stages: stages, Failures: failures}
-			started, err := s.deps.Store.NextPipelineAttempt(ctx, core.PipelineAttempt{
+			started, err := s.deps.PRs.NextPipelineAttempt(ctx, core.PipelineAttempt{
 				OrgID: p.repo.OrgID, ProjectID: p.repo.ProjectID, SubjectKind: core.PipelineAttemptSubjectPR, SubjectID: p.rec.ID,
 				HeadSHA: fix.HeadSHA, Stage: core.PipelineAttemptFix, Signature: string(sig), RunID: inv.RunID, DetailJSON: detail.raw(),
 			})
 			if err != nil {
 				return err
 			}
-			if check, err = s.deps.Store.FinishPipelineAttempt(ctx, started.ID, outcome, nil); err != nil {
+			if check, err = s.deps.PRs.FinishPipelineAttempt(ctx, started.ID, outcome, nil); err != nil {
 				return err
 			}
 			checks = append(checks, check)

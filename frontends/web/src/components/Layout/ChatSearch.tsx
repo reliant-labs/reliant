@@ -23,7 +23,6 @@ interface ChatSearchResult {
   chatId: string;
   title: string;
   updatedAt: string;
-  messageCount: number;
   snippet?: string;
   matchedMessageId?: string;
 }
@@ -78,6 +77,9 @@ export const ChatSearch = forwardRef<ChatSearchRef, ChatSearchProps>(({ isOpen: 
   const [messageResults, setMessageResults] = useState<MessageSearchResult[]>([]);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  // "current" mode could not read the open chat's messages: not the same as
+  // reading them and finding no match.
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -90,7 +92,7 @@ export const ChatSearch = forwardRef<ChatSearchRef, ChatSearchProps>(({ isOpen: 
   // History mode: the most recent chats, or the matches for the query.
   const chatSearch = useChatSearch(scope, query, isOpen && mode === "history");
   const chatResults = useMemo<ChatSearchResult[]>(
-    () => (mode === "history" ? chatSearch.results.map((hit) => ({ ...hit, messageCount: 0 })) : []),
+    () => (mode === "history" ? chatSearch.results : []),
     [mode, chatSearch.results],
   );
   const activeChatId = useChatStore((state) => state.activeChatId);
@@ -105,6 +107,7 @@ export const ChatSearch = forwardRef<ChatSearchRef, ChatSearchProps>(({ isOpen: 
     setIsOpen(false);
     setQuery("");
     setMessageResults([]);
+    setLoadFailed(false);
     focusChatInput();
   }, [setIsOpen]);
 
@@ -139,10 +142,12 @@ export const ChatSearch = forwardRef<ChatSearchRef, ChatSearchProps>(({ isOpen: 
   const searchCurrentChat = useCallback(async (searchQuery: string) => {
     if (!activeChatId || !searchQuery.trim()) {
       setMessageResults([]);
+      setLoadFailed(false);
       return;
     }
 
     setIsLoading(true);
+    setLoadFailed(false);
     try {
       // Fetch messages for current chat
       const result = await chatActions.listMessages(activeChatId);
@@ -173,6 +178,7 @@ export const ChatSearch = forwardRef<ChatSearchRef, ChatSearchProps>(({ isOpen: 
     } catch (error) {
       console.error("Message search failed:", error);
       setMessageResults([]);
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -210,7 +216,10 @@ export const ChatSearch = forwardRef<ChatSearchRef, ChatSearchProps>(({ isOpen: 
   // Reset results when mode changes
   useEffect(() => {
     setHighlightedIndex(0);
-    if (mode === "history") setMessageResults([]);
+    if (mode === "history") {
+      setMessageResults([]);
+      setLoadFailed(false);
+    }
   }, [mode]);
 
   // Close on click outside
@@ -426,6 +435,11 @@ export const ChatSearch = forwardRef<ChatSearchRef, ChatSearchProps>(({ isOpen: 
 
         {/* Results */}
         <div className="max-h-[60vh] overflow-y-auto">
+          {mode === "history" && chatSearch.titleOnly && (
+            <p role="status" className="px-4 pt-2 text-meta text-muted-foreground">
+              Showing title matches only; full search didn't respond.
+            </p>
+          )}
           {mode === "history" ? (
             // Chat history results
             chatResults.length === 0 ? (
@@ -455,13 +469,9 @@ export const ChatSearch = forwardRef<ChatSearchRef, ChatSearchProps>(({ isOpen: 
                     )} />
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-medium truncate">{result.title}</div>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <span>{result.messageCount} messages</span>
-                        <span>•</span>
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          {formatRelativeTime(result.updatedAt)}
-                        </span>
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Clock className="w-3 h-3" />
+                        {formatRelativeTime(result.updatedAt)}
                       </div>
                     </div>
                     <ArrowRight className="w-4 h-4 text-muted-foreground" />
@@ -471,7 +481,21 @@ export const ChatSearch = forwardRef<ChatSearchRef, ChatSearchProps>(({ isOpen: 
             )
           ) : (
             // Current chat message results
-            messageResults.length === 0 ? (
+            loadFailed ? (
+              <div className="px-4 py-8 text-center" role="alert">
+                <p className="text-sm text-muted-foreground font-mono">Couldn't load this chat's messages</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void searchCurrentChat(query);
+                    inputRef.current?.focus();
+                  }}
+                  className="mt-2 rounded-md px-2 py-1 text-sm text-primary-ink hover:bg-foreground/5"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : messageResults.length === 0 ? (
               <div className="px-4 py-8 text-center">
                 <p className="text-sm text-muted-foreground font-mono">
                   {query ? "No messages found" : "Type to search messages..."}

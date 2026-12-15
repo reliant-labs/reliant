@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -24,6 +25,30 @@ type Credential interface {
 	// runner renders them into base_url and request templates as
 	// connection.params.<name>.
 	Params() map[string]string
+}
+
+// HostPolicy is an optional capability of a Credential: it says whether a
+// request to a URL may carry the credential, before any request exists. The
+// runner asks it of every redirect hop and pagination link, because Go copies
+// a request's headers (an X-Api-Key, say) onto a redirect without calling
+// Apply again. nil allows. A credential without it relies on Apply and the
+// runner's start-host pin.
+type HostPolicy interface {
+	AllowsURL(u *url.URL) error
+}
+
+// HostListBound is a HostPolicy whose AllowsURL is an explicit list of hosts
+// the credential may go to (a connection saved with allowed hosts), not merely
+// "https". The runner then lets that list, rather than the host the call
+// started at, decide where a redirect or pagination link may go. It embeds
+// HostPolicy because the list is only enforced through AllowsURL: a credential
+// that reports bound but has no policy would drop the start-host pin and put
+// nothing in its place, so the runner treats it as not bound. A credential that
+// does not say so, and a stacked one (whose step credential is held to the
+// start host), keeps the start-host pin.
+type HostListBound interface {
+	HostPolicy
+	HostListBound() bool
 }
 
 // RejectableCredential is a Credential that can be replaced when the provider
@@ -145,6 +170,11 @@ type CallSite struct {
 	// ActingIdentity and Automation: see CredentialRequest.
 	ActingIdentity string
 	Automation     string
+	// WorkflowStep is true only for a workflow's own action step (an
+	// `action` node), never for an agent's integration tool, a workflow
+	// check or a picker. A repository content write is made only from one
+	// (repo_write.go).
+	WorkflowStep bool
 	// StepCredential is a credential the calling step brings itself: a
 	// workflow's declared secret, in an http/request header slot or through an
 	// integration's api_key method. With no connection named it is the call's
@@ -198,6 +228,12 @@ func (r *Runner) runAuthenticated(ctx context.Context, m *reliantv1.IntegrationM
 			return nil, &CredentialError{Code: CodeInternal, Message: "could not check the organization's integrations policy", Err: err}
 		}
 	}
+	// A server-side repository content write is held to the owner's
+	// decision (repo_write.go) before any credential is chosen.
+	writeOwner, writeRepo, repoWrite, err := admitRepoContentWrite(ctx, m, a, params, src, site)
+	if err != nil {
+		return nil, err
+	}
 	ref, _ := params[ConnectionParam].(string)
 	conn := m.GetConnection()
 	// A `use` consumer (google_docs) declares no auth of its own: it is
@@ -235,6 +271,11 @@ func (r *Runner) runAuthenticated(ctx context.Context, m *reliantv1.IntegrationM
 	if cred == nil {
 		return nil, &CredentialError{Code: CodeInternal, Message: "the connection resolved to no credential"}
 	}
+	if repoWrite {
+		if err := checkRepoScoped(m, a, cred, writeOwner, writeRepo); err != nil {
+			return nil, err
+		}
+	}
 	return r.run(ctx, m, a, params, withStepCredential(cred, site.StepCredential))
 }
 
@@ -259,6 +300,19 @@ type stackedCredential struct{ conn, step Credential }
 func (c stackedCredential) ConnectionID() string      { return c.conn.ConnectionID() }
 func (c stackedCredential) Params() map[string]string { return c.conn.Params() }
 func (c stackedCredential) Scrub(s string) string     { return c.step.Scrub(c.conn.Scrub(s)) }
+
+// AllowsURL asks each credential that has a host policy; both must allow.
+func (c stackedCredential) AllowsURL(u *url.URL) error {
+	for _, cred := range []Credential{c.conn, c.step} {
+		if hp, ok := cred.(HostPolicy); ok {
+			if err := hp.AllowsURL(u); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (c stackedCredential) Apply(req *http.Request) error {
 	if err := c.conn.Apply(req); err != nil {
 		return err

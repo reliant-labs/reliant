@@ -1,0 +1,12 @@
+package fixture
+
+import (
+	"context"
+	"fmt"
+)
+
+func assembled(ctx context.Context, db DB, id string) error {
+	col := fmt.Sprintf("%s_%s", "allowed", "hosts")
+	_, err := db.Bun().NewUpdate().Table("connections").Column(col).Where("id = ?", id).Exec(ctx)
+	return err
+}

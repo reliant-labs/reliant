@@ -53,7 +53,8 @@ export function FindBox({ onOpen }: { onOpen?: () => void } = {}) {
       >
         <Search className="size-4 shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">Find…</span>
-        <kbd className="rounded border border-border px-1.5 font-sans text-meta text-muted-foreground">F</kbd>
+        {/* A key hint means nothing on a touch screen (the phone's drawer). */}
+        <kbd className="rounded border border-border px-1.5 font-sans text-meta text-muted-foreground touch:hidden">F</kbd>
       </button>
     </div>
   );

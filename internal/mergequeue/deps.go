@@ -13,35 +13,30 @@ import (
 	"github.com/reliant-labs/reliant/internal/pipeline/config"
 )
 
-// Store is the queue's state: every method is pipelinestore.Repo's of the
-// same name (internal/db/pipeline_*.go, internal/store/pipeline_*_repo_ext.go),
-// whose docs say what each locks and returns.
+// Store is the pipeline state the queue reads and writes beside its own
+// tables: every method is pipelinestore.Repo's of the same name
+// (internal/store/pipeline_*_repo_ext.go), whose docs say what each locks and returns.
+// The queue's tables are [Deps.Queue], its PR record reads [Deps.Records],
+// each PR's pipeline row [Deps.PRs] and the owner decisions [Deps.Decisions].
 type Store interface {
 	GetPipelineRepo(ctx context.Context, id string) (*core.PipelineRepo, error)
 	SetPipelineRepoQueueState(ctx context.Context, id string, version int64, state core.PipelineQueueState, pausedBy string) (*core.PipelineRepo, error)
+}
 
-	GetQueuePRRecord(ctx context.Context, id string) (*core.PRRecord, error)
-	ListQueueHeadChecks(ctx context.Context, recordID, head string) ([]core.PRRecordCheck, error)
-	LatestPRHeadVerdict(ctx context.Context, recordID, head string) (*core.PRHeadVerdictRecord, error)
-	InsertPRHeadVerdict(ctx context.Context, v core.PRHeadVerdictRecord) (*core.PRHeadVerdictRecord, error)
-	ActivePipelineDecisionsFor(ctx context.Context, kind core.PipelineDecisionSubjectKind, subjectID, head string, now time.Time) ([]*core.PipelineDecision, error)
-	ActivePipelineHold(ctx context.Context, recordID string, now time.Time) (*core.PipelineDecision, error)
+// PRs is each PR's pipeline row and head verdicts as the queue reads and
+// writes them. store.PipelinePrExtStore satisfies it.
+type PRs interface {
 	GetPRPipeline(ctx context.Context, recordID string) (*core.PRPipeline, error)
 	TransitionPRPipeline(ctx context.Context, recordID string, version int64, to core.PRPipeline) (*core.PRPipeline, error)
+	LatestPRHeadVerdict(ctx context.Context, recordID, head string) (*core.PRHeadVerdictRecord, error)
+	InsertPRHeadVerdict(ctx context.Context, v core.PRHeadVerdictRecord) (*core.PRHeadVerdictRecord, error)
+}
 
-	EnqueueQueueEntry(ctx context.Context, e core.QueueEntryNew) (*core.QueueEntry, bool, error)
-	ListAdmissibleQueueEntries(ctx context.Context, repoID string, now time.Time, limit int) ([]*core.QueueEntry, error)
-	ListStaleQueueEntries(ctx context.Context, repoID string) ([]core.StaleQueueEntry, error)
-	EjectQueueEntry(ctx context.Context, id string, reason core.QueueEjectReason) (*core.QueueEntry, error)
-	RequeueQueueEntries(ctx context.Context, batchID string) (int64, error)
-	ListQueueBatchEntries(ctx context.Context, batchID string) ([]*core.QueueEntry, error)
-
-	CreateQueueBatch(ctx context.Context, b core.QueueBatchNew) (*core.QueueBatch, error)
-	GetQueueBatch(ctx context.Context, id string) (*core.QueueBatch, error)
-	LatestQueueBatches(ctx context.Context, repoID string, limit int) ([]*core.QueueBatch, error)
-	AttachQueueEntries(ctx context.Context, batchID string, entryIDs []string) error
-	SetQueueBatchState(ctx context.Context, id string, from, to core.QueueBatchState, u core.QueueBatchUpdate) (*core.QueueBatch, error)
-	InsertMainHealth(ctx context.Context, h core.MainHealthRecord) (*core.MainHealthRecord, error)
+// Decisions is the owner decisions in force on a PR.
+// store.PipelineDecisionExtStore satisfies it.
+type Decisions interface {
+	ActivePipelineDecisionsFor(ctx context.Context, kind core.PipelineDecisionSubjectKind, subjectID, head string, now time.Time) ([]*core.PipelineDecision, error)
+	ActivePipelineHold(ctx context.Context, recordID string, now time.Time) (*core.PipelineDecision, error)
 }
 
 // Builder runs the queue's code operations. The queue holds no repository
@@ -209,3 +204,18 @@ type NoLander struct{}
 
 // Land implements Lander.
 func (NoLander) Land(context.Context, LandRequest) error { return nil }
+
+// PipelineQueueExtStore is the part of store.PipelineQueueExtStore that this package uses through Deps.Queue:
+// declared here, by its consumer, so the package knows only what it uses
+// (forge fix narrow-deps). Add a method when the package calls one.
+type PipelineQueueExtStore interface {
+	AttachQueueEntries(ctx context.Context, batchID string, entryIDs []string) error
+	CreateQueueBatch(ctx context.Context, b core.QueueBatchNew) (*core.QueueBatch, error)
+	EjectQueueEntry(ctx context.Context, id string, reason core.QueueEjectReason) (*core.QueueEntry, error)
+	InsertMainHealth(ctx context.Context, h core.MainHealthRecord) (*core.MainHealthRecord, error)
+	LatestQueueBatches(ctx context.Context, repoID string, limit int) ([]*core.QueueBatch, error)
+	ListAdmissibleQueueEntries(ctx context.Context, repoID string, now time.Time, limit int) ([]*core.QueueEntry, error)
+	ListQueueBatchEntries(ctx context.Context, batchID string) ([]*core.QueueEntry, error)
+	RequeueQueueEntries(ctx context.Context, batchID string) (int64, error)
+	SetQueueBatchState(ctx context.Context, id string, from core.QueueBatchState, to core.QueueBatchState, u core.QueueBatchUpdate) (*core.QueueBatch, error)
+}

@@ -117,4 +117,10 @@ describe("CheckoutStep — empty plan catalog", () => {
     renderStep();
     expect(screen.getByTestId("redeem-coupon")).toBeInTheDocument();
   });
+
+  // No sandbox to buy, so the header does not ask for a payment.
+  it("does not head the page Confirm and pay", () => {
+    renderStep();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Choose how to continue");
+  });
 });

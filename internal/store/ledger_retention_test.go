@@ -10,13 +10,13 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
-// Ledger retention (internal/db/ledger_retention.go): what compaction and the
+// Ledger retention (internal/retention): what compaction and the
 // step prune delete, and — the point — that every reader of what is left
 // reads exactly what it read before.
 
@@ -177,7 +177,7 @@ func TestCompactChatUpdates_ReadersReadWhatTheyReadBefore(t *testing.T) {
 	ageChatUpdates(t, env, chat, aged, retentionAged)
 	before := readChat(t, env, chat, "wf-1", "wf-2")
 
-	res, err := env.Repo.CompactChatUpdates(ctx, retentionCutoff, 0)
+	res, err := retentionPasses(t, env).CompactChatUpdates(ctx, retentionCutoff, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,8 +203,8 @@ func TestCompactChatUpdates_ReadersReadWhatTheyReadBefore(t *testing.T) {
 
 	// A second pass finds nothing to do: the chat's first update past its
 	// watermark is young.
-	res, err = env.Repo.CompactChatUpdates(ctx, retentionCutoff, 0)
-	if err != nil || res != (db.ChatCompactionResult{}) {
+	res, err = retentionPasses(t, env).CompactChatUpdates(ctx, retentionCutoff, 0)
+	if err != nil || res != (retention.ChatCompactionResult{}) {
 		t.Fatalf("second pass = %+v, %v; want nothing", res, err)
 	}
 }
@@ -240,7 +240,7 @@ func TestCompactChatUpdates_BatchesAndIdleChats(t *testing.T) {
 	if err != nil || len(due) != 1 || due[0].ChatID != chat {
 		t.Fatalf("due = %+v, %v; want only %s (chat-young has nothing aged)", due, err, chat)
 	}
-	res, err := env.Repo.CompactChatUpdates(ctx, cutoff, 0)
+	res, err := retentionPasses(t, env).CompactChatUpdates(ctx, cutoff, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +297,7 @@ func TestCompactChatUpdates_InterruptedBatchIsRedone(t *testing.T) {
 	if err != nil || len(due) != 1 || due[0].Done != 0 {
 		t.Fatalf("due = %+v, %v; want the chat, done at 0 although its watermark is 6", due, err)
 	}
-	res, err := env.Repo.CompactChatUpdates(ctx, retentionCutoff, 0)
+	res, err := retentionPasses(t, env).CompactChatUpdates(ctx, retentionCutoff, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,7 +453,7 @@ func TestPruneStepExecutions_PrunesOnlyWhatIsFinishedAndOld(t *testing.T) {
 	seedStepRuns(t, env, "chat-prune", runs)
 	before := basicTimeline(t, env, "chat-prune")
 
-	res, err := env.Repo.PruneStepExecutions(ctx, retentionCutoff, 0)
+	res, err := retentionPasses(t, env).PruneStepExecutions(ctx, retentionCutoff, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -490,7 +490,7 @@ func TestPruneStepExecutions_DeferredRootIsRevisited(t *testing.T) {
 	}
 	seedStepRuns(t, env, "chat-defer", runs)
 
-	if _, err := env.Repo.PruneStepExecutions(ctx, retentionCutoff, 0); err != nil {
+	if _, err := retentionPasses(t, env).PruneStepExecutions(ctx, retentionCutoff, 0); err != nil {
 		t.Fatal(err)
 	}
 	assertPruned(t, env, runs, "wf-root")
@@ -499,7 +499,7 @@ func TestPruneStepExecutions_DeferredRootIsRevisited(t *testing.T) {
 	// The late child completes, long enough ago to be prunable; the cursor is
 	// past its root, which only the deferral brings back.
 	mustExec(t, env, `UPDATE workflows SET state = 3, stop_reason = 1, completed_at = $1 WHERE id = 'wf-late-child'`, old)
-	res, err := env.Repo.PruneStepExecutions(ctx, retentionCutoff, 0)
+	res, err := retentionPasses(t, env).PruneStepExecutions(ctx, retentionCutoff, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -511,12 +511,12 @@ func TestPruneStepExecutions_DeferredRootIsRevisited(t *testing.T) {
 
 	// The failed child is resumed and completes: the tree is done.
 	mustExec(t, env, `UPDATE workflows SET stop_reason = 1, completed_at = $1 WHERE id = 'wf-failed-child'`, old)
-	if res, err = env.Repo.PruneStepExecutions(ctx, retentionCutoff, 0); err != nil || res.Deferred != 0 {
+	if res, err = retentionPasses(t, env).PruneStepExecutions(ctx, retentionCutoff, 0); err != nil || res.Deferred != 0 {
 		t.Fatalf("final pass = %+v, %v; want nothing deferred", res, err)
 	}
 	assertPruned(t, env, runs, "wf-root", "wf-late-child", "wf-failed-child")
 	requireSame(t, "deferred roots", deferredRoots(t, env), []string(nil))
-	if res, err := env.Repo.PruneStepExecutions(ctx, retentionCutoff, 0); err != nil || res != (db.StepRetentionResult{}) {
+	if res, err := retentionPasses(t, env).PruneStepExecutions(ctx, retentionCutoff, 0); err != nil || res != (retention.StepRetentionResult{}) {
 		t.Fatalf("idle pass = %+v, %v; want nothing", res, err)
 	}
 }
@@ -548,4 +548,22 @@ func basicTimeline(t *testing.T, env *storetest.Env, chatID string) []string {
 		out[i] = string(b)
 	}
 	return out
+}
+
+// retentionPasses is the worker's retention passes over env's database, the
+// way the composition builds them.
+func retentionPasses(t *testing.T, env *storetest.Env) retention.Service {
+	t.Helper()
+	svc, err := retention.New(retention.Deps{
+		ChatUpdates:  store.NewChatUpdateExtStore(env.ORM),
+		Steps:        store.NewStepExecutionExtStore(env.ORM),
+		Observations: store.NewNodeObservationExtStore(env.ORM),
+		Cursors:      store.NewLedgerRetentionCursorExtStore(env.ORM),
+		RunLogs:      store.NewRunEventLogExtStore(env.ORM),
+		StartKeys:    store.NewRunStartKeyExtStore(env.ORM),
+	})
+	if err != nil {
+		t.Fatalf("retention.New: %v", err)
+	}
+	return svc
 }

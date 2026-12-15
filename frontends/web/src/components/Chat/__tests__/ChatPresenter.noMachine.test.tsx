@@ -48,6 +48,9 @@ vi.mock("../../../hooks/queued-agent-messages", () => ({
 vi.mock("../ChatInputWrapper", () => ({
   ChatInputWrapper: () => <div data-testid="composer" />,
 }));
+vi.mock("../GeneralChatComposer", () => ({
+  GeneralChatComposer: () => <div data-testid="general-composer" />,
+}));
 vi.mock("../ChatThinkingIndicator", () => ({ ChatThinkingIndicator: () => null }));
 vi.mock("../ChatMessagesContainer", () => ({
   ChatMessagesContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
