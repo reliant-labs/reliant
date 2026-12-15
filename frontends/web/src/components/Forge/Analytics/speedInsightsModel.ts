@@ -165,10 +165,18 @@ export const SERVICE_WHERE = "(empty({services:Array(String)}) OR has({services:
 // parameters are supported. Encode the trusted console project as a SQL string
 // literal (escaping backslashes before quotes), never the URL's site choice.
 // An omitted project fails closed rather than reading the whole organization.
-const projectWhere = (project: string) =>
-  project ? `ResourceAttributes['service.namespace'] = '${project.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'` : "0";
+//
+// Several projects (the aggregate Site insights page) are an IN list of the
+// same literals, beside the environment stamp of their union
+// (QueryScope.project_ids); none is still "0".
+const quoted = (project: string) => `'${project.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+const projectWhere = (project: string | readonly string[]) => {
+  const projects = (typeof project === "string" ? [project] : [...new Set(project)].sort()).filter(Boolean);
+  if (projects.length === 0) return "0";
+  return projects.length === 1 ? `ResourceAttributes['service.namespace'] = ${quoted(projects[0]!)}` : `ResourceAttributes['service.namespace'] IN (${projects.map(quoted).join(", ")})`;
+};
 
-const WHERE = (device: Device | "any", project: string) => [
+const WHERE = (device: Device | "any", project: string | readonly string[]) => [
   "FROM otel_traces",
   "WHERE ScopeName = 'webvitals'",
   `  AND ${projectWhere(project)}`,
@@ -197,7 +205,8 @@ export function bucketSeconds(range: RangePreset): number {
   return { "15m": 60, "1h": 120, "6h": 600, "24h": 3600, "7d": 6 * 3600, "30d": 24 * 3600 }[range];
 }
 
-export function speedPanel(kind: SpeedPanelKind, device: Device, percentile: Percentile, range: RangePreset, project = ""): Panel {
+/** `project`: the console's project, or several (the aggregate page's union); empty reads nothing. */
+export function speedPanel(kind: SpeedPanelKind, device: Device, percentile: Percentile, range: RangePreset, project: string | readonly string[] = ""): Panel {
   const key =
     kind === "summary"
       ? "'all' AS scope"

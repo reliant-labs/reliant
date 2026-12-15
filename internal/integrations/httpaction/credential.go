@@ -170,6 +170,11 @@ type CallSite struct {
 	// ActingIdentity and Automation: see CredentialRequest.
 	ActingIdentity string
 	Automation     string
+	// WorkflowStep is true only for a workflow's own action step (an
+	// `action` node), never for an agent's integration tool, a workflow
+	// check or a picker. A repository content write is made only from one
+	// (repo_write.go).
+	WorkflowStep bool
 	// StepCredential is a credential the calling step brings itself: a
 	// workflow's declared secret, in an http/request header slot or through an
 	// integration's api_key method. With no connection named it is the call's
@@ -223,6 +228,12 @@ func (r *Runner) runAuthenticated(ctx context.Context, m *reliantv1.IntegrationM
 			return nil, &CredentialError{Code: CodeInternal, Message: "could not check the organization's integrations policy", Err: err}
 		}
 	}
+	// A server-side repository content write is held to the owner's
+	// decision (repo_write.go) before any credential is chosen.
+	writeOwner, writeRepo, repoWrite, err := admitRepoContentWrite(ctx, m, a, params, src, site)
+	if err != nil {
+		return nil, err
+	}
 	ref, _ := params[ConnectionParam].(string)
 	conn := m.GetConnection()
 	// A `use` consumer (google_docs) declares no auth of its own: it is
@@ -259,6 +270,11 @@ func (r *Runner) runAuthenticated(ctx context.Context, m *reliantv1.IntegrationM
 	}
 	if cred == nil {
 		return nil, &CredentialError{Code: CodeInternal, Message: "the connection resolved to no credential"}
+	}
+	if repoWrite {
+		if err := checkRepoScoped(m, a, cred, writeOwner, writeRepo); err != nil {
+			return nil, err
+		}
 	}
 	return r.run(ctx, m, a, params, withStepCredential(cred, site.StepCredential))
 }

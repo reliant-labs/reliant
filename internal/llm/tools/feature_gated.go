@@ -92,6 +92,8 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolParseGtmEventFeed:       featuregate.GTM,
 	// The hosted blog publisher's step (gtm_blog_tools.go).
 	ToolRunGtmBlogPublisher: featuregate.GTM,
+	// The blog publisher's step (gtm_publish_pr_tools.go).
+	ToolRecordGtmPublishPR: featuregate.GTM,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test

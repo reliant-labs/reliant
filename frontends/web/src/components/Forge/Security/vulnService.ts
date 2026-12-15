@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * A fixture VulnerabilityService: the four reads the Security pages make
+ * A fixture VulnerabilityService: the reads the Security pages make
  * (Vulnerabilities, SBOMs, an advisory, a release's findings, the Overview's
- * card), answered on the WIRE as control-plane would answer them, from any
- * `VulnerabilityReads` (the console's plain types).
+ * card, the findings across several projects), answered on the WIRE as
+ * control-plane would answer them, from any `VulnerabilityReads` (the
+ * console's plain types).
  *
  * Two sources use it: the shop pack (fixtures/shop/handlers/security.ts, over
  * vulnDataset.ts's engine) and the component tests (fixtures.ts's scenarios,
@@ -24,11 +25,13 @@ import {
   GetReleaseVulnerabilitiesResponseSchema,
   GetVulnerabilityResponseSchema,
   GetVulnerabilitySummaryResponseSchema,
+  GetVulnerabilityPortfolioResponseSchema,
   ListVulnerabilitiesResponseSchema,
   VulnerabilityService,
   type GetReleaseVulnerabilitiesRequest,
   type GetVulnerabilityRequest,
   type GetVulnerabilitySummaryRequest,
+  type GetVulnerabilityPortfolioRequest,
   type ListVulnerabilitiesRequest,
 } from "@/gen/controlplane/services/vulnerability/v1/vulnerability_pb";
 import type {
@@ -39,6 +42,7 @@ import type {
   FixState,
   ListRequest,
   MinSeverity,
+  PortfolioRequest,
   ReleaseRequest,
   ReleaseVulnerabilities,
   ScanState,
@@ -50,6 +54,8 @@ import type {
   VulnerabilityDetail,
   VulnExemption,
   VulnPackage,
+  VulnPortfolio,
+  VulnPortfolioProject,
   VulnSummary,
 } from "@/services/controlPlane/vulnerabilities/types";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
@@ -63,6 +69,7 @@ export interface VulnerabilityReads {
   listVulnerabilities(req: ListRequest): FindingPage | Promise<FindingPage>;
   getVulnerability(req: DetailRequest): VulnerabilityDetail | Promise<VulnerabilityDetail>;
   getReleaseVulnerabilities(req: ReleaseRequest): ReleaseVulnerabilities | Promise<ReleaseVulnerabilities>;
+  getVulnerabilityPortfolio(req: PortfolioRequest): VulnPortfolio | Promise<VulnPortfolio>;
 }
 
 const rpc = (method: string) => `${VulnerabilityService.typeName}/${method}`;
@@ -73,6 +80,7 @@ export const VULNERABILITY_READ_RPCS = {
   listVulnerabilities: rpc("ListVulnerabilities"),
   getVulnerability: rpc("GetVulnerability"),
   getReleaseVulnerabilities: rpc("GetReleaseVulnerabilities"),
+  getVulnerabilityPortfolio: rpc("GetVulnerabilityPortfolio"),
 } as const;
 
 // ── Wire → the client's plain requests ──────────────────────────────────────
@@ -147,6 +155,16 @@ const finding = (f: Finding) => ({
   firstSeenAt: ts(f.firstSeenMs),
   exemption: f.exemption ? exemption(f.exemption) : undefined,
   blocking: f.blocking,
+});
+
+const portfolioCounts = (row: Pick<VulnPortfolioProject, "counts" | "inProdCounts" | "kev" | "fixable" | "blocking" | "exempt" | "coverage">) => ({
+  counts: counts(row.counts),
+  inProdCounts: counts(row.inProdCounts),
+  kevCount: row.kev,
+  fixableCount: row.fixable,
+  blockingCount: row.blocking,
+  exemptCount: row.exempt,
+  coverage: coverage(row.coverage),
 });
 
 /**
@@ -259,6 +277,33 @@ export function vulnerabilityHandlers(reads: VulnerabilityReads): MockHandlers {
         exemptCount: res.exempt,
         findings: res.findings.map(finding),
         nextPageToken: res.nextPageToken,
+        database: database(res.database),
+      });
+    },
+    [VULNERABILITY_READ_RPCS.getVulnerabilityPortfolio]: async (req: GetVulnerabilityPortfolioRequest) => {
+      const res = await reads.getVulnerabilityPortfolio({ orgId: req.orgId ?? null, projects: [...req.projects] });
+      return create(GetVulnerabilityPortfolioResponseSchema, {
+        projects: res.projects.map((row) => ({
+          project: row.project,
+          hasData: row.hasData,
+          narrowed: row.narrowed,
+          ...portfolioCounts(row),
+          scanState: SCAN_STATE[row.scanState],
+          lastScannedAt: ts(row.lastScannedMs),
+          failingSince: ts(row.failingSinceMs),
+          environmentsCounted: row.environmentsCounted,
+          prodEnvironmentsCounted: row.prodEnvironmentsCounted,
+        })),
+        totals: {
+          projects: res.totals.projects,
+          projectsWithData: res.totals.projectsWithData,
+          projectsNarrowed: res.totals.projectsNarrowed,
+          ...portfolioCounts(res.totals),
+          scanState: SCAN_STATE[res.totals.scanState],
+          environmentsCounted: res.totals.environmentsCounted,
+          prodEnvironmentsCounted: res.totals.prodEnvironmentsCounted,
+        },
+        truncated: res.truncated,
         database: database(res.database),
       });
     },
