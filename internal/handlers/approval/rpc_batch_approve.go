@@ -17,7 +17,7 @@ func (s *Service) BatchApprove(
 	if len(req.Msg.RequestIds) == 0 {
 		return nil, svcerr.InvalidArgument("request_ids cannot be empty")
 	}
-	chatID, approved, skipped, err := s.resolveApprovals(ctx, req.Msg.RequestIds, decision{approved: true, actionTaken: req.Msg.ActionTaken})
+	chatID, approved, skipped, err := s.resolveApprovals(ctx, req.Msg.RequestIds, decision{approved: true, actionTaken: req.Msg.ActionTaken, changeGrants: req.Msg.GetChangeApprovalGrants()})
 	if err != nil {
 		return nil, err
 	}

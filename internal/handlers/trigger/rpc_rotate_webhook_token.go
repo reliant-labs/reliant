@@ -154,7 +154,7 @@ func (s *Service) resolveTriggerConnection(ctx context.Context, userID, integrat
 	if err != nil && !svcerr.IsNotFound(err) {
 		return "", svcerr.WrapOr(err, svcerr.Internal("failed to get connection"))
 	}
-	if err != nil || conn == nil || !authz.CanAccessPersonal(userID, conn.UserID) {
+	if err != nil || conn == nil || !authz.CanAccessPersonal(ctx, userID, conn.UserID) {
 		if requested == nil || *requested == "" {
 			msg := fmt.Sprintf("connect %s first: an integration trigger listens through one of your connections", integration)
 			return "", tools.RefuseActivation(msg, svcerr.FailedPrecondition(msg))
@@ -189,7 +189,7 @@ func (s *Service) resolveOptionalTriggerConnection(ctx context.Context, userID, 
 	}
 	store := s.deps.Repo
 	conn, err := store.DefaultConnection(ctx, userID, integration)
-	if err != nil || conn == nil || !authz.CanAccessPersonal(userID, conn.UserID) || conn.Status == core.ConnectionStatusRevoked {
+	if err != nil || conn == nil || !authz.CanAccessPersonal(ctx, userID, conn.UserID) || conn.Status == core.ConnectionStatusRevoked {
 		return nil, nil
 	}
 	return &conn.ID, nil

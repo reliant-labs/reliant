@@ -75,6 +75,20 @@ function timestamps(value: unknown, out: number[] = []): number[] {
   return out;
 }
 
+/**
+ * A run's answer, read once per run: a phase, attempt, rank and checkpoint
+ * resolve within their run's GetMlRun, and the world is read-only under a
+ * pinned clock, so every read of one run answers the same. (Hundreds of rank
+ * subjects each re-reading their run took most of the test's time, and a
+ * loaded gate host pushed it past its timeout.)
+ */
+const runReads = new Map<string, ReturnType<Ml["getMlRun"]>>();
+function runOf(run: string) {
+  let read = runReads.get(run);
+  if (!read) runReads.set(run, (read = ml.getMlRun({ ...org, run })));
+  return read;
+}
+
 /** Resolves a subject through the rpc its page reads; true when it exists. */
 async function resolves(s: MlSubject): Promise<boolean> {
   const parts = s.id.split("/");
@@ -103,18 +117,18 @@ async function resolves(s: MlSubject): Promise<boolean> {
     case MlSubjectKind.RUN:
       return ok(ml.getMlRun({ ...org, run: s.id }));
     case MlSubjectKind.PHASE: {
-      const run = (await ml.getMlRun({ ...org, run: parts[0] })).run!;
+      const run = (await runOf(parts[0]!)).run!;
       return run.phases.some((p) => p.key === parts[1]);
     }
     case MlSubjectKind.ATTEMPT:
     case MlSubjectKind.RANK: {
-      const run = (await ml.getMlRun({ ...org, run: parts[0] })).run!;
+      const run = (await runOf(parts[0]!)).run!;
       const attempt = run.phases.find((p) => p.key === parts[1])?.attempts.find((a) => a.n === Number(parts[2]));
       if (!attempt) return false;
       return s.kind === MlSubjectKind.ATTEMPT || attempt.ranks.length === 0 || attempt.ranks.some((r) => r.rank === Number(parts[3]));
     }
     case MlSubjectKind.CHECKPOINT: {
-      const detail = await ml.getMlRun({ ...org, run: parts[0] });
+      const detail = await runOf(parts[0]!);
       return detail.checkpoints.some((c) => c.id === s.id);
     }
     case MlSubjectKind.MODEL:

@@ -601,3 +601,154 @@ func (m *MockCapabilityGrants) GrantApprovedCalls() []MockCapabilityGrantsGrantA
 
 // Compile-time check.
 var _ CapabilityGrants = (*MockCapabilityGrants)(nil)
+
+// forge:section MockRunDeciders
+// forge:hash=1eeffc48e5c007ac804425973a6cc47e657ab6bf69a7b895f685c7b3291c489c
+
+// MockRunDeciders is a test mock for the RunDeciders interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockRunDeciders.<Method>Func not set" error.
+type MockRunDeciders struct {
+	contractkit.Recorder
+	RunApprovalDecidersFunc func(context.Context, []string, string) ([]string, int, error)
+}
+
+// RunApprovalDeciders records the call and delegates to RunApprovalDecidersFunc when set.
+func (m *MockRunDeciders) RunApprovalDeciders(ctx context.Context, ids []string, chatID string) ([]string, int, error) {
+	m.Recorder.Record("RunApprovalDeciders", ctx, ids, chatID)
+	if m.RunApprovalDecidersFunc != nil {
+		return m.RunApprovalDecidersFunc(ctx, ids, chatID)
+	}
+	return nil, 0, contractkit.MockNotSet("MockRunDeciders", "RunApprovalDeciders")
+}
+
+// MockRunDecidersRunApprovalDecidersCall is one recorded call of MockRunDeciders.RunApprovalDeciders, one
+// field per parameter.
+type MockRunDecidersRunApprovalDecidersCall struct {
+	Ctx    context.Context
+	Ids    []string
+	ChatID string
+}
+
+// RunApprovalDecidersCalls returns every recorded RunApprovalDeciders call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RunApprovalDeciders").
+func (m *MockRunDeciders) RunApprovalDecidersCalls() []MockRunDecidersRunApprovalDecidersCall {
+	var out []MockRunDecidersRunApprovalDecidersCall
+	for _, c := range m.Recorder.Calls("RunApprovalDeciders") {
+		var r MockRunDecidersRunApprovalDecidersCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Ids, _ = c.Args[1].([]string)
+		r.ChatID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ RunDeciders = (*MockRunDeciders)(nil)
+
+// forge:section MockConnectionGrantDecider
+// forge:hash=a0db4e7d820455b94c09b5a5b044af46906b8b6a47da31ec3c955c94e27f056a
+
+// MockConnectionGrantDecider is a test mock for the ConnectionGrantDecider interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockConnectionGrantDecider.<Method>Func not set" error.
+type MockConnectionGrantDecider struct {
+	contractkit.Recorder
+	DecideFromCardFunc func(context.Context, string, string, bool) error
+}
+
+// DecideFromCard records the call and delegates to DecideFromCardFunc when set.
+func (m *MockConnectionGrantDecider) DecideFromCard(ctx context.Context, caller string, requestID string, approve bool) error {
+	m.Recorder.Record("DecideFromCard", ctx, caller, requestID, approve)
+	if m.DecideFromCardFunc != nil {
+		return m.DecideFromCardFunc(ctx, caller, requestID, approve)
+	}
+	return contractkit.MockNotSet("MockConnectionGrantDecider", "DecideFromCard")
+}
+
+// MockConnectionGrantDeciderDecideFromCardCall is one recorded call of MockConnectionGrantDecider.DecideFromCard, one
+// field per parameter.
+type MockConnectionGrantDeciderDecideFromCardCall struct {
+	Ctx       context.Context
+	Caller    string
+	RequestID string
+	Approve   bool
+}
+
+// DecideFromCardCalls returns every recorded DecideFromCard call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DecideFromCard").
+func (m *MockConnectionGrantDecider) DecideFromCardCalls() []MockConnectionGrantDeciderDecideFromCardCall {
+	var out []MockConnectionGrantDeciderDecideFromCardCall
+	for _, c := range m.Recorder.Calls("DecideFromCard") {
+		var r MockConnectionGrantDeciderDecideFromCardCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Caller, _ = c.Args[1].(string)
+		r.RequestID, _ = c.Args[2].(string)
+		r.Approve, _ = c.Args[3].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ConnectionGrantDecider = (*MockConnectionGrantDecider)(nil)
+
+// forge:section MockSecretRequestReconciler
+// forge:hash=fe513343e7147b09ebc00ca1d5efbd9c894df79ac99d193cb5be55547b1ac1f7
+
+// MockSecretRequestReconciler is a test mock for the SecretRequestReconciler interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockSecretRequestReconciler.<Method>Func not set" error.
+type MockSecretRequestReconciler struct {
+	contractkit.Recorder
+	ReconcileFunc func(context.Context, string, string, bool) (bool, error)
+}
+
+// Reconcile records the call and delegates to ReconcileFunc when set.
+func (m *MockSecretRequestReconciler) Reconcile(ctx context.Context, caller string, approvalID string, approve bool) (bool, error) {
+	m.Recorder.Record("Reconcile", ctx, caller, approvalID, approve)
+	if m.ReconcileFunc != nil {
+		return m.ReconcileFunc(ctx, caller, approvalID, approve)
+	}
+	return false, contractkit.MockNotSet("MockSecretRequestReconciler", "Reconcile")
+}
+
+// MockSecretRequestReconcilerReconcileCall is one recorded call of MockSecretRequestReconciler.Reconcile, one
+// field per parameter.
+type MockSecretRequestReconcilerReconcileCall struct {
+	Ctx        context.Context
+	Caller     string
+	ApprovalID string
+	Approve    bool
+}
+
+// ReconcileCalls returns every recorded Reconcile call, oldest first, with
+// its arguments typed. It reads the same log as Calls("Reconcile").
+func (m *MockSecretRequestReconciler) ReconcileCalls() []MockSecretRequestReconcilerReconcileCall {
+	var out []MockSecretRequestReconcilerReconcileCall
+	for _, c := range m.Recorder.Calls("Reconcile") {
+		var r MockSecretRequestReconcilerReconcileCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Caller, _ = c.Args[1].(string)
+		r.ApprovalID, _ = c.Args[2].(string)
+		r.Approve, _ = c.Args[3].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ SecretRequestReconciler = (*MockSecretRequestReconciler)(nil)

@@ -1246,7 +1246,7 @@ const CKPT_BYTES = 212_000_000_000;
 
 function v3Checkpoints(now: Now): CheckpointInit[] {
   const out: CheckpointInit[] = [];
-  const mk = (a: AttemptSpec, step: number, status: MlCheckpointStatus, over: Partial<CheckpointInit> = {}): CheckpointInit => {
+  const mk = (a: AttemptSpec, step: number, status: MlCheckpointStatus, over: Partial<Omit<CheckpointInit, "$typeName" | "$unknown">> = {}): CheckpointInit => {
     const j = rng(hash(`ckpt-${a.phase}-${step}`));
     const pretrain = a.phase === "pretrain";
     const id = checkpointId(RUNS.v3.id, a.phase, step);
@@ -1290,7 +1290,7 @@ function v3Checkpoints(now: Now): CheckpointInit[] {
 function v2Checkpoints(now: Now, run: RunBuilt): CheckpointInit[] {
   const sft = run.spec.phases[0].attempts[0];
   const q = run.spec.phases[2].attempts[0];
-  const ck = (a: AttemptSpec, step: number, extra: Partial<CheckpointInit>): CheckpointInit => {
+  const ck = (a: AttemptSpec, step: number, extra: Partial<Omit<CheckpointInit, "$typeName" | "$unknown">>): CheckpointInit => {
     const id = checkpointId(RUNS.v2.id, a.phase, step);
     return {
       id,

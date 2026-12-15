@@ -1,11 +1,11 @@
 ---
 title: "Call a hosted Forge API from a frontend on Vercel, Netlify or your own host"
 sidebarTitle: "Frontend hosted elsewhere"
-description: "Keep your frontend where it is and call a Forge API on Reliant hosting, with sign-in that works: a same-site API hostname, credentialed CORS, and the frontend declared as the sign-in origin."
+description: "Keep your frontend where it is and call a Forge API on Reliant Cloud, with sign-in that works: a same-site API hostname, credentialed CORS, and the frontend declared as the sign-in origin."
 keywords: ["frontend on Vercel backend on Reliant", "cross-origin sign-in cookie", "CORS_ORIGINS", "CORS_ALLOW_CREDENTIALS", "SameSite Lax cookie subdomain", "separate frontend and API hosting"]
 ---
 
-By the end of this guide, a frontend you host yourself (on Vercel, Netlify or any other host) signs users in through a Forge API on Reliant hosting and calls it with their session. Forge does not build or serve that frontend, so the values it would otherwise wire for you are written out by hand: the API's hostname, the origins it trusts, and where sign-in starts.
+By the end of this guide, a frontend you host yourself (on Vercel, Netlify or any other host) signs users in through a Forge API on Reliant Cloud and calls it with their session. Forge does not build or serve that frontend, so the values it would otherwise wire for you are written out by hand: the API's hostname, the origins it trusts, and where sign-in starts.
 
 A frontend that Forge does host needs none of this. It calls the API on its own origin, at `/_api`, so the session cookie is first-party and CORS is not involved ([Deploy a static site](/guides/forge/deploy-static-site-cdn)).
 

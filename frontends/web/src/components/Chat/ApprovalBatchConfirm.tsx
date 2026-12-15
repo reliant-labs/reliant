@@ -10,16 +10,21 @@
  * approved together, but only after this shows what each one grants. Confirm
  * approves exactly the approvals shown here, never whatever is pending by the
  * time it is pressed. The chat's panel, the ⌘↵ shortcut and the Inbox share it.
+ *
+ * A request with options (an integration tool's) is answered with the batch's
+ * common allow choice (`plan.allowValue`), and the routine list says which.
  */
 
 import Modal from "../forge-ui/modal";
 import Button from "@/components/forge-ui/button";
 import { ApprovalCardView } from "./ApprovalCardView";
-import { parseApprovalCard, type ApprovalBatchPlan } from "@/lib/approvalCard";
+import { hasOptions, parseApprovalCard, type ApprovalBatchPlan, type ApprovalChoice } from "@/lib/approvalCard";
 
 export interface BatchApproval {
   id: string;
   title: string;
+  /** The approval's options, when it offers them in place of approve/deny. */
+  options?: readonly ApprovalChoice[];
 }
 
 interface ApprovalBatchConfirmProps<T extends BatchApproval> {
@@ -35,6 +40,11 @@ export function ApprovalBatchConfirm<T extends BatchApproval>({ plan, onConfirm,
   const grantIds = new Set(plan.grants.map((a) => a.id));
   const routine = plan.together.filter((a) => !grantIds.has(a.id));
   const grants = plan.grants.length;
+  // The label of the choice Approve all answers the requests with options with.
+  const allowLabel =
+    plan.allowValue === undefined
+      ? undefined
+      : plan.together.flatMap((a) => a.options ?? []).find((o) => o.value === plan.allowValue)?.label;
   return (
     <Modal
       open
@@ -74,6 +84,9 @@ export function ApprovalBatchConfirm<T extends BatchApproval>({ plan, onConfirm,
               {routine.map((approval) => (
                 <li key={approval.id} className="break-words" data-testid={`batch-routine-${approval.id}`}>
                   {parseApprovalCard(approval.title).lead || "A request with no description"}
+                  {allowLabel && hasOptions(approval) && (
+                    <span className="text-muted-foreground">{` · answered "${allowLabel}"`}</span>
+                  )}
                 </li>
               ))}
             </ul>

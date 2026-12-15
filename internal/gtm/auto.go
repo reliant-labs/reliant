@@ -270,6 +270,10 @@ func normalizeAutoSettings(kind AutoRuleKind, in AutoRuleSettings) (AutoRuleSett
 		if !slices.Contains(itemFormats, f) {
 			return out, invalid("formats", "unknown format")
 		}
+		// A deck is investor and sales material: a person approves each one.
+		if f == FormatDeck {
+			return out, invalid("formats", "a deck is approved by a person; no rule covers it")
+		}
 		if (kind == AutoRuleEmailSend) != f.EmailType() {
 			if kind == AutoRuleEmailSend {
 				return out, invalid("formats", "an email-send rule covers EMAIL and COLD_OUTREACH only")
@@ -684,6 +688,15 @@ func (s *service) autoSendCheck(ctx context.Context, row *store.GtmItem, rule *s
 	case from != rule.FromAddress:
 		return "it would go out from another send-as address than the rule's", nil
 	}
+	// Never into a thread the recipient wrote in (followups.go): what they
+	// wrote is outside text, and a reply to it is a person's to approve.
+	inbound, err := s.threadHasInbound(ctx, row)
+	if err != nil {
+		return "", err
+	}
+	if inbound {
+		return "it follows up an email that has a reply in its thread; a reply to inbound mail always needs a person's approval card", nil
+	}
 	for _, to := range row.EmailTo {
 		if !recipientAllowed(rule, to) {
 			return "a recipient is outside the rule's allowed recipients", nil
@@ -789,6 +802,13 @@ func (s *service) EvaluateAutoSend(ctx context.Context, actor Actor, in Evaluate
 	// The card hash binds this very content: its item part is this row's.
 	if !strings.HasPrefix(in.CardHash, ApprovalHash(itemFromRow(row))+".") {
 		return AutoSendDecision{}, ErrApprovalMismatch
+	}
+	// A share link the email would activate needs a person's card.
+	if why, err := s.emailShareLinksBlockAuto(ctx, org, row.BodyMd); err != nil || why != "" {
+		if err != nil {
+			return AutoSendDecision{}, err
+		}
+		return AutoSendDecision{}, autoRefused(why)
 	}
 	rules, err := s.store.ListAutoRules(ctx, org, AutoRuleEmailSend)
 	if err != nil {

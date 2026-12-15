@@ -303,6 +303,12 @@ type Chat struct {
 	// gone. nil: started on one project. Written only on insert; a branch
 	// copies it.
 	ProjectGroupID *string `json:"project_group_id,omitempty"`
+	// EndUserID is the Reliant Engine end user (engine_end_users.id) the
+	// chat was started for (chats.end_user_id); nil for every other chat, and
+	// once that end user is deleted. An end-user session token reaches only
+	// its own end user's chats: read by internal/authz. Written only on
+	// insert, from the Chat the chat is created from; a branch copies it.
+	EndUserID *string `json:"end_user_id,omitempty"`
 
 	// ProjectDeleted: the chat's project is scheduled for deletion, so the
 	// chat is hidden with it and internal/authz treats it as absent. Set by
@@ -348,6 +354,9 @@ type ChatRow struct {
 	// Visibility is who besides UserID may read the chat (see Chat).
 	Visibility Visibility
 	SharedAt   *time.Time
+	// EndUserID is Chat.EndUserID: the Engine end user the chat was started
+	// for, read by internal/authz.
+	EndUserID *string
 	// ProjectDeleted is Chat.ProjectDeleted, set by store.GetChatRow.
 	ProjectDeleted bool
 }

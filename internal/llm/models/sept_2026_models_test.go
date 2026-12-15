@@ -107,6 +107,14 @@ func TestGPT62ModelProviderMappings(t *testing.T) {
 	}, providerAPIModels(t, reg, "gpt-6.2-sol"))
 }
 
+func TestGPT63AstraProviderMappings(t *testing.T) {
+	assert.Equal(t, map[string]string{
+		"codex":      "gpt-6.3-astra",
+		"openai":     "gpt-6.3-astra",
+		"openrouter": "openai/gpt-6.3-astra",
+	}, providerAPIModels(t, MustGetRegistry(), string(GPT63Astra)))
+}
+
 // These models take tools only on the Responses API (Chat Completions refuses
 // tool calling for Sol outright, and accepts it on Luna only at effort `none`),
 // so the responses endpoint is a correctness setting, not a preference. They
@@ -114,7 +122,7 @@ func TestGPT62ModelProviderMappings(t *testing.T) {
 func TestGPT6NewModelCapabilities(t *testing.T) {
 	reg := MustGetRegistry()
 
-	for _, id := range []string{"gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-terra", "gpt-6-luna"} {
+	for _, id := range []string{"gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-terra", "gpt-6-luna"} {
 		t.Run(id, func(t *testing.T) {
 			def, ok := reg.GetDefinition(id)
 			require.True(t, ok)
@@ -156,10 +164,10 @@ func TestSept2026ModelsPinTierWinners(t *testing.T) {
 		{TagFlagship, []string{"openai"}, "gpt-6.2-sol"},
 		{TagModerate, []string{"openai"}, "gpt-6.1-terra"},
 		{TagReasoning, []string{"openai"}, "gpt-6.2-sol"},
-		{TagPowerful, []string{"openai"}, "gpt-6.2-astra"},
+		{TagPowerful, []string{"openai"}, "gpt-6.3-astra"},
 		{TagPowerful, []string{"openrouter"}, "claude-5.1-fable"},
 		{TagFlagship, []string{"codex"}, "gpt-6.2-sol"},
-		{TagPowerful, []string{"codex"}, "gpt-6.2-astra"},
+		{TagPowerful, []string{"codex"}, "gpt-6.3-astra"},
 		{TagFast, []string{"openai"}, "gpt-5.4-mini"},
 		{TagCheap, []string{"openai"}, "gpt-5.4-mini"},
 

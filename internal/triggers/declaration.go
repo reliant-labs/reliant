@@ -369,7 +369,7 @@ func OwnerOf(ctx context.Context, repo OwnerSource, t *core.Trigger) triggerspec
 // read.
 func connectionSenderID(ctx context.Context, repo OwnerSource, t *core.Trigger) string {
 	conn, err := repo.GetConnection(ctx, t.UserID, *t.ConnectionID)
-	if err != nil || conn == nil || !authz.CanAccessPersonal(t.UserID, conn.UserID) || conn.IntegrationID != "github" || conn.SenderID == nil {
+	if err != nil || conn == nil || !authz.CanAccessPersonal(ctx, t.UserID, conn.UserID) || conn.IntegrationID != "github" || conn.SenderID == nil {
 		return ""
 	}
 	return *conn.SenderID

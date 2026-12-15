@@ -848,11 +848,17 @@ export function intentLine(env: LiveEnv): string {
  * NOT-REPORTED AND UNKNOWN BOTH SAY SO PLAINLY, and neither borrows a word
  * from the converged arm. That is the rule the whole model turns on: an
  * absence of information must never read as agreement.
+ *
+ * ASLEEP IS NOT RUNNING. A release that rolled out and then slept
+ * (scale-to-zero) is still converged — it wakes into exactly that release —
+ * but "Confirmed running" beside a header that says "Asleep" contradicts it.
+ * `asleep` is the environment's run state (runStateVocabulary's
+ * environmentAsleep), passed in because the convergence reading cannot see it.
  */
-export function observedLine(observed: LiveObserved): string {
+export function observedLine(observed: LiveObserved, opts: { asleep?: boolean } = {}): string {
   switch (observed.state) {
     case "converged":
-      return "Confirmed running";
+      return opts.asleep ? "Release rolled out · asleep now" : "Confirmed running";
     case "converging":
       return "Still rolling out";
     case "failed":

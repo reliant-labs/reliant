@@ -104,7 +104,7 @@ func send(t *testing.T, method, url string, headers map[string]string, body []by
 
 func TestAssetStoreOnMinIO(t *testing.T) {
 	endpoint := startMinIO(t)
-	blobs, err := assetstore.StoreFromConfig(&configv1.GtmAssetsConfig{
+	blobs, err := assetstore.StoreFromConfig(context.Background(), &configv1.GtmAssetsConfig{
 		Endpoint: endpoint, Region: "us-east-1", Bucket: minioBucket,
 		AccessKeyId: minioUser, SecretAccessKey: minioSecret, PathStyle: true,
 	})

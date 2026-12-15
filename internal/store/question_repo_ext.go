@@ -42,8 +42,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/reliant-labs/forge/pkg/crud"
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -213,11 +213,28 @@ func ListAsyncQuestionsByChat(ctx context.Context, db orm.Context, chatID string
 // resolvedAt. Resolving one that does not exist is a no-op.
 func ResolveQuestion(ctx context.Context, db orm.Context, id string, responseData *string, resolvedAt time.Time) error {
 	status := int32(core.QuestionStatusResolved)
-	row := &Question{ID: id, Status: &status, ResponseData: responseData, ResolvedAt: &resolvedAt}
-	err := UpdateQuestionMasked(ctx, db, row,
-		[]string{QuestionFieldStatus, QuestionFieldResponseData, QuestionFieldResolvedAt}, crud.NoReadBack())
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	result, err := db.Bun().NewUpdate().Model((*Question)(nil)).
+		Set("status = ?", status).
+		Set("response_data = ?", responseData).
+		Set("resolved_at = ?", resolvedAt).
+		Where("id = ?", id).
+		Where("status = ?", int32(core.QuestionStatusPending)).Exec(ctx)
+	if err != nil {
 		return fmt.Errorf("failed to resolve question: %w", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		exists, err := db.Bun().NewSelect().Model((*Question)(nil)).Where("id = ?", id).Exists(ctx)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return nil // Preserve ResolveQuestion's missing-row no-op.
+		}
+		return svcerr.WithReason(svcerr.FailedPrecondition("question already answered or closed"), "question_not_pending")
 	}
 	return nil
 }

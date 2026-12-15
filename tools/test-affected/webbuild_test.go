@@ -31,7 +31,6 @@ func TestWebBuildRunsWhenTheBundlersInputsChange(t *testing.T) {
 		// Sources are tsc -b's and vitest's; the bundle of a source change is
 		// the release gate's.
 		{"frontends/web/src/lib/leaf.ts", false, ""},
-		{"frontends/web/demo.html", false, ""},
 		{"internal/leaf/leaf.go", false, ""},
 		{"electron/package.json", false, ""},
 	} {

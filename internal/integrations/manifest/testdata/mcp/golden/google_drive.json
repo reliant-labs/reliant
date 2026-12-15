@@ -1,0 +1,349 @@
+[
+  {
+    "id": "add_comment_reply",
+    "tool_name": "google_drive__add_comment_reply",
+    "mcp_tool": "add_comment_reply",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "never",
+    "display_name": "Add comment reply",
+    "summary": "Call this tool to reply to a comment thread in a Google Drive file.",
+    "param_order": [
+      "commentId",
+      "fileId",
+      "replyContent",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "copy_file",
+    "tool_name": "google_drive__copy_file",
+    "mcp_tool": "copy_file",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "never",
+    "display_name": "Copy file",
+    "summary": "Call this tool to copy an existing File in Google Drive.",
+    "param_order": [
+      "fileId",
+      "parentId",
+      "pregeneratedId",
+      "title",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "create_file",
+    "tool_name": "google_drive__create_file",
+    "mcp_tool": "create_file",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "never",
+    "display_name": "Create file",
+    "summary": "Call this tool to create or upload a File to Google Drive.",
+    "param_order": [
+      "base64Content",
+      "content",
+      "contentMimeType",
+      "disableConversionToGoogleType",
+      "inheritedPermissionsDisabled",
+      "mimeType",
+      "parentId",
+      "pregeneratedId",
+      "textContent",
+      "title",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "download_file_content",
+    "tool_name": "google_drive__download_file_content",
+    "mcp_tool": "download_file_content",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "Download file content",
+    "summary": "Call this tool to download the content of a Drive file as a base64 encoded string.",
+    "param_order": [
+      "exportMimeType",
+      "fileId",
+      "revisionId",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "get_file_metadata",
+    "tool_name": "google_drive__get_file_metadata",
+    "mcp_tool": "get_file_metadata",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "Get file metadata",
+    "summary": "Call this tool to find general metadata about a user's Drive file.",
+    "param_order": [
+      "excludeContentSnippets",
+      "fileId",
+      "includeExternalityState",
+      "includeRichMetadata",
+      "snippetVerbosity",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "get_file_permissions",
+    "tool_name": "google_drive__get_file_permissions",
+    "mcp_tool": "get_file_permissions",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "Get file permissions",
+    "summary": "Call this tool to list the permissions of a Drive File.",
+    "param_order": [
+      "fileId",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "get_shared_drive_metadata",
+    "tool_name": "google_drive__get_shared_drive_metadata",
+    "mcp_tool": "get_shared_drive_metadata",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "Get shared drive metadata",
+    "summary": "Call this tool to find general metadata about a user's shared drive.",
+    "param_order": [
+      "sharedDriveId",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "list_file_revisions",
+    "tool_name": "google_drive__list_file_revisions",
+    "mcp_tool": "list_file_revisions",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "List file revisions",
+    "summary": "Call this tool to list the revisions of a Google Drive file.",
+    "param_order": [
+      "fileId",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "list_recent_files",
+    "tool_name": "google_drive__list_recent_files",
+    "mcp_tool": "list_recent_files",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "List recent files",
+    "summary": "Call this tool to find recent files for a user specified a sort order.",
+    "param_order": [
+      "excludeContentSnippets",
+      "includeExternalityState",
+      "orderBy",
+      "pageSize",
+      "pageToken",
+      "snippetVerbosity",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "list_shared_drives",
+    "tool_name": "google_drive__list_shared_drives",
+    "mcp_tool": "list_shared_drives",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "List shared drives",
+    "summary": "Search for shared drives using a structured query (syntax: `query_term operator values`).",
+    "param_order": [
+      "pageSize",
+      "pageToken",
+      "query",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "read_file_content",
+    "tool_name": "google_drive__read_file_content",
+    "mcp_tool": "read_file_content",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "Read file content",
+    "summary": "Call this tool to fetch a natural language representation of a known Drive file, and if specified, its comments.",
+    "param_order": [
+      "fileId",
+      "includeComments",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "request_access",
+    "tool_name": "google_drive__request_access",
+    "mcp_tool": "request_access",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "never",
+    "display_name": "Request access",
+    "summary": "Call this tool to request access to a Google Drive file.",
+    "param_order": [
+      "emailMessage",
+      "fileId",
+      "role",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "resolve_comment_thread",
+    "tool_name": "google_drive__resolve_comment_thread",
+    "mcp_tool": "resolve_comment_thread",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "never",
+    "display_name": "Resolve comment thread",
+    "summary": "Call this tool to resolve or re-open a comment thread in a Google Drive file.",
+    "param_order": [
+      "commentId",
+      "fileId",
+      "operation",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "search_files",
+    "tool_name": "google_drive__search_files",
+    "mcp_tool": "search_files",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "Search files",
+    "summary": "Search for Drive files using a structured query (syntax: `query_term operator values`).",
+    "param_order": [
+      "excludeContentSnippets",
+      "includeExternalityState",
+      "includeRichMetadata",
+      "orderBy",
+      "pageSize",
+      "pageToken",
+      "query",
+      "snippetVerbosity",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "share_file",
+    "tool_name": "google_drive__share_file",
+    "mcp_tool": "share_file",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "never",
+    "display_name": "Share file",
+    "summary": "Call this tool to share a Google Drive file with a user, group, Google Chat space, target audience, or anyone with the link.",
+    "param_order": [
+      "chatSpaceId",
+      "emailAddress",
+      "expirationTime",
+      "fileId",
+      "permissionId",
+      "role",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "trash_file",
+    "tool_name": "google_drive__trash_file",
+    "mcp_tool": "trash_file",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "never",
+    "display_name": "Trash file",
+    "summary": "Moves a Google Drive file to the user's trash.",
+    "param_order": [
+      "fileId",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "update_file",
+    "tool_name": "google_drive__update_file",
+    "mcp_tool": "update_file",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "never",
+    "display_name": "Update file",
+    "summary": "Call this tool to update the metadata of, or lock/unlock, a Google Drive file.",
+    "param_order": [
+      "description",
+      "downloadRestriction",
+      "etag",
+      "fileId",
+      "folderColorRgb",
+      "inheritedPermissionsDisabled",
+      "parentId",
+      "readOnly",
+      "readOnlyReason",
+      "starred",
+      "title",
+      "writersCanShare",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "upload_file_revision",
+    "tool_name": "google_drive__upload_file_revision",
+    "mcp_tool": "upload_file_revision",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "never",
+    "display_name": "Upload file revision",
+    "summary": "Call this tool to upload a new content revision for an existing blob file in Google Drive.",
+    "param_order": [
+      "base64Content",
+      "contentMimeType",
+      "etag",
+      "fileId",
+      "textContent",
+      "connection"
+    ],
+    "agent_only": true
+  }
+]

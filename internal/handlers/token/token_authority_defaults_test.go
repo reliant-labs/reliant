@@ -31,7 +31,11 @@ func TestExchangeToken_AllUserOrgCapabilities(t *testing.T) {
 		fat.ScopeChangesRead,
 		// forge #2991: uploading a release's SBOMs. A standard org permission
 		// (ci bundle and up) that acts as no one, clipped like the rest.
-		fat.ScopeSBOMWrite)
+		fat.ScopeSBOMWrite,
+		// forge #3431: reading and writing a project's hosted runbook pages,
+		// held by every member like obs:read and clipped like the rest.
+		// runbooks:review is a person's grant and is never exchangeable.
+		fat.ScopeRunbooksRead, fat.ScopeRunbooksWrite)
 	if got := fat.SetOf(exchangeableScopes...); !reflect.DeepEqual(got, want) {
 		t.Fatalf("exchangeable = %s, want %s", got, want)
 	}

@@ -24,3 +24,16 @@ test("the script reports behind as exit 3", () => {
   const upstream = script.slice(script.indexOf("// ── --upstream"), script.indexOf("// ── write"));
   assert.match(upstream, /process\.exit\(3\)/);
 });
+
+// This repository is public and control-plane is private: the drift issue and its comments
+// (and these sources) may refer to control-plane by repository, commit or cp#NNNN, never by a
+// control-plane file path or a link into its source.
+test("the drift report names no control-plane path", () => {
+  const upstream = script.slice(script.indexOf("// ── --upstream"), script.indexOf("// ── write"));
+  const cpPath = /(^|[^A-Za-z0-9_./${}-])(internal|scripts|tools|deploy|docs|e2e)\/[A-Za-z0-9_.-]/;
+  for (const [name, text] of [["the report template", upstream], ["the workflow", workflow], ["the script", script]]) {
+    assert.doesNotMatch(text, /control-plane\/(blob|tree)\//, `${name} links control-plane source`);
+    assert.doesNotMatch(text, /scripts\/check-vendored-proto\.sh/, `${name} names control-plane's gate script`);
+  }
+  assert.doesNotMatch(upstream.replace(/^\s*\/\/.*$/gm, ""), cpPath, "the report template names a control-plane path");
+});

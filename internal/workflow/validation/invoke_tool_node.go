@@ -7,6 +7,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
+	"github.com/reliant-labs/reliant/internal/llm/tools/toolcatalog"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
@@ -35,9 +36,28 @@ func validateInvokeToolNode(node *reliantv1.Node, nodePath []string, result *Res
 		result.AddError(CategoryStructure, nodePath, "tool", "required")
 		return
 	}
+	// An agent-only integration tool (MCP-derived) gets its own message: it
+	// is an agent tool by design, not a tool that has yet to opt in.
+	if refusal, ok := integrationCatalog().AgentOnlyTool(tool); ok {
+		result.AddError(CategoryStructure, nodePath, "tool", refusal.Error())
+		return
+	}
 	if !names.IsNodeExposedToolName(tool) {
 		result.AddError(CategoryStructure, nodePath, "tool", fmt.Sprintf(
 			"tool %q cannot run as an invoke_tool node; the tools that can are %s. To use any other tool, give it to an agent (a call_llm or agent node's tools)",
-			tool, strings.Join(names.NodeExposedToolNames, ", ")))
+			tool, strings.Join(ungatedNodeExposedToolNames(), ", ")))
 	}
+}
+
+// ungatedNodeExposedToolNames are the node-exposed tools a refusal may name.
+// Validation knows no caller's entitlements, so a feature-gated tool is never
+// named: the message would tell anyone it exists.
+func ungatedNodeExposedToolNames() []string {
+	out := make([]string, 0, len(names.NodeExposedToolNames))
+	for _, tool := range names.NodeExposedToolNames {
+		if _, gated := toolcatalog.FeatureGated(tool); !gated {
+			out = append(out, tool)
+		}
+	}
+	return out
 }

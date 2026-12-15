@@ -328,8 +328,18 @@ func TestReaper_ArchivedWorkspaceStopsItsProcessesAtOnce(t *testing.T) {
 	other := startQuiet(t, m, StartProcessOptions{ChatID: "chat-2"})
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go m.RunReaper(ctx, ReaperConfig{IdleAfter: 4 * time.Hour, Interval: time.Hour})
+	reaperDone := make(chan struct{})
+	go func() {
+		defer close(reaperDone)
+		m.RunReaper(ctx, ReaperConfig{IdleAfter: 4 * time.Hour, Interval: time.Hour})
+	}()
+	// A reap still stopping a process reads KillGraceTimeout, which
+	// newReapTestManager's cleanup restores: the reaper ends first (a pass
+	// returns only once each of its kills has).
+	t.Cleanup(func() {
+		cancel()
+		<-reaperDone
+	})
 
 	m.Touch(busy.ID)
 	m.RecordChatVerdicts(map[string]ChatVerdict{

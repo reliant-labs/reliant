@@ -13,6 +13,7 @@ import { mobilePathFor, shouldRedirectToMobileNow } from './lib/mobileRedirect'
 import { getIsDev } from './lib/constants'
 import { createWorkflowsAreaRoutes } from './workflowsAreaRoutes'
 import { retainTourParam } from './components/Onboarding/tourParam'
+import { tourStartHref } from './components/Onboarding/tourStart'
 import { createForgeDemoHandoffRoutes } from './components/Forge/Demo/demoHandoff'
 import { enterForgeDemo } from './components/Forge/Sample/ForgeDemoEntry'
 import { createForgeConsoleRoutes } from './forgeConsoleRoutes'
@@ -75,10 +76,13 @@ import { isForgeAuth } from '@/lib/auth/forge-api'
 
 // ─── One router, two brands ─────────────────────────────────────────────────
 //
-// Both hosts mount THIS tree (components/App.tsx): app.reliantlabs.io and
-// forge.reliantlabs.io serve the same routes, guards and pages. The host is
-// only a brand (lib/shell.ts, getShell / isForgeShell), and the forge brand
-// differs in exactly these places, all in this file unless named:
+// Every host mounts THIS tree (components/App.tsx): app.reliantlabs.io serves
+// the same routes, guards and pages under either brand. The brand
+// follows the visitor's JOURNEY, never the hostname (lib/shell.ts, getShell /
+// isForgeShell; lib/forgeJourney.ts: ?journey=forge, a /claim entry, a held
+// landing journey, a forge journey this tab entered, or a forge tour in
+// progress), and the forge brand differs in exactly these places, all in this
+// file unless named:
 //
 //   - the root carries `data-shell="forge"` (RootShell);
 //   - the first page_visited event carries the landing handoff (forgeEntry,
@@ -92,8 +96,9 @@ import { isForgeAuth } from '@/lib/auth/forge-api'
 //   - the phone's chat list sends a person who has not onboarded to their
 //     apps rather than to the wizard (OnboardingFlow/onboardingGatePolicy.ts,
 //     homeTarget; the desktop home's rule is the same on both brands);
-//   - telemetry reports as `forge-web` (lib/telemetry.ts), and the brand mark
-//     is ForgeBrand (the nav, AuthLayout).
+//   - page_visited carries `brand_journey` and `brand_entry` (PageVisitTracker;
+//     the service is `reliant-web` for both brands), and the brand mark is
+//     ForgeBrand (the nav, AuthLayout).
 //
 // Brand is fixed for the page load, so it is read once, here.
 const forgeBrand = isForgeShell()
@@ -236,10 +241,14 @@ const GtmCampaignsPage = lazyRoute(
   () => import('./components/Gtm/Campaigns/CampaignsPage'), 'CampaignsPage')
 const GtmCalendarPage = lazyRoute(
   () => import('./components/Gtm/Calendar/CalendarPage'), 'CalendarPage')
+const GtmEventsPage = lazyRoute(
+  () => import('./components/Gtm/Events/EventsPage'), 'EventsPage')
 const GtmPositioningPage = lazyRoute(
   () => import('./components/Gtm/Positioning/PositioningPage'), 'PositioningPage')
 const GtmCampaignDetailPage = lazyRoute(
   () => import('./components/Gtm/Campaigns/CampaignDetailPage'), 'CampaignDetailPage')
+const GtmSignalsPage = lazyRoute(
+  () => import('./components/Gtm/Signals/SignalsPage'), 'SignalsPage')
 const GtmOverviewPage = lazyRoute(
   () => import('./components/Gtm/Overview/OverviewPage'), 'OverviewPage')
 const GtmSettingsPage = lazyRoute(
@@ -454,9 +463,15 @@ const rootRoute = createRootRoute({
   // the table in lib/paths/legacy.ts). Off: a no-op.
   // On the public demo, an old link of its host (`/forge/demo?section=…`,
   // `/demo`) first resolves to the page it showed (lib/demoLayer.ts legacyHref).
-  beforeLoad: ({ location }) => {
-    const legacy = demoLayer()?.legacyHref(location.pathname, (location.search ?? {}) as Record<string, unknown>)
+  // A link that starts a tour (`/?tour=forge`, the document's first route,
+  // cause "enter") opens on its step's page; a later navigation carrying the
+  // tour is the visitor's own and stays put (Onboarding/tourStart.ts).
+  beforeLoad: ({ location, cause }) => {
+    const search = (location.search ?? {}) as Record<string, unknown>
+    const legacy = demoLayer()?.legacyHref(location.pathname, search)
     if (legacy) throw redirect({ href: legacy, replace: true })
+    const start = tourStartHref(cause, location.pathname, search)
+    if (start) throw redirect({ href: start, replace: true })
     return forwardIntoOrg(location)
   },
   // Keep `?tour=` across navigations that don't name it (retainTourParam).
@@ -1081,10 +1096,12 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   const gtmCampaignsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns', component: GtmCampaignsPage })
   const gtmCampaignRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns/$campaignId', component: GtmCampaignDetailPage })
   const gtmCalendarRoute = createRoute({ getParentRoute: authParent, path: '/gtm/calendar', component: GtmCalendarPage })
+  const gtmEventsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/events', component: GtmEventsPage })
   const gtmPositioningRoute = createRoute({ getParentRoute: authParent, path: '/gtm/positioning', component: GtmPositioningPage })
+  const gtmSignalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/signals', component: GtmSignalsPage })
   const gtmApprovalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings/approvals', component: GtmApprovalsPage })
   const gtmSettingsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings', component: GtmSettingsPage })
-  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCampaignRoute, gtmCalendarRoute, gtmPositioningRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
+  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCampaignRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;

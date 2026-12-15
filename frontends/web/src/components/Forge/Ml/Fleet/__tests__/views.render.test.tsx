@@ -90,8 +90,26 @@ describe("ML Fleet, Setup and Recommendations pages", () => {
     expect(await screen.findByTestId("ml-recs-table")).toBeInTheDocument();
     expect(screen.getByTestId("ml-recs-coverage-row")).toHaveTextContent("Telemetry coverage");
     expect(screen.queryByTestId(`ml-recs-row-${FINDINGS.dcgmProfilingOff}`)).toBeNull();
+    // The duplicate DCGM exporters are a critical coverage gap: the folded row counts it.
+    expect(screen.getByTestId("ml-recs-coverage-row")).toHaveTextContent("1 critical");
     const panel = await screen.findByTestId("ml-finding-panel");
     expect(panel).toHaveTextContent("Why it matters");
     expect(within(panel).getByTestId("ml-finding-diff")).toBeInTheDocument();
+    expect(within(panel).getByTestId("ml-finding-env")).toHaveTextContent("prod");
+  });
+
+  it("recommendations: each finding names its env, and an env filter", async () => {
+    mount("recommendations");
+    expect(await screen.findByTestId(`ml-recs-row-${FINDINGS.migConfigFailed}`)).toHaveTextContent("MIG partitioning failed");
+    expect(within(screen.getByTestId(`ml-recs-row-${FINDINGS.xid79}`)).getByTestId("ml-recs-env")).toHaveTextContent("prod");
+    // A finding spanning both clusters names no single env.
+    expect(within(screen.getByTestId(`ml-recs-row-${FINDINGS.noSpareServe}`)).queryByTestId("ml-recs-env")).toBeNull();
+    expect(screen.getByTestId("ml-recs-env-filter")).toBeInTheDocument();
+  });
+
+  it("recommendations: ?filter=env=none keeps the findings naming no single env", async () => {
+    mount("recommendations", [], "?filter=env%3Dnone");
+    expect(await screen.findByTestId(`ml-recs-row-${FINDINGS.noSpareServe}`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`ml-recs-row-${FINDINGS.xid79}`)).toBeNull();
   });
 });

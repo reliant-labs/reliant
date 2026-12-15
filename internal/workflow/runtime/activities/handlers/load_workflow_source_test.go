@@ -3,6 +3,7 @@ package handlers
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 )
 
 // A run records where its definitions come from: its root load describes the
@@ -38,7 +40,9 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	}))
 	push := func(version string) string {
 		t.Helper()
-		release := "name: release\ndescription: " + version + "\napiVersion: v2\nentry: [s]\nnodes:\n  - id: s\n    type: workflow\n    ref: step\n"
+		// The root declares who decides its approvals (Reliant Engine
+		// §4.4): the run records it with its source.
+		release := "name: release\ndescription: " + version + "\napiVersion: v2\napproval:\n  decider: org_member\nentry: [s]\nnodes:\n  - id: s\n    type: workflow\n    ref: step\n"
 		step := "name: step\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"
 		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
 			{Slug: "release", Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: release},
@@ -53,6 +57,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 		return release
 	}
 	original := push("v1")
+	noShadow := ""
 
 	newChat := func(daemonID *string) string {
 		t.Helper()
@@ -89,12 +94,15 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	chatID := newChat(&cicd)
 	runID := uuid.NewString()
 	root := start(chatID, runID, "release", "")
+	digest := root.WorkflowSource.Root.ClosureDigest
+	require.True(t, strings.HasPrefix(digest, closuredigest.Prefix), "a root that runs `step` has a closure digest: %q", digest)
 	want := &db.RunWorkflowSource{
 		Kind: db.RunSourceMachine, CatalogPin: root.CatalogPin, DaemonID: cicd,
 		Root: db.RunRootDefinition{
 			Ref: "release", Source: "project", Path: ".reliant/workflows/release.yaml",
-			ContentHash: config.DefinitionHash([]byte(original)),
+			ContentHash: config.DefinitionHash([]byte(original)), Shadowed: &noShadow, ClosureDigest: digest,
 		},
+		ApprovalDecider: db.ApprovalDeciderOrgMember,
 	}
 	assert.Equal(t, want, root.WorkflowSource)
 	assert.Equal(t, want, recorded(runID), "a new run records its source on the row \"started\" creates")
@@ -115,6 +123,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	got := recorded(runID)
 	assert.Equal(t, fresh.CatalogPin, got.CatalogPin)
 	assert.Equal(t, fresh.ProjectDefinition.ContentHash, got.Root.ContentHash)
+	assert.NotEqual(t, digest, got.Root.ClosureDigest, "the child the pin did not have is another closure")
 
 	// A run with no machine resolves the union of every machine's catalog,
 	// and a builtin root says so.
@@ -122,8 +131,12 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	builtin := start(newChat(nil), unionRun, "builtin://agent", "")
 	assert.Equal(t, &db.RunWorkflowSource{
 		Kind: db.RunSourceUnion, CatalogPin: builtin.CatalogPin,
-		Root: db.RunRootDefinition{Ref: "builtin://agent", Source: "builtin", ContentHash: config.DefinitionHash(builtin.YAML)},
+		Root: db.RunRootDefinition{
+			Ref: "builtin://agent", Source: "builtin", ContentHash: config.DefinitionHash(builtin.YAML),
+			Shadowed: &noShadow, ClosureDigest: builtin.WorkflowSource.Root.ClosureDigest,
+		},
 	}, recorded(unionRun))
+	assert.True(t, strings.HasPrefix(builtin.WorkflowSource.Root.ClosureDigest, closuredigest.Prefix))
 
 	// A "started" from a workflow that predates the source records nothing.
 	oldRun := uuid.NewString()

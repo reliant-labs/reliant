@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/x509"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -47,11 +48,14 @@ type env struct {
 	svc      *connections.Service
 	resolver *connections.Resolver
 	source   connauth.Service
+	store    connectionvault.Service
+	vault    vault.Service
+	raw      *sql.DB
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	repo, _, cleanup := db.SetupTestDBWithRawDB(t)
+	repo, raw, cleanup := db.SetupTestDBWithRawDB(t)
 	t.Cleanup(cleanup)
 	k := make([]byte, 32)
 	_, err := rand.Read(k)
@@ -65,7 +69,7 @@ func newEnv(t *testing.T) *env {
 	tokens := connections.NewTokenSource(store, v, providers, nil)
 	broker := connections.NewBroker(store, v, providers, nil, "https://reliant.example")
 	resolver := connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: ormstore.NewWorkflowExtStore(repo.ORM()), Store: store, Tokens: tokens})
-	return &env{t: t, repo: repo, svc: connections.NewService(store, v, providers, tokens, broker, nil), resolver: resolver, source: connauth.New(connauth.Deps{Resolver: resolver})}
+	return &env{t: t, repo: repo, svc: connections.NewService(store, v, providers, tokens, broker, nil), resolver: resolver, source: connauth.New(connauth.Deps{Resolver: resolver}), store: store, vault: v, raw: raw}
 }
 
 func (e *env) newRun(userID string) string {

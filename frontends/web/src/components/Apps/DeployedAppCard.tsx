@@ -97,7 +97,7 @@ export function DeployedAppCard({ deploy }: { deploy: ShellDeploy }) {
   const status = useCloudEnvStatus(env?.id ?? null);
   const links = status.data ? appLinksOf(status.data.workloads) : [];
   const loading = !!app && (envs.isLoading || (!!env && status.isLoading));
-  // A queued deploy goes out once the org that holds it has hosting billing:
+  // A queued deploy goes out once the org that holds it has Reliant Cloud billing:
   // the org the environments above were read in (useCloudEnvironments scopes
   // by useOrgScope), carried on the link so billing asks before acting in any
   // other. The chat is the way back.

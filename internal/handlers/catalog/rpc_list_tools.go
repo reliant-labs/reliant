@@ -66,6 +66,13 @@ func (s *Service) ListTools(
 		case "metadata_writer":
 			category = "Metadata"
 		}
+		// A deprecated tool is still listed, since a workflow that names it
+		// keeps it, but apart from the rest and saying what replaces it: the
+		// editor selects a whole category at once, and that must not pick it.
+		if deprecated := tools.DeprecatedTool(toolDef.Name); deprecated != "" {
+			category = "Deprecated"
+			description = "Deprecated: " + deprecated + " " + description
+		}
 
 		toolList = append(toolList, &reliantv1.ToolInfo{
 			Name:        toolDef.Name,
@@ -97,7 +104,7 @@ func (s *Service) entitledFeatures(ctx context.Context) func(featuregate.Feature
 				var err error
 				allowed, err = s.deps.Gate.AllowedForUser(ctx, f, userID)
 				if err != nil {
-					logging.WarnContext(ctx, "[ListTools] Could not establish whether the caller is entitled to a feature; leaving its tools out",
+					logging.WarnContext(ctx, "[catalog] Could not establish whether the caller is entitled to a feature; leaving its tools out",
 						"feature", string(f), "error", err)
 					allowed = false
 				}

@@ -1,10 +1,9 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * The Experiments pages on the public demo: the demo bundle's connect module
- * (lib/connect.demo.ts, swapped in for lib/connect.ts as
- * vite-plugin-demo-bundle does) over the demo's transport, which serves the
- * shop pack's ChangesService (fixtures/shop/handlers/changes.ts). The list
+ * The Experiments pages on the public demo: the app's connect module over
+ * the shop fixture transport, which serves the shop pack's ChangesService
+ * (fixtures/shop/handlers/changes.ts). The list
  * holds the story's changes, a change opens with its delivery, results and
  * history, and every write control is off, as the demo's read-only shell
  * (ObsReadOnlyProvider) says.
@@ -13,7 +12,6 @@
 import type { ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/connect", async () => await import("@/lib/connect.demo"));
 vi.mock("@/services/controlPlane/config", () => ({ CONTROL_PLANE_API_URL: "https://cp.test", hasControlPlane: true }));
 vi.mock("@/services/controlPlane/orgs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/controlPlane/orgs")>()),
@@ -46,11 +44,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 
 import { screen, within } from "@testing-library/react";
 
-import { installShellTransport, setTransport } from "@/lib/connect.demo";
+import { installShellTransport, setTransport } from "@/lib/connect";
 import { resetDemoNowForTests } from "@/fixtures/shop/shopStory";
 import { renderWithQuery } from "@/test/renderWithQuery";
 
-import { createDemoTransport } from "../../Demo/demoTransport";
+import { createShopTransport } from "@/fixtures/shop";
 import { ObsReadOnlyProvider } from "../../Observability/obsReadOnly";
 import { ChangeDetail } from "../ChangeDetail";
 import { ExperimentsPage } from "../ExperimentsPage";
@@ -67,7 +65,7 @@ afterAll(() => resetDemoNowForTests());
 
 beforeEach(() => {
   setTransport(null);
-  installShellTransport(createDemoTransport({ source: "fixtures", url: "" }));
+  installShellTransport(createShopTransport());
 });
 
 afterEach(() => {
@@ -80,13 +78,16 @@ describe("Experiments on the demo", () => {
     const table = await screen.findByRole("table", { name: "Changes" });
     const rows = within(table).getAllByRole("row").slice(1);
     const cells = (row: HTMLElement) => within(row).getAllByRole("cell");
-    expect(rows.map((row) => [within(row).getByRole("link").textContent, cells(row)[1].textContent, cells(row)[2].textContent])).toEqual([
+    // The change's own link is its row's first; the environment links beside it.
+    expect(rows.map((row) => [within(row).getAllByRole("link")[0].textContent, cells(row)[1].textContent, cells(row)[2].textContent])).toEqual([
       ["banner.free_shipping", "prod", "Off"],
       ["checkout.payment_retry", "dev", "Preview"],
       ["checkout.payment_retry", "prod", "Everyone"],
       ["confirmation.order_status", "prod", "Rolling out"],
       ["express-checkout", "prod", "Experiment"],
+      ["home.hero", "prod", "Preview"],
     ]);
+    expect(within(rows[0]).getAllByRole("link")[0]).toHaveAttribute("href", "/forge/p/shop/experiments/chg-free-shipping-prod");
     expect(within(screen.getByTestId("change-row-confirmation.order_status")).getByText("25% of users get on")).toBeInTheDocument();
     expect(screen.queryByText("Experiments aren't available here yet")).toBeNull();
     expect(screen.getByRole("button", { name: /New change/ })).toBeDisabled();
@@ -117,6 +118,16 @@ describe("Experiments on the demo", () => {
     demo(<ChangeDetail changeId="chg-free-shipping-prod" envs={ENVS} backHref="/forge/p/shop/experiments" />);
     expect(await screen.findByTestId("results-verdict")).toHaveAttribute("data-verdict", "inconclusive");
     expect(screen.getByTestId("results-window")).toHaveTextContent("Final.");
+  });
+
+  it("lists a string change's drafts with their copy in full, and who previews which", async () => {
+    demo(<ChangeDetail changeId="chg-home-hero-prod" envs={ENVS} backHref="/forge/p/shop/experiments" />);
+    const versions = await screen.findByTestId("change-versions");
+    expect(within(versions).getAllByRole("row")).toHaveLength(7);
+    expect(screen.getByTestId("version-current")).toHaveTextContent("Everything for your kitchen, delivered tomorrow");
+    expect(screen.getByTestId("version-current")).toHaveTextContent("Everyone else");
+    expect(screen.getByTestId("version-speed")).toHaveTextContent("1 teammate previews it");
+    expect(screen.getByTestId("version-minimal")).toHaveTextContent("No one");
   });
 
   it("says a change the story has none of no longer exists", async () => {

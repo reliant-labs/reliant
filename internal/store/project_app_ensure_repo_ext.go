@@ -203,6 +203,9 @@ func EnsureProjectForApp(ctx context.Context, db orm.Context, in EnsureProjectFo
 		if err := InsertProject(ctx, db, project); err != nil {
 			return err
 		}
+		if _, err := EnsureMainWorktree(ctx, db, project.ID, now); err != nil {
+			return err
+		}
 		repoID, err := insertRootRepo(ctx, db, project.ID, name, cloneURL)
 		if err != nil {
 			return err

@@ -55,7 +55,9 @@ func validateActionNode(node *reliantv1.Node, nodePath []string, result *Result)
 		validateServerActionNode(args, uses, nodePath, result)
 		return
 	}
-	resolved, err := catalog.MustBuiltin().Resolve(uses)
+	// ResolveStep also refuses an agent-only (MCP-derived) action: it is an
+	// agent tool, never a step.
+	resolved, err := integrationCatalog().ResolveStep(uses)
 	if err != nil {
 		result.AddError(CategoryStructure, nodePath, "uses", err.Error())
 		return
@@ -65,6 +67,10 @@ func validateActionNode(node *reliantv1.Node, nodePath []string, result *Result)
 	}
 	checkActionParams(resolved.Spec.GetParams().AsMap(), args, uses, nodePath, result)
 }
+
+// integrationCatalog is the integration catalog a `uses:` resolves against; a
+// variable so tests can declare manifests of their own.
+var integrationCatalog = catalog.MustBuiltin
 
 // serverActions is the server-action catalog a `uses: reliant/...` resolves
 // against; a variable so tests can declare actions of their own.

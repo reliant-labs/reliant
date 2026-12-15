@@ -7,9 +7,10 @@
  * (also used by Inference's cold start).
  */
 
-import type { MlClusterQueue, MlPendingReason, MlPendingWorkload, MlPodStart, MlPodStartWaterfall, MlQueuesSummary } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { MlCollection, MlPendingReason, type MlClusterQueue, type MlFlavorQuota, type MlPendingWorkload, type MlPodStart, type MlPodStartWaterfall, type MlQueuesSummary } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
 import type { BarSegment, GanttRow, GanttStateStyle } from "../kit";
+import { fmtBytes } from "../kit/format";
 import { pendingReasonOf } from "../kit/labels";
 
 /** A wait, short: "0s", "41s", "3m 10s", "18m", "1h 12m", "2d 4h". */
@@ -25,37 +26,91 @@ export function fmtWait(seconds: number | undefined | null): string {
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
+/**
+ * Whether a flavor's quota (nominal, borrowing limit, lendable, borrowed) is
+ * known. Only NOT_COLLECTED says it is not: a server older than the field
+ * sends UNSPECIFIED with the quota it had, so that reads as collected.
+ * `used` is collected either way.
+ */
+export type QuotaState = "collected" | "not-collected" | "not-applicable";
+
+export const quotaStateOf = (f: Pick<MlFlavorQuota, "quotaCollection">): QuotaState =>
+  f.quotaCollection === MlCollection.NOT_COLLECTED ? "not-collected" : f.quotaCollection === MlCollection.NOT_APPLICABLE ? "not-applicable" : "collected";
+
 export interface QueueRow {
   key: string;
   queue: MlClusterQueue;
   flavor: string;
   resource: string;
+  quota: QuotaState;
+  /** What would report the quota while it is not collected. */
+  missingSource: string;
   nominal: number;
   used: number;
   borrowed: number;
   lendable: number;
   borrowingLimit: number;
-  /** used / (nominal + borrowing limit): how full it can get. */
-  fill: number;
+  /** used / (nominal + borrowing limit): how full it can get; null when the quota is not known. */
+  fill: number | null;
 }
 
-/** One row per (queue, flavor): most queues have one flavor. */
+/** One row per (queue, flavor, resource): most queues have one GPU flavor. */
 export function queueRows(queues: readonly MlClusterQueue[]): QueueRow[] {
   return queues.flatMap((q) =>
-    q.flavors.map((f) => ({
-      key: q.flavors.length > 1 ? `${q.id}#${f.flavor}` : q.id,
-      queue: q,
-      flavor: f.flavor,
-      resource: f.resource,
-      nominal: f.nominal,
-      used: f.used,
-      borrowed: f.borrowed,
-      lendable: f.lendable,
-      borrowingLimit: f.borrowingLimit,
-      fill: f.nominal + f.borrowingLimit > 0 ? f.used / (f.nominal + f.borrowingLimit) : 0,
-    })),
+    q.flavors.map((f) => {
+      const quota = quotaStateOf(f);
+      return {
+        key: q.flavors.length > 1 ? `${q.id}#${f.flavor}#${f.resource}` : q.id,
+        queue: q,
+        flavor: f.flavor,
+        resource: f.resource,
+        quota,
+        missingSource: f.missingSource,
+        nominal: f.nominal,
+        used: f.used,
+        borrowed: f.borrowed,
+        lendable: f.lendable,
+        borrowingLimit: f.borrowingLimit,
+        fill: quota !== "collected" ? null : f.nominal + f.borrowingLimit > 0 ? f.used / (f.nominal + f.borrowingLimit) : 0,
+      };
+    }),
   );
 }
+
+/** Whether every flavor of the queue has its quota (fair share needs it). */
+export const queueQuotaKnown = (q: MlClusterQueue) => q.flavors.every((f) => quotaStateOf(f) === "collected");
+
+export interface QuotaGap {
+  /** What would report the quota. */
+  source: string;
+  /** The queues whose quota it would report, by name. */
+  queues: string[];
+}
+
+/** The queues whose quota is not collected, by what would report it. */
+export function quotaGaps(queues: readonly MlClusterQueue[]): QuotaGap[] {
+  const by = new Map<string, Set<string>>();
+  for (const q of queues) {
+    for (const f of q.flavors) {
+      if (quotaStateOf(f) !== "not-collected") continue;
+      const set = by.get(f.missingSource) ?? new Set<string>();
+      set.add(q.name);
+      by.set(f.missingSource, set);
+    }
+  }
+  return [...by.entries()].map(([source, names]) => ({ source, queues: [...names].sort() }));
+}
+
+/** A resource amount: GPUs and CPUs as counts (up to 2 decimals), memory as bytes. */
+export function fmtQuantity(value: number, resource: string): string {
+  if (resource === "memory" || resource.endsWith("-memory")) return fmtBytes(value);
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100);
+}
+
+const GPU_RESOURCE = "nvidia.com/gpu";
+
+/** The flavor as a cell names it: the flavor alone for GPUs, with its resource otherwise. */
+export const flavorLabel = (r: Pick<QueueRow, "flavor" | "resource">) => (!r.resource || r.resource === GPU_RESOURCE ? r.flavor : `${r.flavor} · ${r.resource}`);
 
 /** The stable key a reason filter uses in the URL (`?filter=insufficient-quota`). */
 export const reasonKey = (reason: MlPendingReason) => pendingReasonOf(reason).label.toLowerCase().replace(/\s+/g, "-");
@@ -80,6 +135,17 @@ export function reasonCounts(pending: readonly MlPendingWorkload[]): ReasonCount
   return [...by.values()].sort((a, b) => b.gpus - a.gpus);
 }
 
+const REASON_HELP: Partial<Record<MlPendingReason, string>> = {
+  [MlPendingReason.UNSPECIFIED]: "Kueue has not admitted it, and its message (which says why) is not in the cluster inventory, so the wait is not classified.",
+  [MlPendingReason.INACTIVE_QUEUE]: "Its LocalQueue or ClusterQueue is inactive (its Active condition is False): Kueue admits nothing from it until the queue is active again.",
+};
+
+/** Kueue's message for a pending workload, or what its reason means when the server sent none. */
+export const reasonText = (p: Pick<MlPendingWorkload, "reason" | "reasonMessage">) => p.reasonMessage || REASON_HELP[p.reason] || "";
+
+/** The GPUs a pending workload asks for, "—" when the server did not read its resource requests. */
+export const pendingGpus = (p: Pick<MlPendingWorkload, "gpus" | "flavor">) => (p.gpus > 0 ? `${p.gpus}${p.flavor ? `×${p.flavor}` : ""}` : "—");
+
 /** The pending workloads a reason filter keeps (all when unset or unknown). */
 export function filterPending(pending: readonly MlPendingWorkload[], filter: string | undefined): MlPendingWorkload[] {
   if (!filter || !pending.some((p) => reasonKey(p.reason) === filter)) return [...pending];
@@ -95,12 +161,26 @@ export function selectionOf(sel: string | undefined, queues: readonly MlClusterQ
   return workload ? { workload, queue: queues.find((q) => q.id === workload.queueId) } : {};
 }
 
-export function summaryNumbers(s: MlQueuesSummary | undefined) {
+/**
+ * The header numbers. Proto3 cannot tell an unset count from 0, so two are
+ * read as unknown rather than 0: free GPUs at 0 while some queue's quota is
+ * not collected (the server derives them from quota), and GPUs demanded at 0
+ * while workloads wait (the server reads them from each Workload's resource
+ * requests, which an older collector does not ship).
+ */
+export function summaryNumbers(s: MlQueuesSummary | undefined, queues: readonly MlClusterQueue[] = []) {
+  const pending = s?.pending ?? 0;
+  const demanded = s?.gpusDemanded ?? 0;
+  const free = s?.gpusFree ?? 0;
+  const demandedKnown = demanded > 0 || pending === 0;
+  const freeKnown = free > 0 || !queues.some((q) => q.flavors.some((f) => quotaStateOf(f) === "not-collected"));
   return {
-    pending: s?.pending ?? 0,
-    demanded: s?.gpusDemanded ?? 0,
-    free: s?.gpusFree ?? 0,
-    shortfall: Math.max(0, (s?.gpusDemanded ?? 0) - (s?.gpusFree ?? 0)),
+    pending,
+    demanded,
+    free,
+    demandedKnown,
+    freeKnown,
+    shortfall: demandedKnown && freeKnown ? Math.max(0, demanded - free) : 0,
     waitP50: s?.waitP50Seconds ?? NaN,
     waitP95: s?.waitP95Seconds ?? NaN,
     preemptions: s?.preemptions24h ?? 0,

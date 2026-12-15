@@ -95,6 +95,11 @@ func TestKCLRootsDeployedCredentials(t *testing.T) {
 	// read only by the api and the worker graphs: the gateway gets none.
 	gtm := []string{"GTM_ANALYTICS_TOKEN", "GTM_ASSETS_ACCESS_KEY_ID", "GTM_ASSETS_SECRET_ACCESS_KEY"}
 	integrations := []string{"RELIANT_VAULT_KEY", "RELIANT_SLACK_SIGNING_SECRET", "RELIANT_GITHUB_WEBHOOK_SECRET", "RELIANT_TEST_INTEGRATION_SECRET"}
+	// GIT_USER_TOKEN_CALLER_SECRET: every server root reaches it (it is a
+	// ControlPlaneConfig field), but a deployment delivers it only to the
+	// workloads that opt in with config_secrets; only the api and worker sign.
+	callerSecret := []string{"GIT_USER_TOKEN_CALLER_SECRET"}
+	base = append(base, callerSecret...)
 	want := map[string][]string{
 		// IDP_BROKER_TOKEN and IDP_LOGIN_POLICY: the login broker's sensitive
 		// managed-identity credentials (ApiServerConfig, served on /auth/*).

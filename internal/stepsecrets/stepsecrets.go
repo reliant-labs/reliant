@@ -299,7 +299,15 @@ func sortedKeys(m map[string]bool) []string {
 // DeniedError is the controller's refusal to resolve: one printable line that
 // names the fix and discloses nothing foreign, safe to show the workflow's
 // author. Any other resolve failure is reported generically.
-type DeniedError struct{ Reason string }
+type DeniedError struct {
+	Reason string
+	// NotListed is the secret the refusal was for when the controller said
+	// the cause is that the workflow is not on the secret's access list
+	// (control-plane's X-Hosted-Refusal: not_listed): what a credential
+	// request can fix. nil for every other refusal, and from a controller
+	// that does not say.
+	NotListed *Ref
+}
 
 func (e *DeniedError) Error() string { return e.Reason }
 

@@ -35,7 +35,7 @@ func TestReleaseGateRGOnlyRunsNpmFirstAndRefusesUnknownSteps(t *testing.T) {
 		return strings.Join(strings.Fields(string(out)), " "), err
 	}
 	for _, tc := range []struct{ only, want string }{
-		{"lint,webbuild,demo-size,typecheck,test-web", "npm lint webbuild demo-size typecheck test-web"},
+		{"lint,webbuild,typecheck,test-web", "npm lint webbuild typecheck test-web"},
 		{"test-web,npm", "npm test-web"},
 		{"vet", "npm vet"},
 	} {

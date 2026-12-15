@@ -134,6 +134,7 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 		assert.Equal(t, "https://reliant.example/integrations/oauth/gmail/callback", q.Get("redirect_uri"))
 		assert.ElementsMatch(t, []string{
 			"https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.compose", "https://www.googleapis.com/auth/gmail.readonly",
+			"https://www.googleapis.com/auth/gmail.modify",
 		}, strings.Fields(q.Get("scope")), "space-joined Google scopes")
 		done, err := conns.CompleteOAuth(ctx, userID, q.Get("state"), "4/code-"+email)
 		require.NoError(t, err)
@@ -212,6 +213,13 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 	desc, err := temporalClient.ScheduleClient().GetHandle(ctx, triggers.ScheduleID(ann.trigger.GetId())).Describe(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, triggers.PollWorkflowName, desc.Schedule.Action.(*client.ScheduleWorkflowAction).Workflow)
+	// Pause both real schedules now that they are proven to exist: a scheduled
+	// poll firing on a minute boundary mid-test would hit the fake Google too
+	// and skew its refresh count. Only the manual polls below run.
+	for _, tn := range []tenant{ann, bob} {
+		require.NoError(t, temporalClient.ScheduleClient().GetHandle(ctx, triggers.ScheduleID(tn.trigger.GetId())).
+			Pause(ctx, client.SchedulePauseOptions{Note: "gmail e2e: manual polls only"}))
+	}
 
 	// The schedule's interval is minutes; run its workflow now, as it would.
 	poll := func(tn tenant) *triggers.PollOutput {

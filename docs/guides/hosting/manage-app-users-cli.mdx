@@ -1,7 +1,7 @@
 ---
 title: "Invite and manage your app's users from the CLI"
 sidebarTitle: "Manage app users"
-description: "Invite people to your hosted app, change their roles, lock them out and end their sessions from the terminal, with forge cloud identity on Reliant hosting."
+description: "Invite people to your hosted app, change their roles, lock them out and end their sessions from the terminal, with forge cloud identity on Reliant Cloud."
 keywords: ["user management CLI", "invite users to app", "forge cloud identity", "manage app users", "lock user account", "revoke sessions", "managed identity"]
 ---
 
@@ -103,7 +103,7 @@ A hosted environment that declares `forge.ManagedIdentity` gets its own identity
 
 - **It doesn't send mail unless the environment can.** With `Mail: none`, invitations and resets need `--return-code`, and the code is a credential you deliver.
 - **It doesn't set passwords.** There is no password option and no seed account: each person sets their own through the link.
-- **Exporting users isn't available on Reliant hosting yet.** `reliant forge cloud identity export` is refused with "export is not enabled for this deployment".
+- **Exporting users isn't available on Reliant Cloud yet.** `reliant forge cloud identity export` is refused with "export is not enabled for this deployment".
 - **Roles are not permissions.** What a role may do is your handler code ([Scope rows to their owner](/guides/forge/scope-rows-to-owner)).
 
 ## Troubleshooting

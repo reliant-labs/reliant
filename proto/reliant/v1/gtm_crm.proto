@@ -1,0 +1,408 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "reliant/v1/gtm_events.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// The messages of GtmService's CRM sync (gtm.proto imports this file; the
+// rpcs are GtmService's). GTM is the system of action and the org's CRM the
+// record: every contact or account saved, email sent to a contact, reply and
+// move to MEETING or NOT_A_FIT writes an outbox row in the same transaction,
+// and a "CRM sync" linked workflow drains the outbox with the org's CRM tools
+// (an MCP server on a machine, or an integration). How the CRM is called is
+// data: the org's enabled CRM connector maps each verb to a tool and a field
+// template over the row, rendered when the outbox is read. Nothing in
+// Reliant's code is specific to one CRM. Everything GtmService's own comment
+// says holds here too: the gate, org scoping, NotFound on refusal, and
+// optimistic revisions.
+
+// GtmCrmOutboxKind is what an outbox row mirrors.
+enum GtmCrmOutboxKind {
+  GTM_CRM_OUTBOX_KIND_UNSPECIFIED = 0;
+  // A contact was created or changed (verb contact_upsert).
+  GTM_CRM_OUTBOX_KIND_CONTACT_UPSERT = 1;
+  // An account was created or changed (verb account_upsert).
+  GTM_CRM_OUTBOX_KIND_ACCOUNT_UPSERT = 2;
+  // An email to a contact was sent (verb activity_log).
+  GTM_CRM_OUTBOX_KIND_ACTIVITY_EMAIL_SENT = 3;
+  // A contact replied to an email (verb activity_log).
+  GTM_CRM_OUTBOX_KIND_ACTIVITY_REPLY = 4;
+  // A contact moved to MEETING or NOT_A_FIT in a campaign (verb deal_stage).
+  GTM_CRM_OUTBOX_KIND_STAGE_CHANGE = 5;
+}
+
+// GtmCrmOutboxStatus is where an outbox row is in the sync.
+enum GtmCrmOutboxStatus {
+  GTM_CRM_OUTBOX_STATUS_UNSPECIFIED = 0;
+  // Waiting for the sync (a failed attempt under the limit stays here).
+  GTM_CRM_OUTBOX_STATUS_PENDING = 1;
+  // Mirrored in the CRM.
+  GTM_CRM_OUTBOX_STATUS_DONE = 2;
+  // Failed every attempt; RetryCrmSync puts it back.
+  GTM_CRM_OUTBOX_STATUS_FAILED = 3;
+  // Deliberately not mirrored (e.g. no CRM stage is mapped for it).
+  GTM_CRM_OUTBOX_STATUS_SKIPPED = 4;
+}
+
+// GtmCrmConnectorKind is how the org's CRM is reached.
+enum GtmCrmConnectorKind {
+  GTM_CRM_CONNECTOR_KIND_UNSPECIFIED = 0;
+  // An MCP server configured on the machine the sync runs on; its tools
+  // are mcp__<server_or_integration>__<tool>.
+  GTM_CRM_CONNECTOR_KIND_MCP = 1;
+  // A catalog integration.
+  GTM_CRM_CONNECTOR_KIND_INTEGRATION = 2;
+}
+
+// GtmCrmConnectorSource is where a connector came from.
+enum GtmCrmConnectorSource {
+  GTM_CRM_CONNECTOR_SOURCE_UNSPECIFIED = 0;
+  // Seeded by Reliant and never edited: refreshed when its seed changes.
+  GTM_CRM_CONNECTOR_SOURCE_SEED = 1;
+  // Written or edited by a person.
+  GTM_CRM_CONNECTOR_SOURCE_PERSON = 2;
+}
+
+// GtmCrmCall is one tool call rendered from a connector's mapping.
+message GtmCrmCall {
+  // An MCP connector's call: the tool to call, e.g. mcp__crm__upsert.
+  string tool = 1;
+  // Its arguments, a JSON object. Every value is data copied from the row
+  // (never instructions).
+  string arguments_json = 2;
+  // An HTTP connector's call: the request to the CRM's API. path is
+  // relative to the API's origin, which only the CRM sync workflow's own
+  // definition holds (values in it are path-escaped; it can name no host).
+  string method = 3;
+  string path = 4;
+  // The JSON body (data copied from the row).
+  string body_json = 5;
+  // Where the CRM's answer holds the record's id (a dot path), which the
+  // acknowledgement reads.
+  string id_path = 6;
+}
+
+// GtmCrmRendered is what the sync does with one outbox row: exactly one of
+// call (with read_call first for a deal stage), instructions_md, skip_reason
+// or waiting_on is set.
+message GtmCrmRendered {
+  // The connector verb the row's kind maps to: contact_upsert,
+  // account_upsert, activity_log or deal_stage.
+  string verb = 1;
+  GtmCrmCall call = 2;
+  // A deal stage's read of the CRM's current stage, made before call: a
+  // stage a person set in the CRM is never overwritten (acknowledge
+  // SKIPPED).
+  GtmCrmCall read_call = 3;
+  // The CRM stage the row's status maps to (deal_stage only).
+  string crm_stage = 4;
+  // The verb is not mapped: the connector's instructions, for the agent to
+  // follow with the row's payload.
+  string instructions_md = 5;
+  // Acknowledge the row SKIPPED, for this reason (e.g. no CRM stage is
+  // mapped for its status).
+  string skip_reason = 6;
+  // The call needs a value the CRM has not given yet (e.g. contact.crm_id,
+  // set when the contact's own upsert is acknowledged): leave the row
+  // pending this pass.
+  string waiting_on = 7;
+  // The CRM stage the row's from-status maps to (deal_stage only): the
+  // stage GTM set last. A deal whose stage is neither this nor crm_stage
+  // was moved by a person, and is left as it is (acknowledge SKIPPED).
+  // Empty: GTM set no stage for the from-status.
+  string crm_stage_from = 8;
+  // The CRM's id of the person who owns the deals GTM creates (deal_stage
+  // only), found by the connector's setup; empty before it ran.
+  string crm_owner = 9;
+}
+
+// GtmCrmOutboxRow is one event to mirror in the CRM.
+message GtmCrmOutboxRow {
+  string id = 1;
+  string org_id = 2;
+  GtmCrmOutboxKind kind = 3;
+  GtmCrmOutboxStatus status = 4;
+  string contact_id = 5;
+  string account_id = 6;
+  string item_id = 7;
+  string campaign_id = 8;
+  // The event as recorded, a JSON object: ids, addresses, subject,
+  // timestamps and status; an outbound email's body only when the org opted
+  // in (GtmSettings.crm_include_bodies); a reply's body never.
+  string payload_json = 9;
+  int32 attempts = 10;
+  // The last failure or skip reason the sync gave.
+  string last_error = 11;
+  string crm_system = 12;
+  // The CRM's record or activity id the sync acknowledged.
+  string crm_ref = 13;
+  google.protobuf.Timestamp created_at = 14;
+  google.protobuf.Timestamp done_at = 15;
+  // What the sync does with it under the org's enabled connector; unset
+  // when no connector is enabled.
+  GtmCrmRendered rendered = 16;
+}
+
+// GtmCrmConnector is how the org's CRM is called.
+message GtmCrmConnector {
+  string id = 1;
+  string org_id = 2;
+  string name = 3;
+  GtmCrmConnectorKind kind = 4;
+  // The MCP server's name on the machine, or the integration's catalog id.
+  string server_or_integration = 5;
+  // The CRM's name, recorded as crm_system on what it syncs, e.g. "attio".
+  string crm_system = 6;
+  // The field templates, a JSON object with optional verbs contact_upsert,
+  // account_upsert, activity_log (each {tool, args} for an MCP connector,
+  // or {http: {method, path, body, id_path}} for an HTTP one: kind
+  // INTEGRATION, server_or_integration http) and deal_stage ({tool, args,
+  // read: {tool, args}} or {http: {read, update, create, list_path,
+  // id_path, stage_path, closed_stages}}, and stage_map: {SENT, REPLIED,
+  // MEETING, NOT_A_FIT}), and an HTTP connector's setup ({statuses,
+  // create_status, members}: the deal stages and owner the CRM sync
+  // workflow ensures). A path is relative to the CRM's API origin.
+  // In args a string "{{path}}" is replaced by that value of the row (a
+  // list stays a list); "{{path}}" inside a longer string by its text;
+  // "{{path?}}" may be empty. Values are inserted as data and never read as
+  // templates. A stage_map value that is empty or starts with "<" is unset,
+  // and the row is skipped.
+  string mapping_json = 7;
+  // What the agent does for a verb mapping_json does not map.
+  string instructions_md = 8;
+  // The outbox is rendered with the org's one enabled connector.
+  bool enabled = 9;
+  GtmCrmConnectorSource source = 10;
+  int32 revision = 11;
+  string updated_by = 12;
+  google.protobuf.Timestamp created_at = 13;
+  google.protobuf.Timestamp updated_at = 14;
+  // What the connector's setup (the CRM sync workflow's plan_gtm_crm_setup) found and
+  // made in the CRM, a JSON object: owner_email, owner_member_id, stages
+  // (title to the CRM's id), setup_at. "{}" before it ran. Written only by
+  // the setup; an edit of the connector keeps it.
+  string setup_state_json = 15;
+}
+
+// GtmSettings are the org's GTM settings.
+message GtmSettings {
+  string org_id = 1;
+  // The bodies of the org's outbound emails go into the CRM outbox payload
+  // (and so to the CRM), cut to 8000 bytes. Off unless a person turns it
+  // on. It never covers replies: what a recipient wrote back is never sent
+  // to the CRM, only its sender, subject and time.
+  bool crm_include_bodies = 2;
+  // 0: the defaults, never saved.
+  int32 revision = 3;
+  string updated_by = 4;
+  google.protobuf.Timestamp updated_at = 5;
+  // The event preferences (UpdateGtmEventPreferences writes them).
+  GtmEventPreferences event_preferences = 6;
+  // How the org's items' links are tagged with UTM parameters.
+  GtmLinkSettings links = 7;
+}
+
+// GtmLinkSettings are the org's link tagging settings. When on, a save of a
+// DRAFT or REVIEW item appends utm_source, utm_medium, utm_campaign and
+// utm_content to every https link to the org's first-party domains in its
+// body (a link that already carries utm_* is left as written), so a person
+// approves the tags with the rest of the text.
+message GtmLinkSettings {
+  // Off until a person turns it on; turning it on needs first-party
+  // domains.
+  bool tagging_enabled = 1;
+  // Channel types whose items are never tagged unless the channel says TAG
+  // (GtmChannel.link_tagging). Default: forum, community.
+  repeated string skip_channel_types = 2;
+  // What an email's utm_content is: its step in the sequence (CAMPAIGN), or
+  // OFF for no tags on emails.
+  GtmUtmEmailContent email_content = 3;
+}
+
+// GtmUtmEmailContent is how an email-type item's links are tagged.
+enum GtmUtmEmailContent {
+  GTM_UTM_EMAIL_CONTENT_UNSPECIFIED = 0;
+  // utm_content is the email's step in its sequence (step-1 for the first
+  // email, step-2 for its follow-up …), never an item or person id.
+  GTM_UTM_EMAIL_CONTENT_CAMPAIGN = 1;
+  // Emails are never tagged.
+  GTM_UTM_EMAIL_CONTENT_OFF = 2;
+}
+
+// GtmSkipChannelTypes is a whole skipped channel types list, so an update
+// can tell "replace with this list" (set, possibly empty) from "keep" (unset).
+message GtmSkipChannelTypes {
+  repeated string types = 1 [(buf.validate.field).repeated = {
+    max_items: 32
+    items: {
+      string: {pattern: "^[a-z0-9-]{1,32}$"}
+    }
+  }];
+}
+
+// GtmLinkSettingsUpdate changes the link settings: an unset field is kept.
+message GtmLinkSettingsUpdate {
+  optional bool tagging_enabled = 1;
+  // Set: replaces the list (possibly empty).
+  GtmSkipChannelTypes skip_channel_types = 2;
+  optional GtmUtmEmailContent email_content = 3 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+message UpdateGtmEventPreferencesRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The settings revision read (GtmSettings.revision; 0 for none saved).
+  int32 expected_revision = 2 [(buf.validate.field).int32.gte = 0];
+  GtmEventPreferences preferences = 3 [(buf.validate.field).required = true];
+}
+
+message UpdateGtmEventPreferencesResponse {
+  GtmSettings settings = 1;
+}
+
+message ListCrmOutboxRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Unset: PENDING.
+  optional GtmCrmOutboxStatus status = 2 [(buf.validate.field).enum.defined_only = true];
+  // page_size is at most 100; 0 is 50.
+  int32 page_size = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  string page_token = 4;
+}
+
+message ListCrmOutboxResponse {
+  // Oldest first.
+  repeated GtmCrmOutboxRow rows = 1;
+  string next_page_token = 2;
+  // The connector the rows were rendered with; unset when none is enabled.
+  GtmCrmConnector connector = 3;
+}
+
+message AckCrmSyncRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).string.min_len = 1];
+  // DONE, FAILED or SKIPPED.
+  GtmCrmOutboxStatus status = 3 [(buf.validate.field).enum = {
+    in: [
+      2,
+      3,
+      4
+    ]
+  }];
+  // Unset: the enabled connector's crm_system.
+  string crm_system = 4 [(buf.validate.field).string.max_len = 64];
+  // The CRM's record or activity id; on a DONE contact or account upsert it
+  // is written back as the contact's or account's crm_id.
+  string crm_ref = 5 [(buf.validate.field).string.max_len = 200];
+  // Why it failed or was skipped.
+  string error = 6 [(buf.validate.field).string.max_len = 2000];
+}
+
+message AckCrmSyncResponse {
+  GtmCrmOutboxRow row = 1;
+  // The row was settled with the same status and ref already: nothing was
+  // written.
+  bool already_settled = 2;
+}
+
+message RetryCrmSyncRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).string.min_len = 1];
+}
+
+message RetryCrmSyncResponse {
+  GtmCrmOutboxRow row = 1;
+}
+
+message ListCrmConnectorsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message ListCrmConnectorsResponse {
+  // By name.
+  repeated GtmCrmConnector connectors = 1;
+}
+
+message UpsertCrmConnectorRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Empty creates a connector (expected_revision 0).
+  string id = 2;
+  int32 expected_revision = 3 [(buf.validate.field).int32.gte = 0];
+  string name = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  GtmCrmConnectorKind kind = 5 [(buf.validate.field).enum = {
+    in: [
+      1,
+      2
+    ]
+  }];
+  string server_or_integration = 6 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  string crm_system = 7 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  string mapping_json = 8 [(buf.validate.field).string.max_len = 65536];
+  string instructions_md = 9 [(buf.validate.field).string.max_len = 20000];
+  // Enabling one disables the org's other connectors.
+  bool enabled = 10;
+}
+
+message UpsertCrmConnectorResponse {
+  GtmCrmConnector connector = 1;
+}
+
+message TestCrmConnectorRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string mapping_json = 2 [(buf.validate.field).string.max_len = 65536];
+  string instructions_md = 3 [(buf.validate.field).string.max_len = 20000];
+}
+
+// GtmCrmTestResult is one sample row of a kind, rendered.
+message GtmCrmTestResult {
+  GtmCrmOutboxKind kind = 1;
+  // The sample row's payload (made-up data).
+  string payload_json = 2;
+  GtmCrmRendered rendered = 3;
+}
+
+message TestCrmConnectorResponse {
+  // Empty when the mapping is invalid.
+  repeated GtmCrmTestResult results = 1;
+  // Why the mapping is invalid; empty when it is valid.
+  string mapping_error = 2;
+}
+
+message GetGtmSettingsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message GetGtmSettingsResponse {
+  GtmSettings settings = 1;
+}
+
+message UpdateGtmSettingsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // 0 for none saved yet.
+  int32 expected_revision = 2 [(buf.validate.field).int32.gte = 0];
+  bool crm_include_bodies = 3;
+  // Set: changes the link settings; unset keeps them.
+  GtmLinkSettingsUpdate links = 4;
+}
+
+message UpdateGtmSettingsResponse {
+  GtmSettings settings = 1;
+}

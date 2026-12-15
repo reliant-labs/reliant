@@ -270,6 +270,28 @@ container engine's socket), sees only its own processes, and has no capabilities
 write its working directory, and on macOS and Windows only the environment is scrubbed. Never tell an agent to look
 elsewhere for a token; publish with a ` + "`git_publish`" + ` node.
 
+### An agent on an organization's connection
+
+An agent's integration tools use the run owner's default connection. An organization's connection is never a
+default, and a Reliant Engine app's service account has no connection of its own, so name the connection on the
+agent's ` + "`call_llm`" + ` node in its ` + "`connections`" + ` argument, per integration id:
+
+` + "```yaml" + `
+- id: agent
+  type: call_llm
+  args:
+    tools_config: {preloaded_tools: [github__pr_get]}
+    connections:
+      github: "{{ inputs.github_connection }}"   # a connection id, literal or expression
+` + "```" + `
+
+The whole map may be one expression (` + "`connections: \"{{ inputs.connections }}\"`" + `). The model never sees the id.
+Every tool of a named integration is bound to it and offered only while it is usable; a call never falls back to the
+owner's default or a delegated broker. An empty value names nothing (the usual resolution). It is an argument, not
+a ` + "`tools_config`" + ` key, so a release older than it refuses the workflow instead of ignoring it. Do not also set a tool's
+own ` + "`tools_config.tools.<tool>.connection`" + ` for that integration: validation refuses it. ` + "`builtin://autopilot-agent`" + `
+takes the map as its ` + "`connections`" + ` input.
+
 ### Threading
 
 Modes: ` + "`inherit`" + ` (default), ` + "`new`" + `, ` + "`fork`" + `

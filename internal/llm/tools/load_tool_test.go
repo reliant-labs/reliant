@@ -4,6 +4,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 
@@ -287,11 +288,51 @@ func TestLoadTool_DescriptionIncludesDeferredTools(t *testing.T) {
 	assert.Equal(t, loadToolDescription, tool.Description())
 
 	// Set deferred tools and verify they appear in the description.
-	tool.SetDeferredTools([]string{"sourcegraph", "mcp__server__tool1"})
+	tool.SetDeferredTools([]string{"mcp__server__tool1", "sourcegraph"})
 	desc := tool.Description()
-	assert.Contains(t, desc, `"sourcegraph"`)
-	assert.Contains(t, desc, `"mcp__server__tool1"`)
-	assert.Contains(t, desc, "Additional tools available")
+	assert.Contains(t, desc, "Not loaded yet (2):")
+	assert.Contains(t, desc, "- mcp__server__tool1, sourcegraph\n")
+}
+
+// A family of deferred tools (an integration's github__*, an MCP server's
+// tools, a collapsed tag) is advertised as its count and a few names rather
+// than every name, and says how to list or load the rest. Every family is
+// still discoverable: the hint names the query and tag forms.
+func TestLoadTool_DescriptionCollapsesToolFamilies(t *testing.T) {
+	t.Parallel()
+	gtm := gtmTools()
+	require.GreaterOrEqual(t, len(gtm), deferredFamilyMin, "the shipped GTM tools form a family")
+
+	names := []string{
+		"github__a", "github__b", "github__c", "github__d", "github__e",
+		"mcp__chrome__click", "mcp__chrome__drag", "mcp__chrome__fill", "mcp__chrome__hover",
+		"mcp__docs__search",
+		"slack__post", "slack__reply",
+		"sourcegraph",
+	}
+	names = append(names, gtm...)
+	sort.Strings(names)
+
+	tool := &loadToolTool{}
+	tool.SetDeferredTools(names)
+	desc := tool.Description()
+
+	assert.Contains(t, desc, fmt.Sprintf("Not loaded yet (%d):", len(names)))
+	assert.Contains(t, desc, "- github__* (5): github__a, github__b, github__c, …\n")
+	assert.NotContains(t, desc, "github__d", "a collapsed family shows only its first names")
+	assert.Contains(t, desc, "- mcp__chrome__* (4): mcp__chrome__click, mcp__chrome__drag, mcp__chrome__fill, …\n")
+	assert.Contains(t, desc, fmt.Sprintf("- tag:gtm (%d): %s, …\n", len(gtm), strings.Join(gtm[:deferredFamilyExamples], ", ")))
+	assert.NotContains(t, desc, gtm[len(gtm)-1])
+	// Below the family size, tools stay listed by name.
+	assert.Contains(t, desc, "- mcp__docs__search, slack__post, slack__reply, sourcegraph\n")
+	assert.Contains(t, desc, `load_tool(query="<prefix or tag>")`)
+	assert.Contains(t, desc, `load_tool(name="tag:<tag>")`)
+
+	// The description is part of the cached prompt prefix: the same deferred
+	// set renders the same bytes every turn.
+	again := &loadToolTool{}
+	again.SetDeferredTools(append([]string(nil), names...))
+	assert.Equal(t, desc, again.Description())
 }
 
 func TestLoadTool_DescriptionNoDeferredTools(t *testing.T) {

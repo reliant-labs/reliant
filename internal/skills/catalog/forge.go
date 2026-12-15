@@ -31,8 +31,10 @@ const forgeStartHerePath = "forge"
 // signal left was the emit:both skills (db, adapter, service-layer, proto-*),
 // and agents concluded forge is a backend framework with nothing for a static
 // site. Every claim here is one forge ships: a static export or Vite SPA on
-// hosted static hosting, Expo, and services with an API.
-const forgePurpose = "Build & ship anything deployed — static sites, SPAs, landing pages, web/mobile apps, APIs; no backend required."
+// hosted static hosting, Expo, and services with an API. It is one sentence
+// inside the announcement's description budget (tools.SkillAnnouncementBudget),
+// so the announcement shows it whole.
+const forgePurpose = "Build & ship anything — static sites, SPAs, landing pages, apps, APIs; no backend needed."
 
 // forgeParentDescription describes the synthesized namespace map in a forge
 // project, pointing at the start-here skill under it.

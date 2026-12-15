@@ -80,6 +80,12 @@ type Deps struct {
 	// forge:optional-dep
 	ControlPlane AutomationTokens
 
+	// SecretAsks files the secrets an enabled workflow asks for (mint: and
+	// request: in its secrets:) at control-plane. Without it (self-hosted)
+	// enabling reports them as not filed.
+	// forge:optional-dep
+	SecretAsks SecretAskFiler
+
 	// AutomationKeys holds each daemon's delegated token the minted one is
 	// stored in (credentials/automationtokens). Required with ControlPlane.
 	// forge:optional-dep
@@ -160,6 +166,13 @@ type Deps struct {
 	// tool is named, exactly as if it did not exist.
 	// forge:optional-dep
 	Gate featuregate.Gate
+
+	// NamedConnections checks, when an automation is enabled, the
+	// connections its workflow names for agents' integration tools
+	// (a call_llm node's `connections`; trigger_named_connections.go). Nil leaves
+	// them to the run, which never falls back from an unusable one.
+	// forge:optional-dep
+	NamedConnections NamedConnections
 }
 
 // OrgGitHubApps names an org's linked GitHub App installations.

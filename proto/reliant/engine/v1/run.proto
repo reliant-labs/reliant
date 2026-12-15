@@ -1,0 +1,355 @@
+// Copyright (c) 2025 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+// Package reliant.engine.v1 is Reliant Engine's public API: a customer's
+// backend publishes workflows and runs them for its own end users
+// (dev-docs/design/reliant-engine.md).
+//
+// It is its own package, versioned on its own clock (D1, §3.9): semver at major
+// 1, additive only, deprecate and never remove within v1. It never imports
+// reliant.v1, so Reliant's product API can change without moving it. Every
+// service here is a thin projection over the internals reliant.v1 already uses
+// (the run engine, authz, the vault, triggers), never a second implementation.
+//
+// It is served as Connect, gRPC and REST/JSON from one handler set (D5): each
+// rpc meant for REST carries a google.api.http annotation, which vanguard
+// transcodes at runtime under /engine/v1/. Every rpc is refused for an org that
+// has not been granted Reliant Engine (the per-org `engine` entitlement, D14).
+//
+// One .proto file per service: run.proto (EngineRunService), workflow.proto,
+// end_user.proto, webhook.proto, usage.proto, ... beside it. Every service is
+// named Engine<Noun>Service: forge keys a service by its short name (its
+// handler package internal/handlers/engine_<noun>, its graph accessor), and
+// reliant.v1 already has RunService, WorkflowService, UsageService and
+// ApprovalService.
+package reliant.engine.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/api/annotations.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/engine/v1;enginev1";
+
+// EngineRunService starts a published workflow for one of the app's end users,
+// reads and cancels its runs, and streams each run's events.
+//
+// The caller is the app: a service account's `rlat_` key, scoped to its org.
+// It sees only the runs it started, in its own org.
+service EngineRunService {
+  // StartRun starts a workflow and returns at once with the run, PENDING or
+  // RUNNING. It does not wait for the run to finish: follow it with
+  // StreamRunEvents, or a webhook.
+  //
+  // With idempotency_key, a retry returns the run the first call started
+  // (§3.5): see StartRunRequest.idempotency_key.
+  rpc StartRun(StartRunRequest) returns (StartRunResponse) {
+    option (google.api.http) = {
+      post: "/engine/v1/runs"
+      body: "*"
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "start"
+        target: {
+          kind: "run"
+          id: "response.run.id"
+        }
+        detail: ["workflow"]
+      }
+    };
+  }
+
+  // GetRun returns one run as it is now. A run that is not the caller's is
+  // NOT_FOUND, never PERMISSION_DENIED, so its existence is not disclosed.
+  //
+  // forge:custom — a projection over the run engine (workflows + engine_runs), not an entity table
+  rpc GetRun(GetRunRequest) returns (GetRunResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/engine/v1/runs/{run_id}"};
+  }
+
+  // ListRuns lists the runs the caller started, newest first, narrowed by the
+  // request's filters and paged by page_token.
+  //
+  // forge:custom — a projection over the run engine (workflows + engine_runs), not an entity table
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/engine/v1/runs"};
+  }
+
+  // CancelRun hard-stops a run. Terminal by intent: a canceled run cannot be
+  // resumed. Canceling a run that has already ended changes nothing and
+  // answers with the run as it is.
+  rpc CancelRun(CancelRunRequest) returns (CancelRunResponse) {
+    option (google.api.http) = {
+      post: "/engine/v1/runs/{run_id}:cancel"
+      body: "*"
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "cancel"
+        target: {
+          kind: "run"
+          id: "run_id"
+        }
+      }
+    };
+  }
+
+  // StreamRunEvents streams a run's event log (§3.4) from after_seq on, in
+  // seq order, then each new event as it is written. A reader that
+  // reconnects passes the last seq it saw and misses nothing.
+  //
+  // The stream ends after the run's terminal event (run.completed,
+  // run.failed or run.canceled), and may end earlier (a deploy, a long-lived
+  // connection's time limit): reconnect from the last seq. While no event
+  // arrives the server sends a heartbeat every so often.
+  //
+  // REST callers read the same stream as server-sent events
+  // (text/event-stream) from GET /engine/v1/runs/{run_id}/events: each event
+  // is one SSE message whose id is its seq, whose event is its type and whose
+  // data is the RunEvent as JSON, and a heartbeat is an SSE comment. Resume
+  // with ?after_seq=<the last id seen>, or the Last-Event-ID header. That
+  // route relays to this rpc in process, through the same interceptors.
+  rpc StreamRunEvents(StreamRunEventsRequest) returns (stream StreamRunEventsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// RunStatus is where a run is in its lifecycle.
+enum RunStatus {
+  RUN_STATUS_UNSPECIFIED = 0;
+  // PENDING: accepted, not yet executing.
+  RUN_STATUS_PENDING = 1;
+  // RUNNING: executing, or waiting inside the run (on an approval, a question,
+  // a model call).
+  RUN_STATUS_RUNNING = 2;
+  // PAUSED: parked, and resumable.
+  RUN_STATUS_PAUSED = 3;
+  // COMPLETED: reached its end. Read outcome for the verdict the workflow
+  // declared, if it declared one.
+  RUN_STATUS_COMPLETED = 4;
+  // FAILED: stopped on an error.
+  RUN_STATUS_FAILED = 5;
+  // CANCELED: stopped by CancelRun (or by a person).
+  RUN_STATUS_CANCELED = 6;
+}
+
+// Run is one execution of a workflow.
+message Run {
+  // Id is the run's id: what GetRun, CancelRun and StreamRunEvents take.
+  string id = 1;
+
+  // Workflow is the workflow the run executes, as StartRun named it.
+  string workflow = 2;
+
+  RunStatus status = 3;
+
+  // Outcome is the verdict the workflow declared for itself ("success",
+  // "failure"), a different question from status. Empty when it declared
+  // none.
+  string outcome = 4;
+
+  // EndUser is the end user the run was started for (StartRunRequest.end_user).
+  // Empty when none was named.
+  string end_user = 5;
+
+  // Metadata is the tags the run was started with.
+  map<string, string> metadata = 6;
+
+  google.protobuf.Timestamp create_time = 7;
+
+  // CompleteTime is when the run reached COMPLETED, FAILED or CANCELED.
+  // Unset before then.
+  google.protobuf.Timestamp complete_time = 8;
+}
+
+// Compute says where a run's tools execute (D7).
+message Compute {
+  oneof target {
+    // NoMachine runs with no machine by design: the run calls models and
+    // integrations only, and nothing wakes a daemon. A workflow with a node
+    // that needs a machine (a shell command, a file edit) is refused.
+    bool no_machine = 1;
+
+    // DaemonId runs on one of the app's own machines (bring your own
+    // compute): a daemon owned by the calling service account.
+    string daemon_id = 2 [(buf.validate.field).string = {
+      min_len: 1
+      max_len: 255
+    }];
+  }
+}
+
+message StartRunRequest {
+  // Workflow is the workflow to run: a name the app published, or a builtin
+  // such as "builtin://agent".
+  string workflow = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 512
+  }];
+
+  // Inputs are the workflow's declared input parameters, resolved against its
+  // defaults before the run starts.
+  map<string, google.protobuf.Value> inputs = 2 [(buf.validate.field).map.max_pairs = 128];
+
+  // EndUser is the app's own id for the person this run is for: opaque to
+  // Reliant, unique within the app (D3). It attributes the run (and its cost)
+  // to that end user, and scopes who may read it. Optional.
+  string end_user = 3 [(buf.validate.field).string.max_len = 255];
+
+  // Metadata is the app's tags for the run: at most 32 pairs, each key 1–64
+  // characters of [A-Za-z0-9_.:-], each value at most 512 characters.
+  // ListRuns filters by them. Never put a secret here: metadata is returned
+  // to every reader of the run.
+  map<string, string> metadata = 4 [(buf.validate.field).map = {
+    max_pairs: 32
+    keys: {
+      string: {
+        min_len: 1
+        max_len: 64
+        pattern: "^[A-Za-z0-9_.:-]+$"
+      }
+    }
+    values: {
+      string: {max_len: 512}
+    }
+  }];
+
+  // IdempotencyKey makes the start safe to retry. It is unique per app for
+  // 24 hours from its first use:
+  //
+  //   - The same key with the same request returns the run the first call
+  //     started, as it is now. Nothing starts again.
+  //   - The same key with a different request is refused with ALREADY_EXISTS
+  //     (reason idempotency_key_reused); the original run's id rides the
+  //     X-Reliant-Original-Run-Id error metadata, when it has one.
+  //   - The same key while the first call is still starting is refused with
+  //     ABORTED (reason idempotency_key_in_flight): retry it.
+  //   - A key whose first call failed before it started a run is free.
+  //
+  // Unset makes no promise: every call starts a run.
+  optional string idempotency_key = 5 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+
+  // Compute says where the run's tools execute. Unset leaves it to the
+  // workflow and the app's defaults.
+  Compute compute = 6;
+}
+
+message StartRunResponse {
+  Run run = 1;
+}
+
+message GetRunRequest {
+  string run_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message GetRunResponse {
+  Run run = 1;
+}
+
+message ListRunsRequest {
+  // PageSize is the most runs to return: 50 when unset, at most 200.
+  int32 page_size = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+
+  // PageToken is a previous response's next_page_token.
+  string page_token = 2 [(buf.validate.field).string.max_len = 1024];
+
+  // EndUser lists only the runs started for this end user.
+  optional string end_user = 3 [(buf.validate.field).string.max_len = 255];
+
+  // Workflow lists only the runs of these workflows.
+  repeated string workflow = 4 [(buf.validate.field).repeated.max_items = 50];
+
+  // Status lists only the runs in one of these statuses.
+  repeated RunStatus status = 5 [(buf.validate.field).repeated = {
+    max_items: 6
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+
+  // Metadata lists only the runs tagged with every one of these pairs.
+  map<string, string> metadata = 6 [(buf.validate.field).map.max_pairs = 8];
+}
+
+message ListRunsResponse {
+  repeated Run runs = 1;
+
+  // NextPageToken fetches the next page. Empty on the last.
+  string next_page_token = 2;
+}
+
+message CancelRunRequest {
+  string run_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message CancelRunResponse {
+  // Run is the run after the cancel was requested. It reads CANCELED once
+  // the stop lands, which can be a moment after this returns.
+  Run run = 1;
+}
+
+// RunEvent is one event of a run's log (§3.4): append-only, one log per run,
+// with a dense, monotonic seq a reader resumes from. The same event is what an
+// outbound webhook delivers.
+message RunEvent {
+  string run_id = 1;
+
+  // Seq is the event's position in its run's log: 1, 2, 3, ... with no gaps.
+  int64 seq = 2;
+
+  // Type is one of the closed, versioned set: run.started, run.paused,
+  // run.resumed, run.completed, run.failed, run.canceled, node.started,
+  // node.completed, node.failed, approval.requested, approval.decided,
+  // question.asked, question.answered, message.delta, message.completed,
+  // tool.called, budget.exceeded. A reader ignores a type it does not know:
+  // the set grows within v1.
+  string type = 3;
+
+  // Version is the version of type's payload shape.
+  int32 version = 4;
+
+  // WorkflowId is the (sub)workflow of the run that wrote the event: the run
+  // itself, or a workflow it started.
+  string workflow_id = 5;
+
+  // Payload is the event's body. It never carries a credential.
+  google.protobuf.Struct payload = 6;
+
+  google.protobuf.Timestamp occur_time = 7;
+}
+
+// Heartbeat is sent while no event arrives, so a reader (and every proxy
+// between) can tell an idle stream from a dead one.
+message Heartbeat {
+  // LastSeq is the seq of the last event sent on this stream (after_seq when
+  // none was).
+  int64 last_seq = 1;
+}
+
+message StreamRunEventsRequest {
+  string run_id = 1 [(buf.validate.field).string.min_len = 1];
+
+  // AfterSeq streams the events with seq > after_seq: 0 from the start, the
+  // last seq seen to resume.
+  int64 after_seq = 2 [(buf.validate.field).int64.gte = 0];
+}
+
+message StreamRunEventsResponse {
+  oneof kind {
+    RunEvent event = 1;
+    Heartbeat heartbeat = 2;
+  }
+}

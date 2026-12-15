@@ -1,0 +1,31 @@
+{
+  "models": [
+    {
+      "id": "shop.support-assistant",
+      "name": "support-assistant",
+      "project": "shop",
+      "repository": "registry.example/acme/models/support-assistant",
+      "latestVersionId": "shop.support-assistant/v3",
+      "versionCount": 2,
+      "aliases": [
+        {
+          "name": "prod",
+          "versionId": "shop.support-assistant/v1",
+          "env": "prod",
+          "movedAt": "2026-12-01T12:00:00Z"
+        },
+        {
+          "name": "staging",
+          "versionId": "shop.support-assistant/v3",
+          "env": "staging",
+          "movedAt": "2026-12-01T12:00:00Z"
+        }
+      ],
+      "servingServices": 2,
+      "servingRps": 0.16666666666666666,
+      "lastGateStatus": "fail",
+      "lastGateVersionId": "shop.support-assistant/v3",
+      "updatedAt": "2026-12-01T12:00:00Z"
+    }
+  ]
+}

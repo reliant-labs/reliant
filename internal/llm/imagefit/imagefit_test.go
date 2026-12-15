@@ -13,6 +13,7 @@ import (
 	"image/png"
 	"io"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -129,15 +130,15 @@ func TestForRequest_ToolResultImagesAndJPEGStayJPEG(t *testing.T) {
 func TestForRequest_IsDeterministic(t *testing.T) {
 	// Every turn must send identical bytes, or the prompt cache stops matching.
 	data := pngOf(t, 3200, 100)
-	a, err := downscale(data, "png", 3200, 100)
+	a, err := downscale(data, "png", 3200, 100, ManyImageMaxDimension)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := downscale(data, "png", 3200, 100)
+	b, err := downscale(data, "png", 3200, 100, ManyImageMaxDimension)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(a, b) {
+	if !bytes.Equal(a.data, b.data) {
 		t.Fatal("two downscales of one image differ")
 	}
 }
@@ -288,6 +289,123 @@ func TestForRequest_LargeStaticGIFStaysGIF(t *testing.T) {
 	}
 	if _, _, _, a := img.At(0, h-1).RGBA(); a != 0 {
 		t.Fatalf("a transparent pixel has alpha %d", a)
+	}
+}
+
+// noisePNG is a w x h PNG of deterministic noise: incompressible, so its size
+// is about 3 bytes a pixel when opaque and 4 when not, like a large photo
+// saved as PNG.
+func noisePNG(t *testing.T, w, h int, opaque bool) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	x := uint32(1)
+	for i := range img.Pix {
+		x ^= x << 13
+		x ^= x >> 17
+		x ^= x << 5
+		img.Pix[i] = uint8(x)
+	}
+	for i := 3; opaque && i < len(img.Pix); i += 4 {
+		img.Pix[i] = 255
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// TestForRequest_AttachmentOverTheByteLimitIsFit is the prod wedge: one user
+// attachment under the 10MB upload cap whose base64 was over the provider's
+// ceiling ("image exceeds 10 MB maximum"), refused on every later turn. It is
+// fit even in a request with a single image: in its own format when that fits
+// at a smaller size, as JPEG when it does not.
+func TestForRequest_AttachmentOverTheByteLimitIsFit(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		w, h         int
+		opaque       bool
+		wantW, wantH int
+		wantFormat   string
+	}{
+		{"stays png at a smaller size", 1200, 1200, true, 1000, 1000, "png"},
+		{"becomes jpeg when no png size fits", 1100, 1100, false, 1100, 1100, "jpeg"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := noisePNG(t, tc.w, tc.h, tc.opaque)
+			if len(data) <= MaxEncodedBytes {
+				t.Fatalf("fixture is %d bytes, want over %d", len(data), MaxEncodedBytes)
+			}
+			msgs := history(t, 0, message.BinaryContent{Path: "photo.png", MIMEType: "image/png", Data: data})
+			got := ForRequest(context.Background(), msgs)
+
+			fitted := got[0].BinaryContent()
+			if len(fitted) != 1 {
+				t.Fatalf("user message has %d binary parts, want 1", len(fitted))
+			}
+			if n := len(fitted[0].Data); n > MaxEncodedBytes {
+				t.Fatalf("fit to %d bytes, want at most %d", n, MaxEncodedBytes)
+			}
+			w, h, format := dims(t, fitted[0].Data)
+			if w != tc.wantW || h != tc.wantH || format != tc.wantFormat || fitted[0].MIMEType != "image/"+tc.wantFormat {
+				t.Fatalf("fit to %dx%d %s (%s), want %dx%d %s", w, h, format, fitted[0].MIMEType, tc.wantW, tc.wantH, tc.wantFormat)
+			}
+			if !bytes.Equal(msgs[0].BinaryContent()[0].Data, data) {
+				t.Fatal("the input message was modified")
+			}
+		})
+	}
+}
+
+func TestForRequest_ImageOverTheSideLimitIsFitInAFewImageRequest(t *testing.T) {
+	msgs := history(t, 0, message.BinaryContent{MIMEType: "image/png", Data: pngOf(t, 9000, 90)})
+	got := ForRequest(context.Background(), msgs)
+	w, h, format := dims(t, got[0].BinaryContent()[0].Data)
+	if w != MaxDimension || h != 80 || format != "png" {
+		t.Fatalf("fit to %dx%d %s, want %dx80 png", w, h, format, MaxDimension)
+	}
+}
+
+// TestForRequest_UnfittableImageOverTheByteLimitIsLeftOut: an image the
+// provider is certain to refuse, and that fitting cannot downscale, is
+// replaced by a note rather than wedging the chat.
+func TestForRequest_UnfittableImageOverTheByteLimitIsLeftOut(t *testing.T) {
+	junk := message.BinaryContent{MIMEType: "image/png", Data: bytes.Repeat([]byte("x"), MaxEncodedBytes+1)}
+	msgs := history(t, 0, junk)
+	msgs = append(msgs, message.Message{Role: message.Tool, Parts: []message.ContentPart{
+		message.ToolResult{ToolCallID: "c2", Content: "page", BinaryParts: []message.BinaryContent{junk, {MIMEType: "image/png", Data: pngOf(t, 10, 10)}}},
+	}})
+	got := ForRequest(context.Background(), msgs)
+
+	if bc := got[0].BinaryContent(); len(bc) != 0 {
+		t.Fatalf("user message still has %d binary parts", len(bc))
+	}
+	text := got[0].TextContents()
+	if len(text) != 2 || text[0].Text != "look at this" || !strings.Contains(text[1].Text, "was left out of this request") {
+		t.Fatalf("user text = %+v", text)
+	}
+	tr := got[len(got)-1].ToolResults()[0]
+	if len(tr.BinaryParts) != 1 || !strings.HasPrefix(tr.Content, "page\n") || !strings.Contains(tr.Content, "was left out of this request") {
+		t.Fatalf("tool result: content %q, %d parts", tr.Content, len(tr.BinaryParts))
+	}
+	if len(msgs[0].BinaryContent()) != 1 || len(msgs[len(msgs)-1].ToolResults()[0].BinaryParts) != 2 {
+		t.Fatal("the input messages were modified")
+	}
+}
+
+func TestFitSides(t *testing.T) {
+	for _, tc := range []struct {
+		w, h, maxSide int
+		want          []int
+	}{
+		{4000, 300, ManyImageMaxDimension, []int{3000, 2000, 1500, 1000}},
+		{9000, 10, MaxDimension, []int{8000, 2000, 1500, 1000}},
+		{1100, 900, MaxDimension, []int{1100, 1000}},
+		{800, 600, MaxDimension, []int{800}},
+	} {
+		if got := fitSides(tc.w, tc.h, tc.maxSide); !slices.Equal(got, tc.want) {
+			t.Errorf("fitSides(%d, %d, %d) = %v, want %v", tc.w, tc.h, tc.maxSide, got, tc.want)
+		}
 	}
 }
 

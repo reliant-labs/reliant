@@ -106,9 +106,14 @@ export const ML_PROJECT = "shop";
 
 // ── Fleet ─────────────────────────────────────────────────────────────────────
 
+/**
+ * `env` is the deploy env the cluster's collector reports under (MlCluster.env,
+ * the `reliant.env.id` its inventory carries): both clusters are declared by
+ * shop's prod env (deploy/kcl/prod/main.k imports deploy/kcl/ml/).
+ */
 export const CLUSTERS = {
-  train: { id: "gke-us-central1-train", name: "gke-us-central1-train", provider: "gke", location: "us-central1", kubernetesVersion: "1.31.4-gke.1256000" },
-  serve: { id: "eks-us-east-1-serve", name: "eks-us-east-1-serve", provider: "eks", location: "us-east-1", kubernetesVersion: "1.31.3-eks-7b2b1c4" },
+  train: { id: "gke-us-central1-train", name: "gke-us-central1-train", provider: "gke", location: "us-central1", kubernetesVersion: "1.31.4-gke.1256000", env: "env-prod" },
+  serve: { id: "eks-us-east-1-serve", name: "eks-us-east-1-serve", provider: "eks", location: "us-east-1", kubernetesVersion: "1.31.3-eks-7b2b1c4", env: "env-prod" },
 } as const;
 
 export interface PoolDef {
@@ -238,6 +243,8 @@ export const QUEUES = {
   servingBatch: { id: `${CLUSTERS.train.id}/team-serving-batch`, name: "team-serving-batch", clusterId: CLUSTERS.train.id, cohort: "ml-h100", flavor: "h100", nominal: 16, localQueues: ["ml-serving/batch"] },
   eval: { id: `${CLUSTERS.train.id}/eval`, name: "eval", clusterId: CLUSTERS.train.id, cohort: "ml-a100", flavor: "a100", nominal: 16, localQueues: ["ml-research/eval", "ml-notebooks/default"] },
   serving: { id: `${CLUSTERS.serve.id}/serving`, name: "serving", clusterId: CLUSTERS.serve.id, cohort: "", flavor: "l4", nominal: 16, localQueues: ["ml-serving/online"] },
+  // Held (stopPolicy: Hold) for the launch week: its backfill waits on an inactive queue.
+  batchOffline: { id: `${CLUSTERS.serve.id}/batch-offline`, name: "batch-offline", clusterId: CLUSTERS.serve.id, cohort: "", flavor: "l4", nominal: 4, localQueues: ["ml-serving/offline"] },
 } as const;
 
 // ── Work: experiments, runs, phases, attempts ─────────────────────────────────
@@ -501,6 +508,7 @@ export const FINDINGS = {
   thermal: "f-thermal-c8dw-gpu5",
   rowRemap: "f-row-remap-m1xp-gpu2",
   nvlinkCrc: "f-nvlink-crc-t5hn",
+  migConfigFailed: "f-mig-config-failed-k3p9",
   // Waste
   idleNotebook: "f-idle-notebook-l4",
   idleEvalHolding: "f-idle-eval-a100",
@@ -524,6 +532,8 @@ export const FINDINGS = {
   inferenceTracingOff: "f-inference-tracing-off-reranker",
   trainingUntracked: "f-runs-untracked-reranker",
   npdGpuRulesMissing: "f-npd-gpu-rules-serve",
+  exporterDuplicate: "f-dcgm-exporter-duplicate-1-21",
+  noK8sEvents: "f-no-k8s-events-serve",
   // Reliability
   checkpointInterval: "f-checkpoint-interval-pretrain",
   ncclTimeout: "f-nccl-timeout-default",

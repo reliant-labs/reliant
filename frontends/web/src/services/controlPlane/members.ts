@@ -15,6 +15,7 @@
  *   RemoveMember         admin/owner; never yourself (that is leave)
  *   LeaveOrganization    any member except the last owner
  *   UpdateMemberRole     admin/owner; only an owner touches owners
+ *   UpdateOrganization   admin/owner: renames the org (its slug stays)
  *
  * Every org-acting request names its org EXPLICITLY. The field is required
  * on the wire, and a destructive call must never act in whatever org the
@@ -53,6 +54,9 @@ export const orgMembershipAvailable = hasControlPlane;
 export function seatsShowATeam(seats: Pick<SeatUsage, "members" | "pendingInvitations">): boolean {
   return seats.members > 1 || seats.pendingInvitations > 0;
 }
+
+/** The longest org name the server accepts, in characters after trimming (CreateOrganization, UpdateOrganization). */
+export const ORG_NAME_MAX = 80;
 
 /** The three roles. Roles are presets of grants; admin and owner hold them all. */
 export type OrgRole = "owner" | "admin" | "member";
@@ -311,7 +315,7 @@ export function seatsFull(seats: SeatUsage): boolean {
 }
 
 /** Where the refusal happened, for reasons whose words depend on who is reading. */
-export type MemberErrorContext = "invite" | "accept" | "remove" | "leave" | "role" | "create" | "revoke" | "load";
+export type MemberErrorContext = "invite" | "accept" | "remove" | "leave" | "role" | "create" | "revoke" | "load" | "rename";
 
 const REASON_COPY: Record<string, string> = {
   last_owner: "An organization needs at least one owner. Make someone else an owner first.",
@@ -344,6 +348,12 @@ const ACCEPT_COPY: Record<string, string> = {
   already_member: "You're already a member of this organization.",
 };
 
+/** Words for a refused rename, where the general copy speaks of members. */
+const RENAME_COPY: Record<string, string> = {
+  admin_required: "Only an admin or owner of this organization can rename it.",
+  org_unclaimed: "This organization belongs to a site nobody has claimed yet. Claim it before renaming it.",
+};
+
 /**
  * Human copy for a failed membership call: the reason's words when the server
  * named one, else `fallback`. Never the server's prose, which is not copy.
@@ -352,6 +362,7 @@ export function memberErrorMessage(err: unknown, context: MemberErrorContext, fa
   const reason = errorReason(err);
   if (!reason) return fallback;
   if (context === "accept" && ACCEPT_COPY[reason]) return ACCEPT_COPY[reason];
+  if (context === "rename" && RENAME_COPY[reason]) return RENAME_COPY[reason];
   return REASON_COPY[reason] ?? fallback;
 }
 

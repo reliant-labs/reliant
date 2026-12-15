@@ -96,21 +96,21 @@ func (s *Service) noOrgAccountItems(ctx context.Context, userID string) ([]*reli
 		if ev, err := s.deps.Firings.GetLatestTriggerEvent(ctx, t.ID, &failed); err == nil && ev != nil {
 			detail = ev.OutcomeDetail
 		}
-		items = append(items, noOrgAccountItem(t, userID, detail))
+		items = append(items, noOrgAccountItem(ctx, t, userID, detail))
 	}
 	return items, nil
 }
 
 // noOrgAccountItem is the inbox item of one automation paused for want of an
 // org account, as userID sees it.
-func noOrgAccountItem(t *core.Trigger, userID, detail string) *reliantv1.InboxItem {
+func noOrgAccountItem(ctx context.Context, t *core.Trigger, userID, detail string) *reliantv1.InboxItem {
 	var since time.Time
 	if t.PausedAt != nil {
 		since = t.PausedAt.UTC()
 	}
 	// Named only when it is someone else's: an admin reading a member's.
 	owner := ""
-	if !authz.CanAccessPersonal(userID, t.UserID) {
+	if !authz.CanAccessPersonal(ctx, userID, t.UserID) {
 		owner = t.UserID
 	}
 	return &reliantv1.InboxItem{

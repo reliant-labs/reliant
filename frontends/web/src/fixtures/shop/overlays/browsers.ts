@@ -97,6 +97,17 @@ export const browserOverlays = {
     empty: emptying("data.empty", db.listBrowsableDatabases),
     unreachable: failing("data.unreachable", db.describeDatabase, Code.FailedPrecondition, "datasource unreachable", reason("datasource_unreachable")),
     timeout: failing("data.timeout", db.browseTable, Code.DeadlineExceeded, "canceling statement due to statement timeout"),
+    // The platform put the database to sleep: the first read wakes it and is
+    // told to come back in 10s (control-plane appdb, design-db-sleep §4).
+    waking: failing("data.waking", db.describeDatabase, Code.Unavailable, "the database is asleep and is waking; retry in about a minute", { ...reason("database_waking"), "retry-after": "10" }),
+    // An owner's stop or a billing hold: nothing is woken, retrying cannot help.
+    held: failing(
+      "data.held",
+      db.describeDatabase,
+      Code.FailedPrecondition,
+      "the database is stopped (its environment is suspended, or its plan is not active); it starts again when that is resumed",
+      reason("database_held"),
+    ),
     "many-refs": dataManyRefs,
   },
   storage: {

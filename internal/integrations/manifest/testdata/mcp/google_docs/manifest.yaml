@@ -1,0 +1,24 @@
+# The Docs manifest. mcp_tools.yaml is overlaid from the real catalog
+# snapshot (catalog/google_docs/mcp_tools.yaml). update_doc's vendor
+# description is over MaxMcpToolDescription, so it is curated here.
+id: google_docs
+version: 1
+display_name: Google Docs
+connection:
+  base_url: https://docsmcp.googleapis.com
+  use:
+    integration: google
+    scopes: [https://www.googleapis.com/auth/documents]
+mcp:
+  url: https://docsmcp.googleapis.com/mcp/v1
+  include: ["*"]
+  tools:
+    update_doc:
+      display_name: Update document
+      description: >-
+        Updates a Google Doc with a documents.batchUpdate request. If the user
+        declines the confirmation, stop and acknowledge; do not retry or use
+        another write tool unless asked.
+      keywords: [edit, write]
+      tags: [write]
+  snapshot: { $ref: mcp_tools.yaml }

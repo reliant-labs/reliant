@@ -53,7 +53,8 @@ Windows yet; --check works there.
 The new binary is checked before anything changes (it must run 'version'),
 and the old one is kept under ~/.reliant/upgrade/previous. After the swap the
 new binary starts and confirms itself; one that does not is put back. A
-running daemon keeps its version until it restarts, or updates itself when it
+running daemon keeps its version until it restarts ('reliant daemon restart
+--drain' lets its running commands finish first), or updates itself when it
 was started with --auto-update.
 
 --check reports what an update would do, and changes nothing.
@@ -326,6 +327,6 @@ func finishSwap(w io.Writer, opts cliupdate.Options, from string, jsonOut bool) 
 		})
 	}
 	fmt.Fprintf(w, "Updated reliant %s to %s.\n", from, version.Version)
-	fmt.Fprintln(w, "A daemon that is already running keeps its version until it restarts (reliant daemon stop, then reliant daemon start).")
+	fmt.Fprintln(w, "A daemon that is already running keeps its version until it restarts: `reliant daemon restart --drain` restarts one run by systemd or the desktop app once its running commands finish; otherwise reliant daemon stop, then reliant daemon start.")
 	return nil
 }

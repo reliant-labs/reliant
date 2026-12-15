@@ -35,7 +35,10 @@
  * rides along. Anything else is not an old link: null, and the app routes it.
  * `/` with only a `tour` is not old either: the tour keeps `?tour=` across
  * the visitor's own clicks (retainTourParam), so the home with a tour is
- * where a visitor mid-tour went, never to be sent back to the stop.
+ * where a visitor mid-tour went, never to be sent back to the stop. A link
+ * that STARTS the tour there (`/?tour=forge`, opening the document) is sent
+ * to its stop's page by the tour itself (Onboarding/tourStart.ts), in every
+ * shell, not by this table.
  */
 
 import { consoleBase, consolePath, isObsNavView, withSearch } from "@/components/Forge/Console/paths";
@@ -43,7 +46,7 @@ import { sampleTargetForDemo } from "@/components/Forge/Sample/ForgeDemoEntry";
 import { FIXTURE_APP, SAMPLE_APP } from "@/components/Forge/Sample/sampleApp";
 import { resolveTour } from "@/components/Onboarding/journeys/registry";
 import { parseTourParam } from "@/components/Onboarding/tourParam";
-import { routeTarget } from "@/components/Onboarding/useTourNavigation";
+import { routeTarget, targetPath } from "@/components/Onboarding/useTourNavigation";
 import { DEMO_BUILT_PATH } from "@/lib/demoLayer";
 import { forgeDemoPath, homePath, workflowLibraryPath } from "@/lib/paths";
 
@@ -70,8 +73,7 @@ function tourStopHref(tour: unknown, search: Record<string, unknown>): string | 
   if (resolved?.kind !== "step" || !resolved.step.route) return null;
   const target = routeTarget(resolved.step.route, resolved.journey);
   if (!target) return null;
-  const path = target.to.replace(/\$([A-Za-z0-9_]+)/g, (_, name: string) => encodeURIComponent(target.params?.[name] ?? ""));
-  return withSearch(path, { ...(target.search ?? {}), ...without(search, ["section", "view", "browser"]), tour });
+  return withSearch(targetPath(target), { ...(target.search ?? {}), ...without(search, ["section", "view", "browser"]), tour });
 }
 
 /** An old demo panel URL's search (`/forge/demo?…`) as the page that shows the same here. */

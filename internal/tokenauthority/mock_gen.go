@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockAuthority
-// forge:hash=b911721492a9849aa228e0c5b5854be34b536045520edb382315b7af0d6f9b02
+// forge:hash=6d7ecb393c1b091473f243c989ff07f621fa9e9525b4ac1bd0b9bfe32f62c6d2
 
 // MockAuthority is a test mock for the Authority interface.
 //
@@ -28,14 +28,16 @@ import (
 // canonical "MockAuthority.<Method>Func not set" error.
 type MockAuthority struct {
 	contractkit.Recorder
-	IntrospectFunc        func(context.Context, string) (*fat.Principal, error)
-	IntrospectAccountFunc func(context.Context, string) (auth.AccessTokenAccount, error)
-	MintForUserFunc       func(context.Context, MintRequest) (Minted, error)
-	ListForUserFunc       func(context.Context, string, fat.Scope) ([]TokenInfo, error)
-	RevokeForUserFunc     func(context.Context, string, string) error
-	UpdateForUserFunc     func(context.Context, string, string, *string, fat.Set) (TokenInfo, error)
-	RevokeResourceFunc    func(context.Context, fat.Resource) (int64, error)
-	RevokeEphemeralFunc   func(context.Context, string) (int64, error)
+	IntrospectFunc                  func(context.Context, string) (*fat.Principal, error)
+	IntrospectAccountFunc           func(context.Context, string) (auth.AccessTokenAccount, error)
+	MintForUserFunc                 func(context.Context, MintRequest) (Minted, error)
+	ListForUserFunc                 func(context.Context, string, fat.Scope) ([]TokenInfo, error)
+	RevokeForUserFunc               func(context.Context, string, string) error
+	UpdateForUserFunc               func(context.Context, string, string, *string, fat.Set) (TokenInfo, error)
+	RevokeResourceFunc              func(context.Context, fat.Resource) (int64, error)
+	RevokeEphemeralFunc             func(context.Context, string) (int64, error)
+	ExchangeEndUserSessionTokenFunc func(context.Context, EndUserSessionRequest) (EndUserSession, error)
+	RevokeEndUserTokensFunc         func(context.Context, string, string) (int64, error)
 }
 
 // Introspect records the call and delegates to IntrospectFunc when set.
@@ -108,6 +110,24 @@ func (m *MockAuthority) RevokeEphemeral(ctx context.Context, userID string) (int
 		return m.RevokeEphemeralFunc(ctx, userID)
 	}
 	return 0, contractkit.MockNotSet("MockAuthority", "RevokeEphemeral")
+}
+
+// ExchangeEndUserSessionToken records the call and delegates to ExchangeEndUserSessionTokenFunc when set.
+func (m *MockAuthority) ExchangeEndUserSessionToken(ctx context.Context, req EndUserSessionRequest) (EndUserSession, error) {
+	m.Recorder.Record("ExchangeEndUserSessionToken", ctx, req)
+	if m.ExchangeEndUserSessionTokenFunc != nil {
+		return m.ExchangeEndUserSessionTokenFunc(ctx, req)
+	}
+	return EndUserSession{}, contractkit.MockNotSet("MockAuthority", "ExchangeEndUserSessionToken")
+}
+
+// RevokeEndUserTokens records the call and delegates to RevokeEndUserTokensFunc when set.
+func (m *MockAuthority) RevokeEndUserTokens(ctx context.Context, orgID string, endUserID string) (int64, error) {
+	m.Recorder.Record("RevokeEndUserTokens", ctx, orgID, endUserID)
+	if m.RevokeEndUserTokensFunc != nil {
+		return m.RevokeEndUserTokensFunc(ctx, orgID, endUserID)
+	}
+	return 0, contractkit.MockNotSet("MockAuthority", "RevokeEndUserTokens")
 }
 
 // MockAuthorityIntrospectCall is one recorded call of MockAuthority.Introspect, one
@@ -275,6 +295,48 @@ func (m *MockAuthority) RevokeEphemeralCalls() []MockAuthorityRevokeEphemeralCal
 		var r MockAuthorityRevokeEphemeralCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAuthorityExchangeEndUserSessionTokenCall is one recorded call of MockAuthority.ExchangeEndUserSessionToken, one
+// field per parameter.
+type MockAuthorityExchangeEndUserSessionTokenCall struct {
+	Ctx context.Context
+	Req EndUserSessionRequest
+}
+
+// ExchangeEndUserSessionTokenCalls returns every recorded ExchangeEndUserSessionToken call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ExchangeEndUserSessionToken").
+func (m *MockAuthority) ExchangeEndUserSessionTokenCalls() []MockAuthorityExchangeEndUserSessionTokenCall {
+	var out []MockAuthorityExchangeEndUserSessionTokenCall
+	for _, c := range m.Recorder.Calls("ExchangeEndUserSessionToken") {
+		var r MockAuthorityExchangeEndUserSessionTokenCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Req, _ = c.Args[1].(EndUserSessionRequest)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAuthorityRevokeEndUserTokensCall is one recorded call of MockAuthority.RevokeEndUserTokens, one
+// field per parameter.
+type MockAuthorityRevokeEndUserTokensCall struct {
+	Ctx       context.Context
+	OrgID     string
+	EndUserID string
+}
+
+// RevokeEndUserTokensCalls returns every recorded RevokeEndUserTokens call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RevokeEndUserTokens").
+func (m *MockAuthority) RevokeEndUserTokensCalls() []MockAuthorityRevokeEndUserTokensCall {
+	var out []MockAuthorityRevokeEndUserTokensCall
+	for _, c := range m.Recorder.Calls("RevokeEndUserTokens") {
+		var r MockAuthorityRevokeEndUserTokensCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.EndUserID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

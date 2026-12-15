@@ -336,10 +336,12 @@ function MobileNewChatDraft({
   const [selectedMachine, setSelectedMachine] = useState<string | null>(initialMachine);
   // A branch workspace is a checkout on one machine: picking it picks its
   // machine, and a machine offers only its own workspaces (lib/workspaceMachine.ts).
-  const effectiveChoice = canPickMachine ? selectedMachine : null;
+  // A project with no checkout runs its chats with no machine only.
+  const projectNoCheckout = Boolean(currentProject?.no_checkout);
+  const effectiveChoice = projectNoCheckout ? NO_MACHINE : canPickMachine ? selectedMachine : null;
   const resolvedMachine = resolveChatMachine({
     choice: effectiveChoice,
-    fallback: defaultChatMachine({ daemons, loading: daemonsLoading, surface: "mobile" }) ?? DEFAULT_MACHINE,
+    fallback: defaultChatMachine({ daemons, loading: daemonsLoading, surface: "mobile", noCheckout: projectNoCheckout }) ?? DEFAULT_MACHINE,
     workspaceDaemonId: workspaceMachine(targetWorktree, new Set(daemons.map((d) => d.daemonId))),
   });
   const machine = resolvedMachine.value;
@@ -374,7 +376,7 @@ function MobileNewChatDraft({
     absent: `Not set up for ${currentProject?.name ?? "this project"}`,
   };
   const machineRowOptions = [
-    ...[...sections.ready, ...sections.notSetUp].map((option) => {
+    ...(projectNoCheckout ? [] : [...sections.ready, ...sections.notSetUp]).map((option) => {
       const status = option.statusLabel === "suspended" ? "suspended · wakes when you send" : option.statusLabel;
       return {
         value: option.value,

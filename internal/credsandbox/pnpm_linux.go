@@ -41,7 +41,9 @@ import (
 // a filesystem of its own, so the command could not link from it or add to it
 // for a later run anyway. It is judged by the filesystem the overlay covers,
 // so the command is moved onto its own mount's store just as before, and the
-// overlay costs no copies.
+// overlay costs no copies. A credentialed command installs from stores of its
+// own, which no write through a hard link can reach
+// (pnpm_credentialed_linux.go).
 
 // pnpmStoreDirName is the store pnpm makes at the root of a mount when it
 // cannot hard-link to the one in its home directory.
