@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
@@ -81,7 +82,7 @@ func (f *fixture) addNamedActivation(name, workflow, declared string, src Source
 func TestDispatch_ActivationFiresWithItsDeclaredInputs(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: f.repo})
+	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(f.repo)})
 	f.saveDeclaringWorkflow("reactor", reactorYAML)
 	tr := f.addActivation("reactor", "on-review-failure", Source{Workflows: []string{"code-review"}, Outcomes: []string{"failed"}})
 
@@ -102,7 +103,7 @@ func TestDispatch_ActivationFiresWithItsDeclaredInputs(t *testing.T) {
 func TestDispatch_ActivationMatchesTheDeclarationNotItsProjection(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: f.repo})
+	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(f.repo)})
 	f.saveDeclaringWorkflow("reactor", reactorYAML)
 	// A stale projection that would match "finished" too.
 	tr := f.addActivation("reactor", "on-review-failure", Source{Workflows: []string{"code-review"}})
@@ -122,7 +123,7 @@ func TestMayReach_StaleActivationProjectionCannotDiscardAMatch(t *testing.T) {
 		{Workflows: []string{"code-review"}, Outcomes: []string{"finished"}},
 	} {
 		f := newFixture(t)
-		f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: f.repo})
+		f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(f.repo)})
 		f.saveDeclaringWorkflow("reactor", reactorYAML)
 		tr := f.addActivation("reactor", "on-review-failure", projection)
 		ev := f.finish(f.humanRun("code-review"), core.RunEventFailed)
@@ -138,7 +139,7 @@ func TestMayReach_StaleActivationProjectionCannotDiscardAMatch(t *testing.T) {
 func TestDispatch_BrokenActivationIsRecordedNotFired(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: f.repo})
+	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(f.repo)})
 	f.saveDeclaringWorkflow("reactor", reactorYAML)
 	tr := f.addActivation("reactor", "on-review-failure", Source{Workflows: []string{"code-review"}, Outcomes: []string{"failed"}})
 	f.saveDeclaringWorkflow("reactor", "name: reactor\nentry: [echo]\nnodes:\n  - id: echo\n    type: run\n    command: \"echo hi\"\n")
@@ -188,7 +189,7 @@ nodes:
 func TestDispatch_ActivationFilterAndInputsReadItsParams(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: f.repo})
+	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(f.repo)})
 	f.saveDeclaringWorkflow("scoped-reactor", scopedReactorYAML)
 
 	failed := Source{Outcomes: []string{"failed"}}

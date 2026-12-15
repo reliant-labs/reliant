@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 
 	"github.com/reliant-labs/reliant/internal/config"
@@ -72,7 +73,7 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 		State: db.ChatStateIdle, ActiveDaemonID: &cicd,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	activity := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
 
 	root, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "release"})
 	require.NoError(t, err)
@@ -95,7 +96,7 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 	assert.Contains(t, string(child.YAML), "description: cicd-v1", "the child the run started with, not cicd's new push")
 	assert.Equal(t, root.CatalogPin, child.CatalogPin, "a later load carries the run's pin on")
 
-	presets := NewLoadPresetParamsActivity(repo)
+	presets := NewLoadPresetParamsActivity(rowreads.WithRepo(repo))
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
 	env.RegisterActivity(presets.Execute)
 	presetVersion := func(pin string) any {

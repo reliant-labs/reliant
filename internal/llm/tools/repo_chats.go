@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/questions"
@@ -19,11 +20,12 @@ import (
 type RepoWithChats struct {
 	*db.Repo
 	rowreads.Reads
+	catalogreads.Catalog
 }
 
 // WithChats wraps repo for a caller that builds a tool's role itself.
 func WithChats(repo *db.Repo) RepoWithChats {
-	return RepoWithChats{Repo: repo, Reads: rowreads.Of(repo)}
+	return RepoWithChats{Repo: repo, Reads: rowreads.Of(repo), Catalog: catalogreads.Over(repo.ORM())}
 }
 
 // GetChat reads the chat id with its computed state.

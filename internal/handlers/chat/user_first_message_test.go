@@ -18,6 +18,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/analytics"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/chatselection"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -274,6 +275,7 @@ type sendAnalyticsRead struct {
 
 type sendAnalyticsRepo struct {
 	*db.Repo
+	catalogreads.Catalog
 	rowreads.Reads
 	requestDone <-chan struct{}
 	read        chan sendAnalyticsRead
@@ -302,6 +304,7 @@ func TestSendMessageAnalyticsSurvivesRequestCancellation(t *testing.T) {
 	defer cancel()
 	analyticsRepo := &sendAnalyticsRepo{
 		Repo:        repo,
+		Catalog:     catalogreads.Over(repo.ORM()),
 		Reads:       rowreads.Of(repo),
 		requestDone: requestCtx.Done(),
 		read:        make(chan sendAnalyticsRead, 1),

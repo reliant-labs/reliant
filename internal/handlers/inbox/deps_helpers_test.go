@@ -8,6 +8,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
 )
@@ -20,7 +21,7 @@ func noRecoveries() Recoveries {
 // realDeps is Deps over a real database: its stores are the generated ones.
 func realDeps(repo *db.Repo) Deps {
 	return Deps{
-		Repo:          repo,
+		Repo:          rowreads.WithRepo(repo),
 		Chats:         store.NewChatsWithActivityExtStore(repo.ORM()),
 		ProjectRows:   store.NewProjectExtStore(repo.ORM()),
 		Machines:      store.NewDaemonExtStore(repo.ORM()),

@@ -372,7 +372,7 @@ type RunLauncherDeps struct {
 func NewRunLauncher(d RunLauncherDeps) (*launch.Launcher, error) {
 	pinner := daemonplacement.NewPinner(rowreads.WithRepo(d.DB), d.Router.NATSDaemonRouter)
 	return launch.New(launch.Deps{
-		Store:          d.DB,
+		Store:          rowreads.WithRepo(d.DB),
 		Chats:          store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		MachineBinding: store.NewChatExtStore(d.DB.ORM()),
 		Workflows:      store.NewWorkflowExtStore(d.DB.ORM()),
@@ -595,7 +595,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Sealer:         d.Vault,
 		Catalog:        d.Pollers,
 		Intake: triggers.NewIntake(triggers.NewStores(repo), temporalClient, v2workflow.SharedTaskQueue).
-			WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
+			WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
 			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
 			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
 	})
@@ -1276,7 +1276,7 @@ type TriggerDeliveryRelay struct {
 func NewTriggerDeliveryRelay(d TriggerDeliveryRelayDeps) (*TriggerDeliveryRelay, error) {
 	repo := d.DB
 	intake := triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-		WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
+		WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
 		WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
 		WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug))
 	var membership authz.Membership
@@ -1323,7 +1323,7 @@ func NewRecordDueScanner(d RecordDueScannerDeps) (recorddue.Service, error) {
 	}
 	repo := d.DB
 	intake := triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-		WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
+		WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
 		WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())})
 	var membership authz.Membership = authz.NoOrgs{}
 	if d.Membership != nil {

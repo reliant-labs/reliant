@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package db
+package catalogreads
 
 import (
 	"strings"
@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The cache's reads against a database, through db.Repo, are tested in
+// The cache's reads against a database, through Catalog, are tested in
 // internal/store (catalog_column_cache_test.go), on its faster harness.
 
 // The cache holds at most its byte budget, least recently used out first,
@@ -48,3 +48,5 @@ func TestCatalogColumnCacheEvictsByBytesAndMatchesVersions(t *testing.T) {
 	_, ok = c.get(key("a"), "v1")
 	assert.False(t, ok, "and replaces the older version")
 }
+
+func strp(s string) *string { return &s }
