@@ -28,6 +28,7 @@ import config_gen
 import frontend_config_gen as fcg
 import ..workloads as wl
 import ..identity as idn
+import ..dev_sign_in as dsi
 import .config as appcfg
 
 # Shape band: CPU in 125m steps, 4 GiB per vCPU, request = limit.
@@ -45,6 +46,9 @@ _db = forge.ManagedDatabase {
     name = "reliant"
     runtime = forge.OnHosted {}
     spec = {storageGiB = 1, deletionPolicy = "delete"}
+    # No dashboards, alerts or runbooks for a database that lives two weeks:
+    # its default telemetry would add them to the whole project's spec.
+    default_telemetry = False
 }
 
 # What a hosted pod refuses (volumes, priorityClassName) and peers this env
@@ -134,7 +138,7 @@ _web = forge.Frontend {
 #               forge.IdentityGitHub {client_id = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_ID"}, client_secret = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_SECRET"}}]
 _identity = idn.for_env("auth-canary", forge.OnHosted {})
 
-output = forge.render(forge.Bundle {
+output = forge.render(dsi.only_in_dev("auth-canary", forge.Bundle {
     project = "reliant"
     env = "auth-canary"
     control_plane = forge.ControlPlane {}
@@ -146,4 +150,4 @@ output = forge.render(forge.Bundle {
     # A rehearsal env sees a few synthetic requests a minute, never forge's
     # default 50 per window: judge on what it gets.
     release_health = forge.ReleaseHealth {min_requests = 10}
-})
+}))
