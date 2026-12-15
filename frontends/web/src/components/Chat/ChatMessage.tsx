@@ -46,6 +46,7 @@ import {
   useChat,
 } from "../../store/chatStoreHooks";
 import { useSurface, useCapability } from "../../lib/surfaceContext";
+import { LONG_PRESS_SURFACE_CLASS, useLongPress } from "../../hooks/useLongPress";
 
 // import { useChatNavigationStore } from "../../store/chatNavigationStore";
 import { logger } from "../../lib/logger";
@@ -326,6 +327,16 @@ function ChatMessageComponent({
     threadId: message.thread,
   });
   const [showActionsSheet, setShowActionsSheet] = useState(false);
+  // On a phone, pressing and holding a message opens its actions sheet: the
+  // touch stand-in for the desktop toolbar. Wired before the early returns
+  // (Rules of Hooks); the handlers are spread onto the message only on mobile.
+  const openActionsSheet = useCallback(() => {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(10);
+    }
+    setShowActionsSheet(true);
+  }, []);
+  const longPressHandlers = useLongPress(openActionsSheet);
   const contentRef = useRef<HTMLDivElement>(null);
 
   // Listen for font changes and force re-render
@@ -1034,7 +1045,8 @@ function ChatMessageComponent({
 
   // The pin is a breadcrumb of a message that already exists below; it gets no
   // actions at all. Nor does a prose slice without the chrome: the message's
-  // last prose slice carries them. Mobile reaches them through the sheet.
+  // last prose slice carries the actions row. Mobile reaches them through the
+  // sheet.
   const hasToolbar = !pinned && hasChrome;
   const showActions = hasToolbar && !isMobile;
   // The turn the composer would reply to keeps its actions on screen, once its
@@ -1062,6 +1074,37 @@ function ChatMessageComponent({
       {timestamp}
     </div>
   );
+
+  const showUserActions = showActions && turnEnd && !failedClientMessageId;
+
+  // Every other message (and every prose slice of one, whose copy and branch
+  // stand for the whole message) floats the same actions over its top-right
+  // corner on hover or focus. Older answers, a turn's earlier messages and
+  // answered prompts used to have no way to reach copy, branch or the time;
+  // floating, the toolbar reserves no space and moves nothing. Never on the
+  // row still being written.
+  const floatingActions =
+    !isMobile &&
+    !pinned &&
+    !isStreaming &&
+    !failedClientMessageId &&
+    !(isUser ? showUserActions : showAssistantActions) && (
+      <div
+        data-testid="message-actions-floating"
+        className={cn(
+          // Over a prompt it sits in the turn's 30px opening space, clear of
+          // the bubble's text; an answer's prose keeps an 80ch measure, so the
+          // corner of its row is empty.
+          isUser ? "-top-8" : "-top-3",
+          "message-actions pointer-events-none absolute right-0 z-10 flex h-8 items-center gap-0.5 whitespace-nowrap rounded-xl border border-border bg-popover px-1 text-meta text-muted-foreground opacity-0 shadow-sm transition-opacity duration-150",
+          "group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100",
+        )}
+      >
+        {copyButton}
+        {!isUser && branchButton}
+        {timestamp}
+      </div>
+    );
 
   // §2.3: under the bubble, copy then the time.
   const userActions = (
@@ -1102,8 +1145,9 @@ function ChatMessageComponent({
             // as wide as the URL; capped, the text wraps inside the bubble.
             // 70% on desktop: the column is wide now, and a bubble across
             // most of it stops reading as the person's side of the talk.
-            isMobile ? "max-w-[90%] select-text" : "max-w-[70%]",
+            isMobile ? cn("max-w-[90%]", LONG_PRESS_SURFACE_CLASS) : "max-w-[70%]",
           )}
+          {...(isMobile ? longPressHandlers : {})}
         >
           <div
             ref={contentRef}
@@ -1131,8 +1175,34 @@ function ChatMessageComponent({
       {failedClientMessageId && chatId ? (
         <FailedSendStatus chatId={chatId} clientMessageId={failedClientMessageId} />
       ) : (
-        showActions && turnEnd && userActions
+        showUserActions && userActions
       )}
+    </div>
+  );
+
+  // The phone's actions row, where the desktop one would be: the time and a
+  // button that opens the sheet (long-press on any message opens it too).
+  const mobileActionsRow = isMobile && hasToolbar && turnEnd && !isStreaming && !failedClientMessageId && (
+    <div
+      data-testid="message-actions-mobile"
+      className={cn("mt-1 flex h-8 items-center gap-1 text-meta text-muted-foreground", isUser && "justify-end")}
+    >
+      {timestamp}
+      <button
+        type="button"
+        aria-label="Message actions"
+        aria-haspopup="dialog"
+        aria-expanded={showActionsSheet}
+        onClick={() => setShowActionsSheet(true)}
+        className={cn(
+          "relative flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          // A 44px touch target around the 30px glyph box, without making
+          // the row itself 44px tall.
+          "before:absolute before:-inset-2 before:content-['']",
+        )}
+      >
+        <MoreHorizontal className="h-4 w-4" />
+      </button>
     </div>
   );
 
@@ -1149,7 +1219,10 @@ function ChatMessageComponent({
         userTurn
       ) : (
         // The answer: unboxed prose at the full column width.
-        <div className={cn("message-content group/assistant relative w-full", isMobile && "select-text")}>
+        <div
+          className={cn("message-content group/assistant relative w-full", isMobile && !pinned && LONG_PRESS_SURFACE_CLASS)}
+          {...(isMobile && !pinned ? longPressHandlers : {})}
+        >
           {/* Ordered content: text and tool runs interleaved exactly as
               they occurred in the message, so a mid-message tool call
               renders between paragraphs, not after all the prose. */}
@@ -1167,20 +1240,14 @@ function ChatMessageComponent({
         </div>
       )}
 
-      {isMobile && hasToolbar && (
-        <button type="button" aria-label="Message actions" aria-haspopup="dialog"
-          aria-expanded={showActionsSheet}
-          onClick={() => setShowActionsSheet(true)}
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <MoreHorizontal className="h-4 w-4" />
-        </button>
-      )}
+      {floatingActions}
+      {mobileActionsRow}
 
       {/* Branch options menu and its modals */}
       {branchUi}
 
-      {/* Explicit mobile actions leave native prose selection untouched. */}
-      {isMobile && hasToolbar && (
+      {/* Long-press on any message, or its actions button, opens the sheet. */}
+      {isMobile && !pinned && (
         <MessageActionsSheet
           isOpen={showActionsSheet}
           onClose={() => setShowActionsSheet(false)}
