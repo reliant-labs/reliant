@@ -1,0 +1,149 @@
+### failures: none of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/18ed1cbe92b5.20261215T153336Z/static.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-18ed1cbe92b5.20261215T160101Z/generate.log names a failing test (its last bytes follow)
+### /home/workspace/.cache/main-gate/reliant/rl-gate/logs/18ed1cbe92b5.20261215T153336Z/static.log: its last bytes
+release-gate: 18ed1cbe9 refactor(db): the merge queue's Repo methods leave the facade; mergequeue, lander and Pipe
+release-gate: private checkout /home/workspace/.cache/main-gate/reliant/rl-gate/static/snap, logs /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-18ed1cbe92b5.20261215T160101Z (queued 0s for a heavy slot)
+release-gate: [16:01:01Z] npm ...
+release-gate: npm PASS in 0s
+release-gate: [16:01:01Z] generate ...
+release-gate: generate FAIL (rc 201; /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-18ed1cbe92b5.20261215T160101Z/generate.log) in 325s
+release-gate: [16:06:26Z] docs ...
+release-gate: docs PASS in 41s
+release-gate: [16:07:07Z] build ...
+release-gate: build PASS in 157s
+release-gate: [16:09:44Z] webbuild ...
+release-gate: webbuild PASS in 348s
+release-gate: [16:15:32Z] typecheck ...
+release-gate: typecheck PASS in 35s
+release-gate: [16:16:07Z] vet ...
+release-gate: vet PASS in 153s
+
+### release-gate: 18ed1cbe9 FAILED
+
+| step | result | seconds |
+|---|---|---|
+| npm | PASS | 0 |
+| generate | FAIL | 325 |
+| docs | PASS | 41 |
+| build | PASS | 157 |
+| webbuild | PASS | 348 |
+| typecheck | PASS | 35 |
+| vet | PASS | 153 |
+
+wall: 1060s after 0s queued for a heavy slot; forge v1.33.1-0.20261215025819-516f76b8ce92
+release-gate: part record /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/18ed1cbe92b5ec73882bcc24aa35422678d52dac.part-static.json (not a release record: `scripts/release-gate.sh assemble` composes the parts)
+
+### /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-18ed1cbe92b5.20261215T160101Z/generate.log: its last bytes
+[35mtask: Task "deps:protoc-gen-es" is up to date
+[0m[32mtask: [deps:go-protoc-plugins] env GOWORK=off GOTOOLCHAIN=go1.27.5 go tool protoc-gen-go --version
+[0mprotoc-gen-go v1.36.12
+[32mtask: [deps:go-protoc-plugins] env GOWORK=off GOTOOLCHAIN=go1.27.5 go tool protoc-gen-connect-go --version
+[0m1.21.1
+[32mtask: [generate:check] env GOWORK=off GOTOOLCHAIN=go1.27.5 ./scripts/check-forge-generate.sh 
+[0m==> forge generate (forge v1.33.1-0.20261215025819-516f76b8ce92)
+📦 Generating code for project: reliant
+
+ℹ️  forge fixed the template this owned file came from (v1.24.0, cmd-server-config): Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903)
+   cmd/reliant/cmd/serve.go
+   `forge fix cmd-server-config` applies it (`--dry-run` shows the rewrite); `forge project disown <path>` keeps yours and silences this.
+
+ℹ️  forge fixed the template these 28 owned files came from (v1.24.0, observe-chain-logger): Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927)
+   internal/accesstokenclient/observe_chain.go, internal/chatprlinks/observe_chain.go, internal/cliauth/observe_chain.go, 25 more
+   `forge fix observe-chain-logger` applies it (`--dry-run` shows the rewrite); `forge project disown <path>` keeps yours and silences this.
+
+🔨 Running protoc-gen-forge (mode=descriptor) to extract proto metadata...
+  ✅ gen/forge_descriptor/ generated
+🔨 Running buf generate (Go stubs)...
+  ✅ Go protobuf + Connect stubs generated
+🔨 Running protoc-gen-forge (mode=descriptor) to extract proto metadata...
+  ✅ gen/forge_descriptor/ generated
+  ℹ️  frontend web: TypeScript stubs are project-owned — buf.gen.yaml (node tools/protoc-gen-es/node_modules/protoc-gen-es-v2.15.0/bin/protoc-gen-es, opt target=ts,ts_nocheck=true) writes frontends/web/src/gen, so forge writes no second copy (this run's `buf generate` (the Go-stubs step) refreshed them)
+🔧 Generating config loader from proto/<project>/config/v1/...
+  ✅ Generated pkg/config/config_gen.go
+  ✅ Regenerated cmd/<bin>/cmd/serve.go
+  ℹ️  frontend web was not scaffolded by forge — its starter components are not installed; `forge component install <name> --dir frontends/web` adds one to src/components/forge-ui
+
+🔧 Generating service stubs...
+⏳ generate: internal/db/ ORM (entity-driven) — still running (15s elapsed)
+  ✅ Generated internal/store/ (150 entity ORM files)
+
+🔧 Generating CRUD handlers...
+  ✅ Generated handlers/attachment CRUD wiring (2 methods; ops in handlers_crud_ops_gen.go, shims in user-owned handlers_crud.go)
+  ⏭️  handlers/attachment/handlers_crud_test.go not written — the lifecycle test needs an entity with both a Create and a Get rpc over a string primary key, and none has
+  ✅ Generated handlers/plan CRUD wiring (4 methods; ops in handlers_crud_ops_gen.go, shims in user-owned handlers_crud.go)
+  ✅ Generated handlers/task CRUD wiring (5 methods; ops in handlers_crud_ops_gen.go, shims in user-owned handlers_crud.go)
+🪝 Running 1 generate hook(s) from forge.yaml generate.hooks: controlplane-client
+🪝 generate hook "controlplane-client": scripts/proto-generate-atomic.sh buf.gen.controlplane.yaml gen/controlplane frontends/web/src/gen/controlplane
+   ✓ generate hook "controlplane-client" ran (6.1s)
+  ✅ Generated 43 hook file(s) for frontend web
+🔨 Running protoc-gen-forge (mode=descriptor) over proto-vendor/controlplane (imported proto module, for frontend hooks)...
+  ✅ Generated 29 imported hook file(s) for frontend web (proto-vendor/controlplane → frontends/web/src/hooks/controlplane/)
+🔧 Generating service mocks...
+⏳ generate: internal package contracts — still running (15s elapsed)
+  ✅ Generated mock + middleware for internal/triggerowner/
+⏳ generate: internal package contracts — still running (1m0s elapsed)
+  ✅ Generated mock + middleware for internal/workflowdrafts/
+🔧 Generated contracts for 80 internal package(s) (2 changed)
+  ✅ Generated pkg/middleware/procedures_gen.go
+  ✅ Generated pkg/middleware/mcp_tools.go (0 MCP tools in 0 service file(s))
+🔨 Running go mod tidy in project root...
+  ✅ go.mod tidied
+  ✅ Generated internal/app composition graph (compose.go + graph_gen.go + routes_gen.go)
+🔨 Running go mod tidy in project root...
+  ✅ go.mod tidied
+🔧 Generating per-service test helpers...
+⏳ generate: per-service test helpers — still running (15s elapsed)
+  ✅ Generated per-service test helpers
+❌ entity test factories failed: read the applied schema from the shadow database: open postgres shadow db: pgtest: ping forge_test_4691350856b3_1371452_b320c712_1797350614_3: failed to connect to `user=forge database=forge_test_4691350856b3_1371452_b320c712_1797350614_3`: 127.0.0.1:39541 (localhost): server error: FATAL: the database system is shutting down (SQLSTATE 57P03) — the steps that do not need it still run; this run will exit non-zero (--strict stops it here)
+🔧 Generating db/embed.go...
+  ✅ Generated db/grants/readonly_gen.sql (the read-only role's grants)
+  ✅ Generated db/embed.go (migrations embedded)
+
+── Regenerating infrastructure files ──
+  ✅ Generated deploy/kcl/config_gen.k (scaffolded 0 new config.k)
+  ✅ Generated 57 observability file(s) under deploy/observability/
+  ✅ Generated 78 runbook page(s) under docs/runbooks/
+
+🔧 Generating CI/CD workflows...
+  ✅ Generated 2 mock data file(s) + transport for frontend web
+🔨 Running go mod tidy in project root...
+  ✅ go.mod tidied
+🔨 Running goimports on generated code...
+  ✅ Imports formatted
+
+⏭️  Stale-file sweep skipped: entity test factories failed this run, so files it would have written look stale. Fix it and re-run `forge generate` to remove the files no emitter writes any more.
+♻️  refreshed internal/store/chats_with_activity_ext_store_gen.go (pristine older forge render → current template output)
+🪝 Running 8 generate hook(s) from forge.yaml generate.hooks: sdk-ts-gen, sdk-go-gen, sdk-aliases, openapi-engine, yaml-bindings, tool-catalog, manifest-schema, integrations
+🪝 generate hook "sdk-ts-gen": scripts/proto-generate-atomic.sh buf.gen.sdk-ts.yaml sdk/ts/src/gen
+   ✓ generate hook "sdk-ts-gen" ran (1.5s)
+🪝 generate hook "sdk-go-gen": scripts/sdk-go-gen.sh
+   ✓ generate hook "sdk-go-gen" ran (2.3s)
+🪝 generate hook "sdk-aliases": go run ./tools/sdkalias
+   ✓ generate hook "sdk-aliases" ran (0.7s)
+🪝 generate hook "openapi-engine": scripts/openapi-generate.sh
+   ✓ generate hook "openapi-engine" ran (6.6s)
+🪝 generate hook "yaml-bindings": go generate ./internal/workflow/yaml
+   ✓ generate hook "yaml-bindings" ran (0.7s)
+🪝 generate hook "tool-catalog": go generate ./internal/llm/tools
+⏳ generate: generate hooks (forge.yaml) — still running (15s elapsed)
+   ✓ generate hook "tool-catalog" ran (46.4s)
+🪝 generate hook "manifest-schema": go generate ./internal/integrations/manifest/schema
+   ✓ generate hook "manifest-schema" ran (0.7s)
+🪝 generate hook "integrations": go run ./tools/integrationgen
+   ✓ generate hook "integrations" ran (0.5s)
+🔨 Running go mod tidy in project root...
+  ✅ go.mod tidied
+⏳ generate: check stale scaffold tests — still running (15s elapsed)
+
+🔨 Validating generated code...
+⏳ generate: go build (validate generated code) — still running (15s elapsed)
+
+⚠️  Code generation complete — 1635 file(s) written, 4 changed (3 new, 1 updated) — but 1 step(s) failed.
+   new      frontends/web/public/config.js
+   new      gen/forge_descriptor/.generated-from
+   updated  internal/store/chats_with_activity_ext_store_gen.go
+   + 1 forge state file(s) under .forge/
+❌ 1 step(s) FAILED and the run continued without their output: entity test factories. Their errors are above; steps that depend on them said they were skipped. The run exits non-zero; `--strict` stops it at the first failed step instead.
+   • entity test factories: read the applied schema from the shadow database: open postgres shadow db: pgtest: ping forge_test_4691350856b3_1371452_b320c712_1797350614_3: failed to connect to `user=forge database=forge_test_4691350856b3_1371452_b320c712_1797350614_3`: 127.0.0.1:39541 (localhost): server error: FATAL: the database system is shutting down (SQLSTATE 57P03)
+Error: 1 generate step(s) failed: entity test factories: read the applied schema from the shadow database: open postgres shadow db: pgtest: ping forge_test_4691350856b3_1371452_b320c712_1797350614_3: failed to connect to `user=forge database=forge_test_4691350856b3_1371452_b320c712_1797350614_3`: 127.0.0.1:39541 (localhost): server error: FATAL: the database system is shutting down (SQLSTATE 57P03) (the other steps ran and their output stands; the full errors are above)
+[31mtask: Failed to run task "generate:check": exit status 1
+[0m
