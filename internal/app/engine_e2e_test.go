@@ -208,6 +208,7 @@ func TestEngineSlice1EndToEnd(t *testing.T) {
 		Events:     store.NewRunEventLogExtStore(env.ORM),
 		Vault:      g.Vault(),
 		Sender:     rx.sender(),
+		Now:        func() time.Time { return engineE2EClock },
 	})
 	require.NoError(t, err)
 	hookWorker := worker.New(webhookClient, webhookQueue, worker.Options{})
@@ -362,7 +363,7 @@ func TestEngineSlice1EndToEnd(t *testing.T) {
 	require.Equal(t, engineE2EAppUser, reports[0].EngineAppID, "and to the app that started the run")
 
 	window := func() (*timestamppb.Timestamp, *timestamppb.Timestamp) {
-		return timestamppb.New(time.Now().Add(-time.Hour)), timestamppb.New(time.Now().Add(time.Hour))
+		return timestamppb.New(engineE2EClock.Add(-24 * time.Hour)), timestamppb.New(engineE2EClock.Add(24 * time.Hour))
 	}
 	start, end := window()
 	usage, err := app.usage.GetUsage(ctx, connect.NewRequest(&enginev1.GetUsageRequest{
@@ -533,7 +534,7 @@ func newEngineWebhookReceiver(t *testing.T) *engineWebhookReceiver {
 		rx.mu.Lock()
 		defer rx.mu.Unlock()
 		d := engineDelivery{msgID: r.Header.Get(signing.HeaderID)}
-		d.verifyErr = signing.Verify(rx.secret, r.Header, body, time.Now(), 5*time.Minute)
+		d.verifyErr = signing.Verify(rx.secret, r.Header, body, engineE2EClock, 5*time.Minute)
 		if env, err := decodeEngineEnvelope(body); err == nil {
 			d.eventType, d.runID, d.seq = env.Type, env.Data.RunID, env.Data.Seq
 		}

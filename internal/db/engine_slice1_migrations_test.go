@@ -160,3 +160,71 @@ func checkPublishedCatalogMigration(t *testing.T, raw *sql.DB) {
 		(SELECT count(*) FROM published_workflow_labels WHERE org_id = 'mig-org')`).Scan(&left))
 	require.Zero(t, left, "deleting a published workflow leaves its versions or labels behind")
 }
+
+// beforeEngineSlice1 is inbox_notice_nudges, the newest migration before
+// 20261215014353_webhook_endpoints.
+const beforeEngineSlice1 = 20261212133404
+
+// TestEngineSlice1MigrationsKeepExistingRows boots the slice-1 migrations
+// over a database that already holds people's projects, chats and runs, as
+// production does: every old row survives unchanged, satisfies each new
+// constraint (projects_kind_check validates over it), and stays writable the
+// way the previous release writes it.
+func TestEngineSlice1MigrationsKeepExistingRows(t *testing.T) {
+	testkit.Slow(t, "builds a database through every migration, then migrates it")
+	t.Parallel()
+	dsn, raw := schemaAt(t, beforeEngineSlice1)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		_, err := raw.Exec(q, args...)
+		require.NoError(t, err, q)
+	}
+	for _, p := range []string{"proj-1", "proj-2"} {
+		exec(`INSERT INTO projects (id, user_id, name, path, created_at, updated_at, last_active)
+			VALUES ($1, 'u1', $1, '/p/'||$1, now(), now(), now())`, p)
+	}
+	exec(`INSERT INTO chats (id, title, project_id, user_id, created_at, updated_at, last_active)
+		VALUES ('chat-1', 't', 'proj-1', 'u1', now(), now(), now())`)
+	exec(`INSERT INTO workflows (id, chat_id, workflow_name, thread, state, created_at)
+		VALUES ('run-1', 'chat-1', 'triage', 'main', 2, now())`)
+
+	_, err := migrate(dsn)
+	require.NoError(t, err)
+	require.Equal(t, latestEmbedded(t), migrationState(t, raw).Version)
+
+	for _, table := range []string{
+		"webhook_endpoints", "webhook_endpoint_secrets", "webhook_outbox", "webhook_deliveries", "webhook_delivery_attempts",
+		"published_workflows", "published_workflow_versions", "published_workflow_labels", "published_workflow_publish_keys",
+	} {
+		require.True(t, tableExists(t, raw, table), "%s exists", table)
+		require.Equal(t, 0, countRows(t, raw, `SELECT count(*) FROM `+table), "%s starts empty", table)
+	}
+
+	// Every old row is an ordinary project and a person's chat, and the
+	// CHECK was validated over them.
+	require.Equal(t, 2, countRows(t, raw, `SELECT count(*) FROM projects WHERE kind IS NULL`), "old projects have no kind")
+	require.Equal(t, 1, countRows(t, raw, `SELECT count(*) FROM chats WHERE engine_app_id IS NULL`), "old chats have no Engine app")
+	require.Equal(t, 1, countRows(t, raw, `SELECT count(*) FROM workflows WHERE id = 'run-1' AND chat_id = 'chat-1'`), "the old run is untouched")
+	require.Equal(t, 1, countRows(t, raw, `SELECT count(*) FROM pg_constraint
+		WHERE conname = 'projects_kind_check' AND conrelid = 'projects'::regclass AND convalidated`), "projects_kind_check validated over the old rows")
+	var valid, ready bool
+	require.NoError(t, raw.QueryRow(`SELECT indisvalid, indisready FROM pg_index
+		WHERE indexrelid = 'public.projects_engine_app_key'::regclass`).Scan(&valid, &ready))
+	require.True(t, valid && ready, "projects_engine_app_key built over the old rows is valid and ready")
+
+	// The previous release's writes still go through: a project and a chat
+	// that name neither new column, and updates of old rows.
+	exec(`INSERT INTO projects (id, user_id, name, path, created_at, updated_at, last_active)
+		VALUES ('proj-3', 'u1', 'proj-3', '/p/proj-3', now(), now(), now())`)
+	exec(`INSERT INTO chats (id, title, project_id, user_id, created_at, updated_at, last_active)
+		VALUES ('chat-2', 't', 'proj-2', 'u1', now(), now(), now())`)
+	exec(`UPDATE projects SET name = 'renamed' WHERE id = 'proj-1'`)
+	exec(`UPDATE chats SET title = 'renamed' WHERE id = 'chat-1'`)
+	require.Equal(t, 3, countRows(t, raw, `SELECT count(*) FROM projects WHERE user_id = 'u1' AND kind IS NULL`))
+
+	// An app project and its chat sit beside the old rows of the same owner.
+	exec(`INSERT INTO projects (id, user_id, name, path, kind, created_at, updated_at, last_active)
+		VALUES ('app-1', 'u1', 'app', '', 'engine_app', now(), now(), now())`)
+	exec(`INSERT INTO chats (id, title, project_id, user_id, engine_app_id, created_at, updated_at, last_active)
+		VALUES ('chat-3', 't', 'app-1', 'u1', 'u1', now(), now(), now())`)
+}

@@ -162,6 +162,23 @@ func TestPublishIdempotencyKey(t *testing.T) {
 	if other := f.publish(t, userB, workflowcatalog.PublishRequest{Name: "triage", Bundle: bundle("three"), IdempotencyKey: "k1"}); !other.Created {
 		t.Fatal("another org's use of the key was treated as a replay")
 	}
+
+	// A keyed publish of content the newest version already holds returns
+	// that version and stores its key: retried after a newer version, it
+	// still returns that version rather than publishing the content again.
+	same := f.publish(t, userA, workflowcatalog.PublishRequest{Name: "triage", Bundle: bundle("two"), IdempotencyKey: "k2"})
+	if same.Created || same.Version.Version != 2 {
+		t.Fatalf("publish of v2's content = %+v (created %v), want v2", same.Version, same.Created)
+	}
+	f.publish(t, userA, workflowcatalog.PublishRequest{Name: "triage", Bundle: bundle("four")})
+	again := f.publish(t, userA, workflowcatalog.PublishRequest{Name: "triage", Bundle: bundle("two"), IdempotencyKey: "k2"})
+	if again.Created || again.Version.ID != same.Version.ID {
+		t.Fatalf("retry of the identical-content publish = %+v (created %v), want v2 again", again.Version, again.Created)
+	}
+	_, err = f.svc.Publish(ctx, userA, workflowcatalog.PublishRequest{Name: "triage", Bundle: bundle("four"), IdempotencyKey: "k2"})
+	if reason, _ := svcerr.ReasonOf(err); reason != workflowcatalog.ReasonIdempotencyKeyReused {
+		t.Fatalf("reusing k2 for other content = %v, want %q", err, workflowcatalog.ReasonIdempotencyKeyReused)
+	}
 }
 
 func TestPublishRefusesAnInvalidBundle(t *testing.T) {

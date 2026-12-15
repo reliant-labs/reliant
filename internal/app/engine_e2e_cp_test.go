@@ -36,6 +36,15 @@ const (
 	engineMeteringPath = "/controlplane.v1.EngineMeteringInternalService/"
 )
 
+// The e2e reads no wall clock: webhook deliveries are signed at
+// engineE2EClock and verified against it, the usage read covers a fixed
+// window around it, and every token the fake control plane mints expires at
+// engineE2ETokenExpiry, far enough ahead that no real clock passes it.
+var (
+	engineE2EClock       = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	engineE2ETokenExpiry = time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+)
+
 // engineNodeReport is one ReportNodeExecution request as control-plane
 // received it.
 type engineNodeReport struct {
@@ -105,7 +114,7 @@ func (cp *engineFakeCP) mint(scopes []fat.Scope, endUserID string) (plaintext, t
 	}
 	if endUserID != "" {
 		out["endUserId"] = endUserID
-		out["expiresAt"] = time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+		out["expiresAt"] = engineE2ETokenExpiry.Format(time.RFC3339)
 	}
 	cp.mu.Lock()
 	cp.tokens[m.Plaintext] = out
@@ -222,7 +231,7 @@ func (cp *engineFakeCP) accessToken(method string, body []byte, reply func(any),
 		token, id := cp.mint(scopes, in.EndUserID)
 		reply(map[string]any{
 			"tokenId": id, "secret": token, "displayPrefix": token[:13],
-			"expiresAt": time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
+			"expiresAt": engineE2ETokenExpiry.Format(time.RFC3339),
 			"scopes":    in.Scopes, "endUserId": in.EndUserID,
 		})
 	default:
