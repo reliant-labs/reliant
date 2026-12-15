@@ -356,7 +356,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		}
 		activityDeps.LLMUsage = usage
 		activityDeps.ToolUsage = usage
-		backoff, err := providerbackoff.NewInstrumented(providerbackoff.Deps{Markers: store.NewProviderBackoffExtStore(cfg.Database.ORM()), Tx: cfg.Database, Activity: cfg.Database})
+		backoff, err := providerbackoff.NewInstrumented(providerbackoff.Deps{Markers: store.NewProviderBackoffExtStore(cfg.Database.ORM()), Tx: cfg.Database, Activity: db.ChatActivity(cfg.Database)})
 		if err != nil {
 			return nil, nil, fmt.Errorf("provider backoff markers: %w", err)
 		}

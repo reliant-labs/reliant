@@ -92406,9 +92406,7 @@
       "field": "Activity",
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.ChatActivity",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -93778,6 +93776,17 @@
       "consumer": "ToolsDaemon",
       "field": "Attachments",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.Attachments",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
+      "field": "Catalogs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.MachineCatalogs",
       "methods": [],
       "candidates": [],
       "providers": [

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -78,7 +79,7 @@ func TestDaemonConfigSync_StalenessCheckReadsOnlyPushedAt(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-	_, err := repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+	_, err := machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: projectID, DaemonID: daemonID,
 		UserConfigYAML:    testStringPtr("user: existing"),
 		ProjectSkillsJSON: bigSkillsJSON(),

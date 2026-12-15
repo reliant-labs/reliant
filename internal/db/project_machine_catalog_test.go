@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -53,7 +54,7 @@ func (p *twoMachineProject) push(t *testing.T, daemonID string, at int64, workfl
 	pj, err := config.EncodeCatalogJSON(presets)
 	require.NoError(t, err)
 	HoldProjectOnMachineForTest(t, p.repo, p.projectID, daemonID)
-	stored, err := p.repo.SyncProjectConfigSnapshot(context.Background(), &ProjectConfigRecord{
+	stored, err := machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(context.Background(), &ProjectConfigRecord{
 		ProjectID: p.projectID, DaemonID: daemonID,
 		UserConfigYAML:       testStringPtr("from " + daemonID),
 		ProjectWorkflowsJSON: wj, ProjectPresetsJSON: pj,
