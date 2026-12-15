@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -57,7 +60,7 @@ func TestReconcileProjectDaemonsUpsertsOnlyExistingPaths(t *testing.T) {
 		}
 	}
 
-	reconcileProjectDaemons(ctx, reconcileStore{repo, store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", check)
+	reconcileProjectDaemons(ctx, reconcileStore{rowreads.WithRepo(repo), store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", check)
 
 	// present1 + present2 have rows; absent does not.
 	rows1, err := repo.ListProjectDaemonsForProject(ctx, present1.ID)
@@ -75,12 +78,12 @@ func TestReconcileProjectDaemonsUpsertsOnlyExistingPaths(t *testing.T) {
 	require.Empty(t, rowsAbsent)
 
 	// remote_url backfilled for present1 (was NULL); present2 untouched.
-	got1, err := repo.GetProjectWithUserCheck(ctx, present1.ID, userID)
+	got1, err := projectaccesstest.For(repo).GetProjectWithUserCheck(ctx, present1.ID, userID)
 	require.NoError(t, err)
 	require.NotNil(t, got1.RemoteURL)
 	require.Equal(t, backfillRemote, *got1.RemoteURL)
 
-	got2, err := repo.GetProjectWithUserCheck(ctx, present2.ID, userID)
+	got2, err := projectaccesstest.For(repo).GetProjectWithUserCheck(ctx, present2.ID, userID)
 	require.NoError(t, err)
 	require.NotNil(t, got2.RemoteURL)
 	require.Equal(t, existingRemote, *got2.RemoteURL)
@@ -119,7 +122,7 @@ func TestReconcileProjectDaemonsSkipsRemoteBackfillOnCollision(t *testing.T) {
 		return projectPathState{Exists: true, RemoteURL: ""}, nil
 	}
 
-	reconcileProjectDaemons(ctx, reconcileStore{repo, store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", check)
+	reconcileProjectDaemons(ctx, reconcileStore{rowreads.WithRepo(repo), store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", check)
 
 	// candidate got its project_daemons row despite the remote collision.
 	rows, err := repo.ListProjectDaemonsForProject(ctx, candidate.ID)
@@ -127,7 +130,7 @@ func TestReconcileProjectDaemonsSkipsRemoteBackfillOnCollision(t *testing.T) {
 	require.Len(t, rows, 1)
 
 	// candidate.remote_url stays NULL — backfill skipped to avoid collision.
-	got, err := repo.GetProjectWithUserCheck(ctx, candidate.ID, userID)
+	got, err := projectaccesstest.For(repo).GetProjectWithUserCheck(ctx, candidate.ID, userID)
 	require.NoError(t, err)
 	require.True(t, got.RemoteURL == nil || *got.RemoteURL == "")
 }
@@ -159,7 +162,7 @@ func TestReconcileProjectDaemonsNeverOverwritesTheMachinesRecord(t *testing.T) {
 	everythingExists := func(context.Context, string) (projectPathState, error) {
 		return projectPathState{Exists: true}, nil
 	}
-	_, added, err := reconcileProjectDaemons(ctx, reconcileStore{repo, store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", everythingExists)
+	_, added, err := reconcileProjectDaemons(ctx, reconcileStore{rowreads.WithRepo(repo), store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", everythingExists)
 	require.NoError(t, err)
 	require.Equal(t, []string{fresh.Path}, added, "only the checkout the machine had no row for is new")
 
@@ -207,7 +210,7 @@ func TestReconcileHandsACheckoutAnEarlierRestoreFailedBackToTheRestore(t *testin
 		checked = append(checked, path)
 		return projectPathState{Exists: true}, nil
 	}
-	missing, _, err := reconcileProjectDaemons(ctx, reconcileStore{repo, store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", everythingExists)
+	missing, _, err := reconcileProjectDaemons(ctx, reconcileStore{rowreads.WithRepo(repo), store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", everythingExists)
 	require.NoError(t, err)
 	require.Len(t, missing, 1)
 	require.Equal(t, refused.ID, missing[0].ID, "the failed restore is handed to the restore again")
@@ -266,7 +269,7 @@ func TestReconcileSettlesAStaleInstallFromItsOwnPath(t *testing.T) {
 		checked = append(checked, path)
 		return projectPathState{Exists: path == clonePath(landed)}, nil
 	}
-	_, added, err := reconcileProjectDaemons(ctx, reconcileStore{repo, store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", onDisk)
+	_, added, err := reconcileProjectDaemons(ctx, reconcileStore{rowreads.WithRepo(repo), store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", onDisk)
 	require.NoError(t, err)
 	require.Equal(t, []string{clonePath(landed)}, added, "the settled checkout is watched from now")
 	require.NotContains(t, checked, landed.Path, "a clone is judged at its own path, never the creation path")
@@ -334,7 +337,7 @@ func TestReconcileTimesAStuckCloneFromTheConnectThatLetItStart(t *testing.T) {
 
 	// The machine wakes. Its clone starts now, so it is not stuck, however
 	// long ago it was queued.
-	_, _, err = reconcileProjectDaemons(ctx, reconcileStore{repo, store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, asleep, userID, nil, "", nothingOnDisk)
+	_, _, err = reconcileProjectDaemons(ctx, reconcileStore{rowreads.WithRepo(repo), store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, asleep, userID, nil, "", nothingOnDisk)
 	require.NoError(t, err)
 	woke := rowOn(asleep)
 	require.Equal(t, core.ProjectInstallInstalling, woke.InstallState, "the clone the wake just started is not settled")
@@ -342,7 +345,7 @@ func TestReconcileTimesAStuckCloneFromTheConnectThatLetItStart(t *testing.T) {
 	require.WithinDuration(t, time.Now(), *woke.CloneStartedAt, time.Minute)
 
 	// A later connect within the timeout keeps the clock it started.
-	_, _, err = reconcileProjectDaemons(ctx, reconcileStore{repo, store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, asleep, userID, nil, "", nothingOnDisk)
+	_, _, err = reconcileProjectDaemons(ctx, reconcileStore{rowreads.WithRepo(repo), store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, asleep, userID, nil, "", nothingOnDisk)
 	require.NoError(t, err)
 	require.Equal(t, core.ProjectInstallInstalling, rowOn(asleep).InstallState)
 	require.True(t, woke.CloneStartedAt.Equal(*rowOn(asleep).CloneStartedAt), "a connect does not restart a clock already running")
@@ -351,7 +354,7 @@ func TestReconcileTimesAStuckCloneFromTheConnectThatLetItStart(t *testing.T) {
 	// more than the timeout after the clone started settles it.
 	_, err = repo.ORM().Bun().NewRaw(`UPDATE project_daemons SET clone_started_at = NOW() - interval '31 minutes' WHERE daemon_id = ?`, asleep).Exec(ctx)
 	require.NoError(t, err)
-	_, _, err = reconcileProjectDaemons(ctx, reconcileStore{repo, store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, asleep, userID, nil, "", nothingOnDisk)
+	_, _, err = reconcileProjectDaemons(ctx, reconcileStore{rowreads.WithRepo(repo), store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, asleep, userID, nil, "", nothingOnDisk)
 	require.NoError(t, err)
 	require.Equal(t, core.ProjectInstallFailed, rowOn(asleep).InstallState)
 	require.Equal(t, staleInstallReason, rowOn(asleep).InstallError)
@@ -361,7 +364,7 @@ func TestReconcileTimesAStuckCloneFromTheConnectThatLetItStart(t *testing.T) {
 	// settled clone's stale start stays. The fresh re-clone is not stuck.
 	_, err = repo.ORM().Bun().NewRaw(`UPDATE project_daemons SET install_state = 'installing', install_error = '', cloned_at = NOW() WHERE daemon_id = ?`, asleep).Exec(ctx)
 	require.NoError(t, err)
-	_, _, err = reconcileProjectDaemons(ctx, reconcileStore{repo, store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, asleep, userID, nil, "", nothingOnDisk)
+	_, _, err = reconcileProjectDaemons(ctx, reconcileStore{rowreads.WithRepo(repo), store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, asleep, userID, nil, "", nothingOnDisk)
 	require.NoError(t, err)
 	require.Equal(t, core.ProjectInstallInstalling, rowOn(asleep).InstallState, "a re-clone the previous release just queued is not settled")
 }
@@ -386,7 +389,7 @@ func TestReconcileWatchesTheCheckoutsItRecords(t *testing.T) {
 	}
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, known.ID, daemonID, known.Path, nil))
 
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	conn := &daemonConnection{userID: userID, daemonID: daemonID, sendCh: make(chan *reliantv1.ServerMessage, 32), done: make(chan struct{})}
 	svc.mu.Lock()
 	registerTestConn(svc, conn)

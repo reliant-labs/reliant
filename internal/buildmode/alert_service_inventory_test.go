@@ -156,6 +156,17 @@ func TestEveryServedServiceHasItsAlertInventoryPart(t *testing.T) {
 		}
 	}
 
+	for name, service := range map[string]string{
+		"engine_approval": "reliant.engine.v1.EngineApprovalService",
+		"engine_run":      "reliant.engine.v1.EngineRunService",
+		"engine_end_user": "reliant.engine.v1.EngineEndUserService",
+	} {
+		p, ok := parts["alert-service-"+name+"_gen.json"]
+		if !ok || p.Alert.RPCService != service || !served[service] {
+			t.Errorf("Engine alert %s missing or not bound to served %s: %+v", name, service, p)
+		}
+	}
+
 	// The service this inventory part was added for, named explicitly so the
 	// check cannot pass vacuously if the catalog stops listing it.
 	if p, ok := parts["alert-service-worktree_reclaim_gen.json"]; !ok || p.Alert.RPCService != "reliant.v1.WorktreeReclaimService" {

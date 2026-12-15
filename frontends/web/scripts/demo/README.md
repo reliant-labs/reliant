@@ -1,8 +1,8 @@
-# The forge demo's recorded scaffold run
+# The public demo's recorded scaffold run
 
-`capture-forge-scaffold.sh` writes the data behind "How this app was built" in
-the forge demo console (`/forge/demo?section=built`, and the demo host's tour
-step `fg-built`):
+`capture-forge-scaffold.sh` writes the data behind "How it was built" on the
+public demo (demo.reliantlabs.io's `/how-it-was-built` page, `src/demoLayer/BuiltPage.tsx`,
+and the last stop of its tour, `dm-built`):
 
 - `src/components/Forge/Demo/howBuilt/data/forge-scaffold-cast.json`, the run
   as a terminal recording;

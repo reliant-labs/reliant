@@ -21,7 +21,7 @@ import EmptyState from "@/components/forge-ui/empty_state";
 import Mono from "@/components/forge-ui/mono";
 import PageHeader from "@/components/forge-ui/page_header";
 import Tag from "@/components/forge-ui/tag";
-import { GtmChannelMode, GtmConnectionState, type GtmChannel } from "@/gen/reliant/v1/gtm_pb";
+import { GtmChannelMode, GtmChannelStatus, GtmConnectionState, type GtmChannel } from "@/gen/reliant/v1/gtm_pb";
 import { useListCampaigns, useListChannels, useListItems } from "@/hooks/gtm-service-hooks_gen";
 import { connectorsPath } from "@/lib/paths";
 
@@ -184,7 +184,16 @@ export function ChannelsView() {
       {/* The action wraps under the title on a phone: PageHeader keeps actions
           beside it and squeezes the meta line to a column. */}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <PageHeader title="Channels" meta={<span>Where your posts, emails and videos go out, and how.</span>} className="" />
+        <PageHeader
+          title="Channels"
+          meta={
+            <>
+              <span>Where your posts, emails and videos go out, and how.</span>
+              {channelsQ.isSuccess && channels.length > 0 && <span className="tabular-nums">{channels.filter((c) => c.status === GtmChannelStatus.ACTIVE).length} active</span>}
+            </>
+          }
+          className=""
+        />
         <Button variant="primary" size="sm" leftIcon={<Plus />} onClick={() => setEditing(null)} aria-haspopup="dialog">
           New channel
         </Button>

@@ -8,11 +8,11 @@
  * it out of forge's session.
  *
  * The app's implementation (lib/auth/authStoreSession.tsx) is backed by the
- * auth store and Supabase; the public demo's is `fixedSession` (./fixed.ts), a
- * visitor who is always signed in. Code that only needs "is someone signed
- * in?" reads this port, so it builds in the demo bundle, where lib/auth,
- * store/authStore and @supabase are forbidden (vite-plugin-demo-bundle.ts).
- * That is why this module imports nothing but React and forge's `./session`,
+ * auth store and Supabase; the dev previews' and tests' is `fixedSession`
+ * (./fixed.ts), a reader who is always signed in. Code that only needs "is
+ * someone signed in?" reads this port, so it renders without lib/auth,
+ * store/authStore or @supabase (the separate demo bundle, since deleted,
+ * forbade them). This module imports nothing but React and forge's `./session`,
  * which itself imports only React: __tests__/boundary.test.ts holds it to
  * that.
  *

@@ -9,6 +9,7 @@
  *   - the pill opens the panel; Escape, a press outside, or running an item
  *     puts it back; ✕ dismisses (Help › Show setup guide revives it);
  *   - each item goes somewhere of its own, and clicking one is not completing it;
+ *   - with no machine, Add your repository goes to connecting one first;
  *   - where it sits: above the composer, never over it (guideBottom).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -46,6 +47,9 @@ vi.mock("../../../store/addProjectDialogStore", () => ({ openAddProject: (...arg
 const storage = vi.hoisted(() => ({ kind: "settings" as "settings" | "local" }));
 vi.mock("../tourShell", () => ({ getTourStorage: () => ({ kind: storage.kind }) }));
 
+const chatSetup = vi.hoisted(() => ({ current: "ready" as string }));
+vi.mock("../../OnboardingFlow/useChatSetup", () => ({ useChatSetup: () => chatSetup.current }));
+
 vi.mock("../../../lib/mobileRedirect", () => ({ isPhoneViewport: () => false }));
 vi.mock("../../../lib/analytics", () => ({ trackEvent: vi.fn() }));
 
@@ -74,6 +78,7 @@ describe("the floating Setup Guide", () => {
     vi.clearAllMocks();
     authState.current = { user: { id: "user-1" } };
     storage.kind = "settings";
+    chatSetup.current = "ready";
     setChecklistState();
   });
 
@@ -147,6 +152,27 @@ describe("the floating Setup Guide", () => {
     expect(markComplete).not.toHaveBeenCalled();
     expect(trackEvent).not.toHaveBeenCalledWith("checklist_step_completed", expect.anything());
     expect(trackEvent).toHaveBeenCalledWith("checklist_step_clicked", expect.objectContaining({ stepId: "connect-machine" }));
+  });
+
+  it.each([
+    ["connect-machine", "/settings/machines"],
+    ["onboard", "/onboarding"],
+  ])("sends Add your repository to connecting a machine first for %s (%s)", async (setup, href) => {
+    chatSetup.current = setup;
+    setChecklistState({ panelState: "expanded" });
+    renderGuide();
+    await userEvent.click(screen.getByTestId("setup-guide-item-add-repo"));
+    expect(onNavigate).toHaveBeenCalledWith(href);
+    expect(openAddProject).not.toHaveBeenCalled();
+  });
+
+  it.each(["ready", "checking", "unknown"])("opens Add project on Clone for Add your repository when %s", async (setup) => {
+    chatSetup.current = setup;
+    setChecklistState({ panelState: "expanded" });
+    renderGuide();
+    await userEvent.click(screen.getByTestId("setup-guide-item-add-repo"));
+    expect(openAddProject).toHaveBeenCalledWith("clone");
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it("shows a done item as done, with no action", () => {

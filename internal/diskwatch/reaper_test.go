@@ -255,17 +255,33 @@ func TestReaper_SingleFlight(t *testing.T) {
 
 func TestReaper_TimeoutStopsThePassAndStillBacksOff(t *testing.T) {
 	h := newReaperHarness(t, 0)
-	h.w.reaper.budget = 40 * time.Millisecond
+	const budget = 40 * time.Millisecond
+	h.w.reaper.budget = budget
+	// The pass's own bound, read from the context the reaper is handed: a
+	// wall-clock bound on the whole tick measured the machine's load as well
+	// (the tick also observes and trims caches, unbudgeted by this), and failed
+	// at 5.3s on a host at load 4x its CPUs. The pass returning at all, on a
+	// run that only ever waits for its context, is the stop.
+	var bounded bool
+	var stopped error
 	h.run = func(ctx context.Context, _ string) (reaperRun, error) {
+		deadline, ok := ctx.Deadline()
+		bounded = ok && time.Until(deadline) <= budget
+		if !bounded {
+			return reaperRun{}, errors.New("unbounded pass") // never waits forever: the test fails below
+		}
 		<-ctx.Done()
+		stopped = ctx.Err()
 		return reaperRun{}, ctx.Err()
 	}
-	begin := time.Now()
 	if !h.tick() {
 		t.Fatal("tick should have started a pass")
 	}
-	if took := time.Since(begin); took > 5*time.Second {
-		t.Fatalf("the pass outlived its budget: %s", took)
+	if !bounded {
+		t.Fatalf("the pass was handed no deadline within its %s budget", budget)
+	}
+	if !errors.Is(stopped, context.DeadlineExceeded) {
+		t.Fatalf("the pass ended on %v, want its budget's deadline", stopped)
 	}
 	if !h.logged("Storage reaper pass stopped") || !h.logged("level=WARN") {
 		t.Errorf("a timed-out pass is a WARN:\n%s", h.logs)

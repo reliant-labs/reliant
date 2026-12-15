@@ -33,8 +33,9 @@ type Repository interface {
 	// Projects a daemon reports, the installs it finishes, and the project
 	// config it pushes. GetProjectMachineCatalogPushedAt reads the one column
 	// the staleness check needs, never the whole (large) record.
-	GetProjectWithUserCheck(ctx context.Context, id string, userID string) (*db.Project, error)
 	CreateProject(ctx context.Context, project *db.Project) error
+	// EnsureMainWorktree gives a new project its main worktree (idempotent).
+	EnsureMainWorktree(ctx context.Context, projectID string) error
 	SyncProjectConfigSnapshot(ctx context.Context, record *db.ProjectConfigRecord, force bool, scope *core.OrgScope) (bool, error)
 	GetProjectMachineCatalogPushedAt(ctx context.Context, projectID, daemonID string) (time.Time, error)
 
@@ -56,6 +57,16 @@ type MachineCheckouts interface {
 	// machine takes, so a reported path is resolved against the detach
 	// whole or not at all (ensureOwnedProjectForPath).
 	WithMachineCheckoutsLocked(ctx context.Context, daemonID string, fn func(ctx context.Context) error) error
+}
+
+// ProjectPathDismissals is the folders of the projects a user deleted: once
+// a deleted project's purge removed its row, a machine still reporting the
+// folder (its config watcher, its working directory) must not create it
+// again. store.ProjectPathDismissalExtStore satisfies it.
+type ProjectPathDismissals interface {
+	// ProjectPathDismissed reports whether userID deleted a project at path
+	// in any of orgKeys (an org id, "" for no org).
+	ProjectPathDismissed(ctx context.Context, userID string, orgKeys []string, path string) (bool, error)
 }
 
 // MachineDetachments is what a reconcile pass does with the machine's

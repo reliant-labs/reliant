@@ -48,12 +48,17 @@ func (s *Service) CreateSessionToken(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to mint the session token"))
 	}
-	session, err := s.deps.Tokens.ExchangeEndUserSessionToken(ctx, tokenauthority.EndUserSessionRequest{
-		SubjectTokenID: key.TokenID,
-		OrgID:          key.OrgID,
-		EndUserID:      eu.ID,
-		Scopes:         scopes,
-		TTL:            ttl,
+	var session tokenauthority.EndUserSession
+	err = s.deps.Lifecycle.WithEngineEndUserLifecycle(ctx, key.OrgID, eu.ID, func(ctx context.Context) error {
+		var err error
+		session, err = s.deps.Tokens.ExchangeEndUserSessionToken(ctx, tokenauthority.EndUserSessionRequest{
+			SubjectTokenID: key.TokenID,
+			OrgID:          key.OrgID,
+			EndUserID:      eu.ID,
+			Scopes:         scopes,
+			TTL:            ttl,
+		})
+		return err
 	})
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Unavailable("could not mint the session token"))

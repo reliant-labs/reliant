@@ -62,3 +62,14 @@ func TestPipelineJobCachePrunesOnTheScheduledAndTheUrgentBudget(t *testing.T) {
 		t.Fatalf("a cache unused for two days survived the urgent pass: %v", err)
 	}
 }
+
+// The per-tree Go build cache overlays beside the daemon's shared GOCACHE are
+// an own cache too, so they go with their trees whatever the reaper's mode.
+func TestTheGoTreeCachesAreAnOwnCacheOfTheDiskWatcher(t *testing.T) {
+	t.Setenv("GOCACHE", filepath.Join(t.TempDir(), "go-build"))
+	w := diskwatch.New(diskwatch.Options{Env: diskwatch.Environment{Getenv: func(string) string { return "" }}})
+	registerOwnCaches(w)
+	if got := w.OwnCaches(); !slices.Contains(got, diskwatch.GoTreeCachesName) {
+		t.Fatalf("the disk watcher's own caches are %v, want %q among them", got, diskwatch.GoTreeCachesName)
+	}
+}

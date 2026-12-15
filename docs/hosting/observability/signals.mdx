@@ -30,7 +30,7 @@ flowchart LR
     H -- spans --> S
 ```
 
-Read it left to right. The browser sends a `traceparent` header with every call, so the server span it creates joins the browser's trace rather than starting a new one. Inside the app, each boundary adds a child span to that trace. Traces and metrics leave the process over standard OpenTelemetry (OTLP); logs leave as JSON lines on stdout and are collected from there. The store at the right is the local ClickStack in development and your organization's store on Reliant hosting; see [Where it goes](/hosting/observability/where-it-goes).
+Read it left to right. The browser sends a `traceparent` header with every call, so the server span it creates joins the browser's trace rather than starting a new one. Inside the app, each boundary adds a child span to that trace. Traces and metrics leave the process over standard OpenTelemetry (OTLP); logs leave as JSON lines on stdout and are collected from there. The store at the right is the local ClickStack in development and your organization's store on Reliant Cloud; see [Where it goes](/hosting/observability/where-it-goes).
 
 ## Inbound RPCs
 

@@ -255,14 +255,13 @@ test("the prerelease regex is release.yml's, verbatim", () => {
   assert.equal(releaseChannel("v1.6.4-rc1"), "alpha");
 });
 
-test("the feeds read are the manifests release.yml's Finalize purges", () => {
-  // Finalize publishes and purges `latest` alone: the alpha channel is retired.
-  for (const channel of ["latest"]) {
-    for (const file of feedFiles(channel)) {
-      assert.ok(
-        RELEASE_YML.includes(`"\${BASE_URL}/${file}"`),
-        `release.yml's CDN purge does not name ${file}; the update feeds were renamed, so update feedFiles()`,
-      );
-    }
-  }
+test("the feeds read are the manifests scripts/release-prebuild.sh publishes", () => {
+  // release-prebuild.sh's feeds_for names each platform's feeds after $2, the
+  // channel: `latest` alone is published (the alpha channel is retired).
+  const prebuild = readFileSync(join(REPO_ROOT, "scripts", "release-prebuild.sh"), "utf8");
+  const feedsFor = /^feeds_for\(\) \{([\s\S]*?)^\}/m.exec(prebuild);
+  assert.ok(feedsFor, "scripts/release-prebuild.sh no longer defines feeds_for(); update this test");
+  const published = [...feedsFor[1].matchAll(/\$2((?:-[a-z0-9]+)*\.yml)/g)].map((m) => `latest${m[1]}`).sort();
+  assert.deepEqual([...feedFiles("latest")].sort(), published,
+    "check-release-health.mjs reads other feeds than release-prebuild.sh publishes; update feedFiles()");
 });

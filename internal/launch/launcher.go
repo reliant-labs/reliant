@@ -65,6 +65,7 @@ type Launcher struct {
 	events         TriggerEventStore
 	workflows      WorkflowLoader
 	worktrees      WorktreeReader
+	installs       daemonplacement.Installs
 	projectRows    ProjectReader
 	projects       projectaccess.Service
 	selections     chatselection.Store
@@ -126,6 +127,9 @@ func New(deps Deps) *Launcher {
 	if deps.Store != nil && deps.TriggerEvents == nil {
 		panic("launch: New requires Deps.TriggerEvents beside Deps.Store")
 	}
+	if deps.Store != nil && deps.Installs == nil {
+		panic("launch: New requires Deps.Installs beside Deps.Store")
+	}
 	return &Launcher{
 		repo:           deps.Store,
 		chats:          deps.Chats,
@@ -133,6 +137,7 @@ func New(deps Deps) *Launcher {
 		events:         deps.TriggerEvents,
 		workflows:      deps.Workflows,
 		worktrees:      deps.Worktrees,
+		installs:       deps.Installs,
 		projectRows:    deps.ProjectRows,
 		projects:       deps.Projects,
 		selections:     deps.Selections,
@@ -230,14 +235,21 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 	userContent, systemMessages, hasUserContent := splitSeedMessages(spec.Messages)
 	seed := seedContent{userContent: userContent, systemMessages: systemMessages, hasUserContent: hasUserContent}
 
-	// Require at least one user message or attachments. A run of a published
-	// workflow version (Reliant Engine) is seeded by its inputs alone: Engine's
-	// StartRun carries no message, and with none there is nothing to title.
+	// Require at least one user message or attachments. Explicit workflow
+	// starts need no fabricated user turn; interactive chat starts still
+	// require user content, even when they name a workflow. A run of a
+	// published workflow version (Reliant Engine) is seeded by its inputs
+	// alone: Engine's StartRun carries no message, and with none there is
+	// nothing to title.
+	workflowStart := ev.Kind == core.TriggerEventKindAgentStartRun && spec.Workflow != ""
 	if !hasUserContent && len(spec.Attachments) == 0 {
-		if !db.IsPublishedPin(spec.CatalogPin) {
+		published := db.IsPublishedPin(spec.CatalogPin)
+		if !workflowStart && !published {
 			return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
 		}
-		spec.GenerateTitle = false
+		if published {
+			spec.GenerateTitle = false
+		}
 	}
 
 	if spec.NoMachine && spec.DaemonID != "" {
@@ -382,6 +394,18 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		chat.TriggerID = &triggerID
 	}
 
+	// A project with no checkout (projects.no_checkout) is on no machine:
+	// every chat and run in it runs with no machine, whether or not the
+	// caller said so, and one naming a machine is refused.
+	if project.NoCheckout {
+		if spec.DaemonID != "" || spec.MachinePool != nil {
+			return nil, &ValidationError{
+				Kind:   ValidationFailedPrecondition,
+				Reason: "this project has no checkout on any machine, so its chats run with no machine: omit daemon_id",
+			}
+		}
+		spec.NoMachine = true
+	}
 	chat.NoMachine = spec.NoMachine
 	if spec.MachinePool != nil {
 		if spec.NoMachine || spec.DaemonID == "" {
@@ -1288,6 +1312,8 @@ func newEventRow(ev Event, userID, chatID, workflowName string, worktreeID *stri
 		Definition: ev.Definition,
 		Outcome:    core.TriggerEventLaunched,
 		ChatID:     &chatID,
+		// A manual fire's; the engine records the resolved one otherwise.
+		PlacementPriority: ev.PlacementPriority,
 	}
 	if ev.TriggerID != "" {
 		triggerID := ev.TriggerID

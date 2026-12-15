@@ -149,6 +149,18 @@ func ReopenWebhookDelivery(ctx context.Context, db orm.Context, id string) error
 	return nil
 }
 
+// UnreopenWebhookDelivery undoes ReopenWebhookDelivery when the redelivery's
+// workflow never started: the delivery goes back to the status and
+// completion time it had, so it is not left pending with nothing to settle
+// it. A delivery no longer pending is left as it is.
+func UnreopenWebhookDelivery(ctx context.Context, db orm.Context, id string, status core.WebhookDeliveryStatus, completedAt *time.Time) error {
+	_, err := db.Exec(ctx, `UPDATE webhook_deliveries SET status = $2, completed_at = $3 WHERE id = $1 AND status = 'pending'`, id, string(status), completedAt)
+	if err != nil {
+		return fmt.Errorf("unreopen webhook delivery: %w", err)
+	}
+	return nil
+}
+
 // WebhookDeliveryExtra carries fields on WebhookDelivery that are NOT columns.
 // Every field MUST carry the `bun:"-"` tag.
 type WebhookDeliveryExtra struct {

@@ -43,6 +43,9 @@ func (s *Service) mergeableProjects(ctx context.Context, userID, sourceID, targe
 	if orgKey(source.OrgID) != orgKey(target.OrgID) {
 		return nil, nil, core.ErrProjectMergeOtherOrg
 	}
+	if source.NoCheckout != target.NoCheckout {
+		return nil, nil, core.ErrProjectMergeCheckoutMode
+	}
 	return source, target, nil
 }
 

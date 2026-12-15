@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
+
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
@@ -15,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/filepreview"
@@ -98,7 +102,7 @@ func newFSRoutingFixture(t *testing.T) *fsRoutingFixture {
 	return &fsRoutingFixture{
 		placementFixture: pf,
 		router:           router,
-		fs:               newFileSystemService(t, router, tools.WithChats(pf.repo)),
+		fs:               newFileSystemService(t, router, rowreads.WithRepo(pf.repo)),
 	}
 }
 
@@ -307,7 +311,7 @@ func TestFileSystemProxy_ChatFromAnotherProject_IsIgnored(t *testing.T) {
 	require.NotNil(t, resp)
 	assert.Equal(t, []string{fsRoutingDefaultDaemon}, f.router.daemonsFor("fs.get_tree"))
 
-	project, err := f.repo.GetProject(context.Background(), f.projectID)
+	project, err := store.GetProject(context.Background(), f.repo.ORM(), f.projectID)
 	require.NoError(t, err)
 	// The handler scopes the tree with filepreview.ResolveBasePath; the main
 	// checkout stands in for the request machine's own.

@@ -24,7 +24,7 @@ import (
 // guard policy it hands the daemon runtime.
 func guardsFor(t *testing.T, env map[string]string) daemonruntime.Guards {
 	t.Helper()
-	for _, k := range []string{"RELIANT_DISK_RECLAIM_AT", "RELIANT_DISK_REFUSE_AT", "RELIANT_HEAVY_COMMANDS", "RELIANT_HEAVY_SHARE", "RELIANT_HEAVY_CPU_WEIGHT", "RELIANT_HEAVY_MEMORY_HIGH", "RELIANT_COMMAND_THREADS", "RELIANT_BACKGROUND_IDLE_REAP"} {
+	for _, k := range []string{"RELIANT_DISK_RECLAIM_AT", "RELIANT_DISK_REFUSE_AT", "RELIANT_HEAVY_COMMANDS", "RELIANT_HEAVY_SHARE", "RELIANT_HEAVY_CPU_WEIGHT", "RELIANT_HEAVY_MEMORY_HIGH", "RELIANT_COMMAND_THREADS", "RELIANT_BACKGROUND_IDLE_REAP", "RELIANT_GO_TREE_CACHE"} {
 		t.Setenv(k, "")
 	}
 	for k, v := range env {
@@ -68,6 +68,13 @@ func TestDaemonGuards_HeavyCPUWeightAndMemoryHigh(t *testing.T) {
 
 	assert.Equal(t, int64(heavyjob.MemoryHighOff), guardsFor(t, map[string]string{"RELIANT_HEAVY_MEMORY_HIGH": "off"}).HeavyMemoryHigh)
 	assert.Zero(t, guardsFor(t, map[string]string{"RELIANT_HEAVY_MEMORY_HIGH": "lots"}).HeavyMemoryHigh)
+}
+
+// go_tree_cache reaches the runtime as set: unset leaves the per-tree Go
+// cache overlays on, "off" turns them off (proctree, gotreecache.go).
+func TestDaemonGuards_GoTreeCache(t *testing.T) {
+	assert.Empty(t, guardsFor(t, nil).GoTreeCache)
+	assert.Equal(t, "off", guardsFor(t, map[string]string{"RELIANT_GO_TREE_CACHE": "off"}).GoTreeCache)
 }
 
 // The env var a command at its thread limit is told to raise is the one

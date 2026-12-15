@@ -430,7 +430,7 @@ func (m *BackgroundManager) HandOffForExec() (resume func()) {
 	if len(handed) > 0 {
 		logging.Info("Background processes handed off to the next daemon image", "count", len(handed))
 	}
-	m.killConcurrently(stop, "Failed to stop background process before a self-update")
+	m.killConcurrently(stop, updateStopNote, "Failed to stop background process before a self-update")
 	return func() {
 		for _, process := range handed {
 			m.undoHandOff(process)
@@ -474,15 +474,20 @@ func (m *BackgroundManager) handOff(process *BackgroundProcess, cb *PersistenceC
 	return true, false
 }
 
-// killConcurrently kills ids at once: each kill waits up to KillGraceTimeout,
-// and they are independent (KillAllRunning).
-func (m *BackgroundManager) killConcurrently(ids []string, failure string) {
+// updateStopNote is what a process a self-update could not hand off says.
+const updateStopNote = "[reliant] Stopped this background process: the daemon is restarting into a new release, " +
+	"and this process could not be handed over to it. " +
+	"Its work did not finish; re-run it once the machine is back if you still need its result."
+
+// killConcurrently kills ids at once, each noting why (StopProcess): each kill
+// waits up to KillGraceTimeout, and they are independent (KillAllRunning).
+func (m *BackgroundManager) killConcurrently(ids []string, note, failure string) {
 	var wg sync.WaitGroup
 	for _, id := range ids {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := m.KillProcess(id); err != nil {
+			if err := m.StopProcess(id, note); err != nil {
 				logging.Warn(failure, "id", id, "error", err)
 			}
 		}()

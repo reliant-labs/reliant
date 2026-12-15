@@ -228,13 +228,6 @@ func (t Tracker) TrackMessageSent(m MessageSentMetrics) {
 	t.emit(EventMessageSent, m.MessageID, fields...)
 }
 
-// TrackProjectOpened records the user opening a project.
-func (t Tracker) TrackProjectOpened(m ProjectOpenedMetrics) {
-	t.emit(EventProjectOpened, m.ProjectID,
-		slog.String("project_id", m.ProjectID),
-		slog.Bool("is_git_repo", m.IsGitRepo))
-}
-
 // TrackWorkflowStarted records a workflow execution starting.
 func (t Tracker) TrackWorkflowStarted(m WorkflowMetrics) {
 	t.emit(EventWorkflowStarted, m.WorkflowID, workflowFields(m)...)

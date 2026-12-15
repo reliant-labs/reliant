@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
+# Google: the one Google grant that google_drive and google_docs connect
+# through (their `connection.use`). It has no actions of its own; it holds the
+# connection, and each consumer adds its own scope to it the first time it is
+# used (incremental consent, dev-docs/design/integration-mcp-backend.md §6).
+#
+# SHARED GOOGLE CLIENT. The deployment points RELIANT_OAUTH_GOOGLE_CLIENT_ID /
+# _CLIENT_SECRET at the same Google OAuth client as gmail, google_sheets and
+# google_calendar (control-plane: the reliant-gmail-oauth secret). What this
+# integration needs from that client:
+#   redirect URI   <PUBLIC_URL>/integrations/oauth/google/callback
+#                  (production: https://api.reliantapi.com/integrations/oauth/google/callback)
+#   scopes         openid and email below, plus every consumer's scope:
+#                  https://www.googleapis.com/auth/drive (google_drive,
+#                  RESTRICTED: CASA before a public launch) and
+#                  https://www.googleapis.com/auth/documents (google_docs,
+#                  sensitive), all on the OAuth consent screen.
+#   APIs enabled   Google Drive API and Google Docs API.
+#
+# Scopes: only the identity scopes, for the probe. A consumer's scope is
+# requested on top of these when the user allows that consumer access, and
+# include_granted_scopes=true makes Google return the cumulative grant, so
+# allowing Docs never drops Drive. A connection that lacks a consumer's scope
+# is `missing_scopes` for that consumer, never `needs_reauth`.
+#
+# NO REVOKE. Revoking a token issued to the shared client may remove the
+# user's whole grant to it, which would also break their gmail, sheets and
+# calendar connections (design §11 item 5). So deleting the Google connection
+# only forgets the token; the user removes the grant itself at
+# https://myaccount.google.com/permissions.
+#
+# Identity probe: the OpenID Connect userinfo endpoint, as google_sheets.
+# `sub` is the stable account id; the email is the label.
+id: google
+version: 1
+display_name: Google
+description: Your Google account, shared by Google Drive and Google Docs. Connect it once; each asks for its own access the first time you use it.
+icon: google
+category: productivity
+keywords: [google, google account, google workspace, gsuite]
+
+connection:
+  base_url: https://openidconnect.googleapis.com
+  auth:
+    - oauth2:
+        authorize_url: https://accounts.google.com/o/oauth2/v2/auth
+        token_url: https://oauth2.googleapis.com/token
+        pkce: S256
+        scopes:
+          - openid
+          - email
+        authorize_params:
+          access_type: offline
+          prompt: consent
+          include_granted_scopes: "true"
+  probe:
+    path: /v1/userinfo
+    external_id: response.sub
+    label: response.?email.orValue(response.sub)

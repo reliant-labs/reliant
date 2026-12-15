@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -31,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/engineusage"
 	engine_usage "github.com/reliant-labs/reliant/internal/handlers/engine_usage"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 var (
@@ -124,7 +126,7 @@ func newHarness(t *testing.T, rows map[string][]controlplane.EngineUsageRow) *ha
 	resolver := orgs.New(dir)
 	usage, err := engineusage.New(engineusage.Deps{Usage: cp, Runs: noRuns{}, Orgs: resolver})
 	require.NoError(t, err)
-	svc := engine_usage.NewTestEngineUsage(t, engine_usage.WithEngineUsageDeps(engine_usage.Deps{Usage: usage}))
+	svc := engine_usage.NewTestEngineUsage(t, engine_usage.WithEngineUsageDeps(engine_usage.Deps{Logger: slog.Default(), Config: &config.Config{}, Usage: usage}))
 
 	person := func(ctx context.Context, user string) context.Context {
 		ctx = auth.WithCredential(auth.WithUser(ctx, user, "authenticated", ""), auth.CredentialSession)

@@ -10,8 +10,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
-	engine_run "github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/errreason"
+	engine_run "github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 )
 

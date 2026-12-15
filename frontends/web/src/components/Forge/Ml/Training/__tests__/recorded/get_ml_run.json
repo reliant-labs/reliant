@@ -1,0 +1,257 @@
+{
+  "run": {
+    "id": "js-1",
+    "name": "llama-ft",
+    "project": "team-a",
+    "state": "ML_RUN_STATE_RUNNING",
+    "template": "torch-distributed",
+    "createdAt": "2026-11-26T10:00:00Z",
+    "startedAt": "2026-11-26T10:00:40Z",
+    "currentPhaseKey": "train",
+    "step": "1500",
+    "totalSteps": "5000",
+    "accelerators": 4,
+    "goodput": 0.8125262084513843,
+    "restarts": 1,
+    "summary": {
+      "grad_norm": 0.9,
+      "lr": 0.0003,
+      "tokens_per_second": 51234,
+      "train/loss": 2.12
+    },
+    "params": {
+      "framework": "torch 2.5.1",
+      "lr": "0.0003",
+      "mesh.dp": "4",
+      "total_steps": "5000"
+    },
+    "phases": [
+      {
+        "key": "train",
+        "kind": "ML_PHASE_KIND_CUSTOM",
+        "label": "train",
+        "state": "ML_PHASE_STATE_RUNNING",
+        "clusterId": "c1",
+        "queueId": "team-a-queue",
+        "orchestrator": "TrainJob",
+        "startedAt": "2026-11-26T10:00:40Z",
+        "fromStep": "1",
+        "step": "1500",
+        "totalSteps": "5000",
+        "attempts": [
+          {
+            "n": 1,
+            "state": "ML_PHASE_STATE_FAILED",
+            "endReason": "ML_ATTEMPT_END_REASON_UNKNOWN",
+            "endDetail": "pod llama-ft-node-0-1-a0 deleted (exit 137)",
+            "queuedAt": "2026-11-26T10:00:00Z",
+            "admittedAt": "2026-11-26T10:00:05Z",
+            "runningAt": "2026-11-26T10:00:40Z",
+            "endedAt": "2026-11-26T10:30:10Z",
+            "startStep": "1",
+            "endStep": "1200",
+            "stepsLost": "200",
+            "worldSize": 2,
+            "nodeIds": [
+              "gpu-1",
+              "gpu-2"
+            ],
+            "imageDigest": "ghcr.io/acme/train@sha256:abc123",
+            "spans": [
+              {
+                "state": "queued",
+                "start": "2026-11-26T10:00:00Z",
+                "end": "2026-11-26T10:00:05Z"
+              },
+              {
+                "state": "starting",
+                "start": "2026-11-26T10:00:05Z",
+                "end": "2026-11-26T10:00:40Z"
+              },
+              {
+                "state": "running",
+                "start": "2026-11-26T10:00:40Z",
+                "end": "2026-11-26T10:30:10Z"
+              }
+            ],
+            "workload": {
+              "name": "trainjob-llama-ft-7c1",
+              "uid": "wl-tj-1",
+              "localQueue": "team-a-queue",
+              "clusterQueue": "cq-gpu",
+              "priority": 100,
+              "priorityClass": "high",
+              "createdAt": "2026-11-26T10:00:00Z",
+              "quotaReservedAt": "2026-11-26T10:00:05Z",
+              "admittedAt": "2026-11-26T10:00:05Z",
+              "flavor": "a100-80gb",
+              "gpus": 4
+            }
+          },
+          {
+            "n": 2,
+            "state": "ML_PHASE_STATE_RUNNING",
+            "queuedAt": "2026-11-26T10:30:10Z",
+            "admittedAt": "2026-11-26T10:30:10Z",
+            "runningAt": "2026-11-26T10:31:05Z",
+            "startStep": "1001",
+            "endStep": "1500",
+            "resumedFromCheckpointId": "js-1/train/1000",
+            "worldSize": 2,
+            "nodeIds": [
+              "gpu-1",
+              "gpu-3"
+            ],
+            "imageDigest": "ghcr.io/acme/train@sha256:abc123",
+            "spans": [
+              {
+                "state": "queued",
+                "start": "2026-11-26T10:30:10Z",
+                "end": "2026-11-26T10:30:10Z"
+              },
+              {
+                "state": "starting",
+                "start": "2026-11-26T10:30:10Z",
+                "end": "2026-11-26T10:31:05Z"
+              },
+              {
+                "state": "running",
+                "start": "2026-11-26T10:31:05Z"
+              }
+            ],
+            "workload": {
+              "name": "trainjob-llama-ft-7c1",
+              "uid": "wl-tj-1",
+              "localQueue": "team-a-queue",
+              "clusterQueue": "cq-gpu",
+              "priority": 100,
+              "priorityClass": "high",
+              "createdAt": "2026-11-26T10:00:00Z",
+              "quotaReservedAt": "2026-11-26T10:00:05Z",
+              "admittedAt": "2026-11-26T10:00:05Z",
+              "flavor": "a100-80gb",
+              "gpus": 4
+            },
+            "recovery": {
+              "stages": [
+                {
+                  "stage": "detect",
+                  "seconds": 10,
+                  "detail": "pod llama-ft-node-0-1-a0 deleted (exit 137)"
+                },
+                {
+                  "stage": "drain",
+                  "seconds": 15,
+                  "detail": "2 pods of attempt 1"
+                },
+                {
+                  "stage": "reschedule",
+                  "seconds": 15,
+                  "detail": "gpu-1, gpu-3"
+                },
+                {
+                  "stage": "image pull",
+                  "seconds": 30,
+                  "detail": "1 image pull"
+                },
+                {
+                  "stage": "NCCL init",
+                  "seconds": 10,
+                  "detail": "gloo"
+                },
+                {
+                  "stage": "checkpoint load",
+                  "seconds": 10,
+                  "detail": "step 1000 (written by attempt 1)"
+                },
+                {
+                  "stage": "first step",
+                  "seconds": 10,
+                  "detail": "step 1001"
+                }
+              ],
+              "totalSeconds": 100,
+              "remediation": "Checkpoint more often to shorten the work redone after a restart; JobSet restarted the run and it resumed from step 1000",
+              "resumedFromCheckpointId": "js-1/train/1000",
+              "resumedStep": "1000",
+              "gpuHoursLost": 0.43360207580391064
+            }
+          }
+        ],
+        "accelerators": 4,
+        "worldSize": 2,
+        "goodput": 0.8125262084513843,
+        "summary": {
+          "grad_norm": 0.9,
+          "lr": 0.0003,
+          "tokens_per_second": 51234,
+          "train/loss": 2.12
+        }
+      }
+    ],
+    "clusterIds": [
+      "c1"
+    ],
+    "launchedVia": "observed",
+    "orchestrator": "TrainJob"
+  },
+  "checkpoints": [
+    {
+      "id": "js-1/train/500",
+      "runId": "js-1",
+      "phaseKey": "train",
+      "attempt": 1,
+      "step": "500",
+      "sizeBytes": "2097152",
+      "saveSeconds": 4,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "digest": "sha256:aaa",
+      "savedAt": "2026-11-26T10:13:04Z"
+    },
+    {
+      "id": "js-1/train/1000",
+      "runId": "js-1",
+      "phaseKey": "train",
+      "attempt": 1,
+      "step": "1000",
+      "sizeBytes": "2097152",
+      "saveSeconds": 4,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "digest": "sha256:bbb",
+      "savedAt": "2026-11-26T10:25:04Z"
+    },
+    {
+      "id": "js-1/train/1500",
+      "runId": "js-1",
+      "phaseKey": "train",
+      "attempt": 2,
+      "step": "1500",
+      "sizeBytes": "2097152",
+      "saveSeconds": 3,
+      "status": "ML_CHECKPOINT_STATUS_PARTIAL",
+      "savedAt": "2026-11-26T10:44:03Z"
+    }
+  ],
+  "stepBreakdown": [
+    {
+      "stage": "data_wait",
+      "msP50": 50,
+      "share": 0.1
+    },
+    {
+      "stage": "forward",
+      "msP50": 300.00000000000006,
+      "share": 0.3
+    },
+    {
+      "stage": "backward",
+      "msP50": 300.00000000000006,
+      "share": 0.5
+    },
+    {
+      "stage": "optimizer",
+      "msP50": 50,
+      "share": 0.1
+    }
+  ]
+}

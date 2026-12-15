@@ -155,8 +155,122 @@ service MlEarlyAccessService {
   // per scope with its subjects inside, each with its impact, evidence and
   // the adopt-first fix.
   //
-  // forge:custom — an early-access read with no table behind it yet.
+  // It reads the findings store the evaluator keeps (stored = true), where a
+  // finding carries its triage state, first and last seen. An org the
+  // evaluator has not recorded yet is answered as before, computed on read
+  // (stored = false): every finding OPEN and last seen at the read.
+  //
+  // forge:custom — the findings store is keyed by rule and subject, not an
+  // entity of the generic CRUD kit.
   rpc ListMlFindings(ListMlFindingsRequest) returns (ListMlFindingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // TRIAGE. AssignMlFinding, SnoozeMlFinding, ResolveMlFinding and
+  // ReopenMlFinding change a stored finding's triage state. Each takes a
+  // reason, records the caller as the actor in the finding's history, the
+  // audit log and the activity stream (target kind "ml_finding"), and runs
+  // the same gate as every rpc here. A finding the store does not hold
+  // (ListMlFindings answered stored = false, or the id is unknown) is
+  // NotFound; a transition the finding's state does not allow (reopening an
+  // open finding) is FailedPrecondition.
+
+  // AssignMlFinding assigns a finding to an org member, or unassigns it
+  // when assignee is empty. An open finding becomes ASSIGNED; unassigned it
+  // becomes OPEN again. A resolved finding is reopened first (ReopenMlFinding).
+  //
+  // forge:custom — a triage transition on a stored finding.
+  rpc AssignMlFinding(AssignMlFindingRequest) returns (AssignMlFindingResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "assign"
+        target: {
+          kind: "ml_finding"
+          id: "finding_id"
+          label: "response.finding.title"
+        }
+        scope: "org_id"
+        detail: [
+          "assignee",
+          "reason"
+        ]
+      }
+    };
+  }
+
+  // SnoozeMlFinding hides a finding until a time: it is SNOOZED until then,
+  // and reads as OPEN (ASSIGNED when it has an assignee) after.
+  //
+  // forge:custom — a triage transition on a stored finding.
+  rpc SnoozeMlFinding(SnoozeMlFindingRequest) returns (SnoozeMlFindingResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "snooze"
+        target: {
+          kind: "ml_finding"
+          id: "finding_id"
+          label: "response.finding.title"
+        }
+        scope: "org_id"
+        detail: ["reason"]
+      }
+    };
+  }
+
+  // ResolveMlFinding resolves a finding by hand: it becomes RESOLVED with the
+  // reason. While its rule still fires it stays resolved; it reopens only
+  // when the rule clears and then fires again.
+  //
+  // forge:custom — a triage transition on a stored finding.
+  rpc ResolveMlFinding(ResolveMlFindingRequest) returns (ResolveMlFindingResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "resolve"
+        target: {
+          kind: "ml_finding"
+          id: "finding_id"
+          label: "response.finding.title"
+        }
+        scope: "org_id"
+        detail: ["reason"]
+      }
+    };
+  }
+
+  // ReopenMlFinding reopens a resolved, fixed, dismissed or snoozed finding:
+  // OPEN, or ASSIGNED when it keeps an assignee.
+  //
+  // forge:custom — a triage transition on a stored finding.
+  rpc ReopenMlFinding(ReopenMlFindingRequest) returns (ReopenMlFindingResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "reopen"
+        target: {
+          kind: "ml_finding"
+          id: "finding_id"
+          label: "response.finding.title"
+        }
+        scope: "org_id"
+        detail: ["reason"]
+      }
+    };
+  }
+
+  // ListMlFindingHistory lists a stored finding's history, newest first:
+  // every transition the evaluator (opened, cleared, recurred) and people
+  // (assigned, snoozed, resolved, reopened) made, with actor and reason.
+  // A finding the store does not hold is NotFound.
+  //
+  // forge:custom — an append-only history of a stored finding.
+  rpc ListMlFindingHistory(ListMlFindingHistoryRequest) returns (ListMlFindingHistoryResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
@@ -275,6 +389,31 @@ service MlEarlyAccessService {
     };
   }
 
+  // RecordMlEvalRun records one eval verdict: the forge.eval-verdict/v1
+  // document `forge ml eval check --json` wrote, sent by `forge ml eval
+  // record` against the candidate's model digest. The document travels as
+  // its own text and is decoded here with this control plane's types, so a
+  // newer forge's extra keys never refuse it. Samples stay in the
+  // customer's bucket: only samples_uri is stored.
+  //
+  // Unlike the reads, a machine credential may record (a CI step does): its
+  // org is the credential's and it needs deploy:read, as RecordTestRun. A
+  // person records into the org the request names (org_id, or the hosted
+  // project's org) as a member. Either way the org needs the "ml"
+  // entitlement.
+  //
+  // A control plane without this rpc answers Unimplemented; forge then says
+  // this control plane cannot record eval runs yet.
+  //
+  // forge:custom — evidence about a model, recorded from a document; not an
+  // entity of the generic CRUD kit.
+  rpc RecordMlEvalRun(RecordMlEvalRunRequest) returns (RecordMlEvalRunResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "records evidence about a model release; one per eval check"}
+    };
+  }
+
   // --- Models --------------------------------------------------------------
 
   // ListMlModels lists models with their aliases and serving summary.
@@ -370,8 +509,14 @@ enum MlSubjectKind {
   ML_SUBJECT_KIND_WORKLOAD = 20;
   // A pod that is none of the above (a notebook, a batch job).
   ML_SUBJECT_KIND_POD = 21;
+  // An app's release (its code at a digest). As an eval run's subject (an
+  // LLM app's offline eval, forge docs/proposals/llm-agent-observability.md
+  // §6.4) its id is the release version.
   ML_SUBJECT_KIND_RELEASE = 22;
   ML_SUBJECT_KIND_FINDING = 23;
+  // One variant of a Change (a prompt), as an eval run's subject. The id is
+  // "<change key>=<variant>".
+  ML_SUBJECT_KIND_CHANGE_VARIANT = 24;
 }
 
 // MlSubject names any entity: its kind and its stable id (the service
@@ -637,6 +782,10 @@ message MlCluster {
   int32 node_count = 8;
   int32 gpu_count = 9;
   MlHealth health = 10;
+  // The deploy env (reliant.env.id) the cluster's collector reports under:
+  // the one env its inventory rows carried over the last 10 minutes of its
+  // reporting. Empty when they carry none, or more than one.
+  string env = 11;
   // Deprecated: fields of the first early-access shape, kept for wire compatibility.
   string cluster_id = 1 [deprecated = true];
 }
@@ -756,6 +905,9 @@ message MlNode {
   // "none", "mig", "time-slicing", "mps".
   string sharing = 8;
   string nvlink_domain = 32;
+  // A declared hot spare holds GPUs on it (MlDevice.spare): its cost is
+  // insurance, not idle allocation.
+  bool spare = 33;
   // Deprecated: fields of the first early-access shape, kept for wire compatibility.
   int32 accelerator_count = 2 [deprecated = true];
   int32 accelerators_allocatable = 3 [deprecated = true];
@@ -777,7 +929,9 @@ message MlNodeCondition {
   string reason = 4;
   string message = 5;
   google.protobuf.Timestamp since = 6;
-  // "kubelet", "npd".
+  // "kubelet", "npd", or "other": a condition another agent sets, such as a
+  // device plugin's or the cloud's readiness (bad only when False), or one
+  // whose polarity is unknown (never bad).
   string source = 7;
 }
 
@@ -855,6 +1009,10 @@ message MlDevice {
   // Every collected field (GetMlNode, GetMlDevice only).
   repeated MlFieldValue fields = 24;
   repeated MlHealthScoreInput score_inputs = 25;
+  // Held by a declared hot spare (a pod labelled forge.dev/spare=true):
+  // idle on purpose, so never counted as idle allocation; its cost is
+  // insurance.
+  bool spare = 26;
 }
 
 message MlHealthScoreInput {
@@ -1058,6 +1216,8 @@ message MlQueuesSummary {
 }
 
 message MlClusterQueue {
+  // "<cluster>/<ClusterQueue name>": what MlPendingWorkload.queue_id and
+  // MlPreemption.queue_id name.
   string id = 1;
   string name = 2;
   string cluster_id = 3;
@@ -1083,6 +1243,13 @@ message MlFlavorQuota {
   double borrowed = 5;
   double lendable = 6;
   double borrowing_limit = 7;
+  // Whether nominal, borrowing_limit and lendable (and borrowed, which
+  // needs nominal) are collected: they come from the ClusterQueue's
+  // spec.resourceGroups. used is collected either way, from the queue's
+  // admitted Workloads when its status is not shipped.
+  MlCollection quota_collection = 8;
+  // What would report the quota when it is not collected.
+  string missing_source = 9;
 }
 
 enum MlPendingReason {
@@ -1099,6 +1266,8 @@ enum MlPendingReason {
 
 message MlPendingWorkload {
   string name = 1;
+  // The MlClusterQueue id; the LocalQueue name while its ClusterQueue is
+  // not known.
   string queue_id = 2;
   string local_queue = 3;
   int32 priority = 4;
@@ -1129,7 +1298,8 @@ message MlPreemption {
 message ListMlFindingsRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   optional string cluster_id = 2;
-  // Also return fixed and dismissed findings.
+  // Also return closed findings: FIXED, RESOLVED and DISMISSED. Without it
+  // the list holds OPEN, ASSIGNED, FIX_PROPOSED and SNOOZED findings.
   optional bool include_closed = 3;
 }
 
@@ -1137,6 +1307,140 @@ message ListMlFindingsResponse {
   repeated MlFinding findings = 1;
   // Telemetry coverage across clusters, 0-1 (the Coverage category rolled up).
   double coverage_ratio = 2;
+  // True when the findings come from the findings store and can be triaged.
+  // False when they were computed on read because the evaluator has not
+  // recorded this org's findings: every one OPEN, and the triage rpcs
+  // answer NotFound.
+  bool stored = 3;
+  // When the evaluator last evaluated this org's findings (stored = true).
+  google.protobuf.Timestamp evaluated_at = 4;
+}
+
+message AssignMlFindingRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // MlFinding.id.
+  string finding_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 512
+  ];
+  // The org member's user id; empty unassigns.
+  string assignee = 3 [(buf.validate.field).string.max_len = 256];
+  string reason = 4 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 2000
+  ];
+}
+
+message AssignMlFindingResponse {
+  MlFinding finding = 1;
+}
+
+message SnoozeMlFindingRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string finding_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 512
+  ];
+  // When the snooze ends; must be in the future.
+  google.protobuf.Timestamp until = 3 [(buf.validate.field).required = true];
+  string reason = 4 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 2000
+  ];
+}
+
+message SnoozeMlFindingResponse {
+  MlFinding finding = 1;
+}
+
+message ResolveMlFindingRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string finding_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 512
+  ];
+  string reason = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 2000
+  ];
+}
+
+message ResolveMlFindingResponse {
+  MlFinding finding = 1;
+}
+
+message ReopenMlFindingRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string finding_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 512
+  ];
+  string reason = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 2000
+  ];
+}
+
+message ReopenMlFindingResponse {
+  MlFinding finding = 1;
+}
+
+message ListMlFindingHistoryRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string finding_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 512
+  ];
+  // At most this many events (default 100, at most 500).
+  optional int32 limit = 3 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 500
+  }];
+}
+
+message ListMlFindingHistoryResponse {
+  repeated MlFindingEvent events = 1;
+}
+
+// MlFindingEventKind is what happened to a stored finding.
+enum MlFindingEventKind {
+  ML_FINDING_EVENT_KIND_UNSPECIFIED = 0;
+  // The evaluator saw the finding for the first time.
+  ML_FINDING_EVENT_KIND_OPENED = 1;
+  // The evaluator no longer sees it: resolved with reason "cleared" (FIXED),
+  // or, already resolved by hand, noted as cleared.
+  ML_FINDING_EVENT_KIND_CLEARED = 2;
+  // The evaluator sees it again after it cleared: reopened.
+  ML_FINDING_EVENT_KIND_RECURRED = 3;
+  ML_FINDING_EVENT_KIND_ASSIGNED = 4;
+  ML_FINDING_EVENT_KIND_UNASSIGNED = 5;
+  ML_FINDING_EVENT_KIND_SNOOZED = 6;
+  ML_FINDING_EVENT_KIND_RESOLVED = 7;
+  ML_FINDING_EVENT_KIND_REOPENED = 8;
+  // A snooze ended and the finding reads as open again.
+  ML_FINDING_EVENT_KIND_SNOOZE_ENDED = 9;
+  // A remediation was proposed for it (MlRemediationService): FIX_PROPOSED.
+  ML_FINDING_EVENT_KIND_FIX_PROPOSED = 10;
+  // Its remediation was declined: back to OPEN, or ASSIGNED with an assignee.
+  ML_FINDING_EVENT_KIND_FIX_WITHDRAWN = 11;
+}
+
+// MlFindingEvent is one entry of a finding's history.
+message MlFindingEvent {
+  string id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  MlFindingEventKind kind = 3;
+  // A user id, or "system" for the evaluator.
+  string actor_id = 4;
+  // The actor as a person reads it: an email, or "Reliant" for the evaluator.
+  string actor_name = 5;
+  string reason = 6;
+  MlFindingState from_state = 7;
+  MlFindingState to_state = 8;
+  // The assignee after the event (ASSIGNED).
+  string assignee = 9;
+  // The snooze's end (SNOOZED).
+  google.protobuf.Timestamp snoozed_until = 10;
 }
 
 enum MlFindingCategory {
@@ -1181,6 +1485,9 @@ enum MlFixKind {
   ML_FIX_KIND_COMMAND = 2;
   // An explanation; the agent drafts the rest.
   ML_FIX_KIND_EXPLAIN = 3;
+  // A remediation action (MlRemediationService), named by
+  // MlFinding.remediation_id.
+  ML_FIX_KIND_REMEDIATION = 4;
 }
 
 message MlFix {
@@ -1204,6 +1511,9 @@ enum MlFindingState {
   ML_FINDING_STATE_FIXED = 4;
   ML_FINDING_STATE_DISMISSED = 5;
   ML_FINDING_STATE_SNOOZED = 6;
+  // A person resolved it (ResolveMlFinding), with resolve_reason. FIXED is
+  // the evaluator's resolution: the rule cleared.
+  ML_FINDING_STATE_RESOLVED = 7;
 }
 
 // MlEvidenceTable is a finding's evidence as rows, each opening its subject.
@@ -1255,6 +1565,19 @@ message MlFinding {
   string dismiss_reason = 29;
   google.protobuf.Timestamp snoozed_until = 30;
   MlPodStart start_breakdown = 31;
+  // Why it was resolved: "cleared" when the evaluator saw its rule clear
+  // (FIXED), else the reason a person gave (RESOLVED).
+  string resolve_reason = 32;
+  google.protobuf.Timestamp resolved_at = 33;
+  // Who resolved it: a user id, or "system" for the evaluator.
+  string resolved_by = 34;
+  // The deploy env of the finding's cluster (MlCluster.env) when it was
+  // last seen; empty when the cluster reports no single env.
+  string env = 35;
+  // The id of the open remediation proposed for this finding
+  // (MlRemediationService), when one is: PROPOSED or APPROVED and not
+  // expired. Empty otherwise.
+  string remediation_id = 36;
   // Deprecated: fields of the first early-access shape, kept for wire compatibility.
   string cluster_id = 6 [deprecated = true];
   string subject = 7 [deprecated = true];
@@ -1504,6 +1827,10 @@ message MlAttempt {
   MlKueueWorkload workload = 23;
   // How it came back from the previous attempt's end: unset for attempt 1.
   MlRecovery recovery = 24;
+  // The training-run ledger's epoch of the attempt's newest process-group
+  // incarnation (MlTrainingLedgerService); 0 when the run is not tracked by
+  // the ledger.
+  int64 epoch = 25;
 }
 
 // MlRecovery is the time from a failure to the next attempt's first step,
@@ -1597,6 +1924,20 @@ enum MlCheckpointStatus {
   ML_CHECKPOINT_STATUS_UPLOADING = 2;
   ML_CHECKPOINT_STATUS_PARTIAL = 3;
   ML_CHECKPOINT_STATUS_DELETED = 4;
+  // A file-fenced claim the training-run ledger recorded from an attempt that
+  // was already superseded: never resumed from.
+  ML_CHECKPOINT_STATUS_ORPHANED = 5;
+  // A publish the training-run ledger refused (a stale incarnation's).
+  ML_CHECKPOINT_STATUS_REFUSED = 6;
+}
+
+// MlCheckpointFence is what decided a checkpoint's publish
+// (MlTrainingLedgerService): the ledger, or the SDK's file fence while the
+// ledger was unreachable.
+enum MlCheckpointFence {
+  ML_CHECKPOINT_FENCE_UNSPECIFIED = 0;
+  ML_CHECKPOINT_FENCE_LEDGER = 1;
+  ML_CHECKPOINT_FENCE_FILE = 2;
 }
 
 message MlCheckpoint {
@@ -1623,6 +1964,13 @@ message MlCheckpoint {
   google.protobuf.Timestamp saved_at = 17;
   string model_version_id = 18;
   repeated string eval_run_ids = 19;
+  // What decided its publish, for a run the training-run ledger tracks: the
+  // ledger, or the SDK's file fence while the ledger was unreachable.
+  // UNSPECIFIED for a run the ledger does not track.
+  MlCheckpointFence fence = 20;
+  // The ledger epoch of the incarnation that saved it; 0 for a file-fenced
+  // claim or an untracked run.
+  int64 epoch = 21;
 }
 
 message MlHealthCheck {
@@ -1868,6 +2216,29 @@ message GetMlLineageResponse {
 // ============================================================================
 // Evals
 // ============================================================================
+
+message RecordMlEvalRunRequest {
+  // The org to record into. Optional: a machine credential's org is its own,
+  // and a CLI request naming a hosted project (Forge-Project-ID) records into
+  // that project's org.
+  optional string org_id = 1;
+  // The env the suite is declared on.
+  string env = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // The forge.eval-verdict/v1 document, as written.
+  string verdict_json = 3 [
+    (buf.validate.field).string.min_len = 2,
+    (buf.validate.field).string.max_len = 1048576
+  ];
+  // Where the run's per-item samples live (the customer's bucket).
+  string samples_uri = 4 [(buf.validate.field).string.max_len = 2048];
+}
+
+message RecordMlEvalRunResponse {
+  string eval_run_id = 1;
+}
 
 message ListMlEvalSuitesRequest {
   string org_id = 1 [(buf.validate.field).required = true];
@@ -2302,6 +2673,21 @@ message MlInferenceService {
   MlSeries rps_series = 39;
   // A Changes comparison is running on it.
   bool comparing = 40;
+  // The inference checks of the current revision's promotion, as judged for
+  // this service: one per inference finding code, in forge's order. Empty when
+  // no judgement covers the promotion yet.
+  repeated MlInferenceCheck checks = 41;
+  // Why verdict is what it is, and what judged it: the control plane's
+  // release-health judgement of this service, or (before one exists) the
+  // environment's recorded `forge obs check`, which judges the whole
+  // environment. Empty when verdict is unset.
+  string verdict_detail = 42;
+  // When the verdict was reached. Unset when verdict is unset or the evidence
+  // records no time.
+  google.protobuf.Timestamp verdict_checked_at = 43;
+  // What the verdict judged: the current revision (the env's promotion of
+  // the release).
+  MlSubject verdict_evidence = 44;
   // Deprecated: fields of the first early-access shape, kept for wire compatibility.
   string environment = 3 [deprecated = true];
   string model_digest = 7 [deprecated = true];
@@ -2360,6 +2746,38 @@ message MlRevision {
   string verdict_detail = 10;
   repeated MlSliDelta deltas = 11;
   string commit = 12;
+  // The revision's inference checks (MlInferenceService.checks).
+  repeated MlInferenceCheck checks = 13;
+}
+
+// One inference SLI check of a service's promotion (forge pkg/releasehealth
+// inference.go): the window after the promotion against the window before
+// it, in the same environment.
+message MlInferenceCheck {
+  // The forge finding code: "inference_ttft", "inference_itl",
+  // "inference_e2e_latency", "inference_error_rate", "inference_throughput",
+  // "inference_kv_cache".
+  string code = 1;
+  // "TTFT p95", "Inter-token latency p95", ...
+  string label = 2;
+  // "pass", "warn", "fail" or "not_evaluated". A check whose metrics were
+  // missing, thin (below inference_min_requests) or unreadable is
+  // not_evaluated, never pass.
+  string status = 3;
+  // The figure before and after the promotion; NaN when not collected.
+  double before = 4;
+  double after = 5;
+  // The limit the after figure is held to, in unit: at most this for
+  // latency, error ratio and KV-cache usage, at least this for throughput.
+  // NaN when it depends on a before figure that was not collected.
+  double threshold = 6;
+  // "ms", "ratio" or "tokens/s".
+  string unit = 7;
+  // The env's fail_on gates it for this service: only a gating check can
+  // fail the verdict, and a gating check not evaluated leaves it not proven.
+  bool gating = 8;
+  // The finding's message, the comparison made, or why it was not evaluated.
+  string detail = 9;
 }
 
 message MlReplica {

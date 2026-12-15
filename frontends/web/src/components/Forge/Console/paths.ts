@@ -14,6 +14,12 @@
  *   /forge/p/:project/observability/dashboards/:kind/:key
  *                                             one dashboard: a release one (`release/<id>`)
  *                                             or a workspace one (`workspace/<slug>`)
+ *   /forge/p/:project/observability/runbooks  Runbooks: the project's runbook pages by kind
+ *                                             (`alert`, `service`, `issue` narrow to a binding,
+ *                                             as an alert's runbook_url does: `?alert=<rule>&env=<env>`)
+ *   /forge/p/:project/observability/runbooks/:name
+ *                                             one page; its name is a slash path
+ *                                             (`alerts/error-rate`), so it takes as many segments
  *   /forge/p/:project/storage                 Storage: the scoped environment's buckets, read-only (buckets only, U6e)
  *                                             (`bucket`, `prefix`, `object`, `token`: Storage/storageUrl-model.ts)
  *   /forge/p/:project/data                    Data: the database's home (U6e): each managed Postgres in scope,
@@ -119,7 +125,7 @@ export function orgUsagePath(): string {
  * redirect): Dashboards, the page that answers "how is it doing". The service
  * graph is the least-visited view, so it is last.
  */
-export const OBS_NAV_VIEWS = ["dashboards", "rpc", "errors", "sessions", "logs", "traces", "metrics", "profiles", "alerts", "graph"] as const;
+export const OBS_NAV_VIEWS = ["dashboards", "rpc", "errors", "sessions", "logs", "traces", "ai", "metrics", "profiles", "alerts", "graph"] as const;
 export type ObsNavView = (typeof OBS_NAV_VIEWS)[number];
 
 export const OBS_NAV_LABELS: Record<ObsNavView, string> = {
@@ -129,6 +135,7 @@ export const OBS_NAV_LABELS: Record<ObsNavView, string> = {
   sessions: "Sessions",
   logs: "Logs",
   traces: "Traces",
+  ai: "AI sessions",
   metrics: "Metrics",
   profiles: "Profiles",
   dashboards: "Dashboards",
@@ -139,13 +146,55 @@ export function isObsNavView(value: string | undefined): value is ObsNavView {
   return (OBS_NAV_VIEWS as readonly string[]).includes(value ?? "");
 }
 
-/** The pages of the org console (not inside one app): org-wide Observability. */
-export type OrgPage = { kind: "observability" } | { kind: "obs-view"; view: ObsNavView };
+/**
+ * The ML tab's pages (Forge/Ml; ml-spec 02-views §1), in nav order. All are
+ * org pages: clusters belong to the org, and Training, Models and Inference
+ * narrow to one app with their own `?app=` filter. The first is where ML
+ * opens (`/forge/ml` lands there). "runs" keeps its path segment and reads
+ * "Training": the console's own "Runs" are workflow runs.
+ */
+export const ML_VIEWS = ["overview", "runs", "evals", "models", "inference", "fleet", "queues", "recommendations", "setup"] as const;
+export type MlView = (typeof ML_VIEWS)[number];
+
+export const ML_VIEW_LABELS: Record<MlView, string> = {
+  overview: "Overview",
+  runs: "Training",
+  evals: "Evals",
+  models: "Models",
+  inference: "Inference",
+  fleet: "Fleet",
+  queues: "Queues",
+  recommendations: "Recommendations",
+  setup: "Setup",
+};
+
+/** The ML pages labelled "Early access" in the nav and their header (owner, slice 0). */
+export const ML_EARLY_ACCESS_VIEWS: readonly MlView[] = ["runs", "evals", "models", "inference"];
+
+/** Retired view segments (slice 0's demo) and the view each now is. */
+const ML_VIEW_ALIASES: Readonly<Record<string, MlView>> = { machines: "fleet", stack: "setup", training: "runs" };
+
+export function isMlView(value: string | undefined): value is MlView {
+  return (ML_VIEWS as readonly string[]).includes(value ?? "");
+}
+
+/** The view a path segment names, a retired one included; null for none. */
+export function mlViewOf(value: string | undefined): MlView | null {
+  if (isMlView(value)) return value;
+  return ML_VIEW_ALIASES[value ?? ""] ?? null;
+}
+
+/** The pages of the org console (not inside one app): org-wide Observability, and the ML tab. */
+export type OrgPage =
+  | { kind: "observability" }
+  | { kind: "obs-view"; view: ObsNavView }
+  /** `sub` is the drill-down under the view: `["llama-8b-support-v3", "phases", "sft"]`. */
+  | { kind: "ml"; view: MlView; sub?: readonly string[] };
 
 /**
  * The path of an org page. Its org form (flag `web.org_routes` on) is
- * `/o/<org>/observability[/<view>]` (design §3.1): withOrg rewrites it
- * (lib/paths/org.ts, orgFormOf).
+ * `/o/<org>/observability[/<view>]` and `/o/<org>/ml/<view>[/<sub>…]` (design
+ * §3.1): withOrg rewrites it (lib/paths/org.ts, orgFormOf).
  */
 export function orgPath(page: OrgPage, ctx?: PathContext): string {
   switch (page.kind) {
@@ -153,13 +202,23 @@ export function orgPath(page: OrgPage, ctx?: PathContext): string {
       return withOrg(`${FORGE_ROOT}/observability`, ctx);
     case "obs-view":
       return withOrg(`${FORGE_ROOT}/observability/${page.view}`, ctx);
+    case "ml": {
+      const sub = (page.sub ?? []).filter(Boolean).map((s) => `/${encodeURIComponent(s)}`).join("");
+      return withOrg(`${FORGE_ROOT}/ml/${page.view}${sub}`, ctx);
+    }
   }
 }
 
 /** Which org page `pathname` is, or null for any other path. The inverse of orgPath. */
 export function orgPageOf(pathname: string): OrgPage | null {
   const parts = orgFreePath(pathname).split("/").filter(Boolean);
-  if (parts[0] !== "forge" || parts[1] !== "observability") return null;
+  if (parts[0] !== "forge") return null;
+  if (parts[1] === "ml") {
+    if (parts.length < 3 || !isMlView(parts[2])) return null;
+    const sub = parts.slice(3).map(safeDecode);
+    return sub.length ? { kind: "ml", view: parts[2], sub } : { kind: "ml", view: parts[2] };
+  }
+  if (parts[1] !== "observability") return null;
   if (parts.length === 2) return { kind: "observability" };
   return parts.length === 3 && isObsNavView(parts[2]) ? { kind: "obs-view", view: parts[2] } : null;
 }
@@ -234,7 +293,14 @@ export type ConsolePage =
   /** One advisory in the project (Security/VulnerabilityPage.tsx). */
   | { kind: "vulnerability"; advisory: string }
   /** Security › SBOMs: each release artifact's SBOM and its scan (Security/SbomsPage.tsx). */
-  | { kind: "sboms" };
+  | { kind: "sboms" }
+  /** Observability › Runbooks: the project's runbook pages (Observability/Runbooks/RunbooksPages.tsx). */
+  | { kind: "runbooks" }
+  /** One runbook page, by its name: a slash path (`alerts/error-rate`), one segment per part. */
+  | { kind: "runbook"; name: string };
+
+/** The Runbooks pages' segment under Observability: `/forge/p/<app>/observability/runbooks[/<name>]`. */
+export const RUNBOOKS_SEGMENT = "runbooks";
 
 /**
  * The Security section's path segments: `/forge/p/<app>/security/<page>`. The
@@ -423,7 +489,24 @@ export function consolePath(project: string, target: ConsoleTarget, ctx?: PathCo
       return `${base}/${TESTS_SEGMENT}/${TESTS_PAGES.flaky}`;
     case "tests-flaky-test":
       return `${base}/${TESTS_SEGMENT}/${TESTS_PAGES.flaky}/${encodeTestIdSegment(page.test)}`;
+    case "runbooks":
+      return `${base}/observability/${RUNBOOKS_SEGMENT}`;
+    case "runbook":
+      return `${base}/observability/${RUNBOOKS_SEGMENT}/${runbookNameSegments(page.name)}`;
   }
+}
+
+/**
+ * A runbook name as path segments: each part of the slash path its own
+ * segment, percent-encoded. The slashes stay real, so no encoded slash ever
+ * reaches a proxy that would refuse or re-split it (see the test id note below).
+ */
+export function runbookNameSegments(name: string): string {
+  return name
+    .split("/")
+    .filter(Boolean)
+    .map((part) => encodeURIComponent(part))
+    .join("/");
 }
 
 // ── Named builders (U6c contract: the nav configs import these) ─────────────
@@ -457,6 +540,10 @@ export const testsPath = (app: string, view: TestsView = "overview", ctx?: PathC
 export const testRunPath = (app: string, runId: string, ctx?: PathContext) => consolePath(app, { kind: "tests-run", run: runId }, ctx);
 /** One test's flake record, under Tests › Flaky tests, by its TestKey id ("go:<pkg>:TestRefund"). */
 export const flakyTestPath = (app: string, testId: string, ctx?: PathContext) => consolePath(app, { kind: "tests-flaky-test", test: testId }, ctx);
+/** Observability › Runbooks. */
+export const runbooksPath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "runbooks" }, ctx);
+/** One runbook page, by its name (`alerts/error-rate`). */
+export const runbookPath = (app: string, name: string, ctx?: PathContext) => consolePath(app, { kind: "runbook", name }, ctx);
 
 // ── A test id in a path segment ─────────────────────────────────────────────
 //
@@ -531,6 +618,10 @@ export function consolePageOf(pathname: string): { project: string; page: Consol
         if (!sub) return { kind: "obs-overview" };
         if (sub === "dashboards" && dashKind) {
           return isDashboardPageKind(dashKind) && dashKey && rest.length === 0 ? { kind: "dashboard", dashKind, key: safeDecode(dashKey) } : null;
+        }
+        if (sub === RUNBOOKS_SEGMENT) {
+          const name = [dashKind, dashKey, ...rest].filter((part): part is string => !!part).map(safeDecode).join("/");
+          return name ? { kind: "runbook", name } : { kind: "runbooks" };
         }
         return isObsNavView(sub) && !dashKind ? { kind: "obs-view", view: sub } : null;
       case "environments":

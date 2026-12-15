@@ -300,7 +300,7 @@ describe("a shell's own transport", () => {
         throw new Error("stream reached the shell transport");
       },
     };
-    // demoShellBoot installs a lazily imported transport: a Promise.
+    // A lazily imported transport: a Promise.
     installShellTransport(Promise.resolve(resolved));
     try {
       await connectClient(SettingsService).listSettings({});

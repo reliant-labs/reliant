@@ -21,7 +21,7 @@ import {
 import { withTokenRefreshTimeout } from './auth/refreshFetch'
 import { loadConfig } from './config_gen'
 import { getIsDev } from './constants'
-import { isDemoShell } from './shell'
+import { demoLayerRequested } from './demoLayer'
 
 // Read per call, not at module scope: the runtime config (config.js) is the
 // one source, and a module-scope copy is what a test resetting it never sees.
@@ -282,7 +282,7 @@ export const authStorageMode = (): AuthStorageMode =>
     cookieDomain: loadConfig().AUTH_COOKIE_DOMAIN,
     hostname: window.location.hostname,
     protocol: window.location.protocol,
-    demoShell: isDemoShell(),
+    publicDemo: demoLayerRequested(),
   })
 
 interface SharedCookieSession {
@@ -351,6 +351,14 @@ const getStorage = (): { storage: SupportedStorage; shared: SharedCookieSession 
 // and write the same place.
 let selectedStorage: ReturnType<typeof getStorage> | null = null
 const selectStorage = (): ReturnType<typeof getStorage> => (selectedStorage ??= getStorage())
+
+/** True only after shared storage was selected and its session landed whole in cookies. */
+export const hasSharedAuthSession = (): boolean => {
+  const shared = selectedStorage?.shared
+  if (!shared) return false
+  const persisted = shared.store.readComplete()
+  return persisted !== null && persisted === shared.store.read()
+}
 
 /**
  * DEV SIGN-IN ONLY (lib/devSignIn.ts): stores session where the client looks

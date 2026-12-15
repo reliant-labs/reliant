@@ -51,8 +51,13 @@ type ControlPlaneConfig struct {
 	// query in prod shows no live person holds more than one managed row. Off,
 	// nothing new is minted; keys already minted keep serving their orgs.
 	ManagedKeysPerOrg bool `protobuf:"varint,3,opt,name=managed_keys_per_org,json=managedKeysPerOrg,proto3" json:"managed_keys_per_org,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The secret the api-server and the worker sign an optional caller assertion
+	// with when they fetch a user's git token from the control plane. Unset (or
+	// shorter than 32 bytes), no assertion is sent and the fetch is exactly as
+	// it was; a control plane that requires the assertion then refuses it.
+	GitUserTokenCallerSecret string `protobuf:"bytes,4,opt,name=git_user_token_caller_secret,json=gitUserTokenCallerSecret,proto3" json:"git_user_token_caller_secret,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *ControlPlaneConfig) Reset() {
@@ -106,18 +111,27 @@ func (x *ControlPlaneConfig) GetManagedKeysPerOrg() bool {
 	return false
 }
 
+func (x *ControlPlaneConfig) GetGitUserTokenCallerSecret() string {
+	if x != nil {
+		return x.GitUserTokenCallerSecret
+	}
+	return ""
+}
+
 var File_reliant_config_v1_control_plane_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_control_plane_config_proto_rawDesc = "" +
 	"\n" +
-	",reliant/config/v1/control_plane_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xdf\x03\n" +
+	",reliant/config/v1/control_plane_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xc0\x05\n" +
 	"\x12ControlPlaneConfig\x12b\n" +
 	"\x03url\x18\x01 \x01(\tBP\x82\xce\x18L\n" +
 	"\x19RELIANT_CONTROL_PLANE_URL*/Control-plane base URL; unset means self-hostedR\x03url\x12\xac\x01\n" +
 	"\x17internal_service_secret\x18\x02 \x01(\tBt\x82\xce\x18p\n" +
 	"\x17INTERNAL_SERVICE_SECRET*QSecret for internal-service calls to the control plane (required when url is set)0\x01P\x01R\x15internalServiceSecret\x12\xb5\x01\n" +
 	"\x14managed_keys_per_org\x18\x03 \x01(\bB\x83\x01\x82\xce\x18\x7f\n" +
-	"*RELIANT_CONTROL_PLANE_MANAGED_KEYS_PER_ORG*QMint the managed Reliant key per (person, org), so each org's chats bill that orgR\x11managedKeysPerOrgB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
+	"*RELIANT_CONTROL_PLANE_MANAGED_KEYS_PER_ORG*QMint the managed Reliant key per (person, org), so each org's chats bill that orgR\x11managedKeysPerOrg\x12\xde\x01\n" +
+	"\x1cgit_user_token_caller_secret\x18\x04 \x01(\tB\x9d\x01\x82\xce\x18\x98\x01\n" +
+	"\x1cGIT_USER_TOKEN_CALLER_SECRET*tApi-server and worker: signs the caller assertion on a git user-token fetch from the control plane; unset sends none0\x01P\x01R\x18gitUserTokenCallerSecretB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
 
 var (
 	file_reliant_config_v1_control_plane_config_proto_rawDescOnce sync.Once

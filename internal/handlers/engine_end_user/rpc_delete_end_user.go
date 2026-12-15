@@ -35,25 +35,32 @@ func (s *Service) DeleteEndUser(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to delete the end user"))
 	}
-	revoked, err := s.deps.Tokens.RevokeEndUserTokens(ctx, key.OrgID, eu.ID)
-	switch {
-	case err == nil:
-	case errors.Is(err, accesstokenclient.ErrEndUserTokensUnsupported), errors.Is(err, tokenauthority.ErrEndUserTokensSelfHosted):
-		// No session token can exist here to revoke.
-		revoked = 0
-	default:
-		return nil, svcerr.WrapOr(err, svcerr.Unavailable("could not revoke the end user's session tokens; nothing was deleted"))
-	}
-	if err := s.deps.Shredder.ShredEndUser(ctx, key.OrgID, eu.ID); err != nil {
-		return nil, svcerr.WrapOr(err, svcerr.Internal("could not destroy the end user's data; nothing was deleted"))
-	}
-	deleted, err := s.deps.EndUsers.Delete(ctx, key.OrgID, eu.ID)
+	var revoked int64
+	err = s.deps.Lifecycle.WithEngineEndUserLifecycle(ctx, key.OrgID, eu.ID, func(ctx context.Context) error {
+		var err error
+		revoked, err = s.deps.Tokens.RevokeEndUserTokens(ctx, key.OrgID, eu.ID)
+		switch {
+		case err == nil:
+		case errors.Is(err, accesstokenclient.ErrEndUserTokensUnsupported), errors.Is(err, tokenauthority.ErrEndUserTokensSelfHosted):
+			// No session token can exist here to revoke.
+			revoked = 0
+		default:
+			return svcerr.WrapOr(err, svcerr.Unavailable("could not revoke the end user's session tokens; nothing was deleted"))
+		}
+		if err := s.deps.Shredder.ShredEndUser(ctx, key.OrgID, eu.ID); err != nil {
+			return svcerr.WrapOr(err, svcerr.Internal("could not destroy the end user's data; nothing was deleted"))
+		}
+		deleted, err := s.deps.EndUsers.Delete(ctx, key.OrgID, eu.ID)
+		if err != nil {
+			return err
+		}
+		if !deleted {
+			return svcerr.NotFound("end user")
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to delete the end user"))
-	}
-	if !deleted {
-		// Deleted by a concurrent call since it was read.
-		return nil, svcerr.NotFound("end user")
 	}
 	return connect.NewResponse(&pb.DeleteEndUserResponse{EndUserId: eu.ID, RevokedTokens: revoked}), nil
 }

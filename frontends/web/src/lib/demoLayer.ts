@@ -31,7 +31,15 @@
  *                    loop over its routes (applyDemoLayerToRouter, from
  *                    components/App.tsx once the boot has settled).
  *   routes.tsx       the How it was built route, the shell's floating card
- *                    (the frame's guide slot) and the layer's overlay.
+ *                    (the frame's guide slot), the layer's overlay, and the
+ *                    pages a phone keeps on the shell (holdsPhoneHandoff);
+ *                    and the root's beforeLoad, which resolves the old demo
+ *                    host's links in place (legacyHref).
+ *   lib/shell.ts     demoAppOrigin(): the page's own origin, so nothing leaves
+ *                    for the old demo host.
+ *   the tour         the whole-product journey `demo` (src/demoLayer/tour.tsx),
+ *                    registered by install.ts; it replaces the app's two
+ *                    journeys on the demo (Onboarding/journeys/registry.ts).
  *   Sidebar.tsx      the nav (How it was built in, Usage & billing and Settings out).
  *   dialog hosts     Add project, New workspace, Create organization: the
  *                    layer's "sign up for this" dialog instead (demoAccountDialog).
@@ -91,6 +99,19 @@ export interface DemoLayer {
   BuiltPage: ComponentType;
   /** Rendered in place of an account dialog. */
   AccountDialog: ComponentType<AccountDialogProps>;
+  /**
+   * Whether a phone stays on the shell at `pathname` rather than handing off
+   * to the phone surface (routes.tsx): the demo's pages with no phone twin,
+   * its welcome and How it was built.
+   */
+  holdsPhoneHandoff(pathname: string): boolean;
+  /**
+   * Where an old link of the demo host (the demo bundle's `/forge/demo?…`,
+   * `/demo`, …) resolves here, or null when `pathname` + `search` is not one.
+   * The root route asks on every navigation, before any route sees it
+   * (src/demoLayer/legacyLinks.ts).
+   */
+  legacyHref(pathname: string, search: Record<string, unknown>): string | null;
 }
 
 /**

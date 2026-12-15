@@ -48,7 +48,9 @@ import (
 // On a person's machine the daemon never drains (owner decision D6: never
 // block a user-owned machine): it reports AWAITING_OWNER and keeps serving.
 // Its owner's updater acts — Electron's, a package manager, or later the
-// self-update primitive — and stops it the way it always does.
+// self-update primitive — and stops it the way it always does. The owner can
+// also ask for this drain explicitly: `reliant daemon restart --drain`
+// (upgrade_owner.go).
 //
 // Background processes still die with a managed daemon at a restart, as at
 // any stop: KillAllRunning (daemon.go) is unchanged, and a pod roll ends
@@ -88,7 +90,10 @@ func (upgradeExitError) ExitCode() int { return UpgradeExitCode }
 // upgradeDrain is one daemon's drain state. The zero value is ready: a
 // daemonClient built as a literal (as tests do) needs no setup.
 type upgradeDrain struct {
-	mu sync.Mutex
+	// restartMu serializes owner acceptance with Apply, which can arm an
+	// exec-in-place swap. Never accept an owner restart during that swap.
+	restartMu sync.Mutex
+	mu        sync.Mutex
 	// status is what the heartbeat reports; nil is CURRENT.
 	status *reliantv1.DaemonUpgradeStatus
 	// draining is set once a managed daemon starts its drain; from then on
@@ -97,6 +102,11 @@ type upgradeDrain struct {
 	deadline time.Time
 	exited   bool
 	changed  chan struct{}
+	// ownerRequest is the RestartRequest.ID of the owner's restart being
+	// acted on (upgrade_owner.go), "" for none; ownerDraining is set while
+	// its drain runs.
+	ownerRequest  string
+	ownerDraining bool
 	// commands counts admitted daemon commands, including synchronous exec.run.
 	commands int
 	// teardownDone disarms the exit backstop once Start has finished teardown.
@@ -241,14 +251,21 @@ func (u *upgradeDrain) heartbeatStatus(running int) *reliantv1.DaemonUpgradeStat
 
 // publish replaces the status and wakes the heartbeat loop.
 func (u *upgradeDrain) publish(st *reliantv1.DaemonUpgradeStatus) {
+	u.publishStatus(st, false)
+}
+
+func (u *upgradeDrain) publishStatus(st *reliantv1.DaemonUpgradeStatus, self bool) {
 	u.mu.Lock()
+	defer u.mu.Unlock()
+	if self && (u.ownerDraining || u.exited) {
+		return
+	}
 	u.status = st
-	record := u.record
+	record, requestID := u.record, u.ownerRequest
 	if u.changed == nil {
 		u.changed = make(chan struct{}, 1)
 	}
 	changed := u.changed
-	u.mu.Unlock()
 
 	select {
 	case changed <- struct{}{}:
@@ -265,6 +282,8 @@ func (u *upgradeDrain) publish(st *reliantv1.DaemonUpgradeStatus) {
 			TargetVersion: st.GetTargetVersion(),
 			RolloutID:     st.GetRolloutId(),
 			Detail:        st.GetDetail(),
+			RequestID:     requestID,
+			Running:       int(st.GetToolCallsRunning()),
 		})
 	}
 }
@@ -416,25 +435,9 @@ func (d *daemonClient) runUpgradeDrain(ctx context.Context, req *reliantv1.Resta
 	if u.onReturn != nil {
 		defer u.onReturn()
 	}
-	_, restartWait, poll, _ := u.durations()
-	ticker := time.NewTicker(poll)
-	defer ticker.Stop()
-	for {
-		if u.onPoll != nil {
-			u.onPoll()
-		}
-		running := d.results.runningCount()
-		u.mu.Lock()
-		deadline := u.deadline
-		u.mu.Unlock()
-		if running == 0 || !time.Now().Before(deadline) {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
+	_, restartWait, _, _ := u.durations()
+	if !u.waitForRunning(ctx, d.results.runningCount, nil) {
+		return
 	}
 
 	running := d.results.runningCount()
@@ -471,6 +474,38 @@ func (d *daemonClient) runUpgradeDrain(ctx context.Context, req *reliantv1.Resta
 		Detail:         why,
 	})
 	u.upgradeExit()
+}
+
+// waitForRunning waits until running reports none or the drain's deadline
+// passes, re-reading both on every pass (the deadline can be brought
+// forward). onCount, when set, sees each count that differs from the last.
+// It reports false when ctx ended first.
+func (u *upgradeDrain) waitForRunning(ctx context.Context, running func() int, onCount func(int)) bool {
+	_, _, poll, _ := u.durations()
+	ticker := time.NewTicker(poll)
+	defer ticker.Stop()
+	last := -1
+	for {
+		if u.onPoll != nil {
+			u.onPoll()
+		}
+		n := running()
+		if onCount != nil && n != last {
+			onCount(n)
+		}
+		last = n
+		u.mu.Lock()
+		deadline := u.deadline
+		u.mu.Unlock()
+		if n == 0 || !time.Now().Before(deadline) {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-ticker.C:
+		}
+	}
 }
 
 // upgradeExit stops the runtime so Start returns ErrUpgradeExit, and bounds

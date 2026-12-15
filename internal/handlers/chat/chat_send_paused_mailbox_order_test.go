@@ -3,10 +3,14 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
 	"go.temporal.io/api/enums/v1"
@@ -14,8 +18,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -40,7 +46,7 @@ import (
 // environment because Execute reads activity.GetLogger.
 func drainThreadMailbox(t *testing.T, repo *db.Repo, chatID, threadID string) {
 	t.Helper()
-	drain := handlers.NewDrainAgentMessagesActivity(handlers.DrainAgentMessagesDeps{Store: repo, Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})})
+	drain := handlers.NewDrainAgentMessagesActivity(handlers.DrainAgentMessagesDeps{Store: rowreads.WithRepo(repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})})
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
 	env.RegisterActivity(drain.Execute)
 	_, err := env.ExecuteActivity(drain.Execute, handlers.DrainAgentMessagesInput{ChatID: chatID, Thread: threadID})
@@ -65,7 +71,7 @@ func newPausedSendService(repo *db.Repo, pause runs.PauseController) (*Service, 
 		exists: true, status: enums.WORKFLOW_EXECUTION_STATUS_RUNNING,
 	}}
 	return &Service{
-		deps: Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())},
+		deps: Deps{Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())},
 		runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: pause}),
 	}, temporal
 }
@@ -129,6 +135,40 @@ func TestSendMessage_PausedSendWithEmptyMailboxIsSaved(t *testing.T) {
 	remaining, err := store.ListQueuedAgentMessagesForThread(ctx, repo.ORM(), fx.rootThreadID)
 	require.NoError(t, err)
 	assert.Empty(t, remaining)
+}
+
+func TestSendMessage_PausedParamsNoticeWriteFailureDoesNotPreventResume(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Paused())
+	service, _ := newPausedSendService(repo, succeedingPauseController{})
+	called := false
+	writer := service.deps.Writer
+	service.deps.Writer = &MockMessageWriter{SaveMessageToThreadFunc: func(gotCtx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachments []string, style *int32) (*core.Message, error) {
+		// Saving the incoming user message precedes the best-effort notice.
+		if role == int32(reliantv1.MessageRole_MESSAGE_ROLE_USER) {
+			return writer.SaveMessageToThread(gotCtx, chatID, thread, role, content, workflowID, attachments, style)
+		}
+		called = true
+		assert.Equal(t, ctx, gotCtx)
+		assert.Equal(t, fx.chatID, chatID)
+		assert.Equal(t, fx.rootThreadID, thread)
+		assert.Equal(t, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), role)
+		assert.Equal(t, "Some of your params have changed, which may include mode, tools, temperature, or something else. Please continue as planned.", content)
+		require.NotNil(t, workflowID)
+		assert.Equal(t, fx.rootThreadID, *workflowID)
+		assert.Nil(t, attachments)
+		require.NotNil(t, style)
+		assert.Equal(t, int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN), *style)
+		wf, err := store.LoadWorkflow(ctx, repo.ORM(), fx.rootThreadID)
+		require.NoError(t, err)
+		assert.Equal(t, db.Paused(), wf.Status, "notice precedes resume")
+		return nil, errors.New("write failed")
+	}}
+	_, err := service.SendMessage(ctx, sendMessageRequest(t, fx.chatID, "go on"))
+	require.NoError(t, err)
+	assert.True(t, called)
 }
 
 // Only the target thread's mailbox decides: a message queued for another

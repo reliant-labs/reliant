@@ -100,6 +100,9 @@ var (
 	ErrProjectMergeSameProject = svcerr.FailedPrecondition("a project cannot be merged into itself; choose two different projects")
 	// ErrProjectMergeOtherOrg refuses merging projects of two organizations.
 	ErrProjectMergeOtherOrg = svcerr.FailedPrecondition("these projects are in different organizations; move one into the other's organization first, then merge them")
+
+	// ErrProjectMergeCheckoutMode refuses merging machine-free and checkout-backed projects.
+	ErrProjectMergeCheckoutMode = svcerr.FailedPrecondition("a no-checkout project cannot be merged with a checkout-backed project")
 )
 
 // TriggerChangeProjectMerged is the trigger_changes operation recording a

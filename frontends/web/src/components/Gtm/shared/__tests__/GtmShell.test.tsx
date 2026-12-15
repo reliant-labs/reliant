@@ -52,7 +52,7 @@ function renderGuarded(handlers: MockHandlers) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   render(
     <QueryClientProvider client={client}>
-      <GtmShell page="ideas">
+      <GtmShell page="strategy">
         <Page />
       </GtmShell>
     </QueryClientProvider>,

@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/pipeline"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants/grantstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -32,7 +33,7 @@ func TestCapabilityGrantsListAndRevoke(t *testing.T) {
 	require.NoError(t, err)
 	svc := pipeline.NewTestPipeline(t, pipeline.WithPipelineDeps(pipeline.Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{}, Pipeline: &configv1.PipelineConfig{Enabled: true},
-		Store: e.repo, Grants: g,
+		Store: rowreads.WithRepo(e.repo), Grants: g,
 	}))
 	f := grantstest.Seed(t, e.repo, adminID, org, "p-ada")
 	meta, _ := json.Marshal(core.CapabilityGrantRequest{Kind: core.ApprovalKindPipelineCapabilityGrant,

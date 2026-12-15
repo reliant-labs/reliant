@@ -15,7 +15,7 @@ import { FakeCookieBrowser, memoryStorage } from './fakeCookieJar'
 /**
  * The shared session through the REAL supabase-js client (the installed
  * auth-js), two hosts in one browser: app.reliantlabs.io and
- * forge.reliantlabs.io, each with its own client, storage view and lease
+ * second.reliantlabs.io, each with its own client, storage view and lease
  * owner, against a fake GoTrue that rotates refresh tokens and flags reuse
  * the way GoTrue's reuse detection does.
  */
@@ -130,7 +130,7 @@ describe('shared session through supabase-js', () => {
     seedExpiring(browser)
 
     const app = host(browser, 'app.reliantlabs.io', gotrue)
-    const forge = host(browser, 'forge.reliantlabs.io', gotrue)
+    const forge = host(browser, 'second.reliantlabs.io', gotrue)
     const [a, f] = await Promise.all([app.client.auth.getSession(), forge.client.auth.getSession()])
 
     expect(gotrue.refreshes).toEqual(['refresh-0'])
@@ -145,7 +145,7 @@ describe('shared session through supabase-js', () => {
     seedExpiring(browser)
 
     const app = host(browser, 'app.reliantlabs.io', gotrue, { lease: false })
-    const forge = host(browser, 'forge.reliantlabs.io', gotrue, { lease: false })
+    const forge = host(browser, 'second.reliantlabs.io', gotrue, { lease: false })
     await Promise.all([app.client.auth.getSession(), forge.client.auth.getSession()])
 
     expect(gotrue.refreshes).toEqual(['refresh-0', 'refresh-0'])
@@ -159,7 +159,7 @@ describe('shared session through supabase-js', () => {
       JSON.stringify(sessionJSON(0, Math.floor(Date.now() / 1000) + 3600)),
     )
     const app = host(browser, 'app.reliantlabs.io', gotrue)
-    const forge = host(browser, 'forge.reliantlabs.io', gotrue)
+    const forge = host(browser, 'second.reliantlabs.io', gotrue)
     await Promise.all([app.client.auth.getSession(), forge.client.auth.getSession()])
 
     const [a, f] = await Promise.all([app.client.auth.refreshSession(), forge.client.auth.refreshSession()])
@@ -170,14 +170,14 @@ describe('shared session through supabase-js', () => {
     expect([...gotrue.refreshes].sort()).toEqual(['refresh-0', 'refresh-1'])
   })
 
-  it('signing out on forge.* signs app.* out: storage is empty and app.* gets SIGNED_OUT', async () => {
+  it('signing out on second.* signs app.* out: storage is empty and app.* gets SIGNED_OUT', async () => {
     const browser = new FakeCookieBrowser()
     const gotrue = new FakeGoTrue()
     createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('app.reliantlabs.io') }).write(
       JSON.stringify(sessionJSON(0, Math.floor(Date.now() / 1000) + 3600)),
     )
     const app = host(browser, 'app.reliantlabs.io', gotrue)
-    const forge = host(browser, 'forge.reliantlabs.io', gotrue)
+    const forge = host(browser, 'second.reliantlabs.io', gotrue)
     expect((await app.client.auth.getSession()).data.session).not.toBeNull()
 
     const events: string[] = []
@@ -194,14 +194,14 @@ describe('shared session through supabase-js', () => {
     expect(events).toContain('SIGNED_OUT')
   })
 
-  it('a refresh on app.* is picked up by forge.*: its next getSession and a TOKEN_REFRESHED event', async () => {
+  it('a refresh on app.* is picked up by second.*: its next getSession and a TOKEN_REFRESHED event', async () => {
     const browser = new FakeCookieBrowser()
     const gotrue = new FakeGoTrue()
     createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('app.reliantlabs.io') }).write(
       JSON.stringify(sessionJSON(0, Math.floor(Date.now() / 1000) + 3600)),
     )
     const app = host(browser, 'app.reliantlabs.io', gotrue)
-    const forge = host(browser, 'forge.reliantlabs.io', gotrue)
+    const forge = host(browser, 'second.reliantlabs.io', gotrue)
     await Promise.all([app.client.auth.getSession(), forge.client.auth.getSession()])
 
     const events: { event: string; token?: string }[] = []
@@ -221,7 +221,7 @@ describe('shared session through supabase-js', () => {
     const browser = new FakeCookieBrowser()
     const gotrue = new FakeGoTrue()
     const app = host(browser, 'app.reliantlabs.io', gotrue)
-    const forge = host(browser, 'forge.reliantlabs.io', gotrue)
+    const forge = host(browser, 'second.reliantlabs.io', gotrue)
 
     // Two sign-ins started at once, one per host.
     await app.client.auth.signInWithOAuth({ provider: 'github', options: { skipBrowserRedirect: true } })

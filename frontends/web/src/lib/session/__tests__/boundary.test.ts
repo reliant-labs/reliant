@@ -4,13 +4,11 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * The session port builds in the public demo bundle, which forbids lib/auth,
- * store/authStore and @supabase (vite-plugin-demo-bundle.ts). So every module
- * of lib/session imports React, forge-web-runtime's `./session` (which
- * imports only React), or another lib/session module and nothing else,
- * type-only imports included: a type import of the auth store today is a
- * value import tomorrow. The demo build is the final word; this fails first,
- * in the unit lane, naming the import.
+ * The session port renders without lib/auth, store/authStore or @supabase
+ * (port.ts). So every module of lib/session imports React, forge-web-runtime's
+ * `./session` (which imports only React), or another lib/session module and
+ * nothing else, type-only imports included: a type import of the auth store
+ * today is a value import tomorrow. This fails naming the import.
  */
 
 const ALLOWED = new Set(["react", "@reliantlabs/forge-web-runtime/session"]);

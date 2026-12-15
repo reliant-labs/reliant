@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,7 +27,7 @@ import (
 func TestLaunchNoMachineRecordsItOnTheChat(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
@@ -46,7 +48,7 @@ func TestLaunchNoMachineRecordsItOnTheChat(t *testing.T) {
 func TestLaunchNoMachineRefusesAWorkflowThatHardRequiresAMachine(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	_, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://parallel-compete",
@@ -69,7 +71,7 @@ func TestLaunchNoMachineRefusesAWorkflowThatHardRequiresAMachine(t *testing.T) {
 func TestLaunchClientParamsCannotWriteEngineInjectedInputs(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	params := mockModelParams(t)
 	params["unattended"] = structpb.NewBoolValue(true)
@@ -94,7 +96,7 @@ func TestLaunchClientParamsCannotWriteEngineInjectedInputs(t *testing.T) {
 func TestLaunchUnattendedIsAnEngineInjectedInput(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 
 	_, err := launcher.Launch(ctx, Event{Kind: core.TriggerEventKindSchedule, DedupeKey: uuid.NewString()}, Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
@@ -110,7 +112,7 @@ func TestLaunchUnattendedIsAnEngineInjectedInput(t *testing.T) {
 // NoMachine and DaemonID contradict each other.
 func TestLaunchNoMachineWithADaemonIsInvalid(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
-	launcher, _ := newTestLauncher(t, repo, &fakeStarter{})
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
 
 	_, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
@@ -126,7 +128,7 @@ func TestLaunchNoMachineWithADaemonIsInvalid(t *testing.T) {
 // daemon, as every no-machine chat does.
 func TestLaunchNoMachineRefusesAMachineBoundWorktree(t *testing.T) {
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
-	launcher, _ := newTestLauncher(t, repo, &fakeStarter{})
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
 
 	daemonID := "daemon-" + uuid.NewString()
 	branchWorktreeID := uuid.NewString()
@@ -191,7 +193,7 @@ nodes:
 	}))
 
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 	_, err = launcher.Launch(ctx, Event{
 		Kind: core.TriggerEventKindSchedule, TriggerID: triggerID, DedupeKey: "fire-" + uuid.NewString(), OccurredAt: now,
 	}, Spec{
@@ -224,7 +226,7 @@ func TestAutomationPrecedenceSurvivesTriggerDeletion(t *testing.T) {
 		Config: []byte(`{"interval":"1h"}`), CreatedAt: now, UpdatedAt: now,
 	}))
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 	result, err := launcher.Launch(ctx, Event{
 		Kind: core.TriggerEventKindSchedule, TriggerID: triggerID, DedupeKey: "fire-" + uuid.NewString(), OccurredAt: now,
 	}, Spec{
@@ -272,7 +274,7 @@ func TestLaunchAutomationBuildsInputsFromTheProjectWorkflow(t *testing.T) {
 	}))
 
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, repo, starter)
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 	_, err = launcher.Launch(ctx, Event{
 		Kind: core.TriggerEventKindSchedule, TriggerID: triggerID, DedupeKey: "fire-" + uuid.NewString(), OccurredAt: now,
 	}, Spec{
@@ -283,4 +285,43 @@ func TestLaunchAutomationBuildsInputsFromTheProjectWorkflow(t *testing.T) {
 	inputs := starter.lastRootInput(t).Inputs
 	assert.Equal(t, "prod", inputs["env"], "the project workflow's default")
 	assert.NotContains(t, inputs, "owner", "the account workflow's defaults are not the run's")
+}
+
+// A project with no checkout is on no machine: a chat in it runs with no
+// machine whether or not the caller said so, and one naming a machine is
+// refused.
+func TestLaunchInAProjectWithNoCheckoutRunsWithNoMachine(t *testing.T) {
+	repo, ctx, _, _ := launchFixture(t)
+	now := time.Now().UTC()
+	projectID := "no-checkout-" + uuid.NewString()
+	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		ID: projectID, UserID: launchTestUserID, Name: "GTM", Path: "/reliant/no-checkout/" + projectID,
+		NoCheckout: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
+	}))
+	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+		ID: uuid.NewString(), Name: "main", Path: "/reliant/no-checkout/" + projectID, Branch: "main", BaseBranch: "main",
+		ProjectID: projectID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true,
+		CreatedAt: now, UpdatedAt: now, LastActive: now,
+	}))
+	starter := &fakeStarter{}
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+
+	result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
+		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
+		Params: mockModelParams(t), Messages: userSeed("draft a post"),
+	})
+	require.NoError(t, err)
+	chat, err := store.GetChat(ctx, repo.ORM(), result.Chat.ID)
+	require.NoError(t, err)
+	assert.True(t, chat.NoMachine, "no machine, though the caller did not say so")
+	assert.Nil(t, chat.ActiveDaemonID)
+
+	_, err = launcher.Launch(ctx, chatStartEvent(), Spec{
+		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent", DaemonID: "daemon-1",
+		Params: mockModelParams(t), Messages: userSeed("go"),
+	})
+	var validation *ValidationError
+	require.True(t, errors.As(err, &validation), "got %T: %v", err, err)
+	assert.Equal(t, ValidationFailedPrecondition, validation.Kind)
+	assert.Contains(t, validation.Error(), "no checkout")
 }

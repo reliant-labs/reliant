@@ -24,7 +24,7 @@ import { MACHINE_BURST } from "@/components/Billing/machineSpecs";
 import { hasUsableDaemonForOnboarding } from "../usableDaemon";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
 import { useCloudEligibility } from "@/hooks/useOnboardingQueries";
-import { ConnectWait } from "../ConnectWait";
+import { CONNECT_WAIT_PERSON_MS, ConnectWait } from "../ConnectWait";
 import { RedeemCouponForm } from "@/components/RedeemCouponForm";
 import { RedeemedCouponKind } from "@/services/controlPlane/reliantAI";
 import { useBundledDaemonPending } from "@/hooks/useBundledDaemonPending";
@@ -95,6 +95,10 @@ export function ComputeStep({
   // The user chose to stop waiting for the first machine list. Only offered
   // once the wait is slow (ConnectWait), so it never races detection.
   const [gaveUpWaiting, setGaveUpWaiting] = useState(false);
+  // The machine the person approved in the pairing panel, by hostname: from
+  // then on the wait below is on that machine, not on them.
+  // Empty when the CLI reported no hostname.
+  const [approved, setApproved] = useState<{ host: string } | null>(null);
   // A packaged desktop build ships its own daemon, but it does not REGISTER
   // until after sign-in — measured at ~1.2s post-restart on prod, though the
   // renderer only learns of it when the daemon-connected event lands. Until
@@ -779,14 +783,41 @@ export function ComputeStep({
           {onPhone ? (
             <PhoneLocalSteps plan={plan} />
           ) : (
-            <PairMachinePanel mode="bootstrap" onConnected={handleLocalContinue} />
+            <PairMachinePanel
+              mode="bootstrap"
+              onConnected={handleLocalContinue}
+              onApproved={(machine) => setApproved({ host: machine.hostname })}
+            />
           )}
-          <ConnectWait
-            label="Looking for your computer"
-            onRetry={() => refreshDaemons?.()}
-            daemons={daemons}
-            unreachable={registryUnreachable}
-          />
+          {/* Two waits, timed separately. Until a machine is approved the
+              person still has steps to do, so "slow" is minutes away and says
+              what is left; once approved the wait is on the machine, so the
+              clock restarts (the key) and 30s is slow again. */}
+          {approved ? (
+            <ConnectWait
+              key="approved"
+              label={`Waiting for ${approved.host || "your computer"} to connect`}
+              onRetry={() => refreshDaemons?.()}
+              daemons={daemons}
+              unreachable={registryUnreachable}
+              pairedHost={approved.host || "Your computer"}
+              slowMessage={`${approved.host || "Your computer"} was approved but has not connected yet.`}
+            />
+          ) : (
+            <ConnectWait
+              key="person"
+              label="Looking for your computer"
+              onRetry={() => refreshDaemons?.()}
+              daemons={daemons}
+              unreachable={registryUnreachable}
+              slowAfterMs={CONNECT_WAIT_PERSON_MS}
+              slowMessage={
+                onPhone
+                  ? "No computer has connected yet. Finish setting it up from your laptop."
+                  : "No computer has connected yet. Run the command above on it, then enter the code it prints."
+              }
+            />
+          )}
         </>
       )}
 

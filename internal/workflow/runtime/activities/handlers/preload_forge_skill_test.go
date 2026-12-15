@@ -38,6 +38,7 @@ func TestWithForgeStartHere(t *testing.T) {
 		name      string
 		requested []string
 		catalog   []cfgpkg.StoredSkill
+		readOnly  bool
 		want      []string
 		wantAdded []string
 	}{
@@ -47,6 +48,23 @@ func TestWithForgeStartHere(t *testing.T) {
 			catalog:   forgeProject,
 			want:      []string{"general-agent", forgeStartHereSkill},
 			wantAdded: []string{forgeStartHereSkill},
+		},
+		{
+			name:      "an agent that writes no files (researcher, planner, reviewer): nothing added",
+			requested: []string{"research-methodology"},
+			catalog:   forgeProject,
+			readOnly:  true,
+			want:      []string{"research-methodology"},
+		},
+		{
+			name:      "the forge project is a nested repo, not the root: nothing added",
+			requested: []string{"general-agent"},
+			catalog: []cfgpkg.StoredSkill{generalAgent, func() cfgpkg.StoredSkill {
+				s := forgeStartHereEntry()
+				s.Metadata = map[string]string{skillscore.ForgeProjectRepoMetadataKey: "api"}
+				return s
+			}()},
+			want: []string{"general-agent"},
 		},
 		{
 			name:      "not a forge project: nothing added",
@@ -97,11 +115,19 @@ func TestWithForgeStartHere(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, added := withForgeStartHere(tc.requested, tc.catalog)
+			got, added := withForgeStartHere(tc.requested, tc.catalog, !tc.readOnly)
 			require.Equal(t, tc.want, got)
 			require.Equal(t, tc.wantAdded, added)
 		})
 	}
+}
+
+func TestOffersFileWrites(t *testing.T) {
+	t.Parallel()
+	require.False(t, offersFileWrites(nil))
+	require.False(t, offersFileWrites([]tools.Tool{tools.NewViewTool()}), "a read-only agent writes nothing")
+	require.True(t, offersFileWrites([]tools.Tool{tools.NewViewTool(), tools.NewEditTool()}))
+	require.True(t, offersFileWrites([]tools.Tool{tools.NewWriteTool()}))
 }
 
 // Reliant's catalog has TWO skills named "forge": the synthesized namespace
@@ -137,7 +163,7 @@ func TestBuildSeededSkillMessages_SameNameDifferentSkillsBothArrive(t *testing.T
 func TestForgeStartHerePreload_IsWhatTheCLIPrints(t *testing.T) {
 	dir, stored := discoverForgeProjectCatalog(t)
 
-	requested, added := withForgeStartHere([]string{"general-agent"}, stored)
+	requested, added := withForgeStartHere([]string{"general-agent"}, stored, true)
 	require.Equal(t, []string{forgeStartHereSkill}, added, "a forge project root must get the start-here skill")
 
 	msgs, injected, oversized, missing := buildSeededSkillMessages(&cfgpkg.Config{Skills: stored}, requested)
@@ -224,7 +250,7 @@ func discoverForgeProjectCatalog(t *testing.T) (string, []cfgpkg.StoredSkill) {
 		for _, d := range snap.Definitions {
 			forgeProjectCatalog.stored = append(forgeProjectCatalog.stored, cfgpkg.StoredSkill{
 				SkillPath: d.SkillPath, Name: d.Name, Description: d.Description, Scope: string(d.Scope),
-				Body: d.Body, HasChildren: d.HasChildren, Source: d.Source,
+				Body: d.Body, HasChildren: d.HasChildren, Source: d.Source, Metadata: d.Metadata,
 			})
 		}
 	})

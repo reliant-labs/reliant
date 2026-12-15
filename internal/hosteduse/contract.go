@@ -35,6 +35,9 @@ type Service interface {
 type Store interface {
 	CreateHostedHTTPActionTicket(context.Context, core.HostedHTTPActionTicket) (bool, error)
 	RedeemHostedHTTPActionTicket(context.Context, string, string, string) (*core.HostedHTTPActionTicket, error)
+	// GetRunDefinitionProvenance is what the run's root load recorded about
+	// the definition it resolved, read before a secret is resolved for it.
+	GetRunDefinitionProvenance(ctx context.Context, runID string) (*core.RunDefinitionProvenance, error)
 }
 
 // Deps configures the durable store and separately authenticated controller hop.

@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/daemonplacement"
+
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -53,6 +55,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/streaming"
@@ -260,6 +263,21 @@ type Harness struct {
 type harnessConfig struct {
 	toolExecutor toolexec.ToolExecutor
 	mcpBinder    toolexec.MCPContextBinder
+	toolsOptions []func(*tools.ToolsOptions)
+	daemonClient daemon.Client
+}
+
+// WithDaemonClient swaps the daemon client the default in-process tool
+// executor hands its tools (default: daemon.NewLocalClient()), for a story
+// whose tool must reach a real daemon.
+func WithDaemonClient(c daemon.Client) HarnessOption {
+	return func(cfg *harnessConfig) { cfg.daemonClient = c }
+}
+
+// WithToolsOptions edits the ToolsOptions the story's ToolsFactory is built
+// from, for the dependencies a story supplies itself (the secret-exec ones).
+func WithToolsOptions(edit func(*tools.ToolsOptions)) HarnessOption {
+	return func(c *harnessConfig) { c.toolsOptions = append(c.toolsOptions, edit) }
 }
 
 // WithMCPBinder swaps the MCP binder call_llm discovers MCP tools through.
@@ -353,11 +371,20 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		LastActive: now,
 	}), "create story project's main worktree")
 
-	toolsFactory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: s.Repo, Planning: planningtest.New(t, s.Repo)})
+	toolsOpts := &tools.ToolsOptions{Repo: s.Repo, Planning: planningtest.New(t, s.Repo)}
+	for _, edit := range cfg.toolsOptions {
+		edit(toolsOpts)
+	}
+	toolsFactory := tools.NewToolsFactory(toolsOpts)
 
 	executor := cfg.toolExecutor
 	if executor == nil {
-		executor = newLocalDaemonExecutor(toolsFactory)
+		local := newLocalDaemonExecutor(toolsFactory)
+		if cfg.daemonClient != nil {
+			local.client = cfg.daemonClient
+			local.inner.SetDaemonClient(cfg.daemonClient)
+		}
+		executor = local
 	}
 
 	resolver := func(ctx context.Context, userID string, prefs models.Preferences, o ...llm.DriverOption) (llm.Driver, error) {
@@ -375,7 +402,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	// builds it (internal/app NewRunLauncher). nil prober: triggers never ask for a
 	// greenfield probe.
 	pause := workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: s.Temporal, Store: s.Repo, Workflows: store.NewWorkflowExtStore(s.Repo.ORM())})
-	triggerLauncher := launch.New(launch.Deps{Store: s.Repo, Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: s.Repo, Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: s.Repo, Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
+	triggerLauncher := launch.New(launch.Deps{Store: s.Repo, Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), Installs: daemonplacement.NewRecords(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(s.Repo), Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: s.Repo, Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
 
 	progress := &atomic.Int64{}
 	temporalWorker, _, err := workersetup.NewWorker(&workersetup.Config{
@@ -423,9 +450,11 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		StepExecutions:   store.NewStepExecutionExtStore(s.Repo.ORM()),
 		Logger:           slog.Default(),
 		Config:           &typedconfig.Config{},
-		Repo:             s.Repo,
+		Repo:             rowreads.WithRepo(s.Repo),
+		Writer:           s.Repo,
 		TriggerReads:     store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Chats:            chataccess.NewFromORM(s.Repo.ORM()),
+		Projects:         projectaccess.NewFromORM(s.Repo.ORM()),
 		ChatRows:         store.NewChatExtStore(s.Repo.ORM()),
 		ChatViews:        store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		QuestionResolver: questions.NewFromRepo(s.Repo),
@@ -474,7 +503,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	triggerSvc, err := trigger.New(trigger.Deps{
 		Logger:         slog.Default(),
 		Config:         &typedconfig.Config{},
-		Repo:           s.Repo,
+		Repo:           rowreads.WithRepo(s.Repo),
 		Chats:          store.NewChatExtStore(s.Repo.ORM()),
 		Owners:         triggerOwners(t, s.Repo),
 		Firings:        store.NewTriggerEventExtStore(s.Repo.ORM()),

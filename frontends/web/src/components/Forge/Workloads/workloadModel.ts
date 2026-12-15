@@ -32,10 +32,10 @@ import type { RangePreset } from "@/services/controlPlane/observability/window";
 import { ENV_ALL } from "../Console/envScope";
 import { alertService } from "../Observability/Home/homeModel";
 import { checksOf, promoterOf, type ChecksSummary } from "../Releases/releaseModel";
-import { HEALTH_STATUS } from "./health";
+import { HEALTH_STATUS, healthStatusOf } from "./health";
 import { jobFailurePhrase } from "./plainHealth";
 
-export { HEALTH_STATUS };
+export { HEALTH_STATUS, healthStatusOf };
 
 // ── Vocabulary ──────────────────────────────────────────────────────────────
 

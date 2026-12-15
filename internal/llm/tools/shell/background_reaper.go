@@ -434,33 +434,21 @@ func (m *BackgroundManager) reapAll(candidates map[*BackgroundProcess]string, de
 	return reaped
 }
 
-// reap stops one claimed process, saying why in the daemon log and, once
-// it has stopped, in its output.
+// reap stops one claimed process, saying why in the daemon log and, as it
+// ends, in its output (StopProcess).
 func (m *BackgroundManager) reap(process *BackgroundProcess, reason string) bool {
 	idle := m.now().Sub(process.activity.At())
 	logging.Info("Reaping background process",
 		"id", process.ID, "chat_id", process.ChatID, "thread_id", process.ThreadID,
 		"command", process.Command, "working_dir", process.WorkingDir, "pid", process.GetPID(),
 		"idle", idle.Round(time.Second).String(), "reason", reason)
-	if err := m.KillProcess(process.ID); err != nil {
-		logging.Warn("Failed to reap background process", "id", process.ID, "error", err)
-		return false
-	}
-
 	note := "[reliant] Stopped this background process: " + reason + "."
 	if strings.HasPrefix(reason, idleReasonPrefix) {
 		note += " Start a server that must outlive its chat with keep_alive: true."
 	}
-	process.outputMu.Lock()
-	defer process.outputMu.Unlock()
-	process.outputSeq++
-	process.combinedOutput = append(process.combinedOutput, OutputLineWithSeq{Type: "stderr", Text: note, Sequence: process.outputSeq})
-	// The stderr buffer only once the command has stopped writing to it: an
-	// adopted command's own writers fill it without outputMu.
-	select {
-	case <-process.done:
-		process.stderr.WriteString(note + "\n")
-	default:
+	if err := m.StopProcess(process.ID, note); err != nil {
+		logging.Warn("Failed to reap background process", "id", process.ID, "error", err)
+		return false
 	}
 	return true
 }

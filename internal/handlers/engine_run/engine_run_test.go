@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowcatalog"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 const (
@@ -179,7 +181,7 @@ func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 }
 
 func (f *fixture) deps() engine_run.Deps {
-	return engine_run.Deps{Runs: f.runs, Records: f.records, Events: f.events, Gate: f.gate, Admission: f.admission, Orgs: f.orgs, EndUsers: f.endUsers, Catalog: f.catalog, AppProjects: f.appProjects}
+	return engine_run.Deps{Logger: slog.Default(), Config: &config.Config{}, Runs: f.runs, Records: f.records, Events: f.events, Gate: f.gate, Admission: f.admission, Orgs: f.orgs, EndUsers: f.endUsers, Catalog: f.catalog, AppProjects: f.appProjects}
 }
 
 func (f *fixture) client(t *testing.T) enginev1connect.EngineRunServiceClient {

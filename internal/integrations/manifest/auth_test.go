@@ -126,7 +126,7 @@ func TestAuthValidationErrors(t *testing.T) {
 	cases := map[string]struct{ doc, want string }{
 		"two methods, one arm each": {sub("- delegated: { broker: acme-broker }", "- { delegated: { broker: acme-broker }, basic: {} }"), "oneof"},
 		"duplicate kind":            {sub("- basic: { username_param: tenant, password_label: Secret }", "- api_key: { in: header, name: X-Key }"), "connection.auth[3]: api_key is declared twice"},
-		"empty method":              {sub("- delegated: { broker: acme-broker }", "- {}"), "connection.auth[0]: exactly one of oauth2, api_key, basic or delegated"},
+		"empty method":              {sub("- delegated: { broker: acme-broker }", "- {}"), "connection.auth[0]: exactly one of oauth2, api_key, basic, delegated or mcp_oauth"},
 		"http token url":            {sub(`token_url: "https://{{ connection.params.tenant }}.acme.example/oauth/token"`, "token_url: http://acme.example/oauth/token"), "connection.auth[1].oauth2.token_url"},
 		"undeclared param in url":   {sub(`authorize_url: "https://{{ connection.params.tenant }}`, `authorize_url: "https://{{ connection.params.shop }}`), `unknown connection param "shop"`},
 		"param is not whole label":  {sub(`base_url: "https://{{ connection.params.tenant }}.acme`, `base_url: "https://x{{ connection.params.tenant }}.acme`), "connection.base_url: a templated host label must be exactly"},

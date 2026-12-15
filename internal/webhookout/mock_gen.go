@@ -517,7 +517,7 @@ func (m *MockSecrets) RotateWebhookEndpointSecretCalls() []MockSecretsRotateWebh
 var _ Secrets = (*MockSecrets)(nil)
 
 // forge:section MockDeliveries
-// forge:hash=1cf962de9e54881c6300cd14a26a5f8325794a8e001cf69160225d67388d5f4d
+// forge:hash=b8f9def0a3ffe7e27629a54b2ba188a02021de53be52ce7f33f5eb9020b8d8b6
 
 // MockDeliveries is a test mock for the Deliveries interface.
 //
@@ -531,6 +531,7 @@ type MockDeliveries struct {
 	LoadWebhookDeliveryFunc              func(context.Context, string) (*core.WebhookDelivery, error)
 	ListWebhookDeliveriesForEndpointFunc func(context.Context, string, core.WebhookDeliveryStatus, time.Time, string, int) ([]*core.WebhookDelivery, error)
 	ReopenWebhookDeliveryFunc            func(context.Context, string) error
+	UnreopenWebhookDeliveryFunc          func(context.Context, string, core.WebhookDeliveryStatus, *time.Time) error
 }
 
 // LoadWebhookDelivery records the call and delegates to LoadWebhookDeliveryFunc when set.
@@ -558,6 +559,15 @@ func (m *MockDeliveries) ReopenWebhookDelivery(ctx context.Context, id string) e
 		return m.ReopenWebhookDeliveryFunc(ctx, id)
 	}
 	return contractkit.MockNotSet("MockDeliveries", "ReopenWebhookDelivery")
+}
+
+// UnreopenWebhookDelivery records the call and delegates to UnreopenWebhookDeliveryFunc when set.
+func (m *MockDeliveries) UnreopenWebhookDelivery(ctx context.Context, id string, status core.WebhookDeliveryStatus, completedAt *time.Time) error {
+	m.Recorder.Record("UnreopenWebhookDelivery", ctx, id, status, completedAt)
+	if m.UnreopenWebhookDeliveryFunc != nil {
+		return m.UnreopenWebhookDeliveryFunc(ctx, id, status, completedAt)
+	}
+	return contractkit.MockNotSet("MockDeliveries", "UnreopenWebhookDelivery")
 }
 
 // MockDeliveriesLoadWebhookDeliveryCall is one recorded call of MockDeliveries.LoadWebhookDelivery, one
@@ -623,6 +633,30 @@ func (m *MockDeliveries) ReopenWebhookDeliveryCalls() []MockDeliveriesReopenWebh
 		var r MockDeliveriesReopenWebhookDeliveryCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockDeliveriesUnreopenWebhookDeliveryCall is one recorded call of MockDeliveries.UnreopenWebhookDelivery, one
+// field per parameter.
+type MockDeliveriesUnreopenWebhookDeliveryCall struct {
+	Ctx         context.Context
+	ID          string
+	Status      core.WebhookDeliveryStatus
+	CompletedAt *time.Time
+}
+
+// UnreopenWebhookDeliveryCalls returns every recorded UnreopenWebhookDelivery call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UnreopenWebhookDelivery").
+func (m *MockDeliveries) UnreopenWebhookDeliveryCalls() []MockDeliveriesUnreopenWebhookDeliveryCall {
+	var out []MockDeliveriesUnreopenWebhookDeliveryCall
+	for _, c := range m.Recorder.Calls("UnreopenWebhookDelivery") {
+		var r MockDeliveriesUnreopenWebhookDeliveryCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(core.WebhookDeliveryStatus)
+		r.CompletedAt, _ = c.Args[3].(*time.Time)
 		out = append(out, r)
 	}
 	return out

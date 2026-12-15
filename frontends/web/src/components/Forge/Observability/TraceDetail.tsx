@@ -12,14 +12,18 @@
  * A trace that began in a browser carries the session it ran in
  * (`rum.sessionId` on its browser spans), and opens that session — its
  * timeline and, when recorded, its masked replay — at the trace's start.
+ *
+ * A trace with GenAI spans opens on its AI steps with the trace's scores
+ * (ScoresService), and its conversation opens that conversation's AI session.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowLeft, Flame, FileText, LineChart, MonitorPlay } from "lucide-react";
 
 import Card, { CardHeader } from "@/components/forge-ui/card";
 import Button from "@/components/forge-ui/button";
 import { useTrace } from "@/hooks/observability-queries";
+import { lensScoresOf, useTraceScores } from "@/hooks/genai-queries";
 import type { ObsScope, Span } from "@/services/controlPlane/observability/types";
 import { keepsLastResult } from "@/services/controlPlane/observability/quota";
 import type { RangePreset } from "@/services/controlPlane/observability/window";
@@ -46,6 +50,8 @@ import { traceBuildsOf, type TraceBuilds } from "./traceBuilds";
 import { Foldable } from "./detailDensity";
 import { GenAISteps } from "./genai/GenAISteps";
 import { hasGenAI } from "./genai/genaiTrace";
+import { aiKeyToken } from "./genai/aiSessions";
+import { GenAIMessages, isGenAISpan } from "./genai/GenAIMessages";
 
 export function TraceDetail({
   scope,
@@ -84,6 +90,7 @@ export function TraceDetail({
   const genai = hasGenAI(spans);
   const [lens, setLens] = useState<"steps" | "waterfall">("steps");
   const showSteps = genai && lens === "steps";
+  const scores = useTraceScores(scope, traceId, spans, genai);
 
   const back = (
     <Button
@@ -242,7 +249,15 @@ export function TraceDetail({
             </div>
           )}
           {showSteps ? (
-            <GenAISteps spans={spans} selectedSpanId={selected?.spanId} onSelect={(next) => navigate({ span: next }, { replace: true })} />
+            <GenAISteps
+              spans={spans}
+              selectedSpanId={selected?.spanId}
+              onSelect={(next) => navigate({ span: next }, { replace: true })}
+              scores={lensScoresOf(scores)}
+              onOpenConversation={(conversationId) =>
+                navigate({ view: "ai", aiBy: undefined, f: [aiKeyToken(undefined, conversationId)], trace: undefined, span: undefined, cursor: undefined })
+              }
+            />
           ) : (
             <TraceWaterfall
               spans={spans}
@@ -258,6 +273,7 @@ export function TraceDetail({
           <SpanDetails
             span={selected}
             metadataOnly={showSteps}
+            messages={showSteps && isGenAISpan(selected) ? <GenAIMessages scope={scope} spans={spans} traceId={traceId} span={selected} /> : null}
             originMs={extent?.startMs ?? selected.startMs}
             onLogs={() => navigate({ view: "logs", trace: traceId, span: selected.spanId, q: undefined, service: undefined })}
             profiles={profilesOf(selected.service)}
@@ -281,6 +297,7 @@ const SESSION_LEAD_MS = 2_000;
 function SpanDetails({
   span,
   metadataOnly,
+  messages,
   originMs,
   onLogs,
   profiles,
@@ -291,6 +308,8 @@ function SpanDetails({
   span: Span;
   /** Raw attributes, events and status text can contain captured AI content. */
   metadataOnly: boolean;
+  /** The selected AI step's captured messages (GenAIMessages), read only from GenAIContentService. */
+  messages: ReactNode;
   originMs: number;
   onLogs: () => void;
   /** Whether the span's service has profiles to open (serviceSignals.ts). */
@@ -359,6 +378,7 @@ function SpanDetails({
             </ul>
           </section>
         )}
+        {messages}
         {metadataOnly ? (
           <p className="text-xs text-ink-muted">
             Raw attributes, events and status messages are hidden in AI steps because they may contain captured content.

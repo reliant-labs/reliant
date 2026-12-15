@@ -65,7 +65,7 @@ func (s *Service) moveUnservableModels(ctx context.Context, userID string, chat 
 func (s *Service) postModelFallbackNotices(ctx context.Context, chatID, workflowID, thread string, subs []launch.ModelSubstitution) {
 	warning := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_WARNING)
 	for _, sub := range subs {
-		if _, err := s.deps.Repo.SaveMessageToThread(ctx, chatID, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sub.Notice, &workflowID, nil, &warning); err != nil {
+		if _, err := s.deps.Writer.SaveMessageToThread(ctx, chatID, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sub.Notice, &workflowID, nil, &warning); err != nil {
 			// The switch itself already happened; only the notice is lost.
 			logging.WarnContext(ctx, "Failed to save the model fallback notice", "error", err, "chatID", chatID)
 		}

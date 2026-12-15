@@ -3,8 +3,11 @@ package approval
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/pkg/config"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -66,6 +69,7 @@ func newEngineFixture(t *testing.T) *engineFixture {
 	f := &engineFixture{repo: db.NewTestRepo(t), temporal: &mockTemporalSignalClient{}, authority: tokenauthority.NewMemory()}
 	pause := workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: f.temporal, Store: f.repo, Workflows: store.NewWorkflowExtStore(f.repo.ORM())})
 	f.svc = NewTestApproval(t, WithApprovalDeps(Deps{
+		Logger: slog.Default(), Config: &config.Config{}, Connections: &MockProposalConnections{},
 		Repo: f.repo, Approvals: store.NewApprovalExtStore(f.repo.ORM()), Chats: store.NewChatExtStore(f.repo.ORM()),
 		Signals: pause, Deciders: store.NewWorkflowExtStore(f.repo.ORM()),
 	}))

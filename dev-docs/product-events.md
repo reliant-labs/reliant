@@ -112,6 +112,13 @@ The chat and run events, and their props:
 | `workflow_started` | worker | `workflow_id`, `workflow_name`, `workflow_type`, `chat_id`, `project_id`, `is_workspace`, `is_child`, `model_id`, `presets`, `preset_types`, `providers`, `origin` |
 | `workflow_ended` | worker | `workflow_started`'s, plus `duration_ms`, `success`, `error_message`, `iterations` |
 
+`project_opened` is the web app's (`store/projectStore.ts` `selectProject`,
+client `web` or `electron`): a person opening a project in the UI, with
+`project_id` and `is_git_repo`. Until reliant#3444 the API server also sent one
+from every `GetProject` read, which counted reads (a refresh, a link lookup), not
+opens; that emitter is gone, so `GetProject` can declare `NO_SIDE_EFFECTS`. Like
+every web event it is sent only with the user's analytics consent.
+
 **`origin` is who started the chat** (`chats.origin`, `core.ChatOriginLabel`):
 `user` for a chat a person started, `automation` (a schedule, webhook,
 integration or workflow event), `agent` (an agent started it through the API),
@@ -141,7 +148,15 @@ first session.
 (`components/PageVisitTracker.tsx`). `page_name` is the matched route template
 (`/project/$projectId`), never the URL, so ids, query strings and hashes (a claim
 link's token rides the hash) cannot reach the event's own properties;
-`previous_page` is the previous template. (The browser SDK separately stamps the
+`previous_page` is the previous template. Every visit carries `brand_journey`
+(`reliant` | `forge` | `demo`: the brand the page load wears, which follows the
+visitor's journey, never the host) and `brand_entry` (what chose it:
+`journey_param` | `claim` | `held_journey` | `session` | `tour` | `override` |
+`none`), because one `service.name`, `reliant-web`, covers every host and
+journey (it was `forge-web` for the forge brand before the single sign-in host;
+dashboards filtered on `forge-web` union both names for the cutover window).
+They are not the landing picker's `journey` (`forge` | `workflows`), which rides
+the first visit only. (The browser SDK separately stamps the
 page URL as `location.href` on every span, product events included; the runtime
 leaves scrubbing that attribute to the ingest side.) A search-only change is not a visit. It goes through `trackEvent`, so
 the analytics toggle, dev mode and `OTEL_ENDPOINT` gate it like every web event.
@@ -340,7 +355,7 @@ from `frontends/web/src/components/Claim/useClaimFlow.ts`, and never the token:
 `existing-account`. The control plane sends its own `signup` event with
 `source=claimable_deploy` at completion; the web does not duplicate it.
 
-## Forge first run (empty `/apps` on forge.reliantlabs.io)
+## Forge first run (empty `/apps` on the forge brand)
 
 `components/ForgeShell/ForgeFirstRun.tsx`. Ids only, never a command line:
 
@@ -351,6 +366,46 @@ from `frontends/web/src/components/Claim/useClaimFlow.ts`, and never the token:
 
 The public demo's `demo_cta_clicked` has `cta` `deploy` (Deploy yours free, to
 reliantlabs.io/products/forge#start), `signup` or `install`.
+
+## Sign-in helper reachability (`oauth_helper_probe_changed`)
+
+The web app reaches the localhost sign-in helper (`reliant auth serve`, or the
+daemon's built-in one) at `http://127.0.0.1:19284/health` while the Claude /
+Codex connect panel is open. `lib/oauth-local.ts` classifies every probe and
+`lib/oauthHelperProbeTelemetry.ts` records it, **once per change of outcome in a
+page**, not once per poll:
+
+| prop | value |
+| --- | --- |
+| `outcome` | `ok`, `network_error`, `wrong_service`, `timeout`, `http_error` |
+| `previous_outcome` | the outcome recorded before this one in the page, `none` for the first |
+| `helper_version`, `helper_source`, `helper_ready` | `ok` only: the helper's `/health` (`source` is `daemon` or `auth-serve`). A helper before v1.33.0 lacks the Private Network preflight answer Chrome needs (reliant#3692) |
+| `http_status` | `http_error` only |
+| `detail` | `network_error`: `refused_blocked_or_not_running` (the browser reports a refused connection, a CORS refusal and a Private Network block as one opaque error); `wrong_service`: `other_service` or `not_json` |
+| `browser` | `chrome`, `brave`, `edge`, `opera`, `firefox`, `safari`, `other` |
+| `page_origin` | the page's origin (the helper admits a fixed list of them) |
+
+The helper's own side is its log: one line per request (`OAuth helper
+request`: method, path, origin, `origin_allowed`, `private_network_preflight`,
+`private_network_answered`, status, `duration_ms`) and per sign-in flow
+(`OAuth flow started` / `OAuth flow finished`: provider, outcome, duration,
+never the code, state or URL), printed to the terminal by `reliant auth serve`.
+A `network_error` in the browser with no request line on the helper means the
+browser never sent it.
+
+## ML early access (the console's ML tab)
+
+ML is available by request (forge `docs/proposals/ml-workloads.md` §4.1).
+Every ML route of an org without the `ml` entitlement renders one access page,
+`components/Forge/Ml/MlAccessPage.tsx`:
+
+| event | when | props |
+| --- | --- | --- |
+| `ml_access_page_viewed` | the access page shows, once per mount | `org_id`, `view` (the ML page asked for: `machines`, `stack`, `recommendations`, `runs`, `models`, `inference`), `source` (`entitlement`: the org's entitlement says no; `refused`: an ML read answered `FEATURE_NOT_ENTITLED`, a revocation since), `requested` (someone in the org already asked) |
+
+Request access calls `OrganizationService.RequestOrgEntitlement`, and the
+control plane emits `ml_access_requested` when it records the request; the web
+does not duplicate it.
 
 ## Forge Changes (`flag_evaluated`)
 

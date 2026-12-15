@@ -2,7 +2,7 @@
 
 /**
  * "Build an app" is a chat: the user describes the app, and the agent builds
- * it with forge and deploys it to Reliant hosting. Every entry point to it —
+ * it with forge and deploys it to Reliant Cloud. Every entry point to it —
  * onboarding's choice, the Apps page, the home view — lands on the same new
  * chat with the same starter text in the composer, marked by `?start=app` on
  * the app route (HomeNewChat applies it once and drops the param).
@@ -35,7 +35,7 @@ export function isStartValue(value: unknown): value is StartValue {
  * idea goes.
  */
 export const BUILD_APP_PROMPT =
-  "Build me a web app with forge and deploy it to Reliant hosting so I get a live URL. It should ";
+  "Build me a web app with forge and deploy it to Reliant Cloud so I get a live URL. It should ";
 
 /**
  * The first message onboarding offers, by what the user said they came to do.
@@ -49,7 +49,7 @@ export function starterPrompt(start: StartValue, projectName?: string): string {
     case START_APP:
       return BUILD_APP_PROMPT;
     case START_REPO:
-      return `Deploy ${project} with forge and Reliant hosting so I get a live URL. Tell me what you change and why.`;
+      return `Deploy ${project} with forge and Reliant Cloud so I get a live URL. Tell me what you change and why.`;
     case START_CHAT:
       return `Look through ${project} and tell me what it does, how it is put together, and what I should work on first.`;
   }

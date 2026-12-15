@@ -920,14 +920,25 @@ type LocalConnectionChecker interface {
 	HasConnectedDaemonsForUser(userID string) bool
 }
 
-// IsDaemonOnline answers "is a daemon connected". With a nil selector that is
-// any of the user's daemons (daemonliveness.ReachableByUser); with a selector
-// it is the daemon(s) the selector names, per daemonliveness.Reachable.
+// IsDaemonOnline answers "is a daemon connected". A nil selector asks about
+// the machine a nil-selector send goes to (defaultSelector): the user's
+// default machine when they have one, else any of their daemons
+// (daemonliveness.ReachableByUser). With a selector it is the daemon(s) the
+// selector names, per daemonliveness.Reachable.
+//
+// Reading a nil selector as "any daemon" while sends go to the default
+// (reliant#2812) let run preflight and queued delivery report a run's machine
+// up because a different machine was, so the default was never woken and the
+// run's first command failed. MachineState reads the selector the same way.
 //
 // When no DB is configured (OSS single-replica) the router falls back to the
 // legacy NATS request-reply path, which enumerates and asks; otherwise the
 // daemonliveness package owns the answer.
 func (r *NATSDaemonRouter) IsDaemonOnline(ctx context.Context, userID string, selector *DaemonSelector) (bool, error) {
+	selector, err := r.defaultSelector(ctx, userID, selector)
+	if err != nil {
+		return false, err
+	}
 	if selector != nil {
 		return r.isSelectedDaemonOnline(ctx, userID, selector)
 	}

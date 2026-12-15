@@ -25,12 +25,14 @@ type Secrets interface {
 	RotateWebhookEndpointSecret(ctx context.Context, s *core.WebhookEndpointSecret, overlapUntil, now time.Time) error
 }
 
-// Deliveries reads the delivery log and reopens a delivery for redelivery.
+// Deliveries reads the delivery log and reopens a delivery for redelivery,
+// undoing the reopen when its workflow cannot start.
 // store.WebhookDeliveryExtStore satisfies it.
 type Deliveries interface {
 	LoadWebhookDelivery(ctx context.Context, id string) (*core.WebhookDelivery, error)
 	ListWebhookDeliveriesForEndpoint(ctx context.Context, endpointID string, status core.WebhookDeliveryStatus, beforeCreated time.Time, beforeID string, limit int) ([]*core.WebhookDelivery, error)
 	ReopenWebhookDelivery(ctx context.Context, id string) error
+	UnreopenWebhookDelivery(ctx context.Context, id string, status core.WebhookDeliveryStatus, completedAt *time.Time) error
 }
 
 // Attempts reads deliveries' attempts. store.WebhookDeliveryAttemptExtStore

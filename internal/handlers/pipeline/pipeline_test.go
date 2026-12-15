@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/pipeline"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -78,7 +79,7 @@ func newEnv(t *testing.T, enabled bool) *env {
 		Logger:   testkit.DiscardLogger(),
 		Config:   &config.Config{},
 		Pipeline: &configv1.PipelineConfig{Enabled: enabled},
-		Store:    repo,
+		Store:    rowreads.WithRepo(repo),
 		Now:      func() time.Time { return e.now },
 	}))
 	e.project("p-ada", adminID, org)

@@ -12,7 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func loadWorkspaceUploadLimit(t *testing.T) int64 {
+// loadAPITransferConfig loads the api root's ApiServerConfig the way the
+// deployed process does: only the fields the root reaches, from flags and env.
+func loadAPITransferConfig(t *testing.T) *config.ApiServerConfig {
 	t.Helper()
 	root, ok := config.RootNamed("api")
 	require.True(t, ok)
@@ -23,11 +25,22 @@ func loadWorkspaceUploadLimit(t *testing.T) int64 {
 		}
 	}
 	require.Contains(t, reach, "max_workspace_upload_size")
+	require.Contains(t, reach, "max_folder_archive_size")
 	cmd := &cobra.Command{Use: "api"}
 	config.RegisterApiServerConfigFlags(cmd)
 	cfg, err := config.LoadApiServerConfigReach(cmd, reach)
 	require.NoError(t, err)
-	return cfg.GetMaxWorkspaceUploadSize()
+	return cfg
+}
+
+func loadWorkspaceUploadLimit(t *testing.T) int64 {
+	t.Helper()
+	return loadAPITransferConfig(t).GetMaxWorkspaceUploadSize()
+}
+
+func loadFolderArchiveLimit(t *testing.T) int64 {
+	t.Helper()
+	return loadAPITransferConfig(t).GetMaxFolderArchiveSize()
 }
 
 func TestWorkspaceUploadConfigFromEnv(t *testing.T) {
@@ -38,6 +51,17 @@ func TestWorkspaceUploadConfigFromEnv(t *testing.T) {
 	require.EqualValues(t, 3145728, loadWorkspaceUploadLimit(t))
 }
 
+func TestFolderArchiveConfigFromEnv(t *testing.T) {
+	require.Contains(t, parseKCLRoots(t)["api"].env, "MAX_FOLDER_ARCHIVE_SIZE")
+	t.Setenv("MAX_FOLDER_ARCHIVE_SIZE", "")
+	require.Equal(t, daemon.DefaultArchiveMaxBytes, loadFolderArchiveLimit(t))
+	t.Setenv("MAX_FOLDER_ARCHIVE_SIZE", "4194304")
+	require.EqualValues(t, 4194304, loadFolderArchiveLimit(t))
+}
+
+// The deployed API workload's env carries both transfer caps, as the decimal
+// strings the process parses: the defaults when nothing is set, and an env's
+// own values when its main.k sets them.
 func TestWorkspaceUploadConfigFromKCL(t *testing.T) {
 	forge := forgetest.Pinned(t) // KCL is slow and skipped under -short.
 	root, err := filepath.Abs("../..")
@@ -48,12 +72,19 @@ func TestWorkspaceUploadConfigFromKCL(t *testing.T) {
 	require.NoError(t, err, "evaluate API deployment env: %s", out)
 	var cases map[string]map[string]any
 	require.NoError(t, json.Unmarshal(out, &cases))
-	for name, want := range map[string]int64{"default": daemon.DefaultUploadMaxSize, "configured": 3145728} {
+	for name, want := range map[string]struct{ upload, archive int64 }{
+		"default":    {daemon.DefaultUploadMaxSize, daemon.DefaultArchiveMaxBytes},
+		"configured": {3145728, 4194304},
+	} {
 		t.Run(name, func(t *testing.T) {
-			value, ok := cases[name]["MAX_WORKSPACE_UPLOAD_SIZE"].(string)
+			upload, ok := cases[name]["MAX_WORKSPACE_UPLOAD_SIZE"].(string)
 			require.True(t, ok)
-			t.Setenv("MAX_WORKSPACE_UPLOAD_SIZE", value)
-			require.Equal(t, want, loadWorkspaceUploadLimit(t))
+			archive, ok := cases[name]["MAX_FOLDER_ARCHIVE_SIZE"].(string)
+			require.True(t, ok)
+			t.Setenv("MAX_WORKSPACE_UPLOAD_SIZE", upload)
+			t.Setenv("MAX_FOLDER_ARCHIVE_SIZE", archive)
+			require.Equal(t, want.upload, loadWorkspaceUploadLimit(t))
+			require.Equal(t, want.archive, loadFolderArchiveLimit(t))
 		})
 	}
 }

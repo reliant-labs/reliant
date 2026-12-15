@@ -121,6 +121,9 @@ var userActionCommands = map[string]bool{
 	"exec.bg_kill":  true,
 	"exec.bg_start": true,
 	"exec.run":      true,
+	// An agent asked to run a command with secrets: digests for its card,
+	// and a key for the exec that follows.
+	"exec.prepare": true,
 
 	"forge.deploy_plan_start": true,
 	"forge.deploy_start":      true,
@@ -140,6 +143,15 @@ var userActionCommands = map[string]bool{
 	"fs.upload_begin":  true,
 	"fs.upload_chunk":  true,
 	"fs.upload_commit": true,
+	// A person downloading a large file or a folder from the Files tab:
+	// every piece, and the status polls while a folder is zipped, so a
+	// long download is never mistaken for idleness. The polls run only
+	// while a download the person started is in progress.
+	"fs.archive_prepare": true,
+	"fs.archive_read":    true,
+	"fs.archive_release": true,
+	"fs.archive_status":  true,
+	"fs.read_range":      true,
 	// A file dropped into the chat composer, sent to the machine's uploads
 	// folder (its chunks and commit are the fs.upload_* above).
 	"fs.user_upload_begin": true,

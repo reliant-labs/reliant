@@ -386,13 +386,17 @@ func mapQuestion(data string) (runLogDraft, bool) {
 
 // mapToolCall: the "executing" status, which ExecuteTools emits once when a
 // call starts, is tool.called. The update names no workflow, so the chat's
-// current run stands in; it carries no arguments.
+// current run stands in; it carries no arguments, but names the connection
+// an integration call says it uses (connection_id), never its credential.
 func mapToolCall(data string) (runLogDraft, bool) {
 	var u struct {
 		ToolCallID string `json:"tool_call_id"`
 		ToolName   string `json:"tool_name"`
 		Status     string `json:"status"`
 		NodeID     string `json:"node_id"`
+		// ConnectionID is the connection an integration call names: an id,
+		// never a credential.
+		ConnectionID string `json:"connection_id"`
 	}
 	if json.Unmarshal([]byte(data), &u) != nil || u.ToolCallID == "" || u.Status != "executing" {
 		return runLogDraft{}, false
@@ -400,6 +404,9 @@ func mapToolCall(data string) (runLogDraft, bool) {
 	payload := map[string]any{"tool_call_id": u.ToolCallID, "tool_name": u.ToolName}
 	if u.NodeID != "" {
 		payload["node_id"] = u.NodeID
+	}
+	if u.ConnectionID != "" {
+		payload["connection_id"] = u.ConnectionID
 	}
 	return runLogDraft{typ: core.RunLogToolCalled, payload: payload}, true
 }

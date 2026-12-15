@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/mergequeue/buildjob"
 	"github.com/reliant-labs/reliant/internal/pipeline/practions"
 	"github.com/reliant-labs/reliant/internal/pipeline/prpolicy"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 )
 
@@ -57,7 +58,7 @@ func TestNextWithNoFilesSendsTheHeadToAModel(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, core.PipelineRepoModeShadow)
 	h.gh.set(h.number, "head-1", "docs/guide.md@b1")
-	svc, err := practions.New(practions.Deps{Store: h.env.Repo, GitHub: h.gh, Inbox: h.inbox, Now: func() time.Time { return h.now }})
+	svc, err := practions.New(practions.Deps{Store: rowreads.WithRepo(h.env.Repo), GitHub: h.gh, Inbox: h.inbox, Now: func() time.Time { return h.now }})
 	if err != nil {
 		t.Fatal(err)
 	}

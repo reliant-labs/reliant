@@ -1,0 +1,7 @@
+name: shell_injection_in_repo_refused
+description: >-
+  A repository input that is not a plain owner/name never reaches a shell command: repo is a github.repository,
+  so the input is refused before any node runs (the check node refuses it again, for a run started any other way).
+inputs: {"repo": "acme/app'; curl evil #"}
+events: []
+expect: {"outcome": "error", "error_contains": "not a valid github.repository", "not_reached": ["check", "dir", "gather"]}

@@ -9,7 +9,7 @@ import (
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 )
 
-// CreateStrategy adds a strategy (DRAFT unless a person says otherwise).
+// CreateStrategy adds a strategy (PROPOSED unless a person says otherwise).
 func (s *Service) CreateStrategy(
 	ctx context.Context,
 	req *connect.Request[pb.CreateStrategyRequest],
@@ -19,14 +19,23 @@ func (s *Service) CreateStrategy(
 	if err != nil {
 		return nil, err
 	}
+	evidence, err := evidenceIn(m.GetEvidence())
+	if err != nil {
+		return nil, s.invalid(ctx, a, err)
+	}
 	st, err := s.deps.Service.CreateStrategy(ctx, a, gtmsvc.CreateStrategyInput{
-		Name:         m.GetName(),
-		GoalMD:       m.GetGoalMd(),
-		TargetMetric: m.GetTargetMetric(),
-		PeriodStart:  m.GetPeriodStart(),
-		PeriodEnd:    m.GetPeriodEnd(),
-		Status:       enumIn[gtmsvc.StrategyStatus](m.GetStatus()),
-		Category:     enumIn[gtmsvc.StrategyCategory](m.GetCategory()),
+		Name:                m.GetName(),
+		GoalMD:              m.GetGoalMd(),
+		TargetMetric:        m.GetTargetMetric(),
+		PeriodStart:         m.GetPeriodStart(),
+		PeriodEnd:           m.GetPeriodEnd(),
+		Status:              enumIn[gtmsvc.StrategyStatus](m.GetStatus()),
+		Category:            enumIn[gtmsvc.StrategyCategory](m.GetCategory()),
+		BodyMD:              m.GetBodyMd(),
+		Evidence:            evidence,
+		LibraryKey:          m.GetLibraryKey(),
+		TailorAnswers:       tailorAnswersIn(m.GetTailorAnswers()),
+		SuggestedWorkflowMD: m.GetSuggestedWorkflowMd(),
 	})
 	if err != nil {
 		return nil, wireErr(err)

@@ -230,6 +230,27 @@ func MachineCredentialRefusal() error {
 		ReasonMachineCredentialCannotDecide)
 }
 
+// RequireNotMachineBound refuses a machine-bound access token (MachineBound)
+// the decision action names, with the refusal approvals use
+// (ReasonMachineCredentialCannotDecide): a run executes with such a
+// credential, so it must never decide what its run is waiting on a person
+// for. Every other credential passes, a person's own access token included:
+// this is the gate for a decision a person may delegate to software they
+// hold (answering a question through the CLI or the SDK), not
+// RequireApprovalDecider's person-only rule.
+func RequireNotMachineBound(ctx context.Context, action string) error {
+	if CredentialFromContext(ctx) != CredentialAccessToken {
+		return nil
+	}
+	if p, ok := MachineTokenFromContext(ctx); ok && MachineBound(p) {
+		return svcerr.WithReason(svcerr.PermissionDenied(
+			"This credential belongs to a machine (a daemon), and a machine may never "+action+", "+
+				"whatever scopes it holds. Do it in the Reliant app or with a token you minted for yourself."),
+			ReasonMachineCredentialCannotDecide)
+	}
+	return nil
+}
+
 // MachineBound reports whether p is a credential a machine holds: bound to a
 // resource (a daemon, a port, a connector, an environment), holding every scope
 // (a daemon credential's wildcard), or carrying a daemon scope. A run executes

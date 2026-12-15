@@ -20,21 +20,41 @@ const (
 	FormatMediaPitch   ItemFormat = "GTM_ITEM_FORMAT_MEDIA_PITCH"
 	FormatAd           ItemFormat = "GTM_ITEM_FORMAT_AD"
 	FormatOther        ItemFormat = "GTM_ITEM_FORMAT_OTHER"
+	// FormatDeck is a slide deck in markdown, one slide per section
+	// (internal/gtm/deck): RenderDeck shows it as a presentation.
+	FormatDeck ItemFormat = "GTM_ITEM_FORMAT_DECK"
 )
 
 // EmailType reports whether f is sent through the email send path: never
 // SCHEDULED or PUBLISHED, SENT only from APPROVED.
 func (f ItemFormat) EmailType() bool { return f == FormatEmail || f == FormatColdOutreach }
 
-// StrategyStatus is a strategy's lifecycle.
+// StrategyStatus is a strategy's lifecycle: PROPOSED, then ACTIVE then
+// DONE, or REJECTED; ARCHIVED from any.
 type StrategyStatus string
 
-// StrategyStatus values. An agent creates and edits DRAFT only.
+// StrategyStatus values. An agent creates and edits PROPOSED only (and may
+// withdraw one, ARCHIVED); ACTIVE, REJECTED and DONE are a person's.
 const (
-	StrategyDraft    StrategyStatus = "GTM_STRATEGY_STATUS_DRAFT"
+	StrategyProposed StrategyStatus = "GTM_STRATEGY_STATUS_PROPOSED"
 	StrategyActive   StrategyStatus = "GTM_STRATEGY_STATUS_ACTIVE"
 	StrategyDone     StrategyStatus = "GTM_STRATEGY_STATUS_DONE"
+	StrategyRejected StrategyStatus = "GTM_STRATEGY_STATUS_REJECTED"
 	StrategyArchived StrategyStatus = "GTM_STRATEGY_STATUS_ARCHIVED"
+	// StrategyLegacyDraft is PROPOSED's old name, and its stored form until
+	// the gtm_ideas cleanup PR: a proposal is written as DRAFT (the previous
+	// release edits a stored DRAFT, and knows no PROPOSED), and a stored or
+	// input DRAFT is read as StrategyProposed. It never reaches the wire.
+	StrategyLegacyDraft StrategyStatus = "GTM_STRATEGY_STATUS_DRAFT"
+)
+
+// StrategySource is who proposed a strategy.
+type StrategySource string
+
+// StrategySource values.
+const (
+	StrategySourceAgent StrategySource = "GTM_STRATEGY_SOURCE_AGENT"
+	StrategySourceHuman StrategySource = "GTM_STRATEGY_SOURCE_HUMAN"
 )
 
 // StrategyCategory is a strategy's or library entry's category: the 13
@@ -152,7 +172,9 @@ const (
 	AssetSourcePerson   AssetSource = "GTM_ASSET_SOURCE_PERSON"
 )
 
-// Strategy is a goal over a period, and the campaigns that pursue it.
+// Strategy is the org's own play: a goal over a period with the evidence
+// behind it, proposed by an agent or a person (usually from a library entry),
+// and the campaigns that pursue it.
 type Strategy struct {
 	ID           string
 	OrgID        string
@@ -167,11 +189,23 @@ type Strategy struct {
 	Category StrategyCategory
 	// LibraryKey is the library entry it was made from; "" for none.
 	LibraryKey string
-	Revision   int32
-	CreatedBy  string
-	UpdatedBy  string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	// BodyMD is what it is and why.
+	BodyMD   string
+	Evidence []Evidence
+	// Source is who proposed it; SourceChatID the chat, when an agent did.
+	Source       StrategySource
+	SourceChatID string
+	// TailorAnswers are the library entry's tailor questions, answered for
+	// this business.
+	TailorAnswers []TailorAnswer
+	// SuggestedWorkflowMD is a tool-agnostic description of an automation
+	// that carries it out (the entry's, tailored); "" for none.
+	SuggestedWorkflowMD string
+	Revision            int32
+	CreatedBy           string
+	UpdatedBy           string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // StrategyDetail is a strategy with its campaigns, newest first, at most
@@ -200,6 +234,19 @@ type Channel struct {
 	// what a library entry's channel_types match.
 	ChannelTypes []string
 	Status       ChannelStatus
+	// FromAddress is the Gmail send-as alias an INTEGRATED gmail channel's
+	// emails go out as (lower-cased bare address); "" is the mailbox's
+	// primary address. Only a person sets it.
+	FromAddress string
+	// ComposeNetwork is the network whose compose page an approved post on
+	// it opens in (ComposeNetworkOf its key); "" for none.
+	ComposeNetwork string
+	// UTMSource and UTMMedium override the utm_source (its key) and
+	// utm_medium (derived from its types) its items' links are tagged with;
+	// "" derives them. LinkTagging is its own say on tagging.
+	UTMSource   string
+	UTMMedium   string
+	LinkTagging ChannelLinkTagging
 	// ConnectionState is computed per read for the caller.
 	ConnectionState ConnectionState
 	Source          ChannelSource
@@ -295,7 +342,7 @@ type LibraryEntry struct {
 	// say.
 	SignalDays int
 	// TailorQuestions are what an agent answers for one business
-	// (Idea.TailorAnswers).
+	// (Strategy.TailorAnswers).
 	TailorQuestions     []string
 	SuggestedWorkflowMD string
 	// ChannelTypes are channel-type slugs, matched against the org's
@@ -325,6 +372,9 @@ const (
 	MaxAssetBytes       int64 = 25 << 20
 	MaxCopiedAssetBytes int64 = 64 << 20
 	MaxOrgAssetBytes    int64 = 2 << 30
+	// MaxTextAssetBytes caps a text an agent writes as an asset
+	// (AttachText).
+	MaxTextAssetBytes int64 = 256 << 10
 
 	// AssetUploadTTL is the longest an upload's presigned PUT stays valid.
 	// A PENDING asset counts against the quota, and can be confirmed, until
@@ -359,10 +409,20 @@ type CreateStrategyInput struct {
 	// PeriodStart and PeriodEnd: YYYY-MM-DD or "".
 	PeriodStart string
 	PeriodEnd   string
-	// Status "" is DRAFT; an agent creates DRAFT only.
+	// Status "" is PROPOSED; an agent creates PROPOSED only.
 	Status StrategyStatus
 	// Category "" is none.
 	Category StrategyCategory
+	BodyMD   string
+	Evidence []Evidence
+	// LibraryKey names the library entry it comes from; "" for none. A key
+	// the library does not hold is InvalidArgument.
+	LibraryKey string
+	// TailorAnswers: at most MaxTailorAnswers, each question 1 to and each
+	// answer at most MaxTailorAnswerLen characters.
+	TailorAnswers []TailorAnswer
+	// SuggestedWorkflowMD: at most MaxSuggestedWorkflowLen characters.
+	SuggestedWorkflowMD string
 }
 
 // UpdateStrategyInput is the input to Service.UpdateStrategy. A nil field
@@ -376,10 +436,19 @@ type UpdateStrategyInput struct {
 	// PeriodStart and PeriodEnd, when set: YYYY-MM-DD, or "" to clear.
 	PeriodStart *string
 	PeriodEnd   *string
-	// Status is a person's act only.
+	// Status: ACTIVE, REJECTED and DONE are a person's act only.
 	Status *StrategyStatus
 	// Category, when set: the category, or "" to clear.
 	Category *StrategyCategory
+	BodyMD   *string
+	// Evidence, when non-nil, replaces the whole list (empty clears it).
+	Evidence *[]Evidence
+	// LibraryKey, when non-nil, names the library entry; "" clears it.
+	LibraryKey *string
+	// TailorAnswers, when non-nil, replaces the whole list (empty clears it).
+	TailorAnswers *[]TailorAnswer
+	// SuggestedWorkflowMD, when non-nil, replaces it.
+	SuggestedWorkflowMD *string
 }
 
 // ListChannelsInput is the input to Service.ListChannels.
@@ -413,6 +482,14 @@ type CreateChannelInput struct {
 	ChannelTypes         []string
 	// Status "" is ACTIVE.
 	Status ChannelStatus
+	// FromAddress is the send-as alias, INTEGRATED gmail only and a
+	// person's to set; "" is the primary address.
+	FromAddress string
+	// UTMSource and UTMMedium override the derived utm_source and
+	// utm_medium; "" derives them. LinkTagging "" is DEFAULT.
+	UTMSource   string
+	UTMMedium   string
+	LinkTagging ChannelLinkTagging
 }
 
 // UpdateChannelInput is the input to Service.UpdateChannel. A nil field is
@@ -431,6 +508,13 @@ type UpdateChannelInput struct {
 	// ChannelTypes, when non-nil, replaces the list.
 	ChannelTypes *[]string
 	Status       *ChannelStatus
+	// FromAddress, when set, replaces the send-as alias ("" clears it: the
+	// primary address). A person's to set.
+	FromAddress *string
+	// UTMSource, UTMMedium and LinkTagging, when set, replace them.
+	UTMSource   *string
+	UTMMedium   *string
+	LinkTagging *ChannelLinkTagging
 }
 
 // ListAssetsInput is the input to Service.ListAssets: exactly one of ItemID
@@ -487,6 +571,16 @@ type AttachFromAttachmentInput struct {
 	CampaignID   string
 }
 
+// AttachTextInput is the input to Service.AttachText: a plain text an agent
+// wrote (a teardown's evidence, say), the filename it is stored under, and
+// exactly one of ItemID and CampaignID.
+type AttachTextInput struct {
+	Filename   string
+	Text       string
+	ItemID     string
+	CampaignID string
+}
+
 // ListStrategyLibraryInput is the input to Service.ListStrategyLibrary.
 // Every empty filter matches anything; set ones combine.
 type ListStrategyLibraryInput struct {
@@ -536,6 +630,9 @@ type UseLibraryStrategyInput struct {
 	CreateFirstCampaign bool
 	// CampaignName is the first campaign's; nil is the entry's name.
 	CampaignName *string
+	// TailorAnswers are the entry's tailor questions, answered for this
+	// business (as CreateStrategyInput's).
+	TailorAnswers []TailorAnswer
 }
 
 // UseLibraryStrategyResult is the result of Service.UseLibraryStrategy.
@@ -545,11 +642,13 @@ type UseLibraryStrategyResult struct {
 	Campaign *Campaign
 }
 
-// Store filters for the r2/r3 tables (see IdeaFilter).
+// Store filters for the r2/r3 tables (see CampaignFilter).
 
 // StrategyFilter selects strategies for Store.ListStrategies.
 type StrategyFilter struct {
-	OrgID  string
+	OrgID string
+	// Status PROPOSED matches StrategyLegacyDraft rows, its stored form
+	// (and PROPOSED rows, which nothing writes until the cleanup PR).
 	Status StrategyStatus
 	Limit  int
 	Offset int

@@ -366,7 +366,7 @@ export function moveErrorMessage(error: unknown, orgName: string): string {
   if (hasErrorReason(error, "free_hosting_founder_only"))
     return "Only the founder who owns the free allowance can move it. Ask them to make this their free hosting organization.";
   if (hasErrorReason(error, "free_hosting_target_billed"))
-    return `${target} already pays for app hosting, so it doesn't need the free allowance. It stays where it is.`;
+    return `${target} already pays for Reliant Cloud, so it doesn't need the free allowance. It stays where it is.`;
   if (hasErrorReason(error, "free_hosting_move_cooldown")) {
     const ends = error instanceof ConnectError ? cooldownEndsFrom(error.rawMessage) : null;
     return ends

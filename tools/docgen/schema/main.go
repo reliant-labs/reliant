@@ -96,6 +96,23 @@ var toolHints = map[string]string{
 		"firing's, so a comment, or a firing on the same head, never cancels. The cancel is a user stop's: the run's " +
 		"`finally:` runs, its firing records run status cancelled and \"superseded by event <id>\", and the new firing " +
 		"takes the slot under `waiting`.",
+	"placement": "How the workflow's runs queue for a slot on a machine pool, and how they share its CPU once placed: " +
+		"{priority: <int | CEL>, cpu_weight: <int>}, at least one. priority orders runs of EVERY workflow sharing the " +
+		"pool (concurrency.priority orders only this workflow's own waiting firings). See WorkflowPlacement below.",
+	"WorkflowPlacement.priority": "An integer (`priority: 10`) or a CEL expression over `trigger` (no `{{ }}`) " +
+		"yielding one, e.g. `\"'main-red:fix' in trigger.payload.labels ? 10 : 0\"`, evaluated once per firing when it " +
+		"first needs a pool slot. When the pool is full, waiting runs take freed slots highest priority first, then " +
+		"first come; a run that has waited long gains priority, so none starves. Only a run at or above the pool's " +
+		"reserved_min_priority may use its reserved slots. A trigger activation's placement_priority, or a manual " +
+		"fire's, overrides it. Unset, or an expression that fails: 0. Running runs are never preempted.",
+	"WorkflowPlacement.cpu_weight": "The Linux cgroup cpu.weight, 1-10000 (the default is 100), of every command the " +
+		"run starts on a machine: its run nodes', its agents' and its sub-agents' shell commands, credentials: none " +
+		"included. It divides only CPU the machine's commands contend for: on an idle machine every command gets all it " +
+		"asks for; on a saturated one a command at 600 gets six times the CPU of one at 100. It is the root workflow's: " +
+		"a workflow run by ref or spawned inside the run takes the run's weight. Unset: 100. Applied where the daemon " +
+		"gives each command a cgroup with the cpu controller (Linux, a delegated cgroup), ignored elsewhere; a daemon " +
+		"older than the field ignores it. E.g. `placement: {cpu_weight: 600}` on a review pipeline sharing a machine " +
+		"with agents' chats.",
 	"check": "A GitHub check run the engine owns, one per run an event trigger fires, written as the Reliant App: " +
 		"queued when the firing is recorded, in_progress when the first node starts, and concluded on every ending " +
 		"(success, failure, cancelled, timed_out; never neutral or skipped). `check: <name>` or {name, repository, " +
@@ -204,24 +221,36 @@ func extractTypesFromProto() []TypeInfo {
 				"'{{ trigger.payload.attributes.repository }}'}`. Another, at most six reviews at once and one per "+
 				"pull request, main-red fixes first: `concurrency: {max_running: 6, max_running_per_key: 1, key: "+
 				"'{{ trigger.payload.attributes.repository }}#{{ trigger.payload.pull_request.number }}', priority: "+
-				"\"'main-red' in trigger.payload.labels ? 10 : 0\"}`.", 4),
+				"\"'main-red' in trigger.payload.labels ? 10 : 0\"}`. The block is the default for every "+
+				"activation: one may override max_running, max_running_per_key and per_member for itself "+
+				"(`reliant trigger update <activation> --max-running 4`, or the API's TriggerConcurrency), which "+
+				"gives it its own pool, separate from the one the workflow's other activations share; key, waiting, "+
+				"priority and cancel_running stay the workflow's.", 4),
+		extractTypeFromMessage("WorkflowPlacement",
+			(&reliantv1.WorkflowPlacement{}).ProtoReflect().Descriptor(),
+			"How a workflow's runs queue for a machine pool (`placement:`), for a trigger bound to a pool or a "+
+				"`daemon: {pool: ...}`. Not concurrency.priority: concurrency orders the waiting firings of ONE "+
+				"workflow for its own cap; placement orders the runs of every workflow sharing a pool for that pool's "+
+				"slots (max_runs_per_member), and decides which may use the slots it reserves for high priority "+
+				"(reserved_slots, reserved_min_priority). Example, release fixes ahead of reviews on a shared CI pool: "+
+				"`placement: {priority: 10}`.", 5),
 		extractTypeFromMessage("WorkflowAttention",
 			(&reliantv1.WorkflowAttention{}).ProtoReflect().Descriptor(),
 			"Correlates incidents within one owner and project, never across them. Failures remain failed and emit failure events. "+
 				"Only explicit on_success: resolved closes an incident; a key-only observer's success does not. "+
-				"Example: `attention: {key: 'repo:{{ inputs.repo }}:pr:{{ inputs.pr }}', on_start: recovering, recovery_timeout: 30m, on_success: resolved}`.", 5),
+				"Example: `attention: {key: 'repo:{{ inputs.repo }}:pr:{{ inputs.pr }}', on_start: recovering, recovery_timeout: 30m, on_success: resolved}`.", 6),
 		extractTypeFromMessage("WorkflowCheck",
 			(&reliantv1.WorkflowCheck{}).ProtoReflect().Descriptor(),
 			"A GitHub check run whose lifecycle the engine owns (`check:`): one per firing, posted as the Reliant "+
 				"App on the event's head commit, details_url the run's page. Example: `check: {name: reliant/ci, "+
-				"output: '{{ nodes.report.check }}', timeout: 2h}`.", 6),
+				"output: '{{ nodes.report.check }}', timeout: 2h}`.", 7),
 		extractTypeFromMessage("DaemonSelector",
 			(&reliantv1.DaemonSelectorProto{}).ProtoReflect().Descriptor(),
 			"Where tools run (`daemon:` on the workflow or a node; node > workflow > the chat's or automation's "+
 				"machine > the default machine). A string is shorthand: `local`, `cloud` or `any` is a kind, anything "+
 				"else a machine name. `{pool: <name>}` places the run (workflow level) or "+
 				"the node (node level, reused by every loop iteration) ONCE on one machine and holds a slot on it while "+
-				"the run is live, so the run is not tied to any one machine being there and free. Example: `daemon: {pool: ci}`.", 7),
+				"the run is live, so the run is not tied to any one machine being there and free. Example: `daemon: {pool: ci}`.", 8),
 	}
 }
 

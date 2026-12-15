@@ -6,7 +6,8 @@
  * A MANUAL channel's fields (name, key, instructions, channel types, status)
  * are anyone's: an agent may set them too. A channel's mode and its
  * integration (integration_kind, connection_id) are a person's to set, and
- * every web user is a person, so the form shows them. Connecting the
+ * every web user is a person, so the form shows them, and an integrated
+ * gmail channel's send-as alias (from_address) with them. Connecting the
  * integration itself is not here: that is Reliant's connect flow, on the
  * Connectors page. An edit names the revision it read and sends
  * channel_types whole (GtmChannelTypeList). A key the org already holds is
@@ -21,11 +22,15 @@ import Button from "@/components/forge-ui/button";
 import Input from "@/components/forge-ui/input";
 import Modal from "@/components/forge-ui/modal";
 import Textarea from "@/components/forge-ui/textarea";
-import { GtmChannelMode, GtmChannelStatus, GtmChannelTypeListSchema, type GtmChannel } from "@/gen/reliant/v1/gtm_pb";
+import { GtmChannelLinkTagging, GtmChannelMode, GtmChannelStatus, GtmChannelTypeListSchema, type GtmChannel } from "@/gen/reliant/v1/gtm_pb";
 import { useCreateChannel, useUpdateChannel } from "@/hooks/gtm-service-hooks_gen";
 
 import { useGtmOrgId } from "../shared/GtmShell";
+import { SendAsSelect } from "../shared/SendAsSelect";
 import { useGtmWriteError } from "../shared/writes";
+
+/** A utm_source or utm_medium override (the server's rule). */
+const UTM_VALUE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 const SELECT =
   "h-9 w-full rounded-md border border-border-strong bg-surface px-2.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -57,9 +62,13 @@ export function ChannelForm({ channel, onClose }: { channel?: GtmChannel; onClos
   const [mode, setMode] = useState<GtmChannelMode>(channel?.mode ?? GtmChannelMode.MANUAL);
   const [integrationKind, setIntegrationKind] = useState(channel?.integrationKind ?? "");
   const [connectionId, setConnectionId] = useState(channel?.connectionId ?? "");
+  const [fromAddress, setFromAddress] = useState(channel?.fromAddress ?? "");
   const [instructions, setInstructions] = useState(channel?.manualInstructionsMd ?? "");
   const [types, setTypes] = useState((channel?.channelTypes ?? []).join(", "));
   const [status, setStatus] = useState<GtmChannelStatus>(channel?.status ?? GtmChannelStatus.ACTIVE);
+  const [utmSource, setUtmSource] = useState(channel?.utmSource ?? "");
+  const [utmMedium, setUtmMedium] = useState(channel?.utmMedium ?? "");
+  const [linkTagging, setLinkTagging] = useState<GtmChannelLinkTagging>(channel?.linkTagging || GtmChannelLinkTagging.DEFAULT);
   const [keyTaken, setKeyTaken] = useState(false);
   const onWriteError = useGtmWriteError();
   const onError = (error: unknown) => {
@@ -73,18 +82,24 @@ export function ChannelForm({ channel, onClose }: { channel?: GtmChannel; onClos
   const effectiveKey = keyTouched ? key : slugOf(name);
   const typeList = typesOf(types);
   const integrated = mode === GtmChannelMode.INTEGRATED;
+  // Only an integrated gmail channel sends from an alias.
+  const gmail = integrated && integrationKind.trim() === "gmail";
   const problems = [
     !name.trim() && "a name",
     !SLUG.test(effectiveKey) && "a key of lowercase letters, digits and dashes (up to 32)",
     typeList.some((t) => !SLUG.test(t)) && "channel types that are lowercase slugs",
     integrated && !integrationKind.trim() && "the integration it goes out through",
+    [utmSource, utmMedium].some((v) => v !== "" && !UTM_VALUE.test(v)) && "a source and medium of lowercase letters, digits, - and _",
   ].filter(Boolean) as string[];
+  const utm = { utmSource, utmMedium, linkTagging };
 
   function save() {
     setKeyTaken(false);
-    const integration = integrated ? { integrationKind: integrationKind.trim(), connectionId: connectionId.trim() } : { integrationKind: "", connectionId: "" };
+    const integration = integrated
+      ? { integrationKind: integrationKind.trim(), connectionId: connectionId.trim(), fromAddress: gmail ? fromAddress : "" }
+      : { integrationKind: "", connectionId: "", fromAddress: "" };
     if (!channel) {
-      createC.mutate({ orgId, name: name.trim(), key: effectiveKey, mode, ...integration, manualInstructionsMd: integrated ? "" : instructions, status, channelTypes: typeList });
+      createC.mutate({ orgId, name: name.trim(), key: effectiveKey, mode, ...integration, manualInstructionsMd: integrated ? "" : instructions, status, channelTypes: typeList, ...utm });
       return;
     }
     updateC.mutate({
@@ -98,6 +113,7 @@ export function ChannelForm({ channel, onClose }: { channel?: GtmChannel; onClos
       manualInstructionsMd: integrated ? "" : instructions,
       status,
       channelTypes: create(GtmChannelTypeListSchema, { types: typeList }),
+      ...utm,
     });
   }
 
@@ -180,6 +196,18 @@ export function ChannelForm({ channel, onClose }: { channel?: GtmChannel; onClos
               Only a person sets these. Leave the connection empty to use each person&apos;s own default connection for the integration. Connect it on the
               Connectors page.
             </p>
+            {gmail && (
+              <div className="sm:col-span-2">
+                <SendAsSelect
+                  connectionId={connectionId.trim()}
+                  value={fromAddress}
+                  onChange={setFromAddress}
+                  label="Sends as"
+                  primaryLabel="The mailbox's own address"
+                  hint="A Gmail “Send mail as” alias of the account. An alias still pending verification in Gmail cannot be chosen. Changing it voids approval cards already shown."
+                />
+              </div>
+            )}
           </div>
         ) : (
           <label className="block space-y-1.5">
@@ -196,6 +224,31 @@ export function ChannelForm({ channel, onClose }: { channel?: GtmChannel; onClos
             What kind of channel it is, as short slugs. A library strategy plans its first campaign on channels whose types fit.
           </p>
         </div>
+        <fieldset className="space-y-2" data-testid="gtm-channel-links">
+          <legend className="font-medium text-ink">Links</legend>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="block space-y-1.5">
+              <span className="text-ink">Tagging</span>
+              <select className={SELECT} value={linkTagging} onChange={(e) => setLinkTagging(Number(e.target.value) as GtmChannelLinkTagging)} aria-label="Link tagging">
+                <option value={GtmChannelLinkTagging.DEFAULT}>As the org&apos;s settings say</option>
+                <option value={GtmChannelLinkTagging.TAG}>Always tag</option>
+                <option value={GtmChannelLinkTagging.SKIP}>Never tag</option>
+              </select>
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-ink">utm_source</span>
+              <Input value={utmSource} onChange={(e) => setUtmSource(e.target.value.trim())} placeholder={effectiveKey || "its key"} className="font-mono" />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-ink">utm_medium</span>
+              <Input value={utmMedium} onChange={(e) => setUtmMedium(e.target.value.trim())} placeholder="derived" className="font-mono" />
+            </label>
+          </div>
+          <p className="text-xs text-ink-muted">
+            When the org tags links (GTM settings), links to your sites in this channel&apos;s items get these. Empty: the source is the key, and the medium comes from
+            the channel types (email, social, referral…).
+          </p>
+        </fieldset>
       </div>
     </Modal>
   );

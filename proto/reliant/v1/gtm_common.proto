@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package reliant.v1;
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// GtmActorKind is who made a GTM change: a person, or an agent (an agent tool or an access token).
+enum GtmActorKind {
+  GTM_ACTOR_KIND_UNSPECIFIED = 0;
+  GTM_ACTOR_KIND_PERSON = 1;
+  GTM_ACTOR_KIND_AGENT = 2;
+}

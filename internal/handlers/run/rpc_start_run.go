@@ -2,6 +2,9 @@ package run
 
 import (
 	"context"
+	"errors"
+
+	"github.com/reliant-labs/reliant/internal/launch"
 
 	"github.com/reliant-labs/reliant/internal/authz"
 
@@ -11,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/runlimit"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"google.golang.org/protobuf/proto"
 )
@@ -91,6 +95,11 @@ func (s *Service) Start(ctx context.Context, msg *reliantv1.StartRunRequest, opt
 // admits it. clientMessageID, when set, is
 // the client_message_id the start is delegated with; started is called with
 // the run's id as soon as it is known, before the run is read back.
+//
+// A service account's start is admitted by its run-start limits first
+// (internal/runlimit): over one it is refused before anything is delegated.
+// An admitted start binds its admission to the run it made, and gives it back
+// when it failed before it delegated.
 func (s *Service) start(
 	ctx context.Context,
 	userID string,
@@ -107,10 +116,46 @@ func (s *Service) start(
 			return nil, err
 		}
 	}
-	if msg.SessionId != "" {
-		return s.startInSession(ctx, userID, msg, clientMessageID, started, delegating...)
+	admission, err := s.admitStart(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return s.startWithNewSession(ctx, userID, msg, opts, clientMessageID, started, delegating...)
+	bound := func(runID string) {
+		if err := admission.Bind(ctx, runID); err != nil {
+			s.deps.Logger.WarnContext(ctx, "failed to bind a service account's run start to its run", "run_id", runID, "error", err)
+		}
+		started(runID)
+	}
+	delegated := false
+	notify := append(append([]func(){}, delegating...), func() { delegated = true })
+
+	var resp *connect.Response[reliantv1.StartRunResponse]
+	if msg.SessionId != "" {
+		resp, err = s.startInSession(ctx, userID, msg, clientMessageID, bound, notify...)
+	} else {
+		resp, err = s.startWithNewSession(ctx, userID, msg, opts, clientMessageID, bound, notify...)
+	}
+	// As with the idempotency key: only a failure before delegation proves
+	// no run was started.
+	if err != nil && !delegated {
+		if relErr := admission.Release(ctx); relErr != nil {
+			s.deps.Logger.WarnContext(ctx, "failed to release the run-start admission of a failed start", "error", relErr)
+		}
+	}
+	return resp, err
+}
+
+// admitStart admits a start by its caller's run-start limits. Only a service
+// account is limited; a server with no limiter refuses one rather than start
+// it unlimited.
+func (s *Service) admitStart(ctx context.Context) (*runlimit.Admission, error) {
+	if s.deps.StartLimits == nil {
+		if auth.IsServiceAccount(ctx) {
+			return nil, svcerr.Unimplemented("run starts by a service account are not supported by this server")
+		}
+		return nil, nil
+	}
+	return s.deps.StartLimits.Admit(ctx)
 }
 
 // startIdempotent is a start the caller named with an idempotency_key
@@ -160,7 +205,9 @@ func (s *Service) startIdempotent(
 	// The key's writes outlive the caller: a start whose caller went away
 	// still started a run, or failed to, and its retry must see which.
 	keyCtx := context.WithoutCancel(ctx)
+	accepted := false
 	started := func(id string) {
+		accepted = true
 		// A failed write leaves the key leased: once the lease runs out, a
 		// retry re-takes it under the same generation and the start's own
 		// dedupe on the derived client_message_id answers with this run.
@@ -170,9 +217,13 @@ func (s *Service) startIdempotent(
 	}
 	delegated := false
 	resp, err := s.start(ctx, userID, msg, opts, claim.ClientMessageID, started, func() { delegated = true })
-	// Only local pre-delegation failures prove no start was accepted. Any
-	// delegated error is uncertain and must retain the generation for recovery.
-	if err != nil && !delegated {
+	// Local failures and delegated validation refusals prove only this attempt
+	// did not start. A recovery inherits uncertainty from the earlier attempt.
+	// Do not infer refusal from arbitrary error codes (a timeout, internal
+	// error or failed precondition may follow acceptance).
+	var validation *launch.ValidationError
+	refused := errors.As(err, &validation) || svcerr.Code(err) == connect.CodeInvalidArgument
+	if err != nil && !claim.Recovering && !accepted && (!delegated || refused) {
 		if relErr := s.deps.StartKeys.Release(keyCtx, userID, key, claim.Generation); relErr != nil {
 			s.deps.Logger.WarnContext(ctx, "failed to release the idempotency key of a failed start", "error", relErr)
 		}
@@ -283,7 +334,7 @@ func (s *Service) startWithNewSession(
 	if msg.Mode != "" {
 		create.Mode = &msg.Mode
 	}
-	if clientMessageID != "" && len(msg.Messages) > 0 {
+	if clientMessageID != "" {
 		create.ClientMessageId = &clientMessageID
 	}
 	if opts.NoMachine {
@@ -306,7 +357,11 @@ func (s *Service) startWithNewSession(
 	for _, notify := range delegating {
 		notify()
 	}
-	resp, err := s.deps.Chats.StartChat(ctx, connect.NewRequest(create))
+	start := s.deps.Chats.StartChat
+	if len(msg.Messages) == 0 {
+		start = s.deps.Chats.StartWorkflow
+	}
+	resp, err := start(ctx, connect.NewRequest(create))
 	if err != nil {
 		return nil, err
 	}

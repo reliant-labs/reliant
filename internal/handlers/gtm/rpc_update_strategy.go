@@ -20,17 +20,32 @@ func (s *Service) UpdateStrategy(
 	if err != nil {
 		return nil, err
 	}
-	st, err := s.deps.Service.UpdateStrategy(ctx, a, gtmsvc.UpdateStrategyInput{
-		ID:               m.GetId(),
-		ExpectedRevision: m.GetExpectedRevision(),
-		Name:             m.Name,
-		GoalMD:           m.GoalMd,
-		TargetMetric:     m.TargetMetric,
-		PeriodStart:      m.PeriodStart,
-		PeriodEnd:        m.PeriodEnd,
-		Status:           optEnumIn[gtmsvc.StrategyStatus](m.Status),
-		Category:         optEnumIn[gtmsvc.StrategyCategory](m.Category),
-	})
+	in := gtmsvc.UpdateStrategyInput{
+		ID:                  m.GetId(),
+		ExpectedRevision:    m.GetExpectedRevision(),
+		Name:                m.Name,
+		GoalMD:              m.GoalMd,
+		TargetMetric:        m.TargetMetric,
+		PeriodStart:         m.PeriodStart,
+		PeriodEnd:           m.PeriodEnd,
+		Status:              optEnumIn[gtmsvc.StrategyStatus](m.Status),
+		Category:            optEnumIn[gtmsvc.StrategyCategory](m.Category),
+		BodyMD:              m.BodyMd,
+		LibraryKey:          m.LibraryKey,
+		SuggestedWorkflowMD: m.SuggestedWorkflowMd,
+	}
+	if m.GetEvidence() != nil {
+		ev, err := evidenceIn(m.GetEvidence().GetEvidence())
+		if err != nil {
+			return nil, s.invalid(ctx, a, err)
+		}
+		in.Evidence = &ev
+	}
+	if m.GetTailorAnswers() != nil {
+		answers := tailorAnswersIn(m.GetTailorAnswers().GetAnswers())
+		in.TailorAnswers = &answers
+	}
+	st, err := s.deps.Service.UpdateStrategy(ctx, a, in)
 	if err != nil {
 		return nil, wireErr(err)
 	}

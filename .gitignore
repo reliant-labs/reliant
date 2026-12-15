@@ -139,6 +139,7 @@ playwright/.cache/
 frontends/web/test-results/
 frontends/web/playwright-report/
 frontends/web/test-results-visual/
+frontends/web/test-results-measure/
 frontends/web/playwright-report-visual/
 frontends/web/visual-results.json
 frontends/web/coverage/

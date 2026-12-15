@@ -85,5 +85,6 @@ type Deps struct {
 	// Store holds engine_end_users.
 	Store Store
 	// NewID mints a new end user's id; nil is a random UUID.
+	// forge:optional-dep
 	NewID func() string
 }

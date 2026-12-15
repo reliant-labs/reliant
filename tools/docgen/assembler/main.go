@@ -270,6 +270,28 @@ container engine's socket), sees only its own processes, and has no capabilities
 write its working directory, and on macOS and Windows only the environment is scrubbed. Never tell an agent to look
 elsewhere for a token; publish with a ` + "`git_publish`" + ` node.
 
+### An agent on an organization's connection
+
+An agent's integration tools use the run owner's default connection. An organization's connection is never a
+default, and a Reliant Engine app's service account has no connection of its own, so name the connection on the
+agent's ` + "`call_llm`" + ` node in its ` + "`connections`" + ` argument, per integration id:
+
+` + "```yaml" + `
+- id: agent
+  type: call_llm
+  args:
+    tools_config: {preloaded_tools: [github__pr_get]}
+    connections:
+      github: "{{ inputs.github_connection }}"   # a connection id, literal or expression
+` + "```" + `
+
+The whole map may be one expression (` + "`connections: \"{{ inputs.connections }}\"`" + `). The model never sees the id.
+Every tool of a named integration is bound to it and offered only while it is usable; a call never falls back to the
+owner's default or a delegated broker. An empty value names nothing (the usual resolution). It is an argument, not
+a ` + "`tools_config`" + ` key, so a release older than it refuses the workflow instead of ignoring it. Do not also set a tool's
+own ` + "`tools_config.tools.<tool>.connection`" + ` for that integration: validation refuses it. ` + "`builtin://autopilot-agent`" + `
+takes the map as its ` + "`connections`" + ` input.
+
 ### Threading
 
 Modes: ` + "`inherit`" + ` (default), ` + "`new`" + `, ` + "`fork`" + `
@@ -644,7 +666,7 @@ on_failure:
 - **` + bt + `failure` + bt + `** exists only inside the handler: ` + bt + `failure.node_id` + bt + `, ` + bt + `failure.node_path` + bt + ` (dotted, through loops and sub-workflows), ` + bt + `failure.error` + bt + ` (one line), ` + bt + `failure.error_code` + bt + ` (` + bt + `node_error` + bt + `, ` + bt + `outcome` + bt + `, ` + bt + `panic` + bt + ` or ` + bt + `run_timeout` + bt + `), ` + bt + `failure.attempt` + bt + ` (the loop iteration, 1 if none). ` + bt + `inputs` + bt + ` are the run's. ` + bt + `nodes` + bt + ` are the outputs the run had produced when it failed, as a read-only copy.
 - **Guard every ` + bt + `nodes.<main node>` + bt + ` read** with ` + bt + `has()` + bt + ` or ` + bt + `.?` + bt + `: whichever node failed, the ones after it never ran, and validation rejects an unguarded read. A handler node may not reuse a main-graph node id, and ` + bt + `on_failure` + bt + ` itself is a reserved id.
 - **It cannot mask the failure.** The run still ends FAILED. An error inside the handler (or a handler that outlives its 5-minute budget) is logged and recorded, never handled and never recursive; it has no ` + bt + `outputs` + bt + `, ` + bt + `inputs` + bt + ` or nested ` + bt + `on_failure` + bt + `. It can contain actions, ` + bt + `save_message` + bt + `, sub-workflows and agents, but no ` + bt + `approval` + bt + ` or waiting ` + bt + `ask_question` + bt + `: nobody is answering (an async one, which waits for nobody, is allowed).
-- **Make a failure visible.** A run that ends on a path labelled "blocked", "punted" or "no result" but finishes normally is a success to the platform: it is auto-archived and never reaches the handler. Route those paths to a terminal node with ` + bt + `outcome: failure` + bt + `. In a child started by a ` + bt + `workflow:` + bt + ` node, that verdict is the child's: its handler runs, the parent's node completes, and a run that then completes is ` + bt + `failure_handled` + bt + ` (not ` + bt + `succeeded` + bt + `), naming the declaring node. Set ` + bt + `propagate_outcome: true` + bt + ` on the ` + bt + `workflow:` + bt + ` node to make it fail the parent too.
+- **Make a failure visible.** A run that ends on a path labelled "blocked", "punted" or "no result" but finishes normally is a success to the platform: it is auto-archived and never reaches the handler. Route those paths to a terminal node with ` + bt + `outcome: failure` + bt + `. In a child started by a ` + bt + `workflow:` + bt + ` node, that verdict is the child's: its handler runs, the parent's node completes, and a run that then completes is ` + bt + `failure_handled` + bt + ` (not ` + bt + `succeeded` + bt + `), naming the declaring node. Set ` + bt + `propagate_outcome: true` + bt + ` on the ` + bt + `workflow:` + bt + ` node to make it fail the parent too. A loop body is judged per iteration the same way: an iteration that declares it is recorded and the loop goes on, and ` + bt + `propagate_outcome: true` + bt + ` on the loop node fails the iteration instead (a sequential loop stops; a parallel one applies its ` + bt + `on_failure` + bt + ` policy).
 - **Tell a person once.** The Autopilot pack's ` + bt + `builtin://autopilot-failure-note` + bt + ` posts one comment per pull request head commit (or issue): it searches the thread for its own marker first, posts nothing if the thread cannot be read, and writes as whoever the run acts as.
 - **Test it.** A scenario names the handler's nodes ` + bt + `on_failure.<node>` + bt + ` in ` + bt + `events` + bt + `, ` + bt + `reached` + bt + `, ` + bt + `completed` + bt + ` and ` + bt + `messages` + bt + `, and asserts ` + bt + `expect.on_failure: {ran, node_id, node_path, error_code, attempt, error_contains, handler_failed}` + bt + `.
 - **Releasing something?** on_failure never runs for a cancelled run. A lease, claim or label the run takes must be released in ` + bt + `finally:` + bt + `, below.

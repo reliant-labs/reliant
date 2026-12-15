@@ -9,12 +9,20 @@
  *
  * Two methods: Clone a repository (choose the machine, then the repository)
  * and Open a folder (the native dialog in Electron; the in-app folder browser,
- * which also takes a typed path, in the browser).
+ * which also takes a typed path, in the browser). With no machine at all,
+ * neither can run, so the dialog leads with the step that fixes it: Connect a
+ * machine (chatSetupPath: Settings › Machines, which creates a cloud machine
+ * or pairs the person's computer; the wizard for one not yet onboarded).
+ * The third, Start without a repo, needs no machine (a project with no
+ * checkout), so it is offered always — beside Connect a machine, never
+ * instead of it.
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Laptop, Loader2 } from "lucide-react";
 
+import Button from "../forge-ui/button";
+import Input from "../forge-ui/input";
 import Modal from "../forge-ui/modal";
 import { cn } from "../../lib/utils";
 import { useAddProjectDialogStore } from "../../store/addProjectDialogStore";
@@ -23,16 +31,27 @@ import { CloneTargetPicker } from "./CloneTargetPicker";
 import { DirectoryPicker } from "./DirectoryPicker";
 import { RepoSelector } from "./RepoSelector";
 import { pickerButton } from "./picker/buttonStyles";
-import { ADD_PROJECT_LABEL, CLONE_REPOSITORY_LABEL, PROJECT_DEFINITION } from "./projectCopy";
+import {
+  ADD_PROJECT_LABEL,
+  CLONE_REPOSITORY_LABEL,
+  CONNECT_MACHINE_LABEL,
+  NO_CHECKOUT_PROJECT_COPY,
+  NO_CHECKOUT_PROJECT_LABEL,
+  PROJECT_DEFINITION,
+  PROJECT_NEEDS_MACHINE_COPY,
+} from "./projectCopy";
 import { useAddProject } from "./useAddProject";
+import { chatSetupPath } from "../OnboardingFlow/onboardingGatePolicy";
+import { useChatSetup } from "../OnboardingFlow/useChatSetup";
 import { demoAccountDialog } from "@/lib/demoLayer";
 
-type Step = "choose" | "clone";
+type Step = "choose" | "clone" | "new";
 
 export function AddProjectDialog() {
   const isOpen = useAddProjectDialogStore((state) => state.isOpen);
   const method = useAddProjectDialogStore((state) => state.method);
   const repoUrl = useAddProjectDialogStore((state) => state.repoUrl);
+  const fallbackFocus = useAddProjectDialogStore((state) => state.fallbackFocus);
   const close = useAddProjectDialogStore((state) => state.closeAddProject);
   const [step, setStep] = useState<Step>("choose");
   const [isBrowsingFolders, setIsBrowsingFolders] = useState(false);
@@ -40,20 +59,31 @@ export function AddProjectDialog() {
   const handleClose = useCallback(() => {
     setStep("choose");
     close();
-  }, [close]);
+    // A touch-opened popover can be gone before the modal records its opener.
+    // Wait for the modal to release the drawer's inert state before restoring.
+    if (fallbackFocus) {
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) fallbackFocus();
+      });
+    }
+  }, [close, fallbackFocus]);
 
   const {
     actions,
+    machineReachable,
+    daemonLoading,
     cloudDaemons,
     folderDaemonId,
     effectiveCloneDaemonId,
     setChosenCloneDaemonId,
     cloneRepo,
     openFolderPath,
+    createNoCheckoutProject,
     cloneStatus,
   } = useAddProject({
     onAdded: handleClose,
     onChooseClone: () => setStep("clone"),
+    onChooseNew: () => setStep("new"),
     onChooseFolderInBrowser: () => {
       // The folder browser is its own dialog; this one steps aside for it.
       close();
@@ -61,13 +91,27 @@ export function AddProjectDialog() {
     },
   });
 
-  // Opened on a method: go straight to it.
+  // No machine at all (and the list has answered): both methods are blocked,
+  // and the way forward is connecting one.
+  const needsMachine = !machineReachable;
+  const setup = useChatSetup();
+  const connectHref = chatSetupPath(setup === "onboard" ? "onboard" : "connect-machine");
+
+  // Wait for the machine list before taking the Clone shortcut, and return
+  // to the choices if it settles empty: that is where Connect a machine is.
+  useEffect(() => {
+    if (!isOpen || method !== "clone") return;
+    setStep(!daemonLoading && !needsMachine ? "clone" : "choose");
+  }, [isOpen, method, daemonLoading, needsMachine]);
+
+  useEffect(() => {
+    if (isOpen && method === "new") setStep("new");
+  }, [isOpen, method]);
+
   const openAction = actions.find((a) => a.kind === "open");
   useEffect(() => {
     if (!isOpen || !method) return;
-    if (method === "clone") {
-      setStep("clone");
-    } else if (method === "folder" && openAction && !openAction.disabled) {
+    if (method === "folder" && openAction && !openAction.disabled) {
       // Straight to the folder chooser: the native dialog, or the in-app
       // browser. This dialog has nothing to add on top of either.
       close();
@@ -82,11 +126,11 @@ export function AddProjectDialog() {
       <Modal
         open={isOpen}
         onClose={handleClose}
-        title={step === "clone" ? CLONE_REPOSITORY_LABEL : ADD_PROJECT_LABEL}
+        title={step === "clone" ? CLONE_REPOSITORY_LABEL : step === "new" ? NO_CHECKOUT_PROJECT_LABEL : ADD_PROJECT_LABEL}
         description={step === "choose" ? PROJECT_DEFINITION : undefined}
         size={step === "clone" ? "lg" : "md"}
         headerActions={
-          step === "clone" && method !== "clone" ? (
+          step !== "choose" && method !== step ? (
             <button
               type="button"
               onClick={() => setStep("choose")}
@@ -101,7 +145,12 @@ export function AddProjectDialog() {
       >
         <div className="forge-ui" data-testid="add-project-dialog">
           {step === "choose" ? (
-            <AddProjectOptions actions={actions} />
+            <div className="flex flex-col gap-3">
+              {needsMachine && <ConnectMachineFirst href={connectHref} onGo={handleClose} />}
+              <AddProjectOptions actions={actions} />
+            </div>
+          ) : step === "new" ? (
+            <NoCheckoutProjectForm onCreate={createNoCheckoutProject} />
           ) : (
             <>
               {/* The target comes FIRST: which machine the checkout lands on
@@ -146,6 +195,70 @@ export function AddProjectDialog() {
         </div>
       )}
     </>
+  );
+}
+
+/** Clone and Open need a machine and there is none: the one step that unblocks them. */
+function ConnectMachineFirst({ href, onGo }: { href: string; onGo: () => void }) {
+  return (
+    <section
+      aria-labelledby="add-project-needs-machine"
+      className="flex flex-col items-start gap-3 rounded-xl border border-border/60 bg-surface-sunken p-4 sm:flex-row sm:items-center"
+      data-testid="add-project-needs-machine"
+    >
+      <Laptop className="h-4 w-4 shrink-0 text-ink-muted max-sm:hidden" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <h3 id="add-project-needs-machine" className="text-ui font-medium text-ink">
+          A repository or folder needs a machine
+        </h3>
+        <p className="text-ui text-ink-muted">{PROJECT_NEEDS_MACHINE_COPY}</p>
+      </div>
+      <Button variant="primary" size="sm" href={href} onClick={onGo} data-testid="add-project-connect-machine">
+        {CONNECT_MACHINE_LABEL}
+      </Button>
+    </section>
+  );
+}
+
+/** Start without a repo: a name is all a project with no checkout needs. */
+function NoCheckoutProjectForm({ onCreate }: { onCreate: (name: string) => Promise<void> }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    try {
+      await onCreate(name);
+    } catch {
+      // createProject toasts the failure; the form stays for another try.
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+      data-testid="add-project-no-checkout-form"
+    >
+      <p className="text-ui text-ink-muted">{NO_CHECKOUT_PROJECT_COPY}</p>
+      <Input
+        aria-label="Project name"
+        placeholder="Project name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        autoFocus
+        data-testid="add-project-no-checkout-name"
+      />
+      <div className="flex justify-end">
+        <Button type="submit" variant="primary" size="sm" disabled={!name.trim() || busy} data-testid="add-project-no-checkout-create">
+          Create project
+        </Button>
+      </div>
+    </form>
   );
 }
 

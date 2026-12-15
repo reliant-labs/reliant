@@ -17,6 +17,35 @@ import (
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
+func TestAssetMutationLocksFinalization(t *testing.T) {
+	env := storetest.New(t)
+	st := NewStore(env.ORM)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	size := int64(10)
+	svc := New(Deps{Store: st, Gate: allowGate(orgA, orgB), Assets: newFakeBlobs()})
+	campaign, err := svc.CreateCampaign(ctx, person, CreateCampaignInput{Name: "relay lock"})
+	require.NoError(t, err)
+	row := &store.GtmAsset{ID: "relay-lock", OrgID: orgA, CampaignID: &campaign.ID, ObjectKey: assetKey(orgA, "relay-lock"), ContentType: "text/plain",
+		SizeBytes: &size, Status: string(AssetPending), UploadedBy: "u", Source: string(AssetSourcePerson), CreatedAt: now}
+	require.NoError(t, st.CreateAsset(ctx, row))
+	require.NoError(t, WithAssetMutation(ctx, env.ORM, orgA, row.ID, func(locked context.Context, current *store.GtmAsset) error {
+		assert.Equal(t, string(AssetPending), current.Status)
+		// An independent connection cannot acquire the lock needed by an
+		// UPDATE (MarkAssetReady) or DELETE until this callback returns.
+		var id string
+		err := env.ORM.QueryRow(ctx, `SELECT id FROM gtm_assets WHERE org_id = $1 AND id = $2 FOR UPDATE NOWAIT`, orgA, row.ID).Scan(&id)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "could not obtain lock")
+		return nil
+	}))
+	require.NoError(t, st.MarkAssetReady(ctx, orgA, row.ID, "text/plain", size, strings.Repeat("a", 64), now.Add(-time.Hour)))
+	require.NoError(t, WithAssetMutation(ctx, env.ORM, orgA, row.ID, func(_ context.Context, current *store.GtmAsset) error {
+		assert.Equal(t, string(AssetReady), current.Status, "a later mutation reads the finalized row under lock")
+		return nil
+	}))
+}
+
 // The r2/r3 tables over a migrated Postgres: the channel seed is
 // idempotent, the composite foreign keys come back as LinkErrors, the
 // coverage aggregate and the asset quota sum see every row, and the idea
@@ -85,7 +114,7 @@ func TestPGStoreR2(t *testing.T) {
 		var link *LinkError
 		require.ErrorAs(t, err, &link)
 		assert.Equal(t, "channel_id", link.Field)
-		err = st.CreateCampaign(ctx, &store.GtmCampaign{OrgID: orgB, Name: "x", StrategyID: strat.ID, Status: string(CampaignDraft), Revision: 1, CreatedAt: now, UpdatedAt: now})
+		err = st.CreateCampaign(ctx, &store.GtmCampaign{OrgID: orgB, Name: "x", StrategyID: &strat.ID, Status: string(CampaignDraft), Revision: 1, CreatedAt: now, UpdatedAt: now})
 		require.ErrorAs(t, err, &link)
 		assert.Equal(t, "strategy_id", link.Field)
 
@@ -144,7 +173,7 @@ func TestPGStoreR2(t *testing.T) {
 		require.ErrorIs(t, err, ErrNotFound)
 	})
 
-	t.Run("the idea bank's columns round-trip: positioning profile, idea fields, a used strategy", func(t *testing.T) {
+	t.Run("the library's columns round-trip: positioning profile, a strategy's idea fields, a used strategy", func(t *testing.T) {
 		pos, err := svc.UpdatePositioning(ctx, person, UpdatePositioningInput{PositioningMD: "p", BusinessType: BusinessDeveloperTools, BusinessModels: []BusinessModel{ModelFreemium, ModelUsageBased}})
 		require.NoError(t, err)
 		pos, err = svc.UpdatePositioning(ctx, person, UpdatePositioningInput{ExpectedRevision: pos.Revision, PositioningMD: "p2", BusinessType: BusinessDeveloperTools, BusinessModels: []BusinessModel{ModelSubscription}})
@@ -161,17 +190,21 @@ func TestPGStoreR2(t *testing.T) {
 
 		key := library.All()[0].Key
 		answers := []TailorAnswer{{Question: "Who?", Answer: "Builders"}}
-		idea, err := svc.CreateIdea(ctx, agent, CreateIdeaInput{Kind: IdeaKindGTM, Title: "t", LibraryKey: key, TailorAnswers: answers, SuggestedWorkflowMD: "w"})
+		idea, err := svc.CreateStrategy(ctx, agent, CreateStrategyInput{Name: "t", LibraryKey: key, TailorAnswers: answers, SuggestedWorkflowMD: "w", BodyMD: "b"})
 		require.NoError(t, err)
-		stored, err := svc.GetIdea(ctx, person, GetIdeaInput{ID: idea.ID})
+		d, err := svc.GetStrategy(ctx, person, GetStrategyInput{ID: idea.ID})
 		require.NoError(t, err)
+		stored := d.Strategy
 		assert.Equal(t, key, stored.LibraryKey)
+		assert.Equal(t, "b", stored.BodyMD)
+		assert.Equal(t, StrategySourceAgent, stored.Source)
 		assert.Equal(t, answers, stored.TailorAnswers)
 		assert.Equal(t, "w", stored.SuggestedWorkflowMD)
-		cleared, err := svc.UpdateIdea(ctx, agent, UpdateIdeaInput{ID: idea.ID, ExpectedRevision: idea.Revision, LibraryKey: ptr(""), TailorAnswers: &[]TailorAnswer{}, SuggestedWorkflowMD: ptr("")})
+		cleared, err := svc.UpdateStrategy(ctx, agent, UpdateStrategyInput{ID: idea.ID, ExpectedRevision: idea.Revision, LibraryKey: ptr(""), TailorAnswers: &[]TailorAnswer{}, SuggestedWorkflowMD: ptr("")})
 		require.NoError(t, err)
-		stored, err = svc.GetIdea(ctx, person, GetIdeaInput{ID: idea.ID})
+		d, err = svc.GetStrategy(ctx, person, GetStrategyInput{ID: idea.ID})
 		require.NoError(t, err)
+		stored = d.Strategy
 		assert.Equal(t, cleared.Revision, stored.Revision)
 		assert.Empty(t, stored.LibraryKey)
 		assert.Empty(t, stored.TailorAnswers)

@@ -146,6 +146,7 @@ func staticAnalysisOne(wf *reliantv1.Workflow, opts *ValidationOptions) *Result 
 	// independent of the nodes, and one save should show every finding.
 	validateTriggers(wf, opts, catalogIntegrations{}, result)
 	validateConcurrency(wf, result)
+	validatePlacement(wf, result)
 	validateWorkflowTimeout(wf, result)
 	validateAttentionTree(wf, result)
 	validateCheck(wf, result)
@@ -187,6 +188,7 @@ func staticAnalysisOne(wf *reliantv1.Workflow, opts *ValidationOptions) *Result 
 	// parameters. Unconditional — the catalog is generated and always present,
 	// so unlike the skill layer there is no optional dependency to skip on.
 	validateToolsConfigBindings(wf, result)
+	validateCallLLMConnections(wf, result)
 	validateCredentialValues(wf, result)
 
 	if !opts.Authoring {

@@ -489,6 +489,8 @@ type getWorkflowStore interface {
 // createWorkflowStore is create_workflow's store.
 type createWorkflowStore interface {
 	workflowsource.ProjectStore
+	// runCallerStore reads the calling chat, whose org a new workflow takes.
+	runCallerStore
 }
 
 // workflowWriteStore is the store of edit_workflow and write_workflow, which
@@ -560,6 +562,22 @@ type withdrawQuestionStore interface {
 type Refetcher interface {
 	EmitChatRefetch(ctx context.Context, chatID string, refetchType core.RefetchType) error
 	EmitUserRefetch(ctx context.Context, userID string, refetchType core.RefetchType, opts core.RefetchOpts) error
+}
+
+// emitUserRefetch announces a user refetch through r, nil-safe, like
+// emitChatRefetch.
+func emitUserRefetch(r Refetcher, ctx context.Context, userID string, t core.RefetchType, opts core.RefetchOpts) error {
+	if r == nil {
+		return nil
+	}
+	return r.EmitUserRefetch(ctx, userID, t, opts)
+}
+
+// InboxNoticeWriter stores the notices notify sends and counts a run's.
+// store.InboxNoticeExtStore satisfies it.
+type InboxNoticeWriter interface {
+	InsertInboxNotice(ctx context.Context, n *core.InboxNotice) (id string, created bool, err error)
+	CountRunInboxNotices(ctx context.Context, runID string) (int, error)
 }
 
 // emitChatRefetch announces a chat refetch through r, nil-safe: the tools run

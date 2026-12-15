@@ -1,0 +1,70 @@
+// Copyright (c) 2025 Reliant Labs
+package validation
+
+import (
+	"strings"
+	"testing"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/stretchr/testify/require"
+)
+
+func TestWorkflowPlacementPriorityForProtoCallers(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		priority string
+		ok       bool
+	}{
+		{"literal", "10", true},
+		{"negative literal", "-3", true},
+		{"int32 max", "2147483647", true},
+		{"out of int32 range", "2147483648", false},
+		{"expression", "'main-red:fix' in trigger.payload.labels ? 10 : 0", true},
+		{"not numeric", "'high'", false},
+		{"does not compile", "trigger.payload.", false},
+		{"template", "{{ 1 }}", false},
+		{"empty", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := StaticAnalysis(&reliantv1.Workflow{Name: "placed", Placement: &reliantv1.WorkflowPlacement{Priority: tc.priority}}, nil)
+			found := false
+			for _, issue := range result.Errors() {
+				if issue.Field == "placement.priority" {
+					found = true
+				}
+			}
+			require.Equal(t, !tc.ok, found, "errors: %v", result.Errors())
+		})
+	}
+}
+
+// cpu_weight is checked against the kernel's cpu.weight range, and is enough
+// on its own to make placement valid.
+func TestWorkflowPlacementCPUWeightForProtoCallers(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		placement *reliantv1.WorkflowPlacement
+		field     string // the field an error names; "" for none
+	}{
+		{"weight alone", &reliantv1.WorkflowPlacement{CpuWeight: 600}, ""},
+		{"weight and priority", &reliantv1.WorkflowPlacement{Priority: "10", CpuWeight: 600}, ""},
+		{"above the kernel's range", &reliantv1.WorkflowPlacement{CpuWeight: 10001}, "placement.cpu_weight"},
+		{"negative", &reliantv1.WorkflowPlacement{CpuWeight: -1}, "placement.cpu_weight"},
+		{"neither", &reliantv1.WorkflowPlacement{}, "placement.priority"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := StaticAnalysis(&reliantv1.Workflow{Name: "placed", Placement: tc.placement}, nil)
+			var fields []string
+			for _, issue := range result.Errors() {
+				if strings.HasPrefix(issue.Field, "placement") {
+					fields = append(fields, issue.Field)
+				}
+			}
+			if tc.field == "" {
+				require.Empty(t, fields)
+			} else {
+				require.Equal(t, []string{tc.field}, fields)
+			}
+		})
+	}
+}

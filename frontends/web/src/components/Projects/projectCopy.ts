@@ -30,5 +30,24 @@ export const ADD_PROJECT_LABEL = "Add project";
 export const CLONE_REPOSITORY_LABEL = "Clone a repository";
 export const OPEN_FOLDER_LABEL = "Open a folder";
 
+/**
+ * With no machine connected, adding a project cannot work: a project's code
+ * lives on a machine. These lead the Projects page, its empty state and the
+ * Add project dialog to the step that fixes it (chatSetupPath).
+ */
+export const CONNECT_MACHINE_LABEL = "Connect a machine";
+export const PROJECT_NEEDS_MACHINE_COPY =
+  "A project's code lives on a machine: a cloud machine Reliant runs for you, or your own computer. Connect one to clone a repository or open a folder.";
+
+/**
+ * The third method: a project with no checkout (Project.no_checkout). It
+ * needs no machine, so it is offered always, beside Connect a machine.
+ */
+export const NO_CHECKOUT_PROJECT_LABEL = "Start without a repo";
+export const NO_CHECKOUT_PROJECT_COPY =
+  "A project that lives in Reliant only: chats and automations run with no machine (web, GTM and workflow tools). No repository or folder.";
+/** Where a checkout-only surface would be, for a project with no checkout. */
+export const NO_CHECKOUT_EMPTY_COPY = "This project has no checkout: it lives in Reliant only.";
+
 /** Removing a project forgets the record only. */
 export const REMOVE_PROJECT_HINT = "Remove from Reliant (files stay on disk)";

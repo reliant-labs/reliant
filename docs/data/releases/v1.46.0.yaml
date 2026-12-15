@@ -1,0 +1,17 @@
+version: "v1.46.0"
+date: "2026-12-01"
+title: "3 new features and 1 other change"
+summary: "Every pull request merged since v1.45.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "web: ML Fleet and Setup render real cluster data, with not-collected states"
+        description: "[#3779](https://github.com/reliant-labs/reliant/pull/3779)"
+      - title: "machines: placement priority and reserved slots for machine pools — API, schema and workflow placement block (#4091, 1/2)"
+        description: "[#4108](https://github.com/reliant-labs/reliant/pull/4108)"
+      - title: "gtm: campaign-linked workflows and workflow templates (N6)"
+        description: "[#4120](https://github.com/reliant-labs/reliant/pull/4120)"
+  - title: "Changed"
+    items:
+      - title: "feat(web): the public demo shows the app's Agents and Inbox on sample data, still with no sign-in code (#3940), with #4028"
+        description: "[#4055](https://github.com/reliant-labs/reliant/pull/4055)"

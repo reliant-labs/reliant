@@ -1214,6 +1214,7 @@ func (e *InlineLoopExecutor) loadSubWorkflow() error {
 		ChatID:       e.chatID,
 		WorkflowName: workflowRef,
 		CatalogPin:   catalogPinFrom(e.ctx),
+		WorkflowID:   e.workflowID,
 	}
 	// LoadedWorkflow matches the output of ActivityLoadWorkflow (LoadWorkflowOutput in handlers)
 	var loadedWf LoadedWorkflow
@@ -1515,6 +1516,10 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 	joinState := NewJoinState()
 	joinState.InitializeJoins(e.subWorkflow)
 
+	// The last verdict a node of this iteration's body declares
+	// (loop_outcome.go).
+	var verdict bodyVerdict
+
 	// Main execution loop for this iteration
 	for {
 		// Yield to the Temporal scheduler to prevent deadlock detection during replay.
@@ -1592,6 +1597,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 				events = append(events, skipEvt)
 				continue
 			}
+			verdict.note(step.Node)
 
 			// Handle nested loops inline (recursively)
 			if step.Node.GetType() == model.NodeTypeLoop {
@@ -1972,6 +1978,12 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 				"iteration", e.iteration,
 				"outputKeys", getMapKeys(outputs),
 			)
+
+			// An iteration that ended on a declared failure is recorded, or
+			// fails when the loop propagates its outcome (loop_outcome.go).
+			if err := e.settleIterationOutcome(e.ctx, verdict, e.iteration); err != nil {
+				return nil, err
+			}
 
 			return outputs, nil
 		}

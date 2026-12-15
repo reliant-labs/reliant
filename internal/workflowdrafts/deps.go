@@ -41,6 +41,7 @@ type Drafts interface {
 	SetWorkflowDraftStatus(ctx context.Context, id string, status core.WorkflowDraftStatus) (*core.WorkflowDraft, error)
 	SetWorkflowDraftHidden(ctx context.Context, id string, hidden bool) (*core.WorkflowDraft, error)
 	SetWorkflowDraftForkedFrom(ctx context.Context, id, forkedFrom string) (*core.WorkflowDraft, error)
+	SetWorkflowDraftOrg(ctx context.Context, id, ownerID, orgID string) (string, error)
 	RemoveWorkflowDraft(ctx context.Context, id string) (*core.WorkflowDraft, error)
 	LockWorkflowDraft(ctx context.Context, id string) (*core.WorkflowDraft, error)
 	LockWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*core.WorkflowDraft, error)

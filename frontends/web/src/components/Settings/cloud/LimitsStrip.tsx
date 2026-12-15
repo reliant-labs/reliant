@@ -110,7 +110,7 @@ export function LimitsStrip({ onOpen }: { onOpen: (target: LimitRow["target"]) =
   const ai = useWalletAutoRecharge();
 
   const rows: LimitRow[] = [
-    { id: "hosting", product: "App hosting budget", scope: orgScope, ...hostingLimit(hosting), target: { tab: "hosting", hash: "app-hosting" } },
+    { id: "hosting", product: "Reliant Cloud budget", scope: orgScope, ...hostingLimit(hosting), target: { tab: "hosting", hash: "app-hosting" } },
     { id: "monitoring", product: "Monitoring cap", scope: orgScope, ...monitoringLimit(monitoring), target: { tab: "usage", hash: "observability" } },
     { id: "machine", product: "Machine overage cap", scope: "You", ...machineLimit(machine), target: { tab: "overview" } },
     { id: "ai", product: "AI auto top-up ceiling", scope: "You", ...aiLimit(ai), target: { tab: "overview" } },

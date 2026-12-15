@@ -5,6 +5,7 @@
   "AUTH_MODE": "cloud",
   "AUTH_PROVIDER": "supabase",
   "AUTO_ANON_SIGN_IN": "",
+  "CANONICAL_APP_HOST": "",
   "CHANGES_UI": "",
   "CLI_DEFAULTS_BAKED": "",
   "CONTROL_PLANE_API_URL": "https://cp.preview.invalid",
@@ -27,6 +28,7 @@
   "OTEL_REPLAY": "true",
   "OTEL_REPLAY_SAMPLE_POLICY": "",
   "OTEL_REPLAY_SAMPLE_RATE": "",
+  "RUNBOOKS_UI": "",
   "STRIPE_PUBLISHABLE_KEY": "",
   "SUPABASE_ANON_KEY": "preview-fixtures",
   "SUPABASE_URL": "https://supabase.preview.invalid"

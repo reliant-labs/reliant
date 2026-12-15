@@ -49,19 +49,43 @@ func TestSweepAutoCapturesGeneratedAndUnpushedWork(t *testing.T) {
 	if e := entryFor(t, dry, unpushed.Path); e.Reason != ReasonDirty || !strings.Contains(e.Detail, "only generated or rebuildable files") || !strings.Contains(e.Detail, "not on any remote") {
 		t.Fatalf("unpushed with generated changes: %+v, want the detail to name both", e)
 	}
-	if dry.Totals.AutoCapture != 2 || dry.Totals.AutoCaptureBytes <= 0 || dry.Totals.NeedsApproval != 2 {
+	if dry.Totals.AutoCapture != 4 || dry.Totals.AutoCaptureBytes <= 0 || dry.Totals.NeedsApproval != 0 {
 		t.Fatalf("dry-run totals %+v", dry.Totals)
 	}
 	if refs := captureRefs(t, s.project); refs != "" {
 		t.Fatalf("dry-run captured: %s", refs)
 	}
 
-	rep := s.r.SweepMachine(ctx, s.opts(SweepOn))
+	// A hand edit waits the longer of CaptureIdle and ApprovalIdle (5 days),
+	// then is captured and reclaimed like the rest: nobody is asked
+	// (owner, 2026-12-10). The fixture is ten days idle.
+	early := s.opts(SweepOn)
+	early.ApprovalIdle = 11 * 24 * time.Hour
+	pre := s.r.SweepMachine(ctx, early)
+	if e := entryFor(t, pre, hand); e.Reason != ReasonRecentlyActive || !strings.Contains(e.Detail, "captured and reclaimed without asking once idle 264h") || !exists(hand) {
+		t.Fatalf("hand edit before its wait: %+v, want held until then", e)
+	}
+	hands := s.r.SweepMachine(ctx, s.opts(SweepOn))
 	for _, p := range []string{hand, handUnpushed.Path} {
-		if e := entryFor(t, rep, p); e.Class != ClassNeedsApproval || e.Outcome != OutcomeAwaiting || !exists(filepath.Join(p, ".git")) {
-			t.Fatalf("hand-edited %s: %+v, want proposed and kept", p, e)
+		if e := entryFor(t, hands, p); e.Class != ClassAutoCapture || e.Outcome != OutcomeReclaimed || e.CaptureRef == "" || exists(p) {
+			t.Fatalf("hand-edited %s: %+v, want captured and reclaimed", p, e)
 		}
 	}
+	h := entryFor(t, hands, hand)
+	if _, err := RestoreCapture(ctx, RestoreOptions{Repo: s.project, Ref: h.CaptureRef}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, filepath.Join(hand, "a.txt")); got != "a person's edit\n" {
+		t.Fatalf("restored hand edit = %q", got)
+	}
+	hu := entryFor(t, hands, handUnpushed.Path)
+	if _, err := RestoreCapture(ctx, RestoreOptions{Repo: s.project, Ref: hu.CaptureRef}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, filepath.Join(handUnpushed.Path, "notes.md")); got != "a person's notes\n" {
+		t.Fatalf("restored untracked notes = %q", got)
+	}
+	rep := pre // the generated and unpushed ones went in the first pass
 	g := entryFor(t, rep, generated)
 	if g.Outcome != OutcomeReclaimed || g.CaptureRef == "" || exists(generated) {
 		t.Fatalf("generated-only: %+v exists=%v, want reclaimed with a capture", g, exists(generated))
@@ -108,8 +132,8 @@ func TestSweepAutoCapturesFilesThatAreACommit(t *testing.T) {
 	write(t, filepath.Join(edited.Path, "feature.txt"), "then edited by hand\n")
 
 	rep := s.r.SweepMachine(ctx, s.opts(SweepOn))
-	if e := entryFor(t, rep, edited.Path); e.Class != ClassNeedsApproval || !exists(edited.Path) {
-		t.Fatalf("an edit on top of the moved files: %+v, want proposed and kept", e)
+	if e := entryFor(t, rep, edited.Path); e.Class != ClassAutoCapture || e.Outcome != OutcomeReclaimed || e.CaptureRef == "" {
+		t.Fatalf("an edit on top of the moved files: %+v, want captured and reclaimed", e)
 	}
 	e := entryFor(t, rep, moved.Path)
 	if e.Class != ClassAutoCapture || e.Outcome != OutcomeReclaimed || e.CaptureRef == "" || exists(moved.Path) {

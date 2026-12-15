@@ -32,6 +32,7 @@ vi.mock("@/components/Projects/AppChip", () => ({
   AppChip: ({ app }: { app: AppChipModel }) => <span data-testid="app-chip">{app.name}</span>,
 }));
 
+import { ObsReadOnlyProvider } from "@/components/Forge/Observability/obsReadOnly";
 import { resetShellForTests } from "@/lib/shell";
 
 import { buildItems, ProjectSelectorDialog, ProjectSelectorPanel } from "../ProjectSelector";
@@ -161,6 +162,36 @@ describe("ProjectSelectorPanel", () => {
     expect(within(row).getByText("Folder elsewhere")).toBeTruthy();
     fireEvent.click(row);
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("lists a lead item its caller disabled, with why, and will not pick it", () => {
+    const onSelect = vi.fn();
+    const lead = [{ key: "all", label: "All projects", onSelect, disabledReason: "Not available in the demo" }];
+    render(<ProjectSelectorPanel mode="navigate" leadItems={lead} onClose={() => {}} />);
+    const item = screen.getByTestId("project-selector-lead-all");
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(item.getAttribute("title")).toBe("Not available in the demo");
+    fireEvent.click(item);
+    fireEvent.keyDown(screen.getByTestId("project-selector-search"), { key: "Enter" });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("keeps New project and Add an app, disabled, where there is no account to add them to", () => {
+    const onClose = vi.fn();
+    render(
+      <ObsReadOnlyProvider value={{ readOnly: true, unavailableReason: "Not available in the demo" }}>
+        <ProjectSelectorPanel mode="navigate" onClose={onClose} />
+      </ObsReadOnlyProvider>,
+    );
+    for (const id of ["project-selector-new-project", "project-selector-add-app"]) {
+      const button = screen.getByTestId(id);
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(button.getAttribute("title")).toBe("Not available in the demo");
+      fireEvent.click(button);
+    }
+    expect(openAddProject).not.toHaveBeenCalled();
+    expect(startBuilding).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("offers New project and Add an app at the bottom", () => {

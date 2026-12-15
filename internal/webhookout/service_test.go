@@ -3,6 +3,7 @@ package webhookout_test
 
 import (
 	"context"
+	"errors"
 	"net"
 	"strings"
 	"sync"
@@ -47,6 +48,7 @@ type starts struct {
 	mu   sync.Mutex
 	ids  []string
 	busy bool
+	down bool
 }
 
 func (s *starts) StartDelivery(_ context.Context, id string, redeliver bool) error {
@@ -57,6 +59,9 @@ func (s *starts) StartDelivery(_ context.Context, id string, redeliver bool) err
 	}
 	if s.busy {
 		return delivery.ErrDeliveryInFlight
+	}
+	if s.down {
+		return errors.New("temporal is unavailable")
 	}
 	s.ids = append(s.ids, id)
 	return nil
@@ -319,6 +324,21 @@ func TestRedeliver(t *testing.T) {
 	_, err = f.svc.Redeliver(ctx, adminA, failed)
 	wantCode(t, "a delivery whose workflow still runs", err, connect.CodeFailedPrecondition)
 	f.starts.busy = false
+
+	// A workflow that cannot start leaves the delivery as it was, so the
+	// retry the error asks for is not refused as in flight.
+	_ = store.FailWebhookDelivery(context.Background(), f.env.ORM, failed, "", time.Now())
+	f.starts.down = true
+	_, err = f.svc.Redeliver(ctx, adminA, failed)
+	wantCode(t, "a redelivery whose workflow did not start", err, connect.CodeUnavailable)
+	if row, _ := store.LoadWebhookDelivery(context.Background(), f.env.ORM, failed); row.Status != core.WebhookDeliveryFailed || row.CompletedAt == nil {
+		t.Fatalf("row after a failed start = %+v, want it failed and completed as before", row)
+	}
+	f.starts.down = false
+	if _, err := f.svc.Redeliver(ctx, adminA, failed); err != nil {
+		t.Fatalf("retrying a redelivery whose start failed: %v", err)
+	}
+	_ = store.FailWebhookDelivery(context.Background(), f.env.ORM, failed, "", time.Now())
 
 	off := false
 	if _, err := f.svc.UpdateEndpoint(ctx, adminA, ep.ID, webhookout.EndpointPatch{Enabled: &off}); err != nil {

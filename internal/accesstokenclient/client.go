@@ -407,6 +407,13 @@ type OrgMembership struct {
 	// fallback, never as an email or an id (docs/design/chat-collaboration.md
 	// §6.2 there).
 	DisplayName string
+	// DepartedAt is when the user's MOST RECENT departure from OrgID began
+	// (they left, or were removed; a rejoin clears it), on a negative about a
+	// named org only. Zero when Member is true, when they never left, and
+	// from a control plane that predates the field (control-plane#4547): a
+	// caller then decides
+	// from membership alone, as before.
+	DepartedAt time.Time
 }
 
 // OrgScopeSet is a set of org-administration scopes, held as their names
@@ -449,6 +456,7 @@ func (c *Client) ResolveOrgMembership(ctx context.Context, userID, orgID string)
 		OrgLiveMembers *int32     `json:"orgLiveMembers"`
 		OrgScopes      []string   `json:"orgScopes"`
 		DisplayName    string     `json:"displayName"`
+		DepartedAt     *time.Time `json:"departedAt"`
 	}
 	body := map[string]any{"userId": userID}
 	if orgID != "" {
@@ -473,6 +481,9 @@ func (c *Client) ResolveOrgMembership(ctx context.Context, userID, orgID string)
 		}
 		m.OrgScopes = NewOrgScopeSet(out.OrgScopes...)
 		m.DisplayName = strings.TrimSpace(out.DisplayName)
+	} else if out.DepartedAt != nil && orgID != "" {
+		// A departure is only ever a non-member's, about the org asked for.
+		m.DepartedAt = out.DepartedAt.UTC()
 	}
 	return m, nil
 }
@@ -667,7 +678,7 @@ func (e *RPCError) ErrorClass() svcerr.Class {
 // A method belongs here ONLY if its server-side effect is read-only or
 // idempotent, because the server may have run the first delivery before the
 // connection died. Each entry was checked against control-plane's handler and
-// everything it calls (reliant#2915, "Answer to B1"): all five only read,
+// everything it calls (reliant#2915, "Answer to B1"): all six only read,
 // except Introspect's `last_used_at = NOW()`, throttled to one write a
 // minute, so a replay right after the first delivery changes nothing.
 // Adding a method needs the same evidence.
@@ -677,6 +688,9 @@ var replayable = map[string]bool{
 	"ResolveOrgMembership": true,
 	"ResolveGoneOrgs":      true,
 	"ResolveOrgPolicy":     true,
+	// A SELECT over controlplane.org_entitlements, nothing else
+	// (access_token_internal.ResolveEntitledOrgs).
+	"ResolveEntitledOrgs": true,
 }
 
 func (c *Client) call(ctx context.Context, method string, in, out any) error {

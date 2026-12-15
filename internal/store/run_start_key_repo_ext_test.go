@@ -112,7 +112,8 @@ func TestClaimRunStartKey_StateMachine(t *testing.T) {
 		// Even TTL expiry must not erase an uncertain committed start.
 		wantClaim(t, claimKey(t, env, user, key, "h2", "other", keyT0.Add(keyTTL)),
 			store.RunStartKeyClaim{Outcome: store.RunStartKeyConflict})
-		wantClaim(t, claimKey(t, env, user, key, "h1", "g2", keyT0.Add(keyTTL)), proceed("g1"))
+		wantClaim(t, claimKey(t, env, user, key, "h1", "g2", keyT0.Add(keyTTL)),
+			store.RunStartKeyClaim{Outcome: store.RunStartKeyProceed, Generation: "g1", Recovering: true})
 		if !completeKey(t, env, user, key, "g1", "run-accepted") {
 			t.Fatal("recovery could not bind the original generation")
 		}

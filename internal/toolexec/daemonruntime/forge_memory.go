@@ -2,6 +2,7 @@
 package daemonruntime
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -141,6 +142,30 @@ func warnForgeMemory(projectPath, msg string, err error) {
 	if suppressed, ok := forgeMemoryWarn.Allow(projectPath); ok {
 		slog.Warn(msg, "project_path", projectPath, "error", err, "suppressed", suppressed)
 	}
+}
+
+// The markers around the forge framework guide in a nested repo's memory.
+// The server splits the guide from the repo's own reliant.md on them, so it
+// can send one forge's guide once for every repo it applies to, and send it
+// even while the repo carrying it is only indexed (the call_llm handler's
+// repo_memory.go, splitRepoMemory). A server that predates them sends the
+// memory as it is: HTML comments the model reads past.
+const (
+	forgeGuideOpen  = "<!-- reliant:forge-guide -->"
+	forgeGuideClose = "<!-- /reliant:forge-guide -->"
+)
+
+// markForgeGuide wraps a forge framework guide in its markers.
+func markForgeGuide(guide []byte) []byte {
+	out := make([]byte, 0, len(forgeGuideOpen)+len(guide)+len(forgeGuideClose)+2)
+	out = append(out, forgeGuideOpen...)
+	out = append(out, '\n')
+	out = append(out, guide...)
+	if !bytes.HasSuffix(guide, []byte("\n")) {
+		out = append(out, '\n')
+	}
+	out = append(out, forgeGuideClose...)
+	return out
 }
 
 func prependMemory(head, rest []byte) []byte {

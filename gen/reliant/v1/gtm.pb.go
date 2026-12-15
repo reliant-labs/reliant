@@ -27,6 +27,11 @@ const (
 )
 
 // GtmIdeaKind is what an idea is about.
+// Deprecated: ideas are folded into strategies. The gtm_ideas cleanup PR
+// removes it (a breaking change that needs approval) or keeps it as a
+// reserved stub.
+//
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type GtmIdeaKind int32
 
 const (
@@ -84,6 +89,11 @@ func (GtmIdeaKind) EnumDescriptor() ([]byte, []int) {
 
 // GtmIdeaStatus is an idea's lifecycle: PROPOSED -> ACCEPTED -> DONE, or
 // REJECTED.
+// Deprecated: ideas are folded into strategies. The gtm_ideas cleanup PR
+// removes it (a breaking change that needs approval) or keeps it as a
+// reserved stub.
+//
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type GtmIdeaStatus int32
 
 const (
@@ -142,6 +152,11 @@ func (GtmIdeaStatus) EnumDescriptor() ([]byte, []int) {
 }
 
 // GtmIdeaSource is who proposed an idea.
+// Deprecated: ideas are folded into strategies (GtmStrategySource). The
+// gtm_ideas cleanup PR removes it (a breaking change that needs approval) or
+// keeps it as a reserved stub.
+//
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type GtmIdeaSource int32
 
 const (
@@ -247,17 +262,29 @@ func (GtmCampaignStatus) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{3}
 }
 
-// GtmStrategyStatus is a strategy's lifecycle. An agent creates and edits
-// DRAFT strategies only; only a person moves one to ACTIVE, DONE or ARCHIVED.
+// GtmStrategyStatus is a strategy's lifecycle: PROPOSED -> ACTIVE -> DONE,
+// or REJECTED, and ARCHIVED from any. An agent creates and edits PROPOSED
+// strategies only (and may withdraw an agent's proposal, ARCHIVED); only a
+// person moves one to
+// ACTIVE, REJECTED or DONE.
 type GtmStrategyStatus int32
 
 const (
 	GtmStrategyStatus_GTM_STRATEGY_STATUS_UNSPECIFIED GtmStrategyStatus = 0
-	GtmStrategyStatus_GTM_STRATEGY_STATUS_DRAFT       GtmStrategyStatus = 1
-	// Being worked; several strategies may be ACTIVE at once.
-	GtmStrategyStatus_GTM_STRATEGY_STATUS_ACTIVE   GtmStrategyStatus = 2
+	// Deprecated: PROPOSED replaced it. The service reads a stored DRAFT as
+	// PROPOSED, takes DRAFT in a request as PROPOSED, and never answers it.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
+	GtmStrategyStatus_GTM_STRATEGY_STATUS_DRAFT GtmStrategyStatus = 1
+	// Being worked; several strategies may be ACTIVE at once. A person's call.
+	GtmStrategyStatus_GTM_STRATEGY_STATUS_ACTIVE GtmStrategyStatus = 2
+	// A person's call.
 	GtmStrategyStatus_GTM_STRATEGY_STATUS_DONE     GtmStrategyStatus = 3
 	GtmStrategyStatus_GTM_STRATEGY_STATUS_ARCHIVED GtmStrategyStatus = 4
+	// Proposed by an agent or a person, waiting for a person's decision.
+	GtmStrategyStatus_GTM_STRATEGY_STATUS_PROPOSED GtmStrategyStatus = 5
+	// A person turned it down.
+	GtmStrategyStatus_GTM_STRATEGY_STATUS_REJECTED GtmStrategyStatus = 6
 )
 
 // Enum value maps for GtmStrategyStatus.
@@ -268,6 +295,8 @@ var (
 		2: "GTM_STRATEGY_STATUS_ACTIVE",
 		3: "GTM_STRATEGY_STATUS_DONE",
 		4: "GTM_STRATEGY_STATUS_ARCHIVED",
+		5: "GTM_STRATEGY_STATUS_PROPOSED",
+		6: "GTM_STRATEGY_STATUS_REJECTED",
 	}
 	GtmStrategyStatus_value = map[string]int32{
 		"GTM_STRATEGY_STATUS_UNSPECIFIED": 0,
@@ -275,6 +304,8 @@ var (
 		"GTM_STRATEGY_STATUS_ACTIVE":      2,
 		"GTM_STRATEGY_STATUS_DONE":        3,
 		"GTM_STRATEGY_STATUS_ARCHIVED":    4,
+		"GTM_STRATEGY_STATUS_PROPOSED":    5,
+		"GTM_STRATEGY_STATUS_REJECTED":    6,
 	}
 )
 
@@ -303,6 +334,56 @@ func (x GtmStrategyStatus) Number() protoreflect.EnumNumber {
 // Deprecated: Use GtmStrategyStatus.Descriptor instead.
 func (GtmStrategyStatus) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{4}
+}
+
+// GtmStrategySource is who proposed a strategy.
+type GtmStrategySource int32
+
+const (
+	GtmStrategySource_GTM_STRATEGY_SOURCE_UNSPECIFIED GtmStrategySource = 0
+	GtmStrategySource_GTM_STRATEGY_SOURCE_AGENT       GtmStrategySource = 1
+	GtmStrategySource_GTM_STRATEGY_SOURCE_HUMAN       GtmStrategySource = 2
+)
+
+// Enum value maps for GtmStrategySource.
+var (
+	GtmStrategySource_name = map[int32]string{
+		0: "GTM_STRATEGY_SOURCE_UNSPECIFIED",
+		1: "GTM_STRATEGY_SOURCE_AGENT",
+		2: "GTM_STRATEGY_SOURCE_HUMAN",
+	}
+	GtmStrategySource_value = map[string]int32{
+		"GTM_STRATEGY_SOURCE_UNSPECIFIED": 0,
+		"GTM_STRATEGY_SOURCE_AGENT":       1,
+		"GTM_STRATEGY_SOURCE_HUMAN":       2,
+	}
+)
+
+func (x GtmStrategySource) Enum() *GtmStrategySource {
+	p := new(GtmStrategySource)
+	*p = x
+	return p
+}
+
+func (x GtmStrategySource) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmStrategySource) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_proto_enumTypes[5].Descriptor()
+}
+
+func (GtmStrategySource) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_proto_enumTypes[5]
+}
+
+func (x GtmStrategySource) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmStrategySource.Descriptor instead.
+func (GtmStrategySource) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{5}
 }
 
 // GtmChannelMode is how items go out on a channel.
@@ -342,11 +423,11 @@ func (x GtmChannelMode) String() string {
 }
 
 func (GtmChannelMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[5].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[6].Descriptor()
 }
 
 func (GtmChannelMode) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[5]
+	return &file_reliant_v1_gtm_proto_enumTypes[6]
 }
 
 func (x GtmChannelMode) Number() protoreflect.EnumNumber {
@@ -355,7 +436,7 @@ func (x GtmChannelMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmChannelMode.Descriptor instead.
 func (GtmChannelMode) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{5}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{6}
 }
 
 // GtmChannelStatus is a channel's lifecycle.
@@ -395,11 +476,11 @@ func (x GtmChannelStatus) String() string {
 }
 
 func (GtmChannelStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[6].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[7].Descriptor()
 }
 
 func (GtmChannelStatus) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[6]
+	return &file_reliant_v1_gtm_proto_enumTypes[7]
 }
 
 func (x GtmChannelStatus) Number() protoreflect.EnumNumber {
@@ -408,7 +489,7 @@ func (x GtmChannelStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmChannelStatus.Descriptor instead.
 func (GtmChannelStatus) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{6}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{7}
 }
 
 // GtmConnectionState is whether the caller can reach an INTEGRATED channel's
@@ -452,11 +533,11 @@ func (x GtmConnectionState) String() string {
 }
 
 func (GtmConnectionState) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[7].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[8].Descriptor()
 }
 
 func (GtmConnectionState) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[7]
+	return &file_reliant_v1_gtm_proto_enumTypes[8]
 }
 
 func (x GtmConnectionState) Number() protoreflect.EnumNumber {
@@ -465,7 +546,7 @@ func (x GtmConnectionState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmConnectionState.Descriptor instead.
 func (GtmConnectionState) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{7}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{8}
 }
 
 // GtmItemFormat is what an item is, apart from where it goes (its channel).
@@ -488,6 +569,11 @@ const (
 	GtmItemFormat_GTM_ITEM_FORMAT_MEDIA_PITCH GtmItemFormat = 6
 	GtmItemFormat_GTM_ITEM_FORMAT_AD          GtmItemFormat = 7
 	GtmItemFormat_GTM_ITEM_FORMAT_OTHER       GtmItemFormat = 8
+	// A slide deck: markdown, one slide per section separated by a "---"
+	// line; a "Note:" line starts the slide's speaker notes and a "Source:"
+	// line is its footnote (internal/gtm/deck). RenderDeck shows it as a
+	// presentation. No auto-approve rule covers a deck.
+	GtmItemFormat_GTM_ITEM_FORMAT_DECK GtmItemFormat = 9
 )
 
 // Enum value maps for GtmItemFormat.
@@ -502,6 +588,7 @@ var (
 		6: "GTM_ITEM_FORMAT_MEDIA_PITCH",
 		7: "GTM_ITEM_FORMAT_AD",
 		8: "GTM_ITEM_FORMAT_OTHER",
+		9: "GTM_ITEM_FORMAT_DECK",
 	}
 	GtmItemFormat_value = map[string]int32{
 		"GTM_ITEM_FORMAT_UNSPECIFIED":   0,
@@ -513,6 +600,7 @@ var (
 		"GTM_ITEM_FORMAT_MEDIA_PITCH":   6,
 		"GTM_ITEM_FORMAT_AD":            7,
 		"GTM_ITEM_FORMAT_OTHER":         8,
+		"GTM_ITEM_FORMAT_DECK":          9,
 	}
 )
 
@@ -527,11 +615,11 @@ func (x GtmItemFormat) String() string {
 }
 
 func (GtmItemFormat) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[8].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[9].Descriptor()
 }
 
 func (GtmItemFormat) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[8]
+	return &file_reliant_v1_gtm_proto_enumTypes[9]
 }
 
 func (x GtmItemFormat) Number() protoreflect.EnumNumber {
@@ -540,7 +628,7 @@ func (x GtmItemFormat) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmItemFormat.Descriptor instead.
 func (GtmItemFormat) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{8}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{9}
 }
 
 // GtmAssetStatus is whether an asset's bytes are in place.
@@ -581,11 +669,11 @@ func (x GtmAssetStatus) String() string {
 }
 
 func (GtmAssetStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[9].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[10].Descriptor()
 }
 
 func (GtmAssetStatus) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[9]
+	return &file_reliant_v1_gtm_proto_enumTypes[10]
 }
 
 func (x GtmAssetStatus) Number() protoreflect.EnumNumber {
@@ -594,7 +682,7 @@ func (x GtmAssetStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmAssetStatus.Descriptor instead.
 func (GtmAssetStatus) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{9}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{10}
 }
 
 // GtmChannelSource is who added a channel.
@@ -636,11 +724,11 @@ func (x GtmChannelSource) String() string {
 }
 
 func (GtmChannelSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[10].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[11].Descriptor()
 }
 
 func (GtmChannelSource) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[10]
+	return &file_reliant_v1_gtm_proto_enumTypes[11]
 }
 
 func (x GtmChannelSource) Number() protoreflect.EnumNumber {
@@ -649,7 +737,7 @@ func (x GtmChannelSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmChannelSource.Descriptor instead.
 func (GtmChannelSource) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{10}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{11}
 }
 
 // GtmStrategyCategory is a strategy's or library entry's category: the 13
@@ -734,11 +822,11 @@ func (x GtmStrategyCategory) String() string {
 }
 
 func (GtmStrategyCategory) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[11].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[12].Descriptor()
 }
 
 func (GtmStrategyCategory) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[11]
+	return &file_reliant_v1_gtm_proto_enumTypes[12]
 }
 
 func (x GtmStrategyCategory) Number() protoreflect.EnumNumber {
@@ -747,7 +835,7 @@ func (x GtmStrategyCategory) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmStrategyCategory.Descriptor instead.
 func (GtmStrategyCategory) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{12}
 }
 
 // GtmBusinessType is what kind of business an org is (its positioning), and
@@ -809,11 +897,11 @@ func (x GtmBusinessType) String() string {
 }
 
 func (GtmBusinessType) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[12].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[13].Descriptor()
 }
 
 func (GtmBusinessType) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[12]
+	return &file_reliant_v1_gtm_proto_enumTypes[13]
 }
 
 func (x GtmBusinessType) Number() protoreflect.EnumNumber {
@@ -822,7 +910,7 @@ func (x GtmBusinessType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmBusinessType.Descriptor instead.
 func (GtmBusinessType) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{13}
 }
 
 // GtmBusinessModel is how an org makes money (its positioning; it may have
@@ -880,11 +968,11 @@ func (x GtmBusinessModel) String() string {
 }
 
 func (GtmBusinessModel) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[13].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[14].Descriptor()
 }
 
 func (GtmBusinessModel) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[13]
+	return &file_reliant_v1_gtm_proto_enumTypes[14]
 }
 
 func (x GtmBusinessModel) Number() protoreflect.EnumNumber {
@@ -893,7 +981,7 @@ func (x GtmBusinessModel) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmBusinessModel.Descriptor instead.
 func (GtmBusinessModel) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{14}
 }
 
 // GtmAssetSource is where an asset came from.
@@ -937,11 +1025,11 @@ func (x GtmAssetSource) String() string {
 }
 
 func (GtmAssetSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[14].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[15].Descriptor()
 }
 
 func (GtmAssetSource) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[14]
+	return &file_reliant_v1_gtm_proto_enumTypes[15]
 }
 
 func (x GtmAssetSource) Number() protoreflect.EnumNumber {
@@ -950,7 +1038,7 @@ func (x GtmAssetSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmAssetSource.Descriptor instead.
 func (GtmAssetSource) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{14}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{15}
 }
 
 // GtmItemStatus is an item's lifecycle. These transitions are the only ones;
@@ -1047,11 +1135,11 @@ func (x GtmItemStatus) String() string {
 }
 
 func (GtmItemStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[15].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[16].Descriptor()
 }
 
 func (GtmItemStatus) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[15]
+	return &file_reliant_v1_gtm_proto_enumTypes[16]
 }
 
 func (x GtmItemStatus) Number() protoreflect.EnumNumber {
@@ -1060,7 +1148,7 @@ func (x GtmItemStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmItemStatus.Descriptor instead.
 func (GtmItemStatus) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{15}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{16}
 }
 
 // GtmClaimCategory is what kind of fact a claim states.
@@ -1111,11 +1199,11 @@ func (x GtmClaimCategory) String() string {
 }
 
 func (GtmClaimCategory) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[16].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[17].Descriptor()
 }
 
 func (GtmClaimCategory) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[16]
+	return &file_reliant_v1_gtm_proto_enumTypes[17]
 }
 
 func (x GtmClaimCategory) Number() protoreflect.EnumNumber {
@@ -1124,7 +1212,7 @@ func (x GtmClaimCategory) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmClaimCategory.Descriptor instead.
 func (GtmClaimCategory) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{17}
 }
 
 // GtmClaimStatus is a claim's lifecycle.
@@ -1137,6 +1225,10 @@ const (
 	GtmClaimStatus_GTM_CLAIM_STATUS_UNVERIFIED GtmClaimStatus = 2
 	// No longer true.
 	GtmClaimStatus_GTM_CLAIM_STATUS_RETIRED GtmClaimStatus = 3
+	// Backed by concrete first-party evidence (source_url, source_kind and a
+	// quoted excerpt) that a person has not vouched for yet. An agent may set
+	// it; claim checks accept it for first-party product claims only.
+	GtmClaimStatus_GTM_CLAIM_STATUS_SOURCED GtmClaimStatus = 4
 )
 
 // Enum value maps for GtmClaimStatus.
@@ -1146,12 +1238,14 @@ var (
 		1: "GTM_CLAIM_STATUS_VERIFIED",
 		2: "GTM_CLAIM_STATUS_UNVERIFIED",
 		3: "GTM_CLAIM_STATUS_RETIRED",
+		4: "GTM_CLAIM_STATUS_SOURCED",
 	}
 	GtmClaimStatus_value = map[string]int32{
 		"GTM_CLAIM_STATUS_UNSPECIFIED": 0,
 		"GTM_CLAIM_STATUS_VERIFIED":    1,
 		"GTM_CLAIM_STATUS_UNVERIFIED":  2,
 		"GTM_CLAIM_STATUS_RETIRED":     3,
+		"GTM_CLAIM_STATUS_SOURCED":     4,
 	}
 )
 
@@ -1166,11 +1260,11 @@ func (x GtmClaimStatus) String() string {
 }
 
 func (GtmClaimStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[17].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[18].Descriptor()
 }
 
 func (GtmClaimStatus) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[17]
+	return &file_reliant_v1_gtm_proto_enumTypes[18]
 }
 
 func (x GtmClaimStatus) Number() protoreflect.EnumNumber {
@@ -1179,7 +1273,7 @@ func (x GtmClaimStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmClaimStatus.Descriptor instead.
 func (GtmClaimStatus) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{18}
 }
 
 // GtmClaimSourceKind is where a verified claim's evidence comes from.
@@ -1192,6 +1286,8 @@ const (
 	GtmClaimSourceKind_GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG     GtmClaimSourceKind = 2
 	GtmClaimSourceKind_GTM_CLAIM_SOURCE_KIND_CODE                GtmClaimSourceKind = 3
 	GtmClaimSourceKind_GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY GtmClaimSourceKind = 4
+	// A page of the product's own site (a feature or landing page).
+	GtmClaimSourceKind_GTM_CLAIM_SOURCE_KIND_PRODUCT_PAGE GtmClaimSourceKind = 5
 )
 
 // Enum value maps for GtmClaimSourceKind.
@@ -1202,6 +1298,7 @@ var (
 		2: "GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG",
 		3: "GTM_CLAIM_SOURCE_KIND_CODE",
 		4: "GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY",
+		5: "GTM_CLAIM_SOURCE_KIND_PRODUCT_PAGE",
 	}
 	GtmClaimSourceKind_value = map[string]int32{
 		"GTM_CLAIM_SOURCE_KIND_UNSPECIFIED":         0,
@@ -1209,6 +1306,7 @@ var (
 		"GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG":     2,
 		"GTM_CLAIM_SOURCE_KIND_CODE":                3,
 		"GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY": 4,
+		"GTM_CLAIM_SOURCE_KIND_PRODUCT_PAGE":        5,
 	}
 )
 
@@ -1223,11 +1321,11 @@ func (x GtmClaimSourceKind) String() string {
 }
 
 func (GtmClaimSourceKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[18].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[19].Descriptor()
 }
 
 func (GtmClaimSourceKind) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[18]
+	return &file_reliant_v1_gtm_proto_enumTypes[19]
 }
 
 func (x GtmClaimSourceKind) Number() protoreflect.EnumNumber {
@@ -1236,7 +1334,66 @@ func (x GtmClaimSourceKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmClaimSourceKind.Descriptor instead.
 func (GtmClaimSourceKind) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{19}
+}
+
+// GtmVerificationMethod is how a VERIFIED claim was verified.
+type GtmVerificationMethod int32
+
+const (
+	// Not verified, or verified before the method was recorded (by a person).
+	GtmVerificationMethod_GTM_VERIFICATION_METHOD_UNSPECIFIED GtmVerificationMethod = 0
+	// A person vouched for it against its source.
+	GtmVerificationMethod_GTM_VERIFICATION_METHOD_PERSON GtmVerificationMethod = 1
+	// An agent's: the server fetched source_url (public https) at verified_at
+	// and found excerpt in the page, whitespace aside.
+	GtmVerificationMethod_GTM_VERIFICATION_METHOD_QUOTE_FOUND GtmVerificationMethod = 2
+	// An agent's: source_url is a repo permalink pinned to a commit, and the
+	// server found excerpt in that file at that commit (within the line range).
+	GtmVerificationMethod_GTM_VERIFICATION_METHOD_CODE_PERMALINK GtmVerificationMethod = 3
+)
+
+// Enum value maps for GtmVerificationMethod.
+var (
+	GtmVerificationMethod_name = map[int32]string{
+		0: "GTM_VERIFICATION_METHOD_UNSPECIFIED",
+		1: "GTM_VERIFICATION_METHOD_PERSON",
+		2: "GTM_VERIFICATION_METHOD_QUOTE_FOUND",
+		3: "GTM_VERIFICATION_METHOD_CODE_PERMALINK",
+	}
+	GtmVerificationMethod_value = map[string]int32{
+		"GTM_VERIFICATION_METHOD_UNSPECIFIED":    0,
+		"GTM_VERIFICATION_METHOD_PERSON":         1,
+		"GTM_VERIFICATION_METHOD_QUOTE_FOUND":    2,
+		"GTM_VERIFICATION_METHOD_CODE_PERMALINK": 3,
+	}
+)
+
+func (x GtmVerificationMethod) Enum() *GtmVerificationMethod {
+	p := new(GtmVerificationMethod)
+	*p = x
+	return p
+}
+
+func (x GtmVerificationMethod) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmVerificationMethod) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_proto_enumTypes[20].Descriptor()
+}
+
+func (GtmVerificationMethod) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_proto_enumTypes[20]
+}
+
+func (x GtmVerificationMethod) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmVerificationMethod.Descriptor instead.
+func (GtmVerificationMethod) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{20}
 }
 
 // GtmClaimFindingKind is what the registry says about one candidate claim.
@@ -1253,6 +1410,9 @@ const (
 	// license, a superlative, a competitor, "never"/"always") the registry does
 	// not hold. Blocks.
 	GtmClaimFindingKind_GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY GtmClaimFindingKind = 3
+	// The text states a first-party product claim the registry holds as
+	// SOURCED: evidence-backed, not yet verified by a person. Does not block.
+	GtmClaimFindingKind_GTM_CLAIM_FINDING_KIND_MATCHED_SOURCED GtmClaimFindingKind = 4
 )
 
 // Enum value maps for GtmClaimFindingKind.
@@ -1262,12 +1422,14 @@ var (
 		1: "GTM_CLAIM_FINDING_KIND_MATCHED_VERIFIED",
 		2: "GTM_CLAIM_FINDING_KIND_MATCHED_UNVERIFIED",
 		3: "GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY",
+		4: "GTM_CLAIM_FINDING_KIND_MATCHED_SOURCED",
 	}
 	GtmClaimFindingKind_value = map[string]int32{
 		"GTM_CLAIM_FINDING_KIND_UNSPECIFIED":        0,
 		"GTM_CLAIM_FINDING_KIND_MATCHED_VERIFIED":   1,
 		"GTM_CLAIM_FINDING_KIND_MATCHED_UNVERIFIED": 2,
 		"GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY":    3,
+		"GTM_CLAIM_FINDING_KIND_MATCHED_SOURCED":    4,
 	}
 )
 
@@ -1282,11 +1444,11 @@ func (x GtmClaimFindingKind) String() string {
 }
 
 func (GtmClaimFindingKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_gtm_proto_enumTypes[19].Descriptor()
+	return file_reliant_v1_gtm_proto_enumTypes[21].Descriptor()
 }
 
 func (GtmClaimFindingKind) Type() protoreflect.EnumType {
-	return &file_reliant_v1_gtm_proto_enumTypes[19]
+	return &file_reliant_v1_gtm_proto_enumTypes[21]
 }
 
 func (x GtmClaimFindingKind) Number() protoreflect.EnumNumber {
@@ -1295,11 +1457,465 @@ func (x GtmClaimFindingKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GtmClaimFindingKind.Descriptor instead.
 func (GtmClaimFindingKind) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{21}
 }
 
-// GtmStrategy is one strategy (gtm_strategies): a goal over a period, and the
-// campaigns that pursue it.
+// GtmChannelLinkTagging is whether a channel's items' links are tagged.
+type GtmChannelLinkTagging int32
+
+const (
+	GtmChannelLinkTagging_GTM_CHANNEL_LINK_TAGGING_UNSPECIFIED GtmChannelLinkTagging = 0
+	// As the org's skipped channel types say (GtmLinkSettings).
+	GtmChannelLinkTagging_GTM_CHANNEL_LINK_TAGGING_DEFAULT GtmChannelLinkTagging = 1
+	// Always tagged, whatever its types.
+	GtmChannelLinkTagging_GTM_CHANNEL_LINK_TAGGING_TAG GtmChannelLinkTagging = 2
+	// Never tagged.
+	GtmChannelLinkTagging_GTM_CHANNEL_LINK_TAGGING_SKIP GtmChannelLinkTagging = 3
+)
+
+// Enum value maps for GtmChannelLinkTagging.
+var (
+	GtmChannelLinkTagging_name = map[int32]string{
+		0: "GTM_CHANNEL_LINK_TAGGING_UNSPECIFIED",
+		1: "GTM_CHANNEL_LINK_TAGGING_DEFAULT",
+		2: "GTM_CHANNEL_LINK_TAGGING_TAG",
+		3: "GTM_CHANNEL_LINK_TAGGING_SKIP",
+	}
+	GtmChannelLinkTagging_value = map[string]int32{
+		"GTM_CHANNEL_LINK_TAGGING_UNSPECIFIED": 0,
+		"GTM_CHANNEL_LINK_TAGGING_DEFAULT":     1,
+		"GTM_CHANNEL_LINK_TAGGING_TAG":         2,
+		"GTM_CHANNEL_LINK_TAGGING_SKIP":        3,
+	}
+)
+
+func (x GtmChannelLinkTagging) Enum() *GtmChannelLinkTagging {
+	p := new(GtmChannelLinkTagging)
+	*p = x
+	return p
+}
+
+func (x GtmChannelLinkTagging) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmChannelLinkTagging) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_proto_enumTypes[22].Descriptor()
+}
+
+func (GtmChannelLinkTagging) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_proto_enumTypes[22]
+}
+
+func (x GtmChannelLinkTagging) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmChannelLinkTagging.Descriptor instead.
+func (GtmChannelLinkTagging) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{22}
+}
+
+// GtmUtmTagging is whether an item's links are tagged when it is saved.
+type GtmUtmTagging int32
+
+const (
+	GtmUtmTagging_GTM_UTM_TAGGING_UNSPECIFIED GtmUtmTagging = 0
+	// Tagged when the org tags links.
+	GtmUtmTagging_GTM_UTM_TAGGING_AUTO GtmUtmTagging = 1
+	// Never tagged. Turning it off strips no tag already in the body.
+	GtmUtmTagging_GTM_UTM_TAGGING_OFF GtmUtmTagging = 2
+)
+
+// Enum value maps for GtmUtmTagging.
+var (
+	GtmUtmTagging_name = map[int32]string{
+		0: "GTM_UTM_TAGGING_UNSPECIFIED",
+		1: "GTM_UTM_TAGGING_AUTO",
+		2: "GTM_UTM_TAGGING_OFF",
+	}
+	GtmUtmTagging_value = map[string]int32{
+		"GTM_UTM_TAGGING_UNSPECIFIED": 0,
+		"GTM_UTM_TAGGING_AUTO":        1,
+		"GTM_UTM_TAGGING_OFF":         2,
+	}
+)
+
+func (x GtmUtmTagging) Enum() *GtmUtmTagging {
+	p := new(GtmUtmTagging)
+	*p = x
+	return p
+}
+
+func (x GtmUtmTagging) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmUtmTagging) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_proto_enumTypes[23].Descriptor()
+}
+
+func (GtmUtmTagging) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_proto_enumTypes[23]
+}
+
+func (x GtmUtmTagging) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmUtmTagging.Descriptor instead.
+func (GtmUtmTagging) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{23}
+}
+
+// GtmSendMethod is how a SENT email went out (GtmItem.sent_via).
+type GtmSendMethod int32
+
+const (
+	GtmSendMethod_GTM_SEND_METHOD_UNSPECIFIED GtmSendMethod = 0
+	// Through the sender's Gmail connection (SendItemEmail, an auto-send, or
+	// a held send resolved with its Gmail id).
+	GtmSendMethod_GTM_SEND_METHOD_GMAIL GtmSendMethod = 1
+	// From the sender's own mail app: they opened the approved email there
+	// (a mailto: link), sent it, and marked it sent (MarkItemEmailSent).
+	// Reliant sent nothing.
+	GtmSendMethod_GTM_SEND_METHOD_MAIL_APP GtmSendMethod = 2
+)
+
+// Enum value maps for GtmSendMethod.
+var (
+	GtmSendMethod_name = map[int32]string{
+		0: "GTM_SEND_METHOD_UNSPECIFIED",
+		1: "GTM_SEND_METHOD_GMAIL",
+		2: "GTM_SEND_METHOD_MAIL_APP",
+	}
+	GtmSendMethod_value = map[string]int32{
+		"GTM_SEND_METHOD_UNSPECIFIED": 0,
+		"GTM_SEND_METHOD_GMAIL":       1,
+		"GTM_SEND_METHOD_MAIL_APP":    2,
+	}
+)
+
+func (x GtmSendMethod) Enum() *GtmSendMethod {
+	p := new(GtmSendMethod)
+	*p = x
+	return p
+}
+
+func (x GtmSendMethod) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmSendMethod) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_proto_enumTypes[24].Descriptor()
+}
+
+func (GtmSendMethod) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_proto_enumTypes[24]
+}
+
+func (x GtmSendMethod) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmSendMethod.Descriptor instead.
+func (GtmSendMethod) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{24}
+}
+
+// GtmPublicationStatus is where one publication of an item to a channel is.
+type GtmPublicationStatus int32
+
+const (
+	GtmPublicationStatus_GTM_PUBLICATION_STATUS_UNSPECIFIED GtmPublicationStatus = 0
+	// Started and not recorded: it may have posted. The item is frozen until
+	// a person settles it.
+	GtmPublicationStatus_GTM_PUBLICATION_STATUS_HELD GtmPublicationStatus = 1
+	// It is out, at post_url.
+	GtmPublicationStatus_GTM_PUBLICATION_STATUS_PUBLISHED GtmPublicationStatus = 2
+	// It did not post (failure_code says why).
+	GtmPublicationStatus_GTM_PUBLICATION_STATUS_NOT_PUBLISHED GtmPublicationStatus = 3
+	// It was out and a person took it down (a hosted blog post).
+	GtmPublicationStatus_GTM_PUBLICATION_STATUS_WITHDRAWN GtmPublicationStatus = 4
+)
+
+// Enum value maps for GtmPublicationStatus.
+var (
+	GtmPublicationStatus_name = map[int32]string{
+		0: "GTM_PUBLICATION_STATUS_UNSPECIFIED",
+		1: "GTM_PUBLICATION_STATUS_HELD",
+		2: "GTM_PUBLICATION_STATUS_PUBLISHED",
+		3: "GTM_PUBLICATION_STATUS_NOT_PUBLISHED",
+		4: "GTM_PUBLICATION_STATUS_WITHDRAWN",
+	}
+	GtmPublicationStatus_value = map[string]int32{
+		"GTM_PUBLICATION_STATUS_UNSPECIFIED":   0,
+		"GTM_PUBLICATION_STATUS_HELD":          1,
+		"GTM_PUBLICATION_STATUS_PUBLISHED":     2,
+		"GTM_PUBLICATION_STATUS_NOT_PUBLISHED": 3,
+		"GTM_PUBLICATION_STATUS_WITHDRAWN":     4,
+	}
+)
+
+func (x GtmPublicationStatus) Enum() *GtmPublicationStatus {
+	p := new(GtmPublicationStatus)
+	*p = x
+	return p
+}
+
+func (x GtmPublicationStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmPublicationStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_proto_enumTypes[25].Descriptor()
+}
+
+func (GtmPublicationStatus) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_proto_enumTypes[25]
+}
+
+func (x GtmPublicationStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmPublicationStatus.Descriptor instead.
+func (GtmPublicationStatus) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{25}
+}
+
+// GtmPublicationSource is the door a publication came through.
+type GtmPublicationSource int32
+
+const (
+	GtmPublicationSource_GTM_PUBLICATION_SOURCE_UNSPECIFIED GtmPublicationSource = 0
+	// A person's press in the item dialog, through an integration.
+	GtmPublicationSource_GTM_PUBLICATION_SOURCE_DIALOG GtmPublicationSource = 1
+	// An approval card an agent raised in a chat, pressed by a person.
+	GtmPublicationSource_GTM_PUBLICATION_SOURCE_AGENT_CARD GtmPublicationSource = 2
+	// A person's settlement of an in-doubt publish, with the URL they found.
+	GtmPublicationSource_GTM_PUBLICATION_SOURCE_RESOLVED GtmPublicationSource = 3
+	// A person posted on the network's compose page and recorded the URL
+	// (RecordItemPublication).
+	GtmPublicationSource_GTM_PUBLICATION_SOURCE_COMPOSE GtmPublicationSource = 4
+	// A person published it to the org's hosted blog (PublishItemToBlog).
+	GtmPublicationSource_GTM_PUBLICATION_SOURCE_HOSTED_BLOG GtmPublicationSource = 5
+)
+
+// Enum value maps for GtmPublicationSource.
+var (
+	GtmPublicationSource_name = map[int32]string{
+		0: "GTM_PUBLICATION_SOURCE_UNSPECIFIED",
+		1: "GTM_PUBLICATION_SOURCE_DIALOG",
+		2: "GTM_PUBLICATION_SOURCE_AGENT_CARD",
+		3: "GTM_PUBLICATION_SOURCE_RESOLVED",
+		4: "GTM_PUBLICATION_SOURCE_COMPOSE",
+		5: "GTM_PUBLICATION_SOURCE_HOSTED_BLOG",
+	}
+	GtmPublicationSource_value = map[string]int32{
+		"GTM_PUBLICATION_SOURCE_UNSPECIFIED": 0,
+		"GTM_PUBLICATION_SOURCE_DIALOG":      1,
+		"GTM_PUBLICATION_SOURCE_AGENT_CARD":  2,
+		"GTM_PUBLICATION_SOURCE_RESOLVED":    3,
+		"GTM_PUBLICATION_SOURCE_COMPOSE":     4,
+		"GTM_PUBLICATION_SOURCE_HOSTED_BLOG": 5,
+	}
+)
+
+func (x GtmPublicationSource) Enum() *GtmPublicationSource {
+	p := new(GtmPublicationSource)
+	*p = x
+	return p
+}
+
+func (x GtmPublicationSource) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmPublicationSource) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_proto_enumTypes[26].Descriptor()
+}
+
+func (GtmPublicationSource) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_proto_enumTypes[26]
+}
+
+func (x GtmPublicationSource) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmPublicationSource.Descriptor instead.
+func (GtmPublicationSource) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{26}
+}
+
+// GtmAutoRuleKind is what a rule lets happen without a person. There is no
+// kind for claims (facts) or strategies, and none may be added: only a
+// person verifies a claim or moves a strategy.
+type GtmAutoRuleKind int32
+
+const (
+	GtmAutoRuleKind_GTM_AUTO_RULE_KIND_UNSPECIFIED GtmAutoRuleKind = 0
+	// Send an email-type item (EMAIL, COLD_OUTREACH) without an approval card.
+	GtmAutoRuleKind_GTM_AUTO_RULE_KIND_EMAIL_SEND GtmAutoRuleKind = 1
+	// Approve a non-email item that reaches REVIEW.
+	GtmAutoRuleKind_GTM_AUTO_RULE_KIND_ITEM_APPROVE GtmAutoRuleKind = 2
+)
+
+// Enum value maps for GtmAutoRuleKind.
+var (
+	GtmAutoRuleKind_name = map[int32]string{
+		0: "GTM_AUTO_RULE_KIND_UNSPECIFIED",
+		1: "GTM_AUTO_RULE_KIND_EMAIL_SEND",
+		2: "GTM_AUTO_RULE_KIND_ITEM_APPROVE",
+	}
+	GtmAutoRuleKind_value = map[string]int32{
+		"GTM_AUTO_RULE_KIND_UNSPECIFIED":  0,
+		"GTM_AUTO_RULE_KIND_EMAIL_SEND":   1,
+		"GTM_AUTO_RULE_KIND_ITEM_APPROVE": 2,
+	}
+)
+
+func (x GtmAutoRuleKind) Enum() *GtmAutoRuleKind {
+	p := new(GtmAutoRuleKind)
+	*p = x
+	return p
+}
+
+func (x GtmAutoRuleKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmAutoRuleKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_proto_enumTypes[27].Descriptor()
+}
+
+func (GtmAutoRuleKind) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_proto_enumTypes[27]
+}
+
+func (x GtmAutoRuleKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmAutoRuleKind.Descriptor instead.
+func (GtmAutoRuleKind) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{27}
+}
+
+type GtmAutoActionKind int32
+
+const (
+	GtmAutoActionKind_GTM_AUTO_ACTION_KIND_UNSPECIFIED GtmAutoActionKind = 0
+	GtmAutoActionKind_GTM_AUTO_ACTION_KIND_APPROVE     GtmAutoActionKind = 1
+	GtmAutoActionKind_GTM_AUTO_ACTION_KIND_SEND        GtmAutoActionKind = 2
+)
+
+// Enum value maps for GtmAutoActionKind.
+var (
+	GtmAutoActionKind_name = map[int32]string{
+		0: "GTM_AUTO_ACTION_KIND_UNSPECIFIED",
+		1: "GTM_AUTO_ACTION_KIND_APPROVE",
+		2: "GTM_AUTO_ACTION_KIND_SEND",
+	}
+	GtmAutoActionKind_value = map[string]int32{
+		"GTM_AUTO_ACTION_KIND_UNSPECIFIED": 0,
+		"GTM_AUTO_ACTION_KIND_APPROVE":     1,
+		"GTM_AUTO_ACTION_KIND_SEND":        2,
+	}
+)
+
+func (x GtmAutoActionKind) Enum() *GtmAutoActionKind {
+	p := new(GtmAutoActionKind)
+	*p = x
+	return p
+}
+
+func (x GtmAutoActionKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmAutoActionKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_proto_enumTypes[28].Descriptor()
+}
+
+func (GtmAutoActionKind) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_proto_enumTypes[28]
+}
+
+func (x GtmAutoActionKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmAutoActionKind.Descriptor instead.
+func (GtmAutoActionKind) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{28}
+}
+
+type GtmAutoActionOutcome int32
+
+const (
+	GtmAutoActionOutcome_GTM_AUTO_ACTION_OUTCOME_UNSPECIFIED GtmAutoActionOutcome = 0
+	// An auto-approval: the item is APPROVED.
+	GtmAutoActionOutcome_GTM_AUTO_ACTION_OUTCOME_APPROVED GtmAutoActionOutcome = 1
+	// An auto-send claimed and not yet settled.
+	GtmAutoActionOutcome_GTM_AUTO_ACTION_OUTCOME_PENDING GtmAutoActionOutcome = 2
+	GtmAutoActionOutcome_GTM_AUTO_ACTION_OUTCOME_SENT    GtmAutoActionOutcome = 3
+	// Certainly not sent (not counted against the caps).
+	GtmAutoActionOutcome_GTM_AUTO_ACTION_OUTCOME_NOT_SENT GtmAutoActionOutcome = 4
+	// May have gone out: the item is held until a person resolves it.
+	GtmAutoActionOutcome_GTM_AUTO_ACTION_OUTCOME_IN_DOUBT GtmAutoActionOutcome = 5
+)
+
+// Enum value maps for GtmAutoActionOutcome.
+var (
+	GtmAutoActionOutcome_name = map[int32]string{
+		0: "GTM_AUTO_ACTION_OUTCOME_UNSPECIFIED",
+		1: "GTM_AUTO_ACTION_OUTCOME_APPROVED",
+		2: "GTM_AUTO_ACTION_OUTCOME_PENDING",
+		3: "GTM_AUTO_ACTION_OUTCOME_SENT",
+		4: "GTM_AUTO_ACTION_OUTCOME_NOT_SENT",
+		5: "GTM_AUTO_ACTION_OUTCOME_IN_DOUBT",
+	}
+	GtmAutoActionOutcome_value = map[string]int32{
+		"GTM_AUTO_ACTION_OUTCOME_UNSPECIFIED": 0,
+		"GTM_AUTO_ACTION_OUTCOME_APPROVED":    1,
+		"GTM_AUTO_ACTION_OUTCOME_PENDING":     2,
+		"GTM_AUTO_ACTION_OUTCOME_SENT":        3,
+		"GTM_AUTO_ACTION_OUTCOME_NOT_SENT":    4,
+		"GTM_AUTO_ACTION_OUTCOME_IN_DOUBT":    5,
+	}
+)
+
+func (x GtmAutoActionOutcome) Enum() *GtmAutoActionOutcome {
+	p := new(GtmAutoActionOutcome)
+	*p = x
+	return p
+}
+
+func (x GtmAutoActionOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmAutoActionOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_proto_enumTypes[29].Descriptor()
+}
+
+func (GtmAutoActionOutcome) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_proto_enumTypes[29]
+}
+
+func (x GtmAutoActionOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmAutoActionOutcome.Descriptor instead.
+func (GtmAutoActionOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{29}
+}
+
+// GtmStrategy is one strategy (gtm_strategies): the org's own play, a goal
+// over a period with the evidence behind it, and the campaigns that pursue it.
 type GtmStrategy struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1319,11 +1935,25 @@ type GtmStrategy struct {
 	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt   *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	Category    GtmStrategyCategory    `protobuf:"varint,14,opt,name=category,proto3,enum=reliant.v1.GtmStrategyCategory" json:"category,omitempty"`
-	// The idea bank entry it was made from (UseLibraryStrategy); empty for
-	// none. A reference, not a link: a later release may drop the entry.
-	LibraryKey    string `protobuf:"bytes,15,opt,name=library_key,json=libraryKey,proto3" json:"library_key,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The strategy library entry it was made from (GtmStrategyLibraryEntry.key);
+	// empty for none. A reference, not a link: a later release may drop the
+	// entry.
+	LibraryKey string `protobuf:"bytes,15,opt,name=library_key,json=libraryKey,proto3" json:"library_key,omitempty"`
+	// What it is and why, in markdown.
+	BodyMd string `protobuf:"bytes,16,opt,name=body_md,json=bodyMd,proto3" json:"body_md,omitempty"`
+	// What backs it: analytics readouts, links, notes.
+	Evidence []*GtmEvidence `protobuf:"bytes,17,rep,name=evidence,proto3" json:"evidence,omitempty"`
+	// Who proposed it.
+	Source GtmStrategySource `protobuf:"varint,18,opt,name=source,proto3,enum=reliant.v1.GtmStrategySource" json:"source,omitempty"`
+	// The chat that proposed it, when an agent did.
+	SourceChatId string `protobuf:"bytes,19,opt,name=source_chat_id,json=sourceChatId,proto3" json:"source_chat_id,omitempty"`
+	// The library entry's tailor_questions, answered for this business.
+	TailorAnswers []*GtmTailorAnswer `protobuf:"bytes,20,rep,name=tailor_answers,json=tailorAnswers,proto3" json:"tailor_answers,omitempty"`
+	// A tool-agnostic description of an automation that carries it out, in
+	// markdown (the entry's, tailored); empty for none.
+	SuggestedWorkflowMd string `protobuf:"bytes,21,opt,name=suggested_workflow_md,json=suggestedWorkflowMd,proto3" json:"suggested_workflow_md,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GtmStrategy) Reset() {
@@ -1461,6 +2091,48 @@ func (x *GtmStrategy) GetLibraryKey() string {
 	return ""
 }
 
+func (x *GtmStrategy) GetBodyMd() string {
+	if x != nil {
+		return x.BodyMd
+	}
+	return ""
+}
+
+func (x *GtmStrategy) GetEvidence() []*GtmEvidence {
+	if x != nil {
+		return x.Evidence
+	}
+	return nil
+}
+
+func (x *GtmStrategy) GetSource() GtmStrategySource {
+	if x != nil {
+		return x.Source
+	}
+	return GtmStrategySource_GTM_STRATEGY_SOURCE_UNSPECIFIED
+}
+
+func (x *GtmStrategy) GetSourceChatId() string {
+	if x != nil {
+		return x.SourceChatId
+	}
+	return ""
+}
+
+func (x *GtmStrategy) GetTailorAnswers() []*GtmTailorAnswer {
+	if x != nil {
+		return x.TailorAnswers
+	}
+	return nil
+}
+
+func (x *GtmStrategy) GetSuggestedWorkflowMd() string {
+	if x != nil {
+		return x.SuggestedWorkflowMd
+	}
+	return ""
+}
+
 // GtmChannel is one place items go out (gtm_channels): integrated (a Reliant
 // integration such as Gmail) or manual (a person posts by hand and records
 // the URL).
@@ -1496,7 +2168,25 @@ type GtmChannel struct {
 	// The kinds of channel it is, as slugs (^[a-z0-9-]{1,32}$): what a library
 	// entry's channel_types are matched against (UseLibraryStrategy). The org
 	// chooses its own; the seeded defaults carry a small generic set.
-	ChannelTypes  []string `protobuf:"bytes,16,rep,name=channel_types,json=channelTypes,proto3" json:"channel_types,omitempty"`
+	ChannelTypes []string `protobuf:"bytes,16,rep,name=channel_types,json=channelTypes,proto3" json:"channel_types,omitempty"`
+	// INTEGRATED gmail only: the "send mail as" alias its emails go out as, a
+	// lower-cased bare address; empty (NULL in the table) is the mailbox's
+	// primary address. Only a person sets it. ListGmailSendAs lists the
+	// addresses a connection can send as.
+	FromAddress string `protobuf:"bytes,17,opt,name=from_address,json=fromAddress,proto3" json:"from_address,omitempty"`
+	// The social or forum network whose compose page an approved post on this
+	// channel opens in ("linkedin", "x", "bluesky", "reddit", "hacker-news"),
+	// known from the channel's key; empty for none. Read-only: a person
+	// publishes there and records the post with RecordItemPublication.
+	ComposeNetwork string `protobuf:"bytes,18,opt,name=compose_network,json=composeNetwork,proto3" json:"compose_network,omitempty"`
+	// The utm_source and utm_medium its items' links are tagged with, when the
+	// org tags links (GtmSettings.links); empty derives them: the source is
+	// its key, the medium a standard one from its channel_types and the
+	// item's format (email, social, paid_social, cpc, pr or referral).
+	UtmSource string `protobuf:"bytes,19,opt,name=utm_source,json=utmSource,proto3" json:"utm_source,omitempty"`
+	UtmMedium string `protobuf:"bytes,20,opt,name=utm_medium,json=utmMedium,proto3" json:"utm_medium,omitempty"`
+	// Its own say on tagging; DEFAULT follows the org's skipped channel types.
+	LinkTagging   GtmChannelLinkTagging `protobuf:"varint,21,opt,name=link_tagging,json=linkTagging,proto3,enum=reliant.v1.GtmChannelLinkTagging" json:"link_tagging,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1643,6 +2333,41 @@ func (x *GtmChannel) GetChannelTypes() []string {
 	return nil
 }
 
+func (x *GtmChannel) GetFromAddress() string {
+	if x != nil {
+		return x.FromAddress
+	}
+	return ""
+}
+
+func (x *GtmChannel) GetComposeNetwork() string {
+	if x != nil {
+		return x.ComposeNetwork
+	}
+	return ""
+}
+
+func (x *GtmChannel) GetUtmSource() string {
+	if x != nil {
+		return x.UtmSource
+	}
+	return ""
+}
+
+func (x *GtmChannel) GetUtmMedium() string {
+	if x != nil {
+		return x.UtmMedium
+	}
+	return ""
+}
+
+func (x *GtmChannel) GetLinkTagging() GtmChannelLinkTagging {
+	if x != nil {
+		return x.LinkTagging
+	}
+	return GtmChannelLinkTagging_GTM_CHANNEL_LINK_TAGGING_UNSPECIFIED
+}
+
 // GtmChannelTypeList is a whole channel_types list, so an update can tell
 // "replace with this list" (set, possibly empty) from "leave alone" (unset).
 type GtmChannelTypeList struct {
@@ -1689,7 +2414,7 @@ func (x *GtmChannelTypeList) GetTypes() []string {
 	return nil
 }
 
-// GtmStrategyLibraryEntry is one idea of the strategy library: the generic
+// GtmStrategyLibraryEntry is one entry of the strategy library: the generic
 // idea bank embedded in Reliant (internal/gtm/library), the same, read-only,
 // for every allowlisted org. An entry is a jumping-off point an agent tailors
 // to the business (tailor_questions), not a script.
@@ -1717,7 +2442,7 @@ type GtmStrategyLibraryEntry struct {
 	// Days to a first signal; 0 when the entry does not say.
 	SignalDays int32 `protobuf:"varint,12,opt,name=signal_days,json=signalDays,proto3" json:"signal_days,omitempty"`
 	// The 2 to 5 questions an agent answers for this business before proposing
-	// the idea (GtmIdea.tailor_answers).
+	// a strategy from it (GtmStrategy.tailor_answers).
 	TailorQuestions []string `protobuf:"bytes,13,rep,name=tailor_questions,json=tailorQuestions,proto3" json:"tailor_questions,omitempty"`
 	// A tool-agnostic description of an automation that carries the idea out,
 	// in markdown; empty for none.
@@ -2115,8 +2840,8 @@ func (x *GtmAsset) GetStatus() GtmAssetStatus {
 	return GtmAssetStatus_GTM_ASSET_STATUS_UNSPECIFIED
 }
 
-// GtmEvidence is one piece of evidence behind an idea: an analytics readout,
-// a link, a note.
+// GtmEvidence is one piece of evidence behind a strategy: an analytics
+// readout, a link, a note.
 type GtmEvidence struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What it is, free-form: "analytics", "link", "note", "feedback".
@@ -2244,6 +2969,11 @@ func (x *GtmEvidenceList) GetEvidence() []*GtmEvidence {
 }
 
 // GtmIdea is one idea (gtm_ideas).
+// Deprecated: ideas are folded into strategies (GtmStrategy). The gtm_ideas
+// cleanup PR removes it (a breaking change that needs approval) or keeps it as
+// a reserved stub.
+//
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type GtmIdea struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Id       string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -2438,14 +3168,30 @@ type GtmCampaign struct {
 	Revision    int32                  `protobuf:"varint,8,opt,name=revision,proto3" json:"revision,omitempty"`
 	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt   *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	// The strategy it belongs to (every campaign has one).
+	// The strategy it belongs to; empty for none.
 	StrategyId string `protobuf:"bytes,11,opt,name=strategy_id,json=strategyId,proto3" json:"strategy_id,omitempty"`
 	// The channels (GtmChannel.id) and formats it plans to use. Coverage
 	// (GetCampaignResponse.coverage) holds them against its items.
 	PlannedChannelIds []string        `protobuf:"bytes,12,rep,name=planned_channel_ids,json=plannedChannelIds,proto3" json:"planned_channel_ids,omitempty"`
 	PlannedFormats    []GtmItemFormat `protobuf:"varint,13,rep,packed,name=planned_formats,json=plannedFormats,proto3,enum=reliant.v1.GtmItemFormat" json:"planned_formats,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// What the campaign's agents are told to do now (markdown): every
+	// workflow linked to it reads it before acting, so editing it changes the
+	// next run with no workflow edit. Empty for none. An agent changes it only
+	// while the campaign is DRAFT; a person always may.
+	DirectionMd string `protobuf:"bytes,14,opt,name=direction_md,json=directionMd,proto3" json:"direction_md,omitempty"`
+	// Who last changed direction_md (for an agent, the user it acted for),
+	// whether a person or an agent, and when; empty / UNSPECIFIED / unset
+	// until it changes.
+	DirectionUpdatedBy     string                 `protobuf:"bytes,15,opt,name=direction_updated_by,json=directionUpdatedBy,proto3" json:"direction_updated_by,omitempty"`
+	DirectionUpdatedByKind GtmActorKind           `protobuf:"varint,16,opt,name=direction_updated_by_kind,json=directionUpdatedByKind,proto3,enum=reliant.v1.GtmActorKind" json:"direction_updated_by_kind,omitempty"`
+	DirectionUpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=direction_updated_at,json=directionUpdatedAt,proto3" json:"direction_updated_at,omitempty"`
+	// The utm_campaign its items' links are tagged with: a slug unique in the
+	// org, assigned from its name the first time a link needs it; empty until
+	// then. A person may rename it; links already out keep the old key, which
+	// stays the campaign's for its results.
+	UtmCampaign   string `protobuf:"bytes,18,opt,name=utm_campaign,json=utmCampaign,proto3" json:"utm_campaign,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GtmCampaign) Reset() {
@@ -2567,6 +3313,41 @@ func (x *GtmCampaign) GetPlannedFormats() []GtmItemFormat {
 		return x.PlannedFormats
 	}
 	return nil
+}
+
+func (x *GtmCampaign) GetDirectionMd() string {
+	if x != nil {
+		return x.DirectionMd
+	}
+	return ""
+}
+
+func (x *GtmCampaign) GetDirectionUpdatedBy() string {
+	if x != nil {
+		return x.DirectionUpdatedBy
+	}
+	return ""
+}
+
+func (x *GtmCampaign) GetDirectionUpdatedByKind() GtmActorKind {
+	if x != nil {
+		return x.DirectionUpdatedByKind
+	}
+	return GtmActorKind_GTM_ACTOR_KIND_UNSPECIFIED
+}
+
+func (x *GtmCampaign) GetDirectionUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DirectionUpdatedAt
+	}
+	return nil
+}
+
+func (x *GtmCampaign) GetUtmCampaign() string {
+	if x != nil {
+		return x.UtmCampaign
+	}
+	return ""
 }
 
 // GtmChannelIdList is a whole list of channel ids, so an update can tell
@@ -2807,7 +3588,11 @@ type GtmItem struct {
 	OrgId string                 `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	// The campaign it belongs to; empty for none.
 	CampaignId string `protobuf:"bytes,3,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
-	// The idea it carries out; empty for none.
+	// Deprecated: ideas are folded into strategies; never set. The gtm_ideas
+	// cleanup PR removes it (reserving its number and name; a breaking change
+	// that needs approval) or keeps it, unset.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	IdeaId string        `protobuf:"bytes,4,opt,name=idea_id,json=ideaId,proto3" json:"idea_id,omitempty"`
 	Format GtmItemFormat `protobuf:"varint,5,opt,name=format,proto3,enum=reliant.v1.GtmItemFormat" json:"format,omitempty"`
 	// The channel it goes out on (GtmChannel.id); empty for none yet.
@@ -2836,7 +3621,64 @@ type GtmItem struct {
 	UpdatedAt    *timestamppb.Timestamp `protobuf:"bytes,19,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// Where it went out (http or https), recorded by a person; required to mark
 	// an item on a MANUAL channel PUBLISHED. Empty: not recorded.
-	PublishedUrl  string `protobuf:"bytes,20,opt,name=published_url,json=publishedUrl,proto3" json:"published_url,omitempty"`
+	PublishedUrl string `protobuf:"bytes,20,opt,name=published_url,json=publishedUrl,proto3" json:"published_url,omitempty"`
+	// Email-type, once SENT: the address it went out from, as Gmail recorded
+	// it (read back after the send).
+	SentFrom string `protobuf:"bytes,21,opt,name=sent_from,json=sentFrom,proto3" json:"sent_from,omitempty"`
+	// Email-type, once SENT: a warning about the send, e.g. that Gmail sent it
+	// from the primary address rather than the channel's alias. Empty: none.
+	SentNote string `protobuf:"bytes,22,opt,name=sent_note,json=sentNote,proto3" json:"sent_note,omitempty"`
+	// 23 is reserved for contact_id (prospects).
+	// Email-type, once SENT: the Gmail thread it went out in; empty until it
+	// is known (GetItemThread).
+	GmailThreadId string `protobuf:"bytes,24,opt,name=gmail_thread_id,json=gmailThreadId,proto3" json:"gmail_thread_id,omitempty"`
+	// Email-type, once SENT: the thread's newest reply (not an auto-reply) is
+	// newer than our newest message and than any "no response needed"
+	// (GtmItemThreadState).
+	NeedsResponse bool `protobuf:"varint,25,opt,name=needs_response,json=needsResponse,proto3" json:"needs_response,omitempty"`
+	// When the newest reply (not an auto-reply) arrived; unset for none.
+	LastInboundAt *timestamppb.Timestamp `protobuf:"bytes,26,opt,name=last_inbound_at,json=lastInboundAt,proto3" json:"last_inbound_at,omitempty"`
+	// A person's "no response needed" (DismissItemResponse): when and who.
+	ResponseDismissedAt *timestamppb.Timestamp `protobuf:"bytes,27,opt,name=response_dismissed_at,json=responseDismissedAt,proto3" json:"response_dismissed_at,omitempty"`
+	ResponseDismissedBy string                 `protobuf:"bytes,28,opt,name=response_dismissed_by,json=responseDismissedBy,proto3" json:"response_dismissed_by,omitempty"`
+	// The contact (GtmContact.id) it is for; empty for none. Saving an
+	// email-type item for a contact moves the contact to DRAFTED in the
+	// item's campaign, and sending it to SENT.
+	ContactId string `protobuf:"bytes,23,opt,name=contact_id,json=contactId,proto3" json:"contact_id,omitempty"`
+	// Email-type only: the email (GtmItem.id) this one follows up; empty for
+	// none. Its scheduled_at is set from that email's sent_at plus
+	// follow_up_after_days once it is sent; a reply on its thread pauses it.
+	FollowUpOfItemId string `protobuf:"bytes,35,opt,name=follow_up_of_item_id,json=followUpOfItemId,proto3" json:"follow_up_of_item_id,omitempty"`
+	// A follow-up's days after the first email is sent (1..60); 0 for none.
+	FollowUpAfterDays int32 `protobuf:"varint,36,opt,name=follow_up_after_days,json=followUpAfterDays,proto3" json:"follow_up_after_days,omitempty"`
+	// A follow-up goes out as a reply in the first email's Gmail thread
+	// ("Re: <its subject>"); false sends it as a new thread.
+	InThread bool `protobuf:"varint,37,opt,name=in_thread,json=inThread,proto3" json:"in_thread,omitempty"`
+	// The pull request a blog publisher opened for it on the site repo (http
+	// or https); empty for none. Not a content edit.
+	PublishPrUrl string `protobuf:"bytes,38,opt,name=publish_pr_url,json=publishPrUrl,proto3" json:"publish_pr_url,omitempty"`
+	// The item's newest publication (gtm_publications), read-only and never
+	// content. Set by GetItem and RecordItemPublication only; unset there for
+	// an item never published through GTM, and unset in every list.
+	LatestPublication *GtmPublication `protobuf:"bytes,39,opt,name=latest_publication,json=latestPublication,proto3" json:"latest_publication,omitempty"`
+	// The event it was drafted for; empty for none.
+	EventId string `protobuf:"bytes,40,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	// Email-type, once SENT: how it went out. GMAIL through the sender's Gmail
+	// connection (gmail_message_id is set); MAIL_APP from the sender's own
+	// mail app, marked sent with MarkItemEmailSent (no gmail_message_id, no
+	// thread, so no reply is recorded for it). UNSPECIFIED for an item not
+	// sent, and for one a server before this field sent, through Gmail.
+	SentVia GtmSendMethod `protobuf:"varint,41,opt,name=sent_via,json=sentVia,proto3,enum=reliant.v1.GtmSendMethod" json:"sent_via,omitempty"`
+	// Whether its links are tagged when it is saved. The tags are in body_md:
+	// what a person reviews, approves and sends.
+	UtmTagging GtmUtmTagging `protobuf:"varint,42,opt,name=utm_tagging,json=utmTagging,proto3,enum=reliant.v1.GtmUtmTagging" json:"utm_tagging,omitempty"`
+	// Read-only, GetItem and a save's result only (0 in every list): its links
+	// to the org's first-party domains that carry utm_* parameters.
+	TaggedLinks int32 `protobuf:"varint,43,opt,name=tagged_links,json=taggedLinks,proto3" json:"tagged_links,omitempty"`
+	// Read-only, GetItem and a save's result only: why its links are not
+	// tagged (no first-party domain, a skipped channel …), or why a link was
+	// left untagged; empty otherwise.
+	LinkNote      string `protobuf:"bytes,44,opt,name=link_note,json=linkNote,proto3" json:"link_note,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2892,6 +3734,7 @@ func (x *GtmItem) GetCampaignId() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 func (x *GtmItem) GetIdeaId() string {
 	if x != nil {
 		return x.IdeaId
@@ -3011,6 +3854,328 @@ func (x *GtmItem) GetPublishedUrl() string {
 	return ""
 }
 
+func (x *GtmItem) GetSentFrom() string {
+	if x != nil {
+		return x.SentFrom
+	}
+	return ""
+}
+
+func (x *GtmItem) GetSentNote() string {
+	if x != nil {
+		return x.SentNote
+	}
+	return ""
+}
+
+func (x *GtmItem) GetGmailThreadId() string {
+	if x != nil {
+		return x.GmailThreadId
+	}
+	return ""
+}
+
+func (x *GtmItem) GetNeedsResponse() bool {
+	if x != nil {
+		return x.NeedsResponse
+	}
+	return false
+}
+
+func (x *GtmItem) GetLastInboundAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastInboundAt
+	}
+	return nil
+}
+
+func (x *GtmItem) GetResponseDismissedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ResponseDismissedAt
+	}
+	return nil
+}
+
+func (x *GtmItem) GetResponseDismissedBy() string {
+	if x != nil {
+		return x.ResponseDismissedBy
+	}
+	return ""
+}
+
+func (x *GtmItem) GetContactId() string {
+	if x != nil {
+		return x.ContactId
+	}
+	return ""
+}
+
+func (x *GtmItem) GetFollowUpOfItemId() string {
+	if x != nil {
+		return x.FollowUpOfItemId
+	}
+	return ""
+}
+
+func (x *GtmItem) GetFollowUpAfterDays() int32 {
+	if x != nil {
+		return x.FollowUpAfterDays
+	}
+	return 0
+}
+
+func (x *GtmItem) GetInThread() bool {
+	if x != nil {
+		return x.InThread
+	}
+	return false
+}
+
+func (x *GtmItem) GetPublishPrUrl() string {
+	if x != nil {
+		return x.PublishPrUrl
+	}
+	return ""
+}
+
+func (x *GtmItem) GetLatestPublication() *GtmPublication {
+	if x != nil {
+		return x.LatestPublication
+	}
+	return nil
+}
+
+func (x *GtmItem) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *GtmItem) GetSentVia() GtmSendMethod {
+	if x != nil {
+		return x.SentVia
+	}
+	return GtmSendMethod_GTM_SEND_METHOD_UNSPECIFIED
+}
+
+func (x *GtmItem) GetUtmTagging() GtmUtmTagging {
+	if x != nil {
+		return x.UtmTagging
+	}
+	return GtmUtmTagging_GTM_UTM_TAGGING_UNSPECIFIED
+}
+
+func (x *GtmItem) GetTaggedLinks() int32 {
+	if x != nil {
+		return x.TaggedLinks
+	}
+	return 0
+}
+
+func (x *GtmItem) GetLinkNote() string {
+	if x != nil {
+		return x.LinkNote
+	}
+	return ""
+}
+
+// GtmPublication is one publication of an item to a channel
+// (gtm_publications).
+type GtmPublication struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ItemId    string                 `protobuf:"bytes,2,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	ChannelId string                 `protobuf:"bytes,3,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	// The network it went out on ("linkedin", "x", ...).
+	IntegrationKind string `protobuf:"bytes,4,opt,name=integration_kind,json=integrationKind,proto3" json:"integration_kind,omitempty"`
+	// The network account's name, when Reliant posted through a connection;
+	// empty for COMPOSE.
+	ExternalAccountLabel string `protobuf:"bytes,5,opt,name=external_account_label,json=externalAccountLabel,proto3" json:"external_account_label,omitempty"`
+	// The item revision it published.
+	ItemRevision int32 `protobuf:"varint,6,opt,name=item_revision,json=itemRevision,proto3" json:"item_revision,omitempty"`
+	// The hash of the item text at item_revision: the approval card's for an
+	// integration, the approved text's for COMPOSE (what the person took to
+	// the compose page, which they may have edited there).
+	ApprovalHash string               `protobuf:"bytes,7,opt,name=approval_hash,json=approvalHash,proto3" json:"approval_hash,omitempty"`
+	Status       GtmPublicationStatus `protobuf:"varint,8,opt,name=status,proto3,enum=reliant.v1.GtmPublicationStatus" json:"status,omitempty"`
+	// The network's post id; empty when unknown (COMPOSE, RESOLVED).
+	ExternalPostId string `protobuf:"bytes,9,opt,name=external_post_id,json=externalPostId,proto3" json:"external_post_id,omitempty"`
+	// Where it went out (https); empty until PUBLISHED.
+	PostUrl string `protobuf:"bytes,10,opt,name=post_url,json=postUrl,proto3" json:"post_url,omitempty"`
+	// Who published it (for COMPOSE, who recorded it), and who settled an
+	// in-doubt one.
+	ApprovedBy string               `protobuf:"bytes,11,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
+	ResolvedBy string               `protobuf:"bytes,12,opt,name=resolved_by,json=resolvedBy,proto3" json:"resolved_by,omitempty"`
+	Source     GtmPublicationSource `protobuf:"varint,13,opt,name=source,proto3,enum=reliant.v1.GtmPublicationSource" json:"source,omitempty"`
+	// Why a NOT_PUBLISHED one did not post: a fixed code.
+	FailureCode string                 `protobuf:"bytes,14,opt,name=failure_code,json=failureCode,proto3" json:"failure_code,omitempty"`
+	HeldAt      *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=held_at,json=heldAt,proto3" json:"held_at,omitempty"`
+	PublishedAt *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=published_at,json=publishedAt,proto3" json:"published_at,omitempty"`
+	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// A HOSTED_BLOG publication held for later: when it goes live. Unset for
+	// every other.
+	PublishAt     *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=publish_at,json=publishAt,proto3" json:"publish_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmPublication) Reset() {
+	*x = GtmPublication{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmPublication) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmPublication) ProtoMessage() {}
+
+func (x *GtmPublication) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmPublication.ProtoReflect.Descriptor instead.
+func (*GtmPublication) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *GtmPublication) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *GtmPublication) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *GtmPublication) GetChannelId() string {
+	if x != nil {
+		return x.ChannelId
+	}
+	return ""
+}
+
+func (x *GtmPublication) GetIntegrationKind() string {
+	if x != nil {
+		return x.IntegrationKind
+	}
+	return ""
+}
+
+func (x *GtmPublication) GetExternalAccountLabel() string {
+	if x != nil {
+		return x.ExternalAccountLabel
+	}
+	return ""
+}
+
+func (x *GtmPublication) GetItemRevision() int32 {
+	if x != nil {
+		return x.ItemRevision
+	}
+	return 0
+}
+
+func (x *GtmPublication) GetApprovalHash() string {
+	if x != nil {
+		return x.ApprovalHash
+	}
+	return ""
+}
+
+func (x *GtmPublication) GetStatus() GtmPublicationStatus {
+	if x != nil {
+		return x.Status
+	}
+	return GtmPublicationStatus_GTM_PUBLICATION_STATUS_UNSPECIFIED
+}
+
+func (x *GtmPublication) GetExternalPostId() string {
+	if x != nil {
+		return x.ExternalPostId
+	}
+	return ""
+}
+
+func (x *GtmPublication) GetPostUrl() string {
+	if x != nil {
+		return x.PostUrl
+	}
+	return ""
+}
+
+func (x *GtmPublication) GetApprovedBy() string {
+	if x != nil {
+		return x.ApprovedBy
+	}
+	return ""
+}
+
+func (x *GtmPublication) GetResolvedBy() string {
+	if x != nil {
+		return x.ResolvedBy
+	}
+	return ""
+}
+
+func (x *GtmPublication) GetSource() GtmPublicationSource {
+	if x != nil {
+		return x.Source
+	}
+	return GtmPublicationSource_GTM_PUBLICATION_SOURCE_UNSPECIFIED
+}
+
+func (x *GtmPublication) GetFailureCode() string {
+	if x != nil {
+		return x.FailureCode
+	}
+	return ""
+}
+
+func (x *GtmPublication) GetHeldAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.HeldAt
+	}
+	return nil
+}
+
+func (x *GtmPublication) GetPublishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PublishedAt
+	}
+	return nil
+}
+
+func (x *GtmPublication) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *GtmPublication) GetPublishAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PublishAt
+	}
+	return nil
+}
+
 // GtmPositioning is the org's positioning (gtm_positioning): one per org.
 type GtmPositioning struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -3026,13 +4191,16 @@ type GtmPositioning struct {
 	BusinessType GtmBusinessType `protobuf:"varint,7,opt,name=business_type,json=businessType,proto3,enum=reliant.v1.GtmBusinessType" json:"business_type,omitempty"`
 	// How it makes money (may be several); empty for not said.
 	BusinessModels []GtmBusinessModel `protobuf:"varint,8,rep,packed,name=business_models,json=businessModels,proto3,enum=reliant.v1.GtmBusinessModel" json:"business_models,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Who wrote the latest revision; the web badges an agent's "Drafted by
+	// agent".
+	UpdatedByKind GtmActorKind `protobuf:"varint,9,opt,name=updated_by_kind,json=updatedByKind,proto3,enum=reliant.v1.GtmActorKind" json:"updated_by_kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GtmPositioning) Reset() {
 	*x = GtmPositioning{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[16]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3044,7 +4212,7 @@ func (x *GtmPositioning) String() string {
 func (*GtmPositioning) ProtoMessage() {}
 
 func (x *GtmPositioning) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[16]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3057,7 +4225,7 @@ func (x *GtmPositioning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmPositioning.ProtoReflect.Descriptor instead.
 func (*GtmPositioning) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GtmPositioning) GetOrgId() string {
@@ -3116,6 +4284,276 @@ func (x *GtmPositioning) GetBusinessModels() []GtmBusinessModel {
 	return nil
 }
 
+func (x *GtmPositioning) GetUpdatedByKind() GtmActorKind {
+	if x != nil {
+		return x.UpdatedByKind
+	}
+	return GtmActorKind_GTM_ACTOR_KIND_UNSPECIFIED
+}
+
+// GtmPositioningRevision is one revision of the positioning as written: the
+// whole record, who wrote it, and when.
+type GtmPositioningRevision struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OrgId          string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	Revision       int32                  `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	PositioningMd  string                 `protobuf:"bytes,3,opt,name=positioning_md,json=positioningMd,proto3" json:"positioning_md,omitempty"`
+	Audiences      []string               `protobuf:"bytes,4,rep,name=audiences,proto3" json:"audiences,omitempty"`
+	BusinessType   GtmBusinessType        `protobuf:"varint,5,opt,name=business_type,json=businessType,proto3,enum=reliant.v1.GtmBusinessType" json:"business_type,omitempty"`
+	BusinessModels []GtmBusinessModel     `protobuf:"varint,6,rep,packed,name=business_models,json=businessModels,proto3,enum=reliant.v1.GtmBusinessModel" json:"business_models,omitempty"`
+	ActorKind      GtmActorKind           `protobuf:"varint,7,opt,name=actor_kind,json=actorKind,proto3,enum=reliant.v1.GtmActorKind" json:"actor_kind,omitempty"`
+	// The user who wrote it (for an agent, the person it acted for).
+	ActorUserId string `protobuf:"bytes,8,opt,name=actor_user_id,json=actorUserId,proto3" json:"actor_user_id,omitempty"`
+	// The revision this one restored; 0 for an ordinary write.
+	RestoredFromRevision int32                  `protobuf:"varint,9,opt,name=restored_from_revision,json=restoredFromRevision,proto3" json:"restored_from_revision,omitempty"`
+	CreatedAt            *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// An agent's revision that changed fields a person wrote, after that
+	// person (actor_user_id) said yes in the agent's chat.
+	ConfirmedByPerson bool `protobuf:"varint,11,opt,name=confirmed_by_person,json=confirmedByPerson,proto3" json:"confirmed_by_person,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *GtmPositioningRevision) Reset() {
+	*x = GtmPositioningRevision{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmPositioningRevision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmPositioningRevision) ProtoMessage() {}
+
+func (x *GtmPositioningRevision) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmPositioningRevision.ProtoReflect.Descriptor instead.
+func (*GtmPositioningRevision) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *GtmPositioningRevision) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *GtmPositioningRevision) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *GtmPositioningRevision) GetPositioningMd() string {
+	if x != nil {
+		return x.PositioningMd
+	}
+	return ""
+}
+
+func (x *GtmPositioningRevision) GetAudiences() []string {
+	if x != nil {
+		return x.Audiences
+	}
+	return nil
+}
+
+func (x *GtmPositioningRevision) GetBusinessType() GtmBusinessType {
+	if x != nil {
+		return x.BusinessType
+	}
+	return GtmBusinessType_GTM_BUSINESS_TYPE_UNSPECIFIED
+}
+
+func (x *GtmPositioningRevision) GetBusinessModels() []GtmBusinessModel {
+	if x != nil {
+		return x.BusinessModels
+	}
+	return nil
+}
+
+func (x *GtmPositioningRevision) GetActorKind() GtmActorKind {
+	if x != nil {
+		return x.ActorKind
+	}
+	return GtmActorKind_GTM_ACTOR_KIND_UNSPECIFIED
+}
+
+func (x *GtmPositioningRevision) GetActorUserId() string {
+	if x != nil {
+		return x.ActorUserId
+	}
+	return ""
+}
+
+func (x *GtmPositioningRevision) GetRestoredFromRevision() int32 {
+	if x != nil {
+		return x.RestoredFromRevision
+	}
+	return 0
+}
+
+func (x *GtmPositioningRevision) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *GtmPositioningRevision) GetConfirmedByPerson() bool {
+	if x != nil {
+		return x.ConfirmedByPerson
+	}
+	return false
+}
+
+// GtmFirstPartySources is the org's own domains and repos
+// (gtm_first_party_sources): a SOURCED claim's docs, product or pricing page
+// must be on one of the domains (or a subdomain), and its code permalink
+// under one of the repos.
+type GtmFirstPartySources struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// Bare hosts, lower-cased ("example.com"); each covers its subdomains.
+	Domains []string `protobuf:"bytes,2,rep,name=domains,proto3" json:"domains,omitempty"`
+	// "host/owner/" or "host/owner/repo/" on github.com, gitlab.com or
+	// bitbucket.org, lower-cased.
+	Repos []string `protobuf:"bytes,3,rep,name=repos,proto3" json:"repos,omitempty"`
+	// 0 when the org has set none.
+	Revision  int32                  `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	UpdatedBy string                 `protobuf:"bytes,5,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// The org's own product names ("Acme", "Acme Cloud"). Claim checks treat
+	// a quantity in a sentence that names anything else (another company or
+	// product) as not first-party; with none set, any name fails closed.
+	ProductNames []string `protobuf:"bytes,7,rep,name=product_names,json=productNames,proto3" json:"product_names,omitempty"`
+	// Who wrote the latest revision (updated_by is the person, or the person
+	// an agent acted for); UNSPECIFIED when none is set. The web shows an
+	// agent's as "Set by an agent".
+	UpdatedByKind GtmActorKind `protobuf:"varint,8,opt,name=updated_by_kind,json=updatedByKind,proto3,enum=reliant.v1.GtmActorKind" json:"updated_by_kind,omitempty"`
+	// The agent's chat, when an agent wrote the latest revision from one.
+	UpdatedChatId string `protobuf:"bytes,9,opt,name=updated_chat_id,json=updatedChatId,proto3" json:"updated_chat_id,omitempty"`
+	// An agent's revision that changed lists a person set, after that person
+	// (updated_by) said yes in the agent's chat.
+	ConfirmedByPerson bool `protobuf:"varint,10,opt,name=confirmed_by_person,json=confirmedByPerson,proto3" json:"confirmed_by_person,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *GtmFirstPartySources) Reset() {
+	*x = GtmFirstPartySources{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmFirstPartySources) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmFirstPartySources) ProtoMessage() {}
+
+func (x *GtmFirstPartySources) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmFirstPartySources.ProtoReflect.Descriptor instead.
+func (*GtmFirstPartySources) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *GtmFirstPartySources) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *GtmFirstPartySources) GetDomains() []string {
+	if x != nil {
+		return x.Domains
+	}
+	return nil
+}
+
+func (x *GtmFirstPartySources) GetRepos() []string {
+	if x != nil {
+		return x.Repos
+	}
+	return nil
+}
+
+func (x *GtmFirstPartySources) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *GtmFirstPartySources) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *GtmFirstPartySources) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *GtmFirstPartySources) GetProductNames() []string {
+	if x != nil {
+		return x.ProductNames
+	}
+	return nil
+}
+
+func (x *GtmFirstPartySources) GetUpdatedByKind() GtmActorKind {
+	if x != nil {
+		return x.UpdatedByKind
+	}
+	return GtmActorKind_GTM_ACTOR_KIND_UNSPECIFIED
+}
+
+func (x *GtmFirstPartySources) GetUpdatedChatId() string {
+	if x != nil {
+		return x.UpdatedChatId
+	}
+	return ""
+}
+
+func (x *GtmFirstPartySources) GetConfirmedByPerson() bool {
+	if x != nil {
+		return x.ConfirmedByPerson
+	}
+	return false
+}
+
 // GtmClaim is one fact an item may state (gtm_claims). text_norm is the
 // lower-cased, whitespace-collapsed form postgres derives; an org holds each
 // once.
@@ -3138,13 +4576,26 @@ type GtmClaim struct {
 	Revision           int32                  `protobuf:"varint,13,opt,name=revision,proto3" json:"revision,omitempty"`
 	CreatedAt          *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt          *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// Who added it; output only, set by the server at creation. The web
+	// badges an agent's claim "Added by agent".
+	CreatedByKind GtmActorKind `protobuf:"varint,16,opt,name=created_by_kind,json=createdByKind,proto3,enum=reliant.v1.GtmActorKind" json:"created_by_kind,omitempty"`
+	// The words quoted from source_url that back the claim: required for
+	// SOURCED, and for an agent's verification.
+	Excerpt string `protobuf:"bytes,17,opt,name=excerpt,proto3" json:"excerpt,omitempty"`
+	// Who verified it (verified_by is the person, or the person an agent
+	// acted for); UNSPECIFIED when not verified, or verified before this was
+	// recorded (a person). The web badges an agent's "Verified by agent".
+	VerifiedByKind GtmActorKind `protobuf:"varint,18,opt,name=verified_by_kind,json=verifiedByKind,proto3,enum=reliant.v1.GtmActorKind" json:"verified_by_kind,omitempty"`
+	// How it was verified; UNSPECIFIED when not verified, or verified before
+	// this was recorded (a person).
+	VerificationMethod GtmVerificationMethod `protobuf:"varint,19,opt,name=verification_method,json=verificationMethod,proto3,enum=reliant.v1.GtmVerificationMethod" json:"verification_method,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
 
 func (x *GtmClaim) Reset() {
 	*x = GtmClaim{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[17]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3156,7 +4607,7 @@ func (x *GtmClaim) String() string {
 func (*GtmClaim) ProtoMessage() {}
 
 func (x *GtmClaim) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[17]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3169,7 +4620,7 @@ func (x *GtmClaim) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmClaim.ProtoReflect.Descriptor instead.
 func (*GtmClaim) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GtmClaim) GetId() string {
@@ -3277,13 +4728,42 @@ func (x *GtmClaim) GetUpdatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *GtmClaim) GetCreatedByKind() GtmActorKind {
+	if x != nil {
+		return x.CreatedByKind
+	}
+	return GtmActorKind_GTM_ACTOR_KIND_UNSPECIFIED
+}
+
+func (x *GtmClaim) GetExcerpt() string {
+	if x != nil {
+		return x.Excerpt
+	}
+	return ""
+}
+
+func (x *GtmClaim) GetVerifiedByKind() GtmActorKind {
+	if x != nil {
+		return x.VerifiedByKind
+	}
+	return GtmActorKind_GTM_ACTOR_KIND_UNSPECIFIED
+}
+
+func (x *GtmClaim) GetVerificationMethod() GtmVerificationMethod {
+	if x != nil {
+		return x.VerificationMethod
+	}
+	return GtmVerificationMethod_GTM_VERIFICATION_METHOD_UNSPECIFIED
+}
+
 // GtmClaimFinding is one candidate claim found in a text and what the
 // registry says about it (claimcheck.Finding).
 type GtmClaimFinding struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Kind  GtmClaimFindingKind    `protobuf:"varint,1,opt,name=kind,proto3,enum=reliant.v1.GtmClaimFindingKind" json:"kind,omitempty"`
 	// Which rule found it: number, price, duration, percent, size, multiplier,
-	// free, no_account, license, superlative, competitor, absolute.
+	// free, no_account, license, certification, superlative, competitor,
+	// absolute.
 	MentionKind string `protobuf:"bytes,2,opt,name=mention_kind,json=mentionKind,proto3" json:"mention_kind,omitempty"`
 	// The words in the text, e.g. "$5/mo".
 	Mention string `protobuf:"bytes,3,opt,name=mention,proto3" json:"mention,omitempty"`
@@ -3292,19 +4772,35 @@ type GtmClaimFinding struct {
 	// The registry claim it matched, when it matched one.
 	ClaimId   string `protobuf:"bytes,5,opt,name=claim_id,json=claimId,proto3" json:"claim_id,omitempty"`
 	ClaimText string `protobuf:"bytes,6,opt,name=claim_text,json=claimText,proto3" json:"claim_text,omitempty"`
-	// For MATCHED_UNVERIFIED: "unverified", "retired" or "recheck overdue".
+	// For MATCHED_UNVERIFIED: "unverified", "retired", "recheck overdue", or,
+	// for a SOURCED claim whose class needs a person's verification, a sentence
+	// naming the class.
 	// For UNMATCHED_RISKY: "ambiguous negation" when whether the text negates
 	// the mention cannot be decided, otherwise empty.
 	Reason string `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
-	// Whether this finding blocks approval (every kind but MATCHED_VERIFIED).
-	Blocking      bool `protobuf:"varint,8,opt,name=blocking,proto3" json:"blocking,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Whether this finding blocks approval (every kind but MATCHED_VERIFIED
+	// and MATCHED_SOURCED).
+	Blocking bool `protobuf:"varint,8,opt,name=blocking,proto3" json:"blocking,omitempty"`
+	// What kind of claim the mention makes: "first_party" (the product's own
+	// features, integrations and licenses, and quantities tied to its own
+	// unit, limit or price: a SOURCED fact backs it), "unqualified" (a
+	// number, percent or multiplier not tied to the product's own unit, limit
+	// or price), "comparison" (a competitor, a superlative or comparative
+	// phrasing), "customer" (customer counts and outcomes) or "third_party"
+	// (numbers from or about others): all but first_party need a VERIFIED
+	// fact.
+	ClaimClass string `protobuf:"bytes,9,opt,name=claim_class,json=claimClass,proto3" json:"claim_class,omitempty"`
+	// For MATCHED_VERIFIED: who verified the claim it matched, PERSON or
+	// AGENT (an agent's verification is a quote the server found at the
+	// source; the claim's verification_method says which check).
+	ClaimVerifiedByKind GtmActorKind `protobuf:"varint,10,opt,name=claim_verified_by_kind,json=claimVerifiedByKind,proto3,enum=reliant.v1.GtmActorKind" json:"claim_verified_by_kind,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GtmClaimFinding) Reset() {
 	*x = GtmClaimFinding{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[18]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3316,7 +4812,7 @@ func (x *GtmClaimFinding) String() string {
 func (*GtmClaimFinding) ProtoMessage() {}
 
 func (x *GtmClaimFinding) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[18]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3329,7 +4825,7 @@ func (x *GtmClaimFinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmClaimFinding.ProtoReflect.Descriptor instead.
 func (*GtmClaimFinding) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GtmClaimFinding) GetKind() GtmClaimFindingKind {
@@ -3388,6 +4884,20 @@ func (x *GtmClaimFinding) GetBlocking() bool {
 	return false
 }
 
+func (x *GtmClaimFinding) GetClaimClass() string {
+	if x != nil {
+		return x.ClaimClass
+	}
+	return ""
+}
+
+func (x *GtmClaimFinding) GetClaimVerifiedByKind() GtmActorKind {
+	if x != nil {
+		return x.ClaimVerifiedByKind
+	}
+	return GtmActorKind_GTM_ACTOR_KIND_UNSPECIFIED
+}
+
 // GtmRevisionConflict is the error detail of an update that named a revision
 // the row has moved past (Aborted). The client re-reads and tries again.
 type GtmRevisionConflict struct {
@@ -3401,7 +4911,7 @@ type GtmRevisionConflict struct {
 
 func (x *GtmRevisionConflict) Reset() {
 	*x = GtmRevisionConflict{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[19]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3413,7 +4923,7 @@ func (x *GtmRevisionConflict) String() string {
 func (*GtmRevisionConflict) ProtoMessage() {}
 
 func (x *GtmRevisionConflict) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[19]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3426,7 +4936,7 @@ func (x *GtmRevisionConflict) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmRevisionConflict.ProtoReflect.Descriptor instead.
 func (*GtmRevisionConflict) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GtmRevisionConflict) GetId() string {
@@ -3459,7 +4969,7 @@ type GetGtmAccessRequest struct {
 
 func (x *GetGtmAccessRequest) Reset() {
 	*x = GetGtmAccessRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[20]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3471,7 +4981,7 @@ func (x *GetGtmAccessRequest) String() string {
 func (*GetGtmAccessRequest) ProtoMessage() {}
 
 func (x *GetGtmAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[20]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3484,7 +4994,7 @@ func (x *GetGtmAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGtmAccessRequest.ProtoReflect.Descriptor instead.
 func (*GetGtmAccessRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetGtmAccessRequest) GetOrgId() string {
@@ -3503,7 +5013,7 @@ type GetGtmAccessResponse struct {
 
 func (x *GetGtmAccessResponse) Reset() {
 	*x = GetGtmAccessResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[21]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3515,7 +5025,7 @@ func (x *GetGtmAccessResponse) String() string {
 func (*GetGtmAccessResponse) ProtoMessage() {}
 
 func (x *GetGtmAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[21]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3528,7 +5038,7 @@ func (x *GetGtmAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGtmAccessResponse.ProtoReflect.Descriptor instead.
 func (*GetGtmAccessResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetGtmAccessResponse) GetEnabled() bool {
@@ -3536,6 +5046,283 @@ func (x *GetGtmAccessResponse) GetEnabled() bool {
 		return x.Enabled
 	}
 	return false
+}
+
+// GtmOrgEnablement is an org's GTM self-serve switch.
+type GtmOrgEnablement struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// This deployment lets an org's owners and admins turn GTM on
+	// (GtmConfig.all_orgs). False: the switch is not offered, and enabled
+	// changes nothing.
+	SelfServe bool `protobuf:"varint,2,opt,name=self_serve,json=selfServe,proto3" json:"self_serve,omitempty"`
+	// The org's owners or admins turned GTM on. Counts only with self_serve.
+	Enabled bool `protobuf:"varint,3,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// Who last set the switch (a user id) and when; empty and unset when it
+	// was never set.
+	UpdatedBy string                 `protobuf:"bytes,4,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// The org has GTM whatever the switch says: the deployment lists it
+	// (GtmConfig.allowed_org_ids). Turning the switch off does not remove it.
+	OnByDeployment bool `protobuf:"varint,6,opt,name=on_by_deployment,json=onByDeployment,proto3" json:"on_by_deployment,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GtmOrgEnablement) Reset() {
+	*x = GtmOrgEnablement{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmOrgEnablement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmOrgEnablement) ProtoMessage() {}
+
+func (x *GtmOrgEnablement) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmOrgEnablement.ProtoReflect.Descriptor instead.
+func (*GtmOrgEnablement) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GtmOrgEnablement) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *GtmOrgEnablement) GetSelfServe() bool {
+	if x != nil {
+		return x.SelfServe
+	}
+	return false
+}
+
+func (x *GtmOrgEnablement) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *GtmOrgEnablement) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *GtmOrgEnablement) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *GtmOrgEnablement) GetOnByDeployment() bool {
+	if x != nil {
+		return x.OnByDeployment
+	}
+	return false
+}
+
+type GetGtmOrgEnablementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGtmOrgEnablementRequest) Reset() {
+	*x = GetGtmOrgEnablementRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGtmOrgEnablementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGtmOrgEnablementRequest) ProtoMessage() {}
+
+func (x *GetGtmOrgEnablementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGtmOrgEnablementRequest.ProtoReflect.Descriptor instead.
+func (*GetGtmOrgEnablementRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *GetGtmOrgEnablementRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+type GetGtmOrgEnablementResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Enablement    *GtmOrgEnablement      `protobuf:"bytes,1,opt,name=enablement,proto3" json:"enablement,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGtmOrgEnablementResponse) Reset() {
+	*x = GetGtmOrgEnablementResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGtmOrgEnablementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGtmOrgEnablementResponse) ProtoMessage() {}
+
+func (x *GetGtmOrgEnablementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGtmOrgEnablementResponse.ProtoReflect.Descriptor instead.
+func (*GetGtmOrgEnablementResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *GetGtmOrgEnablementResponse) GetEnablement() *GtmOrgEnablement {
+	if x != nil {
+		return x.Enablement
+	}
+	return nil
+}
+
+type SetGtmOrgEnabledRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	Enabled       bool                   `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetGtmOrgEnabledRequest) Reset() {
+	*x = SetGtmOrgEnabledRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetGtmOrgEnabledRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetGtmOrgEnabledRequest) ProtoMessage() {}
+
+func (x *SetGtmOrgEnabledRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetGtmOrgEnabledRequest.ProtoReflect.Descriptor instead.
+func (*SetGtmOrgEnabledRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *SetGtmOrgEnabledRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *SetGtmOrgEnabledRequest) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+type SetGtmOrgEnabledResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Enablement    *GtmOrgEnablement      `protobuf:"bytes,1,opt,name=enablement,proto3" json:"enablement,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetGtmOrgEnabledResponse) Reset() {
+	*x = SetGtmOrgEnabledResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetGtmOrgEnabledResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetGtmOrgEnabledResponse) ProtoMessage() {}
+
+func (x *SetGtmOrgEnabledResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetGtmOrgEnabledResponse.ProtoReflect.Descriptor instead.
+func (*SetGtmOrgEnabledResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *SetGtmOrgEnabledResponse) GetEnablement() *GtmOrgEnablement {
+	if x != nil {
+		return x.Enablement
+	}
+	return nil
 }
 
 type ListStrategiesRequest struct {
@@ -3551,7 +5338,7 @@ type ListStrategiesRequest struct {
 
 func (x *ListStrategiesRequest) Reset() {
 	*x = ListStrategiesRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[22]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3563,7 +5350,7 @@ func (x *ListStrategiesRequest) String() string {
 func (*ListStrategiesRequest) ProtoMessage() {}
 
 func (x *ListStrategiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[22]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3576,7 +5363,7 @@ func (x *ListStrategiesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStrategiesRequest.ProtoReflect.Descriptor instead.
 func (*ListStrategiesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{22}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ListStrategiesRequest) GetOrgId() string {
@@ -3617,7 +5404,7 @@ type ListStrategiesResponse struct {
 
 func (x *ListStrategiesResponse) Reset() {
 	*x = ListStrategiesResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[23]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3629,7 +5416,7 @@ func (x *ListStrategiesResponse) String() string {
 func (*ListStrategiesResponse) ProtoMessage() {}
 
 func (x *ListStrategiesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[23]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3642,7 +5429,7 @@ func (x *ListStrategiesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStrategiesResponse.ProtoReflect.Descriptor instead.
 func (*ListStrategiesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{23}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListStrategiesResponse) GetStrategies() []*GtmStrategy {
@@ -3669,7 +5456,7 @@ type GetStrategyRequest struct {
 
 func (x *GetStrategyRequest) Reset() {
 	*x = GetStrategyRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[24]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3681,7 +5468,7 @@ func (x *GetStrategyRequest) String() string {
 func (*GetStrategyRequest) ProtoMessage() {}
 
 func (x *GetStrategyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[24]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3694,7 +5481,7 @@ func (x *GetStrategyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStrategyRequest.ProtoReflect.Descriptor instead.
 func (*GetStrategyRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{24}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetStrategyRequest) GetOrgId() string {
@@ -3724,7 +5511,7 @@ type GetStrategyResponse struct {
 
 func (x *GetStrategyResponse) Reset() {
 	*x = GetStrategyResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[25]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3736,7 +5523,7 @@ func (x *GetStrategyResponse) String() string {
 func (*GetStrategyResponse) ProtoMessage() {}
 
 func (x *GetStrategyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[25]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3749,7 +5536,7 @@ func (x *GetStrategyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStrategyResponse.ProtoReflect.Descriptor instead.
 func (*GetStrategyResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{25}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GetStrategyResponse) GetStrategy() *GtmStrategy {
@@ -3782,17 +5569,28 @@ type CreateStrategyRequest struct {
 	// A real calendar date, YYYY-MM-DD (2026-02-30 is InvalidArgument), or empty.
 	PeriodStart string `protobuf:"bytes,5,opt,name=period_start,json=periodStart,proto3" json:"period_start,omitempty"`
 	PeriodEnd   string `protobuf:"bytes,6,opt,name=period_end,json=periodEnd,proto3" json:"period_end,omitempty"`
-	// Unset: DRAFT. An agent creates DRAFT only.
+	// Unset: PROPOSED. An agent creates PROPOSED only. DRAFT is taken as
+	// PROPOSED.
 	Status *GtmStrategyStatus `protobuf:"varint,7,opt,name=status,proto3,enum=reliant.v1.GtmStrategyStatus,oneof" json:"status,omitempty"`
 	// Unset: no category.
-	Category      *GtmStrategyCategory `protobuf:"varint,8,opt,name=category,proto3,enum=reliant.v1.GtmStrategyCategory,oneof" json:"category,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Category *GtmStrategyCategory `protobuf:"varint,8,opt,name=category,proto3,enum=reliant.v1.GtmStrategyCategory,oneof" json:"category,omitempty"`
+	// What it is and why, in markdown.
+	BodyMd string `protobuf:"bytes,9,opt,name=body_md,json=bodyMd,proto3" json:"body_md,omitempty"`
+	// At most 50.
+	Evidence []*GtmEvidence `protobuf:"bytes,10,rep,name=evidence,proto3" json:"evidence,omitempty"`
+	// The strategy library entry it comes from; empty for none. A key the
+	// library does not hold is InvalidArgument.
+	LibraryKey string `protobuf:"bytes,11,opt,name=library_key,json=libraryKey,proto3" json:"library_key,omitempty"`
+	// That entry's tailor_questions, answered for this business. At most 20.
+	TailorAnswers       []*GtmTailorAnswer `protobuf:"bytes,12,rep,name=tailor_answers,json=tailorAnswers,proto3" json:"tailor_answers,omitempty"`
+	SuggestedWorkflowMd string             `protobuf:"bytes,13,opt,name=suggested_workflow_md,json=suggestedWorkflowMd,proto3" json:"suggested_workflow_md,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CreateStrategyRequest) Reset() {
 	*x = CreateStrategyRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[26]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3804,7 +5602,7 @@ func (x *CreateStrategyRequest) String() string {
 func (*CreateStrategyRequest) ProtoMessage() {}
 
 func (x *CreateStrategyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[26]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3817,7 +5615,7 @@ func (x *CreateStrategyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateStrategyRequest.ProtoReflect.Descriptor instead.
 func (*CreateStrategyRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{26}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CreateStrategyRequest) GetOrgId() string {
@@ -3876,6 +5674,41 @@ func (x *CreateStrategyRequest) GetCategory() GtmStrategyCategory {
 	return GtmStrategyCategory_GTM_STRATEGY_CATEGORY_UNSPECIFIED
 }
 
+func (x *CreateStrategyRequest) GetBodyMd() string {
+	if x != nil {
+		return x.BodyMd
+	}
+	return ""
+}
+
+func (x *CreateStrategyRequest) GetEvidence() []*GtmEvidence {
+	if x != nil {
+		return x.Evidence
+	}
+	return nil
+}
+
+func (x *CreateStrategyRequest) GetLibraryKey() string {
+	if x != nil {
+		return x.LibraryKey
+	}
+	return ""
+}
+
+func (x *CreateStrategyRequest) GetTailorAnswers() []*GtmTailorAnswer {
+	if x != nil {
+		return x.TailorAnswers
+	}
+	return nil
+}
+
+func (x *CreateStrategyRequest) GetSuggestedWorkflowMd() string {
+	if x != nil {
+		return x.SuggestedWorkflowMd
+	}
+	return ""
+}
+
 type CreateStrategyResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Strategy      *GtmStrategy           `protobuf:"bytes,1,opt,name=strategy,proto3" json:"strategy,omitempty"`
@@ -3885,7 +5718,7 @@ type CreateStrategyResponse struct {
 
 func (x *CreateStrategyResponse) Reset() {
 	*x = CreateStrategyResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[27]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3897,7 +5730,7 @@ func (x *CreateStrategyResponse) String() string {
 func (*CreateStrategyResponse) ProtoMessage() {}
 
 func (x *CreateStrategyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[27]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3910,7 +5743,7 @@ func (x *CreateStrategyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateStrategyResponse.ProtoReflect.Descriptor instead.
 func (*CreateStrategyResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{27}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *CreateStrategyResponse) GetStrategy() *GtmStrategy {
@@ -3931,17 +5764,28 @@ type UpdateStrategyRequest struct {
 	// Set: a real calendar date, YYYY-MM-DD, or empty to clear.
 	PeriodStart *string `protobuf:"bytes,7,opt,name=period_start,json=periodStart,proto3,oneof" json:"period_start,omitempty"`
 	PeriodEnd   *string `protobuf:"bytes,8,opt,name=period_end,json=periodEnd,proto3,oneof" json:"period_end,omitempty"`
-	// A person's act only.
+	// ACTIVE, REJECTED and DONE are a person's act only; an agent may move a
+	// PROPOSED strategy an agent proposed to ARCHIVED (withdraw it), never a
+	// person's. DRAFT is taken as PROPOSED.
 	Status *GtmStrategyStatus `protobuf:"varint,9,opt,name=status,proto3,enum=reliant.v1.GtmStrategyStatus,oneof" json:"status,omitempty"`
 	// Set: its category; UNSPECIFIED clears it.
-	Category      *GtmStrategyCategory `protobuf:"varint,10,opt,name=category,proto3,enum=reliant.v1.GtmStrategyCategory,oneof" json:"category,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Category *GtmStrategyCategory `protobuf:"varint,10,opt,name=category,proto3,enum=reliant.v1.GtmStrategyCategory,oneof" json:"category,omitempty"`
+	BodyMd   *string              `protobuf:"bytes,11,opt,name=body_md,json=bodyMd,proto3,oneof" json:"body_md,omitempty"`
+	// Set: replaces the whole list (empty clears it).
+	Evidence *GtmEvidenceList `protobuf:"bytes,12,opt,name=evidence,proto3" json:"evidence,omitempty"`
+	// Set: the strategy library entry it comes from (a key the library does
+	// not hold is InvalidArgument); empty clears it.
+	LibraryKey *string `protobuf:"bytes,13,opt,name=library_key,json=libraryKey,proto3,oneof" json:"library_key,omitempty"`
+	// Set: replaces the whole list (empty clears it).
+	TailorAnswers       *GtmTailorAnswerList `protobuf:"bytes,14,opt,name=tailor_answers,json=tailorAnswers,proto3" json:"tailor_answers,omitempty"`
+	SuggestedWorkflowMd *string              `protobuf:"bytes,15,opt,name=suggested_workflow_md,json=suggestedWorkflowMd,proto3,oneof" json:"suggested_workflow_md,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *UpdateStrategyRequest) Reset() {
 	*x = UpdateStrategyRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[28]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3953,7 +5797,7 @@ func (x *UpdateStrategyRequest) String() string {
 func (*UpdateStrategyRequest) ProtoMessage() {}
 
 func (x *UpdateStrategyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[28]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3966,7 +5810,7 @@ func (x *UpdateStrategyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStrategyRequest.ProtoReflect.Descriptor instead.
 func (*UpdateStrategyRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{28}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *UpdateStrategyRequest) GetOrgId() string {
@@ -4039,6 +5883,41 @@ func (x *UpdateStrategyRequest) GetCategory() GtmStrategyCategory {
 	return GtmStrategyCategory_GTM_STRATEGY_CATEGORY_UNSPECIFIED
 }
 
+func (x *UpdateStrategyRequest) GetBodyMd() string {
+	if x != nil && x.BodyMd != nil {
+		return *x.BodyMd
+	}
+	return ""
+}
+
+func (x *UpdateStrategyRequest) GetEvidence() *GtmEvidenceList {
+	if x != nil {
+		return x.Evidence
+	}
+	return nil
+}
+
+func (x *UpdateStrategyRequest) GetLibraryKey() string {
+	if x != nil && x.LibraryKey != nil {
+		return *x.LibraryKey
+	}
+	return ""
+}
+
+func (x *UpdateStrategyRequest) GetTailorAnswers() *GtmTailorAnswerList {
+	if x != nil {
+		return x.TailorAnswers
+	}
+	return nil
+}
+
+func (x *UpdateStrategyRequest) GetSuggestedWorkflowMd() string {
+	if x != nil && x.SuggestedWorkflowMd != nil {
+		return *x.SuggestedWorkflowMd
+	}
+	return ""
+}
+
 type UpdateStrategyResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Strategy      *GtmStrategy           `protobuf:"bytes,1,opt,name=strategy,proto3" json:"strategy,omitempty"`
@@ -4048,7 +5927,7 @@ type UpdateStrategyResponse struct {
 
 func (x *UpdateStrategyResponse) Reset() {
 	*x = UpdateStrategyResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[29]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4060,7 +5939,7 @@ func (x *UpdateStrategyResponse) String() string {
 func (*UpdateStrategyResponse) ProtoMessage() {}
 
 func (x *UpdateStrategyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[29]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4073,7 +5952,7 @@ func (x *UpdateStrategyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStrategyResponse.ProtoReflect.Descriptor instead.
 func (*UpdateStrategyResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{29}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *UpdateStrategyResponse) GetStrategy() *GtmStrategy {
@@ -4094,7 +5973,7 @@ type ListChannelsRequest struct {
 
 func (x *ListChannelsRequest) Reset() {
 	*x = ListChannelsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[30]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4106,7 +5985,7 @@ func (x *ListChannelsRequest) String() string {
 func (*ListChannelsRequest) ProtoMessage() {}
 
 func (x *ListChannelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[30]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4119,7 +5998,7 @@ func (x *ListChannelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChannelsRequest.ProtoReflect.Descriptor instead.
 func (*ListChannelsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{30}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListChannelsRequest) GetOrgId() string {
@@ -4153,7 +6032,7 @@ type ListChannelsResponse struct {
 
 func (x *ListChannelsResponse) Reset() {
 	*x = ListChannelsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[31]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4165,7 +6044,7 @@ func (x *ListChannelsResponse) String() string {
 func (*ListChannelsResponse) ProtoMessage() {}
 
 func (x *ListChannelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[31]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4178,7 +6057,7 @@ func (x *ListChannelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChannelsResponse.ProtoReflect.Descriptor instead.
 func (*ListChannelsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{31}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ListChannelsResponse) GetChannels() []*GtmChannel {
@@ -4198,7 +6077,7 @@ type GetChannelRequest struct {
 
 func (x *GetChannelRequest) Reset() {
 	*x = GetChannelRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[32]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4210,7 +6089,7 @@ func (x *GetChannelRequest) String() string {
 func (*GetChannelRequest) ProtoMessage() {}
 
 func (x *GetChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[32]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4223,7 +6102,7 @@ func (x *GetChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChannelRequest.ProtoReflect.Descriptor instead.
 func (*GetChannelRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{32}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *GetChannelRequest) GetOrgId() string {
@@ -4249,7 +6128,7 @@ type GetChannelResponse struct {
 
 func (x *GetChannelResponse) Reset() {
 	*x = GetChannelResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[33]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4261,7 +6140,7 @@ func (x *GetChannelResponse) String() string {
 func (*GetChannelResponse) ProtoMessage() {}
 
 func (x *GetChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[33]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4274,7 +6153,7 @@ func (x *GetChannelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChannelResponse.ProtoReflect.Descriptor instead.
 func (*GetChannelResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{33}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *GetChannelResponse) GetChannel() *GtmChannel {
@@ -4297,15 +6176,23 @@ type CreateChannelRequest struct {
 	ConnectionId         string `protobuf:"bytes,6,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
 	ManualInstructionsMd string `protobuf:"bytes,7,opt,name=manual_instructions_md,json=manualInstructionsMd,proto3" json:"manual_instructions_md,omitempty"`
 	// Unset: ACTIVE.
-	Status        *GtmChannelStatus `protobuf:"varint,8,opt,name=status,proto3,enum=reliant.v1.GtmChannelStatus,oneof" json:"status,omitempty"`
-	ChannelTypes  []string          `protobuf:"bytes,9,rep,name=channel_types,json=channelTypes,proto3" json:"channel_types,omitempty"`
+	Status       *GtmChannelStatus `protobuf:"varint,8,opt,name=status,proto3,enum=reliant.v1.GtmChannelStatus,oneof" json:"status,omitempty"`
+	ChannelTypes []string          `protobuf:"bytes,9,rep,name=channel_types,json=channelTypes,proto3" json:"channel_types,omitempty"`
+	// INTEGRATED gmail only: the send-as alias (a person's to set); empty is
+	// the primary address.
+	FromAddress string `protobuf:"bytes,10,opt,name=from_address,json=fromAddress,proto3" json:"from_address,omitempty"`
+	// Overrides of the derived utm_source and utm_medium; empty derives them.
+	UtmSource string `protobuf:"bytes,11,opt,name=utm_source,json=utmSource,proto3" json:"utm_source,omitempty"`
+	UtmMedium string `protobuf:"bytes,12,opt,name=utm_medium,json=utmMedium,proto3" json:"utm_medium,omitempty"`
+	// Unset: DEFAULT.
+	LinkTagging   *GtmChannelLinkTagging `protobuf:"varint,13,opt,name=link_tagging,json=linkTagging,proto3,enum=reliant.v1.GtmChannelLinkTagging,oneof" json:"link_tagging,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateChannelRequest) Reset() {
 	*x = CreateChannelRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[34]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4317,7 +6204,7 @@ func (x *CreateChannelRequest) String() string {
 func (*CreateChannelRequest) ProtoMessage() {}
 
 func (x *CreateChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[34]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4330,7 +6217,7 @@ func (x *CreateChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateChannelRequest.ProtoReflect.Descriptor instead.
 func (*CreateChannelRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{34}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *CreateChannelRequest) GetOrgId() string {
@@ -4396,6 +6283,242 @@ func (x *CreateChannelRequest) GetChannelTypes() []string {
 	return nil
 }
 
+func (x *CreateChannelRequest) GetFromAddress() string {
+	if x != nil {
+		return x.FromAddress
+	}
+	return ""
+}
+
+func (x *CreateChannelRequest) GetUtmSource() string {
+	if x != nil {
+		return x.UtmSource
+	}
+	return ""
+}
+
+func (x *CreateChannelRequest) GetUtmMedium() string {
+	if x != nil {
+		return x.UtmMedium
+	}
+	return ""
+}
+
+func (x *CreateChannelRequest) GetLinkTagging() GtmChannelLinkTagging {
+	if x != nil && x.LinkTagging != nil {
+		return *x.LinkTagging
+	}
+	return GtmChannelLinkTagging_GTM_CHANNEL_LINK_TAGGING_UNSPECIFIED
+}
+
+type ListGmailSendAsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// The channel being edited: its connection is listed. Empty: a channel
+	// not created yet, listed for connection_id.
+	ChannelId string `protobuf:"bytes,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	// Used only without channel_id: the connection to list; empty is the
+	// caller's default Gmail connection.
+	ConnectionId  string `protobuf:"bytes,3,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListGmailSendAsRequest) Reset() {
+	*x = ListGmailSendAsRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListGmailSendAsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListGmailSendAsRequest) ProtoMessage() {}
+
+func (x *ListGmailSendAsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListGmailSendAsRequest.ProtoReflect.Descriptor instead.
+func (*ListGmailSendAsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ListGmailSendAsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ListGmailSendAsRequest) GetChannelId() string {
+	if x != nil {
+		return x.ChannelId
+	}
+	return ""
+}
+
+func (x *ListGmailSendAsRequest) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+// GtmSendAs is one address a Gmail mailbox can send as.
+type GtmSendAs struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Email       string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
+	DisplayName string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	IsPrimary   bool                   `protobuf:"varint,3,opt,name=is_primary,json=isPrimary,proto3" json:"is_primary,omitempty"`
+	IsDefault   bool                   `protobuf:"varint,4,opt,name=is_default,json=isDefault,proto3" json:"is_default,omitempty"`
+	// Gmail's verificationStatus: "accepted" or "pending" (the primary reports
+	// accepted).
+	VerificationStatus string `protobuf:"bytes,5,opt,name=verification_status,json=verificationStatus,proto3" json:"verification_status,omitempty"`
+	// Whether a send may go out as it: the primary, or an accepted alias. A
+	// channel set to any other is refused at the send.
+	Sendable      bool `protobuf:"varint,6,opt,name=sendable,proto3" json:"sendable,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmSendAs) Reset() {
+	*x = GtmSendAs{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmSendAs) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmSendAs) ProtoMessage() {}
+
+func (x *GtmSendAs) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmSendAs.ProtoReflect.Descriptor instead.
+func (*GtmSendAs) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *GtmSendAs) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+func (x *GtmSendAs) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *GtmSendAs) GetIsPrimary() bool {
+	if x != nil {
+		return x.IsPrimary
+	}
+	return false
+}
+
+func (x *GtmSendAs) GetIsDefault() bool {
+	if x != nil {
+		return x.IsDefault
+	}
+	return false
+}
+
+func (x *GtmSendAs) GetVerificationStatus() string {
+	if x != nil {
+		return x.VerificationStatus
+	}
+	return ""
+}
+
+func (x *GtmSendAs) GetSendable() bool {
+	if x != nil {
+		return x.Sendable
+	}
+	return false
+}
+
+type ListGmailSendAsResponse struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Addresses []*GtmSendAs           `protobuf:"bytes,1,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	// Whether a person may set a send-as alias on this server
+	// (GTM_SEND_AS_ALIAS_ENABLED). False: addresses is empty, and setting an
+	// alias on a channel or a rule is FailedPrecondition; clearing one works.
+	AliasesEnabled bool `protobuf:"varint,2,opt,name=aliases_enabled,json=aliasesEnabled,proto3" json:"aliases_enabled,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ListGmailSendAsResponse) Reset() {
+	*x = ListGmailSendAsResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListGmailSendAsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListGmailSendAsResponse) ProtoMessage() {}
+
+func (x *ListGmailSendAsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListGmailSendAsResponse.ProtoReflect.Descriptor instead.
+func (*ListGmailSendAsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *ListGmailSendAsResponse) GetAddresses() []*GtmSendAs {
+	if x != nil {
+		return x.Addresses
+	}
+	return nil
+}
+
+func (x *ListGmailSendAsResponse) GetAliasesEnabled() bool {
+	if x != nil {
+		return x.AliasesEnabled
+	}
+	return false
+}
+
 type CreateChannelResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Channel       *GtmChannel            `protobuf:"bytes,1,opt,name=channel,proto3" json:"channel,omitempty"`
@@ -4405,7 +6528,7 @@ type CreateChannelResponse struct {
 
 func (x *CreateChannelResponse) Reset() {
 	*x = CreateChannelResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[35]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4417,7 +6540,7 @@ func (x *CreateChannelResponse) String() string {
 func (*CreateChannelResponse) ProtoMessage() {}
 
 func (x *CreateChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[35]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4430,7 +6553,7 @@ func (x *CreateChannelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateChannelResponse.ProtoReflect.Descriptor instead.
 func (*CreateChannelResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{35}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *CreateChannelResponse) GetChannel() *GtmChannel {
@@ -4457,14 +6580,23 @@ type UpdateChannelRequest struct {
 	// Set: renames the key; a key the org already holds is AlreadyExists.
 	Key *string `protobuf:"bytes,10,opt,name=key,proto3,oneof" json:"key,omitempty"`
 	// Set: replaces channel_types (empty clears them).
-	ChannelTypes  *GtmChannelTypeList `protobuf:"bytes,11,opt,name=channel_types,json=channelTypes,proto3" json:"channel_types,omitempty"`
+	ChannelTypes *GtmChannelTypeList `protobuf:"bytes,11,opt,name=channel_types,json=channelTypes,proto3" json:"channel_types,omitempty"`
+	// Set: replaces the send-as alias (a person's to set); empty clears it, so
+	// the channel sends from the primary address. A change voids every
+	// approval card issued for the channel's emails.
+	FromAddress *string `protobuf:"bytes,12,opt,name=from_address,json=fromAddress,proto3,oneof" json:"from_address,omitempty"`
+	// When set, replace the overrides (empty derives them again) and the
+	// channel's say on tagging.
+	UtmSource     *string                `protobuf:"bytes,13,opt,name=utm_source,json=utmSource,proto3,oneof" json:"utm_source,omitempty"`
+	UtmMedium     *string                `protobuf:"bytes,14,opt,name=utm_medium,json=utmMedium,proto3,oneof" json:"utm_medium,omitempty"`
+	LinkTagging   *GtmChannelLinkTagging `protobuf:"varint,15,opt,name=link_tagging,json=linkTagging,proto3,enum=reliant.v1.GtmChannelLinkTagging,oneof" json:"link_tagging,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateChannelRequest) Reset() {
 	*x = UpdateChannelRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[36]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4476,7 +6608,7 @@ func (x *UpdateChannelRequest) String() string {
 func (*UpdateChannelRequest) ProtoMessage() {}
 
 func (x *UpdateChannelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[36]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4489,7 +6621,7 @@ func (x *UpdateChannelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateChannelRequest.ProtoReflect.Descriptor instead.
 func (*UpdateChannelRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{36}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *UpdateChannelRequest) GetOrgId() string {
@@ -4569,6 +6701,34 @@ func (x *UpdateChannelRequest) GetChannelTypes() *GtmChannelTypeList {
 	return nil
 }
 
+func (x *UpdateChannelRequest) GetFromAddress() string {
+	if x != nil && x.FromAddress != nil {
+		return *x.FromAddress
+	}
+	return ""
+}
+
+func (x *UpdateChannelRequest) GetUtmSource() string {
+	if x != nil && x.UtmSource != nil {
+		return *x.UtmSource
+	}
+	return ""
+}
+
+func (x *UpdateChannelRequest) GetUtmMedium() string {
+	if x != nil && x.UtmMedium != nil {
+		return *x.UtmMedium
+	}
+	return ""
+}
+
+func (x *UpdateChannelRequest) GetLinkTagging() GtmChannelLinkTagging {
+	if x != nil && x.LinkTagging != nil {
+		return *x.LinkTagging
+	}
+	return GtmChannelLinkTagging_GTM_CHANNEL_LINK_TAGGING_UNSPECIFIED
+}
+
 type UpdateChannelResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Channel       *GtmChannel            `protobuf:"bytes,1,opt,name=channel,proto3" json:"channel,omitempty"`
@@ -4578,7 +6738,7 @@ type UpdateChannelResponse struct {
 
 func (x *UpdateChannelResponse) Reset() {
 	*x = UpdateChannelResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[37]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4590,7 +6750,7 @@ func (x *UpdateChannelResponse) String() string {
 func (*UpdateChannelResponse) ProtoMessage() {}
 
 func (x *UpdateChannelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[37]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4603,7 +6763,7 @@ func (x *UpdateChannelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateChannelResponse.ProtoReflect.Descriptor instead.
 func (*UpdateChannelResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{37}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *UpdateChannelResponse) GetChannel() *GtmChannel {
@@ -4627,7 +6787,7 @@ type ListAssetsRequest struct {
 
 func (x *ListAssetsRequest) Reset() {
 	*x = ListAssetsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[38]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4639,7 +6799,7 @@ func (x *ListAssetsRequest) String() string {
 func (*ListAssetsRequest) ProtoMessage() {}
 
 func (x *ListAssetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[38]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4652,7 +6812,7 @@ func (x *ListAssetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAssetsRequest.ProtoReflect.Descriptor instead.
 func (*ListAssetsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{38}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ListAssetsRequest) GetOrgId() string {
@@ -4700,7 +6860,7 @@ type ListAssetsResponse struct {
 
 func (x *ListAssetsResponse) Reset() {
 	*x = ListAssetsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[39]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4712,7 +6872,7 @@ func (x *ListAssetsResponse) String() string {
 func (*ListAssetsResponse) ProtoMessage() {}
 
 func (x *ListAssetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[39]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4725,7 +6885,7 @@ func (x *ListAssetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAssetsResponse.ProtoReflect.Descriptor instead.
 func (*ListAssetsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{39}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ListAssetsResponse) GetAssets() []*GtmAsset {
@@ -4752,7 +6912,7 @@ type GetAssetRequest struct {
 
 func (x *GetAssetRequest) Reset() {
 	*x = GetAssetRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[40]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4764,7 +6924,7 @@ func (x *GetAssetRequest) String() string {
 func (*GetAssetRequest) ProtoMessage() {}
 
 func (x *GetAssetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[40]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4777,7 +6937,7 @@ func (x *GetAssetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssetRequest.ProtoReflect.Descriptor instead.
 func (*GetAssetRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{40}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *GetAssetRequest) GetOrgId() string {
@@ -4803,7 +6963,7 @@ type GetAssetResponse struct {
 
 func (x *GetAssetResponse) Reset() {
 	*x = GetAssetResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[41]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4815,7 +6975,7 @@ func (x *GetAssetResponse) String() string {
 func (*GetAssetResponse) ProtoMessage() {}
 
 func (x *GetAssetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[41]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4828,7 +6988,7 @@ func (x *GetAssetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssetResponse.ProtoReflect.Descriptor instead.
 func (*GetAssetResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{41}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *GetAssetResponse) GetAsset() *GtmAsset {
@@ -4862,7 +7022,7 @@ type CreateAssetUploadRequest struct {
 
 func (x *CreateAssetUploadRequest) Reset() {
 	*x = CreateAssetUploadRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[42]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4874,7 +7034,7 @@ func (x *CreateAssetUploadRequest) String() string {
 func (*CreateAssetUploadRequest) ProtoMessage() {}
 
 func (x *CreateAssetUploadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[42]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4887,7 +7047,7 @@ func (x *CreateAssetUploadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAssetUploadRequest.ProtoReflect.Descriptor instead.
 func (*CreateAssetUploadRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{42}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *CreateAssetUploadRequest) GetOrgId() string {
@@ -4973,7 +7133,7 @@ type CreateAssetUploadResponse struct {
 
 func (x *CreateAssetUploadResponse) Reset() {
 	*x = CreateAssetUploadResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[43]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4985,7 +7145,7 @@ func (x *CreateAssetUploadResponse) String() string {
 func (*CreateAssetUploadResponse) ProtoMessage() {}
 
 func (x *CreateAssetUploadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[43]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4998,7 +7158,7 @@ func (x *CreateAssetUploadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAssetUploadResponse.ProtoReflect.Descriptor instead.
 func (*CreateAssetUploadResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{43}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *CreateAssetUploadResponse) GetAsset() *GtmAsset {
@@ -5039,7 +7199,7 @@ type ConfirmAssetUploadRequest struct {
 
 func (x *ConfirmAssetUploadRequest) Reset() {
 	*x = ConfirmAssetUploadRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[44]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5051,7 +7211,7 @@ func (x *ConfirmAssetUploadRequest) String() string {
 func (*ConfirmAssetUploadRequest) ProtoMessage() {}
 
 func (x *ConfirmAssetUploadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[44]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5064,7 +7224,7 @@ func (x *ConfirmAssetUploadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmAssetUploadRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmAssetUploadRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{44}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ConfirmAssetUploadRequest) GetOrgId() string {
@@ -5091,7 +7251,7 @@ type ConfirmAssetUploadResponse struct {
 
 func (x *ConfirmAssetUploadResponse) Reset() {
 	*x = ConfirmAssetUploadResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[45]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5103,7 +7263,7 @@ func (x *ConfirmAssetUploadResponse) String() string {
 func (*ConfirmAssetUploadResponse) ProtoMessage() {}
 
 func (x *ConfirmAssetUploadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[45]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5116,7 +7276,7 @@ func (x *ConfirmAssetUploadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmAssetUploadResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmAssetUploadResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{45}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ConfirmAssetUploadResponse) GetAsset() *GtmAsset {
@@ -5136,7 +7296,7 @@ type GetAssetDownloadRequest struct {
 
 func (x *GetAssetDownloadRequest) Reset() {
 	*x = GetAssetDownloadRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[46]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5148,7 +7308,7 @@ func (x *GetAssetDownloadRequest) String() string {
 func (*GetAssetDownloadRequest) ProtoMessage() {}
 
 func (x *GetAssetDownloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[46]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5161,7 +7321,7 @@ func (x *GetAssetDownloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssetDownloadRequest.ProtoReflect.Descriptor instead.
 func (*GetAssetDownloadRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{46}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *GetAssetDownloadRequest) GetOrgId() string {
@@ -5190,7 +7350,7 @@ type GetAssetDownloadResponse struct {
 
 func (x *GetAssetDownloadResponse) Reset() {
 	*x = GetAssetDownloadResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[47]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5202,7 +7362,7 @@ func (x *GetAssetDownloadResponse) String() string {
 func (*GetAssetDownloadResponse) ProtoMessage() {}
 
 func (x *GetAssetDownloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[47]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5215,7 +7375,7 @@ func (x *GetAssetDownloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssetDownloadResponse.ProtoReflect.Descriptor instead.
 func (*GetAssetDownloadResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{47}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *GetAssetDownloadResponse) GetDownloadUrl() string {
@@ -5242,7 +7402,7 @@ type DeleteAssetRequest struct {
 
 func (x *DeleteAssetRequest) Reset() {
 	*x = DeleteAssetRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[48]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5254,7 +7414,7 @@ func (x *DeleteAssetRequest) String() string {
 func (*DeleteAssetRequest) ProtoMessage() {}
 
 func (x *DeleteAssetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[48]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5267,7 +7427,7 @@ func (x *DeleteAssetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAssetRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAssetRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{48}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *DeleteAssetRequest) GetOrgId() string {
@@ -5292,7 +7452,7 @@ type DeleteAssetResponse struct {
 
 func (x *DeleteAssetResponse) Reset() {
 	*x = DeleteAssetResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[49]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5304,7 +7464,7 @@ func (x *DeleteAssetResponse) String() string {
 func (*DeleteAssetResponse) ProtoMessage() {}
 
 func (x *DeleteAssetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[49]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5317,7 +7477,7 @@ func (x *DeleteAssetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAssetResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAssetResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{49}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{60}
 }
 
 type ListStrategyLibraryRequest struct {
@@ -5354,7 +7514,7 @@ type ListStrategyLibraryRequest struct {
 
 func (x *ListStrategyLibraryRequest) Reset() {
 	*x = ListStrategyLibraryRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[50]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5366,7 +7526,7 @@ func (x *ListStrategyLibraryRequest) String() string {
 func (*ListStrategyLibraryRequest) ProtoMessage() {}
 
 func (x *ListStrategyLibraryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[50]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5379,7 +7539,7 @@ func (x *ListStrategyLibraryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStrategyLibraryRequest.ProtoReflect.Descriptor instead.
 func (*ListStrategyLibraryRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{50}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ListStrategyLibraryRequest) GetOrgId() string {
@@ -5483,7 +7643,7 @@ type ListStrategyLibraryResponse struct {
 
 func (x *ListStrategyLibraryResponse) Reset() {
 	*x = ListStrategyLibraryResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[51]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5495,7 +7655,7 @@ func (x *ListStrategyLibraryResponse) String() string {
 func (*ListStrategyLibraryResponse) ProtoMessage() {}
 
 func (x *ListStrategyLibraryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[51]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5508,7 +7668,7 @@ func (x *ListStrategyLibraryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStrategyLibraryResponse.ProtoReflect.Descriptor instead.
 func (*ListStrategyLibraryResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{51}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ListStrategyLibraryResponse) GetEntries() []*GtmStrategyLibraryEntry {
@@ -5535,7 +7695,7 @@ type GetStrategyLibraryEntryRequest struct {
 
 func (x *GetStrategyLibraryEntryRequest) Reset() {
 	*x = GetStrategyLibraryEntryRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[52]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5547,7 +7707,7 @@ func (x *GetStrategyLibraryEntryRequest) String() string {
 func (*GetStrategyLibraryEntryRequest) ProtoMessage() {}
 
 func (x *GetStrategyLibraryEntryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[52]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5560,7 +7720,7 @@ func (x *GetStrategyLibraryEntryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStrategyLibraryEntryRequest.ProtoReflect.Descriptor instead.
 func (*GetStrategyLibraryEntryRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{52}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *GetStrategyLibraryEntryRequest) GetOrgId() string {
@@ -5586,7 +7746,7 @@ type GetStrategyLibraryEntryResponse struct {
 
 func (x *GetStrategyLibraryEntryResponse) Reset() {
 	*x = GetStrategyLibraryEntryResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[53]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5598,7 +7758,7 @@ func (x *GetStrategyLibraryEntryResponse) String() string {
 func (*GetStrategyLibraryEntryResponse) ProtoMessage() {}
 
 func (x *GetStrategyLibraryEntryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[53]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5611,7 +7771,7 @@ func (x *GetStrategyLibraryEntryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStrategyLibraryEntryResponse.ProtoReflect.Descriptor instead.
 func (*GetStrategyLibraryEntryResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{53}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *GetStrategyLibraryEntryResponse) GetEntry() *GtmStrategyLibraryEntry {
@@ -5627,14 +7787,16 @@ type UseLibraryStrategyRequest struct {
 	LibraryKey          string                 `protobuf:"bytes,2,opt,name=library_key,json=libraryKey,proto3" json:"library_key,omitempty"`
 	CreateFirstCampaign bool                   `protobuf:"varint,3,opt,name=create_first_campaign,json=createFirstCampaign,proto3" json:"create_first_campaign,omitempty"`
 	// The first campaign's name; unset: the entry's name.
-	CampaignName  *string `protobuf:"bytes,4,opt,name=campaign_name,json=campaignName,proto3,oneof" json:"campaign_name,omitempty"`
+	CampaignName *string `protobuf:"bytes,4,opt,name=campaign_name,json=campaignName,proto3,oneof" json:"campaign_name,omitempty"`
+	// The entry's tailor_questions, answered for this business. At most 20.
+	TailorAnswers []*GtmTailorAnswer `protobuf:"bytes,5,rep,name=tailor_answers,json=tailorAnswers,proto3" json:"tailor_answers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UseLibraryStrategyRequest) Reset() {
 	*x = UseLibraryStrategyRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[54]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5646,7 +7808,7 @@ func (x *UseLibraryStrategyRequest) String() string {
 func (*UseLibraryStrategyRequest) ProtoMessage() {}
 
 func (x *UseLibraryStrategyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[54]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5659,7 +7821,7 @@ func (x *UseLibraryStrategyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UseLibraryStrategyRequest.ProtoReflect.Descriptor instead.
 func (*UseLibraryStrategyRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{54}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *UseLibraryStrategyRequest) GetOrgId() string {
@@ -5690,9 +7852,16 @@ func (x *UseLibraryStrategyRequest) GetCampaignName() string {
 	return ""
 }
 
+func (x *UseLibraryStrategyRequest) GetTailorAnswers() []*GtmTailorAnswer {
+	if x != nil {
+		return x.TailorAnswers
+	}
+	return nil
+}
+
 type UseLibraryStrategyResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The DRAFT strategy.
+	// The PROPOSED strategy.
 	Strategy *GtmStrategy `protobuf:"bytes,1,opt,name=strategy,proto3" json:"strategy,omitempty"`
 	// The DRAFT first campaign; unset when none was asked for.
 	Campaign      *GtmCampaign `protobuf:"bytes,2,opt,name=campaign,proto3" json:"campaign,omitempty"`
@@ -5702,7 +7871,7 @@ type UseLibraryStrategyResponse struct {
 
 func (x *UseLibraryStrategyResponse) Reset() {
 	*x = UseLibraryStrategyResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[55]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5714,7 +7883,7 @@ func (x *UseLibraryStrategyResponse) String() string {
 func (*UseLibraryStrategyResponse) ProtoMessage() {}
 
 func (x *UseLibraryStrategyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[55]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5727,7 +7896,7 @@ func (x *UseLibraryStrategyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UseLibraryStrategyResponse.ProtoReflect.Descriptor instead.
 func (*UseLibraryStrategyResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{55}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *UseLibraryStrategyResponse) GetStrategy() *GtmStrategy {
@@ -5744,6 +7913,7 @@ func (x *UseLibraryStrategyResponse) GetCampaign() *GtmCampaign {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type ListIdeasRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	OrgId      string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -5760,7 +7930,7 @@ type ListIdeasRequest struct {
 
 func (x *ListIdeasRequest) Reset() {
 	*x = ListIdeasRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[56]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5772,7 +7942,7 @@ func (x *ListIdeasRequest) String() string {
 func (*ListIdeasRequest) ProtoMessage() {}
 
 func (x *ListIdeasRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[56]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5785,7 +7955,7 @@ func (x *ListIdeasRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIdeasRequest.ProtoReflect.Descriptor instead.
 func (*ListIdeasRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{56}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *ListIdeasRequest) GetOrgId() string {
@@ -5830,6 +8000,7 @@ func (x *ListIdeasRequest) GetPageToken() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type ListIdeasResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Ideas []*GtmIdea             `protobuf:"bytes,1,rep,name=ideas,proto3" json:"ideas,omitempty"`
@@ -5841,7 +8012,7 @@ type ListIdeasResponse struct {
 
 func (x *ListIdeasResponse) Reset() {
 	*x = ListIdeasResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[57]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5853,7 +8024,7 @@ func (x *ListIdeasResponse) String() string {
 func (*ListIdeasResponse) ProtoMessage() {}
 
 func (x *ListIdeasResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[57]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5866,7 +8037,7 @@ func (x *ListIdeasResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIdeasResponse.ProtoReflect.Descriptor instead.
 func (*ListIdeasResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{57}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *ListIdeasResponse) GetIdeas() []*GtmIdea {
@@ -5883,6 +8054,7 @@ func (x *ListIdeasResponse) GetNextPageToken() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type GetIdeaRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -5893,7 +8065,7 @@ type GetIdeaRequest struct {
 
 func (x *GetIdeaRequest) Reset() {
 	*x = GetIdeaRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[58]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5905,7 +8077,7 @@ func (x *GetIdeaRequest) String() string {
 func (*GetIdeaRequest) ProtoMessage() {}
 
 func (x *GetIdeaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[58]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5918,7 +8090,7 @@ func (x *GetIdeaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIdeaRequest.ProtoReflect.Descriptor instead.
 func (*GetIdeaRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{58}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *GetIdeaRequest) GetOrgId() string {
@@ -5935,6 +8107,7 @@ func (x *GetIdeaRequest) GetId() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type GetIdeaResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Idea          *GtmIdea               `protobuf:"bytes,1,opt,name=idea,proto3" json:"idea,omitempty"`
@@ -5944,7 +8117,7 @@ type GetIdeaResponse struct {
 
 func (x *GetIdeaResponse) Reset() {
 	*x = GetIdeaResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[59]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5956,7 +8129,7 @@ func (x *GetIdeaResponse) String() string {
 func (*GetIdeaResponse) ProtoMessage() {}
 
 func (x *GetIdeaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[59]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5969,7 +8142,7 @@ func (x *GetIdeaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIdeaResponse.ProtoReflect.Descriptor instead.
 func (*GetIdeaResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{59}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *GetIdeaResponse) GetIdea() *GtmIdea {
@@ -5979,6 +8152,7 @@ func (x *GetIdeaResponse) GetIdea() *GtmIdea {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type CreateIdeaRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	OrgId    string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -6002,7 +8176,7 @@ type CreateIdeaRequest struct {
 
 func (x *CreateIdeaRequest) Reset() {
 	*x = CreateIdeaRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[60]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6014,7 +8188,7 @@ func (x *CreateIdeaRequest) String() string {
 func (*CreateIdeaRequest) ProtoMessage() {}
 
 func (x *CreateIdeaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[60]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6027,7 +8201,7 @@ func (x *CreateIdeaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateIdeaRequest.ProtoReflect.Descriptor instead.
 func (*CreateIdeaRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{60}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *CreateIdeaRequest) GetOrgId() string {
@@ -6100,6 +8274,7 @@ func (x *CreateIdeaRequest) GetSuggestedWorkflowMd() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type CreateIdeaResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Idea          *GtmIdea               `protobuf:"bytes,1,opt,name=idea,proto3" json:"idea,omitempty"`
@@ -6109,7 +8284,7 @@ type CreateIdeaResponse struct {
 
 func (x *CreateIdeaResponse) Reset() {
 	*x = CreateIdeaResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[61]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6121,7 +8296,7 @@ func (x *CreateIdeaResponse) String() string {
 func (*CreateIdeaResponse) ProtoMessage() {}
 
 func (x *CreateIdeaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[61]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6134,7 +8309,7 @@ func (x *CreateIdeaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateIdeaResponse.ProtoReflect.Descriptor instead.
 func (*CreateIdeaResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{61}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *CreateIdeaResponse) GetIdea() *GtmIdea {
@@ -6144,6 +8319,7 @@ func (x *CreateIdeaResponse) GetIdea() *GtmIdea {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type UpdateIdeaRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -6169,7 +8345,7 @@ type UpdateIdeaRequest struct {
 
 func (x *UpdateIdeaRequest) Reset() {
 	*x = UpdateIdeaRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[62]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6181,7 +8357,7 @@ func (x *UpdateIdeaRequest) String() string {
 func (*UpdateIdeaRequest) ProtoMessage() {}
 
 func (x *UpdateIdeaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[62]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6194,7 +8370,7 @@ func (x *UpdateIdeaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateIdeaRequest.ProtoReflect.Descriptor instead.
 func (*UpdateIdeaRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{62}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *UpdateIdeaRequest) GetOrgId() string {
@@ -6274,6 +8450,7 @@ func (x *UpdateIdeaRequest) GetSuggestedWorkflowMd() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type UpdateIdeaResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Idea          *GtmIdea               `protobuf:"bytes,1,opt,name=idea,proto3" json:"idea,omitempty"`
@@ -6283,7 +8460,7 @@ type UpdateIdeaResponse struct {
 
 func (x *UpdateIdeaResponse) Reset() {
 	*x = UpdateIdeaResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[63]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6295,7 +8472,7 @@ func (x *UpdateIdeaResponse) String() string {
 func (*UpdateIdeaResponse) ProtoMessage() {}
 
 func (x *UpdateIdeaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[63]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6308,7 +8485,7 @@ func (x *UpdateIdeaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateIdeaResponse.ProtoReflect.Descriptor instead.
 func (*UpdateIdeaResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{63}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *UpdateIdeaResponse) GetIdea() *GtmIdea {
@@ -6318,6 +8495,7 @@ func (x *UpdateIdeaResponse) GetIdea() *GtmIdea {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type SetIdeaStatusRequest struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	OrgId            string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -6330,7 +8508,7 @@ type SetIdeaStatusRequest struct {
 
 func (x *SetIdeaStatusRequest) Reset() {
 	*x = SetIdeaStatusRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[64]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6342,7 +8520,7 @@ func (x *SetIdeaStatusRequest) String() string {
 func (*SetIdeaStatusRequest) ProtoMessage() {}
 
 func (x *SetIdeaStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[64]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6355,7 +8533,7 @@ func (x *SetIdeaStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetIdeaStatusRequest.ProtoReflect.Descriptor instead.
 func (*SetIdeaStatusRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{64}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *SetIdeaStatusRequest) GetOrgId() string {
@@ -6386,6 +8564,7 @@ func (x *SetIdeaStatusRequest) GetStatus() GtmIdeaStatus {
 	return GtmIdeaStatus_GTM_IDEA_STATUS_UNSPECIFIED
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 type SetIdeaStatusResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Idea          *GtmIdea               `protobuf:"bytes,1,opt,name=idea,proto3" json:"idea,omitempty"`
@@ -6395,7 +8574,7 @@ type SetIdeaStatusResponse struct {
 
 func (x *SetIdeaStatusResponse) Reset() {
 	*x = SetIdeaStatusResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[65]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6407,7 +8586,7 @@ func (x *SetIdeaStatusResponse) String() string {
 func (*SetIdeaStatusResponse) ProtoMessage() {}
 
 func (x *SetIdeaStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[65]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6420,7 +8599,7 @@ func (x *SetIdeaStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetIdeaStatusResponse.ProtoReflect.Descriptor instead.
 func (*SetIdeaStatusResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{65}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *SetIdeaStatusResponse) GetIdea() *GtmIdea {
@@ -6444,7 +8623,7 @@ type ListCampaignsRequest struct {
 
 func (x *ListCampaignsRequest) Reset() {
 	*x = ListCampaignsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[66]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6456,7 +8635,7 @@ func (x *ListCampaignsRequest) String() string {
 func (*ListCampaignsRequest) ProtoMessage() {}
 
 func (x *ListCampaignsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[66]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6469,7 +8648,7 @@ func (x *ListCampaignsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCampaignsRequest.ProtoReflect.Descriptor instead.
 func (*ListCampaignsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{66}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *ListCampaignsRequest) GetOrgId() string {
@@ -6517,7 +8696,7 @@ type ListCampaignsResponse struct {
 
 func (x *ListCampaignsResponse) Reset() {
 	*x = ListCampaignsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[67]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6529,7 +8708,7 @@ func (x *ListCampaignsResponse) String() string {
 func (*ListCampaignsResponse) ProtoMessage() {}
 
 func (x *ListCampaignsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[67]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6542,7 +8721,7 @@ func (x *ListCampaignsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCampaignsResponse.ProtoReflect.Descriptor instead.
 func (*ListCampaignsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{67}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *ListCampaignsResponse) GetCampaigns() []*GtmCampaign {
@@ -6569,7 +8748,7 @@ type GetCampaignRequest struct {
 
 func (x *GetCampaignRequest) Reset() {
 	*x = GetCampaignRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[68]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6581,7 +8760,7 @@ func (x *GetCampaignRequest) String() string {
 func (*GetCampaignRequest) ProtoMessage() {}
 
 func (x *GetCampaignRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[68]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6594,7 +8773,7 @@ func (x *GetCampaignRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCampaignRequest.ProtoReflect.Descriptor instead.
 func (*GetCampaignRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{68}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *GetCampaignRequest) GetOrgId() string {
@@ -6614,12 +8793,16 @@ func (x *GetCampaignRequest) GetId() string {
 type GetCampaignResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Campaign *GtmCampaign           `protobuf:"bytes,1,opt,name=campaign,proto3" json:"campaign,omitempty"`
-	// The ideas linked to it, newest first.
+	// Deprecated: ideas are folded into strategies; always empty. The
+	// gtm_ideas cleanup PR removes it (reserving its number and name; a breaking
+	// change that needs approval) or keeps it, empty.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	Ideas []*GtmIdea `protobuf:"bytes,2,rep,name=ideas,proto3" json:"ideas,omitempty"`
 	// The items linked to it: scheduled ones soonest first, then the rest
 	// newest first.
 	Items []*GtmItem `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
-	// ideas and items each hold at most 200 rows; true when either was cut.
+	// items holds at most 200 rows; true when it was cut.
 	Truncated bool `protobuf:"varint,4,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	// Planned against actual, over ALL its items (not only those above):
 	// planned rows first, then one row per unplanned (channel, format) pair its
@@ -6636,7 +8819,7 @@ type GetCampaignResponse struct {
 
 func (x *GetCampaignResponse) Reset() {
 	*x = GetCampaignResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[69]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6648,7 +8831,7 @@ func (x *GetCampaignResponse) String() string {
 func (*GetCampaignResponse) ProtoMessage() {}
 
 func (x *GetCampaignResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[69]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6661,7 +8844,7 @@ func (x *GetCampaignResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCampaignResponse.ProtoReflect.Descriptor instead.
 func (*GetCampaignResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{69}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *GetCampaignResponse) GetCampaign() *GtmCampaign {
@@ -6671,6 +8854,7 @@ func (x *GetCampaignResponse) GetCampaign() *GtmCampaign {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 func (x *GetCampaignResponse) GetIdeas() []*GtmIdea {
 	if x != nil {
 		return x.Ideas
@@ -6708,17 +8892,28 @@ type CreateCampaignRequest struct {
 	PeriodEnd   *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=period_end,json=periodEnd,proto3" json:"period_end,omitempty"`
 	// Unset: DRAFT.
 	Status *GtmCampaignStatus `protobuf:"varint,6,opt,name=status,proto3,enum=reliant.v1.GtmCampaignStatus,oneof" json:"status,omitempty"`
-	// The strategy it belongs to, in the same org.
+	// The strategy it belongs to, in the same org; empty for none.
 	StrategyId        string          `protobuf:"bytes,7,opt,name=strategy_id,json=strategyId,proto3" json:"strategy_id,omitempty"`
 	PlannedChannelIds []string        `protobuf:"bytes,8,rep,name=planned_channel_ids,json=plannedChannelIds,proto3" json:"planned_channel_ids,omitempty"`
 	PlannedFormats    []GtmItemFormat `protobuf:"varint,9,rep,packed,name=planned_formats,json=plannedFormats,proto3,enum=reliant.v1.GtmItemFormat" json:"planned_formats,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Set: the campaign starts with this template's steps (a key of
+	// ListCampaignTemplates; one the org does not hold is NotFound), and plans
+	// the template's default formats when planned_formats is empty. Empty:
+	// no steps.
+	TemplateKey string `protobuf:"bytes,10,opt,name=template_key,json=templateKey,proto3" json:"template_key,omitempty"`
+	// The agent direction (GtmCampaign.direction_md). An agent may set it only
+	// on a DRAFT campaign (PermissionDenied otherwise).
+	DirectionMd string `protobuf:"bytes,11,opt,name=direction_md,json=directionMd,proto3" json:"direction_md,omitempty"`
+	// Its utm_campaign key; empty assigns one from its name when a link first
+	// needs it.
+	UtmCampaign   string `protobuf:"bytes,12,opt,name=utm_campaign,json=utmCampaign,proto3" json:"utm_campaign,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateCampaignRequest) Reset() {
 	*x = CreateCampaignRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[70]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6730,7 +8925,7 @@ func (x *CreateCampaignRequest) String() string {
 func (*CreateCampaignRequest) ProtoMessage() {}
 
 func (x *CreateCampaignRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[70]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6743,7 +8938,7 @@ func (x *CreateCampaignRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCampaignRequest.ProtoReflect.Descriptor instead.
 func (*CreateCampaignRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{70}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *CreateCampaignRequest) GetOrgId() string {
@@ -6809,6 +9004,27 @@ func (x *CreateCampaignRequest) GetPlannedFormats() []GtmItemFormat {
 	return nil
 }
 
+func (x *CreateCampaignRequest) GetTemplateKey() string {
+	if x != nil {
+		return x.TemplateKey
+	}
+	return ""
+}
+
+func (x *CreateCampaignRequest) GetDirectionMd() string {
+	if x != nil {
+		return x.DirectionMd
+	}
+	return ""
+}
+
+func (x *CreateCampaignRequest) GetUtmCampaign() string {
+	if x != nil {
+		return x.UtmCampaign
+	}
+	return ""
+}
+
 type CreateCampaignResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Campaign      *GtmCampaign           `protobuf:"bytes,1,opt,name=campaign,proto3" json:"campaign,omitempty"`
@@ -6818,7 +9034,7 @@ type CreateCampaignResponse struct {
 
 func (x *CreateCampaignResponse) Reset() {
 	*x = CreateCampaignResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[71]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6830,7 +9046,7 @@ func (x *CreateCampaignResponse) String() string {
 func (*CreateCampaignResponse) ProtoMessage() {}
 
 func (x *CreateCampaignResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[71]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6843,7 +9059,7 @@ func (x *CreateCampaignResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCampaignResponse.ProtoReflect.Descriptor instead.
 func (*CreateCampaignResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{71}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *CreateCampaignResponse) GetCampaign() *GtmCampaign {
@@ -6866,18 +9082,27 @@ type UpdateCampaignRequest struct {
 	ClearPeriodStart bool               `protobuf:"varint,8,opt,name=clear_period_start,json=clearPeriodStart,proto3" json:"clear_period_start,omitempty"`
 	ClearPeriodEnd   bool               `protobuf:"varint,9,opt,name=clear_period_end,json=clearPeriodEnd,proto3" json:"clear_period_end,omitempty"`
 	Status           *GtmCampaignStatus `protobuf:"varint,10,opt,name=status,proto3,enum=reliant.v1.GtmCampaignStatus,oneof" json:"status,omitempty"`
-	// Set: moves the campaign to this strategy of the same org.
+	// Set: moves the campaign to this strategy of the same org; empty takes it
+	// off any strategy.
 	StrategyId *string `protobuf:"bytes,11,opt,name=strategy_id,json=strategyId,proto3,oneof" json:"strategy_id,omitempty"`
 	// Set: replaces the planned channels / formats (empty clears them).
 	PlannedChannelIds *GtmChannelIdList  `protobuf:"bytes,12,opt,name=planned_channel_ids,json=plannedChannelIds,proto3" json:"planned_channel_ids,omitempty"`
 	PlannedFormats    *GtmItemFormatList `protobuf:"bytes,13,opt,name=planned_formats,json=plannedFormats,proto3" json:"planned_formats,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Set: replaces the agent direction (empty clears it). An agent may change
+	// it only while the campaign is DRAFT (PermissionDenied otherwise: it
+	// proposes the direction in the chat for a person to apply); a person
+	// always may.
+	DirectionMd *string `protobuf:"bytes,14,opt,name=direction_md,json=directionMd,proto3,oneof" json:"direction_md,omitempty"`
+	// When set, renames its utm_campaign key. A key another campaign of the
+	// org has, or had, is InvalidArgument.
+	UtmCampaign   *string `protobuf:"bytes,15,opt,name=utm_campaign,json=utmCampaign,proto3,oneof" json:"utm_campaign,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateCampaignRequest) Reset() {
 	*x = UpdateCampaignRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[72]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6889,7 +9114,7 @@ func (x *UpdateCampaignRequest) String() string {
 func (*UpdateCampaignRequest) ProtoMessage() {}
 
 func (x *UpdateCampaignRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[72]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6902,7 +9127,7 @@ func (x *UpdateCampaignRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCampaignRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCampaignRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{72}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *UpdateCampaignRequest) GetOrgId() string {
@@ -6996,6 +9221,432 @@ func (x *UpdateCampaignRequest) GetPlannedFormats() *GtmItemFormatList {
 	return nil
 }
 
+func (x *UpdateCampaignRequest) GetDirectionMd() string {
+	if x != nil && x.DirectionMd != nil {
+		return *x.DirectionMd
+	}
+	return ""
+}
+
+func (x *UpdateCampaignRequest) GetUtmCampaign() string {
+	if x != nil && x.UtmCampaign != nil {
+		return *x.UtmCampaign
+	}
+	return ""
+}
+
+type GetCampaignAttributionRequest struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	OrgId      string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	CampaignId string                 `protobuf:"bytes,2,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
+	// The window, half-open. Unset to: now. Unset from: 30 days before to.
+	// At most 30 days.
+	From *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
+	To   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
+	// A deploy environment's name ("prod"); empty reads every environment.
+	Environment   string `protobuf:"bytes,5,opt,name=environment,proto3" json:"environment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCampaignAttributionRequest) Reset() {
+	*x = GetCampaignAttributionRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[84]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCampaignAttributionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCampaignAttributionRequest) ProtoMessage() {}
+
+func (x *GetCampaignAttributionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[84]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCampaignAttributionRequest.ProtoReflect.Descriptor instead.
+func (*GetCampaignAttributionRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{84}
+}
+
+func (x *GetCampaignAttributionRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *GetCampaignAttributionRequest) GetCampaignId() string {
+	if x != nil {
+		return x.CampaignId
+	}
+	return ""
+}
+
+func (x *GetCampaignAttributionRequest) GetFrom() *timestamppb.Timestamp {
+	if x != nil {
+		return x.From
+	}
+	return nil
+}
+
+func (x *GetCampaignAttributionRequest) GetTo() *timestamppb.Timestamp {
+	if x != nil {
+		return x.To
+	}
+	return nil
+}
+
+func (x *GetCampaignAttributionRequest) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+// GtmAttributionRow is one (utm_campaign, utm_content, utm_source) group of
+// a campaign's results.
+type GtmAttributionRow struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	UtmCampaign string                 `protobuf:"bytes,1,opt,name=utm_campaign,json=utmCampaign,proto3" json:"utm_campaign,omitempty"`
+	UtmContent  string                 `protobuf:"bytes,2,opt,name=utm_content,json=utmContent,proto3" json:"utm_content,omitempty"`
+	UtmSource   string                 `protobuf:"bytes,3,opt,name=utm_source,json=utmSource,proto3" json:"utm_source,omitempty"`
+	// The post utm_content names (GtmItem.id), its title and format; empty
+	// for an email's step, "(other)" (a link GTM did not tag) or none.
+	ItemId     string        `protobuf:"bytes,4,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	ItemTitle  string        `protobuf:"bytes,5,opt,name=item_title,json=itemTitle,proto3" json:"item_title,omitempty"`
+	ItemFormat GtmItemFormat `protobuf:"varint,6,opt,name=item_format,json=itemFormat,proto3,enum=reliant.v1.GtmItemFormat" json:"item_format,omitempty"`
+	// An email's step in its sequence (utm_content step-<n>); 0 otherwise.
+	EmailStep int32 `protobuf:"varint,7,opt,name=email_step,json=emailStep,proto3" json:"email_step,omitempty"`
+	// The org's channel whose utm_source this is; empty for none.
+	ChannelId string `protobuf:"bytes,8,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	// Visitor-days; 0 and visitor_days_hidden when 1 or 2 (withheld).
+	VisitorDays       int64 `protobuf:"varint,9,opt,name=visitor_days,json=visitorDays,proto3" json:"visitor_days,omitempty"`
+	VisitorDaysHidden bool  `protobuf:"varint,10,opt,name=visitor_days_hidden,json=visitorDaysHidden,proto3" json:"visitor_days_hidden,omitempty"`
+	// Signed-in users who signed up; 0 and signups_hidden when 1 or 2.
+	Signups       int64 `protobuf:"varint,11,opt,name=signups,proto3" json:"signups,omitempty"`
+	SignupsHidden bool  `protobuf:"varint,12,opt,name=signups_hidden,json=signupsHidden,proto3" json:"signups_hidden,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmAttributionRow) Reset() {
+	*x = GtmAttributionRow{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[85]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmAttributionRow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmAttributionRow) ProtoMessage() {}
+
+func (x *GtmAttributionRow) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[85]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmAttributionRow.ProtoReflect.Descriptor instead.
+func (*GtmAttributionRow) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{85}
+}
+
+func (x *GtmAttributionRow) GetUtmCampaign() string {
+	if x != nil {
+		return x.UtmCampaign
+	}
+	return ""
+}
+
+func (x *GtmAttributionRow) GetUtmContent() string {
+	if x != nil {
+		return x.UtmContent
+	}
+	return ""
+}
+
+func (x *GtmAttributionRow) GetUtmSource() string {
+	if x != nil {
+		return x.UtmSource
+	}
+	return ""
+}
+
+func (x *GtmAttributionRow) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *GtmAttributionRow) GetItemTitle() string {
+	if x != nil {
+		return x.ItemTitle
+	}
+	return ""
+}
+
+func (x *GtmAttributionRow) GetItemFormat() GtmItemFormat {
+	if x != nil {
+		return x.ItemFormat
+	}
+	return GtmItemFormat_GTM_ITEM_FORMAT_UNSPECIFIED
+}
+
+func (x *GtmAttributionRow) GetEmailStep() int32 {
+	if x != nil {
+		return x.EmailStep
+	}
+	return 0
+}
+
+func (x *GtmAttributionRow) GetChannelId() string {
+	if x != nil {
+		return x.ChannelId
+	}
+	return ""
+}
+
+func (x *GtmAttributionRow) GetVisitorDays() int64 {
+	if x != nil {
+		return x.VisitorDays
+	}
+	return 0
+}
+
+func (x *GtmAttributionRow) GetVisitorDaysHidden() bool {
+	if x != nil {
+		return x.VisitorDaysHidden
+	}
+	return false
+}
+
+func (x *GtmAttributionRow) GetSignups() int64 {
+	if x != nil {
+		return x.Signups
+	}
+	return 0
+}
+
+func (x *GtmAttributionRow) GetSignupsHidden() bool {
+	if x != nil {
+		return x.SignupsHidden
+	}
+	return false
+}
+
+// GtmAttributionChannel is a campaign's results summed per utm_source, over
+// the counts shown.
+type GtmAttributionChannel struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	UtmSource   string                 `protobuf:"bytes,1,opt,name=utm_source,json=utmSource,proto3" json:"utm_source,omitempty"`
+	ChannelId   string                 `protobuf:"bytes,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	VisitorDays int64                  `protobuf:"varint,3,opt,name=visitor_days,json=visitorDays,proto3" json:"visitor_days,omitempty"`
+	Signups     int64                  `protobuf:"varint,4,opt,name=signups,proto3" json:"signups,omitempty"`
+	// Some of its groups' counts were withheld: the sums leave them out.
+	Partial       bool `protobuf:"varint,5,opt,name=partial,proto3" json:"partial,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmAttributionChannel) Reset() {
+	*x = GtmAttributionChannel{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[86]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmAttributionChannel) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmAttributionChannel) ProtoMessage() {}
+
+func (x *GtmAttributionChannel) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[86]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmAttributionChannel.ProtoReflect.Descriptor instead.
+func (*GtmAttributionChannel) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{86}
+}
+
+func (x *GtmAttributionChannel) GetUtmSource() string {
+	if x != nil {
+		return x.UtmSource
+	}
+	return ""
+}
+
+func (x *GtmAttributionChannel) GetChannelId() string {
+	if x != nil {
+		return x.ChannelId
+	}
+	return ""
+}
+
+func (x *GtmAttributionChannel) GetVisitorDays() int64 {
+	if x != nil {
+		return x.VisitorDays
+	}
+	return 0
+}
+
+func (x *GtmAttributionChannel) GetSignups() int64 {
+	if x != nil {
+		return x.Signups
+	}
+	return 0
+}
+
+func (x *GtmAttributionChannel) GetPartial() bool {
+	if x != nil {
+		return x.Partial
+	}
+	return false
+}
+
+type GetCampaignAttributionResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Heaviest first.
+	Rows     []*GtmAttributionRow     `protobuf:"bytes,1,rep,name=rows,proto3" json:"rows,omitempty"`
+	Channels []*GtmAttributionChannel `protobuf:"bytes,2,rep,name=channels,proto3" json:"channels,omitempty"`
+	// The groups hidden and the counts withheld (under 3).
+	HiddenGroups int32 `protobuf:"varint,3,opt,name=hidden_groups,json=hiddenGroups,proto3" json:"hidden_groups,omitempty"`
+	// Rows beyond the read's 200 were cut.
+	Truncated bool `protobuf:"varint,4,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// What the numbers cannot say, to show with them.
+	Caveat string `protobuf:"bytes,5,opt,name=caveat,proto3" json:"caveat,omitempty"`
+	// The window read, and the environment ("" every environment).
+	From        *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=from,proto3" json:"from,omitempty"`
+	To          *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=to,proto3" json:"to,omitempty"`
+	Environment string                 `protobuf:"bytes,8,opt,name=environment,proto3" json:"environment,omitempty"`
+	// None of the campaign's links has been tagged yet: nothing was read.
+	NotTagged     bool `protobuf:"varint,9,opt,name=not_tagged,json=notTagged,proto3" json:"not_tagged,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCampaignAttributionResponse) Reset() {
+	*x = GetCampaignAttributionResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[87]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCampaignAttributionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCampaignAttributionResponse) ProtoMessage() {}
+
+func (x *GetCampaignAttributionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[87]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCampaignAttributionResponse.ProtoReflect.Descriptor instead.
+func (*GetCampaignAttributionResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{87}
+}
+
+func (x *GetCampaignAttributionResponse) GetRows() []*GtmAttributionRow {
+	if x != nil {
+		return x.Rows
+	}
+	return nil
+}
+
+func (x *GetCampaignAttributionResponse) GetChannels() []*GtmAttributionChannel {
+	if x != nil {
+		return x.Channels
+	}
+	return nil
+}
+
+func (x *GetCampaignAttributionResponse) GetHiddenGroups() int32 {
+	if x != nil {
+		return x.HiddenGroups
+	}
+	return 0
+}
+
+func (x *GetCampaignAttributionResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *GetCampaignAttributionResponse) GetCaveat() string {
+	if x != nil {
+		return x.Caveat
+	}
+	return ""
+}
+
+func (x *GetCampaignAttributionResponse) GetFrom() *timestamppb.Timestamp {
+	if x != nil {
+		return x.From
+	}
+	return nil
+}
+
+func (x *GetCampaignAttributionResponse) GetTo() *timestamppb.Timestamp {
+	if x != nil {
+		return x.To
+	}
+	return nil
+}
+
+func (x *GetCampaignAttributionResponse) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *GetCampaignAttributionResponse) GetNotTagged() bool {
+	if x != nil {
+		return x.NotTagged
+	}
+	return false
+}
+
 type UpdateCampaignResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Campaign      *GtmCampaign           `protobuf:"bytes,1,opt,name=campaign,proto3" json:"campaign,omitempty"`
@@ -7005,7 +9656,7 @@ type UpdateCampaignResponse struct {
 
 func (x *UpdateCampaignResponse) Reset() {
 	*x = UpdateCampaignResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[73]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7017,7 +9668,7 @@ func (x *UpdateCampaignResponse) String() string {
 func (*UpdateCampaignResponse) ProtoMessage() {}
 
 func (x *UpdateCampaignResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[73]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7030,7 +9681,7 @@ func (x *UpdateCampaignResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCampaignResponse.ProtoReflect.Descriptor instead.
 func (*UpdateCampaignResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{73}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *UpdateCampaignResponse) GetCampaign() *GtmCampaign {
@@ -7051,16 +9702,29 @@ type ListItemsRequest struct {
 	ScheduledFrom *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=scheduled_from,json=scheduledFrom,proto3" json:"scheduled_from,omitempty"`
 	ScheduledTo   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=scheduled_to,json=scheduledTo,proto3" json:"scheduled_to,omitempty"`
 	// page_size is at most 500; 0 is 100.
-	PageSize      int32   `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	PageToken     string  `protobuf:"bytes,8,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	ChannelId     *string `protobuf:"bytes,9,opt,name=channel_id,json=channelId,proto3,oneof" json:"channel_id,omitempty"`
+	PageSize  int32   `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken string  `protobuf:"bytes,8,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	ChannelId *string `protobuf:"bytes,9,opt,name=channel_id,json=channelId,proto3,oneof" json:"channel_id,omitempty"`
+	// Set: only follow-ups that are due before it: unsent (DRAFT, REVIEW or
+	// APPROVED, not held), with a date before it. (Tags 35 to 38 are
+	// follow-ups'.)
+	DueBefore *timestamppb.Timestamp `protobuf:"bytes,35,opt,name=due_before,json=dueBefore,proto3" json:"due_before,omitempty"`
+	// Set: only this email's follow-ups.
+	FollowUpOf *string `protobuf:"bytes,36,opt,name=follow_up_of,json=followUpOf,proto3,oneof" json:"follow_up_of,omitempty"`
+	// Set: only items whose thread does (true) or does not (false) wait on
+	// a response from us.
+	NeedsResponse *bool `protobuf:"varint,37,opt,name=needs_response,json=needsResponse,proto3,oneof" json:"needs_response,omitempty"`
+	// Set: only the contact's items.
+	ContactId *string `protobuf:"bytes,38,opt,name=contact_id,json=contactId,proto3,oneof" json:"contact_id,omitempty"`
+	// Only the event's items; "" for items for no event.
+	EventId       *string `protobuf:"bytes,39,opt,name=event_id,json=eventId,proto3,oneof" json:"event_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListItemsRequest) Reset() {
 	*x = ListItemsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[74]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7072,7 +9736,7 @@ func (x *ListItemsRequest) String() string {
 func (*ListItemsRequest) ProtoMessage() {}
 
 func (x *ListItemsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[74]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7085,7 +9749,7 @@ func (x *ListItemsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemsRequest.ProtoReflect.Descriptor instead.
 func (*ListItemsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{74}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *ListItemsRequest) GetOrgId() string {
@@ -7151,6 +9815,41 @@ func (x *ListItemsRequest) GetChannelId() string {
 	return ""
 }
 
+func (x *ListItemsRequest) GetDueBefore() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DueBefore
+	}
+	return nil
+}
+
+func (x *ListItemsRequest) GetFollowUpOf() string {
+	if x != nil && x.FollowUpOf != nil {
+		return *x.FollowUpOf
+	}
+	return ""
+}
+
+func (x *ListItemsRequest) GetNeedsResponse() bool {
+	if x != nil && x.NeedsResponse != nil {
+		return *x.NeedsResponse
+	}
+	return false
+}
+
+func (x *ListItemsRequest) GetContactId() string {
+	if x != nil && x.ContactId != nil {
+		return *x.ContactId
+	}
+	return ""
+}
+
+func (x *ListItemsRequest) GetEventId() string {
+	if x != nil && x.EventId != nil {
+		return *x.EventId
+	}
+	return ""
+}
+
 type ListItemsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Items         []*GtmItem             `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
@@ -7161,7 +9860,7 @@ type ListItemsResponse struct {
 
 func (x *ListItemsResponse) Reset() {
 	*x = ListItemsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[75]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7173,7 +9872,7 @@ func (x *ListItemsResponse) String() string {
 func (*ListItemsResponse) ProtoMessage() {}
 
 func (x *ListItemsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[75]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7186,7 +9885,7 @@ func (x *ListItemsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemsResponse.ProtoReflect.Descriptor instead.
 func (*ListItemsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{75}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *ListItemsResponse) GetItems() []*GtmItem {
@@ -7213,7 +9912,7 @@ type GetItemRequest struct {
 
 func (x *GetItemRequest) Reset() {
 	*x = GetItemRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[76]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7225,7 +9924,7 @@ func (x *GetItemRequest) String() string {
 func (*GetItemRequest) ProtoMessage() {}
 
 func (x *GetItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[76]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7238,7 +9937,7 @@ func (x *GetItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetItemRequest.ProtoReflect.Descriptor instead.
 func (*GetItemRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{76}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *GetItemRequest) GetOrgId() string {
@@ -7264,7 +9963,7 @@ type GetItemResponse struct {
 
 func (x *GetItemResponse) Reset() {
 	*x = GetItemResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[77]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7276,7 +9975,7 @@ func (x *GetItemResponse) String() string {
 func (*GetItemResponse) ProtoMessage() {}
 
 func (x *GetItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[77]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7289,7 +9988,7 @@ func (x *GetItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetItemResponse.ProtoReflect.Descriptor instead.
 func (*GetItemResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{77}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *GetItemResponse) GetItem() *GtmItem {
@@ -7307,22 +10006,47 @@ type CreateItemRequest struct {
 	BodyMd string                 `protobuf:"bytes,4,opt,name=body_md,json=bodyMd,proto3" json:"body_md,omitempty"`
 	// The channel (GtmChannel.id) it goes out on; empty for none yet.
 	ChannelId string `protobuf:"bytes,5,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
-	// Empty: no campaign / idea.
-	CampaignId  string                 `protobuf:"bytes,6,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
+	// Empty: no campaign.
+	CampaignId string `protobuf:"bytes,6,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
+	// Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
+	// cleanup PR removes it (reserving its number and name; a breaking change
+	// that needs approval) or keeps it, ignored.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	IdeaId      string                 `protobuf:"bytes,7,opt,name=idea_id,json=ideaId,proto3" json:"idea_id,omitempty"`
 	ScheduledAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=scheduled_at,json=scheduledAt,proto3" json:"scheduled_at,omitempty"`
 	// Email-type only.
 	EmailTo      []string `protobuf:"bytes,9,rep,name=email_to,json=emailTo,proto3" json:"email_to,omitempty"`
 	EmailSubject string   `protobuf:"bytes,10,opt,name=email_subject,json=emailSubject,proto3" json:"email_subject,omitempty"`
 	// DRAFT or REVIEW; unset: DRAFT.
-	Status        *GtmItemStatus `protobuf:"varint,11,opt,name=status,proto3,enum=reliant.v1.GtmItemStatus,oneof" json:"status,omitempty"`
+	Status *GtmItemStatus `protobuf:"varint,11,opt,name=status,proto3,enum=reliant.v1.GtmItemStatus,oneof" json:"status,omitempty"`
+	// The contact it is for (GtmContact.id); empty for none. An email-type
+	// item with no recipients gets the contact's address; one for a
+	// suppressed contact is refused (FailedPrecondition).
+	ContactId string `protobuf:"bytes,12,opt,name=contact_id,json=contactId,proto3" json:"contact_id,omitempty"`
+	// Email-type only: makes it a follow-up of this email (GtmItem.id, of the
+	// org); empty for none. Unset fields (channel, campaign, contact,
+	// recipients) are the first email's. Needs follow_up_after_days.
+	FollowUpOfItemId string `protobuf:"bytes,13,opt,name=follow_up_of_item_id,json=followUpOfItemId,proto3" json:"follow_up_of_item_id,omitempty"`
+	// A follow-up's days after the first email is sent (1..60).
+	FollowUpAfterDays int32 `protobuf:"varint,14,opt,name=follow_up_after_days,json=followUpAfterDays,proto3" json:"follow_up_after_days,omitempty"`
+	// A follow-up in thread (the default) replies in the first email's Gmail
+	// thread, with its subject as "Re: <subject>"; false sends a new thread.
+	InThread *bool `protobuf:"varint,15,opt,name=in_thread,json=inThread,proto3,oneof" json:"in_thread,omitempty"`
+	// The pull request opened for it on the site repo (http or https).
+	PublishPrUrl string `protobuf:"bytes,16,opt,name=publish_pr_url,json=publishPrUrl,proto3" json:"publish_pr_url,omitempty"`
+	// The event it is drafted for; empty for none. Not content: linking an
+	// item to an event never sends it back to review.
+	EventId string `protobuf:"bytes,17,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	// Whether its links are tagged when the org tags links; unset is AUTO.
+	UtmTagging    *GtmUtmTagging `protobuf:"varint,18,opt,name=utm_tagging,json=utmTagging,proto3,enum=reliant.v1.GtmUtmTagging,oneof" json:"utm_tagging,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateItemRequest) Reset() {
 	*x = CreateItemRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[78]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7334,7 +10058,7 @@ func (x *CreateItemRequest) String() string {
 func (*CreateItemRequest) ProtoMessage() {}
 
 func (x *CreateItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[78]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7347,7 +10071,7 @@ func (x *CreateItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateItemRequest.ProtoReflect.Descriptor instead.
 func (*CreateItemRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{78}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *CreateItemRequest) GetOrgId() string {
@@ -7392,6 +10116,7 @@ func (x *CreateItemRequest) GetCampaignId() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 func (x *CreateItemRequest) GetIdeaId() string {
 	if x != nil {
 		return x.IdeaId
@@ -7427,6 +10152,55 @@ func (x *CreateItemRequest) GetStatus() GtmItemStatus {
 	return GtmItemStatus_GTM_ITEM_STATUS_UNSPECIFIED
 }
 
+func (x *CreateItemRequest) GetContactId() string {
+	if x != nil {
+		return x.ContactId
+	}
+	return ""
+}
+
+func (x *CreateItemRequest) GetFollowUpOfItemId() string {
+	if x != nil {
+		return x.FollowUpOfItemId
+	}
+	return ""
+}
+
+func (x *CreateItemRequest) GetFollowUpAfterDays() int32 {
+	if x != nil {
+		return x.FollowUpAfterDays
+	}
+	return 0
+}
+
+func (x *CreateItemRequest) GetInThread() bool {
+	if x != nil && x.InThread != nil {
+		return *x.InThread
+	}
+	return false
+}
+
+func (x *CreateItemRequest) GetPublishPrUrl() string {
+	if x != nil {
+		return x.PublishPrUrl
+	}
+	return ""
+}
+
+func (x *CreateItemRequest) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *CreateItemRequest) GetUtmTagging() GtmUtmTagging {
+	if x != nil && x.UtmTagging != nil {
+		return *x.UtmTagging
+	}
+	return GtmUtmTagging_GTM_UTM_TAGGING_UNSPECIFIED
+}
+
 type CreateItemResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Item          *GtmItem               `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
@@ -7436,7 +10210,7 @@ type CreateItemResponse struct {
 
 func (x *CreateItemResponse) Reset() {
 	*x = CreateItemResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[79]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7448,7 +10222,7 @@ func (x *CreateItemResponse) String() string {
 func (*CreateItemResponse) ProtoMessage() {}
 
 func (x *CreateItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[79]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7461,7 +10235,7 @@ func (x *CreateItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateItemResponse.ProtoReflect.Descriptor instead.
 func (*CreateItemResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{79}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *CreateItemResponse) GetItem() *GtmItem {
@@ -7482,7 +10256,7 @@ type GtmEmailRecipients struct {
 
 func (x *GtmEmailRecipients) Reset() {
 	*x = GtmEmailRecipients{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[80]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7494,7 +10268,7 @@ func (x *GtmEmailRecipients) String() string {
 func (*GtmEmailRecipients) ProtoMessage() {}
 
 func (x *GtmEmailRecipients) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[80]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7507,7 +10281,7 @@ func (x *GtmEmailRecipients) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmEmailRecipients.ProtoReflect.Descriptor instead.
 func (*GtmEmailRecipients) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{80}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *GtmEmailRecipients) GetAddresses() []string {
@@ -7527,8 +10301,13 @@ type UpdateItemRequest struct {
 	BodyMd           *string                `protobuf:"bytes,6,opt,name=body_md,json=bodyMd,proto3,oneof" json:"body_md,omitempty"`
 	// Set: moves it to this channel; empty takes it off any channel.
 	ChannelId *string `protobuf:"bytes,7,opt,name=channel_id,json=channelId,proto3,oneof" json:"channel_id,omitempty"`
-	// Set: links the campaign / idea; empty unlinks it.
-	CampaignId  *string                `protobuf:"bytes,8,opt,name=campaign_id,json=campaignId,proto3,oneof" json:"campaign_id,omitempty"`
+	// Set: links the campaign; empty unlinks it.
+	CampaignId *string `protobuf:"bytes,8,opt,name=campaign_id,json=campaignId,proto3,oneof" json:"campaign_id,omitempty"`
+	// Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
+	// cleanup PR removes it (reserving its number and name; a breaking change
+	// that needs approval) or keeps it, ignored.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 	IdeaId      *string                `protobuf:"bytes,9,opt,name=idea_id,json=ideaId,proto3,oneof" json:"idea_id,omitempty"`
 	ScheduledAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=scheduled_at,json=scheduledAt,proto3" json:"scheduled_at,omitempty"`
 	// Takes the item off the calendar (wins over scheduled_at).
@@ -7540,14 +10319,39 @@ type UpdateItemRequest struct {
 	Status *GtmItemStatus `protobuf:"varint,14,opt,name=status,proto3,enum=reliant.v1.GtmItemStatus,oneof" json:"status,omitempty"`
 	// Set: records where it went out (http or https); empty clears it. Not a
 	// content edit. A person's act.
-	PublishedUrl  *string `protobuf:"bytes,15,opt,name=published_url,json=publishedUrl,proto3,oneof" json:"published_url,omitempty"`
+	PublishedUrl *string `protobuf:"bytes,15,opt,name=published_url,json=publishedUrl,proto3,oneof" json:"published_url,omitempty"`
+	// A person's reason for this change, recorded with the draft feedback it
+	// makes on an agent-drafted item (an edit of its content, sending it back
+	// to DRAFT, an approval); at most 2000 characters. Ignored when the change
+	// makes no feedback. A person's act: an agent sending it is
+	// PermissionDenied. (Tag 30: 16 to 29 are left to the other GTM changes.)
+	FeedbackReason *string `protobuf:"bytes,30,opt,name=feedback_reason,json=feedbackReason,proto3,oneof" json:"feedback_reason,omitempty"`
+	// Set: links the contact it is for; empty unlinks it. As on
+	// CreateItemRequest.
+	ContactId *string `protobuf:"bytes,16,opt,name=contact_id,json=contactId,proto3,oneof" json:"contact_id,omitempty"`
+	// Set: makes it a follow-up of this email; empty makes it no follow-up.
+	// As on CreateItemRequest. (Tags 31 to 35 are follow-ups'.)
+	FollowUpOfItemId *string `protobuf:"bytes,31,opt,name=follow_up_of_item_id,json=followUpOfItemId,proto3,oneof" json:"follow_up_of_item_id,omitempty"`
+	// Set: a follow-up's days after the first email is sent (1..60).
+	FollowUpAfterDays *int32 `protobuf:"varint,32,opt,name=follow_up_after_days,json=followUpAfterDays,proto3,oneof" json:"follow_up_after_days,omitempty"`
+	// Set: whether a follow-up replies in the first email's thread.
+	InThread *bool `protobuf:"varint,33,opt,name=in_thread,json=inThread,proto3,oneof" json:"in_thread,omitempty"`
+	// Set: records the pull request opened for it (http or https); empty
+	// clears it. Not a content edit: an agent may record it on an approved
+	// item, in an update that changes nothing else.
+	PublishPrUrl *string `protobuf:"bytes,34,opt,name=publish_pr_url,json=publishPrUrl,proto3,oneof" json:"publish_pr_url,omitempty"`
+	// When set, links that event; "" unlinks it. Not content.
+	EventId *string `protobuf:"bytes,35,opt,name=event_id,json=eventId,proto3,oneof" json:"event_id,omitempty"`
+	// Set: tags its links on its saves (AUTO) or not (OFF). Not a content
+	// edit: OFF strips no tag; the person edits them out.
+	UtmTagging    *GtmUtmTagging `protobuf:"varint,36,opt,name=utm_tagging,json=utmTagging,proto3,enum=reliant.v1.GtmUtmTagging,oneof" json:"utm_tagging,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateItemRequest) Reset() {
 	*x = UpdateItemRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[81]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7559,7 +10363,7 @@ func (x *UpdateItemRequest) String() string {
 func (*UpdateItemRequest) ProtoMessage() {}
 
 func (x *UpdateItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[81]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7572,7 +10376,7 @@ func (x *UpdateItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateItemRequest.ProtoReflect.Descriptor instead.
 func (*UpdateItemRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{81}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *UpdateItemRequest) GetOrgId() string {
@@ -7631,6 +10435,7 @@ func (x *UpdateItemRequest) GetCampaignId() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/gtm.proto.
 func (x *UpdateItemRequest) GetIdeaId() string {
 	if x != nil && x.IdeaId != nil {
 		return *x.IdeaId
@@ -7680,6 +10485,62 @@ func (x *UpdateItemRequest) GetPublishedUrl() string {
 	return ""
 }
 
+func (x *UpdateItemRequest) GetFeedbackReason() string {
+	if x != nil && x.FeedbackReason != nil {
+		return *x.FeedbackReason
+	}
+	return ""
+}
+
+func (x *UpdateItemRequest) GetContactId() string {
+	if x != nil && x.ContactId != nil {
+		return *x.ContactId
+	}
+	return ""
+}
+
+func (x *UpdateItemRequest) GetFollowUpOfItemId() string {
+	if x != nil && x.FollowUpOfItemId != nil {
+		return *x.FollowUpOfItemId
+	}
+	return ""
+}
+
+func (x *UpdateItemRequest) GetFollowUpAfterDays() int32 {
+	if x != nil && x.FollowUpAfterDays != nil {
+		return *x.FollowUpAfterDays
+	}
+	return 0
+}
+
+func (x *UpdateItemRequest) GetInThread() bool {
+	if x != nil && x.InThread != nil {
+		return *x.InThread
+	}
+	return false
+}
+
+func (x *UpdateItemRequest) GetPublishPrUrl() string {
+	if x != nil && x.PublishPrUrl != nil {
+		return *x.PublishPrUrl
+	}
+	return ""
+}
+
+func (x *UpdateItemRequest) GetEventId() string {
+	if x != nil && x.EventId != nil {
+		return *x.EventId
+	}
+	return ""
+}
+
+func (x *UpdateItemRequest) GetUtmTagging() GtmUtmTagging {
+	if x != nil && x.UtmTagging != nil {
+		return *x.UtmTagging
+	}
+	return GtmUtmTagging_GTM_UTM_TAGGING_UNSPECIFIED
+}
+
 type UpdateItemResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Item          *GtmItem               `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
@@ -7689,7 +10550,7 @@ type UpdateItemResponse struct {
 
 func (x *UpdateItemResponse) Reset() {
 	*x = UpdateItemResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[82]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7701,7 +10562,7 @@ func (x *UpdateItemResponse) String() string {
 func (*UpdateItemResponse) ProtoMessage() {}
 
 func (x *UpdateItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[82]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7714,7 +10575,7 @@ func (x *UpdateItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateItemResponse.ProtoReflect.Descriptor instead.
 func (*UpdateItemResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{82}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *UpdateItemResponse) GetItem() *GtmItem {
@@ -7739,7 +10600,7 @@ type ResolveItemSendRequest struct {
 
 func (x *ResolveItemSendRequest) Reset() {
 	*x = ResolveItemSendRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[83]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7751,7 +10612,7 @@ func (x *ResolveItemSendRequest) String() string {
 func (*ResolveItemSendRequest) ProtoMessage() {}
 
 func (x *ResolveItemSendRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[83]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7764,7 +10625,7 @@ func (x *ResolveItemSendRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveItemSendRequest.ProtoReflect.Descriptor instead.
 func (*ResolveItemSendRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{83}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ResolveItemSendRequest) GetOrgId() string {
@@ -7804,7 +10665,7 @@ type ResolveItemSendResponse struct {
 
 func (x *ResolveItemSendResponse) Reset() {
 	*x = ResolveItemSendResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[84]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7816,7 +10677,7 @@ func (x *ResolveItemSendResponse) String() string {
 func (*ResolveItemSendResponse) ProtoMessage() {}
 
 func (x *ResolveItemSendResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[84]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7829,12 +10690,925 @@ func (x *ResolveItemSendResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveItemSendResponse.ProtoReflect.Descriptor instead.
 func (*ResolveItemSendResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{84}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *ResolveItemSendResponse) GetItem() *GtmItem {
 	if x != nil {
 		return x.Item
+	}
+	return nil
+}
+
+type RecordItemPublicationRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// The item (GtmItem.id).
+	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	// The channel it was published on: the item's own channel, as the person
+	// saw it.
+	ChannelId string `protobuf:"bytes,3,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	// The post's URL on the network, as the person copied it after posting.
+	PostUrl string `protobuf:"bytes,4,opt,name=post_url,json=postUrl,proto3" json:"post_url,omitempty"`
+	// Set: the item's revision the person published; a newer one is Aborted.
+	ExpectedRevision *int32 `protobuf:"varint,5,opt,name=expected_revision,json=expectedRevision,proto3,oneof" json:"expected_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *RecordItemPublicationRequest) Reset() {
+	*x = RecordItemPublicationRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[100]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordItemPublicationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordItemPublicationRequest) ProtoMessage() {}
+
+func (x *RecordItemPublicationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[100]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordItemPublicationRequest.ProtoReflect.Descriptor instead.
+func (*RecordItemPublicationRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{100}
+}
+
+func (x *RecordItemPublicationRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *RecordItemPublicationRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *RecordItemPublicationRequest) GetChannelId() string {
+	if x != nil {
+		return x.ChannelId
+	}
+	return ""
+}
+
+func (x *RecordItemPublicationRequest) GetPostUrl() string {
+	if x != nil {
+		return x.PostUrl
+	}
+	return ""
+}
+
+func (x *RecordItemPublicationRequest) GetExpectedRevision() int32 {
+	if x != nil && x.ExpectedRevision != nil {
+		return *x.ExpectedRevision
+	}
+	return 0
+}
+
+type PublishItemToBlogRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// The item (GtmItem.id).
+	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	// Set: the item's revision the person approved; a newer one is Aborted.
+	ExpectedRevision *int32 `protobuf:"varint,3,opt,name=expected_revision,json=expectedRevision,proto3,oneof" json:"expected_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *PublishItemToBlogRequest) Reset() {
+	*x = PublishItemToBlogRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[101]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishItemToBlogRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishItemToBlogRequest) ProtoMessage() {}
+
+func (x *PublishItemToBlogRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[101]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishItemToBlogRequest.ProtoReflect.Descriptor instead.
+func (*PublishItemToBlogRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{101}
+}
+
+func (x *PublishItemToBlogRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *PublishItemToBlogRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PublishItemToBlogRequest) GetExpectedRevision() int32 {
+	if x != nil && x.ExpectedRevision != nil {
+		return *x.ExpectedRevision
+	}
+	return 0
+}
+
+type PublishItemToBlogResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The item: PUBLISHED with published_url, or as it was when the post is
+	// held for its scheduled time.
+	Item *GtmItem `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
+	// The publication (source HOSTED_BLOG): PUBLISHED, or HELD with
+	// publish_at.
+	Publication   *GtmPublication `protobuf:"bytes,2,opt,name=publication,proto3" json:"publication,omitempty"`
+	Blog          *GtmBlog        `protobuf:"bytes,3,opt,name=blog,proto3" json:"blog,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublishItemToBlogResponse) Reset() {
+	*x = PublishItemToBlogResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[102]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishItemToBlogResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishItemToBlogResponse) ProtoMessage() {}
+
+func (x *PublishItemToBlogResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[102]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishItemToBlogResponse.ProtoReflect.Descriptor instead.
+func (*PublishItemToBlogResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{102}
+}
+
+func (x *PublishItemToBlogResponse) GetItem() *GtmItem {
+	if x != nil {
+		return x.Item
+	}
+	return nil
+}
+
+func (x *PublishItemToBlogResponse) GetPublication() *GtmPublication {
+	if x != nil {
+		return x.Publication
+	}
+	return nil
+}
+
+func (x *PublishItemToBlogResponse) GetBlog() *GtmBlog {
+	if x != nil {
+		return x.Blog
+	}
+	return nil
+}
+
+type UnpublishItemFromBlogRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnpublishItemFromBlogRequest) Reset() {
+	*x = UnpublishItemFromBlogRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[103]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnpublishItemFromBlogRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnpublishItemFromBlogRequest) ProtoMessage() {}
+
+func (x *UnpublishItemFromBlogRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[103]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnpublishItemFromBlogRequest.ProtoReflect.Descriptor instead.
+func (*UnpublishItemFromBlogRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{103}
+}
+
+func (x *UnpublishItemFromBlogRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *UnpublishItemFromBlogRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type UnpublishItemFromBlogResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Item  *GtmItem               `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
+	// The publication, WITHDRAWN.
+	Publication   *GtmPublication `protobuf:"bytes,2,opt,name=publication,proto3" json:"publication,omitempty"`
+	Blog          *GtmBlog        `protobuf:"bytes,3,opt,name=blog,proto3" json:"blog,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnpublishItemFromBlogResponse) Reset() {
+	*x = UnpublishItemFromBlogResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[104]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnpublishItemFromBlogResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnpublishItemFromBlogResponse) ProtoMessage() {}
+
+func (x *UnpublishItemFromBlogResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[104]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnpublishItemFromBlogResponse.ProtoReflect.Descriptor instead.
+func (*UnpublishItemFromBlogResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{104}
+}
+
+func (x *UnpublishItemFromBlogResponse) GetItem() *GtmItem {
+	if x != nil {
+		return x.Item
+	}
+	return nil
+}
+
+func (x *UnpublishItemFromBlogResponse) GetPublication() *GtmPublication {
+	if x != nil {
+		return x.Publication
+	}
+	return nil
+}
+
+func (x *UnpublishItemFromBlogResponse) GetBlog() *GtmBlog {
+	if x != nil {
+		return x.Blog
+	}
+	return nil
+}
+
+type RecordItemPublicationResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The item, PUBLISHED, with published_url and latest_publication.
+	Item *GtmItem `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
+	// The publication recorded (source COMPOSE, PUBLISHED).
+	Publication   *GtmPublication `protobuf:"bytes,2,opt,name=publication,proto3" json:"publication,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordItemPublicationResponse) Reset() {
+	*x = RecordItemPublicationResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[105]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordItemPublicationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordItemPublicationResponse) ProtoMessage() {}
+
+func (x *RecordItemPublicationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[105]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordItemPublicationResponse.ProtoReflect.Descriptor instead.
+func (*RecordItemPublicationResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{105}
+}
+
+func (x *RecordItemPublicationResponse) GetItem() *GtmItem {
+	if x != nil {
+		return x.Item
+	}
+	return nil
+}
+
+func (x *RecordItemPublicationResponse) GetPublication() *GtmPublication {
+	if x != nil {
+		return x.Publication
+	}
+	return nil
+}
+
+type MarkItemEmailSentRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// The item (GtmItem.id).
+	Id string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	// The item's revision the person opened in their mail app and sent.
+	ExpectedRevision int32 `protobuf:"varint,3,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *MarkItemEmailSentRequest) Reset() {
+	*x = MarkItemEmailSentRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[106]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MarkItemEmailSentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MarkItemEmailSentRequest) ProtoMessage() {}
+
+func (x *MarkItemEmailSentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[106]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MarkItemEmailSentRequest.ProtoReflect.Descriptor instead.
+func (*MarkItemEmailSentRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{106}
+}
+
+func (x *MarkItemEmailSentRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *MarkItemEmailSentRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *MarkItemEmailSentRequest) GetExpectedRevision() int32 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+type MarkItemEmailSentResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The item, SENT, sent_via MAIL_APP.
+	Item          *GtmItem `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MarkItemEmailSentResponse) Reset() {
+	*x = MarkItemEmailSentResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[107]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MarkItemEmailSentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MarkItemEmailSentResponse) ProtoMessage() {}
+
+func (x *MarkItemEmailSentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[107]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MarkItemEmailSentResponse.ProtoReflect.Descriptor instead.
+func (*MarkItemEmailSentResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{107}
+}
+
+func (x *MarkItemEmailSentResponse) GetItem() *GtmItem {
+	if x != nil {
+		return x.Item
+	}
+	return nil
+}
+
+type ListPositioningRevisionsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// page_size is at most 100; 0 is 20.
+	PageSize      int32  `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPositioningRevisionsRequest) Reset() {
+	*x = ListPositioningRevisionsRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[108]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPositioningRevisionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPositioningRevisionsRequest) ProtoMessage() {}
+
+func (x *ListPositioningRevisionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[108]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPositioningRevisionsRequest.ProtoReflect.Descriptor instead.
+func (*ListPositioningRevisionsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{108}
+}
+
+func (x *ListPositioningRevisionsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ListPositioningRevisionsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListPositioningRevisionsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListPositioningRevisionsResponse struct {
+	state         protoimpl.MessageState    `protogen:"open.v1"`
+	Revisions     []*GtmPositioningRevision `protobuf:"bytes,1,rep,name=revisions,proto3" json:"revisions,omitempty"`
+	NextPageToken string                    `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPositioningRevisionsResponse) Reset() {
+	*x = ListPositioningRevisionsResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[109]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPositioningRevisionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPositioningRevisionsResponse) ProtoMessage() {}
+
+func (x *ListPositioningRevisionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[109]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPositioningRevisionsResponse.ProtoReflect.Descriptor instead.
+func (*ListPositioningRevisionsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{109}
+}
+
+func (x *ListPositioningRevisionsResponse) GetRevisions() []*GtmPositioningRevision {
+	if x != nil {
+		return x.Revisions
+	}
+	return nil
+}
+
+func (x *ListPositioningRevisionsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+type RestorePositioningRevisionRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// The recorded revision to restore.
+	Revision int32 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	// The positioning's current revision, as the caller read it.
+	ExpectedRevision int32 `protobuf:"varint,3,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *RestorePositioningRevisionRequest) Reset() {
+	*x = RestorePositioningRevisionRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[110]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestorePositioningRevisionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestorePositioningRevisionRequest) ProtoMessage() {}
+
+func (x *RestorePositioningRevisionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[110]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestorePositioningRevisionRequest.ProtoReflect.Descriptor instead.
+func (*RestorePositioningRevisionRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{110}
+}
+
+func (x *RestorePositioningRevisionRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *RestorePositioningRevisionRequest) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *RestorePositioningRevisionRequest) GetExpectedRevision() int32 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+type RestorePositioningRevisionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Positioning   *GtmPositioning        `protobuf:"bytes,1,opt,name=positioning,proto3" json:"positioning,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestorePositioningRevisionResponse) Reset() {
+	*x = RestorePositioningRevisionResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[111]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestorePositioningRevisionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestorePositioningRevisionResponse) ProtoMessage() {}
+
+func (x *RestorePositioningRevisionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[111]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestorePositioningRevisionResponse.ProtoReflect.Descriptor instead.
+func (*RestorePositioningRevisionResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{111}
+}
+
+func (x *RestorePositioningRevisionResponse) GetPositioning() *GtmPositioning {
+	if x != nil {
+		return x.Positioning
+	}
+	return nil
+}
+
+type GetFirstPartySourcesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetFirstPartySourcesRequest) Reset() {
+	*x = GetFirstPartySourcesRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[112]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetFirstPartySourcesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetFirstPartySourcesRequest) ProtoMessage() {}
+
+func (x *GetFirstPartySourcesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[112]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetFirstPartySourcesRequest.ProtoReflect.Descriptor instead.
+func (*GetFirstPartySourcesRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{112}
+}
+
+func (x *GetFirstPartySourcesRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+type GetFirstPartySourcesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sources       *GtmFirstPartySources  `protobuf:"bytes,1,opt,name=sources,proto3" json:"sources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetFirstPartySourcesResponse) Reset() {
+	*x = GetFirstPartySourcesResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[113]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetFirstPartySourcesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetFirstPartySourcesResponse) ProtoMessage() {}
+
+func (x *GetFirstPartySourcesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[113]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetFirstPartySourcesResponse.ProtoReflect.Descriptor instead.
+func (*GetFirstPartySourcesResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{113}
+}
+
+func (x *GetFirstPartySourcesResponse) GetSources() *GtmFirstPartySources {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
+}
+
+type UpdateFirstPartySourcesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// The revision the caller read; 0 when the org has none yet.
+	ExpectedRevision int32 `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	// Replaces the list. Each a bare host ("example.com"); at most 50.
+	Domains []string `protobuf:"bytes,3,rep,name=domains,proto3" json:"domains,omitempty"`
+	// Replaces the list. Each "host/owner/" or "host/owner/repo/" on
+	// github.com, gitlab.com or bitbucket.org; at most 50.
+	Repos []string `protobuf:"bytes,4,rep,name=repos,proto3" json:"repos,omitempty"`
+	// Replaces the list. The org's own product names; at most 20.
+	ProductNames  []string `protobuf:"bytes,5,rep,name=product_names,json=productNames,proto3" json:"product_names,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateFirstPartySourcesRequest) Reset() {
+	*x = UpdateFirstPartySourcesRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[114]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateFirstPartySourcesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateFirstPartySourcesRequest) ProtoMessage() {}
+
+func (x *UpdateFirstPartySourcesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[114]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateFirstPartySourcesRequest.ProtoReflect.Descriptor instead.
+func (*UpdateFirstPartySourcesRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{114}
+}
+
+func (x *UpdateFirstPartySourcesRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *UpdateFirstPartySourcesRequest) GetExpectedRevision() int32 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+func (x *UpdateFirstPartySourcesRequest) GetDomains() []string {
+	if x != nil {
+		return x.Domains
+	}
+	return nil
+}
+
+func (x *UpdateFirstPartySourcesRequest) GetRepos() []string {
+	if x != nil {
+		return x.Repos
+	}
+	return nil
+}
+
+func (x *UpdateFirstPartySourcesRequest) GetProductNames() []string {
+	if x != nil {
+		return x.ProductNames
+	}
+	return nil
+}
+
+type UpdateFirstPartySourcesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sources       *GtmFirstPartySources  `protobuf:"bytes,1,opt,name=sources,proto3" json:"sources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateFirstPartySourcesResponse) Reset() {
+	*x = UpdateFirstPartySourcesResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[115]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateFirstPartySourcesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateFirstPartySourcesResponse) ProtoMessage() {}
+
+func (x *UpdateFirstPartySourcesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[115]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateFirstPartySourcesResponse.ProtoReflect.Descriptor instead.
+func (*UpdateFirstPartySourcesResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{115}
+}
+
+func (x *UpdateFirstPartySourcesResponse) GetSources() *GtmFirstPartySources {
+	if x != nil {
+		return x.Sources
 	}
 	return nil
 }
@@ -7848,7 +11622,7 @@ type GetPositioningRequest struct {
 
 func (x *GetPositioningRequest) Reset() {
 	*x = GetPositioningRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[85]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7860,7 +11634,7 @@ func (x *GetPositioningRequest) String() string {
 func (*GetPositioningRequest) ProtoMessage() {}
 
 func (x *GetPositioningRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[85]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7873,7 +11647,7 @@ func (x *GetPositioningRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPositioningRequest.ProtoReflect.Descriptor instead.
 func (*GetPositioningRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{85}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *GetPositioningRequest) GetOrgId() string {
@@ -7892,7 +11666,7 @@ type GetPositioningResponse struct {
 
 func (x *GetPositioningResponse) Reset() {
 	*x = GetPositioningResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[86]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7904,7 +11678,7 @@ func (x *GetPositioningResponse) String() string {
 func (*GetPositioningResponse) ProtoMessage() {}
 
 func (x *GetPositioningResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[86]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7917,7 +11691,7 @@ func (x *GetPositioningResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPositioningResponse.ProtoReflect.Descriptor instead.
 func (*GetPositioningResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{86}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *GetPositioningResponse) GetPositioning() *GtmPositioning {
@@ -7938,13 +11712,19 @@ type UpdatePositioningRequest struct {
 	BusinessType GtmBusinessType `protobuf:"varint,5,opt,name=business_type,json=businessType,proto3,enum=reliant.v1.GtmBusinessType" json:"business_type,omitempty"`
 	// Each at most once; empty: not said.
 	BusinessModels []GtmBusinessModel `protobuf:"varint,6,rep,packed,name=business_models,json=businessModels,proto3,enum=reliant.v1.GtmBusinessModel" json:"business_models,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The agent tool's statement, in an attended chat, that the person it acts
+	// for said yes to this change. Without it, an agent's write that changes a
+	// non-empty field a person last wrote is refused (FailedPrecondition). No
+	// person is present behind an access token, so a token caller that sets it
+	// is refused (InvalidArgument). A person's write ignores it.
+	ConfirmedByPerson bool `protobuf:"varint,7,opt,name=confirmed_by_person,json=confirmedByPerson,proto3" json:"confirmed_by_person,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *UpdatePositioningRequest) Reset() {
 	*x = UpdatePositioningRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[87]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7956,7 +11736,7 @@ func (x *UpdatePositioningRequest) String() string {
 func (*UpdatePositioningRequest) ProtoMessage() {}
 
 func (x *UpdatePositioningRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[87]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7969,7 +11749,7 @@ func (x *UpdatePositioningRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePositioningRequest.ProtoReflect.Descriptor instead.
 func (*UpdatePositioningRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{87}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *UpdatePositioningRequest) GetOrgId() string {
@@ -8014,6 +11794,13 @@ func (x *UpdatePositioningRequest) GetBusinessModels() []GtmBusinessModel {
 	return nil
 }
 
+func (x *UpdatePositioningRequest) GetConfirmedByPerson() bool {
+	if x != nil {
+		return x.ConfirmedByPerson
+	}
+	return false
+}
+
 type UpdatePositioningResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Positioning   *GtmPositioning        `protobuf:"bytes,1,opt,name=positioning,proto3" json:"positioning,omitempty"`
@@ -8023,7 +11810,7 @@ type UpdatePositioningResponse struct {
 
 func (x *UpdatePositioningResponse) Reset() {
 	*x = UpdatePositioningResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[88]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8035,7 +11822,7 @@ func (x *UpdatePositioningResponse) String() string {
 func (*UpdatePositioningResponse) ProtoMessage() {}
 
 func (x *UpdatePositioningResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[88]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8048,7 +11835,7 @@ func (x *UpdatePositioningResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePositioningResponse.ProtoReflect.Descriptor instead.
 func (*UpdatePositioningResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{88}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *UpdatePositioningResponse) GetPositioning() *GtmPositioning {
@@ -8074,7 +11861,7 @@ type ListClaimsRequest struct {
 
 func (x *ListClaimsRequest) Reset() {
 	*x = ListClaimsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[89]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8086,7 +11873,7 @@ func (x *ListClaimsRequest) String() string {
 func (*ListClaimsRequest) ProtoMessage() {}
 
 func (x *ListClaimsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[89]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8099,7 +11886,7 @@ func (x *ListClaimsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClaimsRequest.ProtoReflect.Descriptor instead.
 func (*ListClaimsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{89}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *ListClaimsRequest) GetOrgId() string {
@@ -8154,7 +11941,7 @@ type ListClaimsResponse struct {
 
 func (x *ListClaimsResponse) Reset() {
 	*x = ListClaimsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[90]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8166,7 +11953,7 @@ func (x *ListClaimsResponse) String() string {
 func (*ListClaimsResponse) ProtoMessage() {}
 
 func (x *ListClaimsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[90]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8179,7 +11966,7 @@ func (x *ListClaimsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClaimsResponse.ProtoReflect.Descriptor instead.
 func (*ListClaimsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{90}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *ListClaimsResponse) GetClaims() []*GtmClaim {
@@ -8206,8 +11993,9 @@ type UpsertClaimRequest struct {
 	ExpectedRevision int32             `protobuf:"varint,3,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
 	Text             *string           `protobuf:"bytes,4,opt,name=text,proto3,oneof" json:"text,omitempty"`
 	Category         *GtmClaimCategory `protobuf:"varint,5,opt,name=category,proto3,enum=reliant.v1.GtmClaimCategory,oneof" json:"category,omitempty"`
-	// VERIFIED (a person only, with the evidence below), UNVERIFIED or RETIRED.
-	// Unset on create: UNVERIFIED.
+	// VERIFIED (a person only, with the evidence below), SOURCED (with
+	// source_url, source_kind and excerpt; an agent may set it), UNVERIFIED or
+	// RETIRED (a person only). Unset on create: UNVERIFIED.
 	Status             *GtmClaimStatus        `protobuf:"varint,6,opt,name=status,proto3,enum=reliant.v1.GtmClaimStatus,oneof" json:"status,omitempty"`
 	SourceUrl          *string                `protobuf:"bytes,7,opt,name=source_url,json=sourceUrl,proto3,oneof" json:"source_url,omitempty"`
 	SourceKind         *GtmClaimSourceKind    `protobuf:"varint,8,opt,name=source_kind,json=sourceKind,proto3,enum=reliant.v1.GtmClaimSourceKind,oneof" json:"source_kind,omitempty"`
@@ -8215,13 +12003,15 @@ type UpsertClaimRequest struct {
 	// Clears expires_or_recheck_at (wins over a value in the same request).
 	ClearExpiresOrRecheckAt bool    `protobuf:"varint,10,opt,name=clear_expires_or_recheck_at,json=clearExpiresOrRecheckAt,proto3" json:"clear_expires_or_recheck_at,omitempty"`
 	Notes                   *string `protobuf:"bytes,11,opt,name=notes,proto3,oneof" json:"notes,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// The words quoted from source_url; required for SOURCED.
+	Excerpt       *string `protobuf:"bytes,12,opt,name=excerpt,proto3,oneof" json:"excerpt,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpsertClaimRequest) Reset() {
 	*x = UpsertClaimRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[91]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8233,7 +12023,7 @@ func (x *UpsertClaimRequest) String() string {
 func (*UpsertClaimRequest) ProtoMessage() {}
 
 func (x *UpsertClaimRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[91]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8246,7 +12036,7 @@ func (x *UpsertClaimRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertClaimRequest.ProtoReflect.Descriptor instead.
 func (*UpsertClaimRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{91}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *UpsertClaimRequest) GetOrgId() string {
@@ -8326,6 +12116,13 @@ func (x *UpsertClaimRequest) GetNotes() string {
 	return ""
 }
 
+func (x *UpsertClaimRequest) GetExcerpt() string {
+	if x != nil && x.Excerpt != nil {
+		return *x.Excerpt
+	}
+	return ""
+}
+
 type UpsertClaimResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Claim *GtmClaim              `protobuf:"bytes,1,opt,name=claim,proto3" json:"claim,omitempty"`
@@ -8337,7 +12134,7 @@ type UpsertClaimResponse struct {
 
 func (x *UpsertClaimResponse) Reset() {
 	*x = UpsertClaimResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[92]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8349,7 +12146,7 @@ func (x *UpsertClaimResponse) String() string {
 func (*UpsertClaimResponse) ProtoMessage() {}
 
 func (x *UpsertClaimResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[92]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8362,7 +12159,7 @@ func (x *UpsertClaimResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertClaimResponse.ProtoReflect.Descriptor instead.
 func (*UpsertClaimResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{92}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *UpsertClaimResponse) GetClaim() *GtmClaim {
@@ -8390,7 +12187,7 @@ type CheckClaimsRequest struct {
 
 func (x *CheckClaimsRequest) Reset() {
 	*x = CheckClaimsRequest{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[93]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8402,7 +12199,7 @@ func (x *CheckClaimsRequest) String() string {
 func (*CheckClaimsRequest) ProtoMessage() {}
 
 func (x *CheckClaimsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[93]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8415,7 +12212,7 @@ func (x *CheckClaimsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckClaimsRequest.ProtoReflect.Descriptor instead.
 func (*CheckClaimsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{93}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *CheckClaimsRequest) GetOrgId() string {
@@ -8443,7 +12240,7 @@ type CheckClaimsResponse struct {
 
 func (x *CheckClaimsResponse) Reset() {
 	*x = CheckClaimsResponse{}
-	mi := &file_reliant_v1_gtm_proto_msgTypes[94]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8455,7 +12252,7 @@ func (x *CheckClaimsResponse) String() string {
 func (*CheckClaimsResponse) ProtoMessage() {}
 
 func (x *CheckClaimsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_proto_msgTypes[94]
+	mi := &file_reliant_v1_gtm_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8468,7 +12265,7 @@ func (x *CheckClaimsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckClaimsResponse.ProtoReflect.Descriptor instead.
 func (*CheckClaimsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{94}
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *CheckClaimsResponse) GetFindings() []*GtmClaimFinding {
@@ -8485,12 +12282,1671 @@ func (x *CheckClaimsResponse) GetBlocking() bool {
 	return false
 }
 
+// GtmAutoRule is one of the org's auto-approve rules (gtm_auto_rules).
+type GtmAutoRule struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Id      string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	OrgId   string                 `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	Name    string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Kind    GtmAutoRuleKind        `protobuf:"varint,4,opt,name=kind,proto3,enum=reliant.v1.GtmAutoRuleKind" json:"kind,omitempty"`
+	Enabled bool                   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// Scope: every campaign, or these (an item in no campaign is covered by
+	// all_campaigns only).
+	AllCampaigns bool     `protobuf:"varint,6,opt,name=all_campaigns,json=allCampaigns,proto3" json:"all_campaigns,omitempty"`
+	CampaignIds  []string `protobuf:"bytes,7,rep,name=campaign_ids,json=campaignIds,proto3" json:"campaign_ids,omitempty"`
+	// EMAIL_SEND: EMAIL and/or COLD_OUTREACH. ITEM_APPROVE: non-email formats.
+	Formats []GtmItemFormat `protobuf:"varint,8,rep,packed,name=formats,proto3,enum=reliant.v1.GtmItemFormat" json:"formats,omitempty"`
+	// EMAIL_SEND: every recipient must be allowed: any, or a domain or an
+	// exact address listed.
+	AllowAnyRecipient bool     `protobuf:"varint,9,opt,name=allow_any_recipient,json=allowAnyRecipient,proto3" json:"allow_any_recipient,omitempty"`
+	AllowedDomains    []string `protobuf:"bytes,10,rep,name=allowed_domains,json=allowedDomains,proto3" json:"allowed_domains,omitempty"`
+	AllowedAddresses  []string `protobuf:"bytes,11,rep,name=allowed_addresses,json=allowedAddresses,proto3" json:"allowed_addresses,omitempty"`
+	// EMAIL_SEND: optional lower limits of the rule's own on the org's
+	// auto-sends per rolling hour and day (0: none, the org's caps apply).
+	// The count is always org-wide.
+	HourlyCap int32 `protobuf:"varint,12,opt,name=hourly_cap,json=hourlyCap,proto3" json:"hourly_cap,omitempty"`
+	DailyCap  int32 `protobuf:"varint,13,opt,name=daily_cap,json=dailyCap,proto3" json:"daily_cap,omitempty"`
+	// EMAIL_SEND: the Gmail account the rule sends from: a send resolving any
+	// other account is refused.
+	ConnectionId  string `protobuf:"bytes,14,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	SenderAddress string `protobuf:"bytes,15,opt,name=sender_address,json=senderAddress,proto3" json:"sender_address,omitempty"`
+	// EMAIL_SEND: "send drafts without item review": also covers an email in
+	// REVIEW (approved as it sends). Off: only APPROVED emails.
+	SendFromReview bool   `protobuf:"varint,16,opt,name=send_from_review,json=sendFromReview,proto3" json:"send_from_review,omitempty"`
+	CreatedBy      string `protobuf:"bytes,17,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
+	// Who set the current revision (every edit sets it): the approver of
+	// record of what the rule does.
+	UpdatedBy string                 `protobuf:"bytes,18,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	Revision  int32                  `protobuf:"varint,19,opt,name=revision,proto3" json:"revision,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,20,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,21,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// EMAIL_SEND: the send-as alias the rule sends as; empty is the primary
+	// address only, never any alias.
+	FromAddress string `protobuf:"bytes,22,opt,name=from_address,json=fromAddress,proto3" json:"from_address,omitempty"`
+	// Set when the system switched the rule off (enabled false): Gmail sent
+	// item paused_item_id, which the rule covered, from another address than
+	// its alias. paused_reason says so in words. Cleared when a person turns
+	// the rule back on.
+	PausedReason  string                 `protobuf:"bytes,23,opt,name=paused_reason,json=pausedReason,proto3" json:"paused_reason,omitempty"`
+	PausedItemId  string                 `protobuf:"bytes,24,opt,name=paused_item_id,json=pausedItemId,proto3" json:"paused_item_id,omitempty"`
+	PausedAt      *timestamppb.Timestamp `protobuf:"bytes,25,opt,name=paused_at,json=pausedAt,proto3" json:"paused_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmAutoRule) Reset() {
+	*x = GtmAutoRule{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[126]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmAutoRule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmAutoRule) ProtoMessage() {}
+
+func (x *GtmAutoRule) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[126]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmAutoRule.ProtoReflect.Descriptor instead.
+func (*GtmAutoRule) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{126}
+}
+
+func (x *GtmAutoRule) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *GtmAutoRule) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *GtmAutoRule) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *GtmAutoRule) GetKind() GtmAutoRuleKind {
+	if x != nil {
+		return x.Kind
+	}
+	return GtmAutoRuleKind_GTM_AUTO_RULE_KIND_UNSPECIFIED
+}
+
+func (x *GtmAutoRule) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *GtmAutoRule) GetAllCampaigns() bool {
+	if x != nil {
+		return x.AllCampaigns
+	}
+	return false
+}
+
+func (x *GtmAutoRule) GetCampaignIds() []string {
+	if x != nil {
+		return x.CampaignIds
+	}
+	return nil
+}
+
+func (x *GtmAutoRule) GetFormats() []GtmItemFormat {
+	if x != nil {
+		return x.Formats
+	}
+	return nil
+}
+
+func (x *GtmAutoRule) GetAllowAnyRecipient() bool {
+	if x != nil {
+		return x.AllowAnyRecipient
+	}
+	return false
+}
+
+func (x *GtmAutoRule) GetAllowedDomains() []string {
+	if x != nil {
+		return x.AllowedDomains
+	}
+	return nil
+}
+
+func (x *GtmAutoRule) GetAllowedAddresses() []string {
+	if x != nil {
+		return x.AllowedAddresses
+	}
+	return nil
+}
+
+func (x *GtmAutoRule) GetHourlyCap() int32 {
+	if x != nil {
+		return x.HourlyCap
+	}
+	return 0
+}
+
+func (x *GtmAutoRule) GetDailyCap() int32 {
+	if x != nil {
+		return x.DailyCap
+	}
+	return 0
+}
+
+func (x *GtmAutoRule) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+func (x *GtmAutoRule) GetSenderAddress() string {
+	if x != nil {
+		return x.SenderAddress
+	}
+	return ""
+}
+
+func (x *GtmAutoRule) GetSendFromReview() bool {
+	if x != nil {
+		return x.SendFromReview
+	}
+	return false
+}
+
+func (x *GtmAutoRule) GetCreatedBy() string {
+	if x != nil {
+		return x.CreatedBy
+	}
+	return ""
+}
+
+func (x *GtmAutoRule) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *GtmAutoRule) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *GtmAutoRule) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *GtmAutoRule) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *GtmAutoRule) GetFromAddress() string {
+	if x != nil {
+		return x.FromAddress
+	}
+	return ""
+}
+
+func (x *GtmAutoRule) GetPausedReason() string {
+	if x != nil {
+		return x.PausedReason
+	}
+	return ""
+}
+
+func (x *GtmAutoRule) GetPausedItemId() string {
+	if x != nil {
+		return x.PausedItemId
+	}
+	return ""
+}
+
+func (x *GtmAutoRule) GetPausedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PausedAt
+	}
+	return nil
+}
+
+// GtmAutoRuleSettings is a rule's settings as a person writes them.
+type GtmAutoRuleSettings struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Name              string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Enabled           bool                   `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	AllCampaigns      bool                   `protobuf:"varint,3,opt,name=all_campaigns,json=allCampaigns,proto3" json:"all_campaigns,omitempty"`
+	CampaignIds       []string               `protobuf:"bytes,4,rep,name=campaign_ids,json=campaignIds,proto3" json:"campaign_ids,omitempty"`
+	Formats           []GtmItemFormat        `protobuf:"varint,5,rep,packed,name=formats,proto3,enum=reliant.v1.GtmItemFormat" json:"formats,omitempty"`
+	AllowAnyRecipient bool                   `protobuf:"varint,6,opt,name=allow_any_recipient,json=allowAnyRecipient,proto3" json:"allow_any_recipient,omitempty"`
+	AllowedDomains    []string               `protobuf:"bytes,7,rep,name=allowed_domains,json=allowedDomains,proto3" json:"allowed_domains,omitempty"`
+	AllowedAddresses  []string               `protobuf:"bytes,8,rep,name=allowed_addresses,json=allowedAddresses,proto3" json:"allowed_addresses,omitempty"`
+	// Optional lower limits of the rule's own; 0: none (the org's caps).
+	HourlyCap      int32  `protobuf:"varint,9,opt,name=hourly_cap,json=hourlyCap,proto3" json:"hourly_cap,omitempty"`
+	DailyCap       int32  `protobuf:"varint,10,opt,name=daily_cap,json=dailyCap,proto3" json:"daily_cap,omitempty"`
+	ConnectionId   string `protobuf:"bytes,11,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	SenderAddress  string `protobuf:"bytes,12,opt,name=sender_address,json=senderAddress,proto3" json:"sender_address,omitempty"`
+	SendFromReview bool   `protobuf:"varint,13,opt,name=send_from_review,json=sendFromReview,proto3" json:"send_from_review,omitempty"`
+	// EMAIL_SEND: the send-as alias the rule sends as. Empty: the primary
+	// address only, never any alias. A send covered by the rule must go out
+	// From exactly this.
+	FromAddress   string `protobuf:"bytes,14,opt,name=from_address,json=fromAddress,proto3" json:"from_address,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmAutoRuleSettings) Reset() {
+	*x = GtmAutoRuleSettings{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[127]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmAutoRuleSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmAutoRuleSettings) ProtoMessage() {}
+
+func (x *GtmAutoRuleSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[127]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmAutoRuleSettings.ProtoReflect.Descriptor instead.
+func (*GtmAutoRuleSettings) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{127}
+}
+
+func (x *GtmAutoRuleSettings) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *GtmAutoRuleSettings) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *GtmAutoRuleSettings) GetAllCampaigns() bool {
+	if x != nil {
+		return x.AllCampaigns
+	}
+	return false
+}
+
+func (x *GtmAutoRuleSettings) GetCampaignIds() []string {
+	if x != nil {
+		return x.CampaignIds
+	}
+	return nil
+}
+
+func (x *GtmAutoRuleSettings) GetFormats() []GtmItemFormat {
+	if x != nil {
+		return x.Formats
+	}
+	return nil
+}
+
+func (x *GtmAutoRuleSettings) GetAllowAnyRecipient() bool {
+	if x != nil {
+		return x.AllowAnyRecipient
+	}
+	return false
+}
+
+func (x *GtmAutoRuleSettings) GetAllowedDomains() []string {
+	if x != nil {
+		return x.AllowedDomains
+	}
+	return nil
+}
+
+func (x *GtmAutoRuleSettings) GetAllowedAddresses() []string {
+	if x != nil {
+		return x.AllowedAddresses
+	}
+	return nil
+}
+
+func (x *GtmAutoRuleSettings) GetHourlyCap() int32 {
+	if x != nil {
+		return x.HourlyCap
+	}
+	return 0
+}
+
+func (x *GtmAutoRuleSettings) GetDailyCap() int32 {
+	if x != nil {
+		return x.DailyCap
+	}
+	return 0
+}
+
+func (x *GtmAutoRuleSettings) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+func (x *GtmAutoRuleSettings) GetSenderAddress() string {
+	if x != nil {
+		return x.SenderAddress
+	}
+	return ""
+}
+
+func (x *GtmAutoRuleSettings) GetSendFromReview() bool {
+	if x != nil {
+		return x.SendFromReview
+	}
+	return false
+}
+
+func (x *GtmAutoRuleSettings) GetFromAddress() string {
+	if x != nil {
+		return x.FromAddress
+	}
+	return ""
+}
+
+// GtmAutoAction is one audit row: what a rule approved or sent.
+type GtmAutoAction struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Id           string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	RuleId       string                 `protobuf:"bytes,2,opt,name=rule_id,json=ruleId,proto3" json:"rule_id,omitempty"`
+	RuleRevision int32                  `protobuf:"varint,3,opt,name=rule_revision,json=ruleRevision,proto3" json:"rule_revision,omitempty"`
+	RuleName     string                 `protobuf:"bytes,4,opt,name=rule_name,json=ruleName,proto3" json:"rule_name,omitempty"`
+	// Who set the rule's revision it acted under: the approver of record.
+	Approver       string                 `protobuf:"bytes,5,opt,name=approver,proto3" json:"approver,omitempty"`
+	ItemId         string                 `protobuf:"bytes,6,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Action         GtmAutoActionKind      `protobuf:"varint,7,opt,name=action,proto3,enum=reliant.v1.GtmAutoActionKind" json:"action,omitempty"`
+	ContentHash    string                 `protobuf:"bytes,8,opt,name=content_hash,json=contentHash,proto3" json:"content_hash,omitempty"`
+	Outcome        GtmAutoActionOutcome   `protobuf:"varint,9,opt,name=outcome,proto3,enum=reliant.v1.GtmAutoActionOutcome" json:"outcome,omitempty"`
+	GmailMessageId string                 `protobuf:"bytes,10,opt,name=gmail_message_id,json=gmailMessageId,proto3" json:"gmail_message_id,omitempty"`
+	SendFromReview bool                   `protobuf:"varint,11,opt,name=send_from_review,json=sendFromReview,proto3" json:"send_from_review,omitempty"`
+	FromStatus     GtmItemStatus          `protobuf:"varint,12,opt,name=from_status,json=fromStatus,proto3,enum=reliant.v1.GtmItemStatus" json:"from_status,omitempty"`
+	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// "auto-approved under <rule name> (rev N) set by <approver>".
+	Text string `protobuf:"bytes,14,opt,name=text,proto3" json:"text,omitempty"`
+	// The rule's creator.
+	RuleCreatedBy string `protobuf:"bytes,15,opt,name=rule_created_by,json=ruleCreatedBy,proto3" json:"rule_created_by,omitempty"`
+	// SEND: the send-as alias it asked to go out as; empty is the primary.
+	FromAddress   string `protobuf:"bytes,16,opt,name=from_address,json=fromAddress,proto3" json:"from_address,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmAutoAction) Reset() {
+	*x = GtmAutoAction{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[128]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmAutoAction) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmAutoAction) ProtoMessage() {}
+
+func (x *GtmAutoAction) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[128]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmAutoAction.ProtoReflect.Descriptor instead.
+func (*GtmAutoAction) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{128}
+}
+
+func (x *GtmAutoAction) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *GtmAutoAction) GetRuleId() string {
+	if x != nil {
+		return x.RuleId
+	}
+	return ""
+}
+
+func (x *GtmAutoAction) GetRuleRevision() int32 {
+	if x != nil {
+		return x.RuleRevision
+	}
+	return 0
+}
+
+func (x *GtmAutoAction) GetRuleName() string {
+	if x != nil {
+		return x.RuleName
+	}
+	return ""
+}
+
+func (x *GtmAutoAction) GetApprover() string {
+	if x != nil {
+		return x.Approver
+	}
+	return ""
+}
+
+func (x *GtmAutoAction) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *GtmAutoAction) GetAction() GtmAutoActionKind {
+	if x != nil {
+		return x.Action
+	}
+	return GtmAutoActionKind_GTM_AUTO_ACTION_KIND_UNSPECIFIED
+}
+
+func (x *GtmAutoAction) GetContentHash() string {
+	if x != nil {
+		return x.ContentHash
+	}
+	return ""
+}
+
+func (x *GtmAutoAction) GetOutcome() GtmAutoActionOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return GtmAutoActionOutcome_GTM_AUTO_ACTION_OUTCOME_UNSPECIFIED
+}
+
+func (x *GtmAutoAction) GetGmailMessageId() string {
+	if x != nil {
+		return x.GmailMessageId
+	}
+	return ""
+}
+
+func (x *GtmAutoAction) GetSendFromReview() bool {
+	if x != nil {
+		return x.SendFromReview
+	}
+	return false
+}
+
+func (x *GtmAutoAction) GetFromStatus() GtmItemStatus {
+	if x != nil {
+		return x.FromStatus
+	}
+	return GtmItemStatus_GTM_ITEM_STATUS_UNSPECIFIED
+}
+
+func (x *GtmAutoAction) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *GtmAutoAction) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *GtmAutoAction) GetRuleCreatedBy() string {
+	if x != nil {
+		return x.RuleCreatedBy
+	}
+	return ""
+}
+
+func (x *GtmAutoAction) GetFromAddress() string {
+	if x != nil {
+		return x.FromAddress
+	}
+	return ""
+}
+
+type GtmSuppression struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entry         string                 `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry,omitempty"`
+	CreatedBy     string                 `protobuf:"bytes,2,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmSuppression) Reset() {
+	*x = GtmSuppression{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[129]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmSuppression) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmSuppression) ProtoMessage() {}
+
+func (x *GtmSuppression) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[129]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmSuppression.ProtoReflect.Descriptor instead.
+func (*GtmSuppression) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{129}
+}
+
+func (x *GtmSuppression) GetEntry() string {
+	if x != nil {
+		return x.Entry
+	}
+	return ""
+}
+
+func (x *GtmSuppression) GetCreatedBy() string {
+	if x != nil {
+		return x.CreatedBy
+	}
+	return ""
+}
+
+func (x *GtmSuppression) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+type GetApprovalSettingsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetApprovalSettingsRequest) Reset() {
+	*x = GetApprovalSettingsRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[130]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetApprovalSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetApprovalSettingsRequest) ProtoMessage() {}
+
+func (x *GetApprovalSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[130]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetApprovalSettingsRequest.ProtoReflect.Descriptor instead.
+func (*GetApprovalSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{130}
+}
+
+func (x *GetApprovalSettingsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+type GetApprovalSettingsResponse struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Paused    bool                   `protobuf:"varint,1,opt,name=paused,proto3" json:"paused,omitempty"`
+	UpdatedBy string                 `protobuf:"bytes,2,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	Rules     []*GtmAutoRule         `protobuf:"bytes,4,rep,name=rules,proto3" json:"rules,omitempty"`
+	// The org's auto-send caps, across every rule.
+	HourlyCap     int32 `protobuf:"varint,5,opt,name=hourly_cap,json=hourlyCap,proto3" json:"hourly_cap,omitempty"`
+	DailyCap      int32 `protobuf:"varint,6,opt,name=daily_cap,json=dailyCap,proto3" json:"daily_cap,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetApprovalSettingsResponse) Reset() {
+	*x = GetApprovalSettingsResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[131]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetApprovalSettingsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetApprovalSettingsResponse) ProtoMessage() {}
+
+func (x *GetApprovalSettingsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[131]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetApprovalSettingsResponse.ProtoReflect.Descriptor instead.
+func (*GetApprovalSettingsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{131}
+}
+
+func (x *GetApprovalSettingsResponse) GetPaused() bool {
+	if x != nil {
+		return x.Paused
+	}
+	return false
+}
+
+func (x *GetApprovalSettingsResponse) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *GetApprovalSettingsResponse) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *GetApprovalSettingsResponse) GetRules() []*GtmAutoRule {
+	if x != nil {
+		return x.Rules
+	}
+	return nil
+}
+
+func (x *GetApprovalSettingsResponse) GetHourlyCap() int32 {
+	if x != nil {
+		return x.HourlyCap
+	}
+	return 0
+}
+
+func (x *GetApprovalSettingsResponse) GetDailyCap() int32 {
+	if x != nil {
+		return x.DailyCap
+	}
+	return 0
+}
+
+type SetAutoSendCapsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	HourlyCap     int32                  `protobuf:"varint,2,opt,name=hourly_cap,json=hourlyCap,proto3" json:"hourly_cap,omitempty"`
+	DailyCap      int32                  `protobuf:"varint,3,opt,name=daily_cap,json=dailyCap,proto3" json:"daily_cap,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAutoSendCapsRequest) Reset() {
+	*x = SetAutoSendCapsRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[132]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAutoSendCapsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAutoSendCapsRequest) ProtoMessage() {}
+
+func (x *SetAutoSendCapsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[132]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAutoSendCapsRequest.ProtoReflect.Descriptor instead.
+func (*SetAutoSendCapsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{132}
+}
+
+func (x *SetAutoSendCapsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *SetAutoSendCapsRequest) GetHourlyCap() int32 {
+	if x != nil {
+		return x.HourlyCap
+	}
+	return 0
+}
+
+func (x *SetAutoSendCapsRequest) GetDailyCap() int32 {
+	if x != nil {
+		return x.DailyCap
+	}
+	return 0
+}
+
+type SetAutoSendCapsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	HourlyCap     int32                  `protobuf:"varint,1,opt,name=hourly_cap,json=hourlyCap,proto3" json:"hourly_cap,omitempty"`
+	DailyCap      int32                  `protobuf:"varint,2,opt,name=daily_cap,json=dailyCap,proto3" json:"daily_cap,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAutoSendCapsResponse) Reset() {
+	*x = SetAutoSendCapsResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[133]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAutoSendCapsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAutoSendCapsResponse) ProtoMessage() {}
+
+func (x *SetAutoSendCapsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[133]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAutoSendCapsResponse.ProtoReflect.Descriptor instead.
+func (*SetAutoSendCapsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{133}
+}
+
+func (x *SetAutoSendCapsResponse) GetHourlyCap() int32 {
+	if x != nil {
+		return x.HourlyCap
+	}
+	return 0
+}
+
+func (x *SetAutoSendCapsResponse) GetDailyCap() int32 {
+	if x != nil {
+		return x.DailyCap
+	}
+	return 0
+}
+
+type SetAutoRulesPausedRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	Paused        bool                   `protobuf:"varint,2,opt,name=paused,proto3" json:"paused,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAutoRulesPausedRequest) Reset() {
+	*x = SetAutoRulesPausedRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[134]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAutoRulesPausedRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAutoRulesPausedRequest) ProtoMessage() {}
+
+func (x *SetAutoRulesPausedRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[134]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAutoRulesPausedRequest.ProtoReflect.Descriptor instead.
+func (*SetAutoRulesPausedRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{134}
+}
+
+func (x *SetAutoRulesPausedRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *SetAutoRulesPausedRequest) GetPaused() bool {
+	if x != nil {
+		return x.Paused
+	}
+	return false
+}
+
+type SetAutoRulesPausedResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Paused        bool                   `protobuf:"varint,1,opt,name=paused,proto3" json:"paused,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAutoRulesPausedResponse) Reset() {
+	*x = SetAutoRulesPausedResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[135]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAutoRulesPausedResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAutoRulesPausedResponse) ProtoMessage() {}
+
+func (x *SetAutoRulesPausedResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[135]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAutoRulesPausedResponse.ProtoReflect.Descriptor instead.
+func (*SetAutoRulesPausedResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{135}
+}
+
+func (x *SetAutoRulesPausedResponse) GetPaused() bool {
+	if x != nil {
+		return x.Paused
+	}
+	return false
+}
+
+type CreateAutoRuleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	Kind          GtmAutoRuleKind        `protobuf:"varint,2,opt,name=kind,proto3,enum=reliant.v1.GtmAutoRuleKind" json:"kind,omitempty"`
+	Settings      *GtmAutoRuleSettings   `protobuf:"bytes,3,opt,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateAutoRuleRequest) Reset() {
+	*x = CreateAutoRuleRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[136]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateAutoRuleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateAutoRuleRequest) ProtoMessage() {}
+
+func (x *CreateAutoRuleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[136]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateAutoRuleRequest.ProtoReflect.Descriptor instead.
+func (*CreateAutoRuleRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{136}
+}
+
+func (x *CreateAutoRuleRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *CreateAutoRuleRequest) GetKind() GtmAutoRuleKind {
+	if x != nil {
+		return x.Kind
+	}
+	return GtmAutoRuleKind_GTM_AUTO_RULE_KIND_UNSPECIFIED
+}
+
+func (x *CreateAutoRuleRequest) GetSettings() *GtmAutoRuleSettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+type CreateAutoRuleResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rule          *GtmAutoRule           `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateAutoRuleResponse) Reset() {
+	*x = CreateAutoRuleResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[137]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateAutoRuleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateAutoRuleResponse) ProtoMessage() {}
+
+func (x *CreateAutoRuleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[137]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateAutoRuleResponse.ProtoReflect.Descriptor instead.
+func (*CreateAutoRuleResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{137}
+}
+
+func (x *CreateAutoRuleResponse) GetRule() *GtmAutoRule {
+	if x != nil {
+		return x.Rule
+	}
+	return nil
+}
+
+type UpdateAutoRuleRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	OrgId            string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	Id               string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	ExpectedRevision int32                  `protobuf:"varint,3,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	Settings         *GtmAutoRuleSettings   `protobuf:"bytes,4,opt,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *UpdateAutoRuleRequest) Reset() {
+	*x = UpdateAutoRuleRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[138]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAutoRuleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAutoRuleRequest) ProtoMessage() {}
+
+func (x *UpdateAutoRuleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[138]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAutoRuleRequest.ProtoReflect.Descriptor instead.
+func (*UpdateAutoRuleRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{138}
+}
+
+func (x *UpdateAutoRuleRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *UpdateAutoRuleRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *UpdateAutoRuleRequest) GetExpectedRevision() int32 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+func (x *UpdateAutoRuleRequest) GetSettings() *GtmAutoRuleSettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+type UpdateAutoRuleResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rule          *GtmAutoRule           `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateAutoRuleResponse) Reset() {
+	*x = UpdateAutoRuleResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[139]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAutoRuleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAutoRuleResponse) ProtoMessage() {}
+
+func (x *UpdateAutoRuleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[139]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAutoRuleResponse.ProtoReflect.Descriptor instead.
+func (*UpdateAutoRuleResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{139}
+}
+
+func (x *UpdateAutoRuleResponse) GetRule() *GtmAutoRule {
+	if x != nil {
+		return x.Rule
+	}
+	return nil
+}
+
+type DeleteAutoRuleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteAutoRuleRequest) Reset() {
+	*x = DeleteAutoRuleRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[140]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteAutoRuleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteAutoRuleRequest) ProtoMessage() {}
+
+func (x *DeleteAutoRuleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[140]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteAutoRuleRequest.ProtoReflect.Descriptor instead.
+func (*DeleteAutoRuleRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{140}
+}
+
+func (x *DeleteAutoRuleRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *DeleteAutoRuleRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type DeleteAutoRuleResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteAutoRuleResponse) Reset() {
+	*x = DeleteAutoRuleResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[141]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteAutoRuleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteAutoRuleResponse) ProtoMessage() {}
+
+func (x *DeleteAutoRuleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[141]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteAutoRuleResponse.ProtoReflect.Descriptor instead.
+func (*DeleteAutoRuleResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{141}
+}
+
+type ListSuppressionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSuppressionsRequest) Reset() {
+	*x = ListSuppressionsRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[142]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSuppressionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSuppressionsRequest) ProtoMessage() {}
+
+func (x *ListSuppressionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[142]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSuppressionsRequest.ProtoReflect.Descriptor instead.
+func (*ListSuppressionsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{142}
+}
+
+func (x *ListSuppressionsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+type ListSuppressionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Suppressions  []*GtmSuppression      `protobuf:"bytes,1,rep,name=suppressions,proto3" json:"suppressions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSuppressionsResponse) Reset() {
+	*x = ListSuppressionsResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[143]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSuppressionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSuppressionsResponse) ProtoMessage() {}
+
+func (x *ListSuppressionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[143]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSuppressionsResponse.ProtoReflect.Descriptor instead.
+func (*ListSuppressionsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{143}
+}
+
+func (x *ListSuppressionsResponse) GetSuppressions() []*GtmSuppression {
+	if x != nil {
+		return x.Suppressions
+	}
+	return nil
+}
+
+type AddSuppressionRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// An address ("ann@example.com") or a bare domain ("example.com").
+	Entry         string `protobuf:"bytes,2,opt,name=entry,proto3" json:"entry,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddSuppressionRequest) Reset() {
+	*x = AddSuppressionRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[144]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddSuppressionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddSuppressionRequest) ProtoMessage() {}
+
+func (x *AddSuppressionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[144]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddSuppressionRequest.ProtoReflect.Descriptor instead.
+func (*AddSuppressionRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{144}
+}
+
+func (x *AddSuppressionRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *AddSuppressionRequest) GetEntry() string {
+	if x != nil {
+		return x.Entry
+	}
+	return ""
+}
+
+type AddSuppressionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Suppression   *GtmSuppression        `protobuf:"bytes,1,opt,name=suppression,proto3" json:"suppression,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddSuppressionResponse) Reset() {
+	*x = AddSuppressionResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[145]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddSuppressionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddSuppressionResponse) ProtoMessage() {}
+
+func (x *AddSuppressionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[145]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddSuppressionResponse.ProtoReflect.Descriptor instead.
+func (*AddSuppressionResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{145}
+}
+
+func (x *AddSuppressionResponse) GetSuppression() *GtmSuppression {
+	if x != nil {
+		return x.Suppression
+	}
+	return nil
+}
+
+type RemoveSuppressionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	Entry         string                 `protobuf:"bytes,2,opt,name=entry,proto3" json:"entry,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveSuppressionRequest) Reset() {
+	*x = RemoveSuppressionRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[146]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveSuppressionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveSuppressionRequest) ProtoMessage() {}
+
+func (x *RemoveSuppressionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[146]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveSuppressionRequest.ProtoReflect.Descriptor instead.
+func (*RemoveSuppressionRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{146}
+}
+
+func (x *RemoveSuppressionRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *RemoveSuppressionRequest) GetEntry() string {
+	if x != nil {
+		return x.Entry
+	}
+	return ""
+}
+
+type RemoveSuppressionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveSuppressionResponse) Reset() {
+	*x = RemoveSuppressionResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[147]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveSuppressionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveSuppressionResponse) ProtoMessage() {}
+
+func (x *RemoveSuppressionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[147]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveSuppressionResponse.ProtoReflect.Descriptor instead.
+func (*RemoveSuppressionResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{147}
+}
+
+type ListAutoActionsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// How far back; 0 is 7 days. At most 30.
+	Days          int32 `protobuf:"varint,2,opt,name=days,proto3" json:"days,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAutoActionsRequest) Reset() {
+	*x = ListAutoActionsRequest{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[148]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAutoActionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAutoActionsRequest) ProtoMessage() {}
+
+func (x *ListAutoActionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[148]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAutoActionsRequest.ProtoReflect.Descriptor instead.
+func (*ListAutoActionsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{148}
+}
+
+func (x *ListAutoActionsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ListAutoActionsRequest) GetDays() int32 {
+	if x != nil {
+		return x.Days
+	}
+	return 0
+}
+
+type ListAutoActionsResponse struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Actions []*GtmAutoAction       `protobuf:"bytes,1,rep,name=actions,proto3" json:"actions,omitempty"`
+	// True when there were more than were returned (at most 200).
+	Truncated     bool `protobuf:"varint,2,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAutoActionsResponse) Reset() {
+	*x = ListAutoActionsResponse{}
+	mi := &file_reliant_v1_gtm_proto_msgTypes[149]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAutoActionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAutoActionsResponse) ProtoMessage() {}
+
+func (x *ListAutoActionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_proto_msgTypes[149]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAutoActionsResponse.ProtoReflect.Descriptor instead.
+func (*ListAutoActionsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_proto_rawDescGZIP(), []int{149}
+}
+
+func (x *ListAutoActionsResponse) GetActions() []*GtmAutoAction {
+	if x != nil {
+		return x.Actions
+	}
+	return nil
+}
+
+func (x *ListAutoActionsResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 var File_reliant_v1_gtm_proto protoreflect.FileDescriptor
 
 const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"\x14reliant/v1/gtm.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xad\x04\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19reliant/v1/gtm_blog.proto\x1a\x1breliant/v1/gtm_common.proto\x1a\x18reliant/v1/gtm_crm.proto\x1a\x19reliant/v1/gtm_deck.proto\x1a\x1breliant/v1/gtm_events.proto\x1a\x1creliant/v1/gtm_metrics.proto\x1a\x1dreliant/v1/gtm_outcomes.proto\x1a\x1ereliant/v1/gtm_prospects.proto\x1a\x1areliant/v1/gtm_share.proto\x1a\x1creliant/v1/gtm_signals.proto\x1a\x1areliant/v1/gtm_steps.proto\x1a\x1areliant/v1/gtm_voice.proto\x1a\x1ereliant/v1/gtm_workflows.proto\"\xd0\x06\n" +
 	"\vGtmStrategy\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x12\n" +
@@ -8513,7 +13969,13 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"updated_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12;\n" +
 	"\bcategory\x18\x0e \x01(\x0e2\x1f.reliant.v1.GtmStrategyCategoryR\bcategory\x12\x1f\n" +
 	"\vlibrary_key\x18\x0f \x01(\tR\n" +
-	"libraryKey\"\x9c\x05\n" +
+	"libraryKey\x12\x17\n" +
+	"\abody_md\x18\x10 \x01(\tR\x06bodyMd\x123\n" +
+	"\bevidence\x18\x11 \x03(\v2\x17.reliant.v1.GtmEvidenceR\bevidence\x125\n" +
+	"\x06source\x18\x12 \x01(\x0e2\x1d.reliant.v1.GtmStrategySourceR\x06source\x12$\n" +
+	"\x0esource_chat_id\x18\x13 \x01(\tR\fsourceChatId\x12B\n" +
+	"\x0etailor_answers\x18\x14 \x03(\v2\x1b.reliant.v1.GtmTailorAnswerR\rtailorAnswers\x122\n" +
+	"\x15suggested_workflow_md\x18\x15 \x01(\tR\x13suggestedWorkflowMd\"\xec\x06\n" +
 	"\n" +
 	"GtmChannel\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
@@ -8535,7 +13997,14 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x06source\x18\x0e \x01(\x0e2\x1c.reliant.v1.GtmChannelSourceR\x06source\x12\x1d\n" +
 	"\n" +
 	"created_by\x18\x0f \x01(\tR\tcreatedBy\x12#\n" +
-	"\rchannel_types\x18\x10 \x03(\tR\fchannelTypes\"K\n" +
+	"\rchannel_types\x18\x10 \x03(\tR\fchannelTypes\x12!\n" +
+	"\ffrom_address\x18\x11 \x01(\tR\vfromAddress\x12'\n" +
+	"\x0fcompose_network\x18\x12 \x01(\tR\x0ecomposeNetwork\x12\x1d\n" +
+	"\n" +
+	"utm_source\x18\x13 \x01(\tR\tutmSource\x12\x1d\n" +
+	"\n" +
+	"utm_medium\x18\x14 \x01(\tR\tutmMedium\x12D\n" +
+	"\flink_tagging\x18\x15 \x01(\x0e2!.reliant.v1.GtmChannelLinkTaggingR\vlinkTagging\"K\n" +
 	"\x12GtmChannelTypeList\x125\n" +
 	"\x05types\x18\x01 \x03(\tB\x1f\xbaH\x1c\x92\x01\x19\x10 \"\x15r\x132\x11^[a-z0-9-]{1,32}$R\x05types\"\xe8\x04\n" +
 	"\x17GtmStrategyLibraryEntry\x12\x10\n" +
@@ -8591,7 +14060,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\vobserved_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"observedAt\"F\n" +
 	"\x0fGtmEvidenceList\x123\n" +
-	"\bevidence\x18\x01 \x03(\v2\x17.reliant.v1.GtmEvidenceR\bevidence\"\xb8\x05\n" +
+	"\bevidence\x18\x01 \x03(\v2\x17.reliant.v1.GtmEvidenceR\bevidence\"\xbc\x05\n" +
 	"\aGtmIdea\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12+\n" +
@@ -8615,7 +14084,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\vlibrary_key\x18\x0f \x01(\tR\n" +
 	"libraryKey\x12B\n" +
 	"\x0etailor_answers\x18\x10 \x03(\v2\x1b.reliant.v1.GtmTailorAnswerR\rtailorAnswers\x122\n" +
-	"\x15suggested_workflow_md\x18\x11 \x01(\tR\x13suggestedWorkflowMd\"\xb4\x04\n" +
+	"\x15suggested_workflow_md\x18\x11 \x01(\tR\x13suggestedWorkflowMd:\x02\x18\x01\"\xcf\x06\n" +
 	"\vGtmCampaign\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x12\n" +
@@ -8634,7 +14103,12 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\vstrategy_id\x18\v \x01(\tR\n" +
 	"strategyId\x12.\n" +
 	"\x13planned_channel_ids\x18\f \x03(\tR\x11plannedChannelIds\x12B\n" +
-	"\x0fplanned_formats\x18\r \x03(\x0e2\x19.reliant.v1.GtmItemFormatR\x0eplannedFormats\"$\n" +
+	"\x0fplanned_formats\x18\r \x03(\x0e2\x19.reliant.v1.GtmItemFormatR\x0eplannedFormats\x12!\n" +
+	"\fdirection_md\x18\x0e \x01(\tR\vdirectionMd\x120\n" +
+	"\x14direction_updated_by\x18\x0f \x01(\tR\x12directionUpdatedBy\x12S\n" +
+	"\x19direction_updated_by_kind\x18\x10 \x01(\x0e2\x18.reliant.v1.GtmActorKindR\x16directionUpdatedByKind\x12L\n" +
+	"\x14direction_updated_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\x12directionUpdatedAt\x12!\n" +
+	"\futm_campaign\x18\x12 \x01(\tR\vutmCampaign\"$\n" +
 	"\x10GtmChannelIdList\x12\x10\n" +
 	"\x03ids\x18\x01 \x03(\tR\x03ids\"Y\n" +
 	"\x11GtmItemFormatList\x12D\n" +
@@ -8648,13 +14122,13 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x06format\x18\x02 \x01(\x0e2\x19.reliant.v1.GtmItemFormatR\x06format\x12\x18\n" +
 	"\aplanned\x18\x03 \x01(\bR\aplanned\x126\n" +
 	"\x06counts\x18\x04 \x03(\v2\x1e.reliant.v1.GtmItemStatusCountR\x06counts\x12\x14\n" +
-	"\x05total\x18\x05 \x01(\x05R\x05total\"\xf1\x05\n" +
+	"\x05total\x18\x05 \x01(\x05R\x05total\"\xa1\f\n" +
 	"\aGtmItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x1f\n" +
 	"\vcampaign_id\x18\x03 \x01(\tR\n" +
-	"campaignId\x12\x17\n" +
-	"\aidea_id\x18\x04 \x01(\tR\x06ideaId\x121\n" +
+	"campaignId\x12\x1b\n" +
+	"\aidea_id\x18\x04 \x01(\tB\x02\x18\x01R\x06ideaId\x121\n" +
 	"\x06format\x18\x05 \x01(\x0e2\x19.reliant.v1.GtmItemFormatR\x06format\x12\x1d\n" +
 	"\n" +
 	"channel_id\x18\x06 \x01(\tR\tchannelId\x12\x14\n" +
@@ -8674,7 +14148,52 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"created_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"updated_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12#\n" +
-	"\rpublished_url\x18\x14 \x01(\tR\fpublishedUrl\"\xeb\x02\n" +
+	"\rpublished_url\x18\x14 \x01(\tR\fpublishedUrl\x12\x1b\n" +
+	"\tsent_from\x18\x15 \x01(\tR\bsentFrom\x12\x1b\n" +
+	"\tsent_note\x18\x16 \x01(\tR\bsentNote\x12&\n" +
+	"\x0fgmail_thread_id\x18\x18 \x01(\tR\rgmailThreadId\x12%\n" +
+	"\x0eneeds_response\x18\x19 \x01(\bR\rneedsResponse\x12B\n" +
+	"\x0flast_inbound_at\x18\x1a \x01(\v2\x1a.google.protobuf.TimestampR\rlastInboundAt\x12N\n" +
+	"\x15response_dismissed_at\x18\x1b \x01(\v2\x1a.google.protobuf.TimestampR\x13responseDismissedAt\x122\n" +
+	"\x15response_dismissed_by\x18\x1c \x01(\tR\x13responseDismissedBy\x12\x1d\n" +
+	"\n" +
+	"contact_id\x18\x17 \x01(\tR\tcontactId\x12.\n" +
+	"\x14follow_up_of_item_id\x18# \x01(\tR\x10followUpOfItemId\x12/\n" +
+	"\x14follow_up_after_days\x18$ \x01(\x05R\x11followUpAfterDays\x12\x1b\n" +
+	"\tin_thread\x18% \x01(\bR\binThread\x12$\n" +
+	"\x0epublish_pr_url\x18& \x01(\tR\fpublishPrUrl\x12I\n" +
+	"\x12latest_publication\x18' \x01(\v2\x1a.reliant.v1.GtmPublicationR\x11latestPublication\x12\x19\n" +
+	"\bevent_id\x18( \x01(\tR\aeventId\x124\n" +
+	"\bsent_via\x18) \x01(\x0e2\x19.reliant.v1.GtmSendMethodR\asentVia\x12:\n" +
+	"\vutm_tagging\x18* \x01(\x0e2\x19.reliant.v1.GtmUtmTaggingR\n" +
+	"utmTagging\x12!\n" +
+	"\ftagged_links\x18+ \x01(\x05R\vtaggedLinks\x12\x1b\n" +
+	"\tlink_note\x18, \x01(\tR\blinkNote\"\x8b\x06\n" +
+	"\x0eGtmPublication\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
+	"\aitem_id\x18\x02 \x01(\tR\x06itemId\x12\x1d\n" +
+	"\n" +
+	"channel_id\x18\x03 \x01(\tR\tchannelId\x12)\n" +
+	"\x10integration_kind\x18\x04 \x01(\tR\x0fintegrationKind\x124\n" +
+	"\x16external_account_label\x18\x05 \x01(\tR\x14externalAccountLabel\x12#\n" +
+	"\ritem_revision\x18\x06 \x01(\x05R\fitemRevision\x12#\n" +
+	"\rapproval_hash\x18\a \x01(\tR\fapprovalHash\x128\n" +
+	"\x06status\x18\b \x01(\x0e2 .reliant.v1.GtmPublicationStatusR\x06status\x12(\n" +
+	"\x10external_post_id\x18\t \x01(\tR\x0eexternalPostId\x12\x19\n" +
+	"\bpost_url\x18\n" +
+	" \x01(\tR\apostUrl\x12\x1f\n" +
+	"\vapproved_by\x18\v \x01(\tR\n" +
+	"approvedBy\x12\x1f\n" +
+	"\vresolved_by\x18\f \x01(\tR\n" +
+	"resolvedBy\x128\n" +
+	"\x06source\x18\r \x01(\x0e2 .reliant.v1.GtmPublicationSourceR\x06source\x12!\n" +
+	"\ffailure_code\x18\x0e \x01(\tR\vfailureCode\x123\n" +
+	"\aheld_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\x06heldAt\x12=\n" +
+	"\fpublished_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\vpublishedAt\x129\n" +
+	"\n" +
+	"created_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"publish_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\tpublishAt\"\xad\x03\n" +
 	"\x0eGtmPositioning\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12%\n" +
 	"\x0epositioning_md\x18\x02 \x01(\tR\rpositioningMd\x12\x1c\n" +
@@ -8685,7 +14204,37 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12@\n" +
 	"\rbusiness_type\x18\a \x01(\x0e2\x1b.reliant.v1.GtmBusinessTypeR\fbusinessType\x12E\n" +
-	"\x0fbusiness_models\x18\b \x03(\x0e2\x1c.reliant.v1.GtmBusinessModelR\x0ebusinessModels\"\x85\x05\n" +
+	"\x0fbusiness_models\x18\b \x03(\x0e2\x1c.reliant.v1.GtmBusinessModelR\x0ebusinessModels\x12@\n" +
+	"\x0fupdated_by_kind\x18\t \x01(\x0e2\x18.reliant.v1.GtmActorKindR\rupdatedByKind\"\x97\x04\n" +
+	"\x16GtmPositioningRevision\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x05R\brevision\x12%\n" +
+	"\x0epositioning_md\x18\x03 \x01(\tR\rpositioningMd\x12\x1c\n" +
+	"\taudiences\x18\x04 \x03(\tR\taudiences\x12@\n" +
+	"\rbusiness_type\x18\x05 \x01(\x0e2\x1b.reliant.v1.GtmBusinessTypeR\fbusinessType\x12E\n" +
+	"\x0fbusiness_models\x18\x06 \x03(\x0e2\x1c.reliant.v1.GtmBusinessModelR\x0ebusinessModels\x127\n" +
+	"\n" +
+	"actor_kind\x18\a \x01(\x0e2\x18.reliant.v1.GtmActorKindR\tactorKind\x12\"\n" +
+	"\ractor_user_id\x18\b \x01(\tR\vactorUserId\x124\n" +
+	"\x16restored_from_revision\x18\t \x01(\x05R\x14restoredFromRevision\x129\n" +
+	"\n" +
+	"created_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12.\n" +
+	"\x13confirmed_by_person\x18\v \x01(\bR\x11confirmedByPerson\"\x92\x03\n" +
+	"\x14GtmFirstPartySources\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x18\n" +
+	"\adomains\x18\x02 \x03(\tR\adomains\x12\x14\n" +
+	"\x05repos\x18\x03 \x03(\tR\x05repos\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\x05R\brevision\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\x05 \x01(\tR\tupdatedBy\x129\n" +
+	"\n" +
+	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12#\n" +
+	"\rproduct_names\x18\a \x03(\tR\fproductNames\x12@\n" +
+	"\x0fupdated_by_kind\x18\b \x01(\x0e2\x18.reliant.v1.GtmActorKindR\rupdatedByKind\x12&\n" +
+	"\x0fupdated_chat_id\x18\t \x01(\tR\rupdatedChatId\x12.\n" +
+	"\x13confirmed_by_person\x18\n" +
+	" \x01(\bR\x11confirmedByPerson\"\xf9\x06\n" +
 	"\bGtmClaim\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x12\n" +
@@ -8708,7 +14257,11 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\x8b\x02\n" +
+	"updated_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12@\n" +
+	"\x0fcreated_by_kind\x18\x10 \x01(\x0e2\x18.reliant.v1.GtmActorKindR\rcreatedByKind\x12\x18\n" +
+	"\aexcerpt\x18\x11 \x01(\tR\aexcerpt\x12B\n" +
+	"\x10verified_by_kind\x18\x12 \x01(\x0e2\x18.reliant.v1.GtmActorKindR\x0everifiedByKind\x12R\n" +
+	"\x13verification_method\x18\x13 \x01(\x0e2!.reliant.v1.GtmVerificationMethodR\x12verificationMethod\"\xfb\x02\n" +
 	"\x0fGtmClaimFinding\x123\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1f.reliant.v1.GtmClaimFindingKindR\x04kind\x12!\n" +
 	"\fmention_kind\x18\x02 \x01(\tR\vmentionKind\x12\x18\n" +
@@ -8718,7 +14271,11 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"claim_text\x18\x06 \x01(\tR\tclaimText\x12\x16\n" +
 	"\x06reason\x18\a \x01(\tR\x06reason\x12\x1a\n" +
-	"\bblocking\x18\b \x01(\bR\bblocking\"}\n" +
+	"\bblocking\x18\b \x01(\bR\bblocking\x12\x1f\n" +
+	"\vclaim_class\x18\t \x01(\tR\n" +
+	"claimClass\x12M\n" +
+	"\x16claim_verified_by_kind\x18\n" +
+	" \x01(\x0e2\x18.reliant.v1.GtmActorKindR\x13claimVerifiedByKind\"}\n" +
 	"\x13GtmRevisionConflict\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\x11expected_revision\x18\x02 \x01(\x05R\x10expectedRevision\x12)\n" +
@@ -8726,7 +14283,30 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x13GetGtmAccessRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"0\n" +
 	"\x14GetGtmAccessResponse\x12\x18\n" +
-	"\aenabled\x18\x01 \x01(\bR\aenabled\"\xc5\x01\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\"\xe6\x01\n" +
+	"\x10GtmOrgEnablement\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"self_serve\x18\x02 \x01(\bR\tselfServe\x12\x18\n" +
+	"\aenabled\x18\x03 \x01(\bR\aenabled\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\x04 \x01(\tR\tupdatedBy\x129\n" +
+	"\n" +
+	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12(\n" +
+	"\x10on_by_deployment\x18\x06 \x01(\bR\x0eonByDeployment\";\n" +
+	"\x1aGetGtmOrgEnablementRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"[\n" +
+	"\x1bGetGtmOrgEnablementResponse\x12<\n" +
+	"\n" +
+	"enablement\x18\x01 \x01(\v2\x1c.reliant.v1.GtmOrgEnablementR\n" +
+	"enablement\"R\n" +
+	"\x17SetGtmOrgEnabledRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x18\n" +
+	"\aenabled\x18\x02 \x01(\bR\aenabled\"X\n" +
+	"\x18SetGtmOrgEnabledResponse\x12<\n" +
+	"\n" +
+	"enablement\x18\x01 \x01(\v2\x1c.reliant.v1.GtmOrgEnablementR\n" +
+	"enablement\"\xc5\x01\n" +
 	"\x15ListStrategiesRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12:\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1d.reliant.v1.GtmStrategyStatusH\x00R\x06status\x88\x01\x01\x12'\n" +
@@ -8746,7 +14326,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x13GetStrategyResponse\x123\n" +
 	"\bstrategy\x18\x01 \x01(\v2\x17.reliant.v1.GtmStrategyR\bstrategy\x125\n" +
 	"\tcampaigns\x18\x02 \x03(\v2\x17.reliant.v1.GtmCampaignR\tcampaigns\x12\x1c\n" +
-	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"\x85\x05\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"\xbd\a\n" +
 	"\x15CreateStrategyRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x1e\n" +
 	"\x04name\x18\x02 \x01(\tB\n" +
@@ -8759,12 +14339,19 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x06status\x18\a \x01(\x0e2\x1d.reliant.v1.GtmStrategyStatusB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x00R\x06status\x88\x01\x01\x12L\n" +
 	"\bcategory\x18\b \x01(\x0e2\x1f.reliant.v1.GtmStrategyCategoryB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x01R\bcategory\x88\x01\x01:\xa4\x01\xbaH\xa0\x01\x1a\x9d\x01\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x01R\bcategory\x88\x01\x01\x12\"\n" +
+	"\abody_md\x18\t \x01(\tB\t\xbaH\x06r\x04\x18\xc0\x9a\fR\x06bodyMd\x12=\n" +
+	"\bevidence\x18\n" +
+	" \x03(\v2\x17.reliant.v1.GtmEvidenceB\b\xbaH\x05\x92\x01\x02\x102R\bevidence\x12F\n" +
+	"\vlibrary_key\x18\v \x01(\tB%\xbaH\"r 2\x1e^([a-z0-9][a-z0-9_-]{0,127})?$R\n" +
+	"libraryKey\x12L\n" +
+	"\x0etailor_answers\x18\f \x03(\v2\x1b.reliant.v1.GtmTailorAnswerB\b\xbaH\x05\x92\x01\x02\x10\x14R\rtailorAnswers\x12=\n" +
+	"\x15suggested_workflow_md\x18\r \x01(\tB\t\xbaH\x06r\x04\x18\xa0\x9c\x01R\x13suggestedWorkflowMd:\xa4\x01\xbaH\xa0\x01\x1a\x9d\x01\n" +
 	"\x15strategy_period_order\x12*period_end must not be before period_start\x1aXthis.period_start == '' || this.period_end == '' || this.period_end >= this.period_startB\t\n" +
 	"\a_statusB\v\n" +
 	"\t_category\"M\n" +
 	"\x16CreateStrategyResponse\x123\n" +
-	"\bstrategy\x18\x01 \x01(\v2\x17.reliant.v1.GtmStrategyR\bstrategy\"\x8a\x05\n" +
+	"\bstrategy\x18\x01 \x01(\v2\x17.reliant.v1.GtmStrategyR\bstrategy\"\xfb\a\n" +
 	"\x15UpdateStrategyRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x124\n" +
@@ -8779,7 +14366,13 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x06status\x18\t \x01(\x0e2\x1d.reliant.v1.GtmStrategyStatusB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x05R\x06status\x88\x01\x01\x12J\n" +
 	"\bcategory\x18\n" +
-	" \x01(\x0e2\x1f.reliant.v1.GtmStrategyCategoryB\b\xbaH\x05\x82\x01\x02\x10\x01H\x06R\bcategory\x88\x01\x01B\a\n" +
+	" \x01(\x0e2\x1f.reliant.v1.GtmStrategyCategoryB\b\xbaH\x05\x82\x01\x02\x10\x01H\x06R\bcategory\x88\x01\x01\x12'\n" +
+	"\abody_md\x18\v \x01(\tB\t\xbaH\x06r\x04\x18\xc0\x9a\fH\aR\x06bodyMd\x88\x01\x01\x127\n" +
+	"\bevidence\x18\f \x01(\v2\x1b.reliant.v1.GtmEvidenceListR\bevidence\x12K\n" +
+	"\vlibrary_key\x18\r \x01(\tB%\xbaH\"r 2\x1e^([a-z0-9][a-z0-9_-]{0,127})?$H\bR\n" +
+	"libraryKey\x88\x01\x01\x12F\n" +
+	"\x0etailor_answers\x18\x0e \x01(\v2\x1f.reliant.v1.GtmTailorAnswerListR\rtailorAnswers\x12B\n" +
+	"\x15suggested_workflow_md\x18\x0f \x01(\tB\t\xbaH\x06r\x04\x18\xa0\x9c\x01H\tR\x13suggestedWorkflowMd\x88\x01\x01B\a\n" +
 	"\x05_nameB\n" +
 	"\n" +
 	"\b_goal_mdB\x10\n" +
@@ -8787,7 +14380,11 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\r_period_startB\r\n" +
 	"\v_period_endB\t\n" +
 	"\a_statusB\v\n" +
-	"\t_category\"M\n" +
+	"\t_categoryB\n" +
+	"\n" +
+	"\b_body_mdB\x0e\n" +
+	"\f_library_keyB\x18\n" +
+	"\x16_suggested_workflow_md\"M\n" +
 	"\x16UpdateStrategyResponse\x123\n" +
 	"\bstrategy\x18\x01 \x01(\v2\x17.reliant.v1.GtmStrategyR\bstrategy\"\xb8\x01\n" +
 	"\x13ListChannelsRequest\x12\x1d\n" +
@@ -8802,7 +14399,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\"F\n" +
 	"\x12GetChannelResponse\x120\n" +
-	"\achannel\x18\x01 \x01(\v2\x16.reliant.v1.GtmChannelR\achannel\"\xd5\x05\n" +
+	"\achannel\x18\x01 \x01(\v2\x16.reliant.v1.GtmChannelR\achannel\"\xf4\a\n" +
 	"\x14CreateChannelRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12*\n" +
 	"\x03key\x18\x02 \x01(\tB\x18\xbaH\x15r\x132\x11^[a-z0-9-]{1,32}$R\x03key\x12\x1d\n" +
@@ -8814,11 +14411,37 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x16manual_instructions_md\x18\a \x01(\tR\x14manualInstructionsMd\x12E\n" +
 	"\x06status\x18\b \x01(\x0e2\x1c.reliant.v1.GtmChannelStatusB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x00R\x06status\x88\x01\x01\x12D\n" +
-	"\rchannel_types\x18\t \x03(\tB\x1f\xbaH\x1c\x92\x01\x19\x10 \"\x15r\x132\x11^[a-z0-9-]{1,32}$R\fchannelTypes:\xf8\x01\xbaH\xf4\x01\x1a\xf1\x01\n" +
+	"\rchannel_types\x18\t \x03(\tB\x1f\xbaH\x1c\x92\x01\x19\x10 \"\x15r\x132\x11^[a-z0-9-]{1,32}$R\fchannelTypes\x12+\n" +
+	"\ffrom_address\x18\n" +
+	" \x01(\tB\b\xbaH\x05r\x03\x18\xc0\x02R\vfromAddress\x12C\n" +
+	"\n" +
+	"utm_source\x18\v \x01(\tB$\xbaH!r\x1f2\x1d^$|^[a-z0-9][a-z0-9_-]{0,63}$R\tutmSource\x12C\n" +
+	"\n" +
+	"utm_medium\x18\f \x01(\tB$\xbaH!r\x1f2\x1d^$|^[a-z0-9][a-z0-9_-]{0,63}$R\tutmMedium\x12U\n" +
+	"\flink_tagging\x18\r \x01(\x0e2!.reliant.v1.GtmChannelLinkTaggingB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x01R\vlinkTagging\x88\x01\x01:\xf8\x01\xbaH\xf4\x01\x1a\xf1\x01\n" +
 	"\x18channel_mode_integration\x12kan INTEGRATED channel needs integration_kind; a MANUAL one takes neither integration_kind nor connection_id\x1ahthis.mode == 1 ? this.integration_kind != '' : (this.integration_kind == '' && this.connection_id == '')B\t\n" +
-	"\a_status\"I\n" +
+	"\a_statusB\x0f\n" +
+	"\r_link_tagging\"{\n" +
+	"\x16ListGmailSendAsRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x1d\n" +
+	"\n" +
+	"channel_id\x18\x02 \x01(\tR\tchannelId\x12#\n" +
+	"\rconnection_id\x18\x03 \x01(\tR\fconnectionId\"\xcf\x01\n" +
+	"\tGtmSendAs\x12\x14\n" +
+	"\x05email\x18\x01 \x01(\tR\x05email\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x1d\n" +
+	"\n" +
+	"is_primary\x18\x03 \x01(\bR\tisPrimary\x12\x1d\n" +
+	"\n" +
+	"is_default\x18\x04 \x01(\bR\tisDefault\x12/\n" +
+	"\x13verification_status\x18\x05 \x01(\tR\x12verificationStatus\x12\x1a\n" +
+	"\bsendable\x18\x06 \x01(\bR\bsendable\"w\n" +
+	"\x17ListGmailSendAsResponse\x123\n" +
+	"\taddresses\x18\x01 \x03(\v2\x15.reliant.v1.GtmSendAsR\taddresses\x12'\n" +
+	"\x0faliases_enabled\x18\x02 \x01(\bR\x0ealiasesEnabled\"I\n" +
 	"\x15CreateChannelResponse\x120\n" +
-	"\achannel\x18\x01 \x01(\v2\x16.reliant.v1.GtmChannelR\achannel\"\xa1\x05\n" +
+	"\achannel\x18\x01 \x01(\v2\x16.reliant.v1.GtmChannelR\achannel\"\xfe\a\n" +
 	"\x14UpdateChannelRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x124\n" +
@@ -8833,14 +14456,26 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x05R\x06status\x88\x01\x01\x12/\n" +
 	"\x03key\x18\n" +
 	" \x01(\tB\x18\xbaH\x15r\x132\x11^[a-z0-9-]{1,32}$H\x06R\x03key\x88\x01\x01\x12C\n" +
-	"\rchannel_types\x18\v \x01(\v2\x1e.reliant.v1.GtmChannelTypeListR\fchannelTypesB\a\n" +
+	"\rchannel_types\x18\v \x01(\v2\x1e.reliant.v1.GtmChannelTypeListR\fchannelTypes\x120\n" +
+	"\ffrom_address\x18\f \x01(\tB\b\xbaH\x05r\x03\x18\xc0\x02H\aR\vfromAddress\x88\x01\x01\x12H\n" +
+	"\n" +
+	"utm_source\x18\r \x01(\tB$\xbaH!r\x1f2\x1d^$|^[a-z0-9][a-z0-9_-]{0,63}$H\bR\tutmSource\x88\x01\x01\x12H\n" +
+	"\n" +
+	"utm_medium\x18\x0e \x01(\tB$\xbaH!r\x1f2\x1d^$|^[a-z0-9][a-z0-9_-]{0,63}$H\tR\tutmMedium\x88\x01\x01\x12U\n" +
+	"\flink_tagging\x18\x0f \x01(\x0e2!.reliant.v1.GtmChannelLinkTaggingB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\n" +
+	"R\vlinkTagging\x88\x01\x01B\a\n" +
 	"\x05_nameB\a\n" +
 	"\x05_modeB\x13\n" +
 	"\x11_integration_kindB\x10\n" +
 	"\x0e_connection_idB\x19\n" +
 	"\x17_manual_instructions_mdB\t\n" +
 	"\a_statusB\x06\n" +
-	"\x04_key\"I\n" +
+	"\x04_keyB\x0f\n" +
+	"\r_from_addressB\r\n" +
+	"\v_utm_sourceB\r\n" +
+	"\v_utm_mediumB\x0f\n" +
+	"\r_link_tagging\"I\n" +
 	"\x15UpdateChannelResponse\x120\n" +
 	"\achannel\x18\x01 \x01(\v2\x16.reliant.v1.GtmChannelR\achannel\"\xd6\x02\n" +
 	"\x11ListAssetsRequest\x12\x1d\n" +
@@ -8941,18 +14576,19 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x18\n" +
 	"\x03key\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x03key\"\\\n" +
 	"\x1fGetStrategyLibraryEntryResponse\x129\n" +
-	"\x05entry\x18\x01 \x01(\v2#.reliant.v1.GtmStrategyLibraryEntryR\x05entry\"\xdf\x01\n" +
+	"\x05entry\x18\x01 \x01(\v2#.reliant.v1.GtmStrategyLibraryEntryR\x05entry\"\xad\x02\n" +
 	"\x19UseLibraryStrategyRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12'\n" +
 	"\vlibrary_key\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"libraryKey\x122\n" +
 	"\x15create_first_campaign\x18\x03 \x01(\bR\x13createFirstCampaign\x124\n" +
 	"\rcampaign_name\x18\x04 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x01\x18\xc8\x01H\x00R\fcampaignName\x88\x01\x01B\x10\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xc8\x01H\x00R\fcampaignName\x88\x01\x01\x12L\n" +
+	"\x0etailor_answers\x18\x05 \x03(\v2\x1b.reliant.v1.GtmTailorAnswerB\b\xbaH\x05\x92\x01\x02\x10\x14R\rtailorAnswersB\x10\n" +
 	"\x0e_campaign_name\"\x86\x01\n" +
 	"\x1aUseLibraryStrategyResponse\x123\n" +
 	"\bstrategy\x18\x01 \x01(\v2\x17.reliant.v1.GtmStrategyR\bstrategy\x123\n" +
-	"\bcampaign\x18\x02 \x01(\v2\x17.reliant.v1.GtmCampaignR\bcampaign\"\xad\x02\n" +
+	"\bcampaign\x18\x02 \x01(\v2\x17.reliant.v1.GtmCampaignR\bcampaign\"\xb1\x02\n" +
 	"\x10ListIdeasRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x120\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x17.reliant.v1.GtmIdeaKindH\x00R\x04kind\x88\x01\x01\x126\n" +
@@ -8962,18 +14598,18 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\tpage_size\x18\x05 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xc8\x01(\x00R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x06 \x01(\tR\tpageTokenB\a\n" +
+	"page_token\x18\x06 \x01(\tR\tpageToken:\x02\x18\x01B\a\n" +
 	"\x05_kindB\t\n" +
 	"\a_statusB\x0e\n" +
-	"\f_campaign_id\"f\n" +
+	"\f_campaign_id\"j\n" +
 	"\x11ListIdeasResponse\x12)\n" +
 	"\x05ideas\x18\x01 \x03(\v2\x13.reliant.v1.GtmIdeaR\x05ideas\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"G\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken:\x02\x18\x01\"K\n" +
 	"\x0eGetIdeaRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
-	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\":\n" +
+	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id:\x02\x18\x01\">\n" +
 	"\x0fGetIdeaResponse\x12'\n" +
-	"\x04idea\x18\x01 \x01(\v2\x13.reliant.v1.GtmIdeaR\x04idea\"\xf7\x03\n" +
+	"\x04idea\x18\x01 \x01(\v2\x13.reliant.v1.GtmIdeaR\x04idea:\x02\x18\x01\"\xfb\x03\n" +
 	"\x11CreateIdeaRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x127\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x17.reliant.v1.GtmIdeaKindB\n" +
@@ -8989,9 +14625,9 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"libraryKey\x12L\n" +
 	"\x0etailor_answers\x18\t \x03(\v2\x1b.reliant.v1.GtmTailorAnswerB\b\xbaH\x05\x92\x01\x02\x10\x14R\rtailorAnswers\x12=\n" +
 	"\x15suggested_workflow_md\x18\n" +
-	" \x01(\tB\t\xbaH\x06r\x04\x18\xa0\x9c\x01R\x13suggestedWorkflowMd\"=\n" +
+	" \x01(\tB\t\xbaH\x06r\x04\x18\xa0\x9c\x01R\x13suggestedWorkflowMd:\x02\x18\x01\"A\n" +
 	"\x12CreateIdeaResponse\x12'\n" +
-	"\x04idea\x18\x01 \x01(\v2\x13.reliant.v1.GtmIdeaR\x04idea\"\x94\x05\n" +
+	"\x04idea\x18\x01 \x01(\v2\x13.reliant.v1.GtmIdeaR\x04idea:\x02\x18\x01\"\x98\x05\n" +
 	"\x11UpdateIdeaRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x124\n" +
@@ -9008,24 +14644,24 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"libraryKey\x88\x01\x01\x12F\n" +
 	"\x0etailor_answers\x18\n" +
 	" \x01(\v2\x1f.reliant.v1.GtmTailorAnswerListR\rtailorAnswers\x12B\n" +
-	"\x15suggested_workflow_md\x18\v \x01(\tB\t\xbaH\x06r\x04\x18\xa0\x9c\x01H\x05R\x13suggestedWorkflowMd\x88\x01\x01B\a\n" +
+	"\x15suggested_workflow_md\x18\v \x01(\tB\t\xbaH\x06r\x04\x18\xa0\x9c\x01H\x05R\x13suggestedWorkflowMd\x88\x01\x01:\x02\x18\x01B\a\n" +
 	"\x05_kindB\b\n" +
 	"\x06_titleB\n" +
 	"\n" +
 	"\b_body_mdB\x0e\n" +
 	"\f_campaign_idB\x0e\n" +
 	"\f_library_keyB\x18\n" +
-	"\x16_suggested_workflow_md\"=\n" +
+	"\x16_suggested_workflow_md\"A\n" +
 	"\x12UpdateIdeaResponse\x12'\n" +
-	"\x04idea\x18\x01 \x01(\v2\x13.reliant.v1.GtmIdeaR\x04idea\"\xc2\x01\n" +
+	"\x04idea\x18\x01 \x01(\v2\x13.reliant.v1.GtmIdeaR\x04idea:\x02\x18\x01\"\xc6\x01\n" +
 	"\x14SetIdeaStatusRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x124\n" +
 	"\x11expected_revision\x18\x03 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x10expectedRevision\x12=\n" +
 	"\x06status\x18\x04 \x01(\x0e2\x19.reliant.v1.GtmIdeaStatusB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06status\"@\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06status:\x02\x18\x01\"D\n" +
 	"\x15SetIdeaStatusResponse\x12'\n" +
-	"\x04idea\x18\x01 \x01(\v2\x13.reliant.v1.GtmIdeaR\x04idea\"\xfa\x01\n" +
+	"\x04idea\x18\x01 \x01(\v2\x13.reliant.v1.GtmIdeaR\x04idea:\x02\x18\x01\"\xfa\x01\n" +
 	"\x14ListCampaignsRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12:\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1d.reliant.v1.GtmCampaignStatusH\x00R\x06status\x88\x01\x01\x12'\n" +
@@ -9042,13 +14678,13 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"K\n" +
 	"\x12GetCampaignRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
-	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\"\xf6\x01\n" +
+	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\"\xfa\x01\n" +
 	"\x13GetCampaignResponse\x123\n" +
-	"\bcampaign\x18\x01 \x01(\v2\x17.reliant.v1.GtmCampaignR\bcampaign\x12)\n" +
-	"\x05ideas\x18\x02 \x03(\v2\x13.reliant.v1.GtmIdeaR\x05ideas\x12)\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x17.reliant.v1.GtmCampaignR\bcampaign\x12-\n" +
+	"\x05ideas\x18\x02 \x03(\v2\x13.reliant.v1.GtmIdeaB\x02\x18\x01R\x05ideas\x12)\n" +
 	"\x05items\x18\x03 \x03(\v2\x13.reliant.v1.GtmItemR\x05items\x12\x1c\n" +
 	"\ttruncated\x18\x04 \x01(\bR\ttruncated\x126\n" +
-	"\bcoverage\x18\x05 \x03(\v2\x1a.reliant.v1.GtmCoverageRowR\bcoverage\"\xe5\x03\n" +
+	"\bcoverage\x18\x05 \x03(\v2\x1a.reliant.v1.GtmCoverageRowR\bcoverage\"\x9b\x05\n" +
 	"\x15CreateCampaignRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x1e\n" +
 	"\x04name\x18\x02 \x01(\tB\n" +
@@ -9058,14 +14694,18 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"period_end\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tperiodEnd\x12F\n" +
 	"\x06status\x18\x06 \x01(\x0e2\x1d.reliant.v1.GtmCampaignStatusB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x00R\x06status\x88\x01\x01\x12'\n" +
-	"\vstrategy_id\x18\a \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x00R\x06status\x88\x01\x01\x12\x1f\n" +
+	"\vstrategy_id\x18\a \x01(\tR\n" +
 	"strategyId\x12.\n" +
 	"\x13planned_channel_ids\x18\b \x03(\tR\x11plannedChannelIds\x12S\n" +
-	"\x0fplanned_formats\x18\t \x03(\x0e2\x19.reliant.v1.GtmItemFormatB\x0f\xbaH\f\x92\x01\t\"\a\x82\x01\x04\x10\x01 \x00R\x0eplannedFormatsB\t\n" +
+	"\x0fplanned_formats\x18\t \x03(\x0e2\x19.reliant.v1.GtmItemFormatB\x0f\xbaH\f\x92\x01\t\"\a\x82\x01\x04\x10\x01 \x00R\x0eplannedFormats\x12F\n" +
+	"\ftemplate_key\x18\n" +
+	" \x01(\tB#\xbaH \xd8\x01\x01r\x1b2\x19^[a-z0-9][a-z0-9-]{0,63}$R\vtemplateKey\x12,\n" +
+	"\fdirection_md\x18\v \x01(\tB\t\xbaH\x06r\x04\x18\xa0\x9c\x01R\vdirectionMd\x12F\n" +
+	"\futm_campaign\x18\f \x01(\tB#\xbaH r\x1e2\x1c^$|^[a-z0-9][a-z0-9-]{0,63}$R\vutmCampaignB\t\n" +
 	"\a_status\"M\n" +
 	"\x16CreateCampaignResponse\x123\n" +
-	"\bcampaign\x18\x01 \x01(\v2\x17.reliant.v1.GtmCampaignR\bcampaign\"\xce\x05\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x17.reliant.v1.GtmCampaignR\bcampaign\"\xe4\x06\n" +
 	"\x15UpdateCampaignRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x124\n" +
@@ -9080,17 +14720,67 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x10clear_period_end\x18\t \x01(\bR\x0eclearPeriodEnd\x12F\n" +
 	"\x06status\x18\n" +
 	" \x01(\x0e2\x1d.reliant.v1.GtmCampaignStatusB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x02R\x06status\x88\x01\x01\x12-\n" +
-	"\vstrategy_id\x18\v \x01(\tB\a\xbaH\x04r\x02\x10\x01H\x03R\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x02R\x06status\x88\x01\x01\x12$\n" +
+	"\vstrategy_id\x18\v \x01(\tH\x03R\n" +
 	"strategyId\x88\x01\x01\x12L\n" +
 	"\x13planned_channel_ids\x18\f \x01(\v2\x1c.reliant.v1.GtmChannelIdListR\x11plannedChannelIds\x12F\n" +
-	"\x0fplanned_formats\x18\r \x01(\v2\x1d.reliant.v1.GtmItemFormatListR\x0eplannedFormatsB\a\n" +
+	"\x0fplanned_formats\x18\r \x01(\v2\x1d.reliant.v1.GtmItemFormatListR\x0eplannedFormats\x121\n" +
+	"\fdirection_md\x18\x0e \x01(\tB\t\xbaH\x06r\x04\x18\xa0\x9c\x01H\x04R\vdirectionMd\x88\x01\x01\x12H\n" +
+	"\futm_campaign\x18\x0f \x01(\tB \xbaH\x1dr\x1b2\x19^[a-z0-9][a-z0-9-]{0,63}$H\x05R\vutmCampaign\x88\x01\x01B\a\n" +
 	"\x05_nameB\a\n" +
 	"\x05_goalB\t\n" +
 	"\a_statusB\x0e\n" +
-	"\f_strategy_id\"M\n" +
+	"\f_strategy_idB\x0f\n" +
+	"\r_direction_mdB\x0f\n" +
+	"\r_utm_campaign\"\xee\x01\n" +
+	"\x1dGetCampaignAttributionRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12'\n" +
+	"\vcampaign_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
+	"campaignId\x12.\n" +
+	"\x04from\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
+	"\x02to\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12)\n" +
+	"\venvironment\x18\x05 \x01(\tB\a\xbaH\x04r\x02\x18@R\venvironment\"\xbc\x03\n" +
+	"\x11GtmAttributionRow\x12!\n" +
+	"\futm_campaign\x18\x01 \x01(\tR\vutmCampaign\x12\x1f\n" +
+	"\vutm_content\x18\x02 \x01(\tR\n" +
+	"utmContent\x12\x1d\n" +
+	"\n" +
+	"utm_source\x18\x03 \x01(\tR\tutmSource\x12\x17\n" +
+	"\aitem_id\x18\x04 \x01(\tR\x06itemId\x12\x1d\n" +
+	"\n" +
+	"item_title\x18\x05 \x01(\tR\titemTitle\x12:\n" +
+	"\vitem_format\x18\x06 \x01(\x0e2\x19.reliant.v1.GtmItemFormatR\n" +
+	"itemFormat\x12\x1d\n" +
+	"\n" +
+	"email_step\x18\a \x01(\x05R\temailStep\x12\x1d\n" +
+	"\n" +
+	"channel_id\x18\b \x01(\tR\tchannelId\x12!\n" +
+	"\fvisitor_days\x18\t \x01(\x03R\vvisitorDays\x12.\n" +
+	"\x13visitor_days_hidden\x18\n" +
+	" \x01(\bR\x11visitorDaysHidden\x12\x18\n" +
+	"\asignups\x18\v \x01(\x03R\asignups\x12%\n" +
+	"\x0esignups_hidden\x18\f \x01(\bR\rsignupsHidden\"\xac\x01\n" +
+	"\x15GtmAttributionChannel\x12\x1d\n" +
+	"\n" +
+	"utm_source\x18\x01 \x01(\tR\tutmSource\x12\x1d\n" +
+	"\n" +
+	"channel_id\x18\x02 \x01(\tR\tchannelId\x12!\n" +
+	"\fvisitor_days\x18\x03 \x01(\x03R\vvisitorDays\x12\x18\n" +
+	"\asignups\x18\x04 \x01(\x03R\asignups\x12\x18\n" +
+	"\apartial\x18\x05 \x01(\bR\apartial\"\x8a\x03\n" +
+	"\x1eGetCampaignAttributionResponse\x121\n" +
+	"\x04rows\x18\x01 \x03(\v2\x1d.reliant.v1.GtmAttributionRowR\x04rows\x12=\n" +
+	"\bchannels\x18\x02 \x03(\v2!.reliant.v1.GtmAttributionChannelR\bchannels\x12#\n" +
+	"\rhidden_groups\x18\x03 \x01(\x05R\fhiddenGroups\x12\x1c\n" +
+	"\ttruncated\x18\x04 \x01(\bR\ttruncated\x12\x16\n" +
+	"\x06caveat\x18\x05 \x01(\tR\x06caveat\x12.\n" +
+	"\x04from\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
+	"\x02to\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12 \n" +
+	"\venvironment\x18\b \x01(\tR\venvironment\x12\x1d\n" +
+	"\n" +
+	"not_tagged\x18\t \x01(\bR\tnotTagged\"M\n" +
 	"\x16UpdateCampaignResponse\x123\n" +
-	"\bcampaign\x18\x01 \x01(\v2\x17.reliant.v1.GtmCampaignR\bcampaign\"\x97\x05\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x17.reliant.v1.GtmCampaignR\bcampaign\"\xa9\a\n" +
 	"\x10ListItemsRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12$\n" +
 	"\vcampaign_id\x18\x02 \x01(\tH\x00R\n" +
@@ -9104,12 +14794,24 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"page_token\x18\b \x01(\tR\tpageToken\x12\"\n" +
 	"\n" +
-	"channel_id\x18\t \x01(\tH\x03R\tchannelId\x88\x01\x01:\xaa\x01\xbaH\xa6\x01\x1a\xa3\x01\n" +
+	"channel_id\x18\t \x01(\tH\x03R\tchannelId\x88\x01\x01\x129\n" +
+	"\n" +
+	"due_before\x18# \x01(\v2\x1a.google.protobuf.TimestampR\tdueBefore\x12%\n" +
+	"\ffollow_up_of\x18$ \x01(\tH\x04R\n" +
+	"followUpOf\x88\x01\x01\x12*\n" +
+	"\x0eneeds_response\x18% \x01(\bH\x05R\rneedsResponse\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"contact_id\x18& \x01(\tH\x06R\tcontactId\x88\x01\x01\x12\x1e\n" +
+	"\bevent_id\x18' \x01(\tH\aR\aeventId\x88\x01\x01:\xaa\x01\xbaH\xa6\x01\x1a\xa3\x01\n" +
 	"\x15scheduled_range_order\x12)scheduled_to must be after scheduled_from\x1a_!has(this.scheduled_from) || !has(this.scheduled_to) || this.scheduled_to > this.scheduled_fromB\x0e\n" +
 	"\f_campaign_idB\t\n" +
 	"\a_formatB\t\n" +
 	"\a_statusB\r\n" +
-	"\v_channel_id\"f\n" +
+	"\v_channel_idB\x0f\n" +
+	"\r_follow_up_ofB\x11\n" +
+	"\x0f_needs_responseB\r\n" +
+	"\v_contact_idB\v\n" +
+	"\t_event_id\"f\n" +
 	"\x11ListItemsResponse\x12)\n" +
 	"\x05items\x18\x01 \x03(\v2\x13.reliant.v1.GtmItemR\x05items\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"G\n" +
@@ -9117,7 +14819,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\":\n" +
 	"\x0fGetItemResponse\x12'\n" +
-	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"\xd3\x03\n" +
+	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"\xcc\x06\n" +
 	"\x11CreateItemRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12=\n" +
 	"\x06format\x18\x02 \x01(\x0e2\x19.reliant.v1.GtmItemFormatB\n" +
@@ -9128,19 +14830,32 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"channel_id\x18\x05 \x01(\tR\tchannelId\x12\x1f\n" +
 	"\vcampaign_id\x18\x06 \x01(\tR\n" +
-	"campaignId\x12\x17\n" +
-	"\aidea_id\x18\a \x01(\tR\x06ideaId\x12=\n" +
+	"campaignId\x12\x1b\n" +
+	"\aidea_id\x18\a \x01(\tB\x02\x18\x01R\x06ideaId\x12=\n" +
 	"\fscheduled_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\vscheduledAt\x12\x19\n" +
 	"\bemail_to\x18\t \x03(\tR\aemailTo\x12#\n" +
 	"\remail_subject\x18\n" +
 	" \x01(\tR\femailSubject\x12B\n" +
 	"\x06status\x18\v \x01(\x0e2\x19.reliant.v1.GtmItemStatusB\n" +
-	"\xbaH\a\x82\x01\x04\x18\x01\x18\x02H\x00R\x06status\x88\x01\x01B\t\n" +
-	"\a_status\"=\n" +
+	"\xbaH\a\x82\x01\x04\x18\x01\x18\x02H\x00R\x06status\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"contact_id\x18\f \x01(\tR\tcontactId\x12.\n" +
+	"\x14follow_up_of_item_id\x18\r \x01(\tR\x10followUpOfItemId\x12:\n" +
+	"\x14follow_up_after_days\x18\x0e \x01(\x05B\t\xbaH\x06\x1a\x04\x18<(\x00R\x11followUpAfterDays\x12 \n" +
+	"\tin_thread\x18\x0f \x01(\bH\x01R\binThread\x88\x01\x01\x12@\n" +
+	"\x0epublish_pr_url\x18\x10 \x01(\tB\x1a\xbaH\x17r\x15\x18\x80\x102\x10^(https?://.+)?$R\fpublishPrUrl\x12\x19\n" +
+	"\bevent_id\x18\x11 \x01(\tR\aeventId\x12K\n" +
+	"\vutm_tagging\x18\x12 \x01(\x0e2\x19.reliant.v1.GtmUtmTaggingB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x02R\n" +
+	"utmTagging\x88\x01\x01B\t\n" +
+	"\a_statusB\f\n" +
+	"\n" +
+	"_in_threadB\x0e\n" +
+	"\f_utm_tagging\"=\n" +
 	"\x12CreateItemResponse\x12'\n" +
 	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"2\n" +
 	"\x12GtmEmailRecipients\x12\x1c\n" +
-	"\taddresses\x18\x01 \x03(\tR\taddresses\"\xc8\x06\n" +
+	"\taddresses\x18\x01 \x03(\tR\taddresses\"\x87\v\n" +
 	"\x11UpdateItemRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x124\n" +
@@ -9153,8 +14868,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"channel_id\x18\a \x01(\tH\x03R\tchannelId\x88\x01\x01\x12$\n" +
 	"\vcampaign_id\x18\b \x01(\tH\x04R\n" +
-	"campaignId\x88\x01\x01\x12\x1c\n" +
-	"\aidea_id\x18\t \x01(\tH\x05R\x06ideaId\x88\x01\x01\x12=\n" +
+	"campaignId\x88\x01\x01\x12 \n" +
+	"\aidea_id\x18\t \x01(\tB\x02\x18\x01H\x05R\x06ideaId\x88\x01\x01\x12=\n" +
 	"\fscheduled_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\vscheduledAt\x12,\n" +
 	"\x12clear_scheduled_at\x18\v \x01(\bR\x10clearScheduledAt\x129\n" +
@@ -9162,7 +14877,19 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\remail_subject\x18\r \x01(\tH\x06R\femailSubject\x88\x01\x01\x12B\n" +
 	"\x06status\x18\x0e \x01(\x0e2\x19.reliant.v1.GtmItemStatusB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\aR\x06status\x88\x01\x01\x12D\n" +
-	"\rpublished_url\x18\x0f \x01(\tB\x1a\xbaH\x17r\x15\x18\x80\x102\x10^(https?://.+)?$H\bR\fpublishedUrl\x88\x01\x01B\t\n" +
+	"\rpublished_url\x18\x0f \x01(\tB\x1a\xbaH\x17r\x15\x18\x80\x102\x10^(https?://.+)?$H\bR\fpublishedUrl\x88\x01\x01\x126\n" +
+	"\x0ffeedback_reason\x18\x1e \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fH\tR\x0efeedbackReason\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"contact_id\x18\x10 \x01(\tH\n" +
+	"R\tcontactId\x88\x01\x01\x123\n" +
+	"\x14follow_up_of_item_id\x18\x1f \x01(\tH\vR\x10followUpOfItemId\x88\x01\x01\x12?\n" +
+	"\x14follow_up_after_days\x18  \x01(\x05B\t\xbaH\x06\x1a\x04\x18<(\x01H\fR\x11followUpAfterDays\x88\x01\x01\x12 \n" +
+	"\tin_thread\x18! \x01(\bH\rR\binThread\x88\x01\x01\x12E\n" +
+	"\x0epublish_pr_url\x18\" \x01(\tB\x1a\xbaH\x17r\x15\x18\x80\x102\x10^(https?://.+)?$H\x0eR\fpublishPrUrl\x88\x01\x01\x12\x1e\n" +
+	"\bevent_id\x18# \x01(\tH\x0fR\aeventId\x88\x01\x01\x12K\n" +
+	"\vutm_tagging\x18$ \x01(\x0e2\x19.reliant.v1.GtmUtmTaggingB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x10R\n" +
+	"utmTagging\x88\x01\x01B\t\n" +
 	"\a_formatB\b\n" +
 	"\x06_titleB\n" +
 	"\n" +
@@ -9173,7 +14900,16 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\b_idea_idB\x10\n" +
 	"\x0e_email_subjectB\t\n" +
 	"\a_statusB\x10\n" +
-	"\x0e_published_url\"=\n" +
+	"\x0e_published_urlB\x12\n" +
+	"\x10_feedback_reasonB\r\n" +
+	"\v_contact_idB\x17\n" +
+	"\x15_follow_up_of_item_idB\x17\n" +
+	"\x15_follow_up_after_daysB\f\n" +
+	"\n" +
+	"_in_threadB\x11\n" +
+	"\x0f_publish_pr_urlB\v\n" +
+	"\t_event_idB\x0e\n" +
+	"\f_utm_tagging\"=\n" +
 	"\x12UpdateItemResponse\x12'\n" +
 	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"\xc9\x01\n" +
 	"\x16ResolveItemSendRequest\x12\x1d\n" +
@@ -9183,18 +14919,78 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x10gmail_message_id\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x10\x01H\x00R\x0egmailMessageId\x88\x01\x01B\x13\n" +
 	"\x11_gmail_message_id\"B\n" +
 	"\x17ResolveItemSendResponse\x12'\n" +
-	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"6\n" +
+	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"\x80\x02\n" +
+	"\x1cRecordItemPublicationRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
+	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x12%\n" +
+	"\n" +
+	"channel_id\x18\x03 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\tchannelId\x121\n" +
+	"\bpost_url\x18\x04 \x01(\tB\x16\xbaH\x13r\x11\x18\x80\x102\f^https://.+$R\apostUrl\x129\n" +
+	"\x11expected_revision\x18\x05 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00H\x00R\x10expectedRevision\x88\x01\x01B\x14\n" +
+	"\x12_expected_revision\"\xa2\x01\n" +
+	"\x18PublishItemToBlogRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
+	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x129\n" +
+	"\x11expected_revision\x18\x03 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00H\x00R\x10expectedRevision\x88\x01\x01B\x14\n" +
+	"\x12_expected_revision\"\xab\x01\n" +
+	"\x19PublishItemToBlogResponse\x12'\n" +
+	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\x12<\n" +
+	"\vpublication\x18\x02 \x01(\v2\x1a.reliant.v1.GtmPublicationR\vpublication\x12'\n" +
+	"\x04blog\x18\x03 \x01(\v2\x13.reliant.v1.GtmBlogR\x04blog\"U\n" +
+	"\x1cUnpublishItemFromBlogRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
+	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\"\xaf\x01\n" +
+	"\x1dUnpublishItemFromBlogResponse\x12'\n" +
+	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\x12<\n" +
+	"\vpublication\x18\x02 \x01(\v2\x1a.reliant.v1.GtmPublicationR\vpublication\x12'\n" +
+	"\x04blog\x18\x03 \x01(\v2\x13.reliant.v1.GtmBlogR\x04blog\"\x86\x01\n" +
+	"\x1dRecordItemPublicationResponse\x12'\n" +
+	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\x12<\n" +
+	"\vpublication\x18\x02 \x01(\v2\x1a.reliant.v1.GtmPublicationR\vpublication\"\x87\x01\n" +
+	"\x18MarkItemEmailSentRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
+	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x124\n" +
+	"\x11expected_revision\x18\x03 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x10expectedRevision\"D\n" +
+	"\x19MarkItemEmailSentResponse\x12'\n" +
+	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"\x87\x01\n" +
+	"\x1fListPositioningRevisionsRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12&\n" +
+	"\tpage_size\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\"\x8c\x01\n" +
+	" ListPositioningRevisionsResponse\x12@\n" +
+	"\trevisions\x18\x01 \x03(\v2\".reliant.v1.GtmPositioningRevisionR\trevisions\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x9d\x01\n" +
+	"!RestorePositioningRevisionRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12#\n" +
+	"\brevision\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\brevision\x124\n" +
+	"\x11expected_revision\x18\x03 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x10expectedRevision\"b\n" +
+	"\"RestorePositioningRevisionResponse\x12<\n" +
+	"\vpositioning\x18\x01 \x01(\v2\x1a.reliant.v1.GtmPositioningR\vpositioning\"<\n" +
+	"\x1bGetFirstPartySourcesRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"Z\n" +
+	"\x1cGetFirstPartySourcesResponse\x12:\n" +
+	"\asources\x18\x01 \x01(\v2 .reliant.v1.GtmFirstPartySourcesR\asources\"\xe8\x01\n" +
+	"\x1eUpdateFirstPartySourcesRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x124\n" +
+	"\x11expected_revision\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x10expectedRevision\x12\"\n" +
+	"\adomains\x18\x03 \x03(\tB\b\xbaH\x05\x92\x01\x02\x102R\adomains\x12\x1e\n" +
+	"\x05repos\x18\x04 \x03(\tB\b\xbaH\x05\x92\x01\x02\x102R\x05repos\x12-\n" +
+	"\rproduct_names\x18\x05 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10\x14R\fproductNames\"]\n" +
+	"\x1fUpdateFirstPartySourcesResponse\x12:\n" +
+	"\asources\x18\x01 \x01(\v2 .reliant.v1.GtmFirstPartySourcesR\asources\"6\n" +
 	"\x15GetPositioningRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"V\n" +
 	"\x16GetPositioningResponse\x12<\n" +
-	"\vpositioning\x18\x01 \x01(\v2\x1a.reliant.v1.GtmPositioningR\vpositioning\"\xdc\x02\n" +
+	"\vpositioning\x18\x01 \x01(\v2\x1a.reliant.v1.GtmPositioningR\vpositioning\"\x8c\x03\n" +
 	"\x18UpdatePositioningRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x124\n" +
 	"\x11expected_revision\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x10expectedRevision\x12%\n" +
 	"\x0epositioning_md\x18\x03 \x01(\tR\rpositioningMd\x12\x1c\n" +
 	"\taudiences\x18\x04 \x03(\tR\taudiences\x12J\n" +
 	"\rbusiness_type\x18\x05 \x01(\x0e2\x1b.reliant.v1.GtmBusinessTypeB\b\xbaH\x05\x82\x01\x02\x10\x01R\fbusinessType\x12Z\n" +
-	"\x0fbusiness_models\x18\x06 \x03(\x0e2\x1c.reliant.v1.GtmBusinessModelB\x13\xbaH\x10\x92\x01\r\x10\b\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\x0ebusinessModels\"Y\n" +
+	"\x0fbusiness_models\x18\x06 \x03(\x0e2\x1c.reliant.v1.GtmBusinessModelB\x13\xbaH\x10\x92\x01\r\x10\b\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\x0ebusinessModels\x12.\n" +
+	"\x13confirmed_by_person\x18\a \x01(\bR\x11confirmedByPerson\"Y\n" +
 	"\x19UpdatePositioningResponse\x12<\n" +
 	"\vpositioning\x18\x01 \x01(\v2\x1a.reliant.v1.GtmPositioningR\vpositioning\"\xb2\x02\n" +
 	"\x11ListClaimsRequest\x12\x1d\n" +
@@ -9211,7 +15007,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\a_search\"j\n" +
 	"\x12ListClaimsResponse\x12,\n" +
 	"\x06claims\x18\x01 \x03(\v2\x14.reliant.v1.GtmClaimR\x06claims\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xe3\x06\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x98\a\n" +
 	"\x12UpsertClaimRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x124\n" +
@@ -9229,14 +15025,17 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x15expires_or_recheck_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x12expiresOrRecheckAt\x12<\n" +
 	"\x1bclear_expires_or_recheck_at\x18\n" +
 	" \x01(\bR\x17clearExpiresOrRecheckAt\x12\x19\n" +
-	"\x05notes\x18\v \x01(\tH\x05R\x05notes\x88\x01\x01:\xcc\x01\xbaH\xc8\x01\x1a\xc5\x01\n" +
+	"\x05notes\x18\v \x01(\tH\x05R\x05notes\x88\x01\x01\x12'\n" +
+	"\aexcerpt\x18\f \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fH\x06R\aexcerpt\x88\x01\x01:\xcc\x01\xbaH\xc8\x01\x1a\xc5\x01\n" +
 	"\x12upsert_claim_shape\x12Za create (id empty) needs text and category; a change (id set) needs expected_revision > 0\x1aSthis.id == '' ? (has(this.text) && has(this.category)) : this.expected_revision > 0B\a\n" +
 	"\x05_textB\v\n" +
 	"\t_categoryB\t\n" +
 	"\a_statusB\r\n" +
 	"\v_source_urlB\x0e\n" +
 	"\f_source_kindB\b\n" +
-	"\x06_notes\"[\n" +
+	"\x06_notesB\n" +
+	"\n" +
+	"\b_excerpt\"[\n" +
 	"\x13UpsertClaimResponse\x12*\n" +
 	"\x05claim\x18\x01 \x01(\v2\x14.reliant.v1.GtmClaimR\x05claim\x12\x18\n" +
 	"\acreated\x18\x02 \x01(\bR\acreated\"R\n" +
@@ -9245,34 +15044,184 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x04text\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x18\xc0\x9a\fR\x04text\"j\n" +
 	"\x13CheckClaimsResponse\x127\n" +
 	"\bfindings\x18\x01 \x03(\v2\x1b.reliant.v1.GtmClaimFindingR\bfindings\x12\x1a\n" +
-	"\bblocking\x18\x02 \x01(\bR\bblocking*y\n" +
+	"\bblocking\x18\x02 \x01(\bR\bblocking\"\xbf\a\n" +
+	"\vGtmAutoRule\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
+	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12/\n" +
+	"\x04kind\x18\x04 \x01(\x0e2\x1b.reliant.v1.GtmAutoRuleKindR\x04kind\x12\x18\n" +
+	"\aenabled\x18\x05 \x01(\bR\aenabled\x12#\n" +
+	"\rall_campaigns\x18\x06 \x01(\bR\fallCampaigns\x12!\n" +
+	"\fcampaign_ids\x18\a \x03(\tR\vcampaignIds\x123\n" +
+	"\aformats\x18\b \x03(\x0e2\x19.reliant.v1.GtmItemFormatR\aformats\x12.\n" +
+	"\x13allow_any_recipient\x18\t \x01(\bR\x11allowAnyRecipient\x12'\n" +
+	"\x0fallowed_domains\x18\n" +
+	" \x03(\tR\x0eallowedDomains\x12+\n" +
+	"\x11allowed_addresses\x18\v \x03(\tR\x10allowedAddresses\x12\x1d\n" +
+	"\n" +
+	"hourly_cap\x18\f \x01(\x05R\thourlyCap\x12\x1b\n" +
+	"\tdaily_cap\x18\r \x01(\x05R\bdailyCap\x12#\n" +
+	"\rconnection_id\x18\x0e \x01(\tR\fconnectionId\x12%\n" +
+	"\x0esender_address\x18\x0f \x01(\tR\rsenderAddress\x12(\n" +
+	"\x10send_from_review\x18\x10 \x01(\bR\x0esendFromReview\x12\x1d\n" +
+	"\n" +
+	"created_by\x18\x11 \x01(\tR\tcreatedBy\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\x12 \x01(\tR\tupdatedBy\x12\x1a\n" +
+	"\brevision\x18\x13 \x01(\x05R\brevision\x129\n" +
+	"\n" +
+	"created_at\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"updated_at\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12!\n" +
+	"\ffrom_address\x18\x16 \x01(\tR\vfromAddress\x12#\n" +
+	"\rpaused_reason\x18\x17 \x01(\tR\fpausedReason\x12$\n" +
+	"\x0epaused_item_id\x18\x18 \x01(\tR\fpausedItemId\x127\n" +
+	"\tpaused_at\x18\x19 \x01(\v2\x1a.google.protobuf.TimestampR\bpausedAt\"\xff\x04\n" +
+	"\x13GtmAutoRuleSettings\x12\x1e\n" +
+	"\x04name\x18\x01 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xc8\x01R\x04name\x12\x18\n" +
+	"\aenabled\x18\x02 \x01(\bR\aenabled\x12#\n" +
+	"\rall_campaigns\x18\x03 \x01(\bR\fallCampaigns\x12+\n" +
+	"\fcampaign_ids\x18\x04 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\vcampaignIds\x12J\n" +
+	"\aformats\x18\x05 \x03(\x0e2\x19.reliant.v1.GtmItemFormatB\x15\xbaH\x12\x92\x01\x0f\b\x01\x10\b\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\aformats\x12.\n" +
+	"\x13allow_any_recipient\x18\x06 \x01(\bR\x11allowAnyRecipient\x121\n" +
+	"\x0fallowed_domains\x18\a \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x0eallowedDomains\x126\n" +
+	"\x11allowed_addresses\x18\b \x03(\tB\t\xbaH\x06\x92\x01\x03\x10\xc8\x01R\x10allowedAddresses\x12)\n" +
+	"\n" +
+	"hourly_cap\x18\t \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\thourlyCap\x12'\n" +
+	"\tdaily_cap\x18\n" +
+	" \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\x90N(\x00R\bdailyCap\x12#\n" +
+	"\rconnection_id\x18\v \x01(\tR\fconnectionId\x12%\n" +
+	"\x0esender_address\x18\f \x01(\tR\rsenderAddress\x12(\n" +
+	"\x10send_from_review\x18\r \x01(\bR\x0esendFromReview\x12+\n" +
+	"\ffrom_address\x18\x0e \x01(\tB\b\xbaH\x05r\x03\x18\xc0\x02R\vfromAddress\"\xef\x04\n" +
+	"\rGtmAutoAction\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
+	"\arule_id\x18\x02 \x01(\tR\x06ruleId\x12#\n" +
+	"\rrule_revision\x18\x03 \x01(\x05R\fruleRevision\x12\x1b\n" +
+	"\trule_name\x18\x04 \x01(\tR\bruleName\x12\x1a\n" +
+	"\bapprover\x18\x05 \x01(\tR\bapprover\x12\x17\n" +
+	"\aitem_id\x18\x06 \x01(\tR\x06itemId\x125\n" +
+	"\x06action\x18\a \x01(\x0e2\x1d.reliant.v1.GtmAutoActionKindR\x06action\x12!\n" +
+	"\fcontent_hash\x18\b \x01(\tR\vcontentHash\x12:\n" +
+	"\aoutcome\x18\t \x01(\x0e2 .reliant.v1.GtmAutoActionOutcomeR\aoutcome\x12(\n" +
+	"\x10gmail_message_id\x18\n" +
+	" \x01(\tR\x0egmailMessageId\x12(\n" +
+	"\x10send_from_review\x18\v \x01(\bR\x0esendFromReview\x12:\n" +
+	"\vfrom_status\x18\f \x01(\x0e2\x19.reliant.v1.GtmItemStatusR\n" +
+	"fromStatus\x129\n" +
+	"\n" +
+	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x12\n" +
+	"\x04text\x18\x0e \x01(\tR\x04text\x12&\n" +
+	"\x0frule_created_by\x18\x0f \x01(\tR\rruleCreatedBy\x12!\n" +
+	"\ffrom_address\x18\x10 \x01(\tR\vfromAddress\"\x80\x01\n" +
+	"\x0eGtmSuppression\x12\x14\n" +
+	"\x05entry\x18\x01 \x01(\tR\x05entry\x12\x1d\n" +
+	"\n" +
+	"created_by\x18\x02 \x01(\tR\tcreatedBy\x129\n" +
+	"\n" +
+	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\";\n" +
+	"\x1aGetApprovalSettingsRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"\xfa\x01\n" +
+	"\x1bGetApprovalSettingsResponse\x12\x16\n" +
+	"\x06paused\x18\x01 \x01(\bR\x06paused\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\x02 \x01(\tR\tupdatedBy\x129\n" +
+	"\n" +
+	"updated_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12-\n" +
+	"\x05rules\x18\x04 \x03(\v2\x17.reliant.v1.GtmAutoRuleR\x05rules\x12\x1d\n" +
+	"\n" +
+	"hourly_cap\x18\x05 \x01(\x05R\thourlyCap\x12\x1b\n" +
+	"\tdaily_cap\x18\x06 \x01(\x05R\bdailyCap\"\x8b\x01\n" +
+	"\x16SetAutoSendCapsRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12)\n" +
+	"\n" +
+	"hourly_cap\x18\x02 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\xe8\a(\x01R\thourlyCap\x12'\n" +
+	"\tdaily_cap\x18\x03 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\x90N(\x01R\bdailyCap\"U\n" +
+	"\x17SetAutoSendCapsResponse\x12\x1d\n" +
+	"\n" +
+	"hourly_cap\x18\x01 \x01(\x05R\thourlyCap\x12\x1b\n" +
+	"\tdaily_cap\x18\x02 \x01(\x05R\bdailyCap\"R\n" +
+	"\x19SetAutoRulesPausedRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
+	"\x06paused\x18\x02 \x01(\bR\x06paused\"4\n" +
+	"\x1aSetAutoRulesPausedResponse\x12\x16\n" +
+	"\x06paused\x18\x01 \x01(\bR\x06paused\"\xb8\x01\n" +
+	"\x15CreateAutoRuleRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12;\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x1b.reliant.v1.GtmAutoRuleKindB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x04kind\x12C\n" +
+	"\bsettings\x18\x03 \x01(\v2\x1f.reliant.v1.GtmAutoRuleSettingsB\x06\xbaH\x03\xc8\x01\x01R\bsettings\"E\n" +
+	"\x16CreateAutoRuleResponse\x12+\n" +
+	"\x04rule\x18\x01 \x01(\v2\x17.reliant.v1.GtmAutoRuleR\x04rule\"\xc9\x01\n" +
+	"\x15UpdateAutoRuleRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
+	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x124\n" +
+	"\x11expected_revision\x18\x03 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x10expectedRevision\x12C\n" +
+	"\bsettings\x18\x04 \x01(\v2\x1f.reliant.v1.GtmAutoRuleSettingsB\x06\xbaH\x03\xc8\x01\x01R\bsettings\"E\n" +
+	"\x16UpdateAutoRuleResponse\x12+\n" +
+	"\x04rule\x18\x01 \x01(\v2\x17.reliant.v1.GtmAutoRuleR\x04rule\"N\n" +
+	"\x15DeleteAutoRuleRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
+	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\"\x18\n" +
+	"\x16DeleteAutoRuleResponse\"8\n" +
+	"\x17ListSuppressionsRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"Z\n" +
+	"\x18ListSuppressionsResponse\x12>\n" +
+	"\fsuppressions\x18\x01 \x03(\v2\x1a.reliant.v1.GtmSuppressionR\fsuppressions\"X\n" +
+	"\x15AddSuppressionRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12 \n" +
+	"\x05entry\x18\x02 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xc0\x02R\x05entry\"V\n" +
+	"\x16AddSuppressionResponse\x12<\n" +
+	"\vsuppression\x18\x01 \x01(\v2\x1a.reliant.v1.GtmSuppressionR\vsuppression\"W\n" +
+	"\x18RemoveSuppressionRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x1c\n" +
+	"\x05entry\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05entry\"\x1b\n" +
+	"\x19RemoveSuppressionResponse\"V\n" +
+	"\x16ListAutoActionsRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x1d\n" +
+	"\x04days\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x1e(\x00R\x04days\"l\n" +
+	"\x17ListAutoActionsResponse\x123\n" +
+	"\aactions\x18\x01 \x03(\v2\x19.reliant.v1.GtmAutoActionR\aactions\x12\x1c\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated*}\n" +
 	"\vGtmIdeaKind\x12\x1d\n" +
 	"\x19GTM_IDEA_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15GTM_IDEA_KIND_PRODUCT\x10\x01\x12\x15\n" +
 	"\x11GTM_IDEA_KIND_GTM\x10\x02\x12\x19\n" +
-	"\x15GTM_IDEA_KIND_CONTENT\x10\x03*\xa4\x01\n" +
+	"\x15GTM_IDEA_KIND_CONTENT\x10\x03\x1a\x02\x18\x01*\xa8\x01\n" +
 	"\rGtmIdeaStatus\x12\x1f\n" +
 	"\x1bGTM_IDEA_STATUS_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18GTM_IDEA_STATUS_PROPOSED\x10\x01\x12\x1c\n" +
 	"\x18GTM_IDEA_STATUS_ACCEPTED\x10\x02\x12\x18\n" +
 	"\x14GTM_IDEA_STATUS_DONE\x10\x03\x12\x1c\n" +
-	"\x18GTM_IDEA_STATUS_REJECTED\x10\x04*f\n" +
+	"\x18GTM_IDEA_STATUS_REJECTED\x10\x04\x1a\x02\x18\x01*j\n" +
 	"\rGtmIdeaSource\x12\x1f\n" +
 	"\x1bGTM_IDEA_SOURCE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15GTM_IDEA_SOURCE_AGENT\x10\x01\x12\x19\n" +
-	"\x15GTM_IDEA_SOURCE_HUMAN\x10\x02*\xb7\x01\n" +
+	"\x15GTM_IDEA_SOURCE_HUMAN\x10\x02\x1a\x02\x18\x01*\xb7\x01\n" +
 	"\x11GtmCampaignStatus\x12#\n" +
 	"\x1fGTM_CAMPAIGN_STATUS_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19GTM_CAMPAIGN_STATUS_DRAFT\x10\x01\x12\x1e\n" +
 	"\x1aGTM_CAMPAIGN_STATUS_ACTIVE\x10\x02\x12\x1c\n" +
 	"\x18GTM_CAMPAIGN_STATUS_DONE\x10\x03\x12 \n" +
-	"\x1cGTM_CAMPAIGN_STATUS_ARCHIVED\x10\x04*\xb7\x01\n" +
+	"\x1cGTM_CAMPAIGN_STATUS_ARCHIVED\x10\x04*\xff\x01\n" +
 	"\x11GtmStrategyStatus\x12#\n" +
-	"\x1fGTM_STRATEGY_STATUS_UNSPECIFIED\x10\x00\x12\x1d\n" +
-	"\x19GTM_STRATEGY_STATUS_DRAFT\x10\x01\x12\x1e\n" +
+	"\x1fGTM_STRATEGY_STATUS_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x19GTM_STRATEGY_STATUS_DRAFT\x10\x01\x1a\x02\b\x01\x12\x1e\n" +
 	"\x1aGTM_STRATEGY_STATUS_ACTIVE\x10\x02\x12\x1c\n" +
 	"\x18GTM_STRATEGY_STATUS_DONE\x10\x03\x12 \n" +
-	"\x1cGTM_STRATEGY_STATUS_ARCHIVED\x10\x04*p\n" +
+	"\x1cGTM_STRATEGY_STATUS_ARCHIVED\x10\x04\x12 \n" +
+	"\x1cGTM_STRATEGY_STATUS_PROPOSED\x10\x05\x12 \n" +
+	"\x1cGTM_STRATEGY_STATUS_REJECTED\x10\x06*v\n" +
+	"\x11GtmStrategySource\x12#\n" +
+	"\x1fGTM_STRATEGY_SOURCE_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19GTM_STRATEGY_SOURCE_AGENT\x10\x01\x12\x1d\n" +
+	"\x19GTM_STRATEGY_SOURCE_HUMAN\x10\x02*p\n" +
 	"\x0eGtmChannelMode\x12 \n" +
 	"\x1cGTM_CHANNEL_MODE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bGTM_CHANNEL_MODE_INTEGRATED\x10\x01\x12\x1b\n" +
@@ -9286,7 +15235,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	" GTM_CONNECTION_STATE_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eGTM_CONNECTION_STATE_CONNECTED\x10\x01\x12&\n" +
 	"\"GTM_CONNECTION_STATE_NOT_CONNECTED\x10\x02\x12 \n" +
-	"\x1cGTM_CONNECTION_STATE_UNKNOWN\x10\x03*\x9c\x02\n" +
+	"\x1cGTM_CONNECTION_STATE_UNKNOWN\x10\x03*\xb6\x02\n" +
 	"\rGtmItemFormat\x12\x1f\n" +
 	"\x1bGTM_ITEM_FORMAT_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aGTM_ITEM_FORMAT_SHORT_POST\x10\x01\x12\x1d\n" +
@@ -9296,7 +15245,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x15GTM_ITEM_FORMAT_VIDEO\x10\x05\x12\x1f\n" +
 	"\x1bGTM_ITEM_FORMAT_MEDIA_PITCH\x10\x06\x12\x16\n" +
 	"\x12GTM_ITEM_FORMAT_AD\x10\a\x12\x19\n" +
-	"\x15GTM_ITEM_FORMAT_OTHER\x10\b*l\n" +
+	"\x15GTM_ITEM_FORMAT_OTHER\x10\b\x12\x18\n" +
+	"\x14GTM_ITEM_FORMAT_DECK\x10\t*l\n" +
 	"\x0eGtmAssetStatus\x12 \n" +
 	"\x1cGTM_ASSET_STATUS_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18GTM_ASSET_STATUS_PENDING\x10\x01\x12\x1a\n" +
@@ -9366,26 +15316,79 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x18GTM_CLAIM_CATEGORY_LIMIT\x10\x03\x12\x1e\n" +
 	"\x1aGTM_CLAIM_CATEGORY_LICENSE\x10\x04\x12\x1d\n" +
 	"\x19GTM_CLAIM_CATEGORY_TIMING\x10\x05\x12!\n" +
-	"\x1dGTM_CLAIM_CATEGORY_COMPARISON\x10\x06*\x90\x01\n" +
+	"\x1dGTM_CLAIM_CATEGORY_COMPARISON\x10\x06*\xae\x01\n" +
 	"\x0eGtmClaimStatus\x12 \n" +
 	"\x1cGTM_CLAIM_STATUS_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19GTM_CLAIM_STATUS_VERIFIED\x10\x01\x12\x1f\n" +
 	"\x1bGTM_CLAIM_STATUS_UNVERIFIED\x10\x02\x12\x1c\n" +
-	"\x18GTM_CLAIM_STATUS_RETIRED\x10\x03*\xd5\x01\n" +
+	"\x18GTM_CLAIM_STATUS_RETIRED\x10\x03\x12\x1c\n" +
+	"\x18GTM_CLAIM_STATUS_SOURCED\x10\x04*\xfd\x01\n" +
 	"\x12GtmClaimSourceKind\x12%\n" +
 	"!GTM_CLAIM_SOURCE_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aGTM_CLAIM_SOURCE_KIND_DOCS\x10\x01\x12)\n" +
 	"%GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG\x10\x02\x12\x1e\n" +
 	"\x1aGTM_CLAIM_SOURCE_KIND_CODE\x10\x03\x12-\n" +
-	")GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY\x10\x04*\xc5\x01\n" +
+	")GTM_CLAIM_SOURCE_KIND_PRIMARY_THIRD_PARTY\x10\x04\x12&\n" +
+	"\"GTM_CLAIM_SOURCE_KIND_PRODUCT_PAGE\x10\x05*\xb9\x01\n" +
+	"\x15GtmVerificationMethod\x12'\n" +
+	"#GTM_VERIFICATION_METHOD_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eGTM_VERIFICATION_METHOD_PERSON\x10\x01\x12'\n" +
+	"#GTM_VERIFICATION_METHOD_QUOTE_FOUND\x10\x02\x12*\n" +
+	"&GTM_VERIFICATION_METHOD_CODE_PERMALINK\x10\x03*\xf1\x01\n" +
 	"\x13GtmClaimFindingKind\x12&\n" +
 	"\"GTM_CLAIM_FINDING_KIND_UNSPECIFIED\x10\x00\x12+\n" +
 	"'GTM_CLAIM_FINDING_KIND_MATCHED_VERIFIED\x10\x01\x12-\n" +
 	")GTM_CLAIM_FINDING_KIND_MATCHED_UNVERIFIED\x10\x02\x12*\n" +
-	"&GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY\x10\x032\xa4)\n" +
+	"&GTM_CLAIM_FINDING_KIND_UNMATCHED_RISKY\x10\x03\x12*\n" +
+	"&GTM_CLAIM_FINDING_KIND_MATCHED_SOURCED\x10\x04*\xac\x01\n" +
+	"\x15GtmChannelLinkTagging\x12(\n" +
+	"$GTM_CHANNEL_LINK_TAGGING_UNSPECIFIED\x10\x00\x12$\n" +
+	" GTM_CHANNEL_LINK_TAGGING_DEFAULT\x10\x01\x12 \n" +
+	"\x1cGTM_CHANNEL_LINK_TAGGING_TAG\x10\x02\x12!\n" +
+	"\x1dGTM_CHANNEL_LINK_TAGGING_SKIP\x10\x03*c\n" +
+	"\rGtmUtmTagging\x12\x1f\n" +
+	"\x1bGTM_UTM_TAGGING_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14GTM_UTM_TAGGING_AUTO\x10\x01\x12\x17\n" +
+	"\x13GTM_UTM_TAGGING_OFF\x10\x02*i\n" +
+	"\rGtmSendMethod\x12\x1f\n" +
+	"\x1bGTM_SEND_METHOD_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15GTM_SEND_METHOD_GMAIL\x10\x01\x12\x1c\n" +
+	"\x18GTM_SEND_METHOD_MAIL_APP\x10\x02*\xd5\x01\n" +
+	"\x14GtmPublicationStatus\x12&\n" +
+	"\"GTM_PUBLICATION_STATUS_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bGTM_PUBLICATION_STATUS_HELD\x10\x01\x12$\n" +
+	" GTM_PUBLICATION_STATUS_PUBLISHED\x10\x02\x12(\n" +
+	"$GTM_PUBLICATION_STATUS_NOT_PUBLISHED\x10\x03\x12$\n" +
+	" GTM_PUBLICATION_STATUS_WITHDRAWN\x10\x04*\xf9\x01\n" +
+	"\x14GtmPublicationSource\x12&\n" +
+	"\"GTM_PUBLICATION_SOURCE_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dGTM_PUBLICATION_SOURCE_DIALOG\x10\x01\x12%\n" +
+	"!GTM_PUBLICATION_SOURCE_AGENT_CARD\x10\x02\x12#\n" +
+	"\x1fGTM_PUBLICATION_SOURCE_RESOLVED\x10\x03\x12\"\n" +
+	"\x1eGTM_PUBLICATION_SOURCE_COMPOSE\x10\x04\x12&\n" +
+	"\"GTM_PUBLICATION_SOURCE_HOSTED_BLOG\x10\x05*}\n" +
+	"\x0fGtmAutoRuleKind\x12\"\n" +
+	"\x1eGTM_AUTO_RULE_KIND_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dGTM_AUTO_RULE_KIND_EMAIL_SEND\x10\x01\x12#\n" +
+	"\x1fGTM_AUTO_RULE_KIND_ITEM_APPROVE\x10\x02*z\n" +
+	"\x11GtmAutoActionKind\x12$\n" +
+	" GTM_AUTO_ACTION_KIND_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cGTM_AUTO_ACTION_KIND_APPROVE\x10\x01\x12\x1d\n" +
+	"\x19GTM_AUTO_ACTION_KIND_SEND\x10\x02*\xf8\x01\n" +
+	"\x14GtmAutoActionOutcome\x12'\n" +
+	"#GTM_AUTO_ACTION_OUTCOME_UNSPECIFIED\x10\x00\x12$\n" +
+	" GTM_AUTO_ACTION_OUTCOME_APPROVED\x10\x01\x12#\n" +
+	"\x1fGTM_AUTO_ACTION_OUTCOME_PENDING\x10\x02\x12 \n" +
+	"\x1cGTM_AUTO_ACTION_OUTCOME_SENT\x10\x03\x12$\n" +
+	" GTM_AUTO_ACTION_OUTCOME_NOT_SENT\x10\x04\x12$\n" +
+	" GTM_AUTO_ACTION_OUTCOME_IN_DOUBT\x10\x052\x87\x97\x01\n" +
 	"\n" +
 	"GtmService\x12\x8d\x01\n" +
-	"\fGetGtmAccess\x12\x1f.reliant.v1.GetGtmAccessRequest\x1a .reliant.v1.GetGtmAccessResponse\":\xa2\xbb\x183\b\x01:/:-read-only: whether GTM is enabled for the org\x90\x02\x01\x12o\n" +
+	"\fGetGtmAccess\x12\x1f.reliant.v1.GetGtmAccessRequest\x1a .reliant.v1.GetGtmAccessResponse\":\xa2\xbb\x183\b\x01:/:-read-only: whether GTM is enabled for the org\x90\x02\x01\x12\x94\x01\n" +
+	"\x13GetGtmOrgEnablement\x12&.reliant.v1.GetGtmOrgEnablementRequest\x1a'.reliant.v1.GetGtmOrgEnablementResponse\",\xa2\xbb\x18%\b\x01:!:\x1fread-only: the org's GTM switch\x90\x02\x01\x12\xa1\x01\n" +
+	"\x10SetGtmOrgEnabled\x12#.reliant.v1.SetGtmOrgEnabledRequest\x1a$.reliant.v1.SetGtmOrgEnabledResponse\"B\xa2\xbb\x18;\b\x01:7\n" +
+	"\x06update\x12\x1c\n" +
+	"\x12gtm_org_enablement\x12\x06org_id\"\x06org_id*\aenabled\x90\x02\x02\x12o\n" +
 	"\x0eListStrategies\x12!.reliant.v1.ListStrategiesRequest\x1a\".reliant.v1.ListStrategiesResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12f\n" +
 	"\vGetStrategy\x12\x1e.reliant.v1.GetStrategyRequest\x1a\x1f.reliant.v1.GetStrategyResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xaf\x01\n" +
 	"\x0eCreateStrategy\x12!.reliant.v1.CreateStrategyRequest\x1a\".reliant.v1.CreateStrategyResponse\"V\xa2\xbb\x18R\b\x01:N\n" +
@@ -9402,7 +15405,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\vgtm_channel\x12\x13response.channel.id\x1a\x15response.channel.name\"\x06org_id\x12\xb1\x01\n" +
 	"\rUpdateChannel\x12 .reliant.v1.UpdateChannelRequest\x1a!.reliant.v1.UpdateChannelResponse\"[\xa2\xbb\x18W\b\x01:S\n" +
 	"\x06update\x12(\n" +
-	"\vgtm_channel\x12\x02id\x1a\x15response.channel.name\"\x06org_id*\x17response.channel.status\x12c\n" +
+	"\vgtm_channel\x12\x02id\x1a\x15response.channel.name\"\x06org_id*\x17response.channel.status\x12r\n" +
+	"\x0fListGmailSendAs\x12\".reliant.v1.ListGmailSendAsRequest\x1a#.reliant.v1.ListGmailSendAsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12c\n" +
 	"\n" +
 	"ListAssets\x12\x1d.reliant.v1.ListAssetsRequest\x1a\x1e.reliant.v1.ListAssetsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12]\n" +
 	"\bGetAsset\x12\x1b.reliant.v1.GetAssetRequest\x1a\x1c.reliant.v1.GetAssetResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xb9\x01\n" +
@@ -9420,23 +15424,24 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x17GetStrategyLibraryEntry\x12*.reliant.v1.GetStrategyLibraryEntryRequest\x1a+.reliant.v1.GetStrategyLibraryEntryResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xcd\x01\n" +
 	"\x12UseLibraryStrategy\x12%.reliant.v1.UseLibraryStrategyRequest\x1a&.reliant.v1.UseLibraryStrategyResponse\"h\xa2\xbb\x18d\b\x01:`\n" +
 	"\vuse_library\x12<\n" +
-	"\fgtm_strategy\x12\x14response.strategy.id\x1a\x16response.strategy.name\"\x06org_id*\vlibrary_key\x12`\n" +
-	"\tListIdeas\x12\x1c.reliant.v1.ListIdeasRequest\x1a\x1d.reliant.v1.ListIdeasResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12Z\n" +
-	"\aGetIdea\x12\x1a.reliant.v1.GetIdeaRequest\x1a\x1b.reliant.v1.GetIdeaResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\x98\x01\n" +
+	"\fgtm_strategy\x12\x14response.strategy.id\x1a\x16response.strategy.name\"\x06org_id*\vlibrary_key\x12c\n" +
+	"\tListIdeas\x12\x1c.reliant.v1.ListIdeasRequest\x1a\x1d.reliant.v1.ListIdeasResponse\"\x19\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x88\x02\x01\x90\x02\x01\x12]\n" +
+	"\aGetIdea\x12\x1a.reliant.v1.GetIdeaRequest\x1a\x1b.reliant.v1.GetIdeaResponse\"\x19\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x88\x02\x01\x90\x02\x01\x12\x9b\x01\n" +
 	"\n" +
-	"CreateIdea\x12\x1d.reliant.v1.CreateIdeaRequest\x1a\x1e.reliant.v1.CreateIdeaResponse\"K\xa2\xbb\x18G\b\x01:C\n" +
+	"CreateIdea\x12\x1d.reliant.v1.CreateIdeaRequest\x1a\x1e.reliant.v1.CreateIdeaResponse\"N\xa2\xbb\x18G\b\x01:C\n" +
 	"\x06create\x121\n" +
-	"\bgtm_idea\x12\x10response.idea.id\x1a\x13response.idea.title\"\x06org_id\x12\x8a\x01\n" +
+	"\bgtm_idea\x12\x10response.idea.id\x1a\x13response.idea.title\"\x06org_id\x88\x02\x01\x12\x8d\x01\n" +
 	"\n" +
-	"UpdateIdea\x12\x1d.reliant.v1.UpdateIdeaRequest\x1a\x1e.reliant.v1.UpdateIdeaResponse\"=\xa2\xbb\x189\b\x01:5\n" +
+	"UpdateIdea\x12\x1d.reliant.v1.UpdateIdeaRequest\x1a\x1e.reliant.v1.UpdateIdeaResponse\"@\xa2\xbb\x189\b\x01:5\n" +
 	"\x06update\x12#\n" +
-	"\bgtm_idea\x12\x02id\x1a\x13response.idea.title\"\x06org_id\x12\x9f\x01\n" +
-	"\rSetIdeaStatus\x12 .reliant.v1.SetIdeaStatusRequest\x1a!.reliant.v1.SetIdeaStatusResponse\"I\xa2\xbb\x18E\b\x01:A\n" +
+	"\bgtm_idea\x12\x02id\x1a\x13response.idea.title\"\x06org_id\x88\x02\x01\x12\xa2\x01\n" +
+	"\rSetIdeaStatus\x12 .reliant.v1.SetIdeaStatusRequest\x1a!.reliant.v1.SetIdeaStatusResponse\"L\xa2\xbb\x18E\b\x01:A\n" +
 	"\n" +
 	"set_status\x12#\n" +
-	"\bgtm_idea\x12\x02id\x1a\x13response.idea.title\"\x06org_id*\x06status\x12l\n" +
+	"\bgtm_idea\x12\x02id\x1a\x13response.idea.title\"\x06org_id*\x06status\x88\x02\x01\x12l\n" +
 	"\rListCampaigns\x12 .reliant.v1.ListCampaignsRequest\x1a!.reliant.v1.ListCampaignsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12f\n" +
-	"\vGetCampaign\x12\x1e.reliant.v1.GetCampaignRequest\x1a\x1f.reliant.v1.GetCampaignResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xaf\x01\n" +
+	"\vGetCampaign\x12\x1e.reliant.v1.GetCampaignRequest\x1a\x1f.reliant.v1.GetCampaignResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\x87\x01\n" +
+	"\x16GetCampaignAttribution\x12).reliant.v1.GetCampaignAttributionRequest\x1a*.reliant.v1.GetCampaignAttributionResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xaf\x01\n" +
 	"\x0eCreateCampaign\x12!.reliant.v1.CreateCampaignRequest\x1a\".reliant.v1.CreateCampaignResponse\"V\xa2\xbb\x18R\b\x01:N\n" +
 	"\x06create\x12<\n" +
 	"\fgtm_campaign\x12\x14response.campaign.id\x1a\x16response.campaign.name\"\x06org_id\x12\x9d\x01\n" +
@@ -9455,17 +15460,226 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\bgtm_item\x12\x02id\x1a\x13response.item.title\"\x06org_id*\x06status\x12\xb5\x01\n" +
 	"\x0fResolveItemSend\x12\".reliant.v1.ResolveItemSendRequest\x1a#.reliant.v1.ResolveItemSendResponse\"Y\xa2\xbb\x18U\b\x01:Q\n" +
 	"\fresolve_send\x12#\n" +
-	"\bgtm_item\x12\x02id\x1a\x13response.item.title\"\x06org_id*\x14response.item.status\x12o\n" +
+	"\bgtm_item\x12\x02id\x1a\x13response.item.title\"\x06org_id*\x14response.item.status\x12\xde\x01\n" +
+	"\x15RecordItemPublication\x12(.reliant.v1.RecordItemPublicationRequest\x1a).reliant.v1.RecordItemPublicationResponse\"p\xa2\xbb\x18l\b\x01:h\n" +
+	"\x12record_publication\x12#\n" +
+	"\bgtm_item\x12\x02id\x1a\x13response.item.title\"\x06org_id*%response.publication.integration_kind\x12\xc0\x01\n" +
+	"\x11MarkItemEmailSent\x12$.reliant.v1.MarkItemEmailSentRequest\x1a%.reliant.v1.MarkItemEmailSentResponse\"^\xa2\xbb\x18Z\b\x01:V\n" +
+	"\x0fmark_email_sent\x12#\n" +
+	"\bgtm_item\x12\x02id\x1a\x13response.item.title\"\x06org_id*\x16response.item.sent_via\x12o\n" +
 	"\x0eGetPositioning\x12!.reliant.v1.GetPositioningRequest\x1a\".reliant.v1.GetPositioningResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\x95\x01\n" +
 	"\x11UpdatePositioning\x12$.reliant.v1.UpdatePositioningRequest\x1a%.reliant.v1.UpdatePositioningResponse\"3\xa2\xbb\x18/\b\x01:+\n" +
 	"\x06update\x12\x19\n" +
-	"\x0fgtm_positioning\x12\x06org_id\"\x06org_id\x12c\n" +
+	"\x0fgtm_positioning\x12\x06org_id\"\x06org_id\x12\x8d\x01\n" +
+	"\x18ListPositioningRevisions\x12+.reliant.v1.ListPositioningRevisionsRequest\x1a,.reliant.v1.ListPositioningRevisionsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xbb\x01\n" +
+	"\x1aRestorePositioningRevision\x12-.reliant.v1.RestorePositioningRevisionRequest\x1a..reliant.v1.RestorePositioningRevisionResponse\">\xa2\xbb\x18:\b\x01:6\n" +
+	"\arestore\x12\x19\n" +
+	"\x0fgtm_positioning\x12\x06org_id\"\x06org_id*\brevision\x12\x81\x01\n" +
+	"\x14GetFirstPartySources\x12'.reliant.v1.GetFirstPartySourcesRequest\x1a(.reliant.v1.GetFirstPartySourcesResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xaf\x01\n" +
+	"\x17UpdateFirstPartySources\x12*.reliant.v1.UpdateFirstPartySourcesRequest\x1a+.reliant.v1.UpdateFirstPartySourcesResponse\";\xa2\xbb\x187\b\x01:3\n" +
+	"\x06update\x12!\n" +
+	"\x17gtm_first_party_sources\x12\x06org_id\"\x06org_id\x12c\n" +
 	"\n" +
 	"ListClaims\x12\x1d.reliant.v1.ListClaimsRequest\x1a\x1e.reliant.v1.ListClaimsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xa5\x01\n" +
 	"\vUpsertClaim\x12\x1e.reliant.v1.UpsertClaimRequest\x1a\x1f.reliant.v1.UpsertClaimResponse\"U\xa2\xbb\x18Q\b\x01:M\n" +
 	"\x06upsert\x123\n" +
 	"\tgtm_claim\x12\x11response.claim.id\x1a\x13response.claim.text\"\x06org_id*\x06status\x12|\n" +
-	"\vCheckClaims\x12\x1e.reliant.v1.CheckClaimsRequest\x1a\x1f.reliant.v1.CheckClaimsResponse\",\xa2\xbb\x18%\b\x01:!:\x1fread-only check: stores nothing\x90\x02\x01B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
+	"\vCheckClaims\x12\x1e.reliant.v1.CheckClaimsRequest\x1a\x1f.reliant.v1.CheckClaimsResponse\",\xa2\xbb\x18%\b\x01:!:\x1fread-only check: stores nothing\x90\x02\x01\x12~\n" +
+	"\x13ListMetricSnapshots\x12&.reliant.v1.ListMetricSnapshotsRequest\x1a'.reliant.v1.ListMetricSnapshotsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xd6\x01\n" +
+	"\x14UpsertMetricSnapshot\x12'.reliant.v1.UpsertMetricSnapshotRequest\x1a(.reliant.v1.UpsertMetricSnapshotResponse\"k\xa2\xbb\x18g\b\x01:c\n" +
+	"\x06upsert\x12I\n" +
+	"\x13gtm_metric_snapshot\x12\x14response.snapshot.id\x1a\x1cresponse.snapshot.metric_key\"\x06org_id*\x06status\x12z\n" +
+	"\n" +
+	"RenderDeck\x12\x1d.reliant.v1.RenderDeckRequest\x1a\x1e.reliant.v1.RenderDeckResponse\"-\xa2\xbb\x18&\b\x01:\": read-only render: stores nothing\x90\x02\x01\x12\x84\x01\n" +
+	"\x15ListCampaignWorkflows\x12(.reliant.v1.ListCampaignWorkflowsRequest\x1a).reliant.v1.ListCampaignWorkflowsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xbf\x01\n" +
+	"\x15ListCampaignTemplates\x12(.reliant.v1.ListCampaignTemplatesRequest\x1a).reliant.v1.ListCampaignTemplatesResponse\"Q\xa2\xbb\x18J\b\x01:F:Dread-only (the first read seeds the default templates, idempotently)\x90\x02\x01\x12\xd0\x01\n" +
+	"\x16UpsertCampaignTemplate\x12).reliant.v1.UpsertCampaignTemplateRequest\x1a*.reliant.v1.UpsertCampaignTemplateResponse\"_\xa2\xbb\x18[\b\x01:W\n" +
+	"\x06upsert\x12E\n" +
+	"\x15gtm_campaign_template\x12\x14response.template.id\x1a\x16response.template.name\"\x06org_id\x12\xb9\x01\n" +
+	"\x15ApplyCampaignTemplate\x12(.reliant.v1.ApplyCampaignTemplateRequest\x1a).reliant.v1.ApplyCampaignTemplateResponse\"K\xa2\xbb\x18G\b\x01:C\n" +
+	"\x0eapply_template\x12\x1b\n" +
+	"\fgtm_campaign\x12\vcampaign_id\"\x06org_id*\ftemplate_key\x12x\n" +
+	"\x11ListCampaignSteps\x12$.reliant.v1.ListCampaignStepsRequest\x1a%.reliant.v1.ListCampaignStepsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xd3\x01\n" +
+	"\x14LinkCampaignWorkflow\x12'.reliant.v1.LinkCampaignWorkflowRequest\x1a(.reliant.v1.LinkCampaignWorkflowResponse\"h\xa2\xbb\x18d\b\x01:`\n" +
+	"\x04link\x12-\n" +
+	"\x15gtm_campaign_workflow\x12\x14response.workflow.id\"\x06org_id*\vcampaign_id*\vworkflow_id*\apurpose\x12\xc1\x01\n" +
+	"\x12UpdateCampaignStep\x12%.reliant.v1.UpdateCampaignStepRequest\x1a&.reliant.v1.UpdateCampaignStepResponse\"\\\xa2\xbb\x18X\b\x01:T\n" +
+	"\x06update\x12,\n" +
+	"\x11gtm_campaign_step\x12\x02id\x1a\x13response.step.title\"\x06org_id*\x14response.step.status\x12\xbc\x01\n" +
+	"\x16UnlinkCampaignWorkflow\x12).reliant.v1.UnlinkCampaignWorkflowRequest\x1a*.reliant.v1.UnlinkCampaignWorkflowResponse\"K\xa2\xbb\x18G\b\x01:C\n" +
+	"\x06unlink\x12$\n" +
+	"\x15gtm_campaign_workflow\x12\vworkflow_id\"\x06org_id*\vcampaign_id\x12\xac\x01\n" +
+	"\x15ListWorkflowTemplates\x12(.reliant.v1.ListWorkflowTemplatesRequest\x1a).reliant.v1.ListWorkflowTemplatesResponse\">\xa2\xbb\x18:\b\x01:6:4read; a first read seeds the org's default templates\x12\xa6\x01\n" +
+	"\x13GetWorkflowTemplate\x12&.reliant.v1.GetWorkflowTemplateRequest\x1a'.reliant.v1.GetWorkflowTemplateResponse\">\xa2\xbb\x18:\b\x01:6:4read; a first read seeds the org's default templates\x12\xcf\x01\n" +
+	"\x16UpsertWorkflowTemplate\x12).reliant.v1.UpsertWorkflowTemplateRequest\x1a*.reliant.v1.UpsertWorkflowTemplateResponse\"^\xa2\xbb\x18Z\b\x01:V\n" +
+	"\x06upsert\x12D\n" +
+	"\x15gtm_workflow_template\x12\x14response.template.id\x1a\x15response.template.key\"\x06org_id\x12\xa1\x01\n" +
+	"\x14ReorderCampaignSteps\x12'.reliant.v1.ReorderCampaignStepsRequest\x1a(.reliant.v1.ReorderCampaignStepsResponse\"6\xa2\xbb\x182\b\x01:.\n" +
+	"\areorder\x12\x1b\n" +
+	"\fgtm_campaign\x12\vcampaign_id\"\x06org_id\x12\xb0\x01\n" +
+	"\x0fAddCampaignStep\x12\".reliant.v1.AddCampaignStepRequest\x1a#.reliant.v1.AddCampaignStepResponse\"T\xa2\xbb\x18P\b\x01:L\n" +
+	"\x06create\x12:\n" +
+	"\x11gtm_campaign_step\x12\x10response.step.id\x1a\x13response.step.title\"\x06org_id\x12o\n" +
+	"\x0eGetStyleGuides\x12!.reliant.v1.GetStyleGuidesRequest\x1a\".reliant.v1.GetStyleGuidesResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xaf\x01\n" +
+	"\x10UpdateStyleGuide\x12#.reliant.v1.UpdateStyleGuideRequest\x1a$.reliant.v1.UpdateStyleGuideResponse\"P\xa2\xbb\x18L\b\x01:H\n" +
+	"\x06update\x12$\n" +
+	"\x0fgtm_style_guide\x12\x11response.guide.id\"\x06org_id*\x05scope*\tscope_ref\x12c\n" +
+	"\n" +
+	"ListAngles\x12\x1d.reliant.v1.ListAnglesRequest\x1a\x1e.reliant.v1.ListAnglesResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12]\n" +
+	"\bGetAngle\x12\x1b.reliant.v1.GetAngleRequest\x1a\x1c.reliant.v1.GetAngleResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xb4\x01\n" +
+	"\vCreateAngle\x12\x1e.reliant.v1.CreateAngleRequest\x1a\x1f.reliant.v1.CreateAngleResponse\"d\xa2\xbb\x18`\b\x01:\\\n" +
+	"\x06create\x123\n" +
+	"\tgtm_angle\x12\x11response.angle.id\x1a\x13response.angle.name\"\x06org_id*\x15response.angle.status\x12\xa5\x01\n" +
+	"\vUpdateAngle\x12\x1e.reliant.v1.UpdateAngleRequest\x1a\x1f.reliant.v1.UpdateAngleResponse\"U\xa2\xbb\x18Q\b\x01:M\n" +
+	"\x06update\x12$\n" +
+	"\tgtm_angle\x12\x02id\x1a\x13response.angle.name\"\x06org_id*\x15response.angle.status\x12\xbe\x01\n" +
+	"\x17SetCampaignDefaultAngle\x12*.reliant.v1.SetCampaignDefaultAngleRequest\x1a+.reliant.v1.SetCampaignDefaultAngleResponse\"J\xa2\xbb\x18F\b\x01:B\n" +
+	"\x11set_default_angle\x12\x1b\n" +
+	"\fgtm_campaign\x12\vcampaign_id\"\x06org_id*\bangle_id\x12u\n" +
+	"\x10GetDraftingBrief\x12#.reliant.v1.GetDraftingBriefRequest\x1a$.reliant.v1.GetDraftingBriefResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\x8a\x01\n" +
+	"\x17GetCampaignDefaultAngle\x12*.reliant.v1.GetCampaignDefaultAngleRequest\x1a+.reliant.v1.GetCampaignDefaultAngleResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12~\n" +
+	"\x13GetApprovalSettings\x12&.reliant.v1.GetApprovalSettingsRequest\x1a'.reliant.v1.GetApprovalSettingsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xa6\x01\n" +
+	"\x12SetAutoRulesPaused\x12%.reliant.v1.SetAutoRulesPausedRequest\x1a&.reliant.v1.SetAutoRulesPausedResponse\"A\xa2\xbb\x18=\b\x01:9\n" +
+	"\n" +
+	"set_paused\x12\x1b\n" +
+	"\x11gtm_auto_settings\x12\x06org_id\"\x06org_id*\x06paused\x12\xaa\x01\n" +
+	"\x0fSetAutoSendCaps\x12\".reliant.v1.SetAutoSendCapsRequest\x1a#.reliant.v1.SetAutoSendCapsResponse\"N\xa2\xbb\x18J\b\x01:F\n" +
+	"\bset_caps\x12\x1b\n" +
+	"\x11gtm_auto_settings\x12\x06org_id\"\x06org_id*\n" +
+	"hourly_cap*\tdaily_cap\x12\xc0\x01\n" +
+	"\x0eCreateAutoRule\x12!.reliant.v1.CreateAutoRuleRequest\x1a\".reliant.v1.CreateAutoRuleResponse\"g\xa2\xbb\x18c\b\x01:_\n" +
+	"\x06create\x125\n" +
+	"\rgtm_auto_rule\x12\x10response.rule.id\x1a\x12response.rule.name\"\x06org_id*\x04kind*\x10settings.enabled\x12\xac\x01\n" +
+	"\x0eUpdateAutoRule\x12!.reliant.v1.UpdateAutoRuleRequest\x1a\".reliant.v1.UpdateAutoRuleResponse\"S\xa2\xbb\x18O\b\x01:K\n" +
+	"\x06update\x12'\n" +
+	"\rgtm_auto_rule\x12\x02id\x1a\x12response.rule.name\"\x06org_id*\x10settings.enabled\x12\x86\x01\n" +
+	"\x0eDeleteAutoRule\x12!.reliant.v1.DeleteAutoRuleRequest\x1a\".reliant.v1.DeleteAutoRuleResponse\"-\xa2\xbb\x18)\b\x01:%\n" +
+	"\x06delete\x12\x13\n" +
+	"\rgtm_auto_rule\x12\x02id\"\x06org_id\x12u\n" +
+	"\x10ListSuppressions\x12#.reliant.v1.ListSuppressionsRequest\x1a$.reliant.v1.ListSuppressionsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\x89\x01\n" +
+	"\x0eAddSuppression\x12!.reliant.v1.AddSuppressionRequest\x1a\".reliant.v1.AddSuppressionResponse\"0\xa2\xbb\x18,\b\x01:(\n" +
+	"\x03add\x12\x19\n" +
+	"\x0fgtm_suppression\x12\x06org_id\"\x06org_id\x12\x95\x01\n" +
+	"\x11RemoveSuppression\x12$.reliant.v1.RemoveSuppressionRequest\x1a%.reliant.v1.RemoveSuppressionResponse\"3\xa2\xbb\x18/\b\x01:+\n" +
+	"\x06remove\x12\x19\n" +
+	"\x0fgtm_suppression\x12\x06org_id\"\x06org_id\x12r\n" +
+	"\x0fListAutoActions\x12\".reliant.v1.ListAutoActionsRequest\x1a#.reliant.v1.ListAutoActionsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xb9\x01\n" +
+	"\rGetItemThread\x12 .reliant.v1.GetItemThreadRequest\x1a!.reliant.v1.GetItemThreadResponse\"c\xa2\xbb\x18_\b\x01:[:Yreads the caller's own Gmail and stores the thread's new messages; nothing leaves Reliant\x12\x9f\x01\n" +
+	"\x13DismissItemResponse\x12&.reliant.v1.DismissItemResponseRequest\x1a'.reliant.v1.DismissItemResponseResponse\"7\xa2\xbb\x183\b\x01:/\n" +
+	"\x10dismiss_response\x12\x13\n" +
+	"\bgtm_item\x12\aitem_id\"\x06org_id\x12i\n" +
+	"\fListAccounts\x12\x1f.reliant.v1.ListAccountsRequest\x1a .reliant.v1.ListAccountsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xa9\x01\n" +
+	"\rUpsertAccount\x12 .reliant.v1.UpsertAccountRequest\x1a!.reliant.v1.UpsertAccountResponse\"S\xa2\xbb\x18O\b\x01:K\n" +
+	"\x06upsert\x129\n" +
+	"\vgtm_account\x12\x13response.account.id\x1a\x15response.account.name\"\x06org_id\x12i\n" +
+	"\fListContacts\x12\x1f.reliant.v1.ListContactsRequest\x1a .reliant.v1.ListContactsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\x92\x01\n" +
+	"\rUpsertContact\x12 .reliant.v1.UpsertContactRequest\x1a!.reliant.v1.UpsertContactResponse\"<\xa2\xbb\x188\b\x01:4\n" +
+	"\x06upsert\x12\"\n" +
+	"\vgtm_contact\x12\x13response.contact.id\"\x06org_id\x12\x8b\x01\n" +
+	"\rDeleteContact\x12 .reliant.v1.DeleteContactRequest\x1a!.reliant.v1.DeleteContactResponse\"5\xa2\xbb\x181\b\x01:-\n" +
+	"\x06delete\x12\x11\n" +
+	"\vgtm_contact\x12\x02id\"\x06org_id*\bsuppress\x12\xa9\x01\n" +
+	"\x15AddContactsToCampaign\x12(.reliant.v1.AddContactsToCampaignRequest\x1a).reliant.v1.AddContactsToCampaignResponse\";\xa2\xbb\x187\b\x01:3\n" +
+	"\fadd_contacts\x12\x1b\n" +
+	"\fgtm_campaign\x12\vcampaign_id\"\x06org_id\x12\xcc\x01\n" +
+	"\x18SetCampaignContactStatus\x12+.reliant.v1.SetCampaignContactStatusRequest\x1a,.reliant.v1.SetCampaignContactStatusResponse\"U\xa2\xbb\x18Q\b\x01:M\n" +
+	"\n" +
+	"set_status\x12\"\n" +
+	"\x14gtm_campaign_contact\x12\n" +
+	"contact_id\"\x06org_id*\vcampaign_id*\x06status\x12\x91\x01\n" +
+	"\x11ImportContactsCSV\x12$.reliant.v1.ImportContactsCSVRequest\x1a%.reliant.v1.ImportContactsCSVResponse\"/\xa2\xbb\x18+\b\x01:'\n" +
+	"\x06import\x12\x15\n" +
+	"\vgtm_contact\x12\x06org_id\"\x06org_id\x12l\n" +
+	"\rListCrmOutbox\x12 .reliant.v1.ListCrmOutboxRequest\x1a!.reliant.v1.ListCrmOutboxResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\x85\x01\n" +
+	"\n" +
+	"AckCrmSync\x12\x1d.reliant.v1.AckCrmSyncRequest\x1a\x1e.reliant.v1.AckCrmSyncResponse\"8\xa2\xbb\x184\b\x01:0\n" +
+	"\back_sync\x12\x14\n" +
+	"\x0egtm_crm_outbox\x12\x02id\"\x06org_id*\x06status\x12\x85\x01\n" +
+	"\fRetryCrmSync\x12\x1f.reliant.v1.RetryCrmSyncRequest\x1a .reliant.v1.RetryCrmSyncResponse\"2\xa2\xbb\x18.\b\x01:*\n" +
+	"\n" +
+	"retry_sync\x12\x14\n" +
+	"\x0egtm_crm_outbox\x12\x02id\"\x06org_id\x12\xab\x01\n" +
+	"\x11ListCrmConnectors\x12$.reliant.v1.ListCrmConnectorsRequest\x1a%.reliant.v1.ListCrmConnectorsResponse\"I\xa2\xbb\x18E\b\x01:A:?read; a first read seeds the org's default connectors, disabled\x12\xcb\x01\n" +
+	"\x12UpsertCrmConnector\x12%.reliant.v1.UpsertCrmConnectorRequest\x1a&.reliant.v1.UpsertCrmConnectorResponse\"f\xa2\xbb\x18b\b\x01:^\n" +
+	"\x06upsert\x12C\n" +
+	"\x11gtm_crm_connector\x12\x15response.connector.id\x1a\x17response.connector.name\"\x06org_id*\aenabled\x12\x8f\x01\n" +
+	"\x10TestCrmConnector\x12#.reliant.v1.TestCrmConnectorRequest\x1a$.reliant.v1.TestCrmConnectorResponse\"0\xa2\xbb\x18)\b\x01:%:#renders sample rows; stores nothing\x90\x02\x01\x12\xae\x01\n" +
+	"\x0fCreateShareLink\x12\".reliant.v1.CreateShareLinkRequest\x1a#.reliant.v1.CreateShareLinkResponse\"R\xa2\xbb\x18N\b\x01:J\n" +
+	"\x06create\x12\"\n" +
+	"\x0egtm_share_link\x12\x10response.link.id\"\x06org_id*\x14response.link.status\x12\x92\x01\n" +
+	"\x11ActivateShareLink\x12$.reliant.v1.ActivateShareLinkRequest\x1a%.reliant.v1.ActivateShareLinkResponse\"0\xa2\xbb\x18,\b\x01:(\n" +
+	"\bactivate\x12\x14\n" +
+	"\x0egtm_share_link\x12\x02id\"\x06org_id\x12\x8a\x01\n" +
+	"\x0fRevokeShareLink\x12\".reliant.v1.RevokeShareLinkRequest\x1a#.reliant.v1.RevokeShareLinkResponse\".\xa2\xbb\x18*\b\x01:&\n" +
+	"\x06revoke\x12\x14\n" +
+	"\x0egtm_share_link\x12\x02id\"\x06org_id\x12\x8a\x01\n" +
+	"\x0fUpdateShareLink\x12\".reliant.v1.UpdateShareLinkRequest\x1a#.reliant.v1.UpdateShareLinkResponse\".\xa2\xbb\x18*\b\x01:&\n" +
+	"\x06update\x12\x14\n" +
+	"\x0egtm_share_link\x12\x02id\"\x06org_id\x12o\n" +
+	"\x0eListShareLinks\x12!.reliant.v1.ListShareLinksRequest\x1a\".reliant.v1.ListShareLinksResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12o\n" +
+	"\x0eListShareViews\x12!.reliant.v1.ListShareViewsRequest\x1a\".reliant.v1.ListShareViewsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12o\n" +
+	"\x0eGetGtmSettings\x12!.reliant.v1.GetGtmSettingsRequest\x1a\".reliant.v1.GetGtmSettingsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xa6\x01\n" +
+	"\x11UpdateGtmSettings\x12$.reliant.v1.UpdateGtmSettingsRequest\x1a%.reliant.v1.UpdateGtmSettingsResponse\"D\xa2\xbb\x18@\b\x01:<\n" +
+	"\x06update\x12\x16\n" +
+	"\fgtm_settings\x12\x06org_id\"\x06org_id*\x12crm_include_bodies\x12\xaa\x01\n" +
+	"\x19UpdateGtmEventPreferences\x12,.reliant.v1.UpdateGtmEventPreferencesRequest\x1a-.reliant.v1.UpdateGtmEventPreferencesResponse\"0\xa2\xbb\x18,\b\x01:(\n" +
+	"\x06update\x12\x16\n" +
+	"\fgtm_settings\x12\x06org_id\"\x06org_id\x12c\n" +
+	"\n" +
+	"ListEvents\x12\x1d.reliant.v1.ListEventsRequest\x1a\x1e.reliant.v1.ListEventsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12]\n" +
+	"\bGetEvent\x12\x1b.reliant.v1.GetEventRequest\x1a\x1c.reliant.v1.GetEventResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\x9d\x01\n" +
+	"\vUpsertEvent\x12\x1e.reliant.v1.UpsertEventRequest\x1a\x1f.reliant.v1.UpsertEventResponse\"M\xa2\xbb\x18I\b\x01:E\n" +
+	"\x06upsert\x123\n" +
+	"\tgtm_event\x12\x11response.event.id\x1a\x13response.event.name\"\x06org_id\x12\x8e\x01\n" +
+	"\x0eSetEventStatus\x12!.reliant.v1.SetEventStatusRequest\x1a\".reliant.v1.SetEventStatusResponse\"5\xa2\xbb\x181\b\x01:-\n" +
+	"\n" +
+	"set_status\x12\x0f\n" +
+	"\tgtm_event\x12\x02id\"\x06org_id*\x06status\x12y\n" +
+	"\vDeleteEvent\x12\x1e.reliant.v1.DeleteEventRequest\x1a\x1f.reliant.v1.DeleteEventResponse\")\xa2\xbb\x18%\b\x01:!\n" +
+	"\x06delete\x12\x0f\n" +
+	"\tgtm_event\x12\x02id\"\x06org_id\x12\x94\x01\n" +
+	"\x10AddEventContacts\x12#.reliant.v1.AddEventContactsRequest\x1a$.reliant.v1.AddEventContactsResponse\"5\xa2\xbb\x181\b\x01:-\n" +
+	"\fadd_contacts\x12\x15\n" +
+	"\tgtm_event\x12\bevent_id\"\x06org_id\x12\xa8\x01\n" +
+	"\x12RemoveEventContact\x12%.reliant.v1.RemoveEventContactRequest\x1a&.reliant.v1.RemoveEventContactResponse\"C\xa2\xbb\x18?\b\x01:;\n" +
+	"\x0eremove_contact\x12\x15\n" +
+	"\tgtm_event\x12\bevent_id\"\x06org_id*\n" +
+	"contact_id\x12u\n" +
+	"\x10ListEventSources\x12#.reliant.v1.ListEventSourcesRequest\x1a$.reliant.v1.ListEventSourcesResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xb9\x01\n" +
+	"\x11UpsertEventSource\x12$.reliant.v1.UpsertEventSourceRequest\x1a%.reliant.v1.UpsertEventSourceResponse\"W\xa2\xbb\x18S\b\x01:O\n" +
+	"\x06upsert\x12=\n" +
+	"\x10gtm_event_source\x12\x12response.source.id\x1a\x15response.source.label\"\x06org_id\x12\x92\x01\n" +
+	"\x11DeleteEventSource\x12$.reliant.v1.DeleteEventSourceRequest\x1a%.reliant.v1.DeleteEventSourceResponse\"0\xa2\xbb\x18,\b\x01:(\n" +
+	"\x06delete\x12\x16\n" +
+	"\x10gtm_event_source\x12\x02id\"\x06org_id\x12c\n" +
+	"\n" +
+	"GetGtmBlog\x12\x1d.reliant.v1.GetGtmBlogRequest\x1a\x1e.reliant.v1.GetGtmBlogResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12{\n" +
+	"\x12ListSignalMonitors\x12%.reliant.v1.ListSignalMonitorsRequest\x1a&.reliant.v1.ListSignalMonitorsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xca\x01\n" +
+	"\x13UpsertSignalMonitor\x12&.reliant.v1.UpsertSignalMonitorRequest\x1a'.reliant.v1.UpsertSignalMonitorResponse\"b\xa2\xbb\x18^\b\x01:Z\n" +
+	"\x06upsert\x12@\n" +
+	"\x12gtm_signal_monitor\x12\x13response.monitor.id\x1a\x15response.monitor.name\"\x06org_id*\x06status\x12\x9a\x01\n" +
+	"\x13DeleteSignalMonitor\x12&.reliant.v1.DeleteSignalMonitorRequest\x1a'.reliant.v1.DeleteSignalMonitorResponse\"2\xa2\xbb\x18.\b\x01:*\n" +
+	"\x06delete\x12\x18\n" +
+	"\x12gtm_signal_monitor\x12\x02id\"\x06org_id\x12f\n" +
+	"\vListSignals\x12\x1e.reliant.v1.ListSignalsRequest\x1a\x1f.reliant.v1.ListSignalsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12`\n" +
+	"\tGetSignal\x12\x1c.reliant.v1.GetSignalRequest\x1a\x1d.reliant.v1.GetSignalResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\x85\x01\n" +
+	"\fUpdateSignal\x12\x1f.reliant.v1.UpdateSignalRequest\x1a .reliant.v1.UpdateSignalResponse\"2\xa2\xbb\x18.\b\x01:*\n" +
+	"\x06update\x12\x10\n" +
+	"\n" +
+	"gtm_signal\x12\x02id\"\x06org_id*\x06status\x12\x9b\x01\n" +
+	"\vSaveGtmBlog\x12\x1e.reliant.v1.SaveGtmBlogRequest\x1a\x1f.reliant.v1.SaveGtmBlogResponse\"K\xa2\xbb\x18G\b\x01:C\n" +
+	"\x06update\x121\n" +
+	"\bgtm_blog\x12\x10response.blog.id\x1a\x13response.blog.title\"\x06org_id\x12\xa4\x01\n" +
+	"\fCreateSignal\x12\x1f.reliant.v1.CreateSignalRequest\x1a .reliant.v1.CreateSignalResponse\"Q\xa2\xbb\x18M\b\x01:I\n" +
+	"\x06create\x127\n" +
+	"\n" +
+	"gtm_signal\x12\x12response.signal.id\x1a\x15response.signal.title\"\x06org_id\x12\xc5\x01\n" +
+	"\x11PublishItemToBlog\x12$.reliant.v1.PublishItemToBlogRequest\x1a%.reliant.v1.PublishItemToBlogResponse\"c\xa2\xbb\x18_\b\x01:[\n" +
+	"\x0fpublish_to_blog\x12#\n" +
+	"\bgtm_item\x12\x02id\x1a\x13response.item.title\"\x06org_id*\x1bresponse.publication.status\x12\xb8\x01\n" +
+	"\x15UnpublishItemFromBlog\x12(.reliant.v1.UnpublishItemFromBlogRequest\x1a).reliant.v1.UnpublishItemFromBlogResponse\"J\xa2\xbb\x18F\b\x01:B\n" +
+	"\x13unpublish_from_blog\x12#\n" +
+	"\bgtm_item\x12\x02id\x1a\x13response.item.title\"\x06org_idB:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
 	file_reliant_v1_gtm_proto_rawDescOnce sync.Once
@@ -9479,355 +15693,825 @@ func file_reliant_v1_gtm_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_gtm_proto_rawDescData
 }
 
-var file_reliant_v1_gtm_proto_enumTypes = make([]protoimpl.EnumInfo, 20)
-var file_reliant_v1_gtm_proto_msgTypes = make([]protoimpl.MessageInfo, 96)
+var file_reliant_v1_gtm_proto_enumTypes = make([]protoimpl.EnumInfo, 30)
+var file_reliant_v1_gtm_proto_msgTypes = make([]protoimpl.MessageInfo, 151)
 var file_reliant_v1_gtm_proto_goTypes = []any{
-	(GtmIdeaKind)(0),                        // 0: reliant.v1.GtmIdeaKind
-	(GtmIdeaStatus)(0),                      // 1: reliant.v1.GtmIdeaStatus
-	(GtmIdeaSource)(0),                      // 2: reliant.v1.GtmIdeaSource
-	(GtmCampaignStatus)(0),                  // 3: reliant.v1.GtmCampaignStatus
-	(GtmStrategyStatus)(0),                  // 4: reliant.v1.GtmStrategyStatus
-	(GtmChannelMode)(0),                     // 5: reliant.v1.GtmChannelMode
-	(GtmChannelStatus)(0),                   // 6: reliant.v1.GtmChannelStatus
-	(GtmConnectionState)(0),                 // 7: reliant.v1.GtmConnectionState
-	(GtmItemFormat)(0),                      // 8: reliant.v1.GtmItemFormat
-	(GtmAssetStatus)(0),                     // 9: reliant.v1.GtmAssetStatus
-	(GtmChannelSource)(0),                   // 10: reliant.v1.GtmChannelSource
-	(GtmStrategyCategory)(0),                // 11: reliant.v1.GtmStrategyCategory
-	(GtmBusinessType)(0),                    // 12: reliant.v1.GtmBusinessType
-	(GtmBusinessModel)(0),                   // 13: reliant.v1.GtmBusinessModel
-	(GtmAssetSource)(0),                     // 14: reliant.v1.GtmAssetSource
-	(GtmItemStatus)(0),                      // 15: reliant.v1.GtmItemStatus
-	(GtmClaimCategory)(0),                   // 16: reliant.v1.GtmClaimCategory
-	(GtmClaimStatus)(0),                     // 17: reliant.v1.GtmClaimStatus
-	(GtmClaimSourceKind)(0),                 // 18: reliant.v1.GtmClaimSourceKind
-	(GtmClaimFindingKind)(0),                // 19: reliant.v1.GtmClaimFindingKind
-	(*GtmStrategy)(nil),                     // 20: reliant.v1.GtmStrategy
-	(*GtmChannel)(nil),                      // 21: reliant.v1.GtmChannel
-	(*GtmChannelTypeList)(nil),              // 22: reliant.v1.GtmChannelTypeList
-	(*GtmStrategyLibraryEntry)(nil),         // 23: reliant.v1.GtmStrategyLibraryEntry
-	(*GtmTailorAnswer)(nil),                 // 24: reliant.v1.GtmTailorAnswer
-	(*GtmTailorAnswerList)(nil),             // 25: reliant.v1.GtmTailorAnswerList
-	(*GtmAsset)(nil),                        // 26: reliant.v1.GtmAsset
-	(*GtmEvidence)(nil),                     // 27: reliant.v1.GtmEvidence
-	(*GtmEvidenceList)(nil),                 // 28: reliant.v1.GtmEvidenceList
-	(*GtmIdea)(nil),                         // 29: reliant.v1.GtmIdea
-	(*GtmCampaign)(nil),                     // 30: reliant.v1.GtmCampaign
-	(*GtmChannelIdList)(nil),                // 31: reliant.v1.GtmChannelIdList
-	(*GtmItemFormatList)(nil),               // 32: reliant.v1.GtmItemFormatList
-	(*GtmItemStatusCount)(nil),              // 33: reliant.v1.GtmItemStatusCount
-	(*GtmCoverageRow)(nil),                  // 34: reliant.v1.GtmCoverageRow
-	(*GtmItem)(nil),                         // 35: reliant.v1.GtmItem
-	(*GtmPositioning)(nil),                  // 36: reliant.v1.GtmPositioning
-	(*GtmClaim)(nil),                        // 37: reliant.v1.GtmClaim
-	(*GtmClaimFinding)(nil),                 // 38: reliant.v1.GtmClaimFinding
-	(*GtmRevisionConflict)(nil),             // 39: reliant.v1.GtmRevisionConflict
-	(*GetGtmAccessRequest)(nil),             // 40: reliant.v1.GetGtmAccessRequest
-	(*GetGtmAccessResponse)(nil),            // 41: reliant.v1.GetGtmAccessResponse
-	(*ListStrategiesRequest)(nil),           // 42: reliant.v1.ListStrategiesRequest
-	(*ListStrategiesResponse)(nil),          // 43: reliant.v1.ListStrategiesResponse
-	(*GetStrategyRequest)(nil),              // 44: reliant.v1.GetStrategyRequest
-	(*GetStrategyResponse)(nil),             // 45: reliant.v1.GetStrategyResponse
-	(*CreateStrategyRequest)(nil),           // 46: reliant.v1.CreateStrategyRequest
-	(*CreateStrategyResponse)(nil),          // 47: reliant.v1.CreateStrategyResponse
-	(*UpdateStrategyRequest)(nil),           // 48: reliant.v1.UpdateStrategyRequest
-	(*UpdateStrategyResponse)(nil),          // 49: reliant.v1.UpdateStrategyResponse
-	(*ListChannelsRequest)(nil),             // 50: reliant.v1.ListChannelsRequest
-	(*ListChannelsResponse)(nil),            // 51: reliant.v1.ListChannelsResponse
-	(*GetChannelRequest)(nil),               // 52: reliant.v1.GetChannelRequest
-	(*GetChannelResponse)(nil),              // 53: reliant.v1.GetChannelResponse
-	(*CreateChannelRequest)(nil),            // 54: reliant.v1.CreateChannelRequest
-	(*CreateChannelResponse)(nil),           // 55: reliant.v1.CreateChannelResponse
-	(*UpdateChannelRequest)(nil),            // 56: reliant.v1.UpdateChannelRequest
-	(*UpdateChannelResponse)(nil),           // 57: reliant.v1.UpdateChannelResponse
-	(*ListAssetsRequest)(nil),               // 58: reliant.v1.ListAssetsRequest
-	(*ListAssetsResponse)(nil),              // 59: reliant.v1.ListAssetsResponse
-	(*GetAssetRequest)(nil),                 // 60: reliant.v1.GetAssetRequest
-	(*GetAssetResponse)(nil),                // 61: reliant.v1.GetAssetResponse
-	(*CreateAssetUploadRequest)(nil),        // 62: reliant.v1.CreateAssetUploadRequest
-	(*CreateAssetUploadResponse)(nil),       // 63: reliant.v1.CreateAssetUploadResponse
-	(*ConfirmAssetUploadRequest)(nil),       // 64: reliant.v1.ConfirmAssetUploadRequest
-	(*ConfirmAssetUploadResponse)(nil),      // 65: reliant.v1.ConfirmAssetUploadResponse
-	(*GetAssetDownloadRequest)(nil),         // 66: reliant.v1.GetAssetDownloadRequest
-	(*GetAssetDownloadResponse)(nil),        // 67: reliant.v1.GetAssetDownloadResponse
-	(*DeleteAssetRequest)(nil),              // 68: reliant.v1.DeleteAssetRequest
-	(*DeleteAssetResponse)(nil),             // 69: reliant.v1.DeleteAssetResponse
-	(*ListStrategyLibraryRequest)(nil),      // 70: reliant.v1.ListStrategyLibraryRequest
-	(*ListStrategyLibraryResponse)(nil),     // 71: reliant.v1.ListStrategyLibraryResponse
-	(*GetStrategyLibraryEntryRequest)(nil),  // 72: reliant.v1.GetStrategyLibraryEntryRequest
-	(*GetStrategyLibraryEntryResponse)(nil), // 73: reliant.v1.GetStrategyLibraryEntryResponse
-	(*UseLibraryStrategyRequest)(nil),       // 74: reliant.v1.UseLibraryStrategyRequest
-	(*UseLibraryStrategyResponse)(nil),      // 75: reliant.v1.UseLibraryStrategyResponse
-	(*ListIdeasRequest)(nil),                // 76: reliant.v1.ListIdeasRequest
-	(*ListIdeasResponse)(nil),               // 77: reliant.v1.ListIdeasResponse
-	(*GetIdeaRequest)(nil),                  // 78: reliant.v1.GetIdeaRequest
-	(*GetIdeaResponse)(nil),                 // 79: reliant.v1.GetIdeaResponse
-	(*CreateIdeaRequest)(nil),               // 80: reliant.v1.CreateIdeaRequest
-	(*CreateIdeaResponse)(nil),              // 81: reliant.v1.CreateIdeaResponse
-	(*UpdateIdeaRequest)(nil),               // 82: reliant.v1.UpdateIdeaRequest
-	(*UpdateIdeaResponse)(nil),              // 83: reliant.v1.UpdateIdeaResponse
-	(*SetIdeaStatusRequest)(nil),            // 84: reliant.v1.SetIdeaStatusRequest
-	(*SetIdeaStatusResponse)(nil),           // 85: reliant.v1.SetIdeaStatusResponse
-	(*ListCampaignsRequest)(nil),            // 86: reliant.v1.ListCampaignsRequest
-	(*ListCampaignsResponse)(nil),           // 87: reliant.v1.ListCampaignsResponse
-	(*GetCampaignRequest)(nil),              // 88: reliant.v1.GetCampaignRequest
-	(*GetCampaignResponse)(nil),             // 89: reliant.v1.GetCampaignResponse
-	(*CreateCampaignRequest)(nil),           // 90: reliant.v1.CreateCampaignRequest
-	(*CreateCampaignResponse)(nil),          // 91: reliant.v1.CreateCampaignResponse
-	(*UpdateCampaignRequest)(nil),           // 92: reliant.v1.UpdateCampaignRequest
-	(*UpdateCampaignResponse)(nil),          // 93: reliant.v1.UpdateCampaignResponse
-	(*ListItemsRequest)(nil),                // 94: reliant.v1.ListItemsRequest
-	(*ListItemsResponse)(nil),               // 95: reliant.v1.ListItemsResponse
-	(*GetItemRequest)(nil),                  // 96: reliant.v1.GetItemRequest
-	(*GetItemResponse)(nil),                 // 97: reliant.v1.GetItemResponse
-	(*CreateItemRequest)(nil),               // 98: reliant.v1.CreateItemRequest
-	(*CreateItemResponse)(nil),              // 99: reliant.v1.CreateItemResponse
-	(*GtmEmailRecipients)(nil),              // 100: reliant.v1.GtmEmailRecipients
-	(*UpdateItemRequest)(nil),               // 101: reliant.v1.UpdateItemRequest
-	(*UpdateItemResponse)(nil),              // 102: reliant.v1.UpdateItemResponse
-	(*ResolveItemSendRequest)(nil),          // 103: reliant.v1.ResolveItemSendRequest
-	(*ResolveItemSendResponse)(nil),         // 104: reliant.v1.ResolveItemSendResponse
-	(*GetPositioningRequest)(nil),           // 105: reliant.v1.GetPositioningRequest
-	(*GetPositioningResponse)(nil),          // 106: reliant.v1.GetPositioningResponse
-	(*UpdatePositioningRequest)(nil),        // 107: reliant.v1.UpdatePositioningRequest
-	(*UpdatePositioningResponse)(nil),       // 108: reliant.v1.UpdatePositioningResponse
-	(*ListClaimsRequest)(nil),               // 109: reliant.v1.ListClaimsRequest
-	(*ListClaimsResponse)(nil),              // 110: reliant.v1.ListClaimsResponse
-	(*UpsertClaimRequest)(nil),              // 111: reliant.v1.UpsertClaimRequest
-	(*UpsertClaimResponse)(nil),             // 112: reliant.v1.UpsertClaimResponse
-	(*CheckClaimsRequest)(nil),              // 113: reliant.v1.CheckClaimsRequest
-	(*CheckClaimsResponse)(nil),             // 114: reliant.v1.CheckClaimsResponse
-	nil,                                     // 115: reliant.v1.CreateAssetUploadResponse.RequiredHeadersEntry
-	(*timestamppb.Timestamp)(nil),           // 116: google.protobuf.Timestamp
+	(GtmIdeaKind)(0),                           // 0: reliant.v1.GtmIdeaKind
+	(GtmIdeaStatus)(0),                         // 1: reliant.v1.GtmIdeaStatus
+	(GtmIdeaSource)(0),                         // 2: reliant.v1.GtmIdeaSource
+	(GtmCampaignStatus)(0),                     // 3: reliant.v1.GtmCampaignStatus
+	(GtmStrategyStatus)(0),                     // 4: reliant.v1.GtmStrategyStatus
+	(GtmStrategySource)(0),                     // 5: reliant.v1.GtmStrategySource
+	(GtmChannelMode)(0),                        // 6: reliant.v1.GtmChannelMode
+	(GtmChannelStatus)(0),                      // 7: reliant.v1.GtmChannelStatus
+	(GtmConnectionState)(0),                    // 8: reliant.v1.GtmConnectionState
+	(GtmItemFormat)(0),                         // 9: reliant.v1.GtmItemFormat
+	(GtmAssetStatus)(0),                        // 10: reliant.v1.GtmAssetStatus
+	(GtmChannelSource)(0),                      // 11: reliant.v1.GtmChannelSource
+	(GtmStrategyCategory)(0),                   // 12: reliant.v1.GtmStrategyCategory
+	(GtmBusinessType)(0),                       // 13: reliant.v1.GtmBusinessType
+	(GtmBusinessModel)(0),                      // 14: reliant.v1.GtmBusinessModel
+	(GtmAssetSource)(0),                        // 15: reliant.v1.GtmAssetSource
+	(GtmItemStatus)(0),                         // 16: reliant.v1.GtmItemStatus
+	(GtmClaimCategory)(0),                      // 17: reliant.v1.GtmClaimCategory
+	(GtmClaimStatus)(0),                        // 18: reliant.v1.GtmClaimStatus
+	(GtmClaimSourceKind)(0),                    // 19: reliant.v1.GtmClaimSourceKind
+	(GtmVerificationMethod)(0),                 // 20: reliant.v1.GtmVerificationMethod
+	(GtmClaimFindingKind)(0),                   // 21: reliant.v1.GtmClaimFindingKind
+	(GtmChannelLinkTagging)(0),                 // 22: reliant.v1.GtmChannelLinkTagging
+	(GtmUtmTagging)(0),                         // 23: reliant.v1.GtmUtmTagging
+	(GtmSendMethod)(0),                         // 24: reliant.v1.GtmSendMethod
+	(GtmPublicationStatus)(0),                  // 25: reliant.v1.GtmPublicationStatus
+	(GtmPublicationSource)(0),                  // 26: reliant.v1.GtmPublicationSource
+	(GtmAutoRuleKind)(0),                       // 27: reliant.v1.GtmAutoRuleKind
+	(GtmAutoActionKind)(0),                     // 28: reliant.v1.GtmAutoActionKind
+	(GtmAutoActionOutcome)(0),                  // 29: reliant.v1.GtmAutoActionOutcome
+	(*GtmStrategy)(nil),                        // 30: reliant.v1.GtmStrategy
+	(*GtmChannel)(nil),                         // 31: reliant.v1.GtmChannel
+	(*GtmChannelTypeList)(nil),                 // 32: reliant.v1.GtmChannelTypeList
+	(*GtmStrategyLibraryEntry)(nil),            // 33: reliant.v1.GtmStrategyLibraryEntry
+	(*GtmTailorAnswer)(nil),                    // 34: reliant.v1.GtmTailorAnswer
+	(*GtmTailorAnswerList)(nil),                // 35: reliant.v1.GtmTailorAnswerList
+	(*GtmAsset)(nil),                           // 36: reliant.v1.GtmAsset
+	(*GtmEvidence)(nil),                        // 37: reliant.v1.GtmEvidence
+	(*GtmEvidenceList)(nil),                    // 38: reliant.v1.GtmEvidenceList
+	(*GtmIdea)(nil),                            // 39: reliant.v1.GtmIdea
+	(*GtmCampaign)(nil),                        // 40: reliant.v1.GtmCampaign
+	(*GtmChannelIdList)(nil),                   // 41: reliant.v1.GtmChannelIdList
+	(*GtmItemFormatList)(nil),                  // 42: reliant.v1.GtmItemFormatList
+	(*GtmItemStatusCount)(nil),                 // 43: reliant.v1.GtmItemStatusCount
+	(*GtmCoverageRow)(nil),                     // 44: reliant.v1.GtmCoverageRow
+	(*GtmItem)(nil),                            // 45: reliant.v1.GtmItem
+	(*GtmPublication)(nil),                     // 46: reliant.v1.GtmPublication
+	(*GtmPositioning)(nil),                     // 47: reliant.v1.GtmPositioning
+	(*GtmPositioningRevision)(nil),             // 48: reliant.v1.GtmPositioningRevision
+	(*GtmFirstPartySources)(nil),               // 49: reliant.v1.GtmFirstPartySources
+	(*GtmClaim)(nil),                           // 50: reliant.v1.GtmClaim
+	(*GtmClaimFinding)(nil),                    // 51: reliant.v1.GtmClaimFinding
+	(*GtmRevisionConflict)(nil),                // 52: reliant.v1.GtmRevisionConflict
+	(*GetGtmAccessRequest)(nil),                // 53: reliant.v1.GetGtmAccessRequest
+	(*GetGtmAccessResponse)(nil),               // 54: reliant.v1.GetGtmAccessResponse
+	(*GtmOrgEnablement)(nil),                   // 55: reliant.v1.GtmOrgEnablement
+	(*GetGtmOrgEnablementRequest)(nil),         // 56: reliant.v1.GetGtmOrgEnablementRequest
+	(*GetGtmOrgEnablementResponse)(nil),        // 57: reliant.v1.GetGtmOrgEnablementResponse
+	(*SetGtmOrgEnabledRequest)(nil),            // 58: reliant.v1.SetGtmOrgEnabledRequest
+	(*SetGtmOrgEnabledResponse)(nil),           // 59: reliant.v1.SetGtmOrgEnabledResponse
+	(*ListStrategiesRequest)(nil),              // 60: reliant.v1.ListStrategiesRequest
+	(*ListStrategiesResponse)(nil),             // 61: reliant.v1.ListStrategiesResponse
+	(*GetStrategyRequest)(nil),                 // 62: reliant.v1.GetStrategyRequest
+	(*GetStrategyResponse)(nil),                // 63: reliant.v1.GetStrategyResponse
+	(*CreateStrategyRequest)(nil),              // 64: reliant.v1.CreateStrategyRequest
+	(*CreateStrategyResponse)(nil),             // 65: reliant.v1.CreateStrategyResponse
+	(*UpdateStrategyRequest)(nil),              // 66: reliant.v1.UpdateStrategyRequest
+	(*UpdateStrategyResponse)(nil),             // 67: reliant.v1.UpdateStrategyResponse
+	(*ListChannelsRequest)(nil),                // 68: reliant.v1.ListChannelsRequest
+	(*ListChannelsResponse)(nil),               // 69: reliant.v1.ListChannelsResponse
+	(*GetChannelRequest)(nil),                  // 70: reliant.v1.GetChannelRequest
+	(*GetChannelResponse)(nil),                 // 71: reliant.v1.GetChannelResponse
+	(*CreateChannelRequest)(nil),               // 72: reliant.v1.CreateChannelRequest
+	(*ListGmailSendAsRequest)(nil),             // 73: reliant.v1.ListGmailSendAsRequest
+	(*GtmSendAs)(nil),                          // 74: reliant.v1.GtmSendAs
+	(*ListGmailSendAsResponse)(nil),            // 75: reliant.v1.ListGmailSendAsResponse
+	(*CreateChannelResponse)(nil),              // 76: reliant.v1.CreateChannelResponse
+	(*UpdateChannelRequest)(nil),               // 77: reliant.v1.UpdateChannelRequest
+	(*UpdateChannelResponse)(nil),              // 78: reliant.v1.UpdateChannelResponse
+	(*ListAssetsRequest)(nil),                  // 79: reliant.v1.ListAssetsRequest
+	(*ListAssetsResponse)(nil),                 // 80: reliant.v1.ListAssetsResponse
+	(*GetAssetRequest)(nil),                    // 81: reliant.v1.GetAssetRequest
+	(*GetAssetResponse)(nil),                   // 82: reliant.v1.GetAssetResponse
+	(*CreateAssetUploadRequest)(nil),           // 83: reliant.v1.CreateAssetUploadRequest
+	(*CreateAssetUploadResponse)(nil),          // 84: reliant.v1.CreateAssetUploadResponse
+	(*ConfirmAssetUploadRequest)(nil),          // 85: reliant.v1.ConfirmAssetUploadRequest
+	(*ConfirmAssetUploadResponse)(nil),         // 86: reliant.v1.ConfirmAssetUploadResponse
+	(*GetAssetDownloadRequest)(nil),            // 87: reliant.v1.GetAssetDownloadRequest
+	(*GetAssetDownloadResponse)(nil),           // 88: reliant.v1.GetAssetDownloadResponse
+	(*DeleteAssetRequest)(nil),                 // 89: reliant.v1.DeleteAssetRequest
+	(*DeleteAssetResponse)(nil),                // 90: reliant.v1.DeleteAssetResponse
+	(*ListStrategyLibraryRequest)(nil),         // 91: reliant.v1.ListStrategyLibraryRequest
+	(*ListStrategyLibraryResponse)(nil),        // 92: reliant.v1.ListStrategyLibraryResponse
+	(*GetStrategyLibraryEntryRequest)(nil),     // 93: reliant.v1.GetStrategyLibraryEntryRequest
+	(*GetStrategyLibraryEntryResponse)(nil),    // 94: reliant.v1.GetStrategyLibraryEntryResponse
+	(*UseLibraryStrategyRequest)(nil),          // 95: reliant.v1.UseLibraryStrategyRequest
+	(*UseLibraryStrategyResponse)(nil),         // 96: reliant.v1.UseLibraryStrategyResponse
+	(*ListIdeasRequest)(nil),                   // 97: reliant.v1.ListIdeasRequest
+	(*ListIdeasResponse)(nil),                  // 98: reliant.v1.ListIdeasResponse
+	(*GetIdeaRequest)(nil),                     // 99: reliant.v1.GetIdeaRequest
+	(*GetIdeaResponse)(nil),                    // 100: reliant.v1.GetIdeaResponse
+	(*CreateIdeaRequest)(nil),                  // 101: reliant.v1.CreateIdeaRequest
+	(*CreateIdeaResponse)(nil),                 // 102: reliant.v1.CreateIdeaResponse
+	(*UpdateIdeaRequest)(nil),                  // 103: reliant.v1.UpdateIdeaRequest
+	(*UpdateIdeaResponse)(nil),                 // 104: reliant.v1.UpdateIdeaResponse
+	(*SetIdeaStatusRequest)(nil),               // 105: reliant.v1.SetIdeaStatusRequest
+	(*SetIdeaStatusResponse)(nil),              // 106: reliant.v1.SetIdeaStatusResponse
+	(*ListCampaignsRequest)(nil),               // 107: reliant.v1.ListCampaignsRequest
+	(*ListCampaignsResponse)(nil),              // 108: reliant.v1.ListCampaignsResponse
+	(*GetCampaignRequest)(nil),                 // 109: reliant.v1.GetCampaignRequest
+	(*GetCampaignResponse)(nil),                // 110: reliant.v1.GetCampaignResponse
+	(*CreateCampaignRequest)(nil),              // 111: reliant.v1.CreateCampaignRequest
+	(*CreateCampaignResponse)(nil),             // 112: reliant.v1.CreateCampaignResponse
+	(*UpdateCampaignRequest)(nil),              // 113: reliant.v1.UpdateCampaignRequest
+	(*GetCampaignAttributionRequest)(nil),      // 114: reliant.v1.GetCampaignAttributionRequest
+	(*GtmAttributionRow)(nil),                  // 115: reliant.v1.GtmAttributionRow
+	(*GtmAttributionChannel)(nil),              // 116: reliant.v1.GtmAttributionChannel
+	(*GetCampaignAttributionResponse)(nil),     // 117: reliant.v1.GetCampaignAttributionResponse
+	(*UpdateCampaignResponse)(nil),             // 118: reliant.v1.UpdateCampaignResponse
+	(*ListItemsRequest)(nil),                   // 119: reliant.v1.ListItemsRequest
+	(*ListItemsResponse)(nil),                  // 120: reliant.v1.ListItemsResponse
+	(*GetItemRequest)(nil),                     // 121: reliant.v1.GetItemRequest
+	(*GetItemResponse)(nil),                    // 122: reliant.v1.GetItemResponse
+	(*CreateItemRequest)(nil),                  // 123: reliant.v1.CreateItemRequest
+	(*CreateItemResponse)(nil),                 // 124: reliant.v1.CreateItemResponse
+	(*GtmEmailRecipients)(nil),                 // 125: reliant.v1.GtmEmailRecipients
+	(*UpdateItemRequest)(nil),                  // 126: reliant.v1.UpdateItemRequest
+	(*UpdateItemResponse)(nil),                 // 127: reliant.v1.UpdateItemResponse
+	(*ResolveItemSendRequest)(nil),             // 128: reliant.v1.ResolveItemSendRequest
+	(*ResolveItemSendResponse)(nil),            // 129: reliant.v1.ResolveItemSendResponse
+	(*RecordItemPublicationRequest)(nil),       // 130: reliant.v1.RecordItemPublicationRequest
+	(*PublishItemToBlogRequest)(nil),           // 131: reliant.v1.PublishItemToBlogRequest
+	(*PublishItemToBlogResponse)(nil),          // 132: reliant.v1.PublishItemToBlogResponse
+	(*UnpublishItemFromBlogRequest)(nil),       // 133: reliant.v1.UnpublishItemFromBlogRequest
+	(*UnpublishItemFromBlogResponse)(nil),      // 134: reliant.v1.UnpublishItemFromBlogResponse
+	(*RecordItemPublicationResponse)(nil),      // 135: reliant.v1.RecordItemPublicationResponse
+	(*MarkItemEmailSentRequest)(nil),           // 136: reliant.v1.MarkItemEmailSentRequest
+	(*MarkItemEmailSentResponse)(nil),          // 137: reliant.v1.MarkItemEmailSentResponse
+	(*ListPositioningRevisionsRequest)(nil),    // 138: reliant.v1.ListPositioningRevisionsRequest
+	(*ListPositioningRevisionsResponse)(nil),   // 139: reliant.v1.ListPositioningRevisionsResponse
+	(*RestorePositioningRevisionRequest)(nil),  // 140: reliant.v1.RestorePositioningRevisionRequest
+	(*RestorePositioningRevisionResponse)(nil), // 141: reliant.v1.RestorePositioningRevisionResponse
+	(*GetFirstPartySourcesRequest)(nil),        // 142: reliant.v1.GetFirstPartySourcesRequest
+	(*GetFirstPartySourcesResponse)(nil),       // 143: reliant.v1.GetFirstPartySourcesResponse
+	(*UpdateFirstPartySourcesRequest)(nil),     // 144: reliant.v1.UpdateFirstPartySourcesRequest
+	(*UpdateFirstPartySourcesResponse)(nil),    // 145: reliant.v1.UpdateFirstPartySourcesResponse
+	(*GetPositioningRequest)(nil),              // 146: reliant.v1.GetPositioningRequest
+	(*GetPositioningResponse)(nil),             // 147: reliant.v1.GetPositioningResponse
+	(*UpdatePositioningRequest)(nil),           // 148: reliant.v1.UpdatePositioningRequest
+	(*UpdatePositioningResponse)(nil),          // 149: reliant.v1.UpdatePositioningResponse
+	(*ListClaimsRequest)(nil),                  // 150: reliant.v1.ListClaimsRequest
+	(*ListClaimsResponse)(nil),                 // 151: reliant.v1.ListClaimsResponse
+	(*UpsertClaimRequest)(nil),                 // 152: reliant.v1.UpsertClaimRequest
+	(*UpsertClaimResponse)(nil),                // 153: reliant.v1.UpsertClaimResponse
+	(*CheckClaimsRequest)(nil),                 // 154: reliant.v1.CheckClaimsRequest
+	(*CheckClaimsResponse)(nil),                // 155: reliant.v1.CheckClaimsResponse
+	(*GtmAutoRule)(nil),                        // 156: reliant.v1.GtmAutoRule
+	(*GtmAutoRuleSettings)(nil),                // 157: reliant.v1.GtmAutoRuleSettings
+	(*GtmAutoAction)(nil),                      // 158: reliant.v1.GtmAutoAction
+	(*GtmSuppression)(nil),                     // 159: reliant.v1.GtmSuppression
+	(*GetApprovalSettingsRequest)(nil),         // 160: reliant.v1.GetApprovalSettingsRequest
+	(*GetApprovalSettingsResponse)(nil),        // 161: reliant.v1.GetApprovalSettingsResponse
+	(*SetAutoSendCapsRequest)(nil),             // 162: reliant.v1.SetAutoSendCapsRequest
+	(*SetAutoSendCapsResponse)(nil),            // 163: reliant.v1.SetAutoSendCapsResponse
+	(*SetAutoRulesPausedRequest)(nil),          // 164: reliant.v1.SetAutoRulesPausedRequest
+	(*SetAutoRulesPausedResponse)(nil),         // 165: reliant.v1.SetAutoRulesPausedResponse
+	(*CreateAutoRuleRequest)(nil),              // 166: reliant.v1.CreateAutoRuleRequest
+	(*CreateAutoRuleResponse)(nil),             // 167: reliant.v1.CreateAutoRuleResponse
+	(*UpdateAutoRuleRequest)(nil),              // 168: reliant.v1.UpdateAutoRuleRequest
+	(*UpdateAutoRuleResponse)(nil),             // 169: reliant.v1.UpdateAutoRuleResponse
+	(*DeleteAutoRuleRequest)(nil),              // 170: reliant.v1.DeleteAutoRuleRequest
+	(*DeleteAutoRuleResponse)(nil),             // 171: reliant.v1.DeleteAutoRuleResponse
+	(*ListSuppressionsRequest)(nil),            // 172: reliant.v1.ListSuppressionsRequest
+	(*ListSuppressionsResponse)(nil),           // 173: reliant.v1.ListSuppressionsResponse
+	(*AddSuppressionRequest)(nil),              // 174: reliant.v1.AddSuppressionRequest
+	(*AddSuppressionResponse)(nil),             // 175: reliant.v1.AddSuppressionResponse
+	(*RemoveSuppressionRequest)(nil),           // 176: reliant.v1.RemoveSuppressionRequest
+	(*RemoveSuppressionResponse)(nil),          // 177: reliant.v1.RemoveSuppressionResponse
+	(*ListAutoActionsRequest)(nil),             // 178: reliant.v1.ListAutoActionsRequest
+	(*ListAutoActionsResponse)(nil),            // 179: reliant.v1.ListAutoActionsResponse
+	nil,                                        // 180: reliant.v1.CreateAssetUploadResponse.RequiredHeadersEntry
+	(*timestamppb.Timestamp)(nil),              // 181: google.protobuf.Timestamp
+	(GtmActorKind)(0),                          // 182: reliant.v1.GtmActorKind
+	(*GtmBlog)(nil),                            // 183: reliant.v1.GtmBlog
+	(*ListMetricSnapshotsRequest)(nil),         // 184: reliant.v1.ListMetricSnapshotsRequest
+	(*UpsertMetricSnapshotRequest)(nil),        // 185: reliant.v1.UpsertMetricSnapshotRequest
+	(*RenderDeckRequest)(nil),                  // 186: reliant.v1.RenderDeckRequest
+	(*ListCampaignWorkflowsRequest)(nil),       // 187: reliant.v1.ListCampaignWorkflowsRequest
+	(*ListCampaignTemplatesRequest)(nil),       // 188: reliant.v1.ListCampaignTemplatesRequest
+	(*UpsertCampaignTemplateRequest)(nil),      // 189: reliant.v1.UpsertCampaignTemplateRequest
+	(*ApplyCampaignTemplateRequest)(nil),       // 190: reliant.v1.ApplyCampaignTemplateRequest
+	(*ListCampaignStepsRequest)(nil),           // 191: reliant.v1.ListCampaignStepsRequest
+	(*LinkCampaignWorkflowRequest)(nil),        // 192: reliant.v1.LinkCampaignWorkflowRequest
+	(*UpdateCampaignStepRequest)(nil),          // 193: reliant.v1.UpdateCampaignStepRequest
+	(*UnlinkCampaignWorkflowRequest)(nil),      // 194: reliant.v1.UnlinkCampaignWorkflowRequest
+	(*ListWorkflowTemplatesRequest)(nil),       // 195: reliant.v1.ListWorkflowTemplatesRequest
+	(*GetWorkflowTemplateRequest)(nil),         // 196: reliant.v1.GetWorkflowTemplateRequest
+	(*UpsertWorkflowTemplateRequest)(nil),      // 197: reliant.v1.UpsertWorkflowTemplateRequest
+	(*ReorderCampaignStepsRequest)(nil),        // 198: reliant.v1.ReorderCampaignStepsRequest
+	(*AddCampaignStepRequest)(nil),             // 199: reliant.v1.AddCampaignStepRequest
+	(*GetStyleGuidesRequest)(nil),              // 200: reliant.v1.GetStyleGuidesRequest
+	(*UpdateStyleGuideRequest)(nil),            // 201: reliant.v1.UpdateStyleGuideRequest
+	(*ListAnglesRequest)(nil),                  // 202: reliant.v1.ListAnglesRequest
+	(*GetAngleRequest)(nil),                    // 203: reliant.v1.GetAngleRequest
+	(*CreateAngleRequest)(nil),                 // 204: reliant.v1.CreateAngleRequest
+	(*UpdateAngleRequest)(nil),                 // 205: reliant.v1.UpdateAngleRequest
+	(*SetCampaignDefaultAngleRequest)(nil),     // 206: reliant.v1.SetCampaignDefaultAngleRequest
+	(*GetDraftingBriefRequest)(nil),            // 207: reliant.v1.GetDraftingBriefRequest
+	(*GetCampaignDefaultAngleRequest)(nil),     // 208: reliant.v1.GetCampaignDefaultAngleRequest
+	(*GetItemThreadRequest)(nil),               // 209: reliant.v1.GetItemThreadRequest
+	(*DismissItemResponseRequest)(nil),         // 210: reliant.v1.DismissItemResponseRequest
+	(*ListAccountsRequest)(nil),                // 211: reliant.v1.ListAccountsRequest
+	(*UpsertAccountRequest)(nil),               // 212: reliant.v1.UpsertAccountRequest
+	(*ListContactsRequest)(nil),                // 213: reliant.v1.ListContactsRequest
+	(*UpsertContactRequest)(nil),               // 214: reliant.v1.UpsertContactRequest
+	(*DeleteContactRequest)(nil),               // 215: reliant.v1.DeleteContactRequest
+	(*AddContactsToCampaignRequest)(nil),       // 216: reliant.v1.AddContactsToCampaignRequest
+	(*SetCampaignContactStatusRequest)(nil),    // 217: reliant.v1.SetCampaignContactStatusRequest
+	(*ImportContactsCSVRequest)(nil),           // 218: reliant.v1.ImportContactsCSVRequest
+	(*ListCrmOutboxRequest)(nil),               // 219: reliant.v1.ListCrmOutboxRequest
+	(*AckCrmSyncRequest)(nil),                  // 220: reliant.v1.AckCrmSyncRequest
+	(*RetryCrmSyncRequest)(nil),                // 221: reliant.v1.RetryCrmSyncRequest
+	(*ListCrmConnectorsRequest)(nil),           // 222: reliant.v1.ListCrmConnectorsRequest
+	(*UpsertCrmConnectorRequest)(nil),          // 223: reliant.v1.UpsertCrmConnectorRequest
+	(*TestCrmConnectorRequest)(nil),            // 224: reliant.v1.TestCrmConnectorRequest
+	(*CreateShareLinkRequest)(nil),             // 225: reliant.v1.CreateShareLinkRequest
+	(*ActivateShareLinkRequest)(nil),           // 226: reliant.v1.ActivateShareLinkRequest
+	(*RevokeShareLinkRequest)(nil),             // 227: reliant.v1.RevokeShareLinkRequest
+	(*UpdateShareLinkRequest)(nil),             // 228: reliant.v1.UpdateShareLinkRequest
+	(*ListShareLinksRequest)(nil),              // 229: reliant.v1.ListShareLinksRequest
+	(*ListShareViewsRequest)(nil),              // 230: reliant.v1.ListShareViewsRequest
+	(*GetGtmSettingsRequest)(nil),              // 231: reliant.v1.GetGtmSettingsRequest
+	(*UpdateGtmSettingsRequest)(nil),           // 232: reliant.v1.UpdateGtmSettingsRequest
+	(*UpdateGtmEventPreferencesRequest)(nil),   // 233: reliant.v1.UpdateGtmEventPreferencesRequest
+	(*ListEventsRequest)(nil),                  // 234: reliant.v1.ListEventsRequest
+	(*GetEventRequest)(nil),                    // 235: reliant.v1.GetEventRequest
+	(*UpsertEventRequest)(nil),                 // 236: reliant.v1.UpsertEventRequest
+	(*SetEventStatusRequest)(nil),              // 237: reliant.v1.SetEventStatusRequest
+	(*DeleteEventRequest)(nil),                 // 238: reliant.v1.DeleteEventRequest
+	(*AddEventContactsRequest)(nil),            // 239: reliant.v1.AddEventContactsRequest
+	(*RemoveEventContactRequest)(nil),          // 240: reliant.v1.RemoveEventContactRequest
+	(*ListEventSourcesRequest)(nil),            // 241: reliant.v1.ListEventSourcesRequest
+	(*UpsertEventSourceRequest)(nil),           // 242: reliant.v1.UpsertEventSourceRequest
+	(*DeleteEventSourceRequest)(nil),           // 243: reliant.v1.DeleteEventSourceRequest
+	(*GetGtmBlogRequest)(nil),                  // 244: reliant.v1.GetGtmBlogRequest
+	(*ListSignalMonitorsRequest)(nil),          // 245: reliant.v1.ListSignalMonitorsRequest
+	(*UpsertSignalMonitorRequest)(nil),         // 246: reliant.v1.UpsertSignalMonitorRequest
+	(*DeleteSignalMonitorRequest)(nil),         // 247: reliant.v1.DeleteSignalMonitorRequest
+	(*ListSignalsRequest)(nil),                 // 248: reliant.v1.ListSignalsRequest
+	(*GetSignalRequest)(nil),                   // 249: reliant.v1.GetSignalRequest
+	(*UpdateSignalRequest)(nil),                // 250: reliant.v1.UpdateSignalRequest
+	(*SaveGtmBlogRequest)(nil),                 // 251: reliant.v1.SaveGtmBlogRequest
+	(*CreateSignalRequest)(nil),                // 252: reliant.v1.CreateSignalRequest
+	(*ListMetricSnapshotsResponse)(nil),        // 253: reliant.v1.ListMetricSnapshotsResponse
+	(*UpsertMetricSnapshotResponse)(nil),       // 254: reliant.v1.UpsertMetricSnapshotResponse
+	(*RenderDeckResponse)(nil),                 // 255: reliant.v1.RenderDeckResponse
+	(*ListCampaignWorkflowsResponse)(nil),      // 256: reliant.v1.ListCampaignWorkflowsResponse
+	(*ListCampaignTemplatesResponse)(nil),      // 257: reliant.v1.ListCampaignTemplatesResponse
+	(*UpsertCampaignTemplateResponse)(nil),     // 258: reliant.v1.UpsertCampaignTemplateResponse
+	(*ApplyCampaignTemplateResponse)(nil),      // 259: reliant.v1.ApplyCampaignTemplateResponse
+	(*ListCampaignStepsResponse)(nil),          // 260: reliant.v1.ListCampaignStepsResponse
+	(*LinkCampaignWorkflowResponse)(nil),       // 261: reliant.v1.LinkCampaignWorkflowResponse
+	(*UpdateCampaignStepResponse)(nil),         // 262: reliant.v1.UpdateCampaignStepResponse
+	(*UnlinkCampaignWorkflowResponse)(nil),     // 263: reliant.v1.UnlinkCampaignWorkflowResponse
+	(*ListWorkflowTemplatesResponse)(nil),      // 264: reliant.v1.ListWorkflowTemplatesResponse
+	(*GetWorkflowTemplateResponse)(nil),        // 265: reliant.v1.GetWorkflowTemplateResponse
+	(*UpsertWorkflowTemplateResponse)(nil),     // 266: reliant.v1.UpsertWorkflowTemplateResponse
+	(*ReorderCampaignStepsResponse)(nil),       // 267: reliant.v1.ReorderCampaignStepsResponse
+	(*AddCampaignStepResponse)(nil),            // 268: reliant.v1.AddCampaignStepResponse
+	(*GetStyleGuidesResponse)(nil),             // 269: reliant.v1.GetStyleGuidesResponse
+	(*UpdateStyleGuideResponse)(nil),           // 270: reliant.v1.UpdateStyleGuideResponse
+	(*ListAnglesResponse)(nil),                 // 271: reliant.v1.ListAnglesResponse
+	(*GetAngleResponse)(nil),                   // 272: reliant.v1.GetAngleResponse
+	(*CreateAngleResponse)(nil),                // 273: reliant.v1.CreateAngleResponse
+	(*UpdateAngleResponse)(nil),                // 274: reliant.v1.UpdateAngleResponse
+	(*SetCampaignDefaultAngleResponse)(nil),    // 275: reliant.v1.SetCampaignDefaultAngleResponse
+	(*GetDraftingBriefResponse)(nil),           // 276: reliant.v1.GetDraftingBriefResponse
+	(*GetCampaignDefaultAngleResponse)(nil),    // 277: reliant.v1.GetCampaignDefaultAngleResponse
+	(*GetItemThreadResponse)(nil),              // 278: reliant.v1.GetItemThreadResponse
+	(*DismissItemResponseResponse)(nil),        // 279: reliant.v1.DismissItemResponseResponse
+	(*ListAccountsResponse)(nil),               // 280: reliant.v1.ListAccountsResponse
+	(*UpsertAccountResponse)(nil),              // 281: reliant.v1.UpsertAccountResponse
+	(*ListContactsResponse)(nil),               // 282: reliant.v1.ListContactsResponse
+	(*UpsertContactResponse)(nil),              // 283: reliant.v1.UpsertContactResponse
+	(*DeleteContactResponse)(nil),              // 284: reliant.v1.DeleteContactResponse
+	(*AddContactsToCampaignResponse)(nil),      // 285: reliant.v1.AddContactsToCampaignResponse
+	(*SetCampaignContactStatusResponse)(nil),   // 286: reliant.v1.SetCampaignContactStatusResponse
+	(*ImportContactsCSVResponse)(nil),          // 287: reliant.v1.ImportContactsCSVResponse
+	(*ListCrmOutboxResponse)(nil),              // 288: reliant.v1.ListCrmOutboxResponse
+	(*AckCrmSyncResponse)(nil),                 // 289: reliant.v1.AckCrmSyncResponse
+	(*RetryCrmSyncResponse)(nil),               // 290: reliant.v1.RetryCrmSyncResponse
+	(*ListCrmConnectorsResponse)(nil),          // 291: reliant.v1.ListCrmConnectorsResponse
+	(*UpsertCrmConnectorResponse)(nil),         // 292: reliant.v1.UpsertCrmConnectorResponse
+	(*TestCrmConnectorResponse)(nil),           // 293: reliant.v1.TestCrmConnectorResponse
+	(*CreateShareLinkResponse)(nil),            // 294: reliant.v1.CreateShareLinkResponse
+	(*ActivateShareLinkResponse)(nil),          // 295: reliant.v1.ActivateShareLinkResponse
+	(*RevokeShareLinkResponse)(nil),            // 296: reliant.v1.RevokeShareLinkResponse
+	(*UpdateShareLinkResponse)(nil),            // 297: reliant.v1.UpdateShareLinkResponse
+	(*ListShareLinksResponse)(nil),             // 298: reliant.v1.ListShareLinksResponse
+	(*ListShareViewsResponse)(nil),             // 299: reliant.v1.ListShareViewsResponse
+	(*GetGtmSettingsResponse)(nil),             // 300: reliant.v1.GetGtmSettingsResponse
+	(*UpdateGtmSettingsResponse)(nil),          // 301: reliant.v1.UpdateGtmSettingsResponse
+	(*UpdateGtmEventPreferencesResponse)(nil),  // 302: reliant.v1.UpdateGtmEventPreferencesResponse
+	(*ListEventsResponse)(nil),                 // 303: reliant.v1.ListEventsResponse
+	(*GetEventResponse)(nil),                   // 304: reliant.v1.GetEventResponse
+	(*UpsertEventResponse)(nil),                // 305: reliant.v1.UpsertEventResponse
+	(*SetEventStatusResponse)(nil),             // 306: reliant.v1.SetEventStatusResponse
+	(*DeleteEventResponse)(nil),                // 307: reliant.v1.DeleteEventResponse
+	(*AddEventContactsResponse)(nil),           // 308: reliant.v1.AddEventContactsResponse
+	(*RemoveEventContactResponse)(nil),         // 309: reliant.v1.RemoveEventContactResponse
+	(*ListEventSourcesResponse)(nil),           // 310: reliant.v1.ListEventSourcesResponse
+	(*UpsertEventSourceResponse)(nil),          // 311: reliant.v1.UpsertEventSourceResponse
+	(*DeleteEventSourceResponse)(nil),          // 312: reliant.v1.DeleteEventSourceResponse
+	(*GetGtmBlogResponse)(nil),                 // 313: reliant.v1.GetGtmBlogResponse
+	(*ListSignalMonitorsResponse)(nil),         // 314: reliant.v1.ListSignalMonitorsResponse
+	(*UpsertSignalMonitorResponse)(nil),        // 315: reliant.v1.UpsertSignalMonitorResponse
+	(*DeleteSignalMonitorResponse)(nil),        // 316: reliant.v1.DeleteSignalMonitorResponse
+	(*ListSignalsResponse)(nil),                // 317: reliant.v1.ListSignalsResponse
+	(*GetSignalResponse)(nil),                  // 318: reliant.v1.GetSignalResponse
+	(*UpdateSignalResponse)(nil),               // 319: reliant.v1.UpdateSignalResponse
+	(*SaveGtmBlogResponse)(nil),                // 320: reliant.v1.SaveGtmBlogResponse
+	(*CreateSignalResponse)(nil),               // 321: reliant.v1.CreateSignalResponse
 }
 var file_reliant_v1_gtm_proto_depIdxs = []int32{
 	4,   // 0: reliant.v1.GtmStrategy.status:type_name -> reliant.v1.GtmStrategyStatus
-	116, // 1: reliant.v1.GtmStrategy.created_at:type_name -> google.protobuf.Timestamp
-	116, // 2: reliant.v1.GtmStrategy.updated_at:type_name -> google.protobuf.Timestamp
-	11,  // 3: reliant.v1.GtmStrategy.category:type_name -> reliant.v1.GtmStrategyCategory
-	5,   // 4: reliant.v1.GtmChannel.mode:type_name -> reliant.v1.GtmChannelMode
-	6,   // 5: reliant.v1.GtmChannel.status:type_name -> reliant.v1.GtmChannelStatus
-	7,   // 6: reliant.v1.GtmChannel.connection_state:type_name -> reliant.v1.GtmConnectionState
-	116, // 7: reliant.v1.GtmChannel.created_at:type_name -> google.protobuf.Timestamp
-	116, // 8: reliant.v1.GtmChannel.updated_at:type_name -> google.protobuf.Timestamp
-	10,  // 9: reliant.v1.GtmChannel.source:type_name -> reliant.v1.GtmChannelSource
-	11,  // 10: reliant.v1.GtmStrategyLibraryEntry.category:type_name -> reliant.v1.GtmStrategyCategory
-	12,  // 11: reliant.v1.GtmStrategyLibraryEntry.business_types:type_name -> reliant.v1.GtmBusinessType
-	13,  // 12: reliant.v1.GtmStrategyLibraryEntry.business_models:type_name -> reliant.v1.GtmBusinessModel
-	24,  // 13: reliant.v1.GtmTailorAnswerList.answers:type_name -> reliant.v1.GtmTailorAnswer
-	14,  // 14: reliant.v1.GtmAsset.source:type_name -> reliant.v1.GtmAssetSource
-	116, // 15: reliant.v1.GtmAsset.created_at:type_name -> google.protobuf.Timestamp
-	9,   // 16: reliant.v1.GtmAsset.status:type_name -> reliant.v1.GtmAssetStatus
-	116, // 17: reliant.v1.GtmEvidence.observed_at:type_name -> google.protobuf.Timestamp
-	27,  // 18: reliant.v1.GtmEvidenceList.evidence:type_name -> reliant.v1.GtmEvidence
-	0,   // 19: reliant.v1.GtmIdea.kind:type_name -> reliant.v1.GtmIdeaKind
-	27,  // 20: reliant.v1.GtmIdea.evidence:type_name -> reliant.v1.GtmEvidence
-	1,   // 21: reliant.v1.GtmIdea.status:type_name -> reliant.v1.GtmIdeaStatus
-	2,   // 22: reliant.v1.GtmIdea.source:type_name -> reliant.v1.GtmIdeaSource
-	116, // 23: reliant.v1.GtmIdea.created_at:type_name -> google.protobuf.Timestamp
-	116, // 24: reliant.v1.GtmIdea.updated_at:type_name -> google.protobuf.Timestamp
-	24,  // 25: reliant.v1.GtmIdea.tailor_answers:type_name -> reliant.v1.GtmTailorAnswer
-	116, // 26: reliant.v1.GtmCampaign.period_start:type_name -> google.protobuf.Timestamp
-	116, // 27: reliant.v1.GtmCampaign.period_end:type_name -> google.protobuf.Timestamp
-	3,   // 28: reliant.v1.GtmCampaign.status:type_name -> reliant.v1.GtmCampaignStatus
-	116, // 29: reliant.v1.GtmCampaign.created_at:type_name -> google.protobuf.Timestamp
-	116, // 30: reliant.v1.GtmCampaign.updated_at:type_name -> google.protobuf.Timestamp
-	8,   // 31: reliant.v1.GtmCampaign.planned_formats:type_name -> reliant.v1.GtmItemFormat
-	8,   // 32: reliant.v1.GtmItemFormatList.formats:type_name -> reliant.v1.GtmItemFormat
-	15,  // 33: reliant.v1.GtmItemStatusCount.status:type_name -> reliant.v1.GtmItemStatus
-	8,   // 34: reliant.v1.GtmCoverageRow.format:type_name -> reliant.v1.GtmItemFormat
-	33,  // 35: reliant.v1.GtmCoverageRow.counts:type_name -> reliant.v1.GtmItemStatusCount
-	8,   // 36: reliant.v1.GtmItem.format:type_name -> reliant.v1.GtmItemFormat
-	15,  // 37: reliant.v1.GtmItem.status:type_name -> reliant.v1.GtmItemStatus
-	116, // 38: reliant.v1.GtmItem.scheduled_at:type_name -> google.protobuf.Timestamp
-	116, // 39: reliant.v1.GtmItem.sent_at:type_name -> google.protobuf.Timestamp
-	116, // 40: reliant.v1.GtmItem.created_at:type_name -> google.protobuf.Timestamp
-	116, // 41: reliant.v1.GtmItem.updated_at:type_name -> google.protobuf.Timestamp
-	116, // 42: reliant.v1.GtmPositioning.updated_at:type_name -> google.protobuf.Timestamp
-	12,  // 43: reliant.v1.GtmPositioning.business_type:type_name -> reliant.v1.GtmBusinessType
-	13,  // 44: reliant.v1.GtmPositioning.business_models:type_name -> reliant.v1.GtmBusinessModel
-	16,  // 45: reliant.v1.GtmClaim.category:type_name -> reliant.v1.GtmClaimCategory
-	17,  // 46: reliant.v1.GtmClaim.status:type_name -> reliant.v1.GtmClaimStatus
-	18,  // 47: reliant.v1.GtmClaim.source_kind:type_name -> reliant.v1.GtmClaimSourceKind
-	116, // 48: reliant.v1.GtmClaim.verified_at:type_name -> google.protobuf.Timestamp
-	116, // 49: reliant.v1.GtmClaim.expires_or_recheck_at:type_name -> google.protobuf.Timestamp
-	116, // 50: reliant.v1.GtmClaim.created_at:type_name -> google.protobuf.Timestamp
-	116, // 51: reliant.v1.GtmClaim.updated_at:type_name -> google.protobuf.Timestamp
-	19,  // 52: reliant.v1.GtmClaimFinding.kind:type_name -> reliant.v1.GtmClaimFindingKind
-	4,   // 53: reliant.v1.ListStrategiesRequest.status:type_name -> reliant.v1.GtmStrategyStatus
-	20,  // 54: reliant.v1.ListStrategiesResponse.strategies:type_name -> reliant.v1.GtmStrategy
-	20,  // 55: reliant.v1.GetStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
-	30,  // 56: reliant.v1.GetStrategyResponse.campaigns:type_name -> reliant.v1.GtmCampaign
-	4,   // 57: reliant.v1.CreateStrategyRequest.status:type_name -> reliant.v1.GtmStrategyStatus
-	11,  // 58: reliant.v1.CreateStrategyRequest.category:type_name -> reliant.v1.GtmStrategyCategory
-	20,  // 59: reliant.v1.CreateStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
-	4,   // 60: reliant.v1.UpdateStrategyRequest.status:type_name -> reliant.v1.GtmStrategyStatus
-	11,  // 61: reliant.v1.UpdateStrategyRequest.category:type_name -> reliant.v1.GtmStrategyCategory
-	20,  // 62: reliant.v1.UpdateStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
-	6,   // 63: reliant.v1.ListChannelsRequest.status:type_name -> reliant.v1.GtmChannelStatus
-	5,   // 64: reliant.v1.ListChannelsRequest.mode:type_name -> reliant.v1.GtmChannelMode
-	21,  // 65: reliant.v1.ListChannelsResponse.channels:type_name -> reliant.v1.GtmChannel
-	21,  // 66: reliant.v1.GetChannelResponse.channel:type_name -> reliant.v1.GtmChannel
-	5,   // 67: reliant.v1.CreateChannelRequest.mode:type_name -> reliant.v1.GtmChannelMode
-	6,   // 68: reliant.v1.CreateChannelRequest.status:type_name -> reliant.v1.GtmChannelStatus
-	21,  // 69: reliant.v1.CreateChannelResponse.channel:type_name -> reliant.v1.GtmChannel
-	5,   // 70: reliant.v1.UpdateChannelRequest.mode:type_name -> reliant.v1.GtmChannelMode
-	6,   // 71: reliant.v1.UpdateChannelRequest.status:type_name -> reliant.v1.GtmChannelStatus
-	22,  // 72: reliant.v1.UpdateChannelRequest.channel_types:type_name -> reliant.v1.GtmChannelTypeList
-	21,  // 73: reliant.v1.UpdateChannelResponse.channel:type_name -> reliant.v1.GtmChannel
-	26,  // 74: reliant.v1.ListAssetsResponse.assets:type_name -> reliant.v1.GtmAsset
-	26,  // 75: reliant.v1.GetAssetResponse.asset:type_name -> reliant.v1.GtmAsset
-	26,  // 76: reliant.v1.CreateAssetUploadResponse.asset:type_name -> reliant.v1.GtmAsset
-	115, // 77: reliant.v1.CreateAssetUploadResponse.required_headers:type_name -> reliant.v1.CreateAssetUploadResponse.RequiredHeadersEntry
-	116, // 78: reliant.v1.CreateAssetUploadResponse.expires_at:type_name -> google.protobuf.Timestamp
-	26,  // 79: reliant.v1.ConfirmAssetUploadResponse.asset:type_name -> reliant.v1.GtmAsset
-	116, // 80: reliant.v1.GetAssetDownloadResponse.expires_at:type_name -> google.protobuf.Timestamp
-	11,  // 81: reliant.v1.ListStrategyLibraryRequest.categories:type_name -> reliant.v1.GtmStrategyCategory
-	12,  // 82: reliant.v1.ListStrategyLibraryRequest.business_types:type_name -> reliant.v1.GtmBusinessType
-	13,  // 83: reliant.v1.ListStrategyLibraryRequest.business_models:type_name -> reliant.v1.GtmBusinessModel
-	23,  // 84: reliant.v1.ListStrategyLibraryResponse.entries:type_name -> reliant.v1.GtmStrategyLibraryEntry
-	23,  // 85: reliant.v1.GetStrategyLibraryEntryResponse.entry:type_name -> reliant.v1.GtmStrategyLibraryEntry
-	20,  // 86: reliant.v1.UseLibraryStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
-	30,  // 87: reliant.v1.UseLibraryStrategyResponse.campaign:type_name -> reliant.v1.GtmCampaign
-	0,   // 88: reliant.v1.ListIdeasRequest.kind:type_name -> reliant.v1.GtmIdeaKind
-	1,   // 89: reliant.v1.ListIdeasRequest.status:type_name -> reliant.v1.GtmIdeaStatus
-	29,  // 90: reliant.v1.ListIdeasResponse.ideas:type_name -> reliant.v1.GtmIdea
-	29,  // 91: reliant.v1.GetIdeaResponse.idea:type_name -> reliant.v1.GtmIdea
-	0,   // 92: reliant.v1.CreateIdeaRequest.kind:type_name -> reliant.v1.GtmIdeaKind
-	27,  // 93: reliant.v1.CreateIdeaRequest.evidence:type_name -> reliant.v1.GtmEvidence
-	24,  // 94: reliant.v1.CreateIdeaRequest.tailor_answers:type_name -> reliant.v1.GtmTailorAnswer
-	29,  // 95: reliant.v1.CreateIdeaResponse.idea:type_name -> reliant.v1.GtmIdea
-	0,   // 96: reliant.v1.UpdateIdeaRequest.kind:type_name -> reliant.v1.GtmIdeaKind
-	28,  // 97: reliant.v1.UpdateIdeaRequest.evidence:type_name -> reliant.v1.GtmEvidenceList
-	25,  // 98: reliant.v1.UpdateIdeaRequest.tailor_answers:type_name -> reliant.v1.GtmTailorAnswerList
-	29,  // 99: reliant.v1.UpdateIdeaResponse.idea:type_name -> reliant.v1.GtmIdea
-	1,   // 100: reliant.v1.SetIdeaStatusRequest.status:type_name -> reliant.v1.GtmIdeaStatus
-	29,  // 101: reliant.v1.SetIdeaStatusResponse.idea:type_name -> reliant.v1.GtmIdea
-	3,   // 102: reliant.v1.ListCampaignsRequest.status:type_name -> reliant.v1.GtmCampaignStatus
-	30,  // 103: reliant.v1.ListCampaignsResponse.campaigns:type_name -> reliant.v1.GtmCampaign
-	30,  // 104: reliant.v1.GetCampaignResponse.campaign:type_name -> reliant.v1.GtmCampaign
-	29,  // 105: reliant.v1.GetCampaignResponse.ideas:type_name -> reliant.v1.GtmIdea
-	35,  // 106: reliant.v1.GetCampaignResponse.items:type_name -> reliant.v1.GtmItem
-	34,  // 107: reliant.v1.GetCampaignResponse.coverage:type_name -> reliant.v1.GtmCoverageRow
-	116, // 108: reliant.v1.CreateCampaignRequest.period_start:type_name -> google.protobuf.Timestamp
-	116, // 109: reliant.v1.CreateCampaignRequest.period_end:type_name -> google.protobuf.Timestamp
-	3,   // 110: reliant.v1.CreateCampaignRequest.status:type_name -> reliant.v1.GtmCampaignStatus
-	8,   // 111: reliant.v1.CreateCampaignRequest.planned_formats:type_name -> reliant.v1.GtmItemFormat
-	30,  // 112: reliant.v1.CreateCampaignResponse.campaign:type_name -> reliant.v1.GtmCampaign
-	116, // 113: reliant.v1.UpdateCampaignRequest.period_start:type_name -> google.protobuf.Timestamp
-	116, // 114: reliant.v1.UpdateCampaignRequest.period_end:type_name -> google.protobuf.Timestamp
-	3,   // 115: reliant.v1.UpdateCampaignRequest.status:type_name -> reliant.v1.GtmCampaignStatus
-	31,  // 116: reliant.v1.UpdateCampaignRequest.planned_channel_ids:type_name -> reliant.v1.GtmChannelIdList
-	32,  // 117: reliant.v1.UpdateCampaignRequest.planned_formats:type_name -> reliant.v1.GtmItemFormatList
-	30,  // 118: reliant.v1.UpdateCampaignResponse.campaign:type_name -> reliant.v1.GtmCampaign
-	8,   // 119: reliant.v1.ListItemsRequest.format:type_name -> reliant.v1.GtmItemFormat
-	15,  // 120: reliant.v1.ListItemsRequest.status:type_name -> reliant.v1.GtmItemStatus
-	116, // 121: reliant.v1.ListItemsRequest.scheduled_from:type_name -> google.protobuf.Timestamp
-	116, // 122: reliant.v1.ListItemsRequest.scheduled_to:type_name -> google.protobuf.Timestamp
-	35,  // 123: reliant.v1.ListItemsResponse.items:type_name -> reliant.v1.GtmItem
-	35,  // 124: reliant.v1.GetItemResponse.item:type_name -> reliant.v1.GtmItem
-	8,   // 125: reliant.v1.CreateItemRequest.format:type_name -> reliant.v1.GtmItemFormat
-	116, // 126: reliant.v1.CreateItemRequest.scheduled_at:type_name -> google.protobuf.Timestamp
-	15,  // 127: reliant.v1.CreateItemRequest.status:type_name -> reliant.v1.GtmItemStatus
-	35,  // 128: reliant.v1.CreateItemResponse.item:type_name -> reliant.v1.GtmItem
-	8,   // 129: reliant.v1.UpdateItemRequest.format:type_name -> reliant.v1.GtmItemFormat
-	116, // 130: reliant.v1.UpdateItemRequest.scheduled_at:type_name -> google.protobuf.Timestamp
-	100, // 131: reliant.v1.UpdateItemRequest.email_to:type_name -> reliant.v1.GtmEmailRecipients
-	15,  // 132: reliant.v1.UpdateItemRequest.status:type_name -> reliant.v1.GtmItemStatus
-	35,  // 133: reliant.v1.UpdateItemResponse.item:type_name -> reliant.v1.GtmItem
-	35,  // 134: reliant.v1.ResolveItemSendResponse.item:type_name -> reliant.v1.GtmItem
-	36,  // 135: reliant.v1.GetPositioningResponse.positioning:type_name -> reliant.v1.GtmPositioning
-	12,  // 136: reliant.v1.UpdatePositioningRequest.business_type:type_name -> reliant.v1.GtmBusinessType
-	13,  // 137: reliant.v1.UpdatePositioningRequest.business_models:type_name -> reliant.v1.GtmBusinessModel
-	36,  // 138: reliant.v1.UpdatePositioningResponse.positioning:type_name -> reliant.v1.GtmPositioning
-	17,  // 139: reliant.v1.ListClaimsRequest.status:type_name -> reliant.v1.GtmClaimStatus
-	16,  // 140: reliant.v1.ListClaimsRequest.category:type_name -> reliant.v1.GtmClaimCategory
-	37,  // 141: reliant.v1.ListClaimsResponse.claims:type_name -> reliant.v1.GtmClaim
-	16,  // 142: reliant.v1.UpsertClaimRequest.category:type_name -> reliant.v1.GtmClaimCategory
-	17,  // 143: reliant.v1.UpsertClaimRequest.status:type_name -> reliant.v1.GtmClaimStatus
-	18,  // 144: reliant.v1.UpsertClaimRequest.source_kind:type_name -> reliant.v1.GtmClaimSourceKind
-	116, // 145: reliant.v1.UpsertClaimRequest.expires_or_recheck_at:type_name -> google.protobuf.Timestamp
-	37,  // 146: reliant.v1.UpsertClaimResponse.claim:type_name -> reliant.v1.GtmClaim
-	38,  // 147: reliant.v1.CheckClaimsResponse.findings:type_name -> reliant.v1.GtmClaimFinding
-	40,  // 148: reliant.v1.GtmService.GetGtmAccess:input_type -> reliant.v1.GetGtmAccessRequest
-	42,  // 149: reliant.v1.GtmService.ListStrategies:input_type -> reliant.v1.ListStrategiesRequest
-	44,  // 150: reliant.v1.GtmService.GetStrategy:input_type -> reliant.v1.GetStrategyRequest
-	46,  // 151: reliant.v1.GtmService.CreateStrategy:input_type -> reliant.v1.CreateStrategyRequest
-	48,  // 152: reliant.v1.GtmService.UpdateStrategy:input_type -> reliant.v1.UpdateStrategyRequest
-	50,  // 153: reliant.v1.GtmService.ListChannels:input_type -> reliant.v1.ListChannelsRequest
-	52,  // 154: reliant.v1.GtmService.GetChannel:input_type -> reliant.v1.GetChannelRequest
-	54,  // 155: reliant.v1.GtmService.CreateChannel:input_type -> reliant.v1.CreateChannelRequest
-	56,  // 156: reliant.v1.GtmService.UpdateChannel:input_type -> reliant.v1.UpdateChannelRequest
-	58,  // 157: reliant.v1.GtmService.ListAssets:input_type -> reliant.v1.ListAssetsRequest
-	60,  // 158: reliant.v1.GtmService.GetAsset:input_type -> reliant.v1.GetAssetRequest
-	62,  // 159: reliant.v1.GtmService.CreateAssetUpload:input_type -> reliant.v1.CreateAssetUploadRequest
-	64,  // 160: reliant.v1.GtmService.ConfirmAssetUpload:input_type -> reliant.v1.ConfirmAssetUploadRequest
-	68,  // 161: reliant.v1.GtmService.DeleteAsset:input_type -> reliant.v1.DeleteAssetRequest
-	66,  // 162: reliant.v1.GtmService.GetAssetDownload:input_type -> reliant.v1.GetAssetDownloadRequest
-	70,  // 163: reliant.v1.GtmService.ListStrategyLibrary:input_type -> reliant.v1.ListStrategyLibraryRequest
-	72,  // 164: reliant.v1.GtmService.GetStrategyLibraryEntry:input_type -> reliant.v1.GetStrategyLibraryEntryRequest
-	74,  // 165: reliant.v1.GtmService.UseLibraryStrategy:input_type -> reliant.v1.UseLibraryStrategyRequest
-	76,  // 166: reliant.v1.GtmService.ListIdeas:input_type -> reliant.v1.ListIdeasRequest
-	78,  // 167: reliant.v1.GtmService.GetIdea:input_type -> reliant.v1.GetIdeaRequest
-	80,  // 168: reliant.v1.GtmService.CreateIdea:input_type -> reliant.v1.CreateIdeaRequest
-	82,  // 169: reliant.v1.GtmService.UpdateIdea:input_type -> reliant.v1.UpdateIdeaRequest
-	84,  // 170: reliant.v1.GtmService.SetIdeaStatus:input_type -> reliant.v1.SetIdeaStatusRequest
-	86,  // 171: reliant.v1.GtmService.ListCampaigns:input_type -> reliant.v1.ListCampaignsRequest
-	88,  // 172: reliant.v1.GtmService.GetCampaign:input_type -> reliant.v1.GetCampaignRequest
-	90,  // 173: reliant.v1.GtmService.CreateCampaign:input_type -> reliant.v1.CreateCampaignRequest
-	92,  // 174: reliant.v1.GtmService.UpdateCampaign:input_type -> reliant.v1.UpdateCampaignRequest
-	94,  // 175: reliant.v1.GtmService.ListItems:input_type -> reliant.v1.ListItemsRequest
-	96,  // 176: reliant.v1.GtmService.GetItem:input_type -> reliant.v1.GetItemRequest
-	98,  // 177: reliant.v1.GtmService.CreateItem:input_type -> reliant.v1.CreateItemRequest
-	101, // 178: reliant.v1.GtmService.UpdateItem:input_type -> reliant.v1.UpdateItemRequest
-	103, // 179: reliant.v1.GtmService.ResolveItemSend:input_type -> reliant.v1.ResolveItemSendRequest
-	105, // 180: reliant.v1.GtmService.GetPositioning:input_type -> reliant.v1.GetPositioningRequest
-	107, // 181: reliant.v1.GtmService.UpdatePositioning:input_type -> reliant.v1.UpdatePositioningRequest
-	109, // 182: reliant.v1.GtmService.ListClaims:input_type -> reliant.v1.ListClaimsRequest
-	111, // 183: reliant.v1.GtmService.UpsertClaim:input_type -> reliant.v1.UpsertClaimRequest
-	113, // 184: reliant.v1.GtmService.CheckClaims:input_type -> reliant.v1.CheckClaimsRequest
-	41,  // 185: reliant.v1.GtmService.GetGtmAccess:output_type -> reliant.v1.GetGtmAccessResponse
-	43,  // 186: reliant.v1.GtmService.ListStrategies:output_type -> reliant.v1.ListStrategiesResponse
-	45,  // 187: reliant.v1.GtmService.GetStrategy:output_type -> reliant.v1.GetStrategyResponse
-	47,  // 188: reliant.v1.GtmService.CreateStrategy:output_type -> reliant.v1.CreateStrategyResponse
-	49,  // 189: reliant.v1.GtmService.UpdateStrategy:output_type -> reliant.v1.UpdateStrategyResponse
-	51,  // 190: reliant.v1.GtmService.ListChannels:output_type -> reliant.v1.ListChannelsResponse
-	53,  // 191: reliant.v1.GtmService.GetChannel:output_type -> reliant.v1.GetChannelResponse
-	55,  // 192: reliant.v1.GtmService.CreateChannel:output_type -> reliant.v1.CreateChannelResponse
-	57,  // 193: reliant.v1.GtmService.UpdateChannel:output_type -> reliant.v1.UpdateChannelResponse
-	59,  // 194: reliant.v1.GtmService.ListAssets:output_type -> reliant.v1.ListAssetsResponse
-	61,  // 195: reliant.v1.GtmService.GetAsset:output_type -> reliant.v1.GetAssetResponse
-	63,  // 196: reliant.v1.GtmService.CreateAssetUpload:output_type -> reliant.v1.CreateAssetUploadResponse
-	65,  // 197: reliant.v1.GtmService.ConfirmAssetUpload:output_type -> reliant.v1.ConfirmAssetUploadResponse
-	69,  // 198: reliant.v1.GtmService.DeleteAsset:output_type -> reliant.v1.DeleteAssetResponse
-	67,  // 199: reliant.v1.GtmService.GetAssetDownload:output_type -> reliant.v1.GetAssetDownloadResponse
-	71,  // 200: reliant.v1.GtmService.ListStrategyLibrary:output_type -> reliant.v1.ListStrategyLibraryResponse
-	73,  // 201: reliant.v1.GtmService.GetStrategyLibraryEntry:output_type -> reliant.v1.GetStrategyLibraryEntryResponse
-	75,  // 202: reliant.v1.GtmService.UseLibraryStrategy:output_type -> reliant.v1.UseLibraryStrategyResponse
-	77,  // 203: reliant.v1.GtmService.ListIdeas:output_type -> reliant.v1.ListIdeasResponse
-	79,  // 204: reliant.v1.GtmService.GetIdea:output_type -> reliant.v1.GetIdeaResponse
-	81,  // 205: reliant.v1.GtmService.CreateIdea:output_type -> reliant.v1.CreateIdeaResponse
-	83,  // 206: reliant.v1.GtmService.UpdateIdea:output_type -> reliant.v1.UpdateIdeaResponse
-	85,  // 207: reliant.v1.GtmService.SetIdeaStatus:output_type -> reliant.v1.SetIdeaStatusResponse
-	87,  // 208: reliant.v1.GtmService.ListCampaigns:output_type -> reliant.v1.ListCampaignsResponse
-	89,  // 209: reliant.v1.GtmService.GetCampaign:output_type -> reliant.v1.GetCampaignResponse
-	91,  // 210: reliant.v1.GtmService.CreateCampaign:output_type -> reliant.v1.CreateCampaignResponse
-	93,  // 211: reliant.v1.GtmService.UpdateCampaign:output_type -> reliant.v1.UpdateCampaignResponse
-	95,  // 212: reliant.v1.GtmService.ListItems:output_type -> reliant.v1.ListItemsResponse
-	97,  // 213: reliant.v1.GtmService.GetItem:output_type -> reliant.v1.GetItemResponse
-	99,  // 214: reliant.v1.GtmService.CreateItem:output_type -> reliant.v1.CreateItemResponse
-	102, // 215: reliant.v1.GtmService.UpdateItem:output_type -> reliant.v1.UpdateItemResponse
-	104, // 216: reliant.v1.GtmService.ResolveItemSend:output_type -> reliant.v1.ResolveItemSendResponse
-	106, // 217: reliant.v1.GtmService.GetPositioning:output_type -> reliant.v1.GetPositioningResponse
-	108, // 218: reliant.v1.GtmService.UpdatePositioning:output_type -> reliant.v1.UpdatePositioningResponse
-	110, // 219: reliant.v1.GtmService.ListClaims:output_type -> reliant.v1.ListClaimsResponse
-	112, // 220: reliant.v1.GtmService.UpsertClaim:output_type -> reliant.v1.UpsertClaimResponse
-	114, // 221: reliant.v1.GtmService.CheckClaims:output_type -> reliant.v1.CheckClaimsResponse
-	185, // [185:222] is the sub-list for method output_type
-	148, // [148:185] is the sub-list for method input_type
-	148, // [148:148] is the sub-list for extension type_name
-	148, // [148:148] is the sub-list for extension extendee
-	0,   // [0:148] is the sub-list for field type_name
+	181, // 1: reliant.v1.GtmStrategy.created_at:type_name -> google.protobuf.Timestamp
+	181, // 2: reliant.v1.GtmStrategy.updated_at:type_name -> google.protobuf.Timestamp
+	12,  // 3: reliant.v1.GtmStrategy.category:type_name -> reliant.v1.GtmStrategyCategory
+	37,  // 4: reliant.v1.GtmStrategy.evidence:type_name -> reliant.v1.GtmEvidence
+	5,   // 5: reliant.v1.GtmStrategy.source:type_name -> reliant.v1.GtmStrategySource
+	34,  // 6: reliant.v1.GtmStrategy.tailor_answers:type_name -> reliant.v1.GtmTailorAnswer
+	6,   // 7: reliant.v1.GtmChannel.mode:type_name -> reliant.v1.GtmChannelMode
+	7,   // 8: reliant.v1.GtmChannel.status:type_name -> reliant.v1.GtmChannelStatus
+	8,   // 9: reliant.v1.GtmChannel.connection_state:type_name -> reliant.v1.GtmConnectionState
+	181, // 10: reliant.v1.GtmChannel.created_at:type_name -> google.protobuf.Timestamp
+	181, // 11: reliant.v1.GtmChannel.updated_at:type_name -> google.protobuf.Timestamp
+	11,  // 12: reliant.v1.GtmChannel.source:type_name -> reliant.v1.GtmChannelSource
+	22,  // 13: reliant.v1.GtmChannel.link_tagging:type_name -> reliant.v1.GtmChannelLinkTagging
+	12,  // 14: reliant.v1.GtmStrategyLibraryEntry.category:type_name -> reliant.v1.GtmStrategyCategory
+	13,  // 15: reliant.v1.GtmStrategyLibraryEntry.business_types:type_name -> reliant.v1.GtmBusinessType
+	14,  // 16: reliant.v1.GtmStrategyLibraryEntry.business_models:type_name -> reliant.v1.GtmBusinessModel
+	34,  // 17: reliant.v1.GtmTailorAnswerList.answers:type_name -> reliant.v1.GtmTailorAnswer
+	15,  // 18: reliant.v1.GtmAsset.source:type_name -> reliant.v1.GtmAssetSource
+	181, // 19: reliant.v1.GtmAsset.created_at:type_name -> google.protobuf.Timestamp
+	10,  // 20: reliant.v1.GtmAsset.status:type_name -> reliant.v1.GtmAssetStatus
+	181, // 21: reliant.v1.GtmEvidence.observed_at:type_name -> google.protobuf.Timestamp
+	37,  // 22: reliant.v1.GtmEvidenceList.evidence:type_name -> reliant.v1.GtmEvidence
+	0,   // 23: reliant.v1.GtmIdea.kind:type_name -> reliant.v1.GtmIdeaKind
+	37,  // 24: reliant.v1.GtmIdea.evidence:type_name -> reliant.v1.GtmEvidence
+	1,   // 25: reliant.v1.GtmIdea.status:type_name -> reliant.v1.GtmIdeaStatus
+	2,   // 26: reliant.v1.GtmIdea.source:type_name -> reliant.v1.GtmIdeaSource
+	181, // 27: reliant.v1.GtmIdea.created_at:type_name -> google.protobuf.Timestamp
+	181, // 28: reliant.v1.GtmIdea.updated_at:type_name -> google.protobuf.Timestamp
+	34,  // 29: reliant.v1.GtmIdea.tailor_answers:type_name -> reliant.v1.GtmTailorAnswer
+	181, // 30: reliant.v1.GtmCampaign.period_start:type_name -> google.protobuf.Timestamp
+	181, // 31: reliant.v1.GtmCampaign.period_end:type_name -> google.protobuf.Timestamp
+	3,   // 32: reliant.v1.GtmCampaign.status:type_name -> reliant.v1.GtmCampaignStatus
+	181, // 33: reliant.v1.GtmCampaign.created_at:type_name -> google.protobuf.Timestamp
+	181, // 34: reliant.v1.GtmCampaign.updated_at:type_name -> google.protobuf.Timestamp
+	9,   // 35: reliant.v1.GtmCampaign.planned_formats:type_name -> reliant.v1.GtmItemFormat
+	182, // 36: reliant.v1.GtmCampaign.direction_updated_by_kind:type_name -> reliant.v1.GtmActorKind
+	181, // 37: reliant.v1.GtmCampaign.direction_updated_at:type_name -> google.protobuf.Timestamp
+	9,   // 38: reliant.v1.GtmItemFormatList.formats:type_name -> reliant.v1.GtmItemFormat
+	16,  // 39: reliant.v1.GtmItemStatusCount.status:type_name -> reliant.v1.GtmItemStatus
+	9,   // 40: reliant.v1.GtmCoverageRow.format:type_name -> reliant.v1.GtmItemFormat
+	43,  // 41: reliant.v1.GtmCoverageRow.counts:type_name -> reliant.v1.GtmItemStatusCount
+	9,   // 42: reliant.v1.GtmItem.format:type_name -> reliant.v1.GtmItemFormat
+	16,  // 43: reliant.v1.GtmItem.status:type_name -> reliant.v1.GtmItemStatus
+	181, // 44: reliant.v1.GtmItem.scheduled_at:type_name -> google.protobuf.Timestamp
+	181, // 45: reliant.v1.GtmItem.sent_at:type_name -> google.protobuf.Timestamp
+	181, // 46: reliant.v1.GtmItem.created_at:type_name -> google.protobuf.Timestamp
+	181, // 47: reliant.v1.GtmItem.updated_at:type_name -> google.protobuf.Timestamp
+	181, // 48: reliant.v1.GtmItem.last_inbound_at:type_name -> google.protobuf.Timestamp
+	181, // 49: reliant.v1.GtmItem.response_dismissed_at:type_name -> google.protobuf.Timestamp
+	46,  // 50: reliant.v1.GtmItem.latest_publication:type_name -> reliant.v1.GtmPublication
+	24,  // 51: reliant.v1.GtmItem.sent_via:type_name -> reliant.v1.GtmSendMethod
+	23,  // 52: reliant.v1.GtmItem.utm_tagging:type_name -> reliant.v1.GtmUtmTagging
+	25,  // 53: reliant.v1.GtmPublication.status:type_name -> reliant.v1.GtmPublicationStatus
+	26,  // 54: reliant.v1.GtmPublication.source:type_name -> reliant.v1.GtmPublicationSource
+	181, // 55: reliant.v1.GtmPublication.held_at:type_name -> google.protobuf.Timestamp
+	181, // 56: reliant.v1.GtmPublication.published_at:type_name -> google.protobuf.Timestamp
+	181, // 57: reliant.v1.GtmPublication.created_at:type_name -> google.protobuf.Timestamp
+	181, // 58: reliant.v1.GtmPublication.publish_at:type_name -> google.protobuf.Timestamp
+	181, // 59: reliant.v1.GtmPositioning.updated_at:type_name -> google.protobuf.Timestamp
+	13,  // 60: reliant.v1.GtmPositioning.business_type:type_name -> reliant.v1.GtmBusinessType
+	14,  // 61: reliant.v1.GtmPositioning.business_models:type_name -> reliant.v1.GtmBusinessModel
+	182, // 62: reliant.v1.GtmPositioning.updated_by_kind:type_name -> reliant.v1.GtmActorKind
+	13,  // 63: reliant.v1.GtmPositioningRevision.business_type:type_name -> reliant.v1.GtmBusinessType
+	14,  // 64: reliant.v1.GtmPositioningRevision.business_models:type_name -> reliant.v1.GtmBusinessModel
+	182, // 65: reliant.v1.GtmPositioningRevision.actor_kind:type_name -> reliant.v1.GtmActorKind
+	181, // 66: reliant.v1.GtmPositioningRevision.created_at:type_name -> google.protobuf.Timestamp
+	181, // 67: reliant.v1.GtmFirstPartySources.updated_at:type_name -> google.protobuf.Timestamp
+	182, // 68: reliant.v1.GtmFirstPartySources.updated_by_kind:type_name -> reliant.v1.GtmActorKind
+	17,  // 69: reliant.v1.GtmClaim.category:type_name -> reliant.v1.GtmClaimCategory
+	18,  // 70: reliant.v1.GtmClaim.status:type_name -> reliant.v1.GtmClaimStatus
+	19,  // 71: reliant.v1.GtmClaim.source_kind:type_name -> reliant.v1.GtmClaimSourceKind
+	181, // 72: reliant.v1.GtmClaim.verified_at:type_name -> google.protobuf.Timestamp
+	181, // 73: reliant.v1.GtmClaim.expires_or_recheck_at:type_name -> google.protobuf.Timestamp
+	181, // 74: reliant.v1.GtmClaim.created_at:type_name -> google.protobuf.Timestamp
+	181, // 75: reliant.v1.GtmClaim.updated_at:type_name -> google.protobuf.Timestamp
+	182, // 76: reliant.v1.GtmClaim.created_by_kind:type_name -> reliant.v1.GtmActorKind
+	182, // 77: reliant.v1.GtmClaim.verified_by_kind:type_name -> reliant.v1.GtmActorKind
+	20,  // 78: reliant.v1.GtmClaim.verification_method:type_name -> reliant.v1.GtmVerificationMethod
+	21,  // 79: reliant.v1.GtmClaimFinding.kind:type_name -> reliant.v1.GtmClaimFindingKind
+	182, // 80: reliant.v1.GtmClaimFinding.claim_verified_by_kind:type_name -> reliant.v1.GtmActorKind
+	181, // 81: reliant.v1.GtmOrgEnablement.updated_at:type_name -> google.protobuf.Timestamp
+	55,  // 82: reliant.v1.GetGtmOrgEnablementResponse.enablement:type_name -> reliant.v1.GtmOrgEnablement
+	55,  // 83: reliant.v1.SetGtmOrgEnabledResponse.enablement:type_name -> reliant.v1.GtmOrgEnablement
+	4,   // 84: reliant.v1.ListStrategiesRequest.status:type_name -> reliant.v1.GtmStrategyStatus
+	30,  // 85: reliant.v1.ListStrategiesResponse.strategies:type_name -> reliant.v1.GtmStrategy
+	30,  // 86: reliant.v1.GetStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
+	40,  // 87: reliant.v1.GetStrategyResponse.campaigns:type_name -> reliant.v1.GtmCampaign
+	4,   // 88: reliant.v1.CreateStrategyRequest.status:type_name -> reliant.v1.GtmStrategyStatus
+	12,  // 89: reliant.v1.CreateStrategyRequest.category:type_name -> reliant.v1.GtmStrategyCategory
+	37,  // 90: reliant.v1.CreateStrategyRequest.evidence:type_name -> reliant.v1.GtmEvidence
+	34,  // 91: reliant.v1.CreateStrategyRequest.tailor_answers:type_name -> reliant.v1.GtmTailorAnswer
+	30,  // 92: reliant.v1.CreateStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
+	4,   // 93: reliant.v1.UpdateStrategyRequest.status:type_name -> reliant.v1.GtmStrategyStatus
+	12,  // 94: reliant.v1.UpdateStrategyRequest.category:type_name -> reliant.v1.GtmStrategyCategory
+	38,  // 95: reliant.v1.UpdateStrategyRequest.evidence:type_name -> reliant.v1.GtmEvidenceList
+	35,  // 96: reliant.v1.UpdateStrategyRequest.tailor_answers:type_name -> reliant.v1.GtmTailorAnswerList
+	30,  // 97: reliant.v1.UpdateStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
+	7,   // 98: reliant.v1.ListChannelsRequest.status:type_name -> reliant.v1.GtmChannelStatus
+	6,   // 99: reliant.v1.ListChannelsRequest.mode:type_name -> reliant.v1.GtmChannelMode
+	31,  // 100: reliant.v1.ListChannelsResponse.channels:type_name -> reliant.v1.GtmChannel
+	31,  // 101: reliant.v1.GetChannelResponse.channel:type_name -> reliant.v1.GtmChannel
+	6,   // 102: reliant.v1.CreateChannelRequest.mode:type_name -> reliant.v1.GtmChannelMode
+	7,   // 103: reliant.v1.CreateChannelRequest.status:type_name -> reliant.v1.GtmChannelStatus
+	22,  // 104: reliant.v1.CreateChannelRequest.link_tagging:type_name -> reliant.v1.GtmChannelLinkTagging
+	74,  // 105: reliant.v1.ListGmailSendAsResponse.addresses:type_name -> reliant.v1.GtmSendAs
+	31,  // 106: reliant.v1.CreateChannelResponse.channel:type_name -> reliant.v1.GtmChannel
+	6,   // 107: reliant.v1.UpdateChannelRequest.mode:type_name -> reliant.v1.GtmChannelMode
+	7,   // 108: reliant.v1.UpdateChannelRequest.status:type_name -> reliant.v1.GtmChannelStatus
+	32,  // 109: reliant.v1.UpdateChannelRequest.channel_types:type_name -> reliant.v1.GtmChannelTypeList
+	22,  // 110: reliant.v1.UpdateChannelRequest.link_tagging:type_name -> reliant.v1.GtmChannelLinkTagging
+	31,  // 111: reliant.v1.UpdateChannelResponse.channel:type_name -> reliant.v1.GtmChannel
+	36,  // 112: reliant.v1.ListAssetsResponse.assets:type_name -> reliant.v1.GtmAsset
+	36,  // 113: reliant.v1.GetAssetResponse.asset:type_name -> reliant.v1.GtmAsset
+	36,  // 114: reliant.v1.CreateAssetUploadResponse.asset:type_name -> reliant.v1.GtmAsset
+	180, // 115: reliant.v1.CreateAssetUploadResponse.required_headers:type_name -> reliant.v1.CreateAssetUploadResponse.RequiredHeadersEntry
+	181, // 116: reliant.v1.CreateAssetUploadResponse.expires_at:type_name -> google.protobuf.Timestamp
+	36,  // 117: reliant.v1.ConfirmAssetUploadResponse.asset:type_name -> reliant.v1.GtmAsset
+	181, // 118: reliant.v1.GetAssetDownloadResponse.expires_at:type_name -> google.protobuf.Timestamp
+	12,  // 119: reliant.v1.ListStrategyLibraryRequest.categories:type_name -> reliant.v1.GtmStrategyCategory
+	13,  // 120: reliant.v1.ListStrategyLibraryRequest.business_types:type_name -> reliant.v1.GtmBusinessType
+	14,  // 121: reliant.v1.ListStrategyLibraryRequest.business_models:type_name -> reliant.v1.GtmBusinessModel
+	33,  // 122: reliant.v1.ListStrategyLibraryResponse.entries:type_name -> reliant.v1.GtmStrategyLibraryEntry
+	33,  // 123: reliant.v1.GetStrategyLibraryEntryResponse.entry:type_name -> reliant.v1.GtmStrategyLibraryEntry
+	34,  // 124: reliant.v1.UseLibraryStrategyRequest.tailor_answers:type_name -> reliant.v1.GtmTailorAnswer
+	30,  // 125: reliant.v1.UseLibraryStrategyResponse.strategy:type_name -> reliant.v1.GtmStrategy
+	40,  // 126: reliant.v1.UseLibraryStrategyResponse.campaign:type_name -> reliant.v1.GtmCampaign
+	0,   // 127: reliant.v1.ListIdeasRequest.kind:type_name -> reliant.v1.GtmIdeaKind
+	1,   // 128: reliant.v1.ListIdeasRequest.status:type_name -> reliant.v1.GtmIdeaStatus
+	39,  // 129: reliant.v1.ListIdeasResponse.ideas:type_name -> reliant.v1.GtmIdea
+	39,  // 130: reliant.v1.GetIdeaResponse.idea:type_name -> reliant.v1.GtmIdea
+	0,   // 131: reliant.v1.CreateIdeaRequest.kind:type_name -> reliant.v1.GtmIdeaKind
+	37,  // 132: reliant.v1.CreateIdeaRequest.evidence:type_name -> reliant.v1.GtmEvidence
+	34,  // 133: reliant.v1.CreateIdeaRequest.tailor_answers:type_name -> reliant.v1.GtmTailorAnswer
+	39,  // 134: reliant.v1.CreateIdeaResponse.idea:type_name -> reliant.v1.GtmIdea
+	0,   // 135: reliant.v1.UpdateIdeaRequest.kind:type_name -> reliant.v1.GtmIdeaKind
+	38,  // 136: reliant.v1.UpdateIdeaRequest.evidence:type_name -> reliant.v1.GtmEvidenceList
+	35,  // 137: reliant.v1.UpdateIdeaRequest.tailor_answers:type_name -> reliant.v1.GtmTailorAnswerList
+	39,  // 138: reliant.v1.UpdateIdeaResponse.idea:type_name -> reliant.v1.GtmIdea
+	1,   // 139: reliant.v1.SetIdeaStatusRequest.status:type_name -> reliant.v1.GtmIdeaStatus
+	39,  // 140: reliant.v1.SetIdeaStatusResponse.idea:type_name -> reliant.v1.GtmIdea
+	3,   // 141: reliant.v1.ListCampaignsRequest.status:type_name -> reliant.v1.GtmCampaignStatus
+	40,  // 142: reliant.v1.ListCampaignsResponse.campaigns:type_name -> reliant.v1.GtmCampaign
+	40,  // 143: reliant.v1.GetCampaignResponse.campaign:type_name -> reliant.v1.GtmCampaign
+	39,  // 144: reliant.v1.GetCampaignResponse.ideas:type_name -> reliant.v1.GtmIdea
+	45,  // 145: reliant.v1.GetCampaignResponse.items:type_name -> reliant.v1.GtmItem
+	44,  // 146: reliant.v1.GetCampaignResponse.coverage:type_name -> reliant.v1.GtmCoverageRow
+	181, // 147: reliant.v1.CreateCampaignRequest.period_start:type_name -> google.protobuf.Timestamp
+	181, // 148: reliant.v1.CreateCampaignRequest.period_end:type_name -> google.protobuf.Timestamp
+	3,   // 149: reliant.v1.CreateCampaignRequest.status:type_name -> reliant.v1.GtmCampaignStatus
+	9,   // 150: reliant.v1.CreateCampaignRequest.planned_formats:type_name -> reliant.v1.GtmItemFormat
+	40,  // 151: reliant.v1.CreateCampaignResponse.campaign:type_name -> reliant.v1.GtmCampaign
+	181, // 152: reliant.v1.UpdateCampaignRequest.period_start:type_name -> google.protobuf.Timestamp
+	181, // 153: reliant.v1.UpdateCampaignRequest.period_end:type_name -> google.protobuf.Timestamp
+	3,   // 154: reliant.v1.UpdateCampaignRequest.status:type_name -> reliant.v1.GtmCampaignStatus
+	41,  // 155: reliant.v1.UpdateCampaignRequest.planned_channel_ids:type_name -> reliant.v1.GtmChannelIdList
+	42,  // 156: reliant.v1.UpdateCampaignRequest.planned_formats:type_name -> reliant.v1.GtmItemFormatList
+	181, // 157: reliant.v1.GetCampaignAttributionRequest.from:type_name -> google.protobuf.Timestamp
+	181, // 158: reliant.v1.GetCampaignAttributionRequest.to:type_name -> google.protobuf.Timestamp
+	9,   // 159: reliant.v1.GtmAttributionRow.item_format:type_name -> reliant.v1.GtmItemFormat
+	115, // 160: reliant.v1.GetCampaignAttributionResponse.rows:type_name -> reliant.v1.GtmAttributionRow
+	116, // 161: reliant.v1.GetCampaignAttributionResponse.channels:type_name -> reliant.v1.GtmAttributionChannel
+	181, // 162: reliant.v1.GetCampaignAttributionResponse.from:type_name -> google.protobuf.Timestamp
+	181, // 163: reliant.v1.GetCampaignAttributionResponse.to:type_name -> google.protobuf.Timestamp
+	40,  // 164: reliant.v1.UpdateCampaignResponse.campaign:type_name -> reliant.v1.GtmCampaign
+	9,   // 165: reliant.v1.ListItemsRequest.format:type_name -> reliant.v1.GtmItemFormat
+	16,  // 166: reliant.v1.ListItemsRequest.status:type_name -> reliant.v1.GtmItemStatus
+	181, // 167: reliant.v1.ListItemsRequest.scheduled_from:type_name -> google.protobuf.Timestamp
+	181, // 168: reliant.v1.ListItemsRequest.scheduled_to:type_name -> google.protobuf.Timestamp
+	181, // 169: reliant.v1.ListItemsRequest.due_before:type_name -> google.protobuf.Timestamp
+	45,  // 170: reliant.v1.ListItemsResponse.items:type_name -> reliant.v1.GtmItem
+	45,  // 171: reliant.v1.GetItemResponse.item:type_name -> reliant.v1.GtmItem
+	9,   // 172: reliant.v1.CreateItemRequest.format:type_name -> reliant.v1.GtmItemFormat
+	181, // 173: reliant.v1.CreateItemRequest.scheduled_at:type_name -> google.protobuf.Timestamp
+	16,  // 174: reliant.v1.CreateItemRequest.status:type_name -> reliant.v1.GtmItemStatus
+	23,  // 175: reliant.v1.CreateItemRequest.utm_tagging:type_name -> reliant.v1.GtmUtmTagging
+	45,  // 176: reliant.v1.CreateItemResponse.item:type_name -> reliant.v1.GtmItem
+	9,   // 177: reliant.v1.UpdateItemRequest.format:type_name -> reliant.v1.GtmItemFormat
+	181, // 178: reliant.v1.UpdateItemRequest.scheduled_at:type_name -> google.protobuf.Timestamp
+	125, // 179: reliant.v1.UpdateItemRequest.email_to:type_name -> reliant.v1.GtmEmailRecipients
+	16,  // 180: reliant.v1.UpdateItemRequest.status:type_name -> reliant.v1.GtmItemStatus
+	23,  // 181: reliant.v1.UpdateItemRequest.utm_tagging:type_name -> reliant.v1.GtmUtmTagging
+	45,  // 182: reliant.v1.UpdateItemResponse.item:type_name -> reliant.v1.GtmItem
+	45,  // 183: reliant.v1.ResolveItemSendResponse.item:type_name -> reliant.v1.GtmItem
+	45,  // 184: reliant.v1.PublishItemToBlogResponse.item:type_name -> reliant.v1.GtmItem
+	46,  // 185: reliant.v1.PublishItemToBlogResponse.publication:type_name -> reliant.v1.GtmPublication
+	183, // 186: reliant.v1.PublishItemToBlogResponse.blog:type_name -> reliant.v1.GtmBlog
+	45,  // 187: reliant.v1.UnpublishItemFromBlogResponse.item:type_name -> reliant.v1.GtmItem
+	46,  // 188: reliant.v1.UnpublishItemFromBlogResponse.publication:type_name -> reliant.v1.GtmPublication
+	183, // 189: reliant.v1.UnpublishItemFromBlogResponse.blog:type_name -> reliant.v1.GtmBlog
+	45,  // 190: reliant.v1.RecordItemPublicationResponse.item:type_name -> reliant.v1.GtmItem
+	46,  // 191: reliant.v1.RecordItemPublicationResponse.publication:type_name -> reliant.v1.GtmPublication
+	45,  // 192: reliant.v1.MarkItemEmailSentResponse.item:type_name -> reliant.v1.GtmItem
+	48,  // 193: reliant.v1.ListPositioningRevisionsResponse.revisions:type_name -> reliant.v1.GtmPositioningRevision
+	47,  // 194: reliant.v1.RestorePositioningRevisionResponse.positioning:type_name -> reliant.v1.GtmPositioning
+	49,  // 195: reliant.v1.GetFirstPartySourcesResponse.sources:type_name -> reliant.v1.GtmFirstPartySources
+	49,  // 196: reliant.v1.UpdateFirstPartySourcesResponse.sources:type_name -> reliant.v1.GtmFirstPartySources
+	47,  // 197: reliant.v1.GetPositioningResponse.positioning:type_name -> reliant.v1.GtmPositioning
+	13,  // 198: reliant.v1.UpdatePositioningRequest.business_type:type_name -> reliant.v1.GtmBusinessType
+	14,  // 199: reliant.v1.UpdatePositioningRequest.business_models:type_name -> reliant.v1.GtmBusinessModel
+	47,  // 200: reliant.v1.UpdatePositioningResponse.positioning:type_name -> reliant.v1.GtmPositioning
+	18,  // 201: reliant.v1.ListClaimsRequest.status:type_name -> reliant.v1.GtmClaimStatus
+	17,  // 202: reliant.v1.ListClaimsRequest.category:type_name -> reliant.v1.GtmClaimCategory
+	50,  // 203: reliant.v1.ListClaimsResponse.claims:type_name -> reliant.v1.GtmClaim
+	17,  // 204: reliant.v1.UpsertClaimRequest.category:type_name -> reliant.v1.GtmClaimCategory
+	18,  // 205: reliant.v1.UpsertClaimRequest.status:type_name -> reliant.v1.GtmClaimStatus
+	19,  // 206: reliant.v1.UpsertClaimRequest.source_kind:type_name -> reliant.v1.GtmClaimSourceKind
+	181, // 207: reliant.v1.UpsertClaimRequest.expires_or_recheck_at:type_name -> google.protobuf.Timestamp
+	50,  // 208: reliant.v1.UpsertClaimResponse.claim:type_name -> reliant.v1.GtmClaim
+	51,  // 209: reliant.v1.CheckClaimsResponse.findings:type_name -> reliant.v1.GtmClaimFinding
+	27,  // 210: reliant.v1.GtmAutoRule.kind:type_name -> reliant.v1.GtmAutoRuleKind
+	9,   // 211: reliant.v1.GtmAutoRule.formats:type_name -> reliant.v1.GtmItemFormat
+	181, // 212: reliant.v1.GtmAutoRule.created_at:type_name -> google.protobuf.Timestamp
+	181, // 213: reliant.v1.GtmAutoRule.updated_at:type_name -> google.protobuf.Timestamp
+	181, // 214: reliant.v1.GtmAutoRule.paused_at:type_name -> google.protobuf.Timestamp
+	9,   // 215: reliant.v1.GtmAutoRuleSettings.formats:type_name -> reliant.v1.GtmItemFormat
+	28,  // 216: reliant.v1.GtmAutoAction.action:type_name -> reliant.v1.GtmAutoActionKind
+	29,  // 217: reliant.v1.GtmAutoAction.outcome:type_name -> reliant.v1.GtmAutoActionOutcome
+	16,  // 218: reliant.v1.GtmAutoAction.from_status:type_name -> reliant.v1.GtmItemStatus
+	181, // 219: reliant.v1.GtmAutoAction.created_at:type_name -> google.protobuf.Timestamp
+	181, // 220: reliant.v1.GtmSuppression.created_at:type_name -> google.protobuf.Timestamp
+	181, // 221: reliant.v1.GetApprovalSettingsResponse.updated_at:type_name -> google.protobuf.Timestamp
+	156, // 222: reliant.v1.GetApprovalSettingsResponse.rules:type_name -> reliant.v1.GtmAutoRule
+	27,  // 223: reliant.v1.CreateAutoRuleRequest.kind:type_name -> reliant.v1.GtmAutoRuleKind
+	157, // 224: reliant.v1.CreateAutoRuleRequest.settings:type_name -> reliant.v1.GtmAutoRuleSettings
+	156, // 225: reliant.v1.CreateAutoRuleResponse.rule:type_name -> reliant.v1.GtmAutoRule
+	157, // 226: reliant.v1.UpdateAutoRuleRequest.settings:type_name -> reliant.v1.GtmAutoRuleSettings
+	156, // 227: reliant.v1.UpdateAutoRuleResponse.rule:type_name -> reliant.v1.GtmAutoRule
+	159, // 228: reliant.v1.ListSuppressionsResponse.suppressions:type_name -> reliant.v1.GtmSuppression
+	159, // 229: reliant.v1.AddSuppressionResponse.suppression:type_name -> reliant.v1.GtmSuppression
+	158, // 230: reliant.v1.ListAutoActionsResponse.actions:type_name -> reliant.v1.GtmAutoAction
+	53,  // 231: reliant.v1.GtmService.GetGtmAccess:input_type -> reliant.v1.GetGtmAccessRequest
+	56,  // 232: reliant.v1.GtmService.GetGtmOrgEnablement:input_type -> reliant.v1.GetGtmOrgEnablementRequest
+	58,  // 233: reliant.v1.GtmService.SetGtmOrgEnabled:input_type -> reliant.v1.SetGtmOrgEnabledRequest
+	60,  // 234: reliant.v1.GtmService.ListStrategies:input_type -> reliant.v1.ListStrategiesRequest
+	62,  // 235: reliant.v1.GtmService.GetStrategy:input_type -> reliant.v1.GetStrategyRequest
+	64,  // 236: reliant.v1.GtmService.CreateStrategy:input_type -> reliant.v1.CreateStrategyRequest
+	66,  // 237: reliant.v1.GtmService.UpdateStrategy:input_type -> reliant.v1.UpdateStrategyRequest
+	68,  // 238: reliant.v1.GtmService.ListChannels:input_type -> reliant.v1.ListChannelsRequest
+	70,  // 239: reliant.v1.GtmService.GetChannel:input_type -> reliant.v1.GetChannelRequest
+	72,  // 240: reliant.v1.GtmService.CreateChannel:input_type -> reliant.v1.CreateChannelRequest
+	77,  // 241: reliant.v1.GtmService.UpdateChannel:input_type -> reliant.v1.UpdateChannelRequest
+	73,  // 242: reliant.v1.GtmService.ListGmailSendAs:input_type -> reliant.v1.ListGmailSendAsRequest
+	79,  // 243: reliant.v1.GtmService.ListAssets:input_type -> reliant.v1.ListAssetsRequest
+	81,  // 244: reliant.v1.GtmService.GetAsset:input_type -> reliant.v1.GetAssetRequest
+	83,  // 245: reliant.v1.GtmService.CreateAssetUpload:input_type -> reliant.v1.CreateAssetUploadRequest
+	85,  // 246: reliant.v1.GtmService.ConfirmAssetUpload:input_type -> reliant.v1.ConfirmAssetUploadRequest
+	89,  // 247: reliant.v1.GtmService.DeleteAsset:input_type -> reliant.v1.DeleteAssetRequest
+	87,  // 248: reliant.v1.GtmService.GetAssetDownload:input_type -> reliant.v1.GetAssetDownloadRequest
+	91,  // 249: reliant.v1.GtmService.ListStrategyLibrary:input_type -> reliant.v1.ListStrategyLibraryRequest
+	93,  // 250: reliant.v1.GtmService.GetStrategyLibraryEntry:input_type -> reliant.v1.GetStrategyLibraryEntryRequest
+	95,  // 251: reliant.v1.GtmService.UseLibraryStrategy:input_type -> reliant.v1.UseLibraryStrategyRequest
+	97,  // 252: reliant.v1.GtmService.ListIdeas:input_type -> reliant.v1.ListIdeasRequest
+	99,  // 253: reliant.v1.GtmService.GetIdea:input_type -> reliant.v1.GetIdeaRequest
+	101, // 254: reliant.v1.GtmService.CreateIdea:input_type -> reliant.v1.CreateIdeaRequest
+	103, // 255: reliant.v1.GtmService.UpdateIdea:input_type -> reliant.v1.UpdateIdeaRequest
+	105, // 256: reliant.v1.GtmService.SetIdeaStatus:input_type -> reliant.v1.SetIdeaStatusRequest
+	107, // 257: reliant.v1.GtmService.ListCampaigns:input_type -> reliant.v1.ListCampaignsRequest
+	109, // 258: reliant.v1.GtmService.GetCampaign:input_type -> reliant.v1.GetCampaignRequest
+	114, // 259: reliant.v1.GtmService.GetCampaignAttribution:input_type -> reliant.v1.GetCampaignAttributionRequest
+	111, // 260: reliant.v1.GtmService.CreateCampaign:input_type -> reliant.v1.CreateCampaignRequest
+	113, // 261: reliant.v1.GtmService.UpdateCampaign:input_type -> reliant.v1.UpdateCampaignRequest
+	119, // 262: reliant.v1.GtmService.ListItems:input_type -> reliant.v1.ListItemsRequest
+	121, // 263: reliant.v1.GtmService.GetItem:input_type -> reliant.v1.GetItemRequest
+	123, // 264: reliant.v1.GtmService.CreateItem:input_type -> reliant.v1.CreateItemRequest
+	126, // 265: reliant.v1.GtmService.UpdateItem:input_type -> reliant.v1.UpdateItemRequest
+	128, // 266: reliant.v1.GtmService.ResolveItemSend:input_type -> reliant.v1.ResolveItemSendRequest
+	130, // 267: reliant.v1.GtmService.RecordItemPublication:input_type -> reliant.v1.RecordItemPublicationRequest
+	136, // 268: reliant.v1.GtmService.MarkItemEmailSent:input_type -> reliant.v1.MarkItemEmailSentRequest
+	146, // 269: reliant.v1.GtmService.GetPositioning:input_type -> reliant.v1.GetPositioningRequest
+	148, // 270: reliant.v1.GtmService.UpdatePositioning:input_type -> reliant.v1.UpdatePositioningRequest
+	138, // 271: reliant.v1.GtmService.ListPositioningRevisions:input_type -> reliant.v1.ListPositioningRevisionsRequest
+	140, // 272: reliant.v1.GtmService.RestorePositioningRevision:input_type -> reliant.v1.RestorePositioningRevisionRequest
+	142, // 273: reliant.v1.GtmService.GetFirstPartySources:input_type -> reliant.v1.GetFirstPartySourcesRequest
+	144, // 274: reliant.v1.GtmService.UpdateFirstPartySources:input_type -> reliant.v1.UpdateFirstPartySourcesRequest
+	150, // 275: reliant.v1.GtmService.ListClaims:input_type -> reliant.v1.ListClaimsRequest
+	152, // 276: reliant.v1.GtmService.UpsertClaim:input_type -> reliant.v1.UpsertClaimRequest
+	154, // 277: reliant.v1.GtmService.CheckClaims:input_type -> reliant.v1.CheckClaimsRequest
+	184, // 278: reliant.v1.GtmService.ListMetricSnapshots:input_type -> reliant.v1.ListMetricSnapshotsRequest
+	185, // 279: reliant.v1.GtmService.UpsertMetricSnapshot:input_type -> reliant.v1.UpsertMetricSnapshotRequest
+	186, // 280: reliant.v1.GtmService.RenderDeck:input_type -> reliant.v1.RenderDeckRequest
+	187, // 281: reliant.v1.GtmService.ListCampaignWorkflows:input_type -> reliant.v1.ListCampaignWorkflowsRequest
+	188, // 282: reliant.v1.GtmService.ListCampaignTemplates:input_type -> reliant.v1.ListCampaignTemplatesRequest
+	189, // 283: reliant.v1.GtmService.UpsertCampaignTemplate:input_type -> reliant.v1.UpsertCampaignTemplateRequest
+	190, // 284: reliant.v1.GtmService.ApplyCampaignTemplate:input_type -> reliant.v1.ApplyCampaignTemplateRequest
+	191, // 285: reliant.v1.GtmService.ListCampaignSteps:input_type -> reliant.v1.ListCampaignStepsRequest
+	192, // 286: reliant.v1.GtmService.LinkCampaignWorkflow:input_type -> reliant.v1.LinkCampaignWorkflowRequest
+	193, // 287: reliant.v1.GtmService.UpdateCampaignStep:input_type -> reliant.v1.UpdateCampaignStepRequest
+	194, // 288: reliant.v1.GtmService.UnlinkCampaignWorkflow:input_type -> reliant.v1.UnlinkCampaignWorkflowRequest
+	195, // 289: reliant.v1.GtmService.ListWorkflowTemplates:input_type -> reliant.v1.ListWorkflowTemplatesRequest
+	196, // 290: reliant.v1.GtmService.GetWorkflowTemplate:input_type -> reliant.v1.GetWorkflowTemplateRequest
+	197, // 291: reliant.v1.GtmService.UpsertWorkflowTemplate:input_type -> reliant.v1.UpsertWorkflowTemplateRequest
+	198, // 292: reliant.v1.GtmService.ReorderCampaignSteps:input_type -> reliant.v1.ReorderCampaignStepsRequest
+	199, // 293: reliant.v1.GtmService.AddCampaignStep:input_type -> reliant.v1.AddCampaignStepRequest
+	200, // 294: reliant.v1.GtmService.GetStyleGuides:input_type -> reliant.v1.GetStyleGuidesRequest
+	201, // 295: reliant.v1.GtmService.UpdateStyleGuide:input_type -> reliant.v1.UpdateStyleGuideRequest
+	202, // 296: reliant.v1.GtmService.ListAngles:input_type -> reliant.v1.ListAnglesRequest
+	203, // 297: reliant.v1.GtmService.GetAngle:input_type -> reliant.v1.GetAngleRequest
+	204, // 298: reliant.v1.GtmService.CreateAngle:input_type -> reliant.v1.CreateAngleRequest
+	205, // 299: reliant.v1.GtmService.UpdateAngle:input_type -> reliant.v1.UpdateAngleRequest
+	206, // 300: reliant.v1.GtmService.SetCampaignDefaultAngle:input_type -> reliant.v1.SetCampaignDefaultAngleRequest
+	207, // 301: reliant.v1.GtmService.GetDraftingBrief:input_type -> reliant.v1.GetDraftingBriefRequest
+	208, // 302: reliant.v1.GtmService.GetCampaignDefaultAngle:input_type -> reliant.v1.GetCampaignDefaultAngleRequest
+	160, // 303: reliant.v1.GtmService.GetApprovalSettings:input_type -> reliant.v1.GetApprovalSettingsRequest
+	164, // 304: reliant.v1.GtmService.SetAutoRulesPaused:input_type -> reliant.v1.SetAutoRulesPausedRequest
+	162, // 305: reliant.v1.GtmService.SetAutoSendCaps:input_type -> reliant.v1.SetAutoSendCapsRequest
+	166, // 306: reliant.v1.GtmService.CreateAutoRule:input_type -> reliant.v1.CreateAutoRuleRequest
+	168, // 307: reliant.v1.GtmService.UpdateAutoRule:input_type -> reliant.v1.UpdateAutoRuleRequest
+	170, // 308: reliant.v1.GtmService.DeleteAutoRule:input_type -> reliant.v1.DeleteAutoRuleRequest
+	172, // 309: reliant.v1.GtmService.ListSuppressions:input_type -> reliant.v1.ListSuppressionsRequest
+	174, // 310: reliant.v1.GtmService.AddSuppression:input_type -> reliant.v1.AddSuppressionRequest
+	176, // 311: reliant.v1.GtmService.RemoveSuppression:input_type -> reliant.v1.RemoveSuppressionRequest
+	178, // 312: reliant.v1.GtmService.ListAutoActions:input_type -> reliant.v1.ListAutoActionsRequest
+	209, // 313: reliant.v1.GtmService.GetItemThread:input_type -> reliant.v1.GetItemThreadRequest
+	210, // 314: reliant.v1.GtmService.DismissItemResponse:input_type -> reliant.v1.DismissItemResponseRequest
+	211, // 315: reliant.v1.GtmService.ListAccounts:input_type -> reliant.v1.ListAccountsRequest
+	212, // 316: reliant.v1.GtmService.UpsertAccount:input_type -> reliant.v1.UpsertAccountRequest
+	213, // 317: reliant.v1.GtmService.ListContacts:input_type -> reliant.v1.ListContactsRequest
+	214, // 318: reliant.v1.GtmService.UpsertContact:input_type -> reliant.v1.UpsertContactRequest
+	215, // 319: reliant.v1.GtmService.DeleteContact:input_type -> reliant.v1.DeleteContactRequest
+	216, // 320: reliant.v1.GtmService.AddContactsToCampaign:input_type -> reliant.v1.AddContactsToCampaignRequest
+	217, // 321: reliant.v1.GtmService.SetCampaignContactStatus:input_type -> reliant.v1.SetCampaignContactStatusRequest
+	218, // 322: reliant.v1.GtmService.ImportContactsCSV:input_type -> reliant.v1.ImportContactsCSVRequest
+	219, // 323: reliant.v1.GtmService.ListCrmOutbox:input_type -> reliant.v1.ListCrmOutboxRequest
+	220, // 324: reliant.v1.GtmService.AckCrmSync:input_type -> reliant.v1.AckCrmSyncRequest
+	221, // 325: reliant.v1.GtmService.RetryCrmSync:input_type -> reliant.v1.RetryCrmSyncRequest
+	222, // 326: reliant.v1.GtmService.ListCrmConnectors:input_type -> reliant.v1.ListCrmConnectorsRequest
+	223, // 327: reliant.v1.GtmService.UpsertCrmConnector:input_type -> reliant.v1.UpsertCrmConnectorRequest
+	224, // 328: reliant.v1.GtmService.TestCrmConnector:input_type -> reliant.v1.TestCrmConnectorRequest
+	225, // 329: reliant.v1.GtmService.CreateShareLink:input_type -> reliant.v1.CreateShareLinkRequest
+	226, // 330: reliant.v1.GtmService.ActivateShareLink:input_type -> reliant.v1.ActivateShareLinkRequest
+	227, // 331: reliant.v1.GtmService.RevokeShareLink:input_type -> reliant.v1.RevokeShareLinkRequest
+	228, // 332: reliant.v1.GtmService.UpdateShareLink:input_type -> reliant.v1.UpdateShareLinkRequest
+	229, // 333: reliant.v1.GtmService.ListShareLinks:input_type -> reliant.v1.ListShareLinksRequest
+	230, // 334: reliant.v1.GtmService.ListShareViews:input_type -> reliant.v1.ListShareViewsRequest
+	231, // 335: reliant.v1.GtmService.GetGtmSettings:input_type -> reliant.v1.GetGtmSettingsRequest
+	232, // 336: reliant.v1.GtmService.UpdateGtmSettings:input_type -> reliant.v1.UpdateGtmSettingsRequest
+	233, // 337: reliant.v1.GtmService.UpdateGtmEventPreferences:input_type -> reliant.v1.UpdateGtmEventPreferencesRequest
+	234, // 338: reliant.v1.GtmService.ListEvents:input_type -> reliant.v1.ListEventsRequest
+	235, // 339: reliant.v1.GtmService.GetEvent:input_type -> reliant.v1.GetEventRequest
+	236, // 340: reliant.v1.GtmService.UpsertEvent:input_type -> reliant.v1.UpsertEventRequest
+	237, // 341: reliant.v1.GtmService.SetEventStatus:input_type -> reliant.v1.SetEventStatusRequest
+	238, // 342: reliant.v1.GtmService.DeleteEvent:input_type -> reliant.v1.DeleteEventRequest
+	239, // 343: reliant.v1.GtmService.AddEventContacts:input_type -> reliant.v1.AddEventContactsRequest
+	240, // 344: reliant.v1.GtmService.RemoveEventContact:input_type -> reliant.v1.RemoveEventContactRequest
+	241, // 345: reliant.v1.GtmService.ListEventSources:input_type -> reliant.v1.ListEventSourcesRequest
+	242, // 346: reliant.v1.GtmService.UpsertEventSource:input_type -> reliant.v1.UpsertEventSourceRequest
+	243, // 347: reliant.v1.GtmService.DeleteEventSource:input_type -> reliant.v1.DeleteEventSourceRequest
+	244, // 348: reliant.v1.GtmService.GetGtmBlog:input_type -> reliant.v1.GetGtmBlogRequest
+	245, // 349: reliant.v1.GtmService.ListSignalMonitors:input_type -> reliant.v1.ListSignalMonitorsRequest
+	246, // 350: reliant.v1.GtmService.UpsertSignalMonitor:input_type -> reliant.v1.UpsertSignalMonitorRequest
+	247, // 351: reliant.v1.GtmService.DeleteSignalMonitor:input_type -> reliant.v1.DeleteSignalMonitorRequest
+	248, // 352: reliant.v1.GtmService.ListSignals:input_type -> reliant.v1.ListSignalsRequest
+	249, // 353: reliant.v1.GtmService.GetSignal:input_type -> reliant.v1.GetSignalRequest
+	250, // 354: reliant.v1.GtmService.UpdateSignal:input_type -> reliant.v1.UpdateSignalRequest
+	251, // 355: reliant.v1.GtmService.SaveGtmBlog:input_type -> reliant.v1.SaveGtmBlogRequest
+	252, // 356: reliant.v1.GtmService.CreateSignal:input_type -> reliant.v1.CreateSignalRequest
+	131, // 357: reliant.v1.GtmService.PublishItemToBlog:input_type -> reliant.v1.PublishItemToBlogRequest
+	133, // 358: reliant.v1.GtmService.UnpublishItemFromBlog:input_type -> reliant.v1.UnpublishItemFromBlogRequest
+	54,  // 359: reliant.v1.GtmService.GetGtmAccess:output_type -> reliant.v1.GetGtmAccessResponse
+	57,  // 360: reliant.v1.GtmService.GetGtmOrgEnablement:output_type -> reliant.v1.GetGtmOrgEnablementResponse
+	59,  // 361: reliant.v1.GtmService.SetGtmOrgEnabled:output_type -> reliant.v1.SetGtmOrgEnabledResponse
+	61,  // 362: reliant.v1.GtmService.ListStrategies:output_type -> reliant.v1.ListStrategiesResponse
+	63,  // 363: reliant.v1.GtmService.GetStrategy:output_type -> reliant.v1.GetStrategyResponse
+	65,  // 364: reliant.v1.GtmService.CreateStrategy:output_type -> reliant.v1.CreateStrategyResponse
+	67,  // 365: reliant.v1.GtmService.UpdateStrategy:output_type -> reliant.v1.UpdateStrategyResponse
+	69,  // 366: reliant.v1.GtmService.ListChannels:output_type -> reliant.v1.ListChannelsResponse
+	71,  // 367: reliant.v1.GtmService.GetChannel:output_type -> reliant.v1.GetChannelResponse
+	76,  // 368: reliant.v1.GtmService.CreateChannel:output_type -> reliant.v1.CreateChannelResponse
+	78,  // 369: reliant.v1.GtmService.UpdateChannel:output_type -> reliant.v1.UpdateChannelResponse
+	75,  // 370: reliant.v1.GtmService.ListGmailSendAs:output_type -> reliant.v1.ListGmailSendAsResponse
+	80,  // 371: reliant.v1.GtmService.ListAssets:output_type -> reliant.v1.ListAssetsResponse
+	82,  // 372: reliant.v1.GtmService.GetAsset:output_type -> reliant.v1.GetAssetResponse
+	84,  // 373: reliant.v1.GtmService.CreateAssetUpload:output_type -> reliant.v1.CreateAssetUploadResponse
+	86,  // 374: reliant.v1.GtmService.ConfirmAssetUpload:output_type -> reliant.v1.ConfirmAssetUploadResponse
+	90,  // 375: reliant.v1.GtmService.DeleteAsset:output_type -> reliant.v1.DeleteAssetResponse
+	88,  // 376: reliant.v1.GtmService.GetAssetDownload:output_type -> reliant.v1.GetAssetDownloadResponse
+	92,  // 377: reliant.v1.GtmService.ListStrategyLibrary:output_type -> reliant.v1.ListStrategyLibraryResponse
+	94,  // 378: reliant.v1.GtmService.GetStrategyLibraryEntry:output_type -> reliant.v1.GetStrategyLibraryEntryResponse
+	96,  // 379: reliant.v1.GtmService.UseLibraryStrategy:output_type -> reliant.v1.UseLibraryStrategyResponse
+	98,  // 380: reliant.v1.GtmService.ListIdeas:output_type -> reliant.v1.ListIdeasResponse
+	100, // 381: reliant.v1.GtmService.GetIdea:output_type -> reliant.v1.GetIdeaResponse
+	102, // 382: reliant.v1.GtmService.CreateIdea:output_type -> reliant.v1.CreateIdeaResponse
+	104, // 383: reliant.v1.GtmService.UpdateIdea:output_type -> reliant.v1.UpdateIdeaResponse
+	106, // 384: reliant.v1.GtmService.SetIdeaStatus:output_type -> reliant.v1.SetIdeaStatusResponse
+	108, // 385: reliant.v1.GtmService.ListCampaigns:output_type -> reliant.v1.ListCampaignsResponse
+	110, // 386: reliant.v1.GtmService.GetCampaign:output_type -> reliant.v1.GetCampaignResponse
+	117, // 387: reliant.v1.GtmService.GetCampaignAttribution:output_type -> reliant.v1.GetCampaignAttributionResponse
+	112, // 388: reliant.v1.GtmService.CreateCampaign:output_type -> reliant.v1.CreateCampaignResponse
+	118, // 389: reliant.v1.GtmService.UpdateCampaign:output_type -> reliant.v1.UpdateCampaignResponse
+	120, // 390: reliant.v1.GtmService.ListItems:output_type -> reliant.v1.ListItemsResponse
+	122, // 391: reliant.v1.GtmService.GetItem:output_type -> reliant.v1.GetItemResponse
+	124, // 392: reliant.v1.GtmService.CreateItem:output_type -> reliant.v1.CreateItemResponse
+	127, // 393: reliant.v1.GtmService.UpdateItem:output_type -> reliant.v1.UpdateItemResponse
+	129, // 394: reliant.v1.GtmService.ResolveItemSend:output_type -> reliant.v1.ResolveItemSendResponse
+	135, // 395: reliant.v1.GtmService.RecordItemPublication:output_type -> reliant.v1.RecordItemPublicationResponse
+	137, // 396: reliant.v1.GtmService.MarkItemEmailSent:output_type -> reliant.v1.MarkItemEmailSentResponse
+	147, // 397: reliant.v1.GtmService.GetPositioning:output_type -> reliant.v1.GetPositioningResponse
+	149, // 398: reliant.v1.GtmService.UpdatePositioning:output_type -> reliant.v1.UpdatePositioningResponse
+	139, // 399: reliant.v1.GtmService.ListPositioningRevisions:output_type -> reliant.v1.ListPositioningRevisionsResponse
+	141, // 400: reliant.v1.GtmService.RestorePositioningRevision:output_type -> reliant.v1.RestorePositioningRevisionResponse
+	143, // 401: reliant.v1.GtmService.GetFirstPartySources:output_type -> reliant.v1.GetFirstPartySourcesResponse
+	145, // 402: reliant.v1.GtmService.UpdateFirstPartySources:output_type -> reliant.v1.UpdateFirstPartySourcesResponse
+	151, // 403: reliant.v1.GtmService.ListClaims:output_type -> reliant.v1.ListClaimsResponse
+	153, // 404: reliant.v1.GtmService.UpsertClaim:output_type -> reliant.v1.UpsertClaimResponse
+	155, // 405: reliant.v1.GtmService.CheckClaims:output_type -> reliant.v1.CheckClaimsResponse
+	253, // 406: reliant.v1.GtmService.ListMetricSnapshots:output_type -> reliant.v1.ListMetricSnapshotsResponse
+	254, // 407: reliant.v1.GtmService.UpsertMetricSnapshot:output_type -> reliant.v1.UpsertMetricSnapshotResponse
+	255, // 408: reliant.v1.GtmService.RenderDeck:output_type -> reliant.v1.RenderDeckResponse
+	256, // 409: reliant.v1.GtmService.ListCampaignWorkflows:output_type -> reliant.v1.ListCampaignWorkflowsResponse
+	257, // 410: reliant.v1.GtmService.ListCampaignTemplates:output_type -> reliant.v1.ListCampaignTemplatesResponse
+	258, // 411: reliant.v1.GtmService.UpsertCampaignTemplate:output_type -> reliant.v1.UpsertCampaignTemplateResponse
+	259, // 412: reliant.v1.GtmService.ApplyCampaignTemplate:output_type -> reliant.v1.ApplyCampaignTemplateResponse
+	260, // 413: reliant.v1.GtmService.ListCampaignSteps:output_type -> reliant.v1.ListCampaignStepsResponse
+	261, // 414: reliant.v1.GtmService.LinkCampaignWorkflow:output_type -> reliant.v1.LinkCampaignWorkflowResponse
+	262, // 415: reliant.v1.GtmService.UpdateCampaignStep:output_type -> reliant.v1.UpdateCampaignStepResponse
+	263, // 416: reliant.v1.GtmService.UnlinkCampaignWorkflow:output_type -> reliant.v1.UnlinkCampaignWorkflowResponse
+	264, // 417: reliant.v1.GtmService.ListWorkflowTemplates:output_type -> reliant.v1.ListWorkflowTemplatesResponse
+	265, // 418: reliant.v1.GtmService.GetWorkflowTemplate:output_type -> reliant.v1.GetWorkflowTemplateResponse
+	266, // 419: reliant.v1.GtmService.UpsertWorkflowTemplate:output_type -> reliant.v1.UpsertWorkflowTemplateResponse
+	267, // 420: reliant.v1.GtmService.ReorderCampaignSteps:output_type -> reliant.v1.ReorderCampaignStepsResponse
+	268, // 421: reliant.v1.GtmService.AddCampaignStep:output_type -> reliant.v1.AddCampaignStepResponse
+	269, // 422: reliant.v1.GtmService.GetStyleGuides:output_type -> reliant.v1.GetStyleGuidesResponse
+	270, // 423: reliant.v1.GtmService.UpdateStyleGuide:output_type -> reliant.v1.UpdateStyleGuideResponse
+	271, // 424: reliant.v1.GtmService.ListAngles:output_type -> reliant.v1.ListAnglesResponse
+	272, // 425: reliant.v1.GtmService.GetAngle:output_type -> reliant.v1.GetAngleResponse
+	273, // 426: reliant.v1.GtmService.CreateAngle:output_type -> reliant.v1.CreateAngleResponse
+	274, // 427: reliant.v1.GtmService.UpdateAngle:output_type -> reliant.v1.UpdateAngleResponse
+	275, // 428: reliant.v1.GtmService.SetCampaignDefaultAngle:output_type -> reliant.v1.SetCampaignDefaultAngleResponse
+	276, // 429: reliant.v1.GtmService.GetDraftingBrief:output_type -> reliant.v1.GetDraftingBriefResponse
+	277, // 430: reliant.v1.GtmService.GetCampaignDefaultAngle:output_type -> reliant.v1.GetCampaignDefaultAngleResponse
+	161, // 431: reliant.v1.GtmService.GetApprovalSettings:output_type -> reliant.v1.GetApprovalSettingsResponse
+	165, // 432: reliant.v1.GtmService.SetAutoRulesPaused:output_type -> reliant.v1.SetAutoRulesPausedResponse
+	163, // 433: reliant.v1.GtmService.SetAutoSendCaps:output_type -> reliant.v1.SetAutoSendCapsResponse
+	167, // 434: reliant.v1.GtmService.CreateAutoRule:output_type -> reliant.v1.CreateAutoRuleResponse
+	169, // 435: reliant.v1.GtmService.UpdateAutoRule:output_type -> reliant.v1.UpdateAutoRuleResponse
+	171, // 436: reliant.v1.GtmService.DeleteAutoRule:output_type -> reliant.v1.DeleteAutoRuleResponse
+	173, // 437: reliant.v1.GtmService.ListSuppressions:output_type -> reliant.v1.ListSuppressionsResponse
+	175, // 438: reliant.v1.GtmService.AddSuppression:output_type -> reliant.v1.AddSuppressionResponse
+	177, // 439: reliant.v1.GtmService.RemoveSuppression:output_type -> reliant.v1.RemoveSuppressionResponse
+	179, // 440: reliant.v1.GtmService.ListAutoActions:output_type -> reliant.v1.ListAutoActionsResponse
+	278, // 441: reliant.v1.GtmService.GetItemThread:output_type -> reliant.v1.GetItemThreadResponse
+	279, // 442: reliant.v1.GtmService.DismissItemResponse:output_type -> reliant.v1.DismissItemResponseResponse
+	280, // 443: reliant.v1.GtmService.ListAccounts:output_type -> reliant.v1.ListAccountsResponse
+	281, // 444: reliant.v1.GtmService.UpsertAccount:output_type -> reliant.v1.UpsertAccountResponse
+	282, // 445: reliant.v1.GtmService.ListContacts:output_type -> reliant.v1.ListContactsResponse
+	283, // 446: reliant.v1.GtmService.UpsertContact:output_type -> reliant.v1.UpsertContactResponse
+	284, // 447: reliant.v1.GtmService.DeleteContact:output_type -> reliant.v1.DeleteContactResponse
+	285, // 448: reliant.v1.GtmService.AddContactsToCampaign:output_type -> reliant.v1.AddContactsToCampaignResponse
+	286, // 449: reliant.v1.GtmService.SetCampaignContactStatus:output_type -> reliant.v1.SetCampaignContactStatusResponse
+	287, // 450: reliant.v1.GtmService.ImportContactsCSV:output_type -> reliant.v1.ImportContactsCSVResponse
+	288, // 451: reliant.v1.GtmService.ListCrmOutbox:output_type -> reliant.v1.ListCrmOutboxResponse
+	289, // 452: reliant.v1.GtmService.AckCrmSync:output_type -> reliant.v1.AckCrmSyncResponse
+	290, // 453: reliant.v1.GtmService.RetryCrmSync:output_type -> reliant.v1.RetryCrmSyncResponse
+	291, // 454: reliant.v1.GtmService.ListCrmConnectors:output_type -> reliant.v1.ListCrmConnectorsResponse
+	292, // 455: reliant.v1.GtmService.UpsertCrmConnector:output_type -> reliant.v1.UpsertCrmConnectorResponse
+	293, // 456: reliant.v1.GtmService.TestCrmConnector:output_type -> reliant.v1.TestCrmConnectorResponse
+	294, // 457: reliant.v1.GtmService.CreateShareLink:output_type -> reliant.v1.CreateShareLinkResponse
+	295, // 458: reliant.v1.GtmService.ActivateShareLink:output_type -> reliant.v1.ActivateShareLinkResponse
+	296, // 459: reliant.v1.GtmService.RevokeShareLink:output_type -> reliant.v1.RevokeShareLinkResponse
+	297, // 460: reliant.v1.GtmService.UpdateShareLink:output_type -> reliant.v1.UpdateShareLinkResponse
+	298, // 461: reliant.v1.GtmService.ListShareLinks:output_type -> reliant.v1.ListShareLinksResponse
+	299, // 462: reliant.v1.GtmService.ListShareViews:output_type -> reliant.v1.ListShareViewsResponse
+	300, // 463: reliant.v1.GtmService.GetGtmSettings:output_type -> reliant.v1.GetGtmSettingsResponse
+	301, // 464: reliant.v1.GtmService.UpdateGtmSettings:output_type -> reliant.v1.UpdateGtmSettingsResponse
+	302, // 465: reliant.v1.GtmService.UpdateGtmEventPreferences:output_type -> reliant.v1.UpdateGtmEventPreferencesResponse
+	303, // 466: reliant.v1.GtmService.ListEvents:output_type -> reliant.v1.ListEventsResponse
+	304, // 467: reliant.v1.GtmService.GetEvent:output_type -> reliant.v1.GetEventResponse
+	305, // 468: reliant.v1.GtmService.UpsertEvent:output_type -> reliant.v1.UpsertEventResponse
+	306, // 469: reliant.v1.GtmService.SetEventStatus:output_type -> reliant.v1.SetEventStatusResponse
+	307, // 470: reliant.v1.GtmService.DeleteEvent:output_type -> reliant.v1.DeleteEventResponse
+	308, // 471: reliant.v1.GtmService.AddEventContacts:output_type -> reliant.v1.AddEventContactsResponse
+	309, // 472: reliant.v1.GtmService.RemoveEventContact:output_type -> reliant.v1.RemoveEventContactResponse
+	310, // 473: reliant.v1.GtmService.ListEventSources:output_type -> reliant.v1.ListEventSourcesResponse
+	311, // 474: reliant.v1.GtmService.UpsertEventSource:output_type -> reliant.v1.UpsertEventSourceResponse
+	312, // 475: reliant.v1.GtmService.DeleteEventSource:output_type -> reliant.v1.DeleteEventSourceResponse
+	313, // 476: reliant.v1.GtmService.GetGtmBlog:output_type -> reliant.v1.GetGtmBlogResponse
+	314, // 477: reliant.v1.GtmService.ListSignalMonitors:output_type -> reliant.v1.ListSignalMonitorsResponse
+	315, // 478: reliant.v1.GtmService.UpsertSignalMonitor:output_type -> reliant.v1.UpsertSignalMonitorResponse
+	316, // 479: reliant.v1.GtmService.DeleteSignalMonitor:output_type -> reliant.v1.DeleteSignalMonitorResponse
+	317, // 480: reliant.v1.GtmService.ListSignals:output_type -> reliant.v1.ListSignalsResponse
+	318, // 481: reliant.v1.GtmService.GetSignal:output_type -> reliant.v1.GetSignalResponse
+	319, // 482: reliant.v1.GtmService.UpdateSignal:output_type -> reliant.v1.UpdateSignalResponse
+	320, // 483: reliant.v1.GtmService.SaveGtmBlog:output_type -> reliant.v1.SaveGtmBlogResponse
+	321, // 484: reliant.v1.GtmService.CreateSignal:output_type -> reliant.v1.CreateSignalResponse
+	132, // 485: reliant.v1.GtmService.PublishItemToBlog:output_type -> reliant.v1.PublishItemToBlogResponse
+	134, // 486: reliant.v1.GtmService.UnpublishItemFromBlog:output_type -> reliant.v1.UnpublishItemFromBlogResponse
+	359, // [359:487] is the sub-list for method output_type
+	231, // [231:359] is the sub-list for method input_type
+	231, // [231:231] is the sub-list for extension type_name
+	231, // [231:231] is the sub-list for extension extendee
+	0,   // [0:231] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_gtm_proto_init() }
@@ -9835,37 +16519,52 @@ func file_reliant_v1_gtm_proto_init() {
 	if File_reliant_v1_gtm_proto != nil {
 		return
 	}
-	file_reliant_v1_gtm_proto_msgTypes[22].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[26].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[28].OneofWrappers = []any{}
+	file_reliant_v1_gtm_blog_proto_init()
+	file_reliant_v1_gtm_common_proto_init()
+	file_reliant_v1_gtm_crm_proto_init()
+	file_reliant_v1_gtm_deck_proto_init()
+	file_reliant_v1_gtm_events_proto_init()
+	file_reliant_v1_gtm_metrics_proto_init()
+	file_reliant_v1_gtm_outcomes_proto_init()
+	file_reliant_v1_gtm_prospects_proto_init()
+	file_reliant_v1_gtm_share_proto_init()
+	file_reliant_v1_gtm_signals_proto_init()
+	file_reliant_v1_gtm_steps_proto_init()
+	file_reliant_v1_gtm_voice_proto_init()
+	file_reliant_v1_gtm_workflows_proto_init()
 	file_reliant_v1_gtm_proto_msgTypes[30].OneofWrappers = []any{}
 	file_reliant_v1_gtm_proto_msgTypes[34].OneofWrappers = []any{}
 	file_reliant_v1_gtm_proto_msgTypes[36].OneofWrappers = []any{}
 	file_reliant_v1_gtm_proto_msgTypes[38].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[42].OneofWrappers = []any{
+	file_reliant_v1_gtm_proto_msgTypes[42].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[47].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[49].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[53].OneofWrappers = []any{
 		(*CreateAssetUploadRequest_ItemId)(nil),
 		(*CreateAssetUploadRequest_CampaignId)(nil),
 	}
-	file_reliant_v1_gtm_proto_msgTypes[50].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[54].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[56].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[62].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[66].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[70].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[72].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[74].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[78].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[61].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[65].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[67].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[73].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[77].OneofWrappers = []any{}
 	file_reliant_v1_gtm_proto_msgTypes[81].OneofWrappers = []any{}
 	file_reliant_v1_gtm_proto_msgTypes[83].OneofWrappers = []any{}
 	file_reliant_v1_gtm_proto_msgTypes[89].OneofWrappers = []any{}
-	file_reliant_v1_gtm_proto_msgTypes[91].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[93].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[96].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[98].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[100].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[101].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[120].OneofWrappers = []any{}
+	file_reliant_v1_gtm_proto_msgTypes[122].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_gtm_proto_rawDesc), len(file_reliant_v1_gtm_proto_rawDesc)),
-			NumEnums:      20,
-			NumMessages:   96,
+			NumEnums:      30,
+			NumMessages:   151,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

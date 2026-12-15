@@ -117,6 +117,13 @@ func strategyOut(s gtmsvc.Strategy) *pb.GtmStrategy {
 		UpdatedAt:    timeOut(s.UpdatedAt),
 		Category:     enumOut[pb.GtmStrategyCategory](s.Category, pb.GtmStrategyCategory_value),
 		LibraryKey:   s.LibraryKey,
+
+		BodyMd:              s.BodyMD,
+		Evidence:            evidenceOut(s.Evidence),
+		Source:              enumOut[pb.GtmStrategySource](s.Source, pb.GtmStrategySource_value),
+		SourceChatId:        s.SourceChatID,
+		TailorAnswers:       tailorAnswersOut(s.TailorAnswers),
+		SuggestedWorkflowMd: s.SuggestedWorkflowMD,
 	}
 }
 
@@ -146,6 +153,11 @@ func channelOut(c gtmsvc.Channel) *pb.GtmChannel {
 		Source:               enumOut[pb.GtmChannelSource](c.Source, pb.GtmChannelSource_value),
 		CreatedBy:            c.CreatedBy,
 		ChannelTypes:         c.ChannelTypes,
+		FromAddress:          c.FromAddress,
+		ComposeNetwork:       c.ComposeNetwork,
+		UtmSource:            c.UTMSource,
+		UtmMedium:            c.UTMMedium,
+		LinkTagging:          enumOut[pb.GtmChannelLinkTagging](c.LinkTagging, pb.GtmChannelLinkTagging_value),
 	}
 }
 
@@ -281,37 +293,6 @@ func evidenceOut(ev []gtmsvc.Evidence) []*pb.GtmEvidence {
 	return out
 }
 
-func ideaOut(i gtmsvc.Idea) *pb.GtmIdea {
-	return &pb.GtmIdea{
-		Id:           i.ID,
-		OrgId:        i.OrgID,
-		Kind:         enumOut[pb.GtmIdeaKind](i.Kind, pb.GtmIdeaKind_value),
-		Title:        i.Title,
-		BodyMd:       i.BodyMD,
-		Evidence:     evidenceOut(i.Evidence),
-		Status:       enumOut[pb.GtmIdeaStatus](i.Status, pb.GtmIdeaStatus_value),
-		Source:       enumOut[pb.GtmIdeaSource](i.Source, pb.GtmIdeaSource_value),
-		SourceChatId: i.SourceChatID,
-		CreatedBy:    i.CreatedBy,
-		CampaignId:   i.CampaignID,
-		Revision:     i.Revision,
-		CreatedAt:    timeOut(i.CreatedAt),
-		UpdatedAt:    timeOut(i.UpdatedAt),
-
-		LibraryKey:          i.LibraryKey,
-		TailorAnswers:       tailorAnswersOut(i.TailorAnswers),
-		SuggestedWorkflowMd: i.SuggestedWorkflowMD,
-	}
-}
-
-func ideasOut(is []gtmsvc.Idea) []*pb.GtmIdea {
-	out := make([]*pb.GtmIdea, 0, len(is))
-	for _, i := range is {
-		out = append(out, ideaOut(i))
-	}
-	return out
-}
-
 func campaignOut(c gtmsvc.Campaign) *pb.GtmCampaign {
 	return &pb.GtmCampaign{
 		Id:                c.ID,
@@ -327,6 +308,12 @@ func campaignOut(c gtmsvc.Campaign) *pb.GtmCampaign {
 		StrategyId:        c.StrategyID,
 		PlannedChannelIds: c.PlannedChannelIDs,
 		PlannedFormats:    formatsOut(c.PlannedFormats),
+		DirectionMd:       c.DirectionMD,
+
+		DirectionUpdatedBy:     c.DirectionUpdatedBy,
+		DirectionUpdatedByKind: enumOut[pb.GtmActorKind](c.DirectionUpdatedByKind, pb.GtmActorKind_value),
+		DirectionUpdatedAt:     optTimeOut(c.DirectionUpdatedAt),
+		UtmCampaign:            c.UTMCampaign,
 	}
 }
 
@@ -361,26 +348,70 @@ func coverageOut(rows []gtmsvc.CoverageRow) []*pb.GtmCoverageRow {
 
 func itemOut(i gtmsvc.Item) *pb.GtmItem {
 	return &pb.GtmItem{
-		Id:             i.ID,
-		OrgId:          i.OrgID,
-		CampaignId:     i.CampaignID,
-		IdeaId:         i.IdeaID,
-		Format:         enumOut[pb.GtmItemFormat](i.Format, pb.GtmItemFormat_value),
-		ChannelId:      i.ChannelID,
-		Title:          i.Title,
-		BodyMd:         i.BodyMD,
-		Status:         enumOut[pb.GtmItemStatus](i.Status, pb.GtmItemStatus_value),
-		ScheduledAt:    optTimeOut(i.ScheduledAt),
-		EmailTo:        i.EmailTo,
-		EmailSubject:   i.EmailSubject,
-		GmailMessageId: i.GmailMessageID,
-		SentAt:         optTimeOut(i.SentAt),
-		SentBy:         i.SentBy,
-		ApprovalHash:   i.ApprovalHash,
-		Revision:       i.Revision,
-		CreatedAt:      timeOut(i.CreatedAt),
-		UpdatedAt:      timeOut(i.UpdatedAt),
-		PublishedUrl:   i.PublishedURL,
+		Id:                  i.ID,
+		OrgId:               i.OrgID,
+		CampaignId:          i.CampaignID,
+		Format:              enumOut[pb.GtmItemFormat](i.Format, pb.GtmItemFormat_value),
+		ChannelId:           i.ChannelID,
+		Title:               i.Title,
+		BodyMd:              i.BodyMD,
+		Status:              enumOut[pb.GtmItemStatus](i.Status, pb.GtmItemStatus_value),
+		ScheduledAt:         optTimeOut(i.ScheduledAt),
+		EmailTo:             i.EmailTo,
+		EmailSubject:        i.EmailSubject,
+		GmailMessageId:      i.GmailMessageID,
+		SentAt:              optTimeOut(i.SentAt),
+		SentBy:              i.SentBy,
+		ApprovalHash:        i.ApprovalHash,
+		Revision:            i.Revision,
+		CreatedAt:           timeOut(i.CreatedAt),
+		UpdatedAt:           timeOut(i.UpdatedAt),
+		PublishedUrl:        i.PublishedURL,
+		SentFrom:            i.SentFrom,
+		SentNote:            i.SentNote,
+		SentVia:             enumOut[pb.GtmSendMethod](i.SentVia, pb.GtmSendMethod_value),
+		GmailThreadId:       i.GmailThreadID,
+		NeedsResponse:       i.NeedsResponse,
+		LastInboundAt:       optTimeOut(i.LastInboundAt),
+		ResponseDismissedAt: optTimeOut(i.ResponseDismissedAt),
+		ResponseDismissedBy: i.ResponseDismissedBy,
+		ContactId:           i.ContactID,
+		FollowUpOfItemId:    i.FollowUpOfItemID,
+		FollowUpAfterDays:   i.FollowUpAfterDays,
+		InThread:            i.InThread,
+		PublishPrUrl:        i.PublishPRURL,
+		EventId:             i.EventID,
+		LatestPublication:   publicationOut(i.LatestPublication),
+		UtmTagging:          enumOut[pb.GtmUtmTagging](i.UTMTagging, pb.GtmUtmTagging_value),
+		TaggedLinks:         count32(i.TaggedLinks),
+		LinkNote:            i.LinkNote,
+	}
+}
+
+// publicationOut is nil for nil (an item with none, or a list's).
+func publicationOut(p *gtmsvc.Publication) *pb.GtmPublication {
+	if p == nil {
+		return nil
+	}
+	return &pb.GtmPublication{
+		Id:                   p.ID,
+		ItemId:               p.ItemID,
+		ChannelId:            p.ChannelID,
+		IntegrationKind:      p.IntegrationKind,
+		ExternalAccountLabel: p.ExternalAccountLabel,
+		ItemRevision:         p.ItemRevision,
+		ApprovalHash:         p.ApprovalHash,
+		Status:               enumOut[pb.GtmPublicationStatus](p.Status, pb.GtmPublicationStatus_value),
+		ExternalPostId:       p.ExternalPostID,
+		PostUrl:              p.PostURL,
+		ApprovedBy:           p.ApprovedBy,
+		ResolvedBy:           p.ResolvedBy,
+		Source:               enumOut[pb.GtmPublicationSource](p.Source, pb.GtmPublicationSource_value),
+		FailureCode:          p.FailureCode,
+		HeldAt:               timeOut(p.HeldAt),
+		PublishedAt:          optTimeOut(p.PublishedAt),
+		CreatedAt:            timeOut(p.CreatedAt),
+		PublishAt:            optTimeOut(p.PublishAt),
 	}
 }
 
@@ -403,7 +434,42 @@ func positioningOut(p gtmsvc.Positioning) *pb.GtmPositioning {
 
 		BusinessType:   enumOut[pb.GtmBusinessType](p.BusinessType, pb.GtmBusinessType_value),
 		BusinessModels: enumsOut[pb.GtmBusinessModel](p.BusinessModels, pb.GtmBusinessModel_value),
+		UpdatedByKind:  enumOut[pb.GtmActorKind](p.UpdatedByKind, pb.GtmActorKind_value),
 	}
+}
+
+func positioningRevisionOut(orgID string, r gtmsvc.PositioningRevision) *pb.GtmPositioningRevision {
+	return &pb.GtmPositioningRevision{
+		OrgId:                orgID,
+		Revision:             r.Revision,
+		PositioningMd:        r.PositioningMD,
+		Audiences:            r.Audiences,
+		BusinessType:         enumOut[pb.GtmBusinessType](r.BusinessType, pb.GtmBusinessType_value),
+		BusinessModels:       enumsOut[pb.GtmBusinessModel](r.BusinessModels, pb.GtmBusinessModel_value),
+		ActorKind:            enumOut[pb.GtmActorKind](r.ActorKind, pb.GtmActorKind_value),
+		ActorUserId:          r.ActorUserID,
+		RestoredFromRevision: r.RestoredFromRevision,
+		CreatedAt:            timeOut(r.CreatedAt),
+		ConfirmedByPerson:    r.ConfirmedByPerson,
+	}
+}
+
+func firstPartySourcesOut(f gtmsvc.FirstPartySources) *pb.GtmFirstPartySources {
+	out := &pb.GtmFirstPartySources{
+		OrgId:             f.OrgID,
+		Domains:           f.Domains,
+		Repos:             f.Repos,
+		Revision:          f.Revision,
+		ProductNames:      f.ProductNames,
+		UpdatedBy:         f.UpdatedBy,
+		UpdatedByKind:     enumOut[pb.GtmActorKind](f.UpdatedByKind, pb.GtmActorKind_value),
+		UpdatedChatId:     f.UpdatedChatID,
+		ConfirmedByPerson: f.ConfirmedByPerson,
+	}
+	if f.Revision > 0 {
+		out.UpdatedAt = timeOut(f.UpdatedAt)
+	}
+	return out
 }
 
 func claimOut(c gtmsvc.Claim) *pb.GtmClaim {
@@ -420,6 +486,10 @@ func claimOut(c gtmsvc.Claim) *pb.GtmClaim {
 		VerifiedBy:         c.VerifiedBy,
 		ExpiresOrRecheckAt: optTimeOut(c.ExpiresOrRecheckAt),
 		Notes:              c.Notes,
+		Excerpt:            c.Excerpt,
+		CreatedByKind:      enumOut[pb.GtmActorKind](c.CreatedByKind, pb.GtmActorKind_value),
+		VerifiedByKind:     enumOut[pb.GtmActorKind](c.VerifiedByKind, pb.GtmActorKind_value),
+		VerificationMethod: enumOut[pb.GtmVerificationMethod](c.VerificationMethod, pb.GtmVerificationMethod_value),
 		Revision:           c.Revision,
 		CreatedAt:          timeOut(c.CreatedAt),
 		UpdatedAt:          timeOut(c.UpdatedAt),
@@ -438,14 +508,16 @@ func findingsOut(fs []gtmsvc.ClaimFinding) []*pb.GtmClaimFinding {
 	out := make([]*pb.GtmClaimFinding, 0, len(fs))
 	for _, f := range fs {
 		out = append(out, &pb.GtmClaimFinding{
-			Kind:        enumOut[pb.GtmClaimFindingKind](f.Kind, pb.GtmClaimFindingKind_value),
-			MentionKind: f.MentionKind,
-			Mention:     f.Mention,
-			Context:     f.Context,
-			ClaimId:     f.ClaimID,
-			ClaimText:   f.ClaimText,
-			Reason:      f.Reason,
-			Blocking:    f.Blocking,
+			Kind:                enumOut[pb.GtmClaimFindingKind](f.Kind, pb.GtmClaimFindingKind_value),
+			MentionKind:         f.MentionKind,
+			Mention:             f.Mention,
+			Context:             f.Context,
+			ClaimId:             f.ClaimID,
+			ClaimText:           f.ClaimText,
+			Reason:              f.Reason,
+			Blocking:            f.Blocking,
+			ClaimClass:          f.ClaimClass,
+			ClaimVerifiedByKind: enumOut[pb.GtmActorKind](f.ClaimVerifiedByKind, pb.GtmActorKind_value),
 		})
 	}
 	return out

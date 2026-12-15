@@ -1,19 +1,15 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * GTM › Strategy: what the org is going for and how it will know, above the
- * campaigns (every campaign belongs to one strategy), and the strategy
- * library to start a new one from. Views on the URL: the org's strategies
- * (default), one strategy (`?strategy=<id>`), and the library
+ * GTM › Strategies and GTM › Strategy library: one route (`/gtm/strategy`),
+ * two rows in the nav. Views on the URL: the org's strategies (default, by
+ * status `?tab=`), one strategy (`?strategy=<id>`), and the library
  * (`?view=library`, one entry open over it with `&entry=<key>`).
  */
 
 import { useSearch } from "@tanstack/react-router";
-import { BookOpen } from "lucide-react";
 
-import Button from "@/components/forge-ui/button";
 import PageHeader from "@/components/forge-ui/page_header";
-import Tabs from "@/components/forge-ui/tabs";
 
 import { GtmShell } from "../shared/GtmShell";
 import { LibraryView } from "./Library";
@@ -35,28 +31,13 @@ export function StrategyView() {
   const strategyId = typeof search.strategy === "string" ? search.strategy : "";
   const entryKey = typeof search.entry === "string" ? search.entry : "";
 
-  return (
-    <>
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <PageHeader title="Strategy" meta={<span>What you are going for, how you will know, and the campaigns that get you there.</span>} className="" />
-        {view === "strategies" && !strategyId && (
-          <Button variant="outline" size="sm" leftIcon={<BookOpen />} onClick={nav.library}>
-            Browse the library
-          </Button>
-        )}
-      </div>
-      <Tabs
-        tabs={[
-          { id: "strategies", label: "Your strategies" },
-          { id: "library", label: "Library" },
-        ]}
-        activeTab={view}
-        onChange={(id) => (id === "library" ? nav.library() : nav.list())}
-        ariaLabel="Strategy view"
-      />
-      {view === "library" ? (
+  if (view === "library") {
+    return (
+      <>
+        <PageHeader title="Strategy library" meta={<span>Proven go-to-market plays to start a strategy from. Each is a starting point to tailor, not a script.</span>} className="" />
         <LibraryView onStarted={nav.strategy} entryKey={entryKey} onOpenEntry={nav.entry} onCloseEntry={nav.library} />
-      ) : strategyId ? <StrategyDetail id={strategyId} /> : <StrategiesView />}
-    </>
-  );
+      </>
+    );
+  }
+  return strategyId ? <StrategyDetail id={strategyId} /> : <StrategiesView />;
 }

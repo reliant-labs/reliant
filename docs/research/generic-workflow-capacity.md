@@ -45,7 +45,7 @@ waiting events: each launch passes the policy it resolved now
 
 The scope admits next the first waiting event in admission order, highest
 priority then oldest `capacity_order`, that its key's cap does not hold, while
-the scope has a free slot (`store.NextAdmissibleTriggerCapacityEvent`); the
+the scope has a free slot (`store.NextAdmissibleTriggerCapacityEvents`); the
 launch guard admits an event only if it is that one, under the scope's lock. An
 event whose key is at its cap is passed over, not blocking the queue behind it.
 A run parked on a provider frees its workflow-wide slot but keeps its key's.
@@ -54,11 +54,78 @@ redriver's per-scope head follows priority, but it cannot know the per-key cap,
 so a capped fire that declines hands the turn to the event the scope admits
 next (`capacityWake.wakeNext`), as a launch already did.
 
+Inside a scope there is one admission queue per placement target: the machine
+pool the event's trigger places its run on, read from the trigger as it is now
+(one queue for every trigger on a single machine or none, and for an event
+with no trigger). Each queue admits its own head, in the order above, while the
+scope has a free slot; `max_running` and `max_running_per_key` still count the
+whole scope (`store.capacityTargetOf`, `NextAdmissibleTriggerCapacityEvents`).
+So a head whose pool is full holds back only firings bound for that same pool,
+which could not be placed either. Before (bug 91fc4fc4) the scope had one
+queue: a pr-reliant head waiting on a full ovh pool held every pr-forge firing
+for the idle cicd pool behind it. The redriver fires each queue's head, and a
+launch wakes every queue's head; a pool decline wakes nothing, since no other
+queue waits on it, and waking another full pool's head would ping-pong between
+them. Priority orders firings within a queue; across pools the scope's slots
+go to whichever head fires first.
+
 A pool is scoped to user, project and workflow reference. Trigger events queue
 in the existing `trigger_events` table, FIFO unless a priority orders them. Schedule overlap skipping is
 replaced by queueing when a cap is configured. Manual trigger fires also obey
 the cap. This does not yet cap arbitrary interactive chat starts or bounded
 parallel loop iterations.
+
+## Per-activation caps
+
+The workflow's `concurrency:` block is the default for every activation of
+it. One activation (a `triggers` row) may override, for itself alone,
+`max_running`, `max_running_per_key` and `per_member` (feature request
+3e5ef2be): `TriggerConcurrency` on the API (`Trigger.concurrency`, written
+through `TriggerDefinition`, `EnableWorkflowRequest` and
+`WorkflowTriggerOverride`), `reliant trigger update|activate|create
+--max-running/--max-running-per-key/--per-member`, and the activation agent
+tools' `max_running`/`max_running_per_key`/`per_member`. Stored in
+`triggers.concurrency_*` (NULL: the workflow's). On a write each field is a
+patch: unset keeps the stored value, 0 clears it, above 0 sets it.
+
+```bash
+# pr-forge (pool pipeline-cicd) at most 4 at once, apart from pr-reliant and
+# pr-control-plane, which keep sharing the workflow's max_running: 12.
+reliant trigger update <pr-forge activation id> --max-running 4
+reliant trigger update <pr-forge activation id> --max-running 0   # back to the workflow's
+```
+
+- **A separate pool, not a nested one.** An activation that sets any override
+  counts its runs in a pool of its own: `capacity_workflow_ref` is
+  `<workflow ref>#activation:<trigger id>` (`store.ActivationCapacityPool`), so
+  `trigger_events` did not change, and every capacity query, the scope lock, the
+  redriver's per-scope heads and the per-member held count key on it unchanged.
+  Its runs never count against the workflow's shared pool or another
+  activation's, and theirs never against its. An activation with no override
+  stays in the shared pool exactly as before.
+- **What is overridable.** The effective policy is the workflow's block (or an
+  empty one when it declares none) with each set override written over it
+  (`triggers.activationPolicy`), so YAML's semantics hold: `per_member` scales
+  with the activation's machine pool and `max_running` caps it. `key`,
+  `waiting`, `priority` and `cancel_running` always come from the workflow. A
+  `max_running_per_key` override is ignored (logged on each fire) when the
+  workflow has no `key`, and, when it sets `cancel_running`, unless it is 1.
+  An override of `max_running` or `per_member` caps an activation whose workflow
+  declares no block.
+- **Toggling rescopes, never drops.** When a waiting firing's pool is no longer
+  its trigger's but the project is the same (an override set or cleared, or the
+  trigger now names another workflow), its fire moves every waiting firing of
+  that trigger into the new pool (`store.RescopeTriggerCapacityEvents`, under
+  both pools' locks in lock-key order), keeping `capacity_order`, key and
+  priority, and fires on from there. A firing in a pool of another project (a
+  project merge moved the trigger) still settles skipped. Firings that have not
+  been fired since the change are moved by the first of them the redriver
+  fires.
+- **Transient over-admission.** Runs already going finish counted in the pool
+  they launched in. So right after a toggle both the old and the new pool may
+  run up to their caps at once; it settles as those runs end.
+
+## Execution and release
 
 A paused or uncertain execution retains its slot. Only a matching immutable
 Temporal workflow ID / FirstRunId chain with an observed terminal status frees

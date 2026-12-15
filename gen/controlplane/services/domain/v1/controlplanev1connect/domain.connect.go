@@ -62,6 +62,21 @@ const (
 	// DomainServiceListDomainBindingsProcedure is the fully-qualified name of the DomainService's
 	// ListDomainBindings RPC.
 	DomainServiceListDomainBindingsProcedure = "/controlplane.v1.DomainService/ListDomainBindings"
+	// DomainServiceCreateSendingDomainProcedure is the fully-qualified name of the DomainService's
+	// CreateSendingDomain RPC.
+	DomainServiceCreateSendingDomainProcedure = "/controlplane.v1.DomainService/CreateSendingDomain"
+	// DomainServiceGetSendingDomainProcedure is the fully-qualified name of the DomainService's
+	// GetSendingDomain RPC.
+	DomainServiceGetSendingDomainProcedure = "/controlplane.v1.DomainService/GetSendingDomain"
+	// DomainServiceListSendingDomainsProcedure is the fully-qualified name of the DomainService's
+	// ListSendingDomains RPC.
+	DomainServiceListSendingDomainsProcedure = "/controlplane.v1.DomainService/ListSendingDomains"
+	// DomainServiceVerifySendingDomainProcedure is the fully-qualified name of the DomainService's
+	// VerifySendingDomain RPC.
+	DomainServiceVerifySendingDomainProcedure = "/controlplane.v1.DomainService/VerifySendingDomain"
+	// DomainServiceDeleteSendingDomainProcedure is the fully-qualified name of the DomainService's
+	// DeleteSendingDomain RPC.
+	DomainServiceDeleteSendingDomainProcedure = "/controlplane.v1.DomainService/DeleteSendingDomain"
 )
 
 // DomainServiceClient is a client for the controlplane.v1.DomainService service.
@@ -101,6 +116,22 @@ type DomainServiceClient interface {
 	// ListDomainBindings returns the caller org's bindings, optionally only
 	// those in one environment.
 	ListDomainBindings(context.Context, *connect.Request[v1.ListDomainBindingsRequest]) (*connect.Response[v1.ListDomainBindingsResponse], error)
+	// CreateSendingDomain records a hostname for the caller's org and mints
+	// its ownership token. It starts in PENDING_DNS; once the token is
+	// published the domain is claimed (VERIFYING) and required_records gains
+	// the DKIM and return-path records.
+	CreateSendingDomain(context.Context, *connect.Request[v1.CreateSendingDomainRequest]) (*connect.Response[v1.CreateSendingDomainResponse], error)
+	// GetSendingDomain returns one sending domain of the caller's org.
+	GetSendingDomain(context.Context, *connect.Request[v1.GetSendingDomainRequest]) (*connect.Response[v1.GetSendingDomainResponse], error)
+	// ListSendingDomains returns every sending domain of the caller's org, by
+	// hostname.
+	ListSendingDomains(context.Context, *connect.Request[v1.ListSendingDomainsRequest]) (*connect.Response[v1.ListSendingDomainsResponse], error)
+	// VerifySendingDomain checks the domain's records right now rather than
+	// waiting for the poller. A nudge: the reconciler checks regardless.
+	VerifySendingDomain(context.Context, *connect.Request[v1.VerifySendingDomainRequest]) (*connect.Response[v1.VerifySendingDomainResponse], error)
+	// DeleteSendingDomain removes a sending domain, releases it at the mail
+	// provider, and frees the hostname for another org to claim.
+	DeleteSendingDomain(context.Context, *connect.Request[v1.DeleteSendingDomainRequest]) (*connect.Response[v1.DeleteSendingDomainResponse], error)
 }
 
 // NewDomainServiceClient constructs a client for the controlplane.v1.DomainService service. By
@@ -165,6 +196,38 @@ func NewDomainServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		createSendingDomain: connect.NewClient[v1.CreateSendingDomainRequest, v1.CreateSendingDomainResponse](
+			httpClient,
+			baseURL+DomainServiceCreateSendingDomainProcedure,
+			connect.WithSchema(domainServiceMethods.ByName("CreateSendingDomain")),
+			connect.WithClientOptions(opts...),
+		),
+		getSendingDomain: connect.NewClient[v1.GetSendingDomainRequest, v1.GetSendingDomainResponse](
+			httpClient,
+			baseURL+DomainServiceGetSendingDomainProcedure,
+			connect.WithSchema(domainServiceMethods.ByName("GetSendingDomain")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listSendingDomains: connect.NewClient[v1.ListSendingDomainsRequest, v1.ListSendingDomainsResponse](
+			httpClient,
+			baseURL+DomainServiceListSendingDomainsProcedure,
+			connect.WithSchema(domainServiceMethods.ByName("ListSendingDomains")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		verifySendingDomain: connect.NewClient[v1.VerifySendingDomainRequest, v1.VerifySendingDomainResponse](
+			httpClient,
+			baseURL+DomainServiceVerifySendingDomainProcedure,
+			connect.WithSchema(domainServiceMethods.ByName("VerifySendingDomain")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteSendingDomain: connect.NewClient[v1.DeleteSendingDomainRequest, v1.DeleteSendingDomainResponse](
+			httpClient,
+			baseURL+DomainServiceDeleteSendingDomainProcedure,
+			connect.WithSchema(domainServiceMethods.ByName("DeleteSendingDomain")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -178,6 +241,11 @@ type domainServiceClient struct {
 	createDomainBinding *connect.Client[v1.CreateDomainBindingRequest, v1.CreateDomainBindingResponse]
 	deleteDomainBinding *connect.Client[v1.DeleteDomainBindingRequest, v1.DeleteDomainBindingResponse]
 	listDomainBindings  *connect.Client[v1.ListDomainBindingsRequest, v1.ListDomainBindingsResponse]
+	createSendingDomain *connect.Client[v1.CreateSendingDomainRequest, v1.CreateSendingDomainResponse]
+	getSendingDomain    *connect.Client[v1.GetSendingDomainRequest, v1.GetSendingDomainResponse]
+	listSendingDomains  *connect.Client[v1.ListSendingDomainsRequest, v1.ListSendingDomainsResponse]
+	verifySendingDomain *connect.Client[v1.VerifySendingDomainRequest, v1.VerifySendingDomainResponse]
+	deleteSendingDomain *connect.Client[v1.DeleteSendingDomainRequest, v1.DeleteSendingDomainResponse]
 }
 
 // CreateDomain calls controlplane.v1.DomainService.CreateDomain.
@@ -220,6 +288,31 @@ func (c *domainServiceClient) ListDomainBindings(ctx context.Context, req *conne
 	return c.listDomainBindings.CallUnary(ctx, req)
 }
 
+// CreateSendingDomain calls controlplane.v1.DomainService.CreateSendingDomain.
+func (c *domainServiceClient) CreateSendingDomain(ctx context.Context, req *connect.Request[v1.CreateSendingDomainRequest]) (*connect.Response[v1.CreateSendingDomainResponse], error) {
+	return c.createSendingDomain.CallUnary(ctx, req)
+}
+
+// GetSendingDomain calls controlplane.v1.DomainService.GetSendingDomain.
+func (c *domainServiceClient) GetSendingDomain(ctx context.Context, req *connect.Request[v1.GetSendingDomainRequest]) (*connect.Response[v1.GetSendingDomainResponse], error) {
+	return c.getSendingDomain.CallUnary(ctx, req)
+}
+
+// ListSendingDomains calls controlplane.v1.DomainService.ListSendingDomains.
+func (c *domainServiceClient) ListSendingDomains(ctx context.Context, req *connect.Request[v1.ListSendingDomainsRequest]) (*connect.Response[v1.ListSendingDomainsResponse], error) {
+	return c.listSendingDomains.CallUnary(ctx, req)
+}
+
+// VerifySendingDomain calls controlplane.v1.DomainService.VerifySendingDomain.
+func (c *domainServiceClient) VerifySendingDomain(ctx context.Context, req *connect.Request[v1.VerifySendingDomainRequest]) (*connect.Response[v1.VerifySendingDomainResponse], error) {
+	return c.verifySendingDomain.CallUnary(ctx, req)
+}
+
+// DeleteSendingDomain calls controlplane.v1.DomainService.DeleteSendingDomain.
+func (c *domainServiceClient) DeleteSendingDomain(ctx context.Context, req *connect.Request[v1.DeleteSendingDomainRequest]) (*connect.Response[v1.DeleteSendingDomainResponse], error) {
+	return c.deleteSendingDomain.CallUnary(ctx, req)
+}
+
 // DomainServiceHandler is an implementation of the controlplane.v1.DomainService service.
 type DomainServiceHandler interface {
 	// CreateDomain claims a hostname for the caller's org and mints its
@@ -257,6 +350,22 @@ type DomainServiceHandler interface {
 	// ListDomainBindings returns the caller org's bindings, optionally only
 	// those in one environment.
 	ListDomainBindings(context.Context, *connect.Request[v1.ListDomainBindingsRequest]) (*connect.Response[v1.ListDomainBindingsResponse], error)
+	// CreateSendingDomain records a hostname for the caller's org and mints
+	// its ownership token. It starts in PENDING_DNS; once the token is
+	// published the domain is claimed (VERIFYING) and required_records gains
+	// the DKIM and return-path records.
+	CreateSendingDomain(context.Context, *connect.Request[v1.CreateSendingDomainRequest]) (*connect.Response[v1.CreateSendingDomainResponse], error)
+	// GetSendingDomain returns one sending domain of the caller's org.
+	GetSendingDomain(context.Context, *connect.Request[v1.GetSendingDomainRequest]) (*connect.Response[v1.GetSendingDomainResponse], error)
+	// ListSendingDomains returns every sending domain of the caller's org, by
+	// hostname.
+	ListSendingDomains(context.Context, *connect.Request[v1.ListSendingDomainsRequest]) (*connect.Response[v1.ListSendingDomainsResponse], error)
+	// VerifySendingDomain checks the domain's records right now rather than
+	// waiting for the poller. A nudge: the reconciler checks regardless.
+	VerifySendingDomain(context.Context, *connect.Request[v1.VerifySendingDomainRequest]) (*connect.Response[v1.VerifySendingDomainResponse], error)
+	// DeleteSendingDomain removes a sending domain, releases it at the mail
+	// provider, and frees the hostname for another org to claim.
+	DeleteSendingDomain(context.Context, *connect.Request[v1.DeleteSendingDomainRequest]) (*connect.Response[v1.DeleteSendingDomainResponse], error)
 }
 
 // NewDomainServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -317,6 +426,38 @@ func NewDomainServiceHandler(svc DomainServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	domainServiceCreateSendingDomainHandler := connect.NewUnaryHandler(
+		DomainServiceCreateSendingDomainProcedure,
+		svc.CreateSendingDomain,
+		connect.WithSchema(domainServiceMethods.ByName("CreateSendingDomain")),
+		connect.WithHandlerOptions(opts...),
+	)
+	domainServiceGetSendingDomainHandler := connect.NewUnaryHandler(
+		DomainServiceGetSendingDomainProcedure,
+		svc.GetSendingDomain,
+		connect.WithSchema(domainServiceMethods.ByName("GetSendingDomain")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	domainServiceListSendingDomainsHandler := connect.NewUnaryHandler(
+		DomainServiceListSendingDomainsProcedure,
+		svc.ListSendingDomains,
+		connect.WithSchema(domainServiceMethods.ByName("ListSendingDomains")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	domainServiceVerifySendingDomainHandler := connect.NewUnaryHandler(
+		DomainServiceVerifySendingDomainProcedure,
+		svc.VerifySendingDomain,
+		connect.WithSchema(domainServiceMethods.ByName("VerifySendingDomain")),
+		connect.WithHandlerOptions(opts...),
+	)
+	domainServiceDeleteSendingDomainHandler := connect.NewUnaryHandler(
+		DomainServiceDeleteSendingDomainProcedure,
+		svc.DeleteSendingDomain,
+		connect.WithSchema(domainServiceMethods.ByName("DeleteSendingDomain")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.DomainService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DomainServiceCreateDomainProcedure:
@@ -335,6 +476,16 @@ func NewDomainServiceHandler(svc DomainServiceHandler, opts ...connect.HandlerOp
 			domainServiceDeleteDomainBindingHandler.ServeHTTP(w, r)
 		case DomainServiceListDomainBindingsProcedure:
 			domainServiceListDomainBindingsHandler.ServeHTTP(w, r)
+		case DomainServiceCreateSendingDomainProcedure:
+			domainServiceCreateSendingDomainHandler.ServeHTTP(w, r)
+		case DomainServiceGetSendingDomainProcedure:
+			domainServiceGetSendingDomainHandler.ServeHTTP(w, r)
+		case DomainServiceListSendingDomainsProcedure:
+			domainServiceListSendingDomainsHandler.ServeHTTP(w, r)
+		case DomainServiceVerifySendingDomainProcedure:
+			domainServiceVerifySendingDomainHandler.ServeHTTP(w, r)
+		case DomainServiceDeleteSendingDomainProcedure:
+			domainServiceDeleteSendingDomainHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -374,4 +525,24 @@ func (UnimplementedDomainServiceHandler) DeleteDomainBinding(context.Context, *c
 
 func (UnimplementedDomainServiceHandler) ListDomainBindings(context.Context, *connect.Request[v1.ListDomainBindingsRequest]) (*connect.Response[v1.ListDomainBindingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DomainService.ListDomainBindings is not implemented"))
+}
+
+func (UnimplementedDomainServiceHandler) CreateSendingDomain(context.Context, *connect.Request[v1.CreateSendingDomainRequest]) (*connect.Response[v1.CreateSendingDomainResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DomainService.CreateSendingDomain is not implemented"))
+}
+
+func (UnimplementedDomainServiceHandler) GetSendingDomain(context.Context, *connect.Request[v1.GetSendingDomainRequest]) (*connect.Response[v1.GetSendingDomainResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DomainService.GetSendingDomain is not implemented"))
+}
+
+func (UnimplementedDomainServiceHandler) ListSendingDomains(context.Context, *connect.Request[v1.ListSendingDomainsRequest]) (*connect.Response[v1.ListSendingDomainsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DomainService.ListSendingDomains is not implemented"))
+}
+
+func (UnimplementedDomainServiceHandler) VerifySendingDomain(context.Context, *connect.Request[v1.VerifySendingDomainRequest]) (*connect.Response[v1.VerifySendingDomainResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DomainService.VerifySendingDomain is not implemented"))
+}
+
+func (UnimplementedDomainServiceHandler) DeleteSendingDomain(context.Context, *connect.Request[v1.DeleteSendingDomainRequest]) (*connect.Response[v1.DeleteSendingDomainResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DomainService.DeleteSendingDomain is not implemented"))
 }

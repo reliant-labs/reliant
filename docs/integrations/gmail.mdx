@@ -7,7 +7,35 @@ The Gmail integration works on one mailbox, as the Google account you connect.
 
 ## Connecting
 
-You sign in with Google and approve three permissions: sending email, creating drafts, and read-only access to the mailbox. The connection is labelled with the mailbox's address. If Google stops accepting the stored sign-in, the connection needs to be reconnected; reconnecting asks for consent again so Google issues a fresh one. A connection made before the draft permission was added lacks it: `gmail/draft.create@1` on it fails with a permission error until you reconnect Gmail once and allow every permission.
+You sign in with Google and approve four permissions: sending email, creating drafts, read-only access to the mailbox, and changing it (labels, archive, Trash and Spam, which the agent tools use). The connection is labelled with the mailbox's address. If Google stops accepting the stored sign-in, the connection needs to be reconnected; reconnecting asks for consent again so Google issues a fresh one. A connection made before the draft permission was added lacks it: `gmail/draft.create@1` on it fails with a permission error until you reconnect Gmail once and allow every permission. Likewise a connection made before the agent tools moved to Google's Gmail MCP server lacks the permission to change the mailbox: an agent Gmail tool that Google refuses for it answers "Reconnect Gmail and allow access" until you reconnect once. The workflow actions and the trigger keep working on it meanwhile.
+
+## Agent tools: Google's Gmail MCP server
+
+An agent's Gmail tools come from Google's hosted Gmail MCP server (`https://gmailmcp.googleapis.com/mcp/v1`) and run as your Gmail connection. Each is named `gmail__<tool>`:
+
+| Tools | What they do |
+|-------|--------------|
+| `gmail__search_threads`, `gmail__get_thread`, `gmail__get_message` | Search with Gmail's own syntax and read conversations and messages, with their attachments' names, types and ids |
+| `gmail__send_message`, `gmail__reply`, `gmail__forward` | Send a new email, reply (or reply all) to a message, or forward one, with attachments |
+| `gmail__create_draft`, `gmail__update_draft`, `gmail__get_draft`, `gmail__list_drafts` | Write and revise drafts, with attachments, for you to review and send from Gmail |
+| `gmail__list_labels`, `gmail__create_label`, `gmail__update_label` | Read and manage labels |
+| `gmail__label_message`, `gmail__unlabel_message`, `gmail__label_thread`, `gmail__unlabel_thread`, `gmail__update_message_labels` | Add and remove labels on messages and threads; removing `INBOX` archives and removing `UNREAD` marks read |
+| `gmail__trash_message`, `gmail__untrash_message`, `gmail__trash_thread`, `gmail__untrash_thread`, `gmail__mark_message_spam`, `gmail__unmark_message_spam`, `gmail__mark_thread_spam`, `gmail__unmark_thread_spam` | Move mail to and from Trash and Spam |
+| `gmail__list_filters` | List the mailbox's filters |
+| `gmail__attachment_get` | Save an email's attachment as a chat attachment (see [Attachments](#attachments)) |
+
+Every tool that changes the mailbox asks for your approval first, as any agent tool that changes something outside Reliant does. Google's server does not offer sending as a "Send mail as" alias; see [Sending from an alias](#sending-from-an-alias).
+
+### Attachments
+
+Files move by reference, so their bytes never pass through the conversation:
+
+- **Sending.** `gmail__send_message`, `gmail__reply`, `gmail__forward`, `gmail__create_draft` and `gmail__update_draft` take `attachments`, each with the `attachment_id` of a chat attachment: a file you attached to the chat, an image `generate_image` made, or one `gmail__attachment_get` saved. Reliant reads the file and sends its bytes to Google. `filename` and `mimeType` default to the attachment's own. All the attachments of one email together may be at most 25 MB.
+- **Reading.** `gmail__get_message` lists a message's attachments with their `partId`. `gmail__attachment_get` (or `gmail/attachment.get@1` in a workflow) takes the message id and that `part_id`, downloads the file, and stores it as a chat attachment. Its `attachment_id` then works with `read_attachment` (to look at it), `save_attachment` (to write it into the project) and any of the sending tools above.
+
+### The earlier Gmail tools
+
+Before the move, agents' Gmail tools were `gmail__message_send`, `gmail__draft_create`, `gmail__message_list`, `gmail__message_get`, `gmail__thread_get`, `gmail__label_list` and `gmail__sendas_list`. They are deprecated and keep working: an agent is no longer handed them through `tag:integration`, a glob such as `gmail__*`, or `loadable_tools: ["*"]`, and `load_tool` does not list them, but a workflow whose `tools` or `loadable_tools` names one exactly still gets it. The workflow actions below (`gmail/message.send@1` and the rest), the new email trigger and GTM's email sending are unchanged.
 
 ## Actions
 
@@ -20,12 +48,15 @@ You sign in with Google and approve three permissions: sending email, creating d
 | `gmail/thread.get@1` | Read a whole conversation by thread `id`, oldest message first by when Gmail received it. Unsent drafts are left out and counted in `drafts_omitted`. Each message has the same headers as `message.get` plus `in_reply_to`, and `auto_submitted` and `precedence`, which mark an auto-reply or out-of-office answer. With the default `format: full` each message also has its decoded `text` (`html` when it has no plain-text part), cut to `max_body_chars` (default 20000) each and `max_total_chars` (default 100000) together, newest message first; `format: metadata` skips the bodies. A thread longer than 50 messages returns the newest 50 and reports the rest as `messages_omitted` |
 | `gmail/label.list@1` | The mailbox's labels and their ids |
 | `gmail/sendas.list@1` | The addresses the mailbox can send as: its primary address and its "Send mail as" aliases, each with `send_as_email`, `display_name`, `is_primary`, `is_default`, `verification_status` and `reply_to` |
+| `gmail/attachment.get@1` | Download one attachment of a message, by `message_id` and its `part_id` (or Gmail's `attachment_id`), and store it as a chat attachment. Returns its chat `attachment_id`, `filename`, `mime_type` and `size`. Runs only in a run that belongs to a chat |
 
 ## Sending from an alias
 
 If the Google account has "Send mail as" aliases (Gmail settings, **Accounts**, **Send mail as**), `message.send` and `draft.create` can send from one by passing `from`, either as `alias@example.com` or as `Name <alias@example.com>`. Without a name, the alias's own display name is used. `gmail/sendas.list@1` lists the addresses you can use.
 
 Each call reads the account's alias list again before it sends, and refuses a `from` that is neither the primary address nor an alias whose `verification_status` is `accepted`. A pending alias is refused until its owner confirms it in Gmail. Nothing is sent when `from` is refused. This check matters because Gmail does not fail on such an address: it quietly sends from the primary instead. Leave out `from` to send as the primary address. No extra permission is needed.
+
+Google's Gmail MCP server always sends from the primary address. For an agent that must send as an alias, name `gmail__message_send` (and `gmail__sendas_list`) in its workflow's `tools`: named exactly, the deprecated tools are still handed over.
 
 ## New email trigger
 

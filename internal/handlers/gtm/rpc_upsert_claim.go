@@ -10,7 +10,7 @@ import (
 )
 
 // UpsertClaim creates a claim (no id) or changes one; VERIFIED and RETIRED
-// are a person's call. A set source_kind of UNSPECIFIED is the stored "no
+// are a person's call, and SOURCED needs its evidence. A set source_kind of UNSPECIFIED is the stored "no
 // source" (gtmsvc.ClaimSourceNone), not "leave alone".
 func (s *Service) UpsertClaim(
 	ctx context.Context,
@@ -35,6 +35,7 @@ func (s *Service) UpsertClaim(
 		ExpiresOrRecheckAt:      recheck,
 		ClearExpiresOrRecheckAt: m.GetClearExpiresOrRecheckAt(),
 		Notes:                   m.Notes,
+		Excerpt:                 m.Excerpt,
 	}
 	if m.SourceKind != nil {
 		kind := gtmsvc.ClaimSourceKind(m.SourceKind.String())

@@ -47,12 +47,14 @@ export interface ForgeTokenScopeGroup {
 /**
  * Every scope a person can put on a token from this page, grouped by product
  * and in display order. It is forge's catalog (forge pkg/accesstoken/scope.go
- * AllScopes) minus the three that only mean something bound to one resource
- * this page does not bind: proxy:port (one port), mcp:connector (one
- * connector grant) and daemon:resume (one daemon). The server refuses those
+ * AllScopes) minus those that require a binding this page does not supply:
+ * proxy:port (one port), mcp:connector (one connector grant), daemon:resume
+ * (one daemon) and ml:ledger (one training environment). The server refuses those
  * unbound, so offering them would only offer an error. It also omits
  * mcp:oauth and mcp:forge (accesstoken.OAuthClientScopes), which an
  * authorization server issues to an MCP client and a person never mints.
+ * ml:ledger and obs:content:read are not offered here until this page can ask
+ * for the environment binding those scopes need.
  *
  * The org permissions (deploy, secret, domain, vuln:read, sbom:write, tests, changes,
  * data access, identity, billing, administration, obs:write) are granted per
@@ -98,14 +100,28 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
   {
     id: "observability",
     title: "Observability",
-    description: "Every member may grant obs:read and obs:triage; obs:write must be granted to you.",
+    description: "Every member may grant obs:read and obs:triage; obs:write and obs:content:read must be granted to you.",
     scopes: [
       {
         scope: "obs:read",
         label: "Read telemetry, issues and release health (forge obs check, forge obs status)",
       },
+      {
+        scope: "obs:content:read",
+        label: "Read captured LLM prompt, completion and tool input/output bodies using your grant: prompts, completions and tool inputs/outputs (not included in obs:read)",
+      },
       { scope: "obs:triage", label: "Resolve, ignore and reopen issues" },
       { scope: "obs:write", label: "Save, restore and archive the organization's dashboards" },
+    ],
+  },
+  {
+    id: "runbooks",
+    title: "Runbooks",
+    description: "Every member may grant runbooks:read and runbooks:write; runbooks:review must be granted to you and requires a person, not a machine credential.",
+    scopes: [
+      { scope: "runbooks:read", label: "Read hosted runbook pages, revisions and their log" },
+      { scope: "runbooks:write", label: "Write, revert and archive hosted runbook pages (includes runbooks:read, never review)" },
+      { scope: "runbooks:review", label: "Mark a hosted runbook revision reviewed" },
     ],
   },
   {
@@ -141,7 +157,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
     scopes: [
       {
         scope: "changes:read",
-        label: "Read an environment's changes snapshot, for an app not on Reliant hosting (changes:write and changes:launch include it)",
+        label: "Read an environment's changes snapshot, for an app not on Reliant Cloud (changes:write and changes:launch include it)",
       },
       { scope: "changes:write", label: "Draft, edit and stop changes (stopping is the kill switch)" },
       {
@@ -187,7 +203,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
   {
     id: "reliant",
     title: "Reliant",
-    description: "Act as you in Reliant: your runs, triggers and inbox.",
+    description: "Act as you in Reliant: your runs, triggers, inbox and connections.",
     scopes: [
       { scope: "reliant:api", label: "The whole Reliant API as you (includes every scope below in this group)" },
       { scope: "runs:start", label: "Start runs" },
@@ -199,6 +215,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
       { scope: "inbox:manage", label: "Dismiss and restore inbox items" },
       { scope: "approvals:decide", label: "Approve or deny pending approvals" },
       { scope: "questions:answer", label: "Answer questions agents asked you" },
+      { scope: "connections:manage", label: "Add, test and remove your own OAuth and API-key connections" },
     ],
   },
   {

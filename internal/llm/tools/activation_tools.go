@@ -45,13 +45,23 @@ type ActivationParams struct {
 	// owner's machine pools (TriggerDefinition.machine_pool_id), by id or by
 	// name: give at most one. A pool replaces machine_id/no_machine, and
 	// either of those set on an update replaces the pool.
-	MachinePoolID  *string           `json:"machine_pool_id,omitempty" jsonschema:"description=Id of one of the owner's machine pools to run on instead of one machine (list_machines lists pools). Each run goes to the pool's least-loaded member\\, so machines can be added or swapped without editing the activation. Cannot be combined with machine_id or no_machine. On update an explicit empty string unbinds the pool; then give machine_id or no_machine."`
-	MachinePool    *string           `json:"machine_pool,omitempty" jsonschema:"description=Name of one of the owner's machine pools (e.g. pipeline): the same as machine_pool_id\\, by name. Give machine_pool or machine_pool_id\\, not both."`
-	ConnectionID   *string           `json:"connection_id,omitempty" jsonschema:"description=Connection ID; empty selects the default connection."`
-	Params         map[string]any    `json:"params,omitempty" jsonschema:"description=Typed workflow inputs; replaces the params map when supplied."`
-	Presets        map[string]string `json:"presets,omitempty" jsonschema:"description=Workflow preset assignments."`
-	Message        *string           `json:"message,omitempty" jsonschema:"description=Seed prompt; omitted uses declaration prompt on create."`
-	ActingIdentity *string           `json:"acting_identity,omitempty" jsonschema:"description=Who GitHub writes speak as: app (the Reliant GitHub bot) or owner. Defaults to app on create and to unchanged on update; choose owner only to write under the owner's own account."`
+	MachinePoolID *string `json:"machine_pool_id,omitempty" jsonschema:"description=Id of one of the owner's machine pools to run on instead of one machine (list_machines lists pools). Each run goes to the pool's least-loaded member\\, so machines can be added or swapped without editing the activation. Cannot be combined with machine_id or no_machine. On update an explicit empty string unbinds the pool; then give machine_id or no_machine."`
+	MachinePool   *string `json:"machine_pool,omitempty" jsonschema:"description=Name of one of the owner's machine pools (e.g. pipeline): the same as machine_pool_id\\, by name. Give machine_pool or machine_pool_id\\, not both."`
+	// PlacementPriority is TriggerDefinition.placement_priority: nil keeps
+	// the saved value on update (none on create).
+	PlacementPriority *int `json:"placement_priority,omitempty" jsonschema:"description=Orders this activation's runs against every other run waiting for the same machine pool: higher places first\\, and a pool's reserved slots go only to runs at or above its reserved_min_priority. Overrides the workflow's placement.priority (default 0). Omitted keeps the saved value on update."`
+	// MaxRunning, MaxRunningPerKey and PerMember are
+	// TriggerDefinition.concurrency: this activation's own caps over its
+	// workflow's concurrency block. nil keeps the saved value, 0 clears it
+	// (back to the workflow's), above 0 sets it.
+	MaxRunning       *int              `json:"max_running,omitempty" jsonschema:"description=This activation's own cap on its running runs\\, over its workflow's concurrency.max_running. Setting any of max_running / max_running_per_key / per_member gives the activation its own capacity pool\\, separate from the workflow's shared one. 0 clears it back to the workflow's; omitted keeps the saved value."`
+	MaxRunningPerKey *int              `json:"max_running_per_key,omitempty" jsonschema:"description=This activation's own cap on the running runs of one concurrency key\\, over its workflow's concurrency.max_running_per_key. Needs the workflow's concurrency.key (ignored without one); with its cancel_running only 1 applies. 0 clears it; omitted keeps the saved value."`
+	PerMember        *int              `json:"per_member,omitempty" jsonschema:"description=This activation's own runs per member of its machine pool that can take work\\, over its workflow's concurrency.per_member (max_running then caps it). 0 clears it; omitted keeps the saved value."`
+	ConnectionID     *string           `json:"connection_id,omitempty" jsonschema:"description=Connection ID; empty selects the default connection."`
+	Params           map[string]any    `json:"params,omitempty" jsonschema:"description=Typed workflow inputs; replaces the params map when supplied."`
+	Presets          map[string]string `json:"presets,omitempty" jsonschema:"description=Workflow preset assignments."`
+	Message          *string           `json:"message,omitempty" jsonschema:"description=Seed prompt; omitted uses declaration prompt on create."`
+	ActingIdentity   *string           `json:"acting_identity,omitempty" jsonschema:"description=Who GitHub writes speak as: app (the Reliant GitHub bot) or owner. Defaults to app on create and to unchanged on update; choose owner only to write under the owner's own account."`
 }
 
 // ActivationPreview is a validated, immutable approval description, never a grant.
@@ -71,6 +81,16 @@ type ActivationPreview struct {
 	// Connection is set for a propose_connection card: what it asks the
 	// person to connect. Its approval is decided by making the connection.
 	Connection *core.ConnectionProposal `json:"connection,omitempty"`
+	// SecretUse is set for a run_with_secrets card (Kind
+	// PreviewKindSecretUse): the command, machine and secrets it asks to
+	// run with. Names only, never a value.
+	SecretUse *core.SecretUse `json:"secret_use,omitempty"`
+	// Body is the card's markdown body, when it has one beyond its title.
+	Body string `json:"body,omitempty"`
+	// ChangeApproval is set for a manage_change card in an environment that
+	// needs a person's approval: the action the Reliant app asks the control
+	// plane to grant before it approves the card.
+	ChangeApproval *core.ChangeApprovalCard `json:"change_approval,omitempty"`
 }
 
 // ApprovalRequiredMessage is the refusal when a change needs a card and none

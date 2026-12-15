@@ -86,7 +86,9 @@ import {
   setEnvironmentRunState,
   setWorkloadRunState,
   toCloudEnvStatus,
+  wakeEnvironment,
   type RunStateRequest,
+  type WakeOutcome,
   type CloudAvailability,
   type CloudEnv,
   type CloudEnvStatus,
@@ -1540,6 +1542,25 @@ export function useSetEnvironmentRunState(environmentId: string | null | undefin
   return useMutation<void, Error, RunStateRequest>({
     mutationFn: (state) => setEnvironmentRunState(transport, environmentId ?? "", state),
     onSuccess: invalidate,
+  });
+}
+
+/**
+ * "Wake now": wake an environment the platform put to sleep for inactivity
+ * (scale-to-zero). A refusal (an owner's stop, a billing hold) is the
+ * mutation's error, with the hold named in its message.
+ */
+export function useWakeEnvironment(environmentId: string | null | undefined) {
+  const invalidate = useInvalidateAfterRunStateWrite();
+  const queryClient = useQueryClient();
+  const transport = useTransport(appTransport);
+  return useMutation<WakeOutcome, Error, void>({
+    mutationFn: () => wakeEnvironment(transport, environmentId ?? ""),
+    onSuccess: () => {
+      invalidate();
+      // A sleeping database wakes with it: its card reads GetManagedDatabase.
+      void queryClient.invalidateQueries({ queryKey: deployServiceKeys.getManagedDatabase.all });
+    },
   });
 }
 

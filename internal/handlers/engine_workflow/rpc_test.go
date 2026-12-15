@@ -2,6 +2,7 @@ package engine_workflow_test
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	engine_workflow "github.com/reliant-labs/reliant/internal/handlers/engine_workflow"
 	"github.com/reliant-labs/reliant/internal/workflowcatalog"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // actingOrg is the fake org resolver: the caller acts in org-acme.
@@ -31,6 +33,7 @@ func allowEngine() *featuregate.MockGate {
 func newService(t *testing.T, catalog *workflowcatalog.MockService) *engine_workflow.Service {
 	t.Helper()
 	return engine_workflow.NewTestEngineWorkflow(t, engine_workflow.WithEngineWorkflowDeps(engine_workflow.Deps{
+		Logger: slog.Default(), Config: &config.Config{},
 		Catalog: catalog, Gate: allowEngine(), Orgs: actingOrg{},
 	}))
 }
@@ -39,6 +42,7 @@ func newService(t *testing.T, catalog *workflowcatalog.MockService) *engine_work
 // catalog is asked anything.
 func TestEveryRPCRefusesAnOrgWithoutEngine(t *testing.T) {
 	svc := engine_workflow.NewTestEngineWorkflow(t, engine_workflow.WithEngineWorkflowDeps(engine_workflow.Deps{
+		Logger: slog.Default(), Config: &config.Config{},
 		Catalog: &workflowcatalog.MockService{}, Gate: featuregate.DenyAll(), Orgs: actingOrg{},
 	}))
 	ctx := engine_workflow.AuthedContext(t)
@@ -65,7 +69,7 @@ func TestEveryRPCRefusesAnOrgWithoutEngine(t *testing.T) {
 		}
 	}
 	// With no gate or org resolver at all, the same.
-	bare := engine_workflow.NewTestEngineWorkflow(t, engine_workflow.WithEngineWorkflowDeps(engine_workflow.Deps{Catalog: &workflowcatalog.MockService{}}))
+	bare := engine_workflow.NewTestEngineWorkflow(t, engine_workflow.WithEngineWorkflowDeps(engine_workflow.Deps{Logger: slog.Default(), Config: &config.Config{}, Catalog: &workflowcatalog.MockService{}}))
 	if _, err := bare.ListWorkflows(ctx, connect.NewRequest(&pb.ListWorkflowsRequest{})); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("no gate: %v, want PermissionDenied", err)
 	}

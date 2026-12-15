@@ -2,12 +2,15 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -332,7 +335,25 @@ request stay yours: run git and gh as usual for those.`,
 			if req.As == githubAsApp {
 				repository = req.Owner + "/" + req.Repo
 			}
+			// gh reads GH_TOKEN once, and a minted token may expire while a
+			// watch runs (the server hands out a cached one until minutes
+			// before its expiry). A watch that GitHub then refuses with 401
+			// is resumed with a fresh token instead of failing a run that is
+			// still going (bug report 0e0d2d58).
+			stderr := &badCredentialsWriter{w: cmd.ErrOrStderr()}
+			cmd.SetErr(stderr)
 			code, err := run(cmd, args, ghEnv(os.Environ(), tok, repository)) //nolint:forbidigo // gh inherits this process's whole environment (PATH, HOME, GH_*), not configuration of reliant
+			for retry := 0; err == nil && code != 0 && stderr.seen && resumableGHWatch(args) && retry < ghWatchTokenRetries; retry++ {
+				fctx, fcancel := context.WithTimeout(cmd.Context(), githubTokenTimeout)
+				tok, err = fetch(fctx, cmd, f.pin, req)
+				fcancel()
+				if err != nil {
+					return fmt.Errorf("reliant github gh: refreshing the token after gh's 401: %w", err)
+				}
+				_, _ = fmt.Fprintln(stderr.w, "reliant github gh: GitHub refused the token mid-watch (it expired); resuming the watch with a fresh one")
+				*stderr = badCredentialsWriter{w: stderr.w}
+				code, err = run(cmd, args, ghEnv(os.Environ(), tok, repository)) //nolint:forbidigo // as above
+			}
 			if err != nil {
 				return fmt.Errorf("reliant github gh: %w", err)
 			}
@@ -344,6 +365,52 @@ request stay yours: run git and gh as usual for those.`,
 	}
 	f.bind(cmd)
 	return cmd
+}
+
+// ghWatchTokenRetries bounds how many times a watch is resumed with a fresh
+// token: a token that keeps being refused is not an expiry.
+const ghWatchTokenRetries = 3
+
+// resumableGHWatch reports whether gh's args are a watch that only reads and
+// can simply be started again: `run watch` and `pr checks --watch`. Nothing
+// that writes is ever re-run.
+func resumableGHWatch(args []string) bool {
+	if len(args) < 2 {
+		return false
+	}
+	switch {
+	case args[0] == "run" && args[1] == "watch":
+		return true
+	case args[0] == "pr" && args[1] == "checks":
+		return slices.Contains(args[2:], "--watch")
+	}
+	return false
+}
+
+// badCredentialsWriter passes gh's stderr through and notes whether GitHub
+// refused its token ("HTTP 401: Bad credentials"). Keep a bounded rolling
+// window because os/exec's stderr pipe may split the error at any byte.
+type badCredentialsWriter struct {
+	w      io.Writer
+	seen   bool
+	recent []byte
+}
+
+func (b *badCredentialsWriter) Write(p []byte) (int, error) {
+	const window = 1024
+	for remaining := p; len(remaining) > 0 && !b.seen; {
+		n := min(len(remaining), window)
+		b.recent = append(b.recent, remaining[:n]...)
+		remaining = remaining[n:]
+		if bytes.Contains(b.recent, []byte("HTTP 401")) && bytes.Contains(b.recent, []byte("Bad credentials")) {
+			b.seen = true
+		}
+		if len(b.recent) > window {
+			copy(b.recent, b.recent[len(b.recent)-window:])
+			b.recent = b.recent[:window]
+		}
+	}
+	return b.w.Write(p)
 }
 
 // exitCodeError carries gh's exit code out of the command unchanged.

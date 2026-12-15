@@ -2,8 +2,8 @@
 
 /**
  * Reading a nav config against the route: which items show, where each goes,
- * which is current, and which drill-in (if any) the route is in. Pure, so the
- * renderer and the tests read the same answers.
+ * which is current, which the host disables, and which drill-in (if any) the
+ * route is in. Pure, so the renderer and the tests read the same answers.
  */
 
 import { projectPath, projectsPath } from "@/lib/paths";
@@ -27,6 +27,19 @@ export function countBadge(source: string, one: string, many: string, tone?: "da
 
 export function isAvailable(item: NavItem, ctx: NavCtx): boolean {
   return item.available?.(ctx) ?? true;
+}
+
+/**
+ * Why the host disables this item (NavConfig `disabled`: by id, or a row by
+ * the page it opens), or undefined: it works. A disabled item still shows
+ * wherever it is available; it is drawn inert.
+ */
+export function disabledReason(item: NavItem, config: NavConfig): string | undefined {
+  const disabled = config.disabled;
+  if (!disabled) return undefined;
+  if (disabled.ids?.includes(item.id)) return disabled.reason;
+  if (item.kind === "row" && item.page && disabled.pages?.includes(item.page)) return disabled.reason;
+  return undefined;
 }
 
 /** A group's or area's rows for this context, the unavailable ones left out. */
@@ -72,11 +85,12 @@ export function isCurrent(item: NavItem, ctx: NavCtx): boolean {
 /**
  * What takes the nav column on this route: the first available drill-in area
  * (top to bottom, then the footer) whose routes include it, else a section
- * page's own list (Settings). Null: the top level.
+ * page's own list (Settings). Null: the top level. A disabled area never
+ * drills in.
  */
 export function activeArea(config: NavConfig, ctx: NavCtx): NavArea | null {
   for (const item of [...config.items, ...config.footer, ...(config.sectionPages ?? [])]) {
-    if (item.kind === "area" && isAvailable(item, ctx) && item.match(ctx)) return item;
+    if (item.kind === "area" && isAvailable(item, ctx) && !disabledReason(item, config) && item.match(ctx)) return item;
   }
   return null;
 }

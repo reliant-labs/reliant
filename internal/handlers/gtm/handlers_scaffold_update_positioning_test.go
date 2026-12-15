@@ -63,5 +63,17 @@ func TestUpdatePositioning_Generated(t *testing.T) {
 			},
 			WantErr: connect.CodeAborted,
 		},
+		{
+			Name: "confirmed_by_person reaches the domain, whose refusal of a person's field is FailedPrecondition",
+			Req:  connect.NewRequest(&pb.UpdatePositioningRequest{OrgId: testOrg, ExpectedRevision: 1, ConfirmedByPerson: true}),
+			Ctx:  gtm.AuthedContext(t),
+			Setup: func(t *testing.T) {
+				m.UpdatePositioningFunc = func(_ context.Context, _ gtmsvc.Actor, in gtmsvc.UpdatePositioningInput) (gtmsvc.Positioning, error) {
+					assert.True(t, in.ConfirmedByPerson)
+					return gtmsvc.Positioning{}, &gtmsvc.PersonWrittenError{Fields: []gtmsvc.PositioningField{gtmsvc.FieldPositioningMD}}
+				}
+			},
+			WantErr: connect.CodeFailedPrecondition,
+		},
 	}, svc.UpdatePositioning)
 }

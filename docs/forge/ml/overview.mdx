@@ -35,7 +35,7 @@ ml_stacks = [forge.MLStack {
         cluster = "gke_acme_us-central1_gpu"       # the kubectl context
         namespace = "forge-ml"
         platform = "amd64"
-        connected_cluster = "acme-gpu"              # `forge cluster connect`
+        connected_cluster = "acme-gpu"              # `forge cloud cluster connect`
     }
     observed = ["gpu-operator", "dcgm-exporter"]    # what a human or discovery found running
     observed_at = "2026-11-26"

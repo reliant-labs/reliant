@@ -9,7 +9,7 @@ import (
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 )
 
-// UseLibraryStrategy makes a DRAFT strategy from a library entry, and
+// UseLibraryStrategy makes a PROPOSED strategy from a library entry, and
 // optionally a first DRAFT campaign under it.
 func (s *Service) UseLibraryStrategy(
 	ctx context.Context,
@@ -24,6 +24,7 @@ func (s *Service) UseLibraryStrategy(
 		LibraryKey:          m.GetLibraryKey(),
 		CreateFirstCampaign: m.GetCreateFirstCampaign(),
 		CampaignName:        m.CampaignName,
+		TailorAnswers:       tailorAnswersIn(m.GetTailorAnswers()),
 	})
 	if err != nil {
 		return nil, wireErr(err)

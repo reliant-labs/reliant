@@ -39,6 +39,8 @@ type RunStartKeyClaim struct {
 	Outcome RunStartKeyOutcome
 	// Generation is the key's binding the caller proceeds under (Proceed only).
 	Generation string
+	// Recovering means an earlier lease expired without a definitive result.
+	Recovering bool
 	// RunID is the run the key is bound to (Replay, and Conflict when bound).
 	RunID string
 }
@@ -147,7 +149,7 @@ FOR UPDATE`, a.UserID, a.Key).Scan(&hash, &generation, &runID, &claimedUntil, &c
 WHERE user_id = $1 AND idempotency_key = $2`, a.UserID, a.Key, leaseUntil); err != nil {
 					return fmt.Errorf("re-claim run start key: %w", err)
 				}
-				claim = RunStartKeyClaim{Outcome: RunStartKeyProceed, Generation: generation}
+				claim = RunStartKeyClaim{Outcome: RunStartKeyProceed, Generation: generation, Recovering: claimedUntil.Valid}
 				return nil
 			default:
 				if claimedUntil.Valid {

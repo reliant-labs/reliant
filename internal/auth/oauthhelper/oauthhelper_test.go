@@ -112,13 +112,12 @@ func TestAllowedOrigins_HonoursWebOriginsAndFrontendPort(t *testing.T) {
 	allowed := buildAllowedOrigins(WebOrigins([]string{"http://localhost:4321", " http://localhost:4322"}, " 3600 "))
 
 	for _, want := range []string{
-		"http://localhost:4321",        // from RELIANT_WEB_ORIGIN
-		"http://localhost:4322",        // second entry, whitespace trimmed
-		"http://localhost:3600",        // derived from FRONTEND_PORT
-		"http://127.0.0.1:3600",        // loopback twin
-		"https://app.reliantlabs.io",   // hosted default
-		"https://forge.reliantlabs.io", // the same bundle on the forge host
-		"http://localhost:5173",        // vite default
+		"http://localhost:4321",      // from RELIANT_WEB_ORIGIN
+		"http://localhost:4322",      // second entry, whitespace trimmed
+		"http://localhost:3600",      // derived from FRONTEND_PORT
+		"http://127.0.0.1:3600",      // loopback twin
+		"https://app.reliantlabs.io", // hosted default
+		"http://localhost:5173",      // vite default
 	} {
 		if !allowed[want] {
 			t.Errorf("origin %q should be allowed", want)
@@ -166,18 +165,16 @@ func TestCORS_OnlyReflectsAllowedOrigins(t *testing.T) {
 	}
 }
 
-// The hosted app is one bundle on several hosts. A helper started with no
-// configuration (plain `reliant auth serve`) must answer every one of them, on
-// the probe and on its preflight: admitting only app.reliantlabs.io made the
-// forge.reliantlabs.io tab report "helper not running" against a running
-// helper.
+// The hosted app is one bundle on more than one origin. A helper started with
+// no configuration (plain `reliant auth serve`) must answer every one of them,
+// on the probe and on its preflight: admitting only one made a tab on another
+// report "helper not running" against a running helper.
 func TestCORS_AdmitsEveryHostedWebOrigin(t *testing.T) {
 	srv := startTestServer(t, "auth-serve")
 
 	for _, origin := range []string{
 		"https://app.reliantlabs.io",
 		"https://forge.reliantlabs.io",
-		"https://reliant-prod.web.app",
 	} {
 		t.Run(origin, func(t *testing.T) {
 			for _, method := range []string{http.MethodGet, http.MethodOptions} {
@@ -196,6 +193,28 @@ func TestCORS_AdmitsEveryHostedWebOrigin(t *testing.T) {
 	}
 }
 
+// reliant-prod.web.app was the Firebase emergency-fallback site, deleted on
+// 2026-12-10. It no longer serves our bundle and its name may be registered by
+// another Firebase project, so the helper must not admit it, on the probe or on
+// its preflight.
+func TestCORS_RejectsDeletedFirebaseOrigin(t *testing.T) {
+	srv := startTestServer(t, "auth-serve")
+
+	const origin = "https://reliant-prod.web.app"
+	for _, method := range []string{http.MethodGet, http.MethodOptions} {
+		req, _ := http.NewRequest(method, "http://"+srv.Addr()+"/health", nil)
+		req.Header.Set("Origin", origin)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", method, err)
+		}
+		resp.Body.Close()
+		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("%s Access-Control-Allow-Origin = %q, want none for the deleted origin %q", method, got, origin)
+		}
+	}
+}
+
 // Chrome's Private Network Access preflight must be granted to an allowed
 // origin, or a public page cannot reach loopback at all, and never to any
 // other origin.
@@ -206,7 +225,7 @@ func TestCORS_PrivateNetworkPreflight(t *testing.T) {
 		origin string
 		want   string
 	}{
-		"allowed":    {"https://forge.reliantlabs.io", "true"},
+		"allowed":    {"https://app.reliantlabs.io", "true"},
 		"disallowed": {"https://evil.example.com", ""},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
 import type { LaunchPlan } from "../types";
-import { CONNECT_WAIT_SLOW_MS } from "../ConnectWait";
+import { CONNECT_WAIT_PERSON_MS, CONNECT_WAIT_SLOW_MS } from "../ConnectWait";
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
@@ -51,7 +51,14 @@ vi.mock("@/hooks/useCloudBillingQueries", () => ({
 }));
 vi.mock("@/components/RedeemCouponForm", () => ({ RedeemCouponForm: () => null }));
 vi.mock("@/components/Machines/PairMachinePanel", () => ({
-  PairMachinePanel: () => <div data-testid="pair-panel" />,
+  // Approving here is what the real panel reports through onApproved.
+  PairMachinePanel: ({ onApproved }: { onApproved?: (m: { hostname: string }) => void }) => (
+    <div data-testid="pair-panel">
+      <button type="button" onClick={() => onApproved?.({ hostname: "build-box.local" })}>
+        approve-in-panel
+      </button>
+    </div>
+  ),
 }));
 vi.mock("@/lib/analytics", () => ({ trackEvent: vi.fn() }));
 vi.mock("@/services/controlPlane/capabilities", () => ({
@@ -121,14 +128,41 @@ describe("ComputeStep — waiting for the desktop app's machine", () => {
 });
 
 describe("ComputeStep — 'your own computer' chosen, machine not connected yet", () => {
-  it("shows a counter next to the pairing panel and, past ~30s, a retry", async () => {
+  it("shows a counter next to the pairing panel and, once the person has had time, a retry", async () => {
     renderStep({ compute: "local_daemon" });
     expect(screen.getByTestId("pair-panel")).toBeInTheDocument();
     expect(screen.getByText(/looking for your computer/i)).toBeInTheDocument();
     expect(screen.queryByTestId("connect-wait-slow")).toBeNull();
 
-    await tick(CONNECT_WAIT_SLOW_MS);
+    await tick(CONNECT_WAIT_PERSON_MS);
+    expect(screen.getByTestId("connect-wait-slow")).toHaveTextContent(/run the command above/i);
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  // 2026-12-04: "taking longer than usual" fired at 30s while the person was
+  // still installing and typing the code — the clock had started when the
+  // step opened, not when there was anything to wait for.
+  it("does not call the wait slow while the person is still doing the steps", async () => {
+    renderStep({ compute: "local_daemon" });
+    await tick(CONNECT_WAIT_SLOW_MS * 2);
+    expect(screen.queryByTestId("connect-wait-slow")).toBeNull();
+    expect(screen.queryByText(/taking longer than usual/i)).toBeNull();
+  });
+
+  it("restarts the clock when a machine is approved, and names it", async () => {
+    renderStep({ compute: "local_daemon" });
+    await tick(90_000);
+    fireEvent.click(screen.getByRole("button", { name: "approve-in-panel" }));
+
+    expect(screen.getByText(/waiting for build-box\.local to connect/i)).toBeInTheDocument();
+    expect(screen.getByTestId("connect-wait-elapsed")).toHaveTextContent("0s");
+    await tick(CONNECT_WAIT_SLOW_MS - 1_000);
+    expect(screen.queryByTestId("connect-wait-slow")).toBeNull();
+
+    await tick(1_000);
+    expect(screen.getByTestId("connect-wait-slow")).toHaveTextContent(
+      "build-box.local was approved but has not connected yet.",
+    );
   });
 });

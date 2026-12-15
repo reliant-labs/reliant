@@ -38,6 +38,12 @@ service RunService {
   // engine invariant: WorkflowInput carries no message field, and the start
   // event is emitted with no content. A message reaches the agent as thread
   // history, which is a property of running WITH a session.
+  //
+  // A service account's key is limited in how many runs it, and its org's
+  // keys together, may start per minute and have pending or active at once.
+  // Over a limit the start is refused with RESOURCE_EXHAUSTED (reason
+  // rate_limited) carrying a Retry-After header and a google.rpc.RetryInfo
+  // detail; nothing was started. A person's credential is not limited.
   rpc StartRun(StartRunRequest) returns (StartRunResponse) {
     option (forge.v1.method) = {
       activity: {
