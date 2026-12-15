@@ -37,7 +37,7 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 	if source.State == db.ChatStateArchived || moveBlockedReason(source) != "" {
 		return nil, svcerr.FailedPrecondition("finish or stop the chat before continuing it in a project")
 	}
-	target, err := s.ownedProject(ctx, userID, req.Msg.GetProjectId())
+	target, err := s.continuationProject(ctx, userID, req.Msg.GetProjectId())
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 		if err != nil {
 			return err
 		}
-		project, err := s.ownedProject(tx, userID, target.ID)
+		project, err := s.continuationProject(tx, userID, target.ID)
 		if err != nil {
 			return err
 		}
@@ -109,7 +109,9 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 			}
 			chat.ActiveDaemonID = &daemonID
 		}
-		messages, err := s.threads.LoadCurrentMessages(tx, current.MainThreadID())
+		// The complete display history crosses compactions; preserve original
+		// chat IDs so inherited history cannot bypass the ownership check.
+		messages, err := s.threads.LoadDisplayMessagesWithProvenance(tx, current.MainThreadID())
 		if err != nil {
 			return err
 		}
@@ -184,4 +186,15 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to load new chat"))
 	}
 	return connect.NewResponse(&reliantv1.ContinueChatInProjectResponse{Chat: s.chatToProtoWithSelection(ctx, result)}), nil
+}
+
+func (s *Service) continuationProject(ctx context.Context, userID, projectID string) (*db.Project, error) {
+	project, err := s.ownedProject(ctx, userID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if project.SystemGeneralChat {
+		return nil, svcerr.FailedPrecondition("choose a project to continue this chat")
+	}
+	return project, nil
 }

@@ -46,8 +46,8 @@ func TestEnsureGeneralChatProjectConcurrentAndScoped(t *testing.T) {
 	require.NoError(t, env.SQL.QueryRowContext(ctx, `SELECT count(*) FROM worktrees WHERE project_id = $1 AND is_main`, ids[0]).Scan(&count))
 	require.Equal(t, 1, count)
 
-	now := time.Now().UTC()
-	chat := &core.Chat{ID: "general-chat-marker", UserID: "user", ProjectID: ids[0], GeneralChat: true, CreatedAt: now, UpdatedAt: now, LastActive: now}
+	at := time.Date(2026, time.January, 1, 12, 0, 0, 0, time.UTC)
+	chat := &core.Chat{ID: "general-chat-marker", UserID: "user", ProjectID: ids[0], GeneralChat: true, CreatedAt: at, UpdatedAt: at, LastActive: at}
 	require.NoError(t, store.InsertChat(ctx, env.ORM, chat))
 	read, err := store.GetChat(ctx, env.ORM, chat.ID)
 	require.NoError(t, err)

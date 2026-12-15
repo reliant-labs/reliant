@@ -345,6 +345,17 @@ func (s *Service) LoadCurrentMessages(ctx context.Context, threadID string) ([]*
 // Do NOT use this to build LLM context — replaying summarized turns alongside
 // their summary duplicates content and defeats the compaction.
 func (s *Service) LoadDisplayMessages(ctx context.Context, threadID string) ([]*db.Message, error) {
+	messages, err := s.LoadDisplayMessagesWithProvenance(ctx, threadID)
+	if err != nil || len(messages) == 0 {
+		return messages, err
+	}
+	return s.normalizeVisualThread(ctx, threadID, messages), nil
+}
+
+// LoadDisplayMessagesWithProvenance resolves the complete display history but
+// preserves each message's original chat and thread. Use it when authorization
+// or copying depends on where inherited messages were actually written.
+func (s *Service) LoadDisplayMessagesWithProvenance(ctx context.Context, threadID string) ([]*db.Message, error) {
 	if threadID == "" {
 		return nil, fmt.Errorf("thread ID cannot be empty")
 	}
@@ -359,14 +370,9 @@ func (s *Service) LoadDisplayMessages(ctx context.Context, threadID string) ([]*
 	}
 
 	visited := make(map[string]bool)
-	messages, err := s.resolveMessagesFromCWOpts(ctx, latestCW, nil, visited, resolveOpts{
+	return s.resolveMessagesFromCWOpts(ctx, latestCW, nil, visited, resolveOpts{
 		crossCompaction: true,
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	return s.normalizeVisualThread(ctx, threadID, messages), nil
 }
 
 // LoadRecentDisplayMessages is the bounded form of LoadDisplayMessages: the
