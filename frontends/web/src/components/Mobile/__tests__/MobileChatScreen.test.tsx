@@ -20,7 +20,7 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
 }));
 
-let chatMock: { title?: string; worktreeId?: string; projectId?: string; noMachine?: boolean } | undefined = {
+let chatMock: { title?: string; worktreeId?: string; projectId?: string; noMachine?: boolean; generalChat?: boolean } | undefined = {
   title: "My chat",
   worktreeId: "wt-1",
 };
@@ -129,6 +129,16 @@ describe("MobileChatScreen", () => {
     expect(screen.queryByTestId("chat-sheet")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /chat actions/ }));
     expect(screen.getByTestId("chat-sheet")).toBeInTheDocument();
+  });
+
+  it("does not resolve a project or offer workspace controls for a regular chat", () => {
+    const previous = chatMock;
+    chatMock = { ...previous, projectId: "backing", generalChat: true, noMachine: true };
+    projectState.fetchProjects.mockClear();
+    render(<MobileChatScreen />);
+    expect(screen.queryByRole("button", { name: "Open workspace" })).not.toBeInTheDocument();
+    expect(projectState.fetchProjects).not.toHaveBeenCalled();
+    chatMock = previous;
   });
 
   it("shows a workspace button when the chat has a worktree", () => {

@@ -30,6 +30,7 @@ type Versions interface {
 	GetPublishedWorkflowVersion(ctx context.Context, orgID, name string, version int) (*core.PublishedWorkflowVersion, error)
 	GetNewestActivePublishedWorkflowVersion(ctx context.Context, orgID, name string) (*core.PublishedWorkflowVersion, error)
 	FindPublishedWorkflowVersionByIdempotencyKey(ctx context.Context, orgID, key string, since time.Time) (*core.PublishedWorkflowVersion, error)
+	RecordPublishedWorkflowPublishKey(ctx context.Context, orgID, key, versionID string, at, since time.Time) error
 	ListPublishedWorkflowVersions(ctx context.Context, orgID, name string, beforeVersion, limit int) ([]*core.PublishedWorkflowVersion, error)
 	DeprecatePublishedWorkflowVersion(ctx context.Context, orgID, name string, version int, by, reason string, at time.Time) (bool, error)
 }

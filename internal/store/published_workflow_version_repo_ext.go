@@ -8,6 +8,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -84,21 +85,43 @@ func GetNewestActivePublishedWorkflowVersion(ctx context.Context, db orm.Context
 }
 
 // FindPublishedWorkflowVersionByIdempotencyKey is the version an org's
-// publish with this idempotency key created at or after since; nil when none.
+// publish with this idempotency key returned at or after since (created, or
+// found holding its content); nil when none.
 func FindPublishedWorkflowVersionByIdempotencyKey(ctx context.Context, db orm.Context, orgID, key string, since time.Time) (*core.PublishedWorkflowVersion, error) {
-	rows, err := ListPublishedWorkflowVersion(ctx, db,
-		orm.WhereEq(PublishedWorkflowVersionFieldOrgID, orgID),
-		orm.WhereEq(PublishedWorkflowVersionFieldIdempotencyKey, key),
-		orm.WhereGte(PublishedWorkflowVersionFieldCreatedAt, since),
-		orm.WithOrderBy(PublishedWorkflowVersionFieldCreatedAt, orm.Desc),
-		orm.WithLimit(1))
+	var versionID string
+	err := db.QueryRow(ctx, `
+SELECT version_id FROM published_workflow_publish_keys
+ WHERE org_id = $1 AND idempotency_key = $2 AND created_at >= $3`, orgID, key, since).Scan(&versionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read the publish of idempotency key %q: %w", key, err)
 	}
-	if len(rows) == 0 {
+	row, err := GetPublishedWorkflowVersionRow(ctx, db, versionID)
+	if err != nil {
+		return nil, fmt.Errorf("read the version idempotency key %q published: %w", key, err)
+	}
+	if row == nil {
 		return nil, nil
 	}
-	return publishedVersionOf(rows[0])
+	return publishedVersionOf(row)
+}
+
+// RecordPublishedWorkflowPublishKey records that an org's publish with this
+// idempotency key returned versionID at at. A key last used before since
+// (outside its window) is taken over; one used since keeps its version.
+func RecordPublishedWorkflowPublishKey(ctx context.Context, db orm.Context, orgID, key, versionID string, at, since time.Time) error {
+	_, err := db.Exec(ctx, `
+INSERT INTO published_workflow_publish_keys (org_id, idempotency_key, version_id, created_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (org_id, idempotency_key) DO UPDATE
+   SET version_id = EXCLUDED.version_id, created_at = EXCLUDED.created_at
+ WHERE published_workflow_publish_keys.created_at < $5`, orgID, key, versionID, at, since)
+	if err != nil {
+		return fmt.Errorf("record the publish of idempotency key %q: %w", key, err)
+	}
+	return nil
 }
 
 // ListPublishedWorkflowVersions is an org's published workflow's versions,

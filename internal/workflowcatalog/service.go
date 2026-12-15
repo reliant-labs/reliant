@@ -344,6 +344,13 @@ func (s *service) Publish(ctx context.Context, userID string, req PublishRequest
 				return err
 			}
 		}
+		// The key names the version this publish returns, created or found:
+		// a retry after a newer version was published still returns it.
+		if key != "" {
+			if err := s.versions.RecordPublishedWorkflowPublishKey(ctx, org, key, version.ID, now, now.Add(-IdempotencyWindow)); err != nil {
+				return err
+			}
+		}
 		if len(labels) > 0 {
 			if version.Deprecated() {
 				return deprecatedError(version)

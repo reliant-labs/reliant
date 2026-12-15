@@ -94,7 +94,7 @@ describe("the inbox", () => {
       return {
         signals: pageToken
           ? [{ ...hnSignal, id: "later", title: "Beyond the first hundred", status }]
-          : Array.from({ length: 100 }, (_, i) => ({
+          : Array.from({ length: 2 }, (_, i) => ({
               ...hnSignal, id: `first-${i}`, title: `First page ${i}`, status,
               draftMd: "", excerpt: "", why: "",
             })),
@@ -104,7 +104,7 @@ describe("the inbox", () => {
     });
     renderGtm(<SignalsView />, { "GtmService.ListSignals": list }, { path: "/gtm/signals" });
     fireEvent.change(await screen.findByLabelText("Status"), { target: { value: status } });
-    await screen.findByText("First page 99");
+    await screen.findByText("First page 1");
     fireEvent.click(screen.getByText("Next page").closest("button")!);
     expect(await screen.findByText("Beyond the first hundred")).toBeInTheDocument();
     expect(list).toHaveBeenCalledWith(expect.objectContaining({
@@ -112,11 +112,11 @@ describe("the inbox", () => {
     }));
     expect(screen.queryByRole("button", { name: "Next page" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
-    await screen.findByText("First page 99");
+    await screen.findByText("First page 1");
     fireEvent.click(screen.getByText("Next page").closest("button")!);
     await screen.findByText("Beyond the first hundred");
     fireEvent.change(screen.getByLabelText("Source"), { target: { value: GtmSignalSource.HN } });
-    await screen.findByText("First page 99");
+    await screen.findByText("First page 1");
     expect(list).toHaveBeenLastCalledWith(expect.objectContaining({
       sources: [GtmSignalSource.HN], pageToken: "",
     }));
@@ -126,7 +126,7 @@ describe("the inbox", () => {
     fireEvent.change(screen.getByLabelText("Status"), {
       target: { value: status === GtmSignalStatus.NEW ? GtmSignalStatus.REPLIED : GtmSignalStatus.NEW },
     });
-    await screen.findByText("First page 99");
+    await screen.findByText("First page 1");
     expect(screen.queryByRole("button", { name: "Previous page" })).not.toBeInTheDocument();
   });
 

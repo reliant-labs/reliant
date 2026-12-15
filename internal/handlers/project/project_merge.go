@@ -68,6 +68,9 @@ func (s *Service) ownWritableProject(ctx context.Context, userID, id string) (*d
 		}
 		return nil, svcerr.WithCause(core.ErrProjectNotFound, err)
 	}
+	if p.SystemGeneralChat {
+		return nil, svcerr.FailedPrecondition("regular chats are not a project")
+	}
 	return p, nil
 }
 

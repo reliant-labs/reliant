@@ -265,7 +265,7 @@ function chipOf(name: string, link: AppLink | null, hosted: HostedApp | undefine
 }
 
 function projectRowOf(wire: WireProjectWithApps, state: HostedAppsState): ProjectCatalogRow | null {
-  if (!wire.project) return null;
+  if (!wire.project || wire.project.systemGeneralChat) return null;
   const project = projectFromProto(wire.project);
   const apps = wire.apps.map((a) => {
     // Not OK: the server sends no `hosted`, and a NAME/SOURCE link it could not check is not one.

@@ -1,4 +1,4 @@
--- forge:backward-compatible — three new tables that the previous release never names; nothing it reads or writes changes.
+-- forge:backward-compatible — four new tables that the previous release never names; nothing it reads or writes changes.
 
 -- Migration: published_workflow_catalog
 -- Created: 2026-12-02T06:23:13Z
@@ -20,9 +20,12 @@
 -- bundle's content hash. A version is never updated except to deprecate it.
 -- published_workflow_labels points a promote label ("prod") at one version;
 -- moving a label is the only way a ref's meaning changes.
+-- published_workflow_publish_keys records which version each keyed publish
+-- returned, whether it created that version or found the newest one already
+-- held its content, so a retry of either returns the same version.
 --
 -- Keyed by org with no foreign key to orgs (they live in the control plane).
--- All three tables are new and empty, so the indexes need no CONCURRENTLY.
+-- All four tables are new; their only indexes are their keys.
 
 CREATE TABLE published_workflows (
     org_id text NOT NULL,
@@ -58,8 +61,8 @@ CREATE TABLE published_workflow_versions (
     machine_requirements_json text,
     size_bytes integer NOT NULL,
     description text,
-    -- The publish request's idempotency key: a replay within its window with
-    -- the same bundle returns this version.
+    -- The idempotency key of the publish that created this version, as a
+    -- record; replays are matched by published_workflow_publish_keys.
     idempotency_key text,
     published_by text NOT NULL,
     created_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -81,9 +84,20 @@ COMMENT ON TABLE published_workflow_versions IS
 COMMENT ON COLUMN published_workflow_versions.bundle_hash IS
     'forge:readable a sha256 of the published bundle''s files, a content address; not a credential';
 
-CREATE INDEX idx_published_workflow_versions_idempotency
-    ON published_workflow_versions (org_id, idempotency_key)
-    WHERE idempotency_key IS NOT NULL;
+CREATE TABLE published_workflow_publish_keys (
+    org_id text NOT NULL,
+    idempotency_key text NOT NULL,
+    -- The version the keyed publish returned: created by it, or the newest
+    -- version, which already held exactly its content.
+    version_id text NOT NULL REFERENCES published_workflow_versions (id) ON DELETE CASCADE,
+    -- When the key was used; a replay within IdempotencyWindow of it returns
+    -- version_id, and a use after the window takes the key over.
+    created_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT published_workflow_publish_keys_pkey PRIMARY KEY (org_id, idempotency_key),
+    CONSTRAINT published_workflow_publish_keys_key_check CHECK (idempotency_key <> '')
+);
+COMMENT ON TABLE published_workflow_publish_keys IS
+    'Idempotency keys of workflow catalog publishes: the version each returned, so a retry returns it too.';
 
 CREATE TABLE published_workflow_labels (
     org_id text NOT NULL,

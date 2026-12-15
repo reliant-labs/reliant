@@ -3,7 +3,7 @@
 -- Migration: projects_kind_check_validate
 -- Created: 2026-12-15T03:43:54Z
 --
--- 20261215014404_engine_app_projects added projects_kind_check NOT VALID, so
+-- 20261215081821_engine_app_projects added projects_kind_check NOT VALID, so
 -- its ACCESS EXCLUSIVE lock on projects covered only catalog changes. Validate
 -- it here, in its own transaction: VALIDATE CONSTRAINT holds SHARE UPDATE
 -- EXCLUSIVE, which does not block project reads or writes while it scans.
