@@ -223,6 +223,47 @@ type State struct {
 	// own side of it is kept, for `reliant daemon status`.
 	Stalls    int    `json:"stalls,omitempty"`
 	LastStall *Stall `json:"last_stall,omitempty"`
+
+	// Rejected is the gateway refusing this daemon's credential, streak by
+	// streak: nil once a stream is accepted. The daemon retries an
+	// Unauthenticated forever (a stale PAT is re-minted around it), so the
+	// stream alone reads "connecting" or "disconnected" for hours; this is
+	// what says it is the credential, and since when.
+	Rejected *Rejection `json:"rejected,omitempty"`
+}
+
+// Rejection is a streak of the gateway refusing the daemon's credential.
+type Rejection struct {
+	Count int       `json:"count"`
+	Since time.Time `json:"since"`
+	Last  time.Time `json:"last"`
+	Code  string    `json:"code"`
+	Error string    `json:"error,omitempty"`
+}
+
+// RecordRejection adds one refusal of the daemon's credential to the streak.
+func RecordRejection(dataDir, code, detail string) error {
+	if dataDir == "" {
+		return nil
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	state, err := read(dataDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	now := time.Now().UTC()
+	r := state.Rejected
+	if r == nil {
+		r = &Rejection{Since: now}
+	}
+	r.Count++
+	r.Last, r.Code, r.Error = now, code, detail
+	state.Rejected = r
+	return write(dataDir, state)
 }
 
 // Stall is one stretch the daemon did not run (internal/stallwatch).
@@ -517,6 +558,8 @@ func SetStream(dataDir string, s Stream, detail string) error {
 	state.Stream = s
 	state.StreamDetail = detail
 	if s == StreamConnected {
+		// Accepted: a rejection streak is over.
+		state.Rejected = nil
 		state.ConnectedAt = now
 		state.StreamDetail = ""
 	}

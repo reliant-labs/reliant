@@ -223,3 +223,22 @@ func TestDaemonStatusReportsTheLastStall(t *testing.T) {
 	require.Contains(t, out, "Stalls:   7 since this daemon started; the last, 10m0s ago, for 3m50s (memory)")
 	require.Contains(t, out, "frozen for 3m50s by a machine out of memory")
 }
+
+// A daemon whose credential the gateway keeps refusing says so, and since
+// when: its stream alone reads "connecting" for as long as it lasts.
+func TestDaemonStatusReportsACredentialRejectionStreak(t *testing.T) {
+	dataDir := t.TempDir()
+	writeRecord(t, dataDir, func(s *daemonstate.State) { s.Stream = daemonstate.StreamConnecting })
+	for range 3 {
+		require.NoError(t, daemonstate.RecordRejection(dataDir, "unauthenticated", "invalid token"))
+	}
+
+	out, _ := runDaemonStatus(t, dataDir)
+	require.Contains(t, out, "Auth:     the gateway has refused this daemon's credential 3 times")
+	require.Contains(t, out, "(unauthenticated)")
+
+	// Accepted: the streak is over.
+	require.NoError(t, daemonstate.SetStream(dataDir, daemonstate.StreamConnected, ""))
+	out, _ = runDaemonStatus(t, dataDir)
+	require.NotContains(t, out, "Auth:")
+}

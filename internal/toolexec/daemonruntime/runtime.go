@@ -1319,6 +1319,9 @@ func (d *daemonClient) run(ctx context.Context) error {
 				// ERROR once per streak, with the causes; then one line per
 				// window carrying a count. The retry itself is DEBUG.
 				rej := d.rejections.rejected()
+				if err := daemonstate.RecordRejection(d.bootCfg.DataDir, connect.CodeOf(err).String(), err.Error()); err != nil {
+					logging.Warn(logPrefix+" Failed to record a credential rejection", "error", err)
+				}
 				switch {
 				case rej.first:
 					logging.ErrorContext(ctx, logPrefix+" Rejected: credentials not accepted — retrying. "+
