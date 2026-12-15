@@ -95,9 +95,9 @@ type LooseInterceptor = (next: (req: any) => Promise<unknown>) => (req: unknown)
 async function loadUnauthInterceptor(): Promise<LooseInterceptor> {
   const { buildInterceptors } = await import('../transport')
   const chain = buildInterceptors({ withAuth: true })
-  // unauthInterceptor sits just outside writeOwnerInterceptor; only that and
-  // the request-sent observer run inside it.
-  return chain[chain.length - 3] as unknown as LooseInterceptor
+  // unauthInterceptor sits just outside writeOwnerInterceptor; that, the
+  // request-sent observer and the sensitive-secret error sanitizer run inside it.
+  return chain[chain.length - 4] as unknown as LooseInterceptor
 }
 
 // The first import of transport.ts transforms its whole module graph, ~1s on

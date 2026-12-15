@@ -157,7 +157,10 @@ func expandMcp(root *yaml.Node, m *reliantv1.IntegrationManifest, trust Trust) e
 			return fmt.Errorf("mcp tool %q: action id %q is already taken by another action; set mcp.tools.%s.id", name, id, name)
 		}
 		ids[id] = true
-		a := mcpAction(m, b, t, id, order[name], needsConnection(conn))
+		a, err := mcpAction(m, b, t, id, order[name], needsConnection(conn))
+		if err != nil {
+			return err
+		}
 		if tn := ToolName(m, a); !ToolNamePattern.MatchString(tn) {
 			return fmt.Errorf("mcp tool %q: tool name %q must match %s (at most 64 characters); set mcp.tools.%s.tool_name", name, tn, ToolNamePattern, name)
 		}
@@ -172,7 +175,10 @@ func needsConnection(conn *reliantv1.ConnectionSpec) bool {
 	return len(conn.GetAuth()) > 0 || conn.GetUse() != nil
 }
 
-func mcpAction(m *reliantv1.IntegrationManifest, b *reliantv1.McpBackend, t *reliantv1.McpToolSnapshot, id string, order []string, withConnection bool) *reliantv1.ActionSpec {
+// mcpAction derives the action of snapshot tool t. Its params are t's input
+// schema with refs inlined and the tool's param overrides applied, plus the
+// connection param.
+func mcpAction(m *reliantv1.IntegrationManifest, b *reliantv1.McpBackend, t *reliantv1.McpToolSnapshot, id string, order []string, withConnection bool) (*reliantv1.ActionSpec, error) {
 	o := b.GetTools()[t.GetName()]
 	mutates := !t.GetAnnotations().GetReadOnlyHint()
 	if o != nil && o.Mutates != nil {
@@ -190,12 +196,13 @@ func mcpAction(m *reliantv1.IntegrationManifest, b *reliantv1.McpBackend, t *rel
 		Mutates:     mutates,
 		Confirm:     mcpConfirm(b, o, mutates),
 		Tool:        &reliantv1.ToolSpec{Expose: true, Name: o.GetToolName(), Tags: slices.Clone(o.GetTags())},
-		ParamOrder:  slices.Clone(order),
 	}
-	params := &structpb.Struct{Fields: map[string]*structpb.Value{"type": structpb.NewStringValue("object")}}
-	if s := t.GetInputSchema(); s != nil {
-		params = inlineSchemaRefs(s)
+	params := mcpInputSchema(t)
+	paramOrder, err := rewriteMcpParams(t.GetName(), params, o.GetParams(), order)
+	if err != nil {
+		return nil, err
 	}
+	a.ParamOrder = paramOrder
 	if withConnection {
 		props := params.GetFields()["properties"].GetStructValue()
 		if props == nil {
@@ -209,7 +216,7 @@ func mcpAction(m *reliantv1.IntegrationManifest, b *reliantv1.McpBackend, t *rel
 		a.ParamOrder = append(a.ParamOrder, connectionParam)
 	}
 	a.Params = params
-	return a
+	return a, nil
 }
 
 // maxSchemaRefDepth bounds how many local $refs inlineSchemaRefs follows one
@@ -406,7 +413,7 @@ func firstNonEmpty(vs ...string) string {
 // validateMcpBlock applies the rules of an mcp block that need nothing
 // outside it: trust, the endpoint's form, enums and bounds, the snapshot,
 // the tool names it selects and overrides, and the per-tool rules (reserved
-// param, description length).
+// param, description length, param overrides).
 func validateMcpBlock(b *reliantv1.McpBackend, trust Trust) error {
 	if trust != TrustCurated {
 		return fmt.Errorf("mcp may only be declared by curated integrations")
@@ -489,6 +496,9 @@ func validateMcpBlock(b *reliantv1.McpBackend, trust Trust) error {
 		}
 		if c := utf8.RuneCountInString(o.GetDescription()); c > MaxMcpToolDescription {
 			return fmt.Errorf("mcp.tools.%s.description is %d characters; at most %d", n, c, MaxMcpToolDescription)
+		}
+		if _, err := rewriteMcpParams(n, mcpInputSchema(snap[n]), o.GetParams(), nil); err != nil {
+			return err
 		}
 	}
 	for _, t := range selectedMcpTools(b) {

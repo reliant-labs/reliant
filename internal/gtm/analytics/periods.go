@@ -216,6 +216,33 @@ func decodePeriods(q gtm.AnalyticsQuery, resp *obsv1.QueryPanelResponse) ([]gtm.
 	return rows, hidden, nil
 }
 
+// suppressRetention withholds the related cohort series if any count is small.
+// Both users = retained + new and previous users = retained + churned link
+// cells across periods. Suppressing the whole connected series avoids disclosing
+// a complement through another period, including across read boundaries.
+// Run only after joining every read, never independently on chunks.
+func suppressRetention(rows []gtm.AnalyticsRow) int {
+	hasHidden := false
+	for _, r := range rows {
+		hasHidden = hasHidden || r.Hidden != 0
+	}
+	if !hasHidden {
+		return 0
+	}
+	added := 0
+	for i := range rows {
+		r := &rows[i]
+		for _, c := range periodCounts(gtm.AnalyticsRetention) {
+			if !r.Hidden.Has(c.flag) {
+				added++
+			}
+			r.Hidden |= c.flag
+			c.set(r, 0)
+		}
+	}
+	return added
+}
+
 // sortPeriods puts period rows oldest first.
 func sortPeriods(rows []gtm.AnalyticsRow) {
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].PeriodStart.Before(rows[j].PeriodStart) })

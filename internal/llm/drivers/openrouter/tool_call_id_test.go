@@ -3,6 +3,7 @@ package openrouter
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -213,6 +214,28 @@ func TestSendMessagesGivesEveryToolCallItsOwnID(t *testing.T) {
 			f.requireEndpoint(t, path.endpoint)
 		})
 	}
+}
+
+func TestGPT63AstraUsesOpenRouterResponses(t *testing.T) {
+	def, ok := models.MustGetRegistry().GetDefinition(string(models.GPT63Astra))
+	require.True(t, ok)
+	f := &fakeOpenRouter{stream: unreliableIDStream, rsp: unreliableIDResponse}
+	client := NewClient(llm.DriverOptions{
+		ApiKey: "test-key", BaseURL: f.serve(t).URL, Model: def.ToModel(),
+		MaxTokens: 1024, ReasoningEffort: "xhigh",
+	})
+
+	requireMintedToolCallIDs(t, streamTurn(t, client, userGo(), false))
+	f.requireEndpoint(t, "responses")
+	var sent struct {
+		Model     string `json:"model"`
+		Reasoning struct {
+			Effort string `json:"effort"`
+		} `json:"reasoning"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(f.body(0)), &sent))
+	require.Equal(t, "openai/gpt-6.3-astra", sent.Model)
+	require.Equal(t, "xhigh", sent.Reasoning.Effort)
 }
 
 // Two consecutive responses that both say call_0 are two calls, on every

@@ -61,6 +61,12 @@ type Deps struct {
 	// Checkouts is the machine's checkout lock and detachments
 	// (store.ProjectDaemonDetachmentExtStore).
 	Checkouts MachineCheckouts
+	// Dismissals is the folders of the projects the user deleted
+	// (ProjectPathDismissals, deps.go): a machine's report of one creates no
+	// project. Without it a deleted project's folder is re-created as a
+	// project once its purge ran.
+	// forge:optional-dep
+	Dismissals ProjectPathDismissals
 	// Pools holds the machine pools and the durable labels a daemon declares.
 	Pools MachinePools
 	// UserUpdateHub forwards daemon heartbeats, list changes and local-model

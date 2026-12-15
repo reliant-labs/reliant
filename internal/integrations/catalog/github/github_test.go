@@ -1078,6 +1078,7 @@ var minimal = map[string]map[string]any{
 	"issue.update":                       {"owner": "acme", "repo": "app", "issue_number": 1, "state": "closed"},
 	"pr.get":                             {"owner": "acme", "repo": "app", "pull_number": 1},
 	"pr.list_files":                      {"owner": "acme", "repo": "app", "pull_number": 1},
+	"pr.list_open":                       {"owner": "acme", "repo": "app", "marker": "<!-- vuln-patch -->"},
 	"pr.review.create":                   {"owner": "acme", "repo": "app", "pull_number": 1, "event": "APPROVE"},
 	"repo.list_for_user":                 {},
 	"app.installations.list":             {},

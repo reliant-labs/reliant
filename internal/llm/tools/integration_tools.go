@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/actingidentity"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -222,6 +223,31 @@ func sharedIntegrationRunner() *httpaction.Runner {
 	return integrationRunner
 }
 
+var (
+	deprecatedIntegrationsOnce sync.Once
+	deprecatedIntegrations     map[string]string
+)
+
+// deprecatedIntegrationTools maps every exposed integration tool whose
+// manifest deprecates it (tool.deprecated) to that text. See DeprecatedTool.
+func deprecatedIntegrationTools() map[string]string {
+	deprecatedIntegrationsOnce.Do(func() {
+		deprecatedIntegrations = map[string]string{}
+		cat, err := catalog.Builtin()
+		if err != nil {
+			return
+		}
+		for _, m := range cat.Manifests() {
+			for _, a := range m.GetActions() {
+				if text := a.GetTool().GetDeprecated(); a.GetTool().GetExpose() && text != "" {
+					deprecatedIntegrations[manifest.ToolName(m, a)] = text
+				}
+			}
+		}
+	})
+	return deprecatedIntegrations
+}
+
 // integrationToolDefinitions turns every exposed manifest action into a
 // registry entry. Placement comes from the manifest, which only curated
 // manifests may set to server or any. Whether a run may be OFFERED one whose
@@ -242,7 +268,7 @@ func integrationToolDefinitions() []ToolDefinition {
 			defs = append(defs, ToolDefinition{
 				Name: manifest.ToolName(m, a),
 				Factory: func(f *ToolsFactory) Tool {
-					return newIntegrationTool(m, a, f.integrationCredentials(), f.integrationLedger())
+					return newIntegrationTool(m, a, f.integrationCredentials(), f.integrationLedger(), f.integrationAttachments())
 				},
 				Tags:      []ToolTag{TagIntegration},
 				Placement: Placement(a.GetPlacement()),
@@ -262,6 +288,10 @@ type integrationTool struct {
 	credentials httpaction.CredentialSource
 	// ledger records a mutating call before it is made (nil records nothing).
 	ledger writeledger.Service
+	// attachments is the store the call's chat attachments are read from and
+	// saved to (CallSite.Attachments, bound per call to the chat's owner);
+	// nil leaves every call without attachments.
+	attachments chatattach.Store
 }
 
 var _ BindableTool = (*integrationTool)(nil)
@@ -287,8 +317,18 @@ func (t *integrationTool) WithBindings(bindings Bindings) (Tool, error) {
 
 func (t *integrationTool) Bindings() Bindings { return t.bindings }
 
-func newIntegrationTool(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, credentials httpaction.CredentialSource, ledger writeledger.Service) Tool {
-	return &integrationTool{manifest: m, action: a, credentials: credentials, ledger: ledger}
+func newIntegrationTool(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, credentials httpaction.CredentialSource, ledger writeledger.Service, attachments chatattach.Store) Tool {
+	return &integrationTool{manifest: m, action: a, credentials: credentials, ledger: ledger, attachments: attachments}
+}
+
+// integrationAttachments is the store integration tools move chat
+// attachments through, or nil without a database (no attachments, rather
+// than a nil *db.Repo that would pass for a store).
+func (f *ToolsFactory) integrationAttachments() chatattach.Store {
+	if f == nil || f.opts == nil || f.opts.Repo == nil {
+		return nil
+	}
+	return WithChats(f.opts.Repo)
 }
 
 func (f *ToolsFactory) integrationLedger() writeledger.Service {
@@ -403,6 +443,9 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 	site := httpaction.CallSite{
 		RunID: integrationRunID(rc.ChatID, rc.Thread), ToolCallID: call.ID,
 		ActingIdentity: who.Kind, Automation: who.Automation,
+		// The chat's owner's attachments, never the request identity's:
+		// ForChat reads the owner from the chat at call time.
+		Attachments: chatattach.ForChat(t.attachments, rc.ChatID),
 	}
 	var runner writeledger.Runner = sharedIntegrationRunner()
 	if t.ledger != nil {

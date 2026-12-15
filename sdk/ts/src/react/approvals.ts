@@ -15,6 +15,7 @@ import {
   ApprovalOptionSchema,
   ApprovalService,
   ApprovalStatus,
+  ChangeApprovalCardSchema,
   ApprovalType,
   ListApprovalsByChatResponseSchema,
   type Approval,
@@ -115,6 +116,19 @@ function approvalFieldsOf(update: ToolApprovalUpdate): ApprovalFields {
   if (update.batch_id) fields.batchId = update.batch_id;
   if (update.body_markdown !== undefined) fields.bodyMarkdown = update.body_markdown;
   if (update.options !== undefined) fields.options = update.options.map((option) => create(ApprovalOptionSchema, option));
+  const card = update.change_approval;
+  if (card?.change_id) {
+    fields.changeApproval = create(ChangeApprovalCardSchema, {
+      changeId: card.change_id,
+      action: card.action,
+      expectedRevision: BigInt(card.expected_revision ?? 0),
+      percentBp: card.percent_bp ?? 0,
+      variant: card.variant ?? "",
+      everyone: card.everyone ?? false,
+      project: card.project ?? "",
+      environment: card.environment ?? "",
+    });
+  }
   return fields;
 }
 
@@ -185,10 +199,20 @@ export interface ApprovalActions {
    * `connectionId` approves a connection proposal (`approval.connectionProposal`):
    * the connection the person made from its card. The server requires it for
    * one, and checks it against the proposal.
+   *
+   * `changeApprovalGrantId` approves a Forge Change approval
+   * (`approval.changeApproval`) with the control plane's grant the person
+   * obtained for it (controlplane ChangesService.GrantChangeApproval), which
+   * lets the agent's call widen the change. Without one the run resumes, but
+   * that call is refused until the person approves with an emailed code.
    */
-  approve(requestId: string, options?: { actionTaken?: string; connectionId?: string }): Promise<void>;
+  approve(requestId: string, options?: { actionTaken?: string; connectionId?: string; changeApprovalGrantId?: string }): Promise<void>;
   deny(requestId: string, options?: { denialReason?: string; actionTaken?: string }): Promise<void>;
-  approveMany(requestIds: readonly string[], options?: { actionTaken?: string }): Promise<void>;
+  /** `changeApprovalGrants`: each Forge Change approval's grant, by request id (as `approve`). */
+  approveMany(
+    requestIds: readonly string[],
+    options?: { actionTaken?: string; changeApprovalGrants?: Readonly<Record<string, string>> },
+  ): Promise<void>;
   denyMany(requestIds: readonly string[], options?: { denialReason?: string; actionTaken?: string }): Promise<void>;
 }
 
@@ -253,7 +277,12 @@ export function createApprovalActions(options: ApprovalActionsOptions): Approval
   return {
     approve: (requestId, o) =>
       run([requestId], ApprovalStatus.APPROVED, { actionTaken: o?.actionTaken }, () =>
-        service().approve({ requestId, actionTaken: o?.actionTaken, connectionId: o?.connectionId }),
+        service().approve({
+          requestId,
+          actionTaken: o?.actionTaken,
+          connectionId: o?.connectionId,
+          changeApprovalGrantId: o?.changeApprovalGrantId,
+        }),
       ),
     deny: (requestId, o) =>
       run([requestId], ApprovalStatus.DENIED, { denialReason: o?.denialReason, actionTaken: o?.actionTaken }, () =>
@@ -261,7 +290,11 @@ export function createApprovalActions(options: ApprovalActionsOptions): Approval
       ),
     approveMany: (requestIds, o) =>
       run(requestIds, ApprovalStatus.APPROVED, { actionTaken: o?.actionTaken }, () =>
-        service().batchApprove({ requestIds: [...requestIds], actionTaken: o?.actionTaken }),
+        service().batchApprove({
+          requestIds: [...requestIds],
+          actionTaken: o?.actionTaken,
+          changeApprovalGrants: { ...o?.changeApprovalGrants },
+        }),
       ),
     denyMany: (requestIds, o) =>
       run(

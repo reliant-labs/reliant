@@ -1,6 +1,10 @@
 package daemon
 
-import "time"
+import (
+	"time"
+
+	"github.com/reliant-labs/reliant/internal/secretexec"
+)
 
 // ---------------------------------------------------------------------------
 // FileSystem types
@@ -281,6 +285,14 @@ type RunCommandRequest struct {
 	// tool input. 0 keeps the kernel's 100; a daemon older than the field
 	// ignores it, and an older server never sends it.
 	CPUWeight int `json:"cpu_weight,omitempty"`
+	// SecretEnv are stored secrets for this one approved command, each value
+	// sealed to the ephemeral key the daemon made for it (exec.prepare). The
+	// daemon refuses it unless Argv is set, never runs it in the background,
+	// and appends the opened values to the environment after credentials are
+	// stripped, masking them in the output. A daemon older than the field
+	// would ignore it and run the command without its secrets, so the server
+	// sends it only to a daemon advertising secretexec.Capability.
+	SecretEnv *secretexec.SealedSecretEnv `json:"secret_env,omitempty"`
 }
 
 // CommandResult is the result of a synchronous command execution.

@@ -89,6 +89,7 @@ type EventContactFilter struct {
 	ContactID      string
 	FollowUpItemID string
 	Limit          int
+	Offset         int
 }
 
 // EventSourceRead is what Store.RecordEventSourceRead writes on a source:

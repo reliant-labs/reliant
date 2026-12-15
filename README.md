@@ -121,7 +121,7 @@ Reliant and Forge are built for each other:
 - **Cloud machines are authenticated to Forge and Reliant Cloud**, so an agent can deploy what it built.
 - **On-call reacts to Forge's alerts and errors** and opens the fix, closing the loop from production back to the code.
 
-Forge is best for new apps, but you can bring an existing app as-is and migrate over time (the built-in Move to Forge workflow does the porting). See the [Forge docs](https://docs.reliantlabs.io/forge/overview).
+Forge is best for new apps, and an existing app in any language adopts it without a rewrite: monitoring, recorded deploys, then forge-driven deploys of its own Dockerfile, stopping wherever you like. To port the code itself, the built-in Move to Forge workflow does it over time. See the [Forge docs](https://docs.reliantlabs.io/forge/overview).
 
 ## Any model, no token markup
 

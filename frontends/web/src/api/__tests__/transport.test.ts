@@ -64,19 +64,19 @@ beforeEach(() => {
 })
 
 describe('buildInterceptors factory', () => {
-  it('produces a 14-stage authed chain in the documented order', async () => {
+  it('produces a 15-stage authed chain in the documented order', async () => {
     const { buildInterceptors, traceStage } = await import('../transport')
     const { writeOwnerInterceptor } = await import('../writeOwner')
     const chain = buildInterceptors({ withAuth: true })
     // error-normalize → org → timeout → auth → missing-token → client-version →
     // daemon-last-seen → trace → error-log → upgrade → machine-wake → unauth →
-    // write-owner → request-sent
-    expect(chain).toHaveLength(14)
+    // write-owner → request-sent → sensitive-secret-error
+    expect(chain).toHaveLength(15)
     // The trace stage (the forge runtime's traceInterceptor) is at its documented position.
     expect(chain[7]).toBe(traceStage)
     // The write-owner check is the innermost stage that can refuse: only the
-    // request-sent observer, which changes nothing, runs inside it, so it sees
-    // the header that leaves, retries included.
+    // request-sent observer and error sanitizer run inside it; neither changes
+    // the credential, so it sees the header that leaves, retries included.
     expect(chain[12]).toBe(writeOwnerInterceptor)
     // Every entry must be a function (Connect Interceptor shape).
     for (const entry of chain) {
@@ -84,12 +84,12 @@ describe('buildInterceptors factory', () => {
     }
   })
 
-  it('produces a 9-stage unauthed chain that omits auth, missing-token, 401-signout + write-owner', async () => {
+  it('produces a 10-stage unauthed chain that omits auth, missing-token, 401-signout + write-owner', async () => {
     const { buildInterceptors } = await import('../transport')
     const authed = buildInterceptors({ withAuth: true })
     const unauthed = buildInterceptors({ withAuth: false })
-    // 14 - 5 (auth, missing-token, org, unauth, write-owner) = 9
-    expect(unauthed).toHaveLength(9)
+    // 15 - 5 (auth, missing-token, org, unauth, write-owner) = 10
+    expect(unauthed).toHaveLength(10)
     // The unauthed chain is a subset of the authed chain — every entry in
     // unauthed must also appear in authed at the same relative ordering. If
     // someone reorders authentication into the unauthed path the lengths
@@ -101,8 +101,8 @@ describe('buildInterceptors factory', () => {
 
   it('defaults withAuth to true when no option object is passed', async () => {
     const { buildInterceptors } = await import('../transport')
-    expect(buildInterceptors()).toHaveLength(14)
-    expect(buildInterceptors({})).toHaveLength(14)
+    expect(buildInterceptors()).toHaveLength(15)
+    expect(buildInterceptors({})).toHaveLength(15)
   })
 
   it('swaps two stages (client-version + daemon-last-seen) for forge-via and adds signup attribution and the observability read stage in the control-plane chain', async () => {

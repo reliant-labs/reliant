@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // ─── the server roles run no code ──────────────────────────────────────────
@@ -107,6 +109,32 @@ var catalogContentsAllowed = map[string]string{
 	"internal/integrations/catalog/github/actions/pr.list_files.yaml":    "github/pr.list_files: each file's patch (user-invoked, pending the owner's decision)",
 }
 
+// catalogContentsWrite is the one request a catalog action may make to write
+// repository contents from the worker.
+type catalogContentsWrite struct {
+	method, path, reason string
+}
+
+// catalogContentsWriteAllowed are the integration catalog actions that write
+// repository contents from the worker, each pinned to exactly one request:
+// its method and its path. Anything else that writes repository contents on
+// a server role (another action, another method or path, or this action
+// calling a second contents endpoint) is still refused.
+//
+// Owner decision, 2026-12-15 (reliant#4432): github/content.put is a named
+// exception to the 2026-11-27 rule above. It is one GitHub API call made with
+// the org's own integration connection, at a workflow's request (it has no
+// `tool:` block, so no agent calls it), creating or replacing one file on a
+// branch: no checkout, no clone, and no access to anyone's filesystem. The
+// exception is this operation only; a new entry is the owner's decision.
+var catalogContentsWriteAllowed = map[string]catalogContentsWrite{
+	"internal/integrations/catalog/github/actions/content.put.yaml": {
+		method: "PUT",
+		path:   "/repos/{{ params.owner }}/{{ params.repo }}/contents/{{ params.path }}",
+		reason: "github/content.put: one file written as one commit through the org's GitHub connection (owner, 2026-12-15)",
+	},
+}
+
 // contentsLiteral matches a string literal naming a contents endpoint.
 var contentsLiteral = []*regexp.Regexp{
 	// A path segment, not the bare permission name "contents".
@@ -168,9 +196,41 @@ func TestServerRolesRunNoCode(t *testing.T) {
 }
 
 func checkCatalogContents(t *testing.T, repo string) {
+	violations, seen, err := catalogContentsViolations(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range violations {
+		t.Error(v)
+	}
+	for f := range catalogContentsAllowed {
+		if !seen[f] {
+			t.Errorf("%s no longer calls a contents endpoint: remove it from catalogContentsAllowed", f)
+		}
+	}
+	for f := range catalogContentsWriteAllowed {
+		if !seen[f] {
+			t.Errorf("%s no longer calls a contents endpoint: remove it from catalogContentsWriteAllowed", f)
+		}
+	}
+}
+
+// catalogAction is the part of a catalog action the contents rule reads.
+type catalogAction struct {
+	Request struct {
+		Method string `yaml:"method"`
+		Path   string `yaml:"path"`
+	} `yaml:"request"`
+}
+
+// catalogContentsViolations judges every catalog action under repo that
+// calls a repository-contents endpoint: a read on catalogContentsAllowed
+// may only GET; a write on catalogContentsWriteAllowed may make only its
+// one pinned request; any other is refused. seen are the files that call one.
+func catalogContentsViolations(repo string) (violations []string, seen map[string]bool, err error) {
 	dir := filepath.Join(repo, "internal", "integrations", "catalog")
-	seen := map[string]bool{}
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	seen = map[string]bool{}
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".yaml") {
 			return err
 		}
@@ -178,27 +238,45 @@ func checkCatalogContents(t *testing.T, repo string) {
 		if err != nil {
 			return err
 		}
+		rel, _ := filepath.Rel(repo, path)
+		rel = filepath.ToSlash(rel)
+		var calls []string
 		for _, line := range strings.Split(string(src), "\n") {
 			if contentsPath.MatchString(line) {
-				rel, _ := filepath.Rel(repo, path)
-				rel = filepath.ToSlash(rel)
-				seen[rel] = true
-				if _, ok := catalogContentsAllowed[rel]; !ok {
-					t.Errorf("%s calls a GitHub repository-contents endpoint (%s), and the worker executes the catalog. "+
-						"Repository contents are read on the user's daemons, never on a server role (owner, 2026-11-27).", rel, strings.TrimSpace(line))
-				}
+				calls = append(calls, strings.TrimSpace(line))
 			}
+		}
+		if len(calls) == 0 {
+			return nil
+		}
+		seen[rel] = true
+		var action catalogAction
+		if err := yaml.Unmarshal(src, &action); err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
+		method := strings.ToUpper(strings.TrimSpace(action.Request.Method))
+		if _, ok := catalogContentsAllowed[rel]; ok {
+			if method != "" && method != "GET" {
+				violations = append(violations, fmt.Sprintf("%s calls a GitHub repository-contents endpoint with %s, and it is allowed only to read. "+
+					"Repository contents are written on a server role only by catalogContentsWriteAllowed's one request each (owner, 2026-12-15).", rel, method))
+			}
+			return nil
+		}
+		if w, ok := catalogContentsWriteAllowed[rel]; ok {
+			if len(calls) != 1 || calls[0] != "path: "+w.path || method != w.method || action.Request.Path != w.path {
+				violations = append(violations, fmt.Sprintf("%s may make exactly one request to a repository-contents endpoint, %s %s (owner, 2026-12-15); it makes %s %v",
+					rel, w.method, w.path, method, calls))
+			}
+			return nil
+		}
+		for _, call := range calls {
+			violations = append(violations, fmt.Sprintf("%s calls a GitHub repository-contents endpoint (%s), and the worker executes the catalog. "+
+				"Repository contents are read and written on the user's daemons, never on a server role (owner, 2026-11-27); "+
+				"the one server-side write is catalogContentsWriteAllowed's (owner, 2026-12-15).", rel, call))
 		}
 		return nil
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for f := range catalogContentsAllowed {
-		if !seen[f] {
-			t.Errorf("%s no longer calls a contents endpoint: remove it from catalogContentsAllowed", f)
-		}
-	}
+	return violations, seen, err
 }
 
 // serverClosure is the first-party import closure of serverRoots, as

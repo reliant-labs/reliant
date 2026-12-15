@@ -21,6 +21,9 @@ import (
 // uniqIf(UserId, UserId != ''), for the k-anonymity threshold; active_users
 // and retention count distinct users in inner queries, and their outermost
 // SELECT returns only a period index and counts (periodSQL).
+// campaign_attribution reads the visitor-day and user keys only inside its
+// two distinct counts (visitorDayExpr, signupUsersExpr), compared with
+// gtm.MinAttributionGroup and never returned (attributionSQL).
 
 // scope is the window and the environments: forge's product-analytics
 // {scope}. The control plane binds {env_ids} to the environments the
@@ -87,8 +90,85 @@ func buildSQL(q gtm.AnalyticsQuery) string {
 		return kAnonymous("Props["+lit(q.Property)+"]", valueColumn, scope+" AND EventName = "+lit(q.Events[0]), q.Limit)
 	case gtm.AnalyticsActiveUsers, gtm.AnalyticsRetention:
 		return periodSQL(q)
+	case gtm.AnalyticsCampaignAttribution:
+		return attributionSQL(q)
 	}
 	return ""
+}
+
+// campaign_attribution's columns: the group's campaign, content and source
+// (strings), and its counts (numeric).
+const (
+	campaignColumn       = "campaign"
+	contentColumn        = "content"
+	sourceColumn         = "source"
+	visitorsColumn       = "visitors"
+	signupsColumn        = "signups"
+	visitorsHiddenColumn = "visitors_hidden"
+	signupsHiddenColumn  = "signups_hidden"
+)
+
+// Visitor and user keys campaign_attribution counts. A visitor-day is the
+// edge's daily hash in its environment (forge's visitor-day: the hash is new
+// every UTC day, so it is never paired with a date); a row stored before the
+// edge hashed visitors counts its VisitorId on its UTC day instead. Each is
+// read only inside a distinct count, compared with gtm.MinAttributionGroup
+// and never returned.
+const (
+	visitorDayExpr  = "uniqExact(if(DayVisitor != '', (EnvId, DayVisitor, ''), (EnvId, toString(toDate(Timestamp, 'UTC')), VisitorId))) AS " + visitorsColumn
+	signupUsersExpr = "uniqExactIf((EnvId, UserId), UserId != '') AS " + signupsColumn
+)
+
+// attributionSQL is campaign_attribution: page views and sign-up events that
+// carried one of q.Campaigns, grouped by campaign, content and source. A
+// group is returned when its visitor-days or its signed-in users reach
+// gtm.MinAttributionGroup, its other count withheld (0 and flagged) when
+// under it; the rest are counted in hidden_groups. One summary row follows,
+// as kAnonymous'.
+func attributionSQL(q gtm.AnalyticsQuery) string {
+	k := strconv.Itoa(gtm.MinAttributionGroup)
+	campaigns := "Props['utm_campaign'] IN (" + lits(q.Campaigns) + ")"
+	known := "match(Props['utm_content'], '^step-[0-9]{1,2}$')"
+	if len(q.Contents) > 0 {
+		known = "Props['utm_content'] IN (" + lits(q.Contents) + ") OR " + known
+	}
+	dims := "Props['utm_campaign'] AS " + campaignColumn +
+		", multiIf(Props['utm_content'] = '', '', " + known + ", Props['utm_content'], " + lit(gtm.OtherContent) + ") AS " + contentColumn +
+		", lower(Props['utm_source']) AS " + sourceColumn
+	group := campaignColumn + ", " + contentColumn + ", " + sourceColumn
+	// g's counts are vd and su, never the output columns' names: an alias in
+	// a SELECT shadows a column of that name in ClickHouse.
+	shown := "vd >= " + k + " OR su >= " + k
+	return "WITH v AS (\n" +
+		"  SELECT " + dims + ", " + visitorDayExpr + "\n" +
+		"  FROM product_events\n" +
+		"  WHERE " + scope + " AND EventName = 'page_viewed' AND " + campaigns + "\n" +
+		"    AND DeviceType != 'bot' AND (DayVisitor != '' OR VisitorId != '')\n" +
+		"  GROUP BY " + group + "\n" +
+		"), s AS (\n" +
+		"  SELECT " + dims + ", " + signupUsersExpr + "\n" +
+		"  FROM product_events\n" +
+		"  WHERE " + scope + " AND EventName IN (" + lits(q.Events) + ") AND " + campaigns + "\n" +
+		"  GROUP BY " + group + "\n" +
+		"), g AS (\n" +
+		"  SELECT " + group + ", sum(" + visitorsColumn + ") AS vd, sum(" + signupsColumn + ") AS su\n" +
+		"  FROM (SELECT " + group + ", " + visitorsColumn + ", toUInt64(0) AS " + signupsColumn + " FROM v\n" +
+		"        UNION ALL SELECT " + group + ", toUInt64(0) AS " + visitorsColumn + ", " + signupsColumn + " FROM s)\n" +
+		"  GROUP BY " + group + "\n" +
+		")\n" +
+		"SELECT " + kindColumn + ", " + group + ", " + visitorsColumn + ", " + signupsColumn + ", " + visitorsHiddenColumn + ", " + signupsHiddenColumn + ", " + groupsColumn + ", " + hiddenColumn + " FROM (\n" +
+		"  SELECT '" + kindGroup + "' AS " + kindColumn + ", " + group + ",\n" +
+		"         if(vd >= " + k + ", vd, toUInt64(0)) AS " + visitorsColumn + ", if(su >= " + k + ", su, toUInt64(0)) AS " + signupsColumn + ",\n" +
+		"         toUInt64(vd > 0 AND vd < " + k + ") AS " + visitorsHiddenColumn + ", toUInt64(su > 0 AND su < " + k + ") AS " + signupsHiddenColumn + ",\n" +
+		"         toUInt64(0) AS " + groupsColumn + ", toUInt64(0) AS " + hiddenColumn + "\n" +
+		"  FROM (SELECT " + group + ", vd, su FROM g WHERE " + shown + "\n" +
+		"        ORDER BY vd DESC, su DESC, " + group + " LIMIT " + strconv.Itoa(q.Limit) + ")\n" +
+		"  UNION ALL\n" +
+		"  SELECT '" + kindSummary + "' AS " + kindColumn + ", '' AS " + campaignColumn + ", '' AS " + contentColumn + ", '' AS " + sourceColumn + ",\n" +
+		"         toUInt64(0) AS " + visitorsColumn + ", toUInt64(0) AS " + signupsColumn + ", toUInt64(0) AS " + visitorsHiddenColumn + ", toUInt64(0) AS " + signupsHiddenColumn + ",\n" +
+		"         countIf(" + shown + ") AS " + groupsColumn + ", countIf(NOT (" + shown + ")) AS " + hiddenColumn + "\n" +
+		"  FROM g\n" +
+		")"
 }
 
 // kAnonymous is a top-limit count of events grouped by dim (as col), over

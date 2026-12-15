@@ -34,6 +34,56 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"apollo__organizations_search": {
+		Bindable: map[string]struct{}{
+			"connection":           {},
+			"domains":              {},
+			"exclude_domains":      {},
+			"keyword_tags":         {},
+			"locations":            {},
+			"name":                 {},
+			"num_employees_ranges": {},
+			"page":                 {},
+			"per_page":             {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"apollo__people_enrich": {
+		Bindable: map[string]struct{}{
+			"connection":        {},
+			"domain":            {},
+			"first_name":        {},
+			"id":                {},
+			"last_name":         {},
+			"linkedin_url":      {},
+			"organization_name": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"apollo__people_search": {
+		Bindable: map[string]struct{}{
+			"connection":                        {},
+			"email_status":                      {},
+			"include_similar_titles":            {},
+			"keywords":                          {},
+			"organization_domains":              {},
+			"organization_ids":                  {},
+			"organization_locations":            {},
+			"organization_num_employees_ranges": {},
+			"page":                              {},
+			"per_page":                          {},
+			"person_locations":                  {},
+			"person_seniorities":                {},
+			"person_titles":                     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"apollo__profile_get": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"ask_user": {
 		Bindable: map[string]struct{}{
 			"blocking":  {},
@@ -49,6 +99,12 @@ var generatedToolParams = map[string]ToolParams{
 			"filename":      {},
 			"item_id":       {},
 			"text":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"attio__self_get": {
+		Bindable: map[string]struct{}{
+			"connection": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -116,6 +172,16 @@ var generatedToolParams = map[string]ToolParams{
 		Unbindable: map[string]string{
 			"run_id": "identifies one run, which is chosen per call and cannot be known in advance",
 		},
+	},
+	"create_gtm_share_link": {
+		Bindable: map[string]struct{}{
+			"asset_id":             {},
+			"expires_in_days":      {},
+			"item_id":              {},
+			"label":                {},
+			"recipient_contact_id": {},
+		},
+		Unbindable: map[string]string{},
 	},
 	"create_plan": {
 		Bindable: map[string]struct{}{
@@ -272,6 +338,13 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"filter_new_gtm_signals": {
+		Bindable: map[string]struct{}{
+			"external_ids": {},
+			"source":       {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"find_replace": {
 		Bindable: map[string]struct{}{
 			"file_glob":    {},
@@ -344,9 +417,15 @@ var generatedToolParams = map[string]ToolParams{
 		Bindable: map[string]struct{}{
 			"campaign_id": {},
 			"channel_id":  {},
+			"contact_id":  {},
+			"event_id":    {},
 			"format":      {},
 			"item_id":     {},
 		},
+		Unbindable: map[string]string{},
+	},
+	"get_gtm_event_finder_config": {
+		Bindable:   map[string]struct{}{},
 		Unbindable: map[string]string{},
 	},
 	"get_gtm_positioning": {
@@ -618,6 +697,15 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"github__pr_list_open": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"marker":     {},
+			"owner":      {},
+			"repo":       {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"github__pr_review_comment_reply": {
 		Bindable: map[string]struct{}{
 			"body":        {},
@@ -731,6 +819,43 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"gmail__attachment_get": {
+		Bindable: map[string]struct{}{
+			"attachment_id": {},
+			"connection":    {},
+			"filename":      {},
+			"message_id":    {},
+			"part_id":       {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__create_draft": {
+		Bindable: map[string]struct{}{
+			"attachments":      {},
+			"bcc":              {},
+			"body":             {},
+			"cc":               {},
+			"connection":       {},
+			"htmlBody":         {},
+			"includeSignature": {},
+			"replyToMessageId": {},
+			"subject":          {},
+			"to":               {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__create_label": {
+		Bindable: map[string]struct{}{
+			"autoCreateParentLabels": {},
+			"color":                  {},
+			"colorPreset":            {},
+			"connection":             {},
+			"displayName":            {},
+			"labelListVisibility":    {},
+			"messageListVisibility":  {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"gmail__draft_create": {
 		Bindable: map[string]struct{}{
 			"bcc":         {},
@@ -747,9 +872,101 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"gmail__forward": {
+		Bindable: map[string]struct{}{
+			"attachments":      {},
+			"bcc":              {},
+			"cc":               {},
+			"connection":       {},
+			"forwardText":      {},
+			"htmlBody":         {},
+			"includeSignature": {},
+			"messageId":        {},
+			"to":               {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__get_draft": {
+		Bindable: map[string]struct{}{
+			"connection":    {},
+			"draftId":       {},
+			"messageFormat": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__get_message": {
+		Bindable: map[string]struct{}{
+			"connection":    {},
+			"messageFormat": {},
+			"messageId":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__get_thread": {
+		Bindable: map[string]struct{}{
+			"connection":    {},
+			"messageFormat": {},
+			"threadId":      {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"gmail__label_list": {
 		Bindable: map[string]struct{}{
 			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__label_message": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"labelIds":   {},
+			"messageId":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__label_thread": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"labelIds":   {},
+			"threadId":   {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__list_drafts": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"pageSize":   {},
+			"pageToken":  {},
+			"query":      {},
+			"view":       {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__list_filters": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"pageSize":   {},
+			"pageToken":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__list_labels": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__mark_message_spam": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"messageId":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__mark_thread_spam": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"threadId":   {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -788,6 +1005,49 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"gmail__reply": {
+		Bindable: map[string]struct{}{
+			"attachments":      {},
+			"bcc":              {},
+			"body":             {},
+			"cc":               {},
+			"connection":       {},
+			"htmlBody":         {},
+			"includeSignature": {},
+			"messageId":        {},
+			"replyAll":         {},
+			"to":               {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__search_threads": {
+		Bindable: map[string]struct{}{
+			"connection":   {},
+			"includeTrash": {},
+			"pageSize":     {},
+			"pageToken":    {},
+			"query":        {},
+			"view":         {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__send_message": {
+		Bindable: map[string]struct{}{
+			"attachments":      {},
+			"bcc":              {},
+			"body":             {},
+			"cc":               {},
+			"connection":       {},
+			"draftId":          {},
+			"htmlBody":         {},
+			"includeSignature": {},
+			"replyThreadId":    {},
+			"replyToMessageId": {},
+			"subject":          {},
+			"to":               {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"gmail__sendas_list": {
 		Bindable: map[string]struct{}{
 			"connection": {},
@@ -801,6 +1061,99 @@ var generatedToolParams = map[string]ToolParams{
 			"id":              {},
 			"max_body_chars":  {},
 			"max_total_chars": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__trash_message": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"messageId":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__trash_thread": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"threadId":   {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__unlabel_message": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"labelIds":   {},
+			"messageId":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__unlabel_thread": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"labelIds":   {},
+			"threadId":   {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__unmark_message_spam": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"messageId":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__unmark_thread_spam": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"threadId":   {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__untrash_message": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"messageId":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__untrash_thread": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"threadId":   {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__update_draft": {
+		Bindable: map[string]struct{}{
+			"attachments": {},
+			"bcc":         {},
+			"body":        {},
+			"cc":          {},
+			"connection":  {},
+			"draftId":     {},
+			"htmlBody":    {},
+			"subject":     {},
+			"to":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__update_label": {
+		Bindable: map[string]struct{}{
+			"color":                 {},
+			"colorPreset":           {},
+			"connection":            {},
+			"displayName":           {},
+			"labelId":               {},
+			"labelListVisibility":   {},
+			"messageListVisibility": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__update_message_labels": {
+		Bindable: map[string]struct{}{
+			"addLabelIds":    {},
+			"connection":     {},
+			"messageId":      {},
+			"removeLabelIds": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1193,6 +1546,16 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"link_gtm_event_contact": {
+		Bindable: map[string]struct{}{
+			"contact_id":        {},
+			"event_id":          {},
+			"follow_up_item_id": {},
+			"note_md":           {},
+			"role":              {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"link_gtm_workflow": {
 		Bindable: map[string]struct{}{
 			"campaign_id": {},
@@ -1222,6 +1585,7 @@ var generatedToolParams = map[string]ToolParams{
 			"channel_id":     {},
 			"contact_id":     {},
 			"due_before":     {},
+			"event_id":       {},
 			"follow_up_of":   {},
 			"format":         {},
 			"from":           {},
@@ -1264,6 +1628,19 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"list_gtm_events": {
+		Bindable: map[string]struct{}{
+			"campaign_id": {},
+			"cfp_before":  {},
+			"from":        {},
+			"id":          {},
+			"page_size":   {},
+			"page_token":  {},
+			"statuses":    {},
+			"to":          {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"list_gtm_facts": {
 		Bindable: map[string]struct{}{
 			"category":   {},
@@ -1271,6 +1648,18 @@ var generatedToolParams = map[string]ToolParams{
 			"page_token": {},
 			"search":     {},
 			"status":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_metrics": {
+		Bindable: map[string]struct{}{
+			"from":            {},
+			"include_retired": {},
+			"metric_key":      {},
+			"page_size":       {},
+			"page_token":      {},
+			"status":          {},
+			"to":              {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1283,6 +1672,25 @@ var generatedToolParams = map[string]ToolParams{
 			"segment":     {},
 			"source_ref":  {},
 			"status":      {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_signal_monitors": {
+		Bindable: map[string]struct{}{
+			"status": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_signals": {
+		Bindable: map[string]struct{}{
+			"min_score":  {},
+			"monitor_id": {},
+			"page_size":  {},
+			"page_token": {},
+			"since":      {},
+			"source":     {},
+			"status":     {},
+			"undigested": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1340,6 +1748,16 @@ var generatedToolParams = map[string]ToolParams{
 	"list_scenarios": {
 		Bindable: map[string]struct{}{
 			"id": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_secrets": {
+		Bindable: map[string]struct{}{
+			"environment":      {},
+			"include_metadata": {},
+			"name_contains":    {},
+			"org_id":           {},
+			"project":          {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1425,6 +1843,12 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"mark_gtm_signals_digested": {
+		Bindable: map[string]struct{}{
+			"ids": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"metadata_writer": {
 		Bindable: map[string]struct{}{
 			"action":   {},
@@ -1441,6 +1865,24 @@ var generatedToolParams = map[string]ToolParams{
 			"source_start": {},
 			"target_file":  {},
 			"target_line":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"notify": {
+		Bindable: map[string]struct{}{
+			"body":            {},
+			"dedupe_key":      {},
+			"expires_in_days": {},
+			"link":            {},
+			"title":           {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"parse_gtm_event_feed": {
+		Bindable: map[string]struct{}{
+			"error":     {},
+			"source_id": {},
+			"text":      {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1519,6 +1961,7 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"read_product_analytics": {
 		Bindable: map[string]struct{}{
+			"campaign_id": {},
 			"days":        {},
 			"environment": {},
 			"events":      {},
@@ -1566,6 +2009,17 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"request_credential": {
+		Bindable: map[string]struct{}{
+			"environment":   {},
+			"hosts":         {},
+			"reason":        {},
+			"secret_name":   {},
+			"workflow_id":   {},
+			"workflow_path": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"request_machine": {
 		Bindable: map[string]struct{}{
 			"reason": {},
@@ -1580,10 +2034,25 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"run_gtm_blog_publisher": {
+		Bindable:   map[string]struct{}{},
+		Unbindable: map[string]string{},
+	},
 	"run_scenario": {
 		Bindable: map[string]struct{}{
 			"id":   {},
 			"name": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"run_with_secrets": {
+		Bindable: map[string]struct{}{
+			"argv":         {},
+			"credentials":  {},
+			"destinations": {},
+			"reason":       {},
+			"secrets":      {},
+			"working_dir":  {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1640,6 +2109,42 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"save_gtm_event": {
+		Bindable: map[string]struct{}{
+			"audience_fit":      {},
+			"campaign_id":       {},
+			"cfp_deadline":      {},
+			"cfp_url":           {},
+			"city":              {},
+			"cost_note":         {},
+			"country":           {},
+			"ends_on":           {},
+			"expected_revision": {},
+			"fit_reason":        {},
+			"id":                {},
+			"name":              {},
+			"notes_md":          {},
+			"online":            {},
+			"placement":         {},
+			"placement_reason":  {},
+			"size_note":         {},
+			"skip_reason":       {},
+			"starts_on":         {},
+			"url":               {},
+			"venue":             {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_events": {
+		Bindable: map[string]struct{}{
+			"events":     {},
+			"judged":     {},
+			"judgements": {},
+			"max_new":    {},
+			"source_id":  {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"save_gtm_fact": {
 		Bindable: map[string]struct{}{
 			"category":          {},
@@ -1673,6 +2178,7 @@ var generatedToolParams = map[string]ToolParams{
 			"contact_id":           {},
 			"email_subject":        {},
 			"email_to":             {},
+			"event_id":             {},
 			"expected_revision":    {},
 			"follow_up_after_days": {},
 			"follow_up_of_item_id": {},
@@ -1683,6 +2189,20 @@ var generatedToolParams = map[string]ToolParams{
 			"scheduled_at":         {},
 			"status":               {},
 			"title":                {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_metric": {
+		Bindable: map[string]struct{}{
+			"expected_revision": {},
+			"id":                {},
+			"metric_key":        {},
+			"notes":             {},
+			"period_end":        {},
+			"period_start":      {},
+			"source":            {},
+			"unit":              {},
+			"value":             {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1701,6 +2221,27 @@ var generatedToolParams = map[string]ToolParams{
 		Bindable: map[string]struct{}{
 			"campaign_id": {},
 			"prospects":   {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_signal_monitor": {
+		Bindable: map[string]struct{}{
+			"brief_md":          {},
+			"campaign_id":       {},
+			"exclude_terms":     {},
+			"expected_revision": {},
+			"id":                {},
+			"min_score":         {},
+			"name":              {},
+			"queries":           {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_signals": {
+		Bindable: map[string]struct{}{
+			"candidate_ids": {},
+			"monitor_id":    {},
+			"signals":       {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -2205,11 +2746,15 @@ var generatedFeatureGated = map[string]string{
 	"ack_gtm_crm_sync":             "gtm",
 	"attach_gtm_asset":             "gtm",
 	"check_gtm_claims":             "gtm",
+	"create_gtm_share_link":        "gtm",
+	"filter_new_gtm_signals":       "gtm",
 	"get_gtm_campaign_brief":       "gtm",
 	"get_gtm_drafting_brief":       "gtm",
+	"get_gtm_event_finder_config":  "gtm",
 	"get_gtm_positioning":          "gtm",
 	"get_gtm_thread":               "gtm",
 	"get_gtm_workflow_template":    "gtm",
+	"link_gtm_event_contact":       "gtm",
 	"link_gtm_workflow":            "gtm",
 	"list_gtm_angles":              "gtm",
 	"list_gtm_calendar":            "gtm",
@@ -2217,23 +2762,35 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_campaigns":           "gtm",
 	"list_gtm_channels":            "gtm",
 	"list_gtm_crm_outbox":          "gtm",
+	"list_gtm_events":              "gtm",
 	"list_gtm_facts":               "gtm",
+	"list_gtm_metrics":             "gtm",
 	"list_gtm_prospects":           "gtm",
+	"list_gtm_signal_monitors":     "gtm",
+	"list_gtm_signals":             "gtm",
 	"list_gtm_strategies":          "gtm",
 	"list_gtm_strategy_library":    "gtm",
+	"mark_gtm_signals_digested":    "gtm",
+	"parse_gtm_event_feed":         "gtm",
 	"plan_gtm_crm_setup":           "gtm",
 	"read_product_analytics":       "gtm",
 	"record_gtm_publish_pr":        "gtm",
 	"record_gtm_reply":             "gtm",
 	"resolve_gtm_crm_stage":        "gtm",
+	"run_gtm_blog_publisher":       "gtm",
 	"save_gtm_angle":               "gtm",
 	"save_gtm_campaign":            "gtm",
 	"save_gtm_channel":             "gtm",
+	"save_gtm_event":               "gtm",
+	"save_gtm_events":              "gtm",
 	"save_gtm_fact":                "gtm",
 	"save_gtm_first_party_sources": "gtm",
 	"save_gtm_item":                "gtm",
+	"save_gtm_metric":              "gtm",
 	"save_gtm_positioning":         "gtm",
 	"save_gtm_prospect":            "gtm",
+	"save_gtm_signal_monitor":      "gtm",
+	"save_gtm_signals":             "gtm",
 	"save_gtm_strategy":            "gtm",
 	"send_gtm_email":               "gtm",
 	"set_gtm_prospect_status":      "gtm",

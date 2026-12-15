@@ -207,7 +207,8 @@ export type ChatRouteAction =
  *     (`/new`), or a home that asked for a chat (`?plan=`, `?start=`,
  *     `?reset-onboarding`), goes where New chat takes them in that state
  *     (chatSetupPath: Settings › Machines), and it waits while that is still
- *     being checked.
+ *     being checked. Not when they have a project with no checkout
+ *     (Project.no_checkout): its chats run with no machine, so `/new` works.
  *   - An onboarded person with no machine who opens a project's chats, or a
  *     chat by its URL (`/c/…`), stays: the chat has its own Connect a machine
  *     (Chat/NoMachine.tsx).
@@ -222,6 +223,8 @@ export function chatRouteAction(state: {
   user: { onboardingCompleted: boolean } | null | undefined;
   setup: ChatSetup;
   forgeBrand: boolean;
+  /** The person has a project with no checkout: the new-chat view works for them with no machine. */
+  hasNoCheckoutProject?: boolean;
 }): ChatRouteAction {
   if (!routeRequiresOnboarding(state.pathname)) return { kind: "stay" };
   if (state.userLoading) return { kind: "wait" };
@@ -239,7 +242,7 @@ export function chatRouteAction(state: {
   // new-chat view with the plan or starter), are New chat: with no machine
   // they go where New chat goes in that state.
   const newChat = atNewChat || (atHome && state.chatIntent);
-  if (newChat && state.setup === "connect-machine") return { kind: "go", to: chatSetupPath(state.setup), search: {} };
+  if (newChat && state.setup === "connect-machine" && !state.hasNoCheckoutProject) return { kind: "go", to: chatSetupPath(state.setup), search: {} };
   // The home and the new-chat view are about to learn whether there is a
   // machine: hold them rather than show the new-chat view for a frame and
   // then leave.

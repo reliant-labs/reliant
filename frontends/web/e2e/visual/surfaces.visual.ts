@@ -54,7 +54,7 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
   'reliant.v1.ProjectService/TouchProject': {
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
-      'projects', 'projects-project-page', 'billing', 'usage', 'hosting', 'shell-usage-billing', 'shell-settings (desktop)',
+      'projects', 'projects-all-overview', 'projects-project-page', 'billing', 'usage', 'hosting', 'shell-usage-billing', 'shell-settings (desktop)',
       'shell-inbox (desktop)', 'gtm-overview', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
@@ -642,6 +642,13 @@ const SURFACES: Surface[] = [
     path: '/projects',
     on: ['desktop', 'mobile'],
     ready: (page) => page.getByText('ledger-worker', { exact: true }).first(),
+    harness: { overlays: ['projects-page'] },
+  },
+  {
+    name: 'projects-all-overview',
+    path: '/projects?projects=all',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('projects-overview').getByRole('button', { name: 'Add project' }),
     harness: { overlays: ['projects-page'] },
   },
   {

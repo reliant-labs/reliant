@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/scores/v1/scores.proto.
  */
 export const file_services_scores_v1_scores: GenFile = /*@__PURE__*/
-  fileDesc("Ch9zZXJ2aWNlcy9zY29yZXMvdjEvc2NvcmVzLnByb3RvEg9jb250cm9scGxhbmUudjEi6gQKBVNjb3JlEhQKAmlkGAEgASgJQgi6SAVyAxiAARIMCgRuYW1lGAIgASgJEigKBHR5cGUYAyABKA4yGi5jb250cm9scGxhbmUudjEuU2NvcmVUeXBlEhIKBXZhbHVlGAQgASgBSACIAQESFwoFbGFiZWwYBSABKAlCCLpIBXIDGIABEhYKBHRleHQYBiABKAlCCLpIBXIDGIAQEhkKB2NvbW1lbnQYByABKAlCCLpIBXIDGIAQEiwKBnNvdXJjZRgIIAEoDjIcLmNvbnRyb2xwbGFuZS52MS5TY29yZVNvdXJjZRIOCgZhdXRob3IYCSABKAkSGQoIdHJhY2VfaWQYCiABKAlCB7pIBHICGEASGAoHc3Bhbl9pZBgLIAEoCUIHukgEcgIYIBIhCg9jb252ZXJzYXRpb25faWQYDCABKAlCCLpIBXIDGIACEhsKCXNhbXBsZV9pZBgNIAEoCUIIukgFcgMYgAISHQoLcmVzcG9uc2VfaWQYDiABKAlCCLpIBXIDGIACEi0KCXRpbWVzdGFtcBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGZW52X2lkGBAgASgJEg8KB3NlcnZpY2UYESABKAkSVAoKYXR0cmlidXRlcxgSIAMoCzImLmNvbnRyb2xwbGFuZS52MS5TY29yZS5BdHRyaWJ1dGVzRW50cnlCGLpIFZoBEhAgIgdyBRABGIABKgVyAxiAAhoxCg9BdHRyaWJ1dGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIICgZfdmFsdWUieAoSQ3JlYXRlU2NvcmVSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIaCgZlbnZfaWQYAiABKAlCCrpIB3IFEAEYgAESLQoFc2NvcmUYAyABKAsyFi5jb250cm9scGxhbmUudjEuU2NvcmVCBrpIA8gBASI8ChNDcmVhdGVTY29yZVJlc3BvbnNlEiUKBXNjb3JlGAEgASgLMhYuY29udHJvbHBsYW5lLnYxLlNjb3JlIsICCg9TY29yZXNUaW1lUmFuZ2USKQoFc3RhcnQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKA2VuZBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMQoIcmVsYXRpdmUYAyABKAsyHy5jb250cm9scGxhbmUudjEuUmVsYXRpdmVXaW5kb3c6pwG6SKMBGqABChhzY29yZXNfdGltZV9yYW5nZS5ib3VuZHMSKHNldCBzdGFydCBhbmQgZW5kLCBvciByZWxhdGl2ZSwgbm90IGJvdGgaWmhhcyh0aGlzLnJlbGF0aXZlKSA/ICFoYXModGhpcy5zdGFydCkgJiYgIWhhcyh0aGlzLmVuZCkgOiBoYXModGhpcy5zdGFydCkgJiYgaGFzKHRoaXMuZW5kKSLaAwoLU2NvcmVzU2NvcGUSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEhoKCHNlcnZpY2VzGAMgAygJQgi6SAWSAQIQMhI8Cgp0aW1lX3JhbmdlGAQgASgLMiAuY29udHJvbHBsYW5lLnYxLlNjb3Jlc1RpbWVSYW5nZUIGukgDyAEBEiEKCnByb2plY3RfaWQYBSABKAlCCLpIBXIDGIABSACIAQESGQoHZW52X2lkcxgGIAMoCUIIukgFkgECEDISJgoLcHJvamVjdF9pZHMYCyADKAlCEbpIDpIBCxAyIgdyBRABGIABOoUBukiBARp/Ch5zY29yZXNfc2NvcGUucHJvamVjdF9leGNsdXNpdmUSJ3NldCBwcm9qZWN0X2lkIG9yIHByb2plY3RfaWRzLCBub3QgYm90aBo0IWhhcyh0aGlzLnByb2plY3RfaWQpIHx8IHNpemUodGhpcy5wcm9qZWN0X2lkcykgPT0gMEINCgtfcHJvamVjdF9pZEoECAIQA0oECAcQCEoECAgQCUoECAkQCkoECAoQC1IGZW52X2lkUgdmaWx0ZXJzUg5wbGF0Zm9ybV9zY29wZVIMaW5zdGFuY2VfaWRzUg5pbnN0YW5jZV91c2VycyLQAQoRTGlzdFNjb3Jlc1JlcXVlc3QSMwoFc2NvcGUYASABKAsyHC5jb250cm9scGxhbmUudjEuU2NvcmVzU2NvcGVCBrpIA8gBARIZCgh0cmFjZV9pZBgCIAEoCUIHukgEcgIYQBIrChBjb252ZXJzYXRpb25faWRzGAMgAygJQhG6SA6SAQsQMiIHcgUQARiAAhIaCgRuYW1lGAQgASgJQge6SARyAhhASACIAQESGQoFbGltaXQYBSABKAVCCrpIBxoFGOgHKABCBwoFX25hbWUiTwoSTGlzdFNjb3Jlc1Jlc3BvbnNlEiYKBnNjb3JlcxgBIAMoCzIWLmNvbnRyb2xwbGFuZS52MS5TY29yZRIRCgl0cnVuY2F0ZWQYAiABKAgqiAEKCVNjb3JlVHlwZRIaChZTQ09SRV9UWVBFX1VOU1BFQ0lGSUVEEAASFgoSU0NPUkVfVFlQRV9OVU1FUklDEAESFgoSU0NPUkVfVFlQRV9CT09MRUFOEAISGgoWU0NPUkVfVFlQRV9DQVRFR09SSUNBTBADEhMKD1NDT1JFX1RZUEVfVEVYVBAEKqwBCgtTY29yZVNvdXJjZRIcChhTQ09SRV9TT1VSQ0VfVU5TUEVDSUZJRUQQABIeChpTQ09SRV9TT1VSQ0VfVVNFUl9GRUVEQkFDSxABEhoKFlNDT1JFX1NPVVJDRV9MTE1fSlVER0UQAhIVChFTQ09SRV9TT1VSQ0VfQ09ERRADEhYKElNDT1JFX1NPVVJDRV9IVU1BThAEEhQKEFNDT1JFX1NPVVJDRV9BUEkQBTKXBQoNU2NvcmVzU2VydmljZRKwAgoLQ3JlYXRlU2NvcmUSIy5jb250cm9scGxhbmUudjEuQ3JlYXRlU2NvcmVSZXF1ZXN0GiQuY29udHJvbHBsYW5lLnYxLkNyZWF0ZVNjb3JlUmVzcG9uc2Ui1QGiuxjQAQgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyEkZhaWxlZFByZWNvbmRpdGlvbjIRUmVzb3VyY2VFeGhhdXN0ZWQyC1VuYXZhaWxhYmxlOnU6c2Egc2NvcmUgaXMgdGVsZW1ldHJ5IHN0b3JlZCBpbiB0aGUgb3JnJ3Mgb2JzZXJ2YWJpbGl0eSB0ZW5hbnQsIGF0IGV2YWx1YXRvciB2b2x1bWU7IGl0IGlzIG5vdCBhbiBvcmcgYWN0aXZpdHkgZXZlbnQS5wEKCkxpc3RTY29yZXMSIi5jb250cm9scGxhbmUudjEuTGlzdFNjb3Jlc1JlcXVlc3QaIy5jb250cm9scGxhbmUudjEuTGlzdFNjb3Jlc1Jlc3BvbnNlIo8BkAIBorsYhwEIARgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyEkZhaWxlZFByZWNvbmRpdGlvbjIRUmVzb3VyY2VFeGhhdXN0ZWQyC1VuYXZhaWxhYmxlOio6KGEgcmVhZDogbGlzdHMgc2NvcmVzIGFuZCBjaGFuZ2VzIG5vdGhpbmcaaYK1GGUKDVNjb3Jlc1NlcnZpY2USBTEuMC4wGk1TY29yZXMgb2YgTExNIHRyYWNlcyBhbmQgY29udmVyc2F0aW9uczogZmVlZGJhY2ssIGV2YWx1YXRpb25zIGFuZCBhbm5vdGF0aW9uc0LTAQoTY29tLmNvbnRyb2xwbGFuZS52MUILU2NvcmVzUHJvdG9QAVpSZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vY29udHJvbHBsYW5lL3NlcnZpY2VzL3Njb3Jlcy92MTtjb250cm9scGxhbmV2MaICA0NYWKoCD0NvbnRyb2xwbGFuZS5WMcoCD0NvbnRyb2xwbGFuZVxWMeICG0NvbnRyb2xwbGFuZVxWMVxHUEJNZXRhZGF0YeoCEENvbnRyb2xwbGFuZTo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_controlplane_v1_time_window, file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("Ch9zZXJ2aWNlcy9zY29yZXMvdjEvc2NvcmVzLnByb3RvEg9jb250cm9scGxhbmUudjEi6gQKBVNjb3JlEhQKAmlkGAEgASgJQgi6SAVyAxiAARIMCgRuYW1lGAIgASgJEigKBHR5cGUYAyABKA4yGi5jb250cm9scGxhbmUudjEuU2NvcmVUeXBlEhIKBXZhbHVlGAQgASgBSACIAQESFwoFbGFiZWwYBSABKAlCCLpIBXIDGIABEhYKBHRleHQYBiABKAlCCLpIBXIDGIAQEhkKB2NvbW1lbnQYByABKAlCCLpIBXIDGIAQEiwKBnNvdXJjZRgIIAEoDjIcLmNvbnRyb2xwbGFuZS52MS5TY29yZVNvdXJjZRIOCgZhdXRob3IYCSABKAkSGQoIdHJhY2VfaWQYCiABKAlCB7pIBHICGEASGAoHc3Bhbl9pZBgLIAEoCUIHukgEcgIYIBIhCg9jb252ZXJzYXRpb25faWQYDCABKAlCCLpIBXIDGIACEhsKCXNhbXBsZV9pZBgNIAEoCUIIukgFcgMYgAISHQoLcmVzcG9uc2VfaWQYDiABKAlCCLpIBXIDGIACEi0KCXRpbWVzdGFtcBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGZW52X2lkGBAgASgJEg8KB3NlcnZpY2UYESABKAkSVAoKYXR0cmlidXRlcxgSIAMoCzImLmNvbnRyb2xwbGFuZS52MS5TY29yZS5BdHRyaWJ1dGVzRW50cnlCGLpIFZoBEhAgIgdyBRABGIABKgVyAxiAAhoxCg9BdHRyaWJ1dGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIICgZfdmFsdWUieAoSQ3JlYXRlU2NvcmVSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIaCgZlbnZfaWQYAiABKAlCCrpIB3IFEAEYgAESLQoFc2NvcmUYAyABKAsyFi5jb250cm9scGxhbmUudjEuU2NvcmVCBrpIA8gBASI8ChNDcmVhdGVTY29yZVJlc3BvbnNlEiUKBXNjb3JlGAEgASgLMhYuY29udHJvbHBsYW5lLnYxLlNjb3JlIsICCg9TY29yZXNUaW1lUmFuZ2USKQoFc3RhcnQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKA2VuZBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMQoIcmVsYXRpdmUYAyABKAsyHy5jb250cm9scGxhbmUudjEuUmVsYXRpdmVXaW5kb3c6pwG6SKMBGqABChhzY29yZXNfdGltZV9yYW5nZS5ib3VuZHMSKHNldCBzdGFydCBhbmQgZW5kLCBvciByZWxhdGl2ZSwgbm90IGJvdGgaWmhhcyh0aGlzLnJlbGF0aXZlKSA/ICFoYXModGhpcy5zdGFydCkgJiYgIWhhcyh0aGlzLmVuZCkgOiBoYXModGhpcy5zdGFydCkgJiYgaGFzKHRoaXMuZW5kKSLaAwoLU2NvcmVzU2NvcGUSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEhoKCHNlcnZpY2VzGAMgAygJQgi6SAWSAQIQMhI8Cgp0aW1lX3JhbmdlGAQgASgLMiAuY29udHJvbHBsYW5lLnYxLlNjb3Jlc1RpbWVSYW5nZUIGukgDyAEBEiEKCnByb2plY3RfaWQYBSABKAlCCLpIBXIDGIABSACIAQESGQoHZW52X2lkcxgGIAMoCUIIukgFkgECEDISJgoLcHJvamVjdF9pZHMYCyADKAlCEbpIDpIBCxAyIgdyBRABGIABOoUBukiBARp/Ch5zY29yZXNfc2NvcGUucHJvamVjdF9leGNsdXNpdmUSJ3NldCBwcm9qZWN0X2lkIG9yIHByb2plY3RfaWRzLCBub3QgYm90aBo0IWhhcyh0aGlzLnByb2plY3RfaWQpIHx8IHNpemUodGhpcy5wcm9qZWN0X2lkcykgPT0gMEINCgtfcHJvamVjdF9pZEoECAIQA0oECAcQCEoECAgQCUoECAkQCkoECAoQC1IGZW52X2lkUgdmaWx0ZXJzUg5wbGF0Zm9ybV9zY29wZVIMaW5zdGFuY2VfaWRzUg5pbnN0YW5jZV91c2VycyLQAQoRTGlzdFNjb3Jlc1JlcXVlc3QSMwoFc2NvcGUYASABKAsyHC5jb250cm9scGxhbmUudjEuU2NvcmVzU2NvcGVCBrpIA8gBARIZCgh0cmFjZV9pZBgCIAEoCUIHukgEcgIYQBIrChBjb252ZXJzYXRpb25faWRzGAMgAygJQhG6SA6SAQsQMiIHcgUQARiAAhIaCgRuYW1lGAQgASgJQge6SARyAhhASACIAQESGQoFbGltaXQYBSABKAVCCrpIBxoFGOgHKABCBwoFX25hbWUiTwoSTGlzdFNjb3Jlc1Jlc3BvbnNlEiYKBnNjb3JlcxgBIAMoCzIWLmNvbnRyb2xwbGFuZS52MS5TY29yZRIRCgl0cnVuY2F0ZWQYAiABKAgiUQoVTGlzdEV2YWx1YXRvcnNSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIfCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIHukgEcgIQASJIChZMaXN0RXZhbHVhdG9yc1Jlc3BvbnNlEi4KCmV2YWx1YXRvcnMYASADKAsyGi5jb250cm9scGxhbmUudjEuRXZhbHVhdG9yIs4CCglFdmFsdWF0b3ISCwoDa2V5GAEgASgJEhAKCGRlY2xhcmVkGAIgASgIEhMKC2Rlc2NyaXB0aW9uGAMgASgJEhIKCnNjb3JlX25hbWUYBCABKAkSEgoKc2NvcmVfdHlwZRgFIAEoCRISCgpjYXRlZ29yaWVzGAYgAygJEhMKC2p1ZGdlX21vZGVsGAcgASgJEg8KB3ZlcnNpb24YCCABKAkSHAoUZGVjbGFyZWRfc2FtcGxlX3JhdGUYCSABKAESGAoQZmlsdGVyX29wZXJhdGlvbhgKIAEoCRIXCg9maWx0ZXJfd29ya2Zsb3cYCyABKAkSFAoMZmlsdGVyX2FnZW50GAwgASgJEhQKDGZpbHRlcl9tb2RlbBgNIAEoCRIuCgVzdGF0ZRgOIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5FdmFsdWF0b3JTdGF0ZSLzAQoORXZhbHVhdG9yU3RhdGUSDwoHZW5hYmxlZBgBIAEoCBIYCgtzYW1wbGVfcmF0ZRgCIAEoAUgAiAEBEhoKEm1vbnRobHlfYnVkZ2V0X3VzZBgDIAEoARIRCglzcGVudF91c2QYBCABKAESEwoLc3BlbnRfbW9udGgYBSABKAkSDgoGanVkZ2VkGAYgASgDEg4KBmZhaWxlZBgHIAEoAxISCgp1cGRhdGVkX2J5GAggASgJEi4KCnVwZGF0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQg4KDF9zYW1wbGVfcmF0ZSL1AQoYU2V0RXZhbHVhdG9yU3RhdGVSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIfCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIHukgEcgIQARIWCgNrZXkYAyABKAlCCbpIBnIEEAEYQBIPCgdlbmFibGVkGAQgASgIEjEKC3NhbXBsZV9yYXRlGAUgASgBQhe6SBQSEhkAAAAAAADwPyEAAAAAAAAAAEgAiAEBEjMKEm1vbnRobHlfYnVkZ2V0X3VzZBgGIAEoAUIXukgUEhIZAAAAAABq+EApAAAAAAAAAABCDgoMX3NhbXBsZV9yYXRlIkoKGVNldEV2YWx1YXRvclN0YXRlUmVzcG9uc2USLQoJZXZhbHVhdG9yGAEgASgLMhouY29udHJvbHBsYW5lLnYxLkV2YWx1YXRvciqIAQoJU2NvcmVUeXBlEhoKFlNDT1JFX1RZUEVfVU5TUEVDSUZJRUQQABIWChJTQ09SRV9UWVBFX05VTUVSSUMQARIWChJTQ09SRV9UWVBFX0JPT0xFQU4QAhIaChZTQ09SRV9UWVBFX0NBVEVHT1JJQ0FMEAMSEwoPU0NPUkVfVFlQRV9URVhUEAQqrAEKC1Njb3JlU291cmNlEhwKGFNDT1JFX1NPVVJDRV9VTlNQRUNJRklFRBAAEh4KGlNDT1JFX1NPVVJDRV9VU0VSX0ZFRURCQUNLEAESGgoWU0NPUkVfU09VUkNFX0xMTV9KVURHRRACEhUKEVNDT1JFX1NPVVJDRV9DT0RFEAMSFgoSU0NPUkVfU09VUkNFX0hVTUFOEAQSFAoQU0NPUkVfU09VUkNFX0FQSRAFMv0ICg1TY29yZXNTZXJ2aWNlErACCgtDcmVhdGVTY29yZRIjLmNvbnRyb2xwbGFuZS52MS5DcmVhdGVTY29yZVJlcXVlc3QaJC5jb250cm9scGxhbmUudjEuQ3JlYXRlU2NvcmVSZXNwb25zZSLVAaK7GNABCAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDISRmFpbGVkUHJlY29uZGl0aW9uMhFSZXNvdXJjZUV4aGF1c3RlZDILVW5hdmFpbGFibGU6dTpzYSBzY29yZSBpcyB0ZWxlbWV0cnkgc3RvcmVkIGluIHRoZSBvcmcncyBvYnNlcnZhYmlsaXR5IHRlbmFudCwgYXQgZXZhbHVhdG9yIHZvbHVtZTsgaXQgaXMgbm90IGFuIG9yZyBhY3Rpdml0eSBldmVudBLnAQoKTGlzdFNjb3JlcxIiLmNvbnRyb2xwbGFuZS52MS5MaXN0U2NvcmVzUmVxdWVzdBojLmNvbnRyb2xwbGFuZS52MS5MaXN0U2NvcmVzUmVzcG9uc2UijwGQAgGiuxiHAQgBGAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDISRmFpbGVkUHJlY29uZGl0aW9uMhFSZXNvdXJjZUV4aGF1c3RlZDILVW5hdmFpbGFibGU6KjooYSByZWFkOiBsaXN0cyBzY29yZXMgYW5kIGNoYW5nZXMgbm90aGluZxLOAQoOTGlzdEV2YWx1YXRvcnMSJi5jb250cm9scGxhbmUudjEuTGlzdEV2YWx1YXRvcnNSZXF1ZXN0GicuY29udHJvbHBsYW5lLnYxLkxpc3RFdmFsdWF0b3JzUmVzcG9uc2Uia5ACAaK7GGQIARgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyC1VuYXZhaWxhYmxlOi46LGEgcmVhZDogbGlzdHMgZXZhbHVhdG9ycyBhbmQgY2hhbmdlcyBub3RoaW5nEpICChFTZXRFdmFsdWF0b3JTdGF0ZRIpLmNvbnRyb2xwbGFuZS52MS5TZXRFdmFsdWF0b3JTdGF0ZVJlcXVlc3QaKi5jb250cm9scGxhbmUudjEuU2V0RXZhbHVhdG9yU3RhdGVSZXNwb25zZSKlAaK7GKABCAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDISRmFpbGVkUHJlY29uZGl0aW9uMgtVbmF2YWlsYWJsZTpYOlZyZWNvcmRlZCBvbiB0aGUgc3RhdGUgcm93ICh1cGRhdGVkX2J5LCB1cGRhdGVkX2F0KTsgc3BlbmQgc2hvd3MgaW4gdGhlIG9yZydzIExMTSB1c2FnZRppgrUYZQoNU2NvcmVzU2VydmljZRIFMS4wLjAaTVNjb3JlcyBvZiBMTE0gdHJhY2VzIGFuZCBjb252ZXJzYXRpb25zOiBmZWVkYmFjaywgZXZhbHVhdGlvbnMgYW5kIGFubm90YXRpb25zQtMBChNjb20uY29udHJvbHBsYW5lLnYxQgtTY29yZXNQcm90b1ABWlJnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvc2NvcmVzL3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_controlplane_v1_time_window, file_forge_v1_forge, file_google_protobuf_timestamp]);
 
 /**
  * Score is one judgment about one target.
@@ -374,6 +374,267 @@ export const ListScoresResponseSchema: GenMessage<ListScoresResponse> = /*@__PUR
   messageDesc(file_services_scores_v1_scores, 6);
 
 /**
+ * @generated from message controlplane.v1.ListEvaluatorsRequest
+ */
+export type ListEvaluatorsRequest = Message<"controlplane.v1.ListEvaluatorsRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string environment_id = 2;
+   */
+  environmentId: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ListEvaluatorsRequest.
+ * Use `create(ListEvaluatorsRequestSchema)` to create a new message.
+ */
+export const ListEvaluatorsRequestSchema: GenMessage<ListEvaluatorsRequest> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 7);
+
+/**
+ * @generated from message controlplane.v1.ListEvaluatorsResponse
+ */
+export type ListEvaluatorsResponse = Message<"controlplane.v1.ListEvaluatorsResponse"> & {
+  /**
+   * @generated from field: repeated controlplane.v1.Evaluator evaluators = 1;
+   */
+  evaluators: Evaluator[];
+};
+
+/**
+ * Describes the message controlplane.v1.ListEvaluatorsResponse.
+ * Use `create(ListEvaluatorsResponseSchema)` to create a new message.
+ */
+export const ListEvaluatorsResponseSchema: GenMessage<ListEvaluatorsResponse> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 8);
+
+/**
+ * Evaluator is one online evaluator: what the release declares and its live
+ * state.
+ *
+ * @generated from message controlplane.v1.Evaluator
+ */
+export type Evaluator = Message<"controlplane.v1.Evaluator"> & {
+  /**
+   * @generated from field: string key = 1;
+   */
+  key: string;
+
+  /**
+   * False for a state whose evaluator the current release no longer declares.
+   *
+   * @generated from field: bool declared = 2;
+   */
+  declared: boolean;
+
+  /**
+   * @generated from field: string description = 3;
+   */
+  description: string;
+
+  /**
+   * @generated from field: string score_name = 4;
+   */
+  scoreName: string;
+
+  /**
+   * numeric, boolean or categorical.
+   *
+   * @generated from field: string score_type = 5;
+   */
+  scoreType: string;
+
+  /**
+   * @generated from field: repeated string categories = 6;
+   */
+  categories: string[];
+
+  /**
+   * @generated from field: string judge_model = 7;
+   */
+  judgeModel: string;
+
+  /**
+   * The declaration's version ("sha256:<hex>"): every score it writes names it.
+   *
+   * @generated from field: string version = 8;
+   */
+  version: string;
+
+  /**
+   * The release's default sample rate.
+   *
+   * @generated from field: double declared_sample_rate = 9;
+   */
+  declaredSampleRate: number;
+
+  /**
+   * The filter, as declared: gen_ai.operation.name, forge.ai.workflow.name,
+   * gen_ai.agent.name and gen_ai.request.model ("" matches any).
+   *
+   * @generated from field: string filter_operation = 10;
+   */
+  filterOperation: string;
+
+  /**
+   * @generated from field: string filter_workflow = 11;
+   */
+  filterWorkflow: string;
+
+  /**
+   * @generated from field: string filter_agent = 12;
+   */
+  filterAgent: string;
+
+  /**
+   * @generated from field: string filter_model = 13;
+   */
+  filterModel: string;
+
+  /**
+   * @generated from field: controlplane.v1.EvaluatorState state = 14;
+   */
+  state?: EvaluatorState | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.Evaluator.
+ * Use `create(EvaluatorSchema)` to create a new message.
+ */
+export const EvaluatorSchema: GenMessage<Evaluator> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 9);
+
+/**
+ * EvaluatorState is an evaluator's live state in one environment.
+ *
+ * @generated from message controlplane.v1.EvaluatorState
+ */
+export type EvaluatorState = Message<"controlplane.v1.EvaluatorState"> & {
+  /**
+   * @generated from field: bool enabled = 1;
+   */
+  enabled: boolean;
+
+  /**
+   * The live sample rate; unset for the release's default.
+   *
+   * @generated from field: optional double sample_rate = 2;
+   */
+  sampleRate?: number | undefined;
+
+  /**
+   * @generated from field: double monthly_budget_usd = 3;
+   */
+  monthlyBudgetUsd: number;
+
+  /**
+   * The judge calls' reported cost in spent_month ("YYYY-MM", UTC).
+   *
+   * @generated from field: double spent_usd = 4;
+   */
+  spentUsd: number;
+
+  /**
+   * @generated from field: string spent_month = 5;
+   */
+  spentMonth: string;
+
+  /**
+   * @generated from field: int64 judged = 6;
+   */
+  judged: bigint;
+
+  /**
+   * @generated from field: int64 failed = 7;
+   */
+  failed: bigint;
+
+  /**
+   * @generated from field: string updated_by = 8;
+   */
+  updatedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 9;
+   */
+  updatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.EvaluatorState.
+ * Use `create(EvaluatorStateSchema)` to create a new message.
+ */
+export const EvaluatorStateSchema: GenMessage<EvaluatorState> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 10);
+
+/**
+ * @generated from message controlplane.v1.SetEvaluatorStateRequest
+ */
+export type SetEvaluatorStateRequest = Message<"controlplane.v1.SetEvaluatorStateRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string environment_id = 2;
+   */
+  environmentId: string;
+
+  /**
+   * @generated from field: string key = 3;
+   */
+  key: string;
+
+  /**
+   * @generated from field: bool enabled = 4;
+   */
+  enabled: boolean;
+
+  /**
+   * Unset keeps the release's default rate.
+   *
+   * @generated from field: optional double sample_rate = 5;
+   */
+  sampleRate?: number | undefined;
+
+  /**
+   * The judge calls' monthly cap in US dollars; 0 judges nothing.
+   *
+   * @generated from field: double monthly_budget_usd = 6;
+   */
+  monthlyBudgetUsd: number;
+};
+
+/**
+ * Describes the message controlplane.v1.SetEvaluatorStateRequest.
+ * Use `create(SetEvaluatorStateRequestSchema)` to create a new message.
+ */
+export const SetEvaluatorStateRequestSchema: GenMessage<SetEvaluatorStateRequest> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 11);
+
+/**
+ * @generated from message controlplane.v1.SetEvaluatorStateResponse
+ */
+export type SetEvaluatorStateResponse = Message<"controlplane.v1.SetEvaluatorStateResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.Evaluator evaluator = 1;
+   */
+  evaluator?: Evaluator | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.SetEvaluatorStateResponse.
+ * Use `create(SetEvaluatorStateResponseSchema)` to create a new message.
+ */
+export const SetEvaluatorStateResponseSchema: GenMessage<SetEvaluatorStateResponse> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 12);
+
+/**
  * ScoreType is how a score's value, label or text is read (forge
  * genai.ScoreType).
  *
@@ -537,6 +798,41 @@ export const ScoresService: GenService<{
     methodKind: "unary";
     input: typeof ListScoresRequestSchema;
     output: typeof ListScoresResponseSchema;
+  },
+  /**
+   * ListEvaluators lists the online LLM-as-judge evaluators environment_id's
+   * CURRENT release declares (its evals.yaml, forge
+   * docs/proposals/llm-agent-observability.md §6.2) with each one's live
+   * state: off, with no budget, until a person turns it on. A state set for
+   * an evaluator the release no longer declares is listed with declared
+   * false: it judges nothing.
+   *
+   * forge:custom — what an evaluator is lives in the release shape and its
+   * live state in genai_evaluator_states; neither is a CRUD entity.
+   *
+   * @generated from rpc controlplane.v1.ScoresService.ListEvaluators
+   */
+  listEvaluators: {
+    methodKind: "unary";
+    input: typeof ListEvaluatorsRequestSchema;
+    output: typeof ListEvaluatorsResponseSchema;
+  },
+  /**
+   * SetEvaluatorState turns one evaluator on or off in environment_id, and
+   * sets its sample rate and monthly judge budget. Turning one on SPENDS the
+   * org's LLM wallet (each judge call bills at the gateway's passthrough
+   * price), so it is a person's act, by an owner or admin of the org: a
+   * machine credential is refused. The evaluator must be declared by the
+   * environment's current release to be turned on.
+   *
+   * forge:custom — see ListEvaluators.
+   *
+   * @generated from rpc controlplane.v1.ScoresService.SetEvaluatorState
+   */
+  setEvaluatorState: {
+    methodKind: "unary";
+    input: typeof SetEvaluatorStateRequestSchema;
+    output: typeof SetEvaluatorStateResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_services_scores_v1_scores, 0);

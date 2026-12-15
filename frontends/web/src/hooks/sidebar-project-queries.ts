@@ -77,6 +77,8 @@ export interface SidebarProjectPrefsView {
   retry: () => void;
   setPinned: (projectId: string, on: boolean) => void;
   setHidden: (projectId: string, on: boolean) => void;
+  /** Hide or unhide several rows in one write. */
+  setHiddenMany: (projectIds: readonly string[], on: boolean) => void;
   setShowAll: (on: boolean) => void;
   /** Remember the chat list's project filter ([] for every project). */
   setFilter: (projectIds: readonly string[]) => void;
@@ -153,9 +155,11 @@ export function useSidebarProjectPrefs(): SidebarProjectPrefsView {
       // The forge tour's sample app (listed only while the tour walks it) is
       // never written into the person's settings.
       if ((c.kind === "pin" || c.kind === "hide") && c.projectId === SAMPLE_ROW_KEY) return;
+      const next = c.kind === "hideMany" ? { ...c, projectIds: c.projectIds.filter((id) => id !== SAMPLE_ROW_KEY) } : c;
+      if (next.kind === "hideMany" && next.projectIds.length === 0) return;
       // The org and the account are the ones current when the change starts,
       // never ones read later.
-      if (writable) mutate({ change: c, orgId, owner: currentSessionOwner() });
+      if (writable) mutate({ change: next, orgId, owner: currentSessionOwner() });
     },
     [writable, mutate, orgId],
   );
@@ -172,6 +176,7 @@ export function useSidebarProjectPrefs(): SidebarProjectPrefsView {
       retry: () => void refetch(),
       setPinned: (projectId, on) => change({ kind: "pin", projectId, on }),
       setHidden: (projectId, on) => change({ kind: "hide", projectId, on }),
+      setHiddenMany: (projectIds, on) => change({ kind: "hideMany", projectIds, on }),
       setShowAll: (on) => change({ kind: "showAll", on }),
       setFilter: (projectIds) => change({ kind: "filter", projectIds }),
       setDefaultScope: (value) => change({ kind: "defaultScope", value }),

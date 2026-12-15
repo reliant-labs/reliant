@@ -31,7 +31,13 @@
 #       s3 publisher cannot set Cache-Control. Every update feed goes LAST so no
 #       client reads a feed before its files. Refuses, uploading nothing, unless
 #       every feed that platform's clients poll is present and names <version>.
-#       DRY_RUN=true prints the plan and uploads nothing. Needs R2_ENDPOINT (and
+#       A versioned key is WRITE-ONCE: each is stored with its sha256 as object
+#       metadata, a key already holding the same bytes is skipped (a re-run that
+#       reused the prebuild), and one holding other bytes (a rebuild of a
+#       published version) is refused before anything uploads. The edge keeps a
+#       versioned key a year and nothing purges it, so new bytes under an old key
+#       would be served against a feed whose sha512 names them: cut a new
+#       version instead. DRY_RUN=true prints the plan and uploads nothing. Needs R2_ENDPOINT (and
 #       aws creds).
 #
 #       Cache-Control, per object (downloads.reliantlabs.io is Cloudflare in
@@ -41,8 +47,8 @@
 #           forever, so an edge that has it never needs R2 again)
 #         everything else       public, max-age=60
 #           (the update feeds, and anything without the version in its name:
-#           release.yml's Finalize purges the feeds, and a minute bounds how
-#           long a failed purge leaves clients on the previous release)
+#           the edge follows it, so clients read a new release within a minute
+#           with no purge)
 set -euo pipefail
 
 IMMUTABLE_CACHE_CONTROL="public, max-age=31536000, immutable"
@@ -73,7 +79,7 @@ r2_put() {
 
 # The update feeds electron-builder writes per platform, which clients poll. The
 # Windows feed is `<channel>.yml`, not `<channel>-win.yml`; Linux arm64 has its own
-# (release.yml's "Purge Cloudflare CDN cache" step lists the same set).
+# (.github/scripts/check-release-health.mjs reads the same set).
 feeds_for() {
   case "$1" in
     mac) echo "$2-mac.yml" ;;
@@ -98,6 +104,26 @@ cache_control_for() {
     "Reliant-${2#v}-"*) echo "$IMMUTABLE_CACHE_CONTROL" ;;
     *) echo "$SHORT_CACHE_CONTROL" ;;
   esac
+}
+
+# sha256_of <file>: its hex sha256 (sha256sum on Linux and Git Bash, shasum on macOS).
+sha256_of() {
+  if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+}
+
+# r2_sha256 <key>: the sha256 metadata of s3://downloads/<key>, "absent" when there
+# is no such object, "None" when it has no sha256; any other failure is fatal
+# (never treat "could not tell" as "absent").
+r2_sha256() {
+  local out
+  if out="$(aws s3api head-object --bucket downloads --key "$1" --endpoint-url "$R2_ENDPOINT" \
+    --query Metadata.sha256 --output text 2>&1)"; then
+    echo "$out"
+  elif grep -q '(404)\|Not Found' <<< "$out"; then
+    echo absent
+  else
+    die "cannot tell whether s3://downloads/$1 exists: $out"
+  fi
 }
 
 # content_type_for <file>: what electron-builder's s3 publisher stored it as
@@ -197,12 +223,33 @@ cmd_publish() {
     [ "$got" = "${version#v}" ] || die "update feed $f names version '${got:-<none>}', not ${version#v}"
   done
   [ "${DRY_RUN:-}" = true ] || [ -n "${R2_ENDPOINT:-}" ] || die "R2_ENDPOINT is not set"
+  # Write-once: every versioned key is checked before the first upload. Plain
+  # strings, not associative arrays: the mac job's bash may be 3.2.
+  local skip=" " have sum
+  local -a meta
+  for f in "${files[@]}"; do
+    [ "$(cache_control_for "$f" "$version")" = "$IMMUTABLE_CACHE_CONTROL" ] || continue
+    [ "${DRY_RUN:-}" = true ] && continue
+    sum="$(sha256_of "$f")"
+    have="$(r2_sha256 "$f")"
+    if [ "$have" = "$sum" ]; then
+      skip="$skip$f "
+    elif [ "$have" != absent ]; then
+      die "s3://downloads/$f is already published with other bytes (sha256 $have, this build $sum): a versioned key is served from the edge for a year and never purged, so it is write-once. Cut a new version, or re-run with the build that published it"
+    fi
+  done
   for f in "${files[@]}" "${feeds[@]}"; do
     cc="$(cache_control_for "$f" "$version")"
+    if [[ "$skip" == *" $f "* ]]; then
+      echo "publish $f: already published with these bytes, skipped"
+      continue
+    fi
     echo "publish $f ($cc)"
+    meta=()
+    [ "$cc" != "$IMMUTABLE_CACHE_CONTROL" ] || [ "${DRY_RUN:-}" = true ] || meta=(--metadata "sha256=$(sha256_of "$f")")
     [ "${DRY_RUN:-}" = true ] ||
       r2_put "$f" "s3://downloads/$f" --endpoint-url "$R2_ENDPOINT" --acl public-read --only-show-errors \
-        --cache-control "$cc" --content-type "$(content_type_for "$f")" ||
+        --cache-control "$cc" --content-type "$(content_type_for "$f")" ${meta[@]+"${meta[@]}"} ||
       die "cannot upload $f to s3://downloads/$f after 3 attempts"
   done
 }

@@ -27,6 +27,7 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import type { GtmMetricSnapshot } from "@/gen/reliant/v1/gtm_metrics_pb";
 import {
   GtmAssetSchema,
   GtmBusinessModel,
@@ -187,6 +188,8 @@ export interface GtmSampleData {
   /** The org's own domains and repos (GetFirstPartySources), which a SOURCED fact's evidence must be on. */
   firstPartySources: GtmFirstPartySources;
   claims: GtmClaim[];
+  /** Metric values recorded by hand (ListMetricSnapshots): none until a person records one. */
+  metrics: GtmMetricSnapshot[];
 }
 
 const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -692,5 +695,5 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     orgId: DEMO_ORG, domains: ["example.com"], repos: ["github.com/example/"], productNames: ["Sample Roasters"], revision: 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: positioning.updatedAt,
   });
 
-  return { strategies: [...strategies, ...categorized], channels, campaigns, items, assets, library, positioning, positioningRevisions, firstPartySources, claims };
+  return { strategies: [...strategies, ...categorized], channels, campaigns, items, assets, library, positioning, positioningRevisions, firstPartySources, claims, metrics: [] };
 }

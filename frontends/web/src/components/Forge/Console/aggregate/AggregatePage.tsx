@@ -50,21 +50,28 @@ export interface AggregatePageFrameProps {
   totals?: readonly AggregateTotal[];
   /** A DrillDownHint, where this page differs from one project's. */
   hint?: ReactNode;
+  /** Optional controls and secondary navigation for a host embedding this page. */
+  headerActions?: ReactNode;
+  headerNavigation?: ReactNode;
   /** The per-project breakdown (ProjectBreakdown). */
   children: ReactNode;
   testId?: string;
 }
 
 /** An aggregate page: title, scope, optional totals and hint, then the per-project breakdown. */
-export function AggregatePage({ title, mode, count, coverage, totals, hint, children, testId = "aggregate-page" }: AggregatePageFrameProps) {
+export function AggregatePage({ title, mode, count, coverage, totals, hint, headerActions, headerNavigation, children, testId = "aggregate-page" }: AggregatePageFrameProps) {
   const scope = scopeLabel(mode, count);
   return (
     <div className="mx-auto min-w-0 max-w-[var(--page-max)] space-y-5" data-testid={testId}>
       <div>
-        <h1 className="text-title text-ink">{title}</h1>
+        <div className={headerActions ? "flex flex-wrap items-center justify-between gap-2" : undefined}>
+          <h1 className="text-title text-ink">{title}</h1>
+          {headerActions}
+        </div>
         <p className="mt-1 text-ui text-ink-muted" data-testid="aggregate-scope">
           {coverage ? `${scope}, ${coverage}.` : `${scope}.`}
         </p>
+        {headerNavigation && <div className="mt-2 flex flex-wrap items-center gap-4 text-ui">{headerNavigation}</div>}
       </div>
       {totals && totals.length > 0 && <AggregateTotals totals={totals} />}
       {hint}

@@ -93,6 +93,7 @@ connection:
 # validation error, not a run that fails on every event.
 
 actions:
+  - $ref: actions/pr.list_open.yaml
   - $ref: actions/user.get.yaml
   - $ref: actions/issue.create.yaml
   - $ref: actions/issue.get.yaml

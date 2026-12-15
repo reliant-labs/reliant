@@ -61,7 +61,7 @@ func TestReliantCapabilities_PinsRoutingFacts(t *testing.T) {
 		"reliant forge agent skill load forge",
 		"https://github.com/reliant-labs/forge",
 		"Move to Forge",
-		"Not for data science, ML, embedded or game work",
+		"reliant forge agent skill load adopt",
 		"reliant forge obs check <env> --wait --json",
 		"Report \"not proven good\"",
 		"reliant forge db query <env>",
@@ -90,7 +90,7 @@ func TestReliantCapabilities_FrontendOnlyIsFirstClass(t *testing.T) {
 	assert.Less(t, strings.Index(g, "| A frontend that will be deployed"), strings.Index(g, "| Code that keeps running"))
 
 	// Default, not "consider".
-	assert.Contains(t, g, "Default to it for anything that will be deployed — a frontend alone included")
+	assert.Contains(t, g, "Default to it for anything new that will be deployed — a frontend alone included")
 	assert.Contains(t, g, "unless the user named another stack or host")
 
 	// What a frontend-only project concretely gets.
@@ -103,6 +103,31 @@ func TestReliantCapabilities_FrontendOnlyIsFirstClass(t *testing.T) {
 		"custom domains",
 	} {
 		assert.Contains(t, g, want)
+	}
+}
+
+// The failure this guards against: an agent in an existing repo reads forge as
+// "only for new code" and tells the user their stack is unsupported, when forge
+// adopts any repo without a rewrite (monitoring, recorded deploys, deploys of
+// its own Dockerfile). The guide must route existing code to the adopt skill,
+// keep porting as an opt-in, and never carry the old blanket exclusions.
+func TestReliantCapabilities_ExistingCodebaseIsAdoptedNotTurnedAway(t *testing.T) {
+	g := strings.Join(strings.Fields(reliantCapabilities), " ")
+
+	for _, want := range []string{
+		"An existing codebase, in any language on any host, needs no rewrite",
+		"reliant forge agent skill load adopt",
+		"start at the step that helps",
+		"instead of calling a stack unsupported",
+		"Port only when asked (the Move to Forge workflow)",
+	} {
+		assert.Contains(t, g, want)
+	}
+	for _, gone := range []string{
+		"existing codebase with its own stack",
+		"Not for data science, ML, embedded or game work",
+	} {
+		assert.NotContains(t, g, gone)
 	}
 }
 

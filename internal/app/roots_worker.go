@@ -88,9 +88,12 @@ type Worker struct {
 	RunRetention *RunRetention
 	// ProjectPurge purges deleted projects once their restore window ends.
 	ProjectPurge *ProjectPurge
-	Recorder     *AccountRecorder
-	Streaming    *StreamingHub
-	Temporal     *TemporalClient
+	// ProjectAppDeletions retries the hosted-app deletions of deleted
+	// projects the control plane did not answer.
+	ProjectAppDeletions *ProjectAppDeletions
+	Recorder            *AccountRecorder
+	Streaming           *StreamingHub
+	Temporal            *TemporalClient
 	// Feed publishes the repository's user and chat updates; it has no
 	// lifecycle, and orders the hubs after the Temporal client. NATS starts
 	// before the client, which publishes stop nudges on it (stopnudge).

@@ -460,7 +460,7 @@ func TestCatalogServesValueTypes(t *testing.T) {
 		Kinds: []reliantv1.CatalogEntryKind{reliantv1.CatalogEntryKind_CATALOG_ENTRY_KIND_TYPE}, PageSize: 100,
 	}))
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"github.repository", "github.label", "github.user", "github.installation"}, entryRefs(list.Msg.GetEntries()))
+	assert.ElementsMatch(t, []string{"github.repository", "github.label", "github.user", "github.installation", "reliant_cloud.project"}, entryRefs(list.Msg.GetEntries()))
 	for _, e := range list.Msg.GetEntries() {
 		assert.Equal(t, reliantv1.CatalogEntryKind_CATALOG_ENTRY_KIND_TYPE, e.GetKind())
 	}

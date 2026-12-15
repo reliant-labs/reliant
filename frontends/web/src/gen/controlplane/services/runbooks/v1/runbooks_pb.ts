@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/runbooks/v1/runbooks.proto.
  */
 export const file_services_runbooks_v1_runbooks: GenFile = /*@__PURE__*/
-  fileDesc("CiNzZXJ2aWNlcy9ydW5ib29rcy92MS9ydW5ib29rcy5wcm90bxIPY29udHJvbHBsYW5lLnYxIk4KDFJ1bmJvb2tCaW5kcxIOCgZhbGVydHMYASADKAkSEAoIc2VydmljZXMYAiADKAkSDgoGaXNzdWVzGAMgAygJEgwKBGVudnMYBCADKAkiiQEKDVJ1bmJvb2tBdXRob3ISMAoEa2luZBgBIAEoDjIiLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rQXV0aG9yS2luZBIPCgd1c2VyX2lkGAIgASgJEg0KBWVtYWlsGAMgASgJEhQKDGFnZW50X3J1bl9pZBgEIAEoCRIQCgh0b2tlbl9pZBgFIAEoCSKmAQoOUnVuYm9va1NvdXJjZXMSJAoJaXNzdWVfaWRzGAEgAygJQhG6SA6SAQsQMiIHcgUQARiAARIkCgl0cmFjZV9pZHMYAiADKAlCEbpIDpIBCxAyIgdyBRABGIABEiMKB3ByX3VybHMYAyADKAlCErpID5IBDBAUIghyBhiAEIgBARIjCghjaGF0X2lkcxgEIAMoCUIRukgOkgELEBQiB3IFEAEYgAEiiAEKDVJ1bmJvb2tSZXZpZXcSGAoQcmV2aWV3ZXJfdXNlcl9pZBgBIAEoCRIWCg5yZXZpZXdlcl9lbWFpbBgCIAEoCRIvCgtyZXZpZXdlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMY29udGVudF9oYXNoGAQgASgJIokDCg9SdW5ib29rUmV2aXNpb24SCgoCaWQYASABKAkSDwoHcGFnZV9pZBgCIAEoCRIOCgZudW1iZXIYAyABKAUSDwoHY29udGVudBgEIAEoCRIUCgxjb250ZW50X2hhc2gYBSABKAkSLgoGYXV0aG9yGAYgASgLMh4uY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tBdXRob3ISMAoHc291cmNlcxgHIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rU291cmNlcxIPCgdtZXNzYWdlGAggASgJEiEKGXJldmVydGVkX2Zyb21fcmV2aXNpb25faWQYCSABKAkSLAoFdHJ1c3QYCiABKA4yHS5jb250cm9scGxhbmUudjEuUnVuYm9va1RydXN0Ei4KBnJldmlldxgLIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rUmV2aWV3Ei4KCmNyZWF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIqQDCgtSdW5ib29rUGFnZRIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSEgoKcHJvamVjdF9pZBgDIAEoCRIMCgRuYW1lGAQgASgJEhMKC2Rlc2NyaXB0aW9uGAUgASgJEioKBGtpbmQYBiABKA4yHC5jb250cm9scGxhbmUudjEuUnVuYm9va0tpbmQSLAoFYmluZHMYByABKAsyHS5jb250cm9scGxhbmUudjEuUnVuYm9va0JpbmRzEg0KBWxpbmtzGAggAygJEjIKCHJldmlzaW9uGAkgASgLMiAuY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tSZXZpc2lvbhIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgthcmNoaXZlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMYXJjaGl2ZV9ub3RlGA0gASgJIi8KDlJ1bmJvb2tXYXJuaW5nEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCSKzAQoPUnVuYm9va0xvZ0VudHJ5EgoKAmlkGAEgASgJEiYKAmF0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIKCgJvcBgDIAEoCRIPCgdzdWJqZWN0GAQgASgJEhIKCnBhZ2VfbmFtZXMYBSADKAkSLQoFYWN0b3IYBiABKAsyHi5jb250cm9scGxhbmUudjEuUnVuYm9va0F1dGhvchIMCgRsaW5lGAcgASgJIroCChBMaXN0UGFnZXNSZXF1ZXN0EhoKBm9yZ19pZBgBIAEoCUIKukgHcgUQARiAARIcCgpwcm9qZWN0X2lkGAIgASgJQgi6SAVyAxiAARI5CgRraW5kGAMgASgOMhwuY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tLaW5kQgi6SAWCAQIQAUgAiAEBEjsKBXRydXN0GAQgASgOMh0uY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tUcnVzdEIIukgFggECEAFIAYgBARIbCgR0ZXh0GAUgASgJQgi6SAVyAxiAAkgCiAEBEh0KCXBhZ2Vfc2l6ZRgGIAEoBUIKukgHGgUY9AMoABIcCgpwYWdlX3Rva2VuGAcgASgJQgi6SAVyAxiABEIHCgVfa2luZEIICgZfdHJ1c3RCBwoFX3RleHQiWQoRTGlzdFBhZ2VzUmVzcG9uc2USKwoFcGFnZXMYASADKAsyHC5jb250cm9scGxhbmUudjEuUnVuYm9va1BhZ2USFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIpoBCg5HZXRQYWdlUmVxdWVzdBIaCgZvcmdfaWQYASABKAlCCrpIB3IFEAEYgAESHAoKcHJvamVjdF9pZBgCIAEoCUIIukgFcgMYgAESGAoEbmFtZRgDIAEoCUIKukgHcgUQARjIARIkCgtyZXZpc2lvbl9pZBgEIAEoCUIKukgHcgUQARiAAUgAiAEBQg4KDF9yZXZpc2lvbl9pZCI9Cg9HZXRQYWdlUmVzcG9uc2USKgoEcGFnZRgBIAEoCzIcLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rUGFnZSLAAQoUTGlzdFJldmlzaW9uc1JlcXVlc3QSGgoGb3JnX2lkGAEgASgJQgq6SAdyBRABGIABEhwKCnByb2plY3RfaWQYAiABKAlCCLpIBXIDGIABEhgKBG5hbWUYAyABKAlCCrpIB3IFEAEYyAESFwoPaW5jbHVkZV9jb250ZW50GAQgASgIEh0KCXBhZ2Vfc2l6ZRgFIAEoBUIKukgHGgUYyAEoABIcCgpwYWdlX3Rva2VuGAYgASgJQgi6SAVyAxiABCJlChVMaXN0UmV2aXNpb25zUmVzcG9uc2USMwoJcmV2aXNpb25zGAEgAygLMiAuY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tSZXZpc2lvbhIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAki+QEKDlB1dFBhZ2VSZXF1ZXN0EhoKBm9yZ19pZBgBIAEoCUIKukgHcgUQARiAARIcCgpwcm9qZWN0X2lkGAIgASgJQgi6SAVyAxiAARIcCgdjb250ZW50GAMgASgJQgu6SAhyBhABKICAEBIiChBiYXNlX3JldmlzaW9uX2lkGAQgASgJQgi6SAVyAxiAARIZCgdtZXNzYWdlGAUgASgJQgi6SAVyAxj0AxIwCgdzb3VyY2VzGAYgASgLMh8uY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tTb3VyY2VzEh4KDGFnZW50X3J1bl9pZBgHIAEoCUIIukgFcgMYgAEicAoPUHV0UGFnZVJlc3BvbnNlEioKBHBhZ2UYASABKAsyHC5jb250cm9scGxhbmUudjEuUnVuYm9va1BhZ2USMQoId2FybmluZ3MYAiADKAsyHy5jb250cm9scGxhbmUudjEuUnVuYm9va1dhcm5pbmcidgoVUmV2aWV3UmV2aXNpb25SZXF1ZXN0EhoKBm9yZ19pZBgBIAEoCUIKukgHcgUQARiAARIfCgtyZXZpc2lvbl9pZBgCIAEoCUIKukgHcgUQARiAARIgCgxjb250ZW50X2hhc2gYAyABKAlCCrpIB3IFEAEYgAEieAoWUmV2aWV3UmV2aXNpb25SZXNwb25zZRIqCgRwYWdlGAEgASgLMhwuY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tQYWdlEjIKCHJldmlzaW9uGAIgASgLMiAuY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tSZXZpc2lvbiLJAQoRUmV2ZXJ0UGFnZVJlcXVlc3QSGgoGb3JnX2lkGAEgASgJQgq6SAdyBRABGIABEhwKCnByb2plY3RfaWQYAiABKAlCCLpIBXIDGIABEhgKBG5hbWUYAyABKAlCCrpIB3IFEAEYyAESHwoLcmV2aXNpb25faWQYBCABKAlCCrpIB3IFEAEYgAESJAoQYmFzZV9yZXZpc2lvbl9pZBgFIAEoCUIKukgHcgUQARiAARIZCgdtZXNzYWdlGAYgASgJQgi6SAVyAxj0AyJAChJSZXZlcnRQYWdlUmVzcG9uc2USKgoEcGFnZRgBIAEoCzIcLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rUGFnZSKAAQoSQXJjaGl2ZVBhZ2VSZXF1ZXN0EhoKBm9yZ19pZBgBIAEoCUIKukgHcgUQARiAARIcCgpwcm9qZWN0X2lkGAIgASgJQgi6SAVyAxiAARIYCgRuYW1lGAMgASgJQgq6SAdyBRABGMgBEhYKBG5vdGUYBCABKAlCCLpIBXIDGPQDIkEKE0FyY2hpdmVQYWdlUmVzcG9uc2USKgoEcGFnZRgBIAEoCzIcLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rUGFnZSL3AgoTUmVzb2x2ZVBhZ2VzUmVxdWVzdBIaCgZvcmdfaWQYASABKAlCCrpIB3IFEAEYgAESHAoKcHJvamVjdF9pZBgCIAEoCUIIukgFcgMYgAESFwoFYWxlcnQYAyABKAlCCLpIBXIDGMgBEhkKB3NlcnZpY2UYBCABKAlCCLpIBXIDGMgBEhcKBWlzc3VlGAUgASgJQgi6SAVyAxiAARIjChFpc3N1ZV9maW5nZXJwcmludBgGIAEoCUIIukgFcgMYgAESFQoDZW52GAcgASgJQgi6SAVyAxiAATqcAbpImAEalQEKEXJlc29sdmVfcGFnZXMua2V5EiRuYW1lIGFuIGFsZXJ0LCBhIHNlcnZpY2Ugb3IgYW4gaXNzdWUaWnRoaXMuYWxlcnQgIT0gJycgfHwgdGhpcy5zZXJ2aWNlICE9ICcnIHx8IHRoaXMuaXNzdWUgIT0gJycgfHwgdGhpcy5pc3N1ZV9maW5nZXJwcmludCAhPSAnJyJLChRSZXNvbHZlUGFnZXNSZXNwb25zZRIzCgVwYWdlcxgBIAMoCzIkLmNvbnRyb2xwbGFuZS52MS5SZXNvbHZlZFJ1bmJvb2tQYWdlIlIKE1Jlc29sdmVkUnVuYm9va1BhZ2USKgoEcGFnZRgBIAEoCzIcLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rUGFnZRIPCgdtYXRjaGVkGAIgAygJIrkBCg5MaXN0TG9nUmVxdWVzdBIaCgZvcmdfaWQYASABKAlCCrpIB3IFEAEYgAESHAoKcHJvamVjdF9pZBgCIAEoCUIIukgFcgMYgAESIgoJcGFnZV9uYW1lGAMgASgJQgq6SAdyBRABGMgBSACIAQESHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRj0AygAEhwKCnBhZ2VfdG9rZW4YBSABKAlCCLpIBXIDGIAEQgwKCl9wYWdlX25hbWUiXQoPTGlzdExvZ1Jlc3BvbnNlEjEKB2VudHJpZXMYASADKAsyIC5jb250cm9scGxhbmUudjEuUnVuYm9va0xvZ0VudHJ5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSqRAQoLUnVuYm9va0tpbmQSHAoYUlVOQk9PS19LSU5EX1VOU1BFQ0lGSUVEEAASFgoSUlVOQk9PS19LSU5EX0FMRVJUEAESGAoUUlVOQk9PS19LSU5EX1NFUlZJQ0UQAhIbChdSVU5CT09LX0tJTkRfREVQRU5ERU5DWRADEhUKEVJVTkJPT0tfS0lORF9QQUdFEAQqZwoMUnVuYm9va1RydXN0Eh0KGVJVTkJPT0tfVFJVU1RfVU5TUEVDSUZJRUQQABIcChhSVU5CT09LX1RSVVNUX1VOUkVWSUVXRUQQARIaChZSVU5CT09LX1RSVVNUX1JFVklFV0VEEAIqdwoRUnVuYm9va0F1dGhvcktpbmQSIwofUlVOQk9PS19BVVRIT1JfS0lORF9VTlNQRUNJRklFRBAAEh4KGlJVTkJPT0tfQVVUSE9SX0tJTkRfTUVNQkVSEAESHQoZUlVOQk9PS19BVVRIT1JfS0lORF9BR0VOVBACMs0KCg9SdW5ib29rc1NlcnZpY2USXwoJTGlzdFBhZ2VzEiEuY29udHJvbHBsYW5lLnYxLkxpc3RQYWdlc1JlcXVlc3QaIi5jb250cm9scGxhbmUudjEuTGlzdFBhZ2VzUmVzcG9uc2UiC5ACAaK7GAQIARgBElkKB0dldFBhZ2USHy5jb250cm9scGxhbmUudjEuR2V0UGFnZVJlcXVlc3QaIC5jb250cm9scGxhbmUudjEuR2V0UGFnZVJlc3BvbnNlIguQAgGiuxgECAEYARJrCg1MaXN0UmV2aXNpb25zEiUuY29udHJvbHBsYW5lLnYxLkxpc3RSZXZpc2lvbnNSZXF1ZXN0GiYuY29udHJvbHBsYW5lLnYxLkxpc3RSZXZpc2lvbnNSZXNwb25zZSILkAIBorsYBAgBGAESsAEKB1B1dFBhZ2USHy5jb250cm9scGxhbmUudjEuUHV0UGFnZVJlcXVlc3QaIC5jb250cm9scGxhbmUudjEuUHV0UGFnZVJlc3BvbnNlImKiuxheCAE6WgoFd3JpdGUSNAoMcnVuYm9va19wYWdlEhByZXNwb25zZS5wYWdlLmlkGhJyZXNwb25zZS5wYWdlLm5hbWUiBm9yZ19pZCoKcHJvamVjdF9pZCoHbWVzc2FnZRK+AQoOUmV2aWV3UmV2aXNpb24SJi5jb250cm9scGxhbmUudjEuUmV2aWV3UmV2aXNpb25SZXF1ZXN0GicuY29udHJvbHBsYW5lLnYxLlJldmlld1JldmlzaW9uUmVzcG9uc2UiW6K7GFcIATpTCgZyZXZpZXcSMwoQcnVuYm9va19yZXZpc2lvbhILcmV2aXNpb25faWQaEnJlc3BvbnNlLnBhZ2UubmFtZSIGb3JnX2lkKgxjb250ZW50X2hhc2gSsAEKClJldmVydFBhZ2USIi5jb250cm9scGxhbmUudjEuUmV2ZXJ0UGFnZVJlcXVlc3QaIy5jb250cm9scGxhbmUudjEuUmV2ZXJ0UGFnZVJlc3BvbnNlIlmiuxhVCAE6UQoGcmV2ZXJ0EiYKDHJ1bmJvb2tfcGFnZRIQcmVzcG9uc2UucGFnZS5pZBoEbmFtZSIGb3JnX2lkKgpwcm9qZWN0X2lkKgtyZXZpc2lvbl9pZBKtAQoLQXJjaGl2ZVBhZ2USIy5jb250cm9scGxhbmUudjEuQXJjaGl2ZVBhZ2VSZXF1ZXN0GiQuY29udHJvbHBsYW5lLnYxLkFyY2hpdmVQYWdlUmVzcG9uc2UiU6K7GE8IATpLCgdhcmNoaXZlEiYKDHJ1bmJvb2tfcGFnZRIQcmVzcG9uc2UucGFnZS5pZBoEbmFtZSIGb3JnX2lkKgpwcm9qZWN0X2lkKgRub3RlEmgKDFJlc29sdmVQYWdlcxIkLmNvbnRyb2xwbGFuZS52MS5SZXNvbHZlUGFnZXNSZXF1ZXN0GiUuY29udHJvbHBsYW5lLnYxLlJlc29sdmVQYWdlc1Jlc3BvbnNlIguQAgGiuxgECAEYARJZCgdMaXN0TG9nEh8uY29udHJvbHBsYW5lLnYxLkxpc3RMb2dSZXF1ZXN0GiAuY29udHJvbHBsYW5lLnYxLkxpc3RMb2dSZXNwb25zZSILkAIBorsYBAgBGAEadYK1GHEKD1J1bmJvb2tzU2VydmljZRIFMS4wLjAaV0hvc3RlZCBydW5ib29rIHBhZ2VzOiByZXZpc2lvbnMsIHJldmlldywgcmV2ZXJ0LCBiaW5kaW5nIHJlc29sdXRpb24gYW5kIHRoZSBydW5ib29rIGxvZ0LXAQoTY29tLmNvbnRyb2xwbGFuZS52MUINUnVuYm9va3NQcm90b1ABWlRnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvcnVuYm9va3MvdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("CiNzZXJ2aWNlcy9ydW5ib29rcy92MS9ydW5ib29rcy5wcm90bxIPY29udHJvbHBsYW5lLnYxIk4KDFJ1bmJvb2tCaW5kcxIOCgZhbGVydHMYASADKAkSEAoIc2VydmljZXMYAiADKAkSDgoGaXNzdWVzGAMgAygJEgwKBGVudnMYBCADKAkiiQEKDVJ1bmJvb2tBdXRob3ISMAoEa2luZBgBIAEoDjIiLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rQXV0aG9yS2luZBIPCgd1c2VyX2lkGAIgASgJEg0KBWVtYWlsGAMgASgJEhQKDGFnZW50X3J1bl9pZBgEIAEoCRIQCgh0b2tlbl9pZBgFIAEoCSKmAQoOUnVuYm9va1NvdXJjZXMSJAoJaXNzdWVfaWRzGAEgAygJQhG6SA6SAQsQMiIHcgUQARiAARIkCgl0cmFjZV9pZHMYAiADKAlCEbpIDpIBCxAyIgdyBRABGIABEiMKB3ByX3VybHMYAyADKAlCErpID5IBDBAUIghyBhiAEIgBARIjCghjaGF0X2lkcxgEIAMoCUIRukgOkgELEBQiB3IFEAEYgAEiiAEKDVJ1bmJvb2tSZXZpZXcSGAoQcmV2aWV3ZXJfdXNlcl9pZBgBIAEoCRIWCg5yZXZpZXdlcl9lbWFpbBgCIAEoCRIvCgtyZXZpZXdlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMY29udGVudF9oYXNoGAQgASgJIokDCg9SdW5ib29rUmV2aXNpb24SCgoCaWQYASABKAkSDwoHcGFnZV9pZBgCIAEoCRIOCgZudW1iZXIYAyABKAUSDwoHY29udGVudBgEIAEoCRIUCgxjb250ZW50X2hhc2gYBSABKAkSLgoGYXV0aG9yGAYgASgLMh4uY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tBdXRob3ISMAoHc291cmNlcxgHIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rU291cmNlcxIPCgdtZXNzYWdlGAggASgJEiEKGXJldmVydGVkX2Zyb21fcmV2aXNpb25faWQYCSABKAkSLAoFdHJ1c3QYCiABKA4yHS5jb250cm9scGxhbmUudjEuUnVuYm9va1RydXN0Ei4KBnJldmlldxgLIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rUmV2aWV3Ei4KCmNyZWF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIrEECgtSdW5ib29rUGFnZRIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSEgoKcHJvamVjdF9pZBgDIAEoCRIMCgRuYW1lGAQgASgJEhMKC2Rlc2NyaXB0aW9uGAUgASgJEioKBGtpbmQYBiABKA4yHC5jb250cm9scGxhbmUudjEuUnVuYm9va0tpbmQSLAoFYmluZHMYByABKAsyHS5jb250cm9scGxhbmUudjEuUnVuYm9va0JpbmRzEg0KBWxpbmtzGAggAygJEjIKCHJldmlzaW9uGAkgASgLMiAuY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tSZXZpc2lvbhIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgthcmNoaXZlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMYXJjaGl2ZV9ub3RlGA0gASgJEiwKBXN0b3JlGA4gASgOMh0uY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tTdG9yZRIMCgRwYXRoGA8gASgJEhEKCWdlbmVyYXRlZBgQIAEoCBIOCgZsZWdhY3kYESABKAgSEwoLZW52aXJvbm1lbnQYEiABKAkSFwoPcmVsZWFzZV92ZXJzaW9uGBMgASgJIi8KDlJ1bmJvb2tXYXJuaW5nEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCSKzAQoPUnVuYm9va0xvZ0VudHJ5EgoKAmlkGAEgASgJEiYKAmF0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIKCgJvcBgDIAEoCRIPCgdzdWJqZWN0GAQgASgJEhIKCnBhZ2VfbmFtZXMYBSADKAkSLQoFYWN0b3IYBiABKAsyHi5jb250cm9scGxhbmUudjEuUnVuYm9va0F1dGhvchIMCgRsaW5lGAcgASgJIpMDChBMaXN0UGFnZXNSZXF1ZXN0EhoKBm9yZ19pZBgBIAEoCUIKukgHcgUQARiAARIcCgpwcm9qZWN0X2lkGAIgASgJQgi6SAVyAxiAARI5CgRraW5kGAMgASgOMhwuY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tLaW5kQgi6SAWCAQIQAUgAiAEBEjsKBXRydXN0GAQgASgOMh0uY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tUcnVzdEIIukgFggECEAFIAYgBARIbCgR0ZXh0GAUgASgJQgi6SAVyAxiAAkgCiAEBEh0KCXBhZ2Vfc2l6ZRgGIAEoBUIKukgHGgUY9AMoABIcCgpwYWdlX3Rva2VuGAcgASgJQgi6SAVyAxiABBJACgZzdG9yZXMYCCADKA4yHS5jb250cm9scGxhbmUudjEuUnVuYm9va1N0b3JlQhG6SA6SAQsQAiIHggEEEAEgABIVCgNlbnYYCSABKAlCCLpIBXIDGIABQgcKBV9raW5kQggKBl90cnVzdEIHCgVfdGV4dCJZChFMaXN0UGFnZXNSZXNwb25zZRIrCgVwYWdlcxgBIAMoCzIcLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rUGFnZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAki+gEKDkdldFBhZ2VSZXF1ZXN0EhoKBm9yZ19pZBgBIAEoCUIKukgHcgUQARiAARIcCgpwcm9qZWN0X2lkGAIgASgJQgi6SAVyAxiAARIYCgRuYW1lGAMgASgJQgq6SAdyBRABGMgBEiQKC3JldmlzaW9uX2lkGAQgASgJQgq6SAdyBRABGIABSACIAQESPQoFc3RvcmUYBSABKA4yHS5jb250cm9scGxhbmUudjEuUnVuYm9va1N0b3JlQgq6SAeCAQQQASAASAGIAQESFQoDZW52GAYgASgJQgi6SAVyAxiAAUIOCgxfcmV2aXNpb25faWRCCAoGX3N0b3JlIj0KD0dldFBhZ2VSZXNwb25zZRIqCgRwYWdlGAEgASgLMhwuY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tQYWdlIsABChRMaXN0UmV2aXNpb25zUmVxdWVzdBIaCgZvcmdfaWQYASABKAlCCrpIB3IFEAEYgAESHAoKcHJvamVjdF9pZBgCIAEoCUIIukgFcgMYgAESGAoEbmFtZRgDIAEoCUIKukgHcgUQARjIARIXCg9pbmNsdWRlX2NvbnRlbnQYBCABKAgSHQoJcGFnZV9zaXplGAUgASgFQgq6SAcaBRjIASgAEhwKCnBhZ2VfdG9rZW4YBiABKAlCCLpIBXIDGIAEImUKFUxpc3RSZXZpc2lvbnNSZXNwb25zZRIzCglyZXZpc2lvbnMYASADKAsyIC5jb250cm9scGxhbmUudjEuUnVuYm9va1JldmlzaW9uEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSL5AQoOUHV0UGFnZVJlcXVlc3QSGgoGb3JnX2lkGAEgASgJQgq6SAdyBRABGIABEhwKCnByb2plY3RfaWQYAiABKAlCCLpIBXIDGIABEhwKB2NvbnRlbnQYAyABKAlCC7pICHIGEAEogIAQEiIKEGJhc2VfcmV2aXNpb25faWQYBCABKAlCCLpIBXIDGIABEhkKB21lc3NhZ2UYBSABKAlCCLpIBXIDGPQDEjAKB3NvdXJjZXMYBiABKAsyHy5jb250cm9scGxhbmUudjEuUnVuYm9va1NvdXJjZXMSHgoMYWdlbnRfcnVuX2lkGAcgASgJQgi6SAVyAxiAASJwCg9QdXRQYWdlUmVzcG9uc2USKgoEcGFnZRgBIAEoCzIcLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rUGFnZRIxCgh3YXJuaW5ncxgCIAMoCzIfLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rV2FybmluZyJ2ChVSZXZpZXdSZXZpc2lvblJlcXVlc3QSGgoGb3JnX2lkGAEgASgJQgq6SAdyBRABGIABEh8KC3JldmlzaW9uX2lkGAIgASgJQgq6SAdyBRABGIABEiAKDGNvbnRlbnRfaGFzaBgDIAEoCUIKukgHcgUQARiAASJ4ChZSZXZpZXdSZXZpc2lvblJlc3BvbnNlEioKBHBhZ2UYASABKAsyHC5jb250cm9scGxhbmUudjEuUnVuYm9va1BhZ2USMgoIcmV2aXNpb24YAiABKAsyIC5jb250cm9scGxhbmUudjEuUnVuYm9va1JldmlzaW9uIskBChFSZXZlcnRQYWdlUmVxdWVzdBIaCgZvcmdfaWQYASABKAlCCrpIB3IFEAEYgAESHAoKcHJvamVjdF9pZBgCIAEoCUIIukgFcgMYgAESGAoEbmFtZRgDIAEoCUIKukgHcgUQARjIARIfCgtyZXZpc2lvbl9pZBgEIAEoCUIKukgHcgUQARiAARIkChBiYXNlX3JldmlzaW9uX2lkGAUgASgJQgq6SAdyBRABGIABEhkKB21lc3NhZ2UYBiABKAlCCLpIBXIDGPQDIkAKElJldmVydFBhZ2VSZXNwb25zZRIqCgRwYWdlGAEgASgLMhwuY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tQYWdlIoABChJBcmNoaXZlUGFnZVJlcXVlc3QSGgoGb3JnX2lkGAEgASgJQgq6SAdyBRABGIABEhwKCnByb2plY3RfaWQYAiABKAlCCLpIBXIDGIABEhgKBG5hbWUYAyABKAlCCrpIB3IFEAEYyAESFgoEbm90ZRgEIAEoCUIIukgFcgMY9AMiQQoTQXJjaGl2ZVBhZ2VSZXNwb25zZRIqCgRwYWdlGAEgASgLMhwuY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tQYWdlIrkDChNSZXNvbHZlUGFnZXNSZXF1ZXN0EhoKBm9yZ19pZBgBIAEoCUIKukgHcgUQARiAARIcCgpwcm9qZWN0X2lkGAIgASgJQgi6SAVyAxiAARIXCgVhbGVydBgDIAEoCUIIukgFcgMYyAESGQoHc2VydmljZRgEIAEoCUIIukgFcgMYyAESFwoFaXNzdWUYBSABKAlCCLpIBXIDGIABEiMKEWlzc3VlX2ZpbmdlcnByaW50GAYgASgJQgi6SAVyAxiAARIVCgNlbnYYByABKAlCCLpIBXIDGIABEkAKBnN0b3JlcxgIIAMoDjIdLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rU3RvcmVCEbpIDpIBCxACIgeCAQQQASAAOpwBukiYARqVAQoRcmVzb2x2ZV9wYWdlcy5rZXkSJG5hbWUgYW4gYWxlcnQsIGEgc2VydmljZSBvciBhbiBpc3N1ZRpadGhpcy5hbGVydCAhPSAnJyB8fCB0aGlzLnNlcnZpY2UgIT0gJycgfHwgdGhpcy5pc3N1ZSAhPSAnJyB8fCB0aGlzLmlzc3VlX2ZpbmdlcnByaW50ICE9ICcnIksKFFJlc29sdmVQYWdlc1Jlc3BvbnNlEjMKBXBhZ2VzGAEgAygLMiQuY29udHJvbHBsYW5lLnYxLlJlc29sdmVkUnVuYm9va1BhZ2UiUgoTUmVzb2x2ZWRSdW5ib29rUGFnZRIqCgRwYWdlGAEgASgLMhwuY29udHJvbHBsYW5lLnYxLlJ1bmJvb2tQYWdlEg8KB21hdGNoZWQYAiADKAkiuQEKDkxpc3RMb2dSZXF1ZXN0EhoKBm9yZ19pZBgBIAEoCUIKukgHcgUQARiAARIcCgpwcm9qZWN0X2lkGAIgASgJQgi6SAVyAxiAARIiCglwYWdlX25hbWUYAyABKAlCCrpIB3IFEAEYyAFIAIgBARIdCglwYWdlX3NpemUYBCABKAVCCrpIBxoFGPQDKAASHAoKcGFnZV90b2tlbhgFIAEoCUIIukgFcgMYgARCDAoKX3BhZ2VfbmFtZSJdCg9MaXN0TG9nUmVzcG9uc2USMQoHZW50cmllcxgBIAMoCzIgLmNvbnRyb2xwbGFuZS52MS5SdW5ib29rTG9nRW50cnkSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJKpEBCgtSdW5ib29rS2luZBIcChhSVU5CT09LX0tJTkRfVU5TUEVDSUZJRUQQABIWChJSVU5CT09LX0tJTkRfQUxFUlQQARIYChRSVU5CT09LX0tJTkRfU0VSVklDRRACEhsKF1JVTkJPT0tfS0lORF9ERVBFTkRFTkNZEAMSFQoRUlVOQk9PS19LSU5EX1BBR0UQBCpnCgxSdW5ib29rVHJ1c3QSHQoZUlVOQk9PS19UUlVTVF9VTlNQRUNJRklFRBAAEhwKGFJVTkJPT0tfVFJVU1RfVU5SRVZJRVdFRBABEhoKFlJVTkJPT0tfVFJVU1RfUkVWSUVXRUQQAipfCgxSdW5ib29rU3RvcmUSHQoZUlVOQk9PS19TVE9SRV9VTlNQRUNJRklFRBAAEhgKFFJVTkJPT0tfU1RPUkVfSE9TVEVEEAESFgoSUlVOQk9PS19TVE9SRV9SRVBPEAIqdwoRUnVuYm9va0F1dGhvcktpbmQSIwofUlVOQk9PS19BVVRIT1JfS0lORF9VTlNQRUNJRklFRBAAEh4KGlJVTkJPT0tfQVVUSE9SX0tJTkRfTUVNQkVSEAESHQoZUlVOQk9PS19BVVRIT1JfS0lORF9BR0VOVBACMs0KCg9SdW5ib29rc1NlcnZpY2USXwoJTGlzdFBhZ2VzEiEuY29udHJvbHBsYW5lLnYxLkxpc3RQYWdlc1JlcXVlc3QaIi5jb250cm9scGxhbmUudjEuTGlzdFBhZ2VzUmVzcG9uc2UiC5ACAaK7GAQIARgBElkKB0dldFBhZ2USHy5jb250cm9scGxhbmUudjEuR2V0UGFnZVJlcXVlc3QaIC5jb250cm9scGxhbmUudjEuR2V0UGFnZVJlc3BvbnNlIguQAgGiuxgECAEYARJrCg1MaXN0UmV2aXNpb25zEiUuY29udHJvbHBsYW5lLnYxLkxpc3RSZXZpc2lvbnNSZXF1ZXN0GiYuY29udHJvbHBsYW5lLnYxLkxpc3RSZXZpc2lvbnNSZXNwb25zZSILkAIBorsYBAgBGAESsAEKB1B1dFBhZ2USHy5jb250cm9scGxhbmUudjEuUHV0UGFnZVJlcXVlc3QaIC5jb250cm9scGxhbmUudjEuUHV0UGFnZVJlc3BvbnNlImKiuxheCAE6WgoFd3JpdGUSNAoMcnVuYm9va19wYWdlEhByZXNwb25zZS5wYWdlLmlkGhJyZXNwb25zZS5wYWdlLm5hbWUiBm9yZ19pZCoKcHJvamVjdF9pZCoHbWVzc2FnZRK+AQoOUmV2aWV3UmV2aXNpb24SJi5jb250cm9scGxhbmUudjEuUmV2aWV3UmV2aXNpb25SZXF1ZXN0GicuY29udHJvbHBsYW5lLnYxLlJldmlld1JldmlzaW9uUmVzcG9uc2UiW6K7GFcIATpTCgZyZXZpZXcSMwoQcnVuYm9va19yZXZpc2lvbhILcmV2aXNpb25faWQaEnJlc3BvbnNlLnBhZ2UubmFtZSIGb3JnX2lkKgxjb250ZW50X2hhc2gSsAEKClJldmVydFBhZ2USIi5jb250cm9scGxhbmUudjEuUmV2ZXJ0UGFnZVJlcXVlc3QaIy5jb250cm9scGxhbmUudjEuUmV2ZXJ0UGFnZVJlc3BvbnNlIlmiuxhVCAE6UQoGcmV2ZXJ0EiYKDHJ1bmJvb2tfcGFnZRIQcmVzcG9uc2UucGFnZS5pZBoEbmFtZSIGb3JnX2lkKgpwcm9qZWN0X2lkKgtyZXZpc2lvbl9pZBKtAQoLQXJjaGl2ZVBhZ2USIy5jb250cm9scGxhbmUudjEuQXJjaGl2ZVBhZ2VSZXF1ZXN0GiQuY29udHJvbHBsYW5lLnYxLkFyY2hpdmVQYWdlUmVzcG9uc2UiU6K7GE8IATpLCgdhcmNoaXZlEiYKDHJ1bmJvb2tfcGFnZRIQcmVzcG9uc2UucGFnZS5pZBoEbmFtZSIGb3JnX2lkKgpwcm9qZWN0X2lkKgRub3RlEmgKDFJlc29sdmVQYWdlcxIkLmNvbnRyb2xwbGFuZS52MS5SZXNvbHZlUGFnZXNSZXF1ZXN0GiUuY29udHJvbHBsYW5lLnYxLlJlc29sdmVQYWdlc1Jlc3BvbnNlIguQAgGiuxgECAEYARJZCgdMaXN0TG9nEh8uY29udHJvbHBsYW5lLnYxLkxpc3RMb2dSZXF1ZXN0GiAuY29udHJvbHBsYW5lLnYxLkxpc3RMb2dSZXNwb25zZSILkAIBorsYBAgBGAEadYK1GHEKD1J1bmJvb2tzU2VydmljZRIFMS4wLjAaV0hvc3RlZCBydW5ib29rIHBhZ2VzOiByZXZpc2lvbnMsIHJldmlldywgcmV2ZXJ0LCBiaW5kaW5nIHJlc29sdXRpb24gYW5kIHRoZSBydW5ib29rIGxvZ0LXAQoTY29tLmNvbnRyb2xwbGFuZS52MUINUnVuYm9va3NQcm90b1ABWlRnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvcnVuYm9va3MvdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp]);
 
 /**
  * RunbookBinds is a page's frontmatter `binds`: when it applies.
@@ -264,8 +264,13 @@ export const RunbookRevisionSchema: GenMessage<RunbookRevision> = /*@__PURE__*/
   messageDesc(file_services_runbooks_v1_runbooks, 4);
 
 /**
- * RunbookPage is a hosted page: its identity, the parsed frontmatter of its
- * current revision, and that revision.
+ * RunbookPage is a page: its identity, the parsed frontmatter of its current
+ * revision, and that revision.
+ *
+ * A REPO PAGE (store REPO) has no id and no revision history: its revision
+ * carries the page file (content, per the RPC), its content_hash and trust
+ * REVIEWED (the PR that merged it), and nothing else. path, generated, legacy,
+ * environment and release_version say where it came from.
  *
  * @generated from message controlplane.v1.RunbookPage
  */
@@ -338,6 +343,51 @@ export type RunbookPage = Message<"controlplane.v1.RunbookPage"> & {
    * @generated from field: string archive_note = 13;
    */
   archiveNote: string;
+
+  /**
+   * Where the page lives. Servers that predate repo pages leave it unset,
+   * which means HOSTED.
+   *
+   * @generated from field: controlplane.v1.RunbookStore store = 14;
+   */
+  store: RunbookStore;
+
+  /**
+   * A repo page's file in the project, relative to its root
+   * (docs/runbooks/alerts/error-rate_gen.md): where an edit goes, by PR.
+   *
+   * @generated from field: string path = 15;
+   */
+  path: string;
+
+  /**
+   * A repo page forge generates (a *_gen.md file): copy it without _gen to
+   * own it.
+   *
+   * @generated from field: bool generated = 16;
+   */
+  generated: boolean;
+
+  /**
+   * The scaffolded docs/runbook.md that predates docs/runbooks/.
+   *
+   * @generated from field: bool legacy = 17;
+   */
+  legacy: boolean;
+
+  /**
+   * The environment (name) whose running release carried a repo page.
+   *
+   * @generated from field: string environment = 18;
+   */
+  environment: string;
+
+  /**
+   * The version of that release.
+   *
+   * @generated from field: string release_version = 19;
+   */
+  releaseVersion: string;
 };
 
 /**
@@ -355,7 +405,10 @@ export const RunbookPageSchema: GenMessage<RunbookPage> = /*@__PURE__*/
 export type RunbookWarning = Message<"controlplane.v1.RunbookWarning"> & {
   /**
    * Stable: "shadows_repo_page" (a repo page of the running release has this
-   * name; both pages show).
+   * name; both pages show); "legacy_page_rules" (an edit accepted under the
+   * rules the page was written under because the revision it edits already
+   * relied on them: a description over 300 bytes, binds or links values
+   * padded with spaces; the message says what to fix).
    *
    * @generated from field: string code = 1;
    */
@@ -480,6 +533,25 @@ export type ListPagesRequest = Message<"controlplane.v1.ListPagesRequest"> & {
    * @generated from field: string page_token = 7;
    */
   pageToken: string;
+
+  /**
+   * Which stores to list. Empty: HOSTED only, what a client that predates
+   * repo pages expects. Within one name a hosted page lists before the repo
+   * page.
+   *
+   * @generated from field: repeated controlplane.v1.RunbookStore stores = 8;
+   */
+  stores: RunbookStore[];
+
+  /**
+   * The environment (name) whose running release's repo pages to list.
+   * Empty: the running releases of every persistent and self-managed
+   * environment of the project, one page per name, the newest promotion
+   * winning. Hosted pages span environments and are not narrowed by it.
+   *
+   * @generated from field: string env = 9;
+   */
+  env: string;
 };
 
 /**
@@ -533,11 +605,29 @@ export type GetPageRequest = Message<"controlplane.v1.GetPageRequest"> & {
   name: string;
 
   /**
-   * An earlier revision of the page. Unset: the current one.
+   * An earlier revision of the page. Unset: the current one. A hosted page
+   * only: a repo page has no revisions.
    *
    * @generated from field: optional string revision_id = 4;
    */
   revisionId?: string | undefined;
+
+  /**
+   * Which store's page. Unset: HOSTED, what a client that predates repo
+   * pages expects. A name may be taken in both stores; both pages show.
+   *
+   * @generated from field: optional controlplane.v1.RunbookStore store = 5;
+   */
+  store?: RunbookStore | undefined;
+
+  /**
+   * For store REPO: the environment (name) whose running release to read.
+   * Empty: every persistent and self-managed environment, the newest
+   * promotion winning.
+   *
+   * @generated from field: string env = 6;
+   */
+  env: string;
 };
 
 /**
@@ -920,11 +1010,25 @@ export type ResolvePagesRequest = Message<"controlplane.v1.ResolvePagesRequest">
   issueFingerprint: string;
 
   /**
-   * An environment name. Empty: env narrowing is not applied.
+   * An environment name. Empty: env narrowing is not applied. It also
+   * selects the release whose repo pages are resolved: that environment's
+   * running release; empty, those of every persistent and self-managed
+   * environment, one page per name, the newest promotion winning.
    *
    * @generated from field: string env = 7;
    */
   env: string;
+
+  /**
+   * Which stores to resolve. Empty: HOSTED only, what a client that predates
+   * repo pages expects. Repo pages are REVIEWED (by the PR that merged
+   * them), so they order among the reviewed hosted pages; at the same trust
+   * and match count a repo page comes before a hosted one, and a page the
+   * project owns before a generated one.
+   *
+   * @generated from field: repeated controlplane.v1.RunbookStore stores = 8;
+   */
+  stores: RunbookStore[];
 };
 
 /**
@@ -1119,6 +1223,42 @@ export const RunbookTrustSchema: GenEnum<RunbookTrust> = /*@__PURE__*/
   enumDesc(file_services_runbooks_v1_runbooks, 1);
 
 /**
+ * RunbookStore is where a page lives. Every page has exactly one owner (forge
+ * docs/proposals/runbooks.md, section 4).
+ *
+ * @generated from enum controlplane.v1.RunbookStore
+ */
+export enum RunbookStore {
+  /**
+   * @generated from enum value: RUNBOOK_STORE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A hosted page: written live through PutPage, with revisions and review.
+   *
+   * @generated from enum value: RUNBOOK_STORE_HOSTED = 1;
+   */
+  HOSTED = 1,
+
+  /**
+   * A repo page: a file under the project's docs/runbooks/ (or the legacy
+   * docs/runbook.md), carried by the release an environment is running.
+   * Read-only here; it has no revisions, and the PR that merged it is its
+   * review, so its revision reads REVIEWED with no RunbookReview.
+   *
+   * @generated from enum value: RUNBOOK_STORE_REPO = 2;
+   */
+  REPO = 2,
+}
+
+/**
+ * Describes the enum controlplane.v1.RunbookStore.
+ */
+export const RunbookStoreSchema: GenEnum<RunbookStore> = /*@__PURE__*/
+  enumDesc(file_services_runbooks_v1_runbooks, 2);
+
+/**
  * RunbookAuthorKind says who wrote a revision.
  *
  * @generated from enum controlplane.v1.RunbookAuthorKind
@@ -1149,7 +1289,7 @@ export enum RunbookAuthorKind {
  * Describes the enum controlplane.v1.RunbookAuthorKind.
  */
 export const RunbookAuthorKindSchema: GenEnum<RunbookAuthorKind> = /*@__PURE__*/
-  enumDesc(file_services_runbooks_v1_runbooks, 2);
+  enumDesc(file_services_runbooks_v1_runbooks, 3);
 
 /**
  * === RunbooksService (controlplane.v1.RunbooksService) ===
@@ -1157,8 +1297,13 @@ export const RunbookAuthorKindSchema: GenEnum<RunbookAuthorKind> = /*@__PURE__*/
  * Hosted runbook pages: the half of a project's runbooks its members and
  * agents write live, without a pull request (forge
  * docs/proposals/runbooks.md, sections 3, 4, 6, 8 and 9). The other half, repo
- * pages under docs/runbooks/, reach the control plane only through releases;
- * this store never holds a copy of one.
+ * pages under docs/runbooks/, reach the control plane only through releases:
+ * each release bundle carries them (runbooks/), and ListPages, GetPage and
+ * ResolvePages serve those of the release an environment is running, read-only
+ * and marked store REPO, to a request that asks for them (`stores`). A request
+ * that names no store gets hosted pages only, as before repo pages existed.
+ * Writes are hosted only: a hosted page may take a repo page's name (PutPage
+ * warns, "shadows_repo_page"), and both pages show.
  *
  * A PAGE IS A FILE. Its content is markdown with YAML frontmatter, the exact
  * document a repo page holds, so a hosted page can be exported or promoted to

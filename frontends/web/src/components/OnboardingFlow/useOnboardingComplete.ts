@@ -3,6 +3,7 @@
  */
 
 import { ensureDefaultProject } from "./defaultProject";
+export { ensureDefaultProject } from "./defaultProject";
 import { isCloudCompute } from "./types";
 import type { LaunchPlan } from "./types";
 import { homePath, projectChatsPath } from "@/lib/paths";

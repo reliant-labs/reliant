@@ -10,7 +10,7 @@
 
 import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { FolderOpen, GitFork } from "lucide-react";
+import { Cloud, FolderOpen, GitFork } from "lucide-react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AddProjectAction } from "../picker/addProjectActionModel";
@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   daemonLoading: false,
   setup: "connect-machine" as string,
   navigate: vi.fn(),
+  createNoCheckout: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -28,10 +29,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }));
 vi.mock("../../OnboardingFlow/useChatSetup", () => ({ useChatSetup: () => state.setup }));
 vi.mock("../useAddProject", () => ({
-  useAddProject: () => {
+  useAddProject: (opts: { onChooseNew?: () => void }) => {
     const actions: AddProjectAction[] = [
       { kind: "clone", label: "Clone a repository", description: "Create a machine first to clone a repository.", icon: GitFork, onClick: vi.fn(), disabled: !state.machineReachable, lead: true, testId: "add-project-clone" },
       { kind: "open", label: "Open a folder", description: "Connect a machine first.", icon: FolderOpen, onClick: vi.fn(), disabled: !state.machineReachable, lead: false, testId: "add-project-open-folder" },
+      { kind: "new", label: "Start without a repo", description: "Lives in Reliant only.", icon: Cloud, onClick: () => opts.onChooseNew?.(), disabled: false, lead: false, testId: "add-project-no-checkout" },
     ];
     return {
       actions,
@@ -43,6 +45,7 @@ vi.mock("../useAddProject", () => ({
       setChosenCloneDaemonId: vi.fn(),
       cloneRepo: vi.fn(),
       openFolderPath: vi.fn(),
+      createNoCheckoutProject: state.createNoCheckout,
       cloneStatus: null,
     };
   },
@@ -55,7 +58,7 @@ vi.mock("../DirectoryPicker", () => ({ DirectoryPicker: (): ReactNode => null })
 import { useAddProjectDialogStore } from "@/store/addProjectDialogStore";
 import { AddProjectDialog } from "../AddProjectDialog";
 
-function open(method?: "clone" | "folder") {
+function open(method?: "clone" | "folder" | "new") {
   act(() => useAddProjectDialogStore.getState().openAddProject(method));
   return render(<AddProjectDialog />);
 }
@@ -65,6 +68,8 @@ beforeEach(() => {
   state.daemonLoading = false;
   state.setup = "connect-machine";
   state.navigate.mockReset();
+  state.createNoCheckout.mockReset();
+  state.createNoCheckout.mockResolvedValue(undefined);
   act(() => useAddProjectDialogStore.getState().closeAddProject());
 });
 
@@ -78,7 +83,7 @@ describe("the Add project dialog with no machine", () => {
     state.setup = setup;
     open();
     const callout = screen.getByTestId("add-project-needs-machine");
-    expect(callout).toHaveTextContent("Adding a project needs a machine");
+    expect(callout).toHaveTextContent("A repository or folder needs a machine");
     const connect = within(callout).getByRole("link", { name: "Connect a machine" });
     expect(connect).toHaveAttribute("href", href);
     // The tiles still say why each is blocked.
@@ -88,6 +93,24 @@ describe("the Add project dialog with no machine", () => {
     fireEvent.click(connect);
     expect(useAddProjectDialogStore.getState().isOpen).toBe(false);
     expect(state.navigate).toHaveBeenCalledWith({ to: href, search: {} });
+  });
+
+  it("offers Start without a repo beside Connect a machine, and creates one from its name", async () => {
+    open();
+    expect(screen.getByTestId("add-project-needs-machine")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("add-project-no-checkout"));
+    const create = screen.getByTestId("add-project-no-checkout-create");
+    expect(create).toBeDisabled();
+    fireEvent.change(screen.getByTestId("add-project-no-checkout-name"), { target: { value: "Ideas" } });
+    await act(async () => {
+      fireEvent.click(create);
+    });
+    expect(state.createNoCheckout).toHaveBeenCalledWith("Ideas");
+  });
+
+  it("opens on the name form when opened on Start without a repo", () => {
+    open("new");
+    expect(screen.getByTestId("add-project-no-checkout-form")).toBeInTheDocument();
   });
 
   it("stays on the choices when opened on Clone, instead of a repository list with nowhere to clone to", () => {

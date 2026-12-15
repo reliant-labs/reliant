@@ -215,6 +215,12 @@ describe("composer pushes edits to the selection", () => {
   it("carries reset intent on an immediate send before the debounce", async () => {
     server.selection = { workflowName: WORKFLOW, params: { mode: "plan" }, version: 4n };
     server.selection.params.model = { id: "claude-5.5-opus@claude" };
+    // Hold the debounced push in flight so the reset is still unsynced at the
+    // send, however long the steps below take on a loaded host: the debounce
+    // is 500ms, and a send after a push that already landed has no reset left
+    // to carry.
+    let resolve!: () => void;
+    server.pending = new Promise<void>((done) => { resolve = done; });
     const send = vi.fn().mockResolvedValue(undefined);
     renderWithQuery(<ChatInput onSend={send} chatId={CHAT_ID} isStreaming={false} />);
     await waitFor(() => expect(storeParams().mode).toBe("plan"));
@@ -226,6 +232,7 @@ describe("composer pushes edits to the selection", () => {
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", code: "Enter" });
     await waitFor(() => expect(send).toHaveBeenCalled());
     expect(send.mock.calls[0][3]).toEqual({ mode: null, model: { id: "claude-5.5-opus@claude" } });
+    resolve();
   });
 
   it("pushes a thread settings reset rather than dropping the removed key", async () => {

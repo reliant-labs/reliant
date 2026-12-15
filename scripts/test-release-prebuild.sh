@@ -5,8 +5,9 @@
 # exactly its version on exactly its commit, with all three platforms' artifacts and the
 # CLI archives, and builds otherwise; publishing refuses a prebuild missing any update feed its clients
 # poll (Windows' <channel>.yml, both Linux architectures), uploads feeds last, stores a
-# versioned object immutable for a year and a feed for a minute, and a dry run uploads
-# nothing. A fake gh and a fake aws; no network.
+# versioned object immutable for a year and a feed for a minute, a versioned key is
+# write-once (same bytes skipped, other bytes refused before any upload), and a dry run
+# uploads nothing. A fake gh and a fake aws; no network.
 set -euo pipefail
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/release-prebuild.sh"
 fx="$(mktemp -d)"
@@ -30,13 +31,22 @@ case "$*" in
   *) echo "unexpected gh: $*" >&2; exit 90 ;;
 esac
 GH
+# The fake aws answers head-object from $FX/r2/<key> (its sha256 metadata; absent: a
+# 404), logged to $HEAD_CALLS; every other call is logged to $AWS_CALLS.
 cat > "$fx/bin/aws" << 'AWS'
 #!/usr/bin/env bash
+if [ "$1 $2" = "s3api head-object" ]; then
+  printf '%s\n' "$*" >> "$HEAD_CALLS"
+  key=""; prev=""; for a in "$@"; do [ "$prev" = --key ] && key="$a"; prev="$a"; done
+  [ -f "$FX/r2/$key" ] || { echo "An error occurred (404) when calling the HeadObject operation: Not Found" >&2; exit 254; }
+  cat "$FX/r2/$key"; exit 0
+fi
 printf '%s\n' "$*" >> "$AWS_CALLS"
 AWS
 chmod +x "$fx/bin/gh" "$fx/bin/aws"
 sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-export PATH="$fx/bin:$PATH" FX="$fx" GH_CALLS="$fx/gh-calls" AWS_CALLS="$fx/aws-calls" SHA="$sha"
+mkdir -p "$fx/r2"
+export PATH="$fx/bin:$PATH" FX="$fx" GH_CALLS="$fx/gh-calls" AWS_CALLS="$fx/aws-calls" HEAD_CALLS="$fx/head-calls" SHA="$sha"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 all='prebuild-v1.2.3
 macos-builds
@@ -120,10 +130,11 @@ tail -1 "$AWS_CALLS" | grep -q '^s3 cp latest.yml s3://downloads/latest.yml ' ||
 ! grep -q builder-debug "$AWS_CALLS" || fail "win: published builder-debug.yml"
 echo "ok: Windows publishes its <channel>.yml feed, last"
 # Cache-Control per object class: a versioned key is immutable for a year, the
-# feed lives a minute (release.yml's purge evicts it; a failed purge heals).
-grep -q '^s3 cp Reliant-1.2.3-win-x64.exe s3://downloads/Reliant-1.2.3-win-x64.exe .*--cache-control public, max-age=31536000, immutable --content-type application/x-msdownload$' "$AWS_CALLS" ||
+# feed lives a minute (the edge follows it: no purge).
+E3B0=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 # sha256 of an empty file
+grep -q "^s3 cp Reliant-1.2.3-win-x64.exe s3://downloads/Reliant-1.2.3-win-x64.exe .*--cache-control public, max-age=31536000, immutable --content-type application/x-msdownload --metadata sha256=$E3B0\$" "$AWS_CALLS" ||
   fail "win: the installer is not stored immutable: $(cat "$AWS_CALLS")"
-grep -q '^s3 cp Reliant-1.2.3-win-x64.exe.blockmap .*--cache-control public, max-age=31536000, immutable --content-type application/gzip$' "$AWS_CALLS" ||
+grep -q "^s3 cp Reliant-1.2.3-win-x64.exe.blockmap .*--cache-control public, max-age=31536000, immutable --content-type application/gzip --metadata sha256=$E3B0\$" "$AWS_CALLS" ||
   fail "win: the blockmap is not stored immutable: $(cat "$AWS_CALLS")"
 tail -1 "$AWS_CALLS" | grep -q -- '--cache-control public, max-age=60 --content-type text/yaml$' ||
   fail "win: the feed is not stored with a short max-age: $(cat "$AWS_CALLS")"
@@ -164,10 +175,29 @@ DRY_RUN=true bash "$src" publish mac latest v1.2.3 "$fx/mac" > "$fx/out" 2>&1 ||
 [ "$(grep -c '^publish ' "$fx/out")" = 3 ] || fail "a dry run does not print its plan: $(cat "$fx/out")"
 echo "ok: a dry run prints the plan and uploads nothing"
 
+# 3b. Write-once: a versioned key already holding these bytes is skipped, one
+# holding other bytes (or no sha256) refuses the publish before any upload.
+dist mac Reliant-1.2.3-mac-arm64.dmg Reliant-1.2.3-mac-arm64.zip latest-mac.yml
+echo "$E3B0" > "$fx/r2/Reliant-1.2.3-mac-arm64.dmg"
+publish mac latest v1.2.3 "$fx/mac" || fail "a re-publish of the same bytes: $(cat "$fx/out")"
+! grep -q 'Reliant-1.2.3-mac-arm64.dmg s3://' "$AWS_CALLS" || fail "a key holding these bytes was uploaded again: $(cat "$AWS_CALLS")"
+grep -q 'Reliant-1.2.3-mac-arm64.zip s3://' "$AWS_CALLS" && grep -q 'latest-mac.yml s3://' "$AWS_CALLS" || fail "the rest was not published: $(cat "$AWS_CALLS")"
+grep -q 'publish Reliant-1.2.3-mac-arm64.dmg: already published with these bytes, skipped' "$fx/out" || fail "the skip is not said: $(cat "$fx/out")"
+for other in 0000000000000000000000000000000000000000000000000000000000000000 None; do
+  echo "$other" > "$fx/r2/Reliant-1.2.3-mac-arm64.dmg"
+  ! publish mac latest v1.2.3 "$fx/mac" || fail "a key holding $other was overwritten"
+  [ ! -s "$AWS_CALLS" ] || fail "uploaded before refusing a rebuild: $(cat "$AWS_CALLS")"
+  grep -q 'already published with other bytes.*write-once' "$fx/out" || fail "the refusal does not say why: $(cat "$fx/out")"
+done
+rm "$fx/r2/Reliant-1.2.3-mac-arm64.dmg"
+grep -q -- '--bucket downloads --key latest-mac.yml' "$HEAD_CALLS" && fail "a feed was checked as if write-once: $(cat "$HEAD_CALLS")"
+echo "ok: a versioned key is write-once: same bytes skipped, other bytes refused before any upload"
+
 # 4. R2 refuses aws-cli's default multipart checksums (InvalidPart): uploads run
 # with checksums only where required, and a refused upload is retried.
 cat > "$fx/bin/aws" << 'AWS'
 #!/usr/bin/env bash
+if [ "$1 $2" = "s3api head-object" ]; then echo "An error occurred (404) when calling the HeadObject operation: Not Found" >&2; exit 254; fi
 printf '%s %s %s\n' "$AWS_REQUEST_CHECKSUM_CALCULATION" "$AWS_RESPONSE_CHECKSUM_VALIDATION" "$*" >> "$AWS_CALLS"
 n="$(cat "$FX/aws-fails" 2>/dev/null || echo 0)"
 if [ "$n" -gt 0 ]; then
