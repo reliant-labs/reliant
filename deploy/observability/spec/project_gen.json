@@ -309,6 +309,68 @@
       },
       {
         "section": "health",
+        "id": "cpu-vs-limit",
+        "title": "CPU against its limit",
+        "description": "The busiest container of each workload as a fraction of its CPU limit. Near 1 the container is being throttled.",
+        "kind": "line",
+        "signal": "metrics",
+        "series": [
+          {
+            "label": "of limit",
+            "agg": "max",
+            "field": "k8s.container.cpu_limit_utilization",
+            "metricType": "gauge"
+          }
+        ],
+        "where": [
+          {
+            "field": "resource.attr.k8s.workload.name",
+            "op": "in",
+            "values": [
+              "reliant-api-server"
+            ]
+          }
+        ],
+        "groupBy": [
+          "resource.attr.k8s.workload.name"
+        ],
+        "unit": "percent",
+        "width": 12,
+        "height": 7
+      },
+      {
+        "section": "health",
+        "id": "memory-vs-limit",
+        "title": "Memory against its limit",
+        "description": "The fullest container of each workload as a fraction of its memory limit. Near 1 the container is about to be OOM-killed.",
+        "kind": "line",
+        "signal": "metrics",
+        "series": [
+          {
+            "label": "of limit",
+            "agg": "max",
+            "field": "k8s.container.memory_limit_utilization",
+            "metricType": "gauge"
+          }
+        ],
+        "where": [
+          {
+            "field": "resource.attr.k8s.workload.name",
+            "op": "in",
+            "values": [
+              "reliant-api-server"
+            ]
+          }
+        ],
+        "groupBy": [
+          "resource.attr.k8s.workload.name"
+        ],
+        "unit": "percent",
+        "width": 12,
+        "height": 7
+      },
+      {
+        "section": "health",
         "id": "restarts",
         "title": "Container restarts",
         "description": "The highest restart count among each workload's containers; a step is a restart.",
