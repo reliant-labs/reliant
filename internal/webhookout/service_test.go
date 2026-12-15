@@ -327,6 +327,7 @@ func TestRedeliver(t *testing.T) {
 
 	// A workflow that cannot start leaves the delivery as it was, so the
 	// retry the error asks for is not refused as in flight.
+	_ = store.FailWebhookDelivery(context.Background(), f.env.ORM, failed, "", time.Now())
 	f.starts.down = true
 	_, err = f.svc.Redeliver(ctx, adminA, failed)
 	wantCode(t, "a redelivery whose workflow did not start", err, connect.CodeUnavailable)
