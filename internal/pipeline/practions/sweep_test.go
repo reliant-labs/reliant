@@ -69,12 +69,12 @@ func TestSweepActsOncePerPRThatFellThroughTheCracks(t *testing.T) {
 	// #11: the queue ejected its head and nothing picked it up.
 	ejected := h.addPR(11, "head-11")
 	h.setRow(ejected, time.Hour, func(r *core.PRPipeline) { r.State = core.PRPipelineQueued })
-	entry, _, err := h.env.Repo.EnqueueQueueEntry(h.ctx, core.QueueEntryNew{OrgID: testOrg, ProjectID: h.repo.ProjectID,
+	entry, _, err := store.EnqueueQueueEntry(h.ctx, h.env.ORM, core.QueueEntryNew{OrgID: testOrg, ProjectID: h.repo.ProjectID,
 		RepoID: h.repo.ID, RecordID: ejected, HeadSHA: "head-11"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.env.Repo.EjectQueueEntry(h.ctx, entry.ID, core.QueueEjectGateRed); err != nil {
+	if _, err := store.EjectQueueEntry(h.ctx, h.env.ORM, entry.ID, core.QueueEjectGateRed); err != nil {
 		t.Fatal(err)
 	}
 	// #12: fresh, with a decision due later: left alone.

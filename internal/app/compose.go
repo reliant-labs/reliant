@@ -2487,6 +2487,7 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 		// config reach must not include it.
 		Pipeline: &configv1.PipelineConfig{Enabled: g.ServerProcessConfig.GetPipeline().GetEnabled()},
 		Store:    pipelinestore.WithRepo(g.Database()),
+		Queue:    store.NewPipelineQueueExtStore(g.Database().ORM()),
 		Now:      nil, // optional — no provider
 		Grants:   capabilityGrants,
 	})
