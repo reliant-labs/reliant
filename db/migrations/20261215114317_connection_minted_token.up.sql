@@ -1,7 +1,7 @@
 -- forge:backward-compatible — one nullable column; the previous release neither reads nor writes it, and its inserts leave it NULL.
 
 -- Migration: connection_minted_token
--- Created: 2026-12-15T00:46:22Z
+-- Created: 2026-12-15T11:43:17Z
 --
 -- The access token Reliant minted to be a connection's credential
 -- (ConnectionService.CreateReliantTokenConnection: Reliant Cloud's

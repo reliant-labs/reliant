@@ -14,6 +14,8 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/connections"
+	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	ormstore "github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
 )
@@ -40,6 +42,10 @@ actions:
     request: { method: GET, path: /findings }
 `
 
+// rcloudAuthority is the public origin of the control plane whose tokens
+// rcloud's fixed base_url accepts.
+const rcloudAuthority = "https://admin.reliant.example"
+
 // reliantTokenEnv is newEnv's database and vault with a registry that also
 // holds rcloud, served by a Service that mints through minter (nil: none).
 type reliantTokenEnv struct {
@@ -50,13 +56,25 @@ type reliantTokenEnv struct {
 
 func newReliantTokenEnv(t *testing.T, minter connections.TokenMinter) *reliantTokenEnv {
 	t.Helper()
+	return newReliantTokenEnvWith(t, minter, rcloudAuthority, nil)
+}
+
+// newReliantTokenEnvWith is newReliantTokenEnv with the minter's token
+// authority at authority, and the Service's store wrapped by wrap (nil: the
+// real one).
+func newReliantTokenEnvWith(t *testing.T, minter connections.TokenMinter, authority string, wrap func(connectionvault.Service) connectionvault.Service) *reliantTokenEnv {
+	t.Helper()
 	e := newEnv(t)
 	providers, err := connections.ProvidersFromCatalog(testManifests(t, rcloudManifest), nil)
 	require.NoError(t, err)
 	tokens := connections.NewTokenSource(e.store, e.vault, providers, nil)
-	svc := connections.NewService(e.store, e.vault, providers, tokens, nil, nil)
+	store := e.store
+	if wrap != nil {
+		store = wrap(store)
+	}
+	svc := connections.NewService(store, e.vault, providers, tokens, nil, nil)
 	if minter != nil {
-		svc = svc.WithTokenMinter(minter)
+		svc = svc.WithTokenMinter(minter, authority)
 	}
 	return &reliantTokenEnv{
 		env: e, svc: svc,
@@ -147,6 +165,76 @@ func TestCreateReliantToken_RevokesTheTokenWhenTheConnectionIsNotSaved(t *testin
 	require.Equal(t, *first.MintedTokenID, listed[0].ID)
 }
 
+// rereadFails is a store whose read-back of a connection fails while failing
+// is set: the commit landed, then the request was cancelled before the read.
+type rereadFails struct {
+	connectionvault.Service
+	failing bool
+}
+
+func (s *rereadFails) GetOwnedConnection(ctx context.Context, owner core.ConnectionOwner, id string) (*core.Connection, error) {
+	if s.failing {
+		return nil, context.Canceled
+	}
+	return s.Service.GetOwnedConnection(ctx, owner, id)
+}
+
+// Once the connection is saved, its token IS the connection's credential: a
+// read-back that fails after the commit is reported, but must not revoke the
+// token of a connection that exists. Deleting it later still does.
+func TestCreateReliantToken_KeepsTheTokenOfASavedConnectionWhenTheReadBackFails(t *testing.T) {
+	authority := tokenauthority.NewMemory()
+	store := &rereadFails{failing: true}
+	e := newReliantTokenEnvWith(t, authority, rcloudAuthority, func(s connectionvault.Service) connectionvault.Service {
+		store.Service = s
+		return store
+	})
+	ctx := context.Background()
+
+	_, err := e.svc.CreateReliantToken(ctx, connections.CreateReliantTokenParams{UserID: "alice", IntegrationID: "rcloud", Name: "Security feed"})
+	require.Error(t, err, "the read-back failure is reported")
+
+	var connID, tokenID string
+	require.NoError(t, e.raw.QueryRow(`SELECT id, minted_token_id FROM connections WHERE user_id = 'alice' AND deleted_at IS NULL`).Scan(&connID, &tokenID))
+	listed, err := authority.ListForUser(ctx, "alice", "")
+	require.NoError(t, err)
+	require.Len(t, listed, 1, "the saved connection's token stays live")
+	require.Equal(t, tokenID, listed[0].ID)
+	require.Contains(t, e.credential("alice", connID), "Bearer rlat_", "the saved connection still works")
+
+	store.failing = false
+	require.NoError(t, e.svc.Delete(ctx, "alice", connID))
+	listed, err = authority.ListForUser(ctx, "alice", "")
+	require.NoError(t, err)
+	require.Empty(t, listed, "deleting the connection revokes its token")
+}
+
+// A token is minted only where it is accepted: the authority that issues it
+// must be the integration's fixed origin. A dev or staging control plane's
+// token would make a connection production refuses at its first use, so
+// there the one-click path is not offered, nothing is minted, and pasting
+// stays the way to connect.
+func TestCreateReliantToken_OnlyWhereTheAuthorityIsTheIntegrationsOrigin(t *testing.T) {
+	ctx := context.Background()
+	alice := connections.CreateReliantTokenParams{UserID: "alice", IntegrationID: "rcloud", Name: "feed"}
+	for _, authority := range []string{"", "https://admin.staging.reliant.example", "http://admin.reliant.example", "https://admin.reliant.example:8443", "http://localhost:8090"} {
+		t.Run("authority "+authority, func(t *testing.T) {
+			minter := &connections.MockTokenMinter{}
+			e := newReliantTokenEnvWith(t, minter, authority, nil)
+			require.False(t, rcloudMethod(t, e.svc).ReliantMints)
+			_, err := e.svc.CreateReliantToken(ctx, alice)
+			require.ErrorIs(t, err, connections.ErrFailedPrecondition)
+			require.Empty(t, minter.Calls("MintForUser"))
+		})
+	}
+	t.Run("the same origin spelled differently", func(t *testing.T) {
+		e := newReliantTokenEnvWith(t, tokenauthority.NewMemory(), "https://Admin.Reliant.example:443/", nil)
+		require.True(t, rcloudMethod(t, e.svc).ReliantMints)
+		_, err := e.svc.CreateReliantToken(ctx, alice)
+		require.NoError(t, err)
+	})
+}
+
 // A pasted key is the user's own token: Reliant did not mint it and never
 // revokes it.
 func TestDelete_LeavesAPastedTokenAlone(t *testing.T) {
@@ -230,16 +318,19 @@ func TestDelete_SucceedsWhenTheRevokeFails(t *testing.T) {
 
 // The catalog offers the one-click path only where it works.
 func TestListIntegrations_ReliantTokenOnlyWithAMinter(t *testing.T) {
-	method := func(svc *connections.Service) connections.MethodStatus {
-		for _, in := range svc.ListIntegrations() {
-			if in.ID == "rcloud" {
-				require.Len(t, in.Methods, 1)
-				return in.Methods[0]
-			}
+	require.True(t, rcloudMethod(t, newReliantTokenEnv(t, &connections.MockTokenMinter{}).svc).ReliantMints)
+	require.False(t, rcloudMethod(t, newReliantTokenEnv(t, nil).svc).ReliantMints)
+}
+
+// rcloudMethod is rcloud's one auth method as svc lists it.
+func rcloudMethod(t *testing.T, svc *connections.Service) connections.MethodStatus {
+	t.Helper()
+	for _, in := range svc.ListIntegrations() {
+		if in.ID == "rcloud" {
+			require.Len(t, in.Methods, 1)
+			return in.Methods[0]
 		}
-		t.Fatal("rcloud is not listed")
-		return connections.MethodStatus{}
 	}
-	require.True(t, method(newReliantTokenEnv(t, &connections.MockTokenMinter{}).svc).ReliantMints)
-	require.False(t, method(newReliantTokenEnv(t, nil).svc).ReliantMints)
+	t.Fatal("rcloud is not listed")
+	return connections.MethodStatus{}
 }

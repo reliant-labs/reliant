@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
+	"github.com/reliant-labs/forge/pkg/credentials"
 
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -34,12 +35,34 @@ const maxEnvironmentIDLen = 256
 
 // WithTokenMinter lets the service mint the access tokens of connections
 // whose api_key method declares reliant_token, and revoke them when those
-// connections are deleted. Wired only where minted tokens are ones the
-// manifests' fixed origin (Reliant Cloud) accepts: a deployment with a
-// control plane.
-func (s *Service) WithTokenMinter(m TokenMinter) *Service {
+// connections are deleted.
+//
+// authority is the PUBLIC origin of the control plane that issues m's tokens
+// (RELIANT_AUTHORIZATION_SERVER). A token is accepted there and nowhere else,
+// so an integration is minted for only when its manifest's fixed base_url is
+// that origin (mintsFor). Anywhere else, a dev or staging control plane while
+// reliant_cloud names production's admin API, or an authority that is unset,
+// nothing is minted and the token is pasted; m still revokes the tokens it
+// minted when their connections are deleted.
+func (s *Service) WithTokenMinter(m TokenMinter, authority string) *Service {
 	s.minter = m
+	s.mintAuthority = ""
+	if origin, err := credentials.Normalize(authority); err == nil {
+		s.mintAuthority = origin
+	}
 	return s
+}
+
+// mintsFor reports whether prov's api_key can be minted on this deployment:
+// it declares reliant_token, a minter is wired, and the minter's authority
+// is prov's fixed origin, the only one its credential is ever sent to
+// (manifest validation requires a literal base_url for reliant_token).
+func (s *Service) mintsFor(prov *Provider) bool {
+	if s.minter == nil || s.mintAuthority == "" || len(reliantTokenScopes(prov)) == 0 {
+		return false
+	}
+	origin, err := credentials.Normalize(prov.spec.GetBaseUrl())
+	return err == nil && origin == s.mintAuthority
 }
 
 // reliantTokenScopes is the scopes prov's api_key method has Reliant mint,
@@ -77,9 +100,9 @@ func (s *Service) CreateReliantToken(ctx context.Context, p CreateReliantTokenPa
 	if len(declared) == 0 {
 		return nil, newError(CodeInvalidArgument, "%s does not take a Reliant access token", prov.DisplayName)
 	}
-	if s.minter == nil {
+	if !s.mintsFor(prov) {
 		return nil, newError(CodeFailedPrecondition,
-			"this deployment cannot create a Reliant access token for %s; create one in Settings > Access tokens and paste it instead", prov.DisplayName)
+			"this deployment cannot create a Reliant access token %s accepts; create one in Settings > Access tokens and paste it instead", prov.DisplayName)
 	}
 	name := strings.TrimSpace(p.Name)
 	if name == "" || utf8.RuneCountInString(name) > maxNameLen {
@@ -121,15 +144,26 @@ func (s *Service) CreateReliantToken(ctx context.Context, p CreateReliantTokenPa
 	}
 
 	tokenID := minted.TokenID
-	conn, err := s.createAPIKey(ctx, CreateAPIKeyParams{
+	conn, err := s.insertAPIKey(ctx, CreateAPIKeyParams{
 		UserID: p.UserID, IntegrationID: p.IntegrationID, Name: name,
 		Kind: APIKeyKindAPIKey, Fields: map[string]string{"api_key": minted.Plaintext},
 	}, &tokenID)
 	if err != nil {
+		// Nothing was saved: the token would belong to no connection.
 		s.revokeMinted(ctx, p.UserID, tokenID)
 		return nil, err
 	}
-	return conn, nil
+	// Saved: the token is now the credential of a connection that exists,
+	// and deleting that connection is what revokes it. A read-back that
+	// fails after the commit (the request cancelled) is reported, never
+	// compensated: revoking here would break the saved connection.
+	created, err := s.store.GetOwnedConnection(ctx, conn.Owner(), conn.ID)
+	if err != nil {
+		logging.WarnContext(ctx, "connections: a connection with a minted access token was saved but could not be read back",
+			"connection_id", conn.ID, "token_id", tokenID, "error", err)
+		return nil, mapStoreErr(err)
+	}
+	return created, nil
 }
 
 // missingScopes is every scope of want that got does not carry. A store that

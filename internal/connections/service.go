@@ -65,8 +65,10 @@ type Service struct {
 	orgConnections bool
 	// minter mints and revokes the Reliant access tokens an api_key method
 	// with reliant_token is filled with (WithTokenMinter, reliant_token.go);
-	// nil on a deployment that cannot mint one Reliant Cloud accepts.
-	minter TokenMinter
+	// nil on a deployment that cannot mint at all. mintAuthority is the
+	// normalized public origin its tokens are accepted at (mintsFor).
+	minter        TokenMinter
+	mintAuthority string
 	// testGate decides whether Test may read a connection's secret at all.
 	// Nil is refuseTest. Only tests in this package set it.
 	testGate func(*core.Connection) error
@@ -123,7 +125,7 @@ func (s *Service) ListIntegrations() []Integration {
 		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams(), RequiresAllowedHosts: p.RequiresAllowedHosts()}
 		for _, a := range p.spec.GetAuth() {
 			st := p.methodStatus(manifest.AuthKind(a), s.delegated)
-			if st.Kind == MethodAPIKey && s.minter != nil && len(a.GetApiKey().GetReliantToken().GetScopes()) > 0 {
+			if st.Kind == MethodAPIKey && s.mintsFor(p) {
 				st.ReliantMints = true
 			}
 			in.Methods = append(in.Methods, st)
@@ -263,13 +265,20 @@ func (s *Service) judgeUnpinnedCreate(ctx context.Context, prov *Provider) error
 // CreateAPIKey saves an api_key or basic connection for a catalog integration
 // that declares that method. The values are sealed and never returned.
 func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core.Connection, error) {
-	return s.createAPIKey(ctx, p, nil)
+	conn, err := s.insertAPIKey(ctx, p, nil)
+	if err != nil {
+		return nil, err
+	}
+	created, err := s.store.GetOwnedConnection(ctx, conn.Owner(), conn.ID)
+	return created, mapStoreErr(err)
 }
 
-// createAPIKey is CreateAPIKey, recording mintedTokenID as the access token
-// Reliant minted to be the credential (CreateReliantToken); nil for a pasted
-// one.
-func (s *Service) createAPIKey(ctx context.Context, p CreateAPIKeyParams, mintedTokenID *string) (*core.Connection, error) {
+// insertAPIKey validates and saves the connection CreateAPIKey describes,
+// recording mintedTokenID as the access token Reliant minted to be the
+// credential (CreateReliantToken; nil for a pasted one). It returns the
+// connection as inserted: an error means nothing was saved, which is what
+// CreateReliantToken's compensation turns on.
+func (s *Service) insertAPIKey(ctx context.Context, p CreateAPIKeyParams, mintedTokenID *string) (*core.Connection, error) {
 	prov, ok := s.providers.Get(p.IntegrationID)
 	if !ok {
 		return nil, newError(CodeInvalidArgument, "unknown integration %q", p.IntegrationID)
@@ -409,8 +418,7 @@ func (s *Service) createAPIKey(ctx context.Context, p CreateAPIKeyParams, minted
 	if err := s.store.CreateConnection(ctx, conn, secrets, userEvent(core.ConnectionEventCreated, p.UserID)); err != nil {
 		return nil, mapStoreErr(err)
 	}
-	created, err := s.store.GetOwnedConnection(ctx, conn.Owner(), id)
-	return created, mapStoreErr(err)
+	return conn, nil
 }
 
 func (s *Service) Rename(ctx context.Context, userID, id, name string) (*core.Connection, error) {

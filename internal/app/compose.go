@@ -945,8 +945,9 @@ func (g *Graph) newAPIConnections() (*APIConnections, error) {
 		DB:              g.Database(),
 		// Off until every replica and the rollback target read org
 		// connections (org-sharing.md §9, D13).
-		OrgConnections: APIOrgConnections(g.ApiServerConfig),
-		Tokens:         g.TokenAuthority(),
+		OrgConnections:      APIOrgConnections(g.ApiServerConfig),
+		Tokens:              g.TokenAuthority(),
+		AuthorizationServer: g.APISettings().AuthorizationServer,
 	})
 }
 

@@ -642,11 +642,16 @@ type APIConnectionsDeps struct {
 	OrgConnections bool
 	// Tokens mints the Reliant access tokens a connection's credential can
 	// be (an api_key method with reliant_token: Reliant Cloud), and revokes
-	// them when the connection is deleted. Used only with a control plane,
-	// whose tokens are the ones Reliant Cloud accepts.
+	// them when the connection is deleted. Used only with a control plane.
 	//
 	// forge:optional-dep
 	Tokens tokenauthority.Authority
+	// AuthorizationServer is the PUBLIC origin of the control plane that
+	// issues Tokens' tokens (RELIANT_AUTHORIZATION_SERVER, APISettings). A
+	// token is minted for an integration only when this is the integration's
+	// fixed origin: production's control plane for reliant_cloud's
+	// https://admin.reliantapi.com, never a dev or staging one.
+	AuthorizationServer string
 }
 
 // NewAPIConnections builds the connection service, the token source and the
@@ -678,8 +683,10 @@ func buildAPIConnections(d APIConnectionsDeps, ms []*reliantv1.IntegrationManife
 	if hosted && d.Tokens != nil {
 		// A self-hosted store's tokens are valid only on this deployment,
 		// never at Reliant Cloud's fixed origin: minting one there would
-		// make a connection that fails at its first use.
-		svc = svc.WithTokenMinter(d.Tokens)
+		// make a connection that fails at its first use. A control plane's
+		// are valid at its public origin, so the service mints only for an
+		// integration whose fixed origin that is (connections.mintsFor).
+		svc = svc.WithTokenMinter(d.Tokens, d.AuthorizationServer)
 	}
 	for _, in := range svc.ListIntegrations() {
 		for _, m := range in.Methods {
