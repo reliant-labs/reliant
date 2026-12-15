@@ -40,8 +40,9 @@ func TestReleaseScript(t *testing.T) {
 // hotfix release path control-plane's rc-train hotfix lane drives: a hotfix gate record
 // passes release-gate.sh check only on a green base that is its ancestor, release-gate.sh
 // hotfix refuses any other base, release-tag.sh --hotfix tags the RC head's own version
-// (above every release it contains) on a release branch, and hotfix-bump.sh writes only
-// the version, the notes and the changelog.
+// (above every release it contains) on a release branch, hotfix-bump.sh writes only
+// the version, the notes and the changelog, and release-gate.sh metadata-only answers
+// whether a change is only release metadata (rc-train's reliant gate reuse asks it).
 func TestReleaseHotfixScript(t *testing.T) {
 	testkit.Slow(t, "runs scripts/test-release-hotfix.sh (git, node and jq subprocesses over a throwaway repository)",
 		testkit.Inputs("scripts/release-gate.sh", "scripts/release-tag.sh", "scripts/release-lock.sh", "scripts/rc-shape.sh",

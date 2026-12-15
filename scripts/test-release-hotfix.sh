@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Hermetic test of the HOTFIX release path (control-plane's rc-train hotfix lane): the
 # hotfix gate's record as scripts/release-gate.sh check judges it, release-gate.sh hotfix's
-# refusals, scripts/release-tag.sh --hotfix (dry run), and scripts/hotfix-bump.sh, over
+# refusals, scripts/release-tag.sh --hotfix (dry run), scripts/hotfix-bump.sh, and
+# release-gate.sh metadata-only (the release-metadata rule rc-train asks), over
 # throwaway checkouts whose origin is a local bare repository. git, node and jq are real;
 # `go` is a stub that writes the notes and the changelog the bump asks it for.
 set -uo pipefail
@@ -159,5 +160,39 @@ unrecord "$H"; : >"$RG_TEST_LOG"
 check "a failing step: 1" "$(RG_TEST_TASK_RC=1 gate hotfix --base "$M0" "$H")" 1
 check "recorded red, naming the step" "$(show "$H" '[.result, .kind, (.steps | map(.name + ":" + .result) | join(","))] | join(" ")')" "FAIL hotfix npm:PASS,merge:PASS,test-go:FAIL"
 check "and check says red" "$(gate check "$H")" 1
+
+echo "-- release-gate.sh metadata-only: the release-metadata rule, as a command"
+# control-plane's rc-train asks it whether a set's reliant commit differs from main-gate's
+# green only by a release commit: exit 0 + the files | 1 + the first other file | 2 error.
+md() { (cd "$R" && bash scripts/release-gate.sh metadata-only "$@") >"$T/md.out" 2>"$T/md.err"; echo $?; }
+git -C "$R" checkout -q -b md "$M0"
+echo "release notes" >"$R/docs/changelog.mdx"; echo x >"$R/docs/data/releases/v1.24.1.yaml"; echo x >"$R/NOTES.md"; pkg 1.24.1
+git -C "$R" add -A; git -C "$R" commit -q -m "chore(release): v1.24.1"; MD1="$(git -C "$R" rev-parse HEAD)"
+check "a release commit (notes, changelog, *.md, the electron version) is metadata: 0" "$(md "$M0" "$MD1")" 0
+check "and it prints every changed file" "$(paste -sd, "$T/md.out")" "NOTES.md,docs/changelog.mdx,docs/data/releases/v1.24.1.yaml,electron/package.json"
+check "the same commit twice: 0, no files" "$(md "$MD1" "$MD1")" 0
+check "and prints nothing" "$(wc -c <"$T/md.out")" 0
+printf '{\n  "name": "fixture",\n  "version": "1.24.1",\n  "dependencies": {"left-pad": "1"}\n}\n' >"$R/electron/package.json"
+git -C "$R" commit -q -am "chore: a dependency"; MD2="$(git -C "$R" rev-parse HEAD)"
+check "an electron dependency is not metadata: 1" "$(md "$M0" "$MD2")" 1
+check "and it names electron/package.json" "$(cat "$T/md.out")" electron/package.json
+check "code is not metadata: 1" "$(md "$M0" "$(git -C "$R" rev-parse origin/main)")" 1
+check "and it names the file" "$(cat "$T/md.out")" next.go
+check "an unresolvable rev: 2" "$(md "$M0" no-such-rev)" 2
+check "one rev only: 2 (usage)" "$(md "$M0")" 2
+
+echo "-- release-gate.sh check: a reused record (rc-train took main-gate's green) stands while it is release metadata"
+reused() { note "$1" "{\"sha\":\"$1\",\"result\":\"PASS\",\"kind\":\"reused\",\"reused\":{\"from\":\"$2\"},\"finished\":\"f\",\"steps\":[]}"; }
+reused "$MD1" "$M0"
+check "release metadata on the green it reused: 0" "$(gate check "$MD1")" 0
+check "and it says whose green" "$(grep -c "reuses the main gate's green of $(git -C "$R" rev-parse --short=9 "$M0")" "$T/gate.out")" 1
+reused "$MD2" "$M0"
+check "more than release metadata since: 3" "$(gate check "$MD2")" 3
+check "and it names the file" "$(grep -c 'by more than release metadata (electron/package.json)' "$T/gate.out")" 1
+reused "$MD1" "$(git -C "$R" rev-parse origin/main)"
+check "naming a commit that is not its ancestor: 3" "$(gate check "$MD1")" 3
+reused "$MD1" "$M0"
+gate run "$MD1" >/dev/null 2>&1
+check "a run is not answered by a reused record" "$(grep -c 'already has a green record' "$T/gate.out")" 0
 
 [ "$fails" -eq 0 ] && echo "all hotfix release cases passed" || { echo "$fails case(s) failed"; exit 1; }

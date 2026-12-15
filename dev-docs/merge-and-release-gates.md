@@ -635,6 +635,16 @@ when every change since it is release metadata: docs, `*.md`, or a change to
 field. So you can run the gate on main before opening the bump PR. As long as
 nothing else merges in between, the bump commit inherits that green.
 
+The rule has one copy, `release_metadata_only` in `scripts/release-gate.sh`;
+`scripts/release-gate.sh metadata-only <from> <to>` asks it from outside (exit
+0 and the changed files, 1 and the first file that is not metadata, 2 an
+error). control-plane's RC train asks it of an RC commit's own script: an RC
+commit that is a main commit with a green main gate plus only release
+metadata takes that verdict instead of running the gate again, and the train
+publishes it as the RC commit's record, `kind: "reused"`. `check` passes such
+a record only while its `reused.from` is an ancestor and every change since is
+still release metadata; `run` and `assemble` never take it for a run.
+
 A hotfix is cut from the commit prod runs and gated narrowly (below,
 "Hotfixes"). One that cannot wait even for that takes
 `scripts/release-tag.sh --skip-release-gate`. Say so in the release notes.

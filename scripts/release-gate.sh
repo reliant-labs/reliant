@@ -20,7 +20,18 @@
 #       record. A green on a first-parent ancestor (at most 50 back) also
 #       passes when every change since it is release metadata: the version
 #       field of electron/package.json, docs/, dev-docs/,
-#       research/, *.md (a release PR's own diff).
+#       research/, *.md (a release PR's own diff). A record of kind "reused"
+#       (control-plane's RC train: the main gate's green on .reused.from taken
+#       for an RC commit that adds only release metadata to it) passes while
+#       that still holds by the same rule.
+#   release-gate.sh metadata-only <from> <to>
+#       Is every change from <from> to <to> release metadata, by the rule
+#       `check` carries a green with (above)? exit 0 yes, printing the changed
+#       files one per line (none when the trees are equal) | 1 no, printing
+#       the first file that is not | 2 an error (an unresolvable rev). The
+#       one copy of the rule: control-plane's rc-train asks it, at the commit
+#       it judges, whether that commit differs from main-gate's green only by
+#       release metadata.
 #   release-gate.sh latest [<ref>]
 #       Print the newest green-recorded sha on <ref>'s first-parent history
 #       (default origin/main); exit 3 when there is none in the last 200.
@@ -202,10 +213,28 @@ hotfix_green() {
   RG_HOTFIX_DEPTH=$((depth + 1)) "$self" check "$base" >/dev/null 2>&1 \
     || { HOTFIX_WHY="its hotfix base $(git rev-parse --short "$base") is not green"; return 1; }
 }
-# green <sha>: <sha>'s own record is a standing PASS (a hotfix record: on a green base).
+# reused_green <sha>: a reused record (kind "reused": control-plane's RC train took the
+# main gate's green on .reused.from, a commit of main, for <sha>, instead of running this
+# gate on it) stands only while .reused.from is an ancestor of <sha> and every change since
+# is release metadata, by this script's own rule (release_metadata_only). Sets REUSED_WHY
+# when it does not.
+REUSED_WHY=""
+reused_green() {
+  local sha=$1 from
+  from=$(record_of "$sha" | jq -r '.reused.from // empty' 2>/dev/null | tail -1)
+  [[ "$from" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$from" "$sha" 2>/dev/null \
+    || { REUSED_WHY="its reused record names a commit that is not its ancestor"; return 1; }
+  release_metadata_only "$from" "$sha" \
+    || { REUSED_WHY="it differs from $(git rev-parse --short "$from"), whose green it reused, by more than release metadata ($METADATA_OFFENDER)"; return 1; }
+}
+# green <sha>: <sha>'s own record is a standing PASS (a hotfix record: on a green base; a
+# reused one: release metadata on top of the green it reused).
 green() {
   [ "$(result_of "$1")" = PASS ] || return 1
-  [ "$(kind_of "$1")" != hotfix ] || hotfix_green "$1"
+  case "$(kind_of "$1")" in
+    hotfix) hotfix_green "$1" ;;
+    reused) reused_green "$1" ;;
+  esac
 }
 missing_steps() {
   local required
@@ -226,8 +255,11 @@ publish() {
 }
 
 # release_metadata_only <from> <to>: every change is a release PR's own.
+# When one is not, METADATA_OFFENDER names it (cmd_metadata_only prints it).
+METADATA_OFFENDER=""
 release_metadata_only() {
   local from=$1 to=$2 f
+  METADATA_OFFENDER=""
   while IFS= read -r f; do
     [ -z "$f" ] && continue
     case "$f" in
@@ -240,11 +272,29 @@ release_metadata_only() {
           const [a, b] = process.argv.slice(1).map(s => JSON.parse(s || "{}"));
           const strip = j => { delete j.version; return JSON.stringify(j); };
           process.exit(strip(a) === strip(b) ? 0 : 1);
-        ' "$(git show "$from:$f" 2>/dev/null)" "$(git show "$to:$f" 2>/dev/null)" || return 1 ;;
-      *) return 1 ;;
+        ' "$(git show "$from:$f" 2>/dev/null)" "$(git show "$to:$f" 2>/dev/null)" || { METADATA_OFFENDER=$f; return 1; } ;;
+      *) METADATA_OFFENDER=$f; return 1 ;;
     esac
   done < <(git diff --name-only "$from" "$to")
   return 0
+}
+
+# cmd_metadata_only <from> <to>: release_metadata_only as a command (header).
+cmd_metadata_only() {
+  local from to files
+  [ $# -eq 2 ] || die "usage: $0 metadata-only <from> <to>"
+  from=$(resolve "$1"); to=$(resolve "$2")
+  # The diff itself, before the rule reads it: a failed diff must be an
+  # error, never an empty (all-metadata) change.
+  files=$(git diff --name-only "$from" "$to") || die "cannot diff $1 $2"
+  if release_metadata_only "$from" "$to"; then
+    [ -z "$files" ] || printf '%s\n' "$files"
+    echo "release-gate: every change from $(git rev-parse --short "$from") to $(git rev-parse --short "$to") is release metadata ($(grep -c . <<<"$files") file(s))" >&2
+    return 0
+  fi
+  echo "$METADATA_OFFENDER"
+  echo "release-gate: $(git rev-parse --short "$from")..$(git rev-parse --short "$to") is not only release metadata: $METADATA_OFFENDER" >&2
+  return 1
 }
 
 cmd_check() {
@@ -258,6 +308,14 @@ cmd_check() {
       return 0
     fi
     echo "release-gate: $(git rev-parse --short "$sha")'s hotfix gate passed, but $HOTFIX_WHY" >&2
+    return 3
+  fi
+  if [ "$r" = PASS ] && [ "$(kind_of "$sha")" = reused ]; then
+    if reused_green "$sha"; then
+      echo "release-gate: $(git rev-parse --short "$sha") is green: it reuses the main gate's green of $(record_of "$sha" | jq -r '.reused.from[0:9]' | tail -1) ($(record_of "$sha" | jq -r '.finished' | tail -1)); every change since is release metadata"
+      return 0
+    fi
+    echo "release-gate: $(git rev-parse --short "$sha")'s reused green does not stand: $REUSED_WHY" >&2
     return 3
   fi
   if [ "$r" = PASS ]; then
@@ -395,10 +453,11 @@ cmd_run() {
   # PASS answers both a full and a hotfix run; a hotfix PASS answers only a
   # hotfix run on the same base (whose greenness was checked just above), never
   # a full run, which then runs the whole gate rather than reporting the narrow
-  # one as green.
+  # one as green. A reused PASS (no run of this gate: the main gate's green on an
+  # ancestor, check) answers neither.
   local rkind
   rkind=$(kind_of "$sha")
-  if [ "$force" = 0 ] && [ -z "${RG_ONLY:-}" ] && [ "$(result_of "$sha")" = PASS ] \
+  if [ "$force" = 0 ] && [ -z "${RG_ONLY:-}" ] && [ "$(result_of "$sha")" = PASS ] && [ "$rkind" != reused ] \
     && { [ "$rkind" != hotfix ] || { [ -n "$hbase" ] && [ "$(record_of "$sha" | jq -r '.base // empty' | tail -1)" = "$hbase" ]; }; }; then
     echo "release-gate: $(git rev-parse --short "$sha") already has a green record (--force re-runs it)"; return 0
   fi
@@ -532,7 +591,8 @@ cmd_assemble() {
   [ $# -ge 1 ] || die "usage: $0 assemble <sha> <part.json>..."
   sha=$(resolve "$1"); shift
   fetch_notes
-  if [ "$(result_of "$sha")" = PASS ]; then
+  # A reused PASS (check) is no run of this gate: the parts that ran replace it.
+  if [ "$(result_of "$sha")" = PASS ] && [ "$(kind_of "$sha")" != reused ]; then
     echo "release-gate: $(git rev-parse --short "$sha") already has a green record"; return 0
   fi
   [ $# -ge 1 ] || die "no part records for $(git rev-parse --short "$sha") (run the parts: ${PARTS[*]})"
@@ -992,6 +1052,7 @@ case "$sub" in
   check) cmd_check "$@" ;;
   latest) cmd_latest "$@" ;;
   coverage) cmd_coverage "$@" ;;
+  metadata-only) cmd_metadata_only "$@" ;;
   show) record_of "$(resolve "${1:-HEAD}")" | jq . ;;
   assemble) cmd_assemble "$@" ;;
   hotfix)
@@ -1000,5 +1061,5 @@ case "$sub" in
   go-timings-source) cmd_go_timings_source "$@" ;;
   go-timings) cmd_go_timings "$@" ;;
   -h|--help|"") sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d' ;;
-  *) die "unknown command '$sub' (run, steps, check, latest, coverage, show, assemble, go-timings-source, go-timings, hotfix)" ;;
+  *) die "unknown command '$sub' (run, steps, check, metadata-only, latest, coverage, show, assemble, go-timings-source, go-timings, hotfix)" ;;
 esac
