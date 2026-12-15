@@ -59701,6 +59701,10 @@
               "name": "hosted",
               "kind": "message",
               "type_name": "reliant.v1.HostedApp"
+            },
+            {
+              "name": "owns",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectAppDeletion": [
@@ -75625,6 +75629,12 @@
             {
               "name": "handler_elapsed_ms",
               "kind": "int64"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.DaemonHeartbeat": [
@@ -76541,6 +76551,12 @@
             {
               "name": "new_only",
               "kind": "bool"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.ProcessOutputUnsubscribeMessage": [
@@ -77041,6 +77057,12 @@
             {
               "name": "data",
               "kind": "bytes"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalOutputMessage": [
@@ -77057,6 +77079,12 @@
             {
               "name": "session_id",
               "kind": "string"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalResizeMessage": [
@@ -77071,6 +77099,12 @@
             {
               "name": "rows",
               "kind": "uint32"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalSessionEvent": [
@@ -77186,6 +77220,12 @@
               "kind": "message",
               "type_name": "reliant.v1.ToolResponseMedia",
               "repeated": true
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.ToolResponseMedia": [
@@ -94268,6 +94308,15 @@
     },
     {
       "consumer": "Project",
+      "field": "AppLinks",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.HostedAppLinks",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Project",
       "field": "Apps",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project.HostedApps",
       "methods": [],
@@ -97850,6 +97899,14 @@
       "component": "Plan.Threads",
       "source": {
         "path": "internal/handlers/plan/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Project.AppLinks",
+      "source": {
+        "path": "internal/handlers/project/service.go",
         "symbol": "New"
       }
     },

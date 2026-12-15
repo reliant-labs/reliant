@@ -9,19 +9,20 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/practions"
 	"github.com/reliant-labs/reliant/internal/serveraction"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // setRow moves a PR's row to what edit makes of it, then backdates its last
 // change by age.
 func (h *harness) setRow(id string, age time.Duration, edit func(*core.PRPipeline)) {
 	h.t.Helper()
-	row, err := h.env.Repo.GetPRPipeline(h.ctx, id)
+	row, err := store.GetPRPipeline(h.ctx, h.env.ORM, id)
 	if err != nil || row == nil {
 		h.t.Fatalf("row %s: %v", id, err)
 	}
 	to := *row
 	edit(&to)
-	if _, err := h.env.Repo.TransitionPRPipeline(h.ctx, id, row.Version, to); err != nil {
+	if _, err := store.TransitionPRPipeline(h.ctx, h.env.ORM, id, row.Version, to); err != nil {
 		h.t.Fatal(err)
 	}
 	if _, err := h.env.SQL.Exec(`UPDATE pr_pipeline SET updated_at = $2 WHERE record_id = $1`, id, h.now.Add(-age)); err != nil {
@@ -31,7 +32,7 @@ func (h *harness) setRow(id string, age time.Duration, edit func(*core.PRPipelin
 
 func (h *harness) rowOf(id string) *core.PRPipeline {
 	h.t.Helper()
-	r, err := h.env.Repo.GetPRPipeline(h.ctx, id)
+	r, err := store.GetPRPipeline(h.ctx, h.env.ORM, id)
 	if err != nil || r == nil {
 		h.t.Fatalf("row %s: %v", id, err)
 	}

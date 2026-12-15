@@ -71,8 +71,6 @@ type Store interface {
 	// GetQueuePRRecord is the scheduler's read of a PR record by id (M7,
 	// internal/db/pipeline_queue_scheduler.go).
 	GetQueuePRRecord(ctx context.Context, id string) (*core.PRRecord, error)
-	GetPRPipeline(ctx context.Context, recordID string) (*core.PRPipeline, error)
-	TransitionPRPipeline(ctx context.Context, recordID string, version int64, to core.PRPipeline) (*core.PRPipeline, error)
 
 	ListQueueBatchEntries(ctx context.Context, batchID string) ([]*core.QueueEntry, error)
 	MarkQueueEntryLanded(ctx context.Context, id, landedSHA string) (*core.QueueEntry, error)
@@ -85,6 +83,13 @@ type Store interface {
 	MarkQueueBatchLanded(ctx context.Context, id, landedSHA string) (*core.QueueBatch, error)
 	PatchQueueBatchVerdict(ctx context.Context, id string, patch json.RawMessage) (*core.QueueBatch, error)
 	InsertMainHealth(ctx context.Context, h core.MainHealthRecord) (*core.MainHealthRecord, error)
+}
+
+// PRs is each landed or ejected PR's pr_pipeline row, which the lander
+// moves on. store.PipelinePrExtStore satisfies it.
+type PRs interface {
+	GetPRPipeline(ctx context.Context, recordID string) (*core.PRPipeline, error)
+	TransitionPRPipeline(ctx context.Context, recordID string, version int64, to core.PRPipeline) (*core.PRPipeline, error)
 }
 
 // Identity is who a landing writes as.
@@ -209,6 +214,7 @@ type Problem struct {
 // Deps are the lander's collaborators.
 type Deps struct {
 	Store       Store
+	PRs         PRs
 	Credentials Credentials
 	// Verifier gates main after an integrity failure. nil records the verify
 	// batch and leaves it for a person (the queue stays paused).
@@ -251,8 +257,8 @@ type Lander struct{ d Deps }
 
 // New returns a lander.
 func New(d Deps) (*Lander, error) {
-	if d.Store == nil || d.Credentials == nil {
-		return nil, errors.New("lander: a store and credentials are required")
+	if d.Store == nil || d.PRs == nil || d.Credentials == nil {
+		return nil, errors.New("lander: the stores and credentials are required")
 	}
 	if d.Logger == nil {
 		d.Logger = slog.New(slog.DiscardHandler)
@@ -876,13 +882,13 @@ const transitionTries = 3
 
 func (g *landing) transition(ctx context.Context, recordID string, change func(*core.PRPipeline)) error {
 	for range transitionTries {
-		p, err := g.l.d.Store.GetPRPipeline(ctx, recordID)
+		p, err := g.l.d.PRs.GetPRPipeline(ctx, recordID)
 		if err != nil || p == nil {
 			return err
 		}
 		to := *p
 		change(&to)
-		_, err = g.l.d.Store.TransitionPRPipeline(ctx, recordID, p.Version, to)
+		_, err = g.l.d.PRs.TransitionPRPipeline(ctx, recordID, p.Version, to)
 		if !errors.Is(err, core.ErrPipelineVersionConflict) {
 			return err
 		}

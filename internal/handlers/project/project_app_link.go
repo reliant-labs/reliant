@@ -1,6 +1,7 @@
 package project
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/reliant-labs/forge/pkg/release"
@@ -29,6 +30,14 @@ type projectAppRef struct {
 	// Remote is the repo's canonical remote (forgeRemote); "" when it
 	// has no shareable one, which can never match a source.
 	Remote string
+	// Owns: the project owns the app by its stored link
+	// (project_hosted_apps), not only names it.
+	Owns bool
+	// LinkOnly: no forge.yaml of the project names the app; it is listed
+	// because the project owns it (RepoID and Subpath are ""). Remote is
+	// the project's own repository's, matched against a source at any
+	// subpath.
+	LinkOnly bool
 }
 
 // linkedApp is how one projectAppRef links to the org's apps.
@@ -78,6 +87,46 @@ func linkProjectApps(refs [][]projectAppRef, apps []controlplane.HostedApp, apps
 	return links, unlinked
 }
 
+// withOwnedApps is refs (one slice per listed project) with each app a
+// project owns by its stored link (owned[i], app names) marked Owns, and
+// the ones none of its forge.yamls names appended as LinkOnly refs, with
+// the project's own repository's remote (ownRemotes[i]). Only an app the
+// org has takes part (appsKnown, and listed in apps): a caller who cannot
+// read the org's apps learns none from a link, and a link whose app is gone
+// (deleted on its own) shows nothing.
+func withOwnedApps(refs [][]projectAppRef, owned []map[string]bool, ownRemotes []string, apps []controlplane.HostedApp, appsKnown bool) [][]projectAppRef {
+	if !appsKnown {
+		return refs
+	}
+	hosted := make(map[string]bool, len(apps))
+	for _, a := range apps {
+		hosted[a.Name] = true
+	}
+	for i := range refs {
+		if len(owned[i]) == 0 {
+			continue
+		}
+		named := map[string]bool{}
+		for j := range refs[i] {
+			if owned[i][refs[i][j].Name] && hosted[refs[i][j].Name] {
+				refs[i][j].Owns = true
+			}
+			named[refs[i][j].Name] = true
+		}
+		var extra []string
+		for name := range owned[i] {
+			if !named[name] && hosted[name] {
+				extra = append(extra, name)
+			}
+		}
+		sort.Strings(extra)
+		for _, name := range extra {
+			refs[i] = append(refs[i], projectAppRef{Name: name, Remote: ownRemotes[i], Owns: true, LinkOnly: true})
+		}
+	}
+	return refs
+}
+
 // deployedFrom reports whether app records a source from ref's checkout: the
 // same canonical remote (case-insensitive) at the same subpath. A ref with
 // no remote matches nothing, a source with none (a local folder) neither.
@@ -86,7 +135,7 @@ func deployedFrom(app *controlplane.HostedApp, ref projectAppRef) bool {
 		return false
 	}
 	for _, s := range app.Sources {
-		if s.Remote != "" && strings.EqualFold(s.Remote, ref.Remote) && normalizeSubpath(s.Subpath) == normalizeSubpath(ref.Subpath) {
+		if s.Remote != "" && strings.EqualFold(s.Remote, ref.Remote) && (ref.LinkOnly || normalizeSubpath(s.Subpath) == normalizeSubpath(ref.Subpath)) {
 			return true
 		}
 	}

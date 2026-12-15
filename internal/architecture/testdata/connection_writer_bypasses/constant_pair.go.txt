@@ -1,0 +1,13 @@
+package fixture
+
+const (
+	a = "access"
+	b = "mode"
+)
+
+func name() string { return join(a, b) }
+
+func join(x, y string) string { return x + "_" + y }
+
+// The pair is in one call, as plain literals.
+func direct() string { return join("access", "mode") }

@@ -81,7 +81,8 @@ type Request struct {
 	// same for a repeat of one delete, new for the next delete.
 	RequestKey string
 	// Apps are the names of the apps the project holds (its own
-	// forge.yamls); an app another live project holds is kept.
+	// forge.yamls, and the apps it owns by its stored link); an app another
+	// live project holds (names, or owns by its link) is kept.
 	Apps []string
 }
 

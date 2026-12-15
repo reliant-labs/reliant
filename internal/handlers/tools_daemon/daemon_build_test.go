@@ -25,13 +25,13 @@ type connectedRecorder struct {
 	builds map[string]daemonwire.Build
 }
 
-func (r *connectedRecorder) Connected(daemonID, _, _ string, build daemonwire.Build) {
+func (r *connectedRecorder) Connected(_ context.Context, daemonID, _, _ string, build daemonwire.Build) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.builds[daemonID] = build
 }
-func (*connectedRecorder) Disconnected(string, string, string)     {}
-func (*connectedRecorder) Activity(string, string, string, string) {}
+func (*connectedRecorder) Disconnected(context.Context, string, string, string)     {}
+func (*connectedRecorder) Activity(context.Context, string, string, string, string) {}
 
 func (r *connectedRecorder) build(daemonID string) (daemonwire.Build, bool) {
 	r.mu.Lock()

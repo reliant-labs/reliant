@@ -45,6 +45,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/temporal"
+	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
 	"github.com/reliant-labs/reliant/internal/webhookout/signing"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -211,7 +212,7 @@ func TestEngineSlice1EndToEnd(t *testing.T) {
 		Now:        func() time.Time { return engineE2EClock },
 	})
 	require.NoError(t, err)
-	hookWorker := worker.New(webhookClient, webhookQueue, worker.Options{})
+	hookWorker := worker.New(webhookClient, webhookQueue, temporaltest.WorkerOptions(worker.Options{}))
 	hookWorker.RegisterWorkflowWithOptions(webhookdelivery.DeliveryWorkflow, workflow.RegisterOptions{Name: webhookdelivery.WorkflowName})
 	hookWorker.RegisterActivityWithOptions(deliveries.Attempt, activity.RegisterOptions{Name: webhookdelivery.AttemptActivityName})
 	hookWorker.RegisterActivityWithOptions(deliveries.Settle, activity.RegisterOptions{Name: webhookdelivery.SettleActivityName})

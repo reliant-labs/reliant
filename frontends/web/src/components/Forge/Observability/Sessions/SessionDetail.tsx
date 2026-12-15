@@ -28,7 +28,7 @@ import { Place } from "../Place";
 import { AskReliantMenu } from "../AskReliant/AskReliant";
 import { ReplayPlayer, type ReplayerCtor } from "./ReplayPlayer";
 import { SessionTimeline } from "./SessionTimeline";
-import { isLive, LEAVE_SESSIONS, sessionTitle } from "./sessionModel";
+import { isLive, LEAVE_SESSIONS, SESSION_LENGTH_HINT, sessionSpanMs, sessionTitle, type RecordingSpan } from "./sessionModel";
 import { SessionNote, SessionsNotConfigured } from "./SessionStates";
 import { ClientSummary } from "../Client";
 import { Foldable } from "../detailDensity";
@@ -110,6 +110,7 @@ function SessionBody({
   const entries = useMemo(() => timeline.data?.pages.flatMap((page) => page.entries) ?? [], [timeline.data]);
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [seek, setSeek] = useState<{ atMs: number; nonce: number } | undefined>(undefined);
+  const [recording, setRecording] = useState<RecordingSpan | null>(null);
   // Decided once, when the session is opened: following a live session is
   // the player's job from then on (it stops when the session goes quiet).
   const [live] = useState(() => isLive(session));
@@ -181,7 +182,9 @@ function SessionBody({
           )}
           {session.envName && <span>in {session.envName}</span>}
           {session.startedMs > 0 && <span title={formatWhen(session.startedMs, now)}>started {formatAgo(session.startedMs, now)}</span>}
-          <span>{formatDuration(Math.max(0, session.endedMs - session.startedMs))}</span>
+          <span title={SESSION_LENGTH_HINT} data-testid="session-length">
+            session {formatDuration(sessionSpanMs(session))}
+          </span>
           <span>
             {formatCount(session.pageViews)} page{session.pageViews === 1 ? "" : "s"}
           </span>
@@ -206,6 +209,7 @@ function SessionBody({
               seek={seek}
               markers={entries}
               onTime={setPlayhead}
+              onRecording={setRecording}
               loadReplayer={loadReplayer}
             />
           </Card>
@@ -225,6 +229,7 @@ function SessionBody({
               loadingMore={timeline.isFetchingNextPage}
               onLoadMore={() => void timeline.fetchNextPage()}
               onSeek={session.hasReplay ? (at) => setSeek((prev) => ({ atMs: at, nonce: (prev?.nonce ?? 0) + 1 })) : undefined}
+              recorded={session.hasReplay ? recording : null}
               onIssue={openIssue}
               onTrace={openTrace}
             />

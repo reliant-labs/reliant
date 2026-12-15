@@ -141,7 +141,7 @@ func (s *Service) runSender(conn *daemonConnection) {
 			// person or an agent asked this daemon to do, judged by
 			// daemonactivity's policy, at the moment it is handed over.
 			if reason, ok := daemonactivity.ReasonForServerMessage(msg); ok && s.deps.StatePublisher != nil {
-				s.deps.StatePublisher.Activity(conn.daemonID, conn.userID, conn.daemonType, reason)
+				s.deps.StatePublisher.Activity(serverMessageTraceContext(msg), conn.daemonID, conn.userID, conn.daemonType, reason)
 			}
 		}
 	}
@@ -161,7 +161,7 @@ func (s *Service) reassertInFlightActivity(conn *daemonConnection) {
 	inFlight := len(conn.pendingToolRequests)
 	conn.pendingToolRequestsMu.Unlock()
 	if (inFlight > 0 || conn.daemonToolCallsInFlight.Load() > 0) && s.deps.StatePublisher != nil {
-		s.deps.StatePublisher.Activity(conn.daemonID, conn.userID, conn.daemonType, daemonactivity.ReasonToolCallInFlight)
+		s.deps.StatePublisher.Activity(context.Background(), conn.daemonID, conn.userID, conn.daemonType, daemonactivity.ReasonToolCallInFlight)
 	}
 }
 
@@ -571,6 +571,26 @@ func (s *Service) SendToolExecutionCancel(_ context.Context, userID, daemonID, r
 		logging.Warn(LOG_PREFIX_TOOLS_DAEMON+" Cancel dropped - buffer full", "userID", userID, "requestID", requestID)
 		return fmt.Errorf("daemon buffer full for user %s, cancel for %s dropped", userID, requestID)
 	}
+}
+
+// serverMessageTraceContext is the trace context of the work a message sent
+// to the daemon carries (a tool request's or a command's trace_context, set by
+// this gateway), for the activity event it causes to link to. A message with
+// none is a bare background context.
+func serverMessageTraceContext(msg *reliantv1.ServerMessage) context.Context {
+	var tc map[string]string
+	switch m := msg.GetMessage().(type) {
+	case *reliantv1.ServerMessage_ToolRequest:
+		tc = m.ToolRequest.GetTraceContext()
+	case *reliantv1.ServerMessage_DaemonCommand:
+		tc = m.DaemonCommand.GetTraceContext()
+	case *reliantv1.ServerMessage_TerminalInput:
+		tc = m.TerminalInput.GetTraceContext()
+	}
+	if len(tc) == 0 {
+		return context.Background()
+	}
+	return otel.GetTextMapPropagator().Extract(context.Background(), propagation.MapCarrier(tc))
 }
 
 // traceContextOf is ctx's W3C trace context as a ToolRequest carries it, so
