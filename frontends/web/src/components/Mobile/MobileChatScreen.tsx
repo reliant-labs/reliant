@@ -18,6 +18,8 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import { mobileChatPath } from "../../lib/paths";
 import { BranchNavigationProvider } from "../Chat/MessageChrome";
 import { ChatContainer } from "../Chat/ChatContainer";
+import { ContinueInProjectDialog } from "../Chat/ContinueInProjectDialog";
+import { chatPlacementAction } from "../Chat/chatPlacementAction";
 import { useThreads } from "../Chat/thread-views";
 import { useThreadNavigation } from "../Chat/useThreadNavigation";
 import { transformWorkflowExecution } from "../Chat/ExecutionSidebar/transformApiData";
@@ -53,6 +55,7 @@ export function MobileChatScreen() {
   const currentProjectPath = useProjectStore((s) => s.currentProject?.path);
   const [showWorkspace, setShowWorkspace] = useState(false);
   const [showSheet, setShowSheet] = useState(false);
+  const [continuingChatId, setContinuingChatId] = useState<string>();
   // Expanded `/m/*` keeps the chat list beside this screen (MobileSplitLayout).
   const listPaneVisible = useChatListPaneVisible();
 
@@ -62,7 +65,9 @@ export function MobileChatScreen() {
   // chat's own. Once per chat: a user who then picks another
   // project on purpose is not pulled back.
   const alignedFor = useRef<string | null>(null);
-  const chatProjectId = chat?.projectId;
+  const generalChat = Boolean(chat?.generalChat);
+  const continueInProject = chatId && chatPlacementAction(chat)?.kind === "continue" ? () => setContinuingChatId(chatId) : undefined;
+  const chatProjectId = generalChat ? undefined : chat?.projectId;
   useEffect(() => {
     if (!chatId || !chatProjectId || alignedFor.current === chatId) return;
     alignedFor.current = chatId;
@@ -85,14 +90,15 @@ export function MobileChatScreen() {
   // same default MobileNewChat resolves to when creating a chat. Without
   // loading the main workspace here, that fallback has nothing to resolve
   // against. Only that one row: the screen never lists workspaces.
-  const main = useMainWorktree(currentProjectId);
+  const workspaceProjectId = chat && !generalChat ? currentProjectId : undefined;
+  const main = useMainWorktree(workspaceProjectId);
   const mainWorktree = main && !main.deleted_at ? main : undefined;
   useEffect(() => {
     // Selects main when nothing is selected yet; the row is already cached.
-    if (currentProjectId) void loadMainWorktree(currentProjectId);
-  }, [currentProjectId]);
+    if (workspaceProjectId) void loadMainWorktree(workspaceProjectId);
+  }, [workspaceProjectId]);
 
-  const effectiveWorktreeId = chat?.worktreeId ?? mainWorktree?.id;
+  const effectiveWorktreeId = generalChat ? undefined : chat?.worktreeId ?? mainWorktree?.id;
   const openWorkspace = effectiveWorktreeId ? () => setShowWorkspace(true) : undefined;
 
   // Thread selection lives here rather than in ChatPresenter, because this
@@ -114,7 +120,7 @@ export function MobileChatScreen() {
   // Status for the bar: only a workflow that is running now. A finished one
   // stays reachable from the Chat sheet's workflow row.
   const runningWorkflow =
-    workflowExecution &&
+    !generalChat && workflowExecution &&
     (workflowExecution.state === WorkflowState.ACTIVE || workflowExecution.state === WorkflowState.PENDING)
       ? getWorkflowDisplayName(workflowExecution.workflowName, true)
       : undefined;
@@ -149,10 +155,11 @@ export function MobileChatScreen() {
         }
         onBackToThread={() => setSelectedThreadId(backTargetId)}
         listPaneVisible={listPaneVisible}
-        noMachine={chat?.noMachine}
-        machineName={machineName}
+        noMachine={!generalChat && chat?.noMachine}
+        machineName={generalChat ? undefined : machineName}
         contextUsage={contextUsage}
         onOpenWorkspace={openWorkspace}
+        onContinueInProject={continueInProject}
       />
 
       {showSheet && (
@@ -160,15 +167,27 @@ export function MobileChatScreen() {
           chatId={chatId}
           title={title}
           createdAt={chat?.createdAt}
-          worktreeId={chat?.worktreeId ?? undefined}
+          worktreeId={generalChat ? undefined : chat?.worktreeId ?? undefined}
           onClose={() => setShowSheet(false)}
-          workflow={workflowExecution}
+          workflow={generalChat ? undefined : workflowExecution}
+          onContinueInProject={continueInProject}
+          sourceGeneralChatId={chat?.sourceGeneralChatId}
           threads={threads}
           hasMultipleThreads={hasMultipleThreads}
           selectedThreadId={selectedThreadId}
           onSelectThread={setSelectedThreadId}
           contextUsage={contextUsage}
           onOpenWorkspace={openWorkspace}
+        />
+      )}
+
+      {continuingChatId === chatId && (
+        <ContinueInProjectDialog
+          chatId={chatId}
+          currentProjectId={currentProjectId}
+          open
+          onClose={() => setContinuingChatId(undefined)}
+          onContinued={(newChatId) => { void navigate({ to: mobileChatPath(newChatId) }); }}
         />
       )}
 

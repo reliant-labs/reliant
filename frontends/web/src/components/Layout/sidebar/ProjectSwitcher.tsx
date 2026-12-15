@@ -164,7 +164,9 @@ export function ProjectSwitcherRow({
             data-mode={shell.mode}
             data-scope-kind={kind}
             aria-label={`Scope: ${label}. Switch scope`}
-            className={inline ? cn(SIDEBAR_ORG_TRIGGER, "h-9 gap-2 px-1.5") : SIDEBAR_PROJECT_TRIGGER}
+            // 36px, or the host's row height where that is taller: the
+            // phone's drawer sets 44px rows, and this was its one 38px target.
+            className={inline ? cn(SIDEBAR_ORG_TRIGGER, "h-[max(2.25rem,var(--row-h))] gap-2 px-1.5") : SIDEBAR_PROJECT_TRIGGER}
           >
             {kind === "group" ? (
               <GroupMark />

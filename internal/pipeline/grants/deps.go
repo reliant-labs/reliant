@@ -27,7 +27,7 @@ type Store interface {
 }
 
 // Cards writes the approval card that asks for a grant, and reads the
-// enrolled repository a request names. *db.Repo satisfies it.
+// enrolled repository a request names. pipelinestore.Repo satisfies it.
 type Cards interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 	CreateApproval(ctx context.Context, approval *core.Approval) error

@@ -93,10 +93,20 @@ func (u *upgradeDrain) soaking() bool {
 }
 
 // planSoak sets the staged release's soak and logs its install time once.
+// While a release is pending (until clearPending), the soak only ever moves
+// earlier: a release staged in place of an older one this run already
+// planned waits no longer than that one did, and planning it again (after a
+// declined drain, say) keeps that earlier time rather than its own. The
+// machine's turn in the spread has come (or is coming) whichever release it
+// installs, and a channel that ships faster than the soak window would
+// otherwise reset the wait forever.
 func (d *daemonClient) planSoak(version string) time.Time {
 	u := &d.upgrade
 	until := d.soakUntil(version)
 	u.mu.Lock()
+	if u.soakLogged != "" && u.soakEnd.Before(until) {
+		until = u.soakEnd
+	}
 	u.soakEnd = until
 	first := u.soakLogged != version
 	u.soakLogged = version

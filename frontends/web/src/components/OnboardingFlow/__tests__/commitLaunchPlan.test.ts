@@ -8,6 +8,7 @@
  * The assertions here are on the SIDE EFFECTS — how many times the billable
  * call was reached — which is the only thing that can distinguish the two.
  */
+import { Code, ConnectError } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   __resetCommitsForTest,
@@ -268,6 +269,32 @@ describe("commitLaunchPlan — partial failure", () => {
     // The SERVER's reason, not a generic message: "size not allowed" and
     // "minutes exhausted" need different actions from the user.
     expect(failed.detail).toBe("daemon size not allowed on your plan");
+  });
+
+  it("reports a refused CreateDaemon with the server's sentence, not ConnectError's [code] framing", async () => {
+    const deps = makeDeps({
+      createDaemon: vi.fn(async () => {
+        throw new ConnectError("your plan does not include daemon size xl", Code.PermissionDenied);
+      }),
+    });
+
+    const result = await commitLaunchPlan(CLOUD_CREDITS_PLAN, deps);
+
+    expect(taskNamed(result.tasks, "provision_daemon").detail).toBe(
+      "your plan does not include daemon size xl",
+    );
+  });
+
+  it("reports an unreachable server as the task's own words, not the transport's", async () => {
+    const deps = makeDeps({
+      createDaemon: vi.fn(async () => {
+        throw new ConnectError("upstream connect error or disconnect/reset before headers", Code.Unavailable);
+      }),
+    });
+
+    const result = await commitLaunchPlan(CLOUD_CREDITS_PLAN, deps);
+
+    expect(taskNamed(result.tasks, "provision_daemon").detail).toBe("We couldn't start your machine.");
   });
 
   it("reports partial when compute succeeds but the AI grant fails", async () => {

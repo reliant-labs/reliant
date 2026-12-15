@@ -135,8 +135,8 @@ export function MobileHybridNav({
           label="New chat"
           depth={depth}
           icon={<SquarePen className="size-4" />}
-          href={newChatPath()}
-          onClick={() => navigate(newChatPath())}
+          href={mobileNewChatPath()}
+          onClick={() => navigate(mobileNewChatPath())}
           testId="mobile-nav-new-chat"
         />
       ),

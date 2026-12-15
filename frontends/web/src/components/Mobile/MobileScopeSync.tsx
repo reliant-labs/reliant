@@ -26,7 +26,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 
 import { useProjects } from "@/hooks/project-queries";
 import { logger } from "@/lib/logger";
-import { mobileChatRouteOf } from "@/lib/chatRoute";
+import { isGeneralChatIntent, mobileChatRouteOf } from "@/lib/chatRoute";
 import { orgFreePath } from "@/lib/paths/org";
 import { mobileChatsPath, mobileNewChatPath, mobileSearchPath } from "@/lib/paths";
 import type { SearchRecord } from "@/lib/urlState/searchParams";
@@ -53,7 +53,8 @@ export function MobileScopeSync() {
   const scopeKey = urlScope ? (projectsParam.serialize(urlScope) ?? null) : null;
   const scopeProjectId = urlScope ? oneProjectOf(urlScope) : null;
   const projectParam = newChatProjectParam(search);
-  const onNewChat = path === mobileNewChatPath();
+  const generalNewChat = path === mobileNewChatPath() && isGeneralChatIntent(search);
+  const onNewChat = path === mobileNewChatPath() && !generalNewChat;
   const onChat = mobileChatRouteOf(path)?.kind === "chat";
 
   const listedKey = isLoading ? null : projects.map((p) => p.id).join(",");
@@ -105,7 +106,7 @@ export function MobileScopeSync() {
   }, [chatScope]);
 
   // The context project follows the project the URL names.
-  const target = onChat ? null : onNewChat ? (newChatProjectOf({ project: projectParam, scope: urlScope, contextProjectId: null, listed }) ?? null) : scopeProjectId;
+  const target = onChat || generalNewChat ? null : onNewChat ? (newChatProjectOf({ project: projectParam, scope: urlScope, contextProjectId: null, listed }) ?? null) : scopeProjectId;
   useEffect(() => {
     if (!target || target === contextProjectId) return;
     const project = projects.find((p) => p.id === target);

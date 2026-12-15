@@ -1,0 +1,8 @@
+package fixture
+
+import "context"
+
+func setAssembled(ctx context.Context, db DB, id string) error {
+	_, err := db.Bun().NewUpdate().Table("connections").Column("access_"+"mode").Where("id = ?", id).Exec(ctx)
+	return err
+}

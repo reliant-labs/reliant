@@ -15,7 +15,7 @@ import { AppWindow, FolderGit2, HardDrive, Pin, Users } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { ProjectInstallState } from "@/gen/reliant/v1/project_pb";
-import type { CatalogRow, ProjectCatalogRow } from "@/services/projects/catalog";
+import { hasNoCodeYet, type CatalogRow, type ProjectCatalogRow } from "@/services/projects/catalog";
 
 import { AppChip } from "./AppChip";
 
@@ -67,6 +67,12 @@ export function ProjectRowSummary({ row, pinned = false, interactiveChips = fals
         <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
           {row.kind === "project" && row.partial ? (
             <span className="truncate">{row.project.path}</span>
+          ) : row.kind === "project" && hasNoCodeYet(row) ? (
+            // A project made for an app no code here names yet: its path is a placeholder, not a folder.
+            <span className="flex min-w-0 items-center gap-1" data-testid="row-no-code">
+              <HardDrive aria-hidden className="h-3 w-3 shrink-0 opacity-50" />
+              <span className="truncate">No code on a machine yet</span>
+            </span>
           ) : row.kind === "project" ? (
             <>
               <span className="truncate">{reposText(row)}</span>

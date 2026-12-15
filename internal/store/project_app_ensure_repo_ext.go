@@ -20,8 +20,8 @@ import (
 
 // LockOrgRemote takes the transaction-scoped advisory lock that serializes
 // every ensure of one canonical remote in one org, so two concurrent deploys
-// of the same repository find-or-create one project, never two. ctx must
-// carry a transaction.
+// of the same repository find-or-create one project, never two. Taken after
+// LockOrgApp, by every writer of an app's link. ctx must carry a transaction.
 func LockOrgRemote(ctx context.Context, db orm.Context, orgID, canonicalRemote string) error {
 	key := "org-remote-project:" + orgID + ":" + strings.ToLower(canonicalRemote)
 	if _, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, key); err != nil {
@@ -132,10 +132,13 @@ const ensureProjectAttempts = 3
 // EnsureProjectForApp finds the live project in in.OrgID that is a checkout of
 // in.Remote — whoever owns it, whatever its visibility — or creates one owned
 // by in.UserID with no checkout (no project_daemons row), and records the app
-// at in.Subpath on its repo (repo_forge_apps). It never reads or writes
-// outside in.OrgID; membership is the caller's check. Idempotent, and
-// serialized per (org, remote) by an advisory lock, under which READ
-// COMMITTED is correct.
+// at in.Subpath on its repo (repo_forge_apps). Unless the app already has an
+// owning link (project_hosted_apps), it also links the app to the project it
+// created, or to the one it found when the remote is that project's OWN
+// repository (with no app id: this route has none; LinkAppToProject adopts
+// it). It never reads or writes outside in.OrgID; membership is the caller's
+// check. Idempotent, and serialized per app (LockOrgApp) and per (org,
+// remote) by advisory locks, under which READ COMMITTED is correct.
 func EnsureProjectForApp(ctx context.Context, db orm.Context, in EnsureProjectForAppInput) (EnsureProjectForAppResult, error) {
 	remote := gitremote.Canonical(in.Remote)
 	if remote == "" || in.OrgID == "" || in.UserID == "" || in.AppName == "" {
@@ -146,6 +149,11 @@ func EnsureProjectForApp(ctx context.Context, db orm.Context, in EnsureProjectFo
 	err := db.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(ensureProjectAttempts).
 		WithRetryOn(orm.RetryOnSQLState("23505")), func(ctx context.Context) error {
 		out = EnsureProjectForAppResult{}
+		// The lock order every link writer keeps: the app, then the remote,
+		// then the owner's project names.
+		if err := LockOrgApp(ctx, db, in.OrgID, in.AppName); err != nil {
+			return err
+		}
 		if err := LockOrgRemote(ctx, db, in.OrgID, remote); err != nil {
 			return err
 		}
@@ -156,6 +164,14 @@ func EnsureProjectForApp(ctx context.Context, db orm.Context, in EnsureProjectFo
 		for _, c := range candidates {
 			if !strings.EqualFold(gitremote.Canonical(c.RemoteURL), remote) {
 				continue
+			}
+			own := c.RepoID == ""
+			if !own {
+				ownID, err := projectOwnRepoID(ctx, db, c.ProjectID)
+				if err != nil {
+					return err
+				}
+				own = ownID == c.RepoID
 			}
 			repoID := c.RepoID
 			if repoID == "" {
@@ -168,50 +184,23 @@ func EnsureProjectForApp(ctx context.Context, db orm.Context, in EnsureProjectFo
 				}
 			}
 			out.ProjectID = c.ProjectID
-			return InsertRepoForgeAppIfAbsent(ctx, db, repoID, subpath, in.AppName)
+			if err := InsertRepoForgeAppIfAbsent(ctx, db, repoID, subpath, in.AppName); err != nil {
+				return err
+			}
+			// A nested repository's app is that repository's, not the
+			// project's: only the project's own repo makes it the owner.
+			if !own {
+				return nil
+			}
+			return insertAppLinkIfAbsent(ctx, db, in.OrgID, in.AppName, c.ProjectID, AppLinkedByRemote, false)
 		}
 
-		cloneURL := "https://" + remote
-		// Ensures of different remotes hold different LockOrgRemote locks;
-		// this one serializes their name choice, so they never pick the same
-		// free name or path. A create outside any ensure (CreateProject) can
-		// still take a name first: its unique violation (23505) is retried,
-		// and the re-run picks the next free name.
-		if err := LockUserProjectNames(ctx, db, in.UserID); err != nil {
-			return err
-		}
-		name, path, err := freeProjectName(ctx, db, in.UserID, in.OrgID, in.AppName)
+		projectID, err := createProjectForApp(ctx, db, in.OrgID, in.UserID, in.AppName, remote, subpath)
 		if err != nil {
 			return err
 		}
-		now := time.Now().UTC()
-		orgID := in.OrgID
-		project := &core.Project{
-			ID: uuid.New().String(), Name: name, Path: path, UserID: in.UserID, OrgID: &orgID,
-			IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
-		}
-		// projects_user_remote_url_uniq is (user_id, remote_url) across orgs:
-		// a user whose project in another org has this URL gets this one
-		// with the remote on its root repo alone, which the app link reads.
-		taken, err := UserHasProjectRemoteURL(ctx, db, in.UserID, cloneURL)
-		if err != nil {
-			return err
-		}
-		if !taken {
-			project.RemoteURL = &cloneURL
-		}
-		if err := InsertProject(ctx, db, project); err != nil {
-			return err
-		}
-		if _, err := EnsureMainWorktree(ctx, db, project.ID, now); err != nil {
-			return err
-		}
-		repoID, err := insertRootRepo(ctx, db, project.ID, name, cloneURL)
-		if err != nil {
-			return err
-		}
-		out = EnsureProjectForAppResult{ProjectID: project.ID, Created: true}
-		return InsertRepoForgeAppIfAbsent(ctx, db, repoID, subpath, in.AppName)
+		out = EnsureProjectForAppResult{ProjectID: projectID, Created: true}
+		return insertAppLinkIfAbsent(ctx, db, in.OrgID, in.AppName, projectID, AppLinkedByCreated, true)
 	})
 	if err != nil {
 		return EnsureProjectForAppResult{}, fmt.Errorf("ensure project for app: %w", err)

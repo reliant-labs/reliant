@@ -23,13 +23,18 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/reliant-labs/forge/pkg/observe"
+	"github.com/reliant-labs/forge/pkg/observe/natsotel"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/natsutil"
+	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/pkg/daemonwire"
 )
 
@@ -239,6 +244,27 @@ func (d *Derivation) handle(ctx context.Context, msg *nats.Msg) {
 	if err != nil {
 		logging.WarnContext(ctx, logPrefix+" malformed event, dropping", "subject", msg.Subject, "error", err)
 		return
+	}
+	switch evt.Type {
+	case daemonwire.EventLifecycle, daemonwire.EventRemoved:
+		// The events this consumer acts on (database writes) get a span of
+		// their own, linked to the publisher when it sent its trace context.
+		// Liveness and upgrade events are no-ops here, and activity alone
+		// arrives once a second per daemon: no span for them.
+		opts := []trace.SpanStartOption{
+			trace.WithSpanKind(trace.SpanKindConsumer),
+			trace.WithAttributes(
+				attribute.String("messaging.system", "nats"),
+				attribute.String("messaging.destination.name", msg.Subject),
+				attribute.String("reliant.daemon.id", evt.DaemonID),
+			),
+		}
+		if link, ok := observability.LinkFromNATSHeader(msg.Header); ok {
+			opts = append(opts, trace.WithLinks(link))
+		}
+		var span trace.Span
+		ctx, span = otel.Tracer(natsotel.TracerName).Start(ctx, "nats.handle daemon.v1.state."+string(evt.Type), opts...)
+		defer span.End()
 	}
 	if err := d.dispatch(ctx, evt); err != nil {
 		// Plain NATS gives us no redelivery — log and move on. The next
