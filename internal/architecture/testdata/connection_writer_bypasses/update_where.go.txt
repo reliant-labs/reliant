@@ -1,0 +1,8 @@
+package fixture
+
+import "context"
+
+func viaInterface(ctx context.Context, r writer, db DB, row *Connection) error {
+	_, err := r.UpdateWhere(ctx, db, row, []string{"allowed_hosts"})
+	return err
+}

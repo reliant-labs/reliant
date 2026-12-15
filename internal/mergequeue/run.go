@@ -165,7 +165,7 @@ func (r *round) gateProven(ctx context.Context, b *built, ejectOnFail bool) erro
 // rerunOf is a batch that gates b's candidate again, the same tree at the
 // same sha (kind rerun, parent b), with b's entries.
 func (r *round) rerunOf(ctx context.Context, b *built) (*built, error) {
-	st := r.s.deps.Store
+	st := r.s.deps.Queue
 	batch, err := st.CreateQueueBatch(ctx, core.QueueBatchNew{
 		OrgID: r.repo.OrgID, ProjectID: r.repo.ProjectID, RepoID: r.repo.ID,
 		BaseSHA: b.batch.BaseSHA, ParentBatchID: b.batch.ID, Kind: core.QueueBatchRerun,
@@ -217,7 +217,7 @@ func sameEntries(a, b []*core.QueueEntry) bool {
 // release gives up passed batches that are not the round's landing: each is
 // abandoned (its would-land record withdrawn) and its entries wait again.
 func (r *round) release(ctx context.Context, batches []*built, why string) error {
-	st := r.s.deps.Store
+	st := r.s.deps.Queue
 	for _, b := range batches {
 		if b.batch.State != core.QueueBatchPassed {
 			continue
@@ -254,7 +254,7 @@ func (r *round) degrade(ctx context.Context) error {
 		return err
 	}
 	for _, id := range r.report.Batches {
-		if _, err := r.s.deps.Store.RequeueQueueEntries(ctx, id); err != nil {
+		if _, err := r.s.deps.Queue.RequeueQueueEntries(ctx, id); err != nil {
 			return err
 		}
 	}

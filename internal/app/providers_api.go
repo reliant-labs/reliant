@@ -328,7 +328,7 @@ type HTTPRoutesDeps struct {
 	OAuthScopes  []string
 	ControlPlane *configv1.ControlPlaneConfig
 	// Membership checks the user control-plane names on an internal
-	// ensure-for-app call; nil on a deployment with no orgs.
+	// ensure-for-app or link-app call; nil on a deployment with no orgs.
 	Membership *orgs.Resolver
 	// GtmAssets is this process's GTM assets bucket, which the worker's
 	// asset relay writes through (nil or no bucket: the relay answers 503).
@@ -365,6 +365,7 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		EnsureProjectForApp: grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		LinkAppToProject:    grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		GtmAssetRelay:       gtmAssetRelayHandler(d, cp.InternalServiceSecret),
 	})
 }

@@ -96,7 +96,7 @@ func TestRedPairBisectsToTheCulprit(t *testing.T) {
 	if e := f.entry(a); e.State != core.QueueEntryBatched || e.BatchID != landing.ID {
 		t.Fatalf("a %+v", e)
 	}
-	h, err := f.db.LatestMainHealth(f.ctx, f.repo.ID)
+	h, err := f.qstore.LatestMainHealth(f.ctx, f.repo.ID)
 	if err != nil || h == nil || h.SHA != landing.CandidateSHA {
 		t.Fatalf("main health %+v %v", h, err)
 	}

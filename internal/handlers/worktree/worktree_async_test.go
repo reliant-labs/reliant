@@ -108,7 +108,7 @@ func seedWorktreeProject(t *testing.T, repo *db.Repo, userID string) string {
 		LastActive: now,
 	}))
 	installProject(t, repo, projectID, userID, projectPath, testMachines...)
-	require.NoError(t, repo.CreateRepo(context.Background(), &core.Repo{
+	require.NoError(t, rowreads.Of(repo).CreateRepo(context.Background(), &core.Repo{
 		ID:           uuid.New().String(),
 		ProjectID:    projectID,
 		Name:         "root",

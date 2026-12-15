@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { userMessage } from "@reliantlabs/forge-web-runtime";
 import { hasErrorReason } from "@/lib/errorReasons";
 import { Github, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -79,7 +80,8 @@ export function RepoSelector({ onSelect, oauthReturnTo, analyticsPhase, initialU
     refetch: fetchRepos,
   } = useGitRepos();
   const repos = reposData?.repos ?? [];
-  const reposError = reposQueryError instanceof Error ? reposQueryError.message : "";
+  // The sentence, not ConnectError's "[code] …" framing.
+  const reposError = reposQueryError instanceof Error ? userMessage(reposQueryError, "Couldn't list your repositories.") : "";
   const reposCredentialMissing = isMissingGitCredentialError(reposQueryError);
 
   const {

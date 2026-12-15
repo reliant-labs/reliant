@@ -1,8 +1,11 @@
 package connections
 
 import (
+	"context"
+
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -13,6 +16,9 @@ type Owners struct {
 	store.ThreadExtStore
 	store.ChatsWithActivityExtStore
 	store.TriggerExtStore
+	// Events reads the event that launched a chat, for the repository its
+	// activation is bound to (Resolver.ActivationRepositoryOf).
+	Events store.TriggerEventExtStore
 }
 
 // NewOwners returns the owner reads over db.
@@ -21,7 +27,21 @@ func NewOwners(db orm.Context) Owners {
 		ThreadExtStore:            store.NewThreadExtStore(db),
 		ChatsWithActivityExtStore: store.NewChatsWithActivityExtStore(db),
 		TriggerExtStore:           store.NewTriggerExtStore(db),
+		Events:                    store.NewTriggerEventExtStore(db),
 	}
 }
 
-var _ runOwners = Owners{}
+// GetTriggerEventByChatID reads the event that launched chatID (launchEvents);
+// core.ErrTriggerEventNotFound when none did, or when Owners has no event
+// reads.
+func (o Owners) GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error) {
+	if o.Events == nil {
+		return nil, core.ErrTriggerEventNotFound
+	}
+	return o.Events.GetTriggerEventByChatID(ctx, chatID)
+}
+
+var (
+	_ runOwners    = Owners{}
+	_ launchEvents = Owners{}
+)

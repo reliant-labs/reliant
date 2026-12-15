@@ -157,12 +157,22 @@ func newHarness(t *testing.T, mode core.PipelineRepoMode) *harness {
 	h.files = &fakeFiles{gh: h.gh}
 	h.repo = h.enrol(mode)
 	h.record = h.addPR(h.number, "head-1")
-	svc, err := practions.New(practions.Deps{Store: pipelinestore.WithRepo(h.env.Repo), GitHub: h.gh, Files: h.files, Inbox: h.inbox, Now: func() time.Time { return h.now }})
+	svc, err := practions.New(h.deps())
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.svc = svc
 	return h
+}
+
+// deps is the actions' collaborators over the harness's database and fakes.
+func (h *harness) deps() practions.Deps {
+	return practions.Deps{
+		Store: pipelinestore.WithRepo(h.env.Repo), PRs: store.NewPipelinePrExtStore(h.env.ORM),
+		Reads: store.NewPipelineActionExtStore(h.env.ORM), Decisions: store.NewPipelineDecisionExtStore(h.env.ORM),
+		OpenPRs: store.NewPipelineSweepExtStore(h.env.ORM), Records: store.NewPrRecordExtStore(h.env.ORM),
+		GitHub: h.gh, Files: h.files, Inbox: h.inbox, Now: func() time.Time { return h.now },
+	}
 }
 
 func (h *harness) enrol(mode core.PipelineRepoMode) *core.PipelineRepo {
@@ -190,7 +200,7 @@ func (h *harness) addPR(number int, head string) string {
 		id, number, head); err != nil {
 		h.t.Fatal(err)
 	}
-	if _, _, err := h.env.Repo.EnsurePRPipeline(h.ctx, core.PRPipelineNew{RecordID: id, OrgID: testOrg, ProjectID: storetest.SeedProjectID,
+	if _, _, err := store.EnsurePRPipeline(h.ctx, h.env.ORM, core.PRPipelineNew{RecordID: id, OrgID: testOrg, ProjectID: storetest.SeedProjectID,
 		RepoID: h.repo.ID, StateHeadSHA: head}); err != nil {
 		h.t.Fatal(err)
 	}
@@ -209,7 +219,7 @@ func (h *harness) config(cfg string) {
 }
 
 func (h *harness) row() *core.PRPipeline {
-	r, err := h.env.Repo.GetPRPipeline(h.ctx, h.record)
+	r, err := store.GetPRPipeline(h.ctx, h.env.ORM, h.record)
 	if err != nil || r == nil {
 		h.t.Fatalf("row: %v", err)
 	}
@@ -307,7 +317,7 @@ func TestLowRiskHeadPassesWithNoModel(t *testing.T) {
 	if got["next"] != practions.NextEnqueue || got["head"] != "head-1" {
 		t.Fatalf("a docs-only head is enqueued with no model: %v", got)
 	}
-	v, err := h.env.Repo.LatestPRHeadVerdict(h.ctx, h.record, "head-1")
+	v, err := store.LatestPRHeadVerdict(h.ctx, h.env.ORM, h.record, "head-1")
 	if err != nil || v == nil || v.Rule != core.PRVerdictRuleNoModelLowRisk || v.Verdict != core.PRHeadVerdictPass ||
 		v.RiskTier != core.PRRiskLow || v.ReviewerPrincipal != "reliant/pr.next@1" || v.RunID != "run-1" {
 		t.Fatalf("pr.next writes the no-model verdict itself: %+v %v", v, err)
@@ -319,7 +329,7 @@ func TestLowRiskHeadPassesWithNoModel(t *testing.T) {
 	if again := h.must(serveraction.PRNext, call{node: "decide"}); again["next"] != practions.NextEnqueue {
 		t.Fatalf("again: %v", again)
 	}
-	vs, _ := h.env.Repo.ListPRHeadVerdicts(h.ctx, h.record)
+	vs, _ := store.ListPRHeadVerdicts(h.ctx, h.env.ORM, h.record)
 	if len(vs) != 1 {
 		t.Fatalf("one verdict, got %d", len(vs))
 	}
@@ -344,7 +354,7 @@ func TestReviewPassEnqueues(t *testing.T) {
 	if out["next"] != practions.NextEnqueue || out["verdict"] != "pass" {
 		t.Fatalf("a pass enqueues: %v", out)
 	}
-	v, _ := h.env.Repo.LatestPRHeadVerdict(h.ctx, h.record, "head-1")
+	v, _ := store.LatestPRHeadVerdict(h.ctx, h.env.ORM, h.record, "head-1")
 	if v == nil || v.Rule != core.PRVerdictRuleModel || v.NodeID != "review" || v.ReviewerPrincipal != "reviewer:session-r1" {
 		t.Fatalf("model verdict: %+v", v)
 	}
@@ -356,7 +366,7 @@ func TestReviewPassEnqueues(t *testing.T) {
 	if again["next"] != practions.NextEnqueue {
 		t.Fatalf("retry: %v", again)
 	}
-	if vs, _ := h.env.Repo.ListPRHeadVerdicts(h.ctx, h.record); len(vs) != 1 {
+	if vs, _ := store.ListPRHeadVerdicts(h.ctx, h.env.ORM, h.record); len(vs) != 1 {
 		t.Fatalf("one verdict, got %d", len(vs))
 	}
 }
@@ -432,7 +442,7 @@ func TestReviewConverges(t *testing.T) {
 	if out["next"] != practions.NextEnqueue || out["verdict"] != "pass" {
 		t.Fatalf("a late finding on unchanged code does not block: %v", out)
 	}
-	v, _ := h.env.Repo.LatestPRHeadVerdict(h.ctx, h.record, "head-2")
+	v, _ := store.LatestPRHeadVerdict(h.ctx, h.env.ORM, h.record, "head-2")
 	if !strings.Contains(string(v.FindingsJSON), `"nit"`) {
 		t.Fatalf("the late finding is recorded as a nit: %s", v.FindingsJSON)
 	}
@@ -491,7 +501,7 @@ func TestVerdictRefusals(t *testing.T) {
 			t.Errorf("%s: want %s, got %v", tc.name, tc.code, err)
 		}
 	}
-	if vs, _ := h.env.Repo.ListPRHeadVerdicts(h.ctx, h.record); len(vs) != 0 {
+	if vs, _ := store.ListPRHeadVerdicts(h.ctx, h.env.ORM, h.record); len(vs) != 0 {
 		t.Fatalf("no refused verdict was written: %d", len(vs))
 	}
 
@@ -532,12 +542,12 @@ func TestVerdictOnAMovedHeadIsRefused(t *testing.T) {
 
 // racingStore moves the PR's row on between an action's read and its write.
 type racingStore struct {
-	pipelinestore.Repo
+	practions.PRPipelines
 	once sync.Once
 }
 
 func (r *racingStore) GetPRPipeline(ctx context.Context, id string) (*core.PRPipeline, error) {
-	row, err := r.Repo.GetPRPipeline(ctx, id)
+	row, err := r.PRPipelines.GetPRPipeline(ctx, id)
 	if err == nil && row != nil {
 		r.once.Do(func() {
 			to := *row
@@ -551,7 +561,9 @@ func (r *racingStore) GetPRPipeline(ctx context.Context, id string) (*core.PRPip
 func TestALostCompareAndSetIsRefused(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, core.PipelineRepoModeShadow)
-	svc, err := practions.New(practions.Deps{Store: &racingStore{Repo: pipelinestore.WithRepo(h.env.Repo)}, GitHub: h.gh, Files: h.files, Now: func() time.Time { return h.now }})
+	d := h.deps()
+	d.PRs, d.Inbox = &racingStore{PRPipelines: d.PRs}, nil
+	svc, err := practions.New(d)
 	if err != nil {
 		t.Fatal(err)
 	}

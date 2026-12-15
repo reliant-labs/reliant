@@ -8,12 +8,12 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
-// Run retention (internal/db/run_retention.go): which runs' event logs and
+// Run retention (internal/retention): which runs' event logs and
 // which run-start keys a pass deletes, in batches, idempotently.
 
 // runRetentionNow is the fixtures' clock (data, not the wall clock), and the
@@ -122,9 +122,9 @@ func TestPruneRunEventLogs(t *testing.T) {
 	for _, r := range runs {
 		seedRetentionRun(t, env, r)
 	}
-	batches := db.RunRetentionBatches{LogPage: 2, LogRows: 2}
+	batches := retention.RunBatches{LogPage: 2, LogRows: 2}
 
-	res, err := env.Repo.PruneRunEventLogs(ctx, runRetentionCutoff, batches, 0)
+	res, err := retentionPasses(t, env).PruneRunEventLogs(ctx, runRetentionCutoff, batches, 0)
 	if err != nil {
 		t.Fatalf("PruneRunEventLogs: %v", err)
 	}
@@ -145,11 +145,11 @@ func TestPruneRunEventLogs(t *testing.T) {
 		}
 	}
 
-	again, err := env.Repo.PruneRunEventLogs(ctx, runRetentionCutoff, batches, 0)
+	again, err := retentionPasses(t, env).PruneRunEventLogs(ctx, runRetentionCutoff, batches, 0)
 	if err != nil {
 		t.Fatalf("second PruneRunEventLogs: %v", err)
 	}
-	if again != (db.RunLogRetentionResult{}) {
+	if again != (retention.RunLogRetentionResult{}) {
 		t.Fatalf("second pass = %+v, want nothing", again)
 	}
 
@@ -177,7 +177,7 @@ func TestPruneRunEventLogs_FinishesAPartlyPrunedRun(t *testing.T) {
 	if _, err := env.SQL.ExecContext(ctx, `DELETE FROM run_event_log WHERE run_id = 'run-partial' AND seq = 5`); err != nil {
 		t.Fatal(err)
 	}
-	res, err := env.Repo.PruneRunEventLogs(ctx, runRetentionCutoff, db.RunRetentionBatches{}, 0)
+	res, err := retentionPasses(t, env).PruneRunEventLogs(ctx, runRetentionCutoff, retention.RunBatches{}, 0)
 	if err != nil {
 		t.Fatalf("PruneRunEventLogs: %v", err)
 	}
@@ -251,15 +251,15 @@ func TestRepoPruneRunStartKeys(t *testing.T) {
 	// uncertain start, kept until recovery resolves it.
 	claimKey(t, env, "user-a", "uncertain", "h", "g-u", old)
 
-	batches := db.RunRetentionBatches{StartKeys: 1}
-	n, err := env.Repo.PruneRunStartKeys(ctx, now.Add(-keyTTL), now, batches, 0)
+	batches := retention.RunBatches{StartKeys: 1}
+	n, err := retentionPasses(t, env).PruneRunStartKeys(ctx, now.Add(-keyTTL), now, batches, 0)
 	if err != nil {
 		t.Fatalf("PruneRunStartKeys: %v", err)
 	}
 	if n != 3 {
 		t.Fatalf("pruned %d keys, want 3", n)
 	}
-	if n, err = env.Repo.PruneRunStartKeys(ctx, now.Add(-keyTTL), now, batches, 0); err != nil || n != 0 {
+	if n, err = retentionPasses(t, env).PruneRunStartKeys(ctx, now.Add(-keyTTL), now, batches, 0); err != nil || n != 0 {
 		t.Fatalf("second pass pruned %d (%v), want 0", n, err)
 	}
 	if left := countRunLogRows(t, env, `SELECT count(*) FROM run_start_idempotency_keys`); left != 2 {
