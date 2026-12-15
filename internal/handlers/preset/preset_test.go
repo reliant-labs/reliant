@@ -299,7 +299,7 @@ nodes:
         - role: user
           content: test
 `
-	err := repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	err := workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID:         uuid.NewString(),
 		UserID:     userID,
 		Name:       "Custom Agent Draft",

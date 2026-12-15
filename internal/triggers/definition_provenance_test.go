@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -109,7 +110,9 @@ func (p *provenanceProject) pushOn(t *testing.T, at int64, content, branch strin
 	require.NoError(t, err)
 }
 
-func (p *provenanceProject) workflows() LaunchWorkflows { return LaunchWorkflows{Repo: p.repo} }
+func (p *provenanceProject) workflows() LaunchWorkflows {
+	return LaunchWorkflows{Repo: rowreads.WithRepo(p.repo)}
+}
 
 func (p *provenanceProject) fire(t *testing.T, launcher *fakeLauncher) (*FireOutput, error) {
 	t.Helper()
@@ -269,7 +272,7 @@ func TestPinnedDefinitionIsAttributedFromItsSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	p.pushOn(t, 2000, provenanceWorkflow, "feat/x")
 
-	def, err := LaunchWorkflows{Repo: p.repo, CatalogPin: pin}.TriggerDefinition(p.ctx, p.schedule)
+	def, err := LaunchWorkflows{Repo: rowreads.WithRepo(p.repo), CatalogPin: pin}.TriggerDefinition(p.ctx, p.schedule)
 	require.NoError(t, err)
 	p.assertProvenance(t, def, provenanceWorkflow)
 	assert.Equal(t, "main", def.Branch, "the snapshot's branch, not the later push's")

@@ -36,7 +36,7 @@ func createResolverDraft(t *testing.T, repo *db.Repo) *db.WorkflowDraft {
 		CreatedAt:  now,
 		UpdatedAt:  now,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(context.Background(), draft))
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), draft))
 	return draft
 }
 
@@ -135,7 +135,7 @@ func TestWorkflowTools_RequireID(t *testing.T) {
 		GetWorkflowToolName:   NewGetWorkflowTool(repo, workflowdraftstest.New(t, repo)),
 		"edit_workflow":       NewEditWorkflowTool(repo, workflowdraftstest.New(t, repo)),
 		"write_workflow":      NewWriteWorkflowTool(repo, workflowdraftstest.New(t, repo)),
-		ListScenariosToolName: NewListScenariosTool(repo, workflowdraftstest.New(t, repo)),
+		ListScenariosToolName: NewListScenariosTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowScenarioExtStore(repo.ORM())),
 		"view_scenario":       NewViewScenarioTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowScenarioExtStore(repo.ORM())),
 		"edit_scenario":       NewEditScenarioTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowScenarioExtStore(repo.ORM())),
 		"write_scenario":      NewWriteScenarioTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowScenarioExtStore(repo.ORM()), nil),
@@ -181,7 +181,7 @@ func TestResolveWorkflowDraft_OtherUsersUUIDNotFound(t *testing.T) {
 		Slug: "foreign-" + unique, Definition: validWorkflowYAML,
 		Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(context.Background(), foreign))
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), foreign))
 
 	_, err := resolveWorkflowDraft(createTestContext(t, ""), workflowdraftstest.New(t, repo), foreign.ID)
 	require.Error(t, err)
@@ -290,7 +290,7 @@ func TestCreateWorkflow_ReturnedIDWorksWithoutChatBinding(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, ed.IsError, ed.Content)
 
-	stored, err := repo.GetWorkflowDraft(ctx, created.ID)
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(ctx, created.ID)
 	require.NoError(t, err)
 	assert.Contains(t, stored.Definition, "description: after", "the edit must land on the draft named by id")
 }

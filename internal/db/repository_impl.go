@@ -3111,89 +3111,12 @@ func (r *Repo) workflowDrafts() (workflowdrafts.Service, error) {
 	return r.drafts, r.draftsErr
 }
 
-func (r *Repo) CreateWorkflowDraft(ctx context.Context, draft *WorkflowDraft) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.CreateWorkflowDraft(ctx, draft)
-}
-
-func (r *Repo) UpdateWorkflowDraft(ctx context.Context, draft *WorkflowDraft) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateWorkflowDraft(ctx, draft)
-}
-
-func (r *Repo) GetWorkflowDraft(ctx context.Context, id string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraft(ctx, id)
-}
-
-func (r *Repo) GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraftBySlug(ctx, userID, slug)
-}
-
 func (r *Repo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*WorkflowDraft, error) {
 	svc, err := r.workflowDrafts()
 	if err != nil {
 		return nil, err
 	}
 	return svc.GetUsableWorkflowBySlug(ctx, userID, slug)
-}
-
-func (r *Repo) GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*WorkflowDraftsBySlug, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
-}
-
-// Deprecated: use workflowdrafts.Service.GetWorkflowDraftByName. Kept as a
-// forwarder: the v1 contract removes an exported method only in a major.
-func (r *Repo) GetWorkflowDraftByName(ctx context.Context, userID, name string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraftByName(ctx, userID, name)
-}
-
-// Deprecated: use workflowdrafts.Service.ListWorkflowDraftsByUser.
-func (r *Repo) ListWorkflowDraftsByUser(ctx context.Context, userID string) ([]*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.ListWorkflowDraftsByUser(ctx, userID)
-}
-
-// Deprecated: use workflowdrafts.Service.UpdateWorkflowDraftDefinition.
-func (r *Repo) UpdateWorkflowDraftDefinition(ctx context.Context, id string, name string, slug string, definition string, status WorkflowDraftStatus) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateWorkflowDraftDefinition(ctx, id, name, slug, definition, status)
-}
-
-// Deprecated: use workflowdrafts.Service.UpdateWorkflowDraftDefinitionAtVersion.
-func (r *Repo) UpdateWorkflowDraftDefinitionAtVersion(ctx context.Context, id string, version int64, name string, slug string, definition string, status WorkflowDraftStatus) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateWorkflowDraftDefinitionAtVersion(ctx, id, version, name, slug, definition, status)
 }
 
 // ==================== Preset Repository ====================
@@ -3224,31 +3147,6 @@ func (r *Repo) UpdatePreset(ctx context.Context, preset *Preset) (*Preset, error
 
 func (r *Repo) DeletePreset(ctx context.Context, id string) error {
 	return store.RemovePreset(ctx, r.ORM(), id)
-}
-
-// ==================== Workflow Scenario Repository ====================
-
-func (r *Repo) CreateWorkflowScenario(ctx context.Context, scenario *WorkflowScenario) error {
-	if scenario == nil {
-		return fmt.Errorf("scenario cannot be nil")
-	}
-	return store.InsertWorkflowScenario(ctx, r.ORM(), scenario)
-}
-
-func (r *Repo) GetWorkflowScenario(ctx context.Context, id string) (*WorkflowScenario, error) {
-	return store.FindWorkflowScenario(ctx, r.ORM(), id)
-}
-
-func (r *Repo) ListWorkflowScenariosByDraft(ctx context.Context, workflowDraftID string) ([]*WorkflowScenario, error) {
-	return store.ListDraftWorkflowScenarios(ctx, r.ORM(), workflowDraftID)
-}
-
-func (r *Repo) UpdateWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error {
-	return store.RecordWorkflowScenarioResult(ctx, r.ORM(), id, status, result)
-}
-
-func (r *Repo) DeleteWorkflowScenario(ctx context.Context, id string) error {
-	return store.RemoveWorkflowScenario(ctx, r.ORM(), id)
 }
 
 // ==================== Questions ====================

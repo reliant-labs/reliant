@@ -1545,7 +1545,7 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 	return inbox.New(inbox.Deps{
 		Logger:        g.Log,
 		Config:        g.Cfg,
-		Repo:          g.Database(),
+		Repo:          rowreads.WithRepo(g.Database()),
 		Chats:         store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		ProjectRows:   store.NewProjectExtStore(g.Database().ORM()),
 		Machines:      store.NewDaemonExtStore(g.Database().ORM()),
@@ -1800,6 +1800,7 @@ func (g *Graph) newScenario() (*scenario.Service, error) {
 		Logger:         g.Log,
 		Config:         g.Cfg,
 		Repo:           rowreads.WithRepo(g.Database()),
+		Scenarios:      store.NewWorkflowScenarioExtStore(g.Database().ORM()),
 		Drafts:         g.Workflowdrafts(),
 		ProjectConfigs: store.NewProjectConfigExtStore(g.Database().ORM()),
 		ProjectRows:    store.NewProjectExtStore(g.Database().ORM()),

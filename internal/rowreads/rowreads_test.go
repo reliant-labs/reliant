@@ -5,12 +5,15 @@ import (
 	"context"
 	"reflect"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // An empty id is refused before any query, as the facade read it replaced did.
@@ -66,8 +69,49 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 	}
 	for _, name := range []string{"GetDaemon", "ListReposByProject", "GetProject", "GetWorktree", "GetThread",
 		"CreateRepo", "GetRepo", "GetRepoByProjectAndPath", "DeleteRepo", "SetRepoForgeApps", "ListRepoForgeAppsByProject",
-		"ListReposHoldingForgeApp", "ListReposByProjects", "ListRepoForgeAppsByProjects"} {
+		"ListReposHoldingForgeApp", "ListReposByProjects", "ListRepoForgeAppsByProjects",
+		"GetWorkflowDraft", "GetWorkflowDraftBySlug", "GetWorkflowDraftsBySlugs"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
 		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
 	}
+}
+
+// The saved-workflow reads the facade gave up are answered by the wrapper, the
+// batch one included: launch.PrefetchWorkflowDrafts finds it only by asserting
+// the store, so a wrapper without it would still compile and silently read
+// every draft one at a time. Each read stays scoped to its user.
+func TestRepoAnswersTheDraftReads(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	mine := &db.WorkflowDraft{ID: uuid.NewString(), UserID: "u1", Name: "Flow", Slug: "flow-" + uuid.NewString()[:8], Definition: "name: flow\n", Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1}
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, mine))
+
+	type draftReads interface {
+		GetWorkflowDraft(ctx context.Context, id string) (*db.WorkflowDraft, error)
+		GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error)
+		GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*db.WorkflowDraftsBySlug, error)
+	}
+	reads, ok := any(WithRepo(repo)).(draftReads)
+	require.True(t, ok, "rowreads.Repo does not answer the draft reads")
+
+	got, err := reads.GetWorkflowDraft(ctx, mine.ID)
+	require.NoError(t, err)
+	require.Equal(t, mine.Slug, got.Slug)
+	got, err = reads.GetWorkflowDraftBySlug(ctx, "u1", mine.Slug)
+	require.NoError(t, err)
+	require.Equal(t, mine.ID, got.ID)
+	got, err = reads.GetWorkflowDraftBySlug(ctx, "u2", mine.Slug)
+	require.NoError(t, err)
+	require.Nil(t, got, "another user's slug lookup")
+
+	batch, err := reads.GetWorkflowDraftsBySlugs(ctx, "u1", []string{mine.Slug})
+	require.NoError(t, err)
+	got, err = batch.Draft(ctx, mine.Slug)
+	require.NoError(t, err)
+	require.Equal(t, mine.ID, got.ID)
+
+	_, err = any(WithRepo(nil)).(draftReads).GetWorkflowDraftBySlug(ctx, "u1", mine.Slug)
+	require.ErrorIs(t, err, ErrNoDatabase)
 }

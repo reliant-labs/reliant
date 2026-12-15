@@ -62,7 +62,7 @@ func TestScenarioRPCs_RepositoryFailureCodes(t *testing.T) {
 		t.Run("DeleteScenario, reading the scenario: "+tc.name, func(t *testing.T) {
 			t.Parallel()
 			repo := newScenarioRepo(&fixture{})
-			repo.GetWorkflowScenarioFunc = func(context.Context, string) (*db.WorkflowScenario, error) { return nil, tc.err }
+			repo.FindWorkflowScenarioFunc = func(context.Context, string) (*db.WorkflowScenario, error) { return nil, tc.err }
 			svc := scenario.NewTestScenario(t, withDeps(scenario.Deps{Repo: repo, Projects: projectaccesstest.For(repo)}))
 			_, err := svc.DeleteScenario(scenario.AuthedContext(t), connect.NewRequest(&pb.DeleteScenarioRequest{ScenarioId: ownScenarioID}))
 			requireClientReads(t, err, tc.want)
@@ -70,7 +70,7 @@ func TestScenarioRPCs_RepositoryFailureCodes(t *testing.T) {
 		t.Run("DeleteScenario, deleting: "+tc.name, func(t *testing.T) {
 			t.Parallel()
 			repo := newScenarioRepo(&fixture{})
-			repo.DeleteWorkflowScenarioFunc = func(context.Context, string) error { return tc.err }
+			repo.RemoveWorkflowScenarioFunc = func(context.Context, string) error { return tc.err }
 			svc := scenario.NewTestScenario(t, withDeps(scenario.Deps{Repo: repo, Projects: projectaccesstest.For(repo)}))
 			_, err := svc.DeleteScenario(scenario.AuthedContext(t), connect.NewRequest(&pb.DeleteScenarioRequest{ScenarioId: ownScenarioID}))
 			requireClientReads(t, err, tc.want)

@@ -891,7 +891,7 @@ func (f *ToolsFactory) GetPreset() Tool {
 
 // Scenario tools
 func (f *ToolsFactory) ListScenarios() Tool {
-	return NewListScenariosTool(f.store(), f.drafts())
+	return NewListScenariosTool(f.store(), f.drafts(), f.opts.Scenarios)
 }
 
 func (f *ToolsFactory) ViewScenario() Tool {

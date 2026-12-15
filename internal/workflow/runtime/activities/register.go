@@ -355,7 +355,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		pauser = store.NewTriggerWritesExtStore(deps.Repo.ORM())
 		checkpoints = store.NewWorkflowCheckpointExtStore(deps.Repo.ORM())
 	}
-	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(deps.Repo, workspaceRows).WithEngineSwitch(deps.EngineSwitch))
+	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(repoRows, workspaceRows).WithEngineSwitch(deps.EngineSwitch))
 	v2.RegisterActivity(registry, handlers.NewPreflightDaemonCheckActivity(deps.Repo, launchEvents, workspaceRows, deps.ToolExecutor))
 	v2.RegisterActivity(registry, handlers.NewPreflightRequirementsActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.Connections).WithDaemonRouter(deps.DaemonRouter))
 	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(deps.Repo, launchEvents, workspaceRows, deps.ToolExecutor))

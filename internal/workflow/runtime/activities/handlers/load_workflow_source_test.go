@@ -69,7 +69,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 		}))
 		return chatID
 	}
-	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
 	statuses := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
 	// start is a run's root load and its "started" status, as the runtime
 	// sends them (DynamicWorkflow, STEP 5 and STEP 6.5).

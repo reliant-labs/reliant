@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // presetReadFailingStore is the real store, read unpinned (so presets come
@@ -91,7 +92,7 @@ func TestLoadWorkflowActivity_PresetReadFailureRetriesInsteadOfNotFound(t *testi
 		ActiveDaemonID: &daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	load := func(readErr error, workflow string) error {
-		activity := NewLoadWorkflowActivity(presetReadFailingStore{LoadWorkflowStore: repo, chats: chatviews.Of(repo), err: readErr}, workspaceRowsOf(repo))
+		activity := NewLoadWorkflowActivity(presetReadFailingStore{LoadWorkflowStore: rowreads.WithRepo(repo), chats: chatviews.Of(repo), err: readErr}, workspaceRowsOf(repo))
 		_, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: workflow})
 		return err
 	}

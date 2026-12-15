@@ -352,7 +352,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.SecretRequests = cfg.SecretRequests
 	serverActions := cfg.ServerActions
 	if serverActions.Resolver == nil && cfg.Database != nil {
-		serverActions.Resolver = handlers.NewServerActionResolver(cfg.Database, store.NewWorkflowExtStore(cfg.Database.ORM()))
+		serverActions.Resolver = handlers.NewServerActionResolver(rowreads.WithRepo(cfg.Database), store.NewWorkflowExtStore(cfg.Database.ORM()))
 	}
 	dispatcher, err := serveraction.NewDispatcher(serverActions)
 	if err != nil {
@@ -424,7 +424,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	// An activation of a workflow-declared trigger fires from the
 	// declaration as it is now; every fire path reads it through the same
 	// resolution run start uses.
-	declarations := triggers.LaunchWorkflows{Repo: cfg.Database}
+	declarations := triggers.LaunchWorkflows{Repo: rowreads.WithRepo(cfg.Database)}
 	// A workflow's `check:` (workflowcheck): an event fire opens the check
 	// and the run reports its start and end through these activities. They
 	// only record; the worker's check syncer writes GitHub.

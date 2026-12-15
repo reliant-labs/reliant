@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -26,12 +27,13 @@ import (
 type countingRepo struct {
 	*db.Repo
 	rowreads.Reads
+	rowreads.Drafts
 	catalogs, drafts, draftBatches atomic.Int64
 }
 
 func (r *countingRepo) GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*db.WorkflowDraftsBySlug, error) {
 	r.draftBatches.Add(1)
-	return r.Repo.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
+	return r.Drafts.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
 }
 
 func (r *countingRepo) GetProjectMachineWorkflowsJSON(ctx context.Context, projectID, daemonID string) (*string, bool, error) {
@@ -46,7 +48,7 @@ func (r *countingRepo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug
 
 func (r *countingRepo) GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error) {
 	r.drafts.Add(1)
-	return r.Repo.GetWorkflowDraftBySlug(ctx, userID, slug)
+	return r.Drafts.GetWorkflowDraftBySlug(ctx, userID, slug)
 }
 
 // Prod (2026-11-01): ListTriggers for a user with 20 activations made 41
@@ -97,13 +99,13 @@ func TestListTriggersReadsEachCatalogOnce(t *testing.T) {
 	foreignID := uuid.NewString()
 	const foreignName = "foreign-account-workflow-must-not-leak"
 	now := time.Now().UTC()
-	require.NoError(t, env.repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, env.repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: foreignID, UserID: uuid.NewString(), Name: foreignName, Slug: "triage-0",
 		Status: db.WorkflowDraftStatusComplete, Definition: declaringWorkflowYAML,
 		CreatedAt: now, UpdatedAt: now,
 	}))
 
-	counting := &countingRepo{Repo: env.repo, Reads: rowreads.Of(env.repo)}
+	counting := &countingRepo{Repo: env.repo, Reads: rowreads.Of(env.repo), Drafts: rowreads.DraftsOf(env.repo)}
 	env.configure(t, func(d *Deps) { d.Repo = counting })
 
 	resp, err := env.svc.ListTriggers(env.ctx, connect.NewRequest(&reliantv1.ListTriggersRequest{ProjectId: &env.projectID}))

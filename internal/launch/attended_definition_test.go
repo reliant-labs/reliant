@@ -22,6 +22,7 @@ import (
 type attendedPinRecorder struct {
 	*db.Repo
 	rowreads.Reads
+	rowreads.Drafts
 	scopes []db.CatalogPinScope
 }
 
@@ -81,7 +82,7 @@ nodes:
 		t.Run(string(kind), func(t *testing.T) {
 			when := at.Add(time.Duration(i+1) * time.Hour)
 			push(projectID, ownDaemon, ownYAML, when)
-			recorded := &attendedPinRecorder{Repo: repo, Reads: rowreads.Of(repo)}
+			recorded := &attendedPinRecorder{Repo: repo, Reads: rowreads.Of(repo), Drafts: rowreads.DraftsOf(repo)}
 			starter := &fakeStarter{failRootStarts: 1}
 			launcher, _ := newTestLauncher(t, recorded, starter)
 			// Qualify the nested repo to address its project definition explicitly;

@@ -168,6 +168,7 @@ func TestListChats_DoesNotLeakAnotherUsersMainWorktree(t *testing.T) {
 type projectReadCounter struct {
 	*db.Repo
 	rowreads.Reads
+	rowreads.Drafts
 	gets, lists atomic.Int32
 }
 
@@ -191,7 +192,7 @@ func TestListChats_ReadsTheMainWorkspacesProjectsInOneQuery(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
-	counter := &projectReadCounter{Repo: repo, Reads: rowreads.Of(repo)}
+	counter := &projectReadCounter{Repo: repo, Reads: rowreads.Of(repo), Drafts: rowreads.DraftsOf(repo)}
 	svc := &Service{deps: Deps{Repo: counter, Chats: chataccesstest.For(counter), Projects: projectaccesstest.For(counter)}}
 
 	const projects = 12

@@ -78,7 +78,7 @@ outputs:
 edges: []
 `
 
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID:         uuid.NewString(),
 		UserID:     userID,
 		Name:       "Parent Flow",
@@ -172,7 +172,7 @@ nodes:
 func TestScenarioService_RunScenario_ExecutesOnTheRuntime(t *testing.T) {
 	service, repo, userID, _, ctx := setupTestScenarioService(t)
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: userID, Name: "Denied Loop", Slug: "denied-loop",
 		Definition: runtimeOnlyWorkflow, Status: db.WorkflowDraftStatusComplete,
 		CreatedAt: now, UpdatedAt: now,

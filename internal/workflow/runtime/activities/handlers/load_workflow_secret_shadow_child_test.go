@@ -90,7 +90,7 @@ func newShadowEnv(t *testing.T) *shadowEnv {
 	})
 	require.NoError(t, err)
 	e.resolver = resolver
-	e.loads = NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	e.loads = NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
 	e.statuses = NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
 	return e
 }

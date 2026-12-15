@@ -130,10 +130,12 @@ func (r Reads) ListReposByProject(ctx context.Context, projectID string) ([]*cor
 
 // Repo is the repository facade with the by-id row reads served by the
 // generated stores. The facade no longer carries those reads, so the embedded
-// Reads are the only source of them.
+// Reads are the only source of them. The embedded Drafts are the saved-workflow
+// reads, scoped to the caller as the drafts service scopes them.
 type Repo struct {
 	*db.Repo
 	Reads
+	Drafts
 }
 
 // GetChat retains the computed chat read moved out of the facade on main.
@@ -147,5 +149,5 @@ func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo)}
+	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo)}
 }

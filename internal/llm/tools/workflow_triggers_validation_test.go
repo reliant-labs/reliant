@@ -141,7 +141,7 @@ func TestEditWorkflowReportsTriggerFindings(t *testing.T) {
 	assert.True(t, resp.IsError, resp.Content)
 	assert.Contains(t, resp.Content, "triggers[0](new-issue).integration.events")
 
-	stored, err := repo.GetWorkflowDraft(context.Background(), meta.ID)
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), meta.ID)
 	require.NoError(t, err)
 	assert.Contains(t, stored.Definition, "events: [issues.opened]")
 }

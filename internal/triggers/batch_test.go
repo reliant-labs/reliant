@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
@@ -21,6 +22,7 @@ import (
 // snapshot reads. failPins fails that many pins first, as a transient error.
 type countingRepo struct {
 	*db.Repo
+	rowreads.Drafts
 
 	mu          sync.Mutex
 	pins        int
@@ -85,7 +87,7 @@ func webhookEvent(trig *core.Trigger, delivery string) InboundEvent {
 // and reads on its own.
 func TestABatchPinsAndReadsTheCatalogOncePerScope(t *testing.T) {
 	p := newProvenanceProject(t)
-	repo := &countingRepo{Repo: p.repo}
+	repo := &countingRepo{Repo: p.repo, Drafts: rowreads.DraftsOf(p.repo)}
 	intake := NewIntake(NewStores(p.repo), &recordingStarter{}, "").WithWorkflows(LaunchWorkflows{Repo: repo})
 	trigs := p.webhookTriggers(t, 5)
 
@@ -124,7 +126,7 @@ func TestABatchPinsAndReadsTheCatalogOncePerScope(t *testing.T) {
 // event (GitHub never redelivers on its own).
 func TestABatchDoesNotShareAFailedRead(t *testing.T) {
 	p := newProvenanceProject(t)
-	repo := &countingRepo{Repo: p.repo, failPins: 1}
+	repo := &countingRepo{Repo: p.repo, Drafts: rowreads.DraftsOf(p.repo), failPins: 1}
 	intake := NewIntake(NewStores(p.repo), &recordingStarter{}, "").WithWorkflows(LaunchWorkflows{Repo: repo})
 	trigs := p.webhookTriggers(t, 3)
 

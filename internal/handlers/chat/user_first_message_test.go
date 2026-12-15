@@ -275,6 +275,7 @@ type sendAnalyticsRead struct {
 type sendAnalyticsRepo struct {
 	*db.Repo
 	rowreads.Reads
+	rowreads.Drafts
 	requestDone <-chan struct{}
 	read        chan sendAnalyticsRead
 }
@@ -303,6 +304,7 @@ func TestSendMessageAnalyticsSurvivesRequestCancellation(t *testing.T) {
 	analyticsRepo := &sendAnalyticsRepo{
 		Repo:        repo,
 		Reads:       rowreads.Of(repo),
+		Drafts:      rowreads.DraftsOf(repo),
 		requestDone: requestCtx.Done(),
 		read:        make(chan sendAnalyticsRead, 1),
 	}
