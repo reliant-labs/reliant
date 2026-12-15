@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -29,6 +30,8 @@ const ActivityRateLimit = 1 * time.Second
 // Step 4 of the proposal lands.
 type Publisher struct {
 	nc *nats.Conn
+	// replica is stamped on every event as daemonwire.Event.Replica.
+	replica string
 
 	mu             sync.Mutex
 	lastActivityAt map[string]time.Time
@@ -36,11 +39,23 @@ type Publisher struct {
 
 // NewPublisher returns a publisher that writes to nc. A nil nc yields a
 // no-op publisher so wiring code doesn't have to nil-check every call site.
+// Each publisher names its process with a fresh replica id (Replica).
 func NewPublisher(nc *nats.Conn) *Publisher {
 	return &Publisher{
 		nc:             nc,
+		replica:        uuid.NewString(),
 		lastActivityAt: make(map[string]time.Time),
 	}
+}
+
+// Replica is the id this publisher stamps on its events
+// (daemonwire.Event.Replica), so a subscriber in the same process can tell
+// its own events from another replica's.
+func (p *Publisher) Replica() string {
+	if p == nil {
+		return ""
+	}
+	return p.replica
 }
 
 // Connected publishes a one-shot connected event. Not rate-limited — every
@@ -147,6 +162,7 @@ func (p *Publisher) Activity(daemonID, userID, daemonType, reason string) {
 // types. See tools_daemon.go and Derivation.dispatch.
 
 func (p *Publisher) publish(evt daemonwire.Event) {
+	evt.Replica = p.replica
 	payload, err := json.Marshal(evt)
 	if err != nil {
 		// Impossible for the fixed Event shape, but log if it ever happens.

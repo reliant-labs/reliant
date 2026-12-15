@@ -350,6 +350,7 @@ func (g *Graph) newDisconnectSubscriber() (*DisconnectSubscriber, error) {
 	return NewDisconnectSubscriber(DisconnectSubscriberDeps{
 		NATS:        g.NATSConn(),
 		ToolsDaemon: g.ToolsDaemon(),
+		States:      g.DaemonStatePublisher(),
 	})
 }
 
