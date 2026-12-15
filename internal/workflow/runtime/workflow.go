@@ -1028,6 +1028,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	execCtx.WorkflowID = workflowID
 	// workflow.run_id. Read from workflow info, so replay sees the same value.
 	execCtx.RunID = info.WorkflowExecution.RunID
+	// The owner's sign-in the run acts as the user with, refreshed by the
+	// signals that carry a newer one (run_session.go). Not a command.
+	ctx = withRunSession(ctx, execCtx)
 	// The run's identity on its spans (run_telemetry.go): which run — kept
 	// across continue-as-new and a resume — and which workflow. Every
 	// activity carries it from here.
@@ -3498,6 +3501,10 @@ func setupThreadWakeHandler(ctx workflow.Context, childTracker *ChildWorkflowTra
 			if !ch.Receive(gCtx, &sig) {
 				return
 			}
+			// The owner's current sign-in, when it was the owner's input
+			// (run_session.go). Taken before the thread is woken, so the
+			// turn the wake buys acts with it.
+			runSessionFrom(gCtx).offer(gCtx, sig.UserJWT)
 			// A signal with no thread names no gate. Counting it against
 			// the empty string would be a wake nothing is waiting on, so
 			// drop it rather than inventing a recipient.
@@ -5473,6 +5480,7 @@ func executeAskUserInline(
 	receiveAnswer := func(ch workflow.ReceiveChannel) {
 		var signalData map[string]interface{}
 		ch.Receive(ctx, &signalData)
+		runSessionFrom(ctx).offerFromSignal(ctx, signalData)
 		if a, ok := signalData["action"].(string); ok {
 			action = a
 		}
