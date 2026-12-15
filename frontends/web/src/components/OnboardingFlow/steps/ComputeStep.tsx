@@ -73,7 +73,14 @@ export function ComputeStep({
   // user sets it up from a laptop (see PhoneLocalSteps) and this step advances
   // on its own once that computer connects. Read once at mount so a resize
   // cannot swap the list under the user.
-  const [onPhone] = useState(() => HAS_CLOUD_DAEMONS && isPhoneViewport());
+  //
+  // Whether this build sells hosted machines has nothing to do with it. The
+  // `HAS_CLOUD_DAEMONS &&` that used to sit here is from #2657, when a phone
+  // hid the free row and needed hosted machines to have anything to show; the
+  // reland (#2921) kept the free row on a phone but not the reason, so a
+  // phone on a build without them got the pairing panel and its "Download
+  // for Linux x86_64". The hosted rows still show only when the build has them.
+  const [onPhone] = useState(() => isPhoneViewport());
   // The free answer is the preselected one, unless the user already chose a
   // hosted machine (Back from checkout lands here with that recorded, and a
   // size picked before a reload is in the plan too; neither must be flipped).
