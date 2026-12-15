@@ -5,6 +5,13 @@
 # content.put, pr.create). Needs Contents (write). Workflow-only, like
 # release.create: no `tool:` block, so no agent can call it as a tool.
 #
+# A server-side repository write (owner decision c669496f, 2026-12-15:
+# workflows only). The runner sends it only from a workflow's action step, in
+# a run its activation launched acting as the GitHub App (--acting-as app),
+# to the activation's repository, with the App's installation token minted
+# for that one repository (internal/integrations/httpaction/repo_write.go);
+# internal/architecture pins this request and the missing `tool:` block.
+#
 # `path` is interpolated into the URL path as ONE percent-escaped segment
 # (GitHub decodes the %2F), so its pattern refuses empty, "." and ".."
 # segments, as repo.get_content's does. The text is sent base64-encoded, as

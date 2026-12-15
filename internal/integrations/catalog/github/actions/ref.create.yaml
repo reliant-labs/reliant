@@ -6,6 +6,13 @@
 # block, so no agent can call it as a tool. Exposing it later is additive;
 # withdrawing an exposed tool would not be.
 #
+# A server-side repository write (owner decision c669496f, 2026-12-15:
+# workflows only). The runner sends it only from a workflow's action step, in
+# a run its activation launched acting as the GitHub App (--acting-as app),
+# to the activation's repository, with the App's installation token minted
+# for that one repository (internal/integrations/httpaction/repo_write.go);
+# internal/architecture pins this request and the missing `tool:` block.
+#
 # Only branches: the ref GitHub creates is always refs/heads/<branch>, so a
 # step can never create or move a tag through it.
 id: ref.create

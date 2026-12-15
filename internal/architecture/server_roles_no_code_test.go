@@ -41,7 +41,11 @@ import (
 //     .diff/.patch URL or media type, or a catalog action that calls one.
 //
 // The integration catalog's actions are declared in YAML the worker
-// executes, so the YAML is held to the same endpoint rule.
+// executes, so the YAML is held to the same endpoint rule, git data writes
+// (/git/refs, /git/trees, /git/commits) included. Its one exception is
+// catalogContentsWriteAllowed: owner decision c669496f, 2026-12-15,
+// server-side GitHub writes for workflows only, on the activation's
+// repository, with the App's per-repository installation token.
 //
 // Reachable is by import, not by call: a package linked into the server for
 // its types still carries its git code into the server binary, and a later
@@ -110,28 +114,44 @@ var catalogContentsAllowed = map[string]string{
 }
 
 // catalogContentsWrite is the one request a catalog action may make to write
-// repository contents from the worker.
+// a repository from the worker.
 type catalogContentsWrite struct {
-	method, path, reason string
+	// action is the action's "<integration>/<id>", which httpaction's
+	// repoContentWrites names too (a test holds the two equal).
+	action, method, path, reason string
 }
 
 // catalogContentsWriteAllowed are the integration catalog actions that write
-// repository contents from the worker, each pinned to exactly one request:
-// its method and its path. Anything else that writes repository contents on
-// a server role (another action, another method or path, or this action
-// calling a second contents endpoint) is still refused.
+// a repository from the worker, each pinned to exactly one request: its
+// method and its path. Anything else that writes repository contents or refs
+// on a server role (another action, another method or path, a second
+// request) is still refused.
 //
-// Owner decision, 2026-12-15 (reliant#4432): github/content.put is a named
-// exception to the 2026-11-27 rule above. It is one GitHub API call made with
-// the org's own integration connection, at a workflow's request (it has no
-// `tool:` block, so no agent calls it), creating or replacing one file on a
-// branch: no checkout, no clone, and no access to anyone's filesystem. The
-// exception is this operation only; a new entry is the owner's decision.
+// Owner decision c669496f, 2026-12-15: server-side GitHub writes, workflows
+// only. A workflow may write a repository through GitHub's API from the
+// worker, scoped to the repository of the workflow's activation, with the
+// per-repository installation token the GitHub App mints for an activation
+// that acts as the App (`reliant trigger activate --acting-as app`). Agent
+// chats keep writing through their daemons. Each entry below is held, here,
+// to a workflow step only (no `tool:` block, so no agent is offered it;
+// placement server; mutates), and at run time by httpaction's
+// repoContentWrites to: a workflow's own action step, in a run its
+// activation launched acting as the App, targeting the activation's
+// repository, sent with the App's installation token minted for exactly that
+// repository (never the owner's token, a saved connection or a step secret).
+// No checkout, no clone, no filesystem. A new entry is the owner's decision.
 var catalogContentsWriteAllowed = map[string]catalogContentsWrite{
 	"internal/integrations/catalog/github/actions/content.put.yaml": {
+		action: "github/content.put",
 		method: "PUT",
 		path:   "/repos/{{ params.owner }}/{{ params.repo }}/contents/{{ params.path }}",
-		reason: "github/content.put: one file written as one commit through the org's GitHub connection (owner, 2026-12-15)",
+		reason: "github/content.put: one file written as one commit on the activation's repository, with the App's installation token for it (owner decision c669496f, 2026-12-15)",
+	},
+	"internal/integrations/catalog/github/actions/ref.create.yaml": {
+		action: "github/ref.create",
+		method: "POST",
+		path:   "/repos/{{ params.owner }}/{{ params.repo }}/git/refs",
+		reason: "github/ref.create: one branch created on the activation's repository, with the App's installation token for it (owner decision c669496f, 2026-12-15)",
 	},
 }
 
@@ -148,7 +168,12 @@ var contentsLiteral = []*regexp.Regexp{
 }
 
 // contentsPath matches a catalog action's request path.
-var contentsPath = regexp.MustCompile(`^\s*path:\s*.*(/contents(/|\s|$)|/tarball|/zipball|/git/blobs|/compare/|/pulls/[^/]+/files)`)
+// A git data write is held to the same lists: it changes a repository as a
+// contents write does. Those are the collection endpoints a ref, tree or
+// commit is created at (/git/refs, /git/trees, /git/commits) and a ref's own
+// (/git/refs/<ref>, updated or deleted); a tree or commit read by sha
+// (/git/trees/<sha>) is not one.
+var contentsPath = regexp.MustCompile(`^\s*path:\s*.*(/contents(/|\s|$)|/tarball|/zipball|/git/blobs|/git/(refs|trees|commits)(\s|$)|/git/refs/|/compare/|/pulls/[^/]+/files)`)
 
 func TestServerRolesRunNoCode(t *testing.T) {
 	t.Parallel()
@@ -217,7 +242,10 @@ func checkCatalogContents(t *testing.T, repo string) {
 
 // catalogAction is the part of a catalog action the contents rule reads.
 type catalogAction struct {
-	Request struct {
+	Placement string    `yaml:"placement"`
+	Mutates   bool      `yaml:"mutates"`
+	Tool      yaml.Node `yaml:"tool"`
+	Request   struct {
 		Method string `yaml:"method"`
 		Path   string `yaml:"path"`
 	} `yaml:"request"`
@@ -258,21 +286,29 @@ func catalogContentsViolations(repo string) (violations []string, seen map[strin
 		if _, ok := catalogContentsAllowed[rel]; ok {
 			if method != "" && method != "GET" {
 				violations = append(violations, fmt.Sprintf("%s calls a GitHub repository-contents endpoint with %s, and it is allowed only to read. "+
-					"Repository contents are written on a server role only by catalogContentsWriteAllowed's one request each (owner, 2026-12-15).", rel, method))
+					"Repository contents are written on a server role only by catalogContentsWriteAllowed's one request each (owner decision c669496f, 2026-12-15).", rel, method))
 			}
 			return nil
 		}
 		if w, ok := catalogContentsWriteAllowed[rel]; ok {
 			if len(calls) != 1 || calls[0] != "path: "+w.path || method != w.method || action.Request.Path != w.path {
-				violations = append(violations, fmt.Sprintf("%s may make exactly one request to a repository-contents endpoint, %s %s (owner, 2026-12-15); it makes %s %v",
+				violations = append(violations, fmt.Sprintf("%s may make exactly one request to a repository-contents endpoint, %s %s (owner decision c669496f, 2026-12-15); it makes %s %v",
 					rel, w.method, w.path, method, calls))
+			}
+			// Workflows only: an agent is offered an action through its
+			// `tool:` block, so a server-side write has none.
+			if !action.Tool.IsZero() {
+				violations = append(violations, fmt.Sprintf("%s writes a repository from the worker and has a `tool:` block: server-side GitHub writes are for workflows only, never an agent's tool (owner decision c669496f, 2026-12-15)", rel))
+			}
+			if action.Placement != "server" || !action.Mutates {
+				violations = append(violations, fmt.Sprintf("%s writes a repository from the worker: it must be `placement: server` and `mutates: true` (it is %q, mutates %v)", rel, action.Placement, action.Mutates))
 			}
 			return nil
 		}
 		for _, call := range calls {
 			violations = append(violations, fmt.Sprintf("%s calls a GitHub repository-contents endpoint (%s), and the worker executes the catalog. "+
 				"Repository contents are read and written on the user's daemons, never on a server role (owner, 2026-11-27); "+
-				"the one server-side write is catalogContentsWriteAllowed's (owner, 2026-12-15).", rel, call))
+				"the server-side writes are catalogContentsWriteAllowed's (owner decision c669496f, 2026-12-15: workflows only).", rel, call))
 		}
 		return nil
 	})
@@ -588,7 +624,10 @@ func a(ctx context.Context) {
 		}
 	}
 	if !contentsPath.MatchString("  path: /repos/{{ params.owner }}/{{ params.repo }}/contents/{{ params.path }}") ||
-		contentsPath.MatchString("  path: /repos/{{ params.owner }}/{{ params.repo }}/git/trees/{{ params.sha }}") {
+		contentsPath.MatchString("  path: /repos/{{ params.owner }}/{{ params.repo }}/git/trees/{{ params.sha }}") ||
+		!contentsPath.MatchString("  path: /repos/{{ params.owner }}/{{ params.repo }}/git/refs") ||
+		!contentsPath.MatchString("  path: /repos/{{ params.owner }}/{{ params.repo }}/git/refs/heads/{{ params.branch }}") ||
+		!contentsPath.MatchString("  path: /repos/{{ params.owner }}/{{ params.repo }}/git/commits") {
 		t.Error("the catalog path rule is wrong")
 	}
 }

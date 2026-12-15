@@ -171,7 +171,14 @@ GitHub's **Re-run** button re-runs nothing for an App's check: it sends the App 
 
 ### Opening a pull request with no checkout
 
-A workflow with no machine opens a pull request in three steps: `ref.create` makes a branch at the base branch's head (`branch.get` returns its `sha`), `content.put` commits each file to that branch, and `pr.create` opens the pull request. `content.put` takes the file's text and sends it base64-encoded; to replace a file that exists, pass its current blob `sha` (`repo.get_content` returns it), or GitHub refuses the write. Name the branch after what it publishes: a second run for the same thing then fails at `ref.create` with *Reference already exists* instead of opening a duplicate. Both are workflow steps, never agent tools; acting as the Reliant bot, their token carries the `contents` permission alone.
+A workflow with no machine opens a pull request in three steps: `ref.create` makes a branch at the base branch's head (`branch.get` returns its `sha`), `content.put` commits each file to that branch, and `pr.create` opens the pull request. `content.put` takes the file's text and sends it base64-encoded; to replace a file that exists, pass its current blob `sha` (`repo.get_content` returns it), or GitHub refuses the write. Name the branch after what it publishes: a second run for the same thing then fails at `ref.create` with *Reference already exists* instead of opening a duplicate.
+
+`ref.create` and `content.put` write a repository from Reliant's servers rather than from your machine, so each is held to all of the following. Reliant refuses the write, before anything reaches GitHub, when one does not hold:
+
+- **A workflow step.** Each is a workflow's own `action` step. Neither is an agent tool: an agent in a chat still writes to repositories through its machine.
+- **An activation acting as the Reliant bot.** The run was started by an activation with `--acting-as app` (the default for a new activation on a hosted deployment). A run you start yourself, or a reply you type in a run's chat, does not act as the bot.
+- **The activation's repository.** The step's `owner` and `repo` must name the repository the activation is bound to: the repository of the GitHub event that fired it, else the activation's own `repository` input (`owner/name`).
+- **The bot's token for that one repository.** The write is sent with the GitHub App installation token Reliant mints for that one repository, carrying the `contents` permission alone. Your own GitHub token, a saved connection and a step's declared secret are never used for these writes.
 
 ### Unattended runs
 

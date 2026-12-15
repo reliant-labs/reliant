@@ -94,6 +94,14 @@ func TestActingAsApp_MintsAScopedTokenForTheRunOwner(t *testing.T) {
 	assert.Equal(t, "Bearer ghs_bot_token_5d8e", applied(t, cred, "https://api.github.com/repos/acme/widgets/issues/7/comments"))
 	assert.Equal(t, BotConnectionID, cred.ConnectionID())
 	assert.NotContains(t, fmt.Sprintf("%v %+v %#v", cred, cred, cred), "ghs_bot_token", "never prints the token")
+
+	// The token says which one repository it is good for: a server-side
+	// repository content write is sent only with the token for its target
+	// (httpaction.RepositoryScoped; owner decision c669496f, 2026-12-15).
+	scoped, ok := cred.(httpaction.RepositoryScoped)
+	require.True(t, ok, "the App's installation token is repository-scoped")
+	owner, repo := scoped.ScopedRepository()
+	assert.Equal(t, "acme/widgets", owner+"/"+repo)
 }
 
 func TestActingAsApp_PermissionsFollowTheAction(t *testing.T) {

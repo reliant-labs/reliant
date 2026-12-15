@@ -161,8 +161,38 @@ func (f *fakeGitHub) run(id string, params map[string]any) *httpaction.Result {
 
 func (f *fakeGitHub) try(id string, params map[string]any) (*httpaction.Result, error) {
 	m, a := f.action(id)
+	if httpaction.RepoContentWrite(m.GetId(), id) {
+		// A repository content write is made only as a workflow step of a
+		// run acting as the App, on its activation's repository, with the
+		// App's token for it (httpaction's repoContentWrites): these tests
+		// pin its request and response, so they make it that way.
+		owner, _ := params["owner"].(string)
+		repo, _ := params["repo"].(string)
+		return f.runner().RunAuthenticated(context.Background(), m, a, params, activationSource{owner: owner, repo: repo},
+			httpaction.CallSite{RunID: "run-1", NodeID: "n", WorkflowStep: true, ActingIdentity: httpaction.IdentityApp})
+	}
 	return f.runner().RunAuthenticated(context.Background(), m, a, params, staticSource{}, httpaction.CallSite{RunID: "run-1", NodeID: "n"})
 }
+
+// activationSource is a run whose activation is bound to owner/repo and acts
+// as the App: its credential is the installation token for that repository.
+type activationSource struct{ owner, repo string }
+
+func (s activationSource) Credential(context.Context, httpaction.CredentialRequest) (httpaction.Credential, error) {
+	return scopedCred{owner: s.owner, repo: s.repo}, nil
+}
+
+func (s activationSource) ActivationRepositoryOf(context.Context, string) (string, error) {
+	return s.owner + "/" + s.repo, nil
+}
+
+// scopedCred is staticCred minted for one repository.
+type scopedCred struct {
+	staticCred
+	owner, repo string
+}
+
+func (c scopedCred) ScopedRepository() (string, string) { return c.owner, c.repo }
 
 // assertGitHubHeaders checks what every GitHub request must carry.
 func assertGitHubHeaders(t *testing.T, r recorded) {

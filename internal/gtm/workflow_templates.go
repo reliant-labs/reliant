@@ -64,7 +64,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		RequiredTools: []string{"get_gtm_campaign_brief", "github__repo_get_content", "github__repo_get_tree", "list_gtm_calendar", "record_gtm_publish_pr"},
 		Version:       1,
 		DescriptionMD: "Turns the campaign's APPROVED long posts into pull requests on the org's site repository, through GitHub with no checkout, and records each pull request on its item. " +
-			"It needs no machine: the enabling person's GitHub connection, with the Reliant GitHub App installed on the site repository. A person reviews and merges each pull request. " +
+			"It needs no machine: it writes as the Reliant GitHub App, which must be installed on the site repository, and only to that repository (the activation's repository input). A person reviews and merges each pull request. " +
 			"For a blog Reliant hosts, use Blog publisher instead." + enableInProject,
 		Definition: blogPRPublisherYAML,
 	},
@@ -3906,6 +3906,12 @@ edges:
 // branch, the commit and the pull request, and only under posts_dir. A post's
 // branch is named after its item, so a second run for the same post fails at
 // ref.create instead of opening a duplicate. The merge is a person's.
+//
+// ref.create and content.put are server-side repository writes (owner
+// decision c669496f, 2026-12-15: workflows only): they are made only by these
+// action steps, in a run the activation launched acting as the GitHub App, on
+// the activation's `repository` input, with the App's installation token for
+// that one repository (httpaction's repoContentWrites).
 const blogPRPublisherYAML = `name: gtm-blog-pr-publisher
 title: GTM blog pull requests
 description: Opens a pull request on the org's site repository for each APPROVED long post of one GTM campaign, through GitHub with no checkout and no machine. A person reviews and merges each pull request.
@@ -3913,7 +3919,7 @@ inputs:
 ` + campaignInput + `  repository:
     type: string
     default: ""
-    description: "TAILOR: the site's GitHub repository, as owner/name. The Reliant GitHub App must be installed on it; the enabling person's GitHub connection makes the branch and opens the pull request."
+    description: "TAILOR: the site's GitHub repository, as owner/name. The Reliant GitHub App must be installed on it. The activation acts as the App, and its branch and file writes are made only here, with the App's token for this one repository."
   base_branch:
     type: string
     default: main
