@@ -321,7 +321,7 @@ func (s *Service) RegisterOutboundConnection(
 
 	s.notifyConnected(userID, daemonID)
 	if s.deps.StatePublisher != nil {
-		s.deps.StatePublisher.Connected(daemonID, userID, conn.daemonType, wireBuild(conn.build))
+		s.deps.StatePublisher.Connected(ctx, daemonID, userID, conn.daemonType, wireBuild(conn.build))
 	}
 	s.publishDaemonHeartbeat(context.Background(), userID, daemonID, time.Now().UTC(), nil)
 	s.publishDaemonListChanged(userID, daemonID)

@@ -260,6 +260,8 @@ var daemonIdentityEnvVars = map[string]bool{
 	"RELIANT_DAEMON_AUTO_UPDATE": true,
 	// How long it spreads a release's installs over: the same owner say-so.
 	"RELIANT_DAEMON_AUTO_UPDATE_SOAK": true,
+	// How long it waits for a quiet moment before installing while busy.
+	"RELIANT_DAEMON_AUTO_UPDATE_WITHIN": true,
 	// The merge queue's gate configuration for this machine: a daemon an
 	// agent starts (a gate's own suite, say) is not a gate machine, and must
 	// not run gates with the host's image and database.

@@ -1051,7 +1051,9 @@ type Integration struct {
 	RequiredScopes []string `protobuf:"bytes,10,rep,name=required_scopes,json=requiredScopes,proto3" json:"required_scopes,omitempty"`
 	// RequiresAllowedHosts is true when a pasted-credential connection to this
 	// integration must name the hosts its credential may be sent to
-	// (CreateApiKeyConnectionRequest.allowed_hosts).
+	// (CreateApiKeyConnectionRequest.allowed_hosts). A client shows the field
+	// as required; the server still accepts a create without it (see
+	// CreateApiKeyConnectionRequest.allowed_hosts).
 	RequiresAllowedHosts bool `protobuf:"varint,11,opt,name=requires_allowed_hosts,json=requiresAllowedHosts,proto3" json:"requires_allowed_hosts,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
@@ -1693,10 +1695,14 @@ type CreateApiKeyConnectionRequest struct {
 	// app fills with the active org): acting on an org's account is explicit.
 	OwnerOrgId *string `protobuf:"bytes,6,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
 	// AllowedHosts are the hosts the credential may be sent to: exact host
-	// names, port 443 only, no wildcards, at most 20. Required for an
-	// integration whose requires_allowed_hosts is true. A connection created
-	// with hosts is usable only by principals granted access
-	// (ConnectionAccessMode GRANTS).
+	// names, port 443 only, no wildcards, at most 20, for an integration whose
+	// requires_allowed_hosts is true. A connection created with hosts is usable
+	// only by principals granted access (ConnectionAccessMode GRANTS).
+	// Deprecated shape: leaving them empty for such an integration, as clients
+	// older than this field do, still creates a legacy connection with no host
+	// list (owner access, held to the host each call starts at) until the
+	// unpinned-connection refusal date, after which it is refused with reason
+	// unpinned_expired.
 	AllowedHosts  []string `protobuf:"bytes,7,rep,name=allowed_hosts,json=allowedHosts,proto3" json:"allowed_hosts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

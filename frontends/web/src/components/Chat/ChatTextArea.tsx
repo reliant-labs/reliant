@@ -58,6 +58,8 @@ interface ChatTextAreaProps {
   isStreaming?: boolean;
   placeholder?: string;
   chatId?: string;
+  /** Do not navigate an ambient project chat when this composer receives focus. */
+  isolated?: boolean;
   /**
    * Actions offered by the "/" menu. Omit to disable slash commands (e.g. in
    * composers where a leading slash is ordinary text).
@@ -83,6 +85,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
       isStreaming = false,
       placeholder,
       chatId,
+      isolated = false,
       slashCommands,
     },
     ref,
@@ -98,12 +101,15 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
     // chatId, because new chats have no chatId yet).
     const examplePrompt = useMemo(() => examplePromptFor(activeChatId), [activeChatId]);
 
-    const defaultPlaceholder = `Ask Reliant, e.g. "${examplePrompt}"`;
-
     // On the phone the cap follows the visible viewport, so an open keyboard
     // cannot let a long message push the timeline off screen.
     const isMobile = useSurface() === "mobile";
     const viewportHeight = useVisualViewport(isMobile)?.height;
+
+    // A phone's composer has room for about 25 characters beside ⊕ and send,
+    // so the example was always cut mid-word ("Ask Reliant, e.g. "Write tests
+    // fo"). There it is the lead alone.
+    const defaultPlaceholder = isMobile ? "Ask Reliant…" : `Ask Reliant, e.g. "${examplePrompt}"`;
 
     /** Grow to fit the content, up to the cap, then scroll inside. */
     const adjustHeight = useCallback(() => {
@@ -150,10 +156,10 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
     const handleFocus = useCallback(() => {
       // When text input is focused, just ensure chat is active.
       // Don't clear viewer - allow both to remain visible.
-      if (activeChatId) {
+      if (activeChatId && !isolated) {
         useChatNavigationStore.getState().navigateToChat(activeChatId);
       }
-    }, [activeChatId]);
+    }, [activeChatId, isolated]);
 
     const handleChange = useCallback(
       (e: React.ChangeEvent<HTMLTextAreaElement>) => {

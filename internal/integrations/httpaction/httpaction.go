@@ -88,6 +88,14 @@ func (r *Runner) WithRootCAs(pool *x509.CertPool) *Runner {
 	return &Runner{client: &http.Client{Transport: tr}, executors: r.executors}
 }
 
+// WithTransport is a Runner that sends through rt instead, with the same
+// executors. For a test that must change what is sent after the credential has
+// been applied (the Host header a fake server insists on, say). Client returns
+// a copy, so changing the transport of what it returns changes nothing.
+func (r *Runner) WithTransport(rt http.RoundTripper) *Runner {
+	return &Runner{client: &http.Client{Transport: rt}, executors: r.executors}
+}
+
 // NewRunner builds a Runner whose every connection goes through guard and
 // whose go: actions dispatch through the process registry (Executors).
 func NewRunner(guard *netguard.Guard) *Runner { return buildRunner(guard) }
@@ -322,12 +330,30 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 			return nil, fmt.Errorf("a connection is only sent over https")
 		}
 	}
+	// The list replaces the start-host pin only where it is also enforced: the
+	// credential must have a host policy (HostListBound embeds one; asserting
+	// HostPolicy here as well keeps that true if the interface is ever split).
+	hostListBound := false
+	if hb, ok := cred.(HostListBound); ok {
+		if _, hasPolicy := cred.(HostPolicy); hasPolicy {
+			hostListBound = hb.HostListBound()
+		}
+	}
 	checkPinned := func(u *url.URL) error {
-		if pinnedHost != "" && strings.ToLower(u.Host) != pinnedHost {
+		if pinnedHost != "" && !hostListBound && strings.ToLower(u.Host) != pinnedHost {
 			return fmt.Errorf("host %q differs from %q: a credential is never sent to a second host", u.Host, pinnedHost)
 		}
 		if pinnedHost != "" && u.Scheme != "https" {
 			return fmt.Errorf("a connection is only sent over https")
+		}
+		return nil
+	}
+	// checkPolicy is the credential's own host rule, when it has one: the
+	// pin above says "the host the call started at", this says "a host the
+	// credential may go to", and both must hold on every hop.
+	checkPolicy := func(u *url.URL) error {
+		if hp, ok := cred.(HostPolicy); ok {
+			return hp.AllowsURL(u)
 		}
 		return nil
 	}
@@ -344,8 +370,13 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 		if err := checkPinned(next.URL); err != nil {
 			return fmt.Errorf("redirect refused: %w", err)
 		}
+		if err := checkPolicy(next.URL); err != nil {
+			return fmt.Errorf("redirect refused: %w", err)
+		}
 		// The credential rides this hop without Apply running again: an
 		// audited credential records it, and refuses the hop if it cannot.
+		// The hop has passed the host policy above, so only a hop that may
+		// be sent is ever recorded as sent.
 		if a, ok := cred.(redirectAuditor); ok {
 			if err := a.AuditRedirect(next); err != nil {
 				return fmt.Errorf("redirect refused: %w", err)
@@ -434,6 +465,9 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 				return nil, fmt.Errorf("pagination link refused: %w", err)
 			}
 			if err := checkPinned(next); err != nil {
+				return nil, fmt.Errorf("pagination link refused: %w", err)
+			}
+			if err := checkPolicy(next); err != nil {
 				return nil, fmt.Errorf("pagination link refused: %w", err)
 			}
 			followed = next

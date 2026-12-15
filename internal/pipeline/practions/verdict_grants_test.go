@@ -3,7 +3,6 @@ package practions_test
 import (
 	"encoding/json"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -11,8 +10,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants/grantstest"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/pipeline/practions"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -30,11 +29,13 @@ type grantsHarness struct {
 func newGrantsHarness(t *testing.T, mode core.PipelineRepoMode) *grantsHarness {
 	t.Helper()
 	h := newHarness(t, mode)
-	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(h.env.ORM), Cards: h.env.Repo})
+	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(h.env.ORM), Cards: pipelinestore.WithRepo(h.env.Repo)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, err := practions.New(practions.Deps{Store: rowreads.WithRepo(h.env.Repo), GitHub: h.gh, Files: h.files, Inbox: h.inbox, Grants: g, Now: func() time.Time { return h.now }})
+	d := h.deps()
+	d.Grants = g
+	svc, err := practions.New(d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +70,7 @@ func (g *grantsHarness) call(c call) call {
 
 func (g *grantsHarness) verdicts() []*core.PRHeadVerdictRecord {
 	g.t.Helper()
-	vs, err := g.env.Repo.ListPRHeadVerdicts(g.ctx, g.record)
+	vs, err := store.ListPRHeadVerdicts(g.ctx, g.env.ORM, g.record)
 	if err != nil {
 		g.t.Fatal(err)
 	}

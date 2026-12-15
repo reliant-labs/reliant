@@ -444,7 +444,9 @@ export type Integration = Message<"reliant.v1.Integration"> & {
   /**
    * RequiresAllowedHosts is true when a pasted-credential connection to this
    * integration must name the hosts its credential may be sent to
-   * (CreateApiKeyConnectionRequest.allowed_hosts).
+   * (CreateApiKeyConnectionRequest.allowed_hosts). A client shows the field
+   * as required; the server still accepts a create without it (see
+   * CreateApiKeyConnectionRequest.allowed_hosts).
    *
    * @generated from field: bool requires_allowed_hosts = 11;
    */
@@ -770,10 +772,14 @@ export type CreateApiKeyConnectionRequest = Message<"reliant.v1.CreateApiKeyConn
 
   /**
    * AllowedHosts are the hosts the credential may be sent to: exact host
-   * names, port 443 only, no wildcards, at most 20. Required for an
-   * integration whose requires_allowed_hosts is true. A connection created
-   * with hosts is usable only by principals granted access
-   * (ConnectionAccessMode GRANTS).
+   * names, port 443 only, no wildcards, at most 20, for an integration whose
+   * requires_allowed_hosts is true. A connection created with hosts is usable
+   * only by principals granted access (ConnectionAccessMode GRANTS).
+   * Deprecated shape: leaving them empty for such an integration, as clients
+   * older than this field do, still creates a legacy connection with no host
+   * list (owner access, held to the host each call starts at) until the
+   * unpinned-connection refusal date, after which it is refused with reason
+   * unpinned_expired.
    *
    * @generated from field: repeated string allowed_hosts = 7;
    */

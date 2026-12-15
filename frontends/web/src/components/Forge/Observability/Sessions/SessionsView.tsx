@@ -36,7 +36,7 @@ import { ObsAsOf, ObsError, ObsLoadingRows, ObsNoData } from "../ObsStates";
 import { Place } from "../Place";
 import type { ReplayerCtor } from "./ReplayPlayer";
 import { SessionDetail } from "./SessionDetail";
-import { isReplayKnownUnplayable, rumScopeOf, sessionTitle } from "./sessionModel";
+import { isReplayKnownUnplayable, rumScopeOf, SESSION_LENGTH_HINT, sessionSpanMs, sessionTitle } from "./sessionModel";
 import { SessionsNotConfigured, SessionsReplayOff } from "./SessionStates";
 import { offEnvIds, replayStatus } from "./replayStatus";
 import { ClientName, DeviceSummary } from "../Client";
@@ -369,7 +369,21 @@ function SessionTable({ sessions, onOpen }: { sessions: SessionSummary[]; onOpen
         </span>
       ),
     },
-    { key: "duration", header: "Duration", numeric: true, render: (_, { session: s }) => formatDuration(Math.max(0, s.endedMs - s.startedMs)) },
+    // The SESSION's length, never its recording's: a replay starts only on a
+    // page load sampled for replay and can be a sliver of it (the player
+    // shows both). A "Recorded" column belongs beside this one once
+    // SessionSummary carries the recording's first and last event times from
+    // the server; until then the list does not know them and does not guess.
+    {
+      key: "duration",
+      header: "Session length",
+      numeric: true,
+      render: (_, { session: s }) => (
+        <span title={SESSION_LENGTH_HINT} data-testid={`obs-session-length-${s.sessionId}`}>
+          {formatDuration(sessionSpanMs(s))}
+        </span>
+      ),
+    },
     { key: "pages", header: "Pages", numeric: true, render: (_, { session: s }) => formatCount(s.pageViews) },
     { key: "interactions", header: "Interactions", numeric: true, render: (_, { session: s }) => formatCount(s.interactions) },
     {
@@ -444,7 +458,7 @@ function ReplayMark({ session }: { session: SessionSummary }) {
   }
   if (session.hasReplay) {
     return (
-      <span title="Its replay was opened and holds no full snapshot of the page to play from." data-testid={`obs-session-replay-incomplete-${session.sessionId}`}>
+      <span title="Its replay was opened and has nothing to play: the page snapshot playback starts from never finished uploading (the tab closed), or nothing was recorded after it." data-testid={`obs-session-replay-incomplete-${session.sessionId}`}>
         replay incomplete
       </span>
     );

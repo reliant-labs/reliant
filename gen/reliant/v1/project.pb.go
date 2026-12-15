@@ -601,9 +601,11 @@ type Project struct {
 	// machine (CreateProjectRequest.no_checkout). Its chats, runs and
 	// automations run with no machine (server tools only), path names no
 	// folder, and nothing ever makes one for it. Fixed at creation.
-	NoCheckout    bool `protobuf:"varint,23,opt,name=no_checkout,json=noCheckout,proto3" json:"no_checkout,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	NoCheckout bool `protobuf:"varint,23,opt,name=no_checkout,json=noCheckout,proto3" json:"no_checkout,omitempty"`
+	// Reliant's private backing project for general conversations.
+	SystemGeneralChat bool `protobuf:"varint,24,opt,name=system_general_chat,json=systemGeneralChat,proto3" json:"system_general_chat,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Project) Reset() {
@@ -793,6 +795,13 @@ func (x *Project) GetTags() []string {
 func (x *Project) GetNoCheckout() bool {
 	if x != nil {
 		return x.NoCheckout
+	}
+	return false
+}
+
+func (x *Project) GetSystemGeneralChat() bool {
+	if x != nil {
+		return x.SystemGeneralChat
 	}
 	return false
 }
@@ -6787,7 +6796,13 @@ type ProjectApp struct {
 	Subpath string         `protobuf:"bytes,3,opt,name=subpath,proto3" json:"subpath,omitempty"`
 	Link    ProjectAppLink `protobuf:"varint,4,opt,name=link,proto3,enum=reliant.v1.ProjectAppLink" json:"link,omitempty"`
 	// The org's app of this name; unset when link is NOT_HOSTED.
-	Hosted        *HostedApp `protobuf:"bytes,5,opt,name=hosted,proto3" json:"hosted,omitempty"`
+	Hosted *HostedApp `protobuf:"bytes,5,opt,name=hosted,proto3" json:"hosted,omitempty"`
+	// This project OWNS the app: deleting it deletes the app (every hosted
+	// app belongs to one project). An app this project owns but no forge.yaml
+	// of its repos names is listed with repo_id "" and subpath "". Other
+	// projects whose forge.yaml names the app still list it, with owns false.
+	// Older servers never set it.
+	Owns          bool `protobuf:"varint,6,opt,name=owns,proto3" json:"owns,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6855,6 +6870,13 @@ func (x *ProjectApp) GetHosted() *HostedApp {
 		return x.Hosted
 	}
 	return nil
+}
+
+func (x *ProjectApp) GetOwns() bool {
+	if x != nil {
+		return x.Owns
+	}
+	return false
 }
 
 type HostedApp struct {
@@ -7645,7 +7667,7 @@ var File_reliant_v1_project_proto protoreflect.FileDescriptor
 const file_reliant_v1_project_proto_rawDesc = "" +
 	"\n" +
 	"\x18reliant/v1/project.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x15reliant/v1/chat.proto\x1a\x17reliant/v1/common.proto\"\xd1\a\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x15reliant/v1/chat.proto\x1a\x17reliant/v1/common.proto\"\x81\b\n" +
 	"\aProject\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x12\n" +
@@ -7678,7 +7700,8 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"remote_key\x18\x15 \x01(\tH\tR\tremoteKey\x88\x01\x01\x12\x12\n" +
 	"\x04tags\x18\x16 \x03(\tR\x04tags\x12\x1f\n" +
 	"\vno_checkout\x18\x17 \x01(\bR\n" +
-	"noCheckoutB\x0e\n" +
+	"noCheckout\x12.\n" +
+	"\x13system_general_chat\x18\x18 \x01(\bR\x11systemGeneralChatB\x0e\n" +
 	"\f_descriptionB\x11\n" +
 	"\x0f_default_branchB\r\n" +
 	"\v_remote_urlB\x15\n" +
@@ -8172,14 +8195,15 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x1f\n" +
 	"\vdaemon_name\x18\x02 \x01(\tR\n" +
 	"daemonName\x12D\n" +
-	"\rinstall_state\x18\x03 \x01(\x0e2\x1f.reliant.v1.ProjectInstallStateR\finstallState\"\xb2\x01\n" +
+	"\rinstall_state\x18\x03 \x01(\x0e2\x1f.reliant.v1.ProjectInstallStateR\finstallState\"\xc6\x01\n" +
 	"\n" +
 	"ProjectApp\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x17\n" +
 	"\arepo_id\x18\x02 \x01(\tR\x06repoId\x12\x18\n" +
 	"\asubpath\x18\x03 \x01(\tR\asubpath\x12.\n" +
 	"\x04link\x18\x04 \x01(\x0e2\x1a.reliant.v1.ProjectAppLinkR\x04link\x12-\n" +
-	"\x06hosted\x18\x05 \x01(\v2\x15.reliant.v1.HostedAppR\x06hosted\"\x9f\x02\n" +
+	"\x06hosted\x18\x05 \x01(\v2\x15.reliant.v1.HostedAppR\x06hosted\x12\x12\n" +
+	"\x04owns\x18\x06 \x01(\bR\x04owns\"\x9f\x02\n" +
 	"\tHostedApp\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +

@@ -631,6 +631,7 @@ const idParam = z.preprocess((value) => (typeof value === "number" ? String(valu
  *   app      the app it is about (Chat.app_name), when started from one
  */
 export const newChatSearchSchema = z.object({
+  general: idParam,
   project: idParam,
   machine: idParam,
   ws: idParam,
@@ -659,6 +660,7 @@ export type NewChatSearch = z.infer<typeof newChatSearchSchema>;
  *   worktreeId  the workspace; absent: the project's main checkout
  */
 export const mobileNewChatSearchSchema = z.object({
+  general: idParam,
   project: idParam,
   machine: idParam,
   worktreeId: z.string().optional(),

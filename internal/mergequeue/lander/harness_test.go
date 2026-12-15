@@ -16,6 +16,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/mergequeue/fakegithub"
 	"github.com/reliant-labs/reliant/internal/mergequeue/ghport"
 	"github.com/reliant-labs/reliant/internal/mergequeue/lander"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
+	ormstore "github.com/reliant-labs/reliant/internal/store"
 )
 
 func TestMain(m *testing.M) {
@@ -40,7 +42,7 @@ const (
 // GetQueuePRRecord to *db.Repo; until it merges the test reads the row
 // itself).
 type store struct {
-	*db.Repo
+	pipelinestore.Repo
 	raw *sql.DB
 }
 
@@ -83,17 +85,18 @@ func (v *verifier) Verify(_ context.Context, req lander.VerifyRequest) (lander.V
 }
 
 type fixture struct {
-	t     *testing.T
-	ctx   context.Context
-	st    store
-	g     *fakegithub.GitHub
-	r     *fakegithub.Repo
-	repo  *core.PipelineRepo
-	id    lander.Identity
-	ver   lander.Verifier
-	waits []time.Duration
-	prs   []*testPR
-	base  string
+	t         *testing.T
+	ctx       context.Context
+	st        store
+	pipelines ormstore.PipelinePrExtStore
+	g         *fakegithub.GitHub
+	r         *fakegithub.Repo
+	repo      *core.PipelineRepo
+	id        lander.Identity
+	ver       lander.Verifier
+	waits     []time.Duration
+	prs       []*testPR
+	base      string
 }
 
 type testPR struct {
@@ -104,8 +107,9 @@ type testPR struct {
 func newFixture(t *testing.T, mode core.PipelineRepoMode) *fixture {
 	t.Helper()
 	ctx := t.Context()
-	repo, raw, cleanup := db.SetupTestDBWithRawDB(t)
+	facade, raw, cleanup := db.SetupTestDBWithRawDB(t)
 	t.Cleanup(cleanup)
+	repo := pipelinestore.WithRepo(facade)
 	g := fakegithub.New(t)
 	r := g.NewRepo("acme/widgets")
 	base := r.Commit("main", "base", map[string]string{"README.md": "widgets\n"})
@@ -119,7 +123,7 @@ func newFixture(t *testing.T, mode core.PipelineRepoMode) *fixture {
 	if pr, err = repo.SetPipelineRepoMode(ctx, pr.ID, pr.Version, mode); err != nil {
 		t.Fatalf("mode: %v", err)
 	}
-	return &fixture{t: t, ctx: ctx, st: store{Repo: repo, raw: raw}, g: g, r: r, repo: pr, base: base}
+	return &fixture{t: t, ctx: ctx, st: store{Repo: repo, raw: raw}, pipelines: ormstore.NewPipelinePrExtStore(repo.ORM()), g: g, r: r, repo: pr, base: base}
 }
 
 // queue opens a PR adding its own file, records it, and enqueues its head.
@@ -135,7 +139,7 @@ func (f *fixture) queue(branch string) *testPR {
 		p.recordID, n, head, branch, "Change "+branch); err != nil {
 		f.t.Fatalf("insert record: %v", err)
 	}
-	if _, _, err := f.st.EnsurePRPipeline(f.ctx, core.PRPipelineNew{
+	if _, _, err := f.pipelines.EnsurePRPipeline(f.ctx, core.PRPipelineNew{
 		RecordID: p.recordID, OrgID: testOrg, ProjectID: testProject, RepoID: f.repo.ID,
 		State: core.PRPipelineQueued, StateHeadSHA: head,
 	}); err != nil {
@@ -188,7 +192,7 @@ func (f *fixture) batch(isolation core.QueueIsolationBackend, prs ...*testPR) *c
 func (f *fixture) lander() *lander.Lander {
 	f.t.Helper()
 	l, err := lander.New(lander.Deps{
-		Store: f.st, Credentials: creds{gh: f.g, id: f.id}, Verifier: f.ver,
+		Store: f.st, PRs: f.pipelines, Credentials: creds{gh: f.g, id: f.id}, Verifier: f.ver,
 		Sleep: func(_ context.Context, d time.Duration) error { f.waits = append(f.waits, d); return nil },
 	})
 	if err != nil {
@@ -295,7 +299,7 @@ func (f *fixture) check(p *testPR) ghport.CheckRun {
 
 func (f *fixture) pipelineState(p *testPR) core.PRPipelineState {
 	f.t.Helper()
-	row, err := f.st.GetPRPipeline(f.ctx, p.recordID)
+	row, err := f.pipelines.GetPRPipeline(f.ctx, p.recordID)
 	if err != nil || row == nil {
 		f.t.Fatalf("pr pipeline: %v", err)
 	}

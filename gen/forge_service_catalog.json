@@ -7819,6 +7819,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ChatService/ContinueChatInProject",
+          "name": "ContinueChatInProject",
+          "input": "reliant.v1.ContinueChatInProjectRequest",
+          "output": "reliant.v1.ContinueChatInProjectResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ChatService/DeleteChat",
           "name": "DeleteChat",
           "input": "reliant.v1.DeleteChatRequest",
@@ -9042,6 +9052,31 @@
             "Description": "MoveChatToProject moves an idle chat to another of the caller's projects.\nThe chat keeps its history; its next turn runs in the new project's main\ncheckout, on a machine that has the project (daemon_id when given, else the\nchat's machine when it has the project, else the project's default\nmachine). A hidden note on the chat's root thread tells the model where it\nmoved from and to, since earlier messages name the old checkout's paths.\n\nRefused (FAILED_PRECONDITION) while the chat has a run in progress, is\nwaiting for an answer, is paused or has a message queued for its machine,\nand for an archived chat. A chat in a branch workspace is refused unless\nleave_workspace is set: the workspace belongs to the old project and stays\nthere. Moving a chat to the project it is already in returns it unchanged."
           },
           {
+            "Name": "ContinueChatInProject",
+            "InputType": "ContinueChatInProjectRequest",
+            "OutputType": "ContinueChatInProjectResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ContinueChatInProjectRequest",
+            "OutputTypeFQ": "reliant.v1.ContinueChatInProjectResponse",
+            "InputProtoFile": "reliant/v1/chat.proto",
+            "OutputProtoFile": "reliant/v1/chat.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "chat",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ContinueChatInProject creates a separate project chat from settled visible\ntext. It does not share access, start a run, or change the original chat."
+          },
+          {
             "Name": "ListChatProjects",
             "InputType": "ListChatProjectsRequest",
             "OutputType": "ListChatProjectsResponse",
@@ -9252,6 +9287,41 @@
               "Name": "message",
               "ProtoType": "string",
               "IsOptional": false
+            }
+          ],
+          "ContinueChatInProjectRequest": [
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "continuation_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "daemon_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "no_machine",
+              "ProtoType": "bool",
+              "IsOptional": true
+            }
+          ],
+          "ContinueChatInProjectResponse": [
+            {
+              "Name": "chat",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Chat"
             }
           ],
           "DeleteChatRequest": [
@@ -10268,6 +10338,11 @@
               "Name": "project_group_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "general_chat",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "StartChatResponse": [
@@ -10801,6 +10876,15 @@
               "name": "project_group_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "general_chat",
+              "kind": "bool"
+            },
+            {
+              "name": "source_general_chat_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ChatErrorUpdate": [
@@ -11068,6 +11152,38 @@
               "name": "original_size",
               "kind": "int64",
               "optional": true
+            }
+          ],
+          "reliant.v1.ContinueChatInProjectRequest": [
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "continuation_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "no_machine",
+              "kind": "bool",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ContinueChatInProjectResponse": [
+            {
+              "name": "chat",
+              "kind": "message",
+              "type_name": "reliant.v1.Chat"
             }
           ],
           "reliant.v1.DeleteChatRequest": [
@@ -12232,6 +12348,10 @@
               "name": "project_group_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "general_chat",
+              "kind": "bool"
             }
           ],
           "reliant.v1.StartChatResponse": [
@@ -12637,6 +12757,8 @@
           "reliant.v1.CompactChatResponse": "reliant/v1/chat.proto",
           "reliant.v1.ContentBlock": "reliant/v1/chat.proto",
           "reliant.v1.ContentBlockBody": "reliant/v1/chat.proto",
+          "reliant.v1.ContinueChatInProjectRequest": "reliant/v1/chat.proto",
+          "reliant.v1.ContinueChatInProjectResponse": "reliant/v1/chat.proto",
           "reliant.v1.DeleteChatRequest": "reliant/v1/chat.proto",
           "reliant.v1.DeleteChatResponse": "reliant/v1/chat.proto",
           "reliant.v1.DetachProjectFromChatRequest": "reliant/v1/chat.proto",
@@ -53836,6 +53958,10 @@
             {
               "name": "no_checkout",
               "kind": "bool"
+            },
+            {
+              "name": "system_general_chat",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectGroup": [
@@ -57477,6 +57603,10 @@
             {
               "name": "no_checkout",
               "kind": "bool"
+            },
+            {
+              "name": "system_general_chat",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectApp": [
@@ -57501,6 +57631,10 @@
               "name": "hosted",
               "kind": "message",
               "type_name": "reliant.v1.HostedApp"
+            },
+            {
+              "name": "owns",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectAppDeletion": [
@@ -68182,6 +68316,15 @@
               "name": "project_group_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "general_chat",
+              "kind": "bool"
+            },
+            {
+              "name": "source_general_chat_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ChatMember": [
@@ -68466,6 +68609,10 @@
             },
             {
               "name": "no_checkout",
+              "kind": "bool"
+            },
+            {
+              "name": "system_general_chat",
               "kind": "bool"
             }
           ],
@@ -73412,6 +73559,12 @@
             {
               "name": "handler_elapsed_ms",
               "kind": "int64"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.DaemonHeartbeat": [
@@ -74328,6 +74481,12 @@
             {
               "name": "new_only",
               "kind": "bool"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.ProcessOutputUnsubscribeMessage": [
@@ -74828,6 +74987,12 @@
             {
               "name": "data",
               "kind": "bytes"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalOutputMessage": [
@@ -74844,6 +75009,12 @@
             {
               "name": "session_id",
               "kind": "string"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalResizeMessage": [
@@ -74858,6 +75029,12 @@
             {
               "name": "rows",
               "kind": "uint32"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalSessionEvent": [
@@ -74973,6 +75150,12 @@
               "kind": "message",
               "type_name": "reliant.v1.ToolResponseMedia",
               "repeated": true
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.ToolResponseMedia": [
@@ -88989,7 +89172,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -89298,7 +89480,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Backoff",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -91281,7 +91462,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -91650,6 +91830,15 @@
         "Projectappdelete"
       ],
       "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Project",
+      "field": "AppLinks",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.HostedAppLinks",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Project",
@@ -92454,7 +92643,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -94030,7 +94218,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -94185,7 +94372,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -95062,6 +95248,14 @@
       "component": "Plan.Threads",
       "source": {
         "path": "internal/handlers/plan/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Project.AppLinks",
+      "source": {
+        "path": "internal/handlers/project/service.go",
         "symbol": "New"
       }
     },

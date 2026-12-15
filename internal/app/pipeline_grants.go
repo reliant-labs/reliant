@@ -7,6 +7,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -19,7 +20,7 @@ import (
 func pipelineGrants(repo *db.Repo) (*grants.Service, error) {
 	return grants.New(grants.Deps{
 		Store:  store.NewPipelineGrantExtStore(repo.ORM()),
-		Cards:  repo,
+		Cards:  pipelinestore.WithRepo(repo),
 		Logger: slog.Default(),
 	})
 }

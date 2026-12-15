@@ -536,3 +536,41 @@ func TestDottedCapitalIDoesNotMatchAscii(t *testing.T) {
 		t.Fatalf("transport dials %q (ok=%v); the test's premise changed", host, ok)
 	}
 }
+
+func TestMatchesRefusesBracketedHosts(t *testing.T) {
+	list := []string{"api.attio.com"}
+	for _, host := range []string{"[api.attio.com]", "[api.attio.com]:443", "[::1]", "[fe80::1%25eth0]", "api.attio.com[", "[a]pi.attio.com"} {
+		if Matches(list, &url.URL{Scheme: "https", Host: host}) {
+			t.Errorf("Host %q matched", host)
+		}
+	}
+}
+
+func TestMatchesRequest(t *testing.T) {
+	list := []string{"api.attio.com"}
+	req := func(rawURL, host string) *http.Request {
+		r := &http.Request{Method: http.MethodGet, URL: mustParse(t, rawURL), Header: http.Header{}, Host: host}
+		return r
+	}
+	for _, tc := range []struct {
+		name string
+		req  *http.Request
+		want bool
+	}{
+		{"no Host override", req("https://api.attio.com/v2", ""), true},
+		{"same Host", req("https://api.attio.com/v2", "api.attio.com"), true},
+		{"same Host, other case", req("https://api.attio.com/v2", "API.Attio.com"), true},
+		{"same Host with the port the URL has", req("https://api.attio.com:443/v2", "api.attio.com:443"), true},
+		{"Host names another site", req("https://api.attio.com/v2", "evil.example.net"), false},
+		{"Host adds a port", req("https://api.attio.com/v2", "api.attio.com:8443"), false},
+		{"Host is a listed name, URL is not", req("https://evil.example.net/v2", "api.attio.com"), false},
+		{"URL not listed", req("https://evil.example.net/v2", ""), false},
+		{"http", req("http://api.attio.com/v2", ""), false},
+		{"nil request", nil, false},
+		{"nil URL", &http.Request{}, false},
+	} {
+		if got := MatchesRequest(list, tc.req); got != tc.want {
+			t.Errorf("%s: MatchesRequest = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

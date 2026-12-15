@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook/github"
 	"github.com/reliant-labs/reliant/internal/pipeline/config"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -94,7 +95,7 @@ func newPipelineHarness(t *testing.T) *pipelineHarness {
 	env := storetest.New(t)
 	h := &pipelineHarness{t: t, env: env, contents: &fakeContents{files: map[string]string{}},
 		now: time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)}
-	h.p = New(Deps{Store: store.NewPrRecordExtStore(env.ORM), Scope: NewScope(nil), Pipeline: env.Repo}).(*projector)
+	h.p = New(Deps{Store: store.NewPrRecordExtStore(env.ORM), Scope: NewScope(nil), Pipeline: pipelinestore.WithRepo(env.Repo), PRPipelines: store.NewPipelinePrExtStore(env.ORM)}).(*projector)
 	h.p.now = func() time.Time { return h.now }
 	h.refresher = h.newRefresher(h.contents)
 	return h
@@ -105,7 +106,7 @@ func newPipelineHarness(t *testing.T) *pipelineHarness {
 // pending read with its own now()).
 func (h *pipelineHarness) newRefresher(contents Contents) *ConfigRefresher {
 	h.t.Helper()
-	d := ConfigRefresherDeps{Store: h.env.Repo, Now: func() time.Time { return time.Now().Add(h.later) }}
+	d := ConfigRefresherDeps{Store: pipelinestore.New(h.env.ORM), Now: func() time.Time { return time.Now().Add(h.later) }}
 	if contents != nil {
 		d.Contents = contents
 	}
@@ -128,7 +129,7 @@ func (h *pipelineHarness) drain() {
 func (h *pipelineHarness) enrol(mode core.PipelineRepoMode) *core.PipelineRepo {
 	h.t.Helper()
 	ctx := context.Background()
-	r, err := h.env.Repo.UpsertPipelineRepo(ctx, core.PipelineRepoEnrolment{
+	r, err := store.UpsertPipelineRepo(ctx, h.env.ORM, core.PipelineRepoEnrolment{
 		OrgID: "org-1", ProjectID: storetest.SeedProjectID, Provider: ProviderGitHub, AccountKey: "98765",
 		RepositoryID: recordedRepositoryID, Repository: "acme/app", CreatedByUserID: storetest.SeedUserID,
 	})
@@ -136,7 +137,7 @@ func (h *pipelineHarness) enrol(mode core.PipelineRepoMode) *core.PipelineRepo {
 		h.t.Fatal(err)
 	}
 	if mode != r.Mode {
-		if r, err = h.env.Repo.SetPipelineRepoMode(ctx, r.ID, r.Version, mode); err != nil {
+		if r, err = store.SetPipelineRepoMode(ctx, h.env.ORM, r.ID, r.Version, mode); err != nil {
 			h.t.Fatal(err)
 		}
 	}
@@ -155,7 +156,7 @@ func (h *pipelineHarness) apply(events []Event) {
 
 func (h *pipelineHarness) record() *core.PRRecord {
 	h.t.Helper()
-	rec, err := h.env.Repo.GetPRRecordByNumber(context.Background(), ProviderGitHub, recordedRepositoryID, 7)
+	rec, err := store.GetPRRecordByNumber(context.Background(), h.env.ORM, ProviderGitHub, recordedRepositoryID, 7)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -168,7 +169,7 @@ func (h *pipelineHarness) row() *core.PRPipeline {
 	if rec == nil {
 		return nil
 	}
-	row, err := h.env.Repo.GetPRPipeline(context.Background(), rec.ID)
+	row, err := store.GetPRPipeline(context.Background(), h.env.ORM, rec.ID)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -184,7 +185,7 @@ func (h *pipelineHarness) settle(change func(*core.PRPipeline)) *core.PRPipeline
 	if change != nil {
 		change(&to)
 	}
-	out, err := h.env.Repo.TransitionPRPipeline(context.Background(), row.RecordID, row.Version, to)
+	out, err := store.TransitionPRPipeline(context.Background(), h.env.ORM, row.RecordID, row.Version, to)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -351,7 +352,7 @@ func TestPipelineProjectionRecordsTheBaseBranchConfig(t *testing.T) {
 	h.enrol(core.PipelineRepoModeShadow)
 	ctx := context.Background()
 	get := func() *core.PipelineRepo {
-		r, err := h.env.Repo.GetPipelineRepoByRepository(ctx, ProviderGitHub, recordedRepositoryID)
+		r, err := store.GetPipelineRepoByRepository(ctx, h.env.ORM, ProviderGitHub, recordedRepositoryID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -462,13 +463,13 @@ func TestPipelineProjectionLeavesTheConfigReadPending(t *testing.T) {
 	if err := h.p.Apply(context.Background(), Delivery{Provider: ProviderGitHub, Key: "pending", Events: recorded(t, "push", "push.json", nil)}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := h.env.Repo.GetPipelineRepoByRepository(context.Background(), ProviderGitHub, recordedRepositoryID)
+	r, err := store.GetPipelineRepoByRepository(context.Background(), h.env.ORM, ProviderGitHub, recordedRepositoryID)
 	if err != nil || r.ConfigSHA != "" || r.ConfigPending.SHA != recordedPushSHA || r.ConfigPending.SenderID != "1" ||
 		r.ConfigPending.SenderLogin != "octocat" || r.ConfigPending.At == nil || len(h.contents.reqs) != 0 {
 		t.Fatalf("pending, unread: %+v %v (%d reads)", r, err, len(h.contents.reqs))
 	}
 	h.drain()
-	r, _ = h.env.Repo.GetPipelineRepoByRepository(context.Background(), ProviderGitHub, recordedRepositoryID)
+	r, _ = store.GetPipelineRepoByRepository(context.Background(), h.env.ORM, ProviderGitHub, recordedRepositoryID)
 	if r.ConfigSHA != recordedPushSHA || r.ConfigPending.SHA != "" || r.ConfigPending.At != nil || r.ConfigPending.Attempts != 0 {
 		t.Fatalf("read and cleared: %+v", r)
 	}
@@ -489,7 +490,7 @@ func TestPipelineConfigReadWithNoReaderIsRetried(t *testing.T) {
 	h.enrol(core.PipelineRepoModeShadow)
 	h.apply(recorded(t, "push", "push.json", nil))
 	get := func() *core.PipelineRepo {
-		r, err := h.env.Repo.GetPipelineRepoByRepository(context.Background(), ProviderGitHub, recordedRepositoryID)
+		r, err := store.GetPipelineRepoByRepository(context.Background(), h.env.ORM, ProviderGitHub, recordedRepositoryID)
 		if err != nil {
 			t.Fatal(err)
 		}

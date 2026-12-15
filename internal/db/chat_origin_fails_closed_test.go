@@ -172,6 +172,7 @@ func TestChatOriginFailsClosedMigrationReclassifiesMislabelledRuns(t *testing.T)
 
 	repo, raw, cleanup := SetupTestDBWithRawDB(t)
 	defer cleanup()
+	restoreView := snapshotChatsView(t, raw)
 	now := time.Now().UTC()
 
 	for _, kind := range allLaunchKinds {
@@ -206,7 +207,7 @@ func TestChatOriginFailsClosedMigrationReclassifiesMislabelledRuns(t *testing.T)
 	require.NoError(t, err)
 	_, err = raw.Exec(string(body))
 	require.NoError(t, err)
-	restoreLatestChatsView(t, raw)
+	restoreView()
 
 	for _, kind := range allLaunchKinds {
 		id := "ml-" + string(kind)

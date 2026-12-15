@@ -68,6 +68,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/pipeline/practions"
 	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
@@ -1124,9 +1125,14 @@ func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.Credentia
 		return nil, err
 	}
 	actions, err := practions.New(practions.Deps{
-		Store:  rowreads.WithRepo(d.DB),
-		GitHub: &practions.CatalogGitHub{Catalog: catalog.MustBuiltin(), Runner: runner, Credentials: creds},
-		Files:  files,
+		Store:     pipelinestore.WithRepo(d.DB),
+		PRs:       store.NewPipelinePrExtStore(d.DB.ORM()),
+		Reads:     store.NewPipelineActionExtStore(d.DB.ORM()),
+		Decisions: store.NewPipelineDecisionExtStore(d.DB.ORM()),
+		OpenPRs:   store.NewPipelineSweepExtStore(d.DB.ORM()),
+		Records:   store.NewPrRecordExtStore(d.DB.ORM()),
+		GitHub:    &practions.CatalogGitHub{Catalog: catalog.MustBuiltin(), Runner: runner, Credentials: creds},
+		Files:     files,
 		Inbox: practions.QuestionInbox{
 			Writer: questions.NewFromRepo(d.DB), Reader: store.NewQuestionExtStore(d.DB.ORM()), Refetch: d.DB.UpdateWriter(),
 		},
@@ -1281,7 +1287,7 @@ func NewTriggerDeliveryRelay(d TriggerDeliveryRelayDeps) (*TriggerDeliveryRelay,
 		// A base-branch push only leaves pipeline.yaml pending here: the
 		// worker's PipelineConfigRefresh reads it on a gate pool daemon,
 		// which webhook delivery never waits on.
-		records.Pipeline = repo
+		records.Pipeline, records.PRPipelines = pipelinestore.WithRepo(repo), store.NewPipelinePrExtStore(repo.ORM())
 	}
 	if !records.Scope.Empty() || records.Pipeline != nil {
 		relay.WithDeliveryConsumer(webhook.PRRecordConsumer(prrecords.NewInstrumented(records)))
