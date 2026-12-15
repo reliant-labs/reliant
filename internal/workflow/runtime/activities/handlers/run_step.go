@@ -1072,7 +1072,8 @@ func goneReason(what, message string) string {
 // wait was cut short), and one that may have run must not be.
 // The workflow handles it as it handled the old refused retries, only without
 // four of them first: it pauses the step (RetryExhausted), and a resume
-// dispatches it afresh.
+// dispatches it again — which looks for this command first
+// (UnsettledRequestIDs) and runs it only if its machine no longer has it.
 func runStepTransportFailure(transportErr *toolexec.TransportError) error {
 	errType := runStepOutcomeUnknownErrType
 	if transportErr.NotDispatched {
