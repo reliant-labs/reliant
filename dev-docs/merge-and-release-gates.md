@@ -491,6 +491,16 @@ it alone under that `-timeout` (`task test TEST_LANE=<lane> -- -timeout <s>s
 <pkg>`). The global budget never moves for one package. A budget is not a
 fix: its entry names the measurement and the work making the package fast.
 
+The merge gate's Go lane honours the same file (2026-12-15): every listed
+package the plan selects, a FULL lane's `./...` included, runs in a
+`go test -short` step of its own under `-timeout <s>s`, recorded as lane
+`short-budget-<n>`; everything else keeps the lane's 5m. One format, two
+readers: `tools/test-affected/pkgtimeouts.go` parses it exactly as
+`release-gate.sh`'s `go_budgets` awk does, and a test runs that awk to hold
+them equal. Before this, `internal/store` (368s under `-short` alone at load
+100-1000) timed out every go.mod PR's FULL lane. The merge gate does not
+rerun a timed-out package: a timeout there is a failure.
+
 ### What the merge gate does not catch
 
 These are the trade-offs. Each is caught by the release gate:
