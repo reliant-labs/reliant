@@ -14,6 +14,7 @@ import { trackEvent } from "@/lib/analytics";
 import { finalizeOnboardingSideEffects } from "../useOnboardingComplete";
 import { leaveOnboarding } from "../leaveOnboarding";
 import { markOnboardingFinalized } from "../analytics";
+import { describeOnboardingFailure } from "../onboardingErrors";
 import { ProvisioningGate } from "../ProvisioningGate";
 import { useCommitLaunchPlan } from "../useCommitLaunchPlan";
 import type { StepProps } from "../types";
@@ -148,7 +149,7 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
         setError("");
       } else {
         setConfirmCredentialMissing(false);
-        setError(err instanceof Error ? err.message : "Failed to clone repository");
+        setError(describeOnboardingFailure(err, "We couldn't copy that repository. Try again."));
       }
     } finally {
       setCloning(false);

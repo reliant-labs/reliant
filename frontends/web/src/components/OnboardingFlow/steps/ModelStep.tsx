@@ -47,6 +47,7 @@ import { getForcedEligibility } from "../forcedEligibility";
 import { formatPrice } from "@/components/Billing/priceFormat";
 import {
   describeKeyError,
+  describeOnboardingFailure,
   oauthErrorCode,
   reportOnboardingError,
   type OnboardingFailure,
@@ -400,7 +401,7 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
     } catch (err) {
       showFailure({
         code: "oauth_exception",
-        message: err instanceof Error ? err.message : String(err),
+        message: describeOnboardingFailure(err, "Sign-in didn't finish. Try again."),
       });
     }
   }, [
@@ -453,7 +454,7 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
       trackEvent("onboarding_provider_deferred", { provider: provider.id });
       await finishOnboarding(provider.modelProvider);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save your choice. Please try again.");
+      setError(describeOnboardingFailure(err, "Could not save your choice. Please try again."));
     } finally {
       setDeferring(false);
     }
