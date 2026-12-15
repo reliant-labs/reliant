@@ -10,7 +10,9 @@
  *                 runs in the system browser while this dialog waits, then
  *                 hands back the connection.
  *   - api_key /   paste the credential (write-only: it is sealed server-side
- *     basic       and never comes back).
+ *     basic       and never comes back). An api_key Reliant can mint itself
+ *                 (`reliantMints`: Reliant Cloud's access token) is one
+ *                 click instead, with pasting a token kept as the fallback.
  *   - delegated   nothing to connect: the deployment provides it.
  *
  * An unavailable method is listed in plain words, never hidden, and when no
@@ -34,6 +36,7 @@ import {
   invalidateConnectionQueries,
   isOrgConnectionsDisabled,
   useCreateApiKeyConnection,
+  useCreateReliantTokenConnection,
   type AuthMethod,
   type Connection,
   type ConnectionParam,
@@ -129,6 +132,10 @@ function ConnectBody({
   const [error, setError] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
   const createKey = useCreateApiKeyConnection();
+  const mintKey = useCreateReliantTokenConnection();
+  // An api_key Reliant can mint is offered as one click; pasting a token of
+  // one's own stays available behind this switch.
+  const [pasteKey, setPasteKey] = useState(false);
   const queryClient = useQueryClient();
   const inSystemBrowser = connectsThroughSystemBrowser();
   // A desktop flow waits on a loopback receiver; closing the dialog releases it.
@@ -205,6 +212,23 @@ function ConnectBody({
     }
   };
 
+  const submitMint = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    try {
+      const connection = createdConnection(
+        await mintKey.mutateAsync({ integrationId: target.integrationId, name: name.trim() || target.displayName }),
+      );
+      onConnected?.(connection);
+      onClose();
+    } catch (err) {
+      setError(connectionErrorMessage(err));
+    }
+  };
+
+  // Minting acts as the signed-in person, so it is offered for their own
+  // connections only, never an organization's.
+  const mints = active?.kind === "api_key" && active.reliantMints === true && !owner && !pasteKey;
   const fieldLabels = active ? Object.entries(active.fieldLabels) : [];
   const keyFields: Array<[string, string]> =
     fieldLabels.length > 0 ? fieldLabels : active?.kind === "basic" ? [["username", "Username"], ["password", "Password"]] : [["api_key", "API key"]];
@@ -292,7 +316,10 @@ function ConnectBody({
               Reliant connects {target.displayName} for you through your signed-in account. There is nothing to set up.
             </p>
           ) : (
-            <form onSubmit={active.kind === "oauth2" ? (e) => { e.preventDefault(); void startOAuth(); } : submitKey} className="space-y-4">
+            <form
+              onSubmit={active.kind === "oauth2" ? (e) => { e.preventDefault(); void startOAuth(); } : mints ? submitMint : submitKey}
+              className="space-y-4"
+            >
               <ConnectField id="connect-name" label="Name" hint="So you can tell connections apart.">
                 <input
                   id="connect-name"
@@ -316,7 +343,19 @@ function ConnectBody({
                   </ConnectField>
                 ))}
 
-              {active.kind !== "oauth2" && (
+              {mints && (
+                <div className="space-y-2 text-sm">
+                  <p className="text-foreground">
+                    Reliant creates an access token for you that can only do what {target.displayName} needs, and revokes it when you remove
+                    this connection. You'll see it under Settings → Access tokens.
+                  </p>
+                  <button type="button" onClick={() => setPasteKey(true)} className="text-xs text-muted-foreground underline hover:text-foreground">
+                    Paste an access token instead
+                  </button>
+                </div>
+              )}
+
+              {active.kind !== "oauth2" && !mints && (
                 <>
                   {params.map((param) => (
                     <ConnectField key={param.name} id={`connect-param-${param.name}`} label={param.displayName} hint={param.description}>
@@ -373,6 +412,10 @@ function ConnectBody({
                   <Button type="submit" variant="primary" disabled={redirecting}>
                     {redirecting ? (inSystemBrowser ? "Waiting for browser…" : "Opening…") : `Continue to ${target.displayName}`}
                     <ExternalLink className="ml-1.5 h-3.5 w-3.5" aria-hidden />
+                  </Button>
+                ) : mints ? (
+                  <Button type="submit" variant="primary" disabled={mintKey.isPending}>
+                    {mintKey.isPending ? "Connecting…" : "Connect with my Reliant account"}
                   </Button>
                 ) : (
                   <Button type="submit" variant="primary" disabled={createKey.isPending}>

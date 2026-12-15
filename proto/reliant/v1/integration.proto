@@ -422,6 +422,23 @@ message ApiKeyAuth {
   string prefix = 3;
   // Label names the key field in the connect form ("API token").
   string label = 4;
+  // ReliantToken, when set, says the key is a Reliant access token, so
+  // Reliant can fill it itself instead of the user pasting one
+  // (ConnectionService.CreateReliantTokenConnection): it mints a token acting
+  // as the signed-in person with exactly these scopes, and revokes it when the
+  // connection is deleted. Pasting a key keeps working. Curated manifests
+  // only, and only with a fixed base_url and no connection params, so a token
+  // Reliant mints is only ever sent to the one origin the manifest names.
+  ReliantTokenMint reliant_token = 5;
+}
+
+// ReliantTokenMint is the access token Reliant mints for an api_key
+// connection (ApiKeyAuth.reliant_token).
+message ReliantTokenMint {
+  // Scopes are the forge access-token scopes the token carries ("vuln:read"),
+  // the least the integration needs. The control plane clips them to what the
+  // person holds and refuses a token left with none.
+  repeated string scopes = 1;
 }
 
 // BasicAuth is HTTP Basic: a username (often an account id) and a secret.

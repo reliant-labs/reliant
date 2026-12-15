@@ -27,6 +27,7 @@ import {
   ConnectionStatus,
   type Connection as ProtoConnection,
   type CreateApiKeyConnectionResponse,
+  type CreateReliantTokenConnectionResponse,
   type Integration as ProtoIntegration,
   type IntegrationAuthMethod as ProtoAuthMethod,
   type IntegrationConnectionParam as ProtoConnectionParam,
@@ -40,6 +41,7 @@ import {
   connectionServiceKeys,
   connectionServiceQueries,
   useCreateApiKeyConnection as useCreateApiKeyConnectionRpc,
+  useCreateReliantTokenConnection as useCreateReliantTokenConnectionRpc,
   useDeleteConnection as useDeleteConnectionRpc,
   useRenameConnection as useRenameConnectionRpc,
   useSetDefaultConnection as useSetDefaultConnectionRpc,
@@ -98,6 +100,13 @@ export interface AuthMethod {
   unavailableReason: string;
   /** Form fields a pasted credential needs, keyed by the CreateApiKeyConnection field key. */
   fieldLabels: Record<string, string>;
+  /**
+   * An api_key this deployment can fill itself: the key is a Reliant access
+   * token the server mints for the signed-in person
+   * (`useCreateReliantTokenConnection`), so nothing needs pasting. Absent
+   * (false) everywhere else.
+   */
+  reliantMints?: boolean;
 }
 
 export interface ConnectionParam {
@@ -169,6 +178,7 @@ export function authMethodFromProto(proto: ProtoAuthMethod): AuthMethod {
     available: proto.available,
     unavailableReason: proto.unavailableReason,
     fieldLabels: { ...proto.fieldLabels },
+    reliantMints: proto.reliantMints,
   };
 }
 
@@ -372,8 +382,8 @@ export function apiKeyConnectionRequest(input: ApiKeyConnectionInput) {
   };
 }
 
-/** The connection a CreateApiKeyConnection answer carries. */
-export function createdConnection(response: CreateApiKeyConnectionResponse): Connection {
+/** The connection a CreateApiKeyConnection or CreateReliantTokenConnection answer carries. */
+export function createdConnection(response: CreateApiKeyConnectionResponse | CreateReliantTokenConnectionResponse): Connection {
   if (!response.connection) throw new Error("No connection in response");
   return connectionFromProto(response.connection);
 }
@@ -386,6 +396,19 @@ export function createdConnection(response: CreateApiKeyConnectionResponse): Con
 export function useCreateApiKeyConnection() {
   const queryClient = useQueryClient();
   return useCreateApiKeyConnectionRpc({
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: catalogServiceKeys.all }),
+  });
+}
+
+/**
+ * Connect an integration whose key is a Reliant access token without pasting
+ * one (`AuthMethod.reliantMints`): the server mints a token for the signed-in
+ * person with only the scopes the integration needs, and revokes it when the
+ * connection is removed. Invalidates the catalog as a pasted key does.
+ */
+export function useCreateReliantTokenConnection() {
+  const queryClient = useQueryClient();
+  return useCreateReliantTokenConnectionRpc({
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: catalogServiceKeys.all }),
   });
 }

@@ -639,6 +639,13 @@ type APIConnectionsDeps struct {
 	// OrgConnections lets org owners and admins create org-owned connections
 	// (ApiServerConfig orgs.connections_enabled; off by default).
 	OrgConnections bool
+	// Tokens mints the Reliant access tokens a connection's credential can
+	// be (an api_key method with reliant_token: Reliant Cloud), and revokes
+	// them when the connection is deleted. Used only with a control plane,
+	// whose tokens are the ones Reliant Cloud accepts.
+	//
+	// forge:optional-dep
+	Tokens tokenauthority.Authority
 }
 
 // NewAPIConnections builds the connection service, the token source and the
@@ -663,9 +670,16 @@ func buildAPIConnections(d APIConnectionsDeps, ms []*reliantv1.IntegrationManife
 	store := d.ConnectionVault
 	tokens := connections.NewTokenSource(store, d.Vault, providers, nil)
 	broker := connections.NewBroker(store, d.Vault, providers, nil, d.Integrations.PublicURL).WithAppOrigins(d.AppOrigins)
+	hosted := ControlPlaneEndpoint(d.ControlPlane).Hosted()
 	svc := connections.NewService(store, d.Vault, providers, tokens, broker, nil).
-		WithDelegated(delegatedAvailable(ControlPlaneEndpoint(d.ControlPlane).Hosted())).
+		WithDelegated(delegatedAvailable(hosted)).
 		WithOrgConnections(d.OrgConnections)
+	if hosted && d.Tokens != nil {
+		// A self-hosted store's tokens are valid only on this deployment,
+		// never at Reliant Cloud's fixed origin: minting one there would
+		// make a connection that fails at its first use.
+		svc = svc.WithTokenMinter(d.Tokens)
+	}
 	for _, in := range svc.ListIntegrations() {
 		for _, m := range in.Methods {
 			if !m.Available {

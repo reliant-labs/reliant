@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	gojsonschema "github.com/google/jsonschema-go/jsonschema"
+	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/tmpl"
 )
@@ -588,6 +589,44 @@ func validateMcpOAuth(m *reliantv1.IntegrationManifest, trust Trust) error {
 		if _, ok := McpSnapshotTool(m, tool); !ok {
 			return fmt.Errorf("connection.probe.mcp_tool %q is not a tool in mcp.snapshot", tool)
 		}
+	}
+	return nil
+}
+
+// validateReliantToken applies the rules of an api_key method's
+// reliant_token: Reliant mints that key itself, acting as the signed-in
+// person, so the manifest that asks for one must be curated (reviewed in this
+// repository) and must send it to exactly one fixed origin: a literal
+// base_url, no connection params that could pick a host, no extra allowed
+// hosts. Its scopes must be ones forge's access tokens know, each once.
+func validateReliantToken(conn *reliantv1.ConnectionSpec, trust Trust) error {
+	m, ok := Method(conn, AuthAPIKey)
+	if !ok || m.GetApiKey().GetReliantToken() == nil {
+		return nil
+	}
+	const where = "connection.auth.api_key.reliant_token"
+	if trust != TrustCurated {
+		return fmt.Errorf("%s may only be declared by curated integrations", where)
+	}
+	if conn.GetBaseUrl() == "" || tmpl.HasExpr(conn.GetBaseUrl()) {
+		return fmt.Errorf("%s needs a literal connection.base_url: a token Reliant mints is only ever sent to one fixed origin", where)
+	}
+	if len(conn.GetConnectionParams()) > 0 || len(conn.GetAllowedHosts()) > 0 || conn.GetAllowAnyPublicHost() || conn.GetUse() != nil {
+		return fmt.Errorf("%s cannot be combined with connection_params, allowed_hosts, allow_any_public_host or use", where)
+	}
+	scopes := m.GetApiKey().GetReliantToken().GetScopes()
+	if len(scopes) == 0 {
+		return fmt.Errorf("%s.scopes: at least one scope is required", where)
+	}
+	seen := map[string]bool{}
+	for _, raw := range scopes {
+		if _, ok := fat.ParseScope(raw); !ok {
+			return fmt.Errorf("%s.scopes: %q is not an access-token scope", where, raw)
+		}
+		if seen[raw] {
+			return fmt.Errorf("%s.scopes: %q is listed twice", where, raw)
+		}
+		seen[raw] = true
 	}
 	return nil
 }
