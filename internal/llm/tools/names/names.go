@@ -161,6 +161,9 @@ const (
 	ToolManageChange = "manage_change"
 	// An experiment run's results (a ClickHouse read per call).
 	ToolChangeResults = "change_results"
+	// Stop a change whose arm an AI alert attributes a regression to, only
+	// when the change opted in to Autopilot stopping it (node-exposed).
+	ToolStopChangeArm = "stop_change_arm"
 
 	// GTM (internal/gtm): an org's strategies, campaigns, calendar
 	// items, channels, positioning and claims, as an agent. Feature-gated:
@@ -261,7 +264,7 @@ var AllToolNames = []string{
 	ToolWaitForMachine, ToolListMachines, ToolManageMachine, ToolManageMachinePool,
 	ToolProposeConnection, ToolRequestCredential,
 	ToolRunWithSecrets,
-	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults,
+	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults, ToolStopChangeArm,
 	// GTM (feature-gated)
 	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem,
@@ -387,7 +390,7 @@ var NodeExposedToolNames = []string{
 	ToolAckGtmCrmSync, ToolFilterNewGtmSignals, ToolGenerateImage, ToolGetGtmDraftingBrief, ToolGetGtmEventFinderConfig,
 	ToolGetRun, ToolListGtmCrmOutbox, ToolListGtmSignalMonitors, ToolListGtmSignals, ToolMarkGtmSignalsDigested, ToolNotify,
 	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvents, ToolSaveGtmSignals,
-	ToolSendToRun,
+	ToolSendToRun, ToolStopChangeArm,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.
