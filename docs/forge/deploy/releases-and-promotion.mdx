@@ -11,7 +11,7 @@ keywords: ["release promotion", "build once deploy many", "deploy approval", "pr
 - Nothing is written until someone approves a **plan**. `--approve <digest>` approves the exact plan you read; if anything moved since, the deploy is refused with exit 3.
 - Every promotion is a **compare-and-set** on an append-only ledger, so a hotfix that lands while your pipeline waits turns the pipeline red instead of being overwritten.
 - Gates run inside the promotion: **rollback floors** always, and, when you declare them, a **health gate** (prod waits until staging proves the release good), required checks and your own approval hook.
-- There is **no rollback command and no automatic rollback**. Recovery is a new deploy: a fix, or an earlier release that every floor admits.
+- **Rolling back is deploying an earlier release.** The plan labels it `BEHIND`, and the environment's rollback floors decide how far back it may go. There is no separate rollback command and no automatic rollback, and going back does not undo the newer release's migrations. The other recovery is a deploy of a fix.
 
 ## The problem this solves
 
@@ -185,15 +185,17 @@ Store the printed secret as `FORGE_CONTROL_PLANE_TOKEN`, then deploy with `--yes
 
 **Compare-and-set with no force flag.** Writers are fenced by an assertion rather than a lock held through a human review. The cost: a stale plan turns red and must be re-planned, even when what landed was harmless.
 
-**Roll forward only, with floors.** A rollback command would claim to undo migrations and data writes it cannot. Going back is an ordinary deploy labelled `BEHIND`, and floors refuse releases that cannot run on today's data. The cost: recovery always takes a deploy, and a floor blocks a move you want until someone lowers it, on the record.
+**Roll back by deploying, guarded by floors.** A rollback command that undid a release would claim to reverse migrations and data writes it cannot. Going back is an ordinary deploy labelled `BEHIND`, and floors refuse releases that cannot run on today's data. The cost: recovery always takes a deploy, and a floor blocks a move you want until someone lowers it, on the record.
 
 **The environment declares its ledger.** A flag would let two people record one environment in two places. The machine ledger sits outside the checkout because two branches would otherwise hold two histories. The cost: a machine ledger is one machine's, so teams use a control plane.
 
 ## Limits and what it does not do
 
-### There is no rollback command
+### Rolling back is a deploy, not an undo
 
-By the time you would run one, the release has applied its migrations and written data in its new shape. Recovery is rolling forward: deploy a fix. You can move an environment to an older release that every floor admits. It is an ordinary deploy whose plan says `BEHIND` and "undoes nothing" the newer release did, and `--note "<why>"` records the reason.
+To roll back, deploy an earlier release: `forge env deploy prod v1.8.3`. It is an ordinary deploy, planned, confirmed and recorded like any other, whose plan says `BEHIND`, and `--note "<why>"` records the reason. The environment's [rollback floors](/forge/deploy/release-gates#rollback-floors) decide how far back it may go: a release below one is refused with `below_rollback_floor` before anything is written.
+
+There is no separate rollback command, because there is nothing to undo with one. By the time you go back, the newer release has applied its migrations and written data in its new shape, and there are no down migrations, so the older code runs against that schema. A migration that would break it declares `forge:breaks-rollback`, which raises a floor. When no admitted release will do, recover by rolling forward: deploy a fix.
 
 `--offline-ledger` (with `--to previous`) is a break-glass for a control plane that is down. It redeploys from this machine's cached copy of the ledger (the last five promotions by default, `FORGE_OFFLINE_LEDGER_WINDOW` up to 50) and replays the record later. It works only for an environment forge applies from your machine: it is refused for hosted environments and hub-converged clusters, where the control plane is the applier.
 

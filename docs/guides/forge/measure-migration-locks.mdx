@@ -178,7 +178,7 @@ For real row counts and timings, use a snapshot you built, such as an anonymized
 
 - **It does not change your migrations.** It reports and prints a fix; you edit the file.
 - **Empty tables by default.** The scratch target has no rows, so it shows what a statement locks and rewrites, not how long that takes on your data. Use `--target dsn` for that.
-- **No rollback.** If a bad migration ships, recovery is a new forward migration. On [managed Postgres](/hosting/managed-postgres) each migration statement runs with a 5-second `lock_timeout`, retried with backoff, so a migration that cannot get its lock fails the deploy instead of queueing behind traffic.
+- **No down migrations.** If a bad migration ships, recovery is a new forward migration. Rolling the code back to an earlier release leaves the migration applied. On [managed Postgres](/hosting/managed-postgres) each migration statement runs with a 5-second `lock_timeout`, retried with backoff, so a migration that cannot get its lock fails the deploy instead of queueing behind traffic.
 
 ## Next steps
 

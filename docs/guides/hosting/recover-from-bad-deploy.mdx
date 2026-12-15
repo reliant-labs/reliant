@@ -5,7 +5,12 @@ description: "Put production back on the last good release in one deploy, check 
 keywords: ["rollback deployment", "roll back a bad deploy", "redeploy previous release", "rollback floor", "forge env deploy"]
 ---
 
-When a release goes bad in production, you put the last good release back with an ordinary deploy. Forge has no `rollback` command and nothing rolls back automatically: you name the earlier release, the plan labels the move `BEHIND`, and rollback floors refuse any release too old to run on today's data.
+When a release goes bad in production, you have two ways out, and both are ordinary deploys:
+
+- **Roll back:** deploy the last good release. You name the earlier release, the plan labels the move `BEHIND`, and the environment's rollback floors refuse any release too old to run on today's data. It is the fastest way back, but it does not undo the bad release's migrations or the data it wrote: the older code runs against the newer schema.
+- **Fix forward:** cut a release with the fix and deploy it. Use it when a floor refuses the release you would go back to, or when the bad release changed data the older code cannot handle.
+
+There is no separate `rollback` command, and nothing rolls back automatically.
 
 This guide recovers a hosted environment from a release that deployed cleanly but broke the page, then sets a floor. [Release gates](/forge/deploy/release-gates#what-there-is-not-automatic-rollback) explains why going back is a deploy, not an undo.
 
@@ -102,22 +107,22 @@ This guide recovers a hosted environment from a release that deployed cleanly bu
     A migration marked `-- forge:breaks-rollback` raises a declared floor by itself when its release is promoted, so you need this step only for changes forge cannot see.
   </Step>
 
-  <Step title="Roll forward with the fix">
-    The earlier release is a stopgap. Fix the bug, cut a new release, and promote it the usual way, through staging if you have one.
+  <Step title="Fix forward">
+    The earlier release buys time; it does not ship the fix. Fix the bug, cut a new release, and promote it the usual way, through staging if you have one.
   </Step>
 </Steps>
 
 ## What this does not do
 
 - **No automatic rollback.** A rollout that never becomes healthy leaves the previous release serving, and a failed migration stops the deploy before any workload changes. A release that rolls out and then misbehaves, like v2.10.0 here, whose rollout `SUCCEEDED`, stays live until you deploy something else.
-- **No undo.** Going back does not reverse the newer release's migrations or the data it wrote, which is why floors exist.
-- **No break-glass for hosted environments.** `--offline-ledger` redeploys from a cached ledger only where forge applies the release from your machine; it is refused for hosted environments. See [Releases and promotion](/forge/deploy/releases-and-promotion#there-is-no-rollback-command).
+- **No undo.** There are no down migrations: rolling back does not reverse the newer release's migrations or the data it wrote, which is why floors exist.
+- **No break-glass for hosted environments.** `--offline-ledger` redeploys from a cached ledger only where forge applies the release from your machine; it is refused for hosted environments. See [Releases and promotion](/forge/deploy/releases-and-promotion#rolling-back-is-a-deploy-not-an-undo).
 
 ## Troubleshooting
 
 <AccordionGroup>
   <Accordion title="promote refused (below_rollback_floor)">
-    A floor refuses the release you named, and no deploy flag skips it. Roll forward instead, or, if the floor no longer applies, lower or lift it with a reason: `reliant forge env floor show prod` lists the floors, and [Rollback floors](/forge/deploy/release-gates#rollback-floors) covers `lower`, `clear` and `lift`.
+    A floor refuses the release you named, and no deploy flag skips it. Fix forward instead, or, if the floor no longer applies, lower or lift it with a reason: `reliant forge env floor show prod` lists the floors, and [Rollback floors](/forge/deploy/release-gates#rollback-floors) covers `lower`, `clear` and `lift`.
   </Accordion>
   <Accordion title="promotion_conflict (exit 3)">
     Someone else deployed to the environment after your plan was computed. Re-run with `--plan-only`, read what landed, and decide again.
@@ -132,4 +137,4 @@ This guide recovers a hosted environment from a release that deployed cleanly bu
 - [Promote to production](/guides/hosting/promote-release-staging-to-production): move a release staging runs to prod by digest
 - [Gate prod on release health](/guides/hosting/gate-production-deploy-release-health): stop a bad release in staging before prod takes it
 - [Release gates](/forge/deploy/release-gates): `obs check`, health gates and every floor verb
-- [How release promotion works](/forge/deploy/releases-and-promotion): releases, the ledger, and why there is no rollback command
+- [How release promotion works](/forge/deploy/releases-and-promotion): releases, the ledger, and why rolling back is a deploy, not an undo

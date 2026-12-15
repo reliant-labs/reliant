@@ -31,7 +31,7 @@ A deploy runs its migrations first and then rolls out the new code, so for a whi
     -- Write your migration SQL below:
     ```
 
-    Use `--breaks-rollback "<why>"` instead when the previous release will not work on the new schema (step 5). There is no `.down.sql`: forge only rolls forward.
+    Use `--breaks-rollback "<why>"` instead when the previous release will not work on the new schema (step 5). There is no `.down.sql`: migrations only go forward.
   </Step>
 
   <Step title="Write the obvious change and lint it">
@@ -114,7 +114,7 @@ A deploy runs its migrations first and then rolls out the new code, so for a whi
 
 ## What this does not do
 
-- **No rollback.** Forge has no rollback command and never runs down SQL. Recovering from a bad migration means writing a new forward migration and deploying it. A rollback floor stops a deploy of an older release past a breaking migration; it does not undo anything.
+- **No down migrations.** Forge never runs down SQL. Recovering from a bad migration means writing a new forward migration and deploying it. Rolling back the code, by deploying an earlier release, leaves the migration applied, and a rollback floor refuses an older release past a breaking migration; neither undoes anything.
 - **It does not read your code.** The declaration is your claim about the previous release, and the lint does not check it against your handlers. Step 4 is on you.
 - **It does not measure locks.** `--migration-safety` matches SQL patterns. Run `forge db analyze` to see the locks, rewrites and scans each statement actually takes.
 
