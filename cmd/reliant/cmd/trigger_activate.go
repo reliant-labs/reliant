@@ -221,12 +221,14 @@ pause. Resume with activate; remove one activation with delete.`,
 				return err
 			}
 			if projectID == "" && projectPath != "" {
-				id, err := resolveProjectPathToID(cmd.Context(), conn, projectPath)
+				// Found, never created: a folder that is no project has
+				// no activations to pause.
+				id, err := findProjectPathToID(cmd.Context(), conn, projectPath)
 				if err != nil {
 					return fmt.Errorf("resolving project %q: %w", projectPath, err)
 				}
 				if id == "" {
-					return fmt.Errorf("could not resolve a project for %q; pass --project-id", projectPath)
+					return fmt.Errorf("%q is not a project; pass --project-id", projectPath)
 				}
 				projectID = id
 			}

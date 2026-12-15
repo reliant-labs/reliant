@@ -432,8 +432,12 @@ func newTriggerListCmd() *cobra.Command {
 				if projectID == "" {
 					// Default to the project in the working directory, which
 					// is what someone standing in a repo means by "my
-					// triggers". --all crosses projects explicitly.
-					id, err := resolveProjectPathToID(cmd.Context(), conn, ".")
+					// triggers". --all crosses projects explicitly. Found,
+					// never created: listing is read-only, and a find-or-create
+					// here made every folder an agent listed triggers from (its
+					// scratch directory) a project (2026-12-15). A folder that
+					// is no project lists every project's triggers.
+					id, err := findProjectPathToID(cmd.Context(), conn, ".")
 					if err == nil && id != "" {
 						projectID = id
 					}
