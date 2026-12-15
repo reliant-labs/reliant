@@ -1,0 +1,145 @@
+### failures: none of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/e20f4866f3da.20261215T171615Z/static.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-e20f4866f3da.20261215T173259Z/generate.log names a failing test (its last bytes follow)
+### /home/workspace/.cache/main-gate/reliant/rl-gate/logs/e20f4866f3da.20261215T171615Z/static.log: its last bytes
+release-gate: e20f4866f feat(gtm): the campaign's Prospects tab — table, bulk status, CSV import, delete (U3) (#
+release-gate: private checkout /home/workspace/.cache/main-gate/reliant/rl-gate/static/snap, logs /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-e20f4866f3da.20261215T173259Z (queued 0s for a heavy slot)
+release-gate: [17:32:59Z] npm ...
+release-gate: npm PASS in 0s
+release-gate: [17:32:59Z] generate ...
+release-gate: generate FAIL (rc 201; /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-e20f4866f3da.20261215T173259Z/generate.log) in 246s
+release-gate: [17:37:05Z] docs ...
+release-gate: docs PASS in 34s
+release-gate: [17:37:39Z] build ...
+release-gate: build PASS in 133s
+release-gate: [17:39:52Z] webbuild ...
+release-gate: webbuild PASS in 456s
+release-gate: [17:47:28Z] typecheck ...
+release-gate: typecheck PASS in 25s
+release-gate: [17:47:53Z] vet ...
+release-gate: vet PASS in 101s
+
+### release-gate: e20f4866f FAILED
+
+| step | result | seconds |
+|---|---|---|
+| npm | PASS | 0 |
+| generate | FAIL | 246 |
+| docs | PASS | 34 |
+| build | PASS | 133 |
+| webbuild | PASS | 456 |
+| typecheck | PASS | 25 |
+| vet | PASS | 101 |
+
+wall: 995s after 0s queued for a heavy slot; forge v1.33.1-0.20261215025819-516f76b8ce92
+release-gate: part record /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/e20f4866f3da26610d554047bce509708590cdec.part-static.json (not a release record: `scripts/release-gate.sh assemble` composes the parts)
+
+### /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-e20f4866f3da.20261215T173259Z/generate.log: its last bytes
+[35mtask: Task "deps:protoc-gen-es" is up to date
+[0m[32mtask: [deps:go-protoc-plugins] env GOWORK=off GOTOOLCHAIN=go1.27.5 go tool protoc-gen-go --version
+[0mprotoc-gen-go v1.36.12
+[32mtask: [deps:go-protoc-plugins] env GOWORK=off GOTOOLCHAIN=go1.27.5 go tool protoc-gen-connect-go --version
+[0m1.21.1
+[32mtask: [generate:check] env GOWORK=off GOTOOLCHAIN=go1.27.5 ./scripts/check-forge-generate.sh 
+[0m==> forge generate (forge v1.33.1-0.20261215025819-516f76b8ce92)
+📦 Generating code for project: reliant
+
+ℹ️  forge fixed the template this owned file came from (v1.24.0, cmd-server-config): Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903)
+   cmd/reliant/cmd/serve.go
+   `forge fix cmd-server-config` applies it (`--dry-run` shows the rewrite); `forge project disown <path>` keeps yours and silences this.
+
+ℹ️  forge fixed the template these 28 owned files came from (v1.24.0, observe-chain-logger): Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927)
+   internal/accesstokenclient/observe_chain.go, internal/chatprlinks/observe_chain.go, internal/cliauth/observe_chain.go, 25 more
+   `forge fix observe-chain-logger` applies it (`--dry-run` shows the rewrite); `forge project disown <path>` keeps yours and silences this.
+
+🔨 Running protoc-gen-forge (mode=descriptor) to extract proto metadata...
+  ✅ gen/forge_descriptor/ generated
+🔨 Running buf generate (Go stubs)...
+  ✅ Go protobuf + Connect stubs generated
+🔨 Running protoc-gen-forge (mode=descriptor) to extract proto metadata...
+  ✅ gen/forge_descriptor/ generated
+  ℹ️  frontend web: TypeScript stubs are project-owned — buf.gen.yaml (node tools/protoc-gen-es/node_modules/protoc-gen-es-v2.15.0/bin/protoc-gen-es, opt target=ts,ts_nocheck=true) writes frontends/web/src/gen, so forge writes no second copy (this run's `buf generate` (the Go-stubs step) refreshed them)
+🔧 Generating config loader from proto/<project>/config/v1/...
+  ✅ Generated pkg/config/config_gen.go
+  ✅ Regenerated cmd/<bin>/cmd/serve.go
+  ℹ️  frontend web was not scaffolded by forge — its starter components are not installed; `forge component install <name> --dir frontends/web` adds one to src/components/forge-ui
+
+🔧 Generating service stubs...
+⏳ generate: internal/db/ ORM (entity-driven) — still running (15s elapsed)
+  ✅ Generated internal/store/ (150 entity ORM files)
+
+🔧 Generating CRUD handlers...
+  ✅ Generated handlers/attachment CRUD wiring (2 methods; ops in handlers_crud_ops_gen.go, shims in user-owned handlers_crud.go)
+  ⏭️  handlers/attachment/handlers_crud_test.go not written — the lifecycle test needs an entity with both a Create and a Get rpc over a string primary key, and none has
+  ✅ Generated handlers/plan CRUD wiring (4 methods; ops in handlers_crud_ops_gen.go, shims in user-owned handlers_crud.go)
+  ✅ Generated handlers/task CRUD wiring (5 methods; ops in handlers_crud_ops_gen.go, shims in user-owned handlers_crud.go)
+🪝 Running 1 generate hook(s) from forge.yaml generate.hooks: controlplane-client
+🪝 generate hook "controlplane-client": scripts/proto-generate-atomic.sh buf.gen.controlplane.yaml gen/controlplane frontends/web/src/gen/controlplane
+   ✓ generate hook "controlplane-client" ran (5.0s)
+  ✅ Generated 43 hook file(s) for frontend web
+🔨 Running protoc-gen-forge (mode=descriptor) over proto-vendor/controlplane (imported proto module, for frontend hooks)...
+  ✅ Generated 29 imported hook file(s) for frontend web (proto-vendor/controlplane → frontends/web/src/hooks/controlplane/)
+🔧 Generating service mocks...
+⏳ generate: internal package contracts — still running (15s elapsed)
+  ✅ Generated mock + middleware for internal/triggerowner/
+  ✅ Generated mock + middleware for internal/workflowdrafts/
+🔧 Generated contracts for 80 internal package(s) (2 changed)
+  ✅ Generated pkg/middleware/procedures_gen.go
+  ✅ Generated pkg/middleware/mcp_tools.go (0 MCP tools in 0 service file(s))
+🔨 Running go mod tidy in project root...
+  ✅ go.mod tidied
+  ✅ Generated internal/app composition graph (compose.go + graph_gen.go + routes_gen.go)
+🔨 Running go mod tidy in project root...
+  ✅ go.mod tidied
+🔧 Generating per-service test helpers...
+  ✅ Generated per-service test helpers
+🔧 Generating db/embed.go...
+  ✅ Generated db/grants/readonly_gen.sql (the read-only role's grants)
+  ✅ Generated db/embed.go (migrations embedded)
+
+── Regenerating infrastructure files ──
+  ✅ Generated deploy/kcl/config_gen.k (scaffolded 0 new config.k)
+  ✅ Generated 57 observability file(s) under deploy/observability/
+  ✅ Generated 78 runbook page(s) under docs/runbooks/
+
+🔧 Generating CI/CD workflows...
+  ✅ Generated 2 mock data file(s) + transport for frontend web
+🔨 Running go mod tidy in project root...
+  ✅ go.mod tidied
+🔨 Running goimports on generated code...
+  ✅ Imports formatted
+♻️  refreshed internal/store/chats_with_activity_ext_store_gen.go (pristine older forge render → current template output)
+🪝 Running 8 generate hook(s) from forge.yaml generate.hooks: sdk-ts-gen, sdk-go-gen, sdk-aliases, openapi-engine, yaml-bindings, tool-catalog, manifest-schema, integrations
+🪝 generate hook "sdk-ts-gen": scripts/proto-generate-atomic.sh buf.gen.sdk-ts.yaml sdk/ts/src/gen
+   ✓ generate hook "sdk-ts-gen" ran (1.2s)
+🪝 generate hook "sdk-go-gen": scripts/sdk-go-gen.sh
+   ✓ generate hook "sdk-go-gen" ran (1.4s)
+🪝 generate hook "sdk-aliases": go run ./tools/sdkalias
+   ✓ generate hook "sdk-aliases" ran (0.3s)
+🪝 generate hook "openapi-engine": scripts/openapi-generate.sh
+   ✓ generate hook "openapi-engine" ran (2.5s)
+🪝 generate hook "yaml-bindings": go generate ./internal/workflow/yaml
+   ✓ generate hook "yaml-bindings" ran (0.5s)
+🪝 generate hook "tool-catalog": go generate ./internal/llm/tools
+⏳ generate: generate hooks (forge.yaml) — still running (15s elapsed)
+   ✓ generate hook "tool-catalog" ran (31.6s)
+🪝 generate hook "manifest-schema": go generate ./internal/integrations/manifest/schema
+   ✓ generate hook "manifest-schema" ran (0.6s)
+🪝 generate hook "integrations": go run ./tools/integrationgen
+   ✓ generate hook "integrations" ran (0.3s)
+🔨 Running go mod tidy in project root...
+  ✅ go.mod tidied
+⏳ generate: check stale scaffold tests — still running (15s elapsed)
+
+🔨 Validating generated code...
+⏳ generate: go build (validate generated code) — still running (15s elapsed)
+
+✅ Code generation complete — 1641 file(s) written, 4 changed (3 new, 1 updated).
+   new      frontends/web/public/config.js
+   new      gen/forge_descriptor/.generated-from
+   updated  internal/store/chats_with_activity_ext_store_gen.go
+   + 1 forge state file(s) under .forge/
+forge generate changed 1 file(s):
+  internal/store/chats_with_activity_ext_store_gen.go
+error: forge generate is not a no-op
+Run the pinned forge generate (task generate:check, or: go run github.com/reliant-labs/forge/cmd/forge@v1.33.1-0.20261215025819-516f76b8ce92 generate) and commit what it writes, in the change that caused it.
+[31mtask: Failed to run task "generate:check": exit status 1
+[0m
