@@ -1370,8 +1370,20 @@ type DaemonRegister struct {
 	// drains before it does. A gateway sends RestartRequested only to a daemon
 	// that set it; false from a daemon that predates the drain protocol.
 	DrainsOnRestartRequest bool `protobuf:"varint,18,opt,name=drains_on_restart_request,json=drainsOnRestartRequest,proto3" json:"drains_on_restart_request,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// machine_fingerprint identifies the physical machine and OS user a
+	// self-hosted daemon runs as: lowercase hex of a salted HMAC-SHA256 of the
+	// OS machine id (IOPlatformUUID, /etc/machine-id, MachineGuid) and the OS
+	// user id. The raw machine id never leaves the machine. A gateway that is
+	// sent no daemon_id matches it to the owner's one offline machine with the
+	// same fingerprint before falling back to the hostname, so a daemon that
+	// lost its saved id (or started from another directory) does not become a
+	// new machine when the hostname also changed. Empty from a managed or
+	// containerized daemon, one that cannot read a machine id, and one that
+	// predates the field; a server that predates it ignores it. Nothing here
+	// is trusted for authorisation.
+	MachineFingerprint string `protobuf:"bytes,19,opt,name=machine_fingerprint,json=machineFingerprint,proto3" json:"machine_fingerprint,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *DaemonRegister) Reset() {
@@ -1507,6 +1519,13 @@ func (x *DaemonRegister) GetDrainsOnRestartRequest() bool {
 		return x.DrainsOnRestartRequest
 	}
 	return false
+}
+
+func (x *DaemonRegister) GetMachineFingerprint() string {
+	if x != nil {
+		return x.MachineFingerprint
+	}
+	return ""
 }
 
 // ToolResponse contains the result of tool execution. The daemon keeps it until
@@ -7031,7 +7050,7 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x05error\x18\a \x01(\tR\x05error\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd4\x05\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x85\x06\n" +
 	"\x0eDaemonRegister\x12\x1a\n" +
 	"\bhostname\x18\x03 \x01(\tR\bhostname\x12\x1a\n" +
 	"\bplatform\x18\x04 \x01(\tR\bplatform\x12\x1f\n" +
@@ -7050,7 +7069,8 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x10commit_time_unix\x18\x0f \x01(\x03R\x0ecommitTimeUnix\x12#\n" +
 	"\rforge_version\x18\x10 \x01(\tR\fforgeVersion\x12T\n" +
 	"\x0emachine_labels\x18\x11 \x03(\v2-.reliant.v1.DaemonRegister.MachineLabelsEntryR\rmachineLabels\x129\n" +
-	"\x19drains_on_restart_request\x18\x12 \x01(\bR\x16drainsOnRestartRequest\x1a9\n" +
+	"\x19drains_on_restart_request\x18\x12 \x01(\bR\x16drainsOnRestartRequest\x12/\n" +
+	"\x13machine_fingerprint\x18\x13 \x01(\tR\x12machineFingerprint\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a@\n" +

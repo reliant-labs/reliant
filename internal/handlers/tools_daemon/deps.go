@@ -46,6 +46,7 @@ type Repository interface {
 	ProjectReconcileRepo
 	CheckoutRestoreRepo
 	daemonHostnameLookup
+	daemonFingerprintLookup
 	projectfacts.ForgeNameWriter
 }
 

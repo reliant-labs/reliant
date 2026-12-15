@@ -19,6 +19,12 @@ type Daemon struct {
 	// registered (DAEMON_WORKING_DIR, else its process's cwd). Nil until a
 	// release that records it saw the machine register.
 	WorkingDir *string
+	// MachineFingerprint is the fingerprint the daemon reported when it last
+	// registered (DaemonRegister.machine_fingerprint: a salted hash of the OS
+	// machine id and OS user, see internal/machinefingerprint). Nil for a
+	// managed or containerized machine and until a release that sends it saw
+	// the machine register; on UpsertDaemon nil keeps the stored value.
+	MachineFingerprint *string
 	// Name is the name the owner gave the machine, mirrored from the control
 	// plane (which owns it). Empty until the control plane has reported one —
 	// a daemon that registered here before any control-plane event, or a

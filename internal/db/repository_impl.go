@@ -1400,6 +1400,19 @@ func (r *Repo) ListDaemonsByUserID(ctx context.Context, userID string) ([]*Daemo
 	return daemons, nil
 }
 
+// ListDaemonsByMachineFingerprint returns the user's daemons that last
+// registered with fingerprint (store.ListDaemonsByMachineFingerprint).
+func (r *Repo) ListDaemonsByMachineFingerprint(ctx context.Context, userID, fingerprint string) ([]*Daemon, error) {
+	if userID == "" || fingerprint == "" {
+		return nil, fmt.Errorf("user ID and fingerprint cannot be empty")
+	}
+	daemons, err := store.ListDaemonsByMachineFingerprint(ctx, r.ORM(), userID, fingerprint)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list daemons by machine fingerprint for user %s: %w", userID, err)
+	}
+	return daemons, nil
+}
+
 func (r *Repo) UpsertDaemonAttachment(ctx context.Context, att *DaemonAttachment) error {
 	if att == nil {
 		return fmt.Errorf("daemon attachment cannot be nil")

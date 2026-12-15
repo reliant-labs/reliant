@@ -109,11 +109,17 @@ func (s *Service) ConnectDaemon(
 	// not connect as a reserved id.
 	boundID := auth.GetDaemonIDFromContext(ctx)
 	boundCredential := strings.TrimSpace(boundID) != ""
+	machineFingerprint := validMachineFingerprint(ctx, userID, reg.GetMachineFingerprint())
 	daemonID := resolveDaemonID(
 		boundID,
 		reg.GetDaemonId(),
 		func() string {
-			return resolveUnboundDaemonID(ctx, s.deps.Repo, userID, reg.GetHostname())
+			return resolveUnboundMachineID(ctx, s.deps.Repo, s.deps.Repo, unboundRegistration{
+				userID:        userID,
+				credentialOrg: auth.GetCredentialOrgFromContext(ctx),
+				fingerprint:   machineFingerprint,
+				hostname:      reg.GetHostname(),
+			}, s.connectedOnThisReplica)
 		},
 	)
 
@@ -156,6 +162,10 @@ func (s *Service) ConnectDaemon(
 		Capabilities: capabilitiesJSON,
 		ProjectPaths: projectPathsJSON,
 		DaemonType:   normalizeRegisteredDaemonType(reg.GetDaemonType()),
+		// Recorded on whichever row the registration lands on, so the
+		// machine can be matched by it the next time it registers with no
+		// saved id (resolveUnboundMachineID).
+		MachineFingerprint: daemonStringPtrOrNil(machineFingerprint),
 		// Reserves the id for bound credentials; an unbound registration on a
 		// reserved id writes nothing and is refused below.
 		RequiresBoundToken: boundCredential,

@@ -38,6 +38,7 @@ import { MachineHealthBanner } from "./MachineHealthBanner";
 import { OrgMovedBanner } from "./OrgMovedBanner";
 import { ComposerWakeStatus } from "./ComposerWakeStatus";
 import { ContinueWithoutMachineButton, NoMachineComposerHint } from "./NoMachine";
+import { MoveChatToMachineButton } from "./MoveChatToMachineButton";
 import { continueBranchPoint } from "../../lib/chatMachine";
 import { BackgroundWorkPill } from "./BackgroundWorkPill";
 import { QueuedMessages } from "./QueuedMessages";
@@ -965,7 +966,18 @@ export const ChatPresenter = memo(function ChatPresenter({
                       waitingOnMachine={heldForMachine}
                       machineStatusInTranscript={!!machineNotice && showsTimeline}
                       continueWithoutMachine={
-                        chatId ? <ContinueWithoutMachineButton chatId={chatId} messageId={continueFromMessageId} /> : undefined
+                        chatId ? (
+                          <>
+                            {/* Only while the chat's machine is offline and another with the project is up. */}
+                            <MoveChatToMachineButton
+                              chatId={chatId}
+                              projectId={projectId ?? undefined}
+                              fromDaemonId={currentChat?.activeDaemonId}
+                              variant="link"
+                            />
+                            <ContinueWithoutMachineButton chatId={chatId} messageId={continueFromMessageId} />
+                          </>
+                        ) : undefined
                       }
                     />
                   </StatusSlotItem>

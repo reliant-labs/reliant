@@ -12,6 +12,7 @@ import { MONACO_FONT_FAMILY } from "../../lib/monacoTheme";
 import { useDaemonStatus } from "../../hooks/useDaemonStatus";
 import { useDaemonWait } from "../../hooks/useDaemonWait";
 import { DaemonWaitState } from "../DaemonWaitState";
+import { MoveChatToMachineButton } from "../Chat/MoveChatToMachineButton";
 import { NoMachineState } from "../NoMachineState";
 import { useTerminalStore } from "../../store/terminalStore";
 import { useSidebarStore } from "../../store/sidebarStore";
@@ -1371,6 +1372,20 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
               variant="overlay"
               secondary
               onRetry={handleReconnectClick}
+              extraAction={
+                // The machine the server sent this terminal to will not come
+                // back while the user's other machine with the project is up
+                // (a laptop that registered again as a new machine): offer
+                // moving the chat there, then reconnect.
+                chatId && projectId && reachedMachineId ? (
+                  <MoveChatToMachineButton
+                    chatId={chatId}
+                    projectId={projectId}
+                    fromDaemonId={reachedMachineId}
+                    onMoved={handleReconnectClick}
+                  />
+                ) : undefined
+              }
               className="pointer-events-auto"
             />
           )}
