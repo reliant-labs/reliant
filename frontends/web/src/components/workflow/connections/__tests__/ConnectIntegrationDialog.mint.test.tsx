@@ -21,13 +21,14 @@ vi.mock('@/hooks/connection-queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/connection-queries')>()),
   useCreateApiKeyConnection: () => ({ mutateAsync: state.paste, isPending: false }),
   useCreateReliantTokenConnection: () => ({ mutateAsync: state.mint, isPending: false }),
+  useIntegrations: () => ({ data: [] }),
   invalidateConnectionQueries: vi.fn(),
 }))
 
 import { ConnectIntegrationDialog } from '../ConnectIntegrationDialog'
 
 const created = {
-  connection: { id: 'conn_1', integrationId: 'reliant_cloud', name: 'Reliant Cloud', authKind: 3, status: 1, scopes: [], params: {} },
+  connection: { id: 'conn_1', integrationId: 'reliant_cloud', name: 'Reliant Cloud', authKind: 3, status: 1, scopes: [], allowedHosts: [], params: {} },
 }
 
 function renderDialog(reliantMints: boolean, owner?: { orgId: string; orgName: string }) {
