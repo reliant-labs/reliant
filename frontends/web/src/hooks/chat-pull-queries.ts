@@ -120,7 +120,8 @@ export function useChatSearch(scope: string | null, query: string, enabled = tru
   const org = useOrgScope();
   const search = useQuery(
     withOrgFailure(
-      chatServiceQueries.searchChats(orgRequest({ projectId: scope ?? "", query: term }, org.orgId), {
+      // Only RESULT_LIMIT are shown: ask for no more (the server's default is 100).
+      chatServiceQueries.searchChats(orgRequest({ projectId: scope ?? "", query: term, limit: RESULT_LIMIT }, org.orgId), {
         // Not before the tab's org is known: a search naming no org is every org's.
         enabled: searchesServer && orgQueryEnabled(org),
         select: hitsOf,
