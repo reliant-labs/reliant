@@ -51,10 +51,40 @@ func newFixture(t *testing.T) *fixture {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	pub := &recorder{}
-	now := time.Now().UTC().Truncate(time.Millisecond)
-	chat := &db.Chat{ID: uuid.NewString(), Title: "t", ProjectID: "test-project", UserID: "owner-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
+	userID := "owner-" + uuid.NewString()
+	chatID := newChat(t, repo, userID)
+	return &fixture{repo: repo, pub: pub, svc: chatactivity.NewFromORM(repo.ORM(), repo, pub), chatID: chatID, userID: userID}
+}
+
+// newChat creates a chat userID owns and returns its id.
+func newChat(t *testing.T, repo *db.Repo, userID string) string {
+	t.Helper()
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	chat := &db.Chat{ID: uuid.NewString(), Title: "t", ProjectID: "test-project", UserID: userID, CreatedAt: at, UpdatedAt: at, LastActive: at}
 	require.NoError(t, repo.CreateChat(context.Background(), chat))
-	return &fixture{repo: repo, pub: pub, svc: chatactivity.NewFromORM(repo.ORM(), repo, pub), chatID: chat.ID, userID: chat.UserID}
+	return chat.ID
+}
+
+// ledger is every update on userID's stream, oldest first.
+func ledger(t *testing.T, repo *db.Repo, userID string) []core.UserUpdate {
+	t.Helper()
+	rows, err := store.UserUpdatesSince(context.Background(), repo.ORM(), userID, 0, 100)
+	require.NoError(t, err)
+	return rows
+}
+
+// activityChats is the chat of each chat_activity_changed update in updates.
+func activityChats(t *testing.T, updates []core.UserUpdate) []string {
+	t.Helper()
+	var chats []string
+	for _, u := range updates {
+		if u.UpdateType != reliantv1.UserUpdateType_USER_UPDATE_TYPE_CHAT_ACTIVITY_CHANGED {
+			continue
+		}
+		require.NotNil(t, u.ChatID)
+		chats = append(chats, *u.ChatID)
+	}
+	return chats
 }
 
 // activityEvents is the chat's chat_activity_changed updates, oldest first.
@@ -85,6 +115,41 @@ func TestEmitChatActivityIfChanged_WritesAndPublishes(t *testing.T) {
 
 	require.Len(t, f.activityEvents(t), 1)
 	require.Equal(t, 1, f.pub.count(), "the committed update is published once")
+}
+
+// A chat's activity is written to and published on its owner's stream only:
+// another user's chat changing leaves the first user's stream as it was, and
+// the reverse. Both announcement paths route by the chat row's owner.
+func TestChatActivity_ReachesOnlyTheChatOwnersStream(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	userA, chatA := f.userID, f.chatID
+	userB := "owner-" + uuid.NewString()
+	chatB := newChat(t, f.repo, userB)
+	beforeB := ledger(t, f.repo, userB)
+
+	// Chat A changes: A's owner hears it, B's stream is untouched.
+	require.NoError(t, f.svc.EmitChatActivityIfChanged(ctx, chatA))
+	require.Equal(t, []string{chatA}, activityChats(t, ledger(t, f.repo, userA)), "chat A's change was not written to A's owner's stream alone")
+	require.Equal(t, beforeB, ledger(t, f.repo, userB), "chat A's change was written to user B's stream")
+	f.pub.mu.Lock()
+	publishedA := append([]core.UserUpdate(nil), f.pub.users...)
+	f.pub.mu.Unlock()
+	require.Len(t, publishedA, 1)
+	require.Equal(t, userA, publishedA[0].UserID, "chat A's change was published on another user's stream")
+	require.Equal(t, chatA, *publishedA[0].ChatID)
+
+	// Chat B changes, with a state the caller fixes: the reverse holds.
+	beforeA := ledger(t, f.repo, userA)
+	require.NoError(t, f.svc.EmitChatActivity(ctx, chatB, core.ChatActivityState{Activity: 2}))
+	require.Equal(t, beforeA, ledger(t, f.repo, userA), "chat B's change was written to user A's stream")
+	require.Equal(t, []string{chatB}, activityChats(t, ledger(t, f.repo, userB)))
+	f.pub.mu.Lock()
+	defer f.pub.mu.Unlock()
+	require.Len(t, f.pub.users, 2)
+	require.Equal(t, userB, f.pub.users[1].UserID, "chat B's change was published on another user's stream")
+	require.Equal(t, chatB, *f.pub.users[1].ChatID)
 }
 
 // Inside a transaction nothing is written until the outermost commit, and an
