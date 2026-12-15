@@ -22,8 +22,10 @@ const EnqueueAction = serveraction.QueueEnqueue
 // current head in the queue. It is idempotent: a head already queued is
 // queued. It answers {queued, reason, code, entry_id, head}.
 type EnqueueHandler struct {
-	Store   Store
-	Configs Configs
+	Store     Store
+	PRs       PRs
+	Decisions Decisions
+	Configs   Configs
 	// Refs and Builder list a head's changed paths, for an owner_approval
 	// entry with paths: Refs reads the base branch's tip from GitHub, and
 	// Builder diffs on a gate pool daemon. Without them such an entry
@@ -51,7 +53,7 @@ func (h EnqueueHandler) Handle(ctx context.Context, req *serveraction.Request) (
 	if configs == nil {
 		configs = StoredConfig{}
 	}
-	p, err := h.Store.GetPRPipeline(ctx, recordID)
+	p, err := h.PRs.GetPRPipeline(ctx, recordID)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +88,7 @@ func (h EnqueueHandler) Handle(ctx context.Context, req *serveraction.Request) (
 	if err != nil {
 		return nil, serveraction.Errorf(serveraction.CodeFailedPrecondition, "the repository's pipeline.yaml does not resolve: %v", err)
 	}
-	adm := admission{store: h.Store, auth: h.Authorizer, now: now}
+	adm := admission{store: h.Store, prs: h.PRs, decisions: h.Decisions, auth: h.Authorizer, now: now}
 	refusal, err := adm.admit(ctx, repo, cfg, rec, head, func(ctx context.Context) ([]string, error) {
 		if h.Refs == nil || h.Builder == nil {
 			return nil, ErrNoBuilder

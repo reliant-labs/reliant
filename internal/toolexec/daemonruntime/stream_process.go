@@ -70,6 +70,9 @@ func (d *daemonClient) handleProcessOutputSubscribe(
 	if processID == "" {
 		return
 	}
+	// Log lines for this subscription carry the trace of the gateway span
+	// that forwarded it (ProcessOutputSubscribeMessage.trace_context).
+	ctx := streamContext(msg.GetTraceContext())
 
 	done := make(chan struct{})
 	stop := func() {
@@ -94,7 +97,7 @@ func (d *daemonClient) handleProcessOutputSubscribe(
 		if msg.GetNewOnly() {
 			_, latestSeq, err := mgr.GetCombinedOutputWithSeq(processID, 0)
 			if err != nil {
-				logging.Warn(logPrefix+" Failed to get initial output seq for process subscription",
+				logging.WarnContext(ctx, logPrefix+" Failed to get initial output seq for process subscription",
 					"processID", processID, "error", err)
 				return
 			}
@@ -113,7 +116,7 @@ func (d *daemonClient) handleProcessOutputSubscribe(
 
 			lines, latestSeq, err := mgr.GetCombinedOutputWithSeq(processID, afterSeq)
 			if err != nil {
-				logging.Warn(logPrefix+" Failed to get process output",
+				logging.WarnContext(ctx, logPrefix+" Failed to get process output",
 					"processID", processID, "error", err)
 				return
 			}
@@ -131,7 +134,7 @@ func (d *daemonClient) handleProcessOutputSubscribe(
 					},
 				})
 				if sendErr != nil {
-					logging.Warn(logPrefix+" Failed to send process output chunk",
+					logging.WarnContext(ctx, logPrefix+" Failed to send process output chunk",
 						"processID", processID, "error", sendErr)
 					return
 				}
@@ -142,7 +145,7 @@ func (d *daemonClient) handleProcessOutputSubscribe(
 			// Check if process has completed.
 			status, isComplete, exitCode, statusErr := mgr.GetProcessStatus(processID)
 			if statusErr != nil {
-				logging.Warn(logPrefix+" Failed to get process status",
+				logging.WarnContext(ctx, logPrefix+" Failed to get process status",
 					"processID", processID, "error", statusErr)
 				return
 			}

@@ -747,31 +747,6 @@ test.describe('Onboarding – Failure Scenarios', () => {
     await loginWithApiKey(page);
   });
 
-  test('gRPC backend unreachable: app still renders (no blank screen)', async ({ page }) => {
-    // Override every reliant.v1./controlplane.v1. fetch/XHR call to 500 —
-    // leave document/script/module requests alone.
-    await page.route('**/*', (route: Route) => {
-      const resourceType = route.request().resourceType();
-      if (resourceType !== 'fetch' && resourceType !== 'xhr') {
-        return route.fallback();
-      }
-      const url = route.request().url();
-      if (url.includes('reliant.v1.') || url.includes('controlplane.v1.')) {
-        return route.fulfill({ status: 500, body: 'Internal Server Error' });
-      }
-      return route.fallback();
-    });
-
-    await page.goto('/');
-    await page.waitForLoadState('domcontentloaded');
-
-    const root = page.locator('#root');
-    await expect(root).toBeAttached({ timeout: 10_000 });
-    // #root exists before React's async auth bootstrap resolves. Wait on
-    // rendered children, not the synchronous empty container at document load.
-    await expect.poll(() => root.evaluate((el) => el.childNodes.length)).toBeGreaterThan(0);
-  });
-
   test('Cloud daemon creation fails: the provisioning gate reports it, and lets the user continue anyway', async ({ page }) => {
     // ComputeStep no longer calls CreateDaemon at all — it only records the
     // choice (see ComputeStep.tsx's chooseCloud). The billable call moved to

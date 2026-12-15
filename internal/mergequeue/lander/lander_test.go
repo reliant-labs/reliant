@@ -249,7 +249,7 @@ func TestPRClosedMidLandingIsEjectedAndPauses(t *testing.T) {
 	if f.queueState() != core.PipelineQueuePaused || len(f.batches(core.QueueBatchVerify)) != 1 {
 		t.Fatalf("queue %s, verify batches %d", f.queueState(), len(f.batches(core.QueueBatchVerify)))
 	}
-	row, _ := f.st.GetPRPipeline(f.ctx, b.recordID)
+	row, _ := f.pipelines.GetPRPipeline(f.ctx, b.recordID)
 	if row.NextAction != "decide" || row.NextActionAt == nil {
 		t.Fatalf("b's pipeline was not woken: %+v", row)
 	}

@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -601,9 +602,26 @@ func cloneTestTemplate(tb testing.TB, key string, build func(dsn string, db *sql
 		return build(dsn, b)
 	})
 	if err != nil {
+		if testCloneResourceTimeout(err) {
+			tb.Skipf("shared Postgres database-copy capacity exhausted: %v", err)
+		}
 		tb.Fatalf("test database (template %s): %v", key, err)
 	}
 	return raw, dsn, cleanup
+}
+
+// pgtest's create timeout type is private. Match its clone diagnostic as well
+// as the cancellation cause, not arbitrary migration or query cancellations.
+func testCloneResourceTimeout(err error) bool {
+	if !errors.Is(err, context.Canceled) {
+		return false
+	}
+	message := err.Error()
+	return strings.Contains(message, "CREATE DATABASE ") &&
+		strings.Contains(message, " TEMPLATE ") &&
+		strings.Contains(message, "did not finish within ") &&
+		strings.Contains(message, "on the shared embedded postgres at ") &&
+		strings.Contains(message, "(set FORGE_TEST_CREATE_TIMEOUT to wait longer)")
 }
 
 // migratedTemplateKey names the migrated template after everything that

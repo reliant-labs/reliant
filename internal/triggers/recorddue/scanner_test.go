@@ -73,7 +73,7 @@ func (h *harness) pr(id string, number int, due *time.Time) {
 	if due != nil {
 		p.NextAction, p.NextActionAt = "decide", due
 	}
-	if _, _, err := h.env.Repo.EnsurePRPipeline(context.Background(), p); err != nil {
+	if _, _, err := store.EnsurePRPipeline(context.Background(), h.env.ORM, p); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -149,14 +149,14 @@ func TestScanFiresEachDueRecordOnce(t *testing.T) {
 	}
 
 	// Acted on and due again (a new due time): it fires again.
-	row, err := h.env.Repo.GetPRPipeline(context.Background(), "rec-due")
+	row, err := store.GetPRPipeline(context.Background(), h.env.ORM, "rec-due")
 	if err != nil {
 		t.Fatal(err)
 	}
 	again := past.Add(30 * time.Second)
 	to := *row
 	to.NextActionAt = &again
-	if _, err := h.env.Repo.TransitionPRPipeline(context.Background(), row.RecordID, row.Version, to); err != nil {
+	if _, err := store.TransitionPRPipeline(context.Background(), h.env.ORM, row.RecordID, row.Version, to); err != nil {
 		t.Fatal(err)
 	}
 	if fired, err := h.scanner().Scan(context.Background()); err != nil || fired != 1 {
