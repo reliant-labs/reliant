@@ -623,9 +623,8 @@ elif [ "$fail" = 0 ]; then
     else phase generate gen_forge "$SCRATCH" & pids+=($!); fi
   fi
   # A generate that already failed alone leaves nothing to run docs beside.
-  if [ "$dgen" = true ] && [ "$fail" = 0 ]; then
-    if scratch docs; then phase docs gen_docs "$SCRATCH" & pids+=($!); else fail=1; fi
-  fi
+  # Docs starts after build (below): its `go run`s compile what build does.
+  [ "$dgen" = true ] && [ "$fail" = 0 ] && docs_after_build=1
 fi
 # build_check: compile, without linking, every package whose build contains a
 # change. `go build ./...` also linked every main package of the module (the
@@ -642,8 +641,19 @@ build_check() {
   if [ ${#pkgs[@]} -eq 0 ]; then echo "build: no Go package's build contains a change"; return 0; fi
   echo "build: compiling ${pkgs[*]:0:20}$([ ${#pkgs[@]} -gt 20 ] && echo " ... (${#pkgs[@]} packages)")"
   # Errors go to stderr; the package list on stdout is noise.
-  GOMAXPROCS=$quarter go list -export "${pkgs[@]}" >/dev/null
+  GOMAXPROCS=$build_procs go list -export "${pkgs[@]}" >/dev/null
 }
+# build runs FIRST and alone, with the whole budget, and the phases that
+# compile the same packages start once it is done: testbuild, test, vet,
+# docs (its `go run`s), and forge lint's contract and closed-sets lanes, which
+# read every dependency's export data. The go command shares a finished
+# compile through the build cache but never one in flight, so side by side
+# each of them compiled the same packages itself. A cmd/reliant/cmd change
+# reaches 451 of the module's 583 packages; on a tree main had just moved
+# (nothing cached), reliant#4546's gate ran seven such compiles at once in a
+# 3-CPU share and was stopped after 70 minutes, build still compiling
+# internal/store. On a warm cache build takes seconds alone.
+build_procs=$gate_cpus
 # The merge tier runs forge lint's own lanes, named, over the changed
 # directories; golangci-lint over the changed packages is the golangci phase
 # (below), and buf lint, golangci over the rest of the module and the
@@ -656,9 +666,12 @@ build_check() {
 # --optional-deps-guard: forge.yaml makes forge-optional-deps-guard an error,
 # and #2696 reached main on one (an unguarded optional dep in
 # rpc_move_project_to_org.go); one more AST lane over the same scope.
+# No --closed-sets: --scope does not scope it (it reads every migration and
+# loads each set's package), so it ran whole here and again in projectlint
+# (below): 72s of the lint phase on reliant#4546's cmd-only change.
 lint_lanes=(--contract --conventions --generated-drift --go-markers --proto-markers
   --create-nullability --computed-fields --read-only-fields --db-grants
-  --column-markers --closed-sets --tracing --guarded-fields --optional-deps-guard)
+  --column-markers --tracing --guarded-fields --optional-deps-guard)
 # The whole vitest suite (1033 files, ~20 min on a loaded host) is a release
 # blocker, not a merge blocker (owner, 2026-10-28: slow suites gate releases;
 # the merge gate aims at five minutes). A full web fallback (a package.json or
@@ -685,9 +698,11 @@ if [ "$fail" = 0 ]; then
   # side by side the two would compile the same packages twice. Seconds on a
   # warm cache.
   if [ "$gofull" = true ]; then echo ./... >"$L/tested.txt"; else jq -r '.go.packages // [] | .[]' "$run_plan" >"$L/tested.txt"; fi
-  { phase build build_check; rc=$?
-    phase testbuild env GOMAXPROCS="$quarter" scripts/test-build.sh -p "$quarter" --exclude "$L/tested.txt" || rc=1
-    exit "$rc"; } & pids+=($!)
+  phase build build_check; build_rc=$?
+  if [ "${docs_after_build:-0}" = 1 ]; then
+    if scratch docs; then phase docs gen_docs "$SCRATCH" & pids+=($!); else fail=1; fi
+  fi
+  phase testbuild env GOMAXPROCS="$quarter" scripts/test-build.sh -p "$quarter" --exclude "$L/tested.txt" & pids+=($!)
   phase test env GOMAXPROCS="$half" VITEST_MAX_WORKERS="$half" GO_TEST_VET="$test_vet" \
     go run ./tools/test-affected run -plan "$run_plan" -base "$base" -lanes "$test_lanes" -web-full reached -p "$half" -test-budget "${MG_TEST_BUDGET:-auto}" -capture & pids+=($!)
   if [ "$typecheck" = true ]; then
@@ -788,6 +803,7 @@ if [ "$fail" = 0 ]; then
     phase migorder go run ./tools/test-affected migration-order ${also[@]+"${also[@]}"} & pids+=($!)
   fi
 fi
+[ "${build_rc:-0}" = 0 ] || fail=1
 # Every launched phase is waited for, the generators too when the gate failed
 # before build: cleanup must not remove a checkout a generator still writes.
 for p in ${pids[@]+"${pids[@]}"}; do wait "$p" || fail=1; done

@@ -153,8 +153,9 @@ The phases:
    any other file fails the gate.
 3. **docs** runs only if the plan's docs-generate lane is selected. It runs
    `task generate:docs` under the same no-op rule.
-4. **build**, **testbuild**, **test**, **typecheck**, **golangci**, **lint**,
-   **projectlint** and **migsafety** then run at the same time (after the generators, when they may rewrite the
+4. **build** runs first and alone, with the whole CPU budget; then
+   **testbuild**, **test**, **typecheck**, **golangci**, **lint**,
+   **projectlint**, **migsafety** and (on a clean tree) **docs** run at the same time (after the generators, when they may rewrite the
    tree; below):
    - **build** compiles, without linking, every package whose build contains a
      changed package (the plan's `go.build`, at any distance), or `./...` when
@@ -163,7 +164,14 @@ The phases:
      packages included. `go build ./...` also LINKED every main package (the
      server, the CLI, a dozen generators): 41s with every package already
      compiled, against 6s for `go list -export ./...` (2026-10-26). Link
-     errors are the release gate's `go build`.
+     errors are the release gate's `go build`. It runs before the others
+     because the go command shares a finished compile through the build
+     cache but never one in flight: testbuild, test, vet, docs' `go run`s and
+     forge lint's contract and closed-sets lanes (which read every
+     dependency's export data) each compiled the same packages side by side.
+     A `cmd/reliant/cmd` change reaches 451 of the module's 583 packages, and
+     on a tree main had just moved, reliant#4546's gate ran seven of those
+     compiles at once in a 3-CPU share and was stopped after 70 minutes.
    - **testbuild** is `scripts/test-build.sh`: `go list -test -export` over
      every package with test files, compiled (never linked, never run), and
      each package whose tests sit behind one custom build tag (`e2e/stories`'
@@ -235,9 +243,11 @@ The phases:
    - **lint** is forge lint's own lanes, named (`--contract --conventions
      --generated-drift --go-markers --proto-markers --create-nullability
      --computed-fields --read-only-fields --db-grants --column-markers
-     --closed-sets --tracing --guarded-fields --optional-deps-guard`), with
+     --tracing --guarded-fields --optional-deps-guard`), with
      `--scope <every changed directory>`, a pin move included, in every tier
-     but `--skip-lint` (the merge queue's included). `--optional-deps-guard`
+     but `--skip-lint` (the merge queue's included). Not `--closed-sets`:
+     `--scope` does not scope it, so it ran whole here and again in
+     projectlint (72s of lint on reliant#4546). `--optional-deps-guard`
      joined with the queue lint: `forge.yaml` makes the rule an error, and it
      was the one lane #2696's finding needed. golangci-lint, buf lint, the
      whole-project lanes and the deploy lanes run in the release gate's
