@@ -47,6 +47,7 @@ import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
 import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
+import { overviewPortfolioOverlay } from "./overlays/portfolio";
 import { chatScopeHandlers } from "./overlays/chatScope";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, demoNow, MINUTE } from "./shopStory";
@@ -398,6 +399,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
     }),
   /** Every read no fixture answers gets the empty response (the screenshot harness only). */
   "empty-reads": emptyReads,
+  /** The Overview of several projects with more than shop live (overlays/portfolio.ts). */
+  "overview-portfolio": overviewPortfolioOverlay,
   /**
    * The early-access areas granted to the shop user's org: GTM (handlers/reliant/gtm.ts gtmAccess).
    * The world without it shows only GA surfaces (the hosted preview, the demo); the screenshot

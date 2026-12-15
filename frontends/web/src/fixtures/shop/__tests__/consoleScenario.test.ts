@@ -372,6 +372,14 @@ describe("nothing outside shop", () => {
     expect((await deploy.listDeployAttempts({ project: DEMO_PROJECT, environmentName: "prod" })).attempts.length).toBeGreaterThan(0);
     // And shop's, named: still answered.
     expect((await deploy.getRelease({ project: DEMO_PROJECT, version: "v1.8.3" })).release?.version).toBe("v1.8.3");
+    // Several projects (`projects`, the aggregate pages' reads) are a union: shop's with shop among them, none without.
+    const several = await deploy.listReleases({ projects: ["docs", DEMO_PROJECT] });
+    expect(several.releases.map((r) => r.version)).toEqual(DEMO_RELEASES.map((r) => r.version));
+    expect(several.releases.every((r) => r.project === DEMO_PROJECT)).toBe(true);
+    expect((await deploy.listReleases({ projects: ["docs", "other"] })).releases).toEqual([]);
+    const envs = await deploy.listEnvironments({ projects: ["docs", DEMO_PROJECT] });
+    expect(envs.environments.map((e) => e.id)).toEqual(DEMO_ENVS.map((e) => e.id));
+    expect((await deploy.listEnvironments({ projects: ["docs", "other"] })).environments).toEqual([]);
     const prodOnly = await listActivity({ orgId: "org-acme", projectId: DEMO_PROJECT, envIds: ["env-prod"] });
     expect(prodOnly.events.length).toBeGreaterThan(0);
     expect(prodOnly.events.every((e) => e.env?.id === "env-prod")).toBe(true);

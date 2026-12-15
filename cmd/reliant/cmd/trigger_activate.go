@@ -36,8 +36,11 @@ type activateFlags struct {
 	worktreeID  string
 	machine     string
 	noMachine   bool
-	// daemonLister overrides the client built from the connection; tests set it.
+	machinePool string
+	// daemonLister and poolLister override the client built from the
+	// connection; tests set them.
 	daemonLister triggerDaemonLister
+	poolLister   machinePoolLister
 	params       []string
 	paramsJSON   string
 	presets      []string
@@ -65,6 +68,7 @@ type activateChoices struct {
 	worktreeID  *string
 	daemonID    string
 	noMachine   bool
+	poolID      string
 	params      map[string]*structpb.Value
 	presets     map[string]string
 	connections map[string]string
@@ -91,6 +95,13 @@ brought to them.
 --trigger enables only the named declared triggers (all or nothing among
 them) and leaves the workflow's other activations as they are. A named
 trigger that is already activated is brought to the flags, not duplicated.
+
+Where the runs execute is exactly one of --machine (one machine, by daemon id
+or hostname), --machine-pool (a machine pool, by name or id: each run goes to
+the member with the most free room, waking a suspended one, and waits when
+none is free; 'reliant machine pool ls' lists your pools) or --no-machine.
+Activating an existing activation with another of them moves it, so
+--trigger <name> --machine-pool <pool> rebinds that one activation to the pool.
 
 --placement-priority orders the activations' runs against every other run
 waiting for the same machine pool (higher first) and lets them use a pool's
@@ -130,6 +141,9 @@ itself, with a step that messages you.`,
   reliant trigger activate --workflow release --trigger merged --machine build-box \
     --params-json '{"repos":["acme/api"],"promote_prod":false}'
 
+  # Move one existing activation onto the machine pool "gate"
+  reliant trigger activate --workflow main-gate --trigger main-push --machine-pool gate
+
   # A signed webhook: the signing secret from a file
   reliant trigger activate --workflow deploy-hooks --no-machine \
     --hmac-secret-file signed=./signing-secret.txt`,
@@ -166,7 +180,8 @@ itself, with a step that messages you.`,
 	fl.StringVar(&f.projectPath, "project", "", "Project path (resolved to a project id; defaults to the working directory)")
 	fl.StringVar(&f.projectID, "project-id", "", "Project id, if you already have it")
 	fl.StringVar(&f.worktreeID, "worktree", "", "Worktree id the runs execute in (default: the project's main worktree)")
-	fl.StringVar(&f.machine, "machine", "", "Machine the runs execute on, by daemon id or hostname (or --no-machine)")
+	fl.StringVar(&f.machine, "machine", "", "Machine the runs execute on, by daemon id or hostname (or --machine-pool, or --no-machine)")
+	fl.StringVar(&f.machinePool, "machine-pool", "", "Machine pool the runs execute on, by name or id: each run goes to a member with room (or --machine, or --no-machine)")
 	fl.BoolVar(&f.noMachine, "no-machine", false, "Run without a machine (workflows that only need the web and integrations)")
 	fl.StringArrayVar(&f.params, "param", nil, "Workflow input as key=value; repeatable. Values parse as JSON, else as a string")
 	fl.StringVar(&f.paramsJSON, "params-json", "", "Workflow inputs as one JSON object; --param entries win over its keys")
@@ -251,8 +266,14 @@ pause. Resume with activate; remove one activation with delete.`,
 }
 
 func (f *activateFlags) resolve(ctx context.Context, cmd *cobra.Command, conn *connection) (*activateChoices, error) {
-	if f.noMachine == (f.machine != "") {
-		return nil, fmt.Errorf("pass exactly one of --machine or --no-machine: an activation must say where its runs execute")
+	places := 0
+	for _, set := range []bool{f.machine != "", f.noMachine, f.machinePool != ""} {
+		if set {
+			places++
+		}
+	}
+	if places != 1 {
+		return nil, fmt.Errorf("pass exactly one of --machine, --machine-pool or --no-machine: an activation must say where its runs execute")
 	}
 	projectID := f.projectID
 	if projectID == "" {
@@ -283,6 +304,17 @@ func (f *activateFlags) resolve(ctx context.Context, cmd *cobra.Command, conn *c
 			return nil, err
 		}
 		c.daemonID = id
+	}
+	if f.machinePool != "" {
+		lister := f.poolLister
+		if lister == nil {
+			lister = newDaemonRegistryClient(conn)
+		}
+		id, err := resolveMachinePool(ctx, lister, f.machinePool)
+		if err != nil {
+			return nil, err
+		}
+		c.poolID = id
 	}
 	params, err := mergeActivateParams(f.paramsJSON, f.params)
 	if err != nil {
@@ -371,6 +403,7 @@ func (f *activateFlags) enableRequest(c *activateChoices) *reliantv1.EnableWorkf
 		WorktreeId:        c.worktreeID,
 		DaemonId:          c.daemonID,
 		NoMachine:         c.noMachine,
+		MachinePoolId:     c.poolID,
 		ConnectionIds:     c.connections,
 		Params:            c.params,
 		Presets:           c.presets,

@@ -105,6 +105,7 @@ const FORKS_POOL_FILES = [
   "src/api/__tests__/transport.trace.test.ts",
   "src/api/__tests__/unauthInterceptor.signout.test.ts",
   "src/api/__tests__/unauthInterceptor.forgeCookie.test.ts",
+  "src/api/__tests__/unauthInterceptor.apiKeyProbe.test.ts",
   "src/components/Auth/__tests__/CliLogin.test.tsx",
   "src/components/Auth/__tests__/DevicePairing.test.tsx",
   "src/components/Billing/__tests__/LinkIdentityModal.test.tsx",

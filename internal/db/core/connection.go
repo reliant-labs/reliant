@@ -88,7 +88,12 @@ type Connection struct {
 	AllowedHosts []string
 	// AccessMode is ConnectionAccessOwner or ConnectionAccessGrants. Set at
 	// creation, never updated.
-	AccessMode      string
+	AccessMode string
+	// MintedTokenID is the access token Reliant minted to be this
+	// connection's credential (CreateReliantTokenConnection), revoked when
+	// the connection is deleted. Nil when the user supplied the credential.
+	// An id at the token authority, never a secret.
+	MintedTokenID   *string
 	Status          string
 	StatusReason    *string
 	IsDefault       bool

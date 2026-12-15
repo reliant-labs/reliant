@@ -216,6 +216,12 @@ type State struct {
 	// rather than signal a process that would ignore the request.
 	RestartRequests bool `json:"restart_requests,omitempty"`
 
+	// RestartGuard is set by a daemon that refuses an owner's restart that
+	// would pause other chats' running tool calls unless the request says
+	// InterruptChats (restart.go). The CLI cannot see which chats a daemon
+	// without it is serving, so it asks for --interrupting-chats instead.
+	RestartGuard bool `json:"restart_guard,omitempty"`
+
 	// Stalls counts the stretches this daemon did not run for at least
 	// internal/stallwatch's threshold — frozen by a machine out of memory,
 	// a paused VM, a laptop asleep — and LastStall is the most recent.
@@ -296,6 +302,11 @@ func SetStall(dataDir string, count int, last Stall) error {
 	return write(dataDir, state)
 }
 
+// UpgradeRefused is Upgrade.State when a guarding daemon refused an owner's
+// restart because other chats have tool calls running (Upgrade.Chats). The
+// daemon keeps serving; nothing was stopped.
+const UpgradeRefused = "refused"
+
 // UpgradeExited is Upgrade.State once the daemon has exited to restart for an
 // update. The live states are the protocol's (DaemonUpgradeState, lowercased
 // without its prefix: "updating", "drained", "awaiting_owner", "failed").
@@ -316,6 +327,15 @@ type Upgrade struct {
 	// Running counts the tool calls and commands still running in an
 	// owner's drain, as of the last change.
 	Running int `json:"running,omitempty"`
+	// Chats, in a refusal (UpgradeRefused), are the other chats with tool
+	// calls running, sorted, and how many each has.
+	Chats []ChatCalls `json:"chats,omitempty"`
+}
+
+// ChatCalls is one chat's running tool calls on the daemon.
+type ChatCalls struct {
+	ChatID string `json:"chat_id"`
+	Calls  int    `json:"calls"`
 }
 
 // SetUpgrade records the daemon's state in a requested restart; nil clears it.
@@ -509,6 +529,9 @@ func Init(dataDir string, s Startup) error {
 		Managed:         s.Managed,
 		Supervisor:      s.Supervisor,
 		RestartRequests: s.RestartRequests,
+		// Every build that takes restart requests guards them
+		// (daemonruntime's ownerRestartRequested).
+		RestartGuard:    s.RestartRequests,
 		Stream:          stream,
 		StreamChangedAt: now,
 	})
