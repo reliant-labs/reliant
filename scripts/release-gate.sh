@@ -850,6 +850,12 @@ pg_lost_packages() {
       | $events[0].Package' "$d/results.json" 2>/dev/null
   done | sort -u
 }
+# A package whose output says a scenario's wall-clock budget ran out with no
+# loop spinning: the host's time, not the workflow (the scenario runner's
+# HostTimeBudgetMarker, internal/workflow/scenario/runner). Rerun once, alone,
+# like a timeout: main went red on 2026-12-15 for one such failure at gate load
+# 160-230 while the 10 packages that timed out beside it passed their reruns.
+host_budget_packages() { lane_packages 'select(.Action == "output" and ((.Output // "") | contains("[host-time-budget]")))' "$@"; }
 # A package that failed (a test, its binary, its build).
 failed_packages() { lane_packages 'select(.Action == "fail" and (.Test // "") == "")' "$@"; }
 
@@ -899,6 +905,9 @@ go_test_lane() {
 #      going away (pg_lost_packages) is a host failure too: it is rerun once,
 #      alone, like a timeout, on a server that answers. Its rerun must pass.
 #      Mixed or unattributable failures are retained without a rerun.
+#   4. A package whose output carries the scenario runner's [host-time-budget]
+#      marker (a scenario cut off by its wall-clock budget with no loop
+#      spinning: host_budget_packages) is rerun once, alone, the same way.
 # Without a test record (FORGE_TESTS=off) there is no event stream to tell a
 # timeout from a failure, so a failure stays a failure.
 test_go() {
@@ -926,12 +935,13 @@ test_go() {
   done
   [ "$rc" != 0 ] || return 0
   [ -n "${FORGE_TEST_RUN:-}" ] || return 1
-  local -a dirs=() timed=() lost=() failed=() rerun=() unexplained=()
+  local -a dirs=() timed=() lost=() budget_hit=() failed=() rerun=() unexplained=()
   for p in "${lanes[@]}"; do dirs+=("$FORGE_TEST_RUN/$p"); done
   mapfile -t timed < <(timed_out_packages "${dirs[@]}")
   mapfile -t failed < <(failed_packages "${dirs[@]}")
   mapfile -t lost < <(comm -12 <(printf '%s\n' "${failed[@]}") <(pg_lost_packages "${dirs[@]}") | comm -23 - <(printf '%s\n' "${timed[@]}") | grep -v '^$')
-  mapfile -t rerun < <(printf '%s\n' "${timed[@]}" "${lost[@]}" | grep -v '^$' | sort -u)
+  mapfile -t budget_hit < <(comm -12 <(printf '%s\n' "${failed[@]}") <(host_budget_packages "${dirs[@]}") | comm -23 - <(printf '%s\n' "${timed[@]}" "${lost[@]}" | sort -u) | grep -v '^$')
+  mapfile -t rerun < <(printf '%s\n' "${timed[@]}" "${lost[@]}" "${budget_hit[@]}" | grep -v '^$' | sort -u)
   mapfile -t unexplained < <(comm -23 <(printf '%s\n' "${failed[@]}") <(printf '%s\n' "${rerun[@]}") | grep -v '^$')
   if [ "${#rerun[@]}" -eq 0 ]; then
     test_go_failed "${dirs[@]}"
@@ -939,6 +949,7 @@ test_go() {
   fi
   [ "${#timed[@]}" -eq 0 ] || echo "test-go: TIMED OUT (host/budget, not a test failure): ${timed[*]}"
   [ "${#lost[@]}" -eq 0 ] || echo "test-go: LOST THE SHARED TEST POSTGRES (host, not a test failure): ${lost[*]}"
+  [ "${#budget_hit[@]}" -eq 0 ] || echo "test-go: A SCENARIO RAN OUT OF ITS WALL-CLOCK BUDGET (host time, not a test failure): ${budget_hit[*]}"
   local reruns='{}' r to left=()
   i=0
   for p in "${rerun[@]}"; do
