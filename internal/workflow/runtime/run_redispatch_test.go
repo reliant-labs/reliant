@@ -4,9 +4,14 @@ package runtime
 import (
 	"context"
 	"sync"
+	"testing"
+	"time"
 
-	"go.temporal.io/sdk/activity"
+	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/workflow"
 
+	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
@@ -14,30 +19,36 @@ import (
 // failed outcome unknown, and the unattended run's self-resume dispatched it
 // again a minute later as a new activity — a new request id the machine could
 // not tell from a new command — so it ran beside the first copy. Each
-// re-dispatch now names the request ids of the dispatches before it that
-// ended with no verdict, and the step reattaches to them before it runs
-// anything (handlers.reattachUnsettled; run_redispatch.go).
+// re-dispatch now names the request ids of every dispatch before it that ended
+// with no verdict, and the step settles them before it runs anything
+// (handlers.reattachUnsettled, handlers.settleStopped; run_redispatch.go).
 
 // dispatchLog records, for each dispatch of the gate, the request id it sends
-// under and the unsettled ids it was handed.
+// under and the earlier dispatches it was handed.
 type dispatchLog struct {
 	mu        sync.Mutex
 	sent      []string
 	unsettled [][]string
+	stopped   [][]string
 }
 
-func (l *dispatchLog) record(ctx context.Context, in map[string]interface{}) {
-	info := activity.GetInfo(ctx)
+func stringsOf(v interface{}) []string {
 	var ids []string
-	if raw, ok := in[types.UnsettledRequestIDsKey].([]interface{}); ok {
+	if raw, ok := v.([]interface{}); ok {
 		for _, id := range raw {
 			ids = append(ids, id.(string))
 		}
 	}
+	return ids
+}
+
+func (l *dispatchLog) record(in map[string]interface{}) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.sent = append(l.sent, types.RunStepRequestID(info.WorkflowExecution.ID, info.WorkflowExecution.RunID, info.ActivityID))
-	l.unsettled = append(l.unsettled, ids)
+	id, _ := in[types.RunRequestIDKey].(string)
+	l.sent = append(l.sent, id)
+	l.unsettled = append(l.unsettled, stringsOf(in[types.UnsettledRequestIDsKey]))
+	l.stopped = append(l.stopped, stringsOf(in[types.StoppedRequestIDsKey]))
 }
 
 func (l *dispatchLog) snapshot() (sent []string, unsettled [][]string) {
@@ -51,8 +62,8 @@ func (l *dispatchLog) snapshot() (sent []string, unsettled [][]string) {
 // earlier one, newest first.
 func (s *MachineBlipRunSuite) TestUnattended_RedispatchNamesTheCommandsItMayHaveLeftRunning() {
 	log := &dispatchLog{}
-	e, calls, input := s.setupYAML("chat-redispatch-names", machineBlipRunYAML, true, func(ctx context.Context, in map[string]interface{}, n int) (map[string]interface{}, error) {
-		log.record(ctx, in)
+	e, calls, input := s.setupYAML("chat-redispatch-names", machineBlipRunYAML, true, func(_ context.Context, in map[string]interface{}, n int) (map[string]interface{}, error) {
+		log.record(in)
 		if n <= 2 {
 			return nil, outcomeUnknown()
 		}
@@ -65,14 +76,46 @@ func (s *MachineBlipRunSuite) TestUnattended_RedispatchNamesTheCommandsItMayHave
 	s.Require().NoError(e.env.GetWorkflowError())
 	s.Require().Equal(3, calls.count())
 	sent, unsettled := log.snapshot()
+	for _, id := range sent {
+		s.True(types.IsRunStepRequestID(id), "the workflow names each dispatch's command: %q", id)
+	}
 	s.Empty(unsettled[0], "the first dispatch has nothing before it")
 	s.Equal([]string{sent[0]}, unsettled[1], "the resume looks for the first dispatch's command before running it")
 	s.Equal([]string{sent[1], sent[0]}, unsettled[2], "and the next for both, newest first")
-	s.NotEqual(sent[0], sent[1], "each dispatch is its own activity")
+	s.NotEqual(sent[0], sent[1], "each dispatch is its own command")
 }
 
-// A dispatch whose command provably never ran (its machine never took it), or
-// that got its verdict, leaves nothing for the node's next dispatch to find.
+// [B1] A person resumes a step whose machine keeps dropping more times than
+// any bound: every dispatch after the first only reattached to the first
+// dispatch's command, which still runs, and each ended outcome unknown when
+// the stream dropped again. The first dispatch's id is never dropped, so the
+// eleventh dispatch still looks for the command that is running.
+func (s *MachineBlipRunSuite) TestAttended_ManyRedispatchesKeepTheFirstCommand() {
+	const failures = 10
+	log := &dispatchLog{}
+	e, calls, input := s.setupYAML("chat-redispatch-many", machineBlipRunYAML, false, func(_ context.Context, in map[string]interface{}, n int) (map[string]interface{}, error) {
+		log.record(in)
+		if n <= failures {
+			return nil, outcomeUnknown()
+		}
+		return gatePassed(), nil
+	})
+	for i := 1; i <= failures; i++ {
+		e.env.RegisterDelayedCallback(func() { e.env.SignalWorkflow("signal.resume", nil) }, time.Duration(i)*time.Minute)
+	}
+
+	e.env.ExecuteWorkflow(DynamicWorkflow, input)
+
+	s.Require().True(e.env.IsWorkflowCompleted())
+	s.Require().NoError(e.env.GetWorkflowError())
+	s.Require().Equal(failures+1, calls.count())
+	sent, unsettled := log.snapshot()
+	last := unsettled[failures]
+	s.Len(last, failures, "every dispatch without a verdict is still named")
+	s.Equal(sent[0], last[len(last)-1], "the first dispatch's command, the one that runs, is never dropped")
+}
+
+// A dispatch that got its verdict leaves nothing for the next dispatch to find.
 func (s *MachineBlipRunSuite) TestRedispatchNamesNothingAfterAVerdict() {
 	const twiceYAML = `
 name: agent
@@ -91,8 +134,8 @@ edges:
     to: again
 `
 	log := &dispatchLog{}
-	e, calls, input := s.setupYAML("chat-redispatch-verdict", twiceYAML, true, func(ctx context.Context, in map[string]interface{}, _ int) (map[string]interface{}, error) {
-		log.record(ctx, in)
+	e, calls, input := s.setupYAML("chat-redispatch-verdict", twiceYAML, true, func(_ context.Context, in map[string]interface{}, _ int) (map[string]interface{}, error) {
+		log.record(in)
 		return gatePassed(), nil
 	})
 
@@ -101,8 +144,70 @@ edges:
 	s.Require().True(e.env.IsWorkflowCompleted())
 	s.Require().NoError(e.env.GetWorkflowError())
 	s.Equal(2, calls.count())
-	_, unsettled := log.snapshot()
+	sent, unsettled := log.snapshot()
+	s.NotEqual(sent[0], sent[1], "two nodes, two commands")
 	for i, ids := range unsettled {
 		s.Empty(ids, "dispatch %d follows only verdicts", i)
 	}
+}
+
+// noteRunDispatch over every way a dispatch ends. [B2]: a cancel (a pause)
+// moves every command the dispatch knew of — its own and the unsettled ones
+// it was still asking about — to stopped: the push that told the machine to
+// stop them confirms nothing, so the next dispatch makes sure they ended.
+func TestNoteRunDispatch_KeepsEveryCommandUntilAVerdict(t *testing.T) {
+	t.Parallel()
+	type lists struct{ Unsettled, Stopped [][]string }
+	env := (&temporaltest.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
+	env.RegisterWorkflowWithOptions(func(ctx workflow.Context) (lists, error) {
+		e := NewStepExecutor(ctx, "wf", "chat", "agent", nil, map[string]interface{}{}, &ChildWorkflowTracker{children: map[string]bool{}})
+		var out lists
+		dispatch := func(err error, routed bool) {
+			in := map[string]interface{}{}
+			id := e.runDispatchInputs("gate", in)
+			out.Unsettled = append(out.Unsettled, stringsOf(toIfaces(in[types.UnsettledRequestIDsKey])))
+			out.Stopped = append(out.Stopped, stringsOf(toIfaces(in[types.StoppedRequestIDsKey])))
+			e.noteRunDispatch(&RunningStep{StepID: "gate", ActivityName: runStepActivityName, RunRequestID: id}, err, routed)
+		}
+		unknown := temporal.NewNonRetryableApplicationError("no result came back", "RunStepOutcomeUnknown", nil)
+		dispatch(unknown, false)                                                                                            // 1
+		dispatch(unknown, false)                                                                                            // 2
+		dispatch(temporal.NewCanceledError(), false)                                                                        // 3: paused
+		dispatch(temporal.NewNonRetryableApplicationError("never ran", types.RunStepMachineUnavailableErrType, nil), false) // 4
+		dispatch(unknown, false)                                                                                            // 5
+		dispatch(nil, true)                                                                                                 // 6: verdict
+		dispatch(nil, true)                                                                                                 // 7
+		return out, nil
+	}, workflow.RegisterOptions{Name: "noteRunDispatch"})
+	env.ExecuteWorkflow("noteRunDispatch")
+	require.NoError(t, env.GetWorkflowError())
+	var got lists
+	require.NoError(t, env.GetWorkflowResult(&got))
+
+	sent := func(n int) string {
+		return types.RunStepDispatchRequestID("default-test-workflow-id", "default-test-run-id", n)
+	}
+	require.Empty(t, got.Unsettled[0])
+	require.Equal(t, []string{sent(1)}, got.Unsettled[1])
+	require.Equal(t, []string{sent(2), sent(1)}, got.Unsettled[2])
+	require.Empty(t, got.Unsettled[3], "the pause moved them all to stopped")
+	require.Equal(t, []string{sent(3), sent(2), sent(1)}, got.Stopped[3], "its own command, and the ones it was asking about")
+	require.Equal(t, got.Stopped[3], got.Stopped[4], "a dispatch that never ran its command changes nothing")
+	require.Equal(t, []string{sent(5)}, got.Unsettled[5])
+	require.Equal(t, got.Stopped[3], got.Stopped[5], "stopped commands stay until a verdict")
+	require.Empty(t, got.Unsettled[6], "a verdict settles everything")
+	require.Empty(t, got.Stopped[6])
+}
+
+// toIfaces is v as the activity input carries it after serialization.
+func toIfaces(v interface{}) interface{} {
+	ids, ok := v.([]string)
+	if !ok {
+		return nil
+	}
+	out := make([]interface{}, len(ids))
+	for i, id := range ids {
+		out[i] = id
+	}
+	return out
 }

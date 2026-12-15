@@ -91,10 +91,10 @@ type StepExecutor struct {
 	// (noteInterruptedTurn, interrupt_settle.go).
 	interruptedTurns map[string]bool
 	// unsettledRuns maps a run node to the request ids of its dispatches that
-	// ended with no verdict, newest first, until it gets one (noteRunDispatch,
-	// run_redispatch.go): its next dispatch reattaches to the command they
-	// may have left running instead of starting a second.
-	unsettledRuns map[string][]string
+	// ended with no verdict or were stopped, newest first, until it gets one
+	// (noteRunDispatch, run_redispatch.go): its next dispatch settles the
+	// commands they may have left running instead of starting a second.
+	unsettledRuns map[string]runDispatchLists
 }
 
 // WithAskUserHandoff lets this executor's execute_tools batches park their
@@ -296,6 +296,9 @@ type RunningStep struct {
 	// ProviderPinsKey identifies the dispatch routing epoch; an old in-flight
 	// call completing after a switch must not acknowledge the new cleanup.
 	ProviderPinsKey string
+	// RunRequestID is the id a run step's command was sent under, when the
+	// workflow minted it (run_redispatch.go).
+	RunRequestID string
 }
 
 func (e *StepExecutor) providerPinsKey() string {
@@ -399,6 +402,7 @@ func (e *StepExecutor) Start(triggeredStep *core.TriggeredNode) *RunningStep {
 	var future workflow.Future
 	var activityName string
 	saveDelegated := false
+	runRequestID := ""
 
 	// Delta identity: mint the assistant message id BEFORE dispatching a
 	// call_llm activity so retries re-stream under the same id. Gated on
@@ -477,7 +481,7 @@ func (e *StepExecutor) Start(triggeredStep *core.TriggeredNode) *RunningStep {
 		activityName = "InlineWorkflowError"
 
 	case model.NodeTypeRun:
-		future, activityName, saveDelegated = e.startRun(node, evalResult)
+		future, activityName, saveDelegated, runRequestID = e.startRun(node, evalResult)
 
 	case model.NodeTypeApproval:
 		// NOTE: approval nodes are now handled inline by InlineWorkflowExecutor.
@@ -519,6 +523,7 @@ func (e *StepExecutor) Start(triggeredStep *core.TriggeredNode) *RunningStep {
 		ThreadInterruptEpoch:  threadInterruptEpoch,
 		SaveDelegated:         saveDelegated,
 		ProviderPinsKey:       e.providerPinsKey(),
+		RunRequestID:          runRequestID,
 	}
 	if (activityName == "CallLLM" || activityName == "Compact") && e.pauseCtrl.activeManualFallback(e.ctx, e.GetThread()) {
 		// This dispatch did not use or clean up the saved provider's pins.
@@ -1156,7 +1161,7 @@ func (e *StepExecutor) runDaemonSelector(node *reliantv1.Node) map[string]interf
 }
 
 // startRun starts a run (shell command) activity.
-func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node) (workflow.Future, string, bool) {
+func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node) (workflow.Future, string, bool, string) {
 	runArgs, _ := model.NodeArgsAsMap(evalResult)
 	runInputs := copyMap(runArgs)
 	runInputs["command"] = model.NodeCommand(evalResult)
@@ -1192,12 +1197,10 @@ func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node
 	if sel := e.runDaemonSelector(node); sel != nil {
 		runInputs["daemon_selector"] = sel
 	}
-	// A dispatch after one that ended with no verdict looks for the command
-	// that one may have left running first (run_redispatch.go).
-	delete(runInputs, types.UnsettledRequestIDsKey)
-	if ids := e.unsettledRequestIDs(node.GetId()); len(ids) > 0 {
-		runInputs[types.UnsettledRequestIDsKey] = append([]string(nil), ids...)
-	}
+	// The id this dispatch's command goes under, and the commands the node's
+	// earlier dispatches may have left running, to settle first
+	// (run_redispatch.go).
+	requestID := e.runDispatchInputs(node.GetId(), runInputs)
 
 	logging.Debug("[StepExecutor] startRun",
 		"stepID", node.GetId(),
@@ -1227,7 +1230,7 @@ func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node
 		runInputs["timeout"] = int(timeout / time.Millisecond)
 	}
 	future := workflow.ExecuteActivity(e.activityOptionsWithSlack(node, types.RunStepMachineWaitBudget+types.RunStepSendOverhead), "ExecuteRunStep", runInputs)
-	return future, "ExecuteRunStep", saveReq != nil
+	return future, "ExecuteRunStep", saveReq != nil, requestID
 }
 
 // nodeTimeout is the node's own `timeout`, when it sets a positive one.

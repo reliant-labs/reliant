@@ -3,12 +3,15 @@ package handlers
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/temporal"
 
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -200,4 +203,179 @@ func TestRunStep_RedispatchWithoutReattachRunsAsBefore(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "ran", out.Stdout)
 	assert.Len(t, mock.calls, 1)
+}
+
+// [B1] The first dispatch started the command; every dispatch after it only
+// reattached to it and never sent its own, and there have been more of them
+// than any bound. The command is still found and still runs once.
+func TestRunStep_RedispatchFindsTheFirstCommandBehindManyThatNeverRan(t *testing.T) {
+	t.Parallel()
+	machine := newFakeMachine()
+	machine.dropOnly = true
+	machine.lost = &toolexec.TransportError{Code: toolexec.ErrorCodeDaemonInterrupted, Detail: "daemon connection interrupted"}
+	act, chatID := newRunStepOn(t, machine)
+	_, err := runStepDispatch(t, act, chatID, 1, stepRequestID, nil)
+	requireNonRetryable(t, err, runStepOutcomeUnknownErrType)
+
+	unsettled := make([]string, 0, 11)
+	for i := 0; i < 10; i++ {
+		unsettled = append(unsettled, fmt.Sprintf("runstep-%032x", i+1)) // reattached only: never sent
+	}
+	unsettled = append(unsettled, stepRequestID)
+	machine.mu.Lock()
+	machine.lost = nil
+	machine.mu.Unlock()
+	machine.finish(stepRequestID, CommandResult{Stdout: "CHECK=pass", ExitCode: 0})
+
+	out, err := runStepDispatch(t, act, chatID, 1, secondDispatchID, unsettled)
+	require.NoError(t, err)
+	assert.Equal(t, "CHECK=pass", out.Stdout)
+	assert.Len(t, machine.ran(), 1, "the command ran once")
+}
+
+// stopRecorder records the stops a run step pushes; onStop, when set, is what
+// the machine does with one.
+type stopRecorder struct {
+	mu     sync.Mutex
+	ids    []string
+	onStop func(requestID string)
+}
+
+func (r *stopRecorder) SendToolExecutionCancel(_ context.Context, _, requestID, _ string) error {
+	r.mu.Lock()
+	r.ids = append(r.ids, requestID)
+	onStop := r.onStop
+	r.mu.Unlock()
+	if onStop != nil {
+		onStop(requestID)
+	}
+	return nil
+}
+
+func (r *stopRecorder) stopped() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.ids...)
+}
+
+// [B2] The run is cancelled (or paused) while a dispatch is still asking a
+// machine that cannot answer whether the first dispatch's command runs. The
+// stop goes to that command — not only to the dispatch's own, never-sent one —
+// on the first attempt and on a retry, and the attempt ends as the stop, not
+// as a refusal or a verdict.
+func TestRunStep_CancelWhileUndeterminedStopsTheEarlierCommand(t *testing.T) {
+	t.Parallel()
+	for _, attempt := range []int32{1, 2} {
+		t.Run(fmt.Sprintf("attempt %d", attempt), func(t *testing.T) {
+			t.Parallel()
+			machine := newFakeMachine()
+			machine.dropOnly = true
+			machine.lost = &toolexec.TransportError{Code: toolexec.ErrorCodeDaemonInterrupted, Detail: "daemon connection interrupted"}
+			act, chatID := newRunStepOn(t, machine)
+			_, err := runStepDispatch(t, act, chatID, 1, stepRequestID, nil)
+			requireNonRetryable(t, err, runStepOutcomeUnknownErrType)
+
+			machine.mu.Lock()
+			machine.lost, machine.undetermined = nil, true
+			machine.mu.Unlock()
+			stops := &stopRecorder{}
+			act.stopper = stops
+			var cancelRun func()
+			wait := shortMachineWait()
+			wait.sleep = func(ctx context.Context, _ time.Duration) error {
+				cancelRun() // the run is cancelled while the machine does not answer
+				<-ctx.Done()
+				return ctx.Err()
+			}
+			act.machineWait = wait
+
+			env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
+			var got error
+			env.RegisterActivityWithOptions(func(ctx context.Context, in ExecuteRunStepInput) (ExecuteRunStepOutput, error) {
+				ctx, stop := context.WithCancelCause(ctx)
+				defer stop(nil)
+				cancelRun = func() { stop(temporal.NewCanceledError()) }
+				out, err := act.execute(ctx, in, attempt, secondDispatchID)
+				got = err
+				return out, err
+			}, activity.RegisterOptions{Name: "RunStepCancelled"})
+			_, err = env.ExecuteActivity("RunStepCancelled", ExecuteRunStepInput{WorkflowID: "wf-1", ChatID: chatID, StepID: "pcheck",
+				Command: "bash check.sh", UnsettledRequestIDs: []string{stepRequestID}})
+			require.Error(t, err)
+
+			assert.True(t, temporal.IsCanceledError(got), "the attempt ends as the cancel: %v", got)
+			assert.Contains(t, stops.stopped(), stepRequestID, "the earlier dispatch's command is told to stop")
+			assert.Len(t, machine.ran(), 1, "and nothing else ran")
+		})
+	}
+}
+
+// After a pause the workflow hands the next dispatch the commands it was told
+// to stop (StoppedRequestIDs). The dispatch stops each again and waits for it
+// to end before it runs the step afresh: never two at once. A machine that
+// cannot say one has ended runs nothing.
+func TestRunStep_DispatchAfterAPauseWaitsForTheStoppedCommandToEnd(t *testing.T) {
+	t.Parallel()
+	fresh := CommandResult{Stdout: "ran", ExitCode: 0}
+
+	t.Run("the stop takes: it ends, then the step runs afresh", func(t *testing.T) {
+		t.Parallel()
+		machine := newFakeMachine()
+		machine.dropOnly = true
+		act, chatID := newRunStepOn(t, machine)
+		machine.lost = &toolexec.TransportError{Code: toolexec.ErrorCodeDaemonInterrupted, Detail: "daemon connection interrupted"}
+		_, _ = runStepDispatch(t, act, chatID, 1, stepRequestID, nil) // paused; its stop push was lost: still running
+		machine.mu.Lock()
+		machine.lost, machine.answer = nil, &fresh
+		machine.mu.Unlock()
+		stops := &stopRecorder{onStop: func(id string) {
+			if id == stepRequestID {
+				machine.finish(id, CommandResult{Stderr: "terminated", ExitCode: 143})
+			}
+		}}
+		act.stopper = stops
+
+		out, err := runStepDispatchStopped(t, act, chatID, secondDispatchID, []string{stepRequestID})
+		require.NoError(t, err)
+		assert.Equal(t, "ran", out.Stdout, "the step's verdict is its fresh run, not the stopped command's")
+		assert.Equal(t, []string{stepRequestID}, stops.stopped())
+		assert.Len(t, machine.ran(), 2)
+	})
+
+	t.Run("the machine cannot say: nothing runs", func(t *testing.T) {
+		t.Parallel()
+		machine := newFakeMachine()
+		machine.dropOnly = true
+		act, chatID := newRunStepOn(t, machine)
+		machine.lost = &toolexec.TransportError{Code: toolexec.ErrorCodeDaemonInterrupted, Detail: "daemon connection interrupted"}
+		_, _ = runStepDispatch(t, act, chatID, 1, stepRequestID, nil)
+		machine.mu.Lock()
+		machine.lost, machine.undetermined, machine.answer = nil, true, &fresh
+		machine.mu.Unlock()
+		clock := newFakeClock()
+		wait := defaultMachineWait()
+		wait.now, wait.sleep = clock.Now, clock.Sleep
+		act.machineWait = wait
+
+		_, err := runStepDispatchStopped(t, act, chatID, secondDispatchID, []string{stepRequestID})
+		requireNonRetryable(t, err, runStepOutcomeUnknownErrType)
+		assert.Len(t, machine.ran(), 1)
+	})
+}
+
+// runStepDispatchStopped is a first attempt of a dispatch handed stopped.
+func runStepDispatchStopped(t *testing.T, act *ExecuteRunStepActivity, chatID, requestID string, stopped []string) (ExecuteRunStepOutput, error) {
+	t.Helper()
+	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
+	env.RegisterActivityWithOptions(func(ctx context.Context, in ExecuteRunStepInput) (ExecuteRunStepOutput, error) {
+		return act.execute(ctx, in, 1, requestID)
+	}, activity.RegisterOptions{Name: "RunStepDispatchStopped"})
+	val, err := env.ExecuteActivity("RunStepDispatchStopped", ExecuteRunStepInput{
+		WorkflowID: "wf-1", ChatID: chatID, StepID: "pcheck", Command: "bash check.sh", StoppedRequestIDs: stopped,
+	})
+	var out ExecuteRunStepOutput
+	if err == nil {
+		require.NoError(t, val.Get(&out))
+	}
+	return out, err
 }
