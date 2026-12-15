@@ -19,7 +19,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Check, Send } from "lucide-react";
 import { cn } from "../../lib/utils";
-import { LinkifiedText } from "./LinkifiedText";
+import { SafeMarkdown } from "./SafeMarkdown";
 import type { QuestionAnswer } from "./QuestionPrompt";
 import { taskAnswers, type TaskOutcome } from "./askUserUtils";
 
@@ -84,9 +84,9 @@ export function TaskPrompt({ tasks, onSubmit, inline = false }: TaskPromptProps)
           const noteId = `${baseId}-note-${i}`;
           return (
             <li key={i}>
-              <p id={textId} className="mb-3 text-ui font-medium leading-relaxed text-foreground">
-                <LinkifiedText text={task} />
-              </p>
+              <div id={textId} className="mb-3 break-words text-ui font-medium leading-relaxed text-foreground">
+                <SafeMarkdown text={task} />
+              </div>
 
               {itemMark === "not_done" && (
                 <div className="mb-3">

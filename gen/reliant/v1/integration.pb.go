@@ -1984,7 +1984,15 @@ type ApiKeyAuth struct {
 	// Prefix is written before the key ("Bearer ", "Token ").
 	Prefix string `protobuf:"bytes,3,opt,name=prefix,proto3" json:"prefix,omitempty"`
 	// Label names the key field in the connect form ("API token").
-	Label         string `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
+	Label string `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
+	// ReliantToken, when set, says the key is a Reliant access token, so
+	// Reliant can fill it itself instead of the user pasting one
+	// (ConnectionService.CreateReliantTokenConnection): it mints a token acting
+	// as the signed-in person with exactly these scopes, and revokes it when the
+	// connection is deleted. Pasting a key keeps working. Curated manifests
+	// only, and only with a fixed base_url and no connection params, so a token
+	// Reliant mints is only ever sent to the one origin the manifest names.
+	ReliantToken  *ReliantTokenMint `protobuf:"bytes,5,opt,name=reliant_token,json=reliantToken,proto3" json:"reliant_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2047,6 +2055,62 @@ func (x *ApiKeyAuth) GetLabel() string {
 	return ""
 }
 
+func (x *ApiKeyAuth) GetReliantToken() *ReliantTokenMint {
+	if x != nil {
+		return x.ReliantToken
+	}
+	return nil
+}
+
+// ReliantTokenMint is the access token Reliant mints for an api_key
+// connection (ApiKeyAuth.reliant_token).
+type ReliantTokenMint struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Scopes are the forge access-token scopes the token carries ("vuln:read"),
+	// the least the integration needs. The control plane clips them to what the
+	// person holds and refuses a token left with none.
+	Scopes        []string `protobuf:"bytes,1,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReliantTokenMint) Reset() {
+	*x = ReliantTokenMint{}
+	mi := &file_reliant_v1_integration_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReliantTokenMint) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReliantTokenMint) ProtoMessage() {}
+
+func (x *ReliantTokenMint) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_integration_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReliantTokenMint.ProtoReflect.Descriptor instead.
+func (*ReliantTokenMint) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ReliantTokenMint) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
 // BasicAuth is HTTP Basic: a username (often an account id) and a secret.
 type BasicAuth struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2062,7 +2126,7 @@ type BasicAuth struct {
 
 func (x *BasicAuth) Reset() {
 	*x = BasicAuth{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[20]
+	mi := &file_reliant_v1_integration_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2074,7 +2138,7 @@ func (x *BasicAuth) String() string {
 func (*BasicAuth) ProtoMessage() {}
 
 func (x *BasicAuth) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[20]
+	mi := &file_reliant_v1_integration_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2087,7 +2151,7 @@ func (x *BasicAuth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BasicAuth.ProtoReflect.Descriptor instead.
 func (*BasicAuth) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *BasicAuth) GetUsernameLabel() string {
@@ -2124,7 +2188,7 @@ type DelegatedAuth struct {
 
 func (x *DelegatedAuth) Reset() {
 	*x = DelegatedAuth{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[21]
+	mi := &file_reliant_v1_integration_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2136,7 +2200,7 @@ func (x *DelegatedAuth) String() string {
 func (*DelegatedAuth) ProtoMessage() {}
 
 func (x *DelegatedAuth) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[21]
+	mi := &file_reliant_v1_integration_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2149,7 +2213,7 @@ func (x *DelegatedAuth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DelegatedAuth.ProtoReflect.Descriptor instead.
 func (*DelegatedAuth) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *DelegatedAuth) GetBroker() string {
@@ -2177,7 +2241,7 @@ type ConnectionParam struct {
 
 func (x *ConnectionParam) Reset() {
 	*x = ConnectionParam{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[22]
+	mi := &file_reliant_v1_integration_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2189,7 +2253,7 @@ func (x *ConnectionParam) String() string {
 func (*ConnectionParam) ProtoMessage() {}
 
 func (x *ConnectionParam) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[22]
+	mi := &file_reliant_v1_integration_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2202,7 +2266,7 @@ func (x *ConnectionParam) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionParam.ProtoReflect.Descriptor instead.
 func (*ConnectionParam) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{22}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ConnectionParam) GetName() string {
@@ -2284,7 +2348,7 @@ type IdentityProbe struct {
 
 func (x *IdentityProbe) Reset() {
 	*x = IdentityProbe{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[23]
+	mi := &file_reliant_v1_integration_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2296,7 +2360,7 @@ func (x *IdentityProbe) String() string {
 func (*IdentityProbe) ProtoMessage() {}
 
 func (x *IdentityProbe) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[23]
+	mi := &file_reliant_v1_integration_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2309,7 +2373,7 @@ func (x *IdentityProbe) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentityProbe.ProtoReflect.Descriptor instead.
 func (*IdentityProbe) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{23}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *IdentityProbe) GetMethod() string {
@@ -2435,7 +2499,7 @@ type ActionSpec struct {
 
 func (x *ActionSpec) Reset() {
 	*x = ActionSpec{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[24]
+	mi := &file_reliant_v1_integration_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2447,7 +2511,7 @@ func (x *ActionSpec) String() string {
 func (*ActionSpec) ProtoMessage() {}
 
 func (x *ActionSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[24]
+	mi := &file_reliant_v1_integration_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2460,7 +2524,7 @@ func (x *ActionSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActionSpec.ProtoReflect.Descriptor instead.
 func (*ActionSpec) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{24}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ActionSpec) GetId() string {
@@ -2597,7 +2661,7 @@ type ToolSpec struct {
 
 func (x *ToolSpec) Reset() {
 	*x = ToolSpec{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[25]
+	mi := &file_reliant_v1_integration_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2609,7 +2673,7 @@ func (x *ToolSpec) String() string {
 func (*ToolSpec) ProtoMessage() {}
 
 func (x *ToolSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[25]
+	mi := &file_reliant_v1_integration_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2622,7 +2686,7 @@ func (x *ToolSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolSpec.ProtoReflect.Descriptor instead.
 func (*ToolSpec) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{25}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ToolSpec) GetExpose() bool {
@@ -2717,7 +2781,7 @@ type HttpRequestSpec struct {
 
 func (x *HttpRequestSpec) Reset() {
 	*x = HttpRequestSpec{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[26]
+	mi := &file_reliant_v1_integration_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2729,7 +2793,7 @@ func (x *HttpRequestSpec) String() string {
 func (*HttpRequestSpec) ProtoMessage() {}
 
 func (x *HttpRequestSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[26]
+	mi := &file_reliant_v1_integration_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2742,7 +2806,7 @@ func (x *HttpRequestSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpRequestSpec.ProtoReflect.Descriptor instead.
 func (*HttpRequestSpec) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{26}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *HttpRequestSpec) GetMethod() string {
@@ -2902,7 +2966,7 @@ type FanOutSpec struct {
 
 func (x *FanOutSpec) Reset() {
 	*x = FanOutSpec{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[27]
+	mi := &file_reliant_v1_integration_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2914,7 +2978,7 @@ func (x *FanOutSpec) String() string {
 func (*FanOutSpec) ProtoMessage() {}
 
 func (x *FanOutSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[27]
+	mi := &file_reliant_v1_integration_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2927,7 +2991,7 @@ func (x *FanOutSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FanOutSpec.ProtoReflect.Descriptor instead.
 func (*FanOutSpec) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{27}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *FanOutSpec) GetItems() string {
@@ -2987,7 +3051,7 @@ type PaginationSpec struct {
 
 func (x *PaginationSpec) Reset() {
 	*x = PaginationSpec{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[28]
+	mi := &file_reliant_v1_integration_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2999,7 +3063,7 @@ func (x *PaginationSpec) String() string {
 func (*PaginationSpec) ProtoMessage() {}
 
 func (x *PaginationSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[28]
+	mi := &file_reliant_v1_integration_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3012,7 +3076,7 @@ func (x *PaginationSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PaginationSpec.ProtoReflect.Descriptor instead.
 func (*PaginationSpec) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{28}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *PaginationSpec) GetStyle() string {
@@ -3097,7 +3161,7 @@ type ErrorRule struct {
 
 func (x *ErrorRule) Reset() {
 	*x = ErrorRule{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[29]
+	mi := &file_reliant_v1_integration_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3109,7 +3173,7 @@ func (x *ErrorRule) String() string {
 func (*ErrorRule) ProtoMessage() {}
 
 func (x *ErrorRule) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[29]
+	mi := &file_reliant_v1_integration_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3122,7 +3186,7 @@ func (x *ErrorRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErrorRule.ProtoReflect.Descriptor instead.
 func (*ErrorRule) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{29}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ErrorRule) GetStatus() int32 {
@@ -3191,7 +3255,7 @@ type OutputSpec struct {
 
 func (x *OutputSpec) Reset() {
 	*x = OutputSpec{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[30]
+	mi := &file_reliant_v1_integration_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3203,7 +3267,7 @@ func (x *OutputSpec) String() string {
 func (*OutputSpec) ProtoMessage() {}
 
 func (x *OutputSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[30]
+	mi := &file_reliant_v1_integration_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3216,7 +3280,7 @@ func (x *OutputSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutputSpec.ProtoReflect.Descriptor instead.
 func (*OutputSpec) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{30}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *OutputSpec) GetSelect() string {
@@ -3275,7 +3339,7 @@ type TriggerSpec struct {
 
 func (x *TriggerSpec) Reset() {
 	*x = TriggerSpec{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[31]
+	mi := &file_reliant_v1_integration_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3287,7 +3351,7 @@ func (x *TriggerSpec) String() string {
 func (*TriggerSpec) ProtoMessage() {}
 
 func (x *TriggerSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[31]
+	mi := &file_reliant_v1_integration_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3300,7 +3364,7 @@ func (x *TriggerSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerSpec.ProtoReflect.Descriptor instead.
 func (*TriggerSpec) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{31}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *TriggerSpec) GetId() string {
@@ -3378,7 +3442,7 @@ type TriggerAttribute struct {
 
 func (x *TriggerAttribute) Reset() {
 	*x = TriggerAttribute{}
-	mi := &file_reliant_v1_integration_proto_msgTypes[32]
+	mi := &file_reliant_v1_integration_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3390,7 +3454,7 @@ func (x *TriggerAttribute) String() string {
 func (*TriggerAttribute) ProtoMessage() {}
 
 func (x *TriggerAttribute) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_integration_proto_msgTypes[32]
+	mi := &file_reliant_v1_integration_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3403,7 +3467,7 @@ func (x *TriggerAttribute) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerAttribute.ProtoReflect.Descriptor instead.
 func (*TriggerAttribute) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{32}
+	return file_reliant_v1_integration_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *TriggerAttribute) GetName() string {
@@ -3630,13 +3694,16 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"clientAuth\x12\x19\n" +
 	"\btoken_in\x18\x04 \x01(\tR\atokenIn\x12\x1f\n" +
 	"\vtoken_param\x18\x05 \x01(\tR\n" +
-	"tokenParam\"^\n" +
+	"tokenParam\"\xa1\x01\n" +
 	"\n" +
 	"ApiKeyAuth\x12\x0e\n" +
 	"\x02in\x18\x01 \x01(\tR\x02in\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
 	"\x06prefix\x18\x03 \x01(\tR\x06prefix\x12\x14\n" +
-	"\x05label\x18\x04 \x01(\tR\x05label\"\x80\x01\n" +
+	"\x05label\x18\x04 \x01(\tR\x05label\x12A\n" +
+	"\rreliant_token\x18\x05 \x01(\v2\x1c.reliant.v1.ReliantTokenMintR\freliantToken\"*\n" +
+	"\x10ReliantTokenMint\x12\x16\n" +
+	"\x06scopes\x18\x01 \x03(\tR\x06scopes\"\x80\x01\n" +
 	"\tBasicAuth\x12%\n" +
 	"\x0eusername_label\x18\x01 \x01(\tR\rusernameLabel\x12%\n" +
 	"\x0epassword_label\x18\x02 \x01(\tR\rpasswordLabel\x12%\n" +
@@ -3784,7 +3851,7 @@ func file_reliant_v1_integration_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_integration_proto_rawDescData
 }
 
-var file_reliant_v1_integration_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
+var file_reliant_v1_integration_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
 var file_reliant_v1_integration_proto_goTypes = []any{
 	(*IntegrationManifest)(nil), // 0: reliant.v1.IntegrationManifest
 	(*McpBackend)(nil),          // 1: reliant.v1.McpBackend
@@ -3806,92 +3873,94 @@ var file_reliant_v1_integration_proto_goTypes = []any{
 	(*OAuth2Auth)(nil),          // 17: reliant.v1.OAuth2Auth
 	(*RevokeSpec)(nil),          // 18: reliant.v1.RevokeSpec
 	(*ApiKeyAuth)(nil),          // 19: reliant.v1.ApiKeyAuth
-	(*BasicAuth)(nil),           // 20: reliant.v1.BasicAuth
-	(*DelegatedAuth)(nil),       // 21: reliant.v1.DelegatedAuth
-	(*ConnectionParam)(nil),     // 22: reliant.v1.ConnectionParam
-	(*IdentityProbe)(nil),       // 23: reliant.v1.IdentityProbe
-	(*ActionSpec)(nil),          // 24: reliant.v1.ActionSpec
-	(*ToolSpec)(nil),            // 25: reliant.v1.ToolSpec
-	(*HttpRequestSpec)(nil),     // 26: reliant.v1.HttpRequestSpec
-	(*FanOutSpec)(nil),          // 27: reliant.v1.FanOutSpec
-	(*PaginationSpec)(nil),      // 28: reliant.v1.PaginationSpec
-	(*ErrorRule)(nil),           // 29: reliant.v1.ErrorRule
-	(*OutputSpec)(nil),          // 30: reliant.v1.OutputSpec
-	(*TriggerSpec)(nil),         // 31: reliant.v1.TriggerSpec
-	(*TriggerAttribute)(nil),    // 32: reliant.v1.TriggerAttribute
-	nil,                         // 33: reliant.v1.McpBackend.ToolsEntry
-	nil,                         // 34: reliant.v1.McpToolOverride.ParamsEntry
-	nil,                         // 35: reliant.v1.TypeOptionsSpec.ParamsEntry
-	nil,                         // 36: reliant.v1.TypeOptionsSpec.AnnotationsEntry
-	nil,                         // 37: reliant.v1.TypeOptionsSpec.ScopeEntry
-	nil,                         // 38: reliant.v1.TypeResolveSpec.ParamsEntry
-	nil,                         // 39: reliant.v1.ConnectionSpec.DefaultHeadersEntry
-	nil,                         // 40: reliant.v1.McpOAuthAuth.AuthorizeParamsEntry
-	nil,                         // 41: reliant.v1.OAuth2Auth.AuthorizeParamsEntry
-	nil,                         // 42: reliant.v1.IdentityProbe.HeadersEntry
-	nil,                         // 43: reliant.v1.HttpRequestSpec.QueryEntry
-	nil,                         // 44: reliant.v1.HttpRequestSpec.HeadersEntry
-	(*structpb.Struct)(nil),     // 45: google.protobuf.Struct
-	(*structpb.Value)(nil),      // 46: google.protobuf.Value
+	(*ReliantTokenMint)(nil),    // 20: reliant.v1.ReliantTokenMint
+	(*BasicAuth)(nil),           // 21: reliant.v1.BasicAuth
+	(*DelegatedAuth)(nil),       // 22: reliant.v1.DelegatedAuth
+	(*ConnectionParam)(nil),     // 23: reliant.v1.ConnectionParam
+	(*IdentityProbe)(nil),       // 24: reliant.v1.IdentityProbe
+	(*ActionSpec)(nil),          // 25: reliant.v1.ActionSpec
+	(*ToolSpec)(nil),            // 26: reliant.v1.ToolSpec
+	(*HttpRequestSpec)(nil),     // 27: reliant.v1.HttpRequestSpec
+	(*FanOutSpec)(nil),          // 28: reliant.v1.FanOutSpec
+	(*PaginationSpec)(nil),      // 29: reliant.v1.PaginationSpec
+	(*ErrorRule)(nil),           // 30: reliant.v1.ErrorRule
+	(*OutputSpec)(nil),          // 31: reliant.v1.OutputSpec
+	(*TriggerSpec)(nil),         // 32: reliant.v1.TriggerSpec
+	(*TriggerAttribute)(nil),    // 33: reliant.v1.TriggerAttribute
+	nil,                         // 34: reliant.v1.McpBackend.ToolsEntry
+	nil,                         // 35: reliant.v1.McpToolOverride.ParamsEntry
+	nil,                         // 36: reliant.v1.TypeOptionsSpec.ParamsEntry
+	nil,                         // 37: reliant.v1.TypeOptionsSpec.AnnotationsEntry
+	nil,                         // 38: reliant.v1.TypeOptionsSpec.ScopeEntry
+	nil,                         // 39: reliant.v1.TypeResolveSpec.ParamsEntry
+	nil,                         // 40: reliant.v1.ConnectionSpec.DefaultHeadersEntry
+	nil,                         // 41: reliant.v1.McpOAuthAuth.AuthorizeParamsEntry
+	nil,                         // 42: reliant.v1.OAuth2Auth.AuthorizeParamsEntry
+	nil,                         // 43: reliant.v1.IdentityProbe.HeadersEntry
+	nil,                         // 44: reliant.v1.HttpRequestSpec.QueryEntry
+	nil,                         // 45: reliant.v1.HttpRequestSpec.HeadersEntry
+	(*structpb.Struct)(nil),     // 46: google.protobuf.Struct
+	(*structpb.Value)(nil),      // 47: google.protobuf.Value
 }
 var file_reliant_v1_integration_proto_depIdxs = []int32{
 	13, // 0: reliant.v1.IntegrationManifest.connection:type_name -> reliant.v1.ConnectionSpec
-	24, // 1: reliant.v1.IntegrationManifest.actions:type_name -> reliant.v1.ActionSpec
-	31, // 2: reliant.v1.IntegrationManifest.triggers:type_name -> reliant.v1.TriggerSpec
+	25, // 1: reliant.v1.IntegrationManifest.actions:type_name -> reliant.v1.ActionSpec
+	32, // 2: reliant.v1.IntegrationManifest.triggers:type_name -> reliant.v1.TriggerSpec
 	7,  // 3: reliant.v1.IntegrationManifest.types:type_name -> reliant.v1.TypeSpec
 	1,  // 4: reliant.v1.IntegrationManifest.mcp:type_name -> reliant.v1.McpBackend
-	33, // 5: reliant.v1.McpBackend.tools:type_name -> reliant.v1.McpBackend.ToolsEntry
+	34, // 5: reliant.v1.McpBackend.tools:type_name -> reliant.v1.McpBackend.ToolsEntry
 	5,  // 6: reliant.v1.McpBackend.snapshot:type_name -> reliant.v1.McpToolSnapshot
-	34, // 7: reliant.v1.McpToolOverride.params:type_name -> reliant.v1.McpToolOverride.ParamsEntry
+	35, // 7: reliant.v1.McpToolOverride.params:type_name -> reliant.v1.McpToolOverride.ParamsEntry
 	4,  // 8: reliant.v1.McpParamOverride.from_attachment:type_name -> reliant.v1.McpAttachmentParam
-	45, // 9: reliant.v1.McpToolSnapshot.input_schema:type_name -> google.protobuf.Struct
-	45, // 10: reliant.v1.McpToolSnapshot.output_schema:type_name -> google.protobuf.Struct
+	46, // 9: reliant.v1.McpToolSnapshot.input_schema:type_name -> google.protobuf.Struct
+	46, // 10: reliant.v1.McpToolSnapshot.output_schema:type_name -> google.protobuf.Struct
 	6,  // 11: reliant.v1.McpToolSnapshot.annotations:type_name -> reliant.v1.McpToolAnnotations
-	45, // 12: reliant.v1.TypeSpec.value:type_name -> google.protobuf.Struct
+	46, // 12: reliant.v1.TypeSpec.value:type_name -> google.protobuf.Struct
 	8,  // 13: reliant.v1.TypeSpec.options:type_name -> reliant.v1.TypeOptionsSpec
-	35, // 14: reliant.v1.TypeOptionsSpec.params:type_name -> reliant.v1.TypeOptionsSpec.ParamsEntry
-	36, // 15: reliant.v1.TypeOptionsSpec.annotations:type_name -> reliant.v1.TypeOptionsSpec.AnnotationsEntry
+	36, // 14: reliant.v1.TypeOptionsSpec.params:type_name -> reliant.v1.TypeOptionsSpec.ParamsEntry
+	37, // 15: reliant.v1.TypeOptionsSpec.annotations:type_name -> reliant.v1.TypeOptionsSpec.AnnotationsEntry
 	9,  // 16: reliant.v1.TypeOptionsSpec.warnings:type_name -> reliant.v1.TypeWarningSpec
 	10, // 17: reliant.v1.TypeOptionsSpec.paging:type_name -> reliant.v1.TypeOptionsPaging
-	37, // 18: reliant.v1.TypeOptionsSpec.scope:type_name -> reliant.v1.TypeOptionsSpec.ScopeEntry
+	38, // 18: reliant.v1.TypeOptionsSpec.scope:type_name -> reliant.v1.TypeOptionsSpec.ScopeEntry
 	12, // 19: reliant.v1.TypeOptionsSpec.resolve:type_name -> reliant.v1.TypeResolveSpec
-	38, // 20: reliant.v1.TypeResolveSpec.params:type_name -> reliant.v1.TypeResolveSpec.ParamsEntry
-	39, // 21: reliant.v1.ConnectionSpec.default_headers:type_name -> reliant.v1.ConnectionSpec.DefaultHeadersEntry
+	39, // 20: reliant.v1.TypeResolveSpec.params:type_name -> reliant.v1.TypeResolveSpec.ParamsEntry
+	40, // 21: reliant.v1.ConnectionSpec.default_headers:type_name -> reliant.v1.ConnectionSpec.DefaultHeadersEntry
 	15, // 22: reliant.v1.ConnectionSpec.auth:type_name -> reliant.v1.AuthMethod
-	22, // 23: reliant.v1.ConnectionSpec.connection_params:type_name -> reliant.v1.ConnectionParam
-	23, // 24: reliant.v1.ConnectionSpec.probe:type_name -> reliant.v1.IdentityProbe
+	23, // 23: reliant.v1.ConnectionSpec.connection_params:type_name -> reliant.v1.ConnectionParam
+	24, // 24: reliant.v1.ConnectionSpec.probe:type_name -> reliant.v1.IdentityProbe
 	14, // 25: reliant.v1.ConnectionSpec.use:type_name -> reliant.v1.ConnectionUse
 	17, // 26: reliant.v1.AuthMethod.oauth2:type_name -> reliant.v1.OAuth2Auth
 	19, // 27: reliant.v1.AuthMethod.api_key:type_name -> reliant.v1.ApiKeyAuth
-	20, // 28: reliant.v1.AuthMethod.basic:type_name -> reliant.v1.BasicAuth
-	21, // 29: reliant.v1.AuthMethod.delegated:type_name -> reliant.v1.DelegatedAuth
+	21, // 28: reliant.v1.AuthMethod.basic:type_name -> reliant.v1.BasicAuth
+	22, // 29: reliant.v1.AuthMethod.delegated:type_name -> reliant.v1.DelegatedAuth
 	16, // 30: reliant.v1.AuthMethod.mcp_oauth:type_name -> reliant.v1.McpOAuthAuth
-	40, // 31: reliant.v1.McpOAuthAuth.authorize_params:type_name -> reliant.v1.McpOAuthAuth.AuthorizeParamsEntry
-	41, // 32: reliant.v1.OAuth2Auth.authorize_params:type_name -> reliant.v1.OAuth2Auth.AuthorizeParamsEntry
+	41, // 31: reliant.v1.McpOAuthAuth.authorize_params:type_name -> reliant.v1.McpOAuthAuth.AuthorizeParamsEntry
+	42, // 32: reliant.v1.OAuth2Auth.authorize_params:type_name -> reliant.v1.OAuth2Auth.AuthorizeParamsEntry
 	18, // 33: reliant.v1.OAuth2Auth.revoke:type_name -> reliant.v1.RevokeSpec
-	42, // 34: reliant.v1.IdentityProbe.headers:type_name -> reliant.v1.IdentityProbe.HeadersEntry
-	25, // 35: reliant.v1.ActionSpec.tool:type_name -> reliant.v1.ToolSpec
-	45, // 36: reliant.v1.ActionSpec.params:type_name -> google.protobuf.Struct
-	26, // 37: reliant.v1.ActionSpec.request:type_name -> reliant.v1.HttpRequestSpec
-	30, // 38: reliant.v1.ActionSpec.output:type_name -> reliant.v1.OutputSpec
-	43, // 39: reliant.v1.HttpRequestSpec.query:type_name -> reliant.v1.HttpRequestSpec.QueryEntry
-	44, // 40: reliant.v1.HttpRequestSpec.headers:type_name -> reliant.v1.HttpRequestSpec.HeadersEntry
-	46, // 41: reliant.v1.HttpRequestSpec.body:type_name -> google.protobuf.Value
-	28, // 42: reliant.v1.HttpRequestSpec.pagination:type_name -> reliant.v1.PaginationSpec
-	29, // 43: reliant.v1.HttpRequestSpec.errors:type_name -> reliant.v1.ErrorRule
-	27, // 44: reliant.v1.HttpRequestSpec.fan_out:type_name -> reliant.v1.FanOutSpec
-	26, // 45: reliant.v1.FanOutSpec.request:type_name -> reliant.v1.HttpRequestSpec
-	45, // 46: reliant.v1.OutputSpec.schema:type_name -> google.protobuf.Struct
-	32, // 47: reliant.v1.TriggerSpec.attributes:type_name -> reliant.v1.TriggerAttribute
-	45, // 48: reliant.v1.TriggerSpec.data:type_name -> google.protobuf.Struct
-	2,  // 49: reliant.v1.McpBackend.ToolsEntry.value:type_name -> reliant.v1.McpToolOverride
-	3,  // 50: reliant.v1.McpToolOverride.ParamsEntry.value:type_name -> reliant.v1.McpParamOverride
-	11, // 51: reliant.v1.TypeOptionsSpec.ScopeEntry.value:type_name -> reliant.v1.TypeScopeSpec
-	52, // [52:52] is the sub-list for method output_type
-	52, // [52:52] is the sub-list for method input_type
-	52, // [52:52] is the sub-list for extension type_name
-	52, // [52:52] is the sub-list for extension extendee
-	0,  // [0:52] is the sub-list for field type_name
+	20, // 34: reliant.v1.ApiKeyAuth.reliant_token:type_name -> reliant.v1.ReliantTokenMint
+	43, // 35: reliant.v1.IdentityProbe.headers:type_name -> reliant.v1.IdentityProbe.HeadersEntry
+	26, // 36: reliant.v1.ActionSpec.tool:type_name -> reliant.v1.ToolSpec
+	46, // 37: reliant.v1.ActionSpec.params:type_name -> google.protobuf.Struct
+	27, // 38: reliant.v1.ActionSpec.request:type_name -> reliant.v1.HttpRequestSpec
+	31, // 39: reliant.v1.ActionSpec.output:type_name -> reliant.v1.OutputSpec
+	44, // 40: reliant.v1.HttpRequestSpec.query:type_name -> reliant.v1.HttpRequestSpec.QueryEntry
+	45, // 41: reliant.v1.HttpRequestSpec.headers:type_name -> reliant.v1.HttpRequestSpec.HeadersEntry
+	47, // 42: reliant.v1.HttpRequestSpec.body:type_name -> google.protobuf.Value
+	29, // 43: reliant.v1.HttpRequestSpec.pagination:type_name -> reliant.v1.PaginationSpec
+	30, // 44: reliant.v1.HttpRequestSpec.errors:type_name -> reliant.v1.ErrorRule
+	28, // 45: reliant.v1.HttpRequestSpec.fan_out:type_name -> reliant.v1.FanOutSpec
+	27, // 46: reliant.v1.FanOutSpec.request:type_name -> reliant.v1.HttpRequestSpec
+	46, // 47: reliant.v1.OutputSpec.schema:type_name -> google.protobuf.Struct
+	33, // 48: reliant.v1.TriggerSpec.attributes:type_name -> reliant.v1.TriggerAttribute
+	46, // 49: reliant.v1.TriggerSpec.data:type_name -> google.protobuf.Struct
+	2,  // 50: reliant.v1.McpBackend.ToolsEntry.value:type_name -> reliant.v1.McpToolOverride
+	3,  // 51: reliant.v1.McpToolOverride.ParamsEntry.value:type_name -> reliant.v1.McpParamOverride
+	11, // 52: reliant.v1.TypeOptionsSpec.ScopeEntry.value:type_name -> reliant.v1.TypeScopeSpec
+	53, // [53:53] is the sub-list for method output_type
+	53, // [53:53] is the sub-list for method input_type
+	53, // [53:53] is the sub-list for extension type_name
+	53, // [53:53] is the sub-list for extension extendee
+	0,  // [0:53] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_integration_proto_init() }
@@ -3919,7 +3988,7 @@ func file_reliant_v1_integration_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_integration_proto_rawDesc), len(file_reliant_v1_integration_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   45,
+			NumMessages:   46,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

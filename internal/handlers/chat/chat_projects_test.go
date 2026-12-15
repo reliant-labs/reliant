@@ -122,6 +122,46 @@ func TestAttachProjectToChatAttachesAndDetaches(t *testing.T) {
 	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
 }
 
+// recordingChatProjects is a ChatProjects that records the writes it passes on.
+type recordingChatProjects struct {
+	ChatProjects
+	writes []string
+	lists  int
+}
+
+func (r *recordingChatProjects) ListChatProjectsForChat(ctx context.Context, chatID string) ([]*core.ChatProject, error) {
+	r.lists++
+	return r.ChatProjects.ListChatProjectsForChat(ctx, chatID)
+}
+
+func (r *recordingChatProjects) AttachChatProject(ctx context.Context, cp *core.ChatProject) error {
+	r.writes = append(r.writes, "attach "+cp.ProjectID)
+	return r.ChatProjects.AttachChatProject(ctx, cp)
+}
+
+func (r *recordingChatProjects) DeleteChatProject(ctx context.Context, chatID, projectID string) error {
+	r.writes = append(r.writes, "delete "+projectID)
+	return r.ChatProjects.DeleteChatProject(ctx, chatID, projectID)
+}
+
+// A chat's attachments are read and written through Deps.ChatProjects, not
+// the repository: attach, list and detach all reach it.
+func TestChatProjectsGoThroughDepsChatProjects(t *testing.T) {
+	f := newChatProjectsFixture(t)
+	forge := f.installed("forge")
+	rec := &recordingChatProjects{ChatProjects: store.NewChatProjectExtStore(f.repo.ORM())}
+	f.service.deps.ChatProjects = rec
+
+	_, err := f.attach(forge)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"reliant", "forge"}, projectNames(f.list()))
+	_, err = f.service.DetachProjectFromChat(f.ctx, connect.NewRequest(&reliantv1.DetachProjectFromChatRequest{ChatId: f.chatID, ProjectId: forge}))
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"attach " + forge, "delete " + forge}, rec.writes)
+	assert.NotZero(t, rec.lists)
+}
+
 func TestAttachProjectToChatRefusesAProjectNotOnTheChatsMachine(t *testing.T) {
 	f := newChatProjectsFixture(t)
 	elsewhere := f.machine(moveUser, "laptop")
@@ -241,7 +281,7 @@ func TestAttachAfterMoveWithStaleChat(t *testing.T) {
 	_, err = f.move(&reliantv1.MoveChatToProjectRequest{ChatId: f.chatID, ProjectId: project})
 	require.NoError(t, err)
 	require.NoError(t, f.service.attachProject(f.ctx, moveUser, stale, primary, project))
-	rows, err := f.repo.ListChatProjects(f.ctx, f.chatID)
+	rows, err := store.ListChatProjectsForChat(f.ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 	assert.Empty(t, rows)
 }
@@ -310,7 +350,7 @@ func TestStartChatAttachesProjects(t *testing.T) {
 			r.AttachedProjectIds = []string{attachable, e.projectID, attachable}
 		})
 		require.NoError(t, err)
-		rows, err := e.repo.ListChatProjects(e.ctx, resp.Msg.GetChat().GetId())
+		rows, err := store.ListChatProjectsForChat(e.ctx, e.repo.ORM(), resp.Msg.GetChat().GetId())
 		require.NoError(t, err)
 		require.Len(t, rows, 1, "the primary and a repeat are ignored")
 		assert.Equal(t, attachable, rows[0].ProjectID)

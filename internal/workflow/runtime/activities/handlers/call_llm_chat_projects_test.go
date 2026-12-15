@@ -57,7 +57,7 @@ func runChatProjectsTurn(t *testing.T, h *IdempotencyTestHelper, chatID string, 
 		},
 	})
 	if wired {
-		act = act.WithChatProjects(h.Repo())
+		act = act.WithChatProjects(store.NewChatProjectExtStore(h.Repo().ORM()))
 	}
 	input := ActivityInput{
 		Runtime: RuntimeContext{ChatID: chatID, Thread: chatID},
@@ -94,7 +94,7 @@ func TestCallLLM_ChatProjectsShapeTheToolsAndPromptOnlyWithMoreThanOne(t *testin
 	require.NoError(t, h.Repo().CreateProject(ctx, api))
 	installTestCheckout(t, h.Repo(), api.ID, user, apiDir)
 	machine := testMachine
-	require.NoError(t, h.Repo().AttachChatProject(ctx, &core.ChatProject{ChatID: chat.ID, ProjectID: api.ID, DaemonID: &machine, CreatedAt: time.Now()}))
+	require.NoError(t, store.AttachChatProject(ctx, h.Repo().ORM(), &core.ChatProject{ChatID: chat.ID, ProjectID: api.ID, DaemonID: &machine, CreatedAt: time.Now()}))
 
 	multi := runChatProjectsTurn(t, h, chat.ID, true)
 	for _, name := range []string{tools.ToolView, tools.ShellToolName} {

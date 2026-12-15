@@ -98,7 +98,7 @@ vi.mock('@/services/controlPlane/environments', () => ({
 
 import { MachinesSection, daemonDisplayName } from '@/components/Settings/cloud/machines'
 import { DaemonLifecyclePhase, DaemonStatus } from '@/gen/reliant/v1/daemon_registry_pb'
-import { MachineHealthState } from '@/gen/reliant/v1/tools_daemon_pb'
+import { DaemonUpgradeState, MachineHealthState } from '@/gen/reliant/v1/tools_daemon_pb'
 import { setTransport } from '@/lib/connect'
 import { cpDaemonHandlers } from '@/test/cpDaemonTransport'
 import { daemonRegistryTransport } from '@/test/daemonRegistry'
@@ -325,6 +325,25 @@ describe('MachinesSection', () => {
       expect(screen.getByTestId('machine-degraded-reason')).toHaveTextContent(reason)
       // Only the degraded machine: the healthy one keeps its status.
       expect(screen.getAllByTestId('machine-degraded-reason')).toHaveLength(1)
+    })
+
+    // ovh-build-1, 2026-12-10: a machine draining for its owner's restart
+    // stayed listed as Active while every chat's tool calls waited on it.
+    it('marks a connected machine that is draining for a restart as restarting, with when it is back', async () => {
+      mocks.listDaemons.mockResolvedValue({
+        daemons: [
+          {
+            ...externalDaemon,
+            upgrade: { state: DaemonUpgradeState.UPDATING, deadlineUnixMs: BigInt(Date.now() + 7 * 60_000) },
+          },
+          managedDaemon,
+        ],
+      })
+      renderSection()
+
+      expect(await screen.findByText('Restarting')).toBeInTheDocument()
+      expect(screen.getByTestId('machine-restart-detail')).toHaveTextContent(/back by .+ at the latest/)
+      expect(screen.getAllByTestId('machine-restart-detail')).toHaveLength(1)
     })
 
     it('omits an empty group instead of rendering an empty table', async () => {

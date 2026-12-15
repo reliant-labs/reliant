@@ -202,6 +202,11 @@ type MethodStatus struct {
 	// FieldLabels names the fields a pasted credential takes, keyed by the
 	// CreateApiKeyConnectionRequest.fields key.
 	FieldLabels map[string]string
+	// ReliantMints is true for an api_key method this deployment can fill
+	// itself, by minting a Reliant access token (Service.CreateReliantToken).
+	// Only Service.ListIntegrations knows whether it can, so a bare
+	// Provider.MethodStatus reports false.
+	ReliantMints bool
 }
 
 // DelegatedAvailable reports whether a delegated broker is usable on this
