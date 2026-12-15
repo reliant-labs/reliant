@@ -9,6 +9,7 @@ import { formatSizeLabel } from "@/components/Settings/cloud/billingUtils";
 import { MachinePlanChange } from "./MachinePlanChange";
 import { friendlyCheckoutHolds } from "./holdReasons";
 import { formatPrice } from "./priceFormat";
+import { SandboxSaleUnavailable } from "./sandboxSaleAvailability";
 
 const TERMS_URL = "https://reliantlabs.io/terms";
 
@@ -53,6 +54,7 @@ function OrgMachineSale({ orgId, planId, canManage, children, onUseOwnComputer, 
 
 function CheckoutUnavailable({ message, role = "status", onRetry, onUseOwnComputer }: { message: string; role?: "status" | "alert"; onRetry?: () => void; onUseOwnComputer?: () => void }) {
   return <div role={role} className="space-y-3">
+    <SandboxSaleUnavailable />
     {message && <p className="text-sm text-foreground">{message}</p>}
     {(onUseOwnComputer || onRetry) && <div className="flex flex-wrap gap-2">
       {onUseOwnComputer && <Button onClick={onUseOwnComputer}>Use your own computer instead (free)</Button>}
@@ -93,7 +95,7 @@ function NewSale({ orgId, planId, canManage, terms, children, onRetry, onUseOwnC
     <h3 className="text-sm font-semibold">Your machine plan</h3>
     <p className="text-sm" data-testid="machine-sale-summary">{size} · {price}/mo · includes {hours} hours, then {overage}/hr · cancel anytime</p>
     <p className="text-xs text-muted-foreground">Reliant Cloud usage and AI credit are billed separately.</p>
-    {!canManage ? <p className="text-sm">Only an organization owner or admin can buy a machine plan.</p> : accepted
+    {!canManage ? <p className="text-sm"><SandboxSaleUnavailable />Only an organization owner or admin can buy a machine plan.</p> : accepted
       ? <MachineSaleContext.Provider value={{ orgId, planId, pricingVersion: terms.pricingVersion, termsSha256: terms.termsSha256 }}>{children(Number(terms.monthlyPriceCents))}</MachineSaleContext.Provider>
       : <div className="space-y-2">
         <Button fullWidth size="lg" onClick={() => setAccepted(true)}>Continue</Button>
