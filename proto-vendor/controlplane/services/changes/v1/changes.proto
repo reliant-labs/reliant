@@ -724,6 +724,16 @@ message GetChangeRequest {
 
 message GetChangeResponse {
   Change change = 1;
+  // What this control plane enforces, by name: a client gates on a feature
+  // here, never on the server's version, and reads its absence (a server that
+  // predates it) as "not enforced". Values (never withdrawn):
+  //   - "acting-for-user-approval": a request carrying
+  //     `Reliant-Acting-For-User` is never by itself a person's approval, and
+  //     a widening it makes in a protected environment needs step_up_code or
+  //     the person's GrantChangeApproval grant of exactly that call (A PERSON
+  //     APPROVES PRODUCTION). Reliant's server lets an agent widen a
+  //     protected change only when the GetChange it reads first says so.
+  repeated string server_features = 2;
 }
 
 message CreateChangeRequest {
