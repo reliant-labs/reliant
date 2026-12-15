@@ -81,6 +81,11 @@ type NATSDaemonRouter struct {
 	// or background for it reaches THAT daemon rather than the user's default.
 	inflight inflightDaemons
 
+	// drops is when gateways dropped daemons' streams (WithStreamDropWatch);
+	// nil without it. A call waiting for a dropped daemon counts its grace
+	// from the drop (rideOutDisconnect).
+	drops *streamDrops
+
 	// jsOnce lazily initializes the JetStream context the first time
 	// EnqueueDaemonCommand is called. JetStream is only used for the
 	// pending-commands stream — the rest of the router is core NATS only,
@@ -107,6 +112,19 @@ type NATSRouterOption func(*NATSDaemonRouter)
 func WithDatabase(repo DaemonRecords) NATSRouterOption {
 	return func(r *NATSDaemonRouter) {
 		r.db = repo
+	}
+}
+
+// WithStreamDropWatch makes the router listen for gateways dropping daemon
+// streams (daemonwire.EventDisconnected), so a call that finds its daemon away
+// waits DaemonReconnectGrace from the drop as well as from when the daemon was
+// last heard (streamDrops). It needs the subscribe grant on
+// daemon.v1.state.*.disconnected; until the broker gives it, the router asks
+// again in the background and waits as it did without the option.
+func WithStreamDropWatch() NATSRouterOption {
+	return func(r *NATSDaemonRouter) {
+		r.drops = newStreamDrops()
+		r.drops.start(r.nc)
 	}
 }
 
@@ -1967,6 +1985,9 @@ func (r *NATSDaemonRouter) SubscribeProcessOutput(ctx context.Context, userID st
 }
 
 func (r *NATSDaemonRouter) Close() error {
+	if r.drops != nil {
+		r.drops.stop()
+	}
 	return nil
 }
 

@@ -566,7 +566,7 @@ func (r *APIDaemonRouter) Close(context.Context) error { return r.NATSDaemonRout
 // authenticated as the signed-in user. cp names no url when no control plane
 // is configured, and then a suspended daemon is reported pending, never woken.
 func daemonRouterOptions(repo toolexec.DaemonRecords, cp *configv1.ControlPlaneConfig) []toolexec.NATSRouterOption {
-	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo)}
+	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo), toolexec.WithStreamDropWatch()}
 	if ControlPlaneEndpoint(cp).Hosted() {
 		opts = append(opts, toolexec.WithDaemonResumer(controlplane.NewInstrumented(controlplane.Deps{ControlPlane: cp})))
 	}
