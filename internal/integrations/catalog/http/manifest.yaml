@@ -18,7 +18,9 @@ connection:
   # call; without one the request is unauthenticated. The credential is only
   # ever sent to the hosts the connection was saved with. This integration
   # knows no particular API, so an api_key connection picks its header from a
-  # fixed list and names the hosts its key may be sent to.
+  # fixed list and names the hosts its key may be sent to. A connection saved
+  # without hosts (by a client older than allowed_hosts) is the legacy kind,
+  # held to the host its call starts at until the unpinned refusal date.
   requires_allowed_hosts: true
   auth_optional: true
   auth:

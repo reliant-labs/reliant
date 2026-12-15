@@ -29,6 +29,12 @@ func SetUnpinnedRefuseAfter(r *Resolver, deadline string) {
 	r.unpinnedAfter = deadline
 }
 
+// SetServiceUnpinnedRefuseAfter replaces the deadline the service judges a
+// create without allowed hosts by.
+func SetServiceUnpinnedRefuseAfter(s *Service, deadline string) {
+	s.unpinnedAfter = deadline
+}
+
 // OpenGrantGateForAuditTests lets r resolve a grants-mode connection, so a test
 // of what happens AFTER the gate (the use audit, the per-request rows) can run
 // before the grant check exists. The refusal itself is tested through the

@@ -105,8 +105,6 @@ func TestCreateAPIKey_RequiredHostsAreNormalizedAndSwitchOnGrants(t *testing.T) 
 func TestCreateAPIKey_RequiredHostsAreRequiredAndValidated(t *testing.T) {
 	e := pinnedEnv(t)
 	for name, hosts := range map[string][]string{
-		"none":         nil,
-		"empty":        {},
 		"ip":           {"127.0.0.1"},
 		"wildcard":     {"*.example.com"},
 		"port":         {"api.example.com:8443"},
@@ -122,6 +120,53 @@ func TestCreateAPIKey_RequiredHostsAreRequiredAndValidated(t *testing.T) {
 		assert.NotContains(t, err.Error(), secretCanary, name)
 	}
 	assert.Equal(t, 0, e.count(`SELECT count(*) FROM connections`), "nothing was stored")
+}
+
+// A create with no hosts is the request clients older than allowed_hosts send
+// (semver v1: it keeps working). It makes a legacy connection, owner mode with
+// no list, used as such a connection always was; once the unpinned deadline
+// has passed it is refused, since that connection could no longer be used.
+func TestCreateAPIKey_WithoutHostsIsTheDeprecatedLegacyShape(t *testing.T) {
+	e := pinnedEnv(t)
+	e.svc.WithOrgConnections(true)
+	for name, hosts := range map[string][]string{"none": nil, "empty": {}} {
+		conn, err := e.createPinned("alice", "legacy "+name, hosts...)
+		require.NoError(t, err, name)
+		assert.Nil(t, conn.AllowedHosts, name)
+		assert.Equal(t, core.ConnectionAccessOwner, conn.AccessMode, name)
+
+		got, err := e.resolveGrantsMode("alice", conn.ID)
+		require.NoError(t, err, "%s: an owner-mode legacy connection resolves", name)
+		req := mustReq(t, "https://api.example.com/x")
+		require.NoError(t, got.Apply(req), name)
+		assert.Equal(t, "Bearer "+secretCanary, req.Header.Get("Authorization"), name)
+	}
+
+	org, err := e.svc.CreateAPIKey(asIn(acme), connections.CreateAPIKeyParams{
+		UserID: "ada", OrgID: "org-1", IntegrationID: "pinsvc", Name: "org legacy", Kind: connections.APIKeyKindAPIKey,
+		Fields: map[string]string{"api_key": secretCanary},
+	})
+	require.NoError(t, err, "an org connection keeps the old shape too")
+	assert.Nil(t, org.AllowedHosts)
+
+	connections.SetServiceUnpinnedRefuseAfter(e.svc, "2100-01-01T00:00:00Z")
+	_, err = e.createPinned("alice", "before the date")
+	require.NoError(t, err, "a scheduled date in the future still creates")
+
+	before := e.count(`SELECT count(*) FROM connections`)
+	for _, deadline := range []string{"2000-01-01T00:00:00Z", "not a date"} {
+		connections.SetServiceUnpinnedRefuseAfter(e.svc, deadline)
+		_, err = e.createPinned("alice", "after the date")
+		require.Error(t, err, deadline)
+		assert.Equal(t, connections.CodeInvalidArgument, connections.CodeOf(err), deadline)
+		var ce *connections.Error
+		require.ErrorAs(t, err, &ce)
+		assert.Equal(t, connections.ReasonUnpinnedExpired, ce.Reason, deadline)
+		assert.Contains(t, ce.Message, "needs allowed_hosts", deadline)
+		_, err = e.createPinned("alice", "pinned, deadline "+deadline, "api.example.com")
+		require.NoError(t, err, "%s: a create with hosts is never judged by the date", deadline)
+	}
+	assert.Equal(t, before+2, e.count(`SELECT count(*) FROM connections`), "only the pinned creates were stored")
 }
 
 func manyHosts(n int) []string {
@@ -164,12 +209,6 @@ func TestCreateAPIKey_BasicAndOrgConnectionsCanBePinned(t *testing.T) {
 	assert.Equal(t, core.OrgConnectionOwner("org-1"), org.Owner())
 	assert.Equal(t, []string{"api.example.com"}, org.AllowedHosts)
 	assert.Equal(t, core.ConnectionAccessGrants, org.AccessMode)
-
-	_, err = e.svc.CreateAPIKey(ctx, connections.CreateAPIKeyParams{
-		UserID: "ada", OrgID: "org-1", IntegrationID: "pinsvc", Name: "org unpinned", Kind: connections.APIKeyKindAPIKey,
-		Fields: map[string]string{"api_key": secretCanary},
-	})
-	require.Equal(t, connections.CodeInvalidArgument, connections.CodeOf(err), "an org connection needs hosts too")
 
 	basic, err := e.svc.CreateAPIKey(context.Background(), connections.CreateAPIKeyParams{
 		UserID: "alice", IntegrationID: "pinsvc", Name: "basic", Kind: connections.APIKeyKindBasic,

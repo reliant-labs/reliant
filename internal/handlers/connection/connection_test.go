@@ -554,9 +554,10 @@ func TestConnectionService_ListIntegrationsShowsUnavailableWithReason(t *testing
 	require.False(t, gh.RequiresAllowedHosts)
 }
 
-// The generic HTTP integration saves a key only with the hosts it may be sent
-// to; the connection read back carries them and the grants access mode. Any
-// other integration refuses hosts.
+// The generic HTTP integration saves a key with the hosts it may be sent to;
+// the connection read back carries them and the grants access mode. Any other
+// integration refuses hosts. The request without hosts, which clients older
+// than allowed_hosts send, still creates the legacy owner-mode connection.
 func TestConnectionService_CreateApiKeyRequiresAllowedHostsForHTTP(t *testing.T) {
 	f := newConnectionFixture(t)
 	alice := asConnUser("alice")
@@ -567,8 +568,12 @@ func TestConnectionService_CreateApiKeyRequiresAllowedHostsForHTTP(t *testing.T)
 		})
 	}
 
-	_, err := f.svc.CreateApiKeyConnection(alice, req("http"))
-	requireConnectCode(t, err, connect.CodeInvalidArgument)
+	old := req("http")
+	old.Msg.Name = "legacy-http"
+	legacy, err := f.svc.CreateApiKeyConnection(alice, old)
+	require.NoError(t, err, "the old request shape keeps working (semver v1)")
+	require.Empty(t, legacy.Msg.Connection.AllowedHosts)
+	require.Equal(t, reliantv1.ConnectionAccessMode_CONNECTION_ACCESS_MODE_OWNER, legacy.Msg.Connection.AccessMode)
 	_, err = f.svc.CreateApiKeyConnection(alice, req("http", "https://api.example.com/v1"))
 	requireConnectCode(t, err, connect.CodeInvalidArgument)
 	_, err = f.svc.CreateApiKeyConnection(alice, req("github", "api.example.com"))

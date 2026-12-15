@@ -5,8 +5,10 @@ package connections
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -64,6 +66,10 @@ type Service struct {
 	// testGate decides whether Test may read a connection's secret at all.
 	// Nil is refuseTest. Only tests in this package set it.
 	testGate func(*core.Connection) error
+	// now and unpinnedAfter judge a create without allowed hosts by the same
+	// deadline the resolver judges a legacy connection's use by.
+	now           func() time.Time
+	unpinnedAfter string
 }
 
 // NewService wires the service.
@@ -71,7 +77,7 @@ func NewService(store serviceStore, v Sealer, providers *Registry, tokens *Token
 	if doer == nil {
 		doer = NewHTTPClient()
 	}
-	return &Service{store: store, vault: v, providers: providers, tokens: tokens, broker: broker, doer: doer}
+	return &Service{store: store, vault: v, providers: providers, tokens: tokens, broker: broker, doer: doer, now: time.Now, unpinnedAfter: UnpinnedRefuseAfter}
 }
 
 // WithDelegated tells the service which delegated brokers this deployment
@@ -211,10 +217,39 @@ type CreateAPIKeyParams struct {
 	// OrgID, when set, makes it a connection of that organization, which
 	// UserID must be an owner or admin of (org.go); "" is UserID's own.
 	OrgID string
-	// AllowedHosts are the hosts the credential may be sent to. Required
-	// (and normalized, see hostlist) for an integration that requires them,
-	// refused for any other.
+	// AllowedHosts are the hosts the credential may be sent to, normalized
+	// (see hostlist), for an integration that requires them, and refused for
+	// any other. Leaving them out for an integration that requires them is
+	// the deprecated shape of clients older than allowed_hosts: it creates a
+	// legacy unpinned connection (judgeUnpinnedCreate).
 	AllowedHosts []string
+}
+
+// judgeUnpinnedCreate handles a create without allowed hosts for an
+// integration that requires them, the request older clients still send
+// (semver v1: it keeps working). The connection is the legacy kind, held to
+// the host its call starts at and judged by UnpinnedRefuseAfter on each use;
+// once that deadline has passed such a connection could not be used, so the
+// create is refused with the same reason.
+func (s *Service) judgeUnpinnedCreate(ctx context.Context, prov *Provider) error {
+	now := time.Now
+	if s.now != nil {
+		now = s.now
+	}
+	refuse, scheduled := unpinnedRefusal(s.unpinnedAfter, now())
+	if refuse {
+		return &Error{
+			Code: CodeInvalidArgument, Reason: ReasonUnpinnedExpired,
+			Message: prov.DisplayName + " needs allowed_hosts: the hosts this credential may be sent to",
+		}
+	}
+	when := "no refusal date is set yet"
+	if scheduled {
+		when = "its uses are refused after " + s.unpinnedAfter
+	}
+	slog.WarnContext(ctx, "deprecated: connection created without allowed hosts; "+when,
+		"integration_id", prov.ID)
+	return nil
 }
 
 // CreateAPIKey saves an api_key or basic connection for a catalog integration
@@ -235,6 +270,11 @@ func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core
 	hosts, err := prov.checkAllowedHosts(p.AllowedHosts)
 	if err != nil {
 		return nil, err
+	}
+	if hosts == nil && prov.RequiresAllowedHosts() {
+		if err := s.judgeUnpinnedCreate(ctx, prov); err != nil {
+			return nil, err
+		}
 	}
 
 	id := uuidConnID()

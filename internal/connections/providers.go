@@ -150,10 +150,14 @@ func (p *Provider) RoutesByAccount() bool { return p.spec.GetProbe().GetRoutesEv
 func (p *Provider) RequiresAllowedHosts() bool { return p.spec.GetRequiresAllowedHosts() }
 
 // checkAllowedHosts validates the host list of a new pasted-credential
-// connection. An integration that requires hosts needs at least one, and gets
-// the canonical list back; any other takes none (its manifest already names
-// where its credential goes). A refusal names the entry only when it is safe
-// to echo (see hostlist.Error): the field may have been given a pasted secret.
+// connection. An integration that requires hosts gets the canonical list back;
+// any other takes none (its manifest already names where its credential goes).
+// A refusal names the entry only when it is safe to echo (see hostlist.Error):
+// the field may have been given a pasted secret.
+//
+// No list at all, for an integration that requires one, is the request shape
+// of clients older than allowed_hosts: it returns nil, and the caller creates
+// a legacy unpinned connection (Service.judgeUnpinnedCreate).
 func (p *Provider) checkAllowedHosts(in []string) ([]string, error) {
 	if !p.RequiresAllowedHosts() {
 		if len(in) > 0 {
@@ -162,7 +166,7 @@ func (p *Provider) checkAllowedHosts(in []string) ([]string, error) {
 		return nil, nil
 	}
 	if len(in) == 0 {
-		return nil, newError(CodeInvalidArgument, "%s needs allowed_hosts: the hosts this credential may be sent to", p.DisplayName)
+		return nil, nil
 	}
 	hosts, err := hostlist.Normalize(in)
 	if err != nil {
