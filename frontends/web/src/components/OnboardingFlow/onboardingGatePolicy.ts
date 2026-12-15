@@ -37,6 +37,7 @@
  */
 
 import type { DaemonInfo } from "@/gen/reliant/v1/daemon_registry_pb";
+import { generalChatIntentInHref } from "@/lib/chatRoute";
 import { isSafeReturnTo } from "@/lib/returnTo";
 import { onboardingPath, projectsPath, settingsPath, withSearch } from "@/lib/paths";
 import { orgFreePath } from "@/lib/paths/org";
@@ -63,7 +64,13 @@ export function onboardingGateDecision(state: {
   pathname: string;
   userLoading: boolean;
   user: { onboardingCompleted: boolean } | null | undefined;
+  href?: string;
 }): OnboardingGateDecision {
+  const path = orgFreePath(state.pathname).replace(/\/+$/, "");
+  // A chat's kind is only known after loading it; don't block a general chat
+  // at the outer gate before its detail can be read.
+  if ((state.href && (path === "/m" || path === "/m/chats" || path.startsWith("/c/") || path.startsWith("/m/chats/"))) ||
+      ((path === "/new" || path === "/m/new") && generalChatIntentInHref(state.href ?? state.pathname))) return "allow";
   if (!routeRequiresOnboarding(state.pathname)) return "allow";
   if (state.userLoading) return "wait";
   if (state.user && !state.user.onboardingCompleted) return "onboard";
@@ -225,7 +232,18 @@ export function chatRouteAction(state: {
   forgeBrand: boolean;
   /** The person has a project with no checkout: the new-chat view works for them with no machine. */
   hasNoCheckoutProject?: boolean;
+  generalChat?: boolean;
+  /** A continuation may show its copied transcript before project setup. */
+  continuedInProject?: boolean;
+  chatLoading?: boolean;
 }): ChatRouteAction {
+  const pathForIntent = orgFreePath(state.pathname).replace(/\/+$/, "");
+  if ((pathForIntent === "/new" || pathForIntent === "/m/new") &&
+      generalChatIntentInHref(state.href)) return { kind: "stay" };
+  if (pathForIntent.startsWith("/c/")) {
+    if (state.chatLoading) return { kind: "wait" };
+    if (state.generalChat || state.continuedInProject) return { kind: "stay" };
+  }
   if (!routeRequiresOnboarding(state.pathname)) return { kind: "stay" };
   if (state.userLoading) return { kind: "wait" };
   const home = homeTarget(state.pathname, state.setup, { forgeBrand: state.forgeBrand, chatIntent: state.chatIntent });
