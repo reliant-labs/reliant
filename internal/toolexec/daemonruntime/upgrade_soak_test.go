@@ -132,3 +132,45 @@ func TestSoakFirstSeenSurvivesARestart(t *testing.T) {
 	other.clock.advance(3 * time.Hour)
 	assert.Equal(t, want.Add(3*time.Hour), other.d.soakUntil("1.27.0"), "without the file the clock starts over")
 }
+
+// A replacement release keeps the earlier release's soak after a declined
+// drain too: planning it again does not fall back to its own later soak, so
+// neither the install time nor its bound moves.
+func TestAutoUpdateReplacementKeepsItsSoakAfterADeclinedDrain(t *testing.T) {
+	s, delay := soakingDaemon(t, "1.27.0")
+	s.d.host.AutoUpdateWithin = 30 * time.Minute
+	require.Greater(t, soakDelay("d-self", "1.28.0", testSoakWindow), selfQuietIdle+time.Minute,
+		"pick a newer release whose own soak outlasts the idle time")
+	first := true
+	s.su.beforeDrain = func() {
+		if first { // work arrives as the quiet moment was seen, and outlasts the drain
+			first = false
+			s.d.results.start("late-1")
+			s.clock.advance(selfQuietDrain)
+		}
+	}
+	s.start(t)
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+	soakEnd := selfEpoch.Add(delay)
+
+	s.su.publish("1.28.0")
+	s.clock.advance(delay)
+	require.Eventually(t, func() bool { return s.su.applies.Load() == 1 }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return !s.d.upgrade.refusing() }, 5*time.Second, time.Millisecond)
+	s.probe.waitForPolls(t, 5)
+	s.d.upgrade.mu.Lock()
+	gotSoak, gotVersion := s.d.upgrade.soakEnd, s.d.upgrade.soakLogged
+	s.d.upgrade.mu.Unlock()
+	assert.Equal(t, "1.28.0", gotVersion)
+	assert.Equal(t, soakEnd, gotSoak, "the declined drain moved the soak")
+	due, ok := s.d.installDue()
+	require.True(t, ok)
+	assert.Equal(t, soakEnd.Add(30*time.Minute), due, "the declined drain moved the install's bound")
+
+	s.d.results.hold("late-1", s.d.toolResponse("late-1", finished("done")), nil)
+	s.clock.advance(selfQuietIdle)
+	s.waitInstalled(t)
+	drained := waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_DRAINED)
+	assert.Contains(t, drained.GetDetail(), "installing 1.28.0")
+	assert.EqualValues(t, 2, s.su.applies.Load())
+}

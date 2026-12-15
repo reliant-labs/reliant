@@ -21,7 +21,10 @@ import (
 // nothing else owns (internal/cliupdate) installs new releases by itself.
 // Phase E2 of forge docs/proposals/self-upgrade.md. It prefers a moment when
 // nothing is going on, and it never cuts work off; but a machine that is never
-// quiet (a shared build box) still installs within a bound (step 3).
+// quiet (a shared build box) still installs within a bound (step 3). That
+// bound departs from D6 ("never blocks the machine") for daemons whose owner
+// opted in: owner decision, 2026-12-09, a 30-minute default for every daemon
+// started with --auto-update (dev-docs/self-update.md).
 //
 // Without the opt-in nothing here runs: a person's daemon reports
 // AWAITING_OWNER on a RestartRequested and keeps serving (upgrade_drain.go),
@@ -58,7 +61,9 @@ import (
 //     that arrived as it was seen can be running), selfOverdueDrain for an
 //     overdue install. If work is still running then, the update is
 //     declined, nothing is swapped, and the daemon goes back to STAGED and
-//     serves; an overdue install drains again no sooner than
+//     serves. Terminal use is still served during the drain, and it declines
+//     the update at once, since the swap would end that session. An overdue
+//     install drains again no sooner than
 //     selfOverdueRetry later. Only a forced one interrupts work. Just before
 //     the drain the daemon stages again, so it installs the channel's newest
 //     release, not the one it staged hours ago.
@@ -109,7 +114,7 @@ const (
 )
 
 // errSelfDrainDeclined is the drain's refusal to cut work off.
-var errSelfDrainDeclined = errors.New("work was still running at the drain deadline")
+var errSelfDrainDeclined = errors.New("the drain declined the install")
 
 // selfRequest is the RestartRequested the self-update has been sent: a
 // repeat can raise its urgency and bring its deadline forward, never the
@@ -376,11 +381,13 @@ func (u *upgradeDrain) markPending() {
 	u.mu.Unlock()
 }
 
-// clearPending forgets the pending release: the channel no longer offers
-// anything newer than the running build.
+// clearPending forgets the pending release, its bound and its planned soak:
+// the channel no longer offers anything newer than the running build, so the
+// next release starts a sequence of its own.
 func (u *upgradeDrain) clearPending() {
 	u.mu.Lock()
 	u.pendingSince, u.overdueRetryAt = time.Time{}, time.Time{}
+	u.soakEnd, u.soakLogged = time.Time{}, ""
 	u.mu.Unlock()
 }
 
@@ -631,9 +638,12 @@ func (d *daemonClient) waitForQuiet(ctx context.Context, idle time.Duration, ref
 // selfDrain is the Drainer of an update: it lets running work finish until
 // deadline, then reports DRAINED, or declines when work is left and the
 // update may not cut it off. A forced update does not wait for background
-// processes.
+// processes. Terminal input, resizes and attaches are still served while it
+// drains, so it declines an update that is not forced as soon as a terminal
+// has been used within the quiet idle time: the swap would end that session.
 func (d *daemonClient) selfDrain(ctx context.Context, deadline time.Time, forced bool, version string) (int, error) {
 	_, _, poll, _ := d.upgrade.durations()
+	_, _, idle, _ := d.upgrade.selfDurations()
 	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
 	for {
@@ -641,10 +651,13 @@ func (d *daemonClient) selfDrain(ctx context.Context, deadline time.Time, forced
 			d.upgrade.onPoll()
 		}
 		running, bg := d.runningWork(), d.backgroundRunning()
+		if !forced && d.upgrade.terminalIdleFor() < idle {
+			return running, fmt.Errorf("%w: a terminal was used while it drained", errSelfDrainDeclined)
+		}
 		done := running == 0 && (bg == 0 || forced)
 		if done || !d.upgrade.clock().Before(deadline) {
 			if !done && !forced {
-				return running, fmt.Errorf("%w (%d tool call(s), %d background process(es))", errSelfDrainDeclined, running, bg)
+				return running, fmt.Errorf("%w: work was still running at the drain deadline (%d tool call(s), %d background process(es))", errSelfDrainDeclined, running, bg)
 			}
 			detail := "drained: installing " + version + " and restarting in place"
 			if running > 0 || bg > 0 {

@@ -126,7 +126,15 @@ Windows), the runtime:
    soon as nothing runs. If a call is still running then, the install is
    declined like any other and the daemon serves `selfOverdueRetry` (5
    minutes) before it drains again. 0 turns the bound off: the daemon waits
-   for a quiet moment however long that takes.
+   for a quiet moment however long that takes. A terminal used while it
+   drains declines the install at once (the terminal is still served, and the
+   exec would end its session), just as running work left at the drain's end
+   does. This departs from the design's D6 ("user-owned machines are never
+   blocked", forge `docs/proposals/self-upgrade.md`) for daemons whose owner
+   opted into auto-update (D7): **owner decision, 2026-12-09**, the 30-minute
+   default applies to every daemon started with `--auto-update`, so a busy
+   one refuses new work for at most 10 minutes per attempt while running
+   commands finish, then installs.
 4. A **RestartRequested** only makes it sooner: at security or emergency
    urgency, once its deadline has passed, the daemon installs without the idle
    time and despite those background processes. Any other urgency changes

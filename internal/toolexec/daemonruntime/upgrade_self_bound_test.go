@@ -178,3 +178,30 @@ func TestAutoUpdateDoesNotInstallAWithdrawnRelease(t *testing.T) {
 	_, due := s.d.installDue()
 	assert.False(t, due, "nothing is pending")
 }
+
+// A terminal used while an overdue install drains declines it: the session is
+// still served during the drain, and the swap would end it once the last
+// running call finished. The daemon serves again and installs later.
+func TestAutoUpdateOverdueDrainYieldsToTerminalUse(t *testing.T) {
+	s := boundedDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.49.0"})
+	s.d.results.start("build-1")
+	s.start(t)
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+	s.clock.advance(testWithin)
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_UPDATING)
+
+	// Someone types into a terminal, then the last running call finishes.
+	s.d.upgrade.markTerminalActivity()
+	s.d.upgrade.markActivity()
+	s.d.results.hold("build-1", s.d.toolResponse("build-1", finished("done")), nil)
+
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+	assert.False(t, s.d.upgrade.refusing(), "a declined install takes tool calls again")
+	assert.False(t, s.d.upgrade.exitRequested(), "the swap began with a terminal in use")
+	assert.False(t, s.stopped.Load())
+	assert.EqualValues(t, 1, s.su.applies.Load())
+
+	s.clock.advance(selfQuietIdle)
+	s.waitInstalled(t)
+	assert.EqualValues(t, 2, s.su.applies.Load())
+}
