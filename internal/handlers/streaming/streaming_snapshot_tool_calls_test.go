@@ -62,7 +62,7 @@ func TestChatSnapshot_ToolCallsAreBoundedToWindowAndLive(t *testing.T) {
 		if status.IsTerminal() {
 			call.CompletedAt = &now
 		}
-		require.NoError(t, repo.UpsertToolCall(ctx, call))
+		require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), call))
 		// Stale history for every call: the old read would have replayed this.
 		require.NoError(t, repo.EmitToolCallUpdate(ctx, fixture.ChatID, db.ToolCallUpdate{
 			ToolCallID: id, ToolName: "bash", Status: db.ToolCallStatusPending,
@@ -108,7 +108,7 @@ func TestChatSnapshot_InWindowInheritedInFlightCallIsCancelledLikeItsBlock(t *te
 	otherThread := uuid.New().String()
 	_, err = repo.CreateThread(ctx, &db.Thread{ID: otherThread, ChatID: fixture.ChatID, CreatedAt: now})
 	require.NoError(t, err)
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: fixture.ToolCallID, ChatID: fixture.ChatID, ThreadID: &otherThread, MessageID: &fixture.MessageID,
 		ToolName: "bash", Status: core.ToolCallStatusExecuting, StartedAt: ptr.Of(now),
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,

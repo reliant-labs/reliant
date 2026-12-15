@@ -620,7 +620,7 @@ func (h *Harness) WaitWorkflowStatus(workflowID string, want db.WorkflowStatus) 
 // capability set refused, that error is the refusal itself.
 func (h *Harness) RequireToolCallStatus(toolCallID string, want core.ToolCallStatus) {
 	h.T.Helper()
-	tc, err := h.Stack.Repo.GetToolCall(h.Ctx, toolCallID)
+	tc, err := rowreads.Of(h.Stack.Repo).GetToolCall(h.Ctx, toolCallID)
 	require.NoError(h.T, err, "get tool call %s", toolCallID)
 	reason := "(no error recorded)"
 	if tc.ErrorMessage != nil {
