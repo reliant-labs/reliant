@@ -117,6 +117,17 @@ func admitRepoContentWrite(ctx context.Context, m *reliantv1.IntegrationManifest
 	case site.StepCredential != nil:
 		return refuse("it is made with the App's token for the repository, never a step's own secret")
 	}
+	if a.GetId() == "content.put" {
+		file, _ := params["path"].(string)
+		// Workflow definitions and local/composite actions execute code with
+		// repository secrets. Refuse them here before minting, independently
+		// of GitHub's workflows permission (which does not protect actions).
+		for _, dir := range []string{".github/workflows", ".github/actions"} {
+			if strings.EqualFold(file, dir) || strings.HasPrefix(strings.ToLower(file), dir+"/") {
+				return refuse("server-side content.put cannot write .github/workflows/** or .github/actions/**")
+			}
+		}
+	}
 	owner, _ = params["owner"].(string)
 	repo, _ = params["repo"].(string)
 	target := strings.TrimSpace(owner) + "/" + strings.TrimSpace(repo)

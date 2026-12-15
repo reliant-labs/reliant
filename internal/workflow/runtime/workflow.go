@@ -281,6 +281,10 @@ func NewChatContext(chatID string) *ChatContext {
 // ChildWorkflowTracker tracks active child workflows for signal forwarding
 // and per-thread input maps for thread-scoped param queries and updates.
 type ChildWorkflowTracker struct {
+	// runStepDispatches counts the run's run-step dispatches, whichever
+	// executor makes them: the n of each one's command id
+	// (types.RunStepDispatchRequestID, run_redispatch.go).
+	runStepDispatches int
 	// chatProvider is the provider the chat is bound to (provider_switch.go),
 	// "" when unbound; rootThread is the run's own thread, the one call that
 	// is not a descendant's.
