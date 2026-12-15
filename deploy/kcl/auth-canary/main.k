@@ -68,17 +68,19 @@ _migrate = wl.migrate | _hosted_only | {
     runtime = forge.OnHosted {}
 }
 
-# NATS and the Temporal dev server run as native SIDECARS of the API, on
-# 127.0.0.1: a hosted namespace denies egress between workloads (only DNS,
+# NATS and the Temporal dev server run as native SIDECARS of the API, which
+# dials them on 127.0.0.1: a hosted namespace denies egress between workloads (only DNS,
 # the public internet, its databases and key-value stores are allowed), so a
 # sibling workload is unreachable. The images are deploy/auth-canary/*.Dockerfile,
 # pushed to the org registry by release canary-20261215b and pinned by digest.
+# They listen on 0.0.0.0 because the kubelet's TCP probe dials the pod IP;
+# their ports are not declared, so the pod's ingress policy admits no one.
 _REGISTRY = "registry.reliantapi.com/55949942-3ee9-4cfc-bb7c-817bdba75186/reliant"
 
 _nats = fw.Container {
     name = "nats"
     image = _REGISTRY + "/canary-nats@sha256:405a07ea00a3afe84e4d3407fce5392644784dd960ce77697067814b6093aad9"
-    args = ["--jetstream", "--store_dir", "/tmp/jetstream", "--addr", "127.0.0.1", "--port", "4222"]
+    args = ["--jetstream", "--store_dir", "/tmp/jetstream", "--addr", "0.0.0.0", "--port", "4222"]
     native = True
     probes = fw.Probes {tcp = True, port = 4222}
     resources = _size(125)
@@ -87,7 +89,7 @@ _nats = fw.Container {
 _temporal = fw.Container {
     name = "temporal"
     image = _REGISTRY + "/canary-temporal@sha256:190029862d978261e4b8838956a96125a8b8fba738af699d8b3fc3413472546d"
-    args = ["server", "start-dev", "--ip", "127.0.0.1", "--port", "7233", "--headless", "--namespace", "reliant", "--log-level", "warn"]
+    args = ["server", "start-dev", "--ip", "0.0.0.0", "--port", "7233", "--headless", "--namespace", "reliant", "--log-level", "warn"]
     native = True
     probes = fw.Probes {tcp = True, port = 7233, initialDelaySeconds = 5}
     resources = _size(250)
