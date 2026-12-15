@@ -31,6 +31,7 @@ import {
   Workflow as WorkflowIcon,
 } from "lucide-react";
 import Modal from "../forge-ui/modal";
+import { SheetCloseButton } from "../Chat/ComposerSheet";
 import { dialogOpener } from "../../lib/dialogOpener";
 import { cn } from "../../lib/utils";
 import { WorkflowState, WorkflowStopReason } from "../../gen/reliant/v1/chat_pb";
@@ -156,17 +157,22 @@ export function MobileChatSheet({
       onClose={onClose}
       size="md"
       sheetOnMobile
+      // The Modal's own × is a 30px target; this one is 44px.
+      hideCloseButton
       headerActions={
-        renameDraft === null && (
-          <button
-            type="button"
-            onClick={() => setRenameDraft(title)}
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-muted-foreground active:bg-foreground/5"
-            aria-label="Rename chat"
-          >
-            <Pencil className="h-4 w-4" />
-          </button>
-        )
+        <>
+          {renameDraft === null && (
+            <button
+              type="button"
+              onClick={() => setRenameDraft(title)}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-muted-foreground active:bg-foreground/5"
+              aria-label="Rename chat"
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          )}
+          <SheetCloseButton onClose={onClose} />
+        </>
       }
     >
       <div className="min-w-0 space-y-6 pb-4">

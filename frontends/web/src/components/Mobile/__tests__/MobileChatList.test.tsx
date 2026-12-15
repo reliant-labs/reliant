@@ -489,4 +489,14 @@ describe("buildGroups across all projects", () => {
     expect(groups.map((g) => g.worktreeName).sort()).toEqual(["Alpha · feature-x", "Beta · reliant"]);
     expect(groups.some((g) => g.worktreeId === "main-pa")).toBe(false);
   });
+
+  it("does not repeat a project's name on a workspace already named for it", () => {
+    const groups = buildGroups(
+      [{ ...chat({ id: "b1" }), projectId: "pb", worktreeId: undefined, worktree: undefined }] as never,
+      [{ ...MAIN, id: "main-pb", projectId: "pb" }] as never,
+      "recent_activity",
+      { scope: null, projectNames: new Map([["pb", MAIN.name]]) },
+    );
+    expect(groups.map((g) => g.worktreeName)).toEqual([MAIN.name]);
+  });
 });
