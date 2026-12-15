@@ -266,12 +266,28 @@ func PauseTrigger(ctx context.Context, db orm.Context, id, reason string) error 
 
 // SetTriggerWebhookTokenHash rotates a webhook trigger's token hash. The hash
 // has its own write path: no definition update can touch it, and rotating it
-// is one statement. A missing trigger is core.ErrTriggerNotFound.
+// is one statement. It clears any pending token hash: the token it stores is
+// the trigger's only one. A missing trigger is core.ErrTriggerNotFound.
 func SetTriggerWebhookTokenHash(ctx context.Context, db orm.Context, id string, hash []byte) error {
 	if id == "" {
 		return fmt.Errorf("trigger ID cannot be empty")
 	}
-	return writeTrigger(ctx, db, &Trigger{ID: id, WebhookTokenHash: hash}, "webhook token", TriggerFieldWebhookTokenHash)
+	return writeTrigger(ctx, db, &Trigger{ID: id, WebhookTokenHash: hash}, "webhook token",
+		TriggerFieldWebhookTokenHash, TriggerFieldWebhookTokenPendingHash)
+}
+
+// SetTriggerWebhookPendingTokenHash stores the hash of a token about to be
+// handed to its sender (the control plane, for a `source: alerting` webhook)
+// before that sender holds it. The receiver accepts it beside the current
+// token until SetTriggerWebhookTokenHash promotes it, so a sender that took
+// the token is never refused because the promoting write failed. A missing
+// trigger is core.ErrTriggerNotFound.
+func SetTriggerWebhookPendingTokenHash(ctx context.Context, db orm.Context, id string, hash []byte) error {
+	if id == "" {
+		return fmt.Errorf("trigger ID cannot be empty")
+	}
+	return writeTrigger(ctx, db, &Trigger{ID: id, WebhookTokenPendingHash: hash}, "pending webhook token",
+		TriggerFieldWebhookTokenPendingHash)
 }
 
 // SetTriggerWebhookSecret stores the HMAC secret, sealed by the caller under
@@ -313,7 +329,8 @@ func GetTriggerWebhookCredentials(ctx context.Context, db orm.Context, id string
 	if err != nil {
 		return nil, fmt.Errorf("failed to get webhook credentials: %w", err)
 	}
-	return &core.TriggerWebhookCredentials{TokenHash: row.WebhookTokenHash, SecretSealed: row.WebhookSecretSealed}, nil
+	return &core.TriggerWebhookCredentials{TokenHash: row.WebhookTokenHash, PendingTokenHash: row.WebhookTokenPendingHash,
+		SecretSealed: row.WebhookSecretSealed}, nil
 }
 
 // SetTriggerProjection refreshes an activation's projection of its workflow's

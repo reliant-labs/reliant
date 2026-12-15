@@ -64,16 +64,39 @@ func (f *fakeReceivers) ids() []string {
 
 type fakeAlertingStore struct {
 	hashes      map[string][]byte
+	pending     map[string][]byte
 	activations []*core.Trigger
 	project     *core.Project
 	repos       []*core.Repo
 	locked      bool
 	listed      *[]string // the receivers' call log, to order the two listings
+	// promoteFails fails that many SetTriggerWebhookTokenHash calls.
+	promoteFails int
+}
+
+func (s *fakeAlertingStore) SetTriggerWebhookPendingTokenHash(_ context.Context, id string, h []byte) error {
+	s.pending[id] = h
+	return nil
 }
 
 func (s *fakeAlertingStore) SetTriggerWebhookTokenHash(_ context.Context, id string, h []byte) error {
+	if s.promoteFails > 0 {
+		s.promoteFails--
+		return errors.New("connection reset by peer")
+	}
 	s.hashes[id] = h
+	delete(s.pending, id)
 	return nil
+}
+
+func (s *fakeAlertingStore) GetTriggerWebhookCredentials(_ context.Context, id string) (*core.TriggerWebhookCredentials, error) {
+	return &core.TriggerWebhookCredentials{TokenHash: s.hashes[id], PendingTokenHash: s.pending[id]}, nil
+}
+
+// opens reports whether token opens id as the webhook receiver checks it:
+// the current token or the pending one.
+func (s *fakeAlertingStore) opens(id, token string) bool {
+	return WebhookTokenMatches(s.hashes[id], token) || WebhookTokenMatches(s.pending[id], token)
 }
 func (s *fakeAlertingStore) GetProject(context.Context, string) (*core.Project, error) {
 	return s.project, nil
@@ -100,7 +123,7 @@ func alertingTrigger(id string, enabled bool, updated time.Time) *core.Trigger {
 
 func newAlertingFixture() (*Alerting, *fakeReceivers, *fakeAlertingStore) {
 	rec := &fakeReceivers{held: map[string]controlplane.AutopilotReceiver{}}
-	st := &fakeAlertingStore{hashes: map[string][]byte{}, listed: &rec.calls,
+	st := &fakeAlertingStore{hashes: map[string][]byte{}, pending: map[string][]byte{}, listed: &rec.calls,
 		project: &core.Project{ID: "p", ForgeProjectName: ptr.Of("shop"), RemoteURL: ptr.Of("git@github.com:acme/shop.git")},
 		repos:   []*core.Repo{{RemoteURL: ptr.Of("git@github.com:acme/shop.git")}, {RemoteURL: ptr.Of("https://github.com/acme/infra")}, {}},
 	}
@@ -180,6 +203,41 @@ func TestARefusedProvisionKeepsTheCurrentToken(t *testing.T) {
 	st.hashes["t1"] = []byte("current")
 	require.Error(t, a.Provision(context.Background(), alertingTrigger("t1", true, time.Time{})))
 	assert.Equal(t, []byte("current"), st.hashes["t1"])
+}
+
+// A refilter whose control-plane write lands but whose token write fails
+// leaves delivery authenticated by the pending token, and the next sweep
+// re-provisions it until the token the control plane holds is the stored
+// one; after that it is left alone.
+func TestARefilterWhoseTokenWriteFailsIsRestoredByTheNextSweep(t *testing.T) {
+	a, rec, st := newAlertingFixture()
+	tr := alertingTrigger("t", true, a.now().Add(-time.Hour))
+	tr.Config = []byte(`{"source":"alerting","severities":["warning"]}`)
+	st.activations = []*core.Trigger{tr}
+	rec.held["t"] = controlplane.AutopilotReceiver{ActivationID: "t", Token: "whk_old", Severities: []string{"critical", "error"}}
+	st.hashes["t"] = HashWebhookToken("whk_old")
+	st.promoteFails = 1
+
+	_, err := a.Sweep(context.Background())
+	require.Error(t, err, "the failed token write is reported")
+	delivered := rec.held["t"].Token
+	assert.NotEqual(t, "whk_old", delivered, "the control plane took the new token")
+	assert.Equal(t, []string{"warning"}, rec.held["t"].Severities)
+	assert.False(t, WebhookTokenMatches(st.hashes["t"], delivered), "the promotion failed")
+	assert.True(t, st.opens("t", delivered), "the pending token still authenticates the control plane's deliveries")
+
+	rep, err := a.Sweep(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 1, rep.Unpromoted)
+	assert.Zero(t, rep.Refiltered+rep.Provisioned)
+	assert.True(t, WebhookTokenMatches(st.hashes["t"], rec.held["t"].Token), "the stored token is the one the control plane holds")
+	assert.Empty(t, st.pending, "promoted")
+
+	upserts := len(rec.calls)
+	rep, err = a.Sweep(context.Background())
+	require.NoError(t, err)
+	assert.Zero(t, rep.Unpromoted+rep.Refiltered+rep.Provisioned)
+	assert.Equal(t, upserts+2, len(rec.calls), "converged: only the two listings, no rotation")
 }
 
 // A failed provision is the svcerr kind the person enabling is told, and the

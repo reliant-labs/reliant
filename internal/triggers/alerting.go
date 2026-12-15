@@ -31,7 +31,8 @@ import (
 // declared `source: alerting` is removed, and an enabled activation whose
 // receiver is missing (a failed write, a declaration that just became
 // `source: alerting`) is provisioned, and so is one whose receiver delivers
-// other severities than the declaration now asks for.
+// other severities than the declaration now asks for, or whose last
+// provision stored its token as pending and never promoted it.
 
 // DefaultAlertSeverities are what a `source: alerting` webhook that names no
 // severities receives. Provision sends them explicitly, so the severities a
@@ -48,7 +49,9 @@ type AlertReceivers interface {
 
 // AlertingStore is what provisioning reads and writes. *db.Repo satisfies it.
 type AlertingStore interface {
+	SetTriggerWebhookPendingTokenHash(ctx context.Context, id string, hash []byte) error
 	SetTriggerWebhookTokenHash(ctx context.Context, id string, hash []byte) error
+	GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error)
 	GetProject(ctx context.Context, id string) (*core.Project, error)
 	ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error)
 	ListAllWorkflowTriggerActivations(ctx context.Context) ([]*core.Trigger, error)
@@ -109,9 +112,18 @@ func IsAlertingWebhook(t *core.Trigger) bool {
 func (a *Alerting) Manages(t *core.Trigger) bool { return a != nil && IsAlertingWebhook(t) }
 
 // Provision gives t a fresh token and has the control plane deliver its org's
-// alerts to it with that token. The control plane is written first: if it
-// refuses, the stored token is untouched and a receiver it already held keeps
-// working.
+// alerts to it with that token, in three writes that each leave delivery
+// working:
+//
+//  1. the token's hash is stored as pending, which the webhook receiver
+//     accepts beside the current token;
+//  2. the control plane is handed the token: if it refuses, the current
+//     token is untouched and a receiver it already held keeps working;
+//  3. the pending hash is promoted to the trigger's token.
+//
+// If the promotion fails, the control plane's token still opens the trigger
+// as the pending one, and Sweep re-provisions every receiver whose trigger
+// is left with a pending token, so none stays in between.
 //
 // A failure is the svcerr kind the person enabling the trigger is told, with
 // the control plane's (or the store's) error kept as its cause: the remote
@@ -123,6 +135,9 @@ func (a *Alerting) Provision(ctx context.Context, t *core.Trigger) error {
 	}
 	projects, repos := a.scope(ctx, t.ProjectID)
 	severities := alertSeveritiesOf(t)
+	if err := a.store.SetTriggerWebhookPendingTokenHash(ctx, t.ID, hash); err != nil {
+		return provisionError(fmt.Errorf("store the alert receiver's pending token: %w", err))
+	}
 	if err := a.receivers.UpsertAutopilotReceiver(ctx, controlplane.AutopilotReceiver{
 		ActivationID: t.ID, UserID: t.UserID, URL: WebhookURL(a.publicURL, t.ID), Token: token,
 		Projects: projects, Repos: repos, Severities: severities,
@@ -226,6 +241,9 @@ type AlertingReport struct {
 	Removed, Provisioned int
 	// Refiltered counts receivers re-provisioned for changed severities.
 	Refiltered int
+	// Unpromoted counts receivers re-provisioned because their trigger was
+	// left with a pending token: a provision whose last write failed.
+	Unpromoted int
 }
 
 // Sweep converges the control plane's receivers onto the enabled
@@ -279,16 +297,30 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 		report.Removed++
 		logging.InfoContext(ctx, "removed an alert receiver whose trigger is gone, paused or no longer alerting", "trigger_id", id)
 	}
-	// A receiver is (re)provisioned when it is missing, or when it delivers
-	// other severities than the declaration asks for now: the reconciler
-	// re-projected an edited declaration, which no one's enable provisioned.
-	// Both wait out the grace, which the re-projection restarts.
+	// A receiver is (re)provisioned when it is missing, when it delivers
+	// other severities than the declaration asks for now (the reconciler
+	// re-projected an edited declaration, which no one's enable provisioned),
+	// or when its trigger was left with a pending token (a provision whose
+	// promoting write failed: which token the control plane holds is then
+	// unknown, and only a provision that completes settles it). All wait out
+	// the grace, which the re-projection and each token write restart.
 	cutoff := a.now().Add(-AlertingGrace)
 	for id, t := range want {
+		if t.UpdatedAt.After(cutoff) {
+			continue
+		}
 		severities, isHeld := held[id]
 		stale := isHeld && !sameSeverities(severities, alertSeveritiesOf(t))
-		if (isHeld && !stale) || t.UpdatedAt.After(cutoff) {
-			continue
+		unpromoted := false
+		if isHeld && !stale {
+			creds, err := a.store.GetTriggerWebhookCredentials(ctx, id)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("trigger %s: read its token: %w", id, err))
+				continue
+			}
+			if unpromoted = creds != nil && len(creds.PendingTokenHash) > 0; !unpromoted {
+				continue
+			}
 		}
 		if err := a.Provision(ctx, t); err != nil {
 			var refused *controlplane.AutopilotError
@@ -298,13 +330,17 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 			errs = append(errs, fmt.Errorf("trigger %s: %w", id, err))
 			continue
 		}
-		if stale {
+		switch {
+		case stale:
 			report.Refiltered++
 			logging.InfoContext(ctx, "re-provisioned an alert receiver whose severities the declaration changed",
 				"trigger_id", id, "had", severities, "now", alertSeveritiesOf(t))
-			continue
+		case unpromoted:
+			report.Unpromoted++
+			logging.InfoContext(ctx, "re-provisioned an alert receiver whose last token was never promoted", "trigger_id", id)
+		default:
+			report.Provisioned++
 		}
-		report.Provisioned++
 	}
 	return report, errors.Join(errs...)
 }

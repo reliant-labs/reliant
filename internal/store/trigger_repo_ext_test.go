@@ -187,11 +187,26 @@ func TestTriggerQueries(t *testing.T) {
 	if creds, _ := store.GetTriggerWebhookCredentials(ctx, env.ORM, "trg-b"); creds.SecretSealed != nil || string(creds.TokenHash) != "hash" {
 		t.Fatalf("after clearing the secret = %+v, want hash kept and secret NULL", creds)
 	}
+	// A pending token hash is written beside the current one, and promoting
+	// a hash (any SetTriggerWebhookTokenHash) clears it.
+	if err := store.SetTriggerWebhookPendingTokenHash(ctx, env.ORM, "trg-b", []byte("next")); err != nil {
+		t.Fatalf("SetTriggerWebhookPendingTokenHash: %v", err)
+	}
+	if creds, _ := store.GetTriggerWebhookCredentials(ctx, env.ORM, "trg-b"); string(creds.TokenHash) != "hash" || string(creds.PendingTokenHash) != "next" {
+		t.Fatalf("after a pending write = %+v, want hash kept and pending next", creds)
+	}
+	if err := store.SetTriggerWebhookTokenHash(ctx, env.ORM, "trg-b", []byte("next")); err != nil {
+		t.Fatalf("SetTriggerWebhookTokenHash(promote): %v", err)
+	}
+	if creds, _ := store.GetTriggerWebhookCredentials(ctx, env.ORM, "trg-b"); string(creds.TokenHash) != "next" || creds.PendingTokenHash != nil {
+		t.Fatalf("after promoting = %+v, want hash next and pending NULL", creds)
+	}
 	if def, _ := store.GetTrigger(ctx, env.ORM, "trg-b"); def.Name != "b" {
 		t.Fatalf("a credential write touched the definition: %+v", def)
 	}
 	for _, write := range []func() error{
 		func() error { return store.SetTriggerWebhookTokenHash(ctx, env.ORM, "missing", []byte("h")) },
+		func() error { return store.SetTriggerWebhookPendingTokenHash(ctx, env.ORM, "missing", []byte("h")) },
 		func() error { return store.SetTriggerWebhookSecret(ctx, env.ORM, "missing", nil) },
 		func() error { _, err := store.GetTriggerWebhookCredentials(ctx, env.ORM, "missing"); return err },
 	} {

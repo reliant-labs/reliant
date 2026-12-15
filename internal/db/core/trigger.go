@@ -507,10 +507,13 @@ const (
 
 // TriggerWebhookCredentials are a webhook trigger's secrets, read only by the
 // receiver. TokenHash is SHA-256 of the token; SecretSealed is the vault-
-// sealed HMAC secret (nil when HMAC is not configured).
+// sealed HMAC secret (nil when HMAC is not configured). PendingTokenHash is
+// the hash of a token handed to its sender and not yet promoted to TokenHash
+// (nil when none is in flight); the receiver accepts either.
 type TriggerWebhookCredentials struct {
-	TokenHash    []byte
-	SecretSealed []byte
+	TokenHash        []byte
+	PendingTokenHash []byte
+	SecretSealed     []byte
 }
 
 // IntegrationTriggerRoute is an enabled integration trigger together with its
