@@ -1,0 +1,144 @@
+"""
+reliant's `auth-canary` environment: a DISPOSABLE, hosted rehearsal of the
+Supabase -> managed identity (Zitadel) sign-in swap, on Reliant Cloud in its
+own namespace. Owner approval 2026-12-15 (synthetic users and the nonprod
+Supabase project only, budget $100, torn down by 2026-12-29).
+
+    forge env render auth-canary
+    forge env deploy auth-canary
+    forge obs check auth-canary --wait --json
+    forge cloud identity status auth-canary --setup-social
+    forge env delete auth-canary --yes        # teardown
+
+WHAT RUNS. Sign-in only: reliant-api-server (the login broker on /auth/* and
+every RPC), its migration, and the web app with AUTH_PROVIDER=forge, served
+on one origin (/_api/@reliant). The API cannot boot without NATS and Temporal,
+which Reliant Cloud does not offer, so each runs as a small in-memory server
+built from its upstream image into the org registry (deploy/auth-canary/).
+No worker, gateway, daemons or product control plane: chats do not run here.
+
+IDENTITY. deploy/kcl/identity.k on the control plane's shared identity
+deployment (forge.OnHosted), plus what only this rehearsal needs: open signup
+and Google and GitHub through throwaway OAuth clients whose ids and secrets
+are names in this env's secret store, set by a person. No pass_tokens.
+"""
+
+import forge
+import forge.workloads as fw
+import config_gen
+import frontend_config_gen as fcg
+import ..workloads as wl
+import ..identity as idn
+import .config as appcfg
+
+# Shape band: CPU in 125m steps, 4 GiB per vCPU, request = limit.
+_size = lambda mcpu: int -> fw.Resources {
+    fw.Resources {
+        cpuRequestMillicores = forge.mcpu(mcpu)
+        cpuLimitMillicores = forge.mcpu(mcpu)
+        memoryRequestBytes = forge.mib(mcpu * 4096 // 1000)
+        memoryLimitBytes = forge.mib(mcpu * 4096 // 1000)
+    }
+}
+
+# Disposable: deleted with the env, the smallest volume. Synthetic data only.
+_db = forge.ManagedDatabase {
+    name = "reliant"
+    runtime = forge.OnHosted {}
+    spec = {storageGiB = 1, deletionPolicy = "delete"}
+}
+
+# What a hosted pod refuses (volumes, priorityClassName) and peers this env
+# does not run (release_dependencies on the worker and gateway).
+_hosted_only = {
+    release_dependencies = Undefined
+    volumes = Undefined
+    priorityClassName = Undefined
+}
+
+_env = lambda w: fw.Workload -> {str:} {
+    _cfg = config_gen.workloadEnvMap(appcfg.reliant_process, w)
+    {**_cfg, **(w.env or {})}
+}
+
+_migrate = wl.migrate | _hosted_only | {
+    image = "reliant"
+    resources = _size(125)
+    before = ["reliant-api-server"]
+    env = {DATABASE_URL = forge.DatabaseRef {name = _db.name}}
+    runtime = forge.OnHosted {}
+}
+
+_api = wl.api_server | _hosted_only | {
+    image = "reliant"
+    resources = _size(250)
+    env = {
+        DATABASE_URL = forge.DatabaseRef {name = _db.name}
+        NATS_URL = "nats://canary-nats:4222"
+        RELIANT_VAULT_KEY = forge.ManagedSecret {name = "RELIANT_VAULT_KEY"}
+        AUTH_API_KEY = forge.ManagedSecret {name = "AUTH_API_KEY"}
+        PUBLIC_URL = forge.WorkloadURL {workload = "web"}
+    }
+    runtime = forge.OnHosted {}
+}
+_api = _api | {env = _env(_api)}
+
+_nats = fw.Workload {
+    name = "canary-nats"
+    kind = "service"
+    image = "canary-nats"
+    build = forge.DockerBuild {dockerfile = "deploy/auth-canary/nats.Dockerfile", context = "deploy/auth-canary"}
+    ports = [fw.Port {name = "client", port = 4222}]
+    resources = _size(125)
+    runtime = forge.OnHosted {}
+}
+
+_temporal = fw.Workload {
+    name = "canary-temporal"
+    kind = "service"
+    image = "canary-temporal"
+    build = forge.DockerBuild {dockerfile = "deploy/auth-canary/temporal.Dockerfile", context = "deploy/auth-canary"}
+    ports = [fw.Port {name = "grpc", port = 7233}]
+    resources = _size(250)
+    runtime = forge.OnHosted {}
+}
+
+_web = forge.Frontend {
+    name = "web"
+    type = "vite"
+    path = "frontends/web"
+    dev_runner = "pnpm"
+    public_dir = "dist"
+    asset_dir = "assets"
+    image = "web"
+    runtime_config = fcg.reliantWebConfigRuntime(appcfg.reliant_web_config)
+    # forge mode calls reliant-api at /_api/@reliant on this origin.
+    apis = {reliant = forge.WorkloadURL {workload = "reliant-api-server"}}
+    runtime = forge.OnHosted {}
+}
+
+_identity = idn.for_env("auth-canary", forge.OnHosted {}) | {
+    signup = "open"
+    methods = ["password"]
+    social = [
+        forge.IdentityGoogle {
+            client_id = forge.ManagedSecret {name = "CANARY_GOOGLE_CLIENT_ID"}
+            client_secret = forge.ManagedSecret {name = "CANARY_GOOGLE_CLIENT_SECRET"}
+        }
+        forge.IdentityGitHub {
+            client_id = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_ID"}
+            client_secret = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_SECRET"}
+        }
+    ]
+}
+
+output = forge.render(forge.Bundle {
+    project = "reliant"
+    env = "auth-canary"
+    control_plane = forge.ControlPlane {}
+    databases = [_db]
+    workloads = [_migrate, _api, _nats, _temporal]
+    frontends = [_web]
+    identity = _identity
+    secret_provider = forge.HostedSecrets {}
+})
