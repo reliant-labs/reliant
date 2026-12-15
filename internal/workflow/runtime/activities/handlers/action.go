@@ -213,7 +213,11 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	site := httpaction.CallSite{
 		RunID: rtx.WorkflowID, NodeID: rtx.StepID, ToolCallID: invokeToolCallID(rtx.WorkflowID, rtx.StepID, rtx.LoopNodeID, rtx.LoopIteration),
 		ActingIdentity: rtx.ActingIdentity, Automation: rtx.Automation,
-		Attachments: chatattach.ForChat(a.attachments, rtx.ChatID),
+		// A workflow's own action step: the one caller a server-side
+		// repository content write is allowed from (httpaction's
+		// repoContentWrites).
+		WorkflowStep: true,
+		Attachments:  chatattach.ForChat(a.attachments, rtx.ChatID),
 	}
 	if len(slots) > 0 {
 		cred, failure := a.secretHeaderCredential(ctx, input, uses, slots, stepHost(params))
