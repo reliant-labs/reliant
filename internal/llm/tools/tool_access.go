@@ -22,11 +22,14 @@ type ToolAccess struct {
 	// Preloaded is the expanded set handed to the model.
 	Preloaded []string
 
-	// Loadable is the expanded set load_tool may reach. Meaningful only when
-	// LoadableAll is false.
+	// Loadable is the expanded set load_tool may reach. When LoadableAll is
+	// true it holds only the deprecated tools (DeprecatedTool) the list names
+	// exactly: "*" does not reach a deprecated tool, and its name beside "*"
+	// still does.
 	Loadable []string
 
 	// LoadableAll is true when the workflow declared "*", or declared nothing.
+	// It reaches every tool but a deprecated one.
 	//
 	// UNSET MEANS ALL. That is how the product already behaves — an agent starts
 	// with a focused bundle and reaches for the rest on demand — so every
@@ -48,7 +51,7 @@ type ToolAccess struct {
 // A preloaded tool is always loadable: it is already in the agent's hands, so
 // refusing to "load" it would be incoherent.
 func (a ToolAccess) CanLoad(name string) bool {
-	if a.LoadableAll {
+	if a.LoadableAll && DeprecatedTool(name) == "" {
 		return true
 	}
 	for _, n := range a.Loadable {
@@ -91,8 +94,15 @@ func ResolveToolAccess(preloaded []string, loadable []string, mcpToolNames []str
 		if entry == LoadableWildcard {
 			access.LoadableAll = true
 			// "*" reaches everything, but a name beside it is still a name.
-			access.Named = sortedUnique(append(named,
-				namedTools(loadable, func() []string { return ExpandToolFilter(loadable, mcpToolNames) })...))
+			namedLoadable := namedTools(loadable, func() []string { return ExpandToolFilter(loadable, mcpToolNames) })
+			access.Named = sortedUnique(append(named, namedLoadable...))
+			// ...and the only way to a deprecated tool, which "*" does not
+			// reach, so it is recorded where load_tool looks.
+			for _, name := range namedLoadable {
+				if DeprecatedTool(name) != "" {
+					access.Loadable = append(access.Loadable, name)
+				}
+			}
 			return access
 		}
 	}

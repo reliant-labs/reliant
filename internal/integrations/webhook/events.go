@@ -290,6 +290,9 @@ func (e *EventsReceiver) serveConnectionSigned(w http.ResponseWriter, r *http.Re
 	e.recordAndAck(ctx, w, providerID, delivery, verified, req.ReceivedAt)
 }
 
+// A grants-mode (host-pinned, audited) connection is refused here by design:
+// TokenSource.Token will not open it unaudited, and such connections never
+// route inbound events, so a delivery that names one verifies against nothing.
 func (e *EventsReceiver) verifyWithConnection(ctx context.Context, provider ConnectionSigned, req *Request, userID, connectionID string) bool {
 	secret, err := e.opts.ConnectionSecrets.Token(ctx, userID, connectionID)
 	if err != nil {

@@ -77,9 +77,7 @@ one-liner tends to half-run and produce confusing output rather than an error.
   prefer ` + "`Get-ChildItem`" + `, ` + "`Select-String`" + `, ` + "`Get-Content`" + `, and check with ` + "`Get-Command`" + `
   before relying on a POSIX binary.`
 	case ShellPlatformUnix:
-		return `Execute bash commands for building, testing, and system operations in a stateless shell.
-
-Uses bash -c to execute commands on Unix/macOS/Linux.`
+		return `Execute bash commands in a stateless shell. Uses bash -c (Unix/macOS/Linux).`
 	default:
 		return `Execute shell commands for building, testing, and system operations in a stateless shell.
 

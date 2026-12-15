@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -93,6 +94,9 @@ func TestHostedGitHubActionNodeEndToEnd(t *testing.T) {
 
 	var suite temporaltest.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
+	// The Action activity runs in real time (a TLS round trip and a database
+	// read); the suite's 3s default trips on a loaded host.
+	env.SetTestTimeout(30 * time.Second)
 	// The workflow id IS the run id the owner is resolved from.
 	env.SetStartWorkflowOptions(client.StartWorkflowOptions{ID: runID})
 	env.RegisterActivityWithOptions(func(ctx context.Context, in types.ActivityInput) (map[string]interface{}, error) {

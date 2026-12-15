@@ -1,0 +1,164 @@
+{
+  "key": "attio",
+  "version": 6,
+  "name": "Attio",
+  "kind": "GTM_CRM_CONNECTOR_KIND_INTEGRATION",
+  "server_or_integration": "http",
+  "crm_system": "attio",
+  "sources": [
+    "Endpoints and scopes, Attio's REST API reference (https://docs.attio.com/rest-api/endpoint-reference/...), checked 2026-12-02: upsert a record, PUT /v2/objects/{object}/records?matching_attribute=... (record_permission:read-write, object_configuration:read); create a record, POST /v2/objects/{object}/records; update a record, PATCH /v2/objects/{object}/records/{record_id} (both record_permission:read-write, object_configuration:read); list records, POST /v2/objects/{object}/records/query (record_permission:read, object_configuration:read); create a note, POST /v2/notes (note:read-write, object_configuration:read, record_permission:read); list and create statuses, GET and POST /v2/objects/deals/attributes/stage/statuses (object_configuration:read, object_configuration:read-write); list workspace members, GET /v2/workspace_members (user_management:read).",
+    "Objects and attribute slugs: https://docs.attio.com/docs/standard-objects/standard-objects-people (email_addresses, name, job_title, linkedin, company), .../standard-objects-companies (domains, name), .../standard-objects-deals (name, stage, owner, associated_people, associated_company).",
+    "Value formats: a personal name as \"Last, First\" (attribute-types-personal-name); email addresses and domains as lists of strings; a record reference to a person or company as their email address or domain (attribute-types-record-reference); a status by its title, read at values.stage[0].status.title (attribute-types-status); an owner as {referenced_actor_type: workspace-member, referenced_actor_id} (attribute-types-actor-reference); filtering by a record reference with target_object and target_record_id (attribute-types-record-reference, filtering)."
+  ],
+  "mapping": {
+    "contact_upsert": {
+      "http": {
+        "method": "PUT",
+        "path": "/objects/people/records?matching_attribute=email_addresses",
+        "body": {
+          "data": {
+            "values": {
+              "email_addresses": ["{{contact.email}}"],
+              "name": "{{contact.name_last_first?}}",
+              "job_title": "{{contact.title?}}",
+              "linkedin": "{{contact.linkedin_url?}}",
+              "company": ["{{account.domain?}}"]
+            }
+          }
+        },
+        "id_path": "data.id.record_id"
+      }
+    },
+    "account_upsert": {
+      "http": {
+        "method": "PUT",
+        "path": "/objects/companies/records?matching_attribute=domains",
+        "body": {
+          "data": {
+            "values": {
+              "domains": ["{{account.domain}}"],
+              "name": "{{account.name?}}"
+            }
+          }
+        },
+        "id_path": "data.id.record_id"
+      }
+    },
+    "activity_log": {
+      "http": {
+        "method": "POST",
+        "path": "/notes",
+        "body": {
+          "data": {
+            "parent_object": "people",
+            "parent_record_id": "{{contact.crm_id}}",
+            "title": "{{activity.title}}",
+            "format": "plaintext",
+            "content": "{{activity.text}}"
+          }
+        },
+        "id_path": "data.id.note_id"
+      }
+    },
+    "deal_stage": {
+      "stage_map": {
+        "SENT": "Contacted",
+        "REPLIED": "Replied",
+        "MEETING": "Meeting booked",
+        "NOT_A_FIT": "Lost: not a fit"
+      },
+      "http": {
+        "read": {
+          "method": "POST",
+          "path": "/objects/deals/records/query",
+          "body": {
+            "filter": {
+              "associated_people": {
+                "target_object": "people",
+                "target_record_id": "{{contact.crm_id}}"
+              }
+            },
+            "sorts": [
+              {
+                "attribute": "created_at",
+                "direction": "desc"
+              }
+            ],
+            "limit": 50
+          }
+        },
+        "update": {
+          "method": "PATCH",
+          "path": "/objects/deals/records/{{deal.id}}",
+          "body": {
+            "data": {
+              "values": {
+                "stage": "{{stage.crm}}"
+              }
+            }
+          },
+          "id_path": "data.id.record_id"
+        },
+        "create": {
+          "method": "POST",
+          "path": "/objects/deals/records",
+          "body": {
+            "data": {
+              "values": {
+                "name": "{{deal.name}}",
+                "stage": "{{stage.crm}}",
+                "owner": [
+                  {
+                    "referenced_actor_type": "workspace-member",
+                    "referenced_actor_id": "{{crm.owner_member_id}}"
+                  }
+                ],
+                "associated_people": ["{{contact.email}}"],
+                "associated_company": ["{{account.domain?}}"]
+              }
+            }
+          },
+          "id_path": "data.id.record_id"
+        },
+        "list_path": "data",
+        "id_path": "id.record_id",
+        "stage_path": "values.stage.0.status.title",
+        "closed_stages": [
+          "Won",
+          "Won 🎉",
+          "Lost",
+          "Lost: not a fit"
+        ],
+        "won_stages": ["Won", "Won 🎉"]
+      }
+    },
+    "setup": {
+      "statuses": {
+        "path": "/objects/deals/attributes/stage/statuses?show_archived=true",
+        "list_path": "data",
+        "id_path": "id.status_id",
+        "name_path": "title",
+        "archived_path": "is_archived"
+      },
+      "create_status": {
+        "method": "POST",
+        "path": "/objects/deals/attributes/stage/statuses",
+        "body": {
+          "data": {
+            "title": "{{stage.title}}"
+          }
+        },
+        "id_path": "data.id.status_id"
+      },
+      "members": {
+        "path": "/workspace_members",
+        "list_path": "data",
+        "id_path": "id.workspace_member_id",
+        "name_path": "email_address",
+        "inactive_path": "access_level",
+        "inactive_values": ["suspended"]
+      }
+    }
+  },
+  "instructions_md": "Attio over its REST API, synced by the CRM sync workflow (gtm-crm-sync) with no model and no machine: every verb is an HTTP request this mapping renders (a path relative to https://api.attio.com/v2, which the request cannot leave), sent through a saved Attio connection: connect Attio in Settings, Integrations, with an Attio API key, which no step or model sees.\n\nBefore it syncs, the workflow sets Attio up once: it creates the deal stages the stage map names that the pipeline lacks (Contacted, Replied, Meeting booked, Lost: not a fit; compared case-insensitively, and an archived one is never recreated) and finds the deals' owner among the workspace members by the workflow's owner_email input (it refuses while that is empty).\n\nDeal stages: the person's open deal is moved only from the stage GTM set last; a stage a person set in Attio is left alone (the row is SKIPPED, saying which). With no open deal, one is created at the stage, owned by the setup's owner, with the person and their company; unless their newest deal is won (a sale is not reopened). GTM never sets Won and never writes a deal's value.\n\nThe token needs these Attio scopes: record_permission:read-write, object_configuration:read-write, note:read-write, user_management:read.\n\nA CRM sync made from an earlier version of its template reads the token from the hosted workflow secret ATTIO_SECRET instead, and keeps working. For that one, the owner step is a person's: Only once your organization has approved secret access for this workflow may an org owner or admin run reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET — an agent never runs it."
+}

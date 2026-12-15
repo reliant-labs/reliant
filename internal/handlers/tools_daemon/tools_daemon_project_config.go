@@ -200,7 +200,7 @@ func (s *Service) projectForAnnouncedPath(ctx context.Context, conn *daemonConne
 			if row == nil || normalizeProjectPath(row.Path) != path {
 				continue
 			}
-			project, err := s.deps.Repo.GetProjectWithUserCheck(ctx, row.ProjectID, conn.userID)
+			project, err := s.deps.Access.GetProjectWithUserCheck(ctx, row.ProjectID, conn.userID)
 			if err == nil && project != nil && scope.Includes(project.OrgID) {
 				return project
 			}
@@ -228,6 +228,13 @@ func (s *Service) projectForAnnouncedPath(ctx context.Context, conn *daemonConne
 // path is where the daemon announced the checkout: its path ON THAT MACHINE,
 // which is the one to read forge.yaml at.
 func (s *Service) learnForgeNameForProject(ctx context.Context, conn *daemonConnection, project *db.Project, path string) {
+	s.readForgeFactsAsync(ctx, conn, project, path, 0)
+}
+
+// readForgeFactsAsync is learnForgeNameForProject with the forge-app refresh
+// skipped while every repo had a complete scan within appsStaleAfter (0
+// always asks; projectfacts.RefreshForgeApps).
+func (s *Service) readForgeFactsAsync(ctx context.Context, conn *daemonConnection, project *db.Project, path string, appsStaleAfter time.Duration) {
 	if conn == nil || project == nil {
 		return
 	}
@@ -244,13 +251,16 @@ func (s *Service) learnForgeNameForProject(ctx context.Context, conn *daemonConn
 			case <-readCtx.Done():
 			}
 		}()
-		sender := connCommandSender{svc: s, conn: conn}
-		projectfacts.LearnForgeName(readCtx, sender,
-			s.deps.Repo, conn.userID, conn.daemonID, project.ID, path)
-		// And every forge app in the clone's repos, off the same disk.
-		projectfacts.RefreshForgeApps(readCtx, sender,
-			s.deps.Repo, conn.userID, conn.daemonID, project.ID, path, 0)
+		s.readForgeFacts(readCtx, conn, project, path, appsStaleAfter)
 	}()
+}
+
+func (s *Service) readForgeFacts(ctx context.Context, conn *daemonConnection, project *db.Project, path string, appsStaleAfter time.Duration) {
+	sender := connCommandSender{svc: s, conn: conn}
+	projectfacts.LearnForgeName(ctx, sender,
+		s.deps.Repo, conn.userID, conn.daemonID, project.ID, path)
+	projectfacts.RefreshForgeApps(ctx, sender,
+		s.deps.Repo, conn.userID, conn.daemonID, project.ID, path, appsStaleAfter)
 }
 
 // connCommandSender adapts one daemon CONNECTION to the ForgeNameReader that
@@ -357,6 +367,10 @@ func (s *Service) handleProjectConfigDelta(ctx context.Context, conn *daemonConn
 	}
 
 	project, err := s.ensureOwnedProjectForPath(ctx, conn, projectPath, nil)
+	if errors.Is(err, errProjectPathDismissed) {
+		s.unwatchDismissedPath(conn, projectPath)
+		return nil
+	}
 	if errors.Is(err, errProjectDetached) {
 		return nil
 	}
@@ -404,6 +418,9 @@ func (s *Service) persistProjectConfigSnapshot(ctx context.Context, conn *daemon
 	}
 
 	project, err := s.ensureOwnedProjectForPath(ctx, conn, projectPath, nil)
+	if errors.Is(err, errProjectPathDismissed) {
+		s.unwatchDismissedPath(conn, projectPath)
+	}
 	if errors.Is(err, errProjectDetached) {
 		logging.DebugContext(ctx, "[ToolsDaemon] Dropped a config snapshot of a project detached from this machine",
 			"projectPath", projectPath, "daemonID", conn.daemonID)
@@ -462,6 +479,7 @@ func (s *Service) persistProjectConfigSnapshot(ctx context.Context, conn *daemon
 			"projectID", project.ID, "daemonID", conn.daemonID)
 	}
 	if err == nil && stored {
+		s.recordSnapshotForgeFacts(ctx, conn, project, projectPath, snapshot)
 		// The checkout's git flag rides on the snapshot (tools_daemon_git_flag.go).
 		s.reconcileSnapshotGitRepo(ctx, conn, project, projectPath, snapshot)
 	}
@@ -689,6 +707,15 @@ func (s *Service) resolveProjectForPath(ctx context.Context, conn *daemonConnect
 		remoteClaimed = claimed
 	}
 
+	// A folder whose project the user deleted stays theirs to recreate:
+	// the machine keeps reporting it (its config watcher, its working
+	// directory), and read as new it would bring the project back.
+	if dismissed, err := s.pathDismissed(ctx, conn, path, scope); err != nil {
+		return nil, false, err
+	} else if dismissed {
+		return nil, false, errProjectPathDismissed
+	}
+
 	// ospath.Base, not filepath.Base: on a Linux server the latter returns
 	// `C:\Users\sean\src\proj` whole, so a Windows daemon's discovered
 	// project would be named after its entire path.
@@ -727,7 +754,44 @@ func (s *Service) resolveProjectForPath(ctx context.Context, conn *daemonConnect
 	if err != nil {
 		return nil, false, err
 	}
+	// Every project has its main worktree from birth (ListWorktrees no
+	// longer creates it as it reads). Best effort: the project stands.
+	if err := s.deps.Repo.EnsureMainWorktree(ctx, project.ID); err != nil {
+		logging.WarnContext(ctx, "failed to create the discovered project's main worktree", "error", err, "project_id", project.ID)
+	}
 	return project, true, nil
+}
+
+// errProjectPathDismissed is resolveProjectForPath's answer for a folder
+// whose project the user deleted (project_path_dismissals): like a detached
+// one, nothing is recorded for it, and the config watcher still reporting it
+// is told to stop.
+var errProjectPathDismissed = fmt.Errorf("the project at this path was deleted: %w", errProjectDetached)
+
+// pathDismissed reports whether the connection's user deleted a project at
+// path in the org a project created for it would be in: the machine's, or
+// the scope's when the machine's is not known.
+func (s *Service) pathDismissed(ctx context.Context, conn *daemonConnection, path string, scope *core.OrgScope) (bool, error) {
+	if s.deps.Dismissals == nil {
+		return false, nil
+	}
+	keys := []string{strings.TrimSpace(conn.orgID)}
+	if scope != nil && scope.OrgID != keys[0] {
+		keys = append(keys, scope.OrgID)
+	}
+	return s.deps.Dismissals.ProjectPathDismissed(ctx, conn.userID, keys, path)
+}
+
+// unwatchDismissedPath tells the machine to stop watching the config of a
+// folder whose project the user deleted, so it stops reporting it. Best
+// effort: the gateway ignores its reports either way.
+func (s *Service) unwatchDismissedPath(conn *daemonConnection, path string) {
+	msg := &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_UnwatchProjectConfigs{
+		UnwatchProjectConfigs: &reliantv1.UnwatchProjectConfigsRequest{ProjectPath: path},
+	}}
+	if err := s.sendToConn(conn, msg); err != nil {
+		logging.Debug(LOG_PREFIX_TOOLS_DAEMON+" Could not unwatch a deleted project's folder", "error", err, "projectPath", path, "daemonID", conn.daemonID)
+	}
 }
 
 // discoveredRemote is the git remote a daemon reported for a discovered
@@ -910,7 +974,7 @@ func (s *Service) machineCheckoutAt(ctx context.Context, conn *daemonConnection,
 		if row == nil || ospath.Clean(row.Path) != want {
 			continue
 		}
-		project, err := s.deps.Repo.GetProjectWithUserCheck(ctx, row.ProjectID, conn.userID)
+		project, err := s.deps.Access.GetProjectWithUserCheck(ctx, row.ProjectID, conn.userID)
 		if err == nil && project != nil && scope.Includes(project.OrgID) {
 			return project, nil
 		}

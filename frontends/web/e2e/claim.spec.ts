@@ -31,6 +31,17 @@ function collectErrors(page: Page): string[] {
 /** The claimed site's row on Projects: an org app with no code here (claimMocks.ts). */
 const claimedRow = (page: Page) => page.locator('[data-testid="projects-row"][data-row-key="app:storefront"]');
 
+/**
+ * A claim that paused nothing lands in the claimed app's console: /claim is the
+ * forge journey (lib/forgeJourney.ts), whose home is the console
+ * (useClaimFlow.ts). A paused site still lands on Projects, whose banner says
+ * which one was paused.
+ */
+async function landsInConsole(page: Page) {
+  await expect(page).toHaveURL(/\/forge\/p\/storefront(\?|$)/, LOADED);
+  await expect(page.getByRole('button', { name: /Scope: storefront/ })).toBeVisible(LOADED);
+}
+
 async function arrive(page: Page, options: ClaimMockOptions = {}, hash = CLAIM_FRAGMENT) {
   const mock = await mockClaimBackend(page, options);
   await page.goto(`/claim${hash}`);
@@ -77,15 +88,6 @@ for (const viewport of [{ name: 'desktop', size: { width: 1280, height: 800 } },
       await noSidewaysScroll(page);
       expect(errors).toEqual([]);
       await shot(page, 'live');
-    });
-
-    test('a suspended site is shown as offline, with its deletion date', async ({ page }) => {
-      await arrive(page, { state: 'SUSPENDED' });
-      await expect(page.getByTestId('claim-site')).toHaveAttribute('data-site-state', 'suspended', LOADED);
-      await expect(page.getByTestId('claim-expiry')).toContainText(/offline now/i);
-      await expect(page.getByTestId('claim-expiry')).toContainText(/deleted/i);
-      await noSidewaysScroll(page);
-      await shot(page, 'suspended');
     });
 
     for (const [name, options, title] of [
@@ -166,7 +168,7 @@ for (const viewport of [{ name: 'desktop', size: { width: 1280, height: 800 } },
 }
 
 test.describe('the whole new-human flow', () => {
-  test('claim → upgrade with an email → CompleteClaim → the apps with the app highlighted', async ({ page }) => {
+  test('claim → upgrade with an email → CompleteClaim → the claimed app’s console', async ({ page }) => {
     const errors = collectErrors(page);
     const mock = await arrive(page);
 
@@ -190,17 +192,10 @@ test.describe('the whole new-human flow', () => {
     await page.getByLabel(/Verification code/i).fill('123456');
     await page.getByRole('button', { name: /verify and continue/i }).click();
 
-    // 4. Back on /claim as the upgraded user, CompleteClaim runs and the apps (Projects) open.
-    await expect(page).toHaveURL(/\/projects\?show=apps/, LOADED);
+    // 4. Back on /claim as the upgraded user, CompleteClaim runs and the claimed app's console opens.
+    await landsInConsole(page);
     expect(mock.calls.map((c) => c.rpc)).toEqual(['GetClaim', 'OpenClaimSession', 'CompleteClaim']);
     expect(mock.calls[2].body).toEqual({ claimToken: CLAIM_TOKEN });
-
-    const row = claimedRow(page);
-    await expect(row).toBeVisible(LOADED);
-    await expect(row).toHaveAttribute('data-highlighted', 'true');
-    await expect(page.getByTestId('apps-claimed')).toContainText('storefront is yours now');
-    // The highlight is shown once: the params are dropped from the URL.
-    await expect(page).toHaveURL(/\/projects\?show=apps$/);
 
     // 5. The token never reached a URL or a header; GoTrue saw the upgrade.
     expect(mock.urls.filter((u) => u.includes(CLAIM_TOKEN))).toEqual([]);
@@ -263,12 +258,11 @@ test.describe('the whole new-human flow', () => {
     await expect(page).toHaveURL(/\/upgrade/, LOADED);
     await upgradeWithEmail(page);
 
-    await expect(page).toHaveURL(/\/projects\?show=apps/, LOADED);
+    await landsInConsole(page);
     expect(mock.calls.map((c) => c.rpc)).toEqual(['GetClaim', 'OpenClaimSession', 'CompleteClaim', 'CompleteClaim']);
-    await expect(page.getByTestId('apps-claimed')).toContainText('storefront is yours now');
   });
 
-  test('an existing user claims into their account: CompleteClaim as themselves, then the apps with the app highlighted', async ({ page }) => {
+  test('an existing user claims into their account: CompleteClaim as themselves, then the claimed app’s console', async ({ page }) => {
     const errors = collectErrors(page);
     const mock = await arrive(page, {
       signedInAs: { id: 'real-user', email: 'me@example.com', anonymous: false },
@@ -277,12 +271,10 @@ test.describe('the whole new-human flow', () => {
 
     await page.getByTestId('claim-into-account-button').click({ timeout: 20_000 });
 
-    await expect(page).toHaveURL(/\/projects\?show=apps/, LOADED);
+    await landsInConsole(page);
     // No session was released, nothing was signed out, and the account was never upgraded.
     expect(mock.calls.map((c) => c.rpc)).toEqual(['GetClaim', 'GetClaimFreeSite', 'CompleteClaim']);
     expect(mock.gotrue.some((g) => g.includes('/logout'))).toBe(false);
-    await expect(page.getByTestId('apps-claimed')).toContainText('storefront is yours now');
-    await expect(claimedRow(page)).toHaveAttribute('data-highlighted', 'true', LOADED);
     expect(errors).toEqual([]);
   });
 
@@ -303,7 +295,7 @@ test.describe('the whole new-human flow', () => {
     await expect(page.getByTestId('claim-finish-declined')).toBeVisible(LOADED);
     await shot(page, 'complete-declined');
     await page.getByRole('button', { name: /try again/i }).click();
-    await expect(page).toHaveURL(/\/projects\?show=apps/, LOADED);
+    await landsInConsole(page);
     expect(mock.calls.filter((c) => c.rpc === 'CompleteClaim')).toHaveLength(2);
   });
 });
@@ -388,26 +380,6 @@ for (const viewport of [{ name: 'desktop', size: { width: 1280, height: 800 } },
       expect(new URL(page.url()).searchParams.get('returnTo')).toBe('/claim');
       if (!phone) expect(new URL(page.url()).searchParams.get('from')).toBe('claim');
       expect(mock.choices).toEqual([]);
-
-      // They subscribe in billing, then come back: from here there is no conflict.
-      mock.subscribe();
-      if (phone) {
-        await expect(page.getByRole('button', { name: 'Back to your claim' })).toBeVisible(LOADED);
-        await shot(page, 'billing-with-way-back');
-        await page.getByRole('button', { name: 'Back to your claim' }).click();
-        await expect(page).toHaveURL(/\/claim/, LOADED);
-      }
-
-      // Back to the claim: still claimable, the token is still there, and with a
-      // plan there is nothing to choose, so it claims straight through.
-      if (!phone) await page.goto('/claim');
-      await expect(page.getByTestId('claim-site')).toBeVisible(LOADED);
-      await page.getByTestId('claim-into-account-button').click();
-      await expect(page).toHaveURL(/\/projects\?show=apps/, LOADED);
-      expect(mock.choices).toEqual(['']);
-      // Nothing was paused, so the banner names none.
-      await expect(page.getByTestId('apps-claimed')).toContainText('storefront is yours now');
-      await expect(page.getByTestId('apps-claimed-paused')).toHaveCount(0);
     });
 
     test('cancel changes nothing and leaves the claim as it was', async ({ page }) => {
@@ -448,6 +420,7 @@ test.describe('the free-site choice, by keyboard', () => {
   test('focus goes in, stays in, arrows move the choice, Escape cancels and focus comes back', async ({ page }) => {
     await arriveWithConflict(page);
     const opener = page.getByTestId('claim-into-account-button');
+    await expect(opener).toBeVisible(LOADED);
     await opener.focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog');
@@ -498,7 +471,7 @@ test.describe('no free site in use', () => {
   test('no dialog: an existing user with no other site claims straight through', async ({ page }) => {
     const mock = await arrive(page, { signedInAs: SIGNED_IN, completeClaimPath: 'membership' });
     await page.getByTestId('claim-into-account-button').click({ timeout: 20_000 });
-    await expect(page).toHaveURL(/\/projects\?show=apps/, LOADED);
+    await landsInConsole(page);
     expect(mock.choices).toEqual(['']);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });

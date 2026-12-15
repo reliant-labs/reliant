@@ -68,7 +68,7 @@ const CREDIT_LINE: CheckoutLine = {
 const COMPUTE_LINE: CheckoutLine = {
   kind: "compute",
   label: "Cloud machine",
-  detail: "A Reliant-hosted machine.",
+  detail: "A Reliant Cloud machine.",
   amountCents: 2000,
   recurring: true,
   covered: false,

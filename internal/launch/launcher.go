@@ -235,8 +235,10 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 	userContent, systemMessages, hasUserContent := splitSeedMessages(spec.Messages)
 	seed := seedContent{userContent: userContent, systemMessages: systemMessages, hasUserContent: hasUserContent}
 
-	// Require at least one user message or attachments
-	if !hasUserContent && len(spec.Attachments) == 0 {
+	// Explicit workflow starts need no fabricated user turn. Interactive chat
+	// starts still require user content, even when they name a workflow.
+	workflowStart := ev.Kind == core.TriggerEventKindAgentStartRun && spec.Workflow != ""
+	if !hasUserContent && len(spec.Attachments) == 0 && !workflowStart {
 		return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
 	}
 
@@ -355,8 +357,11 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		AppName:   spec.AppName,
 		// The group the chat was started on, for display only.
 		ProjectGroupID: spec.ProjectGroupID,
-		WorkflowName:   &workflowName,
-		State:          db.ChatStateIdle,
+		// The Engine end user the chat is started for; its runs inherit it
+		// on insert (workflows_inherit_chat_org).
+		EndUserID:    spec.EndUserID,
+		WorkflowName: &workflowName,
+		State:        db.ChatStateIdle,
 		// Who started it decides whether it is a conversation (the chat
 		// list) or a run (Runs), for the life of the chat.
 		Origin: core.ChatOriginOf(ev.Kind),
@@ -378,6 +383,18 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		chat.TriggerID = &triggerID
 	}
 
+	// A project with no checkout (projects.no_checkout) is on no machine:
+	// every chat and run in it runs with no machine, whether or not the
+	// caller said so, and one naming a machine is refused.
+	if project.NoCheckout {
+		if spec.DaemonID != "" || spec.MachinePool != nil {
+			return nil, &ValidationError{
+				Kind:   ValidationFailedPrecondition,
+				Reason: "this project has no checkout on any machine, so its chats run with no machine: omit daemon_id",
+			}
+		}
+		spec.NoMachine = true
+	}
 	chat.NoMachine = spec.NoMachine
 	if spec.MachinePool != nil {
 		if spec.NoMachine || spec.DaemonID == "" {

@@ -1,0 +1,1783 @@
+openapi: 3.1.0
+info:
+  title: Reliant Engine API
+  description: |-
+    Reliant Engine (reliant.engine.v1): run published workflows for your own
+    end users. Served as REST/JSON at these paths, and as Connect and gRPC.
+    A run's events stream as server-sent events from
+    GET /engine/v1/runs/{run_id}/events (Connect: EngineRunService.StreamRunEvents).
+    Authenticate with your app's API key: `Authorization: Bearer rlat_...`.
+  version: v1
+paths:
+  /engine/v1/approvals/{approvalId}:decide:
+    post:
+      tags:
+        - reliant.engine.v1.EngineApprovalService
+      summary: |-
+        Decide approves or denies one pending approval, as the end user of the
+         caller's session token.
+      description: |-
+        It is safe to retry: deciding an approval again the same way (the same
+         decision and comment) answers with the recorded decision and `replayed`
+         set. Deciding it differently, or deciding one that was decided
+         otherwise (it expired, its run ended), is FAILED_PRECONDITION with
+         reason `approval_not_pending`. The same idempotency_key with a different
+         request is ALREADY_EXISTS, reason `idempotency_key_reused`.
+
+         forge:custom — decides an approval through the shared approval seam
+      operationId: reliant.engine.v1.EngineApprovalService.Decide
+      parameters:
+        - name: approvalId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: approval_id
+            maxLength: 64
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                decision:
+                  not:
+                    enum:
+                      - DECISION_UNSPECIFIED
+                  title: decision
+                  $ref: '#/components/schemas/reliant.engine.v1.Decision'
+                comment:
+                  type:
+                    - string
+                    - "null"
+                  title: comment
+                  maxLength: 2000
+                  description: |-
+                    Comment is the end user's reason, recorded with the decision. A denial's
+                     comment is what the run's agent is told.
+                idempotencyKey:
+                  type:
+                    - string
+                    - "null"
+                  title: idempotency_key
+                  maxLength: 255
+                  minLength: 1
+                  description: |-
+                    IdempotencyKey names this decision for a retry: the same key with a
+                     different request is refused (ALREADY_EXISTS, idempotency_key_reused).
+              title: DecideRequest
+              additionalProperties: false
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.DecideResponse'
+  /engine/v1/end-users:
+    get:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: ListEndUsers
+      description: |-
+        ListEndUsers lists the key's organization's end users, by external_id.
+         forge:custom — pages the app key's organization's end users by external id
+      operationId: reliant.engine.v1.EngineEndUserService.ListEndUsers
+      parameters:
+        - name: pageSize
+          in: query
+          description: At most 200; 0 is 50.
+          schema:
+            type: integer
+            title: page_size
+            maximum: 200
+            minimum: 0
+            format: int32
+        - name: pageToken
+          in: query
+          description: The next_page_token of the previous page; empty for the first.
+          schema:
+            type: string
+            title: page_token
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.ListEndUsersResponse'
+    post:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: UpsertEndUser
+      description: |-
+        UpsertEndUser creates the end user with this external_id in the key's
+         organization, or replaces its display_name and metadata with the
+         request's (unset clears them). Calling it again with the same request
+         changes nothing. A run naming an end user that does not exist yet creates
+         it too, with no display name or metadata.
+         forge:custom — creates or replaces an end user of the app key's organization
+      operationId: reliant.engine.v1.EngineEndUserService.UpsertEndUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/reliant.engine.v1.UpsertEndUserRequest'
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.UpsertEndUserResponse'
+  /engine/v1/end-users/{endUserId}:
+    get:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: GetEndUser
+      description: |-
+        GetEndUser returns one end user of the key's organization, by id or by
+         external_id. Any other is NOT_FOUND.
+         forge:custom — reads an end user of the app key's organization by id or external id
+      operationId: reliant.engine.v1.EngineEndUserService.GetEndUser
+      parameters:
+        - name: endUserId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: end_user_id
+            maxLength: 128
+            minLength: 1
+        - name: externalId
+          in: query
+          schema:
+            type: string
+            title: external_id
+            maxLength: 256
+            minLength: 1
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.GetEndUserResponse'
+    delete:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: DeleteEndUser
+      description: |-
+        DeleteEndUser deletes an end user: its session tokens stop working at
+         once, its chats and runs keep running as the app's but no longer name it,
+         and its stored data is destroyed. A missing end user is NOT_FOUND.
+         forge:custom — revokes the end user's session tokens, then deletes it and its attribution
+      operationId: reliant.engine.v1.EngineEndUserService.DeleteEndUser
+      parameters:
+        - name: endUserId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: end_user_id
+            maxLength: 128
+            minLength: 1
+        - name: externalId
+          in: query
+          schema:
+            type: string
+            title: external_id
+            maxLength: 256
+            minLength: 1
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.DeleteEndUserResponse'
+  /engine/v1/end-users/{endUserId}/session-tokens:
+    post:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: CreateSessionToken
+      description: |-
+        CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access
+         token bound to one end user of the key's organization, for at most an
+         hour, carrying a subset of the end-user session scopes (`runs:read`,
+         `approvals:decide`, `questions:answer`). It reaches only that end user's
+         runs, and it can never mint, exchange or widen a token itself. Revoking
+         the app key, or deleting the end user, ends it. `runs:read` needs the app
+         key to hold `runs:read`. The secret is returned exactly once.
+         forge:custom — exchanges the app key for an attenuated token bound to one end user
+      operationId: reliant.engine.v1.EngineEndUserService.CreateSessionToken
+      parameters:
+        - name: endUserId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: end_user_id
+            maxLength: 128
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              not:
+                anyOf:
+                  - required:
+                      - endUserId
+                      - externalId
+                  - not:
+                      anyOf:
+                        - required:
+                            - endUserId
+                        - required:
+                            - externalId
+              properties:
+                externalId:
+                  type: string
+                  title: external_id
+                  maxLength: 256
+                  minLength: 1
+                scopes:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                      - runs:read
+                      - approvals:decide
+                      - questions:answer
+                  title: scopes
+                  maxItems: 3
+                  minItems: 1
+                  uniqueItems: true
+                  description: |-
+                    A non-empty subset of `runs:read`, `approvals:decide` and
+                     `questions:answer`.
+                ttl:
+                  title: ttl
+                  description: |
+                    How long the token lives: 1s to 1h. Unset is 1h.
+                    duration.gte = 1s
+                    duration.lte = 3600s
+                  $ref: '#/components/schemas/google.protobuf.Duration'
+              title: CreateSessionTokenRequest
+              additionalProperties: false
+              description: Exactly one of `endUserId`, `externalId` must be set.
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.CreateSessionTokenResponse'
+  /engine/v1/end-users:lookup:
+    get:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: GetEndUser
+      description: |-
+        GetEndUser returns one end user of the key's organization, by id or by
+         external_id. Any other is NOT_FOUND.
+         forge:custom — reads an end user of the app key's organization by id or external id
+      operationId: reliant.engine.v1.EngineEndUserService.GetEndUser2
+      parameters:
+        - name: endUserId
+          in: query
+          schema:
+            type: string
+            title: end_user_id
+            maxLength: 128
+            minLength: 1
+        - name: externalId
+          in: query
+          schema:
+            type: string
+            title: external_id
+            maxLength: 256
+            minLength: 1
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.GetEndUserResponse'
+    delete:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: DeleteEndUser
+      description: |-
+        DeleteEndUser deletes an end user: its session tokens stop working at
+         once, its chats and runs keep running as the app's but no longer name it,
+         and its stored data is destroyed. A missing end user is NOT_FOUND.
+         forge:custom — revokes the end user's session tokens, then deletes it and its attribution
+      operationId: reliant.engine.v1.EngineEndUserService.DeleteEndUser2
+      parameters:
+        - name: endUserId
+          in: query
+          schema:
+            type: string
+            title: end_user_id
+            maxLength: 128
+            minLength: 1
+        - name: externalId
+          in: query
+          schema:
+            type: string
+            title: external_id
+            maxLength: 256
+            minLength: 1
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.DeleteEndUserResponse'
+  /engine/v1/pending:
+    get:
+      tags:
+        - reliant.engine.v1.EngineApprovalService
+      summary: |-
+        ListPending lists the approvals and questions the caller's runs are
+         waiting on, oldest first, paged by page_token.
+      description: forge:custom — a projection over approvals and questions, not an entity table
+      operationId: reliant.engine.v1.EngineApprovalService.ListPending
+      parameters:
+        - name: endUser
+          in: query
+          description: |-
+            EndUser narrows the list to one end user's runs (the app's own id for
+             them). An end-user session token always lists only its own.
+          schema:
+            type: string
+            title: end_user
+            maxLength: 255
+            minLength: 1
+        - name: runId
+          in: query
+          description: RunId narrows the list to one run.
+          schema:
+            type: string
+            title: run_id
+            maxLength: 64
+            minLength: 1
+        - name: pageSize
+          in: query
+          description: 'PageSize is the most items to return: 50 when unset, at most 200.'
+          schema:
+            type: integer
+            title: page_size
+            maximum: 200
+            minimum: 0
+            format: int32
+        - name: pageToken
+          in: query
+          description: |-
+            PageToken continues a list from the previous response's
+             next_page_token.
+          schema:
+            type: string
+            title: page_token
+            maxLength: 512
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.ListPendingResponse'
+  /engine/v1/questions/{questionId}:answer:
+    post:
+      tags:
+        - reliant.engine.v1.EngineApprovalService
+      summary: |-
+        Answer answers one pending question, as the end user of the caller's
+         session token. Answering it again with the same response answers with
+         the recorded answer and `replayed` set; a different response to an
+         answered question is FAILED_PRECONDITION, reason `question_not_pending`.
+      description: forge:custom — answers a question through the shared question seam
+      operationId: reliant.engine.v1.EngineApprovalService.Answer
+      parameters:
+        - name: questionId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: question_id
+            maxLength: 64
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                response:
+                  title: response
+                  description: |-
+                    Response is the answer: for an ask_user question,
+                     {"answers": [{"question": ..., "selected": [...], "freetext": ...}]},
+                     or {"reply": "..."} for a free-form reply.
+                  $ref: '#/components/schemas/google.protobuf.Struct'
+                idempotencyKey:
+                  type:
+                    - string
+                    - "null"
+                  title: idempotency_key
+                  maxLength: 255
+                  minLength: 1
+              title: AnswerRequest
+              required:
+                - response
+              additionalProperties: false
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.AnswerResponse'
+  /engine/v1/runs:
+    get:
+      tags:
+        - reliant.engine.v1.EngineRunService
+      summary: |-
+        ListRuns lists the runs the caller started, newest first, narrowed by the
+         request's filters and paged by page_token.
+      description: forge:custom — a projection over the run engine (workflows + engine_runs), not an entity table
+      operationId: reliant.engine.v1.EngineRunService.ListRuns
+      parameters:
+        - name: pageSize
+          in: query
+          description: 'PageSize is the most runs to return: 50 when unset, at most 200.'
+          schema:
+            type: integer
+            title: page_size
+            maximum: 200
+            minimum: 0
+            format: int32
+        - name: pageToken
+          in: query
+          description: PageToken is a previous response's next_page_token.
+          schema:
+            type: string
+            title: page_token
+            maxLength: 1024
+        - name: endUser
+          in: query
+          description: EndUser lists only the runs started for this end user.
+          schema:
+            type: string
+            title: end_user
+            maxLength: 255
+        - name: workflow
+          in: query
+          description: Workflow lists only the runs of these workflows.
+          schema:
+            type: array
+            items:
+              type: string
+            title: workflow
+            maxItems: 50
+        - name: status
+          in: query
+          description: Status lists only the runs in one of these statuses.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/reliant.engine.v1.RunStatus'
+            title: status
+            maxItems: 6
+        - name: metadata.key
+          in: query
+          schema:
+            type: string
+            title: key
+        - name: metadata.value
+          in: query
+          schema:
+            type: string
+            title: value
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.ListRunsResponse'
+    post:
+      tags:
+        - reliant.engine.v1.EngineRunService
+      summary: |-
+        StartRun starts a workflow and returns at once with the run, PENDING or
+         RUNNING. It does not wait for the run to finish: follow it with
+         StreamRunEvents, or a webhook.
+      description: |-
+        With idempotency_key, a retry returns the run the first call started
+         (§3.5): see StartRunRequest.idempotency_key.
+      operationId: reliant.engine.v1.EngineRunService.StartRun
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/reliant.engine.v1.StartRunRequest'
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.StartRunResponse'
+  /engine/v1/runs/{runId}:
+    get:
+      tags:
+        - reliant.engine.v1.EngineRunService
+      summary: |-
+        GetRun returns one run as it is now. A run that is not the caller's is
+         NOT_FOUND, never PERMISSION_DENIED, so its existence is not disclosed.
+      description: forge:custom — a projection over the run engine (workflows + engine_runs), not an entity table
+      operationId: reliant.engine.v1.EngineRunService.GetRun
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: run_id
+            minLength: 1
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.GetRunResponse'
+  /engine/v1/runs/{runId}:cancel:
+    post:
+      tags:
+        - reliant.engine.v1.EngineRunService
+      summary: CancelRun
+      description: |-
+        CancelRun hard-stops a run. Terminal by intent: a canceled run cannot be
+         resumed. Canceling a run that has already ended changes nothing and
+         answers with the run as it is.
+      operationId: reliant.engine.v1.EngineRunService.CancelRun
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: run_id
+            minLength: 1
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.CancelRunResponse'
+  /engine/v1/session-tokens:
+    post:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: CreateSessionToken
+      description: |-
+        CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access
+         token bound to one end user of the key's organization, for at most an
+         hour, carrying a subset of the end-user session scopes (`runs:read`,
+         `approvals:decide`, `questions:answer`). It reaches only that end user's
+         runs, and it can never mint, exchange or widen a token itself. Revoking
+         the app key, or deleting the end user, ends it. `runs:read` needs the app
+         key to hold `runs:read`. The secret is returned exactly once.
+         forge:custom — exchanges the app key for an attenuated token bound to one end user
+      operationId: reliant.engine.v1.EngineEndUserService.CreateSessionToken2
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/reliant.engine.v1.CreateSessionTokenRequest'
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.CreateSessionTokenResponse'
+components:
+  schemas:
+    connect-protocol-version:
+      type: number
+      examples:
+        - 1
+      title: Connect-Protocol-Version
+      description: Define the version of the Connect protocol
+      const: 1
+    connect-timeout-header:
+      type: number
+      examples:
+        - 1000
+      title: Connect-Timeout-Ms
+      description: Define the timeout, in ms
+    connect.error:
+      type: object
+      properties:
+        code:
+          type: string
+          examples:
+            - not_found
+          enum:
+            - canceled
+            - unknown
+            - invalid_argument
+            - deadline_exceeded
+            - not_found
+            - already_exists
+            - permission_denied
+            - resource_exhausted
+            - failed_precondition
+            - aborted
+            - out_of_range
+            - unimplemented
+            - internal
+            - unavailable
+            - data_loss
+            - unauthenticated
+          description: The status code, which should be an enum value of [google.rpc.Code][google.rpc.Code].
+        message:
+          type: string
+          description: A developer-facing error message, which should be in English. Any user-facing error message should be localized and sent in the [google.rpc.Status.details][google.rpc.Status.details] field, or localized by the client.
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/connect.error_details.Any'
+          description: A list of messages that carry the error details. There is no limit on the number of messages.
+      title: Connect Error
+      additionalProperties: true
+      description: 'Error type returned by Connect: https://connectrpc.com/docs/go/errors/#http-representation'
+    connect.error_details.Any:
+      type: object
+      properties:
+        type:
+          type: string
+          description: 'A URL that acts as a globally unique identifier for the type of the serialized message. For example: `type.googleapis.com/google.rpc.ErrorInfo`.'
+        value:
+          type: string
+          format: byte
+          description: The Protobuf message, serialized as bytes and base64-encoded. The specific message type is identified by the `type` field.
+        debug:
+          type: object
+          title: Debug
+          additionalProperties: true
+          description: Deserialized error detail payload. The 'type' field indicates the schema. This field is for easier debugging and should not be relied upon for application logic.
+      additionalProperties: true
+      description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message, with an additional debug field for ConnectRPC error details.
+    google.protobuf.Any:
+      type: object
+      properties:
+        '@type':
+          type: string
+          description: A URL/resource name that uniquely identifies the type of the serialized message.
+      additionalProperties: true
+      description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+    google.protobuf.Duration:
+      type: string
+      pattern: ^-?[0-9]+(\.[0-9]{1,9})?s$
+      description: A signed duration in seconds, with up to nine fractional digits and an `s` suffix (for example, `3s` or `-0.001s`).
+    google.protobuf.ListValue:
+      type: array
+      items:
+        $ref: '#/components/schemas/google.protobuf.Value'
+      description: A JSON array whose elements may be any JSON value.
+    google.protobuf.NullValue:
+      type: "null"
+      title: NullValue
+      description: The JSON `null` value.
+    google.protobuf.Struct:
+      type: object
+      additionalProperties:
+        $ref: '#/components/schemas/google.protobuf.Value'
+      description: A JSON object whose property values may be any JSON value.
+    google.protobuf.Timestamp:
+      type: string
+      examples:
+        - "2023-01-15T01:30:15.01Z"
+        - "2024-12-25T12:00:00Z"
+      format: date-time
+      description: A point in time in RFC 3339 format, with up to nanosecond precision. Output uses UTC (`Z`); input may use an offset from UTC.
+    google.protobuf.Value:
+      oneOf:
+        - type: "null"
+        - type: number
+        - type: string
+        - type: boolean
+        - type: array
+        - type: object
+          additionalProperties: true
+      description: 'Any JSON value: `null`, number, string, boolean, array, or object.'
+    google.rpc.Status:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+          description: The status code, which should be an enum value of google.rpc.Code.
+        message:
+          type: string
+          description: A developer-facing error message.
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/google.protobuf.Any'
+          description: A list of messages that carry the error details.
+      description: The Status type defines a logical error model suitable for gRPC and REST APIs.
+    reliant.engine.v1.AnswerRequest:
+      type: object
+      properties:
+        questionId:
+          type: string
+          title: question_id
+          maxLength: 64
+          minLength: 1
+        response:
+          title: response
+          description: |-
+            Response is the answer: for an ask_user question,
+             {"answers": [{"question": ..., "selected": [...], "freetext": ...}]},
+             or {"reply": "..."} for a free-form reply.
+          $ref: '#/components/schemas/google.protobuf.Struct'
+        idempotencyKey:
+          type:
+            - string
+            - "null"
+          title: idempotency_key
+          maxLength: 255
+          minLength: 1
+      title: AnswerRequest
+      required:
+        - response
+      additionalProperties: false
+    reliant.engine.v1.AnswerResponse:
+      type: object
+      properties:
+        questionId:
+          type: string
+          title: question_id
+        answerTime:
+          title: answer_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        replayed:
+          type: boolean
+          title: replayed
+          description: |-
+            Replayed is set when the question was already answered with this
+             response and nothing changed.
+      title: AnswerResponse
+      additionalProperties: false
+    reliant.engine.v1.ApprovalDecision:
+      type: object
+      properties:
+        approvalId:
+          type: string
+          title: approval_id
+        decision:
+          title: decision
+          $ref: '#/components/schemas/reliant.engine.v1.Decision'
+        comment:
+          type: string
+          title: comment
+        decideTime:
+          title: decide_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: ApprovalDecision
+      additionalProperties: false
+      description: ApprovalDecision is a recorded decision.
+    reliant.engine.v1.ApprovalKind:
+      type: string
+      title: ApprovalKind
+      enum:
+        - APPROVAL_KIND_UNSPECIFIED
+        - APPROVAL_KIND_WORKFLOW_STEP
+        - APPROVAL_KIND_TOOL_CALL
+      description: ApprovalKind is what an approval asks about.
+    reliant.engine.v1.CancelRunRequest:
+      type: object
+      properties:
+        runId:
+          type: string
+          title: run_id
+          minLength: 1
+      title: CancelRunRequest
+      additionalProperties: false
+    reliant.engine.v1.CancelRunResponse:
+      type: object
+      properties:
+        run:
+          title: run
+          description: |-
+            Run is the run after the cancel was requested. It reads CANCELED once
+             the stop lands, which can be a moment after this returns.
+          $ref: '#/components/schemas/reliant.engine.v1.Run'
+      title: CancelRunResponse
+      additionalProperties: false
+    reliant.engine.v1.Compute:
+      type: object
+      not:
+        required:
+          - noMachine
+          - daemonId
+      properties:
+        noMachine:
+          type: boolean
+          title: no_machine
+          description: |-
+            NoMachine runs with no machine by design: the run calls models and
+             integrations only, and nothing wakes a daemon. A workflow with a node
+             that needs a machine (a shell command, a file edit) is refused.
+        daemonId:
+          type: string
+          title: daemon_id
+          maxLength: 255
+          minLength: 1
+          description: |-
+            DaemonId runs on one of the app's own machines (bring your own
+             compute): a daemon owned by the calling service account.
+      title: Compute
+      additionalProperties: false
+      description: |-
+        Compute says where a run's tools execute (D7).
+
+        At most one of `noMachine`, `daemonId` may be set.
+    reliant.engine.v1.CreateSessionTokenRequest:
+      type: object
+      not:
+        anyOf:
+          - required:
+              - endUserId
+              - externalId
+          - not:
+              anyOf:
+                - required:
+                    - endUserId
+                - required:
+                    - externalId
+      properties:
+        endUserId:
+          type: string
+          title: end_user_id
+          maxLength: 128
+          minLength: 1
+        externalId:
+          type: string
+          title: external_id
+          maxLength: 256
+          minLength: 1
+        scopes:
+          type: array
+          items:
+            type: string
+            enum:
+              - runs:read
+              - approvals:decide
+              - questions:answer
+          title: scopes
+          maxItems: 3
+          minItems: 1
+          uniqueItems: true
+          description: |-
+            A non-empty subset of `runs:read`, `approvals:decide` and
+             `questions:answer`.
+        ttl:
+          title: ttl
+          description: |
+            How long the token lives: 1s to 1h. Unset is 1h.
+            duration.gte = 1s
+            duration.lte = 3600s
+          $ref: '#/components/schemas/google.protobuf.Duration'
+      title: CreateSessionTokenRequest
+      additionalProperties: false
+      description: Exactly one of `endUserId`, `externalId` must be set.
+    reliant.engine.v1.CreateSessionTokenResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          title: token
+          description: token is the `rlat_` secret, returned exactly once.
+        expiresAt:
+          title: expires_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        scopes:
+          type: array
+          items:
+            type: string
+          title: scopes
+          description: The scopes the token carries.
+        endUserId:
+          type: string
+          title: end_user_id
+        tokenId:
+          type: string
+          title: token_id
+          description: token_id identifies the token without its secret.
+      title: CreateSessionTokenResponse
+      additionalProperties: false
+    reliant.engine.v1.DecideRequest:
+      type: object
+      properties:
+        approvalId:
+          type: string
+          title: approval_id
+          maxLength: 64
+          minLength: 1
+        decision:
+          not:
+            enum:
+              - DECISION_UNSPECIFIED
+          title: decision
+          $ref: '#/components/schemas/reliant.engine.v1.Decision'
+        comment:
+          type:
+            - string
+            - "null"
+          title: comment
+          maxLength: 2000
+          description: |-
+            Comment is the end user's reason, recorded with the decision. A denial's
+             comment is what the run's agent is told.
+        idempotencyKey:
+          type:
+            - string
+            - "null"
+          title: idempotency_key
+          maxLength: 255
+          minLength: 1
+          description: |-
+            IdempotencyKey names this decision for a retry: the same key with a
+             different request is refused (ALREADY_EXISTS, idempotency_key_reused).
+      title: DecideRequest
+      additionalProperties: false
+    reliant.engine.v1.DecideResponse:
+      type: object
+      properties:
+        decision:
+          title: decision
+          $ref: '#/components/schemas/reliant.engine.v1.ApprovalDecision'
+        replayed:
+          type: boolean
+          title: replayed
+          description: |-
+            Replayed is set when the approval was already decided this way and
+             nothing changed.
+      title: DecideResponse
+      additionalProperties: false
+    reliant.engine.v1.Decider:
+      type: string
+      title: Decider
+      enum:
+        - DECIDER_UNSPECIFIED
+        - DECIDER_END_USER
+        - DECIDER_ORG_MEMBER
+      description: |-
+        Decider is who may decide an approval (the run's workflow's
+         `approval.decider`).
+    reliant.engine.v1.Decision:
+      type: string
+      title: Decision
+      enum:
+        - DECISION_UNSPECIFIED
+        - DECISION_APPROVE
+        - DECISION_DENY
+      description: Decision is what an end user decided about an approval.
+    reliant.engine.v1.DeleteEndUserRequest:
+      type: object
+      not:
+        anyOf:
+          - required:
+              - endUserId
+              - externalId
+          - not:
+              anyOf:
+                - required:
+                    - endUserId
+                - required:
+                    - externalId
+      properties:
+        endUserId:
+          type: string
+          title: end_user_id
+          maxLength: 128
+          minLength: 1
+        externalId:
+          type: string
+          title: external_id
+          maxLength: 256
+          minLength: 1
+      title: DeleteEndUserRequest
+      additionalProperties: false
+      description: Exactly one of `endUserId`, `externalId` must be set.
+    reliant.engine.v1.DeleteEndUserResponse:
+      type: object
+      properties:
+        endUserId:
+          type: string
+          title: end_user_id
+          description: The deleted end user's id.
+        revokedTokens:
+          type: string
+          title: revoked_tokens
+          format: int64
+          description: How many live session tokens were revoked.
+      title: DeleteEndUserResponse
+      additionalProperties: false
+    reliant.engine.v1.EndUser:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          description: 'id is Reliant''s id for the end user: what a run and a session token name.'
+        externalId:
+          type: string
+          title: external_id
+          description: |-
+            external_id is the customer's own id for the end user, unique in the
+             organization.
+        displayName:
+          type:
+            - string
+            - "null"
+          title: display_name
+        metadata:
+          type: object
+          title: metadata
+          additionalProperties:
+            type: string
+            title: value
+          description: |-
+            metadata is the customer's own tags (plan, region, ...): at most 16 keys,
+             each key and value at most 256 characters. It is never a security
+             boundary.
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        updatedAt:
+          title: updated_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: EndUser
+      additionalProperties: false
+      description: EndUser is one of an app's end users.
+    reliant.engine.v1.GetEndUserRequest:
+      type: object
+      not:
+        anyOf:
+          - required:
+              - endUserId
+              - externalId
+          - not:
+              anyOf:
+                - required:
+                    - endUserId
+                - required:
+                    - externalId
+      properties:
+        endUserId:
+          type: string
+          title: end_user_id
+          maxLength: 128
+          minLength: 1
+        externalId:
+          type: string
+          title: external_id
+          maxLength: 256
+          minLength: 1
+      title: GetEndUserRequest
+      additionalProperties: false
+      description: Exactly one of `endUserId`, `externalId` must be set.
+    reliant.engine.v1.GetEndUserResponse:
+      type: object
+      properties:
+        endUser:
+          title: end_user
+          $ref: '#/components/schemas/reliant.engine.v1.EndUser'
+      title: GetEndUserResponse
+      additionalProperties: false
+    reliant.engine.v1.GetRunRequest:
+      type: object
+      properties:
+        runId:
+          type: string
+          title: run_id
+          minLength: 1
+      title: GetRunRequest
+      additionalProperties: false
+    reliant.engine.v1.GetRunResponse:
+      type: object
+      properties:
+        run:
+          title: run
+          $ref: '#/components/schemas/reliant.engine.v1.Run'
+      title: GetRunResponse
+      additionalProperties: false
+    reliant.engine.v1.Heartbeat:
+      type: object
+      properties:
+        lastSeq:
+          type: string
+          title: last_seq
+          format: int64
+          description: |-
+            LastSeq is the seq of the last event sent on this stream (after_seq when
+             none was).
+      title: Heartbeat
+      additionalProperties: false
+      description: |-
+        Heartbeat is sent while no event arrives, so a reader (and every proxy
+         between) can tell an idle stream from a dead one.
+    reliant.engine.v1.ListEndUsersRequest:
+      type: object
+      properties:
+        pageSize:
+          type: integer
+          title: page_size
+          maximum: 200
+          minimum: 0
+          format: int32
+          description: At most 200; 0 is 50.
+        pageToken:
+          type: string
+          title: page_token
+          description: The next_page_token of the previous page; empty for the first.
+      title: ListEndUsersRequest
+      additionalProperties: false
+    reliant.engine.v1.ListEndUsersResponse:
+      type: object
+      properties:
+        endUsers:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.EndUser'
+          title: end_users
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: Empty on the last page.
+      title: ListEndUsersResponse
+      additionalProperties: false
+    reliant.engine.v1.ListPendingRequest:
+      type: object
+      properties:
+        endUser:
+          type:
+            - string
+            - "null"
+          title: end_user
+          maxLength: 255
+          minLength: 1
+          description: |-
+            EndUser narrows the list to one end user's runs (the app's own id for
+             them). An end-user session token always lists only its own.
+        runId:
+          type:
+            - string
+            - "null"
+          title: run_id
+          maxLength: 64
+          minLength: 1
+          description: RunId narrows the list to one run.
+        pageSize:
+          type: integer
+          title: page_size
+          maximum: 200
+          minimum: 0
+          format: int32
+          description: 'PageSize is the most items to return: 50 when unset, at most 200.'
+        pageToken:
+          type: string
+          title: page_token
+          maxLength: 512
+          description: |-
+            PageToken continues a list from the previous response's
+             next_page_token.
+      title: ListPendingRequest
+      additionalProperties: false
+    reliant.engine.v1.ListPendingResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.PendingItem'
+          title: items
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: NextPageToken continues the list; "" on the last page.
+      title: ListPendingResponse
+      additionalProperties: false
+    reliant.engine.v1.ListRunsRequest:
+      type: object
+      properties:
+        pageSize:
+          type: integer
+          title: page_size
+          maximum: 200
+          minimum: 0
+          format: int32
+          description: 'PageSize is the most runs to return: 50 when unset, at most 200.'
+        pageToken:
+          type: string
+          title: page_token
+          maxLength: 1024
+          description: PageToken is a previous response's next_page_token.
+        endUser:
+          type:
+            - string
+            - "null"
+          title: end_user
+          maxLength: 255
+          description: EndUser lists only the runs started for this end user.
+        workflow:
+          type: array
+          items:
+            type: string
+          title: workflow
+          maxItems: 50
+          description: Workflow lists only the runs of these workflows.
+        status:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.RunStatus'
+          title: status
+          maxItems: 6
+          description: Status lists only the runs in one of these statuses.
+        metadata:
+          type: object
+          title: metadata
+          maxProperties: 8
+          additionalProperties:
+            type: string
+            title: value
+          description: Metadata lists only the runs tagged with every one of these pairs.
+      title: ListRunsRequest
+      additionalProperties: false
+    reliant.engine.v1.ListRunsResponse:
+      type: object
+      properties:
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.Run'
+          title: runs
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: NextPageToken fetches the next page. Empty on the last.
+      title: ListRunsResponse
+      additionalProperties: false
+    reliant.engine.v1.PendingApproval:
+      type: object
+      properties:
+        approvalId:
+          type: string
+          title: approval_id
+        runId:
+          type: string
+          title: run_id
+          description: RunId is the Engine run (EngineRunService) it belongs to.
+        endUser:
+          type: string
+          title: end_user
+          description: EndUser is the app's own id for the run's end user; "" for none.
+        title:
+          type: string
+          title: title
+        kind:
+          title: kind
+          $ref: '#/components/schemas/reliant.engine.v1.ApprovalKind'
+        decider:
+          title: decider
+          $ref: '#/components/schemas/reliant.engine.v1.Decider'
+        batchId:
+          type: string
+          title: batch_id
+          description: |-
+            BatchId is shared by the approvals one step raised together; "" when it
+             was raised on its own. Each is still decided on its own.
+        createTime:
+          title: create_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: PendingApproval
+      additionalProperties: false
+      description: PendingApproval is an approval a run is waiting on.
+    reliant.engine.v1.PendingItem:
+      type: object
+      not:
+        required:
+          - approval
+          - question
+      properties:
+        approval:
+          title: approval
+          $ref: '#/components/schemas/reliant.engine.v1.PendingApproval'
+        question:
+          title: question
+          $ref: '#/components/schemas/reliant.engine.v1.PendingQuestion'
+      title: PendingItem
+      additionalProperties: false
+      description: |-
+        PendingItem is one thing a run is waiting on.
+
+        At most one of `approval`, `question` may be set.
+    reliant.engine.v1.PendingQuestion:
+      type: object
+      properties:
+        questionId:
+          type: string
+          title: question_id
+        runId:
+          type: string
+          title: run_id
+        endUser:
+          type: string
+          title: end_user
+        nodeId:
+          type: string
+          title: node_id
+          description: NodeId is the workflow step that asked it.
+        details:
+          title: details
+          description: |-
+            Details is the question as it was asked (an ask_user call's questions
+             and their options).
+          $ref: '#/components/schemas/google.protobuf.Struct'
+        async:
+          type: boolean
+          title: async
+          description: Async is set when the asker did not wait for the answer.
+        createTime:
+          title: create_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: PendingQuestion
+      additionalProperties: false
+      description: |-
+        PendingQuestion is a question a run's agent asked and is waiting on (or,
+         when async, asked without waiting).
+    reliant.engine.v1.Run:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          description: 'Id is the run''s id: what GetRun, CancelRun and StreamRunEvents take.'
+        workflow:
+          type: string
+          title: workflow
+          description: Workflow is the workflow the run executes, as StartRun named it.
+        status:
+          title: status
+          $ref: '#/components/schemas/reliant.engine.v1.RunStatus'
+        outcome:
+          type: string
+          title: outcome
+          description: |-
+            Outcome is the verdict the workflow declared for itself ("success",
+             "failure"), a different question from status. Empty when it declared
+             none.
+        endUser:
+          type: string
+          title: end_user
+          description: |-
+            EndUser is the end user the run was started for (StartRunRequest.end_user).
+             Empty when none was named.
+        metadata:
+          type: object
+          title: metadata
+          additionalProperties:
+            type: string
+            title: value
+          description: Metadata is the tags the run was started with.
+        createTime:
+          title: create_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        completeTime:
+          title: complete_time
+          description: |-
+            CompleteTime is when the run reached COMPLETED, FAILED or CANCELED.
+             Unset before then.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: Run
+      additionalProperties: false
+      description: Run is one execution of a workflow.
+    reliant.engine.v1.RunEvent:
+      type: object
+      properties:
+        runId:
+          type: string
+          title: run_id
+        seq:
+          type: string
+          title: seq
+          format: int64
+          description: 'Seq is the event''s position in its run''s log: 1, 2, 3, ... with no gaps.'
+        type:
+          type: string
+          title: type
+          description: |-
+            Type is one of the closed, versioned set: run.started, run.paused,
+             run.resumed, run.completed, run.failed, run.canceled, node.started,
+             node.completed, node.failed, approval.requested, approval.decided,
+             question.asked, question.answered, message.delta, message.completed,
+             tool.called, budget.exceeded. A reader ignores a type it does not know:
+             the set grows within v1.
+        version:
+          type: integer
+          title: version
+          format: int32
+          description: Version is the version of type's payload shape.
+        workflowId:
+          type: string
+          title: workflow_id
+          description: |-
+            WorkflowId is the (sub)workflow of the run that wrote the event: the run
+             itself, or a workflow it started.
+        payload:
+          title: payload
+          description: Payload is the event's body. It never carries a credential.
+          $ref: '#/components/schemas/google.protobuf.Struct'
+        occurTime:
+          title: occur_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: RunEvent
+      additionalProperties: false
+      description: |-
+        RunEvent is one event of a run's log (§3.4): append-only, one log per run,
+         with a dense, monotonic seq a reader resumes from. The same event is what an
+         outbound webhook delivers.
+    reliant.engine.v1.RunStatus:
+      type: string
+      title: RunStatus
+      enum:
+        - RUN_STATUS_UNSPECIFIED
+        - RUN_STATUS_PENDING
+        - RUN_STATUS_RUNNING
+        - RUN_STATUS_PAUSED
+        - RUN_STATUS_COMPLETED
+        - RUN_STATUS_FAILED
+        - RUN_STATUS_CANCELED
+      description: RunStatus is where a run is in its lifecycle.
+    reliant.engine.v1.StartRunRequest:
+      type: object
+      properties:
+        workflow:
+          type: string
+          title: workflow
+          maxLength: 512
+          minLength: 1
+          description: |-
+            Workflow is the workflow to run: a name the app published, or a builtin
+             such as "builtin://agent".
+        inputs:
+          type: object
+          title: inputs
+          maxProperties: 128
+          additionalProperties:
+            title: value
+            $ref: '#/components/schemas/google.protobuf.Value'
+          description: |-
+            Inputs are the workflow's declared input parameters, resolved against its
+             defaults before the run starts.
+        endUser:
+          type: string
+          title: end_user
+          maxLength: 255
+          description: |-
+            EndUser is the app's own id for the person this run is for: opaque to
+             Reliant, unique within the app (D3). It attributes the run (and its cost)
+             to that end user, and scopes who may read it. Optional.
+        metadata:
+          type: object
+          title: metadata
+          maxProperties: 32
+          additionalProperties:
+            type: string
+            title: value
+            maxLength: 512
+          description: |-
+            Metadata is the app's tags for the run: at most 32 pairs, each key 1–64
+             characters of [A-Za-z0-9_.:-], each value at most 512 characters.
+             ListRuns filters by them. Never put a secret here: metadata is returned
+             to every reader of the run.
+        idempotencyKey:
+          type:
+            - string
+            - "null"
+          title: idempotency_key
+          maxLength: 255
+          minLength: 1
+          description: |-
+            IdempotencyKey makes the start safe to retry. It is unique per app for
+             24 hours from its first use:
+
+               - The same key with the same request returns the run the first call
+                 started, as it is now. Nothing starts again.
+               - The same key with a different request is refused with ALREADY_EXISTS
+                 (reason idempotency_key_reused); the original run's id rides the
+                 X-Reliant-Original-Run-Id error metadata, when it has one.
+               - The same key while the first call is still starting is refused with
+                 ABORTED (reason idempotency_key_in_flight): retry it.
+               - A key whose first call failed before it started a run is free.
+
+             Unset makes no promise: every call starts a run.
+        compute:
+          title: compute
+          description: |-
+            Compute says where the run's tools execute. Unset leaves it to the
+             workflow and the app's defaults.
+          $ref: '#/components/schemas/reliant.engine.v1.Compute'
+      title: StartRunRequest
+      additionalProperties: false
+    reliant.engine.v1.StartRunResponse:
+      type: object
+      properties:
+        run:
+          title: run
+          $ref: '#/components/schemas/reliant.engine.v1.Run'
+      title: StartRunResponse
+      additionalProperties: false
+    reliant.engine.v1.StreamRunEventsRequest:
+      type: object
+      properties:
+        runId:
+          type: string
+          title: run_id
+          minLength: 1
+        afterSeq:
+          type: string
+          title: after_seq
+          format: int64
+          description: |
+            AfterSeq streams the events with seq > after_seq: 0 from the start, the
+             last seq seen to resume.
+            int64.gte = 0
+      title: StreamRunEventsRequest
+      additionalProperties: false
+    reliant.engine.v1.StreamRunEventsResponse:
+      type: object
+      not:
+        required:
+          - event
+          - heartbeat
+      properties:
+        event:
+          title: event
+          $ref: '#/components/schemas/reliant.engine.v1.RunEvent'
+        heartbeat:
+          title: heartbeat
+          $ref: '#/components/schemas/reliant.engine.v1.Heartbeat'
+      title: StreamRunEventsResponse
+      additionalProperties: false
+      description: At most one of `event`, `heartbeat` may be set.
+    reliant.engine.v1.UpsertEndUserRequest:
+      type: object
+      properties:
+        externalId:
+          type: string
+          title: external_id
+          maxLength: 256
+          minLength: 1
+        displayName:
+          type:
+            - string
+            - "null"
+          title: display_name
+          maxLength: 256
+          description: Unset clears it.
+        metadata:
+          type: object
+          title: metadata
+          maxProperties: 16
+          additionalProperties:
+            type: string
+            title: value
+            maxLength: 256
+          description: Replaces the end user's metadata; empty clears it.
+      title: UpsertEndUserRequest
+      additionalProperties: false
+    reliant.engine.v1.UpsertEndUserResponse:
+      type: object
+      properties:
+        endUser:
+          title: end_user
+          $ref: '#/components/schemas/reliant.engine.v1.EndUser'
+        created:
+          type: boolean
+          title: created
+          description: created is true when this call created the end user.
+      title: UpsertEndUserResponse
+      additionalProperties: false
+security: []
+tags:
+  - name: reliant.engine.v1.EngineApprovalService
+    description: |-
+      EngineApprovalService is Reliant Engine's human in the loop
+       (dev-docs/design/reliant-engine.md §4.4, D4): what an app's runs are
+       waiting on a person for (approvals and questions), and the end user's
+       answer to each, given inside the app's own product.
+
+       WHO MAY CALL WHAT:
+
+         - ListPending: the app key (a service-account key with no end-user
+           binding) lists its organization's pending items, narrowed to one end
+           user by `end_user`; an END-USER SESSION TOKEN lists only its own end
+           user's (its `end_user` filter, when set, must name that end user).
+         - Decide and Answer: an END-USER SESSION TOKEN only, and only for a run
+           bound to its own end user. The app key is ALWAYS refused (D4: an
+           automated credential never approves its own run), and so is a
+           person's session or access token: a person decides in the Reliant app
+           (reliant.v1 ApprovalService). The refusal is PERMISSION_DENIED with
+           reason `end_user_session_required`.
+
+       An item of another end user, of another organization, or of a run Engine
+       did not start is NOT_FOUND, never PERMISSION_DENIED, so its existence is
+       not disclosed. A run whose workflow declares `approval.decider:
+       org_member` is decided by a member of the organization in the Reliant app:
+       Decide refuses it with FAILED_PRECONDITION, reason
+       `org_member_decider_required`.
+
+       A decision resumes the run exactly as a decision in the Reliant app does,
+       and is audited as "end user U via app A".
+
+       The (buf.validate) rules state the contract; the user API chain does not
+       run them, so the service checks each one and answers INVALID_ARGUMENT.
+  - name: reliant.engine.v1.EngineEndUserService
+    description: |-
+      EngineEndUserService manages an app's END USERS (dev-docs/design/reliant-engine.md
+       §4.2, D3): the customer's own users, kept under the customer's
+       organization and keyed by the customer's own id for them (external_id). A
+       run started for an end user is attributed to them, and an END-USER SESSION
+       TOKEN (CreateSessionToken) reaches only that end user's runs. That token is
+       what a browser, an embedded component or a mobile app holds; the app key
+       never leaves the customer's backend.
+
+       Every rpc is the app key's alone: a service-account key with no end-user
+       binding (the customer's backend). A person's session or access token, and
+       an end-user session token, are refused PERMISSION_DENIED with reason
+       `app_key_required`. The organization is always the key's own, so an end
+       user of another organization is NOT_FOUND.
+
+       The (buf.validate) rules state the contract; the user API chain does not
+       run them (serverkit.NoValidate), so the service checks each one and answers
+       INVALID_ARGUMENT.
+
+       REST (/engine/v1/end-users): an end user is named by its id in the path, or
+       by external_id in the query (`:lookup`) or the body; Connect takes either.
+  - name: reliant.engine.v1.EngineRunService
+    description: |-
+      EngineRunService starts a published workflow for one of the app's end users,
+       reads and cancels its runs, and streams each run's events.
+
+       The caller is the app: a service account's `rlat_` key, scoped to its org.
+       It sees only the runs it started, in its own org.

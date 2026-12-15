@@ -20,6 +20,10 @@ interface MarkdownRendererProps {
   isStreaming?: boolean; // Skip expensive operations during streaming
   worktreeId?: string; // Worktree context for file links
   localImages?: Record<string, string>; // Optional map of local markdown image paths to data URLs
+  // Render remote images as their alt text instead of fetching them: for
+  // markdown written by a third party (an integration's approval prompt), where
+  // loading a URL would tell its host the card was viewed.
+  blockRemoteImages?: boolean;
 }
 
 interface MarkdownImageProps {
@@ -143,7 +147,8 @@ function createMarkdownComponents(
   setImageErrors: (errors: Set<string>) => void,
   worktreeId?: string,
   onLinkClick?: (url: string) => void,
-  localImages?: Record<string, string>
+  localImages?: Record<string, string>,
+  blockRemoteImages?: boolean
 ): Components {
   return {
     img: (props) => {
@@ -151,6 +156,10 @@ function createMarkdownComponents(
       const normalizedSrc = rawSrc.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\//, '');
       const localResolvedSrc = localImages?.[rawSrc] || localImages?.[normalizedSrc] || localImages?.[normalizedSrc.split('/').pop() || ''];
       const resolvedSrc = localResolvedSrc || rawSrc;
+
+      if (blockRemoteImages && !localResolvedSrc) {
+        return <span className="text-muted-foreground">[image{props.alt ? `: ${props.alt}` : ''}]</span>;
+      }
 
       return (
         <MarkdownImage
@@ -356,6 +365,7 @@ export function MarkdownRenderer({
   isStreaming = false,
   worktreeId,
   localImages,
+  blockRemoteImages = false,
 }: MarkdownRendererProps) {
   const [previewImage, setPreviewImage] = useState<{ url: string; filename: string } | null>(null);
   const [imageErrors, setImageErrors] = useState<Set<string>>(new Set());
@@ -372,8 +382,8 @@ export function MarkdownRenderer({
   }, [worktreeId]);
 
   const processedContent = useMemo(() => {
-    return convertPlainImageUrlsToMarkdown(content);
-  }, [content]);
+    return blockRemoteImages ? content : convertPlainImageUrlsToMarkdown(content);
+  }, [content, blockRemoteImages]);
 
   // Memoized, and that is load-bearing for text selection, not just speed.
   // Every entry is a component FUNCTION, and react-markdown uses them as the
@@ -392,8 +402,9 @@ export function MarkdownRenderer({
         worktreeId,
         handleLinkClick,
         localImages,
+        blockRemoteImages,
       ),
-    [handleImageClick, imageErrors, worktreeId, handleLinkClick, localImages],
+    [handleImageClick, imageErrors, worktreeId, handleLinkClick, localImages, blockRemoteImages],
   );
   
   // Skip expensive syntax highlighting during streaming for better performance

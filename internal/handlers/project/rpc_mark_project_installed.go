@@ -29,8 +29,12 @@ func (s *Service) MarkProjectInstalled(
 		return nil, svcerr.InvalidArgument("project_id, daemon_id, and path are required")
 	}
 
-	if err := s.projectBelongsToUser(ctx, req.Msg.ProjectId, userID); err != nil {
-		return nil, err
+	project, err := s.deps.Projects.GetProjectWithUserCheck(ctx, req.Msg.ProjectId, userID)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("database error"))
+	}
+	if project.NoCheckout {
+		return nil, svcerr.FailedPrecondition("a no-checkout project cannot be installed on a machine")
 	}
 
 	var defaultBranch *string

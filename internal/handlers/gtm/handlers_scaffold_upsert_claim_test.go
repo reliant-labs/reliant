@@ -50,6 +50,33 @@ func TestUpsertClaim_Generated(t *testing.T) {
 			},
 		},
 		{
+			Name: "an API token is an Agent: its verification carries who and how",
+			Req:  verify(),
+			Ctx:  tokenCtx("test-user", testOrg),
+			Setup: func(t *testing.T) {
+				m.UpsertClaimFunc = func(_ context.Context, a gtmsvc.Actor, _ gtmsvc.UpsertClaimInput) (gtmsvc.UpsertClaimResult, error) {
+					assert.Equal(t, gtmsvc.ActorAgent, a.Kind)
+					return gtmsvc.UpsertClaimResult{Claim: gtmsvc.Claim{ID: "cl1", Status: gtmsvc.ClaimVerified,
+						VerifiedByKind: gtmsvc.WrittenByAgent, VerificationMethod: gtmsvc.VerifiedQuoteFound}}, nil
+				}
+			},
+			Check: func(t *testing.T, resp *connect.Response[pb.UpsertClaimResponse]) {
+				assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_AGENT, resp.Msg.GetClaim().GetVerifiedByKind())
+				assert.Equal(t, pb.GtmVerificationMethod_GTM_VERIFICATION_METHOD_QUOTE_FOUND, resp.Msg.GetClaim().GetVerificationMethod())
+			},
+		},
+		{
+			Name: "evidence the server cannot confirm is FailedPrecondition, saying why",
+			Req:  verify(),
+			Ctx:  tokenCtx("test-user", testOrg),
+			Setup: func(t *testing.T) {
+				m.UpsertClaimFunc = func(context.Context, gtmsvc.Actor, gtmsvc.UpsertClaimInput) (gtmsvc.UpsertClaimResult, error) {
+					return gtmsvc.UpsertClaimResult{}, &gtmsvc.EvidenceError{Reason: "the excerpt is not on that page"}
+				}
+			},
+			WantErr: connect.CodeFailedPrecondition,
+		},
+		{
 			Name: "a set UNSPECIFIED source_kind is the stored no-source value",
 			Req: connect.NewRequest(&pb.UpsertClaimRequest{
 				OrgId: testOrg, Id: "cl1", ExpectedRevision: 1, SourceKind: pb.GtmClaimSourceKind_GTM_CLAIM_SOURCE_KIND_UNSPECIFIED.Enum(),
@@ -63,13 +90,13 @@ func TestUpsertClaim_Generated(t *testing.T) {
 			},
 		},
 		{
-			Name: "an API token is an Agent: verifying is PermissionDenied",
+			Name: "an API token is an Agent: verifying a person's fact is PermissionDenied",
 			Req:  verify(),
 			Ctx:  tokenCtx("test-user", testOrg),
 			Setup: func(t *testing.T) {
 				m.UpsertClaimFunc = func(_ context.Context, a gtmsvc.Actor, _ gtmsvc.UpsertClaimInput) (gtmsvc.UpsertClaimResult, error) {
 					assert.Equal(t, gtmsvc.ActorAgent, a.Kind)
-					return gtmsvc.UpsertClaimResult{}, &gtmsvc.PersonOnlyError{Action: "verify a claim"}
+					return gtmsvc.UpsertClaimResult{}, &gtmsvc.PersonOnlyError{Action: "edit a fact a person added"}
 				}
 			},
 			WantErr: connect.CodePermissionDenied,

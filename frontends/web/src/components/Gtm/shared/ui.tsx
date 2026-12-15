@@ -79,6 +79,7 @@ export const ITEM_FORMAT: Partial<Record<GtmItemFormat, string>> = {
   [GtmItemFormat.MEDIA_PITCH]: "Media pitch",
   [GtmItemFormat.AD]: "Ad",
   [GtmItemFormat.OTHER]: "Other",
+  [GtmItemFormat.DECK]: "Deck",
 };
 
 /** Every format, in the order a picker lists them. */
@@ -90,6 +91,7 @@ export const ITEM_FORMATS: GtmItemFormat[] = [
   GtmItemFormat.VIDEO,
   GtmItemFormat.MEDIA_PITCH,
   GtmItemFormat.AD,
+  GtmItemFormat.DECK,
   GtmItemFormat.OTHER,
 ];
 
@@ -260,7 +262,7 @@ export const CAMPAIGN_STATUS: Partial<Record<GtmCampaignStatus, Label>> = {
 };
 
 export const CLAIM_STATUS: Partial<Record<GtmClaimStatus, Label>> = {
-  [GtmClaimStatus.VERIFIED]: { label: "Verified by a person", variant: "success" },
+  [GtmClaimStatus.VERIFIED]: { label: "Verified", variant: "success" },
   [GtmClaimStatus.UNVERIFIED]: { label: "Not verified", variant: "warning" },
   [GtmClaimStatus.SOURCED]: { label: "Sourced, not verified", variant: "neutral" },
   [GtmClaimStatus.RETIRED]: { label: "Retired", variant: "neutral" },

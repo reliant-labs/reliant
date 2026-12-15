@@ -89,6 +89,7 @@ var generatedNodeBindingsByType = map[string]generatedNodeBinding{
 		isStructural:   false,
 		argFieldKeys: map[string]struct{}{
 			"compaction_threshold":   {},
+			"connections":            {},
 			"continuation":           {},
 			"continue_turn":          {},
 			"exclude_ambient_memory": {},

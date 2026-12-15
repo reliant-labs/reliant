@@ -42,6 +42,13 @@ type Workflow struct {
 	// the database on insert (workflows_inherit_chat_org). Writers leave it
 	// nil. nil on a read: the run's chat has no org yet.
 	OrgID *string `json:"org_id,omitempty"`
+	// EndUserID is the Reliant Engine end user (engine_end_users.id) the run
+	// was started for: attribution (usage, the end user's run list). nil for
+	// every other run, and once that end user is deleted. Authorization still
+	// reads the run's chat, which carries the same end user. Writers leave it
+	// nil: the database fills it from the chat on insert
+	// (workflows_inherit_chat_org), as it fills OrgID.
+	EndUserID *string `json:"end_user_id,omitempty"`
 
 	// Outcome is the run's own verdict — "success", "failure" or "skipped" — stamped by
 	// the terminal node it reached (Node.outcome in the workflow YAML).

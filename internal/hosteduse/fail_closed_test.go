@@ -18,6 +18,9 @@ type brokenStore struct{}
 func (brokenStore) CreateHostedHTTPActionTicket(context.Context, core.HostedHTTPActionTicket) (bool, error) {
 	return false, errors.New("synthetic-sensitive-backend-error")
 }
+func (brokenStore) GetRunDefinitionProvenance(context.Context, string) (*core.RunDefinitionProvenance, error) {
+	return nil, errors.New("synthetic-sensitive-backend-error")
+}
 func (brokenStore) RedeemHostedHTTPActionTicket(context.Context, string, string, string) (*core.HostedHTTPActionTicket, error) {
 	return nil, errors.New("synthetic-sensitive-backend-error")
 }

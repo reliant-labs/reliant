@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -101,6 +102,14 @@ type decision struct {
 	// connectionID is the connection the person made to approve a
 	// connection proposal (Approve only).
 	connectionID string
+	// changeGrants is the control plane's grant the person obtained for
+	// each Forge Change approval they approve from the Reliant app, by
+	// approval id (Approve only; changeApprovalGrant).
+	changeGrants map[string]string
+	// engine is set when a Reliant Engine end user decided, through
+	// EngineApprovalService (DecideAsEndUser): the record kept on the
+	// approval and attributed on its update. nil is a person in the app.
+	engine *EngineDecision
 }
 
 func denialReasonOr(reason *string, fallback string) string {
@@ -124,7 +133,9 @@ func denialReasonOr(reason *string, fallback string) string {
 // waiver, a promotion — would gate nothing (reliant #2123).
 //
 // Every id is checked before anything is written: it must exist, and all of
-// them must be one chat the caller owns. An approval already decided — on
+// them must be one chat the caller owns, and a pending one that offers options
+// takes an action_taken only if it is one of them and its direction matches
+// (InvalidArgument, ReasonInvalidActionTaken). An approval already decided — on
 // another surface, or by its run timing out — is skipped, read again inside
 // the transaction so a decision that lands concurrently is never overwritten.
 // Only when none of them was still pending is that an error
@@ -141,6 +152,14 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 			"credential", auth.CredentialFromContext(ctx).String(), "approvalIDs", ids)
 		return "", 0, 0, err
 	}
+	return s.resolve(ctx, userID, ids, d)
+}
+
+// resolve is resolveApprovals once the credential may decide: through the
+// Reliant app (auth.RequireApprovalDecider), or as a Reliant Engine end user
+// (auth.RequireEndUserDecider, DecideAsEndUser). Every id must be of one chat
+// the caller may decide in (mayDecide).
+func (s *Service) resolve(ctx context.Context, userID string, ids []string, d decision) (string, int, int, error) {
 	var chatID string
 	for _, id := range ids {
 		approval, err := s.deps.Approvals.GetApproval(ctx, id)
@@ -150,24 +169,62 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 		if approval == nil {
 			return "", 0, 0, svcerr.NotFound("approval")
 		}
-		// The same-chat rule makes one ownership check cover every id.
+		// Every id is checked: an org member may decide one run's
+		// approvals and not another's of the same chat (mayDecide).
+		if err := s.mayDecide(ctx, userID, approval, d.engine != nil); err != nil {
+			return "", 0, 0, err
+		}
 		if chatID == "" {
 			chatID = approval.ChatID
-			if err := s.chatBelongsToUser(ctx, chatID); err != nil {
-				return "", 0, 0, err
-			}
 		} else if chatID != approval.ChatID {
 			return "", 0, 0, svcerr.InvalidArgument("all approvals must belong to the same chat")
 		}
+		// An approval that offers options takes only one of them, sent
+		// with the RPC its direction names. One already decided is
+		// skipped below whatever was sent.
+		if approval.Status == int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) && d.actionTaken != nil {
+			if err := checkActionTaken(approval, d.approved, *d.actionTaken); err != nil {
+				return "", 0, 0, err
+			}
+		}
+	}
+	// A connection-grant card gives a workflow standing use of a credential,
+	// and its decider is the connection's administrator, not the chat's
+	// owner: it is decided only on its own, through Approve or Deny, never in
+	// a batch ("Approve all" leaves it pending).
+	if kept, heldCard := withoutConnectionGrantCards(ctx, s, ids); heldCard != nil {
+		if len(kept) == 0 {
+			if heldCard.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+				return "", 0, 0, notActionable(heldCard)
+			}
+			return "", 0, 0, svcerr.WithReason(svcerr.FailedPrecondition(
+				"An access request for a connection is decided on its own, by an administrator of that connection: not in a batch."), ReasonGrantApprovedAlone)
+		}
+		ids = kept
+	}
+	// A secret-request card is decided at control-plane by an owner or admin
+	// of its organization, as themselves: never in a batch, and never by the
+	// chat's owner as such.
+	if kept, heldCard := withoutSecretRequestCards(ctx, s, ids); heldCard != nil {
+		if len(kept) == 0 {
+			if heldCard.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+				return "", 0, 0, notActionable(heldCard)
+			}
+			return "", 0, 0, svcerr.WithReason(svcerr.FailedPrecondition(
+				"A request to use a secret is decided on its own, by an owner or admin of its organization: not in a batch."), ReasonGrantApprovedAlone)
+		}
+		ids = kept
 	}
 	// A connection proposal is approved only by making its connection, one
 	// at a time: a batch leaves it pending, and approving it alone needs the
 	// connection, checked against the proposal (connection_proposal.go).
 	//
 	// A capability-grant card gives an automation standing power, so it is
-	// approved only on its own too: a batch leaves it pending.
+	// approved only on its own too: a batch leaves it pending. So is a
+	// secret-use card: each runs one command with stored secrets, and is
+	// read and approved alone.
 	if d.approved {
-		var held, heldGrant *db.Approval
+		var held, heldGrant, heldSecretUse *db.Approval
 		kept := ids[:0:0]
 		for _, id := range ids {
 			approval, err := s.deps.Approvals.GetApproval(ctx, id)
@@ -179,6 +236,12 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 			case approval.CapabilityGrantRequest() != nil:
 				if len(ids) > 1 {
 					heldGrant = approval
+					continue
+				}
+				kept = append(kept, id)
+			case approval.SecretUse() != nil:
+				if len(ids) > 1 {
+					heldSecretUse = approval
 					continue
 				}
 				kept = append(kept, id)
@@ -207,6 +270,13 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 			}
 			return "", 0, 0, svcerr.WithReason(svcerr.FailedPrecondition(
 				"A pipeline capability grant gives an automation standing power: approve it on its own, not with others."), ReasonGrantApprovedAlone)
+		}
+		if len(kept) == 0 && heldSecretUse != nil {
+			if heldSecretUse.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+				return "", 0, 0, notActionable(heldSecretUse)
+			}
+			return "", 0, 0, svcerr.WithReason(svcerr.FailedPrecondition(
+				"Running a command with stored secrets is approved on its own card, after reading it: approve it alone, not with others."), ReasonSecretUseApprovedAlone)
 		}
 		ids = kept
 	}
@@ -245,6 +315,16 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 					return fmt.Errorf("failed to record the approving connection: %w", err)
 				}
 			}
+			if grant := d.changeGrant(approval); grant != "" {
+				if metadata, err = withChangeApprovalGrant(approval, grant); err != nil {
+					return fmt.Errorf("failed to record the change approval grant: %w", err)
+				}
+			}
+			if d.engine != nil {
+				if metadata, err = withEngineDecision(approval, *d.engine); err != nil {
+					return fmt.Errorf("failed to record the end user's decision: %w", err)
+				}
+			}
 			if err := s.deps.Repo.UpdateApprovalStatus(txCtx, approval.ID, int32(status), denialReason, actionTaken, metadata); err != nil {
 				return fmt.Errorf("failed to update approval status: %w", err)
 			}
@@ -276,6 +356,9 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 				updateData["action_taken"] = *actionTaken
 			}
 			db.AttributeApprovalUpdate(updateData, approval)
+			if d.engine != nil {
+				updateData["decided_by"] = d.engine.decidedBy()
+			}
 			updateDataJSON, err := json.Marshal(updateData)
 			if err != nil {
 				return fmt.Errorf("failed to marshal chat_update data: %w", err)
@@ -330,6 +413,15 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 			}
 			proposal["connection_id"] = d.connectionID
 			s.signalApproval(ctx, approval, proposal)
+			continue
+		}
+		if grant := d.changeGrant(approval); grant != "" {
+			withGrant := make(map[string]interface{}, len(signal)+1)
+			for k, v := range signal {
+				withGrant[k] = v
+			}
+			withGrant[core.ApprovalMetadataChangeApprovalGrant] = grant
+			s.signalApproval(ctx, approval, withGrant)
 			continue
 		}
 		s.signalApproval(ctx, approval, signal)

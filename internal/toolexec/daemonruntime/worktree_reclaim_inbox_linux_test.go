@@ -91,8 +91,10 @@ func TestInboxApprovalIsTheOnlyApprovalTheDaemonActsOn(t *testing.T) {
 	built := time.Now().UTC()
 	sweptAt := built.Add(10 * 24 * time.Hour)
 	r.Now = func() time.Time { return sweptAt }
+	// Auto-capture off (RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE=off): only such a
+	// pass proposes a dirty workspace for the Inbox.
 	opts := worktreereclaim.SweepOptions{Mode: worktreereclaim.SweepOn, StateDir: state, Anchors: []string{f.project},
-		Roots: []worktreereclaim.SweepRoot{{Path: filepath.Dir(f.root), Depth: 2}}}
+		Roots: []worktreereclaim.SweepRoot{{Path: filepath.Dir(f.root), Depth: 2}}, CaptureIdle: -1}
 	ctx := context.Background()
 	for _, e := range r.SweepMachine(ctx, opts).Entries {
 		if e.Path == f.root && e.Class != worktreereclaim.ClassNeedsApproval {
@@ -202,7 +204,7 @@ func TestInboxApprovalIsTheOnlyApprovalTheDaemonActsOn(t *testing.T) {
 
 	// The daemon's side of the approve command: its sweep configuration, this
 	// reclaimer, and the removal run inline so its outcome can be read.
-	setReclaimSweepConfig(worktreereclaim.SweepConfig{Mode: worktreereclaim.SweepOn, Roots: opts.Roots})
+	setReclaimSweepConfig(worktreereclaim.SweepConfig{Mode: worktreereclaim.SweepOn, Roots: opts.Roots, CaptureIdle: opts.CaptureIdle})
 	prevReclaimer, prevStart := approvalReclaimer, startApprovalRun
 	runs := 0
 	approvalReclaimer = func() (*worktreereclaim.Reclaimer, error) { return r, nil }

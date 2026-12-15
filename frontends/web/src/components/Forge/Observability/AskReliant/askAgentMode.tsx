@@ -5,7 +5,7 @@
  *
  *   "chat"     Reliant (the default): a new chat on its own workspace
  *              (startAskReliantChat). Needs the daemon and a Reliant project.
- *   "handoff"  The forge shell (forge.reliantlabs.io) and every demo on
+ *   "handoff"  The forge shell (the forge brand) and every demo on
  *              fixture data: no daemon, no chat. The action opens the handoff
  *              sheet instead (AskAgentSheet): a references-only prompt to paste
  *              into the reader's own agent, the forge commands to run

@@ -171,6 +171,86 @@ func TestGoAnyGoChangeSelectsTreeWalkers(t *testing.T) {
 	}
 }
 
+func TestIsTreeWalker(t *testing.T) {
+	// The markers are split across literals, as the opt-out is: this file's
+	// package stays a walker by its other files, not by this table.
+	walkDir, lsFiles, goExt := "filepath.Walk"+"Dir(", `"ls-`+`files"`, `".`+`go"`
+	readDir, parse, up, optOut := "os.Read"+"Dir(", "parser.Parse"+"File(", `".`+`."`, "// test-affected:"+"not-a-tree-walker"
+	for _, tc := range []struct {
+		src  string
+		want bool
+	}{
+		{walkDir + `root, fn); strings.HasSuffix(p, ` + goExt + `)`, true},
+		{`exec.Command("git", ` + lsFiles + `); strings.HasSuffix(f, ` + goExt + `)`, true},
+		{`exec.Command("git", ` + lsFiles + `)`, false}, // lists files, reads no Go source
+		// Every test file (internal/viewertest), gen/'s connect stubs.
+		{walkDir + `root, fn) // strings.HasSuffix(p, "_test` + `.go")`, true},
+		{walkDir + `gen, fn) // strings.HasSuffix(p, ".connect` + `.go")`, true},
+		// A fixture's file name is not a suffix filter.
+		{walkDir + `dir, fn); os.WriteFile(filepath.Join(dir, "main` + `.go"), b, 0o644)`, false},
+		// The import graph from the repository root, not the own directory.
+		{`root := filepath.Join(` + up + `, ` + up + `); ` + readDir + `dir); ` + parse + `f) // ` + goExt, true},
+		{readDir + `"."); ` + parse + `f) // ` + goExt, false},
+		// A walk of its own fixture opts out.
+		{walkDir + "src, fn) // " + goExt + " " + optOut, false},
+	} {
+		if got := isTreeWalker(tc.src); got != tc.want {
+			t.Errorf("isTreeWalker(%q) = %v, want %v", tc.src, got, tc.want)
+		}
+	}
+}
+
+// The repo-wide guards found from their sources, read from the real tree (by
+// this process, so a cached pass is never stale), with the tests that walk.
+func TestTreeWalkersAreDetected(t *testing.T) {
+	for dir, want := range map[string]bool{
+		"internal/architecture": true,
+		"internal/viewertest":   true, // walks every _test.go file
+		"internal/diskwatch":    false,
+	} {
+		if got := readPackageSources(filepath.Join("..", "..", dir), dir).walker; got != want {
+			t.Errorf("%s: walker = %v, want %v", dir, got, want)
+		}
+	}
+	src := readPackageSources(filepath.Join("..", "..", "internal", "viewertest"), "internal/viewertest")
+	if !slices.Contains(src.walkerTests, "TestEveryMatrixServiceIsRun") || src.walkerHelper {
+		t.Errorf("internal/viewertest: walking tests %v (helper %v), want its matrix test named", src.walkerTests, src.walkerHelper)
+	}
+}
+
+// `test-affected walkers` (control-plane's guards-walkers): each walking
+// package with the tests its walking files declare, or the whole package when
+// one of them declares none.
+func TestTreeWalkersListsTheWalkingTests(t *testing.T) {
+	dir := t.TempDir()
+	walkDir, goExt := "filepath.Walk"+"Dir(", `".`+`go"`
+	for name, body := range map[string]string{
+		"go.mod":                "module example.test/m\n\ngo 1.22\n",
+		"guard/guard.go":        "package guard\n",
+		"guard/guard_test.go":   "package guard\n\nimport \"testing\"\n\n// " + walkDir + "root) " + goExt + "\nfunc TestInventory(t *testing.T) {}\n\nfunc TestBan(t *testing.T) {}\n",
+		"guard/other_test.go":   "package guard\n\nimport \"testing\"\n\nfunc TestOther(t *testing.T) {}\n",
+		"helper/helper.go":      "package helper\n",
+		"helper/helper_test.go": "package helper\n\n// " + walkDir + "root) " + goExt + "\nfunc walk() {}\n",
+		"plain/plain.go":        "package plain\n",
+		"plain/plain_test.go":   "package plain\n\nimport \"testing\"\n\nfunc TestPlain(t *testing.T) {}\n",
+	} {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := TreeWalkers(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"./guard\t^(TestBan|TestInventory)$", "./helper\t"}; !slices.Equal(got, want) {
+		t.Errorf("TreeWalkers = %q, want %q", got, want)
+	}
+}
+
 func TestGoEmbeddedFileFansOutLikeCode(t *testing.T) {
 	pl := classify("internal/fixture/data/x.json")
 	if !slices.Contains(goPkgs(pl), "./internal/fixture") {
@@ -213,14 +293,14 @@ func TestPinsAndConfigForceFull(t *testing.T) {
 		// The forge pin and forge's own config reach Go and codegen, never a
 		// vitest file or electron: a forge bump must not run the whole web lane.
 		{"forge.yaml", []lane{laneGo, laneForgeGen}},
-		{"frontends/web/package.json", []lane{laneWeb, laneWebDemo, laneWebBuild}},
-		{"frontends/web/pnpm-lock.yaml", []lane{laneWeb, laneWebDemo, laneWebBuild}},
-		{"frontends/web/vite.config.ts", []lane{laneWeb, laneWebDemo, laneWebBuild}},
+		{"frontends/web/package.json", []lane{laneWeb, laneWebBuild}},
+		{"frontends/web/pnpm-lock.yaml", []lane{laneWeb, laneWebBuild}},
+		{"frontends/web/vite.config.ts", []lane{laneWeb, laneWebBuild}},
 		// vite.config.ts's test sizing (timeouts) reads it.
-		{"frontends/web/vitest-load.ts", []lane{laneWeb, laneWebDemo, laneWebBuild}},
-		{"frontends/web/src/test/setup.ts", []lane{laneWeb, laneWebDemo, laneWebBuild}},
-		{"package-lock.json", []lane{laneWeb, laneElectron, laneWebDemo, laneWebBuild}},
-		{"proto/buf.yaml", []lane{laneGo, laneWeb, laneForgeGen, laneWebDemo, laneWebBuild}},
+		{"frontends/web/vitest-load.ts", []lane{laneWeb, laneWebBuild}},
+		{"frontends/web/src/test/setup.ts", []lane{laneWeb, laneWebBuild}},
+		{"package-lock.json", []lane{laneWeb, laneElectron, laneWebBuild}},
+		{"proto/buf.yaml", []lane{laneGo, laneWeb, laneForgeGen, laneWebBuild}},
 		// buf's root configuration reaches tests only through the code it
 		// generates, which the diff carries (or forge-generate fails).
 		{"buf.yaml", []lane{laneForgeGen}},
@@ -244,8 +324,6 @@ func TestPinsAndConfigForceFull(t *testing.T) {
 				got = pl.ForgeGen.Full
 			case laneDocGen:
 				got = pl.DocGen.Full
-			case laneWebDemo:
-				got = pl.WebDemo.Full
 			case laneWebBuild:
 				got = pl.WebBuild.Full
 			}
@@ -284,7 +362,6 @@ func TestServiceCatalogAndDemoFilesSelectOnlyTheirReaders(t *testing.T) {
 	src := maps.Clone(webSrc)
 	src["frontends/web/src/demo/__tests__/fixtures.test.ts"] = `const read = (p) => readFileSync(resolve(WEB, p));
 read("scripts/demo/capture-forge-scaffold.mjs"); read("scripts/demo/capture-forge-scaffold.sh")`
-	src["frontends/web/vite-demo-target.test.ts"] = `path.resolve(__dirname, "demo.html")`
 	files := slices.Collect(maps.Keys(src))
 	g.Web = BuildWebGraph(files, func(p string) (string, bool) { s, ok := src[p]; return s, ok })
 	// The demo scripts are web code (.mjs) under frontends/web/: like any web
@@ -292,10 +369,8 @@ read("scripts/demo/capture-forge-scaffold.mjs"); read("scripts/demo/capture-forg
 	const walker = "src/lib/__tests__/guard.test.ts"
 	for p, want := range map[string][]string{
 		"gen/forge_service_catalog.json":                        nil,
-		"frontends/web/demo.html":                               {"vite-demo-target.test.ts"},
 		"frontends/web/scripts/demo/capture-forge-scaffold.mjs": {"src/demo/__tests__/fixtures.test.ts", walker},
 		"frontends/web/scripts/demo/capture-forge-scaffold.sh":  {"src/demo/__tests__/fixtures.test.ts", walker},
-		"frontends/web/scripts/demo/smoke-demo-site.mjs":        {walker},
 	} {
 		for _, mode := range []string{ReachAll, ReachDirect} {
 			pl := ClassifyReach([]Change{{Path: p}}, g, mode)

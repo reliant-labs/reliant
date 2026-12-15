@@ -49,7 +49,10 @@
 #   release-cli.sh store-r2 <tag> <dir>
 #       Make the GitHub Release / cli/<tag>/ on R2 hold <dir>'s signed set,
 #       signature last. Where a signed set is already stored it must be
-#       byte-identical (a no-op), or this fails and changes nothing.
+#       byte-identical (a no-op), or this fails and changes nothing. On R2 each
+#       object is stored `public, max-age=31536000, immutable`: a cli/<tag>/ key
+#       is written once and never changes, so the CDN may keep it for a year
+#       (dev-docs/downloads-cdn.md).
 #
 #   release-cli.sh publish-root <tag> <dir>
 #       Upload <dir>'s daemon-channels.json to the bucket root, the one mutable
@@ -85,12 +88,36 @@ set -euo pipefail
 
 die() { echo "::error::$*" >&2; exit 1; }
 
+# R2 refuses the CRC checksums aws-cli >= 2.23 attaches to multipart uploads by
+# default (CompleteMultipartUpload: InvalidPart); send and check them only where
+# an operation requires one. scripts/release-prebuild.sh carries the same fix.
+export AWS_REQUEST_CHECKSUM_CALCULATION="${AWS_REQUEST_CHECKSUM_CALCULATION:-when_required}"
+export AWS_RESPONSE_CHECKSUM_VALIDATION="${AWS_RESPONSE_CHECKSUM_VALIDATION:-when_required}"
+
+# r2_put <aws s3 cp args...> uploads, retrying twice: a refused upload stores
+# nothing and a key is always written with the same bytes.
+r2_put() {
+  local attempt
+  for attempt in 1 2 3; do
+    aws s3 cp "$@" && return 0
+    [ "$attempt" -eq 3 ] && break
+    echo "::warning::upload attempt $attempt of 3 failed: retrying" >&2
+    sleep "$((attempt * ${R2_RETRY_SECONDS:-5}))"
+  done
+  return 1
+}
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGETS="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64"
 BUCKET=downloads
 MANIFEST=daemon-channels.json
 SIGNATURE=reliant-release.sigstore.json
 SCHEMA=1
+# A cli/<tag>/ object never changes; the root manifest is the one mutable object,
+# re-read within a minute (scripts/release-prebuild.sh stores the desktop app's
+# objects the same two ways).
+IMMUTABLE_CACHE_CONTROL="public, max-age=31536000, immutable"
+MANIFEST_CACHE_CONTROL="public, max-age=60"
 BASE_URL="${BASE_URL:-https://downloads.reliantlabs.io}"
 BASE_URL="${BASE_URL%/}"
 TAG_RE='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
@@ -384,8 +411,9 @@ cmd_store_r2() {
   fi
   while read -r f; do
     echo "publish cli/$tag/$f"
-    aws s3 cp "$dir/$f" "s3://$BUCKET/cli/$tag/$f" --endpoint-url "$R2_ENDPOINT" --acl public-read \
-      --only-show-errors --content-type "$(content_type "$f")" || die "cannot upload cli/$tag/$f"
+    r2_put "$dir/$f" "s3://$BUCKET/cli/$tag/$f" --endpoint-url "$R2_ENDPOINT" --acl public-read \
+      --only-show-errors --content-type "$(content_type "$f")" --cache-control "$IMMUTABLE_CACHE_CONTROL" ||
+      die "cannot upload cli/$tag/$f"
   done < <(set_files)
 }
 
@@ -407,8 +435,8 @@ cmd_publish_root() {
   assert_not_backwards "$current" "$dir/$MANIFEST"
   rm -rf "$stored"
   echo "publish $MANIFEST"
-  aws s3 cp "$dir/$MANIFEST" "s3://$BUCKET/$MANIFEST" --endpoint-url "$R2_ENDPOINT" --acl public-read \
-    --only-show-errors --content-type application/json --cache-control "public, max-age=60" ||
+  r2_put "$dir/$MANIFEST" "s3://$BUCKET/$MANIFEST" --endpoint-url "$R2_ENDPOINT" --acl public-read \
+    --only-show-errors --content-type application/json --cache-control "$MANIFEST_CACHE_CONTROL" ||
     die "cannot upload $MANIFEST"
 }
 

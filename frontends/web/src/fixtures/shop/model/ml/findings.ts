@@ -18,12 +18,15 @@
  */
 
 import type { MessageInitShape } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError } from "@connectrpc/connect";
 
 import {
   MlAxis,
   MlCollection,
   MlEventKind,
   MlFindingCategory,
+  MlFindingEventKind,
   MlFindingState,
   MlFixKind,
   MlImpactUnit,
@@ -31,10 +34,13 @@ import {
   MlSeverity,
   MlSubjectKind,
   type MlEventSchema,
+  type MlFindingEventSchema,
   type MlFindingSchema,
   type MlSeriesSchema,
 } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
+import { DEMO_CAST } from "../../shopStory";
+import { APP_USER } from "../../user";
 import { v3StepTimeMs } from "./curves";
 import type { MlDomain } from "./domain";
 import type { MlTelemetryDomain } from "./telemetryTypes";
@@ -83,6 +89,9 @@ import {
 } from "./world";
 
 type FindingInit = MessageInitShape<typeof MlFindingSchema>;
+
+/** A cast member's user id (shopStory.ts DEMO_CAST), what an assignee or resolver is on the wire. */
+const personId = (handle: string) => `user-${handle}`;
 type SeriesInit = MessageInitShape<typeof MlSeriesSchema>;
 type EventInit = MessageInitShape<typeof MlEventSchema>;
 const K = MlSubjectKind;
@@ -133,7 +142,27 @@ const PROD_KCL = "deploy/kcl/prod/main.k";
 const XID_AT = V3_ATTEMPTS[3].endedAt!;
 const h100Day = POOLS.h100.usdPerGpuHour * 24;
 
+/** The a100-dev node meant for notebook MIG slices: the MIG manager could not repartition it. */
+const MIG_NODE = POOLS.a100.nodes[0];
+/** A prod L4 node where ml-serving's own DCGM exporter runs beside the GPU Operator's. */
+const DUP_EXPORTER_NODE = POOLS.l4.nodes[0];
+const DUP_EXPORTERS = ["gpu-operator/nvidia-dcgm-exporter-7xk2p", "ml-serving/dcgm-exporter-vllm-q9d4m"];
+
+/**
+ * A finding's env (MlFinding.env) is its cluster's (MlCluster.env), as
+ * control-plane stamps it on each cluster's findings. One spanning clusters
+ * (the fixture's hot-spare finding) has no one cluster, so it names no env.
+ */
+function envOf(f: FindingInit): string {
+  const ids = f.clusterIds ?? [];
+  return ids.length === 1 ? (Object.values(CLUSTERS).find((c) => c.id === ids[0])?.env ?? "") : "";
+}
+
 function build(now: () => number): FindingInit[] {
+  return findings(now).map((f) => ({ ...f, env: envOf(f) }));
+}
+
+function findings(now: () => number): FindingInit[] {
   const idle = idleAllocations(now);
   const notebook = idle.find((i) => i.pod === NOTEBOOK_POD.pod)!;
   const evalIdle = idle.find((i) => i.workload.id === EVAL_RUNS.v3ckpt)!;
@@ -304,6 +333,38 @@ function build(now: () => number): FindingInit[] {
         approach: "",
       },
       verify: "Verified when the CRC flit rate stays below the fleet p99 for 24h.",
+    },
+    // The three rules below are control-plane's (internal/mlfleet ruleInfos): their title, summary
+    // (the catalogue's "detects"), rule, impact and fix are the server's words.
+    {
+      id: FINDINGS.migConfigFailed,
+      ruleId: "mig-config-failed",
+      category: C.HEALTH,
+      severity: MlFindingSeverity.CRITICAL,
+      title: "MIG partitioning failed",
+      summary: "A node labelled nvidia.com/mig.config.state=failed.",
+      why: `The MIG manager failed to apply MIG config "all-3g.40gb" on ${MIG_NODE}: its 8 GPUs are not partitioned as declared.`,
+      impact: { unit: MlImpactUnit.RUN_HOURS_AT_RISK, value: 0, usdPerDay: 0, gpuHoursPerDay: 0, text: "8 GPUs not partitioned as declared" },
+      subjects: [node(MIG_NODE)],
+      clusterIds: [TRAIN],
+      state: MlFindingState.OPEN,
+      firstSeenAt: at(-9 * HOUR, now),
+      lastSeenAt: at(-2 * MINUTE, now),
+      rule: "A node labelled nvidia.com/mig.config.state=failed. Reads the node's nvidia.com/mig.config.state label in the cluster inventory.",
+      evidenceSeries: [],
+      evidenceFacts: [
+        { label: "Node", value: nodeByName(MIG_NODE)!.id },
+        { label: "nvidia.com/mig.config", value: "all-3g.40gb" },
+        { label: "nvidia.com/mig.config.state", value: "failed" },
+        { label: "Allocatable GPUs", value: "8/8" },
+      ],
+      evidenceEvents: [],
+      fix: {
+        kind: MlFixKind.EXPLAIN,
+        summary: `Read the log of the nvidia-mig-manager pod on node "${MIG_NODE}" (cluster "${TRAIN}") and the node's events; fix the profile in your mig-parted config, or set nvidia.com/mig.config back to a config the GPUs support. Read the MIG manager's logs on the node and fix or relabel its MIG config.`,
+        approach: "",
+      },
+      verify: "nvidia.com/mig.config.state on the node reads success",
     },
 
     // ── Waste ───────────────────────────────────────────────────────────────
@@ -535,7 +596,7 @@ function build(now: () => number): FindingInit[] {
       clusterIds: [SERVE],
       state: MlFindingState.FIX_PROPOSED,
       prUrl: "https://github.com/acme/shop/pull/412",
-      assignee: ML_PEOPLE.admin,
+      assignee: personId(ML_PEOPLE.admin),
       firstSeenAt: at(-4 * DAY, now),
       lastSeenAt: at(-5 * HOUR, now),
       rule: "Pod start p95 over 3 min with image pull above 40% of it (kubelet_image_pull_duration_seconds, kubelet_pod_start_total_duration_seconds)",
@@ -633,7 +694,7 @@ function build(now: () => number): FindingInit[] {
       subjects: [rank(STRAGGLER_RANK), attempt("sft", 3), run(RUNS.v3), gpu(HOT_NODE, HOT_GPU_INDEX), node(HOT_NODE)],
       clusterIds: [TRAIN],
       state: MlFindingState.ASSIGNED,
-      assignee: ML_PEOPLE.trainer,
+      assignee: personId(ML_PEOPLE.trainer),
       firstSeenAt: at(STRAGGLER_SINCE, now),
       lastSeenAt: at(-MINUTE, now),
       rule: "A rank whose DCGM_FI_DEV_SM_CLOCK is under 0.9× the run's median for 30 min while step time rises (train/step_time)",
@@ -720,6 +781,9 @@ function build(now: () => number): FindingInit[] {
       subjects: [run(RUNS.v1), run(RUNS.v3)],
       clusterIds: [TRAIN],
       state: MlFindingState.FIXED,
+      resolveReason: "cleared",
+      resolvedBy: "system",
+      resolvedAt: at(-29 * DAY, now),
       prUrl: "https://github.com/acme/shop/pull/377",
       firstSeenAt: at(-30 * DAY, now),
       lastSeenAt: at(-29 * DAY, now),
@@ -969,6 +1033,67 @@ function build(now: () => number): FindingInit[] {
       },
       verify: "Verified when GPUXidError reports on every L4 node.",
     },
+    {
+      id: FINDINGS.exporterDuplicate,
+      ruleId: "accel-exporter-duplicate",
+      category: C.COVERAGE,
+      severity: MlFindingSeverity.CRITICAL,
+      title: "Two DCGM exporters read the same GPUs",
+      summary: "Two or more DCGM exporters or host engines from different installs on one node.",
+      why: `4 GPUs on ${DUP_EXPORTER_NODE} are read by 2 DCGM exporters at once (${DUP_EXPORTERS.join(", ")}). DCGM's profiling counters allow one client per GPU, so they break each other, and every series arrives twice.`,
+      impact: { unit: MlImpactUnit.BLIND_SPOT, value: 0, usdPerDay: 0, gpuHoursPerDay: 0, text: "4 GPUs read twice" },
+      subjects: [node(DUP_EXPORTER_NODE), ...[0, 1, 2, 3].map((i) => gpu(DUP_EXPORTER_NODE, i))],
+      clusterIds: [SERVE],
+      state: MlFindingState.OPEN,
+      firstSeenAt: at(-31 * HOUR, now),
+      lastSeenAt: at(-3 * MINUTE, now),
+      rule: "Two or more DCGM exporters or host engines from different installs on one node. Live: a GPU whose DCGM series arrive from two or more scrape endpoints (service.instance.id) at once over the last 10 min; a host engine exports nothing, so one beside an exporter is not seen.",
+      evidenceSeries: [],
+      evidenceTable: {
+        columns: ["GPU", "UUID", "Exporters"],
+        rows: [0, 1, 2, 3].map((i) => ({ cells: [String(i), gpuUuid(DUP_EXPORTER_NODE, i), DUP_EXPORTERS.join(", ")], subject: gpu(DUP_EXPORTER_NODE, i) })),
+      },
+      evidenceFacts: [
+        { label: "Node", value: nodeByName(DUP_EXPORTER_NODE)!.id },
+        { label: "Exporters", value: DUP_EXPORTERS.join(", ") },
+      ],
+      evidenceEvents: [],
+      fix: {
+        kind: MlFixKind.EXPLAIN,
+        summary: `Keep one DCGM exporter on node "${DUP_EXPORTER_NODE}" (cluster "${SERVE}") and remove the others: ${DUP_EXPORTERS.join(", ")}. The GPU Operator's exporter is turned off with spec.dcgmExporter.enabled=false in its ClusterPolicy. Remove the one discovery names; forge touches neither.`,
+        approach: "",
+      },
+      verify: "every GPU on the node is read by one DCGM exporter for 10 minutes",
+    },
+    {
+      id: FINDINGS.noK8sEvents,
+      ruleId: "collector-no-k8s-events",
+      category: C.COVERAGE,
+      severity: MlFindingSeverity.INFO,
+      title: "Kubernetes events not collected",
+      summary: "A collector runs and no config has a k8s_events (or k8sobjects events) receiver.",
+      why: `The cluster collector in ${SERVE} ships its inventory, and no Kubernetes Event arrived from ${SERVE} in 24h: no collector keeps events, so scheduling, image pull and eviction history is lost, or no event happened.`,
+      impact: { unit: MlImpactUnit.BLIND_SPOT, value: 0, usdPerDay: 0, gpuHoursPerDay: 0, text: "blind spot" },
+      subjects: [cluster(CLUSTERS.serve)],
+      clusterIds: [SERVE],
+      // Cleared once the env's KubernetesInventory stopped setting events = False: the image-pull history above is since then.
+      state: MlFindingState.FIXED,
+      resolveReason: "cleared",
+      resolvedBy: "system",
+      resolvedAt: at(-5 * DAY, now),
+      firstSeenAt: at(-9 * DAY, now),
+      lastSeenAt: at(-5 * DAY - HOUR, now),
+      rule: "A collector runs and no config has a k8s_events (or k8sobjects events) receiver. Live: the cluster's inventory reports and no Kubernetes Event (k8sobjects events or a k8s_events receiver) arrived from it in 24h.",
+      evidenceSeries: [],
+      evidenceFacts: [{ label: "Kubernetes Events, 24h", value: "0" }],
+      evidenceEvents: [],
+      fix: {
+        kind: MlFixKind.EXPLAIN,
+        summary: "Add a k8s_events receiver in one replica. forge's cluster collector watches Events unless the env's forge.KubernetesInventory sets events = False.",
+        approach: "",
+      },
+      verify: "Kubernetes Events from the cluster arrive within 24h",
+    },
 
     // ── Reliability ────────────────────────────────────────────────────────
     {
@@ -984,6 +1109,9 @@ function build(now: () => number): FindingInit[] {
       clusterIds: [TRAIN],
       state: MlFindingState.DISMISSED,
       dismissReason: `${ML_PEOPLE.trainer}: pretrain finished; sft already checkpoints every 1,000 steps`,
+      resolveReason: "pretrain finished; sft already checkpoints every 1,000 steps",
+      resolvedBy: personId(ML_PEOPLE.trainer),
+      resolvedAt: at(-150 * HOUR, now),
       firstSeenAt: at(-160 * HOUR, now),
       lastSeenAt: at(-120 * HOUR, now),
       rule: "Expected loss per interruption (half the checkpoint interval × GPUs) above 64 GPU-h",
@@ -1004,7 +1132,10 @@ function build(now: () => number): FindingInit[] {
       impact: { unit: MlImpactUnit.GPU_HOURS_PER_DAY, value: 1.5, usdPerDay: 1.5 * POOLS.h100.usdPerGpuHour, gpuHoursPerDay: 1.5, text: "10.7 GPU-h per hang · ~1.5 GPU-h/day" },
       subjects: [attempt("sft", 1), run(RUNS.v3)],
       clusterIds: [TRAIN],
-      state: MlFindingState.OPEN,
+      state: MlFindingState.RESOLVED,
+      resolveReason: "timeout lowered to 120s in the sft launcher; the rule reads the old pretrain config",
+      resolvedBy: personId(ML_PEOPLE.trainer),
+      resolvedAt: at(-60 * HOUR, now),
       firstSeenAt: at(-84 * HOUR, now),
       lastSeenAt: at(-84 * HOUR, now),
       rule: "A training run on more than 8 GPUs with TORCH_NCCL timeout ≥ 10 × its step time",
@@ -1078,7 +1209,86 @@ function build(now: () => number): FindingInit[] {
   ];
 }
 
-const CLOSED = new Set([MlFindingState.FIXED, MlFindingState.DISMISSED]);
+const CLOSED = new Set([MlFindingState.FIXED, MlFindingState.DISMISSED, MlFindingState.RESOLVED]);
+
+// ── Triage, in memory ─────────────────────────────────────────────────────────
+//
+// The findings are the evaluator's stored answer (stored = true), so the
+// triage rpcs answer here: each change is a patch over the built finding and
+// one history event, kept for the life of the page. The public demo's
+// transport is read-only and refuses the four writes before they get here
+// (fixtures/shop/index.ts SHOP_SERVE); a writable fixture transport and the
+// tests reach them. ListMlFindingHistory is a read and serves the demo.
+
+type FindingEventInit = MessageInitShape<typeof MlFindingEventSchema>;
+type FindingPatch = Partial<Omit<FindingInit, "$typeName" | "$unknown">>;
+type EventFields = Omit<FindingEventInit, "$typeName" | "$unknown">;
+
+/** Epoch ms of a Timestamp init (0 when unset). */
+const tMs = (t: FindingInit["firstSeenAt"]) => (t ? Number(t.seconds ?? 0n) * 1000 + Math.floor((t.nanos ?? 0) / 1e6) : 0);
+
+/** Who the fixture's triage writes act as: the signed-in demo user. */
+const ACTOR = { id: APP_USER.id, name: APP_USER.email };
+const MEMBER_IDS = new Set<string>([...DEMO_CAST.map((p) => p.id), APP_USER.id]);
+const PEOPLE = new Map<string, string>([...DEMO_CAST.map((p) => [p.id, p.email] as const), [APP_USER.id, APP_USER.email]]);
+
+const triaged = new Map<string, { patch: FindingPatch; events: FindingEventInit[] }>();
+let eventSeq = 0;
+
+/** Forget every triage change (tests). */
+export function resetFindingsTriage() {
+  triaged.clear();
+  eventSeq = 0;
+}
+
+const isSnoozed = (f: FindingInit, nowMs: number) => !!f.snoozedUntil && tMs(f.snoozedUntil) > nowMs;
+
+/** The built finding with its triage applied, read at `nowMs` (a lapsed snooze reads as its stored state). */
+function current(f: FindingInit, nowMs: number): FindingInit {
+  const out = { ...f, ...triaged.get(f.id!)?.patch } as FindingInit;
+  if (out.state === MlFindingState.SNOOZED && !isSnoozed(out, nowMs)) return { ...out, state: out.assignee ? MlFindingState.ASSIGNED : MlFindingState.OPEN } as FindingInit;
+  return out;
+}
+
+function triage(
+  findingId: string,
+  reason: string,
+  now: () => number,
+  change: (f: FindingInit, nowMs: number) => { patch: FindingPatch; kind: MlFindingEventKind; extra: EventFields },
+) {
+  const nowMs = now();
+  const built = build(now).find((x) => x.id === findingId);
+  if (!built) throw new ConnectError(`no finding ${findingId}`, Code.NotFound);
+  if (!reason.trim()) throw new ConnectError("a reason is required", Code.InvalidArgument);
+  const before = current(built, nowMs);
+  const { patch, kind, extra } = change(before, nowMs);
+  const entry = triaged.get(findingId) ?? { patch: {}, events: [] };
+  entry.patch = { ...entry.patch, ...patch } as FindingPatch;
+  triaged.set(findingId, entry);
+  const after = current(built, nowMs);
+  entry.events.unshift({ id: `fe-triage-${++eventSeq}`, occurredAt: timestampFromMs(nowMs), kind, actorId: ACTOR.id, actorName: ACTOR.name, reason, fromState: before.state, toState: after.state, ...extra });
+  return { finding: after };
+}
+
+/** The history a built finding's state implies, newest first: opened, then how it got to its state. */
+function baseHistory(f: FindingInit): FindingEventInit[] {
+  const first = f.firstSeenAt ? tMs(f.firstSeenAt) : 0;
+  const ev = (n: number, atMs: number, kind: MlFindingEventKind, actorId: string, rest: EventFields = {}): FindingEventInit => ({
+    id: `fe-${f.id}-${n}`,
+    occurredAt: timestampFromMs(atMs),
+    kind,
+    actorId,
+    actorName: PEOPLE.get(actorId) ?? actorId,
+    ...rest,
+  });
+  const out: FindingEventInit[] = [ev(0, first, MlFindingEventKind.OPENED, "system", { toState: MlFindingState.OPEN })];
+  if (f.assignee) out.unshift(ev(1, first + HOUR, MlFindingEventKind.ASSIGNED, personId(ML_PEOPLE.admin), { assignee: f.assignee, reason: "owns the training launcher", fromState: MlFindingState.OPEN, toState: MlFindingState.ASSIGNED }));
+  if (f.snoozedUntil) out.unshift(ev(2, tMs(f.snoozedUntil) - 7 * DAY, MlFindingEventKind.SNOOZED, personId(ML_PEOPLE.admin), { snoozedUntil: f.snoozedUntil, reason: "traffic peaks for the launch next week; right-size after", fromState: MlFindingState.OPEN, toState: MlFindingState.SNOOZED }));
+  const resolvedAt = f.resolvedAt ? tMs(f.resolvedAt) : 0;
+  if (f.state === MlFindingState.FIXED && resolvedAt) out.unshift(ev(3, resolvedAt, MlFindingEventKind.CLEARED, "system", { reason: "cleared", fromState: MlFindingState.OPEN, toState: MlFindingState.FIXED }));
+  if ((f.state === MlFindingState.RESOLVED || f.state === MlFindingState.DISMISSED) && resolvedAt) out.unshift(ev(4, resolvedAt, MlFindingEventKind.RESOLVED, f.resolvedBy || "system", { reason: f.resolveReason, fromState: MlFindingState.OPEN, toState: f.state }));
+  return out;
+}
 
 /** Every finding (closed ones too), for tests and other domains. */
 export function allFindings(now: () => number): FindingInit[] {
@@ -1101,9 +1311,40 @@ const EVENT_SEVERITY: Record<MlFindingSeverity, MlSeverity> = {
 
 export const findingsAnswers: MlDomain = {
   listMlFindings: (req, now) => {
-    const findings = build(now).filter((f) => (req.includeClosed || !CLOSED.has(f.state!)) && (!req.clusterId || f.clusterIds?.includes(req.clusterId)));
-    return { findings, coverageRatio: findingsCoverage() };
+    const nowMs = now();
+    const findings = build(now)
+      .map((f) => current(f, nowMs))
+      .filter((f) => (req.includeClosed || !CLOSED.has(f.state!)) && (!req.clusterId || f.clusterIds?.includes(req.clusterId)));
+    // The evaluator's stored answer: triage and history are live (the demo's transport still refuses the writes).
+    return { findings, coverageRatio: findingsCoverage(), stored: true, evaluatedAt: at(-4 * MINUTE, now) };
   },
+  listMlFindingHistory: (req, now) => {
+    const f = build(now).find((x) => x.id === req.findingId);
+    if (!f) throw new ConnectError(`no finding ${req.findingId}`, Code.NotFound);
+    const events = [...(triaged.get(f.id!)?.events ?? []), ...baseHistory(f)];
+    return { events: req.limit ? events.slice(0, req.limit) : events };
+  },
+  assignMlFinding: (req, now) => triage(req.findingId, req.reason, now, (f, nowMs) => {
+    if (CLOSED.has(f.state!)) throw new ConnectError("a closed finding cannot be assigned; reopen it first", Code.FailedPrecondition);
+    if (req.assignee && !MEMBER_IDS.has(req.assignee)) throw new ConnectError(`${req.assignee} is not a member of this organization`, Code.InvalidArgument);
+    const snoozed = isSnoozed(f, nowMs);
+    const state = snoozed ? MlFindingState.SNOOZED : f.state === MlFindingState.FIX_PROPOSED ? f.state : req.assignee ? MlFindingState.ASSIGNED : MlFindingState.OPEN;
+    return { patch: { assignee: req.assignee, state }, kind: req.assignee ? MlFindingEventKind.ASSIGNED : MlFindingEventKind.UNASSIGNED, extra: { assignee: req.assignee } };
+  }),
+  snoozeMlFinding: (req, now) => triage(req.findingId, req.reason, now, (f, nowMs) => {
+    if (CLOSED.has(f.state!)) throw new ConnectError("a closed finding cannot be snoozed", Code.FailedPrecondition);
+    if (!req.until || tMs(req.until) <= nowMs) throw new ConnectError("until must be in the future", Code.InvalidArgument);
+    return { patch: { state: MlFindingState.SNOOZED, snoozedUntil: req.until }, kind: MlFindingEventKind.SNOOZED, extra: { snoozedUntil: req.until } };
+  }),
+  resolveMlFinding: (req, now) => triage(req.findingId, req.reason, now, (f, nowMs) => {
+    if (CLOSED.has(f.state!)) throw new ConnectError("the finding is already closed", Code.FailedPrecondition);
+    return { patch: { state: MlFindingState.RESOLVED, snoozedUntil: undefined, resolveReason: req.reason, resolvedBy: ACTOR.id, resolvedAt: timestampFromMs(nowMs) }, kind: MlFindingEventKind.RESOLVED, extra: {} };
+  }),
+  reopenMlFinding: (req, now) => triage(req.findingId, req.reason, now, (f, nowMs) => {
+    if (!CLOSED.has(f.state!) && !isSnoozed(f, nowMs)) throw new ConnectError("only a closed or snoozed finding can be reopened", Code.FailedPrecondition);
+    const state = f.assignee ? MlFindingState.ASSIGNED : MlFindingState.OPEN;
+    return { patch: { state, snoozedUntil: undefined, resolveReason: "", resolvedBy: "", resolvedAt: undefined, dismissReason: "" }, kind: MlFindingEventKind.REOPENED, extra: {} };
+  }),
 };
 
 /** A finding's own events (its evidence, and when it opened), served by ./telemetry.ts. */

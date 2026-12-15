@@ -3,8 +3,9 @@
 /**
  * Settings › Members: who belongs to the active org, and the means to change it.
  *
- *   Members      the roster (role, change role, remove), the seat count,
- *                inviting, the pending invitations, and leaving
+ *   Members      the org's name (admins and owners rename it), the roster
+ *                (role, change role, remove), the seat count, inviting, the
+ *                pending invitations, and leaving
  *   Permissions  the per-permission grant editor (MemberPermissions): roles
  *                are presets of grants, and a grant can be edited one at a time;
  *                and who may use each of the org's AI keys open to selected
@@ -45,6 +46,7 @@ import { MembershipActivity } from "./MembershipActivity";
 import { OrphanedAutomations } from "./OrphanedAutomations";
 import { PendingInvitations } from "./PendingInvitations";
 import { LeaveOrganization } from "./LeaveOrganization";
+import { OrganizationName } from "./OrganizationName";
 import { useMembers } from "./useMembers";
 import { SeatCount } from "./SeatCount";
 import { SharedItems } from "./SharedItems";
@@ -106,6 +108,7 @@ function OrgMembersPage({ org }: { org: MyOrg }) {
 
       {tab === "members" && (
         <div className="space-y-6">
+          <OrganizationName org={org} />
           <TriggerOffers org={org} members={roster} />
           <MemberRoster org={org} query={members} />
           {isAdmin && <PendingInvitations org={org} />}

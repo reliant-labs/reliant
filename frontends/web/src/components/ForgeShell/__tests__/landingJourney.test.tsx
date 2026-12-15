@@ -11,7 +11,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Navigate, Outlet, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Navigate, Outlet, redirect, RouterProvider } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 
 const trackEvent = vi.hoisted(() => vi.fn());
@@ -51,15 +51,14 @@ vi.mock("@/store/authStore", async () => {
   return { useAuthStore: store };
 });
 vi.mock("@/hooks/useAuthMode", () => ({ useAuthMode: () => ({ authMode: "supabase", loading: false }) }));
-vi.mock("@/components/Forge/Demo/DemoConsole", () => ({ DemoConsole: () => <div data-testid="demo-console" /> }));
 vi.mock("@/components/Layout/LoadingSpinner", () => ({ LoadingSpinner: () => <div data-testid="spinner" /> }));
 
 // The app registers the workflows journey's content (routes.tsx does, on both hosts).
 import "@/components/Onboarding/journeys/catalog";
-import { createForgeDemoRedirectRoute, createForgeDemoRoute } from "@/components/Forge/Demo/demoRoute";
+import { FORGE_DEMO_PATH } from "@/components/Forge/Demo/demoPath";
 import { JourneyTour } from "@/components/Onboarding/JourneyTour";
 import { resolveTour } from "@/components/Onboarding/journeys/registry";
-import { parseTourParam } from "@/components/Onboarding/tourParam";
+import { parseTourParam, retainTourParam } from "@/components/Onboarding/tourParam";
 import { localStorageTourStorage, setTourShell, setTourStorage, settingsTourStorage } from "@/components/Onboarding/tourShell";
 import { holdLandingJourney, readLandingJourney } from "@/lib/landingAttribution";
 import { useAuthStore } from "@/store/authStore";
@@ -82,8 +81,8 @@ const SIGNED_IN = { id: "u1", email_confirmed_at: "2026-11-01T00:00:00Z" } as Au
 /**
  * routes.tsx's shape on the forge brand: public sign-in and demo, the chat
  * home behind `_app`'s guard and the other pages behind `_authenticated`'s,
- * and ForgeLandingJourney at the root. The demo here is the demo shell's page
- * (DemoConsole mocked), standing in for routes.tsx's handoff to the demo host
+ * and ForgeLandingJourney at the root. The demo here is a stand-in page that
+ * keeps `?tour=`, in place of routes.tsx's handoff to the demo host
  * (demoHandoff.ts), so the router stays in this document.
  */
 function renderShell(path: string, extra: ComponentType = () => null, { landing = true } = {}) {
@@ -123,8 +122,19 @@ function renderShell(path: string, extra: ComponentType = () => null, { landing 
         path,
         component: () => <AuthGuard requireAuth><div data-testid="protected-page" /></AuthGuard>,
       })),
-      createForgeDemoRoute(() => root),
-      createForgeDemoRedirectRoute(() => root),
+      createRoute({
+        getParentRoute: () => root,
+        path: FORGE_DEMO_PATH,
+        search: { middlewares: [retainTourParam as never] },
+        component: () => <div data-testid="demo-console" />,
+      }),
+      createRoute({
+        getParentRoute: () => root,
+        path: "/demo",
+        beforeLoad: ({ location }) => {
+          throw redirect({ href: `${FORGE_DEMO_PATH}${location.searchStr}`, replace: true });
+        },
+      }),
       app.addChildren([createRoute({ getParentRoute: () => app, path: "/", component: () => <Navigate to="/apps" replace /> })]),
       guarded.addChildren([
         createRoute({ getParentRoute: () => guarded, path: "/apps", component: () => <div data-testid="apps-page" /> }),

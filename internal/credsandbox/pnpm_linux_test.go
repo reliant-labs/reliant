@@ -207,12 +207,18 @@ mkdir -p "$pnpm_config_store_dir/v11" && echo pkg > "$pnpm_config_store_dir/v11/
 	assert.Equal(t, "file WROTE "+pkg, lineFor(out, pkg, "file"))
 }
 
-// treeOf is every file under root with its contents.
+// treeOf is every file under root with its contents, and every link with its
+// target (a real pnpm store links each project it installed).
 func treeOf(t *testing.T, root string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	require.NoError(t, filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
+			return err
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			target, err := os.Readlink(p)
+			out[p] = "-> " + target
 			return err
 		}
 		b, err := os.ReadFile(p)

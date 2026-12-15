@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonoffline"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/namedconn"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -33,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/toolinput"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
@@ -467,7 +469,13 @@ func (a *ExecuteToolsActivity) Category() schema.ActivityCategory {
 // Execute contains PURE BUSINESS LOGIC only
 func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput) (*reliantv1.ExecuteToolsOutput, error) {
 	rtx := input.Runtime
-	ctx = automationpolicy.WithExecution(ctx, automationpolicy.Execution{Unattended: rtx.Unattended, Approvals: rtx.ActivationApprovals, Connections: rtx.ApprovedConnections})
+	ctx = automationpolicy.WithExecution(ctx, automationpolicy.Execution{Unattended: rtx.Unattended, Approvals: rtx.ActivationApprovals, Connections: rtx.ApprovedConnections, ApprovalIDs: rtx.ApprovalIDs, ChangeApprovalGrants: rtx.ChangeApprovalGrants})
+	// The person's decisions on the cards of calls this dispatch replays
+	// after they paused for input (runtime/mcp_input_flow.go); the tool or
+	// its executor reads its own with toolinput.ResumeFor.
+	if len(rtx.InputResumes) > 0 {
+		ctx = toolinput.WithResumes(ctx, rtx.InputResumes)
+	}
 	// The run's own funding order, which may only tighten what the person
 	// chose, for the run scope of its tool calls (runFunding).
 	ctx = context.WithValue(ctx, runFundingOrderKey{}, rtx.Failover.Funding)
@@ -658,6 +666,11 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 		results[result.index] = result.result
 	}
 
+	// Calls that paused for a person's input (toolinput): their payload
+	// leaves the per-tool metadata, so it never reaches response_data under
+	// the tool's name, and goes to the workflow on its own channel.
+	pausedCalls := liftInputRequired(results, rtx.CollectsInputRequired)
+
 	// What happened to the workspace is said once, ahead of the first result
 	// that ran on the machine, so the model reads it before the output it
 	// explains.
@@ -716,6 +729,9 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 					"metadataBytes", len(r.Metadata))
 			}
 		}
+	}
+	if len(pausedCalls) > 0 {
+		responseData[types.InputRequiredResponseKey] = pausedCalls
 	}
 
 	// Build output with explicit Message initialization
@@ -846,8 +862,17 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// Idempotency: a call that already reached a terminal status in a prior
 	// dispatch of this same tool_call_id must not run again -- see
 	// checkPriorTerminalResult.
-	if result, ok := a.checkPriorTerminalResult(ctx, chatID, thread, toolCallID, toolName); ok {
-		return result
+	//
+	// A replay after an input pause is the exception: the paused dispatch
+	// recorded the call terminal, and the workflow re-dispatches the same
+	// tool_call_id with the person's decision so that it runs again. The
+	// resume is the workflow's word that the recorded outcome was that
+	// pause; Temporal never re-executes the completed replay activity, and a
+	// retried attempt of it is refused just below.
+	if _, replay := toolinput.ResumeFor(ctx, toolCallID); !replay {
+		if result, ok := a.checkPriorTerminalResult(ctx, chatID, thread, toolCallID, toolName); ok {
+			return result
+		}
 	}
 
 	// Idempotency, the other half: a Temporal ACTIVITY RETRY.
@@ -1208,8 +1233,10 @@ func (a *ExecuteToolsActivity) executeToolWithStatus(ctx context.Context, tec *t
 	toolCallID := tec.toolCallID
 	toolName := tec.toolName
 
-	// Emit "executing" status before starting
-	a.emitToolStatus(ctx, tec.getChatID(), toolCallID, toolName, "executing")
+	// Emit "executing" status before starting. It names the connection an
+	// integration tool call says it uses (the run event log's tool.called
+	// records it); never a credential.
+	a.emitToolStatusWith(ctx, tec.getChatID(), toolCallID, toolName, "executing", namedCallConnection(toolName, tec.dispatchInput))
 	startedAt := time.Now()
 	a.upsertToolCall(ctx, tec, core.ToolCallStatusExecuting, toolCallUpsertOpts{startedAt: &startedAt})
 
@@ -1586,11 +1613,34 @@ func (a *ExecuteToolsActivity) buildToolResult(
 // — the only identifier that exists both while the call is still streaming and
 // after its message has been persisted under fresh block UUIDs.
 func (a *ExecuteToolsActivity) emitToolStatus(ctx context.Context, chatID, toolCallID, toolName, status string) {
+	a.emitToolStatusWith(ctx, chatID, toolCallID, toolName, status, "")
+}
+
+// namedCallConnection is the connection id an integration tool call names in
+// the input it is dispatched with: a `connection` the node bound
+// (its `connections` argument) or the model passed. "" for any other tool, and
+// for a call that names none (it resolves the owner's default, recorded in
+// the connection's use events).
+func namedCallConnection(toolName, input string) string {
+	if _, ok := namedconn.IntegrationOf(toolName); !ok || input == "" {
+		return ""
+	}
+	var params map[string]any
+	if json.Unmarshal([]byte(input), &params) != nil {
+		return ""
+	}
+	id, _ := params[namedconn.Param].(string)
+	return strings.TrimSpace(id)
+}
+
+// emitToolStatusWith is emitToolStatus naming the connection the call uses.
+func (a *ExecuteToolsActivity) emitToolStatusWith(ctx context.Context, chatID, toolCallID, toolName, status, connectionID string) {
 	update := db.ToolCallUpdate{
-		ToolCallID: toolCallID,
-		ToolName:   toolName,
-		Status:     db.ToolCallStatus(status),
-		Timestamp:  time.Now().Format(time.RFC3339),
+		ToolCallID:   toolCallID,
+		ToolName:     toolName,
+		Status:       db.ToolCallStatus(status),
+		Timestamp:    time.Now().Format(time.RFC3339),
+		ConnectionID: connectionID,
 	}
 
 	// A final status is emitted on exactly the paths where the context is most
@@ -2052,6 +2102,56 @@ func messageToolCallsToProto(toolCalls []message.ToolCall) []*reliantv1.ToolCall
 		}
 	}
 	return result
+}
+
+// InputRequiredUnhandledContent answers a call that paused for a person's
+// input (toolinput) in a dispatch whose workflow does not ask for it: one
+// recorded before runtime/mcp_input_flow.go, or a path that never replays.
+const InputRequiredUnhandledContent = "This call needs a person's approval, and this run cannot ask for it; nothing was done. Do not retry it here."
+
+// liftInputRequired takes each paused call's toolinput payload out of its
+// result's metadata. With collect it returns the payloads by tool call id,
+// for the workflow to raise their cards and replay the calls; without, each
+// paused call is answered as needing an approval the run cannot ask for.
+// Either way the payload, which carries the vendor's opaque request state,
+// never reaches response_data under the tool's name, and is never logged.
+func liftInputRequired(results []message.ToolResult, collect bool) map[string]interface{} {
+	var paused map[string]interface{}
+	for i := range results {
+		r := &results[i]
+		if r.Metadata == "" || !strings.Contains(r.Metadata, toolinput.MetadataKey) {
+			continue
+		}
+		var md map[string]interface{}
+		if err := json.Unmarshal([]byte(r.Metadata), &md); err != nil {
+			continue
+		}
+		if _, has := md[toolinput.MetadataKey]; !has {
+			continue
+		}
+		ir, ok := toolinput.Decode(md)
+		delete(md, toolinput.MetadataKey)
+		r.Metadata = ""
+		if len(md) > 0 {
+			if b, err := json.Marshal(md); err == nil {
+				r.Metadata = string(b)
+			}
+		}
+		switch {
+		case !ok:
+			// A payload that does not decode is no pause: the tool's own
+			// answer stands, without it.
+		case !collect:
+			r.Content = InputRequiredUnhandledContent
+			r.IsError = true
+		default:
+			if paused == nil {
+				paused = map[string]interface{}{}
+			}
+			paused[r.ToolCallID] = toolinput.Encode(ir)[toolinput.MetadataKey]
+		}
+	}
+	return paused
 }
 
 // messageToolResultsToProto converts message.ToolResult slice to proto ToolResultMsg slice.

@@ -27,6 +27,7 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import type { GtmMetricSnapshot } from "@/gen/reliant/v1/gtm_metrics_pb";
 import {
   GtmAssetSchema,
   GtmBusinessModel,
@@ -194,6 +195,8 @@ export interface GtmSampleData {
   steps: GtmCampaignStep[];
   workflows: GtmCampaignWorkflow[];
   workflowTemplates: GtmWorkflowTemplate[];
+  /** Metric values recorded by hand (ListMetricSnapshots): none until a person records one. */
+  metrics: GtmMetricSnapshot[];
 }
 
 const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -250,7 +253,9 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
   const channel = (fields: MessageInitShape<typeof GtmChannelSchema> & Pick<GtmChannel, "id" | "key" | "name">, created: Date): GtmChannel =>
     create(GtmChannelSchema, {
       orgId: DEMO_ORG, mode: GtmChannelMode.MANUAL, status: GtmChannelStatus.ACTIVE, source: GtmChannelSource.SEED, createdBy: "",
-      revision: 1, createdAt: ts(created), updatedAt: ts(created), ...fields,
+      revision: 1, createdAt: ts(created), updatedAt: ts(created),
+      composeNetwork: ["linkedin", "x", "bluesky", "reddit", "hacker-news"].includes(fields.key) ? fields.key : "",
+      ...fields,
     });
   const channels: GtmChannel[] = [
     channel({
@@ -706,5 +711,6 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     steps: gtmSampleSteps(nowMs, GTM_SAMPLE_PERSON),
     workflows: gtmSampleWorkflows(nowMs),
     workflowTemplates: gtmWorkflowTemplates(ts, (d) => at(d)),
+    metrics: [],
   };
 }

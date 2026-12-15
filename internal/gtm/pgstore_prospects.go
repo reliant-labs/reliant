@@ -133,6 +133,17 @@ func (p pgStore) GetContact(ctx context.Context, orgID, id string) (*store.GtmCo
 	return one(rows, err, "gtm contact")
 }
 
+func (p pgStore) GetContactsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmContact, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := store.ListGtmContact(ctx, p.db, orm.WhereEq(store.GtmContactFieldOrgID, orgID), orm.WhereIn(store.GtmContactFieldID, ids))
+	if err != nil {
+		return nil, fmt.Errorf("get gtm contacts: %w", err)
+	}
+	return rows, nil
+}
+
 func (p pgStore) GetContactByEmail(ctx context.Context, orgID, email string) (*store.GtmContact, error) {
 	rows, err := store.ListGtmContact(ctx, p.db,
 		orm.WhereEq(store.GtmContactFieldOrgID, orgID), orm.WhereEq(store.GtmContactFieldEmail, email), orm.WithLimit(1))

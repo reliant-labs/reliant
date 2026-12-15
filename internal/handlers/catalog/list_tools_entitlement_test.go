@@ -15,8 +15,19 @@ import (
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	catalog "github.com/reliant-labs/reliant/internal/handlers/catalog"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/orgfeatures"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
+
+type catalogMembership struct{}
+
+func (*catalogMembership) DefaultOrg(context.Context, string) (string, error) {
+	return "default-off", nil
+}
+
+func (*catalogMembership) IsMember(_ context.Context, _, orgID string) (bool, bool, error) {
+	return orgID == "default-off" || orgID == "second", true, nil
+}
 
 // A feature-gated tool is listed only to a member of some org entitled to its
 // feature: the shipped gated tools (GTM's), and websearch, gated for the
@@ -48,6 +59,18 @@ func TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers(t *testing.T)
 		}}
 	}
 
+	t.Run("non-default opted-in org", func(t *testing.T) {
+		switches, err := orgfeatures.New(orgfeatures.Deps{Writes: &orgfeatures.MockWrites{
+			ListOptedInOrgsFunc: func(context.Context, string) ([]string, error) { return []string{"second"}, nil },
+		}})
+		require.NoError(t, err)
+		members := &catalogMembership{}
+		names := listed(t, featuregate.NewOptIn(switches, members))
+		for name := range tools.FeatureGatedTools() {
+			assert.True(t, names[name], "GTM tool %q is missing", name)
+		}
+	})
+
 	t.Run("entitled caller", func(t *testing.T) {
 		gate := allowFor(true, nil)
 		names := listed(t, gate)
@@ -70,4 +93,26 @@ func TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers(t *testing.T)
 			assert.Len(t, names, len(tools.GetToolRegistry())-len(tools.FeatureGatedTools()))
 		})
 	}
+}
+
+// A deprecated tool is still listed — a workflow that names it keeps it — but
+// in its own category, its description leading with what replaces it
+// (tools.DeprecateToolForTest swaps process-wide state: not parallel).
+func TestListTools_DeprecatedToolsAreListedApart(t *testing.T) {
+	tools.DeprecateToolForTest(t, "gmail__message_send", "Use gmail__send_message.")
+
+	svc := catalog.NewTestCatalog(t, catalog.WithCatalogDeps(catalog.Deps{
+		Logger: testkit.Logger(t),
+		Config: &config.Config{},
+	}))
+	resp, err := svc.ListTools(catalog.AuthedContext(t), connect.NewRequest(&pb.ListToolsRequest{}))
+	require.NoError(t, err)
+	byName := map[string]*pb.ToolInfo{}
+	for _, tool := range resp.Msg.GetTools() {
+		byName[tool.GetName()] = tool
+	}
+	require.Contains(t, byName, "gmail__message_send")
+	assert.Equal(t, "Deprecated", byName["gmail__message_send"].GetCategory())
+	assert.Regexp(t, `^Deprecated: Use gmail__send_message\. \S`, byName["gmail__message_send"].GetDescription())
+	assert.NotEqual(t, "Deprecated", byName["gmail__attachment_get"].GetCategory())
 }

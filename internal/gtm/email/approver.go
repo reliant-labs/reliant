@@ -45,6 +45,7 @@ type Items interface {
 	CheckSuppression(ctx context.Context, actor gtm.Actor, itemID string) error
 	GetItem(ctx context.Context, actor gtm.Actor, in gtm.GetItemInput) (gtm.Item, error)
 	GetChannel(ctx context.Context, actor gtm.Actor, in gtm.GetChannelInput) (gtm.Channel, error)
+	ResolveEmailThread(ctx context.Context, actor gtm.Actor, in gtm.ResolveEmailThreadInput) (gtm.EmailThread, error)
 	SendItemEmail(ctx context.Context, actor gtm.Actor, in gtm.SendItemEmailInput) (gtm.Item, error)
 }
 
@@ -291,9 +292,10 @@ func (a *Approver) send(ctx context.Context, actor gtm.Actor, req SendRequest, r
 		return gtm.Item{}, gtm.ErrChannelNotSendable
 	}
 	run.ConnectionID = from.ConnectionID
-	// The alias the card (or the grant) bound; the hold refuses it unless
-	// it is still the channel's.
+	// The alias and the thread the card (or the grant) bound; the hold
+	// refuses them unless they are still the channel's and the thread's.
 	run.From = from.FromAddress
+	run.Thread = from.Thread
 	run.SenderAddress = from.Address
 	return a.items.SendItemEmail(ctx, actor, gtm.SendItemEmailInput{
 		ItemID:           req.ItemID,
@@ -368,6 +370,12 @@ func (a *Approver) readFor(ctx context.Context, actor gtm.Actor, req SendRequest
 	// and the From the send asks Gmail for.
 	if ch != nil {
 		from.FromAddress = ch.FromAddress
+	}
+	// A follow-up in thread: the thread it replies in, through this
+	// account (gtm.ErrThreadMailbox from another). Shown on the card and
+	// bound by its hash (gtm-delivery-v4).
+	if from.Thread, err = a.items.ResolveEmailThread(ctx, actor, gtm.ResolveEmailThreadInput{ItemID: it.ID, ConnectionID: from.ConnectionID}); err != nil {
+		return gtm.Item{}, nil, Account{}, err
 	}
 	return it, ch, from, nil
 }

@@ -10,12 +10,18 @@
 
 import { MlSubjectKind, type MlRun } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
-import { Chip, EmptyNote, fmtDuration, fmtGpuHours, fmtStep, fmtUsd, MlLink, mlHref, Panel, StackedBar, SubjectLink, tail, endReasonOf } from "../kit";
+import { Chip, EmptyNote, has, num, fmtDuration, fmtGpuHours, fmtStep, fmtUsd, MlLink, mlHref, Panel, StackedBar, SubjectLink, tail, endReasonOf } from "../kit";
 import { EndIcon } from "./parts";
-import { failureCards, lostToFailures } from "./trainingModel";
+import { failureCards, lostToFailures, type FailureCard } from "./trainingModel";
 
 /** Stage colours, in order: detection, then the platform's stages, then the training job's. */
 const STAGE_COLOR: Record<string, number> = { detect: 3, drain: 4, reschedule: 5, "image pull": 1, "NCCL init": 2, "checkpoint load": 0, "first step": 1 };
+
+/** Whether the failed attempt's steps were reported at all: a job without the SDK reports no step, and "step 0 · 0 redone" would be invented. */
+const stepsReported = (c: FailureCard) => num(c.failed.endStep) > 0 || c.stepsLost > 0 || Boolean(c.next.resumedFromCheckpointId || c.next.recovery?.resumedFromCheckpointId);
+
+/** A recovery stage's seconds: real stages run from 0 (a pod already placed) to minutes, so sub-second ones keep one decimal: "0s", "<0.1s", "0.9s". */
+export const fmtStageSeconds = (seconds: number): string => (!has(seconds) || seconds <= 0 ? "0s" : seconds < 0.1 ? "<0.1s" : seconds < 1 ? `${seconds.toFixed(1)}s` : fmtDuration(seconds));
 
 export function FailuresStrip({ run }: { run: MlRun }) {
   const cards = failureCards(run);
@@ -24,7 +30,7 @@ export function FailuresStrip({ run }: { run: MlRun }) {
   return (
     <Panel
       title="Failures & recovery"
-      note={cards.length ? `${cards.length} failure${cards.length === 1 ? "" : "s"} · ${fmtGpuHours(lost.gpuHours)} · ${fmtUsd(lost.usd)} lost` : undefined}
+      note={cards.length ? `${cards.length} failure${cards.length === 1 ? "" : "s"} · ${fmtGpuHours(lost.gpuHours)}${has(lost.usd) ? ` · ${fmtUsd(lost.usd)}` : ""} lost` : undefined}
       flush
       testId="ml-run-failures"
     >
@@ -51,26 +57,37 @@ export function FailuresStrip({ run }: { run: MlRun }) {
                   <p className="line-clamp-2 text-meta text-ink-muted" title={c.failed.endDetail}>
                     {c.failed.endDetail}
                   </p>
-                  <p className="text-meta text-ink-muted">
-                    at step <span className="tabular-nums text-ink">{fmtStep(c.failed.endStep)}</span> · <span className="tabular-nums text-ink">{fmtStep(c.stepsLost)}</span> steps redone
-                  </p>
+                  {stepsReported(c) ? (
+                    <p className="text-meta text-ink-muted">
+                      at step <span className="tabular-nums text-ink">{fmtStep(c.failed.endStep)}</span> · <span className="tabular-nums text-ink">{fmtStep(c.stepsLost)}</span> steps redone
+                    </p>
+                  ) : (
+                    <p className="text-meta text-ink-muted" data-testid="ml-failure-steps-not-collected">
+                      steps not collected: the job reports no training telemetry
+                    </p>
+                  )}
                 </div>
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex items-baseline justify-between gap-2 text-meta text-ink-muted">
                     <span>
-                      Back to training in <span className="tabular-nums text-ink">{fmtDuration(c.totalSeconds)}</span> · longest: {longest.stage} {fmtDuration(longest.seconds)}
+                      Back to training in <span className="tabular-nums text-ink">{fmtDuration(c.totalSeconds)}</span> · longest: {longest.stage} {fmtStageSeconds(longest.seconds)}
                     </span>
                     <MlLink href={mlHref("runs", [base, "phases", c.phaseKey], { attempt: c.next.n })}>attempt {c.next.n} →</MlLink>
                   </div>
                   <StackedBar
-                    segments={c.stages.map((s) => ({ label: s.stage, value: s.seconds, color: STAGE_COLOR[s.stage] ?? 5, title: `${s.stage}: ${fmtDuration(s.seconds)}${s.detail ? ` — ${s.detail}` : ""}` }))}
-                    format={(v) => fmtDuration(v)}
+                    segments={c.stages.map((s) => ({ label: s.stage, value: s.seconds, color: STAGE_COLOR[s.stage] ?? 5, title: `${s.stage}: ${fmtStageSeconds(s.seconds)}${s.detail ? ` — ${s.detail}` : ""}` }))}
+                    format={fmtStageSeconds}
                     height={8}
                   />
                   <p className="text-meta text-ink">
                     {r.automatic ? (
                       <Chip className="mr-1.5" title="An opt-in alert action took it">
                         automatic
+                      </Chip>
+                    ) : run.launchedVia === "observed" ? (
+                      // Recommend mode: the cluster restarted the job; this text is advice, nothing was done for it.
+                      <Chip className="mr-1.5" title="No action was taken: a recommendation for you">
+                        recommendation
                       </Chip>
                     ) : (
                       <Chip className="mr-1.5" title="No platform action: the queue requeued it">
@@ -92,7 +109,7 @@ export function FailuresStrip({ run }: { run: MlRun }) {
                   <div className="flex justify-between gap-2">
                     <dt className="text-ink-muted">Lost</dt>
                     <dd className="tabular-nums text-ink">
-                      {fmtGpuHours(c.gpuHoursLost)} · {fmtUsd(c.usdLost)}
+                      {fmtGpuHours(c.gpuHoursLost)} · {has(lost.usd) ? fmtUsd(c.usdLost) : <span className="text-ink-muted">$ not collected</span>}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-2">
@@ -112,7 +129,11 @@ export function FailuresStrip({ run }: { run: MlRun }) {
                   <div className="flex justify-between gap-2">
                     <dt className="text-ink-muted">Resumed from</dt>
                     <dd className="truncate">
-                      <SubjectLink subject={{ kind: MlSubjectKind.CHECKPOINT, id: r.resumedFromCheckpointId, label: `step ${fmtStep(r.resumedStep)}` }} />
+                      {r.resumedFromCheckpointId ? (
+                        <SubjectLink subject={{ kind: MlSubjectKind.CHECKPOINT, id: r.resumedFromCheckpointId, label: `step ${fmtStep(r.resumedStep)}` }} />
+                      ) : (
+                        <span className="text-ink-muted">not collected</span>
+                      )}
                     </dd>
                   </div>
                 </dl>

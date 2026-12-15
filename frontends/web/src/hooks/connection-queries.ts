@@ -82,6 +82,13 @@ export interface Connection {
   ownerKind: "user" | "org";
   /** The organization of an org connection; "" for a personal one. */
   orgId: string;
+  /**
+   * The scopes the provider granted, as it reported them. What a product
+   * that connects through this connection (Google Drive through Google) is
+   * checked against. Absent when none were granted, or where a caller built a
+   * Connection without them.
+   */
+  scopes?: string[];
 }
 
 export interface AuthMethod {
@@ -113,6 +120,15 @@ export interface Integration {
    * still works and is only counted.
    */
   orgPolicy?: { allowed: boolean; enforced: boolean };
+  /**
+   * The integration whose connection this one uses ("google" for
+   * google_drive); absent or "" for one with connections of its own. Such an
+   * integration has no methods: it is connected by connecting, or adding
+   * scopes to, that integration's connection.
+   */
+  connectsThrough?: string;
+  /** The scopes it needs on the connectsThrough integration's grant. */
+  requiredScopes?: string[];
 }
 
 // ── Proto mapping ───────────────────────────────────────────────────────────
@@ -182,6 +198,7 @@ export function connectionFromProto(proto: ProtoConnection): Connection {
     createdAt: proto.createdAt,
     ownerKind: proto.ownerKind === ConnectionOwnerKind.ORG ? "org" : "user",
     orgId: proto.orgId,
+    ...(proto.scopes.length > 0 ? { scopes: [...proto.scopes] } : {}),
   };
 }
 
@@ -192,6 +209,7 @@ function integrationFromProto(proto: ProtoIntegration): Integration {
     methods: proto.methods.map(authMethodFromProto),
     params: proto.connectionParams.map(connectionParamFromProto),
     ...(proto.orgPolicy ? { orgPolicy: { allowed: proto.orgPolicy.allowed, enforced: proto.orgPolicy.enforced } } : {}),
+    ...(proto.connectsThrough ? { connectsThrough: proto.connectsThrough, requiredScopes: [...proto.requiredScopes] } : {}),
   };
 }
 

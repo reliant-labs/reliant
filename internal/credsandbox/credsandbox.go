@@ -103,6 +103,9 @@ const RefusedExitCode = 126
 
 // Plan says what the sandbox takes away from a command and what it freezes.
 type Plan struct {
+	// Snapshots are sealed approved file descriptors copied into the private
+	// mount namespace before execution. They are never reopened by host path.
+	Snapshots []Snapshot `json:",omitempty"`
 	// Hide are absolute paths made absent: files, sockets and directories.
 	Hide []string
 	// ReadOnly are absolute paths made read-only, under every path the disk
@@ -166,6 +169,40 @@ func DeprecatedReadableNotice(existing []string) string {
 	}
 	return "reliant: " + strings.Join(existing, ", ") + " will be hidden from credentials: none steps in the next minor release; " +
 		"use credentials: inherit\n"
+}
+
+// Snapshot is a sealed file inherited by the namespace init, and the private
+// path at which its approved bytes will be executed or read.
+type Snapshot struct {
+	FD   int
+	Path string
+}
+
+// WrapSecret contains even credential-inheriting commands in a PID namespace.
+// Unlike ordinary execution, secret execution may never degrade to no sandbox.
+func WrapSecret(cmd *exec.Cmd, credentials string, writable Writable, snapshots []Snapshot) string {
+	self, err := os.Executable()
+	if err != nil || !Enabled() {
+		return Refusal(errors.New("secret exec requires namespace containment"))
+	}
+	if err := Available(self); err != nil {
+		return Refusal(err)
+	}
+	plan := Plan{Snapshots: snapshots}
+	if credentials == daemonpolicy.CredentialsNone {
+		plan = PlanFor(cmd.Dir, cmd.Env, writable)
+		plan.Snapshots = snapshots
+		if len(plan.Rejected) > 0 || len(plan.Conflicts) > 0 {
+			return Refusal(errors.New("secret exec has conflicting writable paths"))
+		}
+	}
+	if refusal := Apply(cmd, self, plan); refusal != "" {
+		return refusal
+	}
+	if !IsInit(cmd) {
+		return Refusal(errors.New("secret exec was not contained"))
+	}
+	return ""
 }
 
 // Overlay is one directory the command sees through a private overlay.
@@ -368,6 +405,20 @@ const SignalEnv = "RELIANT_CREDSANDBOX_VERSION"
 //     /var/tmp; CredScratchDir hidden.
 const SignalVersion = 2
 
+// RequiredEnv, set to 1, makes this package's tests (and the daemon's that
+// build the sandbox) fail rather than skip on a host whose processes cannot
+// build the sandbox: a gate that must prove it is never green with every
+// sandbox test skipped. Read by tests only.
+const RequiredEnv = "RELIANT_REQUIRE_CREDSANDBOX"
+
+// SandboxHostRequirement is what a host lacks when the sandbox is unavailable
+// to a process, and how to give it.
+const SandboxHostRequirement = "this process cannot build the credentials sandbox (unprivileged user, mount and PID namespaces). " +
+	"On Ubuntu with kernel.apparmor_restrict_unprivileged_userns=1 run it under an AppArmor profile that grants userns " +
+	"(the reliant daemon's, reliant-daemon: a child of /opt/reliant/bin/reliant), or set " +
+	"`sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`; elsewhere check user.max_user_namespaces > 0 and " +
+	"kernel.unprivileged_userns_clone=1"
+
 // errScratchNotMade reports a credentialed scratch directory that a process
 // with no daemon data directory did not make: it is left alone and not
 // trusted (see scratch_linux.go).
@@ -433,6 +484,12 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, terminal bool) (
 			}
 		}
 		cmd.Env = withSignal(cmd.Env, signal)
+		if signal {
+			// pnpm's stores live in that scratch: a credentialed install
+			// never links from a store a credentials-none command could
+			// change through the link (pnpm_credentialed_linux.go).
+			cmd.Env = credentialedPnpmEnv(cmd.Env, cmd.Dir)
+		}
 		return ""
 	}
 	if err != nil {

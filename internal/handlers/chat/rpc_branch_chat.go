@@ -231,11 +231,13 @@ func (s *Service) BranchChat(
 		AppName: sourceChat.AppName,
 		// ... started on the same group (its projects are copied below).
 		ProjectGroupID: sourceChat.ProjectGroupID,
-		Title:          title,
-		ProjectID:      sourceChat.ProjectID,
-		WorktreeID:     worktreeID,
-		WorkflowName:   sourceChat.WorkflowName,
-		State:          db.ChatStateIdle,
+		// ... for the same Engine end user, if any.
+		EndUserID:    sourceChat.EndUserID,
+		Title:        title,
+		ProjectID:    sourceChat.ProjectID,
+		WorktreeID:   worktreeID,
+		WorkflowName: sourceChat.WorkflowName,
+		State:        db.ChatStateIdle,
 		// The person who branched owns the branch: it is a conversation
 		// whatever started the chat it came from.
 		Origin:         db.ChatOriginUser,
@@ -459,7 +461,7 @@ func (s *Service) createBranchNoteMessage(
 	// SaveMessageToThread handles ordinal and context_sequence, inheriting
 	// the forked thread's context sequence.
 	hiddenStyle := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
-	if _, err := s.deps.Repo.SaveMessageToThread(ctx, branchChat.ID, branchWorkflowID, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), messageContent, &branchWorkflowID, nil, &hiddenStyle); err != nil {
+	if _, err := s.deps.Writer.SaveMessageToThread(ctx, branchChat.ID, branchWorkflowID, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), messageContent, &branchWorkflowID, nil, &hiddenStyle); err != nil {
 		return fmt.Errorf("failed to save branch note: %w", err)
 	}
 	return nil

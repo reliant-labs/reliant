@@ -364,12 +364,13 @@ func (s *Service) forgeDispatch(
 
 // dispatchError maps a failed forge.* dispatch: a checkout the machine no
 // longer has is said in terms of that machine (projectcheckout.GoneError);
-// anything else is remapForgeDispatchError's.
+// anything else is remapForgeDispatchError's, with a forge failure stamped
+// with the reason the UI reads (classifyForgeCommandFailure).
 func (s *Service) dispatchError(ctx context.Context, target projectcheckout.Target, commandType string, err error) error {
 	if strings.Contains(forgeDaemonText(err), forgeErrProjectDirNotExistMarker) {
 		return projectcheckout.GoneError(ctx, s.deps.Repo, target, err)
 	}
-	return remapForgeDispatchError(commandType, err)
+	return classifyForgeCommandFailure(remapForgeDispatchError(commandType, err), target.DaemonID)
 }
 
 // remapForgeDispatchError reclassifies the two forge-specific failures the

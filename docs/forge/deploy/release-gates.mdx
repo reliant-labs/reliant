@@ -8,7 +8,7 @@ A deploy that applied cleanly is not a release that works. Forge has three separ
 
 | Question | Mechanism | Where it runs |
 |---|---|---|
-| Did this release make things worse? | `forge obs check`, the release health verdict | CLI, and the platform for every promotion on Reliant hosting |
+| Did this release make things worse? | `forge obs check`, the release health verdict | CLI, and the platform for every promotion on Reliant Cloud |
 | May this release go to prod? | The health gate, `delivery_policy.health_gate` | The control plane, inside the promotion |
 | May this environment ever go back to an older release? | Rollback floors, `forge env floor` | The control plane or machine ledger, before anything is built |
 

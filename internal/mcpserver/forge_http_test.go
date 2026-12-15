@@ -69,15 +69,19 @@ func forgeGrant(id string, projects []string, tools []string) *connectorgrant.Gr
 
 // newForgeTestServer serves the forge endpoint and its discovery document on
 // one origin, as reliant-api-server mounts them.
-func newForgeTestServer(t *testing.T, store *memStore, validator OAuthTokenValidator) (string, *fakeForgeControlPlane) {
+func newForgeTestServer(t *testing.T, store *memStore, validator OAuthTokenValidator, consoleURLs ...string) (string, *fakeForgeControlPlane) {
 	t.Helper()
+	consoleURL := "https://console.example"
+	if len(consoleURLs) > 0 {
+		consoleURL = consoleURLs[0]
+	}
 	cp := &fakeForgeControlPlane{}
 	cpSrv := httptest.NewServer(cp)
 	t.Cleanup(cpSrv.Close)
 
 	handler, err := NewForgeHTTPHandler(ForgeHTTPDeps{
 		Store: store, TokenValidator: validator, Bindings: store, OAuth: testOAuthConfig(),
-		ControlPlaneURL: cpSrv.URL, ConsoleURL: "https://console.example", ConsentBaseURL: "https://app.example.com",
+		ControlPlaneURL: cpSrv.URL, ConsoleURL: consoleURL, ConsentBaseURL: "https://app.example.com",
 	})
 	require.NoError(t, err)
 	mux := http.NewServeMux()
@@ -210,6 +214,21 @@ func TestForgeReadToolCallsControlPlaneAsTheCaller(t *testing.T) {
 	require.NotEmpty(t, recs)
 	assert.Equal(t, "g-forge", recs[0].GrantID)
 	assert.Equal(t, "envs_list", recs[0].ToolName)
+}
+
+func TestForgeDefaultConsoleURL(t *testing.T) {
+	store := newMemStore()
+	require.NoError(t, store.CreateGrant(context.Background(), forgeGrant("g-forge", []string{"shop"}, []string{"envs_list"})))
+	bindForge(t, store, "client-a", "g-forge")
+	url, _ := newForgeTestServer(t, store, &stubClientTokenValidator{userID: "user-1", clientID: "client-a"}, "")
+	sess := connectForge(t, url, "user-jwt")
+
+	res, err := sess.CallTool(context.Background(), &mcp.CallToolParams{Name: "envs_list", Arguments: map[string]any{"project": "shop"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, "envs_list: %v", res.Content)
+	doc, ok := res.StructuredContent.(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "https://app.reliantlabs.io/forge/p/shop", doc["console_url"])
 }
 
 func TestForgeGrantNarrowedMidSessionAppliesAtOnce(t *testing.T) {

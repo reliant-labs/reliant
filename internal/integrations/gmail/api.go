@@ -27,10 +27,24 @@ const (
 	// apiTimeout bounds one Gmail call.
 	apiTimeout = 30 * time.Second
 	// maxResponse bounds one Gmail response body. A full message with a long
-	// HTML body is the largest thing read; attachments are never fetched.
+	// HTML body is the largest thing read, except attachment bytes, which
+	// only attachment.get fetches, under its own bound (attachment.go).
 	maxResponse = 10 << 20
 	userAgent   = "reliant-integrations/1 (gmail)"
 )
+
+// callLimits bounds one Gmail call: how long it may take, and how many bytes
+// its response body may have.
+type callLimits struct {
+	timeout time.Duration
+	maxBody int
+}
+
+// defaultLimits bound every call but attachment.get's.
+var defaultLimits = callLimits{timeout: apiTimeout, maxBody: maxResponse}
+
+// errResponseTooLarge is a response body over its call's maxBody.
+var errResponseTooLarge = errors.New("the response is too large")
 
 // api is one mailbox, authenticated as one connection.
 type api struct {
@@ -95,7 +109,12 @@ type googleError struct {
 // is a CredentialError with CodeNeedsReauth, so a poll is recorded as
 // waiting on a reconnect instead of being retried forever.
 func (c *api) do(ctx context.Context, method, path string, query url.Values, body any, out any) error {
-	err := c.once(ctx, method, path, query, body, out)
+	return c.doWith(ctx, defaultLimits, method, path, query, body, out)
+}
+
+// doWith is do under limits other than the defaults.
+func (c *api) doWith(ctx context.Context, lim callLimits, method, path string, query url.Values, body any, out any) error {
+	err := c.once(ctx, lim, method, path, query, body, out)
 	var ce *httpaction.CredentialError
 	if !errors.As(err, &ce) || ce.Code != httpaction.CodeNeedsReauth {
 		return err
@@ -115,11 +134,11 @@ func (c *api) do(ctx context.Context, method, path string, query url.Values, bod
 		return rerr
 	}
 	c.cred = next
-	return c.once(ctx, method, path, query, body, out)
+	return c.once(ctx, lim, method, path, query, body, out)
 }
 
-func (c *api) once(ctx context.Context, method, path string, query url.Values, body any, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, apiTimeout)
+func (c *api) once(ctx context.Context, lim callLimits, method, path string, query url.Values, body any, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, lim.timeout)
 	defer cancel()
 	u := *c.base
 	u.Path = c.base.Path + path
@@ -152,12 +171,12 @@ func (c *api) once(ctx context.Context, method, path string, query url.Values, b
 		return fmt.Errorf("gmail: %s", c.cred.Scrub(err.Error()))
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, int64(lim.maxBody)+1))
 	if err != nil {
 		return fmt.Errorf("gmail: reading the response: %w", err)
 	}
-	if len(raw) > maxResponse {
-		return fmt.Errorf("gmail: the response exceeds %d bytes", maxResponse)
+	if len(raw) > lim.maxBody {
+		return fmt.Errorf("gmail: the response exceeds %d bytes: %w", lim.maxBody, errResponseTooLarge)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return c.classify(resp.StatusCode, raw)

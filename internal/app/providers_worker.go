@@ -48,6 +48,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/secretlisting"
+
+	// Registers go:mcp, which the boot check below proves.
+	_ "github.com/reliant-labs/reliant/internal/integrations/mcpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -67,6 +71,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/pipeline/practions"
 	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	"github.com/reliant-labs/reliant/internal/projectappdelete"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
@@ -75,6 +80,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/runstart"
+	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal"
@@ -232,9 +238,9 @@ func checkExecutors() error {
 // secrets, and the only one besides the api-server that writes them (on
 // refresh).
 func newWorkerConnectionResolver(repo *db.Repo, vaultStore connectionvault.Service, keys vault.Service, clients connections.OAuthClients) (*connections.Resolver, error) {
-	providers, err := connections.ProvidersFromCatalog(catalog.MustBuiltin().Manifests(), clients)
+	providers, err := newConnectionRegistry(catalog.MustBuiltin().Manifests(), repo, keys, clients)
 	if err != nil {
-		return nil, fmt.Errorf("connections: %w", err)
+		return nil, err
 	}
 	tokens := connections.NewTokenSource(vaultStore, keys, providers, nil)
 	return connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: vaultStore, Tokens: tokens}), nil
@@ -394,8 +400,12 @@ type WorkerChatDeps struct {
 	Temporal *TemporalClient
 	Pause    *v2workflow.PauseService
 	Router   *WorkerDaemonRouter
+	// Projects reads a project the chat's owner may write (projectaccess).
+	Projects projectaccess.Service
 	// Updates writes the chat's refetch signals and publishes them to the hubs.
 	Updates chatupdates.Service
+	// Writer appends chat notices through the transactional message writer.
+	Writer messagewrite.Service
 }
 
 // NewWorkerChat builds the chat service the run tools act through, as the
@@ -407,8 +417,10 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		Logger:           d.Logger,
 		Config:           d.Config,
 		Repo:             rowreads.WithRepo(d.DB),
+		Writer:           d.Writer,
 		TriggerReads:     store.NewTriggerEventExtStore(d.DB.ORM()),
 		Chats:            chataccess.NewFromORM(d.DB.ORM()),
+		Projects:         d.Projects,
 		ChatRows:         store.NewChatExtStore(d.DB.ORM()),
 		ChatViews:        store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		ChatLists:        store.NewChatsWithActivityExtStore(d.DB.ORM()),
@@ -551,15 +563,22 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 	if err != nil {
 		return nil, fmt.Errorf("trigger service: %w", err)
 	}
+	// The connections a workflow names for its agents are checked on enable
+	// by the rule a run's call applies, as the api-server's service does.
+	named, err := newWorkerConnectionResolver(repo, d.ConnectionVault, d.Vault, d.Integrations.Webhooks.OAuthClients)
+	if err != nil {
+		return nil, fmt.Errorf("trigger service: %w", err)
+	}
 	svc, err := trigger.New(trigger.Deps{
-		OrgGitHubApps:  apps,
-		Gate:           d.Gate,
-		Logger:         d.Logger,
-		Config:         d.Config,
-		Repo:           rowreads.WithRepo(repo),
-		Chats:          store.NewChatExtStore(repo.ORM()),
-		Firings:        store.NewTriggerEventExtStore(repo.ORM()),
-		WebhookSecrets: store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
+		NamedConnections: named,
+		OrgGitHubApps:    apps,
+		Gate:             d.Gate,
+		Logger:           d.Logger,
+		Config:           d.Config,
+		Repo:             rowreads.WithRepo(repo),
+		Chats:            store.NewChatExtStore(repo.ORM()),
+		Firings:          store.NewTriggerEventExtStore(repo.ORM()),
+		WebhookSecrets:   store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
 		Owners:         d.Owners,
 		Projects:       projectaccess.NewFromORM(repo.ORM()),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(repo.ORM()),
@@ -621,9 +640,22 @@ type WorkerToolsFactoryDeps struct {
 	// manage_machine; nil when self-hosted.
 	// forge:optional-dep
 	MachineController tools.MachineController
+	// SecretLister lists the hosted secrets the run's owner may use, by
+	// name, for list_secrets; nil when self-hosted, and then the tool is not
+	// offered.
+	// forge:optional-dep
+	SecretLister tools.SecretLister
+	// SecretExecResolver mints run_with_secrets' one-use tickets and
+	// resolves their values sealed to the machine; nil when self-hosted,
+	// and then the tool refuses.
+	// forge:optional-dep
+	SecretExecResolver secretexec.Resolver
 	// GTM is the worker's GTM domain the GTM tools act on, and the approver
 	// send_gtm_email sends through.
 	GTM *WorkerGtmDomain
+	// ControlPlane is where request_credential files its request; nil
+	// when self-hosted, and the tool says secret requests are unavailable.
+	ControlPlane *configv1.ControlPlaneConfig
 }
 
 // ChangeControllerDeps are what NewChangeController reads.
@@ -645,6 +677,23 @@ func NewChangeController(d ChangeControllerDeps) tools.ChangeController {
 		Projects:     store.NewProjectExtStore(d.DB.ORM()),
 		ControlPlane: d.ControlPlane,
 	})
+}
+
+// SecretListerDeps are what NewSecretLister reads.
+type SecretListerDeps struct {
+	ControlPlane *configv1.ControlPlaneConfig
+}
+
+// NewSecretLister is nil when self-hosted: hosted secrets live in the
+// control plane, and without one list_secrets is not offered.
+//
+//forge:optional-component: hosted secrets live in the control plane; a self-hosted worker has none
+//forge:root-only worker
+func NewSecretLister(d SecretListerDeps) tools.SecretLister {
+	if !ControlPlaneEndpoint(d.ControlPlane).Hosted() {
+		return nil
+	}
+	return secretlisting.New(secretlisting.Deps{ControlPlane: d.ControlPlane})
 }
 
 // NewWorkerToolsFactory builds the factory.
@@ -675,6 +724,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		WorkflowSlugs:      store.NewWorkflowDraftExtStore(repo.ORM()),
 		Placement:          daemonplacement.NewRecords(repo.ORM()),
 		Workflows:          store.NewWorkflowExtStore(repo.ORM()),
+		InboxNotices:       store.NewInboxNoticeExtStore(repo.ORM()),
 		Planning:           planner,
 		Refetch:            d.Updates,
 		AllowPrivateEgress: AllowPrivateEgress(d.Network),
@@ -716,11 +766,18 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// list_changes / get_change / manage_change run Forge Changes as the
 		// user, through the control plane's ChangesService.
 		ChangeController: d.ChangeController,
+		// list_secrets lists hosted secret names as the user, through the
+		// control plane's ListUsableSecrets.
+		SecretLister: d.SecretLister,
 		// propose_connection raises its card and reads back the connection
 		// the person made (metadata only, never the credential).
 		ConnectionProposer: connectionproposer.New(connectionproposer.Deps{
 			Approvals: store.NewApprovalExtStore(repo.ORM()), Connections: d.ConnectionVault, Roles: d.Membership,
 		}),
+		// run_with_secrets runs one approved command on the run's own
+		// machine, pinned by id, with values sealed to it.
+		SecretExecMachines: secretExecMachines{router: d.Router.NATSDaemonRouter, daemons: store.NewDaemonExtStore(repo.ORM())},
+		SecretExecResolver: d.SecretExecResolver,
 		// http__request executes here, inside the ExecuteTools activity, and
 		// resolves its `connection` for the run's owner through the same
 		// source the action node uses: saved connections, plus GitHub tokens
@@ -743,7 +800,19 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// the gate on every call.
 		GTM:      gtmService,
 		GTMEmail: gtmEmail,
+		// request_credential files a control-plane credential request as the
+		// chat's owner; an owner or admin of the org decides it, as a person.
+		SecretRequester: toolSecretRequester(workerSecretRequests(repo, d.ControlPlane, routerControlPlane(d.Router))),
 	})}, nil
+}
+
+// routerControlPlane is the worker's control-plane client (signed as the
+// internal service), nil when self-hosted.
+func routerControlPlane(r *WorkerDaemonRouter) controlplane.Service {
+	if r == nil {
+		return nil
+	}
+	return r.ControlPlane
 }
 
 // resolveImageGenerator adapts the driver layer's image-model selection to the
@@ -880,6 +949,15 @@ type TemporalWorkerDeps struct {
 
 // orgAdminNotifier is the control plane as the worker's notifier of an org's
 // admins, nil without one (a nil interface, never a nil client in one).
+// memberNudger is the control plane as the daily unread-notices nudge's
+// sender, nil without one.
+func memberNudger(d TemporalWorkerDeps) workersetup.MemberNudger {
+	if d.Router == nil || d.Router.ControlPlane == nil {
+		return nil
+	}
+	return d.Router.ControlPlane
+}
+
 func orgAdminNotifier(d TemporalWorkerDeps) workersetup.OrgAdminNotifier {
 	if d.Router == nil || d.Router.ControlPlane == nil {
 		return nil
@@ -1094,9 +1172,12 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		StopNudges:             nudges,
 		AccountLimits:          d.Recorder.Recorder,
 		OrgAdmins:              orgAdminNotifier(d),
+		MemberNudges:           memberNudger(d),
 		TemporalClient:         d.Temporal.Client,
 		Database:               d.DB,
 		TransitionMessages:     d.TransitionMessages,
+		GreenfieldMessages:     d.TransitionMessages,
+		FailureMessages:        d.TransitionMessages,
 		Checks:                 d.Checks,
 		ProviderAccounts:       d.ProviderAccounts,
 		Connections:            d.ConnectionVault,
@@ -1114,15 +1195,18 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		IntegrationCredentials: creds,
 		HostedActions:          hostedActions,
 		SecretResolver:         secretResolver,
-		ServerActions:          serverActions,
-		WriteLedger:            d.WriteLedger,
-		FeatureGate:            d.Gate,
-		TriggerPollers:         d.Pollers,
-		TriggerPollInbox:       webhook.PollInbox{Store: d.DB},
-		TriggerCredentials:     triggerCredentials(creds),
-		AllowPrivateEgress:     AllowPrivateEgress(d.Network),
-		WorkflowTaskSlots:      int(d.WorkflowTaskSlots),
-		WorkflowTaskPollers:    int(d.WorkflowTaskPollers),
+		// A step refused a secret because its workflow is not on the access
+		// list files a request the org's owners and admins decide.
+		SecretRequests:      workerSecretRequestFiler(workerSecretRequests(d.DB, d.ControlPlane, routerControlPlane(d.Router))),
+		ServerActions:       serverActions,
+		WriteLedger:         d.WriteLedger,
+		FeatureGate:         d.Gate,
+		TriggerPollers:      d.Pollers,
+		TriggerPollInbox:    webhook.PollInbox{Store: d.DB},
+		TriggerCredentials:  triggerCredentials(creds),
+		AllowPrivateEgress:  AllowPrivateEgress(d.Network),
+		WorkflowTaskSlots:   int(d.WorkflowTaskSlots),
+		WorkflowTaskPollers: int(d.WorkflowTaskPollers),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create worker: %w", err)
@@ -1646,6 +1730,61 @@ func (p *ProjectPurge) Run(ctx context.Context) error {
 		})
 		if err != nil && ctx.Err() == nil {
 			logging.WarnContext(ctx, "project purge: the pass could not list the projects due; the next pass retries", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+
+// The deletion of a deleted project's hosted apps (internal/projectappdelete):
+// a project's delete, restore or immediate purge records what it wants for
+// each app and tries it once; this retries what the control plane did not
+// answer, until it does, and prunes rows answered long ago.
+const (
+	// projectAppDeletionInterval is how often a pass runs.
+	projectAppDeletionInterval = time.Minute
+	// projectAppDeletionBatch bounds the rows a pass attempts.
+	projectAppDeletionBatch = 50
+)
+
+// ProjectAppDeletions retries the app deletions of deleted projects every
+// projectAppDeletionInterval, until its context ends.
+type ProjectAppDeletions struct {
+	deletions projectappdelete.Service
+}
+
+// ProjectAppDeletionsDeps is the app-deletion service.
+type ProjectAppDeletionsDeps struct {
+	Deletions projectappdelete.Service
+}
+
+// NewProjectAppDeletions builds the retry loop.
+//
+//forge:root-only worker
+func NewProjectAppDeletions(d ProjectAppDeletionsDeps) (*ProjectAppDeletions, error) {
+	return &ProjectAppDeletions{deletions: d.Deletions}, nil
+}
+
+// Run runs a pass, then one every projectAppDeletionInterval, until ctx ends.
+// Each row is claimed before its call, so replicas do not make one call at
+// once.
+func (p *ProjectAppDeletions) Run(ctx context.Context) error {
+	ticker := time.NewTicker(projectAppDeletionInterval)
+	defer ticker.Stop()
+	for {
+		err := observe.RunRoot(ctx, "worker.project_app_deletions", func(ctx context.Context) error {
+			pass, err := p.deletions.Converge(ctx, time.Now(), projectAppDeletionBatch)
+			if pass.Attempted > 0 || pass.Pruned > 0 {
+				logging.InfoContext(ctx, "project app deletions: pass done", "attempted", pass.Attempted,
+					"still_pending", pass.StillPending, "pruned", pass.Pruned)
+			}
+			return err
+		})
+		if err != nil && ctx.Err() == nil {
+			logging.WarnContext(ctx, "project app deletions: the pass failed; the next pass retries", "error", err)
 		}
 		select {
 		case <-ctx.Done():

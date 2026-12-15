@@ -123,7 +123,7 @@ By the end of this guide you will have stopped your API inside a handler on a re
 
 ## What this does not do
 
-- **It debugs a process on your machine.** A Reliant-hosted environment is investigated from its logs, traces and issues instead: [Debug production with an AI agent](/guides/observability/debug-production-with-ai-agent). `debug connect <host:port>` drives a Delve server someone else started, such as the one the scaffolded `.air-debug.toml` runs on `127.0.0.1:2345`.
+- **It debugs a process on your machine.** An environment on Reliant Cloud is investigated from its logs, traces and issues instead: [Debug production with an AI agent](/guides/observability/debug-production-with-ai-agent). `debug connect <host:port>` drives a Delve server someone else started, such as the one the scaffolded `.air-debug.toml` runs on `127.0.0.1:2345`.
 - **It does not pause anything else.** Only the debug build stops at a breakpoint; the stack's API on its usual port keeps answering.
 
 ## Troubleshooting

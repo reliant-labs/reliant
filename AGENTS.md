@@ -32,7 +32,7 @@ The dashboard, nav, sign-in screen and CRUD pages prove the stack is wired; rewr
 
 ## Shipping
 
-`forge env deploy <env>` ships an env to wherever its `deploy/kcl/<env>/main.k` binds it, then `forge obs check <env> --wait --json` proves it (`deploy`). This project's envs are `desktop`, `dev`, `preview`, `release`. Names don't establish where an env runs, so never assume one is hosted: its `main.k` declares the bindings, and `forge env render <env>` resolves them (`forge.OnHosted` is Reliant hosting). A new env on hosting is `forge env new <name> --from <env> --bind <workload>=hosted` (`deploy/hosting`). Without hosting billing a backend deploy exits 7 and prints the billing link: give it to the user, don't retry (what is free: `deploy/hosted-capacity`). Never ask for `forge login` under Reliant; signed out, `--claimable` deploys and prints a claim link (`deploy/hosting`).
+`forge env deploy <env>` ships an env to wherever its `deploy/kcl/<env>/main.k` binds it, then `forge obs check <env> --wait --json` proves it (`deploy`). This project's envs are `desktop`, `dev`, `preview`, `release`. Names don't establish where an env runs, so never assume one is hosted: its `main.k` declares the bindings, and `forge env render <env>` resolves them (`forge.OnHosted` is Reliant Cloud). A new env on Reliant Cloud is `forge env new <name> --from <env> --bind <workload>=hosted` (`deploy/hosting`). Without Reliant Cloud billing a backend deploy exits 7 and prints the billing link: give it to the user, don't retry (what is free: `deploy/hosted-capacity`). Never ask for `forge login` under Reliant; signed out, `--claimable` deploys and prints a claim link (`deploy/hosting`).
 
 ## When forge itself is wrong — FIX IT
 

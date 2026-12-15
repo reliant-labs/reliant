@@ -72,7 +72,6 @@ const (
 type ForgeServiceClient interface {
 	// GetTopology returns the whole release/environment topology. Set verify to
 	// reconcile each environment against its live cluster.
-	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: rememberForgeProjectName stores the project's forge name (SetProjectForgeName) and refreshForgeApps runs in the background
 	GetTopology(context.Context, *connect.Request[v1.GetForgeTopologyRequest]) (*connect.Response[v1.GetForgeTopologyResponse], error)
 	// VerifyEnv reconciles one environment against its live cluster.
 	VerifyEnv(context.Context, *connect.Request[v1.VerifyForgeEnvRequest]) (*connect.Response[v1.VerifyForgeEnvResponse], error)
@@ -192,6 +191,7 @@ func NewForgeServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+ForgeServiceGetTopologyProcedure,
 			connect.WithSchema(forgeServiceMethods.ByName("GetTopology")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		verifyEnv: connect.NewClient[v1.VerifyForgeEnvRequest, v1.VerifyForgeEnvResponse](
@@ -334,7 +334,6 @@ func (c *forgeServiceClient) GetDeployStatus(ctx context.Context, req *connect.R
 type ForgeServiceHandler interface {
 	// GetTopology returns the whole release/environment topology. Set verify to
 	// reconcile each environment against its live cluster.
-	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: rememberForgeProjectName stores the project's forge name (SetProjectForgeName) and refreshForgeApps runs in the background
 	GetTopology(context.Context, *connect.Request[v1.GetForgeTopologyRequest]) (*connect.Response[v1.GetForgeTopologyResponse], error)
 	// VerifyEnv reconciles one environment against its live cluster.
 	VerifyEnv(context.Context, *connect.Request[v1.VerifyForgeEnvRequest]) (*connect.Response[v1.VerifyForgeEnvResponse], error)
@@ -450,6 +449,7 @@ func NewForgeServiceHandler(svc ForgeServiceHandler, opts ...connect.HandlerOpti
 		ForgeServiceGetTopologyProcedure,
 		svc.GetTopology,
 		connect.WithSchema(forgeServiceMethods.ByName("GetTopology")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	forgeServiceVerifyEnvHandler := connect.NewUnaryHandler(

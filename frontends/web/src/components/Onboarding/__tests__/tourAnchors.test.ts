@@ -28,7 +28,6 @@ import { JOURNEYS } from "../journeys/registry";
 // The workflows journey's content is registered by the Reliant shells.
 import "../journeys/catalog";
 import { CONTEXTUAL_TIP_DEFINITIONS } from "../contextualTipsRegistry";
-import { DEMO_TIPS } from "../../Forge/Demo/tips/tipCopy";
 // The public demo's tour: registered by the demo layer only, so read from its module.
 import { demoJourney } from "@/demoLayer/tour";
 import type { AdvanceOn, JourneyPhase, JourneyStep, StepPresentation } from "../types";
@@ -146,8 +145,6 @@ const ANCHORS: Anchor[] = [
   ...Object.values(JOURNEYS).flatMap((journey) => [...journey.steps, ...(journey.outro ?? [])].flatMap(stepAnchors)),
   ...demoJourney.steps.flatMap(stepAnchors),
   ...CONTEXTUAL_TIP_DEFINITIONS.flatMap((tip) => anchorsOf(tip.targetSelector, `tip ${tip.id}`)),
-  // The public demo's page tips (Forge/Demo/tips): a renamed anchor leaves the tip in a corner, off its subject.
-  ...Object.entries(DEMO_TIPS).flatMap(([key, tip]) => anchorsOf(tip.target, `demo-tip ${key}`)),
 ];
 
 describe("tour anchors", () => {
@@ -160,7 +157,6 @@ describe("tour anchors", () => {
     // The forge journey's shell steps, over the shell nav's anchors.
     for (const id of ["fg-nav", "fg-deployments", "fg-analytics", "fg-tests", "fg-data", "fg-security", "fg-configure"]) expect(where).toContain(id);
     expect(where).toContain("tip");
-    expect(where).toContain("demo-tip");
     expect(ANCHORS.length).toBeGreaterThan(20);
   });
 

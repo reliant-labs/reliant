@@ -30,6 +30,11 @@ type ExecutorCall struct {
 	// Client goes through the SSRF guard and never follows a redirect off the
 	// integration's hosts.
 	Runner *Runner
+	// Site is who the call is for, as RunAuthenticated was given it (zero
+	// for Run). Its ToolCallID keys toolinput.ResumeFor when a paused call
+	// is replayed. StepCredential is never set here: Credential already
+	// carries whatever authenticates the call.
+	Site CallSite
 	// subs collects what Do's requests said about themselves, so the call's
 	// result reports them when the executor's own result does not.
 	subs *subRequests
@@ -173,6 +178,21 @@ func (r *Runner) WithExecutors(reg *ExecutorRegistry) *Runner {
 	return &clone
 }
 
+type callSiteKey struct{}
+
+// withCallSite carries site to the executor the call dispatches to, without
+// threading it through run (and Do's sub-requests inherit it). The step's
+// credential is dropped: it is already part of the call's Credential.
+func withCallSite(ctx context.Context, site CallSite) context.Context {
+	site.StepCredential = nil
+	return context.WithValue(ctx, callSiteKey{}, site)
+}
+
+func callSiteFrom(ctx context.Context) CallSite {
+	site, _ := ctx.Value(callSiteKey{}).(CallSite)
+	return site
+}
+
 // Client is the guarded HTTP client, for executors.
 func (r *Runner) Client() *http.Client { return r.client }
 
@@ -182,7 +202,7 @@ func (r *Runner) runExecutor(ctx context.Context, m *reliantv1.IntegrationManife
 		return nil, fmt.Errorf("%s/%s: executor %q is not registered in this process", m.GetId(), a.GetId(), name)
 	}
 	subs := &subRequests{}
-	res, err := fn(ctx, ExecutorCall{Manifest: m, Action: a, Params: params, Credential: cred, Runner: r, subs: subs})
+	res, err := fn(ctx, ExecutorCall{Manifest: m, Action: a, Params: params, Credential: cred, Runner: r, Site: callSiteFrom(ctx), subs: subs})
 	if err != nil {
 		return nil, err
 	}

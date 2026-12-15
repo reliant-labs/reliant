@@ -47,6 +47,7 @@ func (s *Service) ListDaemons(
 		info.Disk = diskwatch.Decode(disks[d.ID])
 		resp.Daemons = append(resp.Daemons, info)
 	}
+	s.withUpdateNotice(ctx, resp.Daemons...)
 
 	return connect.NewResponse(resp), nil
 }

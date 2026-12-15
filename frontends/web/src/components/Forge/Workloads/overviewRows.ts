@@ -27,7 +27,7 @@ import type { StatusTone } from "@/components/forge-ui/status";
 
 import { ENV_ALL } from "../Console/envScope";
 import { serviceRows as processRows, type ServiceRow as ProcessRow } from "../Observability/Home/homeModel";
-import { HEALTH_STATUS, isJobKind, JOB_STATUS, KIND_LABEL, needsAttention, type JobRow, type ServiceRow } from "./workloadModel";
+import { healthStatusOf, isJobKind, JOB_STATUS, KIND_LABEL, needsAttention, type JobRow, type ServiceRow } from "./workloadModel";
 
 /** The kind filter's values for the merged list: the workload kinds, a job, and a telemetry-only process. */
 export type RowKind = "deployment" | "statefulset" | "daemonset" | "job" | "cronjob" | "process" | "unknown";
@@ -102,7 +102,7 @@ export function overviewRows(input: OverviewRowsInput): OverviewRow[] {
     const key = `${service.envName}/${service.workload}`;
     claimed.add(key);
     const t = telemetryOf(service.workload, service.envName);
-    const verdict = service.unobserved ? { tone: "neutral" as const, label: "Unobserved" } : HEALTH_STATUS[service.health];
+    const verdict = service.unobserved ? { tone: "neutral" as const, label: "Unobserved" } : healthStatusOf(service);
     const alertsFiring = t?.alertsFiring ?? 0;
     rows.push({
       type: "service",

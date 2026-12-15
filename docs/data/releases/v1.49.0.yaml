@@ -1,0 +1,25 @@
+version: "v1.49.0"
+date: "2026-12-01"
+title: "4 new features, 1 fix and 2 other changes"
+summary: "Every pull request merged since v1.48.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "release: release-tag.sh --branch-version tags the version rc-train bumps on the release branch"
+        description: "[#4194](https://github.com/reliant-labs/reliant/pull/4194)"
+      - title: "gtm: gate GTM on control-plane's gtm org entitlement OR the deprecated GTM_ALLOWED_ORG_IDS"
+        description: "[#4056](https://github.com/reliant-labs/reliant/pull/4056)"
+      - title: "auth: service-account keys reach only an allowlist of run, trigger and inbox rpcs"
+        description: "[#4100](https://github.com/reliant-labs/reliant/pull/4100)"
+      - title: "web: Settings › Engine apps, where an org admin creates and manages Engine app keys"
+        description: "[#4191](https://github.com/reliant-labs/reliant/pull/4191)"
+  - title: "Changed"
+    items:
+      - title: "contract: re-vendor control-plane's public contract at 3f55c0386199"
+        description: "[#4145](https://github.com/reliant-labs/reliant/pull/4145)"
+      - title: "feat(workflows): judge loop bodies' declared failures too (failure_handled, opt-in propagate_outcome) (#3968)"
+        description: "[#4119](https://github.com/reliant-labs/reliant/pull/4119)"
+  - title: "Fixed"
+    items:
+      - title: "get_run: a live run shows the retry of a released attempt instead of a lost result"
+        description: "[#4166](https://github.com/reliant-labs/reliant/pull/4166)"

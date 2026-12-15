@@ -34,7 +34,7 @@ func TestReleaseGateAssemblesEitherPartition(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Each part's steps come from the script's own PART_STEPS, so a step added
-	// to the gate (demo-size, #3491) cannot leave this fixture behind.
+	// to the gate (#3491) cannot leave this fixture behind.
 	steps := releaseGatePartSteps(t, string(script))
 	for _, p := range []string{"static", "lint", "go", "web", "generate", "webbuild", "compile"} {
 		if len(steps[p]) == 0 {
