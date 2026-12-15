@@ -39,6 +39,7 @@ func newTestService(repo Repository, checkouts ...MachineCheckouts) *Service {
 		// composition root wires them; a fake gets none, so the writes it
 		// would observe go through newTestServiceWithLeases.
 		co = store.NewProjectDaemonDetachmentExtStore(r.ORM())
+		deps.Dismissals = store.NewProjectPathDismissalExtStore(r.ORM())
 		deps.Attachments, deps.LocalModels = realLeases(r)
 		deps.Projects, deps.Installs = store.NewProjectExtStore(r.ORM()), store.NewProjectDaemonExtStore(r.ORM())
 		deps.Refetch = chatupdates.NewFromORM(r.ORM(), r.ORM(), nil)

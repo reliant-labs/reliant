@@ -21,6 +21,7 @@ func (s *Service) UpdateGtmSettings(ctx context.Context, req *connect.Request[pb
 	}
 	set, err := s.deps.Service.UpdateGtmSettings(ctx, a, gtmsvc.UpdateGtmSettingsInput{
 		ExpectedRevision: m.GetExpectedRevision(), CRMIncludeBodies: m.GetCrmIncludeBodies(),
+		Links: linkSettingsIn(m.GetLinks()),
 	})
 	if err != nil {
 		return nil, wireErr(err)

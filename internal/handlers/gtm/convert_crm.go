@@ -52,5 +52,23 @@ func crmConnectorOut(c gtmsvc.CRMConnector) *pb.GtmCrmConnector {
 func gtmSettingsOut(s gtmsvc.Settings) *pb.GtmSettings {
 	return &pb.GtmSettings{
 		OrgId: s.OrgID, CrmIncludeBodies: s.CRMIncludeBodies, Revision: s.Revision, UpdatedBy: s.UpdatedBy, UpdatedAt: timeOut(s.UpdatedAt),
+		Links: &pb.GtmLinkSettings{
+			TaggingEnabled: s.Links.TaggingEnabled, SkipChannelTypes: s.Links.SkipChannelTypes,
+			EmailContent: enumOut[pb.GtmUtmEmailContent](s.Links.EmailContent, pb.GtmUtmEmailContent_value),
+		},
+		EventPreferences: eventPreferencesOut(s.EventPreferences),
 	}
+}
+
+// linkSettingsIn is an update's link settings; nil keeps them.
+func linkSettingsIn(u *pb.GtmLinkSettingsUpdate) *gtmsvc.LinkSettingsInput {
+	if u == nil {
+		return nil
+	}
+	in := &gtmsvc.LinkSettingsInput{TaggingEnabled: u.TaggingEnabled, EmailContent: optEnumIn[gtmsvc.UTMEmailContent](u.EmailContent)}
+	if u.SkipChannelTypes != nil {
+		types := append([]string{}, u.SkipChannelTypes.GetTypes()...)
+		in.SkipChannelTypes = &types
+	}
+	return in
 }

@@ -1449,6 +1449,75 @@
       ],
       "type": "object"
     },
+    "McpAttachmentParam": {
+      "additionalProperties": false,
+      "description": "McpAttachmentParam replaces a property that carries encoded file bytes (a base64 `content`) with a reference to a chat attachment. In the agent's schema the vendor property is removed and `param` takes its place, beside it and required where it was; at call time the executor opens the attachment as the run's owner, writes its bytes into the vendor property in `encoding`, fills the `filename` and `mime_type` siblings from the attachment when the agent left them empty, and drops `param`.",
+      "properties": {
+        "encoding": {
+          "anyOf": [
+            {
+              "enum": [
+                "base64",
+                "base64url"
+              ],
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Encoding is how the vendor property carries the bytes: \"base64\" (the default; RFC 4648 standard alphabet, padded, as JSON Schema's format: byte) or \"base64url\"."
+        },
+        "filename": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Filename names the sibling vendor property that takes the attachment's filename when the agent leaves it empty, if any."
+        },
+        "max_bytes": {
+          "anyOf": [
+            {
+              "maximum": 26214400,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "MaxBytes caps one attachment's size before encoding: 1..26214400 (25 MiB), default 26214400."
+        },
+        "mime_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "MimeType names the sibling vendor property that takes the attachment's MIME type when the agent leaves it empty, if any."
+        },
+        "param": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Param is the agent-facing property that names the attachment. Default \"attachment_id\"."
+        }
+      },
+      "type": "object"
+    },
     "McpBackend": {
       "additionalProperties": false,
       "description": "McpBackend is a vendor's hosted MCP server and the tools taken from it. The tools are pinned at load time from a reviewed snapshot, never discovered at runtime.",
@@ -1740,6 +1809,35 @@
       },
       "type": "object"
     },
+    "McpParamOverride": {
+      "additionalProperties": false,
+      "description": "McpParamOverride rewrites one property of an MCP tool's input. Exactly one source is set.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "from_attachment": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/McpAttachmentParam"
+                },
+                {
+                  "$ref": "#/$defs/FragmentRef"
+                }
+              ]
+            }
+          },
+          "required": [
+            "from_attachment"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "from_attachment": true
+      },
+      "type": "object"
+    },
     "McpToolAnnotations": {
       "additionalProperties": false,
       "description": "McpToolAnnotations are the MCP tool annotation hints. They are the vendor's claims, never a security boundary.",
@@ -1872,6 +1970,27 @@
             }
           ],
           "description": "Mutates defaults to !annotations.read_only_hint."
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/McpParamOverride"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Params rewrites properties of the tool's input, keyed by a path into its input schema: property names joined by \".\", with \"[]\" stepping into an array's items (\"attachments[].content\"). The agent sees the rewritten schema, and the go:mcp executor turns what the agent sent back into what the vendor takes before calling it."
         },
         "summary": {
           "anyOf": [
@@ -2312,6 +2431,18 @@
       "additionalProperties": false,
       "description": "ToolSpec controls exposing an action to agents as a tool.",
       "properties": {
+        "deprecated": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Deprecated, when set, retires the tool from agents' default reach and keeps it working. A deprecated tool is left out of every group a tools or loadable_tools list can name (a tag such as tag:integration, a glob, or \"*\") and out of load_tool's listing and search; a list that names it exactly still gets it, so a workflow written before keeps working. The action itself is unaffected: a workflow action node still runs it. The text says what replaces the tool, e.g. \"Use gmail__send_message.\"."
+        },
         "expose": {
           "anyOf": [
             {

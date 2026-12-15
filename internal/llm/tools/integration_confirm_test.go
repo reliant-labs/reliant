@@ -75,8 +75,8 @@ func newConfirmFixture(t *testing.T) *confirmFixture {
 	require.NoError(t, reg.Register("crm.create_note", exec))
 	require.NoError(t, reg.Register("crm.search", exec))
 	t.Cleanup(UseIntegrationRunner(httpaction.NewRunner(netguard.New()).WithExecutors(reg)))
-	f.confirming = newIntegrationTool(m, m.GetActions()[0], f.creds, nil)
-	f.plain = newIntegrationTool(m, m.GetActions()[1], f.creds, nil)
+	f.confirming = newIntegrationTool(m, m.GetActions()[0], f.creds, nil, nil)
+	f.plain = newIntegrationTool(m, m.GetActions()[1], f.creds, nil, nil)
 	return f
 }
 
@@ -209,13 +209,13 @@ func TestConfirmingToolDoesNotAlsoRequirePermission(t *testing.T) {
 	require.NoError(t, err)
 	confirming := m.GetActions()[0]
 	require.True(t, confirming.GetMutates())
-	needs, err := newIntegrationTool(m, confirming, nil, nil).(*integrationTool).RequiresPermission(nil, ToolCall{})
+	needs, err := newIntegrationTool(m, confirming, nil, nil, nil).(*integrationTool).RequiresPermission(nil, ToolCall{})
 	require.NoError(t, err)
 	assert.False(t, needs, "the confirm card is the permission prompt")
 
 	plain := proto.Clone(confirming).(*reliantv1.ActionSpec)
 	plain.Confirm = ""
-	needs, err = newIntegrationTool(m, plain, nil, nil).(*integrationTool).RequiresPermission(nil, ToolCall{})
+	needs, err = newIntegrationTool(m, plain, nil, nil, nil).(*integrationTool).RequiresPermission(nil, ToolCall{})
 	require.NoError(t, err)
 	assert.True(t, needs, "a mutating action without the policy still asks")
 }

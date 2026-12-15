@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Reliant Labs
 import { describe, expect, it } from "vitest";
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
-import { BREW_UPGRADE_COMMAND, machineUpdateNotice, RELIANT_UPDATE_COMMAND, updateAdvice } from "../machineUpdate";
+import { machineUpdateNotice, RELIANT_UPDATE_COMMAND, updateAdvice } from "../machineUpdate";
 
 const outdatedMac = {
   status: DaemonStatus.ACTIVE,
@@ -17,9 +17,9 @@ describe("machineUpdateNotice", () => {
   it("names the machine's build and the latest release", () => {
     const notice = machineUpdateNotice(outdatedMac);
     expect(notice?.summary).toBe("Outdated: v1.9.0, latest v1.52.2");
-    expect(notice?.advice.commands).toEqual([{ label: "Installed with Homebrew", command: BREW_UPGRADE_COMMAND }]);
-    expect(BREW_UPGRADE_COMMAND).toBe("brew upgrade --cask reliant");
-    expect(notice?.advice.note).toMatch(/desktop app updates itself/);
+    expect(notice?.advice.note).toBe(
+      "The desktop app updates itself, also when installed with Homebrew: Reliant → Check for Updates.",
+    );
   });
 
   it("says nothing unless the server called the machine outdated", () => {
@@ -40,6 +40,19 @@ describe("updateAdvice", () => {
     const advice = updateAdvice({ platform: "linux", daemonType: "managed" });
     expect(advice.commands).toEqual([]);
     expect(advice.note).toMatch(/Reliant updates this machine/);
+  });
+
+  // The cask auto-updates and lags the release, so brew upgrade moves nobody
+  // to the latest release: a Mac is pointed at the app's Check for Updates.
+  it("points a Mac at the desktop app, never brew upgrade", () => {
+    for (const platform of ["darwin", "darwin/arm64", undefined]) {
+      const advice = updateAdvice({ platform, daemonType: "self_hosted" });
+      expect(advice.note).toMatch(/Check for Updates/);
+      expect(advice.commands).toEqual([
+        { label: "Command line only, installed from a release", command: RELIANT_UPDATE_COMMAND },
+      ]);
+      expect(JSON.stringify(advice)).not.toMatch(/brew upgrade/);
+    }
   });
 
   it("offers reliant update off macOS", () => {

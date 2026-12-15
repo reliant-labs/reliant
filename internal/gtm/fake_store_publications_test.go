@@ -31,7 +31,7 @@ func (f *fakeStore) HoldPublication(_ context.Context, row *store.GtmPublication
 	if ch, ok := f.r2().channels[row.ChannelID]; !ok || ch.OrgID != row.OrgID {
 		return &LinkError{Field: "channel_id"}
 	}
-	if row.ConnectionID == "" && row.Source != string(PublicationSourceCompose) {
+	if row.ConnectionID == "" && row.Source != string(PublicationSourceCompose) && row.Source != string(PublicationSourceHostedBlog) {
 		return &ValidationError{Field: store.GtmPublicationConstraintConnectionIDCheck, Reason: "violates a constraint"}
 	}
 	for _, r := range f.publications() {

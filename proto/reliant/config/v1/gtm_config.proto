@@ -32,15 +32,22 @@ message GtmConfig {
     }
   ];
 
-  // The control-plane access token GTM's product-analytics read sends: an
-  // org-bound token with obs:read only, minted by the owner. Unset, the
-  // analytics read reports itself unavailable.
-  string analytics_token = 2 [(forge.v1.config) = {
-    env_var: "GTM_ANALYTICS_TOKEN"
-    sensitive: true
-    optional: true
-    description: "Control-plane access token (obs:read, org-bound) for GTM's product-analytics read (unset: unavailable)"
-  }];
+  // Deprecated: leave unset. GTM's product-analytics read mints a
+  // short-lived control-plane token for each caller (the user, in the org
+  // read; obs:read and deploy:read, clipped to what the user holds) through
+  // control-plane's internal MintForUser, so no standing token is needed.
+  // It keeps working until a future major removes it: when set, it is sent
+  // for every analytics query instead of the caller's minted token, as
+  // before minting existed.
+  string analytics_token = 2 [
+    deprecated = true,
+    (forge.v1.config) = {
+      env_var: "GTM_ANALYTICS_TOKEN"
+      sensitive: true
+      optional: true
+      description: "Deprecated: leave unset; GTM mints a short-lived token per caller. When set, this control-plane access token is sent for every product-analytics read instead"
+    }
+  ];
 
   // Whether GTM's agent may copy a chat attachment into the asset library
   // (attach_gtm_asset from an attachment id). Off by default. When on, it
@@ -67,6 +74,35 @@ message GtmConfig {
     default_value: "true"
     description: "Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)"
   }];
+
+  // The origin GTM share links are served from (https://<host>, no path):
+  // a link is <share_origin>/s/<token>, and the API serves /s/ only to a
+  // request for this host. It must be a hostname of its own, never the
+  // app's or the API's: a shared page is content anyone with the link can
+  // read, kept off the origins a session lives on. The deployment routes
+  // the host to the API (in Reliant Cloud, control-plane's ingress; the
+  // owner names the host, proposed share.reliantlabs.io). Unset, share
+  // links are off: making or activating one is Unavailable, and no /s/
+  // page is served.
+  string share_origin = 5 [(forge.v1.config) = {
+    env_var: "GTM_SHARE_ORIGIN"
+    optional: true
+    description: "Origin GTM share links are served from, e.g. https://share.reliantlabs.io (unset: share links off)"
+  }];
+
+  // Whether GTM is self-serve: an owner or admin of ANY org may turn GTM on
+  // for it in Settings (GtmService.SetGtmOrgEnabled, stored in
+  // org_feature_opt_ins), and the Gate then lets that org's live members in,
+  // re-read within orgfeatures.CacheTTL, no restart. Off by default:
+  // then only the orgs allowed_org_ids lists (or control-plane entitles) have
+  // GTM, the switch is not offered and SetGtmOrgEnabled is refused
+  // (FailedPrecondition). An org the list names has GTM whatever its switch
+  // says. Turning this off again hides GTM from every org that only had the
+  // switch; their rows are kept and count again once it is back on.
+  bool all_orgs = 6 [(forge.v1.config) = {
+    env_var: "GTM_ALL_ORGS"
+    description: "Let an owner or admin of any organization turn GTM on for it in Settings (default false: only GTM_ALLOWED_ORG_IDS)"
+  }];
 }
 
 // GtmAssetsConfig is the bucket GTM's assets (the files attached to items and
@@ -77,19 +113,30 @@ message GtmConfig {
 // role loads, but only the roles whose graph reads it (the API server and the
 // worker) reach it, so no other role's env carries the bucket's credentials
 // (pkg/config's gateway reach test). internal/gtm/assetstore opens it
-// (assetstore.StoreFromConfig).
+// (assetstore.StoreFromConfig). A worker given
+// RELIANT_WORKER_GTM_ASSETS_API_URL (WorkerConfig.gtm_assets_api_url) never
+// opens it: it stores assets through the API server's internal relay
+// (internal/gtm/assetrelay), so only the API server holds the bucket.
 //
 // Its leaves are forge/pkg/blobstore's S3Config, named as
 // `forge.bucket_env("GTM_ASSETS", "gtm-assets")` names them, so a workload
 // that binds that env reads the bucket with no other wiring: the dev MinIO,
-// or in prod an S3-compatible bucket (GCS through an HMAC key). With no
-// bucket, assets are off: every byte-touching GTM asset call fails closed
-// (Unavailable), and nothing else changes.
+// or any S3-compatible bucket. backend "gcs" reads a Cloud Storage bucket
+// through its native API instead (forge/pkg/blobstore's GCS), as the
+// process's own identity, Application Default Credentials (Workload Identity
+// on GKE): no key exists to mint, store or rotate, so it takes only the
+// bucket. With no bucket, assets are off: every byte-touching GTM asset call
+// fails closed (Unavailable), and nothing else changes.
 message GtmAssetsConfig {
   option (buf.validate.message).cel = {
     id: "gtm_assets_bucket_complete"
-    message: "GTM_ASSETS_BUCKET requires GTM_ASSETS_ENDPOINT, GTM_ASSETS_ACCESS_KEY_ID and GTM_ASSETS_SECRET_ACCESS_KEY"
-    expression: "this.bucket == '' || (this.endpoint != '' && this.access_key_id != '' && this.secret_access_key != '')"
+    message: "GTM_ASSETS_BUCKET requires GTM_ASSETS_ENDPOINT, GTM_ASSETS_ACCESS_KEY_ID and GTM_ASSETS_SECRET_ACCESS_KEY (unless GTM_ASSETS_BACKEND is gcs)"
+    expression: "this.bucket == '' || this.backend == 'gcs' || (this.endpoint != '' && this.access_key_id != '' && this.secret_access_key != '')"
+  };
+  option (buf.validate.message).cel = {
+    id: "gtm_assets_gcs_keyless"
+    message: "GTM_ASSETS_BACKEND=gcs takes only GTM_ASSETS_BUCKET: it reads the bucket as the process's own identity, so GTM_ASSETS_ENDPOINT, GTM_ASSETS_PUBLIC_ENDPOINT, GTM_ASSETS_ACCESS_KEY_ID and GTM_ASSETS_SECRET_ACCESS_KEY must be unset"
+    expression: "this.backend != 'gcs' || (this.endpoint == '' && this.public_endpoint == '' && this.access_key_id == '' && this.secret_access_key == '')"
   };
 
   // The S3 API's base URL as this process reaches it, scheme included.
@@ -113,7 +160,8 @@ message GtmAssetsConfig {
     env_var: "GTM_ASSETS_BUCKET"
     description: "GTM assets bucket: its name (forge.bucket_env; unset: GTM assets are off)"
   }];
-  // The S3 credentials (an HMAC key for GCS). Both are needed with a bucket.
+  // The S3 credentials (an HMAC key for GCS over the S3 API). Both are
+  // needed with an s3 bucket; a gcs one takes neither.
   string access_key_id = 5 [(forge.v1.config) = {
     env_var: "GTM_ASSETS_ACCESS_KEY_ID"
     sensitive: true
@@ -130,6 +178,22 @@ message GtmAssetsConfig {
   bool path_style = 7 [(forge.v1.config) = {
     env_var: "GTM_ASSETS_PATH_STYLE"
     description: "GTM assets bucket: path-style addressing (forge.bucket_env; MinIO needs it)"
+  }];
+
+  // How the bucket is reached. "s3" (the default) is the S3 API with the
+  // leaves above. "gcs" is a Cloud Storage bucket through its native API, as
+  // the process's Application Default Credentials (Workload Identity on GKE):
+  // no key, so only bucket is set, and presigned URLs are V4 URLs on
+  // https://storage.googleapis.com signed through IAM signBlob as the same
+  // account (it needs roles/iam.serviceAccountTokenCreator on itself).
+  string backend = 11 [(forge.v1.config) = {
+    env_var: "GTM_ASSETS_BACKEND"
+    default_value: "s3"
+    allowed_values: [
+      "s3",
+      "gcs"
+    ]
+    description: "GTM assets bucket: s3 (the S3 API with the GTM_ASSETS_* leaves) or gcs (Cloud Storage's native API as the process's own identity, Workload Identity on GKE; takes only GTM_ASSETS_BUCKET)"
   }];
 
   // Removed: the size and quota limits are internal/gtm's constants.

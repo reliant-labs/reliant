@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -101,6 +102,10 @@ type decision struct {
 	// connectionID is the connection the person made to approve a
 	// connection proposal (Approve only).
 	connectionID string
+	// changeGrants is the control plane's grant the person obtained for
+	// each Forge Change approval they approve from the Reliant app, by
+	// approval id (Approve only; changeApprovalGrant).
+	changeGrants map[string]string
 	// engine is set when a Reliant Engine end user decided, through
 	// EngineApprovalService (DecideAsEndUser): the record kept on the
 	// approval and attributed on its update. nil is a person in the app.
@@ -183,14 +188,43 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			}
 		}
 	}
+	// A connection-grant card gives a workflow standing use of a credential,
+	// and its decider is the connection's administrator, not the chat's
+	// owner: it is decided only on its own, through Approve or Deny, never in
+	// a batch ("Approve all" leaves it pending).
+	if kept, heldCard := withoutConnectionGrantCards(ctx, s, ids); heldCard != nil {
+		if len(kept) == 0 {
+			if heldCard.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+				return "", 0, 0, notActionable(heldCard)
+			}
+			return "", 0, 0, svcerr.WithReason(svcerr.FailedPrecondition(
+				"An access request for a connection is decided on its own, by an administrator of that connection: not in a batch."), ReasonGrantApprovedAlone)
+		}
+		ids = kept
+	}
+	// A secret-request card is decided at control-plane by an owner or admin
+	// of its organization, as themselves: never in a batch, and never by the
+	// chat's owner as such.
+	if kept, heldCard := withoutSecretRequestCards(ctx, s, ids); heldCard != nil {
+		if len(kept) == 0 {
+			if heldCard.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+				return "", 0, 0, notActionable(heldCard)
+			}
+			return "", 0, 0, svcerr.WithReason(svcerr.FailedPrecondition(
+				"A request to use a secret is decided on its own, by an owner or admin of its organization: not in a batch."), ReasonGrantApprovedAlone)
+		}
+		ids = kept
+	}
 	// A connection proposal is approved only by making its connection, one
 	// at a time: a batch leaves it pending, and approving it alone needs the
 	// connection, checked against the proposal (connection_proposal.go).
 	//
 	// A capability-grant card gives an automation standing power, so it is
-	// approved only on its own too: a batch leaves it pending.
+	// approved only on its own too: a batch leaves it pending. So is a
+	// secret-use card: each runs one command with stored secrets, and is
+	// read and approved alone.
 	if d.approved {
-		var held, heldGrant *db.Approval
+		var held, heldGrant, heldSecretUse *db.Approval
 		kept := ids[:0:0]
 		for _, id := range ids {
 			approval, err := s.deps.Approvals.GetApproval(ctx, id)
@@ -202,6 +236,12 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			case approval.CapabilityGrantRequest() != nil:
 				if len(ids) > 1 {
 					heldGrant = approval
+					continue
+				}
+				kept = append(kept, id)
+			case approval.SecretUse() != nil:
+				if len(ids) > 1 {
+					heldSecretUse = approval
 					continue
 				}
 				kept = append(kept, id)
@@ -230,6 +270,13 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			}
 			return "", 0, 0, svcerr.WithReason(svcerr.FailedPrecondition(
 				"A pipeline capability grant gives an automation standing power: approve it on its own, not with others."), ReasonGrantApprovedAlone)
+		}
+		if len(kept) == 0 && heldSecretUse != nil {
+			if heldSecretUse.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+				return "", 0, 0, notActionable(heldSecretUse)
+			}
+			return "", 0, 0, svcerr.WithReason(svcerr.FailedPrecondition(
+				"Running a command with stored secrets is approved on its own card, after reading it: approve it alone, not with others."), ReasonSecretUseApprovedAlone)
 		}
 		ids = kept
 	}
@@ -266,6 +313,11 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			if d.approved && approval.ConnectionProposal() != nil {
 				if metadata, err = withConnectionID(approval, d.connectionID); err != nil {
 					return fmt.Errorf("failed to record the approving connection: %w", err)
+				}
+			}
+			if grant := d.changeGrant(approval); grant != "" {
+				if metadata, err = withChangeApprovalGrant(approval, grant); err != nil {
+					return fmt.Errorf("failed to record the change approval grant: %w", err)
 				}
 			}
 			if d.engine != nil {
@@ -361,6 +413,15 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			}
 			proposal["connection_id"] = d.connectionID
 			s.signalApproval(ctx, approval, proposal)
+			continue
+		}
+		if grant := d.changeGrant(approval); grant != "" {
+			withGrant := make(map[string]interface{}, len(signal)+1)
+			for k, v := range signal {
+				withGrant[k] = v
+			}
+			withGrant[core.ApprovalMetadataChangeApprovalGrant] = grant
+			s.signalApproval(ctx, approval, withGrant)
 			continue
 		}
 		s.signalApproval(ctx, approval, signal)

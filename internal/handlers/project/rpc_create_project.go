@@ -33,6 +33,10 @@ func (s *Service) CreateProject(
 ) (*connect.Response[reliantv1.CreateProjectResponse], error) {
 	userID := auth.MustGetUserID(ctx)
 
+	if req.Msg.GetNoCheckout() {
+		return s.createNoCheckoutProject(ctx, userID, req.Msg)
+	}
+
 	if req.Msg.Name == "" || req.Msg.Path == "" {
 		return nil, svcerr.InvalidArgument("name and path are required")
 	}
@@ -661,4 +665,84 @@ func (s *Service) attachExisting(ctx context.Context, userID, daemonID string, e
 		ProjectDaemon: s.checkoutProto(ctx, justRecorded(existing.ID, daemonID, path, existing.DefaultBranch)),
 		Attached:      true,
 	}), nil
+}
+
+// noCheckoutPathPrefix starts the path of every project with no checkout:
+// the project's id under it, so the path is unique per project (projects are
+// unique per org, user and path) and says what it is wherever it is shown.
+// It names no folder, and nothing makes one (projects.no_checkout).
+const noCheckoutPathPrefix = "/reliant/no-checkout/"
+
+// createNoCheckoutProject is CreateProject with no_checkout: a project that
+// lives only in Reliant. No machine is asked anything. It writes the project
+// row (no_checkout, not a git repository, no remote), its main worktree (the
+// checkout a no-machine chat binds to) and the seed config row, as a
+// machine-made project gets, so its chats, runs and automations start at once
+// with no machine.
+func (s *Service) createNoCheckoutProject(ctx context.Context, userID string, msg *reliantv1.CreateProjectRequest) (*connect.Response[reliantv1.CreateProjectResponse], error) {
+	name := strings.TrimSpace(msg.GetName())
+	switch {
+	case name == "":
+		return nil, svcerr.InvalidArgument("name is required")
+	case msg.GetPath() != "":
+		return nil, svcerr.InvalidArgument("a project with no checkout has no folder: leave path empty")
+	case msg.GetDaemonId() != "":
+		return nil, svcerr.InvalidArgument("a project with no checkout is on no machine: leave daemon_id unset")
+	}
+	orgID, err := s.actingOrg(ctx, userID, msg.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	id := uuid.New().String()
+	defaultBranch := "main"
+	if b := strings.TrimSpace(msg.GetDefaultBranch()); b != "" {
+		defaultBranch = b
+	}
+	// Named by the project's id, never a folder: nothing is sent anywhere.
+	path := noCheckoutPathPrefix + id
+	project := &db.Project{
+		ID:            id,
+		UserID:        userID,
+		Name:          name,
+		Path:          path,
+		Description:   msg.Description,
+		IsGitRepo:     false,
+		DefaultBranch: &defaultBranch,
+		OrgID:         orgID,
+		NoCheckout:    true,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+		LastActive:    now,
+	}
+	if err := s.deps.Repo.CreateProject(ctx, project); err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to create project"))
+	}
+
+	// The main worktree is where every no-machine chat binds
+	// (launch.ResolveChatWorktreeID): without it no chat can start here.
+	mainWorktree := &db.Worktree{
+		ID:         uuid.New().String(),
+		Name:       defaultBranch,
+		Path:       path,
+		Branch:     defaultBranch,
+		BaseBranch: defaultBranch,
+		ProjectID:  project.ID,
+		Status:     int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
+		IsMain:     true,
+		CreatedAt:  now,
+		UpdatedAt:  now,
+		LastActive: now,
+	}
+	if err := s.deps.Repo.CreateWorktree(ctx, mainWorktree); err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to create the project's main worktree"))
+	}
+	// The seed config row lets workflows start with no machine to sync
+	// one; with no checkout, it is the project's config for good.
+	if err := s.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, &db.ProjectConfigRecord{ProjectID: project.ID, DaemonID: config.SeedDaemonID}); err != nil {
+		logging.ErrorContext(ctx, "Failed to seed project config record", "error", err, "project_id", project.ID)
+	}
+	logging.InfoContext(ctx, "Created a project with no checkout", "project_id", project.ID, "user_id", userID)
+	return connect.NewResponse(&reliantv1.CreateProjectResponse{Project: projectToProto(project)}), nil
 }

@@ -134,6 +134,62 @@ func (RunbookTrust) EnumDescriptor() ([]byte, []int) {
 	return file_services_runbooks_v1_runbooks_proto_rawDescGZIP(), []int{1}
 }
 
+// RunbookStore is where a page lives. Every page has exactly one owner (forge
+// docs/proposals/runbooks.md, section 4).
+type RunbookStore int32
+
+const (
+	RunbookStore_RUNBOOK_STORE_UNSPECIFIED RunbookStore = 0
+	// A hosted page: written live through PutPage, with revisions and review.
+	RunbookStore_RUNBOOK_STORE_HOSTED RunbookStore = 1
+	// A repo page: a file under the project's docs/runbooks/ (or the legacy
+	// docs/runbook.md), carried by the release an environment is running.
+	// Read-only here; it has no revisions, and the PR that merged it is its
+	// review, so its revision reads REVIEWED with no RunbookReview.
+	RunbookStore_RUNBOOK_STORE_REPO RunbookStore = 2
+)
+
+// Enum value maps for RunbookStore.
+var (
+	RunbookStore_name = map[int32]string{
+		0: "RUNBOOK_STORE_UNSPECIFIED",
+		1: "RUNBOOK_STORE_HOSTED",
+		2: "RUNBOOK_STORE_REPO",
+	}
+	RunbookStore_value = map[string]int32{
+		"RUNBOOK_STORE_UNSPECIFIED": 0,
+		"RUNBOOK_STORE_HOSTED":      1,
+		"RUNBOOK_STORE_REPO":        2,
+	}
+)
+
+func (x RunbookStore) Enum() *RunbookStore {
+	p := new(RunbookStore)
+	*p = x
+	return p
+}
+
+func (x RunbookStore) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RunbookStore) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_runbooks_v1_runbooks_proto_enumTypes[2].Descriptor()
+}
+
+func (RunbookStore) Type() protoreflect.EnumType {
+	return &file_services_runbooks_v1_runbooks_proto_enumTypes[2]
+}
+
+func (x RunbookStore) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RunbookStore.Descriptor instead.
+func (RunbookStore) EnumDescriptor() ([]byte, []int) {
+	return file_services_runbooks_v1_runbooks_proto_rawDescGZIP(), []int{2}
+}
+
 // RunbookAuthorKind says who wrote a revision.
 type RunbookAuthorKind int32
 
@@ -171,11 +227,11 @@ func (x RunbookAuthorKind) String() string {
 }
 
 func (RunbookAuthorKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_runbooks_v1_runbooks_proto_enumTypes[2].Descriptor()
+	return file_services_runbooks_v1_runbooks_proto_enumTypes[3].Descriptor()
 }
 
 func (RunbookAuthorKind) Type() protoreflect.EnumType {
-	return &file_services_runbooks_v1_runbooks_proto_enumTypes[2]
+	return &file_services_runbooks_v1_runbooks_proto_enumTypes[3]
 }
 
 func (x RunbookAuthorKind) Number() protoreflect.EnumNumber {
@@ -184,7 +240,7 @@ func (x RunbookAuthorKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RunbookAuthorKind.Descriptor instead.
 func (RunbookAuthorKind) EnumDescriptor() ([]byte, []int) {
-	return file_services_runbooks_v1_runbooks_proto_rawDescGZIP(), []int{2}
+	return file_services_runbooks_v1_runbooks_proto_rawDescGZIP(), []int{3}
 }
 
 // RunbookBinds is a page's frontmatter `binds`: when it applies.
@@ -621,8 +677,13 @@ func (x *RunbookRevision) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// RunbookPage is a hosted page: its identity, the parsed frontmatter of its
-// current revision, and that revision.
+// RunbookPage is a page: its identity, the parsed frontmatter of its current
+// revision, and that revision.
+//
+// A REPO PAGE (store REPO) has no id and no revision history: its revision
+// carries the page file (content, per the RPC), its content_hash and trust
+// REVIEWED (the PR that merged it), and nothing else. path, generated, legacy,
+// environment and release_version say where it came from.
 type RunbookPage struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -638,10 +699,25 @@ type RunbookPage struct {
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// Set on an archived page (GetPage of an archived page by revision).
-	ArchivedAt    *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=archived_at,json=archivedAt,proto3" json:"archived_at,omitempty"`
-	ArchiveNote   string                 `protobuf:"bytes,13,opt,name=archive_note,json=archiveNote,proto3" json:"archive_note,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ArchivedAt  *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=archived_at,json=archivedAt,proto3" json:"archived_at,omitempty"`
+	ArchiveNote string                 `protobuf:"bytes,13,opt,name=archive_note,json=archiveNote,proto3" json:"archive_note,omitempty"`
+	// Where the page lives. Servers that predate repo pages leave it unset,
+	// which means HOSTED.
+	Store RunbookStore `protobuf:"varint,14,opt,name=store,proto3,enum=controlplane.v1.RunbookStore" json:"store,omitempty"`
+	// A repo page's file in the project, relative to its root
+	// (docs/runbooks/alerts/error-rate_gen.md): where an edit goes, by PR.
+	Path string `protobuf:"bytes,15,opt,name=path,proto3" json:"path,omitempty"`
+	// A repo page forge generates (a *_gen.md file): copy it without _gen to
+	// own it.
+	Generated bool `protobuf:"varint,16,opt,name=generated,proto3" json:"generated,omitempty"`
+	// The scaffolded docs/runbook.md that predates docs/runbooks/.
+	Legacy bool `protobuf:"varint,17,opt,name=legacy,proto3" json:"legacy,omitempty"`
+	// The environment (name) whose running release carried a repo page.
+	Environment string `protobuf:"bytes,18,opt,name=environment,proto3" json:"environment,omitempty"`
+	// The version of that release.
+	ReleaseVersion string `protobuf:"bytes,19,opt,name=release_version,json=releaseVersion,proto3" json:"release_version,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RunbookPage) Reset() {
@@ -765,11 +841,56 @@ func (x *RunbookPage) GetArchiveNote() string {
 	return ""
 }
 
+func (x *RunbookPage) GetStore() RunbookStore {
+	if x != nil {
+		return x.Store
+	}
+	return RunbookStore_RUNBOOK_STORE_UNSPECIFIED
+}
+
+func (x *RunbookPage) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *RunbookPage) GetGenerated() bool {
+	if x != nil {
+		return x.Generated
+	}
+	return false
+}
+
+func (x *RunbookPage) GetLegacy() bool {
+	if x != nil {
+		return x.Legacy
+	}
+	return false
+}
+
+func (x *RunbookPage) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *RunbookPage) GetReleaseVersion() string {
+	if x != nil {
+		return x.ReleaseVersion
+	}
+	return ""
+}
+
 // RunbookWarning is something a write allowed but the writer should know.
 type RunbookWarning struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Stable: "shadows_repo_page" (a repo page of the running release has this
-	// name; both pages show).
+	// name; both pages show); "legacy_page_rules" (an edit accepted under the
+	// rules the page was written under because the revision it edits already
+	// relied on them: a description over 300 bytes, binds or links values
+	// padded with spaces; the message says what to fix).
 	Code          string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
 	Message       string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -932,7 +1053,16 @@ type ListPagesRequest struct {
 	// Rows per page. Default 200, max 500.
 	PageSize int32 `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// next_page_token from the previous page.
-	PageToken     string `protobuf:"bytes,7,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,7,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// Which stores to list. Empty: HOSTED only, what a client that predates
+	// repo pages expects. Within one name a hosted page lists before the repo
+	// page.
+	Stores []RunbookStore `protobuf:"varint,8,rep,packed,name=stores,proto3,enum=controlplane.v1.RunbookStore" json:"stores,omitempty"`
+	// The environment (name) whose running release's repo pages to list.
+	// Empty: the running releases of every persistent and self-managed
+	// environment of the project, one page per name, the newest promotion
+	// winning. Hosted pages span environments and are not narrowed by it.
+	Env           string `protobuf:"bytes,9,opt,name=env,proto3" json:"env,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1016,6 +1146,20 @@ func (x *ListPagesRequest) GetPageToken() string {
 	return ""
 }
 
+func (x *ListPagesRequest) GetStores() []RunbookStore {
+	if x != nil {
+		return x.Stores
+	}
+	return nil
+}
+
+func (x *ListPagesRequest) GetEnv() string {
+	if x != nil {
+		return x.Env
+	}
+	return ""
+}
+
 type ListPagesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Pages []*RunbookPage         `protobuf:"bytes,1,rep,name=pages,proto3" json:"pages,omitempty"`
@@ -1074,8 +1218,16 @@ type GetPageRequest struct {
 	OrgId     string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	ProjectId string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	Name      string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	// An earlier revision of the page. Unset: the current one.
-	RevisionId    *string `protobuf:"bytes,4,opt,name=revision_id,json=revisionId,proto3,oneof" json:"revision_id,omitempty"`
+	// An earlier revision of the page. Unset: the current one. A hosted page
+	// only: a repo page has no revisions.
+	RevisionId *string `protobuf:"bytes,4,opt,name=revision_id,json=revisionId,proto3,oneof" json:"revision_id,omitempty"`
+	// Which store's page. Unset: HOSTED, what a client that predates repo
+	// pages expects. A name may be taken in both stores; both pages show.
+	Store *RunbookStore `protobuf:"varint,5,opt,name=store,proto3,enum=controlplane.v1.RunbookStore,oneof" json:"store,omitempty"`
+	// For store REPO: the environment (name) whose running release to read.
+	// Empty: every persistent and self-managed environment, the newest
+	// promotion winning.
+	Env           string `protobuf:"bytes,6,opt,name=env,proto3" json:"env,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1134,6 +1286,20 @@ func (x *GetPageRequest) GetName() string {
 func (x *GetPageRequest) GetRevisionId() string {
 	if x != nil && x.RevisionId != nil {
 		return *x.RevisionId
+	}
+	return ""
+}
+
+func (x *GetPageRequest) GetStore() RunbookStore {
+	if x != nil && x.Store != nil {
+		return *x.Store
+	}
+	return RunbookStore_RUNBOOK_STORE_UNSPECIFIED
+}
+
+func (x *GetPageRequest) GetEnv() string {
+	if x != nil {
+		return x.Env
 	}
 	return ""
 }
@@ -1838,8 +2004,17 @@ type ResolvePagesRequest struct {
 	Issue string `protobuf:"bytes,5,opt,name=issue,proto3" json:"issue,omitempty"`
 	// The issue's fingerprint: a page may bind either.
 	IssueFingerprint string `protobuf:"bytes,6,opt,name=issue_fingerprint,json=issueFingerprint,proto3" json:"issue_fingerprint,omitempty"`
-	// An environment name. Empty: env narrowing is not applied.
-	Env           string `protobuf:"bytes,7,opt,name=env,proto3" json:"env,omitempty"`
+	// An environment name. Empty: env narrowing is not applied. It also
+	// selects the release whose repo pages are resolved: that environment's
+	// running release; empty, those of every persistent and self-managed
+	// environment, one page per name, the newest promotion winning.
+	Env string `protobuf:"bytes,7,opt,name=env,proto3" json:"env,omitempty"`
+	// Which stores to resolve. Empty: HOSTED only, what a client that predates
+	// repo pages expects. Repo pages are REVIEWED (by the PR that merged
+	// them), so they order among the reviewed hosted pages; at the same trust
+	// and match count a repo page comes before a hosted one, and a page the
+	// project owns before a generated one.
+	Stores        []RunbookStore `protobuf:"varint,8,rep,packed,name=stores,proto3,enum=controlplane.v1.RunbookStore" json:"stores,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1921,6 +2096,13 @@ func (x *ResolvePagesRequest) GetEnv() string {
 		return x.Env
 	}
 	return ""
+}
+
+func (x *ResolvePagesRequest) GetStores() []RunbookStore {
+	if x != nil {
+		return x.Stores
+	}
+	return nil
 }
 
 type ResolvePagesResponse struct {
@@ -2193,7 +2375,7 @@ const file_services_runbooks_v1_runbooks_proto_rawDesc = "" +
 	" \x01(\x0e2\x1d.controlplane.v1.RunbookTrustR\x05trust\x126\n" +
 	"\x06review\x18\v \x01(\v2\x1e.controlplane.v1.RunbookReviewR\x06review\x129\n" +
 	"\n" +
-	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x9a\x04\n" +
+	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xe4\x05\n" +
 	"\vRunbookPage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x1d\n" +
@@ -2212,7 +2394,13 @@ const file_services_runbooks_v1_runbooks_proto_rawDesc = "" +
 	"updated_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12;\n" +
 	"\varchived_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"archivedAt\x12!\n" +
-	"\farchive_note\x18\r \x01(\tR\varchiveNote\">\n" +
+	"\farchive_note\x18\r \x01(\tR\varchiveNote\x123\n" +
+	"\x05store\x18\x0e \x01(\x0e2\x1d.controlplane.v1.RunbookStoreR\x05store\x12\x12\n" +
+	"\x04path\x18\x0f \x01(\tR\x04path\x12\x1c\n" +
+	"\tgenerated\x18\x10 \x01(\bR\tgenerated\x12\x16\n" +
+	"\x06legacy\x18\x11 \x01(\bR\x06legacy\x12 \n" +
+	"\venvironment\x18\x12 \x01(\tR\venvironment\x12'\n" +
+	"\x0frelease_version\x18\x13 \x01(\tR\x0ereleaseVersion\">\n" +
 	"\x0eRunbookWarning\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"\xe0\x01\n" +
@@ -2224,7 +2412,7 @@ const file_services_runbooks_v1_runbooks_proto_rawDesc = "" +
 	"\n" +
 	"page_names\x18\x05 \x03(\tR\tpageNames\x124\n" +
 	"\x05actor\x18\x06 \x01(\v2\x1e.controlplane.v1.RunbookAuthorR\x05actor\x12\x12\n" +
-	"\x04line\x18\a \x01(\tR\x04line\"\xaa\x02\n" +
+	"\x04line\x18\a \x01(\tR\x04line\"\xf3\x02\n" +
 	"\x10ListPagesRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
 	"\n" +
@@ -2234,21 +2422,26 @@ const file_services_runbooks_v1_runbooks_proto_rawDesc = "" +
 	"\x04text\x18\x05 \x01(\tH\x02R\x04text\x88\x01\x01\x12\x1b\n" +
 	"\tpage_size\x18\x06 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\a \x01(\tR\tpageTokenB\a\n" +
+	"page_token\x18\a \x01(\tR\tpageToken\x125\n" +
+	"\x06stores\x18\b \x03(\x0e2\x1d.controlplane.v1.RunbookStoreR\x06stores\x12\x10\n" +
+	"\x03env\x18\t \x01(\tR\x03envB\a\n" +
 	"\x05_kindB\b\n" +
 	"\x06_trustB\a\n" +
 	"\x05_text\"o\n" +
 	"\x11ListPagesResponse\x122\n" +
 	"\x05pages\x18\x01 \x03(\v2\x1c.controlplane.v1.RunbookPageR\x05pages\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x90\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xe6\x01\n" +
 	"\x0eGetPageRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12$\n" +
 	"\vrevision_id\x18\x04 \x01(\tH\x00R\n" +
-	"revisionId\x88\x01\x01B\x0e\n" +
-	"\f_revision_id\"C\n" +
+	"revisionId\x88\x01\x01\x128\n" +
+	"\x05store\x18\x05 \x01(\x0e2\x1d.controlplane.v1.RunbookStoreH\x01R\x05store\x88\x01\x01\x12\x10\n" +
+	"\x03env\x18\x06 \x01(\tR\x03envB\x0e\n" +
+	"\f_revision_idB\b\n" +
+	"\x06_store\"C\n" +
 	"\x0fGetPageResponse\x120\n" +
 	"\x04page\x18\x01 \x01(\v2\x1c.controlplane.v1.RunbookPageR\x04page\"\xc5\x01\n" +
 	"\x14ListRevisionsRequest\x12\x15\n" +
@@ -2302,7 +2495,7 @@ const file_services_runbooks_v1_runbooks_proto_rawDesc = "" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x12\n" +
 	"\x04note\x18\x04 \x01(\tR\x04note\"G\n" +
 	"\x13ArchivePageResponse\x120\n" +
-	"\x04page\x18\x01 \x01(\v2\x1c.controlplane.v1.RunbookPageR\x04page\"\xd0\x01\n" +
+	"\x04page\x18\x01 \x01(\v2\x1c.controlplane.v1.RunbookPageR\x04page\"\x87\x02\n" +
 	"\x13ResolvePagesRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
 	"\n" +
@@ -2311,7 +2504,8 @@ const file_services_runbooks_v1_runbooks_proto_rawDesc = "" +
 	"\aservice\x18\x04 \x01(\tR\aservice\x12\x14\n" +
 	"\x05issue\x18\x05 \x01(\tR\x05issue\x12+\n" +
 	"\x11issue_fingerprint\x18\x06 \x01(\tR\x10issueFingerprint\x12\x10\n" +
-	"\x03env\x18\a \x01(\tR\x03env\"R\n" +
+	"\x03env\x18\a \x01(\tR\x03env\x125\n" +
+	"\x06stores\x18\b \x03(\x0e2\x1d.controlplane.v1.RunbookStoreR\x06stores\"R\n" +
 	"\x14ResolvePagesResponse\x12:\n" +
 	"\x05pages\x18\x01 \x03(\v2$.controlplane.v1.ResolvedRunbookPageR\x05pages\"a\n" +
 	"\x13ResolvedRunbookPage\x120\n" +
@@ -2339,7 +2533,11 @@ const file_services_runbooks_v1_runbooks_proto_rawDesc = "" +
 	"\fRunbookTrust\x12\x1d\n" +
 	"\x19RUNBOOK_TRUST_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18RUNBOOK_TRUST_UNREVIEWED\x10\x01\x12\x1a\n" +
-	"\x16RUNBOOK_TRUST_REVIEWED\x10\x02*w\n" +
+	"\x16RUNBOOK_TRUST_REVIEWED\x10\x02*_\n" +
+	"\fRunbookStore\x12\x1d\n" +
+	"\x19RUNBOOK_STORE_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14RUNBOOK_STORE_HOSTED\x10\x01\x12\x16\n" +
+	"\x12RUNBOOK_STORE_REPO\x10\x02*w\n" +
 	"\x11RunbookAuthorKind\x12#\n" +
 	"\x1fRUNBOOK_AUTHOR_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aRUNBOOK_AUTHOR_KIND_MEMBER\x10\x01\x12\x1d\n" +
@@ -2369,95 +2567,100 @@ func file_services_runbooks_v1_runbooks_proto_rawDescGZIP() []byte {
 	return file_services_runbooks_v1_runbooks_proto_rawDescData
 }
 
-var file_services_runbooks_v1_runbooks_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_services_runbooks_v1_runbooks_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
 var file_services_runbooks_v1_runbooks_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_services_runbooks_v1_runbooks_proto_goTypes = []any{
 	(RunbookKind)(0),               // 0: controlplane.v1.RunbookKind
 	(RunbookTrust)(0),              // 1: controlplane.v1.RunbookTrust
-	(RunbookAuthorKind)(0),         // 2: controlplane.v1.RunbookAuthorKind
-	(*RunbookBinds)(nil),           // 3: controlplane.v1.RunbookBinds
-	(*RunbookAuthor)(nil),          // 4: controlplane.v1.RunbookAuthor
-	(*RunbookSources)(nil),         // 5: controlplane.v1.RunbookSources
-	(*RunbookReview)(nil),          // 6: controlplane.v1.RunbookReview
-	(*RunbookRevision)(nil),        // 7: controlplane.v1.RunbookRevision
-	(*RunbookPage)(nil),            // 8: controlplane.v1.RunbookPage
-	(*RunbookWarning)(nil),         // 9: controlplane.v1.RunbookWarning
-	(*RunbookLogEntry)(nil),        // 10: controlplane.v1.RunbookLogEntry
-	(*ListPagesRequest)(nil),       // 11: controlplane.v1.ListPagesRequest
-	(*ListPagesResponse)(nil),      // 12: controlplane.v1.ListPagesResponse
-	(*GetPageRequest)(nil),         // 13: controlplane.v1.GetPageRequest
-	(*GetPageResponse)(nil),        // 14: controlplane.v1.GetPageResponse
-	(*ListRevisionsRequest)(nil),   // 15: controlplane.v1.ListRevisionsRequest
-	(*ListRevisionsResponse)(nil),  // 16: controlplane.v1.ListRevisionsResponse
-	(*PutPageRequest)(nil),         // 17: controlplane.v1.PutPageRequest
-	(*PutPageResponse)(nil),        // 18: controlplane.v1.PutPageResponse
-	(*ReviewRevisionRequest)(nil),  // 19: controlplane.v1.ReviewRevisionRequest
-	(*ReviewRevisionResponse)(nil), // 20: controlplane.v1.ReviewRevisionResponse
-	(*RevertPageRequest)(nil),      // 21: controlplane.v1.RevertPageRequest
-	(*RevertPageResponse)(nil),     // 22: controlplane.v1.RevertPageResponse
-	(*ArchivePageRequest)(nil),     // 23: controlplane.v1.ArchivePageRequest
-	(*ArchivePageResponse)(nil),    // 24: controlplane.v1.ArchivePageResponse
-	(*ResolvePagesRequest)(nil),    // 25: controlplane.v1.ResolvePagesRequest
-	(*ResolvePagesResponse)(nil),   // 26: controlplane.v1.ResolvePagesResponse
-	(*ResolvedRunbookPage)(nil),    // 27: controlplane.v1.ResolvedRunbookPage
-	(*ListLogRequest)(nil),         // 28: controlplane.v1.ListLogRequest
-	(*ListLogResponse)(nil),        // 29: controlplane.v1.ListLogResponse
-	(*timestamppb.Timestamp)(nil),  // 30: google.protobuf.Timestamp
+	(RunbookStore)(0),              // 2: controlplane.v1.RunbookStore
+	(RunbookAuthorKind)(0),         // 3: controlplane.v1.RunbookAuthorKind
+	(*RunbookBinds)(nil),           // 4: controlplane.v1.RunbookBinds
+	(*RunbookAuthor)(nil),          // 5: controlplane.v1.RunbookAuthor
+	(*RunbookSources)(nil),         // 6: controlplane.v1.RunbookSources
+	(*RunbookReview)(nil),          // 7: controlplane.v1.RunbookReview
+	(*RunbookRevision)(nil),        // 8: controlplane.v1.RunbookRevision
+	(*RunbookPage)(nil),            // 9: controlplane.v1.RunbookPage
+	(*RunbookWarning)(nil),         // 10: controlplane.v1.RunbookWarning
+	(*RunbookLogEntry)(nil),        // 11: controlplane.v1.RunbookLogEntry
+	(*ListPagesRequest)(nil),       // 12: controlplane.v1.ListPagesRequest
+	(*ListPagesResponse)(nil),      // 13: controlplane.v1.ListPagesResponse
+	(*GetPageRequest)(nil),         // 14: controlplane.v1.GetPageRequest
+	(*GetPageResponse)(nil),        // 15: controlplane.v1.GetPageResponse
+	(*ListRevisionsRequest)(nil),   // 16: controlplane.v1.ListRevisionsRequest
+	(*ListRevisionsResponse)(nil),  // 17: controlplane.v1.ListRevisionsResponse
+	(*PutPageRequest)(nil),         // 18: controlplane.v1.PutPageRequest
+	(*PutPageResponse)(nil),        // 19: controlplane.v1.PutPageResponse
+	(*ReviewRevisionRequest)(nil),  // 20: controlplane.v1.ReviewRevisionRequest
+	(*ReviewRevisionResponse)(nil), // 21: controlplane.v1.ReviewRevisionResponse
+	(*RevertPageRequest)(nil),      // 22: controlplane.v1.RevertPageRequest
+	(*RevertPageResponse)(nil),     // 23: controlplane.v1.RevertPageResponse
+	(*ArchivePageRequest)(nil),     // 24: controlplane.v1.ArchivePageRequest
+	(*ArchivePageResponse)(nil),    // 25: controlplane.v1.ArchivePageResponse
+	(*ResolvePagesRequest)(nil),    // 26: controlplane.v1.ResolvePagesRequest
+	(*ResolvePagesResponse)(nil),   // 27: controlplane.v1.ResolvePagesResponse
+	(*ResolvedRunbookPage)(nil),    // 28: controlplane.v1.ResolvedRunbookPage
+	(*ListLogRequest)(nil),         // 29: controlplane.v1.ListLogRequest
+	(*ListLogResponse)(nil),        // 30: controlplane.v1.ListLogResponse
+	(*timestamppb.Timestamp)(nil),  // 31: google.protobuf.Timestamp
 }
 var file_services_runbooks_v1_runbooks_proto_depIdxs = []int32{
-	2,  // 0: controlplane.v1.RunbookAuthor.kind:type_name -> controlplane.v1.RunbookAuthorKind
-	30, // 1: controlplane.v1.RunbookReview.reviewed_at:type_name -> google.protobuf.Timestamp
-	4,  // 2: controlplane.v1.RunbookRevision.author:type_name -> controlplane.v1.RunbookAuthor
-	5,  // 3: controlplane.v1.RunbookRevision.sources:type_name -> controlplane.v1.RunbookSources
+	3,  // 0: controlplane.v1.RunbookAuthor.kind:type_name -> controlplane.v1.RunbookAuthorKind
+	31, // 1: controlplane.v1.RunbookReview.reviewed_at:type_name -> google.protobuf.Timestamp
+	5,  // 2: controlplane.v1.RunbookRevision.author:type_name -> controlplane.v1.RunbookAuthor
+	6,  // 3: controlplane.v1.RunbookRevision.sources:type_name -> controlplane.v1.RunbookSources
 	1,  // 4: controlplane.v1.RunbookRevision.trust:type_name -> controlplane.v1.RunbookTrust
-	6,  // 5: controlplane.v1.RunbookRevision.review:type_name -> controlplane.v1.RunbookReview
-	30, // 6: controlplane.v1.RunbookRevision.created_at:type_name -> google.protobuf.Timestamp
+	7,  // 5: controlplane.v1.RunbookRevision.review:type_name -> controlplane.v1.RunbookReview
+	31, // 6: controlplane.v1.RunbookRevision.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 7: controlplane.v1.RunbookPage.kind:type_name -> controlplane.v1.RunbookKind
-	3,  // 8: controlplane.v1.RunbookPage.binds:type_name -> controlplane.v1.RunbookBinds
-	7,  // 9: controlplane.v1.RunbookPage.revision:type_name -> controlplane.v1.RunbookRevision
-	30, // 10: controlplane.v1.RunbookPage.created_at:type_name -> google.protobuf.Timestamp
-	30, // 11: controlplane.v1.RunbookPage.updated_at:type_name -> google.protobuf.Timestamp
-	30, // 12: controlplane.v1.RunbookPage.archived_at:type_name -> google.protobuf.Timestamp
-	30, // 13: controlplane.v1.RunbookLogEntry.at:type_name -> google.protobuf.Timestamp
-	4,  // 14: controlplane.v1.RunbookLogEntry.actor:type_name -> controlplane.v1.RunbookAuthor
-	0,  // 15: controlplane.v1.ListPagesRequest.kind:type_name -> controlplane.v1.RunbookKind
-	1,  // 16: controlplane.v1.ListPagesRequest.trust:type_name -> controlplane.v1.RunbookTrust
-	8,  // 17: controlplane.v1.ListPagesResponse.pages:type_name -> controlplane.v1.RunbookPage
-	8,  // 18: controlplane.v1.GetPageResponse.page:type_name -> controlplane.v1.RunbookPage
-	7,  // 19: controlplane.v1.ListRevisionsResponse.revisions:type_name -> controlplane.v1.RunbookRevision
-	5,  // 20: controlplane.v1.PutPageRequest.sources:type_name -> controlplane.v1.RunbookSources
-	8,  // 21: controlplane.v1.PutPageResponse.page:type_name -> controlplane.v1.RunbookPage
-	9,  // 22: controlplane.v1.PutPageResponse.warnings:type_name -> controlplane.v1.RunbookWarning
-	8,  // 23: controlplane.v1.ReviewRevisionResponse.page:type_name -> controlplane.v1.RunbookPage
-	7,  // 24: controlplane.v1.ReviewRevisionResponse.revision:type_name -> controlplane.v1.RunbookRevision
-	8,  // 25: controlplane.v1.RevertPageResponse.page:type_name -> controlplane.v1.RunbookPage
-	8,  // 26: controlplane.v1.ArchivePageResponse.page:type_name -> controlplane.v1.RunbookPage
-	27, // 27: controlplane.v1.ResolvePagesResponse.pages:type_name -> controlplane.v1.ResolvedRunbookPage
-	8,  // 28: controlplane.v1.ResolvedRunbookPage.page:type_name -> controlplane.v1.RunbookPage
-	10, // 29: controlplane.v1.ListLogResponse.entries:type_name -> controlplane.v1.RunbookLogEntry
-	11, // 30: controlplane.v1.RunbooksService.ListPages:input_type -> controlplane.v1.ListPagesRequest
-	13, // 31: controlplane.v1.RunbooksService.GetPage:input_type -> controlplane.v1.GetPageRequest
-	15, // 32: controlplane.v1.RunbooksService.ListRevisions:input_type -> controlplane.v1.ListRevisionsRequest
-	17, // 33: controlplane.v1.RunbooksService.PutPage:input_type -> controlplane.v1.PutPageRequest
-	19, // 34: controlplane.v1.RunbooksService.ReviewRevision:input_type -> controlplane.v1.ReviewRevisionRequest
-	21, // 35: controlplane.v1.RunbooksService.RevertPage:input_type -> controlplane.v1.RevertPageRequest
-	23, // 36: controlplane.v1.RunbooksService.ArchivePage:input_type -> controlplane.v1.ArchivePageRequest
-	25, // 37: controlplane.v1.RunbooksService.ResolvePages:input_type -> controlplane.v1.ResolvePagesRequest
-	28, // 38: controlplane.v1.RunbooksService.ListLog:input_type -> controlplane.v1.ListLogRequest
-	12, // 39: controlplane.v1.RunbooksService.ListPages:output_type -> controlplane.v1.ListPagesResponse
-	14, // 40: controlplane.v1.RunbooksService.GetPage:output_type -> controlplane.v1.GetPageResponse
-	16, // 41: controlplane.v1.RunbooksService.ListRevisions:output_type -> controlplane.v1.ListRevisionsResponse
-	18, // 42: controlplane.v1.RunbooksService.PutPage:output_type -> controlplane.v1.PutPageResponse
-	20, // 43: controlplane.v1.RunbooksService.ReviewRevision:output_type -> controlplane.v1.ReviewRevisionResponse
-	22, // 44: controlplane.v1.RunbooksService.RevertPage:output_type -> controlplane.v1.RevertPageResponse
-	24, // 45: controlplane.v1.RunbooksService.ArchivePage:output_type -> controlplane.v1.ArchivePageResponse
-	26, // 46: controlplane.v1.RunbooksService.ResolvePages:output_type -> controlplane.v1.ResolvePagesResponse
-	29, // 47: controlplane.v1.RunbooksService.ListLog:output_type -> controlplane.v1.ListLogResponse
-	39, // [39:48] is the sub-list for method output_type
-	30, // [30:39] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	4,  // 8: controlplane.v1.RunbookPage.binds:type_name -> controlplane.v1.RunbookBinds
+	8,  // 9: controlplane.v1.RunbookPage.revision:type_name -> controlplane.v1.RunbookRevision
+	31, // 10: controlplane.v1.RunbookPage.created_at:type_name -> google.protobuf.Timestamp
+	31, // 11: controlplane.v1.RunbookPage.updated_at:type_name -> google.protobuf.Timestamp
+	31, // 12: controlplane.v1.RunbookPage.archived_at:type_name -> google.protobuf.Timestamp
+	2,  // 13: controlplane.v1.RunbookPage.store:type_name -> controlplane.v1.RunbookStore
+	31, // 14: controlplane.v1.RunbookLogEntry.at:type_name -> google.protobuf.Timestamp
+	5,  // 15: controlplane.v1.RunbookLogEntry.actor:type_name -> controlplane.v1.RunbookAuthor
+	0,  // 16: controlplane.v1.ListPagesRequest.kind:type_name -> controlplane.v1.RunbookKind
+	1,  // 17: controlplane.v1.ListPagesRequest.trust:type_name -> controlplane.v1.RunbookTrust
+	2,  // 18: controlplane.v1.ListPagesRequest.stores:type_name -> controlplane.v1.RunbookStore
+	9,  // 19: controlplane.v1.ListPagesResponse.pages:type_name -> controlplane.v1.RunbookPage
+	2,  // 20: controlplane.v1.GetPageRequest.store:type_name -> controlplane.v1.RunbookStore
+	9,  // 21: controlplane.v1.GetPageResponse.page:type_name -> controlplane.v1.RunbookPage
+	8,  // 22: controlplane.v1.ListRevisionsResponse.revisions:type_name -> controlplane.v1.RunbookRevision
+	6,  // 23: controlplane.v1.PutPageRequest.sources:type_name -> controlplane.v1.RunbookSources
+	9,  // 24: controlplane.v1.PutPageResponse.page:type_name -> controlplane.v1.RunbookPage
+	10, // 25: controlplane.v1.PutPageResponse.warnings:type_name -> controlplane.v1.RunbookWarning
+	9,  // 26: controlplane.v1.ReviewRevisionResponse.page:type_name -> controlplane.v1.RunbookPage
+	8,  // 27: controlplane.v1.ReviewRevisionResponse.revision:type_name -> controlplane.v1.RunbookRevision
+	9,  // 28: controlplane.v1.RevertPageResponse.page:type_name -> controlplane.v1.RunbookPage
+	9,  // 29: controlplane.v1.ArchivePageResponse.page:type_name -> controlplane.v1.RunbookPage
+	2,  // 30: controlplane.v1.ResolvePagesRequest.stores:type_name -> controlplane.v1.RunbookStore
+	28, // 31: controlplane.v1.ResolvePagesResponse.pages:type_name -> controlplane.v1.ResolvedRunbookPage
+	9,  // 32: controlplane.v1.ResolvedRunbookPage.page:type_name -> controlplane.v1.RunbookPage
+	11, // 33: controlplane.v1.ListLogResponse.entries:type_name -> controlplane.v1.RunbookLogEntry
+	12, // 34: controlplane.v1.RunbooksService.ListPages:input_type -> controlplane.v1.ListPagesRequest
+	14, // 35: controlplane.v1.RunbooksService.GetPage:input_type -> controlplane.v1.GetPageRequest
+	16, // 36: controlplane.v1.RunbooksService.ListRevisions:input_type -> controlplane.v1.ListRevisionsRequest
+	18, // 37: controlplane.v1.RunbooksService.PutPage:input_type -> controlplane.v1.PutPageRequest
+	20, // 38: controlplane.v1.RunbooksService.ReviewRevision:input_type -> controlplane.v1.ReviewRevisionRequest
+	22, // 39: controlplane.v1.RunbooksService.RevertPage:input_type -> controlplane.v1.RevertPageRequest
+	24, // 40: controlplane.v1.RunbooksService.ArchivePage:input_type -> controlplane.v1.ArchivePageRequest
+	26, // 41: controlplane.v1.RunbooksService.ResolvePages:input_type -> controlplane.v1.ResolvePagesRequest
+	29, // 42: controlplane.v1.RunbooksService.ListLog:input_type -> controlplane.v1.ListLogRequest
+	13, // 43: controlplane.v1.RunbooksService.ListPages:output_type -> controlplane.v1.ListPagesResponse
+	15, // 44: controlplane.v1.RunbooksService.GetPage:output_type -> controlplane.v1.GetPageResponse
+	17, // 45: controlplane.v1.RunbooksService.ListRevisions:output_type -> controlplane.v1.ListRevisionsResponse
+	19, // 46: controlplane.v1.RunbooksService.PutPage:output_type -> controlplane.v1.PutPageResponse
+	21, // 47: controlplane.v1.RunbooksService.ReviewRevision:output_type -> controlplane.v1.ReviewRevisionResponse
+	23, // 48: controlplane.v1.RunbooksService.RevertPage:output_type -> controlplane.v1.RevertPageResponse
+	25, // 49: controlplane.v1.RunbooksService.ArchivePage:output_type -> controlplane.v1.ArchivePageResponse
+	27, // 50: controlplane.v1.RunbooksService.ResolvePages:output_type -> controlplane.v1.ResolvePagesResponse
+	30, // 51: controlplane.v1.RunbooksService.ListLog:output_type -> controlplane.v1.ListLogResponse
+	43, // [43:52] is the sub-list for method output_type
+	34, // [34:43] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_services_runbooks_v1_runbooks_proto_init() }
@@ -2473,7 +2676,7 @@ func file_services_runbooks_v1_runbooks_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_runbooks_v1_runbooks_proto_rawDesc), len(file_services_runbooks_v1_runbooks_proto_rawDesc)),
-			NumEnums:      3,
+			NumEnums:      4,
 			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,

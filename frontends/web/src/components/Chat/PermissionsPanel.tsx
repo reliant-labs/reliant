@@ -5,6 +5,7 @@ import { ApprovalBatchConfirm } from './ApprovalBatchConfirm';
 import { ApprovalCardView } from './ApprovalCardView';
 import { ApprovalOptionActions } from './ApprovalOptionActions';
 import { ConnectionProposalCard } from './ConnectionProposalCard';
+import { SecretRequestCard } from './SecretRequestCard';
 import { asConnectionProposal, proposalDenial } from '../../lib/connectionProposal';
 import { useActiveChatId } from '../../store/chatStoreHooks';
 import {
@@ -123,6 +124,15 @@ export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps 
         {pendingApprovals.map((approval) => {
           // An agent's connection proposal is approved by making the
           // connection from its card (ConnectionProposalCard).
+          // A secret request is decided at control-plane by the person
+          // (SecretRequestCard), never by Approve all.
+          if (approval.secretRequest) {
+            return (
+              <li key={approval.id} className="p-4" data-testid={`approval-${approval.id}`}>
+                <SecretRequestCard card={approval.secretRequest} approvalId={approval.id} />
+              </li>
+            );
+          }
           const proposal = asConnectionProposal(approval);
           if (proposal) {
             return (

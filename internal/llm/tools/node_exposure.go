@@ -65,6 +65,11 @@ var nodeExposedTools = []NodeExposure{
 	// on every attempt and the unattended run held its automation for 33
 	// minutes of self-resumes before giving up (prod 23295ad3, 2026-11-18).
 	{Tool: ToolReportBug, OutputType: reflect.TypeOf(ReportBugMetadata{})},
+	// notify: "put this week's digest in my Inbox" is the last step of a
+	// digest workflow (founder-reminders, growth-review), and it needs no
+	// model. It writes one read-only notice for the run's owner, in Reliant,
+	// under a per-run cap; a dedupe_key makes a retried node a no-op.
+	{Tool: ToolNotify, OutputType: reflect.TypeOf(NotifyOutput{})},
 	// record_gtm_reply: "on each new email, record it if it replies to one
 	// of my sent GTM emails" is the reply watcher, a step an automation
 	// draws on the Gmail new-mail trigger (the owner's opt-in, decision 3 of
@@ -87,6 +92,37 @@ var nodeExposedTools = []NodeExposure{
 	{Tool: ToolListGtmCrmOutbox, OutputType: reflect.TypeOf(ListGtmCrmOutboxOutput{})},
 	{Tool: ToolResolveGtmCrmStage, OutputType: reflect.TypeOf(ResolveGtmCrmStageOutput{})},
 	{Tool: ToolAckGtmCrmSync, OutputType: reflect.TypeOf(AckGtmCrmSyncOutput{})},
+	// The signal watcher's steps (gtm_signal_tools.go): read the ACTIVE
+	// monitors' queries, drop the candidates already stored, save the
+	// ranked ones, and list and mark the new ones a digest names. No
+	// model: the workflow fetches each source with http/request@1 (the
+	// platform's egress rules), ranks with a tool-less structured agent,
+	// and nothing posts; a reply is a person's, by hand. Outside text in
+	// list_gtm_signals' output is quoted data (untrusted.Text).
+	// get_gtm_drafting_brief: the signal watcher reads the org's voice
+	// once (format OTHER) and hands it to its ranker as data. Read-only,
+	// it stores nothing, and returns only the org's own voice data: its
+	// style guides, positioning and audiences.
+	{Tool: ToolGetGtmDraftingBrief, OutputType: reflect.TypeOf(gtmBriefView{})},
+	{Tool: ToolListGtmSignalMonitors, OutputType: reflect.TypeOf(ListGtmSignalMonitorsOutput{})},
+	{Tool: ToolFilterNewGtmSignals, OutputType: reflect.TypeOf(FilterNewGtmSignalsOutput{})},
+	{Tool: ToolSaveGtmSignals, OutputType: reflect.TypeOf(SaveGtmSignalsOutput{})},
+	{Tool: ToolListGtmSignals, OutputType: reflect.TypeOf(ListGtmSignalsOutput{})},
+	{Tool: ToolMarkGtmSignalsDigested, OutputType: reflect.TypeOf(MarkGtmSignalsDigestedOutput{})},
+	// The event finder's steps (gtm_event_tools.go): read the org's
+	// preferences and enabled sources, parse each fetched body in Go, and
+	// save the judged candidates as SUGGESTED. No model: the workflow fetches each source
+	// with http/request@1 (the platform's egress rules), a person decides
+	// every status past SUGGESTED, and nothing leaves Reliant.
+	{Tool: ToolGetGtmEventFinderConfig, OutputType: reflect.TypeOf(GetGtmEventFinderConfigOutput{})},
+	{Tool: ToolParseGtmEventFeed, OutputType: reflect.TypeOf(ParseGtmEventFeedOutput{})},
+	{Tool: ToolSaveGtmEvents, OutputType: reflect.TypeOf(SaveGtmEventsOutput{})},
+	// run_gtm_blog_publisher: "every morning, put the posts whose time has
+	// come on the blog, and ask me about the ones waiting" is the hosted
+	// blog publisher. It publishes only held posts a person pressed
+	// Publish to blog on (their approval of the exact text, D6), and
+	// otherwise reads.
+	{Tool: ToolRunGtmBlogPublisher, OutputType: reflect.TypeOf(RunGtmBlogPublisherOutput{})},
 }
 
 // NodeExposedTools returns every tool that opted in to node exposure, ordered

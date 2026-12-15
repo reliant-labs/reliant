@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 
 import { useCurrentUser, useDaemonList } from "@/hooks/useOnboardingQueries";
+import { useProjects } from "@/hooks/project-queries";
 import { logger } from "@/lib/logger";
 import { isForgeShell } from "@/lib/shell";
 import type { IndexSearch } from "@/routeSchemas";
@@ -40,7 +41,13 @@ export function useChatRouteRedirect(): { holding: boolean; setup: ChatSetup } {
   const chatIntent = search.plan !== undefined || search["reset-onboarding"] === true || search.start !== undefined;
   const { data: user, isLoading: userLoading } = useCurrentUser();
   const setup = useChatSetup();
-  const action = chatRouteAction({ pathname, href, chatIntent, userLoading, user, setup, forgeBrand: isForgeShell() });
+  const { projects, isLoading: projectsLoading, error: projectsError } = useProjects();
+  const hasNoCheckoutProject = projects.some((project) => project.no_checkout);
+  // An unanswered or failed project query is not evidence that a machine is required.
+  const routeSetup = setup === "connect-machine" && !hasNoCheckoutProject
+    ? projectsLoading ? "checking" : projectsError ? "unknown" : setup
+    : setup;
+  const action = chatRouteAction({ pathname, href, chatIntent, userLoading, user, setup: routeSetup, forgeBrand: isForgeShell(), hasNoCheckoutProject });
 
   const to = action.kind === "go" ? action.to : null;
   const searchKey = action.kind === "go" ? JSON.stringify(action.search) : "";

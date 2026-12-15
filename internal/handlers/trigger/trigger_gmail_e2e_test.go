@@ -134,6 +134,7 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 		assert.Equal(t, "https://reliant.example/integrations/oauth/gmail/callback", q.Get("redirect_uri"))
 		assert.ElementsMatch(t, []string{
 			"https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.compose", "https://www.googleapis.com/auth/gmail.readonly",
+			"https://www.googleapis.com/auth/gmail.modify",
 		}, strings.Fields(q.Get("scope")), "space-joined Google scopes")
 		done, err := conns.CompleteOAuth(ctx, userID, q.Get("state"), "4/code-"+email)
 		require.NoError(t, err)

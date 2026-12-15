@@ -216,6 +216,30 @@ secrets:
 
 The workflow never holds the value: it is resolved inside the action and written only into the request it sends, so it is never in state, history, logs or anything the step returns. A secret anywhere else, `run` commands included, is a validation error. A workflow loaded with `ref:` declares its own secrets. See [Secrets](/integrations/http#secrets) for the full rules and the access list.
 
+#### Asking for a secret the workflow does not have yet
+
+A declaration can also say how the workflow asks for the secret, so nobody creates a token or runs `forge env secret allow` by hand. Either block needs a literal `environment`.
+
+```yaml
+secrets:
+  CP_READ:
+    environment: reliant/prod
+    mint:                              # the control plane mints a control-plane token into the secret
+      access_token:
+        scopes: [obs:read, deploy:read]  # never a scope that acts as a person, never token:write
+        ttl: 30d                         # 1d to 90d; replaced at two thirds of that
+      hosts: [api.reliantlabs.io]        # where the token may be sent
+      reason: Read product analytics
+  ATTIO_KEY:
+    environment: reliant/prod
+    request:
+      kind: provide                      # grant (default): use the stored value; provide: the approver types it
+      hosts: [api.attio.com]
+      reason: CRM sync
+```
+
+Each ask becomes a request that an owner or admin of the organization approves with one press, in their Inbox or on the card in the chat. Approving binds the grant to this exact version of the workflow and to the hosts listed. Requests are filed when an agent saves the complete workflow (on its approval card, an owner or admin approves the requests with the same press), when the workflow is enabled, and when a run is refused the secret. A secret the workflow already has is not asked for again. A workflow without `mint:` or `request:` behaves as before.
+
 ### Entry Point
 
 The `entry` field specifies which node starts execution:

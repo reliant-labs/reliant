@@ -66,6 +66,13 @@ func (s *Service) ListTools(
 		case "metadata_writer":
 			category = "Metadata"
 		}
+		// A deprecated tool is still listed, since a workflow that names it
+		// keeps it, but apart from the rest and saying what replaces it: the
+		// editor selects a whole category at once, and that must not pick it.
+		if deprecated := tools.DeprecatedTool(toolDef.Name); deprecated != "" {
+			category = "Deprecated"
+			description = "Deprecated: " + deprecated + " " + description
+		}
 
 		toolList = append(toolList, &reliantv1.ToolInfo{
 			Name:        toolDef.Name,

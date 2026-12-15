@@ -282,10 +282,14 @@ export function NewChatView({
   // machines — including when the first read failed (a tab waking with a dead
   // connection). An empty list then is not "no machine", and No machine is a
   // one-way choice.
+  // A project with no checkout lives in Reliant only: its chats run with no
+  // machine, and the server refuses any other.
+  const projectNoCheckout = !onGroup && Boolean(currentProject?.no_checkout);
   const defaultMachine = defaultChatMachine({
     daemons,
     loading: !daemonsAnswered,
     awaitingBundledDaemon,
+    noCheckout: projectNoCheckout,
   });
   // A different project is a different set of checkouts: its new chat starts
   // from the default machine again, unless the user picked a machine first
@@ -312,7 +316,7 @@ export function NewChatView({
   const selectedWorkspace = selectedWorkspaceId
     ? (worktrees.find((w) => w.id === selectedWorkspaceId) ?? getCachedWorktree(selectedWorkspaceId))
     : undefined;
-  const effectiveChoice = canPickMachine ? machineChoice : null;
+  const effectiveChoice = projectNoCheckout ? NO_MACHINE : canPickMachine ? machineChoice : null;
   const resolvedMachine = resolveChatMachine({
     choice: effectiveChoice,
     fallback: defaultMachine ?? DEFAULT_MACHINE,
@@ -472,14 +476,18 @@ export function NewChatView({
   // With several machines and none chosen, each workspace says where it is.
   const showWorkspaceMachines = daemons.length > 1 && !workspaceMachineId;
 
-  // Auto-focus input when new chat view is shown
+  // Focus the composer on entry, but don't pull focus out of a control the
+  // person reached while it was mounting (that would dismiss the switcher).
   useEffect(() => {
-    if (isFocused) {
-      const timer = setTimeout(() => {
-        chatInputRef.current?.focus();
-      }, 100);
-      return () => clearTimeout(timer);
-    }
+    if (!isFocused) return;
+    const initialFocus = document.activeElement;
+    const timer = setTimeout(() => {
+      const active = document.activeElement;
+      if (active !== document.body && active !== initialFocus) return;
+      if (active?.closest('[role="dialog"]')) return;
+      chatInputRef.current?.focus();
+    }, 100);
+    return () => clearTimeout(timer);
   }, [isFocused]);
 
   // NOTE: We intentionally do NOT clear tempNewChatParams on mount.
@@ -941,7 +949,7 @@ export function NewChatView({
                     }} />
                 )}
 
-                {canPickMachine && (
+                {canPickMachine && !projectNoCheckout && (
                   <MachinePicker
                     value={machine}
                     onChange={handleMachineChange}

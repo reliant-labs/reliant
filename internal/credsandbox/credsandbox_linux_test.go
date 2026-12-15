@@ -21,6 +21,7 @@ import (
 func TestMain(m *testing.M) {
 	Dispatch()
 	runTestStarter()
+	removeKilledRunFixtures()
 	code := m.Run()
 	// A sandboxed script whose `cd` into its fixture failed once wrote its
 	// probes (a .bashrc, newtop) into this package's directory, and they were
@@ -36,6 +37,34 @@ func TestMain(m *testing.M) {
 		}
 	}
 	os.Exit(code)
+}
+
+// fixturePrefix starts the name of every fixture directory a test makes in
+// this package's directory (os.MkdirTemp(".", ".credsandbox-<what>-")), where
+// the sandboxed command can reach it: its /tmp is private.
+const fixturePrefix = ".credsandbox-"
+
+// removeKilledRunFixtures removes the fixture directories a run killed
+// mid-test left behind: its t.Cleanup never ran. The release gate reruns a
+// package that timed out in the same checkout, and the leftover failed the
+// rerun's check below though every test passed (v1.56.2-rc.2). No test of
+// this package runs in parallel, so none is live when its binary starts. The
+// re-executed run of TestSandbox_ALinkedTargetIsReadOnlyThroughItsOtherMounts
+// starts inside its parent's run, so it leaves the directory alone. Anything
+// else left behind still fails the check.
+func removeKilledRunFixtures() {
+	if os.Getenv(aliasMountEnv) != "" {
+		return
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() && strings.HasPrefix(e.Name(), fixturePrefix) {
+			_ = os.RemoveAll(e.Name())
+		}
+	}
 }
 
 func selfPath(t *testing.T) string {

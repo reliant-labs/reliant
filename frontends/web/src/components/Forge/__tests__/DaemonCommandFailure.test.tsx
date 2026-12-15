@@ -54,7 +54,7 @@ describe("DaemonCommandFailurePanel", () => {
     expect(panel).toHaveTextContent("The forge on your machine is v1.0.17");
     expect(panel).toHaveTextContent("wants v1.29.1");
     expect(panel).toHaveTextContent("Outdated: v1.9.0, latest v1.52.2");
-    expect(within(panel).getByText("brew upgrade --cask reliant")).toBeInTheDocument();
+    expect(panel).toHaveTextContent("Reliant → Check for Updates");
 
     const details = screen.getByTestId("daemon-failure-details");
     expect(details.tagName).toBe("DETAILS");
@@ -66,7 +66,7 @@ describe("DaemonCommandFailurePanel", () => {
     state.daemons = [];
     render(<DaemonCommandFailurePanel failure={{ kind: "machine-forge-too-old", detail: SKEW_TEXT }} />);
     const panel = screen.getByTestId("machine-forge-too-old");
-    expect(within(panel).getByText("brew upgrade --cask reliant")).toBeInTheDocument();
+    expect(panel).toHaveTextContent("Reliant → Check for Updates");
     expect(within(panel).getByText("reliant update")).toBeInTheDocument();
   });
 

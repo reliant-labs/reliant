@@ -18,9 +18,11 @@ import { act, cleanup, fireEvent, render as rtlRender, renderHook, screen } from
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 
+import { ObsReadOnlyProvider } from "@/components/Forge/Observability/obsReadOnly";
 import { requestGroupEditor } from "@/lib/groupEditorRequest";
 import type { ScopeGroup } from "@/lib/projectGroups";
 import type { ProjectCatalog, ProjectCatalogRow } from "@/services/projects/catalog";
+import { useAddProjectDialogStore } from "@/store/addProjectDialogStore";
 import type { Project } from "@/store/projectStore";
 
 const state = vi.hoisted(() => ({ groups: [] as ScopeGroup[], admin: false, navigate: vi.fn() }));
@@ -105,7 +107,33 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   closeGroupEditor();
+  useAddProjectDialogStore.getState().closeAddProject();
   resetShellScopeForTests();
+});
+
+describe("adding a project from the scope switcher", () => {
+  it("opens the shared Add project dialog even when search has no matches", () => {
+    const close = vi.fn();
+    render(<ScopeSwitcherPanel pathname="/" onClose={close} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Switch scope" }), { target: { value: "no such project" } });
+    expect(screen.getByText(/Nothing matches/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add project" }));
+    expect(close).toHaveBeenCalledOnce();
+    expect(useAddProjectDialogStore.getState()).toMatchObject({ isOpen: true, method: null });
+  });
+
+  it("does not start creation on a public read-only host", () => {
+    render(
+      <ObsReadOnlyProvider value={{ readOnly: true, unavailableReason: "Read-only demo" }}>
+        <ScopeSwitcherPanel pathname="/" onClose={vi.fn()} />
+      </ObsReadOnlyProvider>,
+    );
+    const add = screen.getByRole("button", { name: "Add project" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute("title", "Read-only demo");
+    fireEvent.click(add);
+    expect(useAddProjectDialogStore.getState().isOpen).toBe(false);
+  });
 });
 
 describe("a group scope", () => {

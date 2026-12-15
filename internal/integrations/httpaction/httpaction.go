@@ -153,7 +153,7 @@ func (r *Runner) run(ctx context.Context, m *reliantv1.IntegrationManifest, a *r
 		return stamp(run.result, run.pages, run.last), nil
 	}
 	if req.GetPagination() != nil {
-		res := success(run.last, map[string]any{"items": run.items})
+		res := success(run.last, map[string]any{"items": run.items, "truncated": run.truncated})
 		res.Truncated = run.truncated
 		return stamp(res, run.pages, run.last), nil
 	}

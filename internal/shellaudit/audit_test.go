@@ -208,3 +208,17 @@ func TestConfigureWritesAndRotates(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
+
+func TestRecordWritesSecretNamesOnly(t *testing.T) {
+	t.Parallel()
+	exit := 0
+	line, got := record(t, Entry{Command: "scripts/cdn.sh --apply", Outcome: OutcomeCompleted, ExitCode: &exit,
+		Secrets: []string{"CLOUDFLARE_API_TOKEN"}})
+	names, _ := got["secrets"].([]any)
+	if len(names) != 1 || names[0] != "CLOUDFLARE_API_TOKEN" {
+		t.Fatalf("secrets = %v in %s", got["secrets"], line)
+	}
+	if _, got := record(t, Entry{Command: "ls", Outcome: OutcomeCompleted}); got["secrets"] != nil {
+		t.Fatalf("an ordinary command has no secrets field: %v", got)
+	}
+}

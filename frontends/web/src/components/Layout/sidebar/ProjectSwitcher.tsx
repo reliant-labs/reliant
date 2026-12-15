@@ -138,6 +138,7 @@ export function ProjectSwitcherRow({
 }) {
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const { label, kind } = scopeLabelOf(shell);
   const word = inline ? undefined : KIND_WORD[kind];
 
@@ -154,6 +155,10 @@ export function ProjectSwitcherRow({
         trigger={(props) => (
           <button
             {...props}
+            ref={(node) => {
+              props.ref(node);
+              triggerRef.current = node;
+            }}
             type="button"
             data-testid="shell-project-switcher"
             data-mode={shell.mode}
@@ -188,7 +193,13 @@ export function ProjectSwitcherRow({
             onClickCapture={unavailable ? (event) => { event.preventDefault(); event.stopPropagation(); } : undefined}
             onKeyDownCapture={unavailable ? (event) => { if (event.key !== "Escape") { event.preventDefault(); event.stopPropagation(); } } : undefined}
           >
-            <ScopeSwitcherPanel pathname={pathname} onClose={close} onPicked={onPicked} inputRef={inputRef} />
+            <ScopeSwitcherPanel
+              pathname={pathname}
+              onClose={close}
+              onPicked={onPicked}
+              inputRef={inputRef}
+              addProjectFallbackFocus={() => triggerRef.current?.focus({ preventScroll: true })}
+            />
           </fieldset>
         )}
       </Popover>

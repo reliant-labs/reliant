@@ -5,8 +5,11 @@
  * layout the earlier panel's defects shaped (install is a numbered step, it
  * folds once Reliant is demonstrably installed, the terminal step says how to
  * open a terminal), and what counts as "connected" in each mode.
+ *
+ * Once Reliant is demonstrably installed, install stops being a step: the
+ * panel leads with the command and the downloads fold under the steps.
  */
-import { screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithQuery as render } from "@/test/renderWithQuery";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,7 +47,7 @@ vi.mock("@/services/controlPlane/pairing", async (importOriginal) => {
 import { describeTerminal } from "@/components/ReliantDownloadOptions";
 import { expectEveryCommandCopyable } from "@/test/commandBlocks";
 import { useAuthStore } from "@/store/authStore";
-import { PairMachinePanel } from "../PairMachinePanel";
+import { APPROVED_MACHINE_POLL_MS, PairMachinePanel } from "../PairMachinePanel";
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import { myOrgsHandlers } from "@/test/orgsTransport";
@@ -177,6 +180,63 @@ describe("pairing by code", () => {
   });
 });
 
+describe("after approval", () => {
+  // Onboarding has no update stream, so nothing pushes the new machine in:
+  // without its own look, an approved machine sat unseen until the 60s poll.
+  it("re-reads the machine list every few seconds until the approved machine connects", async () => {
+    const refresh = vi.fn();
+    mockUseDaemonStatus.mockReturnValue({ ...daemonsState([]), refresh });
+    const user = userEvent.setup();
+    const onApproved = vi.fn();
+    const { rerender } = render(<PairMachinePanel mode="bootstrap" onApproved={onApproved} />);
+    await user.type(screen.getByLabelText("Pairing code"), "BDFG-HJKL");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    const approve = await screen.findByRole("button", { name: "Approve" });
+    await waitFor(() => expect(approve).toBeEnabled());
+
+    // Fake timers from the approval on, so the look's interval is theirs.
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(approve);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText(/Waiting for build-box.local to connect/)).toBeInTheDocument();
+      expect(onApproved).toHaveBeenCalledWith(expect.objectContaining({ hostname: "build-box.local" }));
+      expect(refresh).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(APPROVED_MACHINE_POLL_MS * 2);
+      });
+      expect(refresh).toHaveBeenCalledTimes(3);
+
+      // Connected: the look stops.
+      mockUseDaemonStatus.mockReturnValue({
+        ...daemonsState([{ daemonId: "d-1", name: "build-box", status: DaemonStatus.ACTIVE }]),
+        refresh,
+      });
+      rerender(<PairMachinePanel mode="bootstrap" onApproved={onApproved} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(APPROVED_MACHINE_POLL_MS * 3);
+      });
+      expect(refresh).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never shows a raw transport error when recording the answer fails", async () => {
+    mockDecide.mockRejectedValue(new Error("[unimplemented] HTTP 404"));
+    const user = userEvent.setup();
+    render(<PairMachinePanel />);
+    await user.type(screen.getByLabelText("Pairing code"), "BDFG-HJKL");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(await screen.findByRole("button", { name: "Approve" }));
+    expect(await screen.findByText(/Could not record your answer/)).toBeInTheDocument();
+    expect(screen.queryByText(/unimplemented|HTTP 404/)).not.toBeInTheDocument();
+  });
+});
+
 describe("what counts as connected", () => {
   it("in add mode, only a machine that was not there when the panel opened", async () => {
     const onConnected = vi.fn();
@@ -224,14 +284,31 @@ describe("layout", () => {
     for (const n of ["1", "2", "3"]) expect(screen.getByText(n)).toBeInTheDocument();
   });
 
-  it("folds the download block once the account has a machine, but keeps it reachable", async () => {
+  // One primary path: once Reliant is demonstrably installed, installing is
+  // not a step. The panel leads with the command, and the downloads fold under
+  // the steps rather than disappearing.
+  it("leads with the command once the account has a machine, keeping downloads one click away", async () => {
     mockUseDaemonStatus.mockReturnValue(daemonsState([{ daemonId: "d1" }]));
     const user = userEvent.setup();
-    render(<PairMachinePanel />);
-    expect(screen.queryByText(/Download for/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/setting up another one/i)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Show download instructions/i }));
-    expect(screen.getByText(/Download for/i)).toBeInTheDocument();
+    const { container } = render(<PairMachinePanel />);
+    const sections = container.querySelectorAll("section");
+    expect(sections).toHaveLength(1);
+    expect(sections[0]).toHaveTextContent(/1Run the command/);
+    expect(sections[0]).toHaveTextContent(/2Enter pairing code/);
+    expect(screen.queryByText(/Download \/ install/i)).not.toBeInTheDocument();
+
+    const install = screen.getByText("Install Reliant on another computer").closest("details")!;
+    expect(install).not.toHaveAttribute("open");
+    await user.click(screen.getByText("Install Reliant on another computer"));
+    expect(install).toHaveAttribute("open");
+    expect(install).toHaveTextContent(/Download for/i);
+  });
+
+  it("leads with the command in the desktop app too", () => {
+    (window as { electronAPI?: unknown }).electronAPI = {};
+    const { container } = render(<PairMachinePanel mode="bootstrap" />);
+    expect(container.querySelectorAll("section")).toHaveLength(1);
+    expect(screen.getByText("Install Reliant on another computer")).toBeInTheDocument();
   });
 
   it("names PowerShell on Windows and gives no keystroke on an unknown platform", () => {

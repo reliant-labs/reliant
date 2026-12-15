@@ -38,6 +38,11 @@ var commandSites = map[string]string{
 	// enforced (reachStampOnly), forced by a machine that reads the stamp.
 	"internal/llm/tools/prove_test_tool.go:Execute:request": "prove_test, reachStampOnly",
 	"internal/llm/tools/prove_test_tool.go:Execute:run":     "tc.Daemon, wrapped under the stamp",
+	// run_with_secrets runs its one approved command over the tool's client,
+	// wrapped under the stamp: a forced `credentials: none` holds (the
+	// injected secrets are appended after the daemon builds the env).
+	"internal/llm/tools/run_with_secrets.go:Execute:request": "run_with_secrets, its RunCommandRequest goes through ctx.Daemon",
+	"internal/llm/tools/run_with_secrets.go:Execute:run":     "ctx.Daemon, wrapped by daemon.ForceCredentialsNone under the stamp",
 	// The wrapper itself.
 	"internal/daemon/credentials_none_client.go:RunCommand:run":      "the wrapper",
 	"internal/daemon/credentials_none_client.go:StartBackground:run": "the wrapper",

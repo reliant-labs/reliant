@@ -629,8 +629,43 @@ func (s *service) AttachFromAttachment(ctx context.Context, actor Actor, in Atta
 	if got.reason != "" {
 		return Asset{}, &AssetRejectedError{Reason: got.reason}
 	}
+	return s.storeChecked(ctx, actor, in.ItemID, in.CampaignID, cleanFilename(att.Filename), data, got, AssetSourceChat)
+}
+
+// AttachText stores a plain text an agent wrote as a READY text/plain
+// asset, source WORKFLOW: written by a run, not copied or uploaded. It is
+// checked like any upload (sniffed, so text that reads as HTML or anything
+// but plain text is refused), at most MaxTextAssetBytes.
+func (s *service) AttachText(ctx context.Context, actor Actor, in AttachTextInput) (Asset, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return Asset{}, err
+	}
+	if s.assets == nil {
+		return Asset{}, ErrAssetsUnavailable
+	}
+	if err := firstErr(checkLen("filename", in.Filename, 1, maxAssetFilenameLen), checkLen("text", in.Text, 1, int(MaxTextAssetBytes)),
+		checkAssetTarget(in.ItemID, in.CampaignID)); err != nil {
+		return Asset{}, err
+	}
+	data := []byte(in.Text)
+	if int64(len(data)) > MaxTextAssetBytes {
+		return Asset{}, ErrAssetTooLarge
+	}
+	got := inspect(data, MaxTextAssetBytes)
+	if got.reason == "" && got.contentType != "text/plain" {
+		got.reason = "it is not plain text (" + got.contentType + ")"
+	}
+	if got.reason != "" {
+		return Asset{}, &AssetRejectedError{Reason: got.reason}
+	}
+	return s.storeChecked(ctx, actor, in.ItemID, in.CampaignID, cleanFilename(in.Filename), data, got, AssetSourceWorkflow)
+}
+
+// storeChecked writes bytes already read and checked (got) straight to a
+// new asset's own key and marks it READY; a failed write leaves no row.
+func (s *service) storeChecked(ctx context.Context, actor Actor, itemID, campaignID, filename string, data []byte, got inspected, source AssetSource) (Asset, error) {
 	cutoff := s.pendingCutoff()
-	row, err := s.createPending(ctx, actor, in.ItemID, in.CampaignID, cleanFilename(att.Filename), got.contentType, got.size, AssetSourceChat, cutoff)
+	row, err := s.createPending(ctx, actor, itemID, campaignID, filename, got.contentType, got.size, source, cutoff)
 	if err != nil {
 		return Asset{}, err
 	}

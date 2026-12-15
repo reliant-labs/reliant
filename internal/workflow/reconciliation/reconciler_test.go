@@ -1901,6 +1901,26 @@ func TestReconciler_ProgressWatchdog_PendingApprovalExcluded(t *testing.T) {
 	assert.Empty(t, repo.savedMessages)
 }
 
+// An access request card for a connection waits on no run: a run stalled with
+// only that open is still stalled.
+func TestReconciler_ProgressWatchdog_InformationalCardIsNotAWait(t *testing.T) {
+	repo := newMockRepo()
+	repo.pendingApprovals["chat-1"] = []*db.Approval{{EntityID: core.ConnectionGrantCardEntityPrefix + "req-1"}}
+	tempClient := &mockReconcilerTemporalClient{
+		describeResponses: map[string]mockDescribeResponse{
+			"wf-1": {resp: makeQuiescentDescribeResp("run-1", 42)},
+		},
+	}
+	tempClient.setPollersActive(true)
+	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: tempClient, Config: progressTestConfig(2), Mailbox: repo, Orphans: repo})
+	wf := runningWorkflow()
+	for i := 0; i < 4; i++ {
+		result := reconciler.ReconcileWorkflow(context.Background(), wf)
+		require.NoError(t, result.Error)
+	}
+	assert.Len(t, tempClient.terminateCalls, 1, "the card is not a person's wait on this run")
+}
+
 func TestReconciler_ProgressWatchdog_PausedDescendantExcluded(t *testing.T) {
 	// A nested self-pause (retry exhaustion inside a spawned inline workflow)
 	// parks the whole execution. The pause writer marks paused status

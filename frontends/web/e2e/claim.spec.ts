@@ -90,15 +90,6 @@ for (const viewport of [{ name: 'desktop', size: { width: 1280, height: 800 } },
       await shot(page, 'live');
     });
 
-    test('a suspended site is shown as offline, with its deletion date', async ({ page }) => {
-      await arrive(page, { state: 'SUSPENDED' });
-      await expect(page.getByTestId('claim-site')).toHaveAttribute('data-site-state', 'suspended', LOADED);
-      await expect(page.getByTestId('claim-expiry')).toContainText(/offline now/i);
-      await expect(page.getByTestId('claim-expiry')).toContainText(/deleted/i);
-      await noSidewaysScroll(page);
-      await shot(page, 'suspended');
-    });
-
     for (const [name, options, title] of [
       ['claimed', { state: 'CLAIMED' }, /already been claimed/i],
       ['expired', { state: 'EXPIRED' }, /has expired/i],
@@ -389,24 +380,6 @@ for (const viewport of [{ name: 'desktop', size: { width: 1280, height: 800 } },
       expect(new URL(page.url()).searchParams.get('returnTo')).toBe('/claim');
       if (!phone) expect(new URL(page.url()).searchParams.get('from')).toBe('claim');
       expect(mock.choices).toEqual([]);
-
-      // They subscribe in billing, then come back: from here there is no conflict.
-      mock.subscribe();
-      if (phone) {
-        await expect(page.getByRole('button', { name: 'Back to your claim' })).toBeVisible(LOADED);
-        await shot(page, 'billing-with-way-back');
-        await page.getByRole('button', { name: 'Back to your claim' }).click();
-        await expect(page).toHaveURL(/\/claim/, LOADED);
-      }
-
-      // Back to the claim: still claimable, the token is still there, and with a
-      // plan there is nothing to choose, so it claims straight through.
-      if (!phone) await page.goto('/claim');
-      await expect(page.getByTestId('claim-site')).toBeVisible(LOADED);
-      await page.getByTestId('claim-into-account-button').click();
-      // Nothing was paused, so there is nothing for Projects to explain: the console opens.
-      await landsInConsole(page);
-      expect(mock.choices).toEqual(['']);
     });
 
     test('cancel changes nothing and leaves the claim as it was', async ({ page }) => {

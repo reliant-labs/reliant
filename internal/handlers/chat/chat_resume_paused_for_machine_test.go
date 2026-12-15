@@ -16,6 +16,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -58,7 +59,7 @@ func newPausedFixture(t *testing.T) pausedFixture {
 	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, f.chatID, db.Paused()))
 	pause := &countingPause{resetPause: resetPause{repo: f.repo, replays: true}}
 	f.temporal.status = 1 // RUNNING
-	f.svc = &Service{deps: Deps{Repo: rowreads.WithRepo(f.repo), Projects: projectaccesstest.For(f.repo), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Worktrees: store.NewWorktreeExtStore(f.repo.ORM()), ProjectRows: store.NewProjectExtStore(f.repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Spawns: store.NewToolCallExtStore(f.repo.ORM()), Selections: store.NewChatSelectionExtStore(f.repo.ORM()), Messages: store.NewMessageExtStore(f.repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(f.repo.ORM()), Senders: store.NewThreadExtStore(f.repo.ORM()), Temporal: f.temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(f.repo.ORM()), Announcer: f.repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(f.repo.ORM())}, runs: runs.New(runs.Deps{Repo: f.repo, Resolver: questions.NewFromRepo(f.repo), Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Temporal: f.temporal, Pause: pause})}
+	f.svc = &Service{deps: Deps{Writer: f.repo, Repo: rowreads.WithRepo(f.repo), Projects: projectaccesstest.For(f.repo), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Worktrees: store.NewWorktreeExtStore(f.repo.ORM()), ProjectRows: store.NewProjectExtStore(f.repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Spawns: store.NewToolCallExtStore(f.repo.ORM()), Selections: store.NewChatSelectionExtStore(f.repo.ORM()), Messages: store.NewMessageExtStore(f.repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(f.repo.ORM()), Senders: store.NewThreadExtStore(f.repo.ORM()), Temporal: f.temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(f.repo.ORM()), Announcer: f.repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(f.repo.ORM())}, runs: runs.New(runs.Deps{Repo: f.repo, Resolver: questions.NewFromRepo(f.repo), Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Temporal: f.temporal, Pause: pause})}
 	return pausedFixture{continueFixture: f, pause: pause}
 }
 
@@ -131,6 +132,33 @@ func TestResumePausedForMachine_ResumesOnceAndTellsTheAgent(t *testing.T) {
 	assert.Equal(t, 1, f.pause.resumeCount())
 	assert.Equal(t, 1, f.systemNotes(t), "the agent is told once that its machine is back")
 	assert.False(t, f.isMarked(t))
+}
+
+func TestResumePausedForMachine_NoticeWriteFailureDoesNotPreventResume(t *testing.T) {
+	t.Parallel()
+	f := newPausedFixture(t)
+	f.markBreakerPause(t)
+	called := false
+	f.svc.deps.Writer = &MockMessageWriter{SaveMessageToThreadFunc: func(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachments []string, style *int32) (*core.Message, error) {
+		called = true
+		assert.Equal(t, f.ctx, ctx)
+		assert.Equal(t, f.chatID, chatID)
+		assert.Equal(t, f.chatID, thread)
+		assert.Equal(t, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), role)
+		assert.Equal(t, machineBackNote, content)
+		require.NotNil(t, workflowID)
+		assert.Equal(t, f.chatID, *workflowID)
+		assert.Nil(t, attachments)
+		require.NotNil(t, style)
+		assert.Equal(t, int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN), *style)
+		assert.Zero(t, f.pause.resumeCount(), "notice precedes resume")
+		return nil, errors.New("write failed")
+	}}
+	ok, err := f.svc.ResumePausedForMachine(f.ctx, f.chatID)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.True(t, called)
+	assert.Equal(t, 1, f.pause.resumeCount())
 }
 
 // A chat the user paused carries no mark: a machine connecting leaves it alone.

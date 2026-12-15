@@ -20,7 +20,12 @@ import (
 // participates, including reflogs, pseudo-refs, refs/worktree and refs/bisect.
 type retirementGitState [32]byte
 
-func inspectRetirementGitState(ctx context.Context, checkout string) (retirementGitState, error) {
+// inspectRetirementGitState hashes checkout's git state. A non-empty key
+// leaves out the capture refs of every other key: a sweep reclaims a
+// repository's checkouts concurrently, and a sibling's capture is not a
+// change to this one (an edit beside a moved checkout was stopped mid-deletion
+// by its sibling's capture ref).
+func inspectRetirementGitState(ctx context.Context, checkout, key string) (retirementGitState, error) {
 	admin := adminDir(checkout)
 	if admin == "" {
 		return retirementGitState{}, errors.New("missing private worktree administration")
@@ -118,7 +123,11 @@ func inspectRetirementGitState(ctx context.Context, checkout string) (retirement
 	}
 	lines := strings.Split(refs, "\n")
 	sort.Strings(lines)
+	own := captureRefDir(key)
 	for _, line := range lines {
+		if key != "" && strings.HasPrefix(line, CaptureRefRoot) && !strings.HasPrefix(line, own) {
+			continue
+		}
 		add(line)
 	}
 	var out retirementGitState

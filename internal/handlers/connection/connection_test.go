@@ -107,7 +107,9 @@ var responseFieldAllowList = map[string]bool{
 	// credential included: unlike the rest of this list it is not safe by
 	// construction. It is allowed only because a preview shows a workflow the
 	// caller can already read, so it must never be served for one they
-	// cannot. next_page_token is an opaque cursor over a list, never a
+	// cannot. PresetDigestEntry.yaml is the same, a project preset as
+	// written, and is served only to a caller who can read the project whose
+	// catalog holds it (connectiongrants mayReadCatalog). next_page_token is an opaque cursor over a list, never a
 	// credential.
 	"google.protobuf.Timestamp.seconds":                                  true,
 	"google.protobuf.Timestamp.nanos":                                    true,
@@ -151,20 +153,32 @@ var responseFieldAllowList = map[string]bool{
 	"reliant.v1.PreviewWorkflowDigestResponse.display_name":              true,
 	"reliant.v1.PreviewWorkflowDigestResponse.references":                true,
 	"reliant.v1.PreviewWorkflowDigestResponse.yaml":                      true,
-	"reliant.v1.RequestConnectionGrantResponse.request":                  true,
-	"reliant.v1.RevokeConnectionGrantResponse.grant":                     true,
-	"reliant.v1.SetAttendedAgentAccessResponse.grant":                    true,
-	"reliant.v1.WorkflowConnectionReference.line":                        true,
-	"reliant.v1.WorkflowConnectionReference.node_id":                     true,
-	"reliant.v1.WorkflowConnectionReference.node_kind":                   true,
-	"reliant.v1.WorkflowConnectionReference.url_hosts":                   true,
-	"reliant.v1.WorkflowConnectionReference.workflow_ref":                true,
-	"reliant.v1.WorkflowPrincipal.definition_digest":                     true,
-	"reliant.v1.WorkflowPrincipal.display_name":                          true,
-	"reliant.v1.WorkflowPrincipal.path":                                  true,
-	"reliant.v1.WorkflowPrincipal.project_id":                            true,
-	"reliant.v1.WorkflowPrincipal.source":                                true,
-	"reliant.v1.WorkflowPrincipal.workflow_id":                           true,
+	// The definitions the digest covers, as authored (the same caveat as yaml).
+	"reliant.v1.PreviewWorkflowDigestResponse.definitions":     true,
+	"reliant.v1.PreviewWorkflowDigestResponse.presets":         true,
+	"reliant.v1.PreviewWorkflowDigestResponse.presets_covered": true,
+	"reliant.v1.PresetDigestEntry.name":                        true,
+	"reliant.v1.PresetDigestEntry.content_hash":                true,
+	"reliant.v1.PresetDigestEntry.yaml":                        true,
+	"reliant.v1.WorkflowDefinition.workflow_ref":               true,
+	"reliant.v1.WorkflowDefinition.source":                     true,
+	"reliant.v1.WorkflowDefinition.path":                       true,
+	"reliant.v1.WorkflowDefinition.yaml":                       true,
+	"reliant.v1.RequestConnectionGrantResponse.request":        true,
+	"reliant.v1.RevokeConnectionGrantResponse.grant":           true,
+	"reliant.v1.SetAttendedAgentAccessResponse.grant":          true,
+	"reliant.v1.WorkflowConnectionReference.line":              true,
+	"reliant.v1.WorkflowConnectionReference.may_name":          true,
+	"reliant.v1.WorkflowConnectionReference.node_id":           true,
+	"reliant.v1.WorkflowConnectionReference.node_kind":         true,
+	"reliant.v1.WorkflowConnectionReference.url_hosts":         true,
+	"reliant.v1.WorkflowConnectionReference.workflow_ref":      true,
+	"reliant.v1.WorkflowPrincipal.definition_digest":           true,
+	"reliant.v1.WorkflowPrincipal.display_name":                true,
+	"reliant.v1.WorkflowPrincipal.path":                        true,
+	"reliant.v1.WorkflowPrincipal.project_id":                  true,
+	"reliant.v1.WorkflowPrincipal.source":                      true,
+	"reliant.v1.WorkflowPrincipal.workflow_id":                 true,
 }
 
 func walkMessage(md protoreflect.MessageDescriptor, seen map[protoreflect.FullName]bool, visit func(protoreflect.FieldDescriptor)) {

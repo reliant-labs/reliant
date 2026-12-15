@@ -33,6 +33,20 @@ export interface ToolApprovalUpdate {
   description?: string;
   body_markdown?: string;
   options?: { value: string; label: string; denies?: boolean }[];
+  /**
+   * A Forge Change approval (Approval.changeApproval): the widening action the
+   * app asks the control plane to grant before approving (ApprovalCreate only).
+   */
+  change_approval?: {
+    change_id: string;
+    action: string;
+    expected_revision: number;
+    percent_bp: number;
+    variant?: string;
+    everyone?: boolean;
+    project?: string;
+    environment?: string;
+  };
   content_block_id?: string;
   /** Anything but "pending" is resolved; see approvalStatusFromFeed. */
   status: "pending" | "approved" | "denied" | "expired" | "cancelled" | (string & {});

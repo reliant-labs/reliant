@@ -102,6 +102,13 @@ func TestSchemaRejectsWhatTheLoaderRejects(t *testing.T) {
 	if err := validate(t, r, []byte(base)); err != nil {
 		t.Fatalf("base manifest: %v", err)
 	}
+	const overrides = `{"id":"demo","version":1,"mcp":{"url":"https://x","include":["*"],"snapshot":[{"name":"t"}],
+	  "tools":{"t":{"params":{"a[].content":{"from_attachment":{"param":"attachment_id","filename":"filename",
+	  "mime_type":"mimeType","encoding":"base64url","max_bytes":26214400}}}}}},
+	  "actions":[{"id":"a","placement":"server","tool":{"expose":true,"deprecated":"Use demo__b."}}]}`
+	if err := validate(t, r, []byte(overrides)); err != nil {
+		t.Fatalf("param overrides and tool.deprecated: %v", err)
+	}
 	cases := map[string]string{
 		"unknown field":      `{"id":"demo","version":1,"bogus":1}`,
 		"bad id":             `{"id":"Demo","version":1}`,
@@ -124,6 +131,13 @@ func TestSchemaRejectsWhatTheLoaderRejects(t *testing.T) {
 		"use no scopes":      `{"id":"demo","version":1,"connection":{"use":{"integration":"google","scopes":[]}}}`,
 		"mcp_oauth resource": `{"id":"demo","version":1,"connection":{"auth":[{"mcp_oauth":{"resource":"maybe"}}]}}`,
 		"mcp_oauth client":   `{"id":"demo","version":1,"connection":{"auth":[{"mcp_oauth":{"client_registration":["magic"]}}]}}`,
+		"attachment encoding": `{"id":"demo","version":1,"mcp":{"url":"https://x","include":["*"],"snapshot":[{"name":"t"}],
+		  "tools":{"t":{"params":{"a[].content":{"from_attachment":{"encoding":"hex"}}}}}}}`,
+		"attachment param": `{"id":"demo","version":1,"mcp":{"url":"https://x","include":["*"],"snapshot":[{"name":"t"}],
+		  "tools":{"t":{"params":{"a[].content":{"from_attachment":{"param":"file-id"}}}}}}}`,
+		"attachment max_bytes": `{"id":"demo","version":1,"mcp":{"url":"https://x","include":["*"],"snapshot":[{"name":"t"}],
+		  "tools":{"t":{"params":{"a[].content":{"from_attachment":{"max_bytes":26214401}}}}}}}`,
+		"deprecated too long": `{"id":"demo","version":1,"actions":[{"id":"a","placement":"server","tool":{"expose":true,"deprecated":"` + strings.Repeat("x", manifest.MaxToolDeprecated+1) + `"}}]}`,
 	}
 	for name, doc := range cases {
 		if err := validate(t, r, []byte(doc)); err == nil {

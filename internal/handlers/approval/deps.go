@@ -70,3 +70,18 @@ type CapabilityGrants interface {
 type RunDeciders interface {
 	RunApprovalDeciders(ctx context.Context, ids []string, chatID string) ([]string, int, error)
 }
+
+// ConnectionGrantDecider decides the access request a connection-grant card
+// stands for, as the person who administers its connection (not as the
+// chat's owner). *connectiongrants.Service implements it.
+type ConnectionGrantDecider interface {
+	DecideFromCard(ctx context.Context, caller, requestID string, approve bool) error
+}
+
+// SecretRequestReconciler closes a secret-request card to what control-plane
+// says of its request, for a caller who administers the request's
+// organization. handled is false for any other approval.
+// *secretrequests.Service implements it.
+type SecretRequestReconciler interface {
+	Reconcile(ctx context.Context, caller, approvalID string, approve bool) (handled bool, err error)
+}

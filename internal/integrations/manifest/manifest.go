@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/tmpl"
@@ -61,6 +62,10 @@ var (
 
 // MaxTimeoutSeconds bounds request.timeout_seconds and request.timeout_expr.
 const MaxTimeoutSeconds = 120
+
+// MaxToolDeprecated bounds tool.deprecated, in characters: one line naming
+// the replacement.
+const MaxToolDeprecated = 200
 
 var (
 	IDPattern       = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
@@ -382,6 +387,16 @@ func validateAction(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, c
 	}
 	if a.GetTool().GetName() != "" && !ToolNamePattern.MatchString(a.GetTool().GetName()) {
 		return fmt.Errorf("tool.name %q must match %s", a.GetTool().GetName(), ToolNamePattern)
+	}
+	if d := a.GetTool().GetDeprecated(); d != "" {
+		switch {
+		case !a.GetTool().GetExpose():
+			return fmt.Errorf("tool.deprecated needs tool.expose: it retires an agent tool")
+		case strings.TrimSpace(d) == "" || strings.ContainsAny(d, "\r\n"):
+			return fmt.Errorf("tool.deprecated must be one non-empty line naming the replacement")
+		case utf8.RuneCountInString(d) > MaxToolDeprecated:
+			return fmt.Errorf("tool.deprecated must be at most %d characters", MaxToolDeprecated)
+		}
 	}
 	if strings.ContainsAny(a.GetSummary(), "\r\n") || len(a.GetSummary()) > 200 {
 		return fmt.Errorf("summary must be one line of at most 200 characters")
