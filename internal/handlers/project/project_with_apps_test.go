@@ -86,9 +86,9 @@ func newWithAppsFixture(t *testing.T) (*withAppsFixture, *db.Repo) {
 	repoWithApps := func(projectID, remote string, apps ...core.RepoForgeApp) {
 		t.Helper()
 		id := "repo-" + projectID
-		must(repo.CreateRepo(ctx, &core.Repo{ID: id, ProjectID: projectID, Name: projectID, RelativePath: "",
+		must(rowreads.Of(repo).CreateRepo(ctx, &core.Repo{ID: id, ProjectID: projectID, Name: projectID, RelativePath: "",
 			RemoteURL: str(remote), CreatedAt: now, UpdatedAt: now}))
-		must(repo.SetRepoForgeApps(ctx, id, apps, true))
+		must(rowreads.Of(repo).SetRepoForgeApps(ctx, id, apps, true))
 	}
 
 	// The shared project (viewertest's, the owner's): three forge.yamls.

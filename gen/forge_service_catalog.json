@@ -89855,9 +89855,7 @@
       "field": "Projects",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/coverage_source.Projects",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],

@@ -99,8 +99,8 @@ func (f *deleteAuthFixture) withApps() {
 		{"root-" + f.project, "", []core.RepoForgeApp{{Subpath: "", Name: "doomed-app"}, {Subpath: "tools", Name: "doomed-tools"}}},
 		{"nested-" + f.project, "nested", []core.RepoForgeApp{{Subpath: "", Name: "nested-app"}}},
 	} {
-		require.NoError(f.t, f.repo.CreateRepo(ctx, &core.Repo{ID: r.id, ProjectID: f.project, Name: r.id, RelativePath: r.rel, CreatedAt: deleteNow, UpdatedAt: deleteNow}))
-		require.NoError(f.t, f.repo.SetRepoForgeApps(ctx, r.id, r.apps, true))
+		require.NoError(f.t, rowreads.Of(f.repo).CreateRepo(ctx, &core.Repo{ID: r.id, ProjectID: f.project, Name: r.id, RelativePath: r.rel, CreatedAt: deleteNow, UpdatedAt: deleteNow}))
+		require.NoError(f.t, rowreads.Of(f.repo).SetRepoForgeApps(ctx, r.id, r.apps, true))
 	}
 }
 
