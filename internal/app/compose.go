@@ -2159,7 +2159,7 @@ func (g *Graph) newCoverageSource() (*coverage_source.Service, error) {
 	return coverage_source.New(coverage_source.Deps{
 		Logger:   g.Log,
 		Config:   g.Cfg,
-		Projects: g.Database(),
+		Projects: rowreads.WithRepo(g.Database()),
 		Orgs:     g.OrgResolver(),
 		Reports:  g.CallerControlPlane().Client(),
 		Blobs:    blobs,
