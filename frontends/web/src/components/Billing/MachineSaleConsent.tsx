@@ -32,6 +32,11 @@ interface MachineSaleConsentProps {
  */
 export function MachineSaleConsent({ planId, children, onUseOwnComputer, onPlanChanged }: MachineSaleConsentProps) {
   const org = useActiveOrg();
+  // "Not verified" is only true once the org list has answered. While it loads
+  // that sentence flashed on every checkout, and a failed read left it there as
+  // a dead end with no retry.
+  if (!org.active && org.isLoading) return <p role="status" className="text-sm text-muted-foreground">Loading your organization…</p>;
+  if (!org.active && org.error) return <CheckoutUnavailable role="alert" message="We couldn't load your organization just now." onRetry={org.refetch} onUseOwnComputer={onUseOwnComputer} />;
   if (!org.active) return <CheckoutUnavailable message="Sandboxes can be bought once your organization is verified." onUseOwnComputer={onUseOwnComputer} />;
   return <OrgMachineSale key={`${org.active.id}:${planId}`} orgId={org.active.id} planId={planId} canManage={["owner", "admin"].includes(org.active.role)} onUseOwnComputer={onUseOwnComputer} onPlanChanged={onPlanChanged}>{children}</OrgMachineSale>;
 }
