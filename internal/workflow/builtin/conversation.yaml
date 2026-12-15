@@ -1,0 +1,39 @@
+name: conversation
+title: Conversation
+hidden: true
+apiVersion: "0.0.5"
+description: A general conversation without a project agent or work tools.
+inputs:
+  model:
+    type: model
+    description: Model to use
+    default:
+      tags: [flagship]
+outputs:
+  message: "{{nodes.conversation.message}}"
+  response_text: "{{nodes.conversation.response_text}}"
+  stop_reason: "{{nodes.conversation.stop_reason}}"
+entry: [conversation]
+nodes:
+  - id: conversation
+    type: loop
+    while: outputs.stop_reason in ['incomplete', 'interrupted'] || outputs.continuation != '' || outputs.pending_inbox == true
+    inline:
+      entry: [call_llm]
+      outputs:
+        message: "{{nodes.call_llm.message}}"
+        response_text: "{{nodes.call_llm.response_text}}"
+        stop_reason: "{{has(nodes.call_llm) && has(nodes.call_llm.stop_reason) ? nodes.call_llm.stop_reason : 'done'}}"
+        continuation: "{{has(nodes.call_llm) && has(nodes.call_llm.continuation) ? nodes.call_llm.continuation : ''}}"
+        pending_inbox: "{{has(nodes.call_llm) && has(nodes.call_llm.pending_inbox) ? nodes.call_llm.pending_inbox : false}}"
+      nodes:
+        - id: call_llm
+          type: call_llm
+          save_message:
+            role: "{{output.message.role}}"
+            content: "{{output.message.text}}"
+            tool_calls: "{{output.tool_calls}}"
+          args:
+            model: "{{inputs.model}}"
+            continue_turn: "{{has(outputs.stop_reason) && outputs.stop_reason == 'incomplete'}}"
+            continuation: "{{has(outputs.continuation) ? outputs.continuation : ''}}"

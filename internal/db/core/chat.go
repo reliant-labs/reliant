@@ -210,6 +210,8 @@ func (s WorkflowStatus) Label() string {
 
 // Chat represents a top-level conversation.
 type Chat struct {
+	SourceGeneralChatID  *string `json:"source_general_chat_id,omitempty"`
+	GeneralChat          bool    `json:"general_chat,omitempty"`
 	ID                   string  `json:"id"`
 	Title                string  `json:"title"`
 	ProjectID            string  `json:"project_id"`
@@ -341,6 +343,7 @@ func (c *Chat) MainThreadID() string {
 // and trigger events — a cost every RPC that only authorizes paid; such a
 // caller reads this instead, and one that needs a derived field reads Chat.
 type ChatRow struct {
+	GeneralChat    bool
 	ID             string
 	Title          string
 	ProjectID      string

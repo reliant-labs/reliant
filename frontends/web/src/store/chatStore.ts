@@ -941,7 +941,7 @@ interface ChatStoreState {
     // store following the URL. `projectGroupId` starts it on a project group
     // (StartChat.project_group_id, lib/chatScope.ts): the server picks the
     // primary unless `projectId` names one, so the context project is not sent.
-    about?: { appName?: string; projectId?: string; projectGroupId?: string },
+    about?: { appName?: string; projectId?: string; projectGroupId?: string; generalChat?: boolean },
   ) => Promise<Chat>;
   // First send of an existing PENDING chat (e.g. a branch): StartChat with chatId.
   startExistingChat: (
@@ -1364,12 +1364,12 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
     workflow?: string | null,
     selectedPresets?: Record<string, string>,
     machine?: { daemonId?: string; noMachine?: boolean },
-    about?: { appName?: string; projectId?: string; projectGroupId?: string },
+    about?: { appName?: string; projectId?: string; projectGroupId?: string; generalChat?: boolean },
   ) => {
     const projectGroupId = about?.projectGroupId || undefined;
     // On a group, the primary is the server's pick unless the caller names one.
-    const projectId = about?.projectId ?? (projectGroupId ? undefined : useProjectStore.getState().currentProject?.id);
-    if (!projectId && !projectGroupId) {
+    const projectId = about?.generalChat ? undefined : about?.projectId ?? (projectGroupId ? undefined : useProjectStore.getState().currentProject?.id);
+    if (!projectId && !projectGroupId && !about?.generalChat) {
       throw new Error("No project selected");
     }
     // The org this start is in: the request names it (orgInterceptor, at the
@@ -1380,7 +1380,7 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
 
     // For new chats, ALWAYS send the explicit workflow string.
     // Backend can resolve user defaults, but we've had cases where "" ended up as Agent.
-    const effectiveWorkflow = workflow ?? DEFAULT_WORKFLOW;
+    const effectiveWorkflow = about?.generalChat ? "builtin://conversation" : workflow ?? DEFAULT_WORKFLOW;
 
     // One id for this first message, however many times it is sent. A start
     // whose response was lost may well have made the chat; sending it again
@@ -1392,6 +1392,7 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
     // gets the old chat back.
     const attemptKey = JSON.stringify([
       "start",
+      about?.generalChat ? ["general", orgId] : "scoped",
       projectId ?? "",
       worktreeId ?? "",
       firstMessage,
@@ -1401,6 +1402,7 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
     ]);
     const chat = await chatActions.startChat({
       project_id: projectId,
+      general_chat: about?.generalChat || undefined,
       messages: firstMessage
         ? [{ role: MessageRole.USER, content: firstMessage }]
         : [],

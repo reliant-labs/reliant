@@ -44,6 +44,27 @@ func (s *Service) startChat(
 	if err != nil {
 		return nil, err
 	}
+	if msg.GetGeneralChat() {
+		orgID := ""
+		if s.deps.Orgs != nil {
+			var orgErr error
+			orgID, orgErr = s.deps.Orgs.Named(ctx, userID, msg.GetOrgId())
+			if orgErr != nil {
+				return nil, orgErr
+			}
+			if orgID == "" {
+				orgID, orgErr = s.deps.Orgs.DefaultOrg(ctx, userID)
+				if orgErr != nil {
+					return nil, svcerr.WrapOr(orgErr, svcerr.Internal("failed to resolve organization for general chat"))
+				}
+			}
+		}
+		projectID, ensureErr := s.deps.Repo.EnsureGeneralChatProject(ctx, userID, orgID)
+		if ensureErr != nil {
+			return nil, svcerr.WrapOr(ensureErr, svcerr.Internal("failed to prepare general chat"))
+		}
+		msg.ProjectId = projectID
+	}
 	// A start on a project group is a start on its primary with the others
 	// attached, resolved (and snapshotted) here, before anything reads
 	// project_id.
@@ -90,6 +111,7 @@ func (s *Service) startChat(
 	}
 
 	spec := launch.Spec{
+		GeneralChat: msg.GetGeneralChat(),
 		OwnerUserID: userID,
 		ProjectID:   msg.ProjectId,
 		WorktreeID:  msg.WorktreeId,
@@ -113,7 +135,7 @@ func (s *Service) startChat(
 		// command-line run is always titled by StartChat (RunTitle), and a
 		// generated title would replace it with "Run X Workflow".
 		GenerateTitle:   eventKind != core.TriggerEventKindCLIRun && (eventKind != core.TriggerEventKindAgentStartRun || len(msg.Messages) > 0),
-		GreenfieldProbe: msg.GetChatId() == "",
+		GreenfieldProbe: !msg.GetGeneralChat() && msg.GetChatId() == "",
 	}
 	if jwt, ok := auth.GetUserJWT(userID); ok {
 		spec.UserJWT = jwt

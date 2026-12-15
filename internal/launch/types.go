@@ -78,6 +78,7 @@ type SeedMessage struct {
 
 // Spec is what to launch.
 type Spec struct {
+	GeneralChat bool
 	OwnerUserID string
 	ProjectID   string
 	WorktreeID  *string // nil → the project's main worktree
