@@ -13,6 +13,29 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.59.0" description="December 15, 2026">
+### 1 new feature, 4 fixes and 2 other changes
+
+Every pull request merged since v1.58.0 (set v1.58.0-rc.26, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **gtm: an item's email thread (Outcome) and a Needs response list (U2-lite)** [#4237](https://github.com/reliant-labs/reliant/pull/4237)
+
+#### Changed
+
+- **db: the provider-backoff forwarders leave the facade; callers use providerbackoff.Service** [#4540](https://github.com/reliant-labs/reliant/pull/4540)
+- **db: the repo and forge-app methods leave the facade; callers use rowreads and the generated repo stores** [#4578](https://github.com/reliant-labs/reliant/pull/4578)
+
+#### Fixed
+
+- **web: phone polish — 44px sheet closes and status actions, unclipped composer placeholder, no doubled group names** [#4557](https://github.com/reliant-labs/reliant/pull/4557)
+- **chat: a group chat start sets up every member on its machine instead of bouncing the message** [#4528](https://github.com/reliant-labs/reliant/pull/4528)
+- **store: regenerate project_ext_store_gen.go for the ListProjects doc change** [#4587](https://github.com/reliant-labs/reliant/pull/4587)
+- **release: a retried platform job retries its saved-build lookup, and a rebuild after a failed lookup never mixes builds under a feed** [#4577](https://github.com/reliant-labs/reliant/pull/4577)
+
+</Update>
+
 <Update label="v1.57.0" description="December 12, 2026">
 ### 5 new features, 4 fixes and 2 other changes
 

@@ -1,0 +1,25 @@
+version: "v1.59.0"
+date: "2026-12-15"
+title: "1 new feature, 4 fixes and 2 other changes"
+summary: "Every pull request merged since v1.58.0 (set v1.58.0-rc.26, unreleased at this cut), grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "gtm: an item's email thread (Outcome) and a Needs response list (U2-lite)"
+        description: "[#4237](https://github.com/reliant-labs/reliant/pull/4237)"
+  - title: "Changed"
+    items:
+      - title: "db: the provider-backoff forwarders leave the facade; callers use providerbackoff.Service"
+        description: "[#4540](https://github.com/reliant-labs/reliant/pull/4540)"
+      - title: "db: the repo and forge-app methods leave the facade; callers use rowreads and the generated repo stores"
+        description: "[#4578](https://github.com/reliant-labs/reliant/pull/4578)"
+  - title: "Fixed"
+    items:
+      - title: "web: phone polish — 44px sheet closes and status actions, unclipped composer placeholder, no doubled group names"
+        description: "[#4557](https://github.com/reliant-labs/reliant/pull/4557)"
+      - title: "chat: a group chat start sets up every member on its machine instead of bouncing the message"
+        description: "[#4528](https://github.com/reliant-labs/reliant/pull/4528)"
+      - title: "store: regenerate project_ext_store_gen.go for the ListProjects doc change"
+        description: "[#4587](https://github.com/reliant-labs/reliant/pull/4587)"
+      - title: "release: a retried platform job retries its saved-build lookup, and a rebuild after a failed lookup never mixes builds under a feed"
+        description: "[#4577](https://github.com/reliant-labs/reliant/pull/4577)"
