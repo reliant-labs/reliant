@@ -25,9 +25,11 @@ import { MlRead } from "../../MlParts";
 import {
   ChartTile,
   EmptyNote,
+  endReasonOf,
   FactList,
   fmtMs,
   fmtPct,
+  fmtTime,
   fmtUnit,
   Grid,
   KpiStrip,
@@ -41,6 +43,7 @@ import {
   SubjectLink,
   subjectHref,
   tail,
+  tsMs,
   useMlSearch,
   useMlSeries,
   type MlColumn,
@@ -48,6 +51,7 @@ import {
 import { RankHeat } from "../obs/RankHeat";
 import { attemptOfScope, attemptSubjectOf, firstCrossing, rankHeatmap, stragglersOf } from "../obs/obsModel";
 import { scopeRange, type RunScope } from "../runScope";
+import { attemptGpus, isRayRun, RAY_NOT_COLLECTED, rayPods, rayVersionOf } from "../trainingModel";
 
 const SYNC = "ml-run-system";
 
@@ -84,6 +88,7 @@ export function SystemTab({ scope }: { scope: RunScope }) {
   const attempt = attemptOfScope(scope);
   const subject = attemptSubjectOf(scope);
   const view = search.group === "nodes" ? "nodes" : "ranks";
+  if (isRayRun(scope.run)) return <RaySystem scope={scope} />;
   if (!attempt || !subject || !scope.phase) {
     return (
       <div data-testid="ml-run-system">
@@ -112,6 +117,51 @@ export function SystemTab({ scope }: { scope: RunScope }) {
         )}
       </FilterBar>
       <SystemBody scope={scope} ranks={attempt.ranks} attemptSubject={attemptSubject} view={view} onRank={(rank) => setSearch({ rank })} />
+    </div>
+  );
+}
+
+/**
+ * A Ray run's System tab: the Ray cluster in scope as control-plane reads it
+ * from the RayCluster (its pods, GPUs, Kueue workload and times). Ray pods are
+ * not collected, so there are no nodes, ranks, GPU series or pod-start
+ * breakdown to draw, and the tab says so instead of drawing empty charts.
+ */
+function RaySystem({ scope }: { scope: RunScope }) {
+  const attempt = attemptOfScope(scope);
+  const phase = scope.phase;
+  if (!attempt || !phase) {
+    return (
+      <div data-testid="ml-run-system">
+        <EmptyNote>No Ray cluster yet: the run has not started one.</EmptyNote>
+      </div>
+    );
+  }
+  const gpus = attemptGpus(scope.run, phase, attempt);
+  const time = (t: Parameters<typeof tsMs>[0]) => {
+    const ms = tsMs(t);
+    return ms !== null ? fmtTime(ms) : "—";
+  };
+  return (
+    <div className="space-y-4" data-testid="ml-run-system">
+      <Panel title={`Ray cluster ${attempt.n}`} note={`${phase.orchestrator}${rayVersionOf(scope.run) ? ` · Ray ${rayVersionOf(scope.run)}` : ""}`} testId="ml-system-ray">
+        <FactList
+          columns={2}
+          facts={[
+            { label: "Pods", value: attempt.worldSize ? rayPods(attempt.worldSize) : "not reported" },
+            { label: "GPUs", value: gpus ? `${gpus} × ${scope.run.acceleratorProduct || "GPU"}` : "none requested" },
+            { label: "Kueue workload", value: attempt.workload ? <SubjectLink subject={{ kind: MlSubjectKind.WORKLOAD, id: attempt.workload.name, label: attempt.workload.name }} mono /> : "not queued by Kueue" },
+            { label: "Queued", value: time(attempt.queuedAt) },
+            { label: "Admitted", value: time(attempt.admittedAt) },
+            { label: "Running", value: time(attempt.runningAt) },
+            { label: "Ended", value: attempt.endedAt ? `${time(attempt.endedAt)} · ${endReasonOf(attempt.endReason).label}` : "running" },
+            { label: "End detail", value: attempt.endDetail || "—" },
+          ]}
+        />
+      </Panel>
+      <EmptyNote>
+        Nodes, ranks, GPU series and the pod-start breakdown: {RAY_NOT_COLLECTED}. Reliant reads the RayJob and its RayClusters, not the Ray pods, so it cannot place the cluster on nodes or GPUs.
+      </EmptyNote>
     </div>
   );
 }

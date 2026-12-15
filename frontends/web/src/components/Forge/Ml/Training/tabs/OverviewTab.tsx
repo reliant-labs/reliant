@@ -8,7 +8,7 @@
 
 import { AlertTriangle, Check, EyeOff, X } from "lucide-react";
 
-import { MlAxis, MlEventKind, MlSubjectKind, type MlHealthCheck, type MlKueueWorkload, type MlSeries } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { MlAxis, MlCollection, MlEventKind, MlSubjectKind, type MlHealthCheck, type MlKueueWorkload, type MlSeries } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
 import {
   EmptyNote,
@@ -36,7 +36,7 @@ import {
 } from "../../kit";
 import { phaseId } from "../../kit/ids";
 import { scopeRange, type RunScope } from "../runScope";
-import { costSegments, scopeCost, seriesPhase } from "../trainingModel";
+import { costSegments, isRayRun, RAY_NOT_COLLECTED, scopeCost, seriesPhase } from "../trainingModel";
 
 const LOSS_KEYS = ["train/loss", "val/loss"];
 const THROUGHPUT_KEYS = ["throughput/tokens_per_s", "throughput/mfu"];
@@ -74,6 +74,8 @@ export function OverviewTab({ scope }: { scope: RunScope }) {
     : [];
   const tputSeries = named(tput.data?.kind === "ok" ? tput.data.data.series : []);
   const workloadAttempt = attempt ?? [...(p?.attempts ?? [])].sort((a, b) => b.n - a.n)[0] ?? null;
+  // A Ray run reports no steps, loss or throughput: its panels say so instead of drawing empty charts.
+  const ray = isRayRun(run);
 
   // Two columns that stack on their own: a tall Health list never stretches the Loss chart beside it.
   return (
@@ -106,7 +108,9 @@ export function OverviewTab({ scope }: { scope: RunScope }) {
         </Panel>
 
         <Panel title="Step time breakdown" note={`p50 per step · ${run.currentPhaseKey}`} testId="ml-run-step-breakdown">
-          {detail.stepBreakdown.length ? (
+          {ray && !detail.stepBreakdown.length ? (
+            <EmptyNote>Step timers: {RAY_NOT_COLLECTED}.</EmptyNote>
+          ) : detail.stepBreakdown.length ? (
             <div className="space-y-2">
               <p className="text-meta text-ink-muted">
                 <span className="text-xl font-semibold tabular-nums text-ink">{fmtMs(detail.stepBreakdown.reduce((s, x) => s + x.msP50, 0))}</span> per step
@@ -119,18 +123,30 @@ export function OverviewTab({ scope }: { scope: RunScope }) {
         </Panel>
 
         <Panel title="Kueue workload" note={workloadAttempt ? `${p?.key} attempt ${workloadAttempt.n}` : undefined} testId="ml-run-workload">
-          {workloadAttempt?.workload ? <WorkloadFacts w={workloadAttempt.workload} /> : <EmptyNote>No workload: the phase has not been queued.</EmptyNote>}
+          {workloadAttempt?.workload ? (
+            <WorkloadFacts w={workloadAttempt.workload} />
+          ) : ray && workloadAttempt ? (
+            <EmptyNote>No workload: Kueue does not queue this Ray cluster.</EmptyNote>
+          ) : (
+            <EmptyNote>No workload: the phase has not been queued.</EmptyNote>
+          )}
         </Panel>
 
       </div>
       <div className="min-w-0 space-y-4">
         <Panel title="Loss" note={`${p?.key ?? ""} · ${stepped ? "step" : "time"} axis · markers: checkpoints, restarts, spikes`} testId="ml-run-loss">
-          <MlChart series={lossSeries} events={evs} bands={bands} label="Loss" height={200} syncKey={syncKey} what="Loss" testId="ml-run-loss-chart" />
+          {ray && !collected(lossSeries) ? <EmptyNote>Loss: {RAY_NOT_COLLECTED}.</EmptyNote> : <MlChart series={lossSeries} events={evs} bands={bands} label="Loss" height={200} syncKey={syncKey} what="Loss" testId="ml-run-loss-chart" />}
         </Panel>
 
         <Panel title="Throughput" note="tokens/s and MFU" testId="ml-run-throughput">
-          <MlChart series={tputSeries.filter((s) => s.key === "throughput/tokens_per_s")} events={evs.filter((e) => e.kind !== MlEventKind.CHECKPOINT)} label="Tokens/s" height={110} syncKey={syncKey} what="Tokens/s" compact={false} />
-          <MlChart series={tputSeries.filter((s) => s.key === "throughput/mfu")} label="MFU" height={90} syncKey={syncKey} what="MFU" />
+          {ray && !collected(tputSeries) ? (
+            <EmptyNote>Tokens/s and MFU: {RAY_NOT_COLLECTED}.</EmptyNote>
+          ) : (
+            <>
+              <MlChart series={tputSeries.filter((s) => s.key === "throughput/tokens_per_s")} events={evs.filter((e) => e.kind !== MlEventKind.CHECKPOINT)} label="Tokens/s" height={110} syncKey={syncKey} what="Tokens/s" compact={false} />
+              <MlChart series={tputSeries.filter((s) => s.key === "throughput/mfu")} label="MFU" height={90} syncKey={syncKey} what="MFU" />
+            </>
+          )}
         </Panel>
 
         <Panel title="Key numbers" testId="ml-run-key-numbers">
@@ -174,6 +190,9 @@ export function OverviewTab({ scope }: { scope: RunScope }) {
     </div>
   );
 }
+
+/** Whether any of the series holds collected points. */
+const collected = (series: readonly MlSeries[]) => series.some((s) => s.collection === MlCollection.COLLECTED && s.x.length > 0);
 
 const SHORT: Record<string, string> = { "train/loss": "train", "val/loss": "val", "throughput/tokens_per_s": "tok/s", "throughput/mfu": "MFU" };
 

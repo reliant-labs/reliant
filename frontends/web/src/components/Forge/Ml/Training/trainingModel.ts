@@ -28,6 +28,47 @@ import {
 import { num, tsMs } from "../kit/format";
 import { costCategoryOf, endReasonOf, type MlTone } from "../kit/labels";
 
+// ── Orchestrators ─────────────────────────────────────────────────────────────
+
+/** The KubeRay kinds a run comes from: control-plane derives one run per RayJob and one per RayCluster no RayJob owns. */
+export const RAY_ORCHESTRATORS: readonly string[] = ["RayJob", "RayCluster"];
+
+/** What ran the run: its phases' orchestrators ("TrainJob", "JobSet", "RayJob"), else the deprecated run-level one. */
+export function runOrchestrators(run: MlRun): string[] {
+  const kinds = [...new Set(run.phases.map((p) => p.orchestrator).filter(Boolean))];
+  // An older control plane set only the run's (deprecated) field.
+  return kinds.length ? kinds : run.orchestrator ? [run.orchestrator] : [];
+}
+
+/** The run's orchestrators as one label: "TrainJob", "JobSet · Job". */
+export const runOrchestrator = (run: MlRun): string => runOrchestrators(run).join(" · ");
+
+/**
+ * A KubeRay run. control-plane reads the RayJob and its RayClusters, not their
+ * pods, and no SDK reports from inside Ray: it has no steps, loss, ranks,
+ * nodes or pod-start breakdown, and its attempts are the Ray clusters it ran on.
+ */
+export const isRayRun = (run: MlRun): boolean => runOrchestrators(run).some((o) => RAY_ORCHESTRATORS.includes(o));
+
+/** What one attempt of the run is called: a Ray run's are its Ray clusters. */
+export const attemptNoun = (run: MlRun): string => (isRayRun(run) ? "Ray cluster" : "attempt");
+
+/** The words for a figure a Ray run never reports. */
+export const RAY_NOT_COLLECTED = "not collected for Ray runs";
+
+/** A Ray cluster's pods from its world size (control-plane counts the head and the workers): "1 head + 2 workers". */
+export const rayPods = (worldSize: number): string => (worldSize <= 1 ? "1 head" : `1 head + ${worldSize - 1} worker${worldSize === 2 ? "" : "s"}`);
+
+/** The Ray version the run's clusters ran (the `ray.version` param, from the RayCluster's spec.rayVersion), or "". */
+export const rayVersionOf = (run: MlRun): string => run.params["ray.version"] ?? "";
+
+/**
+ * The accelerators an attempt holds. A training attempt's world size is its
+ * GPUs; a Ray attempt's is its pods (one head and the workers), and its GPUs
+ * are the cluster's desired GPUs, which the phase carries.
+ */
+export const attemptGpus = (run: MlRun, phase: MlPhase, a: MlAttempt): number => (isRayRun(run) ? phase.accelerators || run.accelerators : a.worldSize);
+
 // ── Attempts and phases ───────────────────────────────────────────────────────
 
 export const isRunning = (a: MlAttempt) => a.endReason === MlAttemptEndReason.UNSPECIFIED && a.state !== MlPhaseState.QUEUED;
@@ -70,7 +111,7 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
   let missingPrice = false;
   let failures = 0;
   let restarts = 0;
-  let gpus = 0;
+  let gpusHeld = 0;
   let productive = 0;
   let allocated = 0;
   for (const run of runs) {
@@ -84,7 +125,8 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
           if (start === null) continue;
           ms += overlapMs(start, tsMs(s.end) ?? now, dayAgo, now);
         }
-        const h = (ms / 3600_000) * a.worldSize;
+        const gpus = attemptGpus(run, phase, a);
+        const h = (ms / 3600_000) * gpus;
         gpuHours += h;
         usd += h * price;
         if (h > 0) {
@@ -97,7 +139,7 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
         if (a.n > 1 && queued !== null && queued >= weekAgo) restarts++;
         // An attempt with no spans (an observed run's list row may omit them) holds its GPUs while it has not ended.
         const holding = a.spans.length ? a.spans.some((s) => !s.end && s.state !== "queued") : tsMs(a.runningAt) !== null && tsMs(a.endedAt) === null;
-        if (isRunning(a) && activeRun(run) && holding) gpus += a.worldSize;
+        if (isRunning(a) && activeRun(run) && holding) gpusHeld += gpus;
       }
     }
     if (activeRun(run) && run.cost) {
@@ -108,7 +150,7 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
   return {
     activeRuns: runs.filter(activeRun).length,
     queuedRuns: runs.filter((r) => r.state === MlRunState.QUEUED).length,
-    gpusInUse: gpus,
+    gpusInUse: gpusHeld,
     goodput: allocated > 0 ? productive / allocated : Number.NaN,
     gpuHours24h: gpuHours,
     usd24h: priced && !missingPrice ? usd : Number.NaN,
@@ -117,13 +159,18 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
   };
 }
 
-/** Runs matching the list's filters: an experiment (`filter`) and a free-text search over name, owner, tags, params and sweep. */
-export function filterRuns(runs: readonly MlRun[], filter: string | undefined, q: string | undefined): MlRun[] {
+/**
+ * Runs matching the list's filters: an experiment (`filter`), an orchestrator
+ * ("RayJob") and a free-text search over name, owner, tags, params, sweep and
+ * orchestrator.
+ */
+export function filterRuns(runs: readonly MlRun[], filter: string | undefined, q: string | undefined, orchestrator?: string): MlRun[] {
   const needle = (q ?? "").trim().toLowerCase();
   return runs.filter((r) => {
     if (filter && r.experimentId !== filter) return false;
+    if (orchestrator && !runOrchestrators(r).includes(orchestrator)) return false;
     if (!needle) return true;
-    const hay = [r.name, r.owner, r.sweepId, r.template, ...r.tags, ...Object.entries(r.params).map(([k, v]) => `${k}=${v}`)].join(" ").toLowerCase();
+    const hay = [r.name, r.owner, r.sweepId, r.template, ...runOrchestrators(r), ...r.tags, ...Object.entries(r.params).map(([k, v]) => `${k}=${v}`)].join(" ").toLowerCase();
     return needle.split(/\s+/).every((t) => hay.includes(t));
   });
 }
@@ -204,6 +251,24 @@ export function failureCards(run: MlRun): FailureCard[] {
       if (!next?.recovery || !isFailure(a)) return;
       const r = next.recovery;
       out.push({ phaseKey: p.key, failed: a, next, stepsLost: num(a.stepsLost), stages: r.stages.map((s) => ({ stage: s.stage, seconds: s.seconds, detail: s.detail })), totalSeconds: r.totalSeconds, gpuHoursLost: r.gpuHoursLost, usdLost: r.usdLost });
+    });
+  }
+  return out;
+}
+
+/**
+ * Every failed attempt the run retried with no recovery record on the next
+ * attempt, oldest first. A RayJob retries by creating a new RayCluster, and
+ * control-plane reads no Ray pods, so its retries carry no recovery stages:
+ * they are failures all the same, never "no attempt has failed".
+ */
+export function unrecordedRetries(run: MlRun): { phaseKey: string; failed: MlAttempt; next: MlAttempt }[] {
+  const out: { phaseKey: string; failed: MlAttempt; next: MlAttempt }[] = [];
+  for (const p of run.phases) {
+    const sorted = [...p.attempts].sort((a, b) => a.n - b.n);
+    sorted.forEach((a, i) => {
+      const next = sorted[i + 1];
+      if (next && !next.recovery && isFailure(a)) out.push({ phaseKey: p.key, failed: a, next });
     });
   }
   return out;
@@ -474,12 +539,12 @@ export function scopedNumbers(run: MlRun, phase: MlPhase | null, attempt: MlAtte
     const productive = attempt.cost?.byCategory.find((c) => c.category === MlCostCategory.PRODUCTIVE)?.gpuHours ?? Number.NaN;
     const live = end === null;
     return {
-      scopeLabel: `${phase.key} attempt ${attempt.n}`,
+      scopeLabel: `${phase.key} ${attemptNoun(run)} ${attempt.n}`,
       step: num(attempt.endStep),
       totalSteps: num(phase.totalSteps),
       ranSeconds: start ? ((end ?? now) - start) / 1000 : null,
       etaSeconds: live && run.currentPhaseKey === phase.key && run.etaSeconds !== undefined ? run.etaSeconds : null,
-      accelerators: attempt.worldSize || phase.accelerators,
+      accelerators: isRayRun(run) ? attemptGpus(run, phase, attempt) : attempt.worldSize || phase.accelerators,
       goodput: attempt.cost && attempt.cost.gpuHours > 0 ? productive / attempt.cost.gpuHours : Number.NaN,
       gpuHours: attempt.cost?.gpuHours ?? Number.NaN,
       usd: attempt.cost?.usd ?? Number.NaN,
@@ -490,7 +555,7 @@ export function scopedNumbers(run: MlRun, phase: MlPhase | null, attempt: MlAtte
     const start = tsMs(phase.startedAt);
     const end = tsMs(phase.endedAt);
     return {
-      scopeLabel: `${phase.key} (${phase.attempts.length} attempt${phase.attempts.length === 1 ? "" : "s"})`,
+      scopeLabel: `${phase.key} (${phase.attempts.length} ${attemptNoun(run)}${phase.attempts.length === 1 ? "" : "s"})`,
       step: num(phase.step),
       totalSteps: num(phase.totalSteps),
       ranSeconds: start && end ? (end - start) / 1000 : null,
