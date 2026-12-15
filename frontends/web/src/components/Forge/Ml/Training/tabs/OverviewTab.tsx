@@ -249,8 +249,9 @@ function WorkloadFacts({ w }: { w: MlKueueWorkload }) {
         { label: "Local queue", value: <span className="font-mono text-code">{w.localQueue}</span> },
         { label: "Cluster queue", value: w.clusterQueue },
         { label: "Cohort", value: w.cohort || "—" },
-        { label: "Priority", value: `${w.priority} · ${w.priorityClass}` },
-        { label: "Flavor", value: `${w.flavor} × ${w.gpus}` },
+        // A Workload without a priority class or GPU requests (a CPU Ray cluster) leaves them unset: never "0 ·" or "× 0".
+        { label: "Priority", value: w.priorityClass ? `${w.priority} · ${w.priorityClass}` : w.priority ? w.priority : "—" },
+        { label: "Flavor", value: w.flavor ? `${w.flavor}${w.gpus ? ` × ${w.gpus}` : ""}` : "—" },
         { label: "Admitted", value: admitted ? fmtTime(admitted) : "waiting" },
         { label: "Waited", value: created && admitted ? fmtDuration((admitted - created) / 1000) : "—" },
         { label: "Borrowed", value: w.borrowedGpus ? `${w.borrowedGpus} GPUs from the cohort` : "none" },

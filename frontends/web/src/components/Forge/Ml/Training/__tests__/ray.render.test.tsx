@@ -9,9 +9,11 @@ import "@/components/Forge/Ml/__tests__/jsdomShims";
  * the deprecated run-level one) "RayJob" / "RayCluster"; attempts are the Ray
  * clusters, world size one head plus the workers; params `ray.version` and
  * `ray.submission_mode`; no node ids, pod-start breakdown, steps, metrics or
- * recovery stages. The wire shapes below are written by hand to that contract
- * (a TrainJob run beside them for contrast). Every figure a Ray run never has
- * must read "not collected for Ray runs", never 0 or an empty chart.
+ * recovery stages. The first suite's wire shapes are written by hand to that
+ * contract (a TrainJob run beside them for contrast); the second renders the
+ * real k3d recording in ./recorded/ray (control-plane#5119, README.md there).
+ * Every figure a Ray run never has must read "not collected for Ray runs",
+ * never 0 or an empty chart.
  */
 
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
@@ -30,6 +32,9 @@ vi.mock("@/services/controlPlane/orgs", () => ({ currentOrgId: async () => "org-
 vi.mock("@/components/Forge/Observability/charts/UPlotChart", () => ({ UPlotChart: () => <figure data-testid="chart" /> }));
 
 import { MlGatedView } from "@/components/Forge/Ml/MlRoute";
+
+import recordedList from "./recorded/ray/list_ml_runs.json";
+import recordedRun from "./recorded/ray/get_ml_run.json";
 
 const WL = { localQueue: "train-queue", clusterQueue: "train-cluster-queue", flavor: "a100", gpus: 4 };
 
@@ -207,12 +212,24 @@ const trainJob = {
 
 const RUNS = [devCluster, embed, distill, trainJob];
 
-function transport(): Transport {
+type Answer = "hand" | "recorded";
+
+/** The recording's runs by name: GetMlRun answers the recorded detail for ray-retry, the list's row (as control-plane would) for the other. */
+const recordedRuns = (recordedList as unknown as { runs: { id: string; name: string }[] }).runs;
+const RECORDED_DETAIL = recordedRun as unknown as { run: { id: string; name: string } };
+
+function transport(answer: Answer): Transport {
   return createRouterTransport(({ service }) => {
     service(OrganizationService, { getMyOrgEntitlements: () => ({ features: [{ feature: "ml", enabled: true }] }) });
     service(MlEarlyAccessService, {
-      listMlRuns: () => fromJson(ListMlRunsResponseSchema, { runs: RUNS } as unknown as JsonValue),
+      listMlRuns: () => fromJson(ListMlRunsResponseSchema, (answer === "recorded" ? recordedList : { runs: RUNS }) as unknown as JsonValue),
       getMlRun: (req) => {
+        if (answer === "recorded") {
+          if (req.run === RECORDED_DETAIL.run.name || req.run === RECORDED_DETAIL.run.id) return fromJson(GetMlRunResponseSchema, recordedRun as unknown as JsonValue);
+          const row = recordedRuns.find((r) => r.name === req.run || r.id === req.run);
+          if (!row) throw new ConnectError("no such run", Code.NotFound);
+          return fromJson(GetMlRunResponseSchema, { run: row } as unknown as JsonValue);
+        }
         const run = RUNS.find((r) => r.name === req.run || r.id === req.run);
         if (!run) throw new ConnectError("no such run", Code.NotFound);
         return fromJson(GetMlRunResponseSchema, { run, health: [{ key: "tracking", status: "not-collected", title: "Not tracked" }] } as unknown as JsonValue);
@@ -221,8 +238,8 @@ function transport(): Transport {
   });
 }
 
-function mount(sub: string[] = [], search = "") {
-  const scope = createTransportScope({ id: `ml-ray-${sub.join("-")}-${search}`, transport: transport(), queryClient: createAppQueryClient(), readOnly: true });
+function mount(sub: string[] = [], search = "", answer: Answer = "hand") {
+  const scope = createTransportScope({ id: `ml-ray-${answer}-${sub.join("-")}-${search}`, transport: transport(answer), queryClient: createAppQueryClient(), readOnly: true });
   scope.queryClient.setDefaultOptions({ queries: { retry: false } });
   const root = createRootRoute();
   const route = createRoute({ getParentRoute: () => root, path: "$", validateSearch: (s: Record<string, unknown>) => s, component: () => <MlGatedView view="runs" sub={sub} /> });
@@ -244,7 +261,7 @@ afterEach(() => {
 });
 
 const noNumbersInvented = (el: HTMLElement) => {
-  expect(el.textContent).not.toMatch(/NaN|\$0\b|\$—|0 tok|undefined|0×|step 0\b/);
+  expect(el.textContent).not.toMatch(/NaN|\$0\b|\$—|0 tok|undefined|0×|× 0\b|step 0\b|Priority0/);
 };
 const rowOf = async (name: string) => (await within(await screen.findByTestId("ml-runs")).findByText(name)).closest("tr")!;
 
@@ -361,5 +378,82 @@ describe("ML Training on KubeRay runs", () => {
     expect(sys).toHaveTextContent("Kueue workloadrayjob-embed-5f2c1");
     expect(sys).toHaveTextContent("Running—");
     expect(screen.getByTestId("ml-page-run")).toHaveTextContent("Queued");
+  });
+});
+
+describe("ML Training on the real KubeRay recording (control-plane#5119)", () => {
+  beforeEach(() => vi.setSystemTime(new Date("2026-12-01T12:10:00Z")));
+
+  it("list: the RayJob that retried and the standalone RayCluster, each with its orchestrator and Ray version", async () => {
+    mount([], "", "recorded");
+    const retry = await rowOf("ray-retry");
+    expect(screen.getByTestId("ml-runs-orchestrator-ray-retry")).toHaveTextContent("RayJobRay 2.52.0");
+    expect(retry).toHaveTextContent("Succeeded");
+    expect(retry).toHaveTextContent("untracked");
+    expect(retry).toHaveTextContent("1 restart");
+    expect(within(retry).getByTitle("Steps: not collected for Ray runs")).toHaveTextContent("not collected");
+    // CPU only: the recording sets no accelerators.
+    expect(within(retry).getByTitle("The Ray cluster requests no GPUs")).toHaveTextContent("none");
+    expect(within(screen.getByTestId("ml-mini-gantt-ray-retry")).getAllByRole("link").map((a) => a.getAttribute("title"))).toEqual(["train Ray cluster 1: Unknown", "train Ray cluster 2: Completed"]);
+    const standalone = await rowOf("ray-standalone");
+    expect(screen.getByTestId("ml-runs-orchestrator-ray-standalone")).toHaveTextContent("RayClusterRay 2.52.0");
+    expect(standalone).toHaveTextContent("Running");
+    const kpis = screen.getByTestId("ml-runs-kpis");
+    expect(kpis).toHaveTextContent("Active runs1");
+    expect(kpis).toHaveTextContent("GPUs in use0");
+    expect(kpis).toHaveTextContent("$ not collected");
+    noNumbersInvented(screen.getByTestId("ml-page-runs"));
+  });
+
+  it("detail: the RayJob's header, its two Ray clusters, the retry as a failure, the CPU Workload without invented GPUs or priority", async () => {
+    mount(["ray-retry"], "", "recorded");
+    const page = await screen.findByTestId("ml-page-run");
+    expect(await screen.findByTestId("ml-run-orchestrator")).toHaveTextContent("RayJob");
+    expect(page).toHaveTextContent("observed from the cluster (RayJob)");
+    expect(screen.getByTestId("ml-run-ray-version")).toHaveTextContent("Ray 2.52.0, K8sJobMode");
+    expect(page).toHaveTextContent("Untracked");
+    const kpis = screen.getByTestId("ml-run-kpis");
+    expect(kpis).toHaveTextContent("steps not collected for Ray runs");
+    expect(kpis).toHaveTextContent("GPUsnone1 head + 1 worker on the Ray cluster");
+    expect(kpis).toHaveTextContent("GPU-h · $not collected");
+    expect(screen.getByTestId("ml-run-gantt")).toHaveTextContent("2 Ray clusters");
+    expect(screen.queryByTestId("ml-run-axis-step")).toBeNull();
+    const failure = screen.getByTestId("ml-failure-train-1");
+    expect(failure).toHaveTextContent("train Ray cluster 1Unknown");
+    expect(failure).toHaveTextContent("KubeRay retried rayjob ray-retry on a new RayCluster");
+    expect(failure).toHaveTextContent("Retried as Ray cluster 2 →");
+    const wl = screen.getByTestId("ml-run-workload");
+    expect(wl).toHaveTextContent("rayjob-ray-retry-00002");
+    expect(wl).toHaveTextContent("Local queueray-queue");
+    expect(wl).toHaveTextContent("Cluster queueray-cluster-queue");
+    expect(wl).toHaveTextContent("Flavorcpu");
+    expect(wl).toHaveTextContent("Priority—");
+    expect(wl).toHaveTextContent("Waited4.0s");
+    expect(screen.getByTestId("ml-run-loss")).toHaveTextContent("Loss: not collected for Ray runs");
+    noNumbersInvented(page);
+  });
+
+  it("detail scoped to Ray cluster 2: the System tab, and the Config tab's Ray params", async () => {
+    mount(["ray-retry", "phases", "train"], "?attempt=2&tab=system", "recorded");
+    const sys = await screen.findByTestId("ml-system-ray");
+    expect(sys).toHaveTextContent("Ray cluster 2");
+    expect(sys).toHaveTextContent("Pods1 head + 1 worker");
+    expect(sys).toHaveTextContent("GPUsnone requested");
+    expect(sys).toHaveTextContent("rayjob ray-retry succeeded");
+    expect(screen.getByTestId("ml-run-scope")).toHaveTextContent("Showing train Ray cluster 2");
+    cleanup();
+    mount(["ray-retry"], "?tab=config", "recorded");
+    const params = await screen.findByTestId("ml-run-params");
+    expect(params).toHaveTextContent("ray.version2.52.0");
+    expect(params).toHaveTextContent("ray.submission_modeK8sJobMode");
+  });
+
+  it("the standalone RayCluster: the head only, queued by Kueue on the cpu flavor, nothing failed", async () => {
+    mount(["ray-standalone"], "", "recorded");
+    expect(await screen.findByTestId("ml-run-orchestrator")).toHaveTextContent("RayCluster");
+    expect(screen.getByTestId("ml-run-kpis")).toHaveTextContent("GPUsnone1 head on the Ray cluster");
+    expect(screen.getByTestId("ml-run-workload")).toHaveTextContent("raycluster-ray-standalone-00001");
+    expect(screen.getByTestId("ml-run-failures")).toHaveTextContent("No Ray cluster of this run has failed.");
+    noNumbersInvented(screen.getByTestId("ml-page-run"));
   });
 });
