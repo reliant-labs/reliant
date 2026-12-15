@@ -143,4 +143,7 @@ output = forge.render(forge.Bundle {
     frontends = [_web]
     identity = _identity
     secret_provider = forge.HostedSecrets {}
+    # A rehearsal env sees a few synthetic requests a minute, never forge's
+    # default 50 per window: judge on what it gets.
+    release_health = forge.ReleaseHealth {min_requests = 10}
 })
