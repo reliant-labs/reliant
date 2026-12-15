@@ -535,7 +535,7 @@ func (s *TokenSource) refreshClient(ctx context.Context, provider *Provider, con
 	if conn.OAuthClient != nil {
 		clientID = *conn.OAuthClient
 	}
-	reg, retired, err := provider.mcpClientFor(ctx, clientID)
+	reg, retired, err := provider.mcpClientFor(ctx, clientID, conn.Params)
 	if err != nil {
 		slog.WarnContext(ctx, "resolving the connection's oauth client failed", "connection_id", conn.ID, "err", err)
 		return refreshTarget{}, newError(CodeUnavailable, "token refresh for connection %q is temporarily unavailable", conn.Name)
@@ -543,10 +543,14 @@ func (s *TokenSource) refreshClient(ctx context.Context, provider *Provider, con
 	if retired {
 		return refreshTarget{retired: true}, nil
 	}
+	resource, err := provider.mcpResource(conn.Params)
+	if err != nil {
+		return refreshTarget{}, err
+	}
 	secret, doer := clientAuth(reg, provider.mcp.client)
 	return refreshTarget{
 		endpoint: reg.TokenEndpoint, clientID: reg.ClientID, clientSecret: secret, doer: doer,
-		extra: provider.mcpResource(), reg: reg,
+		extra: resource, reg: reg,
 	}, nil
 }
 

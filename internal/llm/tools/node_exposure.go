@@ -123,6 +123,10 @@ var nodeExposedTools = []NodeExposure{
 	// Publish to blog on (their approval of the exact text, D6), and
 	// otherwise reads.
 	{Tool: ToolRunGtmBlogPublisher, OutputType: reflect.TypeOf(RunGtmBlogPublisherOutput{})},
+	// sync_gtm_ad_results: "every morning, read what my ads spent" is the
+	// ads-results workflow. It reads with the platforms' read tools, and
+	// changes nothing but the one pause a person's Activate pre-approved.
+	{Tool: ToolSyncGtmAdResults, OutputType: reflect.TypeOf(SyncGtmAdResultsOutput{})},
 }
 
 // NodeExposedTools returns every tool that opted in to node exposure, ordered

@@ -208,6 +208,7 @@ import {
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
+import { gtmAdHandlers } from "./gtmAds";
 import { isComposeNetwork, isPostUrlFor } from "@/components/Gtm/shared/compose";
 
 /** The org's link settings before any is saved: off, forum and community skipped, emails by step. */
@@ -307,6 +308,12 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/RemoveEventContact",
   "reliant.v1.GtmService/UpsertEventSource",
   "reliant.v1.GtmService/DeleteEventSource",
+  // Ads (gtm_ads.proto, ./gtmAds.ts).
+  "reliant.v1.GtmService/SaveAdDraft",
+  "reliant.v1.GtmService/CreateAdPaused",
+  "reliant.v1.GtmService/ActivateAd",
+  "reliant.v1.GtmService/PauseAd",
+  "reliant.v1.GtmService/SetAdCaps",
 ] as const;
 
 /** The services GTM_ANSWERS names, for the app pack's check of its answers (../../app.ts). */
@@ -1037,6 +1044,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   };
 
   return serve(GtmService, {
+    ...gtmAdHandlers({ org, nowTs }),
     getGtmAccess: gtmAccess(false),
     // The org switch: like the default deployment, the preview does not offer it
     // (self_serve false), so Settings › Features is not listed.

@@ -334,6 +334,20 @@ func (r *Resolver) ForUser(ctx context.Context, userID string, ref Ref) (*Resolv
 	return r.resolve(ctx, actor{userID: userID}, ref, core.ConnectionEvent{Actor: ActorUser(userID)})
 }
 
+// ForMember resolves ref for userID acting as themselves in orgID, outside
+// any run: a person's own act (a GTM ads press). It is ForUser with the org
+// ForCall reads from a run: the user's own connection, or one owned by orgID
+// that the user is a live member of (another org's, or a foreign or missing
+// id, reads like none), for that integration, active, refreshed, the use
+// audited with the user as actor. orgID "" is ForUser. Server placement is
+// the caller's to enforce.
+func (r *Resolver) ForMember(ctx context.Context, userID, orgID string, ref Ref) (*Resolved, error) {
+	if userID == "" {
+		return nil, newError(CodeFailedPrecondition, "no user to resolve a connection for")
+	}
+	return r.resolve(ctx, actor{userID: userID, orgID: orgID}, ref, core.ConnectionEvent{Actor: ActorUser(userID)})
+}
+
 // ForTrigger resolves the connection a trigger listens through, for a use
 // that has no run: a poll.
 //

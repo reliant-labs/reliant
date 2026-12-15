@@ -68,6 +68,9 @@ const (
 // that GTM is unavailable here.
 type GTMService interface {
 	RunBlogPublisher(ctx context.Context, actor gtm.Actor) (gtm.BlogPublisherRun, error)
+	SaveAdDraft(ctx context.Context, actor gtm.Actor, in gtm.SaveAdDraftInput) (gtm.Ad, error)
+	ListAds(ctx context.Context, actor gtm.Actor, in gtm.ListAdsInput) (gtm.ListAdsResult, error)
+	SyncAdResults(ctx context.Context, actor gtm.Actor, in gtm.SyncAdResultsInput) (gtm.SyncAdResultsResult, error)
 	ListStrategies(ctx context.Context, actor gtm.Actor, in gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
 	GetStrategy(ctx context.Context, actor gtm.Actor, in gtm.GetStrategyInput) (gtm.StrategyDetail, error)
 	CreateStrategy(ctx context.Context, actor gtm.Actor, in gtm.CreateStrategyInput) (gtm.Strategy, error)

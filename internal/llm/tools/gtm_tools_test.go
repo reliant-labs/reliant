@@ -124,9 +124,11 @@ var gtmToolNames = []string{
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
 	ToolRunGtmBlogPublisher,
 	ToolParseGtmEventFeed,
+	ToolSaveGtmAdDraft, ToolListGtmAds, ToolSyncGtmAdResults,
 }
 
 var gtmReadTools = map[string]bool{
+	ToolListGtmAds:        true,
 	ToolListGtmStrategies: true, ToolListGtmStrategyLibrary: true, ToolListGtmCampaigns: true,
 	ToolListGtmCalendar: true, ToolListGtmChannels: true, ToolGetGtmPositioning: true, ToolCheckGtmClaims: true,
 	ToolReadProductAnalytics: true, ToolListGtmFacts: true, ToolListGtmMetrics: true,
@@ -238,7 +240,9 @@ func decodeGTM(t *testing.T, resp ToolResponse) map[string]any {
 
 func TestGTMTools_RegisteredServerPlacedAndGated(t *testing.T) {
 	registry := registryIndex()
-	gated := FeatureGatedTools()
+	// The registry's gated tools only: a feature-gated integration's
+	// (cogny__*) are catalog actions.
+	gated := featureGatedTools
 	factory := NewToolsFactory(&ToolsOptions{})
 	for _, name := range gtmToolNames {
 		def, ok := registry[name]
