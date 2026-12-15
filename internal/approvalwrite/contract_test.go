@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/forge/pkg/tdd"
+	"github.com/reliant-labs/forge/pkg/testkit"
 
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Contract tests for the approvalwrite package.
@@ -69,7 +71,12 @@ func TestContract(t *testing.T) {
 	// `(Service, error)` shape matches the canonical service.go scaffold, so
 	// a dep-validation or eager-init failure is reported right here instead
 	// of surfacing as a nil dereference inside a case.
-	svc, err := approvalwrite.New(approvalwrite.Deps{})
+	svc, err := approvalwrite.New(approvalwrite.Deps{
+		Logger:    testkit.Logger(t),
+		Config:    config.Defaults(),
+		Approvals: &approvalwrite.MockApprovals{},
+		Activity:  &approvalwrite.MockActivity{},
+	})
 	if err != nil {
 		t.Fatalf("approvalwrite.New: %v", err)
 	}

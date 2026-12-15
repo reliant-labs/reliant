@@ -7,16 +7,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 func newWriter(t *testing.T, approvals *approvalwrite.MockApprovals, activity *approvalwrite.MockActivity) approvalwrite.Service {
 	t.Helper()
-	svc, err := approvalwrite.New(approvalwrite.Deps{Approvals: approvals, Activity: activity})
+	svc, err := approvalwrite.New(approvalwrite.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Approvals: approvals, Activity: activity})
 	require.NoError(t, err)
 	return svc
 }
@@ -69,6 +71,6 @@ func TestUpdateApprovalStatusStampsAndAnnounces(t *testing.T) {
 
 func TestNewRequiresItsDeps(t *testing.T) {
 	t.Parallel()
-	_, err := approvalwrite.New(approvalwrite.Deps{})
+	_, err := approvalwrite.New(approvalwrite.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Approvals: nil, Activity: nil})
 	require.Error(t, err)
 }
