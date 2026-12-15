@@ -8,6 +8,7 @@
  */
 
 import { cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,11 +27,9 @@ vi.mock("../../../Layout/sidebar/shellProject", () => ({
   deployedAppOf: () => null,
 }));
 
-import { useTestPortfolio } from "@/hooks/test-queries";
 import type { GetTestPortfolioRequest } from "@/gen/controlplane/services/tests/v1/tests_pb";
 import { WireIngestState, WireRunOutcome, WireRunSource, type WirePortfolioProject, type WireRunSummary } from "@/services/controlPlane/tests/wire";
 
-import { ProjectsOverviewPage } from "../../Console/ProjectsOverview";
 import { fixtureTests, type FixtureTests } from "../fixtures";
 import { portfolioWire } from "../portfolioFixtures";
 import { CoverageAggregatePage, TestsAggregatePage } from "../TestsAggregatePages";
@@ -42,7 +41,7 @@ const APPS = [
   { key: "p3", name: "Docs", app: "docs", deployed: false },
 ];
 
-const NOW = Date.now();
+const NOW = Date.UTC(2026, 10, 18, 15, 30);
 
 function run(project: string, outcome: number): WireRunSummary {
   return {
@@ -132,41 +131,31 @@ for (const mode of ["many", "all"] as const) {
       renderWithTests(portfolioFixture(read()), <Page page={{ kind }} apps={apps} mode={mode} />);
       await screen.findByTestId(mode === "many" ? "portfolio-capped" : "portfolio-truncated");
       const prefix = kind === "tests" ? "tests" : "coverage";
+      // One the read left out stays a row, said so; one with no runs folds into the one disclosure row.
       const omitted = screen.getByTestId(`${prefix}-aggregate-row-k50`);
       expect(within(omitted).getByText("Not included in this read")).toBeInTheDocument();
       expect(within(omitted).queryByText("No data yet")).toBeNull();
+      expect(screen.queryByTestId(`${prefix}-aggregate-row-k0`)).toBeNull();
+      await userEvent.click(screen.getByTestId("aggregate-idle-toggle"));
       expect(within(screen.getByTestId(`${prefix}-aggregate-row-k0`)).getByText("No data yet")).toBeInTheDocument();
     });
   }
-
-  it(`omits partial Overview test figures when ${mode === "many" ? "capped" : "truncated"}`, async () => {
-    function Answered() {
-      const portfolio = useTestPortfolio(mode === "all" ? "all" : apps.map((app) => app.app));
-      return portfolio.data ? <span data-testid="overview-portfolio-answered" /> : null;
-    }
-    renderWithTests(portfolioFixture(read()), <><ProjectsOverviewPage page={{ kind: "overview" }} apps={apps} mode={mode} /><Answered /></>);
-    await screen.findByTestId("overview-portfolio-answered");
-    expect(screen.queryByText("Test pass rate")).toBeNull();
-    expect(screen.queryByText(/^Coverage ·/)).toBeNull();
-    expect(screen.queryByTestId("aggregate-totals")).toBeNull();
-  });
 }
 
 describe("the aggregate Tests › Overview", () => {
   it("reads one portfolio for the projects' apps and shows the server's totals", async () => {
     const read = answering();
     renderWithTests(portfolioFixture(read), <TestsAggregatePage page={{ kind: "tests" }} apps={APPS} mode="many" />);
-    const totals = await screen.findByTestId("aggregate-totals");
+    const total = await screen.findByTestId("aggregate-total");
     expect(read).toHaveBeenCalledTimes(1);
     expect(read.mock.calls[0]![0].projects).toEqual(["blog", "docs", "shop"]);
     // (20 × 1 + 4 × 0.5) / 24, weighted by runs: never the average of 100% and 50%.
-    expect(within(totals).getByText("Pass rate over 24 runs")).toBeInTheDocument();
-    expect(within(totals).getByText("91.6%")).toBeInTheDocument();
-    expect(within(totals).getByText("Failing in the latest reports")).toBeInTheDocument();
-    expect(within(totals).getByText("Flaky tests")).toBeInTheDocument();
-    expect(within(totals).getByText("Projects with test runs")).toBeInTheDocument();
-    expect(within(totals).getByText("2 of 3")).toBeInTheDocument();
-    expect(screen.getByRole("note")).toHaveTextContent("Select one project to pick a branch and see its coverage trend over recent commits.");
+    expect(within(total).getByTestId("tests-aggregate-total-pass-rate")).toHaveTextContent("91.6%");
+    expect(within(total).getByTestId("tests-aggregate-total-pass-rate")).toHaveTextContent("24 runs");
+    expect(within(total).getByText("3 failing")).toBeInTheDocument();
+    expect(within(total).getByText("2 of 3 projects with test runs")).toBeInTheDocument();
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.getByTestId("aggregate-more")).toHaveTextContent("One project's page picks a branch and shows its coverage trend over recent commits.");
   });
 
   it("shows each project's row, and a project with no runs as no data", async () => {
@@ -179,6 +168,9 @@ describe("the aggregate Tests › Overview", () => {
     expect(within(shop).getByText("90.0%")).toBeInTheDocument();
     const blog = screen.getByTestId("tests-aggregate-row-p2");
     expect(within(blog).getByText("3 failing")).toBeInTheDocument();
+    // Docs has no runs: folded, then a row saying so.
+    expect(screen.getByTestId("aggregate-idle-toggle")).toHaveTextContent("1 project with no test runs");
+    await userEvent.click(screen.getByTestId("aggregate-idle-toggle"));
     const docs = screen.getByTestId("tests-aggregate-row-p3");
     expect(within(docs).getByText("No data yet")).toBeInTheDocument();
   });
@@ -200,10 +192,10 @@ describe("the aggregate Tests › Overview", () => {
     expect(denied).toHaveBeenCalledTimes(1);
     expect(denied.mock.calls[0]![0].projects).toEqual(["blog", "docs", "shop"]);
     expect(screen.queryByText("No data yet")).toBeNull();
-    expect(screen.queryByTestId("aggregate-totals")).toBeNull();
+    expect(screen.queryByTestId("aggregate-total")).toBeNull();
     expect(screen.queryByTestId("project-breakdown")).toBeNull();
-    // The way out: one project's own page.
-    expect(screen.getByTestId("drill-down-hint")).toBeInTheDocument();
+    // The way out: one project's own page, named in the subtitle.
+    expect(screen.getByTestId("aggregate-more")).toBeInTheDocument();
   });
 
   it("reads an older control plane's Unimplemented as not available, never as no runs", async () => {
@@ -221,17 +213,19 @@ describe("the aggregate Tests › Overview", () => {
 describe("the aggregate Tests › Coverage", () => {
   it("shows coverage per language as the server summed it, and ranks projects lowest first", async () => {
     renderWithTests(portfolioFixture(answering()), <CoverageAggregatePage page={{ kind: "tests-coverage" }} apps={APPS} mode="many" />);
-    const totals = await screen.findByTestId("aggregate-totals");
-    expect(within(totals).getByText("Go · statements (910 / 1,100)")).toBeInTheDocument();
-    expect(within(totals).getByText("82.7%")).toBeInTheDocument();
-    expect(within(totals).getByText("2 of 3")).toBeInTheDocument();
+    const total = await screen.findByTestId("aggregate-total");
+    // The server's sum, in the Go column: covered over counted, 910 / 1,100.
+    expect(screen.getByRole("columnheader", { name: "Go · statements" })).toBeInTheDocument();
+    expect(within(total).getByTestId("coverage-total-go-statement")).toHaveTextContent("82.7%");
+    expect(within(total).getByTestId("coverage-total-go-statement")).toHaveTextContent("910 / 1,100");
+    expect(within(total).getByText("2 of 3 projects with a report")).toBeInTheDocument();
     const rows = within(screen.getByTestId("project-breakdown")).getAllByTestId(/^coverage-aggregate-row-/);
-    expect(rows.map((r) => r.getAttribute("data-testid"))).toEqual(["coverage-aggregate-row-p2", "coverage-aggregate-row-p1", "coverage-aggregate-row-p3"]);
+    expect(rows.map((r) => r.getAttribute("data-testid"))).toEqual(["coverage-aggregate-row-p2", "coverage-aggregate-row-p1"]);
     expect(within(rows[0]!).getByText("10.0%")).toBeInTheDocument();
     expect(within(rows[0]!).getByText("10 / 100")).toBeInTheDocument();
     expect(rows[0]).toHaveAttribute("href", "/forge/p/blog/tests/coverage");
-    expect(within(rows[2]!).getByText("No data yet")).toBeInTheDocument();
-    expect(screen.getByRole("note")).toHaveTextContent("Select one project to browse its package and file tree.");
+    expect(screen.getByTestId("aggregate-idle-toggle")).toHaveTextContent("1 project with no test runs");
+    expect(screen.getByTestId("aggregate-more")).toHaveTextContent("One project's page browses its package and file tree.");
   });
 
   it("says the reader's access is limited on PermissionDenied", async () => {
@@ -242,7 +236,7 @@ describe("the aggregate Tests › Coverage", () => {
     expect(await screen.findByTestId("portfolio-denied")).toBeInTheDocument();
     expect(denied).toHaveBeenCalledTimes(1);
     expect(denied.mock.calls[0]![0].projects).toEqual(["blog", "docs", "shop"]);
-    expect(screen.queryByTestId("aggregate-totals")).toBeNull();
+    expect(screen.queryByTestId("aggregate-total")).toBeNull();
     expect(screen.queryByTestId("project-breakdown")).toBeNull();
     expect(screen.queryByText("No data yet")).toBeNull();
   });

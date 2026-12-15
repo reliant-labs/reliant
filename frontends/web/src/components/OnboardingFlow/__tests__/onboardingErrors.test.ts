@@ -7,8 +7,9 @@
  * valid OpenRouter key on an account with no credits, which the user was shown
  * as raw JSON.
  */
+import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
-import { describeKeyError, oauthErrorCode } from "../onboardingErrors";
+import { describeKeyError, describeOnboardingFailure, oauthErrorCode } from "../onboardingErrors";
 
 const OPENROUTER_402 =
   'Validation failed: POST "https://openrouter.ai/api/v1/responses": 402 Payment Required ' +
@@ -87,5 +88,32 @@ describe("oauthErrorCode", () => {
     ]) {
       expect(oauthErrorCode(leaked)).toBe("oauth_unknown");
     }
+  });
+});
+
+describe("describeOnboardingFailure", () => {
+  const FALLBACK = "We couldn't finish setting up. Try again.";
+
+  it("shows a refusal's own sentence without the [code] framing ConnectError.message adds", () => {
+    const err = new ConnectError("your plan does not include daemon size xl", Code.PermissionDenied);
+    // What the steps used to show: err.message.
+    expect(err.message).toBe("[permission_denied] your plan does not include daemon size xl");
+    expect(describeOnboardingFailure(err, FALLBACK)).toBe("your plan does not include daemon size xl");
+  });
+
+  it("uses the fallback when the server was unreachable, timed out or redacted the failure", () => {
+    for (const code of [Code.Unavailable, Code.DeadlineExceeded, Code.Internal, Code.Unknown]) {
+      const err = new ConnectError("upstream connect error or disconnect/reset before headers", code);
+      expect(describeOnboardingFailure(err, FALLBACK)).toBe(FALLBACK);
+    }
+  });
+
+  it("uses the fallback for the browser's bare network failure", () => {
+    expect(describeOnboardingFailure(new TypeError("Failed to fetch"), FALLBACK)).toBe(FALLBACK);
+  });
+
+  it("keeps a plain Error's message and falls back for a value with none", () => {
+    expect(describeOnboardingFailure(new Error("disk full"), FALLBACK)).toBe("disk full");
+    expect(describeOnboardingFailure(undefined, FALLBACK)).toBe(FALLBACK);
   });
 });

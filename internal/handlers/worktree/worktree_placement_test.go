@@ -176,7 +176,7 @@ func newUninstalledPlacementFixture(t *testing.T) *placementFixture {
 		ID: f.projectID, UserID: f.userID, Name: "Placement Project", Path: f.projectPath,
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, repo.CreateRepo(context.Background(), &core.Repo{
+	require.NoError(t, rowreads.Of(repo).CreateRepo(context.Background(), &core.Repo{
 		ID: uuid.NewString(), ProjectID: f.projectID, Name: "root", RelativePath: ".",
 		CreatedAt: now, UpdatedAt: now,
 	}))

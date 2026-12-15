@@ -314,6 +314,15 @@ message ToolResponse {
   // model as its text caption only. Empty from a daemon that predates the
   // field; a server that predates it ignores them.
   repeated ToolResponseMedia media = 9;
+  // The traceparent of the ToolRequest this answers (its trace_context),
+  // echoed by the daemon and kept with the held result, so a result
+  // redelivered on a later stream, or after a daemon restart, can be linked
+  // back to the dispatch that caused it. The daemon only echoes: it
+  // originates no trace context. The gateway treats it as untrusted, reads
+  // its trace and span ids only (never its sampled flag, tracestate or
+  // baggage) and uses them as a span link, never as a parent. Empty from a
+  // daemon that predates the field.
+  map<string, string> trace_context = 10;
 }
 
 // ToolResponseMedia is one binary part of a tool result.
@@ -1321,6 +1330,10 @@ message DaemonCommandResponse {
   // trip is the stream in both directions and the daemon's send backlog.
   // 0 when the daemon refused the command before running it.
   int64 handler_elapsed_ms = 7;
+  // The traceparent of the DaemonCommandRequest this answers, echoed by the
+  // daemon (ToolResponse.trace_context has the same rules: untrusted, ids
+  // only, a link at most). Empty from a daemon that predates the field.
+  map<string, string> trace_context = 8;
 }
 
 // ============================================
@@ -1338,6 +1351,10 @@ message DaemonCommandResponse {
 message TerminalInputMessage {
   string session_id = 1;
   bytes data = 2; // Raw PTY input bytes
+  // W3C trace context of the gateway span that forwarded this input, as
+  // ToolRequest.trace_context. The daemon continues it in its log lines.
+  // Empty from a gateway that predates the field.
+  map<string, string> trace_context = 3;
 }
 
 // TerminalResizeMessage requests a terminal resize (server -> daemon)
@@ -1345,6 +1362,9 @@ message TerminalResizeMessage {
   string session_id = 1;
   uint32 cols = 2;
   uint32 rows = 3;
+  // W3C trace context of the gateway span that forwarded this resize, as
+  // TerminalInputMessage.trace_context.
+  map<string, string> trace_context = 4;
 }
 
 // TerminalOutputMessage sends raw PTY output bytes (daemon -> server)
@@ -1373,6 +1393,10 @@ message TerminalSessionEvent {
 // is buffered until the full subscriber chain is established.
 message TerminalOutputSubscribeMessage {
   string session_id = 1;
+  // W3C trace context of the gateway span that forwarded this subscribe, as
+  // TerminalInputMessage.trace_context: the daemon continues it in the log
+  // lines of the output pump it starts.
+  map<string, string> trace_context = 2;
 }
 
 // ============================================
@@ -1383,6 +1407,9 @@ message TerminalOutputSubscribeMessage {
 message ProcessOutputSubscribeMessage {
   string process_id = 1;
   bool new_only = 2; // If true, skip existing output
+  // W3C trace context of the gateway span that forwarded this subscribe, as
+  // TerminalOutputSubscribeMessage.trace_context.
+  map<string, string> trace_context = 3;
 }
 
 // ProcessOutputUnsubscribeMessage unsubscribes from a process's output (server -> daemon)

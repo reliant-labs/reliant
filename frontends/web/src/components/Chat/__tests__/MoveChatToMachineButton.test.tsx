@@ -92,6 +92,12 @@ describe("MoveChatToMachineButton in the terminal's waiting overlay", () => {
     await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(1));
   });
 
+  it("offers no move for a branch workspace even when another machine has the project", () => {
+    render(<MoveChatToMachineButton chatId="chat-1" projectId="proj-blank" worktreeId="branch-worktree" fromDaemonId={OLD.daemonId} />);
+    expect(screen.queryByTestId("move-chat-to-machine")).toBeNull();
+    expect(store.connectChatToMachine).not.toHaveBeenCalled();
+  });
+
   it("offers nothing when the other machine does not have the project", () => {
     state.installs = [installed(OLD.daemonId)];
     renderOverlay();

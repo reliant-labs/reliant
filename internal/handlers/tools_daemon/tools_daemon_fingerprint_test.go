@@ -53,6 +53,20 @@ func (f *fakeFingerprintRepo) IsDaemonIDAttached(_ context.Context, daemonID str
 	return f.attached[daemonID], nil
 }
 
+func (f *fakeFingerprintRepo) ClaimOfflineDaemon(_ context.Context, daemonID, _, _ string, _ time.Duration) (bool, error) {
+	if f.attachErr != nil {
+		return false, f.attachErr
+	}
+	if f.attached[daemonID] {
+		return false, nil
+	}
+	if f.attached == nil {
+		f.attached = make(map[string]bool)
+	}
+	f.attached[daemonID] = true
+	return true, nil
+}
+
 // ListDaemonsByUserID makes the fake the hostname lookup too, over the same
 // rows.
 func (f *fakeFingerprintRepo) ListDaemonsByUserID(_ context.Context, userID string) ([]*db.Daemon, error) {

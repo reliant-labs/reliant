@@ -167,7 +167,7 @@ func seedMultiRepoProject(t *testing.T, repo *db.Repo, userID string, relPaths .
 	}))
 	installProject(t, repo, projectID, userID, projectPath, testMachines...)
 	for _, rel := range relPaths {
-		require.NoError(t, repo.CreateRepo(context.Background(), &core.Repo{
+		require.NoError(t, rowreads.Of(repo).CreateRepo(context.Background(), &core.Repo{
 			ID: uuid.New().String(), ProjectID: projectID, Name: filepath.Base(rel),
 			RelativePath: rel, CreatedAt: now, UpdatedAt: now,
 		}))

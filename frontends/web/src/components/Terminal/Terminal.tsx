@@ -1381,6 +1381,7 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
                   <MoveChatToMachineButton
                     chatId={chatId}
                     projectId={projectId}
+                    worktreeId={worktreeId}
                     fromDaemonId={reachedMachineId}
                     onMoved={handleReconnectClick}
                   />

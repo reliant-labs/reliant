@@ -60,6 +60,9 @@ func (s *Service) PreviewProjectOrgMove(
 	if err != nil {
 		return nil, projectMoveRefusal(ctx, err)
 	}
+	if project.SystemGeneralChat {
+		return nil, svcerr.FailedPrecondition("regular chats stay in their organization")
+	}
 	blockers, err := s.deps.Ledger.ProjectOrgMoveBlockers(ctx, projectID)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the project's running work"))

@@ -147,8 +147,8 @@ export function inboxPath(ctx?: PathContext): string {
   return withOrg("/inbox", ctx);
 }
 
-/** A GTM page (components/Gtm): Strategies (with the strategy library), Campaigns, Calendar, Events, Channels, Positioning & facts, Signals, Settings. */
-export type GtmPage = "strategy" | "campaigns" | "calendar" | "events" | "channels" | "positioning" | "signals" | "settings";
+/** A GTM page (components/Gtm): Needs response, Strategies (with the strategy library), Campaigns, Calendar, Events, Channels, Positioning & facts, Signals, Settings. */
+export type GtmPage = "inbox" | "strategy" | "campaigns" | "calendar" | "events" | "channels" | "positioning" | "signals" | "settings";
 
 /** The GTM area (`/gtm` is its Overview); `page` one of its pages. Gated per org (components/Gtm/shared/access.ts). */
 export function gtmPath(page?: GtmPage, ctx?: PathContext): string {
@@ -158,6 +158,11 @@ export function gtmPath(page?: GtmPage, ctx?: PathContext): string {
 /** GTM › Settings › Approvals: the org's auto-approve rules, kill switch, suppression list and what the rules did. */
 export function gtmApprovalsPath(ctx?: PathContext): string {
   return `${gtmPath("settings", ctx)}/approvals`;
+}
+
+/** One campaign's page (`/gtm/campaigns/<id>`), open on a tab when given (`?tab=workflows`). */
+export function gtmCampaignPath(campaignId: Segment, tab?: "overview" | "workflows", ctx?: PathContext): string {
+  return withSearch(withOrg(`/gtm/campaigns/${seg(campaignId)}`, ctx), { tab: tab && tab !== "overview" ? tab : undefined });
 }
 
 /** The strategy library (Strategy › Library), open on one entry when `entryKey` is given (`?entry=`). */

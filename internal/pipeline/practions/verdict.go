@@ -91,7 +91,7 @@ func (s *Service) Verdict(ctx context.Context, req *serveraction.Request) (*serv
 	principal := "reviewer:" + out.SessionID
 
 	head := p.row.StateHeadSHA
-	verdicts, err := s.deps.Store.ListPRHeadVerdicts(ctx, p.rec.ID)
+	verdicts, err := s.deps.Reads.ListPRHeadVerdicts(ctx, p.rec.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +164,7 @@ func (s *Service) Verdict(ctx context.Context, req *serveraction.Request) (*serv
 
 	var written *core.PRHeadVerdictRecord
 	err = s.deps.Store.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		v, err := s.deps.Store.InsertPRHeadVerdict(ctx, core.PRHeadVerdictRecord{
+		v, err := s.deps.PRs.InsertPRHeadVerdict(ctx, core.PRHeadVerdictRecord{
 			OrgID: p.repo.OrgID, ProjectID: p.repo.ProjectID, RecordID: p.rec.ID, HeadSHA: head, Round: round,
 			Verdict: verdict, Rule: core.PRVerdictRuleModel, RiskTier: risk, FindingsJSON: findings,
 			RequiredDecisions: required,
@@ -180,7 +180,7 @@ func (s *Service) Verdict(ctx context.Context, req *serveraction.Request) (*serv
 		if current != nil {
 			detail.Verdict = string(verdict)
 			detail.Sessions = append(detail.Sessions, out.SessionID)
-			if _, err := s.deps.Store.FinishPipelineAttempt(ctx, current.ID, core.PipelineAttemptSucceeded, detail.raw()); err != nil &&
+			if _, err := s.deps.PRs.FinishPipelineAttempt(ctx, current.ID, core.PipelineAttemptSucceeded, detail.raw()); err != nil &&
 				!errors.Is(err, core.ErrPipelineVersionConflict) {
 				return err
 			}
@@ -280,7 +280,7 @@ func checkProvenance(pv serveraction.Provenance, repo *core.PipelineRepo) error 
 // PR: a session that pushed (or checked a fix) is the author, and the author
 // cannot approve itself (§5).
 func (s *Service) sessionNeverFixed(ctx context.Context, p *prCall, session string) error {
-	all, err := s.deps.Store.ListPipelineAttempts(ctx, core.PipelineAttemptSubjectPR, p.rec.ID, core.PipelineAttemptFix)
+	all, err := s.deps.Reads.ListPipelineAttempts(ctx, core.PipelineAttemptSubjectPR, p.rec.ID, core.PipelineAttemptFix)
 	if err != nil {
 		return err
 	}

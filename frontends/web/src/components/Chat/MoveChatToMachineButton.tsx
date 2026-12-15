@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 interface MoveChatToMachineButtonProps {
   chatId: string;
   projectId: string | undefined;
+  worktreeId?: string;
   /** The offline machine the chat is on. */
   fromDaemonId: string | undefined;
   /** Called once the chat is on the new machine, e.g. to retry what failed. */
@@ -42,6 +43,7 @@ interface MoveChatToMachineButtonProps {
 export function MoveChatToMachineButton({
   chatId,
   projectId,
+  worktreeId,
   fromDaemonId,
   onMoved,
   variant = "button",
@@ -52,7 +54,7 @@ export function MoveChatToMachineButton({
   const fromOffline = from?.status === DaemonStatus.DISCONNECTED || from?.status === DaemonStatus.FAILED;
   const installs = useProjectDaemonInstalls(fromOffline && !!projectId);
   const [moving, setMoving] = useState(false);
-  const target = chatMoveTarget(daemons ?? [], fromDaemonId, installedDaemonIds(installs.data ?? [], projectId));
+  const target = chatMoveTarget(daemons ?? [], fromDaemonId, installedDaemonIds(installs.data ?? [], projectId), worktreeId);
   if (!target) return null;
   const name = machineDisplayName(target);
 

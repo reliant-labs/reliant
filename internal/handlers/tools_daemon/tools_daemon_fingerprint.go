@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -27,6 +28,7 @@ var machineFingerprintPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 type daemonFingerprintLookup interface {
 	ListDaemonsByMachineFingerprint(ctx context.Context, userID, fingerprint string) ([]*db.Daemon, error)
 	IsDaemonIDAttached(ctx context.Context, daemonID string, staleThreshold time.Duration) (bool, error)
+	ClaimOfflineDaemon(ctx context.Context, daemonID, userID, credentialOrg string, staleThreshold time.Duration) (bool, error)
 }
 
 // unboundRegistration is what an unbound registration that asserted no
@@ -72,8 +74,8 @@ func validMachineFingerprint(ctx context.Context, userID, raw string) string {
 //     stream, and the two would evict each other on every reconnect.
 //     - several are offline: which one this daemon was cannot be told, so it
 //     gets a new machine rather than a guess.
-//  2. Otherwise the hostname fallback (resolveUnboundDaemonID), unchanged for
-//     a daemon that sends no fingerprint. For one that does, a row recorded
+//  2. Otherwise the hostname fallback (resolveUnboundDaemonID), with the same
+//     candidate restrictions. For a daemon sending a fingerprint, a row recorded
 //     with a different fingerprint is another machine or OS user that shares
 //     the hostname, and is skipped.
 //  3. Otherwise a new id.
@@ -89,19 +91,27 @@ func validMachineFingerprint(ctx context.Context, userID, raw string) string {
 // assert the same id. connectedHere reports this replica's own streams; other
 // replicas are seen through their attachment leases.
 func resolveUnboundMachineID(ctx context.Context, fpRepo daemonFingerprintLookup, hostRepo daemonHostnameLookup, reg unboundRegistration, connectedHere func(daemonID string) bool) string {
+	hostRepo = filterHostnameRows(hostRepo, reg)
+	fallback := func() string {
+		id := resolveUnboundDaemonID(ctx, hostRepo, reg.userID, reg.hostname)
+		if fpRepo == nil {
+			return uuid.NewString()
+		}
+		return claimMachineID(ctx, fpRepo, reg, id)
+	}
 	if reg.fingerprint == "" || fpRepo == nil {
-		return resolveUnboundDaemonID(ctx, hostRepo, reg.userID, reg.hostname)
+		return fallback()
 	}
 	rows, err := fpRepo.ListDaemonsByMachineFingerprint(ctx, reg.userID, reg.fingerprint)
 	if err != nil {
 		logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Failed to look up machines by fingerprint; falling back to the hostname",
 			"error", err, "userID", reg.userID)
-		return resolveUnboundDaemonID(ctx, filterHostnameRows(hostRepo, reg.fingerprint), reg.userID, reg.hostname)
+		return fallback()
 	}
 	var offline []*db.Daemon
 	candidates := 0
 	for _, d := range rows {
-		if d == nil || d.UserID != reg.userID || d.RequiresBoundToken {
+		if !authz.CanWriteMachine(ctx, reg.userID, d) || d.RequiresBoundToken {
 			continue
 		}
 		if org := strings.TrimSpace(derefString(d.OrgID)); org != "" && org != reg.credentialOrg {
@@ -114,11 +124,11 @@ func resolveUnboundMachineID(ctx context.Context, fpRepo daemonFingerprintLookup
 	}
 	switch {
 	case candidates == 0:
-		return resolveUnboundDaemonID(ctx, filterHostnameRows(hostRepo, reg.fingerprint), reg.userID, reg.hostname)
+		return fallback()
 	case len(offline) == 1:
 		logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Reusing the offline machine with this machine fingerprint for an unbound PAT",
 			"daemonID", offline[0].ID, "userID", reg.userID, "hostname", reg.hostname)
-		return offline[0].ID
+		return claimMachineID(ctx, fpRepo, reg, offline[0].ID)
 	}
 	id := uuid.NewString()
 	logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Generated daemon_id for unbound PAT: its machine fingerprint names no single offline machine",
@@ -146,16 +156,27 @@ func machineConnected(ctx context.Context, repo daemonFingerprintLookup, daemonI
 // filterHostnameRows hides, from the hostname fallback, the rows recorded
 // with a fingerprint other than fingerprint: another machine or OS user that
 // happens to share the hostname.
-func filterHostnameRows(repo daemonHostnameLookup, fingerprint string) daemonHostnameLookup {
-	if repo == nil || fingerprint == "" {
+func filterHostnameRows(repo daemonHostnameLookup, reg unboundRegistration) daemonHostnameLookup {
+	if repo == nil {
 		return repo
 	}
-	return fingerprintFilteredLookup{inner: repo, fingerprint: fingerprint}
+	return fingerprintFilteredLookup{inner: repo, reg: reg}
 }
 
 type fingerprintFilteredLookup struct {
-	inner       daemonHostnameLookup
-	fingerprint string
+	inner daemonHostnameLookup
+	reg   unboundRegistration
+}
+
+func claimMachineID(ctx context.Context, repo daemonFingerprintLookup, reg unboundRegistration, id string) string {
+	claimed, err := repo.ClaimOfflineDaemon(ctx, id, reg.userID, reg.credentialOrg, fingerprintAttachmentStaleThreshold)
+	if err != nil {
+		logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Could not claim an offline machine; generating a new id", "error", err, "daemonID", id)
+	}
+	if !claimed || err != nil {
+		return uuid.NewString()
+	}
+	return id
 }
 
 func (f fingerprintFilteredLookup) ListDaemonsByUserID(ctx context.Context, userID string) ([]*db.Daemon, error) {
@@ -165,7 +186,13 @@ func (f fingerprintFilteredLookup) ListDaemonsByUserID(ctx context.Context, user
 	}
 	kept := rows[:0:0]
 	for _, d := range rows {
-		if d != nil && d.MachineFingerprint != nil && *d.MachineFingerprint != "" && *d.MachineFingerprint != f.fingerprint {
+		if !authz.CanWriteMachine(ctx, f.reg.userID, d) || d.RequiresBoundToken {
+			continue
+		}
+		if org := strings.TrimSpace(derefString(d.OrgID)); org != "" && org != f.reg.credentialOrg {
+			continue
+		}
+		if f.reg.fingerprint != "" && d.MachineFingerprint != nil && *d.MachineFingerprint != "" && *d.MachineFingerprint != f.reg.fingerprint {
 			continue
 		}
 		kept = append(kept, d)

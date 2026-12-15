@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockRepository
-// forge:hash=e63eded3813659cc085a88356a3d96934916a63efac85c59f2b3361175956de3
+// forge:hash=2b879b18b66695d83d741fef242ebc8d738b4e663187bf19a91c99f7ddd8eed0
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -53,6 +53,7 @@ type MockRepository struct {
 	ListDaemonsByUserIDFunc                       func(context.Context, string) ([]*db.Daemon, error)
 	ListDaemonsByMachineFingerprintFunc           func(context.Context, string, string) ([]*db.Daemon, error)
 	IsDaemonIDAttachedFunc                        func(context.Context, string, time.Duration) (bool, error)
+	ClaimOfflineDaemonFunc                        func(context.Context, string, string, string, time.Duration) (bool, error)
 }
 
 // GetDaemon records the call and delegates to GetDaemonFunc when set.
@@ -260,6 +261,15 @@ func (m *MockRepository) IsDaemonIDAttached(ctx context.Context, daemonID string
 		return m.IsDaemonIDAttachedFunc(ctx, daemonID, staleThreshold)
 	}
 	return false, contractkit.MockNotSet("MockRepository", "IsDaemonIDAttached")
+}
+
+// ClaimOfflineDaemon records the call and delegates to ClaimOfflineDaemonFunc when set.
+func (m *MockRepository) ClaimOfflineDaemon(ctx context.Context, daemonID string, userID string, credentialOrg string, staleThreshold time.Duration) (bool, error) {
+	m.Recorder.Record("ClaimOfflineDaemon", ctx, daemonID, userID, credentialOrg, staleThreshold)
+	if m.ClaimOfflineDaemonFunc != nil {
+		return m.ClaimOfflineDaemonFunc(ctx, daemonID, userID, credentialOrg, staleThreshold)
+	}
+	return false, contractkit.MockNotSet("MockRepository", "ClaimOfflineDaemon")
 }
 
 // MockRepositoryGetDaemonCall is one recorded call of MockRepository.GetDaemon, one
@@ -773,6 +783,32 @@ func (m *MockRepository) IsDaemonIDAttachedCalls() []MockRepositoryIsDaemonIDAtt
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.DaemonID, _ = c.Args[1].(string)
 		r.StaleThreshold, _ = c.Args[2].(time.Duration)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryClaimOfflineDaemonCall is one recorded call of MockRepository.ClaimOfflineDaemon, one
+// field per parameter.
+type MockRepositoryClaimOfflineDaemonCall struct {
+	Ctx            context.Context
+	DaemonID       string
+	UserID         string
+	CredentialOrg  string
+	StaleThreshold time.Duration
+}
+
+// ClaimOfflineDaemonCalls returns every recorded ClaimOfflineDaemon call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ClaimOfflineDaemon").
+func (m *MockRepository) ClaimOfflineDaemonCalls() []MockRepositoryClaimOfflineDaemonCall {
+	var out []MockRepositoryClaimOfflineDaemonCall
+	for _, c := range m.Recorder.Calls("ClaimOfflineDaemon") {
+		var r MockRepositoryClaimOfflineDaemonCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DaemonID, _ = c.Args[1].(string)
+		r.UserID, _ = c.Args[2].(string)
+		r.CredentialOrg, _ = c.Args[3].(string)
+		r.StaleThreshold, _ = c.Args[4].(time.Duration)
 		out = append(out, r)
 	}
 	return out

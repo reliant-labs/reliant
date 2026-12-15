@@ -25,6 +25,17 @@ import { orgFreePath } from "@/lib/paths/org";
 import { chatViewSearchSchema, type NewChatSearch } from "@/routeSchemas";
 import { orgSegmentOf } from "@/store/activeOrgStore";
 
+/** Explicit global-chat intent; absent on all legacy and scoped links. */
+export function isGeneralChatIntent(search: Record<string, unknown>): boolean {
+  return search.general === "1" || search.general === 1;
+}
+
+/** Raw URL variant for guards that run before router search validation. */
+export function generalChatIntentInHref(href: string): boolean {
+  const value = new URL(href, "http://localhost").searchParams.get("general");
+  return value === "1" || value === '"1"';
+}
+
 export type ChatShellRoute =
   /** `/` or `/project/<id>`: no chat named; the workspace restore picks one. */
   | { kind: "home" }
@@ -145,6 +156,12 @@ export function navigateToNewChatUrl(search: NewChatSearch, { replace }: { repla
   if (!r) return;
   const clean = Object.fromEntries(Object.entries(search).filter(([, value]) => value)) as NewChatSearch;
   const onNew = chatShellRouteOf(latestPathname())?.kind === "new";
+  // TanStack quotes numeric-looking strings. Use the same bare intent as
+  // the sidebar links and the pre-router onboarding gate.
+  if (isGeneralChatIntent(clean)) {
+    void r.navigate({ href: `${newChatPath()}?general=1`, replace: replace ?? onNew });
+    return;
+  }
   void r.navigate({ to: newChatPath(), search: clean, replace: replace ?? onNew });
 }
 

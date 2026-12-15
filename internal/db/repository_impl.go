@@ -1581,6 +1581,12 @@ func (r *Repo) IsDaemonAttached(ctx context.Context, userID string, staleThresho
 	return store.IsUserDaemonAttached(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
 }
 
+// ClaimOfflineDaemon atomically reserves an offline machine for registration.
+func (r *Repo) ClaimOfflineDaemon(ctx context.Context, daemonID, userID, credentialOrg string, staleThreshold time.Duration) (bool, error) {
+	now := time.Now().UTC()
+	return store.ClaimOfflineDaemon(ctx, r.ORM(), daemonID, userID, credentialOrg, now, now.Add(-staleThreshold))
+}
+
 // IsDaemonIDAttached reports whether the daemon has a fresh attachment lease.
 func (r *Repo) IsDaemonIDAttached(ctx context.Context, daemonID string, staleThreshold time.Duration) (bool, error) {
 	if daemonID == "" {
@@ -1800,87 +1806,6 @@ func (r *Repo) UnarchiveWorktree(ctx context.Context, id string) error {
 		return fmt.Errorf("worktree ID cannot be empty")
 	}
 	return store.UnarchiveWorktree(ctx, r.ORM(), id)
-}
-
-// =============================================================================
-// Repos (nested git repositories within a project)
-// =============================================================================
-
-func (r *Repo) CreateRepo(ctx context.Context, repo *core.Repo) error {
-	if repo == nil {
-		return fmt.Errorf("repo cannot be nil")
-	}
-	if repo.ID == "" {
-		return fmt.Errorf("repo ID cannot be empty")
-	}
-	if repo.ProjectID == "" {
-		return fmt.Errorf("repo project_id cannot be empty")
-	}
-	return store.InsertRepo(ctx, r.ORM(), repo)
-}
-
-func (r *Repo) GetRepo(ctx context.Context, id string) (*core.Repo, error) {
-	if id == "" {
-		return nil, fmt.Errorf("repo ID cannot be empty")
-	}
-	return store.GetRepo(ctx, r.ORM(), id)
-}
-
-func (r *Repo) GetRepoByProjectAndPath(ctx context.Context, projectID, relativePath string) (*core.Repo, error) {
-	if projectID == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-	return store.GetRepoByProjectAndPath(ctx, r.ORM(), projectID, relativePath)
-}
-
-func (r *Repo) DeleteRepo(ctx context.Context, id string) error {
-	if id == "" {
-		return fmt.Errorf("repo ID cannot be empty")
-	}
-	return store.RemoveRepo(ctx, r.ORM(), id)
-}
-
-// SetRepoForgeApps records the forge apps a daemon found in a repo
-// (repo_forge_apps). complete (the daemon's walk covered the repo) replaces
-// the set and stamps repos.forge_apps_scanned_at; a partial walk only adds and
-// renames, since what it did not reach may still be there. A repo deleted
-// meanwhile is a no-op.
-func (r *Repo) SetRepoForgeApps(ctx context.Context, repoID string, apps []core.RepoForgeApp, complete bool) error {
-	if repoID == "" {
-		return fmt.Errorf("repo ID cannot be empty")
-	}
-	// ReadCommitted: the repo's row lock, taken first, is what serializes
-	// two reports for one repo.
-	return r.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		return store.SetRepoForgeApps(ctx, r.ORM(), repoID, apps, complete)
-	})
-}
-
-// ListRepoForgeAppsByProject returns every forge app recorded in the
-// project's repos, ordered by repo and subpath.
-func (r *Repo) ListRepoForgeAppsByProject(ctx context.Context, projectID string) ([]core.RepoForgeApp, error) {
-	if projectID == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-	return store.ListRepoForgeAppsByProject(ctx, r.ORM(), projectID)
-}
-
-// ListReposHoldingForgeApp returns the repos of projectIDs in which a forge
-// app named name is recorded (repo_forge_apps), ordered by project and path.
-func (r *Repo) ListReposHoldingForgeApp(ctx context.Context, name string, projectIDs []string) ([]*core.Repo, error) {
-	return store.ListReposHoldingForgeApp(ctx, r.ORM(), name, projectIDs)
-}
-
-// ListReposByProjects returns the repos of every project in projectIDs, by
-// project and relative path: one read for a list of projects.
-func (r *Repo) ListReposByProjects(ctx context.Context, projectIDs []string) ([]*core.Repo, error) {
-	return store.ListReposByProjects(ctx, r.ORM(), projectIDs)
-}
-
-// ListRepoForgeAppsByProjects returns every forge app recorded in the repos
-// of every project in projectIDs, ordered by repo and subpath.
-func (r *Repo) ListRepoForgeAppsByProjects(ctx context.Context, projectIDs []string) ([]core.RepoForgeApp, error) {
-	return store.ListRepoForgeAppsByProjects(ctx, r.ORM(), projectIDs)
 }
 
 func (r *Repo) CreateSetting(ctx context.Context, setting *Setting) error {

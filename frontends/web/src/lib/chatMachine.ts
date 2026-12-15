@@ -134,8 +134,9 @@ export function defaultMachineDaemon<
 export function chatMoveTarget<
   T extends Pick<DaemonInfo, "status" | "daemonId" | "hostname"> &
     Partial<Pick<DaemonInfo, "daemonType" | "isDefault" | "name">>,
->(daemons: ReadonlyArray<T>, fromDaemonId: string | undefined, installedOn: ReadonlySet<string> | undefined): T | undefined {
-  if (!fromDaemonId || !installedOn) return undefined;
+>(daemons: ReadonlyArray<T>, fromDaemonId: string | undefined, installedOn: ReadonlySet<string> | undefined, worktreeId?: string): T | undefined {
+  // SetChatDaemon cannot transfer a branch workspace to another machine.
+  if (worktreeId || !fromDaemonId || !installedOn) return undefined;
   const from = daemons.find((d) => d.daemonId === fromDaemonId);
   if (!from || (from.status !== DaemonStatus.DISCONNECTED && from.status !== DaemonStatus.FAILED)) return undefined;
   const rank = (d: T) => (d.daemonType === from.daemonType ? 0 : 2) + (d.isDefault ? 0 : 1);

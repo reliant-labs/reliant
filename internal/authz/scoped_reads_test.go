@@ -33,10 +33,6 @@ const (
 	// readOrgless: machines and their state, and trigger firings, which
 	// belong to no org (authz decides them owner-only).
 	readOrgless = "orgless: machines, their disks and firings"
-	// readBackground: the owner's own background work (delivery, sweeps,
-	// capacity accounting), shown to no caller; a launch it leads to is
-	// decided by authz in the launcher.
-	readBackground = "background owner work, shown to no caller"
 )
 
 // userScopedReads classifies every exported *Repo read in internal/db that
@@ -98,6 +94,10 @@ var userScopedReads = map[string]string{
 	"ListSettingsByKey":           readPersonal,
 	"ListVisibilityOverrides":     readPersonal,
 
+	// The registration resolver authorizes each match with CanWriteMachine
+	// and additionally restricts adoption to the credential's org.
+	"ListDaemonsByMachineFingerprint": readCallersFilter,
+
 	"IsDaemonAttached":                  readOrgless,
 	"ListAttachedDaemonIDsForUser":      readOrgless,
 	"ListDaemonLocalModels":             readOrgless,
@@ -105,8 +105,6 @@ var userScopedReads = map[string]string{
 	"ListDaemonsByUserID":               readOrgless,
 	"ListFreshDaemonAttachmentsForUser": readOrgless,
 	"FiringsSinceLastSuccess":           readOrgless,
-
-	"ListCapacityWakeTargets": readBackground,
 }
 
 var (

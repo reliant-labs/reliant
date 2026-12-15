@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, type ReactElement } from "react";
-import Popover, { type PopoverTriggerProps } from "../../forge-ui/popover";
+import type { PopoverTriggerProps } from "../../forge-ui/popover";
+import { ComposerSettingsPopover } from "../ComposerModelButton";
 import {
   X,
   ChevronRight,
@@ -443,15 +444,8 @@ export function ChatSettingsPopover({
   // the viewport's and dismisses it. The height cap scrolls a tall page
   // inside the panel instead of pushing it off a short screen.
   return (
-    <Popover
-      trigger={trigger}
-      open={isOpen}
-      onOpenChange={(next) => (next ? onOpen?.() : onClose())}
-      side="top"
-      label="Chat settings"
-      panelClassName="w-[360px] max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain"
-    >
+    <ComposerSettingsPopover trigger={trigger} open={isOpen} onOpenChange={(next) => (next ? onOpen?.() : onClose())}>
       {({ close }) => renderContent(close)}
-    </Popover>
+    </ComposerSettingsPopover>
   );
 }
