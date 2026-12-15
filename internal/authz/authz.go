@@ -67,6 +67,10 @@
 // serving one (no composer, tool results elided), and every site that has not
 // opted in stays owner-only.
 //
+// An ORG READER (OrgReaderChatAccess) is a service reading for an org as a
+// whole, not a person: it reads only what sharing gives every member, a chat
+// of that org shared with it, in the viewer's shape.
+//
 // Only this package and internal/store read a row's Visibility (guard_test);
 // a handler that shows it asks ChatVisibility / ProjectVisibility.
 //
