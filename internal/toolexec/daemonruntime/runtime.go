@@ -1323,7 +1323,7 @@ func (d *daemonClient) run(ctx context.Context) error {
 				// window carrying a count. The retry itself is DEBUG.
 				rej := d.rejections.rejected()
 				if err := daemonstate.RecordRejection(d.bootCfg.DataDir, connect.CodeOf(err).String(), err.Error()); err != nil {
-					logging.Warn(logPrefix+" Failed to record a credential rejection", "error", err)
+					logging.WarnContext(ctx, logPrefix+" Failed to record a credential rejection", "error", err)
 				}
 				switch {
 				case rej.first:

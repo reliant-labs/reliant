@@ -26,6 +26,8 @@
 //
 // The daemon logs each stall, records the last one where `reliant daemon
 // status` shows it, and names a recent one in the disconnect it caused.
+//
+//forge:exclude-contract: one concrete policy over this process's own clock and this machine's pressure; its only consumer is the daemon heartbeat, and tests drive it through Config.Read and Config.Now
 package stallwatch
 
 import (
