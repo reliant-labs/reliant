@@ -58,14 +58,13 @@ export interface ToolApprovalUpdate {
   resolved_at?: string;
   action_taken?: string;
   /**
-   * Who decided it, on a resolution: a person ("user", Approval.decidedBy),
-   * or a Reliant Engine end user through an app. Absent when the system
-   * resolved it, and on a resolution from a server that predates it.
+   * Who decided it, on a resolution: kind "user" with user_id for a person
+   * (Approval.decidedBy), kind "end_user" with end_user_id and
+   * via_app_user_id for a Reliant Engine end user through an app. Absent
+   * when the system resolved it, and on a resolution from a server that
+   * predates it.
    */
-  decided_by?:
-    | { kind: "user"; user_id: string }
-    | { kind: "end_user"; end_user_id: string; via_app_user_id: string }
-    | { kind: string & {}; [key: string]: unknown };
+  decided_by?: { kind: string; user_id?: string; end_user_id?: string; via_app_user_id?: string };
 }
 
 // RouterDecisionInfo carries routing decision metadata from a router node.

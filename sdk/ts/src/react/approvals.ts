@@ -115,7 +115,7 @@ function approvalFieldsOf(update: ToolApprovalUpdate): ApprovalFields {
   if (kind === "tool_call" || kind === ApprovalType.TOOL_CALL) fields.approvalType = ApprovalType.TOOL_CALL;
   if (update.batch_id) fields.batchId = update.batch_id;
   const by = update.decided_by;
-  if (by?.kind === "user" && typeof by.user_id === "string" && by.user_id) fields.decidedBy = by.user_id;
+  if (by?.kind === "user" && by.user_id) fields.decidedBy = by.user_id;
   if (update.body_markdown !== undefined) fields.bodyMarkdown = update.body_markdown;
   if (update.options !== undefined) fields.options = update.options.map((option) => create(ApprovalOptionSchema, option));
   const card = update.change_approval;
