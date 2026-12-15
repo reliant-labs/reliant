@@ -1373,6 +1373,15 @@ func printDaemonRuntimeRecord(w io.Writer, state daemonstate.State, recordPath s
 			fmt.Fprintf(w, "            %s\n", up.Detail)
 		}
 	}
+	if st := state.LastStall; st != nil {
+		// The daemon's own side of a disconnect the gateway reads as the
+		// machine going away: it did not run (internal/stallwatch).
+		fmt.Fprintf(w, "  Stalls:   %d since this daemon started; the last, %s ago, for %s (%s)\n",
+			state.Stalls, now.Sub(st.At).Round(time.Second), (time.Duration(st.DurationMS) * time.Millisecond).Round(time.Second), st.Cause)
+		if st.Detail != "" {
+			fmt.Fprintf(w, "            %s\n", st.Detail)
+		}
+	}
 	fmt.Fprintf(w, "  Record:   %s\n", recordPath)
 }
 

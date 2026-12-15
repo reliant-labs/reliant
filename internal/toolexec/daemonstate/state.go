@@ -215,6 +215,44 @@ type State struct {
 	// that predates the command never sets it, so the command refuses it
 	// rather than signal a process that would ignore the request.
 	RestartRequests bool `json:"restart_requests,omitempty"`
+
+	// Stalls counts the stretches this daemon did not run for at least
+	// internal/stallwatch's threshold — frozen by a machine out of memory,
+	// a paused VM, a laptop asleep — and LastStall is the most recent.
+	// A gateway reads a frozen daemon as gone; this is where the daemon's
+	// own side of it is kept, for `reliant daemon status`.
+	Stalls    int    `json:"stalls,omitempty"`
+	LastStall *Stall `json:"last_stall,omitempty"`
+}
+
+// Stall is one stretch the daemon did not run (internal/stallwatch).
+type Stall struct {
+	At         time.Time `json:"at"`
+	DurationMS int64     `json:"duration_ms"`
+	// Cause is what the machine's pressure blamed: "memory", "io", "cpu"
+	// or "unknown".
+	Cause string `json:"cause"`
+	// Detail says it in words.
+	Detail string `json:"detail,omitempty"`
+}
+
+// SetStall records the daemon's latest stall and how many it has had.
+func SetStall(dataDir string, count int, last Stall) error {
+	if dataDir == "" {
+		return nil
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	state, err := read(dataDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	state.Stalls = count
+	state.LastStall = &last
+	return write(dataDir, state)
 }
 
 // UpgradeExited is Upgrade.State once the daemon has exited to restart for an

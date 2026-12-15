@@ -51,6 +51,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/repo"
 	"github.com/reliant-labs/reliant/internal/shellaudit"
 	"github.com/reliant-labs/reliant/internal/skills/catalog"
+	"github.com/reliant-labs/reliant/internal/stallwatch"
 	"github.com/reliant-labs/reliant/internal/terminal"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/bootstrap"
@@ -170,6 +171,12 @@ type daemonClient struct {
 	// (internal/forkwatch; reliant#1919). Its verdict rides on the
 	// heartbeat's health.
 	forkWatch *forkwatch.Watchdog
+	// stallWatch notices this daemon not running (a machine out of memory,
+	// a paused VM) and the machine thrashing (internal/stallwatch). Its
+	// memory verdict rides on the heartbeat's health beside forkWatch's;
+	// stallHealth wakes the heartbeat when that verdict changes.
+	stallWatch  *stallwatch.Watcher
+	stallHealth chan struct{}
 	// resources projects the daemon's resource sampler into every heartbeat
 	// (DaemonHeartbeat.machine_stats, process_stats, cgroup_stats), which
 	// the gateway stores for DaemonInfo and logs for the self-hosted
@@ -538,6 +545,7 @@ func Start(ctx context.Context, opts StartOptions) error {
 	go client.diskGuard.Run(ctx)
 	go client.procGuard.Run(ctx)
 	go client.forkWatch.Run(ctx)
+	go client.stallWatch.Run(ctx)
 	// A managed machine logs a load/pressure/disk/heavy-slot sample a minute,
 	// which control-plane's machine-health dashboard and alerts read from
 	// tenant zero's logs (internal/machinehealth). A self-hosted machine
@@ -884,6 +892,12 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 		forkHeal:          forkHeal,
 		resources:         newResources(),
 	}
+	client.stallHealth = make(chan struct{}, 1)
+	client.stallWatch = stallwatch.New(stallwatch.Config{
+		Read:     stallwatch.ReadProc("/proc"),
+		OnStall:  client.recordStall,
+		OnHealth: client.stallHealthChanged,
+	})
 	client.restoreResultOutbox()
 	return client, nil
 }
@@ -1088,6 +1102,14 @@ func (d *daemonClient) recordStreamTransition(s daemonstate.Stream, detail strin
 		// The gateway accepted this daemon: a binary just swapped in by a
 		// self-update is healthy (selfupdate's revert watchdog stands down).
 		d.selfUpdateConfirm()
+	}
+	if s == daemonstate.StreamDisconnected && detail != "" {
+		// A stream that died while this daemon was frozen died of the
+		// freeze: say so where the disconnect is read (the record, the
+		// log, the terminal), not only in a separate stall line.
+		if stall, ok := d.stallWatch.Recent(time.Now(), recentStallWindow); ok {
+			detail += "; " + stall.Explain()
+		}
 	}
 	if level, attrs, ok := d.transitions.transition(s, summarizeReason(detail)); ok {
 		logging.Log(level, logPrefix+" daemon stream state", attrs...)
@@ -2166,7 +2188,7 @@ func (d *daemonClient) runHeartbeats(ctx context.Context, s *gatewaySession, liv
 		hb.Upgrade = d.upgrade.heartbeatStatus(int(hb.ToolCallsInFlight))
 		// Whether this machine can start processes (nil before the first
 		// probe, which the gateway reads as healthy).
-		hb.Health = d.forkWatch.Health()
+		hb.Health = stallwatch.MergeHealth(d.forkWatch.Health(), d.stallWatch.Health())
 		// The host's load, CPU and memory, the daemon process's own, and
 		// its cgroup's pressure (each nil where the platform has no reader).
 		hb.MachineStats, hb.ProcessStats, hb.CgroupStats = d.resources.Read()
@@ -2226,6 +2248,12 @@ func (d *daemonClient) runHeartbeats(ctx context.Context, s *gatewaySession, liv
 			// The machine stopped being able to start processes, or can
 			// again: the registry, the UI and wait_for_machine should know
 			// now, not up to a heartbeat later.
+			if err := sendHeartbeat(time.Now()); err != nil {
+				logSendFailure(logPrefix+" Failed to send machine-health heartbeat", err)
+				return
+			}
+		case <-d.stallHealth:
+			// The machine started or stopped thrashing for memory.
 			if err := sendHeartbeat(time.Now()); err != nil {
 				logSendFailure(logPrefix+" Failed to send machine-health heartbeat", err)
 				return

@@ -206,3 +206,20 @@ func TestDaemonStatusReportsStaleRecordForDeadProcess(t *testing.T) {
 	require.Error(t, statusErr)
 	require.Contains(t, out, "stale runtime record")
 }
+
+// A daemon a machine out of memory froze says so: the gateway only saw it go
+// quiet, and a disconnect alone reads as the machine going away.
+func TestDaemonStatusReportsTheLastStall(t *testing.T) {
+	dataDir := t.TempDir()
+	writeRecord(t, dataDir, func(s *daemonstate.State) { s.Stream = daemonstate.StreamConnected })
+	require.NoError(t, daemonstate.SetStall(dataDir, 7, daemonstate.Stall{
+		At: time.Now().Add(-10 * time.Minute), DurationMS: 230_000, Cause: "memory",
+		Detail: "the daemon was frozen for 3m50s by a machine out of memory",
+	}))
+
+	out, err := runDaemonStatus(t, dataDir)
+
+	require.NoError(t, err)
+	require.Contains(t, out, "Stalls:   7 since this daemon started; the last, 10m0s ago, for 3m50s (memory)")
+	require.Contains(t, out, "frozen for 3m50s by a machine out of memory")
+}
