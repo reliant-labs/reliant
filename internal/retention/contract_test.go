@@ -92,7 +92,12 @@ func TestContract(t *testing.T) {
 // hourly pass.
 func TestNewRequiresEveryStore(t *testing.T) {
 	t.Parallel()
-	if _, err := retention.New(retention.Deps{}); err == nil {
+	// Every field named, and nil on purpose: the required-deps guard reads
+	// a literal that leaves one out as a forgotten store.
+	if _, err := retention.New(retention.Deps{
+		ChatUpdates: nil, Steps: nil, Observations: nil,
+		Cursors: nil, RunLogs: nil, StartKeys: nil,
+	}); err == nil {
 		t.Fatal("New(Deps{}) succeeded; want an error naming the missing stores")
 	}
 }
