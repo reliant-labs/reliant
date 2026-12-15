@@ -235,7 +235,7 @@ export function ProjectsOverviewPage({ page, apps, mode, headerActions, headerNa
   const total = `${apps.length} ${apps.length === 1 ? "project" : "projects"}`;
   return (
     <div className="mx-auto min-w-0 max-w-[var(--page-max)]" data-testid="projects-overview">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-4" data-testid="projects-overview-header">
         <div className="min-w-0">
           <h1 className="text-title text-ink">Overview</h1>
           <p className="mt-1 text-ui text-ink-muted" data-testid="aggregate-scope">

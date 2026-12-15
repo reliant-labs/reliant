@@ -129,7 +129,7 @@ describe("Experiments on the demo", () => {
     demo(<ExperimentsAggregatePage page={{ kind: "experiments" }} apps={apps} mode="many" />);
     const list = await screen.findByTestId("experiments-aggregate-list");
     const rows = within(list).getAllByRole("listitem");
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(6);
     expect(rows.every((row) => within(row).getByTestId("merged-row-project").textContent === "Shop")).toBe(true);
     expect(rows[0]).toHaveAttribute("href", expect.stringMatching(/^\/forge\/p\/shop\/experiments\//));
   });
