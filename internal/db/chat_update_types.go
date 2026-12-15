@@ -16,7 +16,7 @@ import (
 //
 // Usage:
 //   update := ToolCallUpdate{...}
-//   repo.EmitToolCallUpdate(ctx, chatID, update)
+//   EmitToolCallUpdate(ctx, repo, chatID, update)
 // ============================================================================
 
 // UpdateType is the discriminator for chat_update types.

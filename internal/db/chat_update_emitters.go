@@ -27,32 +27,32 @@ import (
 // 4. Calls CreateChatUpdate
 // ============================================================================
 
-// ChatUpdateWriter is where the typed emitters that run outside the
-// repository (EmitStreamFinalizedUpdate, EmitAgentMessagesDrainedUpdate) write.
+// ChatUpdateWriter is where the typed emitters write (each takes one rather
+// than being a repository method, so a caller's role names only the append).
 // *Repo satisfies it.
 type ChatUpdateWriter interface {
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 }
 
 // EmitToolCallUpdate emits a tool call status update to chat_updates
-func (r *Repo) EmitToolCallUpdate(ctx context.Context, chatID string, update ToolCallUpdate) error {
+func EmitToolCallUpdate(ctx context.Context, w ChatUpdateWriter, chatID string, update ToolCallUpdate) error {
 	update.UpdateType = UpdateTypeToolCall
 	data, err := MarshalUpdate(update)
 	if err != nil {
 		return fmt.Errorf("failed to marshal tool call update: %w", err)
 	}
-	return r.CreateChatUpdate(ctx, chatID, UpdateTypeToolCall, EntityIDForToolCall(update.ToolCallID), data)
+	return w.CreateChatUpdate(ctx, chatID, UpdateTypeToolCall, EntityIDForToolCall(update.ToolCallID), data)
 }
 
 // EmitToolCallCancelledUpdate emits a tool call cancelled update
-func (r *Repo) EmitToolCallCancelledUpdate(ctx context.Context, chatID string, update ToolCallUpdate) error {
+func EmitToolCallCancelledUpdate(ctx context.Context, w ChatUpdateWriter, chatID string, update ToolCallUpdate) error {
 	update.UpdateType = UpdateTypeToolCall
 	update.Status = ToolCallStatusCancelled
 	data, err := MarshalUpdate(update)
 	if err != nil {
 		return fmt.Errorf("failed to marshal tool call cancelled update: %w", err)
 	}
-	return r.CreateChatUpdate(ctx, chatID, UpdateTypeToolCall, EntityIDForToolCancelled(update.ToolCallID), data)
+	return w.CreateChatUpdate(ctx, chatID, UpdateTypeToolCall, EntityIDForToolCancelled(update.ToolCallID), data)
 }
 
 // EmitStreamFinalizedUpdate emits a stream_finalized marker for a
@@ -92,12 +92,12 @@ func EmitAgentMessagesDrainedUpdate(ctx context.Context, w ChatUpdateWriter, cha
 }
 
 // EmitToolCallBackgroundedUpdate emits a tool call backgrounded update
-func (r *Repo) EmitToolCallBackgroundedUpdate(ctx context.Context, chatID string, update ToolCallUpdate) error {
+func EmitToolCallBackgroundedUpdate(ctx context.Context, w ChatUpdateWriter, chatID string, update ToolCallUpdate) error {
 	update.UpdateType = UpdateTypeToolCall
 	update.Status = ToolCallStatusBackgrounded
 	data, err := MarshalUpdate(update)
 	if err != nil {
 		return fmt.Errorf("failed to marshal tool call backgrounded update: %w", err)
 	}
-	return r.CreateChatUpdate(ctx, chatID, UpdateTypeToolCall, EntityIDForToolBackgrounded(update.ToolCallID), data)
+	return w.CreateChatUpdate(ctx, chatID, UpdateTypeToolCall, EntityIDForToolBackgrounded(update.ToolCallID), data)
 }
