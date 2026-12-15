@@ -149,7 +149,7 @@ func TestRepositoryWritePushesAreRecordedByCommitNotBlob(t *testing.T) {
 				assert.Equal(t, []string{"push"}, c.Events)
 				assert.Equal(t, "blog/post", c.Branch)
 			}
-			rec := writeledger.New(writeledger.Deps{Store: store})
+			rec := writeledger.New(writeledger.Deps{Store: store, Runs: writeledger.NewRuns(repo.ORM()), Workflows: workflowsOf(repo), PRLinks: &writeledger.MockPRLinker{}, Now: time.Now})
 			_, err := rec.Wrap(inner).RunAuthenticated(ctx, githubManifest(), action(id, true),
 				map[string]any{"owner": "acme", "repo": "site", "branch": "blog/post", "sha": "old-sha"}, nil,
 				httpaction.CallSite{NodeID: "publish", ActingIdentity: httpaction.IdentityApp})
@@ -275,7 +275,7 @@ func TestTheLedgerRecordsWhoTheWriteWasMadeAs(t *testing.T) {
 	repo := db.NewTestRepo(t)
 	ctx := context.Background()
 	store := ledgerOf(repo)
-	rec := writeledger.New(writeledger.Deps{Store: store, Runs: writeledger.NewRuns(repo.ORM()), Workflows: workflowsOf(repo)})
+	rec := writeledger.New(writeledger.Deps{Store: store, Runs: writeledger.NewRuns(repo.ORM()), Workflows: workflowsOf(repo), PRLinks: &writeledger.MockPRLinker{}, Now: time.Now})
 	runner := &fakeRunner{result: &httpaction.Result{StatusCode: 201, Data: map[string]any{"id": int64(11)}}}
 
 	for id, tc := range map[string]struct{ identity, want string }{
