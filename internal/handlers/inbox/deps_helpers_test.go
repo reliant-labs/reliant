@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
 )
 
@@ -19,8 +20,12 @@ func noRecoveries() Recoveries {
 
 // realDeps is Deps over a real database: its stores are the generated ones.
 func realDeps(repo *db.Repo) Deps {
+	pins, err := catalogpin.New(catalogpin.Deps{DB: repo.ORM()})
+	if err != nil {
+		panic(err)
+	}
 	return Deps{
-		Repo:          repo,
+		Repo:          catalogpin.WithRepo(repo, pins),
 		Chats:         store.NewChatsWithActivityExtStore(repo.ORM()),
 		ProjectRows:   store.NewProjectExtStore(repo.ORM()),
 		Machines:      store.NewDaemonExtStore(repo.ORM()),

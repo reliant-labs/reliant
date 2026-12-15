@@ -66,6 +66,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	"github.com/reliant-labs/reliant/internal/workflow"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	typedconfig "github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -401,8 +403,11 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	// The launcher a trigger fire launches through, built the way the worker
 	// builds it (internal/app NewRunLauncher). nil prober: triggers never ask for a
 	// greenfield probe.
+	// One catalog-pins service, as in production: the launcher and the worker
+	// share its cache.
+	pins := catalogpintest.New(t, s.Repo)
 	pause := workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: s.Temporal, Store: s.Repo, Workflows: store.NewWorkflowExtStore(s.Repo.ORM())})
-	triggerLauncher := launch.New(launch.Deps{Store: s.Repo, Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), Installs: daemonplacement.NewRecords(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(s.Repo), Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: s.Repo, Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
+	triggerLauncher := launch.New(launch.Deps{Store: catalogpin.WithRepo(s.Repo, pins), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), Installs: daemonplacement.NewRecords(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(s.Repo), Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: s.Repo, Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
 
 	progress := &atomic.Int64{}
 	temporalWorker, _, err := workersetup.NewWorker(&workersetup.Config{
@@ -420,6 +425,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		DriverResolver:  resolver,
 		TaskQueueSuffix: taskQueueSuffix,
 		TriggerLauncher: triggerLauncher,
+		CatalogPins:     pins,
 		// Counts the story's progress for its waits (waitClock).
 		WorkflowInterceptors: []interceptor.WorkerInterceptor{&progressInterceptor{n: progress}},
 	})
@@ -450,7 +456,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		StepExecutions:   store.NewStepExecutionExtStore(s.Repo.ORM()),
 		Logger:           slog.Default(),
 		Config:           &typedconfig.Config{},
-		Repo:             rowreads.WithRepo(s.Repo),
+		Repo:             catalogpin.WithRepo(s.Repo, pins),
 		Writer:           s.Repo,
 		TriggerReads:     store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Chats:            chataccess.NewFromORM(s.Repo.ORM()),
@@ -504,7 +510,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	triggerSvc, err := trigger.New(trigger.Deps{
 		Logger:         slog.Default(),
 		Config:         &typedconfig.Config{},
-		Repo:           rowreads.WithRepo(s.Repo),
+		Repo:           catalogpin.WithRepo(s.Repo, pins),
 		Chats:          store.NewChatExtStore(s.Repo.ORM()),
 		Owners:         triggerOwners(t, s.Repo),
 		Firings:        store.NewTriggerEventExtStore(s.Repo.ORM()),

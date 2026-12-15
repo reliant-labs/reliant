@@ -32,6 +32,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -90,7 +92,8 @@ func TestLoadedToolSurvivesACoarseRestartFromTheCheckpoint(t *testing.T) {
 	resume := v2.ResumeInputFromDurableState(ctx, struct {
 		*db.Repo
 		store.ToolCallExtStore
-	}{repo, store.NewToolCallExtStore(repo.ORM())}, chatID, chatID)
+		catalogpin.Service
+	}{repo, store.NewToolCallExtStore(repo.ORM()), catalogpintest.New(t, repo)}, chatID, chatID)
 	require.Equal(t, "agent_loop", resume.NodeID, "the checkpoint run 1 wrote")
 	require.Equal(t, 1, resume.LoopIteration, "turn N+1's iteration")
 
@@ -238,6 +241,7 @@ func newGrantsWorker(t *testing.T, env *testsuite.TestWorkflowEnvironment, repo 
 
 	deps := &Activities{
 		Repo:           repo,
+		CatalogPins:    catalogpintest.New(t, repo),
 		Threads:        threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}),
 		ToolsFactory:   tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo}),
 		ToolExecutor:   executor,

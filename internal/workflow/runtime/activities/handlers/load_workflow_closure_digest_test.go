@@ -14,7 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 )
 
@@ -69,8 +69,8 @@ func TestLoadWorkflowActivity_RootLoadRecordsAClosureDigest(t *testing.T) {
 		State: db.ChatStateIdle, ActiveDaemonID: &cicd,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
-	statuses := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
+	statuses := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, repo)))
 	start := func(ref, pin string) (*LoadWorkflowOutput, *db.RunWorkflowSource) {
 		t.Helper()
 		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: ref, CatalogPin: pin, Root: true})
@@ -192,7 +192,7 @@ func TestLoadWorkflowActivity_AccountRootHasAClosureDigest(t *testing.T) {
 	create("kid", child)
 	create("sync", parent)
 
-	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 	digestOf := func() string {
 		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "sync", Root: true})
 		require.NoError(t, err)
@@ -259,7 +259,7 @@ func TestLoadWorkflowActivity_ClosureDigestCoversPinnedProjectPresets(t *testing
 		State: db.ChatStateIdle, ActiveDaemonID: &cicd,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 	start := func(ref, pin string) (string, string) {
 		t.Helper()
 		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: ref, CatalogPin: pin, Root: true})

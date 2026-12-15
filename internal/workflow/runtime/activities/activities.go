@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	"go.temporal.io/sdk/client"
 )
@@ -29,6 +30,10 @@ import (
 // Unlike V1, it has NO methods - activities are separate structs
 type Activities struct {
 	Repo *db.Repo
+	// CatalogPins pins the catalog a run starts with and reads it back
+	// (catalogpin.Service): every store an activity resolves workflows
+	// through reads its pins here. Required with Repo.
+	CatalogPins catalogpin.Service
 	// TransitionMessages writes the best-effort workflow transition note.
 	TransitionMessages handlers.TransitionMessageWriter
 	// GreenfieldMessages writes hidden greenfield guidance.

@@ -6,14 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // An interrupted stream must CANCEL the tool calls it opened, durably.
@@ -39,7 +38,7 @@ func TestInterruptedStream_CancelsItsInFlightToolCalls(t *testing.T) {
 	repo := f.h.Repo()
 	ctx := context.Background()
 
-	activityInstance := &CallLLMActivity{repo: rowreads.WithRepo(repo)}
+	activityInstance := &CallLLMActivity{repo: catalogpintest.Repo(t, repo)}
 	state := &streamProcessingState{blockStates: NewBlockStreamState()}
 
 	// The provider opens a tool call. Input is still empty at tool_use_start,
@@ -81,7 +80,7 @@ func TestInterruptedStream_DoesNotCancelCallsThatCompleted(t *testing.T) {
 	repo := f.h.Repo()
 	ctx := context.Background()
 
-	activityInstance := &CallLLMActivity{repo: rowreads.WithRepo(repo)}
+	activityInstance := &CallLLMActivity{repo: catalogpintest.Repo(t, repo)}
 	state := &streamProcessingState{blockStates: NewBlockStreamState()}
 
 	const finishedID = "toolu_finished_before_pause"
@@ -131,7 +130,7 @@ func TestInterruptedStream_RespectsAnAlreadyTerminalRow(t *testing.T) {
 	repo := f.h.Repo()
 	ctx := context.Background()
 
-	activityInstance := &CallLLMActivity{repo: rowreads.WithRepo(repo)}
+	activityInstance := &CallLLMActivity{repo: catalogpintest.Repo(t, repo)}
 	state := &streamProcessingState{blockStates: NewBlockStreamState()}
 
 	const callID = "toolu_completed_in_the_race_window"

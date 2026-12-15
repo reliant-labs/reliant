@@ -55,13 +55,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
 	"github.com/reliant-labs/reliant/internal/questions"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	"github.com/reliant-labs/reliant/internal/workflow"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	typedconfig "github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -323,7 +324,9 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 
 	// Production worker registration path — the same code the real worker
 	// binary runs. This is what makes the captured histories representative.
+	pins := catalogpintest.New(t, s.Repo)
 	temporalWorker, _, err := workersetup.NewWorker(&workersetup.Config{
+		CatalogPins:     pins,
 		TemporalClient:  s.Temporal,
 		Database:        s.Repo,
 		StreamingHub:    hub,
@@ -364,7 +367,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 		StepExecutions:    store.NewStepExecutionExtStore(s.Repo.ORM()),
 		Logger:            slog.Default(),
 		Config:            &typedconfig.Config{},
-		Repo:              rowreads.WithRepo(s.Repo),
+		Repo:              catalogpin.WithRepo(s.Repo, pins),
 		Writer:            s.Repo,
 		TriggerReads:      store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Chats:             chataccess.NewFromORM(s.Repo.ORM()),

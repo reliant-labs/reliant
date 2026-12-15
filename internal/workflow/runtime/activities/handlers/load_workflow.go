@@ -257,11 +257,7 @@ func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input
 		return src, nil
 	}
 	src.CatalogPin = wfCtx.catalogPin
-	pinned, ok := a.repo.(workflowsource.PinnedStore)
-	if !ok {
-		return src, fmt.Errorf("this store cannot read catalog %s", wfCtx.catalogPin)
-	}
-	catalog, found, err := pinned.GetPinnedProjectCatalog(ctx, wfCtx.catalogPin)
+	catalog, found, err := a.repo.GetPinnedProjectCatalog(ctx, wfCtx.catalogPin)
 	if err != nil {
 		return src, err
 	}
@@ -524,6 +520,7 @@ func loadBuiltinWorkflow(name string) (*reliantv1.Workflow, error) {
 // it has one, else its machine's (workflowsource.ProjectPresets).
 func projectPresets(ctx context.Context, repo interface {
 	GetProjectPresetsJSON(ctx context.Context, projectID string) (*string, error)
+	workflowsource.PinnedStore
 }, projectID, daemonID, pin string) ([]cfg.StoredPreset, error) {
 	if pin != "" {
 		return workflowsource.PinnedPresets(ctx, repo, pin)

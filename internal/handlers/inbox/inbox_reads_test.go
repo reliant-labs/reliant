@@ -21,11 +21,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // countingRepo counts the reads a workflow resolution makes.
 type countingRepo struct {
-	*db.Repo
+	catalogpin.Repo
 	catalogs, drafts, draftBatches atomic.Int64
 }
 
@@ -94,7 +96,7 @@ func TestListInbox_ReadsEachCatalogOnce(t *testing.T) {
 	}
 	direct := f.list(t, nil)
 
-	counting := &countingRepo{Repo: f.repo}
+	counting := &countingRepo{Repo: catalogpintest.Repo(t, f.repo)}
 	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(counting)))
 	got := f.list(t, nil)
 	t.Logf("reads: catalogs=%d drafts=%d draft batches=%d", counting.catalogs.Load(), counting.drafts.Load(), counting.draftBatches.Load())
@@ -150,9 +152,9 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 		}))
 	}
 
-	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(noDraftBatchRepo{f.repo})))
+	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(noDraftBatchRepo{catalogpintest.Repo(t, f.repo)})))
 	alone := f.list(t, nil)
-	counting := &countingRepo{Repo: f.repo}
+	counting := &countingRepo{Repo: catalogpintest.Repo(t, f.repo)}
 	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(counting)))
 	batched := f.list(t, nil)
 
@@ -164,7 +166,7 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 
 // noDraftBatchRepo is the repository without its batched draft read: the
 // method of that name does not match, so resolution reads each draft alone.
-type noDraftBatchRepo struct{ *db.Repo }
+type noDraftBatchRepo struct{ catalogpin.Repo }
 
 func (noDraftBatchRepo) GetWorkflowDraftsBySlugs() {}
 
@@ -195,7 +197,7 @@ func TestPrefetchActivationDraftsIsolatesOwners(t *testing.T) {
 			&core.Trigger{UserID: owner, Workflow: "release"},
 			&core.Trigger{UserID: owner, Workflow: "private"})
 	}
-	counting := &countingRepo{Repo: f.repo}
+	counting := &countingRepo{Repo: catalogpintest.Repo(t, f.repo)}
 	r := launch.NewRequestResolver(counting)
 	triggers.PrefetchActivationDrafts(member, r, activations, "test")
 	require.EqualValues(t, 2, counting.draftBatches.Load(), "one batch per owner, not per slug")
@@ -241,7 +243,7 @@ func TestPrefetchedDraftsAreAuthorizedPerLookup(t *testing.T) {
 	}))
 
 	for _, prefetchCtx := range []context.Context{member, left} {
-		r := launch.NewRequestResolver(f.repo)
+		r := launch.NewRequestResolver(catalogpintest.Repo(t, f.repo))
 		require.NoError(t, launch.PrefetchWorkflowDrafts(prefetchCtx, r, f.userID, []string{"release"}))
 		for _, c := range []struct {
 			ctx     context.Context

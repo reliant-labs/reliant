@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // legacyEpisodes is the Inbox's firings as it read them before InboxEpisodes:
@@ -67,7 +68,7 @@ func (f *inboxFixture) inboxWithFirings(t *testing.T, firings Firings) *Service 
 	t.Helper()
 	d := realDeps(f.repo)
 	d.Firings = firings
-	d.Storage = realStorage(f.repo)
+	d.Storage = realStorage(catalogpintest.Repo(t, f.repo))
 	return NewTestInbox(t, withDeps(d))
 }
 

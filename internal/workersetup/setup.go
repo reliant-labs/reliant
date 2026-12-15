@@ -43,6 +43,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
 	"github.com/reliant-labs/reliant/internal/version"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	v2activities "github.com/reliant-labs/reliant/internal/workflow/runtime/activities"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
@@ -77,6 +78,10 @@ type Config struct {
 	// Required dependencies
 	TemporalClient client.Client
 	Database       *db.Repo
+	// CatalogPins pins and reads the workflow catalogs runs start with
+	// (catalogpin.Service), and holds the process's cache of them: pass the
+	// process's one. Nil builds one over Database for this worker.
+	CatalogPins catalogpin.Service
 	// TransitionMessages writes workflow transition notes; nil skips the note.
 	TransitionMessages handlers.TransitionMessageWriter
 	// GreenfieldMessages writes hidden greenfield guidance.
@@ -297,8 +302,15 @@ func sdkClient(c client.Client) client.Client {
 func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	// Create activity registry
 	var workflows v2.WorkflowRows
+	pins := cfg.CatalogPins
 	if cfg.Database != nil {
 		workflows = store.NewWorkflowExtStore(cfg.Database.ORM())
+		if pins == nil {
+			var err error
+			if pins, err = catalogpin.NewInstrumented(catalogpin.Deps{DB: cfg.Database.ORM()}); err != nil {
+				return nil, nil, fmt.Errorf("catalog pins: %w", err)
+			}
+		}
 	}
 	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: cfg.Database, Workflows: workflows})
 	if cfg.StopNudges != nil {
@@ -320,6 +332,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		cfg.TemporalClient,
 		cfg.ConfigProvider,
 	)
+	activityDeps.CatalogPins = pins
 
 	activityDeps.TransitionMessages = cfg.TransitionMessages
 	activityDeps.GreenfieldMessages = cfg.GreenfieldMessages
@@ -339,7 +352,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.SecretRequests = cfg.SecretRequests
 	serverActions := cfg.ServerActions
 	if serverActions.Resolver == nil && cfg.Database != nil {
-		serverActions.Resolver = handlers.NewServerActionResolver(cfg.Database, store.NewWorkflowExtStore(cfg.Database.ORM()))
+		serverActions.Resolver = handlers.NewServerActionResolver(catalogpin.WithRepo(cfg.Database, pins), store.NewWorkflowExtStore(cfg.Database.ORM()))
 	}
 	dispatcher, err := serveraction.NewDispatcher(serverActions)
 	if err != nil {
@@ -409,7 +422,10 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	// An activation of a workflow-declared trigger fires from the
 	// declaration as it is now; every fire path reads it through the same
 	// resolution run start uses.
-	declarations := triggers.LaunchWorkflows{Repo: cfg.Database}
+	var declarations triggers.LaunchWorkflows
+	if cfg.Database != nil {
+		declarations = triggers.LaunchWorkflows{Repo: catalogpin.WithRepo(cfg.Database, pins), Pinner: pins}
+	}
 	// A workflow's `check:` (workflowcheck): an event fire opens the check
 	// and the run reports its start and end through these activities. They
 	// only record; the worker's check syncer writes GitHub.

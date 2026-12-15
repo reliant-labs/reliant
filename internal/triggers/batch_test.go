@@ -15,12 +15,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // countingRepo is the real repository, counting its catalog pins and pinned
 // snapshot reads. failPins fails that many pins first, as a transient error.
 type countingRepo struct {
-	*db.Repo
+	catalogpin.Repo
 
 	mu          sync.Mutex
 	pins        int
@@ -85,8 +87,8 @@ func webhookEvent(trig *core.Trigger, delivery string) InboundEvent {
 // and reads on its own.
 func TestABatchPinsAndReadsTheCatalogOncePerScope(t *testing.T) {
 	p := newProvenanceProject(t)
-	repo := &countingRepo{Repo: p.repo}
-	intake := NewIntake(NewStores(p.repo), &recordingStarter{}, "").WithWorkflows(LaunchWorkflows{Repo: repo})
+	repo := &countingRepo{Repo: catalogpintest.Repo(t, p.repo)}
+	intake := NewIntake(NewStores(p.repo), &recordingStarter{}, "").WithWorkflows(LaunchWorkflows{Repo: repo, Pinner: repo})
 	trigs := p.webhookTriggers(t, 5)
 
 	batch := NewBatch()
@@ -124,8 +126,8 @@ func TestABatchPinsAndReadsTheCatalogOncePerScope(t *testing.T) {
 // event (GitHub never redelivers on its own).
 func TestABatchDoesNotShareAFailedRead(t *testing.T) {
 	p := newProvenanceProject(t)
-	repo := &countingRepo{Repo: p.repo, failPins: 1}
-	intake := NewIntake(NewStores(p.repo), &recordingStarter{}, "").WithWorkflows(LaunchWorkflows{Repo: repo})
+	repo := &countingRepo{Repo: catalogpintest.Repo(t, p.repo), failPins: 1}
+	intake := NewIntake(NewStores(p.repo), &recordingStarter{}, "").WithWorkflows(LaunchWorkflows{Repo: repo, Pinner: repo})
 	trigs := p.webhookTriggers(t, 3)
 
 	batch := NewBatch()
@@ -142,14 +144,17 @@ func TestABatchDoesNotShareAFailedRead(t *testing.T) {
 	assert.Equal(t, 2, pins, "pinned again after the failure, then shared")
 }
 
-// A resolver the batch cannot front (not a LaunchWorkflows, or over a store
-// that cannot pin) is used as it is.
+// A resolver the batch cannot front (not a LaunchWorkflows, or one that does
+// not pin) is used as it is.
 func TestABatchLeavesAResolverItCannotFrontAlone(t *testing.T) {
 	batch := NewBatch()
 	plain := fakeWorkflows{}
 	assert.Equal(t, WorkflowResolver(plain), batch.workflows(plain))
+	unpinned := LaunchWorkflows{Repo: &countingRepo{}}
+	assert.Equal(t, WorkflowResolver(unpinned), batch.workflows(unpinned), "a resolver that does not pin")
 	var none *Batch
-	lw := LaunchWorkflows{Repo: &countingRepo{}}
+	repo := &countingRepo{}
+	lw := LaunchWorkflows{Repo: repo, Pinner: repo}
 	assert.Equal(t, WorkflowResolver(lw), none.workflows(lw), "a nil batch memoizes nothing")
 	fronted, ok := batch.workflows(lw).(LaunchWorkflows)
 	require.True(t, ok, "a fronted resolver is still a LaunchWorkflows, which PinnedTo binds")

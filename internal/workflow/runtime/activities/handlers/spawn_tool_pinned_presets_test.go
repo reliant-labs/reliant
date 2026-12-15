@@ -6,14 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // The spawn tool describes the presets a run will spawn with: those of the
@@ -49,12 +48,13 @@ func TestSpawnToolDescribesThePresetsOfTheRunsCatalog(t *testing.T) {
 		require.NoError(t, err)
 	}
 	push(cicd, now.Add(-time.Hour), "Reviews v1")
-	pin, err := repo.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID, DaemonID: cicd, UserID: userID})
+	pinned := catalogpintest.Repo(t, repo)
+	pin, err := pinned.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID, DaemonID: cicd, UserID: userID})
 	require.NoError(t, err)
 	push(cicd, now, "Reviews v2")
 	push(laptop, now.Add(time.Minute), "Reviews from the laptop")
 
-	activity := &CallLLMActivity{repo: rowreads.WithRepo(repo)}
+	activity := &CallLLMActivity{repo: pinned}
 	describe := func(source spawnPresetSource) string {
 		t.Helper()
 		spawn := activity.getSpawnTool(ctx, source, &SpawnConfig{Presets: []string{"reviewer"}})

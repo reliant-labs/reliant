@@ -20,6 +20,7 @@ import (
 	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
 
@@ -52,7 +53,7 @@ func TestGetWorkflow_AgreesWithRunResolution(t *testing.T) {
 		ProjectWorkflowsJSON: &storedJSON, PushedAt: now, CreatedAt: now, UpdatedAt: now,
 	}))
 
-	run, err := workflowsource.Resolve(ctx, repo, workflowsource.Options{UserID: "test-user", ProjectID: projectID}, "shared-flow")
+	run, err := workflowsource.Resolve(ctx, catalogpintest.Repo(t, repo), workflowsource.Options{UserID: "test-user", ProjectID: projectID}, "shared-flow")
 	require.NoError(t, err)
 
 	svc := NewTestWorkflow(t, WithWorkflowDeps(Deps{Repo: rowreads.WithRepo(repo), Triggers: &MockTriggers{}, Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo)}))

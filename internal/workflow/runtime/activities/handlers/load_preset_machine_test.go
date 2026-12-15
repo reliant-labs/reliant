@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // A child node's preset, applied at run time, is the run's machine's: the
@@ -56,7 +57,7 @@ func TestLoadPresetParams_ReadsTheRunsMachinesPreset(t *testing.T) {
 		}))
 		return id
 	}
-	load := NewLoadPresetParamsActivity(repo)
+	load := NewLoadPresetParamsActivity(catalogpintest.Repo(t, repo))
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
 	env.RegisterActivity(load.Execute)
 	mode := func(chatID string) any {

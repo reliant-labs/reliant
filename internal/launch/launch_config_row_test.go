@@ -7,13 +7,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // wholeConfigRowCounter counts reads of the whole project config record. The
@@ -23,8 +23,7 @@ import (
 // read of the whole row through any path the Launcher hands its store to is
 // still there to be counted.
 type wholeConfigRowCounter struct {
-	*db.Repo
-	rowreads.Reads
+	catalogpin.Repo
 
 	mu    sync.Mutex
 	reads int
@@ -51,7 +50,7 @@ func TestLaunchChatStartReadsOnlyTheConfigColumnsItNeeds(t *testing.T) {
 		ProjectPresetsJSON: &presets, ProjectSkillsJSON: &skills,
 	}))
 
-	counter := &wholeConfigRowCounter{Repo: repo, Reads: rowreads.Of(repo)}
+	counter := &wholeConfigRowCounter{Repo: catalogpintest.Repo(t, repo)}
 	starter := &fakeStarter{}
 	launcher, _ := newTestLauncher(t, counter, starter)
 

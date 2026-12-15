@@ -7,13 +7,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // launchConcurrently runs one launch per (user, project) pair at once and
@@ -68,7 +67,7 @@ func TestSixteenConcurrentStartChatsAllSucceedFirstTime(t *testing.T) {
 			t.Parallel()
 			repo, cleanup := db.SetupTestDB(t)
 			t.Cleanup(cleanup)
-			launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+			launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 
 			userIDs := make([]string, launches)
 			projectIDs := make([]string, launches)
@@ -106,7 +105,7 @@ func TestConcurrentStartChatsTakeNoPredicateLocks(t *testing.T) {
 
 	repo, raw, cleanup := db.SetupTestDBWithRawDB(t)
 	t.Cleanup(cleanup)
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 	ctx := context.Background()
 	userID := "siread-user-" + uuid.NewString()[:8]
 	projectID := seedLaunchUser(t, repo, userID)

@@ -8,13 +8,15 @@ import (
 	"github.com/reliant-labs/reliant/internal/connectiongrants"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 )
 
 // connectionGrants is the grants of host-pinned connections over repo
 // (internal/connectiongrants): who may use a connection, the access
 // requests and the digest an administrator reviews. It reads and writes
 // nothing for a connection that is not host-pinned.
-func connectionGrants(repo *db.Repo) (*connectiongrants.Service, error) {
+func connectionGrants(repo *db.Repo, pins catalogpin.Service) (*connectiongrants.Service, error) {
 	orm := repo.ORM()
 	return connectiongrants.New(connectiongrants.Deps{
 		Connections: store.NewConnectionExtStore(orm),
@@ -24,8 +26,8 @@ func connectionGrants(repo *db.Repo) (*connectiongrants.Service, error) {
 		Projects:    store.NewProjectExtStore(orm),
 		Runs:        store.NewWorkflowExtStore(orm),
 		Chats:       store.NewChatsWithActivityExtStore(orm),
-		Source:      repo,
-		Pins:        repo,
+		Source:      catalogpin.WithRepo(repo, pins),
+		Pins:        pins,
 		Tx:          repo,
 		Cards:       repo,
 		Approvals:   store.NewApprovalExtStore(orm),
@@ -36,3 +38,10 @@ func connectionGrants(repo *db.Repo) (*connectiongrants.Service, error) {
 // connectionGrantCards is approval.ConnectionGrantDecider over the grants
 // service.
 type connectionGrantCards struct{ *connectiongrants.Service }
+
+// launchWorkflows is the trigger declarations resolved over repo: a firing
+// pins its catalog, and every later read of the firing reads that pin,
+// through pins (catalogpin).
+func launchWorkflows(repo *db.Repo, pins catalogpin.Service) triggers.LaunchWorkflows {
+	return triggers.LaunchWorkflows{Repo: catalogpin.WithRepo(repo, pins), Pinner: pins}
+}

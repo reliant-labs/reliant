@@ -77,6 +77,13 @@ type Catalog struct {
 
 var _ workflowsource.Store = (*Catalog)(nil)
 
+// GetPinnedProjectCatalog reads no pin: a catalog is a listing's snapshot of
+// the live workflows, and a pinned scope resolved through it fails as through
+// any store that cannot read pins.
+func (c *Catalog) GetPinnedProjectCatalog(context.Context, string) (*db.PinnedCatalog, bool, error) {
+	return nil, false, workflowsource.ErrNoPinnedCatalogs
+}
+
 // Load reads the user's workflows and the project's synced
 // workflows, concurrently. Read failures are kept, not returned: a listing
 // still shows the sources that did load, and a resolution that needs a

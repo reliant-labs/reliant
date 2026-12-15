@@ -51,21 +51,45 @@ type DraftReads interface {
 	GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error)
 }
 
-// Store is every repository read resolution makes.
+// Store is every repository read resolution makes: a scope with a catalog
+// pin reads the pinned catalog (PinnedStore), every other one the project's
+// live workflows and the owner's own.
 type Store interface {
 	ProjectStore
 	DraftReads
+	PinnedStore
 }
 
 type composedStore struct {
 	ProjectStore
 	DraftReads
+	pins PinnedStore
 }
 
 // NewStore is the Store made of a project's synced workflows and a user's own.
+// It reads no pinned catalog: a pinned scope resolved through it fails, as
+// resolution fails any store that cannot read the run's pin. NewPinnedStore
+// is the one that can.
 func NewStore(projects ProjectStore, drafts DraftReads) Store {
 	return composedStore{ProjectStore: projects, DraftReads: drafts}
 }
+
+// NewPinnedStore is NewStore that also reads pinned catalogs through pins
+// (catalogpin.Service).
+func NewPinnedStore(projects ProjectStore, drafts DraftReads, pins PinnedStore) Store {
+	return composedStore{ProjectStore: projects, DraftReads: drafts, pins: pins}
+}
+
+func (s composedStore) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
+	if s.pins == nil {
+		return nil, false, ErrNoPinnedCatalogs
+	}
+	return s.pins.GetPinnedProjectCatalog(ctx, pin)
+}
+
+// ErrNoPinnedCatalogs is what a store that reads no pinned catalogs answers a
+// pinned read with.
+var ErrNoPinnedCatalogs = errors.New("this store cannot read pinned workflow catalogs")
 
 // StoreError is a failure to READ a workflow, as opposed to one that is
 // absent or broken. The first is retryable; a verdict is not.
@@ -107,7 +131,7 @@ type Options struct {
 	// a builder test run, which must run the draft or nothing.
 	DraftRootOptional bool
 	// CatalogPin is the catalog the run started with
-	// (db.Repo.PinProjectCatalog). When set, the project's workflows and the
+	// (catalogpin.Service.PinProjectCatalog). When set, the project's workflows and the
 	// owner's account workflows come from that snapshot, not the live
 	// catalog of any machine or the owner's current workflows, so every load
 	// of one run reads one definition tree. A pin that is no longer stored
@@ -138,7 +162,8 @@ func ChatOptions(chat *core.Chat) Options {
 }
 
 // PinnedStore reads the catalog a run pinned at its start. found is false
-// when the pin is unknown (never stored, or pruned).
+// when the pin is unknown (never stored, or pruned). catalogpin.Service
+// satisfies it.
 type PinnedStore interface {
 	GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error)
 }
@@ -146,12 +171,11 @@ type PinnedStore interface {
 // pinnedCatalog reads a pin, refusing a store that cannot and a pin that is
 // gone: the run asked for the definitions it started with, and running any
 // other version in their place is exactly what the pin prevents.
-func pinnedCatalog(ctx context.Context, store any, pin string) (*db.PinnedCatalog, error) {
-	pinned, ok := store.(PinnedStore)
-	if !ok {
+func pinnedCatalog(ctx context.Context, pinned PinnedStore, pin string) (*db.PinnedCatalog, error) {
+	catalog, found, err := pinned.GetPinnedProjectCatalog(ctx, pin)
+	if errors.Is(err, ErrNoPinnedCatalogs) {
 		return nil, &StoreError{Err: fmt.Errorf("this store cannot read the run's pinned workflow catalog %s", pin)}
 	}
-	catalog, found, err := pinned.GetPinnedProjectCatalog(ctx, pin)
 	if err != nil {
 		return nil, &StoreError{Err: fmt.Errorf("read the run's pinned workflow catalog %s: %w", pin, err)}
 	}
@@ -162,7 +186,7 @@ func pinnedCatalog(ctx context.Context, store any, pin string) (*db.PinnedCatalo
 }
 
 // PinnedPresets is ProjectPresets for a run that pinned its catalog.
-func PinnedPresets(ctx context.Context, store any, pin string) ([]config.StoredPreset, error) {
+func PinnedPresets(ctx context.Context, store PinnedStore, pin string) ([]config.StoredPreset, error) {
 	catalog, err := pinnedCatalog(ctx, store, pin)
 	if err != nil {
 		return nil, err
@@ -172,7 +196,7 @@ func PinnedPresets(ctx context.Context, store any, pin string) ([]config.StoredP
 
 // pinnedSources is what a pinned run's refs resolve against: the project
 // index and the owner's account workflows as they were at the pin.
-func pinnedSources(ctx context.Context, store any, opts Options) (workflowref.Sources, error) {
+func pinnedSources(ctx context.Context, store PinnedStore, opts Options) (workflowref.Sources, error) {
 	catalog, err := pinnedCatalog(ctx, store, opts.CatalogPin)
 	if err != nil {
 		return workflowref.Sources{}, err

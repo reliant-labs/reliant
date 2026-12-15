@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
@@ -77,7 +76,7 @@ func (f *runEventFixture) finish(t *testing.T, status, outcome, errText string) 
 		Status: status, Thread: f.chatID, Outcome: outcome, Error: errText,
 	}
 	var out WorkflowStatusOutput
-	require.NoError(t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(f.h.Repo()))).Execute, input, &out))
+	require.NoError(t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, f.h.Repo()))).Execute, input, &out))
 }
 
 func (f *runEventFixture) events(t *testing.T) []*core.RunEvent {
@@ -191,7 +190,7 @@ func TestWorkflowStatus_ChildAndCancelledEmitNoRunEvent(t *testing.T) {
 		WorkflowName: "child", Status: "completed", Thread: f.chatID + "/child",
 	}
 	var out WorkflowStatusOutput
-	require.NoError(t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(f.h.Repo()))).Execute, input, &out))
+	require.NoError(t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, f.h.Repo()))).Execute, input, &out))
 	f.finish(t, "cancelled", "", "")
 	assert.Empty(t, f.events(t), "only a ROOT run finishing or failing is a workflow event")
 }

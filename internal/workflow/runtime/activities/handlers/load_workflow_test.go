@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // TestLoadBuiltinWorkflow tests that builtin:// prefix loads from embedded FS
@@ -110,7 +111,7 @@ nodes:
 		LastActive: now,
 	}))
 
-	activity := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 	output, err := activity.Execute(ctx, LoadWorkflowInput{
 		ChatID:       chatID,
 		WorkflowName: "get-it-right",
@@ -180,7 +181,7 @@ nodes:
 		LastActive: now,
 	}))
 
-	activity := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 
 	// Looking up by the YAML name should work even though slug differs
 	output, err := activity.Execute(ctx, LoadWorkflowInput{

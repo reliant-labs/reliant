@@ -15,10 +15,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/questions"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
@@ -165,12 +165,25 @@ func registerNodeTypeActivities() {
 	}
 }
 
+// pinnedRows is deps.Repo with its row reads and deps.CatalogPins; with no
+// Repo, a store whose every read fails, as rowreads.WithRepo(nil) is.
+func pinnedRows(deps *Activities) catalogpin.Repo {
+	if deps.Repo == nil {
+		return catalogpin.Repo{}
+	}
+	if deps.CatalogPins == nil {
+		panic("activities: RegisterAll requires Activities.CatalogPins beside Activities.Repo")
+	}
+	return catalogpin.WithRepo(deps.Repo, deps.CatalogPins)
+}
+
 // RegisterAll registers all runtime workflow activities with the Temporal worker registry.
 // Activity types and metadata are registered in init() for static analysis.
 // This function registers activity instances with their runtime dependencies.
 func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
-	// repoRows is the facade plus the by-id row reads the activities' stores name.
-	repoRows := rowreads.WithRepo(deps.Repo)
+	// repoRows is the facade plus the by-id row reads the activities' stores
+	// name, and the catalog pins every store that resolves workflows reads.
+	repoRows := pinnedRows(deps)
 	var workflowRuns handlers.WorkflowRuns
 	var toolCalls handlers.ToolCalls
 	var questionsByStep handlers.QuestionsByStep
@@ -355,7 +368,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		pauser = store.NewTriggerWritesExtStore(deps.Repo.ORM())
 		checkpoints = store.NewWorkflowCheckpointExtStore(deps.Repo.ORM())
 	}
-	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(deps.Repo, workspaceRows))
+	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(repoRows, workspaceRows))
 	v2.RegisterActivity(registry, handlers.NewPreflightDaemonCheckActivity(deps.Repo, launchEvents, workspaceRows, deps.ToolExecutor))
 	v2.RegisterActivity(registry, handlers.NewPreflightRequirementsActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.Connections).WithDaemonRouter(deps.DaemonRouter))
 	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(deps.Repo, launchEvents, workspaceRows, deps.ToolExecutor))
@@ -385,7 +398,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	v2.RegisterActivity(registry, handlers.NewSkippedStepActivity())
 	v2.RegisterActivity(registry, handlers.NewFetchThreadResultActivity(deps.Threads))
 	v2.RegisterActivity(registry, handlers.NewValidateThreadOwnershipActivity(repoRows))
-	v2.RegisterActivity(registry, handlers.NewLoadPresetParamsActivity(deps.Repo))
+	v2.RegisterActivity(registry, handlers.NewLoadPresetParamsActivity(repoRows))
 	v2.RegisterObservabilityActivity(registry, handlers.NewEmitToolCallStatusActivity(deps.Repo))
 	v2.RegisterActivity(registry, handlers.NewDrainAgentMessagesActivity(handlers.DrainAgentMessagesDeps{Store: repoRows, Mailbox: mailboxStore.queue, Threads: deps.Threads}))
 	v2.RegisterActivity(registry, handlers.NewEnqueueAgentMessageActivity(handlers.EnqueueAgentMessageDeps{Mailbox: mailboxStore.enqueue}))
