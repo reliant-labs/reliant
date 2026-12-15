@@ -63,7 +63,8 @@ var (
 )
 
 // Store is the queue state the lander reads and writes: every method is
-// *db.Repo's of the same name (internal/db/pipeline_*.go).
+// pipelinestore.Repo's of the same name (internal/db/pipeline_*.go,
+// internal/store/pipeline_*_repo_ext.go).
 type Store interface {
 	GetPipelineRepo(ctx context.Context, id string) (*core.PipelineRepo, error)
 	SetPipelineRepoQueueState(ctx context.Context, id string, version int64, state core.PipelineQueueState, pausedBy string) (*core.PipelineRepo, error)

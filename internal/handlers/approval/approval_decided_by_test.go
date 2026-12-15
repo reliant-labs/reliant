@@ -3,6 +3,7 @@ package approval_test
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"sync"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	approval "github.com/reliant-labs/reliant/internal/handlers/approval"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Every person's decision records who made it: the row's decided_by, and the
@@ -40,7 +42,11 @@ func TestDecisionsRecordWhoDecided(t *testing.T) {
 				updates = append(updates, u)
 				return nil
 			}
-			svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, Approvals: personApprovals(), Chats: personChats()}))
+			svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{
+				Logger: slog.Default(), Config: &config.Config{},
+				Repo: repo, Approvals: personApprovals(), Chats: personChats(),
+				Signals: &approval.MockSignaler{}, Connections: &approval.MockProposalConnections{},
+			}))
 
 			require.NoError(t, d.call(svc, asCaller(auth.CredentialSession)))
 

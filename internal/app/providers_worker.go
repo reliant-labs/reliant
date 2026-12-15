@@ -68,6 +68,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/pipeline/practions"
 	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
@@ -1124,7 +1125,7 @@ func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.Credentia
 		return nil, err
 	}
 	actions, err := practions.New(practions.Deps{
-		Store:  rowreads.WithRepo(d.DB),
+		Store:  pipelinestore.WithRepo(d.DB),
 		GitHub: &practions.CatalogGitHub{Catalog: catalog.MustBuiltin(), Runner: runner, Credentials: creds},
 		Files:  files,
 		Inbox: practions.QuestionInbox{
@@ -1281,7 +1282,7 @@ func NewTriggerDeliveryRelay(d TriggerDeliveryRelayDeps) (*TriggerDeliveryRelay,
 		// A base-branch push only leaves pipeline.yaml pending here: the
 		// worker's PipelineConfigRefresh reads it on a gate pool daemon,
 		// which webhook delivery never waits on.
-		records.Pipeline = repo
+		records.Pipeline = pipelinestore.WithRepo(repo)
 	}
 	if !records.Scope.Empty() || records.Pipeline != nil {
 		relay.WithDeliveryConsumer(webhook.PRRecordConsumer(prrecords.NewInstrumented(records)))

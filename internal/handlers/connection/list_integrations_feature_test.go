@@ -3,6 +3,7 @@ package connection_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -14,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	connection "github.com/reliant-labs/reliant/internal/handlers/connection"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // An integration gated behind a feature (IntegrationManifest.feature) is
@@ -37,12 +39,16 @@ func TestListIntegrations_FeatureGated(t *testing.T) {
 		},
 	}
 	withGate := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{
+		Logger: slog.Default(), Config: &config.Config{},
 		Connections: &connection.StubConnections{ListIntegrationsFunc: list, OrgIntegrationPoliciesFunc: func(context.Context, string, string, []string) (map[string]connections.IntegrationPolicy, error) {
 			return nil, nil
 		}},
 		Gate: gate,
 	}))
-	noGate := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Connections: &connection.StubConnections{ListIntegrationsFunc: list}}))
+	noGate := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{
+		Logger: slog.Default(), Config: &config.Config{},
+		Connections: &connection.StubConnections{ListIntegrationsFunc: list},
+	}))
 
 	ids := func(resp *connect.Response[pb.ListIntegrationsResponse]) []string {
 		var out []string

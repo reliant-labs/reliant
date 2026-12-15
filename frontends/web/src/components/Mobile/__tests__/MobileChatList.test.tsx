@@ -149,6 +149,7 @@ function chat(overrides: Partial<{
   unread: boolean;
   lastMessageAt: string;
   state: ChatState;
+  generalChat: boolean;
 }>) {
   return {
     id: "chat-default",
@@ -176,6 +177,16 @@ beforeEach(() => {
 });
 
 describe("MobileChatList", () => {
+  it("shows general history without a workspace heading even in a project scope", () => {
+    useChatListWithWorkspaces.mockImplementation((scope: string | null) => scope === null
+      ? listOf([chat({ id: "general", title: "General conversation", generalChat: true })])
+      : listOf([chat({ id: "project", title: "Project conversation" })]));
+    renderList();
+    expect(screen.getByText("General conversation")).toBeInTheDocument();
+    expect(screen.getByText("Project conversation")).toBeInTheDocument();
+    expect(screen.queryByText("Unknown workspace")).not.toBeInTheDocument();
+  });
+
   it("groups chats by worktree with the main workspace first", () => {
     useChatListWithWorkspaces.mockReturnValue(listOf([
         chat({ id: "c1", title: "Branch chat", worktreeId: "wt-feature", lastMessageAt: "2024-01-03T00:00:00.000Z" }),
@@ -323,6 +334,7 @@ describe("MobileChatList", () => {
     const newChat = within(header).getByLabelText("New chat");
     expect(search).toHaveAttribute("to", "/m/search");
     expect(newChat).toHaveAttribute("to", "/m/new");
+    expect(newChat).not.toHaveAttribute("search");
     // `☰  Chats  🔍  ✎`: search leads, compose ends the bar.
     expect(search.compareDocumentPosition(newChat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(header).getByRole("heading", { name: "Chats" })).toBeInTheDocument();
