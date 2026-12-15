@@ -9,7 +9,7 @@
  * release, Changes ramp, scale and restart markers.
  */
 
-import { MlSubjectKind, type GetMlInferenceServiceResponse, type MlEvent, type MlSeries } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { MlSubjectKind, type GetMlInferenceServiceResponse, type MlEvent, type MlInferenceService, type MlSeries } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
 import { MlFrame, MlRead } from "../MlParts";
 import {
@@ -45,7 +45,7 @@ import {
   type MlTabDef,
 } from "../kit";
 import { AlertsTab, CostTab } from "./CostAlertsTabs";
-import { byKey, deltaFor, fmtDelta, heatmapRows, kvTone, peakOf, relDelta, sloTone } from "./inferenceModel";
+import { byKey, deltaFor, fmtDelta, heatmapRows, isRayServe, kvTone, peakOf, rayRevisionLabel, rayServeState, relDelta, sloTone, type RayServeState } from "./inferenceModel";
 import { serviceSubject, SeriesTile, SYNC, useServingSeries } from "./parts";
 import { ReplicasTab } from "./ReplicasTab";
 import { RevisionsTab } from "./RevisionsTab";
@@ -55,7 +55,8 @@ import { ReleaseHealthPanel } from "./VerdictChecks";
 export function ServiceDetail({ serviceId }: { serviceId: string }) {
   const q = useMl("getMlInferenceService", { serviceId });
   const svc = q.data?.kind === "ok" ? q.data.data.service : undefined;
-  const title = svc ? `${svc.name} (${svc.env})` : serviceId;
+  const ray = svc && isRayServe(svc) ? rayServeState(q.data?.kind === "ok" ? q.data.data.revisions : []) : undefined;
+  const title = svc ? serviceTitle(svc) : serviceId;
   return (
     <MlFrame
       view="inference"
@@ -63,7 +64,10 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
       crumbs={[{ label: title }]}
       testId="ml-inference-service"
       meta={
-        svc && (
+        svc &&
+        (ray ? (
+          <RayServeMeta svc={svc} ray={ray} />
+        ) : (
           <span className="inline-flex flex-wrap items-center gap-2 text-ui text-ink-muted">
             <SubjectLink subject={{ kind: MlSubjectKind.REVISION, id: svc.revisionId }} mono>
               {`rev ${svc.release}`}
@@ -76,7 +80,7 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
             </span>
             {svc.comparing && <Chip>A/B running</Chip>}
           </span>
-        )
+        ))
       }
     >
       <MlRead query={q} what="this inference service">
@@ -88,7 +92,8 @@ export function ServiceDetail({ serviceId }: { serviceId: string }) {
 
 function ServiceBody({ d }: { d: GetMlInferenceServiceResponse }) {
   const svc = d.service!;
-  const subject = serviceSubject(svc.id, `${svc.name} (${svc.env})`);
+  const subject = serviceSubject(svc.id, serviceTitle(svc));
+  const ray = isRayServe(svc) ? rayServeState(d.revisions) : undefined;
   const current = d.revisions.find((r) => r.id === svc.revisionId);
   const ttftDelta = deltaFor(current, "TTFT p95");
   const eventsQ = useMlEvents(subject, { range: "24h" });
@@ -101,7 +106,8 @@ function ServiceBody({ d }: { d: GetMlInferenceServiceResponse }) {
 
   const tabs: MlTabDef[] = [
     { id: "overview", label: "Overview" },
-    { id: "engine", label: "Engine", tone: kvTone(svc.kvCacheRatio) === "danger" ? "warning" : undefined },
+    // Ray Serve has no inference engine metrics (no KV cache, batch or preemptions): no Engine tab.
+    ...(ray ? [] : [{ id: "engine", label: "Engine", tone: kvTone(svc.kvCacheRatio) === "danger" ? ("warning" as const) : undefined }]),
     { id: "replicas", label: "Replicas", count: d.replicas.length },
     { id: "revisions", label: "Revisions", count: d.revisions.length, ...(d.comparison ? { tone: "info" as const } : {}) },
     { id: "traces", label: "Traces" },
@@ -112,6 +118,9 @@ function ServiceBody({ d }: { d: GetMlInferenceServiceResponse }) {
 
   return (
     <div className="space-y-4">
+      {ray ? (
+        <RayServeKpis svc={svc} ray={ray} />
+      ) : (
       <KpiStrip
         items={[
           has(svc.sloAttainment)
@@ -138,6 +147,7 @@ function ServiceBody({ d }: { d: GetMlInferenceServiceResponse }) {
           },
         ]}
       />
+      )}
       {d.findingIds.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-muted" data-testid="ml-inference-findings">
           <span>Findings</span>
@@ -290,5 +300,61 @@ function EngineTab({ d, events }: { d: GetMlInferenceServiceResponse; events: re
         )}
       </MlRead>
     </div>
+  );
+}
+
+/** "<name> (<env>)"; a Ray Serve service, observed in a cluster rather than promoted to an env, is "<name> (<namespace>)". */
+export const serviceTitle = (svc: Pick<MlInferenceService, "id" | "runtime" | "name" | "env" | "project">) => `${svc.name} (${svc.env || (isRayServe(svc) ? svc.project : "")})`;
+
+/** A Ray Serve service's header: its state, the Ray cluster serving, the one being brought up, and where it was observed. */
+function RayServeMeta({ svc, ray }: { svc: MlInferenceService; ray: RayServeState }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2 text-ui text-ink-muted" data-testid="ml-inference-ray-meta">
+      <span title={ray.reason ? `KubeRay: ${ray.reason}` : undefined}>
+        <StatusDot tone={ray.tone} label={ray.label} />
+      </span>
+      {ray.active && (
+        <>
+          <span>·</span>
+          <SubjectLink subject={{ kind: MlSubjectKind.REVISION, id: ray.active.rev.id }} mono>
+            {`serving ${rayRevisionLabel(ray.active)}`}
+          </SubjectLink>
+        </>
+      )}
+      {ray.pending && (
+        <>
+          <span>·</span>
+          <SubjectLink subject={{ kind: MlSubjectKind.REVISION, id: ray.pending.rev.id }} mono>
+            {`pending ${rayRevisionLabel(ray.pending)}`}
+          </SubjectLink>
+        </>
+      )}
+      <span>·</span>
+      <span>{`${svc.runtime} on ${svc.clusterId}`}</span>
+    </span>
+  );
+}
+
+/**
+ * A Ray Serve service's headline numbers: what Ray Serve's HTTP metrics
+ * measure (requests, latency, errors over the control plane's 15-minute
+ * window) and its state. No tokens, KV cache, SLO, GPUs or cost: nothing
+ * reports them for a RayService, so they are not drawn at all.
+ */
+function RayServeKpis({ svc, ray }: { svc: MlInferenceService; ray: RayServeState }) {
+  return (
+    <KpiStrip
+      items={[
+        { label: "Requests/s now", value: fmtRps(svc.rps), sub: ray.serveEndpoints ? `${ray.serveEndpoints} Serve endpoints` : `Serve endpoints ${NOT_COLLECTED}`, hero: true },
+        { label: "e2e p95 · 15m", value: orNotCollected(svc.e2eP95Ms, fmtMs), sub: "Ray Serve HTTP latency" },
+        { label: "Errors · 15m", value: orNotCollected(svc.errorRatio, (v) => fmtPct(v, 2)), sub: "5xx of requests" },
+        {
+          label: "State",
+          value: ray.label,
+          tone: ray.tone,
+          sub: ray.pending ? `${ray.pending.cluster} ${ray.pending.head === "ready" ? "ready" : "coming up"}` : ray.reason || undefined,
+        },
+      ]}
+    />
   );
 }
