@@ -15,6 +15,7 @@ import { Laptop } from "lucide-react";
 
 import { buttonClasses } from "@/components/forge-ui/button";
 import { cn } from "@/lib/utils";
+import { newChatPath, withSearch } from "@/lib/paths";
 
 import { chatSetupPath } from "./onboardingGatePolicy";
 
@@ -50,6 +51,15 @@ export function SetUpChatsCard({
     </a>
   );
 
+  const regularHref = withSearch(newChatPath(), { general: 1 });
+  const regularLink = (
+    <a href={regularHref} onClick={(event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      onNavigate(regularHref);
+    }} className="inline-block rounded-md px-3 py-2 text-ui text-primary-ink hover:bg-foreground/5">Chat without a project</a>
+  );
+
   if (variant === "nav") {
     return (
       <section
@@ -59,7 +69,7 @@ export function SetUpChatsCard({
       >
         <p className="text-ui font-medium text-foreground">Set up chats</p>
         <p className="mt-0.5 text-ui text-muted-foreground">{SET_UP_CHATS_COPY}.</p>
-        <div className="mt-2">{link}</div>
+        <div className="mt-2 flex flex-wrap items-center gap-1">{link}{regularLink}</div>
       </section>
     );
   }
@@ -77,7 +87,7 @@ export function SetUpChatsCard({
           {SET_UP_CHATS_COPY}. Connect one to start chatting; your apps work without it.
         </p>
       </div>
-      {link}
+      <div className="flex flex-wrap items-center gap-1">{link}{regularLink}</div>
     </section>
   );
 }
