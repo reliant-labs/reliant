@@ -1,0 +1,286 @@
+# yours: printed by `forge obs digest --workflow`; edit it as you like.
+#
+# obs-digest: forge's health digest of one environment, filed on GitHub every
+# morning, where your coding agent and your team already look.
+#
+#   1. `reliant forge obs digest <env> --json` on this project's machine reads
+#      the env's issues, alerts, workloads, telemetry and the release check.
+#   2. One GitHub issue per env, titled "Health digest: <env>", holds the
+#      markdown report (`--format md`), replaced every run. Point an agent at
+#      it ("read the Health digest issue before you start"), or have it run
+#      `reliant forge obs digest <env>` itself for a report that is never stale.
+#   3. Every obs issue first seen or regressed in the range gets ONE GitHub
+#      issue, titled "obs <env> <issue id>: <title>". The workflow finds its own
+#      by that title among the open issues labelled with the label input, so a
+#      rerun files nothing twice; closing the GitHub issue and seeing the obs
+#      issue regress files a new one. At most 10 per run.
+#   4. A regressed env ends the run as failed, which puts it in your Reliant
+#      Inbox; a healthy one archives itself.
+#
+# The digest runs with this machine's forge sign-in (`reliant forge login`, or
+# the Reliant session the machine already has): a person's, or a token with
+# obs:read. GitHub writes are the activation's (the Reliant bot by default).
+#
+# Enable it on this project's machine (Workflows -> Library -> obs-digest ->
+# Enable, pick the repository and the env). `forge skill load
+# observability/digest` has the details.
+name: obs-digest
+title: Health digest
+description: >-
+  Every morning, runs forge obs digest for one environment on this project's machine, keeps one
+  GitHub issue per environment holding the report, and opens one GitHub issue for each obs issue
+  first seen or regressed since the run before. Printed by forge obs digest --workflow; yours to edit.
+automation_only: true
+concurrency:
+  max_running: 1
+requires:
+  tools: [reliant]
+  integrations: [github]
+inputs:
+  repository:
+    type: github.repository
+    required: true
+    description: The repository the digest and the issues are filed in.
+  env:
+    type: string
+    default: prod
+    description: The forge environment to report on.
+  since:
+    type: string
+    default: 24h
+    description: How far back each digest reads (a number and m, h or d). Match it to the schedule.
+  label:
+    type: string
+    default: forge-obs
+    description: The label on every issue this workflow files; it finds its own by it.
+triggers:
+  - name: daily
+    description: Every day at 07:00 UTC.
+    schedule:
+      cron: ["0 7 * * *"]
+      timezone: UTC
+    prompt: File the forge health digest on GitHub.
+entry: [facts]
+nodes:
+  # Every value a shell or a GitHub search sees is checked here first, against a
+  # pattern that cannot hold a quote, a $, a backtick or a newline.
+  - id: facts
+    type: compute
+    outputs:
+      valid: >-
+        {{ inputs.env.matches('^[a-z0-9][a-z0-9-]{0,62}$')
+        && inputs.since.matches('^[1-9][0-9]{0,3}[mhd]$')
+        && inputs.label.matches('^[A-Za-z0-9][A-Za-z0-9:._-]{0,49}$')
+        && inputs.repository.matches('^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$') }}
+      owner: "{{ inputs.repository.split('/')[0] }}"
+      repo: "{{ inputs.repository.split('/')[1] }}"
+      digest_title: "Health digest: {{ inputs.env }}"
+  - id: invalid
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      content: >-
+        Refused: env must be a forge env name, since a number and m, h or d, label a plain label name,
+        and repository owner/name.
+  # Exit 0 healthy, 1 regressed, 2 not enough signal: each prints the document.
+  - id: digest
+    type: run
+    timeout: 10m
+    args:
+      command: reliant forge obs digest '{{ inputs.env }}' --since '{{ inputs.since }}' --json
+  - id: report
+    type: run
+    timeout: 10m
+    args:
+      command: reliant forge obs digest '{{ inputs.env }}' --since '{{ inputs.since }}' --format md
+  - id: parse
+    type: compute
+    outputs:
+      ok: >-
+        {{ nodes.digest.exit_code in [0, 1, 2] && nodes.report.exit_code in [0, 1, 2]
+        && json.decode(nodes.digest.stdout).?schema.orValue('') == 'forge.obs.digest/v1' }}
+      health: "{{ json.decode(nodes.digest.stdout).?health.orValue('') }}"
+      reasons: "{{ json.decode(nodes.digest.stdout).?reasons.orValue([]) }}"
+      # The obs issues to file: new and regressed, each once.
+      issues: >-
+        {{ cel.bind(d, json.decode(nodes.digest.stdout).orValue({}),
+        d.?new_issues.orValue([]).map(i, {'kind': 'new', 'issue': i})
+        + d.?regressed_issues.orValue([]).map(i, {'kind': 'regressed', 'issue': i})) }}
+      error: >-
+        {{ 'forge obs digest exited ' + string(nodes.digest.exit_code) + ': '
+        + nodes.digest.stderr.substring(math.greatest(0, size(nodes.digest.stderr) - 1500)) }}
+  - id: broken
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      content: "{{ nodes.parse.error }}"
+  # The issues this workflow filed that are still open: the digest issue and one
+  # per obs issue, found by title. GitHub search indexes new issues within a
+  # minute or so, so a run a day never misses its own.
+  - id: find
+    type: action
+    uses: github/issue.search@1
+    with:
+      q: "repo:{{ inputs.repository }} is:issue is:open label:{{ inputs.label }}"
+      per_page: 100
+      sort: updated
+  - id: unsearchable
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      content: >-
+        Could not search {{ inputs.repository }} for the issues this workflow filed, so it filed none
+        (filing blind would file them twice): {{ nodes.find.error_code }} {{ nodes.find.content }}
+  - id: plan
+    type: compute
+    outputs:
+      digest_number: >-
+        {{ cel.bind(hits, nodes.find.data.?items.orValue([]).filter(i, i.title == nodes.facts.digest_title),
+        size(hits) > 0 ? hits[0].number : 0) }}
+      to_file: >-
+        {{ cel.bind(open, nodes.find.data.?items.orValue([]).map(i, i.title),
+        cel.bind(todo, nodes.parse.issues.filter(x,
+          !open.exists(t, t.startsWith('obs ' + inputs.env + ' ' + string(x.issue.id) + ':'))),
+        todo.slice(0, math.least(size(todo), 10)).map(x, {
+          'title': 'obs ' + inputs.env + ' ' + string(x.issue.id) + ': ' + untrustedText(string(x.issue.?title.orValue('')), 120),
+          'body': 'An obs issue ' + (x.kind == 'new' ? 'first seen' : 'regressed') + ' in **' + inputs.env + '**.\n\n'
+            + '- Issue: `' + string(x.issue.id) + '`\n'
+            + '- Service: ' + untrustedText(string(x.issue.?service.orValue('-')), 80) + '\n'
+            + '- Events: ' + string(x.issue.?events.orValue(0)) + '\n'
+            + '- First seen: ' + string(x.issue.?first_seen.orValue('-')) + ' in ' + untrustedText(string(x.issue.?first_version.orValue('-')), 80) + '\n'
+            + '- Last seen: ' + string(x.issue.?last_seen.orValue('-')) + ' in ' + untrustedText(string(x.issue.?last_version.orValue('-')), 80) + '\n'
+            + '- Culprit: ' + untrustedText(string(x.issue.?culprit.orValue('-')), 200) + '\n\n'
+            + 'Investigate: `reliant forge obs issue ' + string(x.issue.id) + ' ' + inputs.env + '`\n\n'
+            + 'Filed by the obs-digest workflow (`forge obs digest --workflow`). Close this issue once it is fixed;'
+            + ' if the obs issue regresses, a new one is filed.'}))) }}
+      body: "{{ nodes.report.stdout.substring(0, math.least(size(nodes.report.stdout), 60000)) }}"
+  - id: count
+    type: compute
+    outputs:
+      filing: "{{ size(nodes.plan.to_file) }}"
+  - id: file_issues
+    type: loop
+    parallel: true
+    items: "{{ nodes.plan.to_file }}"
+    on_failure: continue
+    propagate_outcome: true
+    inline:
+      entry: [create]
+      nodes:
+        - id: create
+          type: action
+          uses: github/issue.create@1
+          with:
+            owner: '{{ inputs.repository.split("/")[0] }}'
+            repo: '{{ inputs.repository.split("/")[1] }}'
+            title: "{{ iter.item.title }}"
+            body: "{{ iter.item.body }}"
+            labels: ["{{ inputs.label }}"]
+        - id: create_failed
+          type: save_message
+          condition: nodes.create.is_error == true
+          outcome: failure
+          args:
+            role: assistant
+            content: "Could not file {{ iter.item.title }}."
+      edges:
+        - from: create
+          default: create_failed
+  - id: update_digest
+    type: action
+    condition: nodes.plan.digest_number > 0
+    uses: github/issue.update@1
+    with:
+      owner: "{{ nodes.facts.owner }}"
+      repo: "{{ nodes.facts.repo }}"
+      issue_number: "{{ nodes.plan.digest_number }}"
+      body: "{{ nodes.plan.body }}"
+  - id: create_digest
+    type: action
+    condition: nodes.plan.digest_number == 0
+    uses: github/issue.create@1
+    with:
+      owner: "{{ nodes.facts.owner }}"
+      repo: "{{ nodes.facts.repo }}"
+      title: "{{ nodes.facts.digest_title }}"
+      body: "{{ nodes.plan.body }}"
+      labels: ["{{ inputs.label }}"]
+  - id: route
+    type: compute
+    outputs:
+      regressed: "{{ nodes.parse.health == 'regressed' }}"
+      # A GitHub write that failed: the digest issue, or an obs issue's.
+      unfiled: >-
+        {{ nodes.file_issues._failed
+        + (nodes.?update_digest.is_error.orValue(false) ? 1 : 0)
+        + (nodes.?create_digest.is_error.orValue(false) ? 1 : 0) }}
+  - id: not_filed
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      content: >-
+        {{ inputs.env }}: {{ nodes.parse.health }}, but {{ nodes.route.unfiled }} GitHub write(s) failed
+        (see the run's steps); the next run files what is missing.
+  - id: regressed
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      content: "{{ inputs.env }} regressed: {{ nodes.parse.reasons.join('; ') }}. The Health digest: {{ inputs.env }} issue has the report."
+  - id: done
+    type: save_message
+    args:
+      role: assistant
+      content: "{{ inputs.env }}: {{ nodes.parse.health }}{{ size(nodes.parse.reasons) > 0 ? ' (' + nodes.parse.reasons.join('; ') + ')' : '' }}. Filed {{ nodes.count.filing }} new issue(s)."
+edges:
+  - from: facts
+    cases:
+      - condition: nodes.facts.valid == true
+        to: [digest]
+    default: invalid
+  - from: digest
+    default: report
+  - from: report
+    default: parse
+  - from: parse
+    cases:
+      - condition: nodes.parse.ok == true
+        to: [find]
+    default: broken
+  - from: find
+    cases:
+      - condition: nodes.find.is_error == true
+        to: [unsearchable]
+    default: plan
+  - from: plan
+    default: count
+  - from: count
+    default: file_issues
+  - from: file_issues
+    default: update_digest
+  - from: update_digest
+    default: create_digest
+  - from: create_digest
+    default: route
+  - from: route
+    cases:
+      - condition: nodes.route.unfiled > 0
+        to: [not_filed]
+      - condition: nodes.route.regressed == true
+        to: [regressed]
+    default: done
+# Every failure above already ends the run in your Reliant Inbox; this says
+# where it stopped when a step itself fails (forge missing on the machine, a
+# GitHub outage).
+on_failure:
+  sequence:
+    - id: note
+      type: save_message
+      args:
+        role: assistant
+        display_style: warning
+        content: "The health digest of {{ inputs.env }} stopped at {{ failure.node_id }}: {{ failure.error }}"
