@@ -239,7 +239,7 @@ func TestReleaseRetryPublishesTheSavedBuild(t *testing.T) {
 		if reuseAt < 0 || buildAt < 0 || saveAt < 0 || r2At < 0 {
 			t.Fatalf("%s: want the reuse, build, save and publish steps; have %d %d %d %d", id, reuseAt, buildAt, saveAt, r2At)
 		}
-		if !(reuseAt < buildAt && buildAt < saveAt && saveAt < r2At) {
+		if reuseAt >= buildAt || buildAt >= saveAt || saveAt >= r2At {
 			t.Errorf("%s: want reuse (%d) < build (%d) < save %s (%d) < Upload to R2 (%d): a partial upload must come from a saved build", id, reuseAt, buildAt, artifact[id], saveAt, r2At)
 		}
 		if want := "artifacts?name=" + artifact[id] + `"`; !strings.Contains(j.Steps[reuseAt].Run, want) {
