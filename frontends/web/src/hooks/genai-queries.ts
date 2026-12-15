@@ -1,13 +1,16 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * React Query hooks for the GenAI lens and the AI sessions view: a trace's
- * scores (ScoresService.ListScores) and the AI sessions and users lists
- * (ObservabilityService.ListAISessions), both on their generated hooks.
+ * React Query hooks for the GenAI lens, the AI sessions view and the review
+ * inbox: a trace's scores (ScoresService.ListScores), the AI sessions and
+ * users lists (ObservabilityService.ListAISessions), and the annotation
+ * queues the caller reviews (ScoresService's queue rpcs), all on their
+ * generated hooks.
  *
- * Both are newer than the rest of the console's reads, so an older control
+ * All are newer than the rest of the console's reads, so an older control
  * plane answers Unimplemented. That is an answer, never retried: the lens
- * shows no scores, and the sessions view says the server cannot list them.
+ * shows no scores, and the sessions view and the inbox say the server cannot
+ * list them.
  */
 
 import { useCallback, useMemo } from "react";
@@ -15,9 +18,9 @@ import { Code, ConnectError } from "@connectrpc/connect";
 
 import type { ListAISessionsResponse } from "@/gen/controlplane/services/observability/v1/observability_pb";
 import { AISessionGrouping } from "@/gen/controlplane/services/observability/v1/observability_pb";
-import type { ListScoresResponse } from "@/gen/controlplane/services/scores/v1/scores_pb";
+import type { ListAnnotationQueuesResponse, ListScoresResponse } from "@/gen/controlplane/services/scores/v1/scores_pb";
 import { useListAISessions } from "@/hooks/controlplane/observability-service-hooks_gen";
-import { useListScores } from "@/hooks/controlplane/scores-service-hooks_gen";
+import { useDecideAnnotationItem, useListAnnotationQueues, useListScores, useNextAnnotationItem } from "@/hooks/controlplane/scores-service-hooks_gen";
 import { keepPreviousInOrg } from "@/lib/orgScope";
 import { relativeWindow, wireScope } from "@/services/controlPlane/observability/api";
 import { obsErrorMessage, obsRetry, obsRetryDelay } from "@/services/controlPlane/observability/errors";
@@ -26,6 +29,7 @@ import type { ObsScope, Span } from "@/services/controlPlane/observability/types
 import { rangeMs, readRange, type RangePreset } from "@/services/controlPlane/observability/window";
 
 import { toAISessionRow, type AISessionRow } from "@/components/Forge/Observability/genai/aiSessions";
+import { toReviewQueue, type ReviewQueue } from "@/components/Forge/Observability/genai/annotationQueues";
 import { conversationIdsOf, groupTraceScores, listTraceScoresRequest, type TraceScores } from "@/components/Forge/Observability/genai/scores";
 import type { LensScores } from "@/components/Forge/Observability/genai/ScoresList";
 import type { AIGrouping } from "@/components/Forge/Observability/obsSearch";
@@ -69,6 +73,64 @@ export function lensScoresOf(query: { data?: TraceScores; error: unknown; isLoad
   if (query.data) return { state: "ready", scores: query.data };
   if (query.error) return isUnimplemented(query.error) ? { state: "unsupported" } : { state: "failed", message: obsErrorMessage(query.error) };
   return query.isLoading ? { state: "loading" } : { state: "unsupported" };
+}
+
+/**
+ * The scores of one conversation (an annotation item whose target is a
+ * conversation): every score that names it, filed as the lens files them.
+ */
+export function useConversationScores(scope: ObsScope | null, conversationId: string) {
+  const select = useCallback((res: ListScoresResponse): TraceScores => groupTraceScores(res, "", []), []);
+  return useListScores(listTraceScoresRequest(scope ?? NO_SCOPE, "", conversationId ? [conversationId] : []), {
+    select,
+    enabled: !!scope && !scope.platformScope && !!conversationId,
+    staleTime: 30_000,
+    retry: newerRpcRetry,
+    retryDelay: obsRetryDelay,
+    callOptions: obsRead,
+  });
+}
+
+/**
+ * The annotation queues the caller reviews (ListAnnotationQueues with
+ * reviewing): the review inbox. One environment in scope narrows the read to
+ * it; several are narrowed here, since the rpc names at most one. A control
+ * plane without the rpc answers Unimplemented, never retried.
+ */
+export function useReviewQueues(scope: ObsScope | null) {
+  const envIds = scope?.envIds ?? [];
+  const envKey = envIds.join(",");
+  const select = useCallback(
+    (res: ListAnnotationQueuesResponse): ReviewQueue[] => {
+      const wanted = new Set(envKey ? envKey.split(",") : []);
+      return res.queues.filter((q) => wanted.size === 0 || wanted.has(q.environmentId)).map(toReviewQueue);
+    },
+    [envKey]
+  );
+  return useListAnnotationQueues(
+    { orgId: scope?.orgId ?? "", environmentId: envIds.length === 1 ? envIds[0] : "", reviewing: true },
+    {
+      select,
+      enabled: !!scope?.orgId && !scope.platformScope,
+      staleTime: 15_000,
+      placeholderData: keepPreviousInOrg(scope?.orgId ?? null),
+      retry: newerRpcRetry,
+      retryDelay: obsRetryDelay,
+      callOptions: obsRead,
+    }
+  );
+}
+
+/**
+ * Taking and deciding items: writes, so never retried, and their failures are
+ * the inbox's to say (a refusal is a sentence there, not a toast).
+ */
+export function useReviewNext() {
+  return useNextAnnotationItem({ meta: { silenceErrorToast: true }, retry: false });
+}
+
+export function useReviewDecide() {
+  return useDecideAnnotationItem({ meta: { silenceErrorToast: true }, retry: false });
 }
 
 export interface AISessionsFilters {
