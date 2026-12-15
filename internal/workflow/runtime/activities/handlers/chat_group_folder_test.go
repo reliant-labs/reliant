@@ -14,18 +14,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/groupworkspace"
-	"github.com/reliant-labs/reliant/internal/llm"
-	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -274,30 +270,6 @@ func (r *groupFolderRouter) ResolveDaemonID(context.Context, string) (string, er
 	return testMachine, nil
 }
 
-// runGroupTurn is runChatProjectsTurn on router's machine.
-func runGroupTurn(t *testing.T, h *IdempotencyTestHelper, chatID string, router toolexec.DaemonRouter) *requestShapeDriver {
-	t.Helper()
-	driver := &requestShapeDriver{}
-	act := NewCallLLMActivity(CallLLMDeps{Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), ToolResults: toolCallsOf(h.Repo()), Store: rowreads.WithRepo(h.Repo()),
-		Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}),
-		Spawns:  store.NewToolCallExtStore(h.Repo().ORM()), ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo()}),
-		ConfigProvider: &staticConfigProvider{},
-		DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
-			return driver, nil
-		},
-	}).WithChatProjects(h.Repo()).WithDaemonRouter(router)
-	input := ActivityInput{
-		Runtime: RuntimeContext{ChatID: chatID, Thread: chatID},
-		Node: &reliantv1.Node{Type: "call_llm", Args: &reliantv1.Node_CallLlm{CallLlm: &reliantv1.CallLLMArgs{
-			Model:       &reliantv1.CelModelSelector{Value: &reliantv1.CelModelSelector_Literal{Literal: &reliantv1.ModelSelector{Id: "mock-model"}}},
-			ToolsConfig: &reliantv1.ToolsConfig{PreloadedTools: celStringListLiteral([]string{tools.ToolView, tools.ShellToolName})},
-		}}},
-	}
-	var output CallLLMOutput
-	require.NoError(t, h.ExecuteActivity(act.Execute, input, &output), "the folder never fails the turn")
-	return driver
-}
-
 // A group chat's turn asks its machine for the folder, and the prompt states
 // the folder as the working directory, with each project's entry beside its
 // checkout. A machine that cannot make it leaves the prompt as it was: the
@@ -324,7 +296,7 @@ func TestCallLLM_AGroupChatsPromptWorksFromItsFolder(t *testing.T) {
 
 	folder := "/home/u/.reliant/group-workspaces/" + chat.ID
 	router := &groupFolderRouter{folder: folder}
-	driver := runGroupTurn(t, h, chat.ID, router)
+	driver := runChatProjectsTurn(t, h, chat.ID, true, router)
 	assert.Contains(t, driver.prompts[0], "Your working directory is: "+folder)
 	assert.NotContains(t, driver.prompts[0], "Your working directory is: "+primaryDir)
 	prompt := strings.Join(driver.prompts, "\n")
@@ -338,7 +310,7 @@ func TestCallLLM_AGroupChatsPromptWorksFromItsFolder(t *testing.T) {
 	router.respond = func(groupworkspace.EnsureRequest) (*groupworkspace.EnsureResponse, error) {
 		return nil, errors.New("machine asleep")
 	}
-	fallback := runGroupTurn(t, h, chat.ID, router)
+	fallback := runChatProjectsTurn(t, h, chat.ID, true, router)
 	assert.Contains(t, fallback.prompts[0], "Your working directory is: "+primaryDir)
 	prompt = strings.Join(fallback.prompts, "\n")
 	assert.Contains(t, prompt, "omit it for the primary project, which your working directory above belongs to")
