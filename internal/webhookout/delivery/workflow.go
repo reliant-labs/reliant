@@ -52,7 +52,7 @@ var (
 // next attempt of a delivery already in flight.
 type DeliveryInput struct {
 	DeliveryID string `json:"delivery_id"`
-	Generation int64 `json:"generation,omitempty"`
+	Generation int64  `json:"generation,omitempty"`
 }
 
 // AttemptOutput is how a delivery ended, for the Temporal UI.
@@ -66,7 +66,7 @@ type AttemptOutput struct {
 // SettleInput is the settle activity's input: a delivery whose retries ran out.
 type SettleInput struct {
 	DeliveryID string `json:"delivery_id"`
-	Generation int64 `json:"generation,omitempty"`
+	Generation int64  `json:"generation,omitempty"`
 	Reason     string `json:"reason"`
 }
 
@@ -219,11 +219,13 @@ func Body(ev *core.RunLogEvent) ([]byte, error) {
 func StartGeneration(ctx context.Context, starter WorkflowStarter, queue, id string, generation int64) error {
 	_, err := starter.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		ID: fmt.Sprintf("%s/redelivery/%d", id, generation), TaskQueue: queue,
-		WorkflowIDReusePolicy: enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
+		WorkflowIDReusePolicy:    enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
 		WorkflowExecutionTimeout: RetryWindow + time.Hour,
 	}, WorkflowName, DeliveryInput{DeliveryID: id, Generation: generation})
 	var already *serviceerror.WorkflowExecutionAlreadyStarted
-	if errors.As(err, &already) { return nil }
+	if errors.As(err, &already) {
+		return nil
+	}
 	return err
 }
 

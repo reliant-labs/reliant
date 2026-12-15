@@ -191,7 +191,9 @@ func (a *Activities) Settle(ctx context.Context, in SettleInput) error {
 	if err != nil {
 		return err
 	}
-	if d.DispatchGeneration != in.Generation || d.Status != core.WebhookDeliveryPending { return nil }
+	if d.DispatchGeneration != in.Generation || d.Status != core.WebhookDeliveryPending {
+		return nil
+	}
 	now := a.now()
 	if err := a.d.Deliveries.FailWebhookDeliveryGeneration(ctx, d.ID, in.Generation, in.Reason, now); err != nil {
 		return err

@@ -73,10 +73,16 @@ func (r *Relay) Run(ctx context.Context) error {
 // claimed; its lease expires and a later pass retries it.
 func (r *Relay) RelayOnce(ctx context.Context) (int, error) {
 	intents, err := r.deliveries.ListWebhookDispatches(ctx, r.Batch)
-	if err != nil { return 0, err }
+	if err != nil {
+		return 0, err
+	}
 	for _, d := range intents {
-		if err := StartGeneration(ctx, r.starter, r.taskQueue, d.ID, d.DispatchGeneration); err != nil { return 0, err }
-		if err := r.deliveries.AckWebhookDispatch(ctx, d.ID, d.DispatchGeneration); err != nil { return 0, err }
+		if err := StartGeneration(ctx, r.starter, r.taskQueue, d.ID, d.DispatchGeneration); err != nil {
+			return 0, err
+		}
+		if err := r.deliveries.AckWebhookDispatch(ctx, d.ID, d.DispatchGeneration); err != nil {
+			return 0, err
+		}
 	}
 	now := r.now().UTC()
 	rows, err := r.outbox.ClaimWebhookOutbox(ctx, now, now.Add(r.Lease), r.Batch)
