@@ -30,6 +30,7 @@ func (s *Service) CreateApiKeyConnection(ctx context.Context, req *connect.Reque
 	c, err := s.deps.Connections.CreateAPIKey(ctx, connections.CreateAPIKeyParams{
 		UserID: userID, IntegrationID: req.Msg.GetIntegrationId(), Name: req.Msg.GetName(),
 		Kind: kind, Fields: req.Msg.GetFields(), Params: req.Msg.GetParams(), OrgID: req.Msg.GetOwnerOrgId(),
+		AllowedHosts: req.Msg.GetAllowedHosts(),
 	})
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("connection service error"))

@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,7 +16,7 @@ import (
 
 // TestOrgInstallationTriggersGateReachesTheTriggerHandler pins the rollout
 // gate for installation-bound GitHub triggers on the path production takes.
-// dev and demo, as this repo renders them, ship it off. An env's KCL (config_gen.workloadEnvMap for the api root) projects
+// dev, as this repo renders it, ships it off. An env's KCL (config_gen.workloadEnvMap for the api root) projects
 // RELIANT_ORGS_GITHUB_INSTALLATION_TRIGGERS_ENABLED, `server api` loads its
 // ApiServerConfig from it, and app.TriggerOrgRollout (what newTrigger hands
 // the trigger handler) carries it. At the schema default it is "false" and the
@@ -39,12 +38,11 @@ func TestOrgInstallationTriggersGateReachesTheTriggerHandler(t *testing.T) {
 	}{
 		{"gate_default", "false", false},
 		{"dev_api", "false", false},
-		{"demo_api", "false", false},
 		{"gate_on", "true", true},
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var env map[string]any
-			require.NoError(t, kcleval.Select(context.Background(), fixture, tc.selector, &env, project))
+			require.NoError(t, kclSelect(fixture, tc.selector, &env, project))
 			got, ok := env[name]
 			require.True(t, ok, "the api server's projected env has no %s: %v", name, env)
 			require.Equal(t, tc.wantEnv, got)

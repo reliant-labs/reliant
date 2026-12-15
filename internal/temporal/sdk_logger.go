@@ -32,6 +32,21 @@ func DeclareSelfReportingActivity(activityType string) {
 	selfReportingActivities.Store(activityType, struct{}{})
 }
 
+// recordedFailureTypes holds the ApplicationError types declared with
+// DeclareRecordedFailureType.
+var recordedFailureTypes sync.Map // error type -> struct{}
+
+// DeclareRecordedFailureType records that an ApplicationError of errType is a
+// verdict its activity has already written where the person who owns the
+// failing thing sees it — a trigger whose inputs cannot be read from the
+// event, recorded as the event's failed outcome — so it is theirs to fix,
+// not an operator's, and the SDK's line about it is a WARN, from whichever
+// activity. Declare only a type the activity returns after recording it;
+// a failure nothing recorded must keep its own type and page.
+func DeclareRecordedFailureType(errType string) {
+	recordedFailureTypes.Store(errType, struct{}{})
+}
+
 // sdkActivityFailureMessage is the line the SDK writes for every failed
 // attempt of every activity, at ERROR unless the error is benign, with the
 // error under "Error" (activityTaskHandlerImpl.Execute).
@@ -41,8 +56,9 @@ const sdkActivityFailureMessage = "Activity error."
 const sdkFunctionPrefix = "go.temporal.io/sdk/"
 
 // activityFailureHandler writes the SDK's activity-failure line at WARN when
-// reliant has already reported that failure itself. The line is kept; it
-// just does not page.
+// reliant has already reported that failure itself, or recorded it as the
+// owner's verdict (DeclareRecordedFailureType). The line is kept; it just
+// does not page.
 //
 // The workflow runtime's activity wrapper logs every error an activity it
 // registered returns: at WARN when Temporal will retry it, at ERROR — and as
@@ -103,11 +119,20 @@ func reportedByReliant(r slog.Record) bool {
 		}
 		return true
 	})
-	if _, declared := selfReportingActivities.Load(activityType); !declared || err == nil {
+	if err == nil {
 		return false
 	}
 	var appErr *temporal.ApplicationError
-	return errors.As(err, &appErr) || temporal.IsCanceledError(err) || errors.Is(err, context.Canceled)
+	isAppErr := errors.As(err, &appErr)
+	if isAppErr {
+		if _, recorded := recordedFailureTypes.Load(appErr.Type()); recorded {
+			return true
+		}
+	}
+	if _, declared := selfReportingActivities.Load(activityType); !declared {
+		return false
+	}
+	return isAppErr || temporal.IsCanceledError(err) || errors.Is(err, context.Canceled)
 }
 
 // loggedBySDK reports whether pc, a record's call site, is in the SDK.

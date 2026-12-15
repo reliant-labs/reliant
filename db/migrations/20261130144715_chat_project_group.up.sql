@@ -1,0 +1,1 @@
+-- forge:backward-compatible — no-op; 20261130092001_chat_project_group already adds the nullable column and appends it to the view, so existing columns, view positions and data are unchanged.

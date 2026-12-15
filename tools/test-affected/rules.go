@@ -23,11 +23,6 @@ const (
 	// this branch whose version is at or below origin/main's newest
 	// (migrationorder.go).
 	laneMigOrder lane = "migration-order"
-	// laneWebDemo is not a test runner either: it builds the forge demo
-	// bundle (frontends/web's `vite build --mode demo`), whose
-	// vite-plugin-demo-bundle.ts guard fails on a Reliant-only module in it.
-	// tsc -b cannot see that (#2669 passed it and failed the demo build).
-	laneWebDemo lane = "web-demo"
 	// laneWebBuild is not a test runner either: it builds the renderer as a
 	// release does (frontends/web's production `vite build`) and verifies the
 	// bundle. vitest and tsc -b cannot see what only the bundler resolves:
@@ -36,7 +31,7 @@ const (
 	laneWebBuild lane = "web-build"
 )
 
-var allLanes = []lane{laneGo, laneWeb, laneElectron, laneForgeGen, laneDocGen, laneMigOrder, laneWebDemo, laneWebBuild}
+var allLanes = []lane{laneGo, laneWeb, laneElectron, laneForgeGen, laneDocGen, laneMigOrder, laneWebBuild}
 
 // webBuildInputs are the files the renderer's release build reads that are
 // not web sources: its vite config, the plugins that config imports, and its
@@ -45,15 +40,6 @@ var allLanes = []lane{laneGo, laneWeb, laneElectron, laneForgeGen, laneDocGen, l
 // runs the build too, through the web lane's FULL reasons.
 var webBuildInputs = []string{
 	"frontends/web/vite.config.ts", "frontends/web/vite-plugin-*.ts", "frontends/web/index.html",
-}
-
-// demoBuildInputs are the files the forge demo build reads that are not
-// modules in its import graph (WebGraph.Demo): its vite config and plugins
-// and its HTML entry. A change to the web lane's dependencies or build config
-// (the web-config rule) runs the demo build as well, through the web lane's
-// FULL reasons.
-var demoBuildInputs = []string{
-	"frontends/web/vite.config.ts", "frontends/web/vite-plugin-*.ts", "frontends/web/demo.html",
 }
 
 // forgeInputs are the paths `forge generate` reads (protos, migrations,
@@ -65,14 +51,16 @@ var demoBuildInputs = []string{
 // specs and upstream schema, the hook outputs). A change to one runs the
 // forge-generate lane: a hand edit of an output is drift too. The Go a hook
 // generator compiles is not listed: Classify derives it from the graph
-// (forgeHookGenerators).
+// (forgeHookGenerators). Neither are go.mod and go.sum: forge generate reads
+// them, but a change to them selects the lane only when it can change what
+// the generators write (Graph.GoModGen, gomodgen.go).
 //
 // They are deliberately not rules: a rule claims a path for the test lanes,
 // and these claim nothing there, so a path only they name still fails safe.
 // The blind spot is a `//forge:` directive in a Go file that is not doc.go;
 // CI's "forge generate is a no-op" job checks the whole tree regardless.
 var forgeInputs = []string{
-	"forge.yaml", "go.mod", "go.sum", "buf.yaml", "buf.gen.yaml",
+	"forge.yaml", "buf.yaml", "buf.gen.yaml",
 	// The Forge Changes declaration: forge generate writes its typed
 	// accessors (internal/changes/changes_gen.go, frontends/web/src/lib/changes_gen.ts).
 	"changes.yaml",
@@ -111,6 +99,7 @@ var forgeInputs = []string{
 	"internal/integrations/webhook/*/zz_projection_generated.go",
 	"internal/integrations/catalog/**",
 	"tools/integrationgen/upstream/**",
+	"scripts/openapi-generate.sh", "openapi/engine.yaml",
 }
 
 // forgeHookGenerators are the programs forge.yaml's generate.hooks run (a
@@ -180,9 +169,11 @@ func isForgeInput(p string) bool {
 //
 // Like forgeInputs, these are not rules: they claim nothing for the test lanes.
 var docGenPaths = []string{
-	// The generators, and the module they build against: cli.md documents
-	// forge's whole command tree, so a forge bump changes it.
-	"tools/docgen/**", "scripts/generate-mintlify-reference.py", "go.mod", "go.sum",
+	// The generators. go.mod and go.sum, the module they build against, are
+	// judged by Graph.GoModGen (gomodgen.go): a move of a module a generator
+	// compiles runs the lane, and so does a forge bump (cli.md documents
+	// forge's whole command tree).
+	"tools/docgen/**", "scripts/generate-mintlify-reference.py",
 	// Inputs read at run time.
 	"config/shortcuts.yaml",                    // generate-shortcuts
 	"internal/workflow/scenario/types.go",      // generate-scenario-schema parses it
@@ -364,10 +355,23 @@ var rules = []rule{
 		patterns: []string{"proto/**", "proto-vendor/**"},
 		// public-api.txt is read by internal/buildmode's tests and regenerates
 		// through buf.gen.sdk-go.yaml's filters; the forge-generate lane judges it, so
-		// it does not force the web suite.
-		except: []string{"**/*.proto", "**/*.md", "proto/public-api.txt"},
+		// it does not force the web suite. proto-vendor/controlplane/SOURCE
+		// names the control-plane commit the vendored tree came from: only
+		// task contract:controlplane:check reads it, no generator does, and
+		// it changes on every re-vendor, whose protos select their own
+		// clients (proto-source) and whose generated output forge-generate
+		// judges.
+		except: []string{"**/*.proto", "**/*.md", "proto/public-api.txt", "proto-vendor/controlplane/SOURCE"},
 		full:   []lane{laneGo, laneWeb},
 		reason: "proto tooling configuration changed (it regenerates every client)",
+	},
+	{
+		// See proto-config's except. forge-generate still judges it: the whole
+		// vendored tree is a generate.hooks input (forgeGenPaths).
+		id:       "proto-vendor-source",
+		patterns: []string{"proto-vendor/controlplane/SOURCE"},
+		noGraph:  true,
+		note:     "the vendored tree's control-plane commit: no generator reads it",
 	},
 	{
 		id:       "migrations",
@@ -393,12 +397,12 @@ var rules = []rule{
 	},
 	{
 		id:       "web-static",
-		patterns: []string{"frontends/web/index.html", "frontends/web/demo.html", "frontends/web/public/**", "frontends/web/design-sandbox/**"},
+		patterns: []string{"frontends/web/index.html", "frontends/web/public/**", "frontends/web/design-sandbox/**"},
 		note:     "served assets: only tests that name the file run",
 	},
 	{
-		// The forge demo's capture and smoke scripts (run by hand, never by
-		// vitest): the fixtures test reads the capture script's text, a web
+		// The public demo's capture scripts (run by hand after a forge bump,
+		// never by vitest): the fixtures test reads the capture script's text, a web
 		// module importing one reaches it through the import graph, and the
 		// tests that walk frontends/web/ run as for any web module.
 		// Unclaimed, each edit ran every lane in full (cp#2189: 8 of 60 merge
@@ -406,7 +410,7 @@ var rules = []rule{
 		id:       "web-demo-scripts",
 		patterns: []string{"frontends/web/scripts/demo/**"},
 		webSrc:   true,
-		note:     "the forge demo's scripts: only tests that import or name the file run",
+		note:     "the public demo's scripts: only tests that import or name the file run",
 	},
 	{
 		// sdk/go is its own Go module (go.mod), which the root `go list ./...`

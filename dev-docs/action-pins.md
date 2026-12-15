@@ -56,7 +56,7 @@ criteria:
 
 - `prepare` and all six `build-backend` matrix legs succeed. Their artifacts
   upload and download, which exercises upload-artifact and download-artifact.
-- `release-macos`: `Build and Publish macOS apps (Signed & Notarized)`
+- `release-macos`: `Build macOS apps (Signed & Notarized)`
   succeeds, meaning signing with `CSC_LINK` and notarization both passed.
   `release-linux` succeeds. `release-windows` succeeds, which means Azure
   Trusted Signing signed the installers.
@@ -93,8 +93,8 @@ tag.
      own installers and update feeds to R2 independently, so one platform can
      be live while another failed.
    - `finalize` runs whenever `prepare` succeeded (`if: always()`), even when a
-     platform job failed: it purges the CDN cache and creates the GitHub
-     Release for the tag regardless.
+     platform job failed: it creates the GitHub Release for the tag
+     regardless.
    - `build-images.yml` can push the image to the nonprod GAR and then fail
      before `Mirror digest to prod GAR`.
 

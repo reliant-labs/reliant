@@ -13,6 +13,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/llm/tools"
 )
 
 // ---------------------------------------------------------------------------
@@ -63,22 +65,35 @@ func TestOversizeNATSPayloadError_IsActionable(t *testing.T) {
 
 func TestCapLLMToolContent(t *testing.T) {
 	t.Run("small content untouched", func(t *testing.T) {
-		assert.Equal(t, "hello", capLLMToolContent("hello"))
+		assert.Equal(t, "hello", capLLMToolContent("grep", "hello"))
 	})
 	t.Run("at cap untouched", func(t *testing.T) {
 		s := strings.Repeat("x", maxLLMToolContentBytes)
-		assert.Equal(t, s, capLLMToolContent(s))
+		assert.Equal(t, s, capLLMToolContent("grep", s))
 	})
 	t.Run("over cap truncated with guidance tail", func(t *testing.T) {
 		s := strings.Repeat("x", 5<<20) // 5 MB
-		got := capLLMToolContent(s)
+		got := capLLMToolContent("grep", s)
 		assert.Less(t, len(got), maxLLMToolContentBytes+200)
 		assert.True(t, strings.HasPrefix(got, "xxxx"), "must keep the head of the content")
 		assert.Contains(t, got, "[output truncated: 5.0 MB total — narrow your search or request less data]")
 	})
+	// view delivers up to tools.MaxReadSize (its wrapper's ceiling), more than
+	// the shared cap; a single cap cut every read between 48,000 bytes and the
+	// 64KB view advertises (reliant#4021).
+	t.Run("a read tool's own ceiling arrives whole", func(t *testing.T) {
+		s := strings.Repeat("x", tools.MaxReadSize+1_000) // a full read plus the wrapper's notice
+		for _, name := range []string{tools.ViewToolName, "github__repo_get_content", tools.GetWorkflowToolName} {
+			assert.Equal(t, s, capLLMToolContent(name, s), name)
+		}
+		assert.Contains(t, capLLMToolContent("grep", s), "[output truncated:", "other tools keep the shared cap")
+		for _, name := range []string{tools.ViewToolName, tools.ShellToolName, tools.ToolSkill, "some_mcp_tool"} {
+			assert.GreaterOrEqual(t, llmToolContentCap(name), 2*tools.OutputCeilingFor(name), name)
+		}
+	})
 	t.Run("does not split a UTF-8 rune", func(t *testing.T) {
 		s := strings.Repeat("é", maxLLMToolContentBytes) // 2 bytes per rune
-		got := capLLMToolContent(s)
+		got := capLLMToolContent("grep", s)
 		require.Contains(t, got, "[output truncated:")
 		kept := got[:strings.Index(got, "\n…")]
 		assert.LessOrEqual(t, len(kept), maxLLMToolContentBytes)

@@ -12,6 +12,7 @@
  */
 import { Code, ConnectError } from "@connectrpc/connect";
 
+import { ProjectGroupService } from "@/gen/reliant/v1/project_group_pb";
 import { ListProjectsWithAppsResponseSchema, ProjectInstallState, ProjectService, type ListProjectsWithAppsResponse } from "@/gen/reliant/v1/project_pb";
 
 import catalogJson from "../../data/catalog.json?raw";
@@ -24,6 +25,14 @@ import { serve } from "../serve";
 export const projectCatalog = (): ListProjectsWithAppsResponse => packJson(ListProjectsWithAppsResponseSchema, catalogJson);
 
 export function projectHandlers() {
+  return {
+    // Alex has no project groups (the project-groups overlays give the org some).
+    ...serve(ProjectGroupService, { listProjectGroups: () => ({}) }),
+    ...projectServiceHandlers(),
+  };
+}
+
+function projectServiceHandlers() {
   return serve(ProjectService, {
     listProjects: () => {
       const list = projects();

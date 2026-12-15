@@ -116,6 +116,9 @@ func TestDeleteProjectRemovesChatContentInBatches(t *testing.T) {
 		      VALUES ($1,$2,1,2,$3,'{}',$4)`, chat+"-upd", chat, chat+"-appr", now)
 		exec(`INSERT INTO chat_update_heads (chat_id, head_key, update_id, sequence_number, update_type, entity_id, data, created_at)
 		      VALUES ($1,'e:'||$2,$3,1,2,$2,'{}',$4)`, chat, chat+"-appr", chat+"-upd", now)
+		exec(`INSERT INTO run_event_log_counters (run_id, chat_id, last_seq) VALUES ($1,$2,1)`, chat+"-run", chat)
+		exec(`INSERT INTO run_event_log (run_id, seq, chat_id, workflow_id, event_type, source_kind, source_id, occurred_at)
+		      VALUES ($1,1,$2,$1,'run.started','chat_update',$3,$4)`, chat+"-run", chat, chat+"-upd", now)
 		// The fork pointers within the chat: RESTRICT against its own message.
 		exec(`UPDATE context_windows SET fork_at_message_id = $2 WHERE id = $1`, chat+"-cw", chat+"-msg")
 		exec(`UPDATE threads SET fork_at_message_id = $2 WHERE id = $1`, chat+"-thread", chat+"-msg")
@@ -162,6 +165,8 @@ func TestDeleteProjectRemovesChatContentInBatches(t *testing.T) {
 		"approvals":              `SELECT COUNT(*) FROM approvals WHERE chat_id LIKE 'doomed-chat-%'`,
 		"chat_updates":           `SELECT COUNT(*) FROM chat_updates WHERE chat_id LIKE 'doomed-chat-%'`,
 		"chat_update_heads":      `SELECT COUNT(*) FROM chat_update_heads WHERE chat_id LIKE 'doomed-chat-%'`,
+		"run_event_log":          `SELECT COUNT(*) FROM run_event_log WHERE chat_id LIKE 'doomed-chat-%'`,
+		"run_event_log_counters": `SELECT COUNT(*) FROM run_event_log_counters WHERE chat_id LIKE 'doomed-chat-%'`,
 		"worktrees":              `SELECT COUNT(*) FROM worktrees WHERE project_id = 'doomed'`,
 		"user_updates":           `SELECT COUNT(*) FROM user_updates WHERE project_id = 'doomed' OR worktree_id = 'wt-doomed'`,
 	} {
@@ -174,6 +179,7 @@ func TestDeleteProjectRemovesChatContentInBatches(t *testing.T) {
 		"chats":             `SELECT COUNT(*) FROM chats WHERE id = 'kept-chat'`,
 		"messages":          `SELECT COUNT(*) FROM messages WHERE id = 'kept-chat-msg'`,
 		"chat_updates":      `SELECT COUNT(*) FROM chat_updates WHERE chat_id = 'kept-chat'`,
+		"run_event_log":     `SELECT COUNT(*) FROM run_event_log WHERE chat_id = 'kept-chat'`,
 		"worktrees":         `SELECT COUNT(*) FROM worktrees WHERE id = 'wt-survivor'`,
 		"thread, unforked":  `SELECT COUNT(*) FROM threads WHERE id = 'kept-chat-thread' AND fork_at_message_id IS NULL`,
 		"context, unforked": `SELECT COUNT(*) FROM context_windows WHERE id = 'kept-chat-cw' AND fork_at_message_id IS NULL`,

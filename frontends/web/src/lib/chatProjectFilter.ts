@@ -23,6 +23,9 @@ export const MAX_FILTER_PROJECTS = 200;
 /** A cache scope naming several projects starts with this; no project id does. */
 export const PROJECTS_SCOPE_PREFIX = "projects:";
 
+/** A resolved lens with no readable projects, never the unfiltered list. */
+export const EMPTY_CHAT_SCOPE = PROJECTS_SCOPE_PREFIX;
+
 /** The ids of `ids`, each once, none empty, in their order, at most MAX_FILTER_PROJECTS. */
 export function normalizeProjectIds(ids: Iterable<unknown>): string[] {
   const out: string[] = [];

@@ -1,0 +1,23 @@
+-- forge:backward-compatible — additive index; the previous release never queries projects.tags, and an extra index changes no result.
+
+-- Migration: project_tags_index
+-- Created: 2026-11-30T09:19:58Z
+--
+-- A tag-rule group resolves to the projects of one org whose tags overlap its
+-- rule (store.ListProjectsWithAnyTag: org_id = $1 AND tags && $2). GIN on the
+-- array serves `&&` (and `@>` for a single-tag filter); the planner ANDs it
+-- with the org_id index.
+--
+-- CONCURRENTLY cannot run in a transaction block, so this is the only
+-- statement in the file.
+--
+-- Post-deploy verification (prod, once the release carrying this file is
+-- deployed): the build finished and is usable (indisvalid = true):
+--   reliant forge db query prod --database reliant --confirm-env prod --reason "verify idx_projects_tags" \
+--     "SELECT indisvalid, indisready FROM pg_index WHERE indexrelid = 'public.idx_projects_tags'::regclass"
+-- An INVALID index (a failed concurrent build) is dropped with
+-- DROP INDEX CONCURRENTLY idx_projects_tags and rebuilt by re-running this
+-- statement; IF NOT EXISTS would otherwise keep the invalid one.
+--
+-- Rollback: none needed.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_projects_tags ON public.projects USING gin (tags);

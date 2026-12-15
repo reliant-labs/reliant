@@ -30,6 +30,25 @@ func TestAskUserTool_HasDescription(t *testing.T) {
 	assert.Contains(t, tool.Description(), "Ask the user one or more questions")
 }
 
+// The description is compressed, but each rule an agent relies on stays:
+// check pending questions first, questions that stand alone, who acts in an
+// option, and the recommended option first.
+func TestAskUserTool_DescriptionKeepsTheRules(t *testing.T) {
+	t.Parallel()
+
+	desc := (&tools.ToolsFactory{}).AskUser().Description()
+	for _, rule := range []string{
+		"list_pending_questions",
+		"stands on its own",
+		`"I" is you, the agent; "you" is the reader`,
+		"the same party in its label and its description",
+		`"(Recommended)"`,
+		"allow_multiple: true",
+	} {
+		assert.Contains(t, desc, rule)
+	}
+}
+
 func TestAskUserTool_SchemaProperties(t *testing.T) {
 	t.Parallel()
 

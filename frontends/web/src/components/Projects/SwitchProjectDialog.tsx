@@ -1,31 +1,19 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * "Switch project": the project selector over the page (⌘K's Switch
- * project…, the Switch Project shortcut, the header). Picking a project
- * makes it the one the chats show — the sidebar's project filter — and opens
- * its chats; an app with no code here opens its console.
+ * "Switch scope" (⌘K's Switch project…, the Switch Project shortcut, the
+ * header): the scope switcher over the page (Layout/scope/ScopeSwitcher.tsx,
+ * project groups, owner 2026-11-29). All projects, a group, a project or a
+ * tag, the same panel as the sidebar's scope chip: a project opens its chats
+ * (or, on an app's page, the same section of its app); an app with no code
+ * here opens its console.
  */
 
-import { useNavigate } from "@tanstack/react-router";
+import { useRouterState } from "@tanstack/react-router";
 
-import { useShellOneProject } from "@/lib/urlState/shellScopeStore";
-import { chooseProject, useProjectStore } from "@/store/projectStore";
-import { appPath, projectChatsPath } from "@/lib/paths";
-
-import { ProjectSelectorDialog, type ProjectSelection } from "./ProjectSelector";
+import { ScopeSwitcherDialog } from "../Layout/scope/ScopeSwitcher";
 
 export function SwitchProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const navigate = useNavigate();
-  const filterId = useShellOneProject();
-  const currentId = useProjectStore((s) => s.currentProject?.id ?? null);
-  const onSelect = (selection: ProjectSelection) => {
-    if (selection.kind === "app") {
-      void navigate({ to: appPath(selection.app.name) });
-      return;
-    }
-    const id = selection.row.key;
-    void chooseProject(id).then(() => navigate({ to: projectChatsPath(id) }));
-  };
-  return <ProjectSelectorDialog open={open} onClose={onClose} mode="navigate" selectedKey={filterId ?? currentId} onSelect={onSelect} label="Switch project" />;
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  return <ScopeSwitcherDialog open={open} onClose={onClose} pathname={pathname} />;
 }

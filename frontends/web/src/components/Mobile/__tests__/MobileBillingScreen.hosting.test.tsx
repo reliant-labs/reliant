@@ -79,8 +79,8 @@ function renderScreen(props: Partial<Parameters<typeof MobileBillingScreen>[0]> 
 describe("MobileBillingScreen app hosting", () => {
   it("offers an org owner the hosting checkout when the server enables it", async () => {
     renderScreen();
-    const hosting = screen.getByRole("region", { name: "App hosting" });
-    fireEvent.change(await within(hosting).findByLabelText(/Monthly app hosting admission budget/), { target: { value: "25.00" } });
+    const hosting = screen.getByRole("region", { name: "Reliant Cloud" });
+    fireEvent.change(await within(hosting).findByLabelText(/Monthly Reliant Cloud admission budget/), { target: { value: "25.00" } });
     fireEvent.click(within(hosting).getByRole("checkbox"));
     fireEvent.click(within(hosting).getByRole("button", { name: "Authorize and continue to checkout" }));
 
@@ -93,11 +93,11 @@ describe("MobileBillingScreen app hosting", () => {
     await waitFor(() => expect(mocks.open).toHaveBeenCalledWith("https://checkout.stripe.test/session", successUrl));
   });
 
-  it("says hosting billing is not available while the server has it off", async () => {
+  it("says Reliant Cloud billing is not available while the server has it off", async () => {
     mocks.read.mockResolvedValue({ enabled: false });
     renderScreen();
-    const hosting = screen.getByRole("region", { name: "App hosting" });
-    expect(await within(hosting).findByText("App hosting billing isn’t available yet.")).toBeInTheDocument();
+    const hosting = screen.getByRole("region", { name: "Reliant Cloud" });
+    expect(await within(hosting).findByText("Reliant Cloud billing isn’t available yet.")).toBeInTheDocument();
     expect(within(hosting).queryByRole("button", { name: /Authorize and continue/ })).not.toBeInTheDocument();
   });
 
@@ -106,7 +106,7 @@ describe("MobileBillingScreen app hosting", () => {
     Element.prototype.scrollIntoView = scrollIntoView;
     renderScreen({ focusHosting: true });
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
-    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole("region", { name: "App hosting" }));
+    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole("region", { name: "Reliant Cloud" }));
   });
 
   it("does not scroll on an ordinary visit", () => {
@@ -119,7 +119,7 @@ describe("MobileBillingScreen app hosting", () => {
   it("asks before acting for another org a link names, and authorizes nothing until then", async () => {
     const onDismissHostingOrg = vi.fn();
     renderScreen({ hostingOrgId: "org-b", onDismissHostingOrg });
-    const hosting = screen.getByRole("region", { name: "App hosting" });
+    const hosting = screen.getByRole("region", { name: "Reliant Cloud" });
     expect(within(hosting).getByTestId("billing-org-gate")).toHaveTextContent("This billing link is for Side Project");
     expect(within(hosting).queryByRole("checkbox")).not.toBeInTheDocument();
     expect(mocks.read).not.toHaveBeenCalled();

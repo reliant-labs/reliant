@@ -12,7 +12,6 @@
 import config_gen
 import workloads
 import dev.config as devcfg
-import demo.config as democfg
 
 _process = lambda api: config_gen.ApiServerConfig -> config_gen.ReliantProcess {
     config_gen.ReliantProcess {
@@ -29,10 +28,9 @@ gate_default = config_gen.workloadEnvMap(_process(config_gen.ApiServerConfig {})
 # The API server's env with chat collaboration turned on.
 gate_on = config_gen.workloadEnvMap(_process(config_gen.ApiServerConfig {chat_collaboration = {enabled = True}}), workloads.api_server)
 
-# The API server's env as this repo's own environments render it: dev and demo
-# pin no chat collaboration gate, so they ship it off. (prod's ApiServerConfig
+# The API server's env as this repo's own environments render it: dev
+# pins no chat collaboration gate, so it ships it off. (prod's ApiServerConfig
 # is composed by control-plane's lib/reliant_process.k, which sets no
 # chat_collaboration field either, so it takes the schema default gate_default
 # pins.)
 dev_api = config_gen.workloadEnvMap(devcfg.reliant_process, workloads.api_server)
-demo_api = config_gen.workloadEnvMap(democfg.reliant_process, workloads.api_server)

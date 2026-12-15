@@ -34,6 +34,12 @@ import (
 //
 // A cache another user's processes build into (a CI runner's) is not readable
 // here, so it is declared instead, in the policy's go_caches.
+//
+// The per-tree overlays the daemon gives commands in agent worktrees and
+// scratch trees (internal/proctree, gotreecache.go) are recorded and trimmed
+// this way while they live; the daemon removes each one whole once its tree is
+// gone or idle (gotreecache.go here), and the record then drops it like any
+// directory that is no longer a Go build cache.
 
 const (
 	// goCachesSeenName is the record of the Go build caches the daemon saw

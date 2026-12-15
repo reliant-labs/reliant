@@ -285,7 +285,7 @@ func (r *Reconciler) watchStall(ctx context.Context, wf *db.Workflow, state *Tem
 	r.recordAnomaly(stats, anomalyStallTerminated)
 	r.recordStall(ctx, wf, obs, "terminated", reason, idle, threshold)
 	r.settleStall(wf.ID)
-	if _, msgErr := r.repo.SaveMessageToThread(ctx, wf.ChatID, wf.Thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM),
+	if _, msgErr := r.messages.SaveMessageToThread(ctx, wf.ChatID, wf.Thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM),
 		fmt.Sprintf(stallStoppedChatMessage, reason), &wf.ID, nil, nil); msgErr != nil {
 		logging.WarnContext(ctx, "[Reconciler] Failed to tell the chat why the stall watchdog stopped its run",
 			"workflowID", wf.ID, "error", msgErr)

@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"os"
 	"testing"
 
@@ -34,7 +33,7 @@ func TestOrgUsageControlPlaneReachesTheOrgUsageHandler(t *testing.T) {
 	const fixture = "deploy/kcl/testdata/org_usage_control_plane.k"
 	project := kcleval.Options{ProjectDir: "../../..", Binary: pinnedForge(t)}
 	var env map[string]any
-	require.NoError(t, kcleval.Select(context.Background(), fixture, "hosted_api", &env, project))
+	require.NoError(t, kclSelect(fixture, "hosted_api", &env, project))
 
 	url, ok := env["RELIANT_CONTROL_PLANE_URL"].(string)
 	require.True(t, ok, "the api server's projected env has no RELIANT_CONTROL_PLANE_URL: %v", env)

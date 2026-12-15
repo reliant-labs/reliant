@@ -53,6 +53,17 @@ export interface InboxBadgeState {
 }
 
 /**
+ * What the badge says to a screen reader. The dot stands for every item that
+ * blocks nothing: automation problems, and ML remediation proposals waiting
+ * for a decision, named when there is one.
+ */
+export function badgeAnnouncement(count: number, informational: boolean, mlRemediation: boolean): string {
+  if (count > 0) return `${count} ${count === 1 ? "item needs" : "items need"} you`;
+  if (!informational) return "";
+  return mlRemediation ? "ML remediation proposals or other items waiting" : "Automation problems";
+}
+
+/**
  * The badge rule above, shared by every Inbox entry point: the desktop
  * sidebar row, the mobile drawer row and the mobile menu button.
  */
@@ -74,10 +85,43 @@ export function useInboxBadge(): InboxBadgeState {
   const count = degraded ? knownAwaiting : (counts.data?.blockingCount ?? 0);
   const informational = !degraded && !!counts.data?.hasInformational;
 
-  const announcement =
-    count > 0 ? `${count} ${count === 1 ? "item needs" : "items need"} you` : informational ? "Automation problems" : "";
+  const announcement = badgeAnnouncement(count, informational, informational && !!counts.data?.hasMlRemediation);
 
   return { count, informational, degraded, announcement };
+}
+
+/**
+ * Whether a machine has housekeeping waiting — storage, worktree clean-up,
+ * reclaim proposals — for the Agent sandboxes nav row's dot. Read from the
+ * badge's own query (the same scope, so no second read): the items the
+ * person's filters kept out of the Inbox, or the listed ones when their
+ * housekeeping filter is on.
+ */
+export function useSandboxesHousekeeping(): boolean {
+  const counts = useInboxCounts(useInboxProjectId(useShellCurrentProject()?.id ?? null));
+  return !!counts.data?.hasHousekeeping;
+}
+
+/** The dot after the Agent sandboxes nav row while a machine has housekeeping waiting. */
+export function SandboxesHousekeepingDot() {
+  if (!useSandboxesHousekeeping()) return null;
+  return <HousekeepingDot label="A sandbox has housekeeping waiting" testId="sandboxes-housekeeping-dot" />;
+}
+
+/**
+ * The housekeeping dot: 8px, the action blue — something awaits a decision,
+ * nothing is broken, so not a warning or danger colour.
+ */
+export function HousekeepingDot({ label, testId }: { label: string; testId?: string }) {
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      data-testid={testId}
+      className="inline-block size-2 shrink-0 rounded-full bg-primary"
+    />
+  );
 }
 
 export function InboxNavItem({ onOpen, href, current, icon }: InboxNavItemProps) {

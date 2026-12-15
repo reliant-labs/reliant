@@ -53,6 +53,8 @@ export interface StartAskReliantChat {
   openProject: (projectId: string) => void;
   /** The app the chat is about (forge.yaml `name`); dropped when it is not a valid name. */
   appName?: string;
+  /** Called with the workspace's id as soon as it exists, so a caller can find it if a later step fails. */
+  onWorktreeCreated?: (worktreeId: string) => void;
 }
 
 export interface StartedAskReliantChat {
@@ -63,7 +65,7 @@ export interface StartedAskReliantChat {
   sendError?: unknown;
 }
 
-export async function startAskReliantChat({ project, prompt, workspaceName, send = false, onChatCreated, openProject, appName }: StartAskReliantChat): Promise<StartedAskReliantChat> {
+export async function startAskReliantChat({ project, prompt, workspaceName, send = false, onChatCreated, openProject, appName, onWorktreeCreated }: StartAskReliantChat): Promise<StartedAskReliantChat> {
   const about = isAppName(appName) ? appName : undefined;
   if (useProjectStore.getState().currentProject?.id !== project.id) {
     await useProjectStore.getState().selectProject(project);
@@ -76,6 +78,7 @@ export async function startAskReliantChat({ project, prompt, workspaceName, send
     copy_files: [...DEFAULT_COPY_PATHS],
     status: WorktreeStatus.ACTIVE,
   });
+  onWorktreeCreated?.(worktree.id);
 
   // The app restores the last workspace when it mounts, and a workspace the
   // store merely holds is not "last" until it is said so.

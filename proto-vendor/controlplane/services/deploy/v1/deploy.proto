@@ -178,13 +178,17 @@ service DeployService {
   }
   // ListRetainedDatabases lists the caller's org's databases that outlived a
   // deleted environment (DeleteEnvironment with keep_data). Their data still
-  // exists and still bills as storage.
+  // exists and still bills as storage. Durable managed key-value stores kept
+  // the same way are listed too, each with resource_kind
+  // RETAINED_RESOURCE_KIND_KEY_VALUE_STORE.
   rpc ListRetainedDatabases(ListRetainedDatabasesRequest) returns (ListRetainedDatabasesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {auth_required: true};
   }
   // DeleteRetainedDatabase destroys one retained database's cluster, volumes
   // and (when it was the last in its namespace) the namespace. ADMIN.
+  // A retained key-value store's id destroys its volume and credential the
+  // same way.
   // IRREVERSIBLE. A retained database kept with a grace window
   // (KEEP_DATA_RETENTION_GRACE_WINDOW) is also purged automatically once its
   // purge_after has passed; one kept without (every keep_data delete before
@@ -227,6 +231,119 @@ service DeployService {
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "a status read: it changes nothing"}
+    };
+  }
+
+  // GetManagedKeyValueStore reports one managed key-value store of an
+  // environment: its lifecycle phase, mode, memory and volume, the engine
+  // version it runs, and what the platform observed about its persistence.
+  // It states that the store is not backed up. Never the credential. MEMBER
+  // (deploy:read for a machine credential), like the other environment
+  // reads. The environment is addressed by (project, environment) inside the
+  // caller's org, so another org's store is NotFound, never readable.
+  // forge:custom
+  rpc GetManagedKeyValueStore(GetManagedKeyValueStoreRequest) returns (GetManagedKeyValueStoreResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "a status read: it changes nothing"}
+    };
+  }
+
+  // --- Restoring a managed database ------------------------------------
+  //
+  // A restore NEVER rewrites the database the app uses. It creates a
+  // RESTORED DATABASE: a new hosted database beside the declared ones,
+  // bootstrapped from a backup of one of them at a point in time. The app
+  // keeps using its database. The restored copy is not in main.k: it becomes
+  // part of the app only when main.k declares a forge.ManagedDatabase of its
+  // name (DatabaseRestore.adopt_snippet; `forge db restore --adopt`), and is
+  // otherwise discarded, or expires 14 days after it became ready
+  // (ExtendRestoredDatabase keeps it longer, up to 60 days after it was
+  // asked for). It bills like any database while it lives.
+  //
+  // Restoring and discarding need an org OWNER OR ADMIN, as a person (signed
+  // in, or through their own personal token; refused with reason
+  // person_login_required for an org automation token, a bound token or an
+  // MCP client's, and admin_required below admin, both PERMISSION_DENIED),
+  // WITH A LIVE STEP-UP on the environment (SecretStoreService.BeginStepUp /
+  // CompleteStepUp) whether or not it is protected: a missing or expired one
+  // is FAILED_PRECONDITION with reason step_up_required. The request is
+  // validated before the step-up is asked for, so a code is never needed for
+  // a request that would be refused anyway. Every other refusal is
+  // FAILED_PRECONDITION with its reason in x-forge-error-reason:
+  // restores_disabled, backups_unavailable, source_not_found,
+  // claimable_no_backups, no_restorable_backup, point_in_time_out_of_window,
+  // invalid_target_name, target_name_taken, too_many_restores, plan_limit,
+  // restore_adopted, restore_not_ready, restore_at_max_lifetime,
+  // confirm_name_mismatch.
+
+  // RestoreManagedDatabase restores one managed database of an environment
+  // to a point in time, as a new restored database. The copy is created by
+  // the platform shortly after the call returns: state REQUESTED, then
+  // RESTORING, then READY (or FAILED with failure_reason).
+  rpc RestoreManagedDatabase(RestoreManagedDatabaseRequest) returns (RestoreManagedDatabaseResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "restore"
+        target: {
+          kind: "managed_database"
+          id: "target_database"
+          label: "target_database"
+        }
+        detail: [
+          "source_database",
+          "point_in_time.seconds"
+        ]
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+  // ListDatabaseRestores lists an environment's restores, newest first,
+  // whatever their state. MEMBER (deploy:read for a machine credential).
+  // forge:custom
+  rpc ListDatabaseRestores(ListDatabaseRestoresRequest) returns (ListDatabaseRestoresResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "a read: it changes nothing"}
+    };
+  }
+  // DiscardRestoredDatabase deletes a restored database that was not
+  // adopted, with every row written to it. The database it was restored from
+  // is never touched. confirm_name must repeat the restored database's name.
+  // Repeating it on a discarded or expired restore returns it unchanged.
+  rpc DiscardRestoredDatabase(DiscardRestoredDatabaseRequest) returns (DiscardRestoredDatabaseResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "discard"
+        target: {
+          kind: "managed_database"
+          id: "id"
+          label: "confirm_name"
+        }
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+  // ExtendRestoredDatabase keeps a READY restored database 14 more days,
+  // never past 60 days after it was asked for. ADMIN, without a step-up: it
+  // only keeps data longer.
+  rpc ExtendRestoredDatabase(ExtendRestoredDatabaseRequest) returns (ExtendRestoredDatabaseResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "managed_database"
+          id: "response.restore.id"
+          label: "response.restore.target_database"
+        }
+        env: "response.restore.environment_id"
+        detail: ["response.restore.expires_at.seconds"]
+      }
     };
   }
 
@@ -277,8 +394,57 @@ service DeployService {
     };
   }
 
+  // BeginAppsStepUp starts ONE step-up for scheduling the deletion of several
+  // apps: the server records the batch (the apps listed, each resolved to
+  // the org's app of that name) and emails one code to the caller's verified
+  // address, naming every app. Nothing changes until CompleteAppsStepUp. The
+  // whole request is refused when any name is not an app of the org
+  // (NOT_FOUND), the list is empty, longer than 100 or repeats a name
+  // (INVALID_ARGUMENT), or inside a minute of the caller's last batch in the
+  // org (RESOURCE_EXHAUSTED). Owner or admin, as a person, admitted as
+  // BeginAppStepUp is. The audit trail records the batch with every app it
+  // lists. UNIMPLEMENTED where this deployment has no batch step-up: a client
+  // asks for one code per app (BeginAppStepUp) instead.
+  rpc BeginAppsStepUp(BeginAppsStepUpRequest) returns (BeginAppsStepUpResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "app_batch_step_up_started"
+        target: {
+          kind: "app_step_up_batch"
+          id: "response.batch_id"
+        }
+      }
+    };
+  }
+  // CompleteAppsStepUp redeems the batch's code. On success, until
+  // `valid_until`, the caller may schedule the deletion of each listed app
+  // ONCE, by naming the batch in ScheduleAppDeletionRequest.batch_id. The
+  // grant is the caller's, for exactly the listed apps, and authorizes
+  // nothing else: not cancelling a deletion, not secrets, and not a protected
+  // environment, each of which still needs its own step-up. Owner or admin,
+  // as a person, read again here.
+  rpc CompleteAppsStepUp(CompleteAppsStepUpRequest) returns (CompleteAppsStepUpResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "app_batch_step_up_completed"
+        target: {
+          kind: "app_step_up_batch"
+          id: "batch_id"
+        }
+      }
+    };
+  }
+
   // ScheduleAppDeletion schedules the app's deletion and stops it. Idempotent:
   // scheduling a scheduled app keeps its date and stops anything started since.
+  // With batch_id, the batch's grant (CompleteAppsStepUp) stands in for the
+  // app's own step-up, and is used up for this app; an app the batch does not
+  // cover (not listed, already used, the grant expired or another person's)
+  // is refused FAILED_PRECONDITION with reason app_batch_step_up_required. A
+  // protected environment's step-up is still required, with reason
+  // step_up_required, and is checked before the batch is used.
   rpc ScheduleAppDeletion(ScheduleAppDeletionRequest) returns (ScheduleAppDeletionResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -289,7 +455,10 @@ service DeployService {
           id: "project"
           label: "project"
         }
-        detail: ["project"]
+        detail: [
+          "project",
+          "batch_id"
+        ]
       }
     };
   }
@@ -563,6 +732,38 @@ service DeployService {
         }
         env: "environment_id"
         detail: ["run_state"]
+      }
+    };
+  }
+
+  // WakeEnvironment wakes every workload of an environment that the platform
+  // put to sleep for inactivity (scale-to-zero), and its databases and
+  // key-value stores when the whole environment sleeps: the console's "Wake
+  // now" button. A sleeping environment also wakes by itself on the next
+  // request to any of its hostnames, and on a deploy.
+  //
+  // IT ONLY UNDOES SLEEP. A workload its owner stopped, or one the platform
+  // holds for billing (no compute plan, a lapsed plan, an expired claimable
+  // deploy), is refused with FailedPrecondition naming the hold: a wake never
+  // lifts a higher-precedence hold. Resuming an owner's stop is
+  // SetEnvironmentRunState.
+  //
+  // IDEMPOTENT. An environment with nothing asleep, or already waking, is a
+  // success that says so (sleeping false, or already_waking). The response
+  // returns once the wake is RECORDED, not once the workloads are ready;
+  // GetDeploymentStatus shows them coming up. A MEMBER may wake: waking
+  // changes no declared state and costs only what the environment was
+  // already allowed to run.
+  rpc WakeEnvironment(WakeEnvironmentRequest) returns (WakeEnvironmentResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "wake"
+        target: {
+          kind: "environment"
+          id: "environment_id"
+        }
+        env: "environment_id"
       }
     };
   }
@@ -846,6 +1047,19 @@ service DeployService {
   }
 
   rpc GetBundle(GetDeployBundleRequest) returns (GetDeployBundleResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+
+  // ListBundles pages one environment's recorded bundles, newest first.
+  //
+  // The general reader beside GetBundle's exact lookups: the console, forge's
+  // listing commands, an audit. A list row is the bundle WITHOUT its snapshot
+  // document (see ListDeployBundlesResponse); call GetBundle for that.
+  //
+  // Member, like GetBundle (deploy:read for a machine credential), and org
+  // scoped: another org's environment is NotFound, never an empty page.
+  rpc ListBundles(ListDeployBundlesRequest) returns (ListDeployBundlesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {auth_required: true};
   }
@@ -1457,8 +1671,23 @@ message DeleteDeployEnvironmentResponse {
   google.protobuf.Duration keep_data_retained_for = 1;
 }
 
+// RetainedResourceKind is what a RetainedDatabase kept.
+enum RetainedResourceKind {
+  // Not stated: a server that predates key-value stores, which retains
+  // only managed databases. Read it as RETAINED_RESOURCE_KIND_DATABASE.
+  RETAINED_RESOURCE_KIND_UNSPECIFIED = 0;
+  // A managed Postgres database: its CloudNativePG cluster and volumes.
+  RETAINED_RESOURCE_KIND_DATABASE = 1;
+  // A durable managed key-value store (forge.KeyValueStore): its volume
+  // (the store's data) and its credential.
+  RETAINED_RESOURCE_KIND_KEY_VALUE_STORE = 2;
+}
+
 // RetainedDatabase is a managed database whose environment was deleted with
-// keep_data. Its data still exists and still costs storage.
+// keep_data. Its data still exists and still costs storage. A durable managed
+// key-value store kept the same way is one too, with resource_kind
+// RETAINED_RESOURCE_KIND_KEY_VALUE_STORE: database_name is then the store's
+// name and storage_gib its volume.
 message RetainedDatabase {
   string id = 1;
   // The deleted environment it belonged to.
@@ -1483,6 +1712,8 @@ message RetainedDatabase {
   // under way (automatic purging may also be switched off in this
   // deployment, in which case nothing is purged automatically).
   google.protobuf.Timestamp purge_after = 10;
+  // What was kept. Set by every server that retains key-value stores.
+  RetainedResourceKind resource_kind = 11;
 }
 
 message ListRetainedDatabasesRequest {
@@ -1550,6 +1781,9 @@ message ScheduleAppDeletionRequest {
   // The org this request acts in (docs/orgs.md). Unset: the caller's default
   // org. A person must be a member of it.
   optional string org_id = 2;
+  // The batch step-up (BeginAppsStepUp / CompleteAppsStepUp) this deletion
+  // uses instead of the app's own step-up. Unset: the app's own, as before.
+  optional string batch_id = 3;
 }
 
 message ScheduleAppDeletionResponse {
@@ -1600,6 +1834,49 @@ message CompleteAppStepUpRequest {
 message CompleteAppStepUpResponse {
   // valid_until is when the grant ends.
   google.protobuf.Timestamp valid_until = 1;
+}
+
+message BeginAppsStepUpRequest {
+  // The apps (hosted project names) the one code confirms deleting, in the
+  // order the email lists them. Each must be an app of the org.
+  repeated string projects = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 100
+    unique: true
+    items: {
+      string: {min_len: 1}
+    }
+  }];
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it.
+  optional string org_id = 2;
+}
+
+message BeginAppsStepUpResponse {
+  // batch_id names the batch in CompleteAppsStepUp and ScheduleAppDeletion.
+  string batch_id = 1;
+  // sent_to is the destination with its local part masked (j***@example.com).
+  string sent_to = 2;
+  // expires_at is when the code stops being redeemable.
+  google.protobuf.Timestamp expires_at = 3;
+  // projects are the batch's apps, as listed in the email.
+  repeated string projects = 4;
+}
+
+message CompleteAppsStepUpRequest {
+  string batch_id = 1 [(buf.validate.field).string.min_len = 1];
+  // code is the one-time code from the email. Inbound only.
+  string code = 2 [(buf.validate.field).string.min_len = 1];
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it.
+  optional string org_id = 3;
+}
+
+message CompleteAppsStepUpResponse {
+  // valid_until is when the batch's grant ends.
+  google.protobuf.Timestamp valid_until = 1;
+  // projects are the apps the grant covers, each usable once.
+  repeated string projects = 2;
 }
 
 message GetAppDeletionRequest {
@@ -1681,6 +1958,405 @@ message ManagedDatabase {
 
   // Postgres instances: one primary plus (instances - 1) hot standbys.
   int32 instances = 14;
+
+  // THE RESTORABLE WINDOW. A point-in-time restore can reach any moment from
+  // earliest_restorable_time up to the newest archived WAL. While
+  // wal_archiving_healthy is true that upper end is the present (less at
+  // most the archive timeout, 5 minutes); while it is false, writes since
+  // archiving stopped cannot be recovered. These three fields are the same
+  // observation `forge env status` reports for the database (the
+  // ManagedDatabase CR's status.backup), so the two never disagree.
+
+  // The oldest point a point-in-time restore can reach: the floor the
+  // retention policy sets. Unset until a first base backup has completed
+  // (WAL is replayed on top of a base backup, so an archive alone restores
+  // nothing), and unset when this database is not backed up.
+  google.protobuf.Timestamp earliest_restorable_time = 15;
+  // Whether WAL is reaching the backup store right now. Unset when the
+  // platform has no backup observation for this database (its environment
+  // backs nothing up, or it has not been observed yet): unset is "not
+  // known", false is "archiving is broken".
+  optional bool wal_archiving_healthy = 16;
+  // The last archiving or backup error, verbatim. Empty when there is none.
+  // Also set, with wal_archiving_healthy false, while the environment backs
+  // databases up and this one is not backed up yet.
+  string last_backup_error = 17;
+  // How far back, in days, backups of this database are kept: the retention
+  // in effect for it, its own declaration (declared_retention_days) when it
+  // makes one, else the environment's. Unset when backups are not active for
+  // this database. backup_retention_days carries the same value, with 0 for
+  // unset, for clients that predate this field. A raised retention is a
+  // promise the window grows into: earliest_restorable_time shows how far
+  // back it reaches today.
+  optional int32 effective_retention_days = 18;
+  // Where the database comes from: declared in main.k (BUNDLE) or restored
+  // from a backup by the platform (RESTORE). UNSPECIFIED only from a server
+  // that predates this field.
+  ManagedDatabaseOrigin origin = 19;
+  // The bytes this database's backups occupy in the backup store: the live
+  // objects (base backups and WAL) of its archive streams, as the platform
+  // last listed them (every 6 hours). Soft-deleted copies the platform keeps
+  // as its own safety net are not counted. Backups count toward the org's
+  // storage pool at the one storage rate. Unset when not measured within
+  // the last 26 hours, or never: unset is "not known", never zero.
+  optional int64 backup_bytes = 20;
+  // When backup_bytes was measured. Unset exactly when backup_bytes is.
+  google.protobuf.Timestamp backup_bytes_measured_at = 21;
+  // The backup retention this database's declaration asks for, in days
+  // (forge's backup.retentionDays, 1 to 35, 7 when the block is declared
+  // empty). Unset when it declares none, and the environment's retention
+  // applies. A deleted database's backups are kept for the larger of this
+  // and the 14-day purge grace.
+  optional int32 declared_retention_days = 25;
+  // The instances' volumes: declared, live and how full, and how far storage
+  // autogrow may take them. Unset from a server that predates the field.
+  ManagedDatabaseStorage storage = 26;
+
+  // Why no instance of the database runs, as the platform last observed it;
+  // UNSPECIFIED while it runs, and from a server that predates this field.
+  // SLEEPING: the platform hibernated it because nothing used it for its idle
+  // window (scale-to-zero). Its storage and backups are kept, phase stays as
+  // it was, and it wakes, in about a minute, when its app is next visited or
+  // when it is queried (the data browser, forge db query), whose first call
+  // answers Unavailable with reason database_waking. The other reasons are
+  // the deployment's own (the owner's stop, a lapsed plan).
+  controlplane.v1.DeploySuspendReason suspend_reason = 22;
+
+  // Where each Postgres instance runs: its pod, the zone of its node, and
+  // whether it is the primary, ordered by name. Empty until the platform has
+  // observed them (or from a server that predates the field). An instance
+  // that is not scheduled yet has an empty zone. On hosting, a database with
+  // 2 or more instances is spread across zones where the platform has them:
+  // a standby's volume outlives the loss of the primary's zone, which
+  // protects the data, not uptime.
+  repeated ManagedDatabaseInstance instance_placements = 23;
+  // Declared synchronous replication: preferred or required; empty if undeclared.
+  string synchronous_data_durability = 24;
+}
+
+// ManagedDatabaseStorage is a managed database's volumes as its owner sees
+// them. The declared size is the floor; the live size can be larger (storage
+// autogrow, or a larger size the volumes kept when the declaration shrank:
+// a volume never shrinks). UNSET IS NOT ZERO.
+message ManagedDatabaseStorage {
+  // The declaration's storageGiB, per instance.
+  int32 declared_gib = 1;
+  // The size each instance's volume is provisioned at now, in GiB: the
+  // largest of the declared size, the grown size and what the volumes
+  // already hold. Unset until observed.
+  optional int32 live_gib = 2;
+  // The size storage autogrow raised each volume to. Unset until it has
+  // grown one.
+  optional int32 grown_gib = 3;
+  // The declaration's storageAutogrow.maxGiB: the most autogrow may take
+  // each volume to. Unset when the database does not autogrow.
+  optional int32 autogrow_max_gib = 4;
+  // The fullest instance volume's used and total bytes, from the newest
+  // fill sample (kubelet volume stats, at most a few minutes old when the
+  // platform has one). Both unset when there is no recent sample.
+  optional int64 used_bytes = 5;
+  optional int64 capacity_bytes = 6;
+  // When that fill was sampled. Unset exactly when used_bytes is.
+  google.protobuf.Timestamp fill_sampled_at = 7;
+  // When autogrow last raised the volumes. Unset when it never has.
+  google.protobuf.Timestamp last_grown_at = 8;
+}
+
+// ManagedDatabaseInstance is one Postgres instance of a managed database.
+message ManagedDatabaseInstance {
+  // The instance's pod name (<database>-<n>).
+  string name = 1;
+  // The node's topology.kubernetes.io/zone; empty until scheduled or without a zone.
+  string zone = 2;
+  // Whether this instance accepts writes.
+  bool primary = 3;
+}
+
+message GetManagedKeyValueStoreRequest {
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 1;
+  // The environment's project. "" is a project (the project-less
+  // environments), not a wildcard.
+  string project = 2 [(buf.validate.field).string.max_len = 128];
+  // The environment's name within the project.
+  string environment = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // Which key-value store of the environment, by its declared name. Empty:
+  // the environment's only key-value store; an environment with several must
+  // name one.
+  string key_value_store = 4 [(buf.validate.field).string.max_len = 128];
+}
+
+message GetManagedKeyValueStoreResponse {
+  ManagedKeyValueStore key_value_store = 1;
+}
+
+// ManagedKeyValueStore is one hosted key-value store (Valkey, speaking the
+// Redis protocol) as its owner sees it: is it up, how big is it, and what
+// happens to its data. Never the credential: that is the forge-kvs-<name>
+// Secret a workload reads through a keyValueStoreRef.
+//
+// UNSET IS NOT ZERO. A timestamp, version or persistence state the platform
+// has not observed yet is left unset, never reported as a zero that reads
+// like a measurement.
+message ManagedKeyValueStore {
+  // The store's declared name (forge.KeyValueStore).
+  string name = 1;
+  string environment_id = 2;
+  // The deployment row that declares it.
+  string deployment_id = 3;
+
+  ManagedKeyValueStorePhase phase = 4;
+  // Why the store is in its phase, when it is not READY. Empty when READY.
+  string message = 5;
+  // When the store first served with its credential published. Unset until
+  // it has.
+  google.protobuf.Timestamp ready_at = 6;
+
+  // What the store promises about its data (the declaration's mode).
+  ManagedKeyValueStoreMode mode = 7;
+  // The store's memory in MiB: its pod's memory request and limit, which is
+  // what is billed. One of 128, 256, 512, 1024, 2048, 4096 or 8192.
+  int32 memory_mib = 8;
+  // The part of memory_mib the dataset may use (Valkey's maxmemory), in
+  // bytes: 80% for a cache, 60% for a durable store, whose persistence forks
+  // need the headroom. Past it a cache evicts its least recently used keys
+  // and a durable store refuses writes with an OOM error.
+  int64 max_memory_bytes = 9;
+  // The durable store's volume, in GiB. Unset for a cache, which has none.
+  optional int32 storage_gib = 10;
+  // The engine: "valkey".
+  string engine = 11;
+  // The Valkey version the store runs (e.g. "9.2.1"). The version is the
+  // platform's decision, never declared. Empty until observed.
+  string engine_version = 12;
+  // What deleting the store's declaration does to its data: "retain" keeps a
+  // durable store's volume and credential, "delete" removes them. A cache
+  // has nothing to retain, so deleting one always deletes it.
+  string deletion_policy = 13;
+
+  // What the platform observed about a durable store's persistence. Unset
+  // for a cache (it persists nothing by design) and for a durable store the
+  // platform has not observed it for yet: unset is "not known", never
+  // "healthy".
+  ManagedKeyValueStorePersistence persistence = 14;
+  // Whether the platform backs the store's data up. FALSE: key-value stores
+  // are not backed up. A durable store's data survives restarts and
+  // suspensions on its volume, but a lost volume loses it, and nothing can
+  // restore it to an earlier point. A cache keeps nothing across a restart.
+  bool backed_up = 15;
+  // The memory the dataset uses now, in bytes, as the platform last read it
+  // from the store. Unset when the platform has not read it: unset is "not
+  // known", never zero. Compare with max_memory_bytes.
+  optional int64 used_memory_bytes = 16;
+  // Why the store is SUSPENDED (its owner stopped it, the org has no compute
+  // plan, billing lapsed, an unclaimed deploy expired, or it sleeps while
+  // nothing uses it). UNSPECIFIED in every other phase.
+  controlplane.v1.DeploySuspendReason suspend_reason = 17;
+}
+
+// ManagedKeyValueStoreMode is what a key-value store promises about its data.
+enum ManagedKeyValueStoreMode {
+  MANAGED_KEY_VALUE_STORE_MODE_UNSPECIFIED = 0;
+  // Persists nothing and evicts the least recently used keys when full
+  // (allkeys-lru). A restart empties it.
+  MANAGED_KEY_VALUE_STORE_MODE_CACHE = 1;
+  // Persists every write (append-only file fsynced every second, plus
+  // snapshots) and never evicts: a write past max_memory_bytes fails rather
+  // than dropping a queued job.
+  MANAGED_KEY_VALUE_STORE_MODE_DURABLE = 2;
+}
+
+// ManagedKeyValueStorePhase is the store's lifecycle phase.
+enum ManagedKeyValueStorePhase {
+  MANAGED_KEY_VALUE_STORE_PHASE_UNSPECIFIED = 0;
+  // Declared, and the store is being created or is converging to a change.
+  MANAGED_KEY_VALUE_STORE_PHASE_PROVISIONING = 1;
+  // Serving, with a published credential.
+  MANAGED_KEY_VALUE_STORE_PHASE_READY = 2;
+  // Was ready and is not now; message says why.
+  MANAGED_KEY_VALUE_STORE_PHASE_DEGRADED = 3;
+  // Cannot converge without a change; message says why.
+  MANAGED_KEY_VALUE_STORE_PHASE_FAILED = 4;
+  // Being deleted.
+  MANAGED_KEY_VALUE_STORE_PHASE_DELETING = 5;
+  // Stopped by the platform or its owner; a durable store keeps its volume
+  // and resumes with its data. message says why.
+  MANAGED_KEY_VALUE_STORE_PHASE_SUSPENDED = 6;
+}
+
+// ManagedKeyValueStorePersistence is whether a durable store's writes are
+// reaching its volume.
+message ManagedKeyValueStorePersistence {
+  // Whether the append-only file is on. A durable store with it off is not
+  // durable.
+  bool aof_enabled = 1;
+  // When the last snapshot completed. Unset when none ever has.
+  google.protobuf.Timestamp last_snapshot_at = 2;
+  // Whether the last snapshot succeeded.
+  bool last_snapshot_ok = 3;
+  // Whether the last append-only file rewrite succeeded.
+  bool last_aof_rewrite_ok = 4;
+  // The last persistence error, verbatim. Empty when there is none.
+  string last_error = 5;
+}
+
+message RestoreManagedDatabaseRequest {
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a personal token may name only its
+  // own org.
+  optional string org_id = 1;
+  // The environment's project. "" is a project (the project-less
+  // environments), not a wildcard.
+  string project = 2 [(buf.validate.field).string.max_len = 128];
+  // The environment's name within the project.
+  string environment = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // The declared database to restore from, by name. Empty: the
+  // environment's only declared database. A restored database cannot be the
+  // source.
+  string source_database = 4 [(buf.validate.field).string.max_len = 128];
+  // The moment to restore to: within the source's restorable window
+  // (ManagedDatabase.earliest_restorable_time to now). Unset: the latest
+  // archived point. The last few minutes before now may not be archived yet
+  // (the archive timeout is 5 minutes); a restore to them stops at the newest
+  // archived write.
+  google.protobuf.Timestamp point_in_time = 5;
+  // The restored database's name: a database name no live deployment, active
+  // restore or retained database of the environment holds. Empty:
+  // "<source>-restore-<yyyymmddhhmm>" (UTC).
+  string target_database = 6 [(buf.validate.field).string.max_len = 128];
+}
+
+message RestoreManagedDatabaseResponse {
+  DatabaseRestore restore = 1;
+}
+
+message ListDatabaseRestoresRequest {
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org.
+  optional string org_id = 1;
+  // The environment's project. "" is a project, not a wildcard.
+  string project = 2 [(buf.validate.field).string.max_len = 128];
+  // The environment's name within the project.
+  string environment = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+}
+
+message ListDatabaseRestoresResponse {
+  // Newest first.
+  repeated DatabaseRestore restores = 1;
+}
+
+message DiscardRestoredDatabaseRequest {
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org.
+  optional string org_id = 1;
+  // The restore (DatabaseRestore.id).
+  string id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // The restored database's name, typed by the person discarding it: a
+  // mismatch is refused (confirm_name_mismatch).
+  string confirm_name = 3 [(buf.validate.field).string.max_len = 128];
+}
+
+message DiscardRestoredDatabaseResponse {
+  DatabaseRestore restore = 1;
+}
+
+message ExtendRestoredDatabaseRequest {
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org.
+  optional string org_id = 1;
+  // The restore (DatabaseRestore.id).
+  string id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+}
+
+message ExtendRestoredDatabaseResponse {
+  DatabaseRestore restore = 1;
+}
+
+// DatabaseRestore is one restore of a managed database to a new restored
+// database (RestoreManagedDatabase). UNSET IS NOT ZERO.
+message DatabaseRestore {
+  string id = 1;
+  string environment_id = 2;
+  // The declared database it was restored from.
+  string source_database = 3;
+  // The moment restored to. Unset: the latest archived point.
+  google.protobuf.Timestamp point_in_time = 4;
+  // The restored database's name: a managed database of the environment
+  // (GetManagedDatabase, origin RESTORE) while the restore is active.
+  string target_database = 5;
+  DatabaseRestoreState state = 6;
+  // Why the restore failed, verbatim. Empty unless FAILED.
+  string failure_reason = 7;
+  google.protobuf.Timestamp created_at = 8;
+  // When the restored database became ready. Unset until it has.
+  google.protobuf.Timestamp ready_at = 9;
+  // When an unadopted restored database is discarded. Unset until it is
+  // ready (its 14 days start then), and after it is adopted.
+  google.protobuf.Timestamp expires_at = 10;
+  // The person who asked for it (their user id). Empty once that user is
+  // deleted.
+  string requested_by_user_id = 11;
+  // The forge.ManagedDatabase declaration that adopts the restored database
+  // into the app: pasted into the environment's main.k (or written by
+  // `forge db restore --adopt`), the next deploy makes it part of the app.
+  // Empty once the restore is no longer active.
+  string adopt_snippet = 12;
+  // The restored database's deployment row (ManagedDatabase.deployment_id).
+  string deployment_id = 13;
+  google.protobuf.Timestamp adopted_at = 14;
+  // When it was discarded or expired.
+  google.protobuf.Timestamp discarded_at = 15;
+  // The latest expires_at an extension can reach: 60 days after created_at.
+  google.protobuf.Timestamp latest_expires_at = 16;
+}
+
+// DatabaseRestoreState is a restore's lifecycle state.
+enum DatabaseRestoreState {
+  DATABASE_RESTORE_STATE_UNSPECIFIED = 0;
+  // Recorded; the platform has not started creating the database yet.
+  DATABASE_RESTORE_STATE_REQUESTED = 1;
+  // The database is being restored from the backup.
+  DATABASE_RESTORE_STATE_RESTORING = 2;
+  // The restored database is up: query it, adopt it, or discard it.
+  DATABASE_RESTORE_STATE_READY = 3;
+  // The restore failed (failure_reason). Discard it to free its name.
+  DATABASE_RESTORE_STATE_FAILED = 4;
+  // main.k declared it: an ordinary database of the app from then on.
+  DATABASE_RESTORE_STATE_ADOPTED = 5;
+  // A person discarded it.
+  DATABASE_RESTORE_STATE_DISCARDED = 6;
+  // It reached its expiry unadopted and was discarded.
+  DATABASE_RESTORE_STATE_EXPIRED = 7;
+}
+
+// ManagedDatabaseOrigin is how a managed database came to exist.
+enum ManagedDatabaseOrigin {
+  // Not reported: a server that predates the field.
+  MANAGED_DATABASE_ORIGIN_UNSPECIFIED = 0;
+  // Declared in the environment's main.k (forge.ManagedDatabase) and
+  // applied by a promotion.
+  MANAGED_DATABASE_ORIGIN_BUNDLE = 1;
+  // A restored database: a copy the platform created from another
+  // database's backups. It is not in main.k until it is adopted there by
+  // name.
+  MANAGED_DATABASE_ORIGIN_RESTORE = 2;
 }
 
 // ManagedDatabasePhase is the database's lifecycle phase.
@@ -2133,6 +2809,28 @@ message SetEnvironmentRunStateResponse {
   // Every live deployment of the environment after the write, each with its
   // new DECLARED run state beside its still-old OBSERVED one.
   repeated Deployment deployments = 1;
+}
+
+message WakeEnvironmentRequest {
+  string environment_id = 1;
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 2;
+}
+
+message WakeEnvironmentResponse {
+  // sleeping is false when nothing in the environment was asleep or waking:
+  // there was nothing to wake, and the call changed nothing.
+  bool sleeping = 1;
+  // woken is how many workloads this call moved from asleep to waking.
+  int32 woken = 2;
+  // already_waking is how many were already waking (a visitor's request, a
+  // deploy or another "Wake now" got there first).
+  int32 already_waking = 3;
+  // data is true when the environment's databases and key-value stores were
+  // asleep too, so the wake takes about a minute rather than seconds.
+  bool data = 4;
 }
 
 // Exactly one of deployment_id / environment_id. environment_id INSTEAD of a
@@ -2766,6 +3464,16 @@ message RecordDeployBundleRequest {
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 7;
+  // The bundle's snapshot layer (forge release.BundleSnapshotLayer: gzipped
+  // JSON of the snapshot with its resource specs and asset data elided).
+  // Required exactly when the config names one (`snapshot_layer`), and then
+  // also manifests_layer, which the snapshot is rebuilt from. Sent inline
+  // like manifests_layer, never fetched: the server checks it against the
+  // manifest's descriptor and the config's reference, rebuilds the snapshot
+  // from the manifests layer, and seals THAT. Capped at 8 MiB. A server that
+  // reads it advertises "snapshot-layer" (release.CapabilitySnapshotLayer)
+  // beside the bundle document features.
+  bytes snapshot_layer = 8;
 }
 
 message RecordDeployBundleResponse {
@@ -2814,6 +3522,15 @@ message GetDeployBundleRequest {
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 4;
+  // A third address: the bundle SEALED for this release version in
+  // environment_id, through its intent seal (deploy_snapshot_seals, kind
+  // 'intent', one per release and environment). It is what promoting a
+  // snapshot release ships, and a client holds only the version. Set with
+  // environment_id and neither bundle_id nor digest; a release with no intent
+  // seal in that environment is NotFound. An evidence seal is not an address:
+  // a release may carry several. A server that answers it advertises
+  // "sealed-bundle-lookup" in snapshot_features.
+  optional string sealed_release_version = 5;
 }
 
 message GetDeployBundleResponse {
@@ -2822,6 +3539,38 @@ message GetDeployBundleResponse {
   // resources, ports and environment variable names (never values). Sorted by
   // name. Empty for a bundle that declares no workloads.
   repeated DeclaredWorkload workloads = 2;
+}
+
+message ListDeployBundlesRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  // Rows per page. 0 means the default (50); above 500 is clamped to 500,
+  // as every list on this service treats its limit.
+  int32 limit = 2;
+  // next_page_token from the previous page; empty for the first. Opaque, and
+  // valid only with the same environment_id and release_version.
+  string page_token = 3 [(buf.validate.field).string.max_len = 512];
+  // Only bundles recorded for this release version label. Unset: every
+  // bundle, released or not.
+  optional string release_version = 4;
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 5;
+}
+
+message ListDeployBundlesResponse {
+  // Newest first, by (created_at, id).
+  //
+  // A LIST ROW CARRIES NO SNAPSHOT DOCUMENT: every snapshot Struct on
+  // DeployBundle is left unset here, even for a bundle that recorded one, and
+  // snapshot_digest still says which snapshot it is. A page of hydrated
+  // snapshots would exceed the response size cap; call GetBundle for one
+  // bundle's snapshot.
+  repeated DeployBundle bundles = 1;
+  // The page_token of the next page; empty when this is the last one. A page
+  // may hold fewer than `limit` rows and still have a next page, so only an
+  // empty token means the end.
+  string next_page_token = 2;
 }
 
 // === Convergences ===
@@ -3083,6 +3832,30 @@ message PlanDeployResponse {
   // Candidate bundle's exact composition identity; GetBundle supplies the
   // selected/build/carry decisions and independent consumer bindings for review.
   string snapshot_digest = 2;
+  // Changes this deploy would stop (owner decision 6): running changes whose
+  // delivery names a variant, or a key, the candidate release does not
+  // declare. Advisory: not part of the plan or its digest; the promote stops them.
+  repeated DeployPlanChangeWarning change_warnings = 3;
+}
+
+// DeployPlanChangeWarning is one running change (mode everyone, rollout or
+// experiment) the candidate release cannot serve as it runs: promoting it
+// stops the change (mode off, its run ended "release_undeclared") and records
+// a "stop_undeclared" event in the change's audit trail.
+message DeployPlanChangeWarning {
+  string change_id = 1;
+  string key = 2;
+  // everyone | rollout | experiment
+  string mode = 3;
+  // The change's open run; "" when none.
+  string run_id = 4;
+  // The variants the change delivers that the candidate does not declare,
+  // sorted. Empty when the whole key is undeclared.
+  repeated string undeclared_variants = 5;
+  // The candidate does not declare the change's key at all.
+  bool key_undeclared = 6;
+  // Human-readable, one line.
+  string detail = 7;
 }
 
 // === Capacity pre-flight ===

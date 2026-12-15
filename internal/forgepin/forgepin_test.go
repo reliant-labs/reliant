@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	forgecli "github.com/reliant-labs/forge/cli"
+	fpin "github.com/reliant-labs/forge/pkg/forgepin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,8 +20,8 @@ func fakeSource(t *testing.T, key string, runs *[]string) *source {
 	t.Helper()
 	cache := t.TempDir()
 	return &source{Deps: Deps{
-		Resolve: func(context.Context, string, string, io.Writer) (forgecli.PinnedForge, bool, error) {
-			return forgecli.PinnedForge{Path: "/pinned/forge", Key: key, Want: "forge_version v1.0.4"}, true, nil
+		Resolve: func(context.Context, string, string, io.Writer) (fpin.Forge, bool, error) {
+			return fpin.Forge{Path: "/pinned/forge", Key: key, Want: "forge_version v1.0.4"}, true, nil
 		},
 		Run: func(_, _ string, args ...string) ([]byte, error) {
 			*runs = append(*runs, strings.Join(args, " "))
@@ -90,9 +90,9 @@ func TestOutput_ACheckoutIsNotCachedOnDisk(t *testing.T) {
 // One resolution per project and command is reused while forge.yaml stays.
 func TestPinned_IsReusedWhileForgeYAMLIsUnchanged(t *testing.T) {
 	calls := 0
-	s := &source{Deps: Deps{Resolve: func(context.Context, string, string, io.Writer) (forgecli.PinnedForge, bool, error) {
+	s := &source{Deps: Deps{Resolve: func(context.Context, string, string, io.Writer) (fpin.Forge, bool, error) {
 		calls++
-		return forgecli.PinnedForge{}, false, errors.New("no such host")
+		return fpin.Forge{}, false, errors.New("no such host")
 	}}}
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "forge.yaml"), []byte("forge_version: v1.0.4\n"), 0o644))
@@ -110,8 +110,8 @@ func TestPinned_IsReusedWhileForgeYAMLIsUnchanged(t *testing.T) {
 // build, and a failing build retried every minute per project kept a loaded
 // machine failing.
 func TestPinned_BacksOffAFailure(t *testing.T) {
-	s := &source{Deps: Deps{Resolve: func(context.Context, string, string, io.Writer) (forgecli.PinnedForge, bool, error) {
-		return forgecli.PinnedForge{}, false, errors.New("signal: killed")
+	s := &source{Deps: Deps{Resolve: func(context.Context, string, string, io.Writer) (fpin.Forge, bool, error) {
+		return fpin.Forge{}, false, errors.New("signal: killed")
 	}}}
 	dir := t.TempDir()
 	yaml := "forge_version: v1.0.4\n"
@@ -126,7 +126,7 @@ func TestPinned_BacksOffAFailure(t *testing.T) {
 		{failedResolutionTTL + time.Second, errors.New("signal: killed"), false},
 		{2 * resolutionTTL, nil, false},
 	} {
-		s.resolutions.Store(key, resolution{yaml: yaml, at: time.Now().Add(-tc.age), err: tc.err, pf: forgecli.PinnedForge{Want: "cached"}})
+		s.resolutions.Store(key, resolution{yaml: yaml, at: time.Now().Add(-tc.age), err: tc.err, pf: fpin.Forge{Want: "cached"}})
 		pf, _, _ := s.Pinned(dir, "project memory")
 		assert.Equal(t, tc.reused, pf.Want == "cached", "age %s, err %v", tc.age, tc.err)
 	}

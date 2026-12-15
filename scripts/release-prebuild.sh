@@ -23,20 +23,76 @@
 #       artifacts and CLI archives (cli-archives, scripts/release-cli.sh) are still
 #       there. Prints nothing when there is none: build instead.
 #
+#   release-prebuild.sh earlier <owner/repo> <run-id> <artifact>
+#       Look up the build an earlier attempt of run <run-id> saved as <artifact>
+#       (rc-train re-runs a failed platform job). Prints run=<run-id> when it is
+#       there (publish it, no rebuild), nothing when it is not (build), and
+#       lookup=failed when the GitHub API never answered: 4 attempts, waiting
+#       LOOKUP_RETRY_SECONDS between them (default "5 15 45"). A lookup that
+#       answers "none" is not retried. Always exits 0: the output is the step's
+#       $GITHUB_OUTPUT.
+#
 #   release-prebuild.sh publish <mac|linux|win> <channel> <version> <dist-dir>
-#       Upload a platform's prebuilt artifacts to R2 exactly where electron-builder
-#       --publish puts them (the s3 provider of electron-builder*.js: the bucket
-#       root of `downloads`), every update feed LAST so no client reads a feed
-#       before its files. Refuses, uploading nothing, unless every feed that
-#       platform's clients poll is present and names <version>. DRY_RUN=true
-#       prints the plan and uploads nothing. Needs R2_ENDPOINT (and aws creds).
+#       Upload a platform's built artifacts to R2 at the keys electron-builder's
+#       s3 provider (electron-builder*.js) uses: the bucket root of `downloads`.
+#       Every release publishes through here, a prebuild or a fresh build
+#       (release.yml packages with --publish never), because electron-builder's
+#       s3 publisher cannot set Cache-Control. Every update feed goes LAST so no
+#       client reads a feed before its files. Refuses, uploading nothing, unless
+#       every feed that platform's clients poll is present and names <version>.
+#       A versioned key is WRITE-ONCE: each is stored with its sha256 as object
+#       metadata, a key already holding the same bytes is skipped (a re-run that
+#       reused the prebuild), and one holding other bytes (a rebuild of a
+#       published version) is refused before anything uploads. The edge keeps a
+#       versioned key a year and nothing purges it, so new bytes under an old key
+#       would be served against a feed whose sha512 names them: cut a new
+#       version instead. SAVED_BUILD_LOOKUP=failed (a retry that rebuilt because
+#       `earlier` could not look up its saved build) keeps a key holding other
+#       bytes when no update feed references it (by name, or the file a
+#       blockmap maps), and still refuses one a feed references: a feed must
+#       never name bytes other than the ones R2 serves. DRY_RUN=true prints the
+#       plan and uploads nothing. Needs R2_ENDPOINT (and aws creds).
+#
+#       Cache-Control, per object (downloads.reliantlabs.io is Cloudflare in
+#       front of this bucket; dev-docs/downloads-cdn.md):
+#         Reliant-<version>-*   public, max-age=31536000, immutable
+#           (installers, archives, blockmaps: a key names one version's bytes
+#           forever, so an edge that has it never needs R2 again)
+#         everything else       public, max-age=60
+#           (the update feeds, and anything without the version in its name:
+#           the edge follows it, so clients read a new release within a minute
+#           with no purge)
 set -euo pipefail
+
+IMMUTABLE_CACHE_CONTROL="public, max-age=31536000, immutable"
+SHORT_CACHE_CONTROL="public, max-age=60"
 
 die() { echo "::error::$*" >&2; exit 1; }
 
+# R2 refuses the CRC checksums aws-cli >= 2.23 attaches to multipart uploads by
+# default: CompleteMultipartUpload fails with "InvalidPart: One or more of the
+# specified parts could not be found", on whichever installer happens to be
+# split into parts. Cloudflare's documented fix is to send and check checksums
+# only where an operation requires them.
+export AWS_REQUEST_CHECKSUM_CALCULATION="${AWS_REQUEST_CHECKSUM_CALCULATION:-when_required}"
+export AWS_RESPONSE_CHECKSUM_VALIDATION="${AWS_RESPONSE_CHECKSUM_VALIDATION:-when_required}"
+
+# r2_put <aws s3 cp args...> uploads, retrying twice. A refused multipart upload
+# stores nothing and every key is written with the same bytes, so a retry is safe.
+r2_put() {
+  local attempt
+  for attempt in 1 2 3; do
+    aws s3 cp "$@" && return 0
+    [ "$attempt" -eq 3 ] && break
+    echo "::warning::upload attempt $attempt of 3 failed: retrying" >&2
+    sleep "$((attempt * ${R2_RETRY_SECONDS:-5}))"
+  done
+  return 1
+}
+
 # The update feeds electron-builder writes per platform, which clients poll. The
 # Windows feed is `<channel>.yml`, not `<channel>-win.yml`; Linux arm64 has its own
-# (release.yml's "Purge Cloudflare CDN cache" step lists the same set).
+# (.github/scripts/check-release-health.mjs reads the same set).
 feeds_for() {
   case "$1" in
     mac) echo "$2-mac.yml" ;;
@@ -52,6 +108,56 @@ files_for() {
     linux) echo "*.AppImage *.deb *.blockmap" ;;
     win) echo "*.exe *.blockmap" ;;
     *) die "unknown platform '$1' (mac, linux, win)" ;;
+  esac
+}
+
+# feed_refs <feed...>: the files the feeds point clients at (each `url:` and
+# `path:`), one per line.
+feed_refs() {
+  sed -nE 's/^[[:space:]-]*(url|path):[[:space:]]*//p' "$@" | tr -d "\"' \r"
+}
+
+# cache_control_for <file> <version>: the Cache-Control its object is stored with.
+cache_control_for() {
+  case "$1" in
+    "Reliant-${2#v}-"*) echo "$IMMUTABLE_CACHE_CONTROL" ;;
+    *) echo "$SHORT_CACHE_CONTROL" ;;
+  esac
+}
+
+# sha256_of <file>: its hex sha256 (sha256sum on Linux and Git Bash, shasum on macOS).
+sha256_of() {
+  if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+}
+
+# r2_sha256 <key>: the sha256 metadata of s3://downloads/<key>, "absent" when there
+# is no such object, "None" when it has no sha256; any other failure is fatal
+# (never treat "could not tell" as "absent").
+r2_sha256() {
+  local out
+  if out="$(aws s3api head-object --bucket downloads --key "$1" --endpoint-url "$R2_ENDPOINT" \
+    --query Metadata.sha256 --output text 2>&1)"; then
+    echo "$out"
+  elif grep -q '(404)\|Not Found' <<< "$out"; then
+    echo absent
+  else
+    die "cannot tell whether s3://downloads/$1 exists: $out"
+  fi
+}
+
+# content_type_for <file>: what electron-builder's s3 publisher stored it as
+# (electron-publish getS3ContentType), so a published object does not change
+# type with the path that uploaded it.
+content_type_for() {
+  case "$1" in
+    *.dmg) echo application/x-apple-diskimage ;;
+    *.zip) echo application/zip ;;
+    *.exe) echo application/x-msdownload ;;
+    *.AppImage) echo application/vnd.appimage ;;
+    *.deb) echo application/x-debian-package ;;
+    *.blockmap) echo application/gzip ;;
+    *.yml) echo text/yaml ;;
+    *) echo application/octet-stream ;;
   esac
 }
 
@@ -115,9 +221,35 @@ cmd_find() {
   echo "No prebuild of $tag on $sha: building" >&2
 }
 
+cmd_earlier() {
+  [ $# -eq 3 ] || die "usage: earlier <owner/repo> <run-id> <artifact>"
+  local repo="$1" run="$2" name="$3" n attempt=1
+  local -a delays=()
+  read -r -a delays <<< "${LOOKUP_RETRY_SECONDS-5 15 45}"
+  while :; do
+    # Only a count is an answer: a failed call or anything else is retried.
+    if n="$(gh api "repos/$repo/actions/runs/$run/artifacts?name=$name" \
+      -q '[.artifacts[] | select(.expired | not)] | length')" && [[ "$n" =~ ^[0-9]+$ ]]; then
+      if [ "$n" -gt 0 ]; then
+        echo "An earlier attempt saved $name: publishing it, no rebuild" >&2
+        echo "run=$run"
+      else
+        echo "No earlier attempt saved $name: building" >&2
+      fi
+      return 0
+    fi
+    [ "$attempt" -le ${#delays[@]} ] || break
+    echo "::warning::looking up $name failed (attempt $attempt of $((${#delays[@]} + 1))): retrying in ${delays[attempt - 1]}s" >&2
+    sleep "${delays[attempt - 1]}"
+    attempt=$((attempt + 1))
+  done
+  echo "::warning::cannot look up whether an earlier attempt saved $name after $attempt attempts: rebuilding; publish refuses any key a feed references that R2 holds with other bytes" >&2
+  echo "lookup=failed"
+}
+
 cmd_publish() {
   [ $# -eq 4 ] || die "usage: publish <mac|linux|win> <channel> <version> <dist-dir>"
-  local platform="$1" channel="$2" version="$3" dist="$4" f got pat
+  local platform="$1" channel="$2" version="$3" dist="$4" f got pat cc
   local -a files=() feeds=() pats=()
   [ -d "$dist" ] || die "no prebuild directory $dist"
   read -r -a pats <<< "$(files_for "$platform")"
@@ -136,10 +268,50 @@ cmd_publish() {
     [ "$got" = "${version#v}" ] || die "update feed $f names version '${got:-<none>}', not ${version#v}"
   done
   [ "${DRY_RUN:-}" = true ] || [ -n "${R2_ENDPOINT:-}" ] || die "R2_ENDPOINT is not set"
+  # Write-once: every versioned key is checked before the first upload. Plain
+  # strings, not associative arrays: the mac job's bash may be 3.2.
+  local skip=" " keep=" " refs=" " rebuilt="" have sum
+  local -a meta
+  # A rebuild after a failed lookup of the saved build: the files its feeds
+  # reference must be its own bytes on R2, the rest may stay the earlier build's.
+  if [ "${SAVED_BUILD_LOOKUP:-}" = failed ]; then
+    rebuilt=true
+    refs=" $(feed_refs "${feeds[@]}" | tr '\n' ' ')"
+  fi
+  for f in "${files[@]}"; do
+    [ "$(cache_control_for "$f" "$version")" = "$IMMUTABLE_CACHE_CONTROL" ] || continue
+    [ "${DRY_RUN:-}" = true ] && continue
+    sum="$(sha256_of "$f")"
+    have="$(r2_sha256 "$f")"
+    if [ "$have" = "$sum" ]; then
+      skip="$skip$f "
+    elif [ "$have" = absent ]; then
+      :
+    elif [ -z "$rebuilt" ]; then
+      die "s3://downloads/$f is already published with other bytes (sha256 $have, this build $sum): a versioned key is served from the edge for a year and never purged, so it is write-once. Cut a new version, or re-run with the build that published it"
+    elif [[ "$refs" == *" $f "* || "$refs" == *" ${f%.blockmap} "* ]]; then
+      die "s3://downloads/$f is already published with other bytes (sha256 $have, this rebuild $sum), and this platform's update feeds reference it: the build an earlier attempt saved could not be fetched (its artifact lookup failed), so this attempt rebuilt, and its feeds would name bytes R2 does not serve. Nothing was uploaded. Re-run the job: an attempt whose lookup succeeds publishes the saved build"
+    else
+      keep="$keep$f "
+    fi
+  done
   for f in "${files[@]}" "${feeds[@]}"; do
-    echo "publish $f"
+    cc="$(cache_control_for "$f" "$version")"
+    if [[ "$skip" == *" $f "* ]]; then
+      echo "publish $f: already published with these bytes, skipped"
+      continue
+    fi
+    if [[ "$keep" == *" $f "* ]]; then
+      echo "::warning::publish $f: already published with an earlier build's bytes, kept (no update feed references it)"
+      continue
+    fi
+    echo "publish $f ($cc)"
+    meta=()
+    [ "$cc" != "$IMMUTABLE_CACHE_CONTROL" ] || [ "${DRY_RUN:-}" = true ] || meta=(--metadata "sha256=$(sha256_of "$f")")
     [ "${DRY_RUN:-}" = true ] ||
-      aws s3 cp "$f" "s3://downloads/$f" --endpoint-url "$R2_ENDPOINT" --acl public-read --only-show-errors
+      r2_put "$f" "s3://downloads/$f" --endpoint-url "$R2_ENDPOINT" --acl public-read --only-show-errors \
+        --cache-control "$cc" --content-type "$(content_type_for "$f")" ${meta[@]+"${meta[@]}"} ||
+      die "cannot upload $f to s3://downloads/$f after 3 attempts"
   done
 }
 
@@ -149,6 +321,7 @@ case "$sub" in
   admit) cmd_admit "$@" ;;
   marker) cmd_marker "$@" ;;
   find) cmd_find "$@" ;;
+  earlier) cmd_earlier "$@" ;;
   publish) cmd_publish "$@" ;;
-  *) die "usage: release-prebuild.sh admit|marker|find|publish ... (see the header)" ;;
+  *) die "usage: release-prebuild.sh admit|marker|find|earlier|publish ... (see the header)" ;;
 esac

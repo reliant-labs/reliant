@@ -26,7 +26,7 @@ These fields are available on **all** node types. They provide shared functional
 | `timeout` | string | No | Overrides the node's default timeout, as a duration such as 30s, 5m or 1h30m |
 | `save_message` | SaveMessageConfig | No | A message to save to the thread when the node completes, as a template over output.* |
 | `daemon` | CelDaemonSelector | No | Which machine runs this node's tools, overriding the workflow's daemon setting |
-| `outcome` | string | No | The verdict reaching this node stamps on the run: success or failure. The last node that runs with one decides the run's outcome (enum: success\|failure) |
+| `outcome` | string | No | The verdict reaching this node stamps on the run: success, failure, or skipped (it chose not to do its work this time, for an expected reason that clears on its own; not a failure). The last node that runs with one decides the run's outcome (enum: success\|failure\|skipped) |
 | `tolerate_failure` | boolean | No | Make the node optional: when it fails the run continues, and nodes.<id>.failed is true with the reason in nodes.<id>.error |
 | `observe` | NodeObserve | No | What the node records when it finishes: span attributes, events (a decision is an event named decision) and metrics, as templates over output.*. Never fails the node |
 | `role` | string | No | The engine role this node acts in. Only reviewer, and only on a review node, which requires it (enum: reviewer) |
@@ -236,6 +236,7 @@ Send a prompt to a language model and get a response
 | `skills` | array | No | - | Skills to preload into this call, by path, so the model starts with their instructions |
 | `exclude_ambient_memory` | boolean | No | - | Exclude automatic saved memories (default false); not full context isolation |
 | `exclude_skill_catalog` | boolean | No | - | Exclude configured skills for this call (default false); rejects skill preloads, does not redact history or restrict other tools |
+| `connections` | map | No | - | Per-integration connection ids this agent's integration tools authenticate with (for example an organization's GitHub connection). Never shown to the model; never falls back. |
 
 ### Outputs
 
@@ -374,6 +375,7 @@ Execute a sub-workflow in a loop with conditions
 | `key` | string | No | - | For parallel loops, each iteration's key in _results. Defaults to the iteration's index |
 | `on_failure` | string | No | - | Failure policy for parallel iterations (enum: continue\|fail_fast\|fail_all) |
 | `passthrough` | string | No | - | Inputs of this workflow to hand to the loop body under the same name |
+| `propagate_outcome` | boolean | No | - | Fail the iteration when its body declares outcome: failure. Unset, the loop goes on and the run's outcome is failure_handled |
 
 ### Outputs
 

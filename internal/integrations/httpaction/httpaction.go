@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/integrations/tmpl"
 	"github.com/reliant-labs/reliant/internal/netguard"
+	"github.com/reliant-labs/reliant/internal/toolinput"
 	"github.com/reliant-labs/reliant/pkg/guardedhttp"
 
 	gojsonschema "github.com/google/jsonschema-go/jsonschema"
@@ -64,6 +65,12 @@ type Result struct {
 	// 429, or a 403 that says so): the provider refused the call, so it
 	// changed nothing, and RateLimitedError says when to retry it.
 	RateLimited RateLimitReason
+	// InputRequired is set when the call paused for a person's input (a
+	// vendor's MCP elicitation): nothing was done yet, and the call is
+	// replayed with their decision (toolinput). Content then only says that
+	// it is waiting; the agent tool layer carries this in the response's
+	// metadata.
+	InputRequired *toolinput.InputRequired
 }
 
 // Runner executes actions through a guarded HTTP client, and dispatches
@@ -81,9 +88,23 @@ func (r *Runner) WithRootCAs(pool *x509.CertPool) *Runner {
 	return &Runner{client: &http.Client{Transport: tr}, executors: r.executors}
 }
 
+// WithTransport is a Runner that sends through rt instead, with the same
+// executors. For a test that must change what is sent after the credential has
+// been applied (the Host header a fake server insists on, say). Client returns
+// a copy, so changing the transport of what it returns changes nothing.
+func (r *Runner) WithTransport(rt http.RoundTripper) *Runner {
+	return &Runner{client: &http.Client{Transport: rt}, executors: r.executors}
+}
+
 // NewRunner builds a Runner whose every connection goes through guard and
 // whose go: actions dispatch through the process registry (Executors).
 func NewRunner(guard *netguard.Guard) *Runner { return buildRunner(guard) }
+
+// NewRunnerWith builds a Runner over any DialGuard's transport. Production
+// code uses NewRunner; a test uses this to route a catalog host (an
+// integration's real base_url, which a credential is pinned to) to a local
+// server, so a call exercises the real host pins end to end.
+func NewRunnerWith(guard DialGuard) *Runner { return buildRunner(guard) }
 
 func buildRunner(guard DialGuard) *Runner {
 	return &Runner{client: &http.Client{Transport: guard.Transport()}, executors: defaultExecutors}
@@ -101,7 +122,7 @@ func (r *Runner) run(ctx context.Context, m *reliantv1.IntegrationManifest, a *r
 		defer func() {
 			scrubResult(cred, res)
 			if err != nil {
-				err = errors.New(cred.Scrub(err.Error()))
+				err = scrubError(cred, err)
 			}
 		}()
 	}
@@ -132,7 +153,7 @@ func (r *Runner) run(ctx context.Context, m *reliantv1.IntegrationManifest, a *r
 		return stamp(run.result, run.pages, run.last), nil
 	}
 	if req.GetPagination() != nil {
-		res := success(run.last, map[string]any{"items": run.items})
+		res := success(run.last, map[string]any{"items": run.items, "truncated": run.truncated})
 		res.Truncated = run.truncated
 		return stamp(res, run.pages, run.last), nil
 	}
@@ -309,12 +330,30 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 			return nil, fmt.Errorf("a connection is only sent over https")
 		}
 	}
+	// The list replaces the start-host pin only where it is also enforced: the
+	// credential must have a host policy (HostListBound embeds one; asserting
+	// HostPolicy here as well keeps that true if the interface is ever split).
+	hostListBound := false
+	if hb, ok := cred.(HostListBound); ok {
+		if _, hasPolicy := cred.(HostPolicy); hasPolicy {
+			hostListBound = hb.HostListBound()
+		}
+	}
 	checkPinned := func(u *url.URL) error {
-		if pinnedHost != "" && strings.ToLower(u.Host) != pinnedHost {
+		if pinnedHost != "" && !hostListBound && strings.ToLower(u.Host) != pinnedHost {
 			return fmt.Errorf("host %q differs from %q: a credential is never sent to a second host", u.Host, pinnedHost)
 		}
 		if pinnedHost != "" && u.Scheme != "https" {
 			return fmt.Errorf("a connection is only sent over https")
+		}
+		return nil
+	}
+	// checkPolicy is the credential's own host rule, when it has one: the
+	// pin above says "the host the call started at", this says "a host the
+	// credential may go to", and both must hold on every hop.
+	checkPolicy := func(u *url.URL) error {
+		if hp, ok := cred.(HostPolicy); ok {
+			return hp.AllowsURL(u)
 		}
 		return nil
 	}
@@ -330,6 +369,18 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 		}
 		if err := checkPinned(next.URL); err != nil {
 			return fmt.Errorf("redirect refused: %w", err)
+		}
+		if err := checkPolicy(next.URL); err != nil {
+			return fmt.Errorf("redirect refused: %w", err)
+		}
+		// The credential rides this hop without Apply running again: an
+		// audited credential records it, and refuses the hop if it cannot.
+		// The hop has passed the host policy above, so only a hop that may
+		// be sent is ever recorded as sent.
+		if a, ok := cred.(redirectAuditor); ok {
+			if err := a.AuditRedirect(next); err != nil {
+				return fmt.Errorf("redirect refused: %w", err)
+			}
 		}
 		return nil
 	}}
@@ -414,6 +465,9 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 				return nil, fmt.Errorf("pagination link refused: %w", err)
 			}
 			if err := checkPinned(next); err != nil {
+				return nil, fmt.Errorf("pagination link refused: %w", err)
+			}
+			if err := checkPolicy(next); err != nil {
 				return nil, fmt.Errorf("pagination link refused: %w", err)
 			}
 			followed = next
@@ -854,6 +908,10 @@ func success(p *page, data map[string]any) *Result {
 	content, _ := json.Marshal(data)
 	return &Result{Content: truncate(string(content)), StatusCode: p.status, Data: data}
 }
+
+// Truncate bounds the text an agent sees of a result as the runner does, for
+// an executor that converts a provider's answer itself.
+func Truncate(text string) string { return truncate(text) }
 
 // truncate bounds the text an agent sees of a result (Data, which a workflow
 // node reads, is never cut). A cut result says so in words, with how much was

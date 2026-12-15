@@ -150,6 +150,8 @@ type AgentMessage struct {
 	// row. The drain copies it to the saved message (messages.author_user_id),
 	// so the author survives the mailbox. docs/design/chat-collaboration.md §6.1.
 	AuthorUserID *string
+	// AcceptingWorkflowID is the root run that accepted this send, not its destination thread.
+	AcceptingWorkflowID *string
 }
 
 // SpawnReportOutcome is what EnqueueSpawnReport did with a real terminal report.

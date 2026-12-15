@@ -33,14 +33,24 @@ const daemonCancelPushTimeout = 5 * time.Second
 // touched twice.
 const maxLLMToolContentBytes = 2 * tools.MaxOutputSize
 
-// capLLMToolContent truncates tool content to maxLLMToolContentBytes with an
+// llmToolContentCap is maxLLMToolContentBytes for one tool: twice the tool's
+// own delivery ceiling (tools.OutputCeilingFor). The read tools (view and its
+// kin) deliver up to tools.MaxReadSize, more than maxLLMToolContentBytes, so a
+// single cap cut every read between 48,000 bytes and the 64KB view advertises
+// to its head, with no offset to resume at (reliant#4021).
+func llmToolContentCap(toolName string) int {
+	return max(maxLLMToolContentBytes, 2*tools.OutputCeilingFor(toolName))
+}
+
+// capLLMToolContent truncates toolName's content to llmToolContentCap with an
 // actionable tail. The model gets partial results plus guidance instead of an
 // error (or an unbounded context dump).
-func capLLMToolContent(content string) string {
-	if len(content) <= maxLLMToolContentBytes {
+func capLLMToolContent(toolName, content string) string {
+	limit := llmToolContentCap(toolName)
+	if len(content) <= limit {
 		return content
 	}
-	keep := maxLLMToolContentBytes
+	keep := limit
 	// Don't split a UTF-8 rune at the cut point.
 	for keep > 0 && !utf8.RuneStart(content[keep]) {
 		keep--
@@ -54,11 +64,11 @@ func capLLMToolContent(content string) string {
 // run step's result is workflow data, not model context: the shell tool
 // already bounded it to tools.MaxRunStepOutputSize, so it passes whole, with
 // that bound as the backstop.
-func capToolContent(content string, runStep bool) string {
+func capToolContent(toolName, content string, runStep bool) string {
 	if runStep && len(content) <= tools.MaxRunStepOutputSize {
 		return content
 	}
-	return capLLMToolContent(content)
+	return capLLMToolContent(toolName, content)
 }
 
 // DaemonClientFactory creates the daemon.Client a server-side tool uses for one
@@ -360,7 +370,7 @@ func (e *RemoteExecutor) executeOnServer(ctx context.Context, req *ToolRequest, 
 		Success:      result.Success,
 		IsError:      result.IsError,
 		Backgrounded: result.Backgrounded,
-		Content:      capToolContent(result.Content, req.RunStep),
+		Content:      capToolContent(req.ToolName, result.Content, req.RunStep),
 		Metadata:     result.Metadata,
 		BinaryParts:  result.BinaryParts,
 		StartTime:    startTime,
@@ -424,6 +434,9 @@ func (req *ToolRequest) toolContextMap() map[string]interface{} {
 	if sel := req.DaemonSelector; sel != nil && (sel.ID != "" || sel.Name != "") {
 		contextMap[RunMachineContextKey] = map[string]interface{}{"id": sel.ID, "name": sel.Name}
 	}
+	if req.CPUWeight > 0 {
+		contextMap[RunCPUWeightContextKey] = req.CPUWeight
+	}
 	// Server-built from the org's policy (refuseMCPByOrgPolicy,
 	// applyMachinePolicy), never from tool input; absent when no rule is
 	// enforced.
@@ -454,6 +467,27 @@ const RunStepContextKey = "run_step"
 // to the executing tool (rctx.ToolContext.BoundParams). Built here, from the
 // server's capability set; a model's tool input never reaches it.
 const BoundParamsContextKey = "bound_params"
+
+// RunCPUWeightContextKey is the context-map key carrying ToolRequest.CPUWeight
+// to the executing tool (rctx.ToolContext.CPUWeight), which hands it to the
+// daemon with each command it runs (daemon.RunCommandRequest.CPUWeight).
+// Server-built; a daemon older than the key ignores it, and its commands keep
+// the default weight.
+const RunCPUWeightContextKey = "run_cpu_weight"
+
+// cpuWeightFromContext reads RunCPUWeightContextKey back, in process (an int)
+// or over JSON (a float64); 0 when absent or not a positive whole number.
+func cpuWeightFromContext(contextMap map[string]interface{}) int {
+	switch w := contextMap[RunCPUWeightContextKey].(type) {
+	case int:
+		return max(w, 0)
+	case float64:
+		if w > 0 && w == float64(int(w)) {
+			return int(w)
+		}
+	}
+	return 0
+}
 
 // executeOnDaemon dispatches a tool request to the user's daemon and waits for the result.
 // Used for tools that must run in the user's environment (e.g., bash, shell commands).
@@ -578,7 +612,7 @@ func daemonToolResult(req *ToolRequest, resp *ToolExecutionResponse, startTime t
 		Success:      resp.Success,
 		IsError:      resp.IsError,
 		Backgrounded: resp.Backgrounded,
-		Content:      capToolContent(content, req.RunStep),
+		Content:      capToolContent(req.ToolName, content, req.RunStep),
 		Metadata:     resp.Metadata,
 		// A transport failure the gateway answered for — the daemon's
 		// connection dropped under the request, or the gateway was too busy

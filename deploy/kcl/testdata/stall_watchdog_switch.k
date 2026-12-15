@@ -1,7 +1,7 @@
 # Fixture for cmd/reliant/cmd TestStallWatchdogSwitchReachesTheReconciler:
 # the API server's env (the reconciler runs there) as a deployment projects
 # it, at the schema default (the stall watchdog off, as every env ships until
-# it is turned on), as this repo's dev and demo envs render it, and with
+# it is turned on), as this repo's dev env renders it, and with
 # reconciler.stall_watchdog set to report and to enforce. It goes through the
 # same config_gen.workloadEnvMap and workloads.api_server binding every env
 # uses, so a default that flips, an env-map entry that drops, or the variable
@@ -14,7 +14,6 @@
 import config_gen
 import workloads
 import dev.config as devcfg
-import demo.config as democfg
 
 _process = lambda server: config_gen.ServerProcessConfig -> config_gen.ReliantProcess {
     config_gen.ReliantProcess {
@@ -28,6 +27,5 @@ _process = lambda server: config_gen.ServerProcessConfig -> config_gen.ReliantPr
 
 watchdog_default = config_gen.workloadEnvMap(_process(config_gen.ServerProcessConfig {}), workloads.api_server)
 dev_api = config_gen.workloadEnvMap(devcfg.reliant_process, workloads.api_server)
-demo_api = config_gen.workloadEnvMap(democfg.reliant_process, workloads.api_server)
 watchdog_report = config_gen.workloadEnvMap(_process(config_gen.ServerProcessConfig {reconciler = {stall_watchdog = "report"}}), workloads.api_server)
 watchdog_enforce = config_gen.workloadEnvMap(_process(config_gen.ServerProcessConfig {reconciler = {stall_watchdog = "enforce"}}), workloads.api_server)

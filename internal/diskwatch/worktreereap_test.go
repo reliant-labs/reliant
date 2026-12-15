@@ -202,7 +202,7 @@ func TestWorktreeReap_ModeOnRunsWithoutTheStorageReaper(t *testing.T) {
 			forge := 0
 			w.worktreeReap.run = func(context.Context, string) (reaperRun, error) { forge++; return reaperRun{}, nil }
 			cacheRuns := 0
-			w.reaper.run = func(context.Context, string) (reaperRun, error) { cacheRuns++; return reaperRun{}, nil }
+			w.reaper.run = func(context.Context, string, bool) (reaperRun, error) { cacheRuns++; return reaperRun{}, nil }
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			var sweeps []string

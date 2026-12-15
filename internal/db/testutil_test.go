@@ -2,11 +2,40 @@
 package db
 
 import (
+	"context"
+	"database/sql/driver"
+	"errors"
 	"fmt"
 	"net/url"
-	"os"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+func TestTestCloneResourceTimeout(t *testing.T) {
+	const diagnostic = `pgtest: clone template seed into scratch: CREATE DATABASE "scratch" TEMPLATE "seed" STRATEGY = FILE_COPY did not finish within 2m0s on the shared embedded postgres at localhost:33035 (data dir /tmp/pgtest); its backend was waiting on IO/CopyFileRead for 167s in state "active" (set FORGE_TEST_CREATE_TIMEOUT to wait longer): %w`
+	for _, tt := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"copy capacity", fmt.Errorf(diagnostic, context.Canceled), true},
+		{"wrapped", fmt.Errorf("template: %w", fmt.Errorf(diagnostic, context.Canceled)), true},
+		{"running backend", fmt.Errorf(strings.ReplaceAll(diagnostic, "IO/CopyFileRead", "nothing (running)"), context.Canceled), true},
+		{"migration cancellation", fmt.Errorf("migrate: %w", context.Canceled), false},
+		{"deadline", context.DeadlineExceeded, false},
+		{"copy error", fmt.Errorf(diagnostic, errors.New("disk error")), false},
+		{"external server", fmt.Errorf(strings.ReplaceAll(diagnostic, "the shared embedded postgres", "the FORGE_TEST_POSTGRES_URL server"), context.Canceled), false},
+		{"empty database", fmt.Errorf(strings.ReplaceAll(diagnostic, ` TEMPLATE "seed"`, ""), context.Canceled), false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := testCloneResourceTimeout(tt.err); got != tt.want {
+				t.Fatalf("testCloneResourceTimeout(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
 
 // The harness's contract: every test gets a database of its own, in every
 // tier (-short included), from pgtest's server — and DATABASE_URL, which is
@@ -50,6 +79,10 @@ func TestTestDatabaseIgnoresDatabaseURLAndIsPerTest(t *testing.T) {
 // The warm supply PrepareTestDatabases starts hands each caller a migrated,
 // seeded database of its own, and leaves none behind: neither the ones it
 // handed out (dropped in the background) nor the ready ones nobody took.
+//
+// It runs inside TestMain's supply, whose copies and background drops come and
+// go meanwhile, so it checks the databases by name rather than counting the
+// process's.
 func TestTestDBSupplyHandsOutOwnDatabasesAndLeavesNoneBehind(t *testing.T) {
 	// Not parallel: it installs the process's supply.
 	key, err := migratedTemplateKey()
@@ -57,16 +90,7 @@ func TestTestDBSupplyHandsOutOwnDatabasesAndLeavesNoneBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 	probe, _ := NewTestDatabase(t) // watches pg_database; made before the supply
-	ownDatabases := func() int {
-		t.Helper()
-		var n int
-		pattern := fmt.Sprintf("%%\\_%d\\_%%", os.Getpid())
-		if err := probe.QueryRow(`SELECT count(*) FROM pg_database WHERE datname LIKE $1`, pattern).Scan(&n); err != nil {
-			t.Fatalf("count this process's databases: %v", err)
-		}
-		return n
-	}
-	before := ownDatabases()
+	outer := currentTestDBSupply()
 
 	s := startTestDBSupply(key)
 	t.Cleanup(s.stop)
@@ -89,7 +113,65 @@ func TestTestDBSupplyHandsOutOwnDatabasesAndLeavesNoneBehind(t *testing.T) {
 	}
 	s.stop()
 
-	if after := ownDatabases(); after != before {
-		t.Fatalf("this process has %d databases after the supply stopped, %d before it started", after, before)
+	if got := currentTestDBSupply(); got != outer {
+		t.Fatalf("the process's supply is %p after a nested one stopped, want the one it replaced, %p", got, outer)
+	}
+	for _, dsn := range s.made {
+		u, err := url.Parse(dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[u.Path] = true
+	}
+	for path := range seen {
+		var n int
+		if err := probe.QueryRow(`SELECT count(*) FROM pg_database WHERE datname = $1`, strings.TrimPrefix(path, "/")).Scan(&n); err != nil {
+			t.Fatalf("look up %s: %v", path, err)
+		}
+		if n != 0 {
+			t.Fatalf("database %s is still there after the supply stopped", path)
+		}
 	}
 }
+
+// A test database's pool waits out a server that is out of connection slots
+// (SQLSTATE 53300) and fails at once on any other connect error.
+func TestTestPoolWaitsOutTooManyClients(t *testing.T) {
+	t.Parallel()
+	full := &pgconn.PgError{Code: "53300", Message: "sorry, too many clients already"}
+
+	c := &scriptedConnector{errs: []error{full, full}}
+	if _, err := (tooManyClientsConnector{Connector: c}).Connect(context.Background()); err != nil {
+		t.Fatalf("Connect after two refusals: %v, want a connection", err)
+	}
+	if c.calls != 3 {
+		t.Fatalf("Connect dialed %d times, want 3", c.calls)
+	}
+
+	other := &pgconn.PgError{Code: "28P01", Message: "password authentication failed"}
+	c = &scriptedConnector{errs: []error{other}}
+	if _, err := (tooManyClientsConnector{Connector: c}).Connect(context.Background()); !errors.Is(err, other) {
+		t.Fatalf("Connect error = %v, want %v unretried", err, other)
+	}
+	if c.calls != 1 {
+		t.Fatalf("Connect dialed %d times, want 1", c.calls)
+	}
+}
+
+// scriptedConnector fails each Connect with the next of errs, then succeeds.
+type scriptedConnector struct {
+	errs  []error
+	calls int
+}
+
+func (c *scriptedConnector) Connect(context.Context) (driver.Conn, error) {
+	c.calls++
+	if len(c.errs) > 0 {
+		err := c.errs[0]
+		c.errs = c.errs[1:]
+		return nil, err
+	}
+	return nil, nil
+}
+
+func (c *scriptedConnector) Driver() driver.Driver { return nil }

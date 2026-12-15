@@ -118,6 +118,57 @@ func (m *MockOrgLister) ListMyOrganizationsCalls() []MockOrgListerListMyOrganiza
 // Compile-time check.
 var _ OrgLister = (*MockOrgLister)(nil)
 
+// forge:section MockMlRemediations
+// forge:hash=8c309e1477c239bac155c7eff17c4133f6dcd30d9a2597dc41b2c94b6286f64d
+
+// MockMlRemediations is a test mock for the MlRemediations interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMlRemediations.<Method>Func not set" error.
+type MockMlRemediations struct {
+	contractkit.Recorder
+	ListPendingMlRemediationsFunc func(context.Context, string, string, time.Time) ([]controlplane.MlRemediation, error)
+}
+
+// ListPendingMlRemediations records the call and delegates to ListPendingMlRemediationsFunc when set.
+func (m *MockMlRemediations) ListPendingMlRemediations(ctx context.Context, jwt string, orgID string, now time.Time) ([]controlplane.MlRemediation, error) {
+	m.Recorder.Record("ListPendingMlRemediations", ctx, jwt, orgID, now)
+	if m.ListPendingMlRemediationsFunc != nil {
+		return m.ListPendingMlRemediationsFunc(ctx, jwt, orgID, now)
+	}
+	return nil, contractkit.MockNotSet("MockMlRemediations", "ListPendingMlRemediations")
+}
+
+// MockMlRemediationsListPendingMlRemediationsCall is one recorded call of MockMlRemediations.ListPendingMlRemediations, one
+// field per parameter.
+type MockMlRemediationsListPendingMlRemediationsCall struct {
+	Ctx   context.Context
+	Jwt   string
+	OrgID string
+	Now   time.Time
+}
+
+// ListPendingMlRemediationsCalls returns every recorded ListPendingMlRemediations call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingMlRemediations").
+func (m *MockMlRemediations) ListPendingMlRemediationsCalls() []MockMlRemediationsListPendingMlRemediationsCall {
+	var out []MockMlRemediationsListPendingMlRemediationsCall
+	for _, c := range m.Recorder.Calls("ListPendingMlRemediations") {
+		var r MockMlRemediationsListPendingMlRemediationsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Jwt, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Now, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MlRemediations = (*MockMlRemediations)(nil)
+
 // forge:section MockOrgMemberCounter
 // forge:hash=4f9aca51fded440dcc6436a3f5ea9aa90c204d63018ddeeb535c582f085d0cf7
 
@@ -498,8 +549,59 @@ func (m *MockItems) AttentionManagedChatsCalls() []MockItemsAttentionManagedChat
 // Compile-time check.
 var _ Items = (*MockItems)(nil)
 
+// forge:section MockInboxNotices
+// forge:hash=6ee29f8a24cc3b86ee3f11d5a926c2bcf5211aed86a9364a8cc79a1b42ac41d2
+
+// MockInboxNotices is a test mock for the InboxNotices interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockInboxNotices.<Method>Func not set" error.
+type MockInboxNotices struct {
+	contractkit.Recorder
+	ListInboxNoticesFunc func(context.Context, string, time.Time, int) ([]*core.InboxNotice, error)
+}
+
+// ListInboxNotices records the call and delegates to ListInboxNoticesFunc when set.
+func (m *MockInboxNotices) ListInboxNotices(ctx context.Context, userID string, now time.Time, limit int) ([]*core.InboxNotice, error) {
+	m.Recorder.Record("ListInboxNotices", ctx, userID, now, limit)
+	if m.ListInboxNoticesFunc != nil {
+		return m.ListInboxNoticesFunc(ctx, userID, now, limit)
+	}
+	return nil, contractkit.MockNotSet("MockInboxNotices", "ListInboxNotices")
+}
+
+// MockInboxNoticesListInboxNoticesCall is one recorded call of MockInboxNotices.ListInboxNotices, one
+// field per parameter.
+type MockInboxNoticesListInboxNoticesCall struct {
+	Ctx    context.Context
+	UserID string
+	Now    time.Time
+	Limit  int
+}
+
+// ListInboxNoticesCalls returns every recorded ListInboxNotices call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListInboxNotices").
+func (m *MockInboxNotices) ListInboxNoticesCalls() []MockInboxNoticesListInboxNoticesCall {
+	var out []MockInboxNoticesListInboxNoticesCall
+	for _, c := range m.Recorder.Calls("ListInboxNotices") {
+		var r MockInboxNoticesListInboxNoticesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.Now, _ = c.Args[2].(time.Time)
+		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ InboxNotices = (*MockInboxNotices)(nil)
+
 // forge:section MockFirings
-// forge:hash=04eaed3774a81bcd8890516f1acc83472eba2cc2c37a011fd35bd861cde061f8
+// forge:hash=8af942dfa9b609b401fd77f416613abb323dbc2b243b688c5f6216b87d8fe4c2
 
 // MockFirings is a test mock for the Firings interface.
 //
@@ -514,6 +616,7 @@ type MockFirings struct {
 	InboxEpisodesFunc         func(context.Context, string, []string, int, int) (map[string][]*core.TriggerEventWithRun, error)
 	InboxEpisodeFailuresFunc  func(context.Context, string, []string, int) (map[string][]*core.TriggerEventWithRun, error)
 	GetLatestTriggerEventFunc func(context.Context, string, *core.TriggerEventOutcome) (*core.TriggerEvent, error)
+	PriorTriggerFailuresFunc  func(context.Context, string, []string, []time.Time, time.Duration) ([]*time.Time, error)
 }
 
 // RecentTriggerOutcomes records the call and delegates to RecentTriggerOutcomesFunc when set.
@@ -550,6 +653,15 @@ func (m *MockFirings) GetLatestTriggerEvent(ctx context.Context, triggerID strin
 		return m.GetLatestTriggerEventFunc(ctx, triggerID, outcome)
 	}
 	return nil, contractkit.MockNotSet("MockFirings", "GetLatestTriggerEvent")
+}
+
+// PriorTriggerFailures records the call and delegates to PriorTriggerFailuresFunc when set.
+func (m *MockFirings) PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error) {
+	m.Recorder.Record("PriorTriggerFailures", ctx, userID, triggerIDs, before, window)
+	if m.PriorTriggerFailuresFunc != nil {
+		return m.PriorTriggerFailuresFunc(ctx, userID, triggerIDs, before, window)
+	}
+	return nil, contractkit.MockNotSet("MockFirings", "PriorTriggerFailures")
 }
 
 // MockFiringsRecentTriggerOutcomesCall is one recorded call of MockFirings.RecentTriggerOutcomes, one
@@ -648,8 +760,83 @@ func (m *MockFirings) GetLatestTriggerEventCalls() []MockFiringsGetLatestTrigger
 	return out
 }
 
+// MockFiringsPriorTriggerFailuresCall is one recorded call of MockFirings.PriorTriggerFailures, one
+// field per parameter.
+type MockFiringsPriorTriggerFailuresCall struct {
+	Ctx        context.Context
+	UserID     string
+	TriggerIDs []string
+	Before     []time.Time
+	Window     time.Duration
+}
+
+// PriorTriggerFailuresCalls returns every recorded PriorTriggerFailures call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PriorTriggerFailures").
+func (m *MockFirings) PriorTriggerFailuresCalls() []MockFiringsPriorTriggerFailuresCall {
+	var out []MockFiringsPriorTriggerFailuresCall
+	for _, c := range m.Recorder.Calls("PriorTriggerFailures") {
+		var r MockFiringsPriorTriggerFailuresCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.TriggerIDs, _ = c.Args[2].([]string)
+		r.Before, _ = c.Args[3].([]time.Time)
+		r.Window, _ = c.Args[4].(time.Duration)
+		out = append(out, r)
+	}
+	return out
+}
+
 // Compile-time check.
 var _ Firings = (*MockFirings)(nil)
+
+// forge:section MockPreferences
+// forge:hash=765a95c79a44f1b14cd8cd9a7f402023e0300743dd952a9007a5956165366a76
+
+// MockPreferences is a test mock for the Preferences interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockPreferences.<Method>Func not set" error.
+type MockPreferences struct {
+	contractkit.Recorder
+	ListSettingsByKeyFunc func(context.Context, string, string) ([]*core.Setting, error)
+}
+
+// ListSettingsByKey records the call and delegates to ListSettingsByKeyFunc when set.
+func (m *MockPreferences) ListSettingsByKey(ctx context.Context, userID string, keyPattern string) ([]*core.Setting, error) {
+	m.Recorder.Record("ListSettingsByKey", ctx, userID, keyPattern)
+	if m.ListSettingsByKeyFunc != nil {
+		return m.ListSettingsByKeyFunc(ctx, userID, keyPattern)
+	}
+	return nil, contractkit.MockNotSet("MockPreferences", "ListSettingsByKey")
+}
+
+// MockPreferencesListSettingsByKeyCall is one recorded call of MockPreferences.ListSettingsByKey, one
+// field per parameter.
+type MockPreferencesListSettingsByKeyCall struct {
+	Ctx        context.Context
+	UserID     string
+	KeyPattern string
+}
+
+// ListSettingsByKeyCalls returns every recorded ListSettingsByKey call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListSettingsByKey").
+func (m *MockPreferences) ListSettingsByKeyCalls() []MockPreferencesListSettingsByKeyCall {
+	var out []MockPreferencesListSettingsByKeyCall
+	for _, c := range m.Recorder.Calls("ListSettingsByKey") {
+		var r MockPreferencesListSettingsByKeyCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.KeyPattern, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Preferences = (*MockPreferences)(nil)
 
 // forge:section MockRegistrations
 // forge:hash=f56a232ebadeb47d01d6c4b648c587c8720761aedd95f2f581398bd5566bc094
@@ -1882,6 +2069,136 @@ func (m *MockSweeper) GraceForCalls() []MockSweeperGraceForCall {
 
 // Compile-time check.
 var _ Sweeper = (*MockSweeper)(nil)
+
+// forge:section MockGrantRequests
+// forge:hash=ee7de2fdfaf67f2bdd05457b48ec7867a2fca63e7424eb1d65334a091b1b1f13
+
+// MockGrantRequests is a test mock for the GrantRequests interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockGrantRequests.<Method>Func not set" error.
+type MockGrantRequests struct {
+	contractkit.Recorder
+	ListPendingGrantRequestsForFunc func(context.Context, string, []string, int) ([]core.PendingGrantRequest, error)
+	PendingGrantRequestOrgIDsFunc   func(context.Context, string, int) ([]string, error)
+}
+
+// ListPendingGrantRequestsFor records the call and delegates to ListPendingGrantRequestsForFunc when set.
+func (m *MockGrantRequests) ListPendingGrantRequestsFor(ctx context.Context, userID string, orgIDs []string, limit int) ([]core.PendingGrantRequest, error) {
+	m.Recorder.Record("ListPendingGrantRequestsFor", ctx, userID, orgIDs, limit)
+	if m.ListPendingGrantRequestsForFunc != nil {
+		return m.ListPendingGrantRequestsForFunc(ctx, userID, orgIDs, limit)
+	}
+	return nil, contractkit.MockNotSet("MockGrantRequests", "ListPendingGrantRequestsFor")
+}
+
+// PendingGrantRequestOrgIDs records the call and delegates to PendingGrantRequestOrgIDsFunc when set.
+func (m *MockGrantRequests) PendingGrantRequestOrgIDs(ctx context.Context, after string, limit int) ([]string, error) {
+	m.Recorder.Record("PendingGrantRequestOrgIDs", ctx, after, limit)
+	if m.PendingGrantRequestOrgIDsFunc != nil {
+		return m.PendingGrantRequestOrgIDsFunc(ctx, after, limit)
+	}
+	return nil, contractkit.MockNotSet("MockGrantRequests", "PendingGrantRequestOrgIDs")
+}
+
+// MockGrantRequestsListPendingGrantRequestsForCall is one recorded call of MockGrantRequests.ListPendingGrantRequestsFor, one
+// field per parameter.
+type MockGrantRequestsListPendingGrantRequestsForCall struct {
+	Ctx    context.Context
+	UserID string
+	OrgIDs []string
+	Limit  int
+}
+
+// ListPendingGrantRequestsForCalls returns every recorded ListPendingGrantRequestsFor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingGrantRequestsFor").
+func (m *MockGrantRequests) ListPendingGrantRequestsForCalls() []MockGrantRequestsListPendingGrantRequestsForCall {
+	var out []MockGrantRequestsListPendingGrantRequestsForCall
+	for _, c := range m.Recorder.Calls("ListPendingGrantRequestsFor") {
+		var r MockGrantRequestsListPendingGrantRequestsForCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.OrgIDs, _ = c.Args[2].([]string)
+		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockGrantRequestsPendingGrantRequestOrgIDsCall is one recorded call of MockGrantRequests.PendingGrantRequestOrgIDs, one
+// field per parameter.
+type MockGrantRequestsPendingGrantRequestOrgIDsCall struct {
+	Ctx   context.Context
+	After string
+	Limit int
+}
+
+// PendingGrantRequestOrgIDsCalls returns every recorded PendingGrantRequestOrgIDs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PendingGrantRequestOrgIDs").
+func (m *MockGrantRequests) PendingGrantRequestOrgIDsCalls() []MockGrantRequestsPendingGrantRequestOrgIDsCall {
+	var out []MockGrantRequestsPendingGrantRequestOrgIDsCall
+	for _, c := range m.Recorder.Calls("PendingGrantRequestOrgIDs") {
+		var r MockGrantRequestsPendingGrantRequestOrgIDsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.After, _ = c.Args[1].(string)
+		r.Limit, _ = c.Args[2].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ GrantRequests = (*MockGrantRequests)(nil)
+
+// forge:section MockSecretRequests
+// forge:hash=82d77a7a2d1d5f39f816d92541d99e59a5b7f473c82d829711900d790e19055e
+
+// MockSecretRequests is a test mock for the SecretRequests interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockSecretRequests.<Method>Func not set" error.
+type MockSecretRequests struct {
+	contractkit.Recorder
+	PendingFunc func(context.Context, []string) ([]*core.Approval, error)
+}
+
+// Pending records the call and delegates to PendingFunc when set.
+func (m *MockSecretRequests) Pending(ctx context.Context, orgIDs []string) ([]*core.Approval, error) {
+	m.Recorder.Record("Pending", ctx, orgIDs)
+	if m.PendingFunc != nil {
+		return m.PendingFunc(ctx, orgIDs)
+	}
+	return nil, contractkit.MockNotSet("MockSecretRequests", "Pending")
+}
+
+// MockSecretRequestsPendingCall is one recorded call of MockSecretRequests.Pending, one
+// field per parameter.
+type MockSecretRequestsPendingCall struct {
+	Ctx    context.Context
+	OrgIDs []string
+}
+
+// PendingCalls returns every recorded Pending call, oldest first, with
+// its arguments typed. It reads the same log as Calls("Pending").
+func (m *MockSecretRequests) PendingCalls() []MockSecretRequestsPendingCall {
+	var out []MockSecretRequestsPendingCall
+	for _, c := range m.Recorder.Calls("Pending") {
+		var r MockSecretRequestsPendingCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgIDs, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ SecretRequests = (*MockSecretRequests)(nil)
 
 // forge:section MockMarkDecisionStore
 // forge:hash=48269a71d75437a91c1cc8943a5b9ccf44307730ba0240ff85f3dbc1310c8a67

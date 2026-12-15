@@ -32,11 +32,12 @@ import (
 	"sync"
 	"time"
 
-	// fpin.Resolve decides with the forge CLI linked into this binary and
-	// returns fpin.ErrNotEmbedded without it. The skills catalog used to link
-	// it by importing forge/cli for its skill API, which now lives in the
-	// light forge/pkg/skills (forge #3045), so this package links it itself.
-	_ "github.com/reliant-labs/forge/cli"
+	// fpin.Resolve decides with the forge CLI linked into the binary and
+	// returns fpin.ErrNotEmbedded without it. This package deliberately does
+	// not link it: forge/cli is the whole forge command tree, and importing
+	// it here put it in every test binary that reaches the skills catalog.
+	// The binaries that resolve a pin link it themselves (cmd/reliant serves
+	// `reliant forge`; TestLightPackagesDoNotDependOnForgeCLI holds both).
 	fpin "github.com/reliant-labs/forge/pkg/forgepin"
 )
 

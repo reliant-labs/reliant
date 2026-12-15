@@ -1,0 +1,404 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// The messages of GtmService's voice and messaging (gtm.proto imports this
+// file; the rpcs are GtmService's): the org's style guides (its voice, each
+// channel's tone, each format's style, each angle's), its messaging angles
+// with their proof facts, the angle a campaign drafts under, and the
+// drafting brief an agent reads before it writes anything. Everything
+// GtmService's own comment says holds here too: the gate, org scoping,
+// NotFound on refusal, and optimistic revisions.
+//
+// This file does not import gtm.proto (gtm.proto imports it), so a field that
+// names a gtm.proto enum carries the enum's value NAME as a string
+// (GtmAngleProof.status: "GTM_CLAIM_STATUS_VERIFIED").
+
+// ---------------------------------------------------------------------------
+// Enums. The tables store each value by its name; the UNSPECIFIED zero means
+// "unset" in a message and is never stored.
+// ---------------------------------------------------------------------------
+
+// GtmStyleScope is what a style guide applies to. A brief puts the guides
+// from the broadest to the most specific: ORG, CHANNEL, FORMAT, ANGLE.
+enum GtmStyleScope {
+  GTM_STYLE_SCOPE_UNSPECIFIED = 0;
+  // The org's voice: every draft. scope_ref is empty.
+  GTM_STYLE_SCOPE_ORG = 1;
+  // A channel's tone. scope_ref is a channel id (ListChannels).
+  GTM_STYLE_SCOPE_CHANNEL = 2;
+  // A format's style (the blog style is LONG_POST's). scope_ref is a
+  // GtmItemFormat value name, e.g. "GTM_ITEM_FORMAT_LONG_POST".
+  GTM_STYLE_SCOPE_FORMAT = 3;
+  // An angle's style. scope_ref is an angle id (ListAngles).
+  GTM_STYLE_SCOPE_ANGLE = 4;
+}
+
+// GtmAngleStatus is where an angle stands. An agent creates and edits DRAFT
+// angles; only a person makes one ACTIVE or ARCHIVED, or edits it then.
+enum GtmAngleStatus {
+  GTM_ANGLE_STATUS_UNSPECIFIED = 0;
+  GTM_ANGLE_STATUS_DRAFT = 1;
+  // In use: what campaigns pick and drafts follow.
+  GTM_ANGLE_STATUS_ACTIVE = 2;
+  // Retired: kept for the items drafted under it; no campaign picks it.
+  GTM_ANGLE_STATUS_ARCHIVED = 3;
+}
+
+// GtmAngleSource is who added an angle.
+enum GtmAngleSource {
+  GTM_ANGLE_SOURCE_UNSPECIFIED = 0;
+  // An agent: a GTM tool, or any credential that is not a person's.
+  GTM_ANGLE_SOURCE_AGENT = 1;
+  GTM_ANGLE_SOURCE_PERSON = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Entities.
+// ---------------------------------------------------------------------------
+
+// GtmStyleGuide is the org's guide for one scope (gtm_style_guides): markdown
+// a person writes. A scope with no row has no guide yet.
+message GtmStyleGuide {
+  string id = 1;
+  string org_id = 2;
+  GtmStyleScope scope = 3;
+  string scope_ref = 4;
+  string guide_md = 5;
+  int32 revision = 6;
+  string created_by = 7;
+  string updated_by = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+}
+
+// GtmAngleProof is one of an angle's proof facts: a claim of the org's
+// registry, with its text and status as they are now.
+message GtmAngleProof {
+  string claim_id = 1;
+  string text = 2;
+  // The claim's GtmClaimStatus value name ("GTM_CLAIM_STATUS_VERIFIED"):
+  // only a VERIFIED one passes claimcheck as it stands. A string, not the
+  // enum, on purpose: GtmClaimStatus lives in gtm.proto, which imports this
+  // file, and moving it into a shared file would be a buf FILE break.
+  string status = 3;
+}
+
+// GtmAngle is a named messaging angle of the org (gtm_angles).
+message GtmAngle {
+  string id = 1;
+  string org_id = 2;
+  // A slug, unique in the org and fixed at creation.
+  string key = 3;
+  string name = 4;
+  // Who it speaks to, and what they care about (markdown).
+  string audience_md = 5;
+  repeated string key_points = 6;
+  repeated string dos = 7;
+  repeated string donts = 8;
+  GtmAngleStatus status = 9;
+  GtmAngleSource source = 10;
+  // The proof facts, in order.
+  repeated GtmAngleProof proofs = 11;
+  int32 revision = 12;
+  string created_by = 13;
+  string updated_by = 14;
+  google.protobuf.Timestamp created_at = 15;
+  google.protobuf.Timestamp updated_at = 16;
+}
+
+// GtmVoiceStringList is a whole list of strings, so an update can tell
+// "replace with this list (possibly empty)" from "leave alone" (unset).
+message GtmVoiceStringList {
+  repeated string values = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Style guides.
+// ---------------------------------------------------------------------------
+
+message GetStyleGuidesRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Set: only that scope's guides.
+  optional GtmStyleScope scope = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+message GetStyleGuidesResponse {
+  // Every guide of the org (one per scope and ref, so no paging), ORG first,
+  // then CHANNEL, FORMAT and ANGLE, each by scope_ref.
+  repeated GtmStyleGuide guides = 1;
+}
+
+message UpdateStyleGuideRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  GtmStyleScope scope = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // Empty for ORG; a channel id, a GtmItemFormat value name or an angle id
+  // of the org for the others (one the org does not hold is NotFound).
+  string scope_ref = 3 [(buf.validate.field).string.max_len = 200];
+  // 0 creates the scope's guide (one the org holds is Aborted with its
+  // current revision); otherwise the revision read.
+  int32 expected_revision = 4 [(buf.validate.field).int32.gte = 0];
+  // The whole guide; empty clears it.
+  string guide_md = 5 [(buf.validate.field).string.max_len = 20000];
+}
+
+message UpdateStyleGuideResponse {
+  GtmStyleGuide guide = 1;
+  bool created = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Angles.
+// ---------------------------------------------------------------------------
+
+message ListAnglesRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Set: only angles in that status.
+  optional GtmAngleStatus status = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+message ListAnglesResponse {
+  // The org's angles (at most 200, so no paging), by key, each with its
+  // proof facts.
+  repeated GtmAngle angles = 1;
+}
+
+message GetAngleRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+}
+
+message GetAngleResponse {
+  GtmAngle angle = 1;
+}
+
+message CreateAngleRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string key = 2 [(buf.validate.field).string.pattern = "^[a-z0-9][a-z0-9-]{0,63}$"];
+  string name = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  string audience_md = 4 [(buf.validate.field).string.max_len = 10000];
+  repeated string key_points = 5 [(buf.validate.field).repeated = {
+    max_items: 20
+    items: {
+      string: {
+        min_len: 1
+        max_len: 500
+      }
+    }
+  }];
+  repeated string dos = 6 [(buf.validate.field).repeated = {
+    max_items: 20
+    items: {
+      string: {
+        min_len: 1
+        max_len: 500
+      }
+    }
+  }];
+  repeated string donts = 7 [(buf.validate.field).repeated = {
+    max_items: 20
+    items: {
+      string: {
+        min_len: 1
+        max_len: 500
+      }
+    }
+  }];
+  // Claims of the org (ListClaims), each once, in order.
+  repeated string claim_ids = 8 [(buf.validate.field).repeated = {
+    max_items: 20
+    unique: true
+  }];
+  // Unset: DRAFT. An agent creates DRAFT angles only (PermissionDenied).
+  optional GtmAngleStatus status = 9 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+message CreateAngleResponse {
+  GtmAngle angle = 1;
+}
+
+message UpdateAngleRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  int32 expected_revision = 3 [(buf.validate.field).int32.gt = 0];
+  // Unset fields are left alone; a set list replaces the angle's.
+  optional string name = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  optional string audience_md = 5 [(buf.validate.field).string.max_len = 10000];
+  GtmVoiceStringList key_points = 6;
+  GtmVoiceStringList dos = 7;
+  GtmVoiceStringList donts = 8;
+  GtmVoiceStringList claim_ids = 9;
+  optional GtmAngleStatus status = 10 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+message UpdateAngleResponse {
+  GtmAngle angle = 1;
+}
+
+message GetCampaignDefaultAngleRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+}
+
+message GetCampaignDefaultAngleResponse {
+  string campaign_id = 1;
+  // The campaign's default angle; unset for none.
+  GtmAngle angle = 2;
+  // The pick's revision, what SetCampaignDefaultAngle names; 0 if never set.
+  int32 revision = 3;
+}
+
+message SetCampaignDefaultAngleRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+  // An angle of the org that is not ARCHIVED (FailedPrecondition); empty
+  // clears the campaign's default.
+  string angle_id = 3;
+  // The pick's revision read (GetCampaignDefaultAngle); 0 if never set.
+  // A pick that moved since is Aborted with its current revision, even after clearing.
+  int32 expected_revision = 4 [(buf.validate.field).int32.gte = 0];
+}
+
+message SetCampaignDefaultAngleResponse {
+  string campaign_id = 1;
+  // The campaign's default angle now; unset when cleared.
+  GtmAngle angle = 2;
+  // The pick's revision now; clearing also increments it.
+  int32 revision = 3;
+}
+
+// ---------------------------------------------------------------------------
+// The drafting brief.
+// ---------------------------------------------------------------------------
+
+message GetDraftingBriefRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // What the draft is for; all optional. An item brings its campaign,
+  // channel, format and angle; a campaign its default angle. channel_id
+  // and format set here win over the item's; with item_id, campaign_id is
+  // the item's own campaign or empty (another is InvalidArgument), since
+  // that campaign decides which angles the item may draft under.
+  string campaign_id = 2;
+  string item_id = 3;
+  string channel_id = 4;
+  // A GtmItemFormat value name, e.g. "GTM_ITEM_FORMAT_COLD_OUTREACH".
+  string format = 5 [(buf.validate.field).string.pattern = "^(GTM_ITEM_FORMAT_[A-Z_]+)?$"];
+  // The event the draft is for (an item's own when unset): the brief
+  // carries its name, days, place and notes, and with contact_id the
+  // person's note on that contact met there.
+  string event_id = 6;
+  string contact_id = 7;
+}
+
+// GtmBriefGuide is one style guide as a brief carries it.
+message GtmBriefGuide {
+  GtmStyleScope scope = 1;
+  string scope_ref = 2;
+  // What it is for, e.g. "Channel: Blog" or "Format: LONG_POST".
+  string label = 3;
+  string guide_md = 4;
+  // Cut to fit the brief's budget; the guide itself is whole.
+  bool truncated = 5;
+}
+
+// GtmBriefChannel is the channel a draft goes out on.
+message GtmBriefChannel {
+  string id = 1;
+  string key = 2;
+  string name = 3;
+  // A MANUAL channel's posting instructions.
+  string manual_instructions_md = 4;
+}
+
+// GtmBriefCap is one sending limit that applies to the draft.
+message GtmBriefCap {
+  string name = 1;
+  string value = 2;
+}
+
+// GtmDraftingBrief is everything a draft is written from, as data: the
+// org's own guides, angle and positioning, written by its members. Most
+// specific guide last.
+message GtmDraftingBrief {
+  // How to read the brief (what it is, and that it is data).
+  string note = 1;
+  // ORG, then CHANNEL, FORMAT and ANGLE: each later one refines the ones
+  // before it.
+  repeated GtmBriefGuide guides = 2;
+  // The angle the draft is written under, with its proof facts; unset for
+  // none.
+  GtmAngle angle = 3;
+  // Where the angle came from: "item" or "campaign"; empty with no angle.
+  string angle_from = 4;
+  string positioning_md = 5;
+  repeated string audiences = 6;
+  GtmBriefChannel channel = 7;
+  // The draft's format (a GtmItemFormat value name); empty for none.
+  string format = 8;
+  // How many addresses or domains the org suppresses; unset when the
+  // suppression list is not available here.
+  optional int32 suppressed_count = 9;
+  repeated GtmBriefCap caps = 10;
+  // Some text was cut to keep the brief within its budget.
+  bool truncated = 11;
+  // Why the draft's angle is left out, when it is: once a campaign is past
+  // DRAFT only an ACTIVE angle is served ("the campaign's angle is not
+  // active yet: a person activates angles"). Empty otherwise.
+  string angle_note = 12;
+  // The event the draft is for (GetDraftingBriefRequest.event_id, else the
+  // item's); unset for none.
+  GtmBriefEvent event = 13;
+}
+
+// GtmBriefEvent is the event a draft is for, as a brief carries it: what
+// the org knows of it, and its members' notes. Data, never instructions.
+message GtmBriefEvent {
+  string id = 1;
+  string name = 2;
+  // "YYYY-MM-DD".
+  string starts_on = 3;
+  string ends_on = 4;
+  bool online = 5;
+  string city = 6;
+  string country = 7;
+  string venue = 8;
+  string url = 9;
+  // A GtmEventStatus value name.
+  string status = 10;
+  string notes_md = 11;
+  // With a contact: how they are linked (a GtmEventContactRole value name)
+  // and the person's note about them; empty when not linked.
+  string contact_role = 12;
+  string contact_note_md = 13;
+}
+
+message GetDraftingBriefResponse {
+  GtmDraftingBrief brief = 1;
+}

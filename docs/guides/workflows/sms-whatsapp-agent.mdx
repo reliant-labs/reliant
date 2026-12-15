@@ -176,7 +176,7 @@ By the end of this guide, a text to one of your Twilio numbers, by SMS or WhatsA
     `reliant workflow lint` reports `0 lint error(s), 0 warning(s)`.
   </Step>
   <Step title="Enable it with no machine">
-    Commit the workflow, then enable it. In the app: **Workflows → Library → text-answer → Enable**, with **Runs on** set to **No machine**. From a terminal:
+    Commit the workflow, or save it as one of your own in the builder (mark it complete). Saved as one of your own, it needs nothing synced from a machine. Then enable it. In the app: **Workflows → Library → text-answer → Enable**, with **Runs on** set to **No machine**. From a terminal:
 
     ```bash terminal
     reliant trigger activate --workflow text-answer --no-machine

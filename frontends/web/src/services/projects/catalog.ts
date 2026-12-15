@@ -62,6 +62,8 @@ export interface WireProjectApp {
   subpath: string;
   link: ProjectAppLink;
   hosted?: WireHostedApp;
+  /** The project owns the app (every hosted app belongs to one project); an older server never sets it. */
+  owns?: boolean;
 }
 
 export interface WireProjectRepoSummary {
@@ -140,9 +142,15 @@ export interface AppChipModel {
   state: AppChipState;
   /** The org's app; undefined when not hosted or unreadable. */
   hosted?: HostedApp;
-  /** The forge.yaml's repo and directory ("" is the root); absent on an app-only row. */
+  /**
+   * The forge.yaml's repo and directory ("" is the root); absent on an app-only
+   * row. "" on an app the project owns that no forge.yaml of it names (an app a
+   * deploy made the project for): a linked app with no code here yet.
+   */
   repoId?: string;
   subpath?: string;
+  /** The project owns the app: deleting the project deletes it. */
+  owns?: boolean;
   /** A released artifact is a static site (the Sites filter). */
   isStaticSite: boolean;
   /** Its environments' names, persistent first. */
@@ -177,6 +185,13 @@ export interface ProjectCatalogRow extends RowBase {
   project: Project;
   /** Shared with the person, not theirs: no checkouts, no remotes. */
   shared: boolean;
+  /**
+   * The repository the project's remote names, lowercase `host/path`
+   * (Project.remote_key; the SSH and HTTPS forms share it). Absent with no
+   * remote, a host-less one, or from an older server. Two of the person's own
+   * projects with one key are one repository (services/projects/projectMerge.ts).
+   */
+  remoteKey?: string;
   repos: CatalogRepo[];
   apps: AppChipModel[];
   checkouts: CatalogCheckout[];
@@ -258,12 +273,13 @@ function chipOf(name: string, link: AppLink | null, hosted: HostedApp | undefine
 }
 
 function projectRowOf(wire: WireProjectWithApps, state: HostedAppsState): ProjectCatalogRow | null {
-  if (!wire.project) return null;
+  if (!wire.project || wire.project.systemGeneralChat) return null;
   const project = projectFromProto(wire.project);
   const apps = wire.apps.map((a) => {
     // Not OK: the server sends no `hosted`, and a NAME/SOURCE link it could not check is not one.
     const hosted = state === "ok" && a.hosted ? hostedAppOf(a.hosted) : undefined;
-    return chipOf(a.name, linkOf(a.link), hosted, state, { repoId: a.repoId, subpath: a.subpath });
+    const chip = chipOf(a.name, linkOf(a.link), hosted, state, { repoId: a.repoId, subpath: a.subpath });
+    return a.owns ? { ...chip, owns: true } : chip;
   });
   const checkouts = wire.checkouts.map((c) => ({ daemonId: c.daemonId, daemonName: c.daemonName, installState: c.installState }));
   const deployed = apps.map((a) => time(a.hosted?.lastDeployedAt));
@@ -274,6 +290,7 @@ function projectRowOf(wire: WireProjectWithApps, state: HostedAppsState): Projec
     activityAt: Math.max(time(project.last_active), ...deployed),
     project,
     shared: wire.project.viewerAccess,
+    ...(wire.project.remoteKey ? { remoteKey: wire.project.remoteKey } : {}),
     repos: wire.repos.map((r) => ({ id: r.id, name: r.name, relativePath: r.relativePath, remote: r.remote })),
     apps,
     checkouts,
@@ -303,6 +320,15 @@ export function catalogFromResponse(response: WireListProjectsWithAppsResponse):
   // The server sends none unless it read the org's apps; trust that, not a stale field.
   if (state === "ok") for (const a of response.unlinkedApps) rows.push(appOnlyRowOf(a, state));
   return { orgId: response.orgId, rows, hostedAppsState: state };
+}
+
+/**
+ * Whether the project has no code anywhere yet: no repository, no machine, and
+ * not one that lives in Reliant only by design. A deploy from a folder with no
+ * remote makes such a project for its app; its path is only a placeholder.
+ */
+export function hasNoCodeYet(row: ProjectCatalogRow): boolean {
+  return !row.partial && !row.shared && !row.project.no_checkout && row.repos.length === 0 && row.checkouts.length === 0;
 }
 
 /** Whether a project of the person's own (not one shared with them) has a git remote: a repository they brought. */

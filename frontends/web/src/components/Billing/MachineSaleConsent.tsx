@@ -9,6 +9,7 @@ import { formatSizeLabel } from "@/components/Settings/cloud/billingUtils";
 import { MachinePlanChange } from "./MachinePlanChange";
 import { friendlyCheckoutHolds } from "./holdReasons";
 import { formatPrice } from "./priceFormat";
+import { SandboxSaleUnavailable } from "./sandboxSaleAvailability";
 
 const TERMS_URL = "https://reliantlabs.io/terms";
 
@@ -32,6 +33,11 @@ interface MachineSaleConsentProps {
  */
 export function MachineSaleConsent({ planId, children, onUseOwnComputer, onPlanChanged }: MachineSaleConsentProps) {
   const org = useActiveOrg();
+  // "Not verified" is only true once the org list has answered. While it loads
+  // that sentence flashed on every checkout, and a failed read left it there as
+  // a dead end with no retry.
+  if (!org.active && org.isLoading) return <p role="status" className="text-sm text-muted-foreground">Loading your organization…</p>;
+  if (!org.active && org.error) return <CheckoutUnavailable role="alert" message="We couldn't load your organization just now." onRetry={org.refetch} onUseOwnComputer={onUseOwnComputer} />;
   if (!org.active) return <CheckoutUnavailable message="Sandboxes can be bought once your organization is verified." onUseOwnComputer={onUseOwnComputer} />;
   return <OrgMachineSale key={`${org.active.id}:${planId}`} orgId={org.active.id} planId={planId} canManage={["owner", "admin"].includes(org.active.role)} onUseOwnComputer={onUseOwnComputer} onPlanChanged={onPlanChanged}>{children}</OrgMachineSale>;
 }
@@ -53,6 +59,7 @@ function OrgMachineSale({ orgId, planId, canManage, children, onUseOwnComputer, 
 
 function CheckoutUnavailable({ message, role = "status", onRetry, onUseOwnComputer }: { message: string; role?: "status" | "alert"; onRetry?: () => void; onUseOwnComputer?: () => void }) {
   return <div role={role} className="space-y-3">
+    <SandboxSaleUnavailable />
     {message && <p className="text-sm text-foreground">{message}</p>}
     {(onUseOwnComputer || onRetry) && <div className="flex flex-wrap gap-2">
       {onUseOwnComputer && <Button onClick={onUseOwnComputer}>Use your own computer instead (free)</Button>}
@@ -92,8 +99,8 @@ function NewSale({ orgId, planId, canManage, terms, children, onRetry, onUseOwnC
   return <div className="space-y-3">
     <h3 className="text-sm font-semibold">Your machine plan</h3>
     <p className="text-sm" data-testid="machine-sale-summary">{size} · {price}/mo · includes {hours} hours, then {overage}/hr · cancel anytime</p>
-    <p className="text-xs text-muted-foreground">App hosting and AI credit are billed separately.</p>
-    {!canManage ? <p className="text-sm">Only an organization owner or admin can buy a machine plan.</p> : accepted
+    <p className="text-xs text-muted-foreground">Reliant Cloud usage and AI credit are billed separately.</p>
+    {!canManage ? <p className="text-sm"><SandboxSaleUnavailable />Only an organization owner or admin can buy a machine plan.</p> : accepted
       ? <MachineSaleContext.Provider value={{ orgId, planId, pricingVersion: terms.pricingVersion, termsSha256: terms.termsSha256 }}>{children(Number(terms.monthlyPriceCents))}</MachineSaleContext.Provider>
       : <div className="space-y-2">
         <Button fullWidth size="lg" onClick={() => setAccepted(true)}>Continue</Button>

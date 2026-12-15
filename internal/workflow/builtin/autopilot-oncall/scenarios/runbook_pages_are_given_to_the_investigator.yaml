@@ -1,0 +1,35 @@
+name: runbook_pages_are_given_to_the_investigator
+description: >-
+  The checkout's forge resolves two runbook pages bound to the alert: a repo page and an unreviewed hosted page.
+  Each is read with runbook show and given to the investigator with its trust, and the published issue lists them
+  with whether their advice held.
+inputs: {"service_repos": {"orders": "acme/app"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "2222222222222222", "labels": {"alertname": "ServiceErrorRateHigh", "service": "orders", "env": "prod", "severity": "critical"}, "annotations": {"summary": "orders error rate over 5%"}, "startsAt": "2026-12-09T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
+events:
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: file.labels
+    black_box: true
+    output: {}
+  - node: file.created
+    output: {"is_error": false, "data": {"number": 920}}
+  - node: file.lease
+    black_box: true
+    output: {"status": "acquired", "lease_id": 80, "started_at": "2026-12-09T20:01:00Z", "expires": "x", "takeover_from": "", "holder": "", "detail": "ACQUIRE"}
+  - node: file.dir
+    output: {"exit_code": 0, "stdout": "/r/app"}
+  - node: file.runbooks
+    output: {"exit_code": 0, "stdout": "{\n  \"query\": {\n    \"alert\": \"ServiceErrorRateHigh\",\n    \"service\": \"orders\",\n    \"env\": \"prod\"\n  },\n  \"matches\": [\n    {\n      \"name\": \"services/orders\",\n      \"description\": \"The orders service\",\n      \"kind\": \"service\",\n      \"binds\": {\n        \"services\": [\n          \"orders\"\n        ]\n      },\n      \"links\": [],\n      \"store\": \"repo\",\n      \"path\": \"docs/runbooks/services/orders.md\",\n      \"generated\": false,\n      \"on\": [\n        \"service\"\n      ]\n    },\n    {\n      \"name\": \"field-notes/orders-db\",\n      \"description\": \"Orders DB pool exhaustion\",\n      \"kind\": \"page\",\n      \"binds\": {\n        \"services\": [\n          \"orders\"\n        ],\n        \"envs\": [\n          \"prod\"\n        ]\n      },\n      \"links\": [],\n      \"store\": \"hosted\",\n      \"generated\": false,\n      \"trust\": \"unreviewed\",\n      \"on\": [\n        \"service\",\n        \"env\"\n      ],\n      \"body\": \"Check the pool size first.\\n\",\n      \"revision\": {\n        \"id\": \"r1\",\n        \"number\": 1,\n        \"content_hash\": \"h\",\n        \"trust\": \"unreviewed\",\n        \"author\": {\n          \"kind\": \"agent\",\n          \"agent_run_id\": \"run-42\",\n          \"email\": \"dev@acme.test\"\n        },\n        \"sources\": {\n          \"issue_ids\": [\n            \"0b0c6d7e\"\n          ]\n        }\n      }\n    }\n  ],\n  \"problems\": [],\n  \"hosted\": {\n    \"included\": true\n  }\n}"}
+  - node: file.runbook_show
+    output: {"exit_code": 0, "stdout": "{\"page\": {\"name\": \"services/orders\", \"description\": \"The orders service\", \"kind\": \"service\", \"binds\": {\"services\": [\"orders\"]}, \"links\": [], \"store\": \"repo\", \"path\": \"docs/runbooks/services/orders.md\", \"generated\": false, \"body\": \"# Orders\\n\\n1. Break the errors down by route.\\n\"}, \"other_stores\": [], \"hosted\": {\"included\": true}}\n\n@@runbook-page-end@@\n{\"page\": {\"name\": \"field-notes/orders-db\", \"description\": \"Orders DB pool exhaustion\", \"kind\": \"page\", \"binds\": {\"services\": [\"orders\"], \"envs\": [\"prod\"]}, \"links\": [], \"store\": \"hosted\", \"generated\": false, \"trust\": \"unreviewed\", \"on\": [\"service\", \"env\"], \"body\": \"Check the pool size first.\\n\", \"revision\": {\"id\": \"r1\", \"number\": 1, \"content_hash\": \"h\", \"trust\": \"unreviewed\", \"author\": {\"kind\": \"agent\", \"agent_run_id\": \"run-42\", \"email\": \"dev@acme.test\"}, \"sources\": {\"issue_ids\": [\"0b0c6d7e\"]}}}, \"other_stores\": [], \"hosted\": {\"included\": true}}\n\n@@runbook-page-end@@\n"}
+  - node: file.agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "a route regressed", "evidence": "e", "suspected_cause": "c", "proposed_fix": "f", "confidence": "medium", "runbooks": [{"name": "services/orders", "verdict": "held", "note": "the route breakdown found it"}, {"name": "field-notes/orders-db", "verdict": "wrong", "note": "the pool was fine"}]}, "model": "m"}
+  - node: file.publish
+    output: {"is_error": false, "data": {"number": 920}}
+  - node: file.release
+    black_box: true
+    output: {"recheck_found": 0, "other_live_lease": false}
+expect:
+  outcome: completed
+  completed: ["file.runbook_query", "file.runbooks", "file.runbook_matches", "file.runbook_show", "file.runbook_pages", "file.runbook_brief", "file.agent", "file.publish"]
+  node_outputs: {"file.runbook_query": {"pairs": [["--alert", "ServiceErrorRateHigh"], ["--service", "orders"], ["--env", "prod"]]}, "file.runbook_pages": {"status": "found", "found": 2}, "file.runbook_brief": {"names": "services/orders,field-notes/orders-db"}}

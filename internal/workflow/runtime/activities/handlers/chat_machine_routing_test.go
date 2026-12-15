@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -40,7 +40,7 @@ func TestExecuteTools_LiveRunFollowsTheChatsMachineMove(t *testing.T) {
 		t.Helper()
 		executor := &daemonLikeExecutor{}
 		var output ExecuteToolsOutput
-		err := h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: tools.WithChats(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
+		err := h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
 			ChatID: chat, Thread: chat, ProjectPath: dir,
 			ToolCalls: []message.ToolCall{bashCall("hostname")},
 			// The run's session_daemon_id, snapshotted when it launched.
@@ -56,12 +56,12 @@ func TestExecuteTools_LiveRunFollowsTheChatsMachineMove(t *testing.T) {
 		return executor.selectors[0].ID, executor.requests[0].DaemonSelector.ID
 	}
 
-	require.NoError(t, h.Repo().UpdateChatActiveDaemon(ctx, chat, &launchedOn))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, h.Repo().ORM(), chat, &launchedOn))
 	workspace, tool := run()
 	assert.Equal(t, launchedOn, workspace)
 	assert.Equal(t, launchedOn, tool)
 
-	require.NoError(t, h.Repo().UpdateChatActiveDaemon(ctx, chat, &movedTo))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, h.Repo().ORM(), chat, &movedTo))
 	workspace, tool = run()
 	assert.Equal(t, movedTo, workspace, "the workspace check runs on the chat's machine as it is now")
 	assert.Equal(t, movedTo, tool, "the tool call runs on the chat's machine as it is now")
@@ -81,7 +81,7 @@ func TestExecuteTools_LiveChatStaysOnMachineWhenSecondCloudRegisters(t *testing.
 	h.CreateTestProjectWithPath(ctx, project, user, dir)
 	h.CreateTestChat(ctx, chat, project, user)
 	original := "ws-ws-2aab1465"
-	require.NoError(t, h.Repo().UpdateChatActiveDaemon(ctx, chat, &original))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, h.Repo().ORM(), chat, &original))
 
 	register := func(id string, updated time.Time) {
 		t.Helper()
@@ -105,7 +105,7 @@ func TestExecuteTools_LiveChatStaysOnMachineWhenSecondCloudRegisters(t *testing.
 		t.Helper()
 		executor.requests, executor.selectors = nil, nil
 		var output ExecuteToolsOutput
-		err := h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: tools.WithChats(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
+		err := h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
 			ChatID: chat, Thread: chat, ProjectPath: dir,
 			ToolCalls: []message.ToolCall{bashCall("pwd")},
 			// Deliberately no DaemonSelector: this is an already-running workflow.

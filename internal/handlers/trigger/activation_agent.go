@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -57,14 +58,52 @@ func savedDefinition(existing *core.Trigger) (*pb.TriggerDefinition, error) {
 	if err != nil {
 		return nil, svcerr.Wrap(err)
 	}
-	return &pb.TriggerDefinition{Name: rendered.Name, ProjectId: rendered.ProjectId, WorktreeId: rendered.WorktreeId, Enabled: proto.Bool(rendered.Enabled), Workflow: rendered.Workflow, Presets: rendered.Presets, Params: rendered.Params, Message: rendered.Message, DaemonId: rendered.DaemonId, NoMachine: rendered.NoMachine, MachinePoolId: rendered.MachinePoolId, NotifyOnComplete: rendered.NotifyOnComplete, ConnectionId: rendered.ConnectionId, ActingIdentity: rendered.ActingIdentity, Source: &pb.TriggerDefinition_WorkflowTrigger{WorkflowTrigger: rendered.GetWorkflowTrigger()}}, nil
+	return &pb.TriggerDefinition{Name: rendered.Name, ProjectId: rendered.ProjectId, WorktreeId: rendered.WorktreeId, Enabled: proto.Bool(rendered.Enabled), Workflow: rendered.Workflow, Presets: rendered.Presets, Params: rendered.Params, Message: rendered.Message, DaemonId: rendered.DaemonId, NoMachine: rendered.NoMachine, MachinePoolId: rendered.MachinePoolId, PlacementPriority: rendered.PlacementPriority, Concurrency: rendered.Concurrency, NotifyOnComplete: rendered.NotifyOnComplete, ConnectionId: rendered.ConnectionId, ActingIdentity: rendered.ActingIdentity, Source: &pb.TriggerDefinition_WorkflowTrigger{WorkflowTrigger: rendered.GetWorkflowTrigger()}}, nil
+}
+
+// agentConcurrency is the agent's max_running / max_running_per_key /
+// per_member as a TriggerConcurrency patch: an omitted one stays unset (keeps
+// the saved value), 0 clears, above 0 sets. nil when it names none.
+func agentConcurrency(p tools.ActivationParams) (*pb.TriggerConcurrency, error) {
+	if p.MaxRunning == nil && p.MaxRunningPerKey == nil && p.PerMember == nil {
+		return nil, nil
+	}
+	out := &pb.TriggerConcurrency{}
+	for _, f := range []struct {
+		name string
+		v    *int
+		dst  **uint32
+	}{
+		{"max_running", p.MaxRunning, &out.MaxRunning},
+		{"max_running_per_key", p.MaxRunningPerKey, &out.MaxRunningPerKey},
+		{"per_member", p.PerMember, &out.PerMember},
+	} {
+		if f.v == nil {
+			continue
+		}
+		if *f.v < 0 || *f.v > triggers.MaxConcurrencyOverride {
+			return nil, fmt.Errorf("%s must be between 0 (the workflow's) and %d", f.name, triggers.MaxConcurrencyOverride)
+		}
+		*f.dst = proto.Uint32(uint32(*f.v))
+	}
+	return out, nil
+}
+
+// activationConcurrencySummary is a stored activation's overrides for the
+// agent's summary: nil when it sets none.
+func activationConcurrencySummary(c *pb.TriggerConcurrency) *tools.ActivationConcurrency {
+	if c == nil {
+		return nil
+	}
+	return &tools.ActivationConcurrency{MaxRunning: c.MaxRunning, MaxRunningPerKey: c.MaxRunningPerKey, PerMember: c.PerMember}
 }
 
 // approvalMode is the owner's automation-approvals setting for a change to
 // project (and, when an update moves the activation, the stricter of the two
-// projects' settings), raised to the floor of the org the activation belongs
-// to (row, and existing's when it is another), never lowered by it.
-func (s *Service) approvalMode(ctx context.Context, user, project string, row, existing *core.Trigger) (automationpolicy.ApprovalMode, error) {
+// projects' settings), raised to the floor of the orgs the activation belongs
+// to (activationOrgs: row's, and existing's when it is another, resolved by
+// the caller with orgsErr), never lowered by it.
+func (s *Service) approvalMode(ctx context.Context, user, project string, existing *core.Trigger, orgs []string, orgsErr error) (automationpolicy.ApprovalMode, error) {
 	settings, err := s.deps.Repo.ListSettingsByKey(ctx, user, automationpolicy.ApprovalSettingKey)
 	if err != nil {
 		return "", tools.RefuseActivation("automation approval settings could not be read", svcerr.Wrap(err))
@@ -74,9 +113,8 @@ func (s *Service) approvalMode(ctx context.Context, user, project string, row, e
 		projects = append(projects, existing.ProjectID)
 	}
 	mode := automationpolicy.ResolveApprovalMode(settings, projects...)
-	orgs, err := s.activationOrgs(ctx, user, project, row, existing)
-	if err != nil {
-		return "", tools.RefuseActivation("the activation's organization could not be resolved, so its approval floor is unknown; try again", err)
+	if orgsErr != nil {
+		return "", tools.RefuseActivation("the activation's organization could not be resolved, so its approval floor is unknown; try again", orgsErr)
 	}
 	return automationpolicy.WithOrgFloor(ctx, mode, orgs...), nil
 }
@@ -137,7 +175,9 @@ func (s *Service) savedCapabilities(ctx context.Context, user string, existing *
 	if err != nil {
 		return nil
 	}
-	closure, err := s.activationSnapshot(ctx, user, def, wf)
+	closure, err := s.activationSnapshot(ctx, user, def, wf, func() ([]string, error) {
+		return s.activationOrgs(ctx, user, def.ProjectId, existing, nil)
+	})
 	if err != nil {
 		return nil
 	}
@@ -228,6 +268,17 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 			return nil, tools.ActivationPreview{}, none, refused("an empty machine_pool unbinds the pool, so the activation needs machine_id or no_machine: true in the same call")
 		}
 	}
+	if p.PlacementPriority != nil {
+		if *p.PlacementPriority < math.MinInt32 || *p.PlacementPriority > math.MaxInt32 {
+			return nil, tools.ActivationPreview{}, none, refused(fmt.Sprintf("placement_priority must be between %d and %d", math.MinInt32, math.MaxInt32))
+		}
+		def.PlacementPriority = proto.Int32(int32(*p.PlacementPriority))
+	}
+	concurrency, err := agentConcurrency(p)
+	if err != nil {
+		return nil, tools.ActivationPreview{}, none, refused(err.Error())
+	}
+	def.Concurrency = triggers.MergeConcurrency(def.Concurrency, concurrency)
 	if p.ConnectionID != nil {
 		def.ConnectionId = p.ConnectionID
 	}
@@ -380,7 +431,11 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	// An org GitHub App installation is carried too: it has no ConnectionID,
 	// and dropping it would apply the activation unbound.
 	def.ConnectionId = effectiveConnectionID(row)
-	closure, err := s.activationSnapshot(ctx, user, def, wf)
+	// The orgs the activation belongs to (the row's, and the existing
+	// trigger's when it is another): a gated tool is named only to an owner
+	// entitled in all of them, and a set that cannot be resolved names none.
+	orgs, orgsErr := s.activationOrgs(ctx, user, def.ProjectId, row, existing)
+	closure, err := s.activationSnapshot(ctx, user, def, wf, func() ([]string, error) { return orgs, orgsErr })
 	if err != nil {
 		return nil, tools.ActivationPreview{}, none, tools.RefuseActivation("workflow dependencies could not be resolved for approval ("+svcerr.Code(err).String()+")", err)
 	}
@@ -402,7 +457,7 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	// under on_capability_change, only one that widens what the activation
 	// can do (automationpolicy.Decide). The decision is recomputed inside the
 	// apply transaction, so it binds as tightly as the card's hash.
-	mode, err := s.approvalMode(ctx, user, def.ProjectId, row, existing)
+	mode, err := s.approvalMode(ctx, user, def.ProjectId, existing, orgs, orgsErr)
 	if err != nil {
 		return nil, tools.ActivationPreview{}, none, err
 	}
@@ -416,11 +471,7 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	decision := automationpolicy.Decide(mode, approvalOperation(operation), base, next)
 	// No raw configuration is ever a card title. Hash the full canonical
 	// dependency closure in memory, display only the allowlisted projection.
-	raw, err := json.Marshal(struct {
-		Definition string
-		Previous   string
-		Closure    *activationSnapshot
-	}{definition, string(before), closure})
+	raw, err := activationApprovalRaw(definition, string(before), closure)
 	if err != nil || len(raw) > maxApprovalSnapshotBytes {
 		return nil, tools.ActivationPreview{}, none, refusedPrecondition("Activation approval snapshot size limit exceeded")
 	}
@@ -446,12 +497,28 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	if len(title) > automationpolicy.MaxDisplayBytes {
 		return nil, tools.ActivationPreview{}, none, refusedPrecondition("Activation approval display size limit exceeded")
 	}
-	hash := sha256.Sum256(append(raw, []byte(title)...))
 	revision := time.Time{}
 	if existing != nil {
 		revision = existing.UpdatedAt
 	}
-	return def, tools.ActivationPreview{Title: title, Hash: fmt.Sprintf("%x", hash), Revision: revision}, decision, nil
+	return def, tools.ActivationPreview{Title: title, Hash: activationApprovalHash(raw, title), Revision: revision}, decision, nil
+}
+
+// activationApprovalRaw is the canonical, memory-only form of what a card
+// approves: the definition, the row it replaces, and the full dependency
+// closure (including the org set its gated tools were judged in).
+func activationApprovalRaw(definition, previous string, closure *activationSnapshot) ([]byte, error) {
+	return json.Marshal(struct {
+		Definition string
+		Previous   string
+		Closure    *activationSnapshot
+	}{definition, previous, closure})
+}
+
+// activationApprovalHash is the card's hash: the approval binds to it.
+func activationApprovalHash(raw []byte, title string) string {
+	hash := sha256.Sum256(append(raw, []byte(title)...))
+	return fmt.Sprintf("%x", hash)
 }
 
 // ManageActivation always revalidates the preview before calling the app RPC.
@@ -613,7 +680,7 @@ func (s *Service) manageActivationAtomic(ctx context.Context, user, operation st
 	if err != nil {
 		return tools.TriggerSummary{}, err
 	}
-	summary := tools.TriggerSummary{ID: out.Id, Name: out.Name, Workflow: out.Workflow, WorkflowTrigger: out.GetWorkflowTrigger(), Enabled: out.Enabled, ProjectID: out.ProjectId, DaemonID: out.DaemonId, NoMachine: out.NoMachine, MachinePoolID: out.GetMachinePoolId(), MachinePoolName: out.GetMachinePoolName(), ConnectionID: out.GetConnectionId()}
+	summary := tools.TriggerSummary{ID: out.Id, Name: out.Name, Workflow: out.Workflow, WorkflowTrigger: out.GetWorkflowTrigger(), Enabled: out.Enabled, ProjectID: out.ProjectId, DaemonID: out.DaemonId, NoMachine: out.NoMachine, MachinePoolID: out.GetMachinePoolId(), MachinePoolName: out.GetMachinePoolName(), PlacementPriority: out.PlacementPriority, Concurrency: activationConcurrencySummary(out.GetConcurrency()), ConnectionID: out.GetConnectionId()}
 	if summary.MachinePoolID != "" {
 		if pool, e := s.ownAgentPool(ctx, user, summary.MachinePoolID); e == nil {
 			summary.MachinePoolName = pool.Name

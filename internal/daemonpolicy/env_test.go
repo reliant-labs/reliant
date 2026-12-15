@@ -86,6 +86,28 @@ func TestChildEnv_FirstPartyOmitsDaemonIdentity(t *testing.T) {
 	}
 }
 
+// The host's rollout/rollback policy must not become the policy of a daemon
+// an agent starts. An explicit child setting is still allowed.
+func TestChildEnv_OmitsHostAutoUpdateSoak(t *testing.T) {
+	for _, name := range []string{"RELIANT_DAEMON_AUTO_UPDATE_SOAK", "RELIANT_DAEMON_AUTO_UPDATE_WITHIN"} {
+		for _, value := range []string{"4h", "0"} {
+			t.Run(name+"="+value, func(t *testing.T) {
+				t.Setenv(name, value)
+				env := ChildEnv(context.Background(), nil, CredentialsInherit)
+				if slices.ContainsFunc(env, func(kv string) bool {
+					return len(kv) > len(name) && kv[:len(name)+1] == name+"="
+				}) {
+					t.Fatalf("host %s leaked into an agent-started child", name)
+				}
+				env = ChildEnv(context.Background(), map[string]string{name: "30m"}, CredentialsInherit)
+				if !slices.Contains(env, name+"=30m") {
+					t.Fatalf("explicit child %s must still apply", name)
+				}
+			})
+		}
+	}
+}
+
 // daemonConfigEnvPassedThrough are the DaemonConfig variables a command still
 // inherits, each for a reason. Anything else DaemonConfig reads is the
 // daemon's identity and belongs in daemonIdentityEnvVars.
@@ -103,6 +125,7 @@ var daemonConfigEnvPassedThrough = map[string]string{
 	"RELIANT_CHROME_BROWSER_URL":                "machine policy",
 	"RELIANT_DISK_RECLAIM_AT":                   "machine policy",
 	"RELIANT_DISK_REFUSE_AT":                    "machine policy",
+	"RELIANT_GO_TREE_CACHE":                     "machine cache policy; nested daemons should use the same per-tree overlay setting",
 	"RELIANT_HEAVY_COMMANDS":                    "machine policy",
 	"RELIANT_HEAVY_SHARE":                       "machine policy",
 	"RELIANT_HEAVY_CPU_WEIGHT":                  "machine policy",

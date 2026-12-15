@@ -161,6 +161,28 @@ container engine's socket), sees only its own processes, and has no capabilities
 write its working directory, and on macOS and Windows only the environment is scrubbed. Never tell an agent to look
 elsewhere for a token; publish with a `git_publish` node.
 
+### An agent on an organization's connection
+
+An agent's integration tools use the run owner's default connection. An organization's connection is never a
+default, and a Reliant Engine app's service account has no connection of its own, so name the connection on the
+agent's `call_llm` node in its `connections` argument, per integration id:
+
+```yaml
+- id: agent
+  type: call_llm
+  args:
+    tools_config: {preloaded_tools: [github__pr_get]}
+    connections:
+      github: "{{ inputs.github_connection }}"   # a connection id, literal or expression
+```
+
+The whole map may be one expression (`connections: "{{ inputs.connections }}"`). The model never sees the id.
+Every tool of a named integration is bound to it and offered only while it is usable; a call never falls back to the
+owner's default or a delegated broker. An empty value names nothing (the usual resolution). It is an argument, not
+a `tools_config` key, so a release older than it refuses the workflow instead of ignoring it. Do not also set a tool's
+own `tools_config.tools.<tool>.connection` for that integration: validation refuses it. `builtin://autopilot-agent`
+takes the map as its `connections` input.
+
 ### Threading
 
 Modes: `inherit` (default), `new`, `fork`
@@ -391,6 +413,14 @@ what needs a person (a question, an approval, a failed run, a broken automation)
 the automation's failure item. A workflow that must tell a person something after a success does it with an explicit
 step: a Slack, SMS or email message, or an async ask_user question.
 
+**When a run should stand down: `outcome: skipped`.** A run that chose not to do its work this time, for
+a reason that clears on its own (its machine or environment is unhealthy, another run holds the work, a person must
+first fix something it already reported), and will be asked again on its next tick, routes to a node with
+`outcome: skipped`, not `outcome: failure`. It is not a failure anywhere: no `on_failure`, no failure
+notification, no Inbox item, and it neither ends nor extends the automation's failure streak. It archives like a
+success, a run of three or more reads Degraded on the automations page, and a GitHub check concludes `cancelled`.
+Use `outcome: failure` for anything a person must act on.
+
 What `trigger.payload` holds, by source:
 
 | Source | trigger.payload |
@@ -522,7 +552,7 @@ on_failure:
 - **`failure`** exists only inside the handler: `failure.node_id`, `failure.node_path` (dotted, through loops and sub-workflows), `failure.error` (one line), `failure.error_code` (`node_error`, `outcome`, `panic` or `run_timeout`), `failure.attempt` (the loop iteration, 1 if none). `inputs` are the run's. `nodes` are the outputs the run had produced when it failed, as a read-only copy.
 - **Guard every `nodes.<main node>` read** with `has()` or `.?`: whichever node failed, the ones after it never ran, and validation rejects an unguarded read. A handler node may not reuse a main-graph node id, and `on_failure` itself is a reserved id.
 - **It cannot mask the failure.** The run still ends FAILED. An error inside the handler (or a handler that outlives its 5-minute budget) is logged and recorded, never handled and never recursive; it has no `outputs`, `inputs` or nested `on_failure`. It can contain actions, `save_message`, sub-workflows and agents, but no `approval` or waiting `ask_question`: nobody is answering (an async one, which waits for nobody, is allowed).
-- **Make a failure visible.** A run that ends on a path labelled "blocked", "punted" or "no result" but finishes normally is a success to the platform: it is auto-archived and never reaches the handler. Route those paths to a terminal node with `outcome: failure`. In a child started by a `workflow:` node, that verdict is the child's: its handler runs, the parent's node completes, and a run that then completes is `failure_handled` (not `succeeded`), naming the declaring node. Set `propagate_outcome: true` on the `workflow:` node to make it fail the parent too.
+- **Make a failure visible.** A run that ends on a path labelled "blocked", "punted" or "no result" but finishes normally is a success to the platform: it is auto-archived and never reaches the handler. Route those paths to a terminal node with `outcome: failure`. In a child started by a `workflow:` node, that verdict is the child's: its handler runs, the parent's node completes, and a run that then completes is `failure_handled` (not `succeeded`), naming the declaring node. Set `propagate_outcome: true` on the `workflow:` node to make it fail the parent too. A loop body is judged per iteration the same way: an iteration that declares it is recorded and the loop goes on, and `propagate_outcome: true` on the loop node fails the iteration instead (a sequential loop stops; a parallel one applies its `on_failure` policy).
 - **Tell a person once.** The Autopilot pack's `builtin://autopilot-failure-note` posts one comment per pull request head commit (or issue): it searches the thread for its own marker first, posts nothing if the thread cannot be read, and writes as whoever the run acts as.
 - **Test it.** A scenario names the handler's nodes `on_failure.<node>` in `events`, `reached`, `completed` and `messages`, and asserts `expect.on_failure: {ran, node_id, node_path, error_code, attempt, error_contains, handler_failed}`.
 - **Releasing something?** on_failure never runs for a cancelled run. A lease, claim or label the run takes must be released in `finally:`, below.
@@ -791,6 +821,9 @@ existing workflow requires its `id` (returned by `create_workflow`, or listed by
 | `string.trimPrefix(string) -> string` | Remove prefix from string | `nodes.run.stdout.trimPrefix("Error: ")` |
 | `string.trimSuffix(string) -> string` | Remove suffix from string | `nodes.run.stdout.trimSuffix("\n")` |
 | `untrustedJson(dyn[, int]) -> string` | Outside data as compact JSON that is safe to quote in a prompt: every string treated as untrustedText, keys sorted, lists and nesting bounded, and <, > and & escaped so a value cannot close the tag it sits in | `untrustedJson(inputs.alerts[0].labels)` |
+| `untrustedLeaks(string, list[, string]) -> list<string>` | Where a document an agent wrote repeats outside text outside its ```telemetry fences: every run of five words of the quotes (or a whole quote of three or four) found in the document's own words and not already in the base document it revises. Empty when telemetry stayed quoted | `untrustedLeaks(nodes.draft.page, [inputs.issue_title], nodes.current.page)` |
+| `untrustedMarkdown(string[, int]) -> string` | A multi-line document (a runbook page, a README) kept as markdown so it can be quoted in a prompt between tags: lines, backticks and code fences kept, control and invisible characters dropped, angle brackets neutralized so it cannot spell a tag or close the one it sits in, at most 8000 runes (or the given length) | `untrustedMarkdown(nodes.page.stdout, 4000)` |
+| `untrustedPage(string[, int]) -> string` | A page an agent wrote for other agents to read, with the telemetry it quotes made inert: the body of each ```telemetry block cleaned like untrustedMarkdown and cut at 2000 runes (or the given length), control and invisible characters dropped everywhere else, an unclosed block closed | `untrustedPage(nodes.agent.response.content)` |
 | `untrustedText(string[, int]) -> string` | Text an outside party can write (an error message, an alert label, a webhook body) as one plain line: control and invisible characters dropped, backticks neutralized, at most 400 runes (or the given length). Use it on every such value before it goes into a prompt | `untrustedText(trigger.payload.body.title, 120)` |
 
 ### Common patterns
@@ -841,7 +874,7 @@ condition: "nodes.check.exit_code == 0"
 | Name | Description |
 |------|-------------|
 | `agent` | Standard interactive agent. Loops while LLM returns tool calls, returns when LLM responds with no tool calls. Will always start on a thread that is seeded with the user's message. User interaction occurs outside of the workflow. Uses inline save_message for frontend activity association. |
-| `autopilot-agent` | The one agent loop every Autopilot workflow runs. It is a building block, not something to start. Structural limits: - The agent is offered EXACTLY the tools its caller names in `tools`, and nothing is loadable (loadable_tools: []), so it can never reach pr_review_create, issue_update, git_publish or any tool the caller did not name. - `tool_params` binds tool parameters the model can neither see nor override. The machine workflows bind the shell to `credentials: none`. - Tier `mutating`; no ask or approval nodes, so an unattended run never waits on a human. It loops until the response tool is called, at most max_turns turns. |
+| `autopilot-agent` | The one agent loop every Autopilot workflow runs. It is a building block, not something to start. Structural limits: - The agent is offered EXACTLY the tools its caller names in `tools`, and nothing is loadable (loadable_tools: []), so it can never reach pr_review_create, issue_update, git_publish or any tool the caller did not name. - `tool_params` binds tool parameters the model can neither see nor override. The machine workflows bind the shell to `credentials: none`. - `connections` names the connection each integration's tools authenticate with (an organization's, say); the model never sees it, and a named connection never falls back to the owner's default. - Tier `mutating`; no ask or approval nodes, so an unattended run never waits on a human. It loops until the response tool is called, at most max_turns turns. |
 | `autopilot-ensure-labels` | Makes sure the labels an Autopilot workflow uses exist in a repository, with a colour and a description. Building block of the Autopilot pack; not meant to be started on its own. |
 | `autopilot-failure-note` | Tells the people on a pull request or issue that an Autopilot run could not finish, once. Building block of the Autopilot pack's on_failure handlers; not meant to be started on its own. |
 | `autopilot-issue-worker` | Works an issue that someone you trust opted in, by labelling it agent:ready or by mentioning @reliant in a comment. It takes a lease on the issue, makes a worktree from the default branch, lets a restricted agent (a shell with no credentials, nothing loadable) write a failing test and then the fix, runs the repo's fast gate, and then git_publish pushes an autopilot/ branch (never the default branch, never a force) and a PR is opened that closes the issue. If it cannot be done the issue is labelled agent:punted or agent:blocked with exactly what is missing. Never merges, never approves. Part of the Autopilot pack. |
@@ -850,9 +883,12 @@ condition: "nodes.check.exit_code == 0"
 | `autopilot-oncall` | Your on-call first responder. Every alert that pages, and every new, regressed or spiking error, becomes a GitHub issue in the repository its service maps to (see service_repos), investigated read-only and written up with severity, evidence, suspected cause and a proposed fix. |
 | `autopilot-pr-review` | An independent reviewer for every non-draft pull request in the repositories you enable it for. It reads the diff and the surrounding code through GitHub, then posts ONE review: a COMMENT, or REQUEST_CHANGES when it found a defect that must be fixed before merge. It NEVER approves and never merges: the review event is computed in one place (node `decide`) by an expression that can only yield those two values, and the reviewer holds no tool that can post a review itself. |
 | `autopilot-review-responder` | Addresses review feedback on pull requests an agent wrote (labelled agent:authored, or agent:respond for any PR you want it to look after). It takes a lease on the PR, checks the PR branch out into a worktree, lets a restricted agent (a shell with no credentials, nothing loadable) change the code, runs the repo's fast gate, then git_publish pushes to THAT PR branch only (never the default branch, never a force), and the run replies to each thread, posts a round summary, releases the lease and re-checks for feedback that arrived meanwhile. It stops after max_review_rounds rounds and labels the PR agent:blocked. |
+| `autopilot-runbook-ingest` | Your runbooks learn from every error a person resolves. When someone marks an issue resolved, this reads what happened (the issue, its events and stack, its comments and status changes, the chats and the pull request linked to it, and what changed in the environment around it), reads the runbook pages bound to it, and writes down what was learned that the pages do not already say: at most five page revisions, each citing the issue it came from. |
+| `autopilot-runbook-upkeep` | Keeps a project's runbook pages current, once a week (forge docs/proposals/runbooks.md, section 7, "Lint: static and semantic"). In the project's checkout it reads the runbook index (`reliant forge runbook index`), the static lint (`reliant forge runbook lint`), the hosted runbook log and the last week's issues (`reliant forge obs issues`), with the pages each resolved issue is bound to, and reports: pages that contradict each other, pages whose advice recent resolutions did not follow, pages left untouched while their alert or error fired repeatedly, and the static lint findings. |
 | `autopilot-security-review` | A read-only security reviewer for the pull requests in the repositories you enable it for. It threat-models the diff (authentication and authorization on new endpoints, injection, SSRF, secrets, unsafe deserialization, path traversal, dependency changes and their advisories, multi-tenant data scoping, CSRF/CORS) and posts ONE review comment: findings grouped by severity, each with file:line evidence, an exploit sketch, confirmed or suspected, and a fix. The review is always a COMMENT: it never approves, never requests changes and never merges. |
 | `autopilot-set-labels` | Adds and removes labels on an issue or pull request, one atomic request per label. Building block of the Autopilot pack; not meant to be started on its own. |
 | `build-workflow` | Build Workflow — create a custom Reliant workflow from a conversation. |
+| `conversation` | A general conversation without a project agent or work tools. |
 | `fix-flaky-test` | Fixes one flaky Go test, the way the owner's policy says: make it deterministic, or delete it. It makes a worktree from the default branch, reads what `reliant forge test flakes` and the quarantine list know about the test (and the flake issue, when one is given), and lets an agent with a credential-free shell fix it. The fix is then verified by running the test 50 times under -race (`go test -run '^<Test>$' -count=50 -race`), plus `reliant forge test flakes gate --full` over every test the change touched. A red verify goes back to the agent with the failures, a bounded number of times, and is reported, never published. A green one removes the test's quarantine entry (`reliant forge test quarantine remove`) in the same change and opens a PR. If the agent concludes the test is worthless, deleting it waits for your approval; once approved, the deletion is published with a `flake:removed` issue carrying the test's body and failure signature. Started by you, never by itself. Needs the project to pin a forge that has `forge test`. |
 | `forge-migrate` | Migrate an existing codebase into a Forge project. Distinct from `migrate` (which imports Claude Code/Cursor/Codex config into Reliant) and from `forge-one-shot` (which builds a greenfield app from a conversation). |
 | `forge-one-shot` | Build a production Forge app from a conversation, in ONE get-it-right loop: SCOPE → SCAFFOLD → VERIFY GREEN → FAN OUT → SYNTHESIZE → VERIFY. |
@@ -971,6 +1007,8 @@ Defines a complete workflow with nodes, edges, inputs, and outputs.
 | `check` | WorkflowCheck | No | *A GitHub check run the engine owns, one per run an event trigger fires, written as the Reliant App: queued when the firing is recorded, in_progress when the first node starts, and concluded on every ending (success, failure, cancelled, timed_out; never neutral or skipped). `check: <name>` or {name, repository, head_sha, output, timeout}. See WorkflowCheck below.* |
 | `observe` | NodeObserve | No | *The default observe block for every node of this graph ({attributes, events, metrics}, templates over each node's `output` and `node`), merged with a node's own: attributes by key and metrics by name (the node wins), events concatenated. Not inherited by sub-workflows. See the nodes reference, Observability. This release reads and validates it and records nothing yet.* |
 | `timeout` | string | No | *Bounds a run, as a literal Go duration more than zero and at most 168h (7 days), e.g. `timeout: 3h`, counted from the run's start and across continue-as-new; it keeps counting while the run is paused or waits for an approval, a question, a machine or capacity. When it passes the run is stopped like a user stop and ends FAILED with "run timeout <d> exceeded" (failure.error_code `run_timeout`); on_failure and finally still run, outside it. Only the run's root workflow's applies. Unset: no bound.* |
+| `placement` | WorkflowPlacement | No | *How the workflow's runs queue for a slot on a machine pool, and how they share its CPU once placed: {priority: <int \| CEL>, cpu_weight: <int>}, at least one. priority orders runs of EVERY workflow sharing the pool (concurrency.priority orders only this workflow's own waiting firings). See WorkflowPlacement below.* |
+| `approval` | WorkflowApprovalPolicy | No | *Who may decide the run's approvals (Reliant Engine): `approval: {decider: end_user}` (the default: today's rules, and a Reliant Engine run's end user decides through Engine with an end-user session token) or `{decider: org_member}` (for high-risk steps: a live member of the run's organization decides, signed in to the Reliant app; Engine refuses its end users). Only the run's root workflow's applies.* |
 
 ## Edge
 

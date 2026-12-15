@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -41,7 +40,7 @@ func TestAuthCookieDomainReachesTheWebRuntimeConfig(t *testing.T) {
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var doc map[string]any
-			require.NoError(t, kcleval.Select(context.Background(), fixture, tc.selector, &doc, project))
+			require.NoError(t, kclSelect(fixture, tc.selector, &doc, project))
 			got, ok := doc["AUTH_COOKIE_DOMAIN"]
 			require.True(t, ok, "the runtime config document has no AUTH_COOKIE_DOMAIN: %s", mustJSON(t, doc))
 			require.Equal(t, tc.want, got)

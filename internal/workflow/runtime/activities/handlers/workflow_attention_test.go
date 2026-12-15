@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -58,12 +60,12 @@ func TestAttentionReceiptFailureRollsBackCompletedLifecycle(t *testing.T) {
 	in := WorkflowStatusInput{ChatID: chatID, WorkflowID: chatID, WorkflowName: "builtin://agent", Status: "completed", Outcome: "failure", LaunchRun: true, Thread: chatID,
 		Attention: &core.AttentionUpdate{RunID: uuid.NewString(), StartedAt: time.Now().UTC(), Key: "incident", Phase: "finish", State: "action_required"}}
 	var out WorkflowStatusOutput
-	err := f.h.ExecuteActivity(NewWorkflowStatusActivity(WorkflowStatusDeps{Repo: f.h.Repo(), Triggers: NewTriggerReads(f.h.Repo().ORM()), Runs: unavailableReceiptStore{NewRunRecords(f.h.Repo().ORM())}}).Execute, in, &out)
+	err := f.h.ExecuteActivity(NewWorkflowStatusActivity(WorkflowStatusDeps{Repo: rowreads.WithRepo(f.h.Repo()), Triggers: NewTriggerReads(f.h.Repo().ORM()), Runs: unavailableReceiptStore{NewRunRecords(f.h.Repo().ORM())}}).Execute, in, &out)
 	require.Error(t, err)
 	wf, err := store.LoadWorkflow(ctx, f.h.Repo().ORM(), chatID)
 	require.NoError(t, err)
 	require.Equal(t, db.Active(), wf.Status, "cannot commit a completed lifecycle without its semantic fallback receipt")
-	managed, err := f.h.Repo().AttentionManagedChats(ctx, f.userID, []string{chatID})
+	managed, err := store.AttentionManagedChats(ctx, f.h.Repo().ORM(), f.userID, []string{chatID})
 	require.NoError(t, err)
 	require.False(t, managed[chatID])
 }
@@ -83,7 +85,7 @@ func TestAttentionSuccessfulEscalationPersistsAtomically(t *testing.T) {
 			chatID := f.launch(core.TriggerEventKindSchedule, db.Active())
 			in := WorkflowStatusInput{ChatID: chatID, WorkflowID: chatID, WorkflowName: "builtin://agent", Status: "completed", Outcome: "success", LaunchRun: true, Thread: chatID,
 				Attention: &core.AttentionUpdate{RunID: uuid.NewString(), StartedAt: time.Now().UTC(), Key: "incident", Phase: "finish", State: "action_required"}}
-			deps := workflowStatusDeps(f.h.Repo())
+			deps := workflowStatusDeps(rowreads.WithRepo(f.h.Repo()))
 			if lost {
 				deps.Attention = unavailableAttentionStore{}
 			}
@@ -120,12 +122,12 @@ func TestAttentionTerminalPersistenceLossKeepsLegacyFailureVisible(t *testing.T)
 		Attention: &core.AttentionUpdate{RunID: actorID, StartedAt: at, Key: "observer", Phase: "finish", State: "action_required", FailureClass: "unsuccessful"}}
 	var out WorkflowStatusOutput
 	err = f.h.ExecuteActivity(NewWorkflowStatusActivity(func() WorkflowStatusDeps {
-		d := workflowStatusDeps(f.h.Repo())
+		d := workflowStatusDeps(rowreads.WithRepo(f.h.Repo()))
 		d.Attention = unavailableAttentionStore{}
 		return d
 	}()).Execute, in, &out)
 	require.Error(t, err, "terminal activity retries rather than acknowledge a lost transition")
-	managed, err := f.h.Repo().AttentionManagedChats(ctx, f.userID, []string{chatID})
+	managed, err := store.AttentionManagedChats(ctx, f.h.Repo().ORM(), f.userID, []string{chatID})
 	require.NoError(t, err)
 	require.False(t, managed[chatID], "a bare observer registration cannot permanently suppress failure")
 	wf, err := store.LoadWorkflow(ctx, f.h.Repo().ORM(), chatID)
@@ -157,7 +159,7 @@ func TestAttentionPreservesFailedOutcomeWhileRepairOwnsIncident(t *testing.T) {
 	in := WorkflowStatusInput{ChatID: observer, WorkflowID: observer, WorkflowName: "builtin://agent", Status: "completed", Outcome: "failure", LaunchRun: true, Thread: observer,
 		Attention: &core.AttentionUpdate{RunID: actorID, StartedAt: at, Key: "repo:one:pr:12", Phase: "finish", State: "action_required", FailureClass: "unsuccessful"}}
 	var out WorkflowStatusOutput
-	require.NoError(t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(f.h.Repo())).Execute, in, &out))
+	require.NoError(t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(f.h.Repo()))).Execute, in, &out))
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), observer)
 	require.NoError(t, err)
 	require.False(t, chat.Unread)

@@ -4,14 +4,17 @@ package gtm
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
+
+	"github.com/oklog/ulid/v2"
 
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 var (
-	itemFormats  = []ItemFormat{FormatShortPost, FormatLongPost, FormatEmail, FormatColdOutreach, FormatVideo, FormatMediaPitch, FormatAd, FormatOther}
+	itemFormats  = []ItemFormat{FormatShortPost, FormatLongPost, FormatEmail, FormatColdOutreach, FormatVideo, FormatMediaPitch, FormatAd, FormatOther, FormatDeck}
 	itemStatuses = []ItemStatus{ItemDraft, ItemReview, ItemApproved, ItemScheduled, ItemSent, ItemPublished, ItemPaused}
 )
 
@@ -46,7 +49,8 @@ func (s *service) ListItems(ctx context.Context, actor Actor, in ListItemsInput)
 	}
 	rows, err := s.store.ListItems(ctx, ItemFilter{
 		OrgID: actor.OrgID, CampaignID: in.CampaignID, ChannelID: in.ChannelID, Format: in.Format, Status: in.Status,
-		ScheduledFrom: from, ScheduledTo: to, Limit: limit, Offset: offset,
+		ScheduledFrom: from, ScheduledTo: to, DueBefore: utcPtr(in.DueBefore), FollowUpOf: in.FollowUpOf,
+		NeedsResponse: in.NeedsResponse, ContactID: in.ContactID, EventID: in.EventID, Limit: limit, Offset: offset,
 	})
 	if err != nil {
 		return ListItemsResult{}, err
@@ -67,7 +71,15 @@ func (s *service) GetItem(ctx context.Context, actor Actor, in GetItemInput) (It
 	if err != nil {
 		return Item{}, s.notFound(ctx, err, "item", in.ID)
 	}
-	return itemFromRow(row), nil
+	out := itemFromRow(row)
+	s.readItemLinks(ctx, &out)
+	// An email is sent, never published: only a post has publications.
+	if !out.Format.EmailType() {
+		if out.LatestPublication, err = s.latestPublication(ctx, actor.OrgID, row.ID); err != nil {
+			return Item{}, err
+		}
+	}
+	return out, nil
 }
 
 // CreateItem creates a DRAFT or REVIEW item, for a person and an agent
@@ -78,6 +90,9 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 	}
 	if !slices.Contains(itemFormats, in.Format) {
 		return Item{}, invalid("format", "required")
+	}
+	if in.Format.EmailType() {
+		in.EmailSubject, in.BodyMD = NormalizeEmailText(in.EmailSubject), NormalizeEmailText(in.BodyMD)
 	}
 	status := in.Status
 	switch status {
@@ -93,7 +108,17 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		checkSubject(in.EmailSubject),
 		checkRecipients(in.EmailTo),
 		checkEmailFields(in.Format, in.EmailTo, in.EmailSubject),
+		checkPublishPRURL(in.Format, in.PublishPRURL),
 	); err != nil {
+		return Item{}, err
+	}
+	if in.FollowUpOfItemID == "" && in.FollowUpAfterDays != 0 {
+		return Item{}, invalid("follow_up_after_days", "only a follow-up (follow_up_of_item_id) has days")
+	}
+	if in.UTMTagging == "" {
+		in.UTMTagging = UTMTaggingAuto
+	}
+	if err := checkUTMTagging("utm_tagging", in.UTMTagging); err != nil {
 		return Item{}, err
 	}
 	now := s.now()
@@ -101,15 +126,16 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
 		if err := firstErr(
 			s.checkCampaignLink(ctx, actor.OrgID, in.CampaignID),
-			s.checkIdeaLink(ctx, actor.OrgID, in.IdeaID),
 			s.checkChannelLink(ctx, actor.OrgID, in.ChannelID),
+			s.checkEventLink(ctx, actor.OrgID, in.EventID),
 		); err != nil {
 			return err
 		}
 		row := &store.GtmItem{
+			// Assigned here, not by the insert: utm_content names it.
+			ID:           ulid.Make().String(),
 			OrgID:        actor.OrgID,
 			CampaignID:   strPtrOrNil(in.CampaignID),
-			IdeaID:       strPtrOrNil(in.IdeaID),
 			Format:       string(in.Format),
 			ChannelID:    strPtrOrNil(in.ChannelID),
 			Title:        in.Title,
@@ -121,11 +147,62 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			Revision:     1,
 			CreatedAt:    now,
 			UpdatedAt:    now,
+			ContactID:    strPtrOrNil(in.ContactID),
+			PublishPrURL: strPtrOrNil(in.PublishPRURL),
+			UtmTagging:   string(in.UTMTagging),
+			EventID:      strPtrOrNil(in.EventID),
+		}
+		if err := setFollowUp(row, strPtrOrNil(in.FollowUpOfItemID), &in.FollowUpAfterDays, in.InThread); err != nil {
+			return err
+		}
+		// A follow-up's link, date and (in thread) subject, and what it
+		// takes from its first email: before the contact fills recipients.
+		parent, err := s.applyFollowUp(ctx, actor.OrgID, row, followUpSave{dated: in.ScheduledAt != nil, subject: &in.EmailSubject})
+		if err != nil {
+			return err
+		}
+		if parent != nil {
+			inheritFollowUp(row, parent)
+			if err := s.checkChannelLink(ctx, actor.OrgID, deref(row.ChannelID)); err != nil {
+				return err
+			}
+		}
+		// The contact it is for: the org's, not suppressed for an email, and
+		// the email's recipient when it names none.
+		if err := s.itemContact(ctx, actor.OrgID, row, false); err != nil {
+			return err
+		}
+		// Before the agent's snapshot and any auto-approval: the tagged
+		// body is the one reviewed and approved.
+		linkNote, domains, err := s.tagItem(ctx, row, nil)
+		if err != nil {
+			return err
+		}
+		if err := checkLen("body_md", row.BodyMd, 0, MaxBodyLen); err != nil {
+			return err
+		}
+		if err := s.snapshotAgentDraft(ctx, actor, row); err != nil {
+			return err
+		}
+		// An ITEM_APPROVE rule approves an item created in REVIEW, in this
+		// transaction.
+		auto, err := s.autoApprove(ctx, row)
+		if err != nil {
+			return err
 		}
 		if err := s.store.CreateItem(ctx, row); err != nil {
 			return err
 		}
+		if err := s.recordAutoApprove(ctx, auto, row.ID); err != nil {
+			return err
+		}
+		note, err := s.draftedForContact(ctx, actor, row)
+		if err != nil {
+			return err
+		}
 		out = itemFromRow(row)
+		out.ContactNote = note
+		itemLinks(&out, row.BodyMd, domains, linkNote)
 		return nil
 	})
 	return out, err
@@ -162,15 +239,34 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		if row.Revision != in.ExpectedRevision {
 			return conflict(in.ID, in.ExpectedRevision, row.Revision)
 		}
-		if !actor.Person() && !agentEditable(cur) {
+		if !actor.Person() && !agentEditable(cur) && !publishPRURLOnly(in) {
 			return personOnly("change an item that is " + statusWord(cur))
 		}
 		if in.PublishedURL != nil && !actor.Person() {
 			return personOnly("record where an item was published")
 		}
-		before := itemContent(row)
+		before, prev := itemContent(row), *row
 		if err := s.applyItemUpdate(ctx, actor.OrgID, row, in); err != nil {
 			return err
+		}
+		// A follow-up's date and (in thread) subject follow from its first
+		// email on every save.
+		if _, err := s.applyFollowUp(ctx, actor.OrgID, row, followUpSave{dated: in.ScheduledAt != nil || in.ClearScheduledAt, subject: in.EmailSubject}); err != nil {
+			return err
+		}
+		if err := checkPublishPRURL(ItemFormat(row.Format), deref(row.PublishPrURL)); err != nil {
+			return err
+		}
+		// Before the content compare: a contact's address filled in as the
+		// recipient is a content change like any other.
+		if err := s.itemContact(ctx, actor.OrgID, row, in.Status != nil && *in.Status == ItemPaused); err != nil {
+			return err
+		}
+		// After every field is applied, so a format change to an email
+		// normalizes the body it keeps too. A row stored untrimmed before
+		// is trimmed by any save, which is a content change like any other.
+		if ItemFormat(row.Format).EmailType() {
+			row.EmailSubject, row.BodyMd = NormalizeEmailText(row.EmailSubject), NormalizeEmailText(row.BodyMd)
 		}
 		// Changed content needs a new review: an approved (or scheduled)
 		// item drops back to REVIEW, and any status asked for moves from there.
@@ -203,8 +299,52 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 			}
 			return invalid("scheduled_at", "a scheduled item needs a date")
 		}
-		out, err = s.writeItem(ctx, actor.OrgID, row, in.ExpectedRevision)
-		return err
+		// Tag the links of an item this save leaves in DRAFT or REVIEW, one
+		// that was there or whose content it changed: never an approved
+		// item's (relinking its campaign does not retag it), and never at
+		// approval, so a person approves only tags they saw. Before the
+		// feedback snapshot and any auto-approval.
+		var linkNote string
+		var domains []string
+		if agentEditable(ItemStatus(row.Status)) && (agentEditable(cur) || itemContent(row) != before) {
+			if linkNote, domains, err = s.tagItem(ctx, row, &prev); err != nil {
+				return err
+			}
+			if err := checkLen("body_md", row.BodyMd, 0, MaxBodyLen); err != nil {
+				return err
+			}
+		}
+		// What this change teaches (feedback.go): before any auto-approval,
+		// which is no person's act.
+		feedback, err := s.itemFeedback(ctx, actor, &prev, row, in.FeedbackReason)
+		if err != nil {
+			return err
+		}
+		// An ITEM_APPROVE rule approves an item this write puts in REVIEW,
+		// or whose content it changes while there, in this transaction. A
+		// person sending an approved item back to REVIEW unchanged is not
+		// approved again.
+		var auto *store.GtmAutoAction
+		if ItemStatus(row.Status) == ItemReview && (cur != ItemReview || itemContent(row) != before) {
+			if auto, err = s.autoApprove(ctx, row); err != nil {
+				return err
+			}
+		}
+		if out, err = s.writeItem(ctx, actor.OrgID, row, in.ExpectedRevision); err != nil {
+			return err
+		}
+		if domains == nil {
+			s.readItemLinks(ctx, &out)
+		} else {
+			itemLinks(&out, out.BodyMD, domains, linkNote)
+		}
+		if out.ContactNote, err = s.draftedForContact(ctx, actor, row); err != nil {
+			return err
+		}
+		if err := s.recordFeedback(ctx, feedback); err != nil {
+			return err
+		}
+		return s.recordAutoApprove(ctx, auto, row.ID)
 	})
 	return out, err
 }
@@ -237,12 +377,24 @@ func checkItemUpdate(in UpdateItemInput) error {
 	if in.EmailTo != nil {
 		checks = append(checks, checkRecipients(*in.EmailTo))
 	}
+	if in.FeedbackReason != nil {
+		checks = append(checks, checkLen("feedback_reason", *in.FeedbackReason, 0, MaxFeedbackReasonLen))
+	}
+	if in.FollowUpAfterDays != nil && (*in.FollowUpAfterDays < 1 || *in.FollowUpAfterDays > MaxFollowUpDays) {
+		checks = append(checks, invalid("follow_up_after_days", "1 to 60"))
+	}
+	if in.PublishPRURL != nil {
+		checks = append(checks, checkURL("publish_pr_url", *in.PublishPRURL))
+	}
+	if in.UTMTagging != nil {
+		checks = append(checks, checkUTMTagging("utm_tagging", *in.UTMTagging))
+	}
 	return firstErr(checks...)
 }
 
 // itemContent is what an approval approves: title, body_md, format,
-// channel_id, email_to and email_subject. Links to a campaign or an idea,
-// the date and published_url are not content.
+// channel_id, email_to and email_subject. A link to a campaign or an
+// event, the date and published_url are not content.
 func itemContent(r *store.GtmItem) string {
 	return strings.Join([]string{r.Format, r.Title, r.BodyMd, deref(r.ChannelID), r.EmailSubject, strings.Join(r.EmailTo, "\x00")}, "\x01")
 }
@@ -324,12 +476,6 @@ func (s *service) applyItemUpdate(ctx context.Context, orgID string, row *store.
 		}
 		row.CampaignID = strPtrOrNil(*in.CampaignID)
 	}
-	if in.IdeaID != nil {
-		if err := s.checkIdeaLink(ctx, orgID, *in.IdeaID); err != nil {
-			return err
-		}
-		row.IdeaID = strPtrOrNil(*in.IdeaID)
-	}
 	switch {
 	case in.ClearScheduledAt:
 		row.ScheduledAt = nil
@@ -342,7 +488,75 @@ func (s *service) applyItemUpdate(ctx context.Context, orgID string, row *store.
 	if in.EmailSubject != nil {
 		row.EmailSubject = *in.EmailSubject
 	}
+	if in.ContactID != nil {
+		// itemContact checks the link, in the same transaction.
+		row.ContactID = strPtrOrNil(*in.ContactID)
+	}
+	if in.PublishPRURL != nil {
+		row.PublishPrURL = strPtrOrNil(*in.PublishPRURL)
+	}
+	if in.UTMTagging != nil {
+		row.UtmTagging = string(*in.UTMTagging)
+	}
+	if in.EventID != nil {
+		if err := s.checkEventLink(ctx, orgID, *in.EventID); err != nil {
+			return err
+		}
+		row.EventID = strPtrOrNil(*in.EventID)
+	}
+	link := row.FollowUpOfItemID
+	if in.FollowUpOfItemID != nil {
+		link = strPtrOrNil(*in.FollowUpOfItemID)
+	}
+	// applyFollowUp checks the link, in the same transaction.
+	return setFollowUp(row, link, in.FollowUpAfterDays, in.InThread)
+}
+
+// setFollowUp writes a follow-up's link, days (nil: kept) and in_thread
+// (nil: kept; true on a new row) onto row.
+func setFollowUp(row *store.GtmItem, link *string, days *int32, thread *bool) error {
+	row.FollowUpOfItemID = link
+	if days != nil {
+		switch {
+		case *days == 0:
+			row.FollowUpAfterDays = nil
+		case *days < 1 || *days > MaxFollowUpDays:
+			return invalid("follow_up_after_days", "1 to 60")
+		default:
+			d := int16(*days) //nolint:gosec // 1..60, checked above
+			row.FollowUpAfterDays = &d
+		}
+	}
+	switch {
+	case thread != nil:
+		v := *thread
+		row.InThread = &v
+	case row.InThread == nil:
+		v := true
+		row.InThread = &v
+	}
 	return nil
+}
+
+// publishPRURLOnly reports an update that records publish_pr_url and
+// nothing else: an agent's on an item past review (a blog publisher's).
+func publishPRURLOnly(in UpdateItemInput) bool {
+	return in.PublishPRURL != nil && in.Format == nil && in.Title == nil && in.BodyMD == nil && in.ChannelID == nil &&
+		in.CampaignID == nil && in.ScheduledAt == nil && !in.ClearScheduledAt && in.EmailTo == nil && in.EmailSubject == nil &&
+		in.Status == nil && in.PublishedURL == nil && in.ContactID == nil && in.FeedbackReason == nil &&
+		in.FollowUpOfItemID == nil && in.FollowUpAfterDays == nil && in.InThread == nil && in.UTMTagging == nil && in.EventID == nil
+}
+
+// checkPublishPRURL keeps a pull request off emails: it is a blog
+// publisher's, for a post.
+func checkPublishPRURL(format ItemFormat, url string) error {
+	if url == "" {
+		return nil
+	}
+	if format.EmailType() {
+		return invalid("publish_pr_url", "an email has no pull request; it is a post's (a blog publisher's)")
+	}
+	return checkURL("publish_pr_url", url)
 }
 
 // checkEmailFields keeps recipients and a subject on emails only.
@@ -368,6 +582,20 @@ func (s *service) checkPublishedURL(ctx context.Context, orgID string, row *stor
 	if ChannelMode(ch.Mode) == ChannelManual {
 		return &TransitionError{From: from, To: ItemPublished,
 			Reason: "an item on a manual channel needs its published URL: record where it went out"}
+	}
+	return nil
+}
+
+// checkEventLink is a link to an event of the org, or none.
+func (s *service) checkEventLink(ctx context.Context, orgID, id string) error {
+	if id == "" {
+		return nil
+	}
+	if _, err := s.store.GetEvent(ctx, orgID, id); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return &LinkError{Field: "event_id", ID: id}
+		}
+		return err
 	}
 	return nil
 }

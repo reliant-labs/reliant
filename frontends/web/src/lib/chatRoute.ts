@@ -25,6 +25,17 @@ import { orgFreePath } from "@/lib/paths/org";
 import { chatViewSearchSchema, type NewChatSearch } from "@/routeSchemas";
 import { orgSegmentOf } from "@/store/activeOrgStore";
 
+/** Explicit global-chat intent; absent on all legacy and scoped links. */
+export function isGeneralChatIntent(search: Record<string, unknown>): boolean {
+  return search.general === "1" || search.general === 1;
+}
+
+/** Raw URL variant for guards that run before router search validation. */
+export function generalChatIntentInHref(href: string): boolean {
+  const value = new URL(href, "http://localhost").searchParams.get("general");
+  return value === "1" || value === '"1"';
+}
+
 export type ChatShellRoute =
   /** `/` or `/project/<id>`: no chat named; the workspace restore picks one. */
   | { kind: "home" }
@@ -145,6 +156,12 @@ export function navigateToNewChatUrl(search: NewChatSearch, { replace }: { repla
   if (!r) return;
   const clean = Object.fromEntries(Object.entries(search).filter(([, value]) => value)) as NewChatSearch;
   const onNew = chatShellRouteOf(latestPathname())?.kind === "new";
+  // TanStack quotes numeric-looking strings. Use the same bare intent as
+  // the sidebar links and the pre-router onboarding gate.
+  if (isGeneralChatIntent(clean)) {
+    void r.navigate({ href: `${newChatPath()}?general=1`, replace: replace ?? onNew });
+    return;
+  }
   void r.navigate({ to: newChatPath(), search: clean, replace: replace ?? onNew });
 }
 
@@ -155,24 +172,7 @@ let appliedNewChatShown: Promise<boolean> = Promise.resolve(true);
 
 /** A stable key for a new-chat draft context, to compare with the one applied. */
 export function newChatTargetKey(search: NewChatSearch): string {
-  return JSON.stringify([search.project ?? null, search.machine ?? null, search.ws ?? null, search.app ?? null, search.with ?? null]);
-}
-
-/** `?with=`'s ids, in order, each once: [] for none. */
-export function attachedProjectsOfParam(value: unknown): string[] {
-  const raw = typeof value === "number" ? String(value) : value;
-  if (typeof raw !== "string") return [];
-  const out: string[] = [];
-  for (const part of raw.split(",")) {
-    const id = part.trim();
-    if (id && !out.includes(id)) out.push(id);
-  }
-  return out;
-}
-
-/** The `?with=` value for `ids` (undefined: no param). */
-export function attachedProjectsParam(ids: readonly string[]): string | undefined {
-  return ids.length > 0 ? ids.join(",") : undefined;
+  return JSON.stringify([search.project ?? null, search.machine ?? null, search.ws ?? null, search.app ?? null]);
 }
 
 /** Record `search` as the applied draft context; `shown` settles once the view shows it (default: it already does). */

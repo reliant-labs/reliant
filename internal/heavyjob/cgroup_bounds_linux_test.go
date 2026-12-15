@@ -187,6 +187,32 @@ func TestLowerBounds_NeverRaisesAValue(t *testing.T) {
 	}
 }
 
+// A command cgroup whose weight the daemon raised for its run (a review
+// pipeline's check: its run's placement.cpu_weight) keeps that weight under a
+// heavy slot: the run's rank on the machine is not the slot's to undo. Its
+// memory bound still applies, and a second holder, which reads the weight
+// the first left, keeps it too.
+func TestLowerBounds_KeepsARaisedRunWeight(t *testing.T) {
+	root := t.TempDir()
+	dir := boundsCgroup(t, root, cmdCgroup, "600", "max")
+	first := lowerBoundsAt(selfIn(t, cmdCgroup), root, bounds{weight: 25, memoryHigh: 12 << 30})
+	second := lowerBoundsAt(selfIn(t, cmdCgroup), root, bounds{weight: 25, memoryHigh: 12 << 30})
+	if got := readTrim(t, filepath.Join(dir, "cpu.weight")); got != "600" {
+		t.Errorf("cpu.weight %q while the command runs, want the run's 600 kept", got)
+	}
+	if got := readTrim(t, filepath.Join(dir, "memory.high")); got != "12884901888" {
+		t.Errorf("memory.high %q while the command runs, want 12 GiB", got)
+	}
+	second.release()
+	first.release()
+	if got := readTrim(t, filepath.Join(dir, "cpu.weight")); got != "600" {
+		t.Errorf("cpu.weight %q after release, want 600", got)
+	}
+	if got := readTrim(t, filepath.Join(dir, "memory.high")); got != "max" {
+		t.Errorf("memory.high %q after release, want max back", got)
+	}
+}
+
 // A value something else changed while the command ran is its to keep:
 // release does not overwrite it with what it found.
 func TestLowerBounds_ReleaseKeepsAValueChangedSince(t *testing.T) {

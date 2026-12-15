@@ -15,6 +15,7 @@
  *   RemoveMember         admin/owner; never yourself (that is leave)
  *   LeaveOrganization    any member except the last owner
  *   UpdateMemberRole     admin/owner; only an owner touches owners
+ *   UpdateOrganization   admin/owner: renames the org (its slug stays)
  *
  * Every org-acting request names its org EXPLICITLY. The field is required
  * on the wire, and a destructive call must never act in whatever org the
@@ -30,7 +31,6 @@
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import type { QueryKey } from "@tanstack/react-query";
 
-import { ActivityService } from "@/gen/controlplane/services/activity/v1/activity_pb";
 import {
   OrganizationService,
   type ListInvitationsResponse,
@@ -39,12 +39,12 @@ import {
   type OrgInvitation as WireInvitation,
   type OrgMember as WireMember,
 } from "@/gen/controlplane/services/organization/v1/organization_pb";
+import { activityServiceKeys } from "@/hooks/controlplane/activity-service-hooks_gen";
 import { organizationServiceKeys } from "@/hooks/controlplane/organization-service-hooks_gen";
 import { errorReason, hasErrorReason } from "@/lib/errorReasons";
 
 import { getControlPlaneClient } from "./client";
 import { hasControlPlane } from "./config";
-import { mapActivityEvent, type ActivityList } from "./observability/activityApi";
 import type { MyOrg } from "./orgs";
 
 /** Whether this deployment has orgs to be a member of (a control plane); without one there is no one to invite. */
@@ -55,28 +55,24 @@ export function seatsShowATeam(seats: Pick<SeatUsage, "members" | "pendingInvita
   return seats.members > 1 || seats.pendingInvitations > 0;
 }
 
+/** The longest org name the server accepts, in characters after trimming (CreateOrganization, UpdateOrganization). */
+export const ORG_NAME_MAX = 80;
+
 /** The three roles. Roles are presets of grants; admin and owner hold them all. */
 export type OrgRole = "owner" | "admin" | "member";
 export const ORG_ROLES: readonly OrgRole[] = ["member", "admin", "owner"];
 
 /**
- * Query keys of the membership audit trail. The root is in activeOrgStore's
- * ORG_SCOPED_QUERY_ROOTS, so an org switch drops every one of them.
- */
-export const memberKeys = {
-  all: ["orgs-members"] as const,
-  activity: (orgId: string) => ["orgs-members", orgId, "activity"] as const,
-};
-
-/**
- * The roster and invitation reads, on OrganizationService's generated keys
- * (each request names its org). An org switch drops them (ActiveOrgBinding)
- * by these prefixes, not the service root: the person's own org list lives
- * under that root too, and survives a switch.
+ * The roster, invitation and membership-audit reads, on OrganizationService's
+ * and ActivityService's generated keys (each request names its org). An org
+ * switch drops them (ActiveOrgBinding) by these prefixes, not the service
+ * root: the person's own org list lives under OrganizationService's root
+ * too, and survives a switch.
  */
 export const ORG_MEMBER_READS: readonly QueryKey[] = [
   organizationServiceKeys.listMembers.all,
   organizationServiceKeys.listInvitations.all,
+  activityServiceKeys.listMembershipActivity.all,
 ];
 
 export interface OrgMember {
@@ -276,12 +272,6 @@ export async function updateMemberRole(orgId: string, userId: string, role: OrgR
   return { member: res.member ? mapMember(res.member) : null, scopes: [...res.scopes] };
 }
 
-/** ListMembershipActivity: who created, invited, joined, left, was removed or changed role. Admin/owner. */
-export async function listMembershipActivity(orgId: string, pageToken = ""): Promise<ActivityList> {
-  requireOrg(orgId);
-  const res = await getControlPlaneClient(ActivityService).listMembershipActivity({ orgId, pageToken, pageSize: 50 });
-  return { events: res.events.map(mapActivityEvent), nextPageToken: res.nextPageToken };
-}
 
 /**
  * Display names by the id this app keys a person's records by: a chat's
@@ -325,7 +315,7 @@ export function seatsFull(seats: SeatUsage): boolean {
 }
 
 /** Where the refusal happened, for reasons whose words depend on who is reading. */
-export type MemberErrorContext = "invite" | "accept" | "remove" | "leave" | "role" | "create" | "revoke" | "load";
+export type MemberErrorContext = "invite" | "accept" | "remove" | "leave" | "role" | "create" | "revoke" | "load" | "rename";
 
 const REASON_COPY: Record<string, string> = {
   last_owner: "An organization needs at least one owner. Make someone else an owner first.",
@@ -358,6 +348,12 @@ const ACCEPT_COPY: Record<string, string> = {
   already_member: "You're already a member of this organization.",
 };
 
+/** Words for a refused rename, where the general copy speaks of members. */
+const RENAME_COPY: Record<string, string> = {
+  admin_required: "Only an admin or owner of this organization can rename it.",
+  org_unclaimed: "This organization belongs to a site nobody has claimed yet. Claim it before renaming it.",
+};
+
 /**
  * Human copy for a failed membership call: the reason's words when the server
  * named one, else `fallback`. Never the server's prose, which is not copy.
@@ -366,6 +362,7 @@ export function memberErrorMessage(err: unknown, context: MemberErrorContext, fa
   const reason = errorReason(err);
   if (!reason) return fallback;
   if (context === "accept" && ACCEPT_COPY[reason]) return ACCEPT_COPY[reason];
+  if (context === "rename" && RENAME_COPY[reason]) return RENAME_COPY[reason];
   return REASON_COPY[reason] ?? fallback;
 }
 

@@ -73,6 +73,7 @@ export   InboxService/RestoreInboxItem
 withhold AccountService           # not part of the first public surface
 withhold AttachmentService        # not part of the first public surface
 withhold AutomationTakeoverService # org-admin takeover of a departed member's automations; person-only
+withhold SecretExecService        # machine-bound CLI approval flow; not an SDK surface
 withhold BackgroundService        # daemon-facing wiring
 withhold CatalogService           # not part of the first public surface
 withhold ChatTraceService         # the web Trace/Cost tab; not part of the first public surface
@@ -95,6 +96,7 @@ withhold PipelineService          # the PR pipeline's enrolment and status (MVP)
 withhold PlanService              # not part of the first public surface
 withhold PresetService            # not part of the first public surface
 withhold ProjectService           # not part of the first public surface
+withhold ProjectGroupService      # the shell's project groups (scopes) are the app's; not part of the first public surface
 withhold ProviderAccountService   # not part of the first public surface
 withhold PullRequestRecordService # PR records, phase 1 (a shadow read); published once pipelines decide from it
 withhold RepoService              # not part of the first public surface

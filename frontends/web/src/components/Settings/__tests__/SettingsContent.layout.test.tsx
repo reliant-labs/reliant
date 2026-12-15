@@ -12,6 +12,7 @@ import { SETTINGS_SECTION_IDS, type SettingsSection } from "../../../routeSchema
 vi.mock("../AISettings", () => ({ AISettings: () => <div data-testid="section">ai</div> }));
 vi.mock("../AboutSection", () => ({ AboutSection: () => <div data-testid="section">about</div> }));
 vi.mock("../DeveloperSettings", () => ({ DeveloperSettings: () => <div data-testid="section">developer</div> }));
+vi.mock("../NavigationScopeSettings", () => ({ NavigationScopeSettings: () => <div data-testid="section">navigation</div> }));
 vi.mock("../AppearanceSettings", () => ({ AppearanceSettings: () => <div data-testid="section">appearance</div> }));
 vi.mock("../ChatEditorSettings", () => ({ ChatEditorSettings: () => <div data-testid="section">chat-editor</div> }));
 vi.mock("../KeyboardShortcutsSettings", () => ({ KeyboardShortcutsSettings: () => <div data-testid="section">shortcuts</div> }));
@@ -29,6 +30,8 @@ vi.mock("../cloud/policies/PoliciesPage", () => ({ PoliciesPage: () => <div data
 vi.mock("../cloud/aiAccounts/OrgAIAccountsPage", () => ({ OrgAIAccountsPage: () => <div data-testid="section">org-ai-accounts</div> }));
 vi.mock("../cloud/github/OrgGitHubPage", () => ({ OrgGitHubPage: () => <div data-testid="section">org-github</div> }));
 vi.mock("../cloud/orgUsage/OrgAIUsagePage", () => ({ OrgAIUsagePage: () => <div data-testid="section">org-ai-usage</div> }));
+vi.mock("../cloud/orgFeatures/OrgFeaturesPage", () => ({ OrgFeaturesPage: () => <div data-testid="section">org-features</div> }));
+vi.mock("../cloud/engineApps/EngineAppsPage", () => ({ EngineAppsPage: () => <div data-testid="section">engine-apps</div> }));
 vi.mock("../GitConnectionsSettings", () => ({ GitConnectionsSettings: () => <div data-testid="section">git-connections</div> }));
 vi.mock("../IntegrationsSettings", () => ({ IntegrationsSettings: () => <div data-testid="section">integrations</div> }));
 vi.mock("../PromptsSettings", () => ({ PromptsSettings: () => <div data-testid="section">prompts</div> }));

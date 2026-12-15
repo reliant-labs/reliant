@@ -95,7 +95,7 @@ func memberDeny(ctx context.Context, userID string, r resource, min core.ChatMem
 	if !r.present || userID == "" || r.ownerUserID == userID {
 		return deny(ctx, userID, r)
 	}
-	if r.chatID == "" || r.orgID == "" || r.orgless || !personCredential(ctx) {
+	if r.chatID == "" || r.orgID == "" || r.orgless || !personCredential(ctx) || endUserBound(ctx) {
 		return ErrDenied
 	}
 	if bound, ok := boundOrg(ctx); ok && bound != r.orgID {
@@ -179,7 +179,8 @@ func ChatMemberChange[C chatRecord](ctx context.Context, actorID string, chat C,
 			return core.ChatMemberChange{}, ErrDenied
 		}
 	}
-	if !personCredential(ctx) {
+	// Who is a member of a chat is never an end user's to change.
+	if !personCredential(ctx) || endUserBound(ctx) {
 		return core.ChatMemberChange{}, ErrPersonRequired
 	}
 	if r.orgID == "" {

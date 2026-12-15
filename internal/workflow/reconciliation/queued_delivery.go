@@ -132,7 +132,7 @@ func (r *Reconciler) recordAutoContinue(chatID string, at time.Time) {
 // postRecoveredNote tells the chat that the run it was waiting on ended and a
 // fresh one is answering its last message.
 func (r *Reconciler) postRecoveredNote(ctx context.Context, wf *db.Workflow) {
-	if _, err := r.repo.SaveMessageToThread(ctx, wf.ChatID, wf.Thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), recoveredContinuingChatMessage, &wf.ID, nil, nil); err != nil {
+	if _, err := r.messages.SaveMessageToThread(ctx, wf.ChatID, wf.Thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), recoveredContinuingChatMessage, &wf.ID, nil, nil); err != nil {
 		logging.WarnContext(ctx, "[Reconciler] Failed to tell the chat its run was continued",
 			"error", err,
 			"workflowID", wf.ID,

@@ -9,10 +9,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"google.golang.org/protobuf/proto"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -219,6 +221,10 @@ func (m *Controller) PutMachinePool(ctx context.Context, userID string, spec too
 		MinMembers: uint32(max(spec.MinMembers, 0)), MaxMembers: uint32(max(spec.MaxMembers, 0)),
 		MemberSize: spec.MemberSize, MaxRunsPerMember: uint32(max(spec.MaxRunsPerMember, 0)),
 		MemberIdleTimeout: spec.MemberIdleTimeout,
+		// The tool resolved the whole definition (current values for what the
+		// call omitted), so the reservation is always sent.
+		ReservedSlots:       proto.Uint32(uint32(max(spec.ReservedSlots, 0))),
+		ReservedMinPriority: proto.Int32(int32(min(max(spec.ReservedMinPriority, math.MinInt32), math.MaxInt32))),
 	}}))
 	if err != nil {
 		return tools.MachinePoolSummary{}, err
@@ -251,6 +257,7 @@ func poolSummary(p *pb.MachinePool) tools.MachinePoolSummary {
 		MinMembers: int(spec.GetMinMembers()), MaxMembers: int(spec.GetMaxMembers()),
 		MemberSize: spec.GetMemberSize(), MaxRunsPerMember: int(spec.GetMaxRunsPerMember()),
 		MemberIdleTimeout: spec.GetMemberIdleTimeout(),
+		ReservedSlots:     int(spec.GetReservedSlots()), ReservedMinPriority: int(spec.GetReservedMinPriority()),
 	}}
 	for _, mem := range p.GetMembers() {
 		out.Members = append(out.Members, tools.MachinePoolMember{ID: mem.GetDaemonId(), Name: mem.GetName(), State: mem.GetState(), LiveRuns: int(mem.GetLiveRuns())})

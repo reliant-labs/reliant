@@ -62,7 +62,8 @@ test.describe('mobile project pickers', () => {
       await openMenu(page)
       await page.getByTestId('shell-project-switcher').first().click()
       // A project's row (an app's, `app:<name>`, would open its console).
-      await page.getByTestId(/^project-selector-row-(?!app:)/).filter({ hasText: /^docs/ }).first().click()
+      // The scope switcher's row: the project's mark, then its name (Layout/scope/ScopeSwitcher.tsx).
+      await page.getByTestId(/^project-selector-row-(?!app:)/).filter({ has: page.getByText('docs', { exact: true }) }).first().click()
 
       await expect.poll(() => pathOf(page)).toBe('/m/chats')
       expect(query(page)).toEqual({ projects: DOCS })

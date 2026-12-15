@@ -3,6 +3,7 @@
 package connections
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/observe"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/connections/hostlist"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
@@ -22,6 +25,9 @@ const (
 	MethodAPIKey    = manifest.AuthAPIKey
 	MethodBasic     = manifest.AuthBasic
 	MethodDelegated = manifest.AuthDelegated
+	// MethodMcpOAuth is OAuth 2.1 per the MCP authorization spec (design
+	// §7). Its connections are stored as oauth2 (auth_kind 'oauth2').
+	MethodMcpOAuth = manifest.AuthMcpOAuth
 
 	maxProviderResponse = 1 << 20
 )
@@ -105,13 +111,69 @@ type Provider struct {
 	secretVar    string
 
 	paramPatterns map[string]*regexp.Regexp
+
+	// mcpBackend is the manifest's mcp block: for mcp_oauth, its url is the
+	// protected resource the token is for.
+	mcpBackend *reliantv1.McpBackend
+	// mcp is the mcp_oauth runtime (Registry.WithMCPAuth); nil until wired.
+	mcp *mcpAuth
 }
+
+// mcpOAuth is the provider's mcp_oauth declaration, nil when it has none.
+func (p *Provider) mcpOAuth() *reliantv1.McpOAuthAuth {
+	for _, a := range p.spec.GetAuth() {
+		if m := a.GetMcpOauth(); m != nil {
+			return m
+		}
+	}
+	return nil
+}
+
+// MCPOAuthAvailable reports whether the provider declares mcp_oauth and
+// the deployment wired the method (Registry.WithMCPAuth).
+func (p *Provider) MCPOAuthAvailable() bool {
+	return p.mcpOAuth() != nil && p.mcp != nil && p.mcpBackend.GetUrl() != ""
+}
+
+// signInAvailable reports whether a sign-in flow can run for the provider:
+// oauth2 with its client configured, or mcp_oauth wired.
+func (p *Provider) signInAvailable() bool { return p.OAuthAvailable() || p.MCPOAuthAvailable() }
 
 // RoutesByAccount reports whether the integration's inbound events route by
 // the connection's external account (its probe says routes_events). Such a
 // connection must record the account the PROVIDER names for its credential
 // (see Service.CreateAPIKey).
 func (p *Provider) RoutesByAccount() bool { return p.spec.GetProbe().GetRoutesEvents() }
+
+// RequiresAllowedHosts reports whether every pasted-credential connection of
+// the integration must carry the hosts its credential may be sent to.
+func (p *Provider) RequiresAllowedHosts() bool { return p.spec.GetRequiresAllowedHosts() }
+
+// checkAllowedHosts validates the host list of a new pasted-credential
+// connection. An integration that requires hosts gets the canonical list back;
+// any other takes none (its manifest already names where its credential goes).
+// A refusal names the entry only when it is safe to echo (see hostlist.Error):
+// the field may have been given a pasted secret.
+//
+// No list at all, for an integration that requires one, is the request shape
+// of clients older than allowed_hosts: it returns nil, and the caller creates
+// a legacy unpinned connection (Service.judgeUnpinnedCreate).
+func (p *Provider) checkAllowedHosts(in []string) ([]string, error) {
+	if !p.RequiresAllowedHosts() {
+		if len(in) > 0 {
+			return nil, newError(CodeInvalidArgument, "%s sends its credential to hosts its catalog entry names; allowed_hosts is not accepted", p.DisplayName)
+		}
+		return nil, nil
+	}
+	if len(in) == 0 {
+		return nil, nil
+	}
+	hosts, err := hostlist.Normalize(in)
+	if err != nil {
+		return nil, newError(CodeInvalidArgument, "%s", err.Error())
+	}
+	return hosts, nil
+}
 
 // Spec is the integration's connection declaration.
 func (p *Provider) Spec() *reliantv1.ConnectionSpec { return p.spec }
@@ -171,6 +233,10 @@ func (p *Provider) methodStatus(kind string, delegated DelegatedAvailable) Metho
 		st.FieldLabels = map[string]string{"password": orDefault(b.GetPasswordLabel(), "Password")}
 		if b.GetUsernameParam() == "" {
 			st.FieldLabels["username"] = orDefault(b.GetUsernameLabel(), "Username")
+		}
+	case MethodMcpOAuth:
+		if !p.MCPOAuthAvailable() {
+			st.Available, st.Reason = false, "mcp_oauth sign-in is not wired on this deployment"
 		}
 	case MethodDelegated:
 		broker := m.GetDelegated().GetBroker()
@@ -303,10 +369,26 @@ func (p *Provider) endpoint(raw string, params map[string]string) (string, error
 	return u.String(), nil
 }
 
+// revokeConnection revokes a connection's token at its provider, best
+// effort, before the connection is deleted: an mcp_oauth connection at the
+// revocation endpoint of the client it was issued to (design §7.2 step 5),
+// any other at the oauth2 method's revoke block.
+func (p *Provider) revokeConnection(ctx context.Context, doer HTTPDoer, conn *core.Connection, token vault.Secret) {
+	if p.mcpOAuth() != nil {
+		p.revokeMCP(ctx, conn, token)
+		return
+	}
+	p.revoke(ctx, doer, conn.Params, token)
+}
+
 // Registry is the catalog of integrations a connection can be made to.
 type Registry struct {
 	order     []string
 	providers map[string]*Provider
+	// consumers are the integrations that connect through another's grant
+	// (connection.use; use.go), in catalog order.
+	consumers     map[string]*Consumer
+	consumerOrder []string
 }
 
 // ProvidersFromCatalog compiles every manifest that declares auth into a
@@ -342,6 +424,7 @@ func ProvidersFromCatalog(ms []*reliantv1.IntegrationManifest, clients OAuthClie
 			clientIDVar:   idVar,
 			secretVar:     secretVar,
 			paramPatterns: map[string]*regexp.Regexp{},
+			mcpBackend:    m.GetMcp(),
 		}
 		for _, cp := range m.GetConnection().GetConnectionParams() {
 			if cp.GetPattern() != "" {
@@ -351,6 +434,7 @@ func ProvidersFromCatalog(ms []*reliantv1.IntegrationManifest, clients OAuthClie
 		r.providers[p.ID] = p
 		r.order = append(r.order, p.ID)
 	}
+	r.consumers, r.consumerOrder = compileConsumers(ms)
 	return r, nil
 }
 

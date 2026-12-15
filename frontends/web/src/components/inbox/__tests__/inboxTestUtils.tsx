@@ -32,6 +32,8 @@ export function renderInboxAt(ui: ReactNode, path = "/inbox") {
     createRoute({ getParentRoute: () => rootRoute, path: "/" }),
     createRoute({ getParentRoute: () => rootRoute, path: "/workflows/runs/$runId" }),
     createRoute({ getParentRoute: () => rootRoute, path: "/workflows/automations/$triggerId" }),
+    createRoute({ getParentRoute: () => rootRoute, path: "/workflows/automations" }),
+    createRoute({ getParentRoute: () => rootRoute, path: "/settings/machines" }),
   ];
   const router = createRouter({
     routeTree: rootRoute.addChildren(routes),
@@ -308,6 +310,28 @@ export function onPersonalAccountsItem(overrides: Overrides<InboxItem> = {}): In
     itemId: "automations_on_personal_accounts:acme@0011223344556677",
     waitingSince: new Date(Date.now() - 24 * 60 * 60_000).toISOString(),
     payload: { case: "automationsOnPersonalAccounts", value: { orgId: "acme", count: 3, triggerIds: ["trg-1", "trg-2", "trg-3"] } },
+    ...overrides,
+  });
+}
+
+/** A notice a workflow sent the person (notify). */
+export function noticeItem(overrides: Overrides<InboxItem> = {}): InboxItem {
+  return create(InboxItemSchema, {
+    ...base,
+    chatTitle: "GTM founder reminders",
+    workflowName: "gtm-founder-reminders",
+    kind: InboxItemKind.NOTICE,
+    itemId: "notice:n-1",
+    payload: {
+      case: "notice",
+      value: {
+        noticeId: "n-1",
+        title: "This week in GTM",
+        bodyMd: "**3** items wait on you\n\n<script>alert(1)</script>\n\n- [Calendar](https://example.com/cal)",
+        link: "/gtm/calendar",
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60_000).toISOString(),
+      },
+    },
     ...overrides,
   });
 }

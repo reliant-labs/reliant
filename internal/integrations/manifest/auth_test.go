@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -126,7 +127,7 @@ func TestAuthValidationErrors(t *testing.T) {
 	cases := map[string]struct{ doc, want string }{
 		"two methods, one arm each": {sub("- delegated: { broker: acme-broker }", "- { delegated: { broker: acme-broker }, basic: {} }"), "oneof"},
 		"duplicate kind":            {sub("- basic: { username_param: tenant, password_label: Secret }", "- api_key: { in: header, name: X-Key }"), "connection.auth[3]: api_key is declared twice"},
-		"empty method":              {sub("- delegated: { broker: acme-broker }", "- {}"), "connection.auth[0]: exactly one of oauth2, api_key, basic or delegated"},
+		"empty method":              {sub("- delegated: { broker: acme-broker }", "- {}"), "connection.auth[0]: exactly one of oauth2, api_key, basic, delegated or mcp_oauth"},
 		"http token url":            {sub(`token_url: "https://{{ connection.params.tenant }}.acme.example/oauth/token"`, "token_url: http://acme.example/oauth/token"), "connection.auth[1].oauth2.token_url"},
 		"undeclared param in url":   {sub(`authorize_url: "https://{{ connection.params.tenant }}`, `authorize_url: "https://{{ connection.params.shop }}`), `unknown connection param "shop"`},
 		"param is not whole label":  {sub(`base_url: "https://{{ connection.params.tenant }}.acme`, `base_url: "https://x{{ connection.params.tenant }}.acme`), "connection.base_url: a templated host label must be exactly"},
@@ -207,5 +208,41 @@ func TestExpandURL(t *testing.T) {
 	}
 	if _, err := ExpandURL("https://{{ connection.params.tenant }}.acme.example/", nil); err == nil {
 		t.Error("a missing value must be an error, not an empty label")
+	}
+}
+
+func TestRequiresAllowedHostsShape(t *testing.T) {
+	const doc = `
+id: web
+version: 1
+display_name: Web
+connection: { allow_any_public_host: true, %s auth_optional: true, auth: [%s] }
+actions:
+  - id: request
+    placement: server
+    mutates: true
+    params: { type: object, properties: { url: { type: string } } }
+    request: { method: GET, url: "{{ params.url }}" }
+`
+	build := func(flag, auth string) string { return fmt.Sprintf(doc, flag, auth) }
+	m, err := Parse([]byte(build("requires_allowed_hosts: true,", "{ api_key: {} }, { basic: {} }")), TrustCurated)
+	if err != nil {
+		t.Fatalf("flag with allow_any_public_host and a pasted credential should load: %v", err)
+	}
+	if !m.GetConnection().GetRequiresAllowedHosts() {
+		t.Error("the flag was not loaded")
+	}
+	m, err = Parse([]byte(build("", "{ api_key: {} }")), TrustCurated)
+	if err != nil || m.GetConnection().GetRequiresAllowedHosts() {
+		t.Errorf("unset flag: err=%v", err)
+	}
+
+	for name, tc := range map[string]struct{ doc, want string }{
+		"without any-host": {strings.Replace(authManifest, "connection:\n", "connection:\n  requires_allowed_hosts: true\n", 1), "requires_allowed_hosts is only valid with allow_any_public_host"},
+		"no pasted method": {build("requires_allowed_hosts: true,", ""), "requires_allowed_hosts needs an api_key or basic"},
+	} {
+		if _, err := Parse([]byte(tc.doc), TrustCurated); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want error containing %q, got %v", name, tc.want, err)
+		}
 	}
 }

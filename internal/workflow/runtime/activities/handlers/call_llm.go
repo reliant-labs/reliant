@@ -22,6 +22,7 @@ import (
 	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/llm"
@@ -172,6 +173,9 @@ type CallLLMDeps struct {
 	DriverResolver drivers.DriverResolver
 	// MCPBinder binds MCP contexts for the turn's tools.
 	MCPBinder toolexec.MCPContextBinder
+	// MemoryRepos records the repos whose memory a thread carries in full
+	// (fullMemoryRepos); nil reads them from the turn's history alone.
+	MemoryRepos ThreadMemoryRepos
 }
 
 // CallLLMActivity implements the call_llm activity.
@@ -188,6 +192,7 @@ type CallLLMActivity struct {
 	configProvider cfgpkg.ConfigProvider
 	driverResolver drivers.DriverResolver
 	mcpBinder      toolexec.MCPContextBinder
+	memoryRepos    ThreadMemoryRepos
 	// localRelay carries local-model HTTP to the daemon that serves it; nil
 	// where no daemon router exists, in which case local models are unavailable.
 	localRelay toolexec.LocalModelRelay
@@ -219,6 +224,20 @@ type CallLLMActivity struct {
 	// one project the turn's tools are offered `project` and the prompt
 	// lists them. nil makes every chat its primary project alone.
 	chatProjects ChatProjectLister
+	// gate decides which gated features (featuregate) the run's owner is
+	// entitled to in the run's org, and so which feature-gated tools exist
+	// for the turn; nil entitles nothing.
+	gate featuregate.Gate
+	// entitlements keeps the gate's answers briefly (entitledFeatures).
+	entitlements *entitlementCache
+}
+
+// WithFeatureGate wires the gate that decides which feature-gated tools the
+// run's owner may be offered (entitledFeatures), with a fresh answer cache.
+func (a *CallLLMActivity) WithFeatureGate(g featuregate.Gate) *CallLLMActivity {
+	a.gate = g
+	a.entitlements = newEntitlementCache(nil)
+	return a
 }
 
 // WithChatProjects wires the reader of a chat's attached projects.
@@ -309,6 +328,7 @@ func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 		configProvider: deps.ConfigProvider,
 		driverResolver: deps.DriverResolver,
 		mcpBinder:      deps.MCPBinder,
+		memoryRepos:    deps.MemoryRepos,
 		trackerFor:     analytics.ForUser,
 	}
 }
@@ -1403,6 +1423,12 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// expands to nothing. The tool-list assembly below records why a switch
 	// derived from field presence was the wrong shape.
 	tc := args.GetToolsConfig()
+	if chat.GeneralChat {
+		// The durable chat profile wins over workflow arguments and presets.
+		// In particular, an empty list is not enough if a later preset can
+		// add loadable tools, spawn or named connections.
+		tc = nil
+	}
 
 	// Resolve permission level (defaults to mutating when no tools_config)
 	permission := tools.PermissionMutating
@@ -1446,7 +1472,8 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	if err != nil {
 		return nil, fmt.Errorf("failed to load project: %w", err)
 	}
-	// Load worktree path if applicable
+	// General conversations have no checkout or project-scoped configuration,
+	// even if a backing project later acquires one.
 	var worktreePath string
 	// worktreeDaemonID is the daemon that physically owns this worktree's
 	// checkout. It is the first input to shell-platform resolution because it
@@ -1454,11 +1481,15 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// daemon will RUN the command is the one whose shell the description must
 	// describe.
 	var worktreeDaemonID string
-	effectiveWorktree, worktreeThreadBound, err := effectiveWorktreeID(ctx, a.repo, chat, thread)
-	if err != nil {
-		return nil, err
+	var effectiveWorktree *string
+	var worktreeThreadBound bool
+	if !chat.GeneralChat {
+		effectiveWorktree, worktreeThreadBound, err = effectiveWorktreeID(ctx, a.repo, chat, thread)
+		if err != nil {
+			return nil, err
+		}
 	}
-	if effectiveWorktree != nil {
+	if effectiveWorktree != nil && !chat.GeneralChat {
 		worktree, err := a.repo.GetWorktree(ctx, *effectiveWorktree)
 		if err != nil {
 			return nil, fmt.Errorf("failed to load worktree %s for chat %s thread %s: %w", *effectiveWorktree, chat.ID, thread, err)
@@ -1480,7 +1511,10 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// as ExecuteTools routes them), for the prompt's working directory. A
 	// machine with no checkout leaves it unset; the tools say why.
 	turnSelector := toolDaemonSelector(worktreeDaemonID, threadBoundExplicit(worktreeThreadBound, worktreeDaemonID, chatDaemonSelector(chat, rtx.DaemonSelector)))
-	turnCheckout := resolveCallCheckout(ctx, a.repo, a.machines, project, turnSelector, worktreePath == "")
+	var turnCheckout callCheckout
+	if !chat.GeneralChat {
+		turnCheckout = resolveCallCheckout(ctx, a.repo, a.machines, project, turnSelector, worktreePath == "")
+	}
 	projectPath := turnCheckout.main.Path
 
 	// Determine working directory (prefer worktree path over project path)
@@ -1488,16 +1522,20 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	if worktreePath != "" {
 		workingDir = worktreePath
 	}
+	checkoutPath := workingDir // keep the effective root separate from tool-relative paths
 
 	// The project config (skills, memory, MCP servers) is the one the machine
 	// this turn's tools run on synced: routed as ExecuteTools routes them.
-	projectCfg, err := a.getProjectConfig(ctx, project,
-		configMachine(ctx, a.machines, chat.UserID, toolDaemonSelector(worktreeDaemonID, threadBoundExplicit(worktreeThreadBound, worktreeDaemonID, rtx.DaemonSelector))))
-	if err != nil {
-		return nil, fmt.Errorf("failed to load project config: %w", err)
+	var projectCfg *cfgpkg.Config
+	if !chat.GeneralChat {
+		projectCfg, err = a.getProjectConfig(ctx, project,
+			configMachine(ctx, a.machines, chat.UserID, toolDaemonSelector(worktreeDaemonID, threadBoundExplicit(worktreeThreadBound, worktreeDaemonID, rtx.DaemonSelector))))
+		if err != nil {
+			return nil, fmt.Errorf("failed to load project config: %w", err)
+		}
 	}
-	if args.GetExcludeSkillCatalog() {
-		if len(model.CelStringListValue(args.GetSkills())) > 0 {
+	if args.GetExcludeSkillCatalog() || chat.GeneralChat {
+		if !chat.GeneralChat && len(model.CelStringListValue(args.GetSkills())) > 0 {
 			return nil, fmt.Errorf("exclude_skill_catalog cannot be combined with nonempty skills")
 		}
 		// The snapshot may be shared across concurrent calls. Filter a shallow
@@ -1609,7 +1647,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// The node's structured-output tool, if any. It is part of what the model
 	// is offered, so the capability set names it too.
 	responseToolName := ""
-	if rt := args.GetResponseTool(); rt != nil {
+	if rt := args.GetResponseTool(); rt != nil && !chat.GeneralChat {
 		responseToolName = model.CelStringValue(rt.GetName())
 	}
 
@@ -1690,6 +1728,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			SpawnPresets:     spawnPresets,
 			ResponseTool:     responseToolName,
 			Unattended:       rtx.Unattended,
+			NamedConnections: namedConnections(args),
 		})
 		availableTools = toolsResult.Tools
 		caps = toolsResult.Capabilities
@@ -1729,7 +1768,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// Add custom response tool defined in the workflow
 	// This is outside the tools check because response tools are for structured output,
 	// not general tool calling. tools: false should disable MCP/regular tools, not response tools.
-	if rt := args.GetResponseTool(); rt != nil {
+	if rt := args.GetResponseTool(); rt != nil && !chat.GeneralChat {
 		// Convert proto V2ResponseTool to tools.ResponseToolDefinition
 		var schema map[string]interface{}
 		if rt.GetSchema() != nil {
@@ -1762,7 +1801,10 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 
 	// Repos drive the multi-repo hint in the system prompt. Failures here are
 	// non-fatal — the prompt just omits the hint.
-	repos, _ := a.repo.ListReposByProject(ctx, project.ID)
+	var repos []*core.Repo
+	if !chat.GeneralChat {
+		repos, _ = a.repo.ListReposByProject(ctx, project.ID)
+	}
 
 	systemPrompts := a.getSystemPrompts(
 		chat,
@@ -1773,10 +1815,10 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		celStringValuePtr(args.GetSystemPrompt()),
 		caps.CanLoad(tools.ToolWorktree),
 	)
-	if note := subAgentScratchNote(chat, rtx.Thread, rtx.SpawnDepth, projectPath != "" || worktreePath != ""); note != "" {
+	if note := subAgentScratchNote(chat, rtx.Thread, rtx.SpawnDepth, projectPath != "" || worktreePath != ""); !chat.GeneralChat && note != "" {
 		systemPrompts = append(systemPrompts, note)
 	}
-	if chat.NoMachine {
+	if chat.NoMachine && !chat.GeneralChat {
 		systemPrompts = append(systemPrompts, noMachineNotes(caps, projectGitHubRepos(project, repos))...)
 	}
 	if note := bugReportNote(caps); note != "" {
@@ -1801,10 +1843,12 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// `project`, and the prompt says which projects there are. A chat with
 	// one gets exactly the tools and prompt it always did (the prompt prefix
 	// is cached).
-	if projects := chatProjects(ctx, a.chatProjects, a.repo, chat, project); len(projects) > 1 {
-		availableTools = withChatProjectParam(availableTools, projects)
-		systemPrompts = append(systemPrompts, a.chatProjectsNote(ctx, projects, turnCheckout.pin(turnSelector)))
-		activity.GetLogger(ctx).Debug("[CallLLM] Chat has several projects; tools take `project`", "chatID", chat.ID, "projects", len(projects))
+	if !chat.GeneralChat {
+		if projects := chatProjects(ctx, a.chatProjects, a.repo, chat, project); len(projects) > 1 {
+			availableTools = withChatProjectParam(availableTools, projects)
+			systemPrompts = append(systemPrompts, a.chatProjectsNote(ctx, projects, turnCheckout.pin(turnSelector)))
+			activity.GetLogger(ctx).Debug("[CallLLM] Chat has several projects; tools take `project`", "chatID", chat.ID, "projects", len(projects))
+		}
 	}
 
 	// A Temporal retry sends exactly the prompts the failed attempt sent. There
@@ -1846,7 +1890,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// This excludes only automatic memory injection, not bootstrap prompts,
 	// history, explicit skills/messages or tool access. An inherited exclusion
 	// cannot be undone by this call's default/false value.
-	excludeAmbientMemory := rtx.ExcludeAmbientMemory || args.GetExcludeAmbientMemory()
+	excludeAmbientMemory := chat.GeneralChat || rtx.ExcludeAmbientMemory || args.GetExcludeAmbientMemory()
 	var memoryContent string
 	if !excludeAmbientMemory {
 		memoryContent = formatStoredMemories(projectCfg)
@@ -1864,10 +1908,20 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// Per-repo memory: eagerly inject sub-repo reliant.md content from the
 	// config snapshot, within a share of this model's window (see
 	// repoMemoryBudgetFraction). Sorted by repo name for prefix-cache
-	// stability.
+	// stability. When the memories are large, only the repos this thread
+	// works in are sent in full and the rest are indexed
+	// (formatScopedRepoMemoryMessages).
 	if !excludeAmbientMemory && projectCfg != nil && len(projectCfg.RepoMemories) > 0 {
 		budget := repoMemoryBudgetChars(ceiling)
-		memMsgs, omitted := formatRepoMemoryMessages(projectCfg.RepoMemories, budget)
+		var full []string // nil: every repo memory in full
+		if indexesRepoMemories(projectCfg.RepoMemories) {
+			keys := make([]string, 0, len(projectCfg.RepoMemories))
+			for k := range projectCfg.RepoMemories {
+				keys = append(keys, k)
+			}
+			full = a.fullMemoryRepos(ctx, chat.ID, thread, reposWorkedIn(history, keys, repos, projectPath, checkoutPath, workingDir))
+		}
+		memMsgs, omitted := formatScopedRepoMemoryMessages(projectCfg.RepoMemories, full, budget)
 		if len(memMsgs) > 0 {
 			prefix = append(prefix, memMsgs...)
 		}
@@ -1899,11 +1953,15 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// instead of looking like the agent simply chose to load the same skills by
 	// hand.
 	requestedSkills := model.CelStringListValue(args.GetSkills())
-	// In a forge project, an agent that preloads skills also gets forge's own
-	// start-here skill — see withForgeStartHere for the rule and why.
+	if chat.GeneralChat {
+		requestedSkills = nil
+	}
+	// In a forge project, an agent that preloads skills and writes files also
+	// gets forge's own start-here skill — see withForgeStartHere for the rule
+	// and why.
 	var harnessSkills []string
 	if projectCfg != nil {
-		requestedSkills, harnessSkills = withForgeStartHere(requestedSkills, projectCfg.Skills)
+		requestedSkills, harnessSkills = withForgeStartHere(requestedSkills, projectCfg.Skills, offersFileWrites(availableTools))
 	}
 	if len(requestedSkills) > 0 {
 		seededMsgs, injectedSkills, oversizedSkills, missingSkills := buildSeededSkillMessages(projectCfg, requestedSkills)
@@ -2695,6 +2753,11 @@ type toolRequest struct {
 	SpawnPresets     []string
 	ResponseTool     string
 	Unattended       bool // rtx.Unattended: nobody is attending the run
+	// NamedConnections are the connections the node names for its
+	// integration tools (its `connections` argument): integration id to
+	// connection id. A named integration is offered only while that
+	// connection is usable (usableIntegrations).
+	NamedConnections map[string]string
 }
 
 // availableToolsResult is a turn's resolved capability set and the tools
@@ -2866,8 +2929,12 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 	// owner can use. The resolver withholds the rest.
 	var usable map[string]bool
 	if chat != nil {
-		usable = usableIntegrations(ctx, projectScopedToolsFactory, chat, req.Thread, access)
+		usable = usableIntegrations(ctx, projectScopedToolsFactory, chat, req.Thread, access, req.NamedConnections)
 	}
+	// A feature-gated tool exists only for an owner entitled to its feature
+	// in the run's org: ask which of the features this declaration reaches.
+	// The resolver excludes the rest as if they did not exist.
+	entitled := entitledFeatures(ctx, a.gate, a.entitlements, chat, access)
 
 	// Whether this thread has sub-agents — its own, or inherited by branching
 	// — decides which spawn management tools it is offered. Read from the
@@ -2889,6 +2956,10 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		ResponseTool:        req.ResponseTool,
 		UsableIntegrations:  usable,
 		Unattended:          req.Unattended,
+		EntitledFeatures:    entitled,
+		// A worker with no control plane (self-hosted) has no hosted
+		// secrets: list_secrets does not exist for its runs.
+		NoControlPlane: !a.toolsFactory.HasControlPlane(),
 	})
 
 	logDebug("[CallLLM] Tool capabilities resolved",
@@ -3018,14 +3089,14 @@ func (a *CallLLMActivity) getSpawnToolFromFilterConfig(ctx context.Context, sour
 // levels deep: a root agent's sub-agents may fan out once more, and theirs may
 // not, so the advice differs by depth (reliant#2757).
 func spawnNestingNote(spawnerDepth int) string {
-	limits := fmt.Sprintf("HARD LIMITS: by default at most %d of your sub-agents run at once, and at most %d across the whole run (the run's max_concurrent_sub_agents and max_concurrent_sub_agents_total inputs). A spawn past either limit is refused with nothing started: wait for one to finish (you are notified, or spawn_status(wait: true)), then spawn it again.",
+	limits := fmt.Sprintf("HARD LIMITS: by default at most %d of your sub-agents run at once, and at most %d across the whole run (inputs max_concurrent_sub_agents, max_concurrent_sub_agents_total). A spawn past either is refused, nothing started: wait for one to finish, then spawn again.",
 		activitytypes.DefaultMaxConcurrentSubAgents, activitytypes.DefaultMaxConcurrentSubAgentsTotal)
 	if spawnerDepth+1 >= tools.MaxSpawnDepth {
-		return fmt.Sprintf(`A sub-agent you spawn CANNOT spawn sub-agents of its own (spawning nests %d levels deep, and you are already a sub-agent). Do the fanning out yourself: give each sub-agent one unit of work, and never tell one to "use sub-agents" or "fan out" — it will have no spawn tool and will do the work serially.
+		return fmt.Sprintf(`A sub-agent you spawn CANNOT spawn sub-agents of its own (spawning nests %d levels deep, and you are already a sub-agent). Fan out yourself, one unit of work per sub-agent; never tell one to "use sub-agents" or "fan out": it has no spawn tool and would work serially.
 
 %s`, tools.MaxSpawnDepth, limits)
 	}
-	return fmt.Sprintf(`A sub-agent you spawn may spawn sub-agents of its own, if its preset declares spawn presets, but THEIRS cannot (spawning nests %d levels deep). So a sub-agent you hand a large slice may fan it out once more; tell it so when it should, and give the leaf work to its sub-agents, not yours.
+	return fmt.Sprintf(`A sub-agent you spawn may spawn sub-agents of its own if its preset declares spawn presets, but THEIRS cannot (spawning nests %d levels deep): tell one you hand a large slice to fan it out once more, leaving the leaf work to its sub-agents.
 
 %s`, tools.MaxSpawnDepth, limits)
 }
@@ -3083,28 +3154,22 @@ func (a *CallLLMActivity) getSpawnTool(ctx context.Context, source spawnPresetSo
 
 	presetList := strings.Join(presetDescriptions, "\n")
 
-	description := fmt.Sprintf(`Spawn a sub-agent to delegate a task. The call returns a handle IMMEDIATELY — it does not block. The spawned agent's result is NOT in this tool call's result; you are notified in a later turn when it finishes. You stay free to read files, edit, plan, and spawn more agents while it runs, and because work discovered mid-run can join an in-flight fan-out, you do not have to plan all your parallelism up front.
+	description := fmt.Sprintf(`Spawn a sub-agent to delegate a task. It returns a handle IMMEDIATELY, not the result: you are notified in a later turn when the agent finishes. Keep working meanwhile; work found mid-run can join an in-flight fan-out.
 
-KEEP ABOUT 6 SUB-AGENTS OUTSTANDING AT ONCE. Past that the provider starts throttling, and a throttled agent's requests queue behind rate limits — so the 7th does not run alongside the first six, it makes all seven slower. Observed: an 11-agent fan-out hit throttling and was slower than the same work would have been six at a time. More than six units of work is fine and often right; hold the extras as a QUEUE instead of a wider wave — spawn six, then spawn the next one each time one finishes. Do not merge units to get under six: an oversized unit sets the floor for the whole wave, which is worse than a queued one.
+KEEP ABOUT 6 SUB-AGENTS OUTSTANDING: past that the provider throttles and a 7th makes all seven slower. More units is fine: queue the extras, spawning the next as each finishes. Never merge units to get under six: an oversized unit sets the floor for the whole wave.
 
-While a spawned agent runs you can steer, observe and stop it: spawn_status(agent_id, wait: true) to block until it finishes when you genuinely cannot proceed without the answer, or without wait to just check progress; spawn_send to give it new instructions mid-flight; spawn_stop(agent_id) to abandon work you no longer need — note that the stop takes effect at that agent's next step boundary, so confirm it with spawn_status(agent_id, wait: true) rather than assuming. Prefer spawn_send to REDIRECT an agent whose work is still useful; stopping discards whatever it has not reported. spawn_status with no agent_id lists your children and their states, which is how you count what is outstanding before spawning more.
+spawn_status(agent_id) checks progress; wait: true blocks until it finishes (only when you cannot proceed without it); no agent_id lists your children. spawn_send redirects an agent mid-flight; prefer it to spawn_stop, which discards unreported work and lands at the agent's next step boundary (confirm with spawn_status wait: true).
 
-If an agent fails for good (its provider keeps erroring, say), only that agent stops — you keep running — and you are notified with status="failed", the error and its agent_id. Deciding what happens next is yours: resume it where it stopped with spawn(agent_id, prompt), retry the work with a fresh agent, or continue without it.
+An agent that fails for good stops alone; you are notified (status="failed", the error, its agent_id). Resume it with spawn(agent_id, prompt), retry fresh, or continue without it.
 
-A sub-agent sees ONLY its prompt — not this conversation, and not the images or files the user attached to it. When the task involves one (an image to put in an app, a PDF to read), either save it into the workspace yourself first (save_attachment) and give the sub-agent the path, or put its attachment_id in the prompt and tell the sub-agent to save it with save_attachment (or read it with read_attachment). "The image the user sent" is not something a sub-agent can find.
+A sub-agent sees ONLY its prompt — not this conversation, and not the images or files the user attached to it. Save such a file to the workspace (save_attachment) and pass the path, or pass its attachment_id for it to save_attachment or read_attachment.
 
 %s
 
 Available presets:
 %s
 
-Parameters:
-- preset: REQUIRED - Name of the preset to use for the spawned workflow
-- prompt: REQUIRED - Detailed task description for the spawned workflow
-- title: Optional - Human-readable title for the spawned thread (defaults to preset name)
-- agent_id: Optional - Agent ID to resume existing conversation
-- worktree: Optional - name of a worktree created with the worktree tool; the sub-agent works in that workspace (its own branch) instead of yours
-- providers: Optional - which providers the sub-agent runs on and what it does when they are rate-limited: {"prefer": ["codex", "claude:work@acme.com"], "on_limit": "wait" | "fallback", "fallback": "<model>@<driver>"}. Omit it and the sub-agent follows the chat's own provider policy (a chat pinned to one provider keeps its sub-agents on it, and waits out a limit unless the user chose to fall back). Use it only when this one task should run elsewhere`, spawnNestingNote(config.SpawnerDepth), presetList)
+Omit providers to follow the chat's provider policy (a pinned chat keeps sub-agents on its provider, waiting out limits unless the user chose fallback); set it only to run this task elsewhere.`, spawnNestingNote(config.SpawnerDepth), presetList)
 
 	return tools.NewSchemaOnlyTool(
 		"spawn",
@@ -3171,6 +3236,11 @@ func (a *CallLLMActivity) getSystemPrompts(
 	systemPrompt *string,
 	worktreeReachable bool,
 ) []string {
+	if chat != nil && chat.GeneralChat {
+		// Do not include project paths, instructions, capabilities or a
+		// caller-supplied agent prompt in a general conversation.
+		return []string{"You are Reliant, a helpful conversational assistant."}
+	}
 	// Add project context
 	workingDir := projectPath
 	if worktreePath != "" {

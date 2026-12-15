@@ -11,6 +11,8 @@ description: |
     the caller did not name.
   - `tool_params` binds tool parameters the model can neither see nor override. The machine workflows bind
     the shell to `credentials: none`.
+  - `connections` names the connection each integration's tools authenticate with (an organization's,
+    say); the model never sees it, and a named connection never falls back to the owner's default.
   - Tier `mutating`; no ask or approval nodes, so an unattended run never waits on a human.
   It loops until the response tool is called, at most max_turns turns.
 
@@ -28,6 +30,13 @@ inputs:
     type: object
     default: {}
     description: Per-tool bound parameters (tools_config.tools), hidden from the model.
+  connections:
+    type: object
+    default: {}
+    description: >-
+      Per-integration connection ids its tools authenticate with (the call_llm connections argument),
+      e.g. {github: <an organization's GitHub connection>}. The model never sees them, and a
+      named connection never falls back to another. Naming none keeps the owner's default.
   system_prompt:
     type: string
     default: ""
@@ -103,6 +112,7 @@ nodes:
               loadable_tools: []
               permission: mutating
               tools: "{{ inputs.tool_params }}"
+            connections: "{{ inputs.connections }}"
             response_tool:
               name: "{{ inputs.response_tool_name }}"
               description: "{{ inputs.response_tool_description }}"

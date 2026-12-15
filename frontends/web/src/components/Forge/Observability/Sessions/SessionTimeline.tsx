@@ -13,8 +13,8 @@
  * text), and masks the volatile parts of an error message.
  */
 
-import { useMemo, useState } from "react";
-import { AlertTriangle, Compass, ExternalLink, MousePointerClick, ServerCrash, Sparkles } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
+import { AlertTriangle, Compass, ExternalLink, MousePointerClick, ServerCrash, Sparkles, Video } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
 import type { TimelineEntry, TimelineKind } from "@/services/controlPlane/observability/rumTypes";
@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 
 import { formatDuration } from "../format";
 import { shortId } from "../LogsView";
-import { currentEntryIndex, filterTimeline, formatOffset, navigationLabel, TIMELINE_FILTERS, TIMELINE_KIND_LABEL, type TimelineFilter } from "./sessionModel";
+import { currentEntryIndex, filterTimeline, formatOffset, navigationLabel, TIMELINE_FILTERS, TIMELINE_KIND_LABEL, type RecordingSpan, type TimelineFilter } from "./sessionModel";
 import { SEGMENTED, segmentTone } from "../../controlStyles";
 
 export interface SessionTimelineProps {
@@ -36,8 +36,20 @@ export interface SessionTimelineProps {
   onLoadMore: () => void;
   /** Seek the player to this moment. Absent without a playable recording. */
   onSeek?: (atMs: number) => void;
+  /**
+   * What of the session the recording covers, once the player knows. Lines
+   * outside it are not in the replay: they do not seek, and a divider marks
+   * where the recording starts (and ends, once all of it has arrived).
+   */
+  recorded?: RecordingSpan | null;
   onIssue: (issueId: string) => void;
   onTrace: (traceId: string, spanId?: string) => void;
+}
+
+/** Whether a line at `timeMs` falls outside the recording: before it, or after a recording known to be whole. */
+function outsideRecording(timeMs: number, recorded: RecordingSpan | null | undefined): boolean {
+  if (!recorded) return false;
+  return timeMs < recorded.startMs || (recorded.complete && timeMs > recorded.endMs);
 }
 
 const KIND_ICON: Record<TimelineKind, typeof Compass> = {
@@ -48,10 +60,16 @@ const KIND_ICON: Record<TimelineKind, typeof Compass> = {
   event: Sparkles,
 };
 
-export function SessionTimeline({ entries, startMs, currentMs, hasMore, loadingMore, onLoadMore, onSeek, onIssue, onTrace }: SessionTimelineProps) {
+export function SessionTimeline({ entries, startMs, currentMs, hasMore, loadingMore, onLoadMore, onSeek, recorded, onIssue, onTrace }: SessionTimelineProps) {
   const [filter, setFilter] = useState<TimelineFilter>("all");
   const shown = useMemo(() => filterTimeline(entries, filter), [entries, filter]);
   const current = currentEntryIndex(shown, currentMs);
+  // Where the recording's dividers go: before the first line inside it (only
+  // when lines precede it; past the last when every line does), and before the
+  // first line after a whole recording's end.
+  const firstIn = recorded ? shown.findIndex((e) => e.timeMs >= recorded.startMs) : -1;
+  const startsAt = !recorded || firstIn === 0 ? null : firstIn < 0 ? shown.length : firstIn;
+  const endsAt = recorded?.complete ? shown.findIndex((e) => e.timeMs > recorded.endMs) : -1;
 
   return (
     <div className="space-y-2" data-testid="session-timeline">
@@ -78,17 +96,25 @@ export function SessionTimeline({ entries, startMs, currentMs, hasMore, loadingM
         </p>
       ) : (
         <ol className="divide-y divide-border/40" aria-label="Session timeline">
-          {shown.map((entry, index) => (
-            <TimelineRow
-              key={`${entry.timeMs}-${entry.kind}-${index}`}
-              entry={entry}
-              startMs={startMs}
-              current={index === current}
-              onSeek={onSeek}
-              onIssue={onIssue}
-              onTrace={onTrace}
-            />
-          ))}
+          {shown.map((entry, index) => {
+            const outside = outsideRecording(entry.timeMs, recorded);
+            return (
+              <Fragment key={`${entry.timeMs}-${entry.kind}-${index}`}>
+                {recorded && index === startsAt && <RecordingDivider edge="start" atMs={recorded.startMs} startMs={startMs} />}
+                {recorded && index === endsAt && <RecordingDivider edge="end" atMs={recorded.endMs} startMs={startMs} />}
+                <TimelineRow
+                  entry={entry}
+                  startMs={startMs}
+                  current={index === current}
+                  outside={outside}
+                  onSeek={outside ? undefined : onSeek}
+                  onIssue={onIssue}
+                  onTrace={onTrace}
+                />
+              </Fragment>
+            );
+          })}
+          {recorded && startsAt === shown.length && <RecordingDivider edge="start" atMs={recorded.startMs} startMs={startMs} />}
         </ol>
       )}
       {hasMore && (
@@ -100,10 +126,23 @@ export function SessionTimeline({ entries, startMs, currentMs, hasMore, loadingM
   );
 }
 
+/** Where the recording starts or ends among the session's lines. */
+function RecordingDivider({ edge, atMs, startMs }: { edge: "start" | "end"; atMs: number; startMs: number }) {
+  return (
+    <li className="flex items-center gap-2 px-1 py-1.5 text-xs text-ink-muted" data-testid={`session-timeline-recording-${edge}`}>
+      <span className="w-12 shrink-0 tabular-nums">{formatOffset(atMs - startMs)}</span>
+      <Video className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span className="font-medium">{edge === "start" ? "Recording starts" : "Recording ends"}</span>
+      <span>{edge === "start" ? "— lines above are not in the replay" : "— lines below are not in the replay"}</span>
+    </li>
+  );
+}
+
 function TimelineRow({
   entry,
   startMs,
   current,
+  outside,
   onSeek,
   onIssue,
   onTrace,
@@ -111,6 +150,8 @@ function TimelineRow({
   entry: TimelineEntry;
   startMs: number;
   current: boolean;
+  /** Not in the recording: the time does not seek. */
+  outside: boolean;
   onSeek?: (atMs: number) => void;
   onIssue: (issueId: string) => void;
   onTrace: (traceId: string, spanId?: string) => void;
@@ -124,6 +165,7 @@ function TimelineRow({
       aria-current={current ? "true" : undefined}
       data-testid={`session-entry-${entry.kind ?? "unknown"}`}
       data-time={entry.timeMs}
+      data-recorded={outside ? "false" : undefined}
     >
       {onSeek ? (
         <button
@@ -136,7 +178,9 @@ function TimelineRow({
           {offset}
         </button>
       ) : (
-        <span className="w-12 shrink-0 tabular-nums text-ink-muted">{offset}</span>
+        <span className="w-12 shrink-0 tabular-nums text-ink-muted" title={outside ? "Not in the replay: the recording does not cover this moment" : undefined}>
+          {offset}
+        </span>
       )}
       <Icon className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", tone)} aria-hidden="true" />
       <div className="min-w-0 flex-1 space-y-0.5">

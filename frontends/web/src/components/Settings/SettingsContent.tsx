@@ -1,6 +1,7 @@
 import { AISettings } from "./AISettings";
 import { AboutSection } from "./AboutSection";
 import { DeveloperSettings } from "./DeveloperSettings";
+import { NavigationScopeSettings } from "./NavigationScopeSettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { ChatEditorSettings } from "./ChatEditorSettings";
 import { KeyboardShortcutsSettings } from "./KeyboardShortcutsSettings";
@@ -19,6 +20,8 @@ import { MembersPage } from "./cloud/members/MembersPage";
 import { PoliciesPage } from "./cloud/policies/PoliciesPage";
 import { OrgAIAccountsPage } from "./cloud/aiAccounts/OrgAIAccountsPage";
 import { OrgAIUsagePage } from "./cloud/orgUsage/OrgAIUsagePage";
+import { EngineAppsPage } from "./cloud/engineApps/EngineAppsPage";
+import { OrgFeaturesPage } from "./cloud/orgFeatures/OrgFeaturesPage";
 import { GitConnectionsSettings } from "./GitConnectionsSettings";
 import { OrgGitHubPage } from "./cloud/github/OrgGitHubPage";
 import { IntegrationsSettings } from "./IntegrationsSettings";
@@ -82,6 +85,8 @@ export function SettingsContent({ activeSection }: SettingsContentProps) {
         return <AboutSection />;
       case "appearance":
         return <AppearanceSettings />;
+      case "navigation":
+        return <NavigationScopeSettings />;
       case "chat-editor":
         return <ChatEditorSettings />;
       case "notifications":
@@ -117,6 +122,10 @@ export function SettingsContent({ activeSection }: SettingsContentProps) {
         return <OrgAIAccountsPage />;
       case "org-ai-usage":
         return <OrgAIUsagePage />;
+      case "engine-apps":
+        return <EngineAppsPage />;
+      case "org-features":
+        return <OrgFeaturesPage />;
       case "git-connections":
         return <GitConnectionsSettings />;
       case "org-github":

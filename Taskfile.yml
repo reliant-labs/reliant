@@ -67,6 +67,12 @@ vars:
   # overridden from the command line (`task test GOTESTRACE=`). Clearing it
   # drops the race detector for one run; leave it set otherwise.
   GOTESTRACE: '-race'
+  # TEST_LANE names `task test`'s Go lane in the forge test record (default
+  # unit). Lane names are unique within a run, so a gate that runs `task test`
+  # more than once into one run names each extra invocation: the release
+  # gate's per-package budgets and its one rerun of a timed-out package
+  # (scripts/release-gate.sh test-go).
+  TEST_LANE: 'unit'
   # GO_TEST_VET is every Go test lane's vet switch, empty by default: go test
   # runs its built-in vet subset (atomic, bool, buildtags, directive,
   # errorsas, ifaceassert, nilfunc, printf, stringintconv, tests) over each
@@ -402,7 +408,10 @@ tasks:
     # `integration` and `e2e` build tags, so they are excluded here.
     #
     # -timeout 300s per package (the retired Makefile's budget); P8 moves it
-    # toward forge's 120s once the overruns are measured and gated. It stops
+    # toward forge's 120s once the overruns are measured and gated. A package
+    # that really needs more declares its own budget in
+    # scripts/go-test-budgets.txt (the release gate runs it alone under that
+    # -timeout, which a later -timeout after `--` overrides). It stops
     # nothing: other agents' environments are not this task's to touch.
     #
     # Recorded: the Go tests as lane `unit` of a forge test run (results and
@@ -411,7 +420,7 @@ tasks:
     # verdict is the tests' own; FORGE_TESTS=off records nothing.
     desc: Run Go unit tests (-race, cached) and the web and electron tests (excludes integration + e2e)
     cmds:
-      - '{{.SLOT}} ./scripts/test-capture.sh go unit {{.GO_TEST_VET}} {{.GOTESTRACE}} -timeout 300s {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}'
+      - '{{.SLOT}} ./scripts/test-capture.sh go {{.TEST_LANE}} {{.GO_TEST_VET}} {{.GOTESTRACE}} -timeout 300s {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}'
       - task: test:sdk:full
         if: '[ -z "{{.CLI_ARGS}}" ]'
       - task: test:web
@@ -557,9 +566,10 @@ tasks:
     # (deps:web, build:web, test:web, lint:web, fmt:web) do not go through it,
     # because their bodies differ from forge's on purpose (a frozen lockfile,
     # the test-capture record, eslint --fix), so it is only useful called
-    # directly, and SCRIPT is required. And `sort -u`: the deprecated demo env
-    # declares a second frontend (forge-demo) at frontends/web, which forge
-    # lists once per name, so without it SCRIPT would run there twice.
+    # directly, and SCRIPT is required. And `sort -u`: forge lists a
+    # frontend directory once per frontend NAME declared at it, so two envs
+    # declaring differently named frontends at one path would otherwise run
+    # SCRIPT there twice.
     # Electron is not a forge frontend and is not listed.
     desc: "Run SCRIPT in every frontend forge lists, $PM naming its package manager (task frontends SCRIPT='$PM outdated')"
     requires:
@@ -698,18 +708,21 @@ tasks:
   ci:repo-checks:
     # Cheap repo guards no gate runs: no committed binaries in BASE..HEAD (the
     # pre-commit hook is opt-in, and --no-verify skips it), the committed
-    # electron/release.config.json values are shippable, the unit tests of the
+    # electron/release.config.json values are shippable, go.mod keeps the Go
+    # SDK replace BASE has (scripts/check-sdk-replace.sh), the unit tests of the
     # scripts the release and health workflows run, and of the pre-commit
     # hook's staged-file formatter and binary guard.
-    desc: "No committed binaries since BASE (default origin/main), shippable release config, .github/scripts and hook tests"
+    desc: "No committed binaries since BASE (default origin/main), shippable release config, the Go SDK replace kept, .github/scripts and hook tests"
     vars:
       BASE: '{{.BASE | default "origin/main"}}'
     env:
-      # forge-demo-env.test.mjs evaluates deploy/kcl/demo with the pinned forge.
+      # forge-release-cli.test.mjs runs the pinned forge.
       FORGE_CMD: '{{.FORGE}}'
     cmds:
       - .githooks/check-binary-files.sh --range {{.BASE}} HEAD
       - node .github/scripts/sync-release-config.mjs --check
+      - ./scripts/check-sdk-replace.sh --base {{.BASE}}
+      - ./scripts/test-check-sdk-replace.sh
       - node --test .github/scripts/*.test.mjs
       - python3 scripts/test_main_bisect.py
       - ./scripts/test-fmt-staged.sh
@@ -731,15 +744,6 @@ tasks:
       - cd frontends/web && npm run lint
       - cd frontends/web && NODE_ENV=production npm run build
       - node .github/scripts/verify-bundle.mjs --dist frontends/web/dist
-
-  demo:bundle-size:
-    # The forge demo bundle against frontends/web/scripts/demo/bundle-budget.json:
-    # the release gate's demo-size step (scripts/release-gate.sh). It gates
-    # there only; a pull request that moves the demo pastes its
-    # `-- --report-only` table (dev-docs/demo-inventory.md, "Bundle size").
-    desc: "Build the forge demo and check its size against the budget, as a markdown table: -- --report-only | --json-out <f> | --before <f>"
-    cmds:
-      - ./scripts/demo-bundle-size.sh {{.CLI_ARGS}}
 
   test:web:e2e:
     desc: Run desktop Chromium and representative touch Chromium/WebKit against the built renderer
@@ -804,6 +808,17 @@ tasks:
     # it runs in the Playwright image of this @playwright/test version, whose
     # browsers `playwright install` finds already there (reliant#2880).
     # The config document is read with node, not jq: the image has no jq.
+    #
+    # A PRIVATE NETWORK, LOOPBACK ONLY, where the host allows one (an
+    # unprivileged user + network namespace): the preview server and the
+    # browsers run in it. Chromium aborts every load in flight with
+    # ERR_NETWORK_CHANGED when the host's interfaces change, and on a shared
+    # gate host (cicd) docker and k3d add and remove veths all the time: six
+    # tests failed that way in one run, 176 aborted requests in one of them.
+    # Every backend call is a page.route mock, so nothing needs more than
+    # loopback. E2E_NETNS=off runs on the host's network; =require fails
+    # where the namespace cannot be made. The Playwright image on GitHub's
+    # runners cannot make one (docker's seccomp profile) and runs as before.
     internal: true
     requires:
       vars: [BROWSERS, PROJECTS]
@@ -818,7 +833,19 @@ tasks:
         cd frontends/web
         npm run build:alpha
         npx playwright install {{.BROWSERS}} {{.PLAYWRIGHT_DEPS}}
-        CI=true FORGE_RUNTIME_CONFIG_FILE="$doc" npm run test:e2e -- {{.PROJECTS}} {{.CLI_ARGS}}
+        mode="${E2E_NETNS:-auto}"
+        if [ "$mode" != off ] && command -v unshare >/dev/null 2>&1 && command -v ip >/dev/null 2>&1 \
+          && unshare --user --map-root-user --net -- ip link set lo up >/dev/null 2>&1; then
+          echo "web:e2e: a private loopback-only network for the preview server and the browsers (E2E_NETNS=off for the host's)"
+          CI=true FORGE_RUNTIME_CONFIG_FILE="$doc" unshare --user --map-root-user --net -- \
+            sh -c 'ip link set lo up && exec "$0" "$@"' npm run test:e2e -- {{.PROJECTS}} {{.CLI_ARGS}}
+        elif [ "$mode" = require ]; then
+          echo "web:e2e: E2E_NETNS=require, but this host cannot make a user + network namespace (unshare -Urn): on Ubuntu with kernel.apparmor_restrict_unprivileged_userns=1 run under a profile that grants userns" >&2
+          exit 1
+        else
+          echo "web:e2e: on the host's network (no private one here); a change of its interfaces aborts loads in flight (ERR_NETWORK_CHANGED)"
+          CI=true FORGE_RUNTIME_CONFIG_FILE="$doc" npm run test:e2e -- {{.PROJECTS}} {{.CLI_ARGS}}
+        fi
 
   build:electron:smoke:
     # dist:pr runs with-release-config -> build:config -> build:web:alpha ->
@@ -945,9 +972,10 @@ tasks:
     # control-plane client, the YAML bindings, the tool catalog, the
     # integration manifest schema, the integration event projections).
     desc: Run the pinned forge generate (protos, ORM, mocks and the forge.yaml generate hooks)
+    # `-- <flags>` are forge generate's (the merge gate passes --skip-compile-check).
     deps: [deps:protoc-gen-es, deps:go-protoc-plugins]
     cmds:
-      - '{{.GEN_ENV}} {{.FORGE}} generate'
+      - '{{.GEN_ENV}} {{.FORGE}} generate {{.CLI_ARGS}}'
 
   generate:check:
     aliases: [verify-generate]  # forge's scaffold name for the generated-code drift guard
@@ -1087,6 +1115,18 @@ tasks:
     desc: Convert the generated reference markdown into Mintlify .mdx pages
     cmds:
       - python3 scripts/generate-mintlify-reference.py
+
+  integrations:mcp-snapshot:
+    # Writes an integration's mcp_tools.yaml from its hosted MCP server's
+    # tools/list (tools/mcpsnapshot). Not part of `task generate`: it reads a
+    # live vendor server, so it runs on a developer's machine, never in CI, and
+    # a refresh is a reviewed PR.
+    #   task integrations:mcp-snapshot ID=google_drive        mcp.url from the manifest
+    #   task integrations:mcp-snapshot URL=<endpoint> OUT=<file>
+    # A server that refuses an anonymous tools/list takes MCP_SNAPSHOT_BEARER.
+    desc: "Snapshot a hosted MCP server's tools into catalog/<ID>/mcp_tools.yaml (ID=<id>, or URL=<endpoint> OUT=<file>)"
+    cmds:
+      - "{{.GEN_GO}} run ./tools/mcpsnapshot{{if .ID}} -id '{{.ID}}'{{end}}{{if .URL}} -url '{{.URL}}'{{end}}{{if .OUT}} -out '{{.OUT}}'{{end}} {{.CLI_ARGS}}"
 
   # ── Database ──────────────────────────────────────────────────────────
 

@@ -130,7 +130,8 @@ type PauseService struct {
 
 	// updates announces a run's change to its chat's clients; nil announces
 	// nothing.
-	updates ChatRefetcher
+	updates      ChatRefetcher
+	machinePause MachinePause
 }
 
 // PauseServiceDeps is what a PauseService is built from.
@@ -144,6 +145,17 @@ type PauseServiceDeps struct {
 	// Updates tells the chat's clients to re-read its workflow executions
 	// (chatupdates.Service). Nil announces nothing.
 	Updates ChatRefetcher
+	// MachinePause records whether a chat was paused for its machine. When
+	// absent the best-effort mark is not changed.
+	//
+	// forge:optional-dep
+	MachinePause MachinePause
+}
+
+// MachinePause records or clears the daemon-offline breaker mark.
+// store.ChatExtStore satisfies it.
+type MachinePause interface {
+	SetChatPausedForMachine(context.Context, string, bool) (bool, error)
 }
 
 // ChatRefetcher tells the clients watching a chat to re-read data of a given
@@ -160,6 +172,7 @@ func NewPauseService(deps PauseServiceDeps) *PauseService {
 		database:       deps.Store,
 		workflows:      deps.Workflows,
 		updates:        deps.Updates,
+		machinePause:   deps.MachinePause,
 	}
 }
 
@@ -251,10 +264,10 @@ func (ps *PauseService) PauseWorkflow(ctx context.Context, workflowID, chatID, r
 // also requires the root run to read paused, and the run's own status
 // notifications clear it too.
 func (ps *PauseService) clearPausedForMachine(ctx context.Context, chatID string) {
-	if chatID == "" {
+	if chatID == "" || ps.machinePause == nil {
 		return
 	}
-	if _, err := ps.database.SetChatPausedForMachine(ctx, chatID, false); err != nil {
+	if _, err := ps.machinePause.SetChatPausedForMachine(ctx, chatID, false); err != nil {
 		logging.WarnContext(ctx, "[PauseService] Failed to clear the paused-for-machine mark",
 			"chatID", chatID, "error", err)
 	}

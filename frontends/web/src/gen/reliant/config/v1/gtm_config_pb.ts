@@ -5,6 +5,7 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
 import { file_forge_v1_forge } from "../../../forge/v1/forge_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -12,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/config/v1/gtm_config.proto.
  */
 export const file_reliant_config_v1_gtm_config: GenFile = /*@__PURE__*/
-  fileDesc("CiJyZWxpYW50L2NvbmZpZy92MS9ndG1fY29uZmlnLnByb3RvEhFyZWxpYW50LmNvbmZpZy52MSK2AgoJR3RtQ29uZmlnEoUBCg9hbGxvd2VkX29yZ19pZHMYASADKAlCbILOGGgKE0dUTV9BTExPV0VEX09SR19JRFMqUUNvbW1hLXNlcGFyYXRlZCBvcmdhbml6YXRpb24gaWRzIEdUTSBpcyBlbmFibGVkIGZvciAobm9uZTogR1RNIGlzIG9mZiBldmVyeXdoZXJlKRKgAQoPYW5hbHl0aWNzX3Rva2VuGAIgASgJQoYBgs4YgQEKE0dUTV9BTkFMWVRJQ1NfVE9LRU4qZkNvbnRyb2wtcGxhbmUgYWNjZXNzIHRva2VuIChvYnM6cmVhZCwgb3JnLWJvdW5kKSBmb3IgR1RNJ3MgcHJvZHVjdC1hbmFseXRpY3MgcmVhZCAodW5zZXQ6IHVuYXZhaWxhYmxlKTABUAFCQFo+Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC9jb25maWcvdjE7Y29uZmlndjFiBnByb3RvMw", [file_forge_v1_forge]);
+  fileDesc("CiJyZWxpYW50L2NvbmZpZy92MS9ndG1fY29uZmlnLnByb3RvEhFyZWxpYW50LmNvbmZpZy52MSK8CAoJR3RtQ29uZmlnErQBCg9hbGxvd2VkX29yZ19pZHMYASADKAlCmgEYAYLOGJMBChNHVE1fQUxMT1dFRF9PUkdfSURTKnxEZXByZWNhdGVkOiBncmFudCB0aGUgZ3RtIG9yZyBlbnRpdGxlbWVudCBhdCBjb250cm9sLXBsYW5lIGluc3RlYWQuIENvbW1hLXNlcGFyYXRlZCBvcmdhbml6YXRpb24gaWRzIEdUTSBpcyBhbHNvIGVuYWJsZWQgZm9yEtoBCg9hbmFseXRpY3NfdG9rZW4YAiABKAlCwAEYAYLOGLkBChNHVE1fQU5BTFlUSUNTX1RPS0VOKp0BRGVwcmVjYXRlZDogbGVhdmUgdW5zZXQ7IEdUTSBtaW50cyBhIHNob3J0LWxpdmVkIHRva2VuIHBlciBjYWxsZXIuIFdoZW4gc2V0LCB0aGlzIGNvbnRyb2wtcGxhbmUgYWNjZXNzIHRva2VuIGlzIHNlbnQgZm9yIGV2ZXJ5IHByb2R1Y3QtYW5hbHl0aWNzIHJlYWQgaW5zdGVhZDABUAESqgEKGGF0dGFjaF9mcm9tX2NoYXRfZW5hYmxlZBgDIAEoCEKHAYLOGIIBChxHVE1fQVRUQUNIX0ZST01fQ0hBVF9FTkFCTEVEKmJMZXQgR1RNJ3MgYWdlbnQgY29weSBhbiBhdHRhY2htZW50IHN0YW1wZWQgd2l0aCB0aGUgR1RNIG9yZyBpbnRvIHRoZSBhc3NldCBsaWJyYXJ5IChkZWZhdWx0IGZhbHNlKRK7AQoVc2VuZF9hc19hbGlhc19lbmFibGVkGAQgASgIQpsBgs4YlgEKGUdUTV9TRU5EX0FTX0FMSUFTX0VOQUJMRUQaBHRydWUqc0xldCBhIHBlcnNvbiBzZXQgYSBHbWFpbCBzZW5kLWFzIGFsaWFzIG9uIGEgR1RNIGNoYW5uZWwgb3IgYXV0by1zZW5kIHJ1bGUgKGRlZmF1bHQgdHJ1ZTsgZmFsc2UgcmVmdXNlcyBhIG5ldyBhbGlhcykSkgEKDHNoYXJlX29yaWdpbhgFIAEoCUJ8gs4YeAoQR1RNX1NIQVJFX09SSUdJTipiT3JpZ2luIEdUTSBzaGFyZSBsaW5rcyBhcmUgc2VydmVkIGZyb20sIGUuZy4gaHR0cHM6Ly9zaGFyZS5yZWxpYW50bGFicy5pbyAodW5zZXQ6IHNoYXJlIGxpbmtzIG9mZilQARKaAQoIYWxsX29yZ3MYBiABKAhChwGCzhiCAQoMR1RNX0FMTF9PUkdTKnJMZXQgYW4gb3duZXIgb3IgYWRtaW4gb2YgYW55IG9yZ2FuaXphdGlvbiB0dXJuIEdUTSBvbiBmb3IgaXQgaW4gU2V0dGluZ3MgKGRlZmF1bHQgZmFsc2U6IG9ubHkgR1RNX0FMTE9XRURfT1JHX0lEUykijA8KD0d0bUFzc2V0c0NvbmZpZxJ5CghlbmRwb2ludBgBIAEoCUJngs4YYwoTR1RNX0FTU0VUU19FTkRQT0lOVCpMR1RNIGFzc2V0cyBidWNrZXQ6IHRoZSBTMyBBUEkgYmFzZSBVUkwgdGhpcyBwcm9jZXNzIGRpYWxzIChmb3JnZS5idWNrZXRfZW52KRKrAQoPcHVibGljX2VuZHBvaW50GAIgASgJQpEBgs4YjAEKGkdUTV9BU1NFVFNfUFVCTElDX0VORFBPSU5UKm5HVE0gYXNzZXRzIGJ1Y2tldDogdGhlIFMzIEFQSSBiYXNlIFVSTCBhIGJyb3dzZXIgcmVhY2hlcywgd2hlbiBpdCBkaWZmZXJzIGZyb20gdGhlIGVuZHBvaW50IChmb3JnZS5idWNrZXRfZW52KRJnCgZyZWdpb24YAyABKAlCV4LOGFMKEUdUTV9BU1NFVFNfUkVHSU9OKj5HVE0gYXNzZXRzIGJ1Y2tldDogcmVnaW9uIChmb3JnZS5idWNrZXRfZW52OyB1bnNldDogdXMtZWFzdC0xKRJyCgZidWNrZXQYBCABKAlCYoLOGF4KEUdUTV9BU1NFVFNfQlVDS0VUKklHVE0gYXNzZXRzIGJ1Y2tldDogaXRzIG5hbWUgKGZvcmdlLmJ1Y2tldF9lbnY7IHVuc2V0OiBHVE0gYXNzZXRzIGFyZSBvZmYpEnEKDWFjY2Vzc19rZXlfaWQYBSABKAlCWoLOGFYKGEdUTV9BU1NFVFNfQUNDRVNTX0tFWV9JRCo2R1RNIGFzc2V0cyBidWNrZXQ6IFMzIGFjY2VzcyBrZXkgaWQgKGZvcmdlLmJ1Y2tldF9lbnYpMAFQARJ9ChFzZWNyZXRfYWNjZXNzX2tleRgGIAEoCUJigs4YXgocR1RNX0FTU0VUU19TRUNSRVRfQUNDRVNTX0tFWSo6R1RNIGFzc2V0cyBidWNrZXQ6IFMzIHNlY3JldCBhY2Nlc3Mga2V5IChmb3JnZS5idWNrZXRfZW52KTABUAESfAoKcGF0aF9zdHlsZRgHIAEoCEJogs4YZAoVR1RNX0FTU0VUU19QQVRIX1NUWUxFKktHVE0gYXNzZXRzIGJ1Y2tldDogcGF0aC1zdHlsZSBhZGRyZXNzaW5nIChmb3JnZS5idWNrZXRfZW52OyBNaW5JTyBuZWVkcyBpdCkS9AEKB2JhY2tlbmQYCyABKAlC4gGCzhjdAQoSR1RNX0FTU0VUU19CQUNLRU5EGgJzMyq5AUdUTSBhc3NldHMgYnVja2V0OiBzMyAodGhlIFMzIEFQSSB3aXRoIHRoZSBHVE1fQVNTRVRTXyogbGVhdmVzKSBvciBnY3MgKENsb3VkIFN0b3JhZ2UncyBuYXRpdmUgQVBJIGFzIHRoZSBwcm9jZXNzJ3Mgb3duIGlkZW50aXR5LCBXb3JrbG9hZCBJZGVudGl0eSBvbiBHS0U7IHRha2VzIG9ubHkgR1RNX0FTU0VUU19CVUNLRVQpSgJzM0oDZ2NzOr8Fuki7BRqsAgoaZ3RtX2Fzc2V0c19idWNrZXRfY29tcGxldGUSjAFHVE1fQVNTRVRTX0JVQ0tFVCByZXF1aXJlcyBHVE1fQVNTRVRTX0VORFBPSU5ULCBHVE1fQVNTRVRTX0FDQ0VTU19LRVlfSUQgYW5kIEdUTV9BU1NFVFNfU0VDUkVUX0FDQ0VTU19LRVkgKHVubGVzcyBHVE1fQVNTRVRTX0JBQ0tFTkQgaXMgZ2NzKRp/dGhpcy5idWNrZXQgPT0gJycgfHwgdGhpcy5iYWNrZW5kID09ICdnY3MnIHx8ICh0aGlzLmVuZHBvaW50ICE9ICcnICYmIHRoaXMuYWNjZXNzX2tleV9pZCAhPSAnJyAmJiB0aGlzLnNlY3JldF9hY2Nlc3Nfa2V5ICE9ICcnKRqJAwoWZ3RtX2Fzc2V0c19nY3Nfa2V5bGVzcxLjAUdUTV9BU1NFVFNfQkFDS0VORD1nY3MgdGFrZXMgb25seSBHVE1fQVNTRVRTX0JVQ0tFVDogaXQgcmVhZHMgdGhlIGJ1Y2tldCBhcyB0aGUgcHJvY2VzcydzIG93biBpZGVudGl0eSwgc28gR1RNX0FTU0VUU19FTkRQT0lOVCwgR1RNX0FTU0VUU19QVUJMSUNfRU5EUE9JTlQsIEdUTV9BU1NFVFNfQUNDRVNTX0tFWV9JRCBhbmQgR1RNX0FTU0VUU19TRUNSRVRfQUNDRVNTX0tFWSBtdXN0IGJlIHVuc2V0GogBdGhpcy5iYWNrZW5kICE9ICdnY3MnIHx8ICh0aGlzLmVuZHBvaW50ID09ICcnICYmIHRoaXMucHVibGljX2VuZHBvaW50ID09ICcnICYmIHRoaXMuYWNjZXNzX2tleV9pZCA9PSAnJyAmJiB0aGlzLnNlY3JldF9hY2Nlc3Nfa2V5ID09ICcnKUoECAgQCUoECAkQCkoECAoQC1IPbWF4X2Fzc2V0X2J5dGVzUhZtYXhfY29waWVkX2Fzc2V0X2J5dGVzUg9vcmdfcXVvdGFfYnl0ZXNCQFo+Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC9jb25maWcvdjE7Y29uZmlndjFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge]);
 
 /**
  * GtmConfig is who gets GTM (the go-to-market workspace) and how its
@@ -20,31 +21,98 @@ export const file_reliant_config_v1_gtm_config: GenFile = /*@__PURE__*/
  * ServerProcessConfig, which every server role loads, because the API server
  * (nav, GtmService) and the worker (the agent's GTM tools) must give one
  * answer from one setting; nothing else reads it, so no other role's env
- * carries it (pkg/config's gateway reach test). internal/featuregate turns allowed_org_ids into the Gate every
- * GTM surface asks. The rules every config here follows are in config.proto's
- * header.
+ * carries it (pkg/config's gateway reach test). internal/featuregate builds
+ * the Gate every GTM surface asks: GTM is on in an org that holds
+ * control-plane's "gtm" org entitlement, or that allowed_org_ids lists. The
+ * rules every config here follows are in config.proto's header.
  *
  * @generated from message reliant.config.v1.GtmConfig
  */
 export type GtmConfig = Message<"reliant.config.v1.GtmConfig"> & {
   /**
-   * The organizations GTM is on for, comma-separated; none turns GTM off
-   * everywhere (the kill switch). A person sees GTM only in a listed org they
-   * are a live member of. The loader trims each element and drops blank
-   * ones, so " a, ,b" means a and b.
+   * Deprecated: grant the org control-plane's "gtm" org entitlement instead
+   * (DeployAdminService.GrantOrgEntitlement there, feature "gtm"; owner,
+   * 2026-11-29). It keeps working until a future major removes it: GTM is on
+   * in an org listed here OR entitled there, for its live members only. An
+   * empty list no longer turns GTM off everywhere; revoking the entitlement
+   * (RevokeOrgEntitlement) is how GTM is withdrawn from an entitled org. The
+   * loader trims each element and drops blank ones, so " a, ,b" means a and b.
    *
-   * @generated from field: repeated string allowed_org_ids = 1;
+   * @generated from field: repeated string allowed_org_ids = 1 [deprecated = true];
+   * @deprecated
    */
   allowedOrgIds: string[];
 
   /**
-   * The control-plane access token GTM's product-analytics read sends: an
-   * org-bound token with obs:read only, minted by the owner. Unset, the
-   * analytics read reports itself unavailable.
+   * Deprecated: leave unset. GTM's product-analytics read mints a
+   * short-lived control-plane token for each caller (the user, in the org
+   * read; obs:read and deploy:read, clipped to what the user holds) through
+   * control-plane's internal MintForUser, so no standing token is needed.
+   * It keeps working until a future major removes it: when set, it is sent
+   * for every analytics query instead of the caller's minted token, as
+   * before minting existed.
    *
-   * @generated from field: string analytics_token = 2;
+   * @generated from field: string analytics_token = 2 [deprecated = true];
+   * @deprecated
    */
   analyticsToken: string;
+
+  /**
+   * Whether GTM's agent may copy a chat attachment into the asset library
+   * (attach_gtm_asset from an attachment id). Off by default. When on, it
+   * takes only an attachment the caller owns that is stamped with the GTM org
+   * (attachments.org_id: the owner was a member of it when it was stored); an
+   * attachment stamped with none, every one uploaded before attachments
+   * recorded an org included, is never taken.
+   *
+   * @generated from field: bool attach_from_chat_enabled = 3;
+   */
+  attachFromChatEnabled: boolean;
+
+  /**
+   * Whether a person may set a Gmail send-as alias on a channel or an
+   * auto-send rule (from_address). On by default. Every release since
+   * aliases exist (#4178) enforces them when sending (the card hash, the
+   * hold, the rule match and the From read-back); the default was off
+   * until a release enforcing them ran everywhere, so rolling back one
+   * release from here still lands on one that enforces aliases. An
+   * operator can still turn it off (GTM_SEND_AS_ALIAS_ENABLED=false):
+   * then setting an alias is refused (FailedPrecondition); clearing one,
+   * and sending as one already set, still work.
+   *
+   * @generated from field: bool send_as_alias_enabled = 4;
+   */
+  sendAsAliasEnabled: boolean;
+
+  /**
+   * The origin GTM share links are served from (https://<host>, no path):
+   * a link is <share_origin>/s/<token>, and the API serves /s/ only to a
+   * request for this host. It must be a hostname of its own, never the
+   * app's or the API's: a shared page is content anyone with the link can
+   * read, kept off the origins a session lives on. The deployment routes
+   * the host to the API (in Reliant Cloud, control-plane's ingress; the
+   * owner names the host, proposed share.reliantlabs.io). Unset, share
+   * links are off: making or activating one is Unavailable, and no /s/
+   * page is served.
+   *
+   * @generated from field: string share_origin = 5;
+   */
+  shareOrigin: string;
+
+  /**
+   * Whether GTM is self-serve: an owner or admin of ANY org may turn GTM on
+   * for it in Settings (GtmService.SetGtmOrgEnabled, stored in
+   * org_feature_opt_ins), and the Gate then lets that org's live members in,
+   * re-read within orgfeatures.CacheTTL, no restart. Off by default:
+   * then only the orgs allowed_org_ids lists (or control-plane entitles) have
+   * GTM, the switch is not offered and SetGtmOrgEnabled is refused
+   * (FailedPrecondition). An org the list names has GTM whatever its switch
+   * says. Turning this off again hides GTM from every org that only had the
+   * switch; their rows are kept and count again once it is back on.
+   *
+   * @generated from field: bool all_orgs = 6;
+   */
+  allOrgs: boolean;
 };
 
 /**
@@ -53,4 +121,100 @@ export type GtmConfig = Message<"reliant.config.v1.GtmConfig"> & {
  */
 export const GtmConfigSchema: GenMessage<GtmConfig> = /*@__PURE__*/
   messageDesc(file_reliant_config_v1_gtm_config, 0);
+
+/**
+ * GtmAssetsConfig is the bucket GTM's assets (the files attached to items and
+ * campaigns) live in. Their size and quota limits are internal/gtm's
+ * constants (MaxAssetBytes, MaxCopiedAssetBytes, MaxOrgAssetBytes), not
+ * settings. It is composed on ServerProcessConfig as gtm_assets (a block of
+ * its own: forge projects one level of config blocks), which every server
+ * role loads, but only the roles whose graph reads it (the API server and the
+ * worker) reach it, so no other role's env carries the bucket's credentials
+ * (pkg/config's gateway reach test). internal/gtm/assetstore opens it
+ * (assetstore.StoreFromConfig). A worker given
+ * RELIANT_WORKER_GTM_ASSETS_API_URL (WorkerConfig.gtm_assets_api_url) never
+ * opens it: it stores assets through the API server's internal relay
+ * (internal/gtm/assetrelay), so only the API server holds the bucket.
+ *
+ * Its leaves are forge/pkg/blobstore's S3Config, named as
+ * `forge.bucket_env("GTM_ASSETS", "gtm-assets")` names them, so a workload
+ * that binds that env reads the bucket with no other wiring: the dev MinIO,
+ * or any S3-compatible bucket. backend "gcs" reads a Cloud Storage bucket
+ * through its native API instead (forge/pkg/blobstore's GCS), as the
+ * process's own identity, Application Default Credentials (Workload Identity
+ * on GKE): no key exists to mint, store or rotate, so it takes only the
+ * bucket. With no bucket, assets are off: every byte-touching GTM asset call
+ * fails closed (Unavailable), and nothing else changes.
+ *
+ * @generated from message reliant.config.v1.GtmAssetsConfig
+ */
+export type GtmAssetsConfig = Message<"reliant.config.v1.GtmAssetsConfig"> & {
+  /**
+   * The S3 API's base URL as this process reaches it, scheme included.
+   *
+   * @generated from field: string endpoint = 1;
+   */
+  endpoint: string;
+
+  /**
+   * The base URL a browser reaches the same service at, when it differs:
+   * presigned URLs are signed for this host. Unset: endpoint.
+   *
+   * @generated from field: string public_endpoint = 2;
+   */
+  publicEndpoint: string;
+
+  /**
+   * The bucket's region. Unset: us-east-1 (what MinIO and GCS accept).
+   *
+   * @generated from field: string region = 3;
+   */
+  region: string;
+
+  /**
+   * The bucket's real name. Unset: GTM assets are off.
+   *
+   * @generated from field: string bucket = 4;
+   */
+  bucket: string;
+
+  /**
+   * The S3 credentials (an HMAC key for GCS over the S3 API). Both are
+   * needed with an s3 bucket; a gcs one takes neither.
+   *
+   * @generated from field: string access_key_id = 5;
+   */
+  accessKeyId: string;
+
+  /**
+   * @generated from field: string secret_access_key = 6;
+   */
+  secretAccessKey: string;
+
+  /**
+   * Address the bucket as <endpoint>/<bucket>/<key>; MinIO needs it.
+   *
+   * @generated from field: bool path_style = 7;
+   */
+  pathStyle: boolean;
+
+  /**
+   * How the bucket is reached. "s3" (the default) is the S3 API with the
+   * leaves above. "gcs" is a Cloud Storage bucket through its native API, as
+   * the process's Application Default Credentials (Workload Identity on GKE):
+   * no key, so only bucket is set, and presigned URLs are V4 URLs on
+   * https://storage.googleapis.com signed through IAM signBlob as the same
+   * account (it needs roles/iam.serviceAccountTokenCreator on itself).
+   *
+   * @generated from field: string backend = 11;
+   */
+  backend: string;
+};
+
+/**
+ * Describes the message reliant.config.v1.GtmAssetsConfig.
+ * Use `create(GtmAssetsConfigSchema)` to create a new message.
+ */
+export const GtmAssetsConfigSchema: GenMessage<GtmAssetsConfig> = /*@__PURE__*/
+  messageDesc(file_reliant_config_v1_gtm_config, 1);
 

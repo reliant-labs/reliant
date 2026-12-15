@@ -302,6 +302,27 @@ const PROCEDURE_TIMEOUTS: Record<string, number> = {
   // (2026-11-01), and the roster then read as "no environments".
   "controlplane.v1.DeployService/GetLiveView": 30_000,
   "controlplane.v1.DeployService/ListEnvironments": 30_000,
+  // Files tab uploads (api/fileUpload.ts). A chunk is up to 1 MiB of request
+  // body on the user's uplink, and a commit can copy a 2 GiB file across
+  // filesystems on the machine: at the 10s default a slow link or a big
+  // commit was aborted here while the server was still working. These mirror
+  // the server's deadlines (file_system.FileSystemRPCDeadlines) plus 5s; the
+  // server's all fit the gateway's 110s FileSystemService route
+  // (control-plane#3731).
+  "reliant.v1.FileSystemService/BeginFileUpload": 45_000,
+  "reliant.v1.FileSystemService/UploadFileChunk": 65_000,
+  "reliant.v1.FileSystemService/CommitFileUpload": 110_000,
+  "reliant.v1.FileSystemService/AbortFileUpload": 35_000,
+  "reliant.v1.FileSystemService/GetFileUploadStatus": 35_000,
+  // Files tab downloads (api/fileDownload.ts). A piece is up to 1 MiB of
+  // response body on the user's downlink, and preparing a folder archive
+  // walks the whole folder on the machine first: at the 10s default a slow
+  // link or a big folder was aborted here while the server was still
+  // working. These mirror the server's budgets plus 5s, as the uploads do.
+  "reliant.v1.FileSystemService/ReadFileRange": 50_000,
+  "reliant.v1.FileSystemService/PrepareFolderArchive": 65_000,
+  "reliant.v1.FileSystemService/GetFolderArchiveStatus": 20_000,
+  "reliant.v1.FileSystemService/ReleaseFolderArchive": 35_000,
   // The Files tab's Machine view (MachineBrowser): one directory read plus a
   // stat of each entry, anywhere on the machine (a network mount, a 5000-entry
   // folder). The server allows 20s (file_system.FileSystemRPCDeadlines); this
@@ -916,6 +937,36 @@ const unauthInterceptor: Interceptor = (next) => async (req) => {
   }
 };
 
+// Discard server-controlled payloads before ANY interceptor can log, report,
+// or render them. A value-carrying decision can echo a credential in its
+// message, metadata, details or cause; replacing just the message is not safe.
+// Keep only the closed set of reasons needed for step-up and reconciliation.
+const sensitiveSecretErrorInterceptor: Interceptor = (next) => async (req) => {
+  if (
+    req.service.typeName !== "controlplane.v1.SecretStoreService" ||
+    req.method.name !== "DecideCredentialRequest" ||
+    !(req.message as { value?: string }).value
+  ) {
+    return next(req);
+  }
+  try {
+    return await next(req);
+  } catch (error) {
+    const metadata = new Headers();
+    if (error instanceof ConnectError) {
+      const reason = error.metadata.get("x-forge-error-reason");
+      if (reason && ["step_up_required", "credential_request_stale", "credential_request_not_pending"].includes(reason)) {
+        metadata.set("x-forge-error-reason", reason);
+      }
+    }
+    throw new ConnectError(
+      "control-plane refused the value.",
+      error instanceof ConnectError ? error.code : Code.Unknown,
+      metadata,
+    );
+  }
+};
+
 /**
  * Which server a transport dials.
  *
@@ -972,6 +1023,7 @@ export function buildInterceptors(
     ...(withAuth && backend === "control-plane" ? [signupAttributionInterceptor] : []),
     // Innermost: everything above (the token above all) is settled.
     requestSentInterceptor,
+    sensitiveSecretErrorInterceptor,
   ];
   return chain;
 }

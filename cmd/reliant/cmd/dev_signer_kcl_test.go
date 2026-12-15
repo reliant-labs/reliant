@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,12 +24,12 @@ func TestDevSignerRenderRefusedOutsideDev(t *testing.T) {
 	project := kcleval.Options{ProjectDir: "../../..", Binary: pinnedForge(t)}
 
 	var dev map[string]any
-	require.NoError(t, kcleval.Select(context.Background(), "deploy/kcl/testdata/dev_signer_render.k", "dev", &dev, project),
+	require.NoError(t, kclSelect("deploy/kcl/testdata/dev_signer_render.k", "dev", &dev, project),
 		"the dev tier renders the dev signer")
 	require.Equal(t, "dev-local-hmac-shared-secret-do-not-use-in-prod", dev["AUTH_DEV_JWT_SECRET"])
 
 	var prodWithout map[string]any
-	require.NoError(t, kcleval.Select(context.Background(), "deploy/kcl/testdata/dev_signer_render.k", "prod_without", &prodWithout, project),
+	require.NoError(t, kclSelect("deploy/kcl/testdata/dev_signer_render.k", "prod_without", &prodWithout, project),
 		"prod without the dev signer renders")
 
 	for fixture, selector := range map[string]string{
@@ -38,7 +37,7 @@ func TestDevSignerRenderRefusedOutsideDev(t *testing.T) {
 		"deploy/kcl/testdata/dev_signer_render_unset.k": "unset",
 	} {
 		var refused map[string]any
-		err := kcleval.Select(context.Background(), fixture, selector, &refused, project)
+		err := kclSelect(fixture, selector, &refused, project)
 		require.Error(t, err, "%s: the api-server rendered with AUTH_DEV_JWT_SECRET outside the dev tier", fixture)
 		require.True(t, strings.Contains(err.Error(), "AUTH_DEV_JWT_SECRET is a dev-only signer"),
 			"%s: refused, but not by the dev signer check: %v", fixture, err)
@@ -55,17 +54,17 @@ func TestDevSignInFlagRenderRefusedOutsideDev(t *testing.T) {
 	project := kcleval.Options{ProjectDir: "../../..", Binary: pinnedForge(t)}
 
 	var dev string
-	require.NoError(t, kcleval.Select(context.Background(), "deploy/kcl/testdata/dev_sign_in_render.k", "dev", &dev, project),
+	require.NoError(t, kclSelect("deploy/kcl/testdata/dev_sign_in_render.k", "dev", &dev, project),
 		"the dev env renders the dev sign-in flag")
 	require.Equal(t, "true", dev)
 
 	var prodWithout string
-	require.NoError(t, kcleval.Select(context.Background(), "deploy/kcl/testdata/dev_sign_in_render.k", "prod_without", &prodWithout, project),
+	require.NoError(t, kclSelect("deploy/kcl/testdata/dev_sign_in_render.k", "prod_without", &prodWithout, project),
 		"an ordinary prod frontend renders")
 	require.Equal(t, "web", prodWithout)
 
 	var refused string
-	err := kcleval.Select(context.Background(), "deploy/kcl/testdata/dev_sign_in_render_prod.k", "prod", &refused, project)
+	err := kclSelect("deploy/kcl/testdata/dev_sign_in_render_prod.k", "prod", &refused, project)
 	require.Error(t, err, "a prod frontend rendered with VITE_DEV_SIGN_IN")
 	require.True(t, strings.Contains(err.Error(), "VITE_DEV_SIGN_IN is a dev-only build flag"),
 		"refused, but not by the dev sign-in check: %v", err)

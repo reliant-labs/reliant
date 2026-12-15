@@ -89,9 +89,6 @@ func verifyGate(planPath, dir string) []string {
 	if pl.MigOrder.Full {
 		obliged["migorder"] = "the plan selected the migration-order lane"
 	}
-	if pl.WebDemo.Full {
-		obliged["demo"] = "the plan selected the forge demo bundle's build"
-	}
 	if pl.WebBuild.Full {
 		obliged["webbuild"] = "the plan selected the renderer's release build"
 	}

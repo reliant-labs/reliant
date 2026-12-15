@@ -155,11 +155,12 @@ func TestMergeGateRunsGenerateAloneOnASmallHost(t *testing.T) {
 	}
 }
 
-// The queue's 16 GiB runner ran out of memory with the demo and release vite
-// builds (9.1 and 11.8 GB RSS) beside test, tsc -b and lint (#2935 and #3009,
-// two entries each). On a small host the gate defers both until every other
-// phase has been waited for, and runs them before an --amend failure resets
-// the tree; on a bigger host they still launch beside the rest.
+// The queue's 16 GiB runner ran out of memory with vite builds (the renderer's
+// release build alone peaked at 11.8 GB RSS) beside test, tsc -b and lint
+// (#2935 and #3009, two entries each). On a small host the gate defers the
+// release build until every other phase has been waited for, and runs it
+// before an --amend failure resets the tree; on a bigger host it still
+// launches beside the rest.
 func TestMergeGateDefersTheViteBuildsOnASmallHost(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "merge-gate.sh"))
 	if err != nil {
@@ -167,27 +168,25 @@ func TestMergeGateDefersTheViteBuildsOnASmallHost(t *testing.T) {
 	}
 	src := string(b)
 	defer_ := strings.Index(src, "if [ \"$gen_alone\" = 1 ]; then\n    bundles_after=1\n  else\n")
-	demoBG := strings.Index(src, "phase demo demo_build & pids+=($!)")
 	webBG := strings.Index(src, "phase webbuild scripts/web-release-build.sh & pids+=($!)")
 	waitAll := strings.Index(src, "\nfor p in ${pids[@]+\"${pids[@]}\"}; do wait \"$p\" || fail=1; done\n")
 	run := strings.Index(src, "\nif [ \"${bundles_after:-0}\" = 1 ]; then run_bundles || fail=1; fi\n")
 	reset := strings.Index(src, "\nif [ \"$amend\" = 1 ] && [ \"$fail\" != 0 ]")
-	for name, i := range map[string]int{"the small-host branch": defer_, "the background demo build": demoBG,
+	for name, i := range map[string]int{"the small-host branch": defer_,
 		"the background release build": webBG, "the wait for every phase": waitAll, "the deferred run": run, "the --amend reset": reset} {
 		if i < 0 {
 			t.Fatalf("merge-gate.sh has no %s", name)
 		}
 	}
-	if !(defer_ < demoBG && demoBG < webBG && webBG < waitAll && waitAll < run && run < reset) {
-		t.Fatal("merge-gate.sh must launch the vite builds in the background only off a small host, and run the deferred ones after waiting for every phase and before the --amend reset")
+	if !(defer_ < webBG && webBG < waitAll && waitAll < run && run < reset) {
+		t.Fatal("merge-gate.sh must launch the release build in the background only off a small host, and run it deferred after waiting for every phase and before the --amend reset")
 	}
-	if !strings.Contains(src, " demo webbuild golangci ") {
+	if !strings.Contains(src, " typecheck webbuild golangci ") {
 		t.Error("the summary table must list the webbuild phase's row")
 	}
 }
 
-// run_bundles runs the selected vite builds one after the other, both even
-// when the first fails, and fails if either did.
+// run_bundles runs the selected release build, and fails if it did.
 func TestMergeGateRunBundlesRunsEachSelectedBuildInTurn(t *testing.T) {
 	root := scriptFixture(t, "merge-gate.sh")
 	b, err := os.ReadFile(filepath.Join(root, "scripts/merge-gate.sh"))
@@ -204,20 +203,18 @@ func TestMergeGateRunBundlesRunsEachSelectedBuildInTurn(t *testing.T) {
 		t.Fatal("run_bundles does not end")
 	}
 	for _, tc := range []struct {
-		name, demo, web, fail, want string
-		rc                          int
+		name, web, fail, want string
+		rc                    int
 	}{
-		{"both", "true", "true", "", "demo webbuild", 0},
-		{"a failed demo still runs the release build", "true", "true", "demo", "demo webbuild", 1},
-		{"release build only", "false", "true", "", "webbuild", 0},
-		{"demo only, failing", "true", "false", "demo", "demo", 1},
-		{"neither", "false", "false", "", "", 0},
+		{"release build", "true", "", "webbuild", 0},
+		{"release build, failing", "true", "webbuild", "webbuild", 1},
+		{"none selected", "false", "", "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := filepath.Join(t.TempDir(), "calls")
 			script := fn + "\n}\n" + `phase() { printf '%s ' "$1" >>"$CALLS"; [ "$1" != "$FAIL" ]; }` + "\nrun_bundles"
 			cmd := exec.Command("bash", "-c", script)
-			cmd.Env = append(os.Environ(), "CALLS="+calls, "FAIL="+tc.fail, "webdemo="+tc.demo, "webbuild="+tc.web, "mem_gib=15")
+			cmd.Env = append(os.Environ(), "CALLS="+calls, "FAIL="+tc.fail, "webbuild="+tc.web, "mem_gib=15")
 			out, err := cmd.CombinedOutput()
 			rc := 0
 			if ee, ok := err.(*exec.ExitError); ok {
@@ -457,53 +454,78 @@ printf '%s|%s|%s|%s|%s|%s|%s|%s\n' "$gofull" "$webfull" "$elec" "$dgen" "$typech
 	}
 }
 
-// Exercise HEAD's compiler selection, not a fixture-authored typecheck command.
-func TestTypecheckPinnedTscRejectsInvalidSource(t *testing.T) {
-	pkg, err := os.ReadFile(filepath.Join(repoRoot, "frontends/web/package.json"))
+// Exercise the gate's actual compiler and package script, not a tsc substitute.
+func TestTypecheckPinnedTsgoRejectsInvalidSource(t *testing.T) {
+	root := scriptFixture(t, "web-typecheck.sh") // Real compiler: full tier only.
+	(&orderRepo{t: t}).git(root, "init", "-q")
+	// Absolute: repoRoot is relative to this package. From the fixture's
+	// frontends/web, the relative path to the installed shim named the
+	// fixture's own shim, which exec'd itself forever: the release gate's
+	// 5-minute timeout on reliant main at 3338c9e9e17b (control-plane#3901).
+	web, err := filepath.Abs(filepath.Join(repoRoot, "frontends/web"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var manifest struct {
-		Scripts map[string]string `json:"scripts"`
-	}
-	if err := json.Unmarshal(pkg, &manifest); err != nil {
-		t.Fatal(err)
-	}
-	if got := manifest.Scripts["typecheck"]; got != "tsc -b" {
-		t.Fatalf("typecheck = %q, want tsc -b", got)
-	}
-	root := scriptFixture(t, "web-typecheck.sh")
-	// Absolute: repoRoot is relative to this package, and the fixture links to
-	// the compiler from a temporary directory, where a relative target dangles.
-	compiler, err := filepath.Abs(filepath.Join(repoRoot, "frontends/web/node_modules/typescript/bin/tsc"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(compiler); os.IsNotExist(err) {
-		t.Skip("install frontends/web dependencies to run the pinned TypeScript regression")
+	if _, err := os.Stat(filepath.Join(web, "node_modules/@typescript/native-preview/package.json")); os.IsNotExist(err) {
+		t.Skip("install frontends/web dependencies to run the pinned tsgo regression")
 	} else if err != nil {
 		t.Fatal(err)
 	}
-	(&orderRepo{t: t}).git(root, "init", "-q")
-	putFixture(t, root, "frontends/web/package.json", string(pkg), 0644)
-	putFixture(t, root, "frontends/web/tsconfig.json", `{"compilerOptions":{"composite":true,"declaration":true,"outDir":"node_modules/.tmp/tsc","tsBuildInfoFile":"node_modules/.tmp/state.tsbuildinfo","types":[]},"include":["src.ts"]}`, 0644)
+	type packageInfo struct {
+		Version         string            `json:"version"`
+		Scripts         map[string]string `json:"scripts"`
+		DevDependencies map[string]string `json:"devDependencies"`
+	}
+	readPackage := func(path string) packageInfo {
+		t.Helper()
+		var pkg packageInfo
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read package (run task deps:web first): %v", err)
+		}
+		if err := json.Unmarshal(data, &pkg); err != nil {
+			t.Fatal(err)
+		}
+		return pkg
+	}
+	pkg := readPackage(filepath.Join(web, "package.json"))
+	installed := readPackage(filepath.Join(web, "node_modules/@typescript/native-preview/package.json"))
+	if pin := pkg.DevDependencies["@typescript/native-preview"]; pin == "" || installed.Version != pin {
+		t.Fatalf("installed tsgo %q does not match pin %q; run task deps:web", installed.Version, pin)
+	}
+	if pkg.Scripts["typecheck"] != "tsgo -b" {
+		t.Fatalf("gate no longer exercises tsgo: %q", pkg.Scripts["typecheck"])
+	}
+	fixturePackage, err := json.Marshal(map[string]any{"scripts": map[string]string{"typecheck": pkg.Scripts["typecheck"]}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	putFixture(t, root, "frontends/web/package.json", string(fixturePackage), 0644)
+	// Invoke the installed shim at its original path so pnpm's relative paths
+	// still work. All compiler output stays in the fixture.
+	compiler := filepath.Join(web, "node_modules/.bin/tsgo")
+	putFixture(t, root, "frontends/web/node_modules/.bin/tsgo", "#!/bin/sh\nexec '"+strings.ReplaceAll(compiler, "'", "'\\''")+"' \"$@\"\n", 0755)
+	putFixture(t, root, "frontends/web/tsconfig.json", `{"compilerOptions":{"composite":true,"types":[],"outDir":"node_modules/.tmp/tsgo","tsBuildInfoFile":"node_modules/.tmp/state.tsbuildinfo"},"include":["src.ts"]}`, 0644)
 	putFixture(t, root, "frontends/web/src.ts", "export const n: number = 1;", 0644)
-	bin := filepath.Join(root, "frontends/web/node_modules/.bin")
-	if err := os.MkdirAll(bin, 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(compiler, filepath.Join(bin, "tsc")); err != nil {
-		t.Fatal(err)
-	}
 	if out, err := runFixture(root, "web-typecheck.sh", nil); err != nil {
-		t.Fatalf("valid source rejected by HEAD's typecheck: %v %s", err, out)
+		t.Fatalf("valid source rejected: %v %s", err, out)
 	}
-	if _, err := os.Stat(filepath.Join(root, "frontends/web/node_modules/.tmp/state.tsbuildinfo")); err != nil {
-		t.Fatalf("successful typecheck produced no incremental state: %v", err)
+	if _, err := os.Stat(filepath.Join(root, "frontends/web/node_modules/.tmp/.typecheck-owner")); err != nil {
+		t.Fatalf("successful run left no owner stamp: %v", err)
 	}
 	putFixture(t, root, "frontends/web/src.ts", `export const n: number = "invalid";`, 0644)
 	if out, err := runFixture(root, "web-typecheck.sh", nil); err == nil || !strings.Contains(string(out), "TS2322") {
-		t.Fatalf("HEAD's incremental typecheck accepted invalid source: %v %s", err, out)
+		t.Fatalf("tsgo gate accepted invalid source after a successful run: %v %s", err, out)
+	}
+}
+
+func TestMergeGateBudgetsTsgoParallelism(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repoRoot, "scripts/merge-gate.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `phase typecheck env GOMAXPROCS="$quarter" scripts/web-typecheck.sh`) {
+		t.Fatal("typecheck must receive the merge gate's quarter CPU budget")
 	}
 }
 

@@ -85,7 +85,7 @@ func TestStartRun_InheritsTheCallersDaemon(t *testing.T) {
 	daemon := "daemon-42"
 	chat.ActiveDaemonID = &daemon
 	require.NoError(t, repo.UpdateChat(context.Background(), chat))
-	require.NoError(t, repo.UpdateChatActiveDaemon(context.Background(), callerID, &daemon))
+	require.NoError(t, store.UpdateChatActiveDaemon(context.Background(), repo.ORM(), callerID, &daemon))
 
 	starter := &fakeRunStarter{}
 	resp := startRunCall(t, repo, starter, callerID, "toolu_d", StartRunParams{Workflow: "builtin://agent", Message: "go"})
@@ -121,7 +121,7 @@ func TestStartRun_MachineIDIsPassedToTheStarter(t *testing.T) {
 	defer cleanup()
 	callerID := newCaller(t, repo)
 	daemon := "cicd"
-	require.NoError(t, repo.UpdateChatActiveDaemon(context.Background(), callerID, &daemon))
+	require.NoError(t, store.UpdateChatActiveDaemon(context.Background(), repo.ORM(), callerID, &daemon))
 
 	starter := &fakeRunStarter{}
 	resp := startRunCall(t, repo, starter, callerID, "toolu_m", StartRunParams{Workflow: "builtin://agent", Message: "go", MachineID: " ovh-build-1 "})

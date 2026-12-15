@@ -68,6 +68,9 @@ func (s *Service) BranchChat(
 	if !authz.CanOwnChat(ctx, userID, sourceChat) {
 		return nil, svcerr.NotFound("message")
 	}
+	if sourceChat.GeneralChat {
+		return nil, svcerr.FailedPrecondition("general chats cannot be branched; continue in a project instead")
+	}
 
 	// Get messages for context (for tool call adjustment and snapshot building)
 	// Use threads.Service for proper fork chain resolution
@@ -228,7 +231,11 @@ func (s *Service) BranchChat(
 		// A branch is the source chat's conversation continued: same org.
 		OrgID: sourceChat.OrgID,
 		// ... and about the same app.
-		AppName:      sourceChat.AppName,
+		AppName: sourceChat.AppName,
+		// ... started on the same group (its projects are copied below).
+		ProjectGroupID: sourceChat.ProjectGroupID,
+		// ... for the same Engine end user, if any.
+		EndUserID:    sourceChat.EndUserID,
 		Title:        title,
 		ProjectID:    sourceChat.ProjectID,
 		WorktreeID:   worktreeID,
@@ -457,7 +464,7 @@ func (s *Service) createBranchNoteMessage(
 	// SaveMessageToThread handles ordinal and context_sequence, inheriting
 	// the forked thread's context sequence.
 	hiddenStyle := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
-	if _, err := s.deps.Repo.SaveMessageToThread(ctx, branchChat.ID, branchWorkflowID, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), messageContent, &branchWorkflowID, nil, &hiddenStyle); err != nil {
+	if _, err := s.deps.Writer.SaveMessageToThread(ctx, branchChat.ID, branchWorkflowID, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), messageContent, &branchWorkflowID, nil, &hiddenStyle); err != nil {
 		return fmt.Errorf("failed to save branch note: %w", err)
 	}
 	return nil

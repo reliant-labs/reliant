@@ -4,16 +4,25 @@
 // feature: may this person use feature f in this org? Nav, the feature's
 // RPCs and the agent's tools all ask the same Gate, so they cannot disagree.
 //
-// A Gate fails closed: an empty id, an unset or empty allowlist, a missing
-// membership, or a membership outage is "no". A refusal never says why, so a
-// surface can answer it as if the feature did not exist.
+// An org has a feature when control-plane granted it the feature's org
+// entitlement (the "gtm" entitlement, granted by Reliant staff with
+// DeployAdminService.GrantOrgEntitlement there; owner, 2026-11-29: "Unify on
+// entitlements") OR the deployment lists it in the deprecated
+// GtmConfig.allowed_org_ids (GTM_ALLOWED_ORG_IDS), which keeps working until
+// a future major removes it. Either way only the org's live members get it.
 //
-// The package's surface is constructors (NewStatic, DenyAll) that take their
-// collaborators per call; this contract declares the Gate they return and the
-// Membership they ask, and forge generates their mocks. internal/app builds
-// the Gate and hands it to the components that ask it.
+// A Gate fails closed: an empty id, a missing membership, a membership
+// outage, and an entitlement outage for an org the list does not name are
+// "no". A refusal never says why, so a surface can answer it as if the
+// feature did not exist.
 //
-//forge:not-a-component: a Gate is built by NewStatic from GtmConfig and the org resolver (or DenyAll), not from Deps; the components that ask it take it as a dependency
+// The package's surface is constructors (New, NewStatic, DenyAll) that take
+// their collaborators per call; this contract declares the Gate they return
+// and the Membership and EntitledOrgs they ask, and forge generates their
+// mocks. internal/app builds the Gate and hands it to the components that ask
+// it.
+//
+//forge:not-a-component: a Gate is built by New from GtmConfig, the org resolver and the token authority's entitled orgs (or DenyAll), not from Deps; the components that ask it take it as a dependency
 package featuregate
 
 import "context"
@@ -22,8 +31,14 @@ import "context"
 type Feature string
 
 // GTM is the go-to-market workspace: its nav item, GtmService and the agent's
-// GTM tools.
+// GTM tools. The value is control-plane's org entitlement key.
 const GTM Feature = "gtm"
+
+// Engine is Reliant Engine: every reliant.engine.v1 rpc
+// (dev-docs/design/reliant-engine.md, D14). An org holds it only once staff
+// grant it (control-plane's org_entitlements, feature "engine"), so Engine
+// ships dark.
+const Engine Feature = "engine"
 
 // Gate decides whether a person may use a feature.
 type Gate interface {
@@ -37,6 +52,33 @@ type Gate interface {
 	// org (CatalogService.ListTools). Callers should set a deadline on ctx; a
 	// check that runs out of time is "no".
 	AllowedForUser(ctx context.Context, f Feature, userID string) (bool, error)
+}
+
+// EntitledOrgs lists the orgs granted a feature now: control-plane's
+// org_entitlements (accesstokenclient.Service.ResolveEntitledOrgs is one).
+// An error is never "no org": the Gate that asks reads it as "no".
+type EntitledOrgs interface {
+	ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error)
+}
+
+// OptIns answers whether an org's owners or admins turned a self-serve
+// feature on for it themselves (internal/orgfeatures over
+// org_feature_opt_ins). An error is an outage, never "no": the Gate that asks
+// reads it as "no" and returns it.
+type OptIns interface {
+	OptedIn(ctx context.Context, f Feature, orgID string) (bool, error)
+}
+
+// OptedInOrgs lists the orgs whose self-serve switch is currently on.
+// NewOptIn intersects these candidates with live, credential-bound membership.
+type OptedInOrgs interface {
+	OptedInOrgs(ctx context.Context, f Feature) ([]string, error)
+}
+
+// DefaultOrgs names the org userID acts in when a request names none ("" for
+// none); *orgs.Resolver is one.
+type DefaultOrgs interface {
+	DefaultOrg(ctx context.Context, userID string) (string, error)
 }
 
 // Membership answers whether userID is a live member of orgID: the check

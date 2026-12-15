@@ -33,7 +33,8 @@ func (f *fakeStore) r2() *fakeR2 {
 
 func (f *fakeStore) ListStrategies(_ context.Context, flt StrategyFilter) ([]*store.GtmStrategy, error) {
 	return sortedPage(f.r2().strategies, func(r *store.GtmStrategy) bool {
-		return r.OrgID == flt.OrgID && (flt.Status == "" || r.Status == string(flt.Status))
+		return r.OrgID == flt.OrgID && (flt.Status == "" || r.Status == string(flt.Status) ||
+			flt.Status == StrategyProposed && r.Status == string(StrategyLegacyDraft))
 	}, func(r *store.GtmStrategy) string { return r.ID }, flt.Limit, flt.Offset), nil
 }
 

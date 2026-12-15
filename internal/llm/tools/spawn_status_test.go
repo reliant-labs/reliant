@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
@@ -48,7 +50,7 @@ func seedMessage(t *testing.T, repo *db.Repo, ctx context.Context, chatID, threa
 		})
 		require.NoError(t, cwErr)
 	}
-	svc := threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
+	svc := threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
 	_, err := svc.SaveMessage(ctx, threads.SaveMessageOpts{
 		ChatID:  chatID,
 		Thread:  threadID,
@@ -79,7 +81,7 @@ func TestSpawnStatus_Listing_OnlyReturnsCallersOwnChildren(t *testing.T) {
 	otherParentID, otherChildID, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusRunning)
 	require.NotEqual(t, callerParentID, otherParentID)
 
-	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
+	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
 	rc := rctx.NewToolContext(ctx, chatID, callerParentID, nil, nil)
 
 	resp, _ := runSpawnStatus(t, tool, rc, SpawnStatusParams{})
@@ -106,7 +108,7 @@ func TestSpawnStatus_Listing_ShowsAChildWaitingOnAUsageLimit(t *testing.T) {
 	createTestChat(t, repo, chatID)
 
 	parentID, childID, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusRunning)
-	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
+	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
 	rc := rctx.NewToolContext(ctx, chatID, parentID, nil, nil)
 
 	resp, _ := runSpawnStatus(t, tool, rc, SpawnStatusParams{})
@@ -142,7 +144,7 @@ func TestSpawnStatus_Listing_NoChildren_ReturnsFriendlyMessage(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
+	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
 	rc := rctx.NewToolContext(ctx, chatID, threadID, nil, nil)
 
 	resp, _ := runSpawnStatus(t, tool, rc, SpawnStatusParams{})
@@ -165,7 +167,7 @@ func TestSpawnStatus_SingleAgent_RejectsNonChildAgent(t *testing.T) {
 	callerID, _, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusRunning)
 	_, unrelatedChildID, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusRunning)
 
-	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
+	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
 	rc := rctx.NewToolContext(ctx, chatID, callerID, nil, nil)
 
 	resp, _ := runSpawnStatus(t, tool, rc, SpawnStatusParams{AgentID: unrelatedChildID})
@@ -183,7 +185,7 @@ func TestSpawnStatus_SingleAgent_OwnChildWithNoMessages_ReturnsFriendlyMessage(t
 
 	callerID, childID, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusRunning)
 
-	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
+	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
 	rc := rctx.NewToolContext(ctx, chatID, callerID, nil, nil)
 
 	resp, _ := runSpawnStatus(t, tool, rc, SpawnStatusParams{AgentID: childID})
@@ -209,7 +211,7 @@ func TestSpawnStatus_SingleAgent_ReturnsLastAssistantMessage_NotFirstOrConcatena
 	seedMessage(t, repo, ctx, chatID, childID, reliantv1.MessageRole_MESSAGE_ROLE_USER, "keep going")
 	seedMessage(t, repo, ctx, chatID, childID, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, "final answer")
 
-	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
+	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
 	rc := rctx.NewToolContext(ctx, chatID, callerID, nil, nil)
 
 	resp, _ := runSpawnStatus(t, tool, rc, SpawnStatusParams{AgentID: childID})
@@ -233,7 +235,7 @@ func TestSpawnStatus_Wait_ReturnsPromptlyWhenAlreadyTerminal(t *testing.T) {
 
 	callerID, childID, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusCompleted)
 
-	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
+	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
 	rc := rctx.NewToolContext(ctx, chatID, callerID, nil, nil)
 
 	start := time.Now()
@@ -260,7 +262,7 @@ func TestSpawnStatus_Wait_UnknownAgentFailsFast(t *testing.T) {
 
 	callerID, _, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusRunning)
 
-	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
+	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
 	rc := rctx.NewToolContext(ctx, chatID, callerID, nil, nil)
 
 	start := time.Now()
@@ -284,7 +286,7 @@ func TestSpawnStatus_Wait_TimeoutIsNotAnError(t *testing.T) {
 
 	callerID, childID, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusRunning)
 
-	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
+	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
 	rc := rctx.NewToolContext(ctx, chatID, callerID, nil, nil)
 
 	start := time.Now()
@@ -301,7 +303,7 @@ func TestSpawnStatus_Wait_TimeoutIsNotAnError(t *testing.T) {
 	require.Less(t, elapsed, 5*time.Second, "must not run past its short timeout budget, took %s", elapsed)
 
 	// The agent itself must be untouched.
-	thread, err := repo.GetThread(ctx, childID)
+	thread, err := store.GetThread(ctx, repo.ORM(), childID)
 	require.NoError(t, err)
 	require.Equal(t, db.ThreadStatusRunning, thread.Status)
 }
@@ -310,20 +312,36 @@ func TestSpawnStatus_Wait_TimeoutIsNotAnError(t *testing.T) {
 // is not an error, says it stopped early, and leaves the agent alone.
 func TestSpawnStatus_Wait_CutShortSaysItStoppedEarly(t *testing.T) {
 	t.Parallel()
-	repo, cleanup := setupTestDB(t)
-	defer cleanup()
 	ctx := context.Background()
-	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
-
-	callerID, childID, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusRunning)
-
 	callCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	time.AfterFunc(200*time.Millisecond, cancel)
-	rc := rctx.NewToolContext(callCtx, chatID, callerID, nil, nil)
+	childID := "child"
+	thread := &db.Thread{ID: childID, Status: db.ThreadStatusRunning}
+	reads := 0
+	repo := &MockspawnStatusStore{
+		GetThreadFunc: func(ctx context.Context, id string) (*db.Thread, error) {
+			require.Equal(t, childID, id)
+			reads++
+			if reads == 1 {
+				// Cancel only after ownership verification, at the initial
+				// status read. A timer could instead cancel the ownership query.
+				cancel()
+				return thread, nil
+			}
+			require.NoError(t, ctx.Err(), "the final status check needs a live context")
+			return thread, nil
+		},
+	}
+	tree := &MockSpawnTree{
+		ListSpawnChildrenFunc: func(ctx context.Context, parentID string) ([]*core.SpawnChild, error) {
+			require.NoError(t, ctx.Err())
+			require.Equal(t, "parent", parentID)
+			return []*core.SpawnChild{{ChildThreadID: &childID}}, nil
+		},
+	}
+	rc := rctx.NewToolContext(callCtx, "chat", "parent", nil, nil)
 
-	resp, meta := runSpawnStatus(t, NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())}), rc, SpawnStatusParams{AgentID: childID, Wait: true, TimeoutSeconds: 60})
+	resp, meta := runSpawnStatus(t, NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: tree}), rc, SpawnStatusParams{AgentID: childID, Wait: true, TimeoutSeconds: 60})
 
 	require.False(t, resp.IsError, "response: %+v", resp)
 	require.True(t, meta.StoppedEarly, "metadata: %+v", meta)
@@ -332,8 +350,7 @@ func TestSpawnStatus_Wait_CutShortSaysItStoppedEarly(t *testing.T) {
 	require.Contains(t, resp.Content, "Stopped waiting")
 	require.Contains(t, resp.Content, "has not been stopped")
 
-	thread, err := repo.GetThread(ctx, childID)
-	require.NoError(t, err)
+	require.GreaterOrEqual(t, reads, 2, "must recheck the agent after cancellation")
 	require.Equal(t, db.ThreadStatusRunning, thread.Status, "cutting the wait short must not touch the agent")
 }
 
@@ -520,7 +537,7 @@ func TestSpawnStatus_Wait_ClampsTimeoutAboveCeiling(t *testing.T) {
 
 	callerID, childID, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusCompleted)
 
-	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
+	tool := NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
 	rc := rctx.NewToolContext(ctx, chatID, callerID, nil, nil)
 
 	// Stated against the shared constant, not a literal. toolexec's ceiling is

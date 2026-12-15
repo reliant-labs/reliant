@@ -39,7 +39,7 @@ func (s *Service) GetProjectOrgMove(
 // rows of one of its orgs (so a credential bound to a third org sees none),
 // or an admin or owner of either of its orgs, asked fresh.
 func canReadMove(ctx context.Context, userID string, m *core.ProjectOrgMove) bool {
-	if authz.CanAccessPersonal(userID, m.OwnerUserID) || authz.CanAccessPersonal(userID, m.ActorUserID) {
+	if authz.CanAccessPersonal(ctx, userID, m.OwnerUserID) || authz.CanAccessPersonal(ctx, userID, m.ActorUserID) {
 		if authz.CanReadOwn(ctx, userID, &m.FromOrgID) || authz.CanReadOwn(ctx, userID, &m.ToOrgID) {
 			return true
 		}

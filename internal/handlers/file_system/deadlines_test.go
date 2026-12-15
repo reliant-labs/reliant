@@ -72,3 +72,19 @@ func TestFileSystemRPCDeadlinesOutliveTheirDaemonCommands(t *testing.T) {
 	assert.LessOrEqual(t, ms(pickerTimeoutMs)+fsRPCHeadroom, interceptorDefault,
 		"the picker's rpcs are listed as fitting the default")
 }
+
+// fileSystemGatewayRoute is the production gateway's timeout for
+// /reliant.v1.FileSystemService on the direct API host
+// (FILE_SYSTEM_ROUTE_TIMEOUT, control-plane#3731). A request deadline past it
+// lets the gateway drop a response the server is still producing.
+const fileSystemGatewayRoute = 110 * time.Second
+
+// Every FileSystemService deadline ends at least 5s inside the gateway's
+// route, so the server's classified answer (or the daemon's timeout) reaches
+// the client before the gateway gives up. CommitFileUpload was 120s.
+func TestFileSystemRPCDeadlinesFitTheGatewayRoute(t *testing.T) {
+	for procedure, deadline := range FileSystemRPCDeadlines() {
+		assert.LessOrEqual(t, deadline, fileSystemGatewayRoute-5*time.Second, procedure)
+	}
+	assert.Equal(t, 105*time.Second, FileSystemRPCDeadlines()[reliantv1connect.FileSystemServiceCommitFileUploadProcedure])
+}

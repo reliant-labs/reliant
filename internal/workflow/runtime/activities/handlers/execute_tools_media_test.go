@@ -16,13 +16,24 @@ import (
 	"golang.org/x/image/bmp"
 
 	"github.com/reliant-labs/reliant/internal/attachment"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	dbstore "github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
+
+// mediaMembers is an authz.Membership answering member (or err) for anyone.
+type mediaMembers struct {
+	member bool
+	err    error
+}
+
+func (m mediaMembers) IsMember(context.Context, string, string) (bool, bool, error) {
+	return m.member, true, m.err
+}
 
 func encodedPNG(t *testing.T, w, h int) []byte {
 	t.Helper()
@@ -103,6 +114,32 @@ func TestPersistToolMedia(t *testing.T) {
 	assert.Equal(t, int64(len(shot)), att.Size)
 	assert.Contains(t, content, "Image file: shot.png")
 	assert.Contains(t, content, "logo.svg is not shown: SVG")
+	assert.Nil(t, att.OrgID, "media of a chat in no org records none")
+
+	t.Run("media is stamped with its chat's org only for a live member", func(t *testing.T) {
+		org := "org-1"
+		inOrg := &toolExecutionContext{chat: &db.Chat{ID: "chat-1", OrgID: &org}, project: &db.Project{UserID: "user-1"}, toolName: "view", toolCallID: "call_2", chatID: "chat-1"}
+		for _, c := range []struct {
+			name       string
+			membership authz.Membership
+			want       *string
+		}{
+			{"a member", mediaMembers{member: true}, &org},
+			{"an owner who left the org", mediaMembers{}, nil},
+			{"a membership check that errors", mediaMembers{member: true, err: errors.New("control plane unreachable")}, nil},
+			{"no membership wired", nil, nil},
+		} {
+			created = nil
+			ctx := context.Background()
+			if c.membership != nil {
+				ctx = authz.WithMembership(ctx, c.membership)
+			}
+			_, ids := a.persistToolMedia(ctx, inOrg, "", []message.BinaryContent{{Path: "/w/shot.png", MIMEType: "image/png", Data: shot}}, nil)
+			require.Len(t, ids, 1, c.name)
+			require.Len(t, created, 1, c.name)
+			assert.Equal(t, c.want, created[0].OrgID, c.name)
+		}
+	})
 
 	t.Run("a tool that stored its own media is not stored twice", func(t *testing.T) {
 		created = nil
@@ -211,7 +248,7 @@ func TestToolResultImageReachesTheNextPrompt(t *testing.T) {
 	thread := chatID
 	h.CreateTestUserMessage(ctx, chatID, thread)
 
-	save := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: dbstore.NewMessageExtStore(h.Repo().ORM()), Senders: dbstore.NewThreadExtStore(h.Repo().ORM())})})
+	save := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: dbstore.NewMessageExtStore(h.Repo().ORM()), Senders: dbstore.NewThreadExtStore(h.Repo().ORM())})})
 	const callID = "toolu_view_1"
 	var assistantOut SaveMessageOutput
 	require.NoError(t, h.ExecuteActivity(save.Execute, &SaveMessageInput{
@@ -229,7 +266,7 @@ func TestToolResultImageReachesTheNextPrompt(t *testing.T) {
 		}},
 	}
 	var execOut ExecuteToolsOutput
-	require.NoError(t, h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: tools.WithChats(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: dbstore.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
+	require.NoError(t, h.ExecuteActivity(NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: dbstore.NewAgentMessageExtStore(h.Repo().ORM())}).Execute, ExecuteToolsInput{
 		ChatID: chatID, Thread: thread,
 		ToolCalls: []ToolCall{{ID: callID, Name: "view", Input: `{"file_path":"x"}`}},
 	}, &execOut))
@@ -243,7 +280,7 @@ func TestToolResultImageReachesTheNextPrompt(t *testing.T) {
 		ToolResults: protoToolResultsToMessage(execOut.ToolResults),
 	}, &toolOut))
 
-	msgs, err := LoadMessagesForLLM(ctx, h.Repo(), toolCallsOf(h.Repo()), chatID, thread, nil)
+	msgs, err := LoadMessagesForLLM(ctx, rowreads.WithRepo(h.Repo()), toolCallsOf(h.Repo()), chatID, thread, nil)
 	require.NoError(t, err)
 	var result *message.ToolResult
 	for i := range msgs {

@@ -22,9 +22,22 @@ import (
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/messageproto"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
+
+// ProjectGroupReader reads the project group a chat is started on
+// (StartChatRequest.project_group_id). store.ProjectGroupExtStore satisfies it.
+type ProjectGroupReader interface {
+	GetProjectGroup(ctx context.Context, id string) (*core.ProjectGroup, error)
+}
+
+// GroupMembers resolves a group's members for the caller.
+// projectgroups.Resolver satisfies it.
+type GroupMembers interface {
+	Resolve(ctx context.Context, userID string, groups []*core.ProjectGroup) (map[string][]projectgroups.Member, error)
+}
 
 // OrgResolver answers the org questions of chat rpcs. *orgs.Resolver is one.
 type OrgResolver interface {
@@ -39,6 +52,17 @@ type OrgResolver interface {
 type Questions interface {
 	PendingQuestionsByThread(ctx context.Context, chatID string) (map[string]*db.Question, error)
 	ListPendingQuestionsByChat(ctx context.Context, chatID string) ([]*db.Question, error)
+}
+
+// MessageWriter saves messages to an already authorized chat thread: system
+// notices, and a send's user message. Both join a transaction ctx already
+// carries. messagewrite.Service satisfies it.
+type MessageWriter interface {
+	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*core.Message, error)
+	// SaveMessageToThreadOnce saves under a caller-chosen id at most once:
+	// when a row already holds messageID it writes nothing and returns
+	// created=false with a nil message.
+	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*core.Message, bool, error)
 }
 
 // Messages reads one message by id and a thread's newest turn: the send's
@@ -100,6 +124,7 @@ type TriggerReads interface {
 
 // Repository is everything the chat handlers read and write.
 type Repository interface {
+	EnsureGeneralChatProject(ctx context.Context, userID, orgID string) (string, error)
 	// AssignUnassignedOrg stamps the caller's projects and chats that have
 	// no org with their default org (the lazy backfill, orgs.ListScope).
 	AssignUnassignedOrg(ctx context.Context, userID, orgID string) error
@@ -112,7 +137,6 @@ type Repository interface {
 	// RecordChatPersonTurn marks a launched chat attended from a person's send on.
 	RecordChatPersonTurn(ctx context.Context, chatID, userID string) error
 	SetChatDaemonBlocked(ctx context.Context, chatID string, blocked bool) error
-	SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error)
 	SetChatQueuedForMachine(ctx context.Context, chatID string, queued bool) (bool, error)
 	// MoveChatToProject moves an idle chat, with its plans, to another project.
 	MoveChatToProject(ctx context.Context, m db.ChatMove) (bool, error)
@@ -187,9 +211,6 @@ type Repository interface {
 	launch.Store
 	// GetChat is the chat read launch.Store and runs.Repository no longer
 	// carry; the handlers read it through ChatViews.
-	// GetProjectWithUserCheck is the org-aware project read the handlers and the
-	// launcher share; db.Repo delegates it to projectaccess.
-	GetProjectWithUserCheck(ctx context.Context, id string, userID string) (*db.Project, error)
 	// GetProject reads a project the handler already authorized (the
 	// workspace-machine and move-to-project paths).
 	GetProject(ctx context.Context, id string) (*db.Project, error)
@@ -228,6 +249,8 @@ type AgentMessages interface {
 // and plain columns. store.ChatExtStore satisfies it.
 type ChatRows interface {
 	GetChatRow(ctx context.Context, id string) (*db.ChatRow, error)
+	UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error
+	SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error)
 }
 
 // ChatViews reads a chat with its computed state (activity, main thread, run).

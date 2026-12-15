@@ -46,7 +46,7 @@ func TestListChatsPausedForMachine(t *testing.T) {
 	newPausedChat(t, repo, raw, "pm-ran-since", "u1", Active()) // resumed; stale mark
 	newPausedChat(t, repo, raw, "pm-archived", "u1", Paused())
 	for _, id := range []string{"pm-breaker", "pm-other-user", "pm-ran-since", "pm-archived"} {
-		changed, err := repo.SetChatPausedForMachine(ctx, id, true)
+		changed, err := store.SetChatPausedForMachine(ctx, repo.ORM(), id, true)
 		require.NoError(t, err)
 		require.True(t, changed)
 	}
@@ -75,16 +75,16 @@ func TestSetChatPausedForMachine_ClearIsAClaim(t *testing.T) {
 	ctx := context.Background()
 	newPausedChat(t, repo, raw, "pm-claim", "u1", Paused())
 
-	set, err := repo.SetChatPausedForMachine(ctx, "pm-claim", true)
+	set, err := store.SetChatPausedForMachine(ctx, repo.ORM(), "pm-claim", true)
 	require.NoError(t, err)
 	assert.True(t, set)
-	again, err := repo.SetChatPausedForMachine(ctx, "pm-claim", true)
+	again, err := store.SetChatPausedForMachine(ctx, repo.ORM(), "pm-claim", true)
 	require.NoError(t, err)
 	assert.False(t, again, "marking an already-marked chat changes nothing")
 
-	first, err := repo.SetChatPausedForMachine(ctx, "pm-claim", false)
+	first, err := store.SetChatPausedForMachine(ctx, repo.ORM(), "pm-claim", false)
 	require.NoError(t, err)
-	second, err := repo.SetChatPausedForMachine(ctx, "pm-claim", false)
+	second, err := store.SetChatPausedForMachine(ctx, repo.ORM(), "pm-claim", false)
 	require.NoError(t, err)
 	assert.True(t, first)
 	assert.False(t, second)

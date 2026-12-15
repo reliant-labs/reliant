@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,7 +33,7 @@ func TestAuthProviderReachesTheWebRuntimeConfig(t *testing.T) {
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var doc map[string]any
-			require.NoError(t, kcleval.Select(context.Background(), "deploy/kcl/testdata/web_auth_provider.k", tc.selector, &doc, project))
+			require.NoError(t, kclSelect("deploy/kcl/testdata/web_auth_provider.k", tc.selector, &doc, project))
 			require.Equal(t, "cloud", doc["AUTH_MODE"])
 			require.Equal(t, tc.want, doc["AUTH_PROVIDER"], "AUTH_PROVIDER must survive the typed runtime projection")
 		})

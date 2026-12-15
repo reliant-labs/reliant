@@ -11,6 +11,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/projectappdelete"
+	"github.com/reliant-labs/reliant/internal/projectgroups"
 )
 
 // OrgResolver answers the org questions of project rpcs. *orgs.Resolver is
@@ -118,6 +120,8 @@ type Repository interface {
 	SetRepoForgeApps(ctx context.Context, repoID string, apps []core.RepoForgeApp, complete bool) error
 
 	CreateWorktree(ctx context.Context, worktree *db.Worktree) error
+	// EnsureMainWorktree gives a new project its main worktree (idempotent).
+	EnsureMainWorktree(ctx context.Context, projectID string) error
 	ListWorktrees(ctx context.Context, filters db.WorktreeFilters) ([]*db.Worktree, error)
 	UpdateWorktree(ctx context.Context, worktree *db.Worktree) error
 	// ListFailedWorktreesForDaemon and MergeWorktreeCleanupMetadata complete
@@ -131,10 +135,29 @@ type Repository interface {
 	UpdateSetting(ctx context.Context, setting *db.Setting) error
 }
 
+// HostedAppLinks reads the hosted apps projects OWN (project_hosted_apps:
+// every hosted app belongs to one project), valid links only.
+// store.ProjectHostedAppLinkExtStore satisfies it.
+type HostedAppLinks interface {
+	ListProjectHostedAppLinks(ctx context.Context, projectIDs []string) ([]core.ProjectHostedAppLink, error)
+	// ListProjectsCreatedForApps is which of projectIDs a deploy from a
+	// local folder made: no repository, no checkout, a placeholder path.
+	ListProjectsCreatedForApps(ctx context.Context, projectIDs []string) ([]string, error)
+}
+
 // ProjectConfigs seeds a new project's config record. store.ProjectConfigExtStore
 // satisfies it.
 type ProjectConfigs interface {
 	UpsertProjectConfigRecord(ctx context.Context, rec *core.ProjectConfigRecord) error
+}
+
+// ProjectAppDeletions is the org apps a project holds, deleted, restored and
+// purged with it (project_app_deletions.go). projectappdelete.Service
+// satisfies it.
+type ProjectAppDeletions interface {
+	Delete(ctx context.Context, r projectappdelete.Request) ([]projectappdelete.AppResult, error)
+	Restore(ctx context.Context, projectID, actorUserID string) ([]projectappdelete.AppResult, error)
+	PurgeNow(ctx context.Context, r projectappdelete.Request) ([]projectappdelete.AppResult, error)
 }
 
 // ProjectPurges is a project's deletion with a restore window
@@ -170,11 +193,33 @@ type MoveLedger interface {
 	ProjectPipelineEnrolled(ctx context.Context, projectID string) (bool, error)
 }
 
+// ProjectMerges folds one project into another (MergeProjects) and previews
+// it. Neither takes the caller: the handler admits both projects (authz)
+// first, and the merge re-checks the owner and org it was admitted on.
+// store.ProjectMergeExtStore satisfies it.
+type ProjectMerges interface {
+	PreviewProjectMerge(ctx context.Context, sourceID, targetID string) (*core.ProjectMergePreview, error)
+	MergeProjects(ctx context.Context, m core.ProjectMerge) (*core.ProjectMergeResult, error)
+}
+
 // SharedProjects is the projects others shared with an org the caller is in
 // (the sharing service's list; ListProjectsWithApps). The caller passes them
 // through authz. store.ShareEventExtStore satisfies it.
 type SharedProjects interface {
 	ListSharedProjects(ctx context.Context, f core.SharedProjectFilters) ([]*core.Project, error)
+}
+
+// ProjectTagWriter replaces normalized tags only while the authorized project's
+// owner, org and visibility are unchanged and it is not scheduled for deletion.
+// store.ProjectExtStore satisfies it.
+type ProjectTagWriter interface {
+	SetProjectTagsIfAuthorized(ctx context.Context, project *core.Project, tags []string) error
+}
+
+// TagCounter counts the tags in use in an org over the projects a caller may
+// read. projectgroups.Resolver satisfies it.
+type TagCounter interface {
+	TagCounts(ctx context.Context, userID, orgID string) ([]projectgroups.TagCount, error)
 }
 
 // Router sends commands to a user's daemon. toolexec.DaemonRouter

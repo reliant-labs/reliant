@@ -28,6 +28,7 @@ func (sweepTestLease) Release()                    {}
 // apart, and the notice says so.
 func TestSweepReclaimedWorkspaceIsRestoredWithItsCaptureByEnsure(t *testing.T) {
 	testkit.Slow(t, "creates real git checkouts, reclaims one and recreates it")
+	requireSafeRemoval(t)
 	f := newEnsureFixture(t, "")
 	commitIn(t, f.root, "committed.txt")
 	write := func(rel, content string) {
@@ -58,8 +59,10 @@ func TestSweepReclaimedWorkspaceIsRestoredWithItsCaptureByEnsure(t *testing.T) {
 	r.Cwds = func(context.Context) ([]string, error) { return nil, nil }
 	r.Now = func() time.Time { return time.Now().Add(10 * 24 * time.Hour) }
 	state := t.TempDir()
+	// Auto-capture off (RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE=off): only such a
+	// pass proposes a dirty workspace for approval.
 	opts := worktreereclaim.SweepOptions{Mode: worktreereclaim.SweepOn, StateDir: state, Anchors: []string{f.project},
-		Roots: []worktreereclaim.SweepRoot{{Path: filepath.Dir(f.root), Depth: 2}}}
+		Roots: []worktreereclaim.SweepRoot{{Path: filepath.Dir(f.root), Depth: 2}}, CaptureIdle: -1}
 	ctx := context.Background()
 
 	var entry worktreereclaim.SweepEntry

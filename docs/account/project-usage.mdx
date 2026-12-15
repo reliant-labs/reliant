@@ -1,7 +1,7 @@
 ---
 title: "Project usage: what one app's hosting costs"
 sidebarTitle: "Project usage"
-description: "The Usage page shows what a single app's Reliant hosting costs this month, per environment, category and workload. AI and agent sandbox time are billed to the organization, not to a project."
+description: "The Usage page shows what a single app costs on Reliant Cloud this month, per environment, category and workload. AI and agent sandbox time are billed to the organization, not to a project."
 ---
 
 {/* verified: 2026-11-20 · sources: frontends/web Forge/Usage/ProjectUsagePage.tsx and Usage/UsageBillingPage.tsx (the one shell, on main 2026-11-21), control-plane proto/services/billing/v1/billing.proto (GetProjectCost, ListOrganizationUsage), docs/account/billing.mdx, docs/hosting/overview.mdx */}
@@ -24,7 +24,7 @@ Every figure says how it was reached. **Invoiced** means a finalized invoice cov
 
 ## How to turn it on
 
-There is nothing to enable. Deploy an environment to Reliant hosting and the page fills in as usage is measured; before that it says no hosted usage has been recorded this month. The forecast needs about a day: it isn't shown until 24 hours of usage have been measured, and it is built from the trailing seven days. Costs lag slightly, because the page includes usage up to the cost rollup's most recent run rather than to the second.
+There is nothing to enable. Deploy an environment to Reliant Cloud and the page fills in as usage is measured; before that it says no hosted usage has been recorded this month. The forecast needs about a day: it isn't shown until 24 hours of usage have been measured, and it is built from the trailing seven days. Costs lag slightly, because the page includes usage up to the cost rollup's most recent run rather than to the second.
 
 ## What isn't here
 
@@ -44,11 +44,11 @@ The page ends with a note saying that AI and agent sandbox time are billed to th
 - Hosted usage only: an environment on your own cluster, host or Docker Compose has nothing for Reliant to meter.
 - The numbers are estimates until an invoice finalizes them. Allowances for egress and observability are applied at the organization level and shared out across projects, so one project's estimate can move when another's usage changes.
 - Reading the page needs permission to read your organization's billing. If it can't be read, the page says so and points to Settings → Billing instead of showing zeros.
-- Caps and budgets apply to the organization. Your hosting agreement's monthly admission budget is described in [Hosting on Reliant](/hosting/overview#billing).
+- Caps and budgets apply to the organization. Your hosting agreement's monthly admission budget is described in [Reliant Cloud](/hosting/overview#billing).
 
 ## Related topics
 
 - [Billing, wallet & Reliant AI](/account/billing): plans, credit, top-ups and invoices
-- [Hosting on Reliant](/hosting/overview): what is billed and what a queued deploy means
+- [Reliant Cloud](/hosting/overview): what is billed and what a queued deploy means
 - [Managed Postgres](/hosting/managed-postgres): database storage and retained databases
 - [Observability billing and limits](/hosting/observability-billing)

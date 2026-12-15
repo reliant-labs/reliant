@@ -9,10 +9,8 @@
  * tour link) opens the page it names there, the tour with it, in the desktop
  * app too. Signed out (the forge brand's public demo, a landing page's
  * `?journey=forge`), there is no shell to walk: the link leaves for the demo
- * host, query kept (Forge/Demo/demoHandoff.ts).
- *
- * The demo host mounts its own `/forge/demo` (demoShellRoutes.tsx) and never
- * this.
+ * host, query kept (Forge/Demo/demoHandoff.ts), whose demo layer resolves it
+ * in place (src/demoLayer/legacyLinks.ts, using sampleTargetForDemo below).
  */
 
 import { redirect } from "@tanstack/react-router";
@@ -21,7 +19,7 @@ import { useAuthStore } from "@/store/authStore";
 
 import { consolePath, isObsNavView, withSearch, type ConsolePage } from "../Console/paths";
 import { leaveForDemo } from "../Demo/demoHandoff";
-import { SAMPLE_APP } from "./sampleApp";
+import { tourSampleApp } from "./sampleApp";
 
 /** The panel's keys that name nothing on the console: its sections and its embedded browsers. */
 const PANEL_ONLY = new Set(["section", "browser"]);
@@ -31,7 +29,7 @@ export function sampleTargetForDemo(search: Record<string, unknown>): { to: stri
   const { view, ...rest } = search;
   const page: ConsolePage = typeof view === "string" && isObsNavView(view) ? { kind: "obs-view", view } : { kind: "overview" };
   const kept = Object.fromEntries(Object.entries(rest).filter(([key, value]) => !PANEL_ONLY.has(key) && value !== undefined));
-  return { to: consolePath(SAMPLE_APP, page), search: kept };
+  return { to: consolePath(tourSampleApp(), page), search: kept };
 }
 
 /** The same, as one href (tests, links). */

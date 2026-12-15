@@ -61,9 +61,9 @@ function watchStep(id: string, entry: Record<string, unknown>, pathname?: string
 
 const openSearch = (id: string) => (step(id).route?.open as RouteTarget).search ?? {};
 
-/** The public demo host, as its boot leaves it (demoShellBoot.ts): the demo shell, and the demo's tour hooks on its own app. */
+/** A demo host, as the separate demo bundle's boot left it: forge-branded, with the demo's tour hooks on its own app. */
 function onDemoHost() {
-  resetShellForTests("demo");
+  resetShellForTests("forge");
   setDemoTourHooks({ app: "shop" });
 }
 
@@ -283,6 +283,26 @@ describe("the forge journey", () => {
         expect(step(id).route?.path, id).toBe(path);
         expect((step(id).route?.open as RouteTarget).to, id).toBe(path);
       }
+    });
+
+    it("walks the fixture world's own app in fixture mode (the hosted preview), its ids as the pack shows them, with no sample row", () => {
+      setRuntimeConfig({ FIXTURES_SCENARIO: "shop" });
+      resetShellForTests("reliant");
+      signIn();
+      expect(step("fg-intro").route?.path).toBe("/forge/p/shop");
+      expect(step("fg-trace").route?.path).toBe("/forge/p/shop/observability");
+      expect(step("fg-trace").target).toContain(`[data-trace-id='${DEMO_TRACE_ID}']`);
+      for (const [id, path] of [
+        ["fg-deployments", "/forge/p/shop/releases"],
+        ["fg-analytics", "/forge/p/shop/analytics"],
+        ["fg-tests", "/forge/p/shop/tests"],
+        ["fg-configure", "/forge/p/shop/secrets"],
+      ] as const) {
+        expect(step(id).route?.path, id).toBe(path);
+      }
+      // shop is already in the switcher: the tour adds no "shop (sample)" beside it.
+      forgeJourney.onLiveChange?.(true);
+      expect(useSampleTour.getState().active).toBe(false);
     });
 
     it("spotlights the shell nav's own anchors: the main nav, then each section's group", () => {

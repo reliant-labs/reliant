@@ -51,7 +51,7 @@ func functionCallOutputParts(result message.ToolResult) responses.ResponseFuncti
 		})
 	}
 	for _, bp := range result.BinaryParts {
-		if isImageMIMEType(bp.MIMEType) {
+		if IsImageMIMEType(bp.MIMEType) {
 			parts = append(parts, responses.ResponseFunctionCallOutputItemUnionParam{
 				OfInputImage: &responses.ResponseInputImageContentParam{
 					ImageURL: param.NewOpt(bp.DataURL()),
@@ -74,7 +74,8 @@ func functionCallOutputParts(result message.ToolResult) responses.ResponseFuncti
 	return parts
 }
 
-func isImageMIMEType(mimeType string) bool {
+// IsImageMIMEType reports whether Responses accepts the MIME type as input_image.
+func IsImageMIMEType(mimeType string) bool {
 	switch mimeType {
 	case "image/jpeg", "image/png", "image/gif", "image/webp":
 		return true

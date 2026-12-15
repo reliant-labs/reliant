@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
@@ -61,7 +62,7 @@ func (f *Firer) WithRunCanceller(c RunCanceller) *Firer {
 // WithCapacityWake lets a capped launch fire the next waiting event of its
 // scope at once (capacityWake), instead of leaving it to the redriver.
 func (f *Firer) WithCapacityWake(starter WorkflowStarter, taskQueue string) *Firer {
-	f.wake = &capacityWake{starter: starter, taskQueue: taskQueue}
+	f.wake = &capacityWake{starter: starter, taskQueue: taskQueue, now: func() time.Time { return f.now() }}
 	return f
 }
 
@@ -191,7 +192,7 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		return nil, err
 	}
 	if wait != "" {
-		return f.recordPoolWait(ctx, trigger, f.buildEvent(trigger, req), wait)
+		return f.recordPoolWait(ctx, trigger, f.buildEvent(trigger, req), wait, nil)
 	}
 	trigger = bound
 
@@ -268,7 +269,7 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		if _, err := f.recordOutcome(ctx, rec, core.TriggerEventFailed, daemonMissingDetail); err != nil {
 			return nil, err
 		}
-		return nil, nonRetryable(daemonMissingDetail, err)
+		return nil, refused(daemonMissingDetail, err)
 	}
 
 	spec, err := f.buildSpec(ctx, trigger, sched, req, decl)
@@ -287,6 +288,8 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		// record it rather than let the fire retry out with no trace.
 		return f.failPermanently(ctx, rec, fmt.Sprintf("workflow %q cannot be resolved: %v", trigger.Workflow, err), err)
 	}
+	// The activation's own caps, if it sets any, over the workflow's.
+	policy = activationPolicy(ctx, trigger, policy)
 	limits, capped, err := capacityLimits(ctx, f.pools, trigger, policy)
 	if err != nil {
 		return nil, err
@@ -303,10 +306,52 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 	}
 	ev := f.buildEvent(trigger, req)
 	ev.Definition = def
+	// The firing's place in its pool's queue, at its placement priority,
+	// resolved once and recorded on its event (also for a run its workflow
+	// places on a pool itself, which reads it from the chat's firing). A
+	// firing with no event row yet asks from behind every waiter and is
+	// enrolled once its wait writes the row.
+	turn := &poolTurn{}
+	var priority int32
+	var declared bool
+	if !resuming {
+		// A manual fire's own priority (FireRequest.PlacementPriority) is
+		// on ev until a row records it.
+		recordedOn := existing
+		if recordedOn == nil && ev.PlacementPriority != nil {
+			recordedOn = &core.TriggerEvent{PlacementPriority: ev.PlacementPriority}
+		}
+		priority, declared = placementPriority(ctx, workflows, recordedOn, trigger, func() triggerspec.Scope {
+			return ActivationScope(ctx, f.repo, trigger, decl, FilterInput{
+				Kind: string(core.TriggerEventKindSchedule), TriggerID: trigger.ID,
+				OccurredAt: req.ScheduledAt, Payload: ev.Payload, Sender: ev.Sender,
+			}.Root())
+		})
+		turn.ask = machinepool.Ask{Priority: int(priority)}
+		if existing != nil {
+			if declared && existing.PlacementPriority == nil {
+				recordPlacementPriority(ctx, f.pools, existing.ID, priority)
+			}
+			turn.ask = machinepool.EventAsk(existing.ID, int(priority))
+		}
+	}
+	var recorded *int32
+	if declared {
+		recorded = &priority
+		// The launched event row records it (launch.Event.PlacementPriority).
+		ev.PlacementPriority = recorded
+	}
+	eventID := ""
+	if existing != nil {
+		eventID = existing.ID
+	}
 	if capped {
-		row := &core.TriggerEvent{ID: uuid.NewString(), UserID: trigger.UserID, TriggerID: &trigger.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey, OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload, Outcome: core.TriggerEventPending, Definition: def}
+		row := &core.TriggerEvent{ID: uuid.NewString(), UserID: trigger.UserID, TriggerID: &trigger.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey, OccurredAt: ev.OccurredAt, CreatedAt: f.now(), Payload: ev.Payload, Outcome: core.TriggerEventPending, Definition: def, PlacementPriority: ev.PlacementPriority}
 		if existing != nil {
 			row = existing
+		} else if !resuming {
+			eventID = row.ID
+			turn.ask = machinepool.EventAsk(row.ID, int(priority))
 		}
 		capacityAdmission(ctx, policy, row, func() triggerspec.Scope {
 			return ActivationScope(ctx, f.repo, trigger, decl, FilterInput{
@@ -329,7 +374,7 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		spec.RecordExecution = f.repo.BindTriggerCapacityExecution
 		spec.PrepareExecution = f.repo.PrepareTriggerCapacityExecution
 	}
-	res, launchErr := launchOnPool(ctx, f.pools, f.launcher, trigger, ev, spec, resuming, catalog)
+	res, launchErr := launchOnPoolAs(ctx, f.pools, f.launcher, trigger, ev, spec, resuming, catalog, turn)
 	switch {
 	case errors.Is(launchErr, launch.ErrDeclined):
 		var declined *launch.DeclinedError
@@ -341,17 +386,27 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 			if capped {
 				f.wake.wakeNext(ctx, f.repo, trigger, limits, ev.Kind, ev.DedupeKey)
 			}
+			leavePoolTurn(ctx, f.pools, f.wake, f.repo, trigger, eventID, turn)
 			return &FireOutput{Outcome: string(core.TriggerEventPending), Reason: reason}, nil
 		}
 		if isPoolWaiting(reason) {
-			return f.recordPoolWait(ctx, trigger, ev, reason)
+			out, err := f.recordPoolWait(ctx, trigger, ev, reason, recorded)
+			if err == nil {
+				keepPoolTurn(ctx, f.pools, f.wake, f.repo, trigger, out.EventID, turn, capped, limits)
+			}
+			return out, err
 		}
 		return f.recordSkip(ctx, rec, reason)
 
 	case launchErr == nil:
 		// Launch recorded the launched event itself, inside the same
 		// transaction as the chat. Writing one here too would either conflict
-		// on (kind, dedupe_key) or, worse, succeed and double-count.
+		// on (kind, dedupe_key) or, worse, succeed and double-count. The
+		// placement priority is recorded on it after (once; a no-op when
+		// the waiting row already carries it).
+		if declared {
+			recordPlacementPriority(ctx, f.pools, res.EventID, priority)
+		}
 		if capped {
 			f.wake.wakeNext(ctx, f.repo, trigger, limits, ev.Kind, ev.DedupeKey)
 		}
@@ -406,7 +461,7 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		if _, err := f.recordOutcome(ctx, rec, core.TriggerEventFailed, launchErr.Error()); err != nil {
 			return nil, err
 		}
-		return nil, nonRetryable("trigger cannot launch: "+launchErr.Error(), launchErr)
+		return nil, refused("trigger cannot launch: "+launchErr.Error(), launchErr)
 	}
 
 	return nil, fmt.Errorf("launch trigger %s: %w", trigger.ID, launchErr)
@@ -607,7 +662,8 @@ func (f *Firer) buildEvent(trigger *core.Trigger, req FireRequest) launch.Event 
 			"trigger_name": trigger.Name,
 			"manual":       req.Manual,
 		},
-		Sender: scheduleSender(trigger),
+		Sender:            scheduleSender(trigger),
+		PlacementPriority: req.PlacementPriority,
 	}
 }
 
@@ -641,17 +697,18 @@ func (f *Firer) recordOutcome(
 ) (*FireOutput, error) {
 	trigger, req := rec.trigger, rec.req
 	ev := &core.TriggerEvent{
-		ID:            uuid.NewString(),
-		TriggerID:     &trigger.ID,
-		UserID:        trigger.UserID,
-		Kind:          core.TriggerEventKindSchedule,
-		DedupeKey:     req.FireWorkflowID,
-		OccurredAt:    req.ScheduledAt,
-		Payload:       f.buildEvent(trigger, req).Payload,
-		Sender:        scheduleSender(trigger),
-		Outcome:       outcome,
-		OutcomeDetail: detail,
-		Definition:    rec.def,
+		ID:                uuid.NewString(),
+		TriggerID:         &trigger.ID,
+		UserID:            trigger.UserID,
+		Kind:              core.TriggerEventKindSchedule,
+		DedupeKey:         req.FireWorkflowID,
+		OccurredAt:        req.ScheduledAt,
+		Payload:           f.buildEvent(trigger, req).Payload,
+		Sender:            scheduleSender(trigger),
+		Outcome:           outcome,
+		OutcomeDetail:     detail,
+		Definition:        rec.def,
+		PlacementPriority: req.PlacementPriority,
 	}
 	created, err := f.repo.CreateTriggerEvent(ctx, ev)
 	if err != nil {
@@ -703,7 +760,7 @@ func (f *Firer) failPermanently(ctx context.Context, rec fireRecord, detail stri
 	if _, err := f.recordOutcome(ctx, rec, core.TriggerEventFailed, detail); err != nil {
 		return nil, err
 	}
-	return nil, nonRetryable(detail, cause)
+	return nil, refused(detail, cause)
 }
 
 // refuseCreatorLeftOrg ends a fire whose trigger's creator has left its org:
@@ -745,4 +802,11 @@ func paramsToProto(params map[string]any) (map[string]*structpb.Value, error) {
 
 func nonRetryable(msg string, cause error) error {
 	return temporal.NewNonRetryableApplicationError(msg, nonRetryableFireError, cause)
+}
+
+// refused ends a fire whose verdict is already recorded on its event: the
+// trigger can never launch as written (FireRefusedErrorType). Call it only
+// after the failed outcome and its detail are written.
+func refused(msg string, cause error) error {
+	return temporal.NewNonRetryableApplicationError(msg, FireRefusedErrorType, cause)
 }

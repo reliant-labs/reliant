@@ -14,13 +14,18 @@ type Store interface {
 }
 
 // PipelineStore is the PR pipeline's state the projector keeps for enrolled
-// repositories: their enrolment and config, and each PR's pr_pipeline row.
-// *db.Repo satisfies it.
+// repositories: their enrolment and config, and their PR records.
+// pipelinestore.Repo satisfies it.
 type PipelineStore interface {
 	GetPipelineRepoByRepository(ctx context.Context, provider, repositoryID string) (*core.PipelineRepo, error)
 	GetPipelineRepo(ctx context.Context, id string) (*core.PipelineRepo, error)
 	SetPipelineRepoConfigPending(ctx context.Context, id string, version int64, p core.PipelineConfigPending) (*core.PipelineRepo, error)
 	GetPRRecordByNumber(ctx context.Context, provider, repositoryID string, number int) (*core.PRRecord, error)
+}
+
+// PRPipelineStore is each enrolled PR's pr_pipeline row, which the projector
+// creates and wakes. store.PipelinePrExtStore satisfies it.
+type PRPipelineStore interface {
 	GetPRPipeline(ctx context.Context, recordID string) (*core.PRPipeline, error)
 	EnsurePRPipeline(ctx context.Context, p core.PRPipelineNew) (*core.PRPipeline, bool, error)
 	ResetPRPipelineForHead(ctx context.Context, recordID string, version int64, head string, next core.PRPipelineNext) (*core.PRPipeline, error)

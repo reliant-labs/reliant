@@ -79,6 +79,9 @@ func connectionTx(ctx context.Context, db orm.Context, fn func(ctx context.Conte
 // concurrent first-creates for the same (owner, integration) are serialized
 // so the partial unique index is never what decides.
 func InsertUserConnection(ctx context.Context, db orm.Context, c *core.Connection, secrets []core.ConnectionSecret, ev core.ConnectionEvent) error {
+	if c.AccessMode == core.ConnectionAccessGrants && c.AuthKind != core.ConnectionAuthAPIKey && c.AuthKind != core.ConnectionAuthBasic {
+		return core.ErrGrantsModeNeedsPastedKey
+	}
 	owner := c.Owner()
 	return connectionTx(ctx, db, func(ctx context.Context) error {
 		// A personal key keeps the spelling it always had, so a replica of
@@ -99,7 +102,10 @@ func InsertUserConnection(ctx context.Context, db orm.Context, c *core.Connectio
 		if err != nil {
 			return err
 		}
-		c.IsDefault = defaults == 0
+		// A connection with allowed hosts is used only where a step names it:
+		// it never becomes the default, so it cannot take the default from
+		// (or stand in for) an existing unpinned connection.
+		c.IsDefault = defaults == 0 && c.AllowedHosts == nil
 		row, err := connectionFromCore(c)
 		if err != nil {
 			return err
@@ -180,6 +186,14 @@ func GetUserConnection(ctx context.Context, db orm.Context, userID, id string) (
 // core.ErrConnectionNotFound (missing, deleted, or not owner's).
 func GetOwnedConnection(ctx context.Context, db orm.Context, owner core.ConnectionOwner, id string) (*core.Connection, error) {
 	return selectConnection(ctx, db, false, whereConnection(ConnectionFieldID, id), whereOwned(owner))
+}
+
+// GetLiveConnection returns the live connection with this id whoever owns it,
+// or core.ErrConnectionNotFound. It reads no owner: the caller must judge the
+// caller's right against the row's own owner (its org, for an org's), never
+// against a value the request names.
+func GetLiveConnection(ctx context.Context, db orm.Context, id string) (*core.Connection, error) {
+	return selectConnection(ctx, db, false, whereConnection(ConnectionFieldID, id))
 }
 
 // ListUserConnections returns the user's live personal connections, of one
@@ -274,6 +288,9 @@ func SetDefaultOwnedConnection(ctx context.Context, db orm.Context, owner core.C
 		c, err := selectConnection(ctx, db, true, whereConnection(ConnectionFieldID, id), whereOwned(owner))
 		if err != nil {
 			return err
+		}
+		if c.AllowedHosts != nil {
+			return core.ErrConnectionPinnedNotDefault
 		}
 		// Clear first: the partial unique index allows only one default.
 		if _, err := db.Bun().NewUpdate().Model((*Connection)(nil)).
@@ -466,6 +483,7 @@ func connectionFromCore(c *core.Connection) (*Connection, error) {
 		Scopes: scopes, OauthClient: c.OAuthClient, AuthHeader: c.AuthHeader, Status: c.Status,
 		StatusReason: c.StatusReason, IsDefault: c.IsDefault, AccessExpiresAt: c.AccessExpiresAt,
 		Params: params, SenderID: c.SenderID,
+		AllowedHosts: c.AllowedHosts, AccessMode: c.AccessMode,
 	}, nil
 }
 
@@ -485,6 +503,7 @@ func connectionToCore(row *Connection) (*core.Connection, error) {
 		Params: params, Status: row.Status, StatusReason: row.StatusReason, IsDefault: row.IsDefault,
 		AccessExpiresAt: row.AccessExpiresAt, LastUsedAt: row.LastUsedAt,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt,
+		AllowedHosts: row.AllowedHosts, AccessMode: row.AccessMode,
 	}, nil
 }
 

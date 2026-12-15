@@ -34,6 +34,14 @@ const (
 	// Only the chat's owner may decide it: the machine, a Forge Change, a
 	// connection proposal, and anything unclassified.
 	Owner Role = "owner"
+	// OrgAdmin: no chat level decides it, the chat's owner included. It is
+	// decided by an owner or admin of an organization through a path of its
+	// own, which judges that role live: a control-plane credential request
+	// (internal/secretrequests). Stored on such a card, it keeps every
+	// chat-level resolve path from deciding it; a server that predates this
+	// level reads it as Owner (Stored), which still refuses every chat
+	// member but the owner, and no such server has the request's path.
+	OrgAdmin Role = "org_admin"
 )
 
 // The tools that raise an approval card (every llm/tools type implementing
@@ -49,6 +57,11 @@ const (
 	toolManageMachinePool       = "manage_machine_pool"
 	toolManageChange            = "manage_change"
 	toolProposeConnection       = "propose_connection"
+	toolSendGtmEmail            = "send_gtm_email"
+	toolCreateWorkflow          = "create_workflow"
+	toolEditWorkflow            = "edit_workflow"
+	toolWriteWorkflow           = "write_workflow"
+	toolRunWithSecrets          = "run_with_secrets"
 )
 
 // toolRoles is every card-raising tool and the level that decides its card.
@@ -71,6 +84,19 @@ var toolRoles = map[string]Role{
 	// (approval/connection_proposal.go); a collaborator approving would put
 	// their credential into the owner's run.
 	toolProposeConnection: Owner,
+	// Sending GTM email leaves Reliant through the owner's connection and
+	// requires the owner's approval for every send.
+	toolSendGtmEmail: Owner,
+	// A change to a workflow that declares secrets: it can change where a
+	// hosted secret the owner's organization allowed for that workflow is
+	// sent, so only the owner decides it.
+	toolCreateWorkflow: Owner,
+	toolEditWorkflow:   Owner,
+	toolWriteWorkflow:  Owner,
+	// Running a command with the owner's stored secrets: approving it is the
+	// use of a secret the APPROVER holds secret:use on, and the control plane
+	// checks that the approver is the chat's owner.
+	toolRunWithSecrets: Owner,
 }
 
 // Source is what raised an approval, as ApprovalCreate knows it.
@@ -85,6 +111,9 @@ type Source struct {
 	// ConnectionProposal is true for a propose_connection card, which is
 	// owner-only whatever its tool name says.
 	ConnectionProposal bool
+	// SecretUse is true for a run_with_secrets card, which is owner-only
+	// whatever its tool name says.
+	SecretUse bool
 }
 
 // For is the min_role ApprovalCreate stamps on the approval s raised.
@@ -95,7 +124,7 @@ type Source struct {
 // tool call, and the owner's decision puts both at reply. A tool call is its
 // tool's level; an unknown tool, or a tool call with no tool name, is Owner.
 func For(s Source) Role {
-	if s.ConnectionProposal {
+	if s.ConnectionProposal || s.SecretUse {
 		return Owner
 	}
 	if !s.ToolCall {
@@ -115,14 +144,15 @@ func Stored(minRole *string) Role {
 		return Owner
 	}
 	switch r := Role(*minRole); r {
-	case Reply, Manage, Owner:
+	case Reply, Manage, Owner, OrgAdmin:
 		return r
 	}
 	return Owner
 }
 
 // Allows reports whether a holder of level r may decide an approval whose
-// min_role is need. An unknown level allows nothing.
+// min_role is need. An unknown level allows nothing, and no chat level
+// (Reply, Manage, Owner) allows OrgAdmin.
 func (r Role) Allows(need Role) bool {
 	have, ok := rank(r)
 	if !ok {
@@ -146,6 +176,9 @@ func rank(r Role) (int, bool) {
 		return 2, true
 	case Owner:
 		return 3, true
+	case OrgAdmin:
+		// Above every chat level: a chat role never allows it.
+		return 4, true
 	}
 	return 0, false
 }

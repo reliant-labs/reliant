@@ -1,0 +1,19 @@
+version: "v1.42.0"
+date: "2026-11-30"
+title: "2 new features and 3 other changes"
+summary: "Every pull request merged since v1.41.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "files: upload any file into the Files tab"
+        description: "[#3665](https://github.com/reliant-labs/reliant/pull/3665)"
+      - title: "gtm: compose GTM in internal/app (gate, domain, handlers, tools, assets) + integration test"
+        description: "[#3879](https://github.com/reliant-labs/reliant/pull/3879)"
+  - title: "Changed"
+    items:
+      - title: "web: ObservabilityService's panels and service graph run on its generated hooks; paged logs and traces over its client, with relative time windows"
+        description: "[#3724](https://github.com/reliant-labs/reliant/pull/3724)"
+      - title: "feat(web): per-chat Trace tab on GetChatTrace with the GenAI steps lens (#4070)"
+        description: "[#4077](https://github.com/reliant-labs/reliant/pull/4077)"
+      - title: "web: delete flaky sampleScope.enumeration (flake:removed #4082)"
+        description: "[#4083](https://github.com/reliant-labs/reliant/pull/4083)"

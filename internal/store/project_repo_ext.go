@@ -44,6 +44,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/gitremote"
@@ -65,10 +66,14 @@ type ProjectExtra struct {
 // last_active the caller set (the generated Create keeps a caller-set
 // timestamp). A remote URL is stored without credentials.
 func InsertProject(ctx context.Context, db orm.Context, p *core.Project) error {
-	if err := CreateProject(ctx, db, projectFromCore(p)); err != nil {
-		return fmt.Errorf("failed to create project: %w", err)
-	}
-	return nil
+	// One transaction (or the caller's): a create that fails keeps the
+	// path's dismissal, and one that lands clears it.
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if err := CreateProject(ctx, db, projectFromCore(p)); err != nil {
+			return fmt.Errorf("failed to create project: %w", err)
+		}
+		return clearProjectPathDismissal(ctx, db, p.UserID, p.OrgID, p.Path)
+	})
 }
 
 // GetProject returns the project, or an error naming it when there is none.
@@ -256,7 +261,7 @@ func GetProjectWithUserCheck(ctx context.Context, db orm.Context, id, userID str
 
 // ListProjects returns the user's projects, most recently active first,
 // leaving out those scheduled for deletion (ListDeletedProjects lists them).
-// A zero limit is 100.
+// A zero limit is 100, unless All requests every match in one read.
 func ListProjects(ctx context.Context, db orm.Context, filters core.ProjectFilters) ([]*core.Project, error) {
 	limit := filters.Limit
 	if limit == 0 {
@@ -266,10 +271,11 @@ func ListProjects(ctx context.Context, db orm.Context, filters core.ProjectFilte
 	if filters.Org != nil {
 		opts = append(opts, whereOrg(ProjectFieldOrgID, filters.Org))
 	}
-	rows, err := ListProject(ctx, db, append(opts,
-		orm.WithOrderBy(ProjectFieldLastActive, orm.Desc),
-		orm.WithLimit(limit),
-		orm.WithOffset(filters.Offset))...)
+	opts = append(opts, orm.WithOrderBy(ProjectFieldLastActive, orm.Desc), orm.WithOrderBy(ProjectFieldID, orm.Asc))
+	if !filters.All {
+		opts = append(opts, orm.WithLimit(limit), orm.WithOffset(filters.Offset))
+	}
+	rows, err := ListProject(ctx, db, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list projects: %w", err)
 	}
@@ -328,6 +334,55 @@ func TouchProject(ctx context.Context, db orm.Context, id, userID string) error 
 	return err
 }
 
+// SetProjectTags replaces a project's tags (already normalized:
+// core.NormalizeProjectTags) and stamps updated_at. It checks no owner: the
+// caller decided it may change the project (authz.CanWriteProject). A
+// project that does not exist is left alone, without an error.
+func SetProjectTags(ctx context.Context, db orm.Context, id string, tags []string) error {
+	if tags == nil {
+		tags = []string{}
+	}
+	_, err := db.Bun().NewUpdate().Model((*Project)(nil)).
+		Set("tags = ?", pgdialect.Array(tags)).
+		Set("updated_at = NOW()").
+		Where("id = ?", id).
+		Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("set project tags: %w", err)
+	}
+	return nil
+}
+
+// SetProjectTagsIfAuthorized refuses a stale authorization snapshot. The update
+// predicate is checked atomically with the write, including after a concurrent
+// update of the project has committed.
+func SetProjectTagsIfAuthorized(ctx context.Context, db orm.Context, project *core.Project, tags []string) error {
+	if tags == nil {
+		tags = []string{}
+	}
+	res, err := db.Bun().NewUpdate().Model((*Project)(nil)).
+		Set("tags = ?", pgdialect.Array(tags)).
+		Set("updated_at = NOW()").
+		Where("id = ?", project.ID).
+		Where("user_id = ?", project.UserID).
+		Where("org_id IS NOT DISTINCT FROM ?", project.OrgID).
+		Where("COALESCE(visibility, '') = ?", string(project.Visibility)).
+		Where("delete_after IS NULL").
+		Where("purge_started_at IS NULL").
+		Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("set authorized project tags: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("set authorized project tags rows affected: %w", err)
+	}
+	if n == 0 {
+		return svcerr.NotFound("project")
+	}
+	return nil
+}
+
 // firstProject returns the first project matching opts, or nil when none
 // does.
 func firstProject(ctx context.Context, db orm.Context, opts ...orm.QueryOption) (*core.Project, error) {
@@ -355,30 +410,38 @@ func projectFromCore(p *core.Project) *Project {
 		CreatedAt:        p.CreatedAt,
 		UpdatedAt:        p.UpdatedAt,
 		LastActive:       p.LastActive,
+		// Never nil: bun writes a nil slice as NULL, and the column is NOT
+		// NULL (an insert stores the project with no tags).
+		Tags:              append([]string{}, p.Tags...),
+		NoCheckout:        p.NoCheckout,
+		SystemGeneralChat: p.SystemGeneralChat,
 	}
 }
 
 func projectToCore(row *Project) *core.Project {
 	return &core.Project{
-		ID:               row.ID,
-		Name:             row.Name,
-		Path:             row.Path,
-		UserID:           row.UserID,
-		Description:      row.Description,
-		IsGitRepo:        row.IsGitRepo != nil && *row.IsGitRepo,
-		DefaultBranch:    row.DefaultBranch,
-		RemoteURL:        gitremote.StripCredentialsPtr(row.RemoteURL),
-		RemoteKey:        row.RemoteKey,
-		IsForge:          row.IsForge,
-		ForgeProjectName: row.ForgeProjectName,
-		OrgID:            row.OrgID,
-		CreatedAt:        row.CreatedAt,
-		UpdatedAt:        row.UpdatedAt,
-		LastActive:       row.LastActive,
-		Visibility:       visibilityOf(row.Visibility),
-		SharedAt:         row.SharedAt,
-		DeleteAfter:      row.DeleteAfter,
-		DeletedBy:        row.DeletedBy,
-		PurgeStartedAt:   row.PurgeStartedAt,
+		ID:                row.ID,
+		Name:              row.Name,
+		Path:              row.Path,
+		UserID:            row.UserID,
+		Description:       row.Description,
+		IsGitRepo:         row.IsGitRepo != nil && *row.IsGitRepo,
+		DefaultBranch:     row.DefaultBranch,
+		RemoteURL:         gitremote.StripCredentialsPtr(row.RemoteURL),
+		RemoteKey:         row.RemoteKey,
+		IsForge:           row.IsForge,
+		ForgeProjectName:  row.ForgeProjectName,
+		OrgID:             row.OrgID,
+		CreatedAt:         row.CreatedAt,
+		UpdatedAt:         row.UpdatedAt,
+		LastActive:        row.LastActive,
+		Visibility:        visibilityOf(row.Visibility),
+		SharedAt:          row.SharedAt,
+		DeleteAfter:       row.DeleteAfter,
+		DeletedBy:         row.DeletedBy,
+		PurgeStartedAt:    row.PurgeStartedAt,
+		Tags:              append([]string(nil), row.Tags...),
+		NoCheckout:        row.NoCheckout,
+		SystemGeneralChat: row.SystemGeneralChat,
 	}
 }

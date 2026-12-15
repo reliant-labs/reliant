@@ -2,15 +2,18 @@ package daemonruntime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
@@ -190,6 +193,82 @@ func TestRecoveryAdmissionFreshCheckRetainsManagedVeto(t *testing.T) {
 	running.Store(true)
 	if err := lease.Check(context.Background()); err != errRecoveryAdmission {
 		t.Fatalf("fresh lifetime veto missing: %v", err)
+	}
+}
+
+// A lease the admitted work takes itself (worktree.ensure settling what a
+// reclaim parked in its workspace) is not refused by that work's own
+// unknown-scope admission, but still is by every other's (obs eeb11814).
+func TestRecoveryLeaseIgnoresOnlyItsOwnAdmission(t *testing.T) {
+	g := newTestRecoveryGate()
+	ws := t.TempDir()
+	own, releaseOwn, err := g.beginID(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseOwn()
+	if lease, err := g.acquireFor([]string{ws}, time.Time{}, nil); err == nil {
+		lease.Release()
+		t.Fatal("an unknown-scope admission must refuse another's lease")
+	}
+	lease, err := g.acquireFor([]string{ws}, time.Time{}, own)
+	if err != nil {
+		t.Fatalf("the admitted work's own lease was refused by its own admission: %v", err)
+	}
+	lease.Release()
+	_, releaseOther, err := g.beginID(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseOther()
+	if lease, err := g.acquireFor([]string{ws}, time.Time{}, own); err == nil {
+		lease.Release()
+		t.Fatal("other work's admission must still refuse the lease")
+	}
+	for _, name := range []string{toolexec.WorkspaceEnsureCommand, "worktree.recreate"} {
+		if !settlesOwnWorkspaceCommand(name) {
+			t.Fatal(name)
+		}
+	}
+	for _, name := range []string{"git.remove", "git.reclone", "exec.run", "worktree.delete_directory"} {
+		if settlesOwnWorkspaceCommand(name) {
+			t.Fatal("unexpected own-lease exemption", name)
+		}
+	}
+}
+
+func TestRecoveryLeaseRejectsReleasedCommandContext(t *testing.T) {
+	ws := t.TempDir()
+	ctx, release, err := beginRecoveryCommand(context.Background(), toolexec.WorkspaceEnsureCommand, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	release()
+	if lease, err := AcquireWorktreeRecovery(ctx, []string{ws}); err == nil {
+		lease.Release()
+		t.Fatal("released command context authorized a recovery lease")
+	}
+}
+
+func TestRecoveryLeaseRejectsForeignAndForgedOwners(t *testing.T) {
+	g := newTestRecoveryGate()
+	other := newTestRecoveryGate()
+	own, release, err := other.beginID(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	local, releaseLocal, err := g.beginID(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseLocal()
+	for _, owner := range []*admissionOwner{own, {gate: g, id: local.id}} {
+		if lease, err := g.acquireFor([]string{t.TempDir()}, time.Time{}, owner); err == nil {
+			lease.Release()
+			t.Fatal("foreign or forged admission capability authorized a lease")
+		}
 	}
 }
 
@@ -392,5 +471,81 @@ func TestRecoveryAdmissionGitCloneIsScopedToItsDestination(t *testing.T) {
 			}
 			t.Fatalf("clone %s admitted (%v); want the recovery refusal", payload, err)
 		}
+	}
+}
+
+// Creating a workspace is scoped to the checkout it makes and the repository
+// it adds it from, so a worktree the reclaim sweep is finalizing elsewhere on
+// the machine does not refuse it (obs 2144bc07: a create gave up after 2m30s
+// while the sweep finalized another workspace's removal). A create into the
+// workspace being finalized, from the repository a lease covers, or with a
+// payload whose paths cannot be told, still is.
+func TestRecoveryAdmissionWorktreeCreateIsScopedToItsCheckoutAndRepo(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if runtime.GOOS == "windows" {
+		t.Setenv("USERPROFILE", home)
+	}
+	repo := filepath.Join(home, "projects", "proj")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	finalizing := filepath.Join(home, ".reliant", "worktrees", "proj", "archived-1234")
+	if err := os.MkdirAll(finalizing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	payload := func(project, workspace string) []byte {
+		t.Helper()
+		p, err := json.Marshal(map[string]string{
+			"project_path": project,
+			"workspace_id": workspace,
+			"sub_path":     "proj",
+			"name":         "n",
+			"branch":       "b",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	g := newTestRecoveryGate()
+	lease, err := g.acquire([]string{finalizing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := g.begin(recoveryCommandPaths("worktree.create", payload(repo, "proj/fresh-5678")))
+	if err != nil {
+		t.Fatalf("a create of a fresh workspace was refused while %s finalizes: %v", finalizing, err)
+	}
+	done()
+
+	for name, p := range map[string][]byte{
+		"into the finalizing workspace": payload(repo, "proj/archived-1234"),
+		"no workspace":                  payload(repo, ""),
+		"workspace leaving the root":    payload(repo, "../escape"),
+		"repository not a checkout":     payload(filepath.Join(home, "missing"), "proj/fresh-5678"),
+		"not json":                      []byte("{"),
+	} {
+		if done, err := g.begin(recoveryCommandPaths("worktree.create", p)); !errors.Is(err, errRecoveryAdmission) {
+			if err == nil {
+				done()
+			}
+			t.Fatalf("create %s admitted (%v); want the recovery refusal", name, err)
+		}
+	}
+	lease.Release()
+
+	// A lease over the repository itself refuses a create from it.
+	repoLease, err := g.acquire([]string{repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repoLease.Release()
+	if done, err := g.begin(recoveryCommandPaths("worktree.create", payload(repo, "proj/fresh-5678"))); !errors.Is(err, errRecoveryAdmission) {
+		if err == nil {
+			done()
+		}
+		t.Fatalf("create from a leased repository admitted (%v)", err)
 	}
 }

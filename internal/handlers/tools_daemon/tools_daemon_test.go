@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -20,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	typedconfig "github.com/reliant-labs/reliant/pkg/config"
@@ -30,12 +33,13 @@ import (
 // repo exercises the in-memory routing alone.
 func newTestService(repo Repository, checkouts ...MachineCheckouts) *Service {
 	var co MachineCheckouts = &MockMachineCheckouts{}
-	deps := Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo}
+	deps := Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo, Access: projectaccesstest.For(repo)}
 	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
 		// A real repository also gets the stores over its database, as the
 		// composition root wires them; a fake gets none, so the writes it
 		// would observe go through newTestServiceWithLeases.
 		co = store.NewProjectDaemonDetachmentExtStore(r.ORM())
+		deps.Dismissals = store.NewProjectPathDismissalExtStore(r.ORM())
 		deps.Attachments, deps.LocalModels = realLeases(r)
 		deps.Projects, deps.Installs = store.NewProjectExtStore(r.ORM()), store.NewProjectDaemonExtStore(r.ORM())
 		deps.Refetch = chatupdates.NewFromORM(r.ORM(), r.ORM(), nil)
@@ -84,7 +88,7 @@ func newTestServiceWithLeases(repo Repository, leases Attachments, models LocalM
 	if p, ok := repo.(ProjectLookups); ok {
 		projects = p
 	}
-	return newService(Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo, Projects: projects, Installs: noInstalls(), Refetch: &MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }}, Attachments: leases, LocalModels: models, Checkouts: &MockMachineCheckouts{}, Pools: poolsOf(repo)})
+	return newService(Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo, Projects: projects, Access: projectaccesstest.For(repo), Installs: noInstalls(), Refetch: &MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }}, Attachments: leases, LocalModels: models, Checkouts: &MockMachineCheckouts{}, Pools: poolsOf(repo)})
 }
 
 // realLeases is the generated stores over a real database: what the composition
@@ -106,7 +110,7 @@ func TestToolsDaemonServiceCloseIsIdempotent(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	svc.Close()
 	svc.Close()
 }
@@ -115,7 +119,7 @@ func TestSendDaemonCommandCancelsInFlightCommandWhenCallerContextEnds(t *testing
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	defer svc.Close()
 
 	conn := &daemonConnection{
@@ -162,7 +166,7 @@ func TestSendDaemonCommandCancelsInFlightCommandWhenCallerContextEnds(t *testing
 func TestSendDaemonCommandToDaemon_ReachesTheNamedDaemonNotTheDefault(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	defer svc.Close()
 
 	newConn := func(daemonType string) *daemonConnection {
@@ -403,7 +407,7 @@ func TestHandleProjectDiscoveryCreatesProjectAndRequestsConfig(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	defer svc.Close()
 
 	daemonID := uuid.New().String()
@@ -455,7 +459,7 @@ func TestHandleProjectDiscoveryCreatesProjectAndRequestsConfig(t *testing.T) {
 	require.True(t, sawLoad)
 	require.True(t, sawWatch)
 
-	reloadedDaemon, err := repo.GetDaemon(context.Background(), daemonID)
+	reloadedDaemon, err := store.GetDaemon(context.Background(), repo.ORM(), daemonID)
 	require.NoError(t, err)
 	require.NotNil(t, reloadedDaemon.ProjectPaths)
 
@@ -468,7 +472,7 @@ func TestHandleLoadProjectConfigsResponsePersistsSnapshotAndTracksState(t *testi
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	defer svc.Close()
 
 	daemonID := uuid.New().String()
@@ -536,7 +540,7 @@ func TestHandleProjectConfigDeltaStaleGuardAndReloadRequest(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	defer svc.Close()
 
 	now := time.Now().UTC()
@@ -613,7 +617,7 @@ func TestPR5Smoke_ConfigSyncCancelDisconnectReconnect(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	defer svc.Close()
 
 	ctx := context.Background()
@@ -714,7 +718,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 		repo, cleanup := db.SetupTestDB(t)
 		defer cleanup()
 
-		svc := newTestService(repo)
+		svc := newTestService(rowreads.WithRepo(repo))
 		defer svc.Close()
 
 		conn := &daemonConnection{userID: "test-user", daemonID: uuid.New().String(), done: make(chan struct{})}
@@ -729,7 +733,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 		repo, cleanup := db.SetupTestDB(t)
 		defer cleanup()
 
-		svc := newTestService(repo)
+		svc := newTestService(rowreads.WithRepo(repo))
 		defer svc.Close()
 
 		conn := &daemonConnection{userID: "test-user", daemonID: uuid.New().String(), done: make(chan struct{})}
@@ -746,7 +750,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 		repo, cleanup := db.SetupTestDB(t)
 		defer cleanup()
 
-		svc := newTestService(repo)
+		svc := newTestService(rowreads.WithRepo(repo))
 		defer svc.Close()
 
 		conn := &daemonConnection{userID: "test-user", daemonID: uuid.New().String(), done: make(chan struct{})}
@@ -763,7 +767,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 		repo, cleanup := db.SetupTestDB(t)
 		defer cleanup()
 
-		svc := newTestService(repo)
+		svc := newTestService(rowreads.WithRepo(repo))
 		defer svc.Close()
 
 		ctx := context.Background()
@@ -835,7 +839,7 @@ func TestHandleDaemonCommandFailed(t *testing.T) {
 		repo, cleanup := db.SetupTestDB(t)
 		defer cleanup()
 
-		svc := newTestService(repo)
+		svc := newTestService(rowreads.WithRepo(repo))
 		defer svc.Close()
 
 		conn := &daemonConnection{userID: "test-user", daemonID: uuid.New().String(), done: make(chan struct{})}
@@ -850,7 +854,7 @@ func TestHandleDaemonCommandFailed(t *testing.T) {
 		repo, cleanup := db.SetupTestDB(t)
 		defer cleanup()
 
-		svc := newTestService(repo)
+		svc := newTestService(rowreads.WithRepo(repo))
 		defer svc.Close()
 
 		ctx := context.Background()
@@ -898,7 +902,7 @@ func TestHasConnectedDaemonsForUser(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	defer svc.Close()
 
 	const userID = "user-x"
@@ -942,7 +946,7 @@ func TestSweepStaleConnectionsRemovesHalfOpenAndFiresListeners(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	defer svc.Close()
 
 	// Inject a controllable clock so we can age connections without sleeping.
@@ -1032,7 +1036,7 @@ func TestSweepStaleConnectionsSkipsRecentlyRegistered(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	defer svc.Close()
 
 	baseTime := time.Date(2026, 5, 30, 12, 0, 0, 0, time.UTC)
@@ -1063,7 +1067,7 @@ func TestTouchDaemonsForUserBumpsOnlyMatchingUser(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(repo)
+	svc := newTestService(rowreads.WithRepo(repo))
 	defer svc.Close()
 
 	stale := time.Now().Add(-1 * time.Hour).UTC()

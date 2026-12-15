@@ -18,7 +18,9 @@ import type { Dashboard, Panel, PanelResult } from "@/services/controlPlane/obse
 
 import { demoAudience, demoAudienceTotals } from "../model/audience";
 import { demoActivity, weekStart } from "../model/audienceActivity";
-import { PRODUCT_ANALYTICS_ANSWERS, usersHistoryStart } from "../model/productAnalytics";
+import { CONSOLE_ANALYTICS_PANELS, PRODUCT_ANALYTICS_ANSWERS, usersHistoryStart } from "../model/productAnalytics";
+import { EVENTS_PANEL } from "@/components/Forge/Analytics/EventsMetricsPage";
+import { ANALYTICS_DAILY_PANEL, ANALYTICS_TOTALS_PANEL, dailySeries, rowNumber } from "@/components/Forge/Workloads/landing/overviewAnalyticsModel";
 import { createShopApi } from "../model/shopApi";
 import { DAY, DEMO_ENV_IDS, demoNow, HOUR, resetDemoNowForTests } from "../shopStory";
 
@@ -284,5 +286,38 @@ describe.each(WHEN)("the product analytics dashboards, %s", (_when, at) => {
     const first = await read("users", "dau-wau-mau", week);
     api = createShopApi(NOW);
     expect(JSON.stringify(await read("users", "dau-wau-mau", week))).toBe(JSON.stringify(first));
+  });
+
+  it("answers the console's own product_events reads (the Overview's Analytics box, Events & metrics) as Users and Product do", async () => {
+    // The ids the pack answers are the console's.
+    expect([...CONSOLE_ANALYTICS_PANELS].sort()).toEqual([ANALYTICS_TOTALS_PANEL.id, ANALYTICS_DAILY_PANEL.id, EVENTS_PANEL.id].sort());
+    // As the console asks: no dashboard, the box's 7 days.
+    const consoleRead = (panel: Panel, window = week) => api.queryPanel({ orgId: "org-acme", projectId: "shop", envIds: [], filters: [], window, panel, services: [], stepSeconds: 0 });
+
+    const totals = await consoleRead(ANALYTICS_TOTALS_PANEL);
+    const users = rowNumber(totals, "users");
+    expect(users).toBeGreaterThan(0);
+    expect(users).toBe(figure(await read("users", "active", week)));
+    // The events the active users sent: what the Most active users table adds up, within every event sent.
+    const sent = rowNumber(totals, "events")!;
+    const allEvents = sum(column(await read("product", "events-by-name", week), "Events"));
+    expect(sent).toBeGreaterThan(0);
+    expect(sent).toBeLessThanOrEqual(allEvents);
+    // The week before has users too, so the box shows its change.
+    expect(rowNumber(await consoleRead(ANALYTICS_TOTALS_PANEL, { startMs: week.startMs - 7 * DAY, endMs: week.startMs }), "users")).toBeGreaterThan(0);
+
+    const daily = dailySeries(await consoleRead(ANALYTICS_DAILY_PANEL));
+    const trend = (await read("users", "active", week, [], true)).series[0];
+    expect(daily.values.length).toBeGreaterThan(0);
+    expect(daily).toEqual({ timestamps: trend.timestamps, values: trend.values });
+
+    const catalog = await consoleRead(EVENTS_PANEL);
+    const byName = await read("product", "events-by-name", week);
+    expect(catalog.rows.map((r) => [r.group.event, r.values[catalog.columns.indexOf("events")]])).toEqual(byName.rows.map((r) => [r.group.Event, r.values[0]]));
+    for (const row of catalog.rows) {
+      const lastSeen = row.values[catalog.columns.indexOf("last_seen")]! * 1000;
+      expect(lastSeen, row.group.event).toBeGreaterThanOrEqual(week.startMs);
+      expect(lastSeen, row.group.event).toBeLessThan(week.endMs);
+    }
   });
 });

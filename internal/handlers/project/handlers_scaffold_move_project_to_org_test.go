@@ -107,7 +107,7 @@ func (f *moveFixture) service(t *testing.T, gateOn bool) *project.Service {
 		return nil
 	}}
 	gates := &configv1.OrgsConfig{ProjectMovesEnabled: gateOn}
-	return project.NewTestProject(t, withDeps(project.Deps{Repo: repo, Projects: projectaccesstest.For(repo), Ledger: repoLedger, OrgRollout: gates, Moves: starter}))
+	return project.NewTestProject(t, withDeps(project.Deps{Merges: &project.MockProjectMerges{}, Repo: repo, Projects: projectaccesstest.For(repo), Ledger: repoLedger, OrgRollout: gates, Moves: starter}))
 }
 
 func personIn(t *testing.T, m authz.Membership) context.Context {

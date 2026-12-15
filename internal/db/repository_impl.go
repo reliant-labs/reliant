@@ -19,7 +19,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/planning"
-	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
@@ -871,17 +870,23 @@ func (r *Repo) CreateApproval(ctx context.Context, approval *Approval) error {
 	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
 }
 
-// GetApproval retrieves an approval by ID
+// GetApproval retrieves an approval by ID.
+//
+// Deprecated: use store.GetApproval with r.ORM().
 func (r *Repo) GetApproval(ctx context.Context, id string) (*Approval, error) {
 	return store.GetApproval(ctx, r.ORM(), id)
 }
 
-// ListPendingApprovalsByChat retrieves all pending approvals for a chat
+// ListPendingApprovalsByChat retrieves all pending approvals for a chat.
+//
+// Deprecated: use store.ListPendingApprovalsByChat with r.ORM().
 func (r *Repo) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*Approval, error) {
 	return store.ListPendingApprovalsByChat(ctx, r.ORM(), chatID)
 }
 
-// ListApprovalsByChat retrieves all approvals for a chat (including resolved)
+// ListApprovalsByChat retrieves all approvals for a chat (including resolved).
+//
+// Deprecated: use store.ListApprovalsByChat with r.ORM().
 func (r *Repo) ListApprovalsByChat(ctx context.Context, chatID string) ([]*Approval, error) {
 	return store.ListApprovalsByChat(ctx, r.ORM(), chatID)
 }
@@ -899,7 +904,7 @@ func (r *Repo) UpdateApprovalStatus(ctx context.Context, id string, status int32
 	}
 
 	// Look up the approval to get chatID for activity emission
-	approval, err := r.GetApproval(ctx, id)
+	approval, err := store.GetApproval(ctx, r.ORM(), id)
 	if err != nil {
 		return err
 	}
@@ -928,14 +933,6 @@ func (r *Repo) CreateProject(ctx context.Context, project *Project) error {
 	return store.InsertProject(ctx, r.ORM(), project)
 }
 
-func (r *Repo) GetProject(ctx context.Context, id string) (*Project, error) {
-	if id == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-
-	return store.GetProject(ctx, r.ORM(), id)
-}
-
 // ListProjectsByIDs returns the projects with these ids in one query; an id
 // with no project is absent. It checks no owner: the caller decides each row.
 func (r *Repo) ListProjectsByIDs(ctx context.Context, ids []string) ([]*Project, error) {
@@ -962,10 +959,6 @@ func (r *Repo) GetProjectByRemoteURLAndUser(ctx context.Context, remoteURL, user
 	}
 
 	return store.GetProjectByRemoteURLAndUser(ctx, r.ORM(), remoteURL, userID)
-}
-
-func (r *Repo) GetProjectWithUserCheck(ctx context.Context, id string, userID string) (*Project, error) {
-	return projectaccess.NewFromORM(r.ORM()).GetProjectWithUserCheck(ctx, id, userID)
 }
 
 // AssignUnassignedOrg gives userID's projects and chats that have no org yet
@@ -1352,17 +1345,6 @@ func (r *Repo) UpsertDaemon(ctx context.Context, daemon *Daemon) error {
 	return nil
 }
 
-func (r *Repo) GetDaemon(ctx context.Context, id string) (*Daemon, error) {
-	if id == "" {
-		return nil, fmt.Errorf("daemon ID cannot be empty")
-	}
-	d, err := store.GetDaemon(ctx, r.ORM(), id)
-	if err != nil && !svcerr.IsNotFound(err) {
-		return nil, fmt.Errorf("failed to get daemon %s: %w", id, err)
-	}
-	return d, err
-}
-
 // ApplyDaemonLifecycle mirrors one control-plane lifecycle event onto an
 // existing daemons row.
 //
@@ -1667,6 +1649,16 @@ func (r *Repo) projectConfigColumn(ctx context.Context, column, projectID string
 	return value, nil
 }
 
+// EnsureMainWorktree gives the project its main worktree when it has none
+// (store.EnsureMainWorktree). Every path that creates a project calls it.
+func (r *Repo) EnsureMainWorktree(ctx context.Context, projectID string) error {
+	if projectID == "" {
+		return fmt.Errorf("project ID cannot be empty")
+	}
+	_, err := store.EnsureMainWorktree(ctx, r.ORM(), projectID, time.Now().UTC())
+	return err
+}
+
 func (r *Repo) CreateWorktree(ctx context.Context, worktree *Worktree) error {
 	if worktree == nil {
 		return fmt.Errorf("worktree cannot be nil")
@@ -1699,13 +1691,6 @@ func (r *Repo) CreateWorktree(ctx context.Context, worktree *Worktree) error {
 		}
 		return store.InsertWorktree(txCtx, r.ORM(), worktree)
 	})
-}
-
-func (r *Repo) GetWorktree(ctx context.Context, id string) (*Worktree, error) {
-	if id == "" {
-		return nil, fmt.Errorf("worktree ID cannot be empty")
-	}
-	return store.GetWorktree(ctx, r.ORM(), id)
 }
 
 // GetLiveWorktreeByName returns the project's unarchived worktree called
@@ -1802,94 +1787,6 @@ func (r *Repo) UnarchiveWorktree(ctx context.Context, id string) error {
 		return fmt.Errorf("worktree ID cannot be empty")
 	}
 	return store.UnarchiveWorktree(ctx, r.ORM(), id)
-}
-
-// =============================================================================
-// Repos (nested git repositories within a project)
-// =============================================================================
-
-func (r *Repo) CreateRepo(ctx context.Context, repo *core.Repo) error {
-	if repo == nil {
-		return fmt.Errorf("repo cannot be nil")
-	}
-	if repo.ID == "" {
-		return fmt.Errorf("repo ID cannot be empty")
-	}
-	if repo.ProjectID == "" {
-		return fmt.Errorf("repo project_id cannot be empty")
-	}
-	return store.InsertRepo(ctx, r.ORM(), repo)
-}
-
-func (r *Repo) GetRepo(ctx context.Context, id string) (*core.Repo, error) {
-	if id == "" {
-		return nil, fmt.Errorf("repo ID cannot be empty")
-	}
-	return store.GetRepo(ctx, r.ORM(), id)
-}
-
-func (r *Repo) GetRepoByProjectAndPath(ctx context.Context, projectID, relativePath string) (*core.Repo, error) {
-	if projectID == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-	return store.GetRepoByProjectAndPath(ctx, r.ORM(), projectID, relativePath)
-}
-
-func (r *Repo) ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error) {
-	if projectID == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-	return store.ListReposByProject(ctx, r.ORM(), projectID)
-}
-
-func (r *Repo) DeleteRepo(ctx context.Context, id string) error {
-	if id == "" {
-		return fmt.Errorf("repo ID cannot be empty")
-	}
-	return store.RemoveRepo(ctx, r.ORM(), id)
-}
-
-// SetRepoForgeApps records the forge apps a daemon found in a repo
-// (repo_forge_apps). complete (the daemon's walk covered the repo) replaces
-// the set and stamps repos.forge_apps_scanned_at; a partial walk only adds and
-// renames, since what it did not reach may still be there. A repo deleted
-// meanwhile is a no-op.
-func (r *Repo) SetRepoForgeApps(ctx context.Context, repoID string, apps []core.RepoForgeApp, complete bool) error {
-	if repoID == "" {
-		return fmt.Errorf("repo ID cannot be empty")
-	}
-	// ReadCommitted: the repo's row lock, taken first, is what serializes
-	// two reports for one repo.
-	return r.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		return store.SetRepoForgeApps(ctx, r.ORM(), repoID, apps, complete)
-	})
-}
-
-// ListRepoForgeAppsByProject returns every forge app recorded in the
-// project's repos, ordered by repo and subpath.
-func (r *Repo) ListRepoForgeAppsByProject(ctx context.Context, projectID string) ([]core.RepoForgeApp, error) {
-	if projectID == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-	return store.ListRepoForgeAppsByProject(ctx, r.ORM(), projectID)
-}
-
-// ListReposHoldingForgeApp returns the repos of projectIDs in which a forge
-// app named name is recorded (repo_forge_apps), ordered by project and path.
-func (r *Repo) ListReposHoldingForgeApp(ctx context.Context, name string, projectIDs []string) ([]*core.Repo, error) {
-	return store.ListReposHoldingForgeApp(ctx, r.ORM(), name, projectIDs)
-}
-
-// ListReposByProjects returns the repos of every project in projectIDs, by
-// project and relative path: one read for a list of projects.
-func (r *Repo) ListReposByProjects(ctx context.Context, projectIDs []string) ([]*core.Repo, error) {
-	return store.ListReposByProjects(ctx, r.ORM(), projectIDs)
-}
-
-// ListRepoForgeAppsByProjects returns every forge app recorded in the repos
-// of every project in projectIDs, ordered by repo and subpath.
-func (r *Repo) ListRepoForgeAppsByProjects(ctx context.Context, projectIDs []string) ([]core.RepoForgeApp, error) {
-	return store.ListRepoForgeAppsByProjects(ctx, r.ORM(), projectIDs)
 }
 
 func (r *Repo) CreateSetting(ctx context.Context, setting *Setting) error {
@@ -2879,6 +2776,25 @@ func (r *Repo) ClaimRunEvents(ctx context.Context, now, leaseUntil time.Time, ma
 	return store.ClaimRunEvents(ctx, r.ORM(), now, leaseUntil, max)
 }
 
+// FiringsSinceLastSuccess returns each trigger's firings since its newest
+// success, newest first, capped at perTrigger: the current failure episode.
+// The events carry no body (payload, sender, origin): an episode is counted.
+//
+// Deprecated: use store.TriggerEventExtStore.FiringsSinceLastSuccess.
+func (r *Repo) FiringsSinceLastSuccess(ctx context.Context, userID string, triggerIDs []string, perTrigger int) (map[string][]*core.TriggerEventWithRun, error) {
+	if userID == "" {
+		return nil, fmt.Errorf("user ID cannot be empty")
+	}
+	return store.FiringsSinceLastSuccess(ctx, r.ORM(), userID, triggerIDs, perTrigger)
+}
+
+// PriorTriggerFailures returns, for each triggerIDs[i], when its newest failed
+// firing in [before[i]-window, before[i]) occurred, nil when none
+// (store.PriorTriggerFailures).
+func (r *Repo) PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error) {
+	return store.PriorTriggerFailures(ctx, r.ORM(), userID, triggerIDs, before, window)
+}
+
 // ClaimPendingTriggerEvent is store.ClaimPendingTriggerEvent.
 //
 // Deprecated: use store.TriggerEventExtStore.ClaimPendingTriggerEvent; a launch reads the
@@ -2948,13 +2864,6 @@ func (r *Repo) CreateThread(ctx context.Context, thread *Thread) (*Thread, error
 		return nil, fmt.Errorf("chat ID cannot be empty")
 	}
 	return store.InsertThread(ctx, r.ORM(), thread)
-}
-
-func (r *Repo) GetThread(ctx context.Context, id string) (*Thread, error) {
-	if id == "" {
-		return nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	return store.GetThread(ctx, r.ORM(), id)
 }
 
 func (r *Repo) GetRootThread(ctx context.Context, chatID string) (*Thread, error) {

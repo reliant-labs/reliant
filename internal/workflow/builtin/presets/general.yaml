@@ -19,6 +19,4 @@ params:
   - git
   - ux
   tools:
-  - tag:coding:default   # Focused default toolset (~18 tools)
-  - mcp__reliant-docs__search_reliant          # Reliant docs search
-  - mcp__reliant-docs__query_docs_filesystem_reliant  # Reliant docs filesystem
+  - tag:coding:core      # what most turns use; the rest of tag:coding:default is one load_tool away

@@ -17,6 +17,8 @@ export interface MessageActionsSheetAction {
   onSelect: () => void;
   danger?: boolean;
   disabled?: boolean;
+  /** A toggle's state (a chosen thumb), as `aria-pressed`. Absent: not a toggle. */
+  pressed?: boolean;
 }
 
 interface MessageActionsSheetProps {
@@ -157,6 +159,7 @@ export function MessageActionsSheet({
               key={action.key}
               type="button"
               disabled={action.disabled}
+              aria-pressed={action.pressed}
               onClick={() => {
                 if (action.disabled) return;
                 action.onSelect();

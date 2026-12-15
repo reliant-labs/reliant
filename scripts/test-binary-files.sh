@@ -131,6 +131,37 @@ git add -A
 check
 if [ "${RC}" -eq 1 ] && [[ "${OUT}" == *"bin/tool: binary file"* ]]; then pass "exit 1 naming bin/tool"; else fail "exit ${RC}: ${OUT}"; fi
 
+echo "check-binary-files: a staged merge is judged against the merged branch, not file by file of it"
+# obs dfb92980: merging main staged 1779 files, and the guard spent ~2 minutes
+# reading each one. What main brought in is main's gate's to judge; what this
+# branch carries, and what the merge itself stages, is still judged here.
+new_repo merge-staged
+echo 'feature' >feature.txt
+elf bin/feature-tool
+git add -A && git commit -qm "feature adds a binary" --no-verify
+git checkout -q main
+for i in 1 2 3 4 5; do echo "main ${i}" >"main-${i}.txt"; done
+elf vendor/main-tool
+git add -A && git commit -qm "main moves"
+git checkout -q feature
+git merge -q --no-ff --no-commit main
+check
+if [ "${RC}" -eq 1 ] && [[ "${OUT}" == *"bin/feature-tool: binary file"* ]] && [[ "${OUT}" != *"main-tool"* ]] \
+    && [[ "${OUT}" == *"against the merged branch"* ]]; then
+    pass "exit 1 naming the branch's own binary, not main's"
+else fail "exit ${RC}: ${OUT}"; fi
+git rm -q --cached bin/feature-tool && rm bin/feature-tool
+elf resolved.bin
+git add resolved.bin
+check
+if [ "${RC}" -eq 1 ] && [[ "${OUT}" == *"resolved.bin: binary file"* ]]; then pass "a binary the merge stages itself is caught"; else fail "exit ${RC}: ${OUT}"; fi
+git rm -q --cached resolved.bin && rm resolved.bin
+check
+if [ "${RC}" -eq 0 ] && [[ "${OUT}" == *"1 added or modified file(s) in the staged merge"* ]]; then
+    pass "only the branch's own file is read (main's six are not)"
+else fail "exit ${RC}: ${OUT}"; fi
+git merge --abort
+
 echo "check-binary-files: it fails loudly when it cannot run"
 new_repo broken
 check --range no-such-ref HEAD

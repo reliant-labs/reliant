@@ -42,7 +42,7 @@ func newApprovalFixture(t *testing.T, names ...string) (*approvalFixture, map[st
 		write(t, filepath.Join(p, "a.txt"), "uncommitted "+n+"\n")
 		paths = append(paths, p)
 	}
-	rep := s.r.SweepMachine(a.ctx, s.opts(SweepOn))
+	rep := s.r.SweepMachine(a.ctx, a.opts(SweepOn))
 	got := map[string]SweepEntry{}
 	for i, p := range paths {
 		e := entryFor(t, rep, p)
@@ -52,6 +52,14 @@ func newApprovalFixture(t *testing.T, names ...string) (*approvalFixture, map[st
 		got[names[i]] = e
 	}
 	return a, got
+}
+
+// opts are the fixture's passes with auto-capture off: an approval command
+// acts only on a proposal, and only such a pass proposes one.
+func (a *approvalFixture) opts(mode SweepMode) SweepOptions {
+	o := a.sweepFixture.opts(mode)
+	o.CaptureIdle = -1
+	return o
 }
 
 func (a *approvalFixture) commandFor(e SweepEntry) ApprovalCommand {
@@ -87,6 +95,7 @@ func (a *approvalFixture) approve(t *testing.T, cmd ApprovalCommand) (ApprovalRe
 // only by an entry written into approvals.json, is untouched. Who approved is
 // recorded in the journal and the command results.
 func TestApprovalCommandRemovesExactlyTheApprovedWorktree(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~120 git processes")
 	a, e := newApprovalFixture(t, "approved", "forged")
@@ -181,6 +190,7 @@ func TestForgedApprovalsFileDeletesNothing(t *testing.T) {
 // and any failure refuses, keeps the worktree as it was, and puts the
 // proposal back in front of the person with the reason.
 func TestApprovalCommandRefuses(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	cases := []struct {
 		name   string
@@ -285,6 +295,7 @@ func TestPrepareApprovalCommandRefusesAtOnce(t *testing.T) {
 // Sending the same approval again does nothing again: while its removal
 // runs, and after it, the command answers what it answered before.
 func TestApprovalCommandReplayIsIdempotent(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~90 git processes")
 	a, es := newApprovalFixture(t, "wip")
@@ -358,6 +369,7 @@ func TestApprovalCommandAuthorizesTheStateNotTheKey(t *testing.T) {
 // reclaimed, the refused one as the same proposal, undecided again with why;
 // the third is unchanged in the report and in what the Inbox lists.
 func TestApprovalCommandAmendsOnlyItsOwnProposals(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~150 git processes")
 	a, e := newApprovalFixture(t, "removed", "refused", "untouched")
@@ -448,6 +460,7 @@ func TestApprovalCommandAmendsOnlyItsOwnProposals(t *testing.T) {
 // the cause has gone; the authority it carried is spent. A new Inbox decision,
 // a new command issued after it, is what removes the worktree.
 func TestApprovalCommandRefusalIsFinalForItsCommand(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~110 git processes")
 	a, es := newApprovalFixture(t, "wip")
@@ -484,6 +497,7 @@ func TestApprovalCommandRefusalIsFinalForItsCommand(t *testing.T) {
 // An older decision delivered after a newer one never acts: not after the
 // newer one was refused, and not while it is being carried out.
 func TestApprovalCommandOlderThanTheNewestIsSuperseded(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~110 git processes")
 	a, es := newApprovalFixture(t, "refused", "running")

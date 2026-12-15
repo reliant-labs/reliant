@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -40,7 +41,7 @@ const commandsName = "commands"
 // New builds a limiter for this process: thread limits sized to this machine
 // (Size), and the delegated cgroup subtree when there is one.
 func New(cfg Config) *Limiter {
-	l := &Limiter{}
+	l := &Limiter{goTrees: newGoTreePolicy(cfg)}
 	var rl unix.Rlimit
 	nproc := 0
 	// RLIMIT_NPROC does not apply to root.
@@ -213,11 +214,14 @@ var enableSubtreePids = func(dir string) error {
 
 func (t *Tree) prepareCgroup(cmd *exec.Cmd, seq uint64) {
 	l := t.l
-	// A command entering new namespaces (credsandbox) is left in the
-	// daemon's cgroup: clone3 into a cgroup together with CLONE_NEWUSER is
-	// not a combination worth risking on a command that must start. It gets
-	// the RLIMIT_NPROC reserve instead.
-	if cmd.SysProcAttr != nil && cmd.SysProcAttr.Cloneflags != 0 {
+	// A command entering new namespaces (credsandbox: every `credentials:
+	// none` command, so every PR check) gets a cgroup like any other: it
+	// used to be left in the daemon's own cgroup, with no limit of its own,
+	// no kill of its whole tree and no CPU weight (reliant bug 1d53f12a).
+	// clone3 takes CLONE_INTO_CGROUP with CLONE_NEWUSER (Linux 5.7+); a
+	// kernel that refuses it once is not asked again, and those commands
+	// get the RLIMIT_NPROC reserve as before (Start, cloneIntoCgroupFailed).
+	if enters(cmd) && cloneIntoCgroupRefused.Load() {
 		l.sweepOwn()
 		return
 	}
@@ -231,6 +235,7 @@ func (t *Tree) prepareCgroup(cmd *exec.Cmd, seq uint64) {
 		l.drop(dir)
 		return
 	}
+	t.weigh(dir)
 	if l.commands != l.root {
 		t.sharedRefused, _ = refusals(l.commands)
 	}
@@ -298,6 +303,70 @@ func (t *Tree) recreateCgroup(cmd *exec.Cmd, err error) {
 	t.prepareCgroup(cmd, cgroupSeq.Add(1))
 	logging.Warn("proctree: a command's cgroup was removed before the command started in it; starting it again in a new one",
 		"chat_id", t.owner.ChatID, "command", t.owner.Command, "removed", gone, "cgroup", t.dir, "error", err)
+}
+
+// cloneIntoCgroupRefused is set once the kernel refused to start a command
+// entering namespaces in its cgroup (cloneIntoCgroupFailed): such commands
+// then start in the daemon's cgroup, as they did before, without a failed
+// start each first.
+var cloneIntoCgroupRefused atomic.Bool
+
+// enters reports whether cmd starts in new namespaces (credsandbox).
+func enters(cmd *exec.Cmd) bool {
+	return cmd.SysProcAttr != nil && cmd.SysProcAttr.Cloneflags != 0
+}
+
+// cloneIntoCgroupFailed reports a possible clone refusal, not an unrelated
+// exec failure. EAGAIN can be a per-command PID limit: retry it, but never
+// remember it as a missing kernel capability.
+func (t *Tree) cloneIntoCgroupFailed(cmd *exec.Cmd, err error) bool {
+	return t != nil && t.dir != "" && enters(cmd) && cmd.SysProcAttr.UseCgroupFD &&
+		(cgroupCapabilityError(err) || errors.Is(err, syscall.EAGAIN))
+}
+
+func cgroupCapabilityError(err error) bool {
+	return errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.EPERM) ||
+		errors.Is(err, syscall.EBUSY) || errors.Is(err, syscall.ENOSYS) ||
+		errors.Is(err, syscall.EOPNOTSUPP)
+}
+
+// dropCgroup takes the tree's cgroup away from cmd, whose start into it
+// failed (cloneIntoCgroupFailed), so it starts in the daemon's cgroup.
+func (t *Tree) dropCgroup(cmd *exec.Cmd) {
+	gone := t.dir
+	t.closeFD()
+	t.dir = ""
+	cmd.SysProcAttr.UseCgroupFD, cmd.SysProcAttr.CgroupFD = false, 0
+	t.l.drop(gone)
+}
+
+// rememberCgroupRefusal is called only after the equivalent uncgrouped start
+// succeeds, distinguishing a capability refusal from a broken command.
+func (t *Tree) rememberCgroupRefusal(err error) {
+	if !cgroupCapabilityError(err) {
+		return
+	}
+	cloneIntoCgroupRefused.Store(true)
+	logging.Warn("proctree: the kernel would not start a command entering namespaces in a cgroup of its own; "+
+		"such commands now run in the daemon's cgroup, bounded only by RLIMIT_NPROC",
+		"chat_id", t.owner.ChatID, "command", t.owner.Command, "error", err)
+}
+
+// weigh sets the cpu.weight of the command cgroup dir to the one its run
+// declared (CPUWeight); nothing is written for a run that declared none,
+// which keeps the kernel's 100. Without the cpu controller enabled for command cgroups
+// there is no cpu.weight to write, and the command runs at the weight every
+// command has: a weight is a priority, not a limit, so its absence fails
+// nothing.
+func (t *Tree) weigh(dir string) {
+	w := CPUWeight(t.owner.CPUWeight)
+	if w == 0 {
+		return
+	}
+	if err := writeCgroupFile(filepath.Join(dir, "cpu.weight"), strconv.Itoa(w)); err != nil {
+		logging.Debug("proctree: cannot set a command cgroup's cpu.weight; it runs at the default",
+			"dir", dir, "weight", w, "error", err)
+	}
 }
 
 // The command cgroups of the trees prepared and not yet released, which every

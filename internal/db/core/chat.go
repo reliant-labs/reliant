@@ -210,6 +210,8 @@ func (s WorkflowStatus) Label() string {
 
 // Chat represents a top-level conversation.
 type Chat struct {
+	SourceGeneralChatID  *string `json:"source_general_chat_id,omitempty"`
+	GeneralChat          bool    `json:"general_chat,omitempty"`
 	ID                   string  `json:"id"`
 	Title                string  `json:"title"`
 	ProjectID            string  `json:"project_id"`
@@ -297,6 +299,18 @@ type Chat struct {
 	// inferred (chats.app_name). nil: about no particular app. Written only
 	// on insert; a branch copies it.
 	AppName *string `json:"app_name,omitempty"`
+	// ProjectGroupID is the project group the chat was started on
+	// (chats.project_group_id), for display. Its projects were snapshotted
+	// into chat_projects at the start; the group may since have changed or
+	// gone. nil: started on one project. Written only on insert; a branch
+	// copies it.
+	ProjectGroupID *string `json:"project_group_id,omitempty"`
+	// EndUserID is the Reliant Engine end user (engine_end_users.id) the
+	// chat was started for (chats.end_user_id); nil for every other chat, and
+	// once that end user is deleted. An end-user session token reaches only
+	// its own end user's chats: read by internal/authz. Written only on
+	// insert, from the Chat the chat is created from; a branch copies it.
+	EndUserID *string `json:"end_user_id,omitempty"`
 
 	// ProjectDeleted: the chat's project is scheduled for deletion, so the
 	// chat is hidden with it and internal/authz treats it as absent. Set by
@@ -322,6 +336,7 @@ func (c *Chat) MainThreadID() string {
 // and trigger events — a cost every RPC that only authorizes paid; such a
 // caller reads this instead, and one that needs a derived field reads Chat.
 type ChatRow struct {
+	GeneralChat    bool
 	ID             string
 	Title          string
 	ProjectID      string
@@ -342,6 +357,9 @@ type ChatRow struct {
 	// Visibility is who besides UserID may read the chat (see Chat).
 	Visibility Visibility
 	SharedAt   *time.Time
+	// EndUserID is Chat.EndUserID: the Engine end user the chat was started
+	// for, read by internal/authz.
+	EndUserID *string
 	// ProjectDeleted is Chat.ProjectDeleted, set by store.GetChatRow.
 	ProjectDeleted bool
 }

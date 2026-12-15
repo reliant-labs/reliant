@@ -7,6 +7,7 @@
 package configv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	_ "github.com/reliant-labs/forge/pkg/forgepb"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -27,22 +28,71 @@ const (
 // ServerProcessConfig, which every server role loads, because the API server
 // (nav, GtmService) and the worker (the agent's GTM tools) must give one
 // answer from one setting; nothing else reads it, so no other role's env
-// carries it (pkg/config's gateway reach test). internal/featuregate turns allowed_org_ids into the Gate every
-// GTM surface asks. The rules every config here follows are in config.proto's
-// header.
+// carries it (pkg/config's gateway reach test). internal/featuregate builds
+// the Gate every GTM surface asks: GTM is on in an org that holds
+// control-plane's "gtm" org entitlement, or that allowed_org_ids lists. The
+// rules every config here follows are in config.proto's header.
 type GtmConfig struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The organizations GTM is on for, comma-separated; none turns GTM off
-	// everywhere (the kill switch). A person sees GTM only in a listed org they
-	// are a live member of. The loader trims each element and drops blank
-	// ones, so " a, ,b" means a and b.
+	// Deprecated: grant the org control-plane's "gtm" org entitlement instead
+	// (DeployAdminService.GrantOrgEntitlement there, feature "gtm"; owner,
+	// 2026-11-29). It keeps working until a future major removes it: GTM is on
+	// in an org listed here OR entitled there, for its live members only. An
+	// empty list no longer turns GTM off everywhere; revoking the entitlement
+	// (RevokeOrgEntitlement) is how GTM is withdrawn from an entitled org. The
+	// loader trims each element and drops blank ones, so " a, ,b" means a and b.
+	//
+	// Deprecated: Marked as deprecated in reliant/config/v1/gtm_config.proto.
 	AllowedOrgIds []string `protobuf:"bytes,1,rep,name=allowed_org_ids,json=allowedOrgIds,proto3" json:"allowed_org_ids,omitempty"`
-	// The control-plane access token GTM's product-analytics read sends: an
-	// org-bound token with obs:read only, minted by the owner. Unset, the
-	// analytics read reports itself unavailable.
+	// Deprecated: leave unset. GTM's product-analytics read mints a
+	// short-lived control-plane token for each caller (the user, in the org
+	// read; obs:read and deploy:read, clipped to what the user holds) through
+	// control-plane's internal MintForUser, so no standing token is needed.
+	// It keeps working until a future major removes it: when set, it is sent
+	// for every analytics query instead of the caller's minted token, as
+	// before minting existed.
+	//
+	// Deprecated: Marked as deprecated in reliant/config/v1/gtm_config.proto.
 	AnalyticsToken string `protobuf:"bytes,2,opt,name=analytics_token,json=analyticsToken,proto3" json:"analytics_token,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Whether GTM's agent may copy a chat attachment into the asset library
+	// (attach_gtm_asset from an attachment id). Off by default. When on, it
+	// takes only an attachment the caller owns that is stamped with the GTM org
+	// (attachments.org_id: the owner was a member of it when it was stored); an
+	// attachment stamped with none, every one uploaded before attachments
+	// recorded an org included, is never taken.
+	AttachFromChatEnabled bool `protobuf:"varint,3,opt,name=attach_from_chat_enabled,json=attachFromChatEnabled,proto3" json:"attach_from_chat_enabled,omitempty"`
+	// Whether a person may set a Gmail send-as alias on a channel or an
+	// auto-send rule (from_address). On by default. Every release since
+	// aliases exist (#4178) enforces them when sending (the card hash, the
+	// hold, the rule match and the From read-back); the default was off
+	// until a release enforcing them ran everywhere, so rolling back one
+	// release from here still lands on one that enforces aliases. An
+	// operator can still turn it off (GTM_SEND_AS_ALIAS_ENABLED=false):
+	// then setting an alias is refused (FailedPrecondition); clearing one,
+	// and sending as one already set, still work.
+	SendAsAliasEnabled bool `protobuf:"varint,4,opt,name=send_as_alias_enabled,json=sendAsAliasEnabled,proto3" json:"send_as_alias_enabled,omitempty"`
+	// The origin GTM share links are served from (https://<host>, no path):
+	// a link is <share_origin>/s/<token>, and the API serves /s/ only to a
+	// request for this host. It must be a hostname of its own, never the
+	// app's or the API's: a shared page is content anyone with the link can
+	// read, kept off the origins a session lives on. The deployment routes
+	// the host to the API (in Reliant Cloud, control-plane's ingress; the
+	// owner names the host, proposed share.reliantlabs.io). Unset, share
+	// links are off: making or activating one is Unavailable, and no /s/
+	// page is served.
+	ShareOrigin string `protobuf:"bytes,5,opt,name=share_origin,json=shareOrigin,proto3" json:"share_origin,omitempty"`
+	// Whether GTM is self-serve: an owner or admin of ANY org may turn GTM on
+	// for it in Settings (GtmService.SetGtmOrgEnabled, stored in
+	// org_feature_opt_ins), and the Gate then lets that org's live members in,
+	// re-read within orgfeatures.CacheTTL, no restart. Off by default:
+	// then only the orgs allowed_org_ids lists (or control-plane entitles) have
+	// GTM, the switch is not offered and SetGtmOrgEnabled is refused
+	// (FailedPrecondition). An org the list names has GTM whatever its switch
+	// says. Turning this off again hides GTM from every org that only had the
+	// switch; their rows are kept and count again once it is back on.
+	AllOrgs       bool `protobuf:"varint,6,opt,name=all_orgs,json=allOrgs,proto3" json:"all_orgs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GtmConfig) Reset() {
@@ -75,6 +125,7 @@ func (*GtmConfig) Descriptor() ([]byte, []int) {
 	return file_reliant_config_v1_gtm_config_proto_rawDescGZIP(), []int{0}
 }
 
+// Deprecated: Marked as deprecated in reliant/config/v1/gtm_config.proto.
 func (x *GtmConfig) GetAllowedOrgIds() []string {
 	if x != nil {
 		return x.AllowedOrgIds
@@ -82,9 +133,174 @@ func (x *GtmConfig) GetAllowedOrgIds() []string {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in reliant/config/v1/gtm_config.proto.
 func (x *GtmConfig) GetAnalyticsToken() string {
 	if x != nil {
 		return x.AnalyticsToken
+	}
+	return ""
+}
+
+func (x *GtmConfig) GetAttachFromChatEnabled() bool {
+	if x != nil {
+		return x.AttachFromChatEnabled
+	}
+	return false
+}
+
+func (x *GtmConfig) GetSendAsAliasEnabled() bool {
+	if x != nil {
+		return x.SendAsAliasEnabled
+	}
+	return false
+}
+
+func (x *GtmConfig) GetShareOrigin() string {
+	if x != nil {
+		return x.ShareOrigin
+	}
+	return ""
+}
+
+func (x *GtmConfig) GetAllOrgs() bool {
+	if x != nil {
+		return x.AllOrgs
+	}
+	return false
+}
+
+// GtmAssetsConfig is the bucket GTM's assets (the files attached to items and
+// campaigns) live in. Their size and quota limits are internal/gtm's
+// constants (MaxAssetBytes, MaxCopiedAssetBytes, MaxOrgAssetBytes), not
+// settings. It is composed on ServerProcessConfig as gtm_assets (a block of
+// its own: forge projects one level of config blocks), which every server
+// role loads, but only the roles whose graph reads it (the API server and the
+// worker) reach it, so no other role's env carries the bucket's credentials
+// (pkg/config's gateway reach test). internal/gtm/assetstore opens it
+// (assetstore.StoreFromConfig). A worker given
+// RELIANT_WORKER_GTM_ASSETS_API_URL (WorkerConfig.gtm_assets_api_url) never
+// opens it: it stores assets through the API server's internal relay
+// (internal/gtm/assetrelay), so only the API server holds the bucket.
+//
+// Its leaves are forge/pkg/blobstore's S3Config, named as
+// `forge.bucket_env("GTM_ASSETS", "gtm-assets")` names them, so a workload
+// that binds that env reads the bucket with no other wiring: the dev MinIO,
+// or any S3-compatible bucket. backend "gcs" reads a Cloud Storage bucket
+// through its native API instead (forge/pkg/blobstore's GCS), as the
+// process's own identity, Application Default Credentials (Workload Identity
+// on GKE): no key exists to mint, store or rotate, so it takes only the
+// bucket. With no bucket, assets are off: every byte-touching GTM asset call
+// fails closed (Unavailable), and nothing else changes.
+type GtmAssetsConfig struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The S3 API's base URL as this process reaches it, scheme included.
+	Endpoint string `protobuf:"bytes,1,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	// The base URL a browser reaches the same service at, when it differs:
+	// presigned URLs are signed for this host. Unset: endpoint.
+	PublicEndpoint string `protobuf:"bytes,2,opt,name=public_endpoint,json=publicEndpoint,proto3" json:"public_endpoint,omitempty"`
+	// The bucket's region. Unset: us-east-1 (what MinIO and GCS accept).
+	Region string `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"`
+	// The bucket's real name. Unset: GTM assets are off.
+	Bucket string `protobuf:"bytes,4,opt,name=bucket,proto3" json:"bucket,omitempty"`
+	// The S3 credentials (an HMAC key for GCS over the S3 API). Both are
+	// needed with an s3 bucket; a gcs one takes neither.
+	AccessKeyId     string `protobuf:"bytes,5,opt,name=access_key_id,json=accessKeyId,proto3" json:"access_key_id,omitempty"`
+	SecretAccessKey string `protobuf:"bytes,6,opt,name=secret_access_key,json=secretAccessKey,proto3" json:"secret_access_key,omitempty"`
+	// Address the bucket as <endpoint>/<bucket>/<key>; MinIO needs it.
+	PathStyle bool `protobuf:"varint,7,opt,name=path_style,json=pathStyle,proto3" json:"path_style,omitempty"`
+	// How the bucket is reached. "s3" (the default) is the S3 API with the
+	// leaves above. "gcs" is a Cloud Storage bucket through its native API, as
+	// the process's Application Default Credentials (Workload Identity on GKE):
+	// no key, so only bucket is set, and presigned URLs are V4 URLs on
+	// https://storage.googleapis.com signed through IAM signBlob as the same
+	// account (it needs roles/iam.serviceAccountTokenCreator on itself).
+	Backend       string `protobuf:"bytes,11,opt,name=backend,proto3" json:"backend,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmAssetsConfig) Reset() {
+	*x = GtmAssetsConfig{}
+	mi := &file_reliant_config_v1_gtm_config_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmAssetsConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmAssetsConfig) ProtoMessage() {}
+
+func (x *GtmAssetsConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_config_v1_gtm_config_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmAssetsConfig.ProtoReflect.Descriptor instead.
+func (*GtmAssetsConfig) Descriptor() ([]byte, []int) {
+	return file_reliant_config_v1_gtm_config_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GtmAssetsConfig) GetEndpoint() string {
+	if x != nil {
+		return x.Endpoint
+	}
+	return ""
+}
+
+func (x *GtmAssetsConfig) GetPublicEndpoint() string {
+	if x != nil {
+		return x.PublicEndpoint
+	}
+	return ""
+}
+
+func (x *GtmAssetsConfig) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *GtmAssetsConfig) GetBucket() string {
+	if x != nil {
+		return x.Bucket
+	}
+	return ""
+}
+
+func (x *GtmAssetsConfig) GetAccessKeyId() string {
+	if x != nil {
+		return x.AccessKeyId
+	}
+	return ""
+}
+
+func (x *GtmAssetsConfig) GetSecretAccessKey() string {
+	if x != nil {
+		return x.SecretAccessKey
+	}
+	return ""
+}
+
+func (x *GtmAssetsConfig) GetPathStyle() bool {
+	if x != nil {
+		return x.PathStyle
+	}
+	return false
+}
+
+func (x *GtmAssetsConfig) GetBackend() string {
+	if x != nil {
+		return x.Backend
 	}
 	return ""
 }
@@ -93,12 +309,42 @@ var File_reliant_config_v1_gtm_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_gtm_config_proto_rawDesc = "" +
 	"\n" +
-	"\"reliant/config/v1/gtm_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xd5\x02\n" +
-	"\tGtmConfig\x12\x94\x01\n" +
-	"\x0fallowed_org_ids\x18\x01 \x03(\tBl\x82\xce\x18h\n" +
-	"\x13GTM_ALLOWED_ORG_IDS*QComma-separated organization ids GTM is enabled for (none: GTM is off everywhere)R\rallowedOrgIds\x12\xb0\x01\n" +
-	"\x0fanalytics_token\x18\x02 \x01(\tB\x86\x01\x82\xce\x18\x81\x01\n" +
-	"\x13GTM_ANALYTICS_TOKEN*fControl-plane access token (obs:read, org-bound) for GTM's product-analytics read (unset: unavailable)0\x01P\x01R\x0eanalyticsTokenB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
+	"\"reliant/config/v1/gtm_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\x9c\t\n" +
+	"\tGtmConfig\x12\xc3\x01\n" +
+	"\x0fallowed_org_ids\x18\x01 \x03(\tB\x9a\x01\x82\xce\x18\x93\x01\n" +
+	"\x13GTM_ALLOWED_ORG_IDS*|Deprecated: grant the gtm org entitlement at control-plane instead. Comma-separated organization ids GTM is also enabled for\x18\x01R\rallowedOrgIds\x12\xea\x01\n" +
+	"\x0fanalytics_token\x18\x02 \x01(\tB\xc0\x01\x82\xce\x18\xb9\x01\n" +
+	"\x13GTM_ANALYTICS_TOKEN*\x9d\x01Deprecated: leave unset; GTM mints a short-lived token per caller. When set, this control-plane access token is sent for every product-analytics read instead0\x01P\x01\x18\x01R\x0eanalyticsToken\x12\xc1\x01\n" +
+	"\x18attach_from_chat_enabled\x18\x03 \x01(\bB\x87\x01\x82\xce\x18\x82\x01\n" +
+	"\x1cGTM_ATTACH_FROM_CHAT_ENABLED*bLet GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)R\x15attachFromChatEnabled\x12\xcf\x01\n" +
+	"\x15send_as_alias_enabled\x18\x04 \x01(\bB\x9b\x01\x82\xce\x18\x96\x01\n" +
+	"\x19GTM_SEND_AS_ALIAS_ENABLED\x1a\x04true*sLet a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)R\x12sendAsAliasEnabled\x12\x9f\x01\n" +
+	"\fshare_origin\x18\x05 \x01(\tB|\x82\xce\x18x\n" +
+	"\x10GTM_SHARE_ORIGIN*bOrigin GTM share links are served from, e.g. https://share.reliantlabs.io (unset: share links off)P\x01R\vshareOrigin\x12\xa3\x01\n" +
+	"\ball_orgs\x18\x06 \x01(\bB\x87\x01\x82\xce\x18\x82\x01\n" +
+	"\fGTM_ALL_ORGS*rLet an owner or admin of any organization turn GTM on for it in Settings (default false: only GTM_ALLOWED_ORG_IDS)R\aallOrgs\"\xeb\x0f\n" +
+	"\x0fGtmAssetsConfig\x12\x83\x01\n" +
+	"\bendpoint\x18\x01 \x01(\tBg\x82\xce\x18c\n" +
+	"\x13GTM_ASSETS_ENDPOINT*LGTM assets bucket: the S3 API base URL this process dials (forge.bucket_env)R\bendpoint\x12\xbb\x01\n" +
+	"\x0fpublic_endpoint\x18\x02 \x01(\tB\x91\x01\x82\xce\x18\x8c\x01\n" +
+	"\x1aGTM_ASSETS_PUBLIC_ENDPOINT*nGTM assets bucket: the S3 API base URL a browser reaches, when it differs from the endpoint (forge.bucket_env)R\x0epublicEndpoint\x12o\n" +
+	"\x06region\x18\x03 \x01(\tBW\x82\xce\x18S\n" +
+	"\x11GTM_ASSETS_REGION*>GTM assets bucket: region (forge.bucket_env; unset: us-east-1)R\x06region\x12z\n" +
+	"\x06bucket\x18\x04 \x01(\tBb\x82\xce\x18^\n" +
+	"\x11GTM_ASSETS_BUCKET*IGTM assets bucket: its name (forge.bucket_env; unset: GTM assets are off)R\x06bucket\x12~\n" +
+	"\raccess_key_id\x18\x05 \x01(\tBZ\x82\xce\x18V\n" +
+	"\x18GTM_ASSETS_ACCESS_KEY_ID*6GTM assets bucket: S3 access key id (forge.bucket_env)0\x01P\x01R\vaccessKeyId\x12\x8e\x01\n" +
+	"\x11secret_access_key\x18\x06 \x01(\tBb\x82\xce\x18^\n" +
+	"\x1cGTM_ASSETS_SECRET_ACCESS_KEY*:GTM assets bucket: S3 secret access key (forge.bucket_env)0\x01P\x01R\x0fsecretAccessKey\x12\x87\x01\n" +
+	"\n" +
+	"path_style\x18\a \x01(\bBh\x82\xce\x18d\n" +
+	"\x15GTM_ASSETS_PATH_STYLE*KGTM assets bucket: path-style addressing (forge.bucket_env; MinIO needs it)R\tpathStyle\x12\xfd\x01\n" +
+	"\abackend\x18\v \x01(\tB\xe2\x01\x82\xce\x18\xdd\x01\n" +
+	"\x12GTM_ASSETS_BACKEND\x1a\x02s3*\xb9\x01GTM assets bucket: s3 (the S3 API with the GTM_ASSETS_* leaves) or gcs (Cloud Storage's native API as the process's own identity, Workload Identity on GKE; takes only GTM_ASSETS_BUCKET)J\x02s3J\x03gcsR\abackend:\xbf\x05\xbaH\xbb\x05\x1a\xac\x02\n" +
+	"\x1agtm_assets_bucket_complete\x12\x8c\x01GTM_ASSETS_BUCKET requires GTM_ASSETS_ENDPOINT, GTM_ASSETS_ACCESS_KEY_ID and GTM_ASSETS_SECRET_ACCESS_KEY (unless GTM_ASSETS_BACKEND is gcs)\x1a\x7fthis.bucket == '' || this.backend == 'gcs' || (this.endpoint != '' && this.access_key_id != '' && this.secret_access_key != '')\x1a\x89\x03\n" +
+	"\x16gtm_assets_gcs_keyless\x12\xe3\x01GTM_ASSETS_BACKEND=gcs takes only GTM_ASSETS_BUCKET: it reads the bucket as the process's own identity, so GTM_ASSETS_ENDPOINT, GTM_ASSETS_PUBLIC_ENDPOINT, GTM_ASSETS_ACCESS_KEY_ID and GTM_ASSETS_SECRET_ACCESS_KEY must be unset\x1a\x88\x01this.backend != 'gcs' || (this.endpoint == '' && this.public_endpoint == '' && this.access_key_id == '' && this.secret_access_key == '')J\x04\b\b\x10\tJ\x04\b\t\x10\n" +
+	"J\x04\b\n" +
+	"\x10\vR\x0fmax_asset_bytesR\x16max_copied_asset_bytesR\x0forg_quota_bytesB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
 
 var (
 	file_reliant_config_v1_gtm_config_proto_rawDescOnce sync.Once
@@ -112,9 +358,10 @@ func file_reliant_config_v1_gtm_config_proto_rawDescGZIP() []byte {
 	return file_reliant_config_v1_gtm_config_proto_rawDescData
 }
 
-var file_reliant_config_v1_gtm_config_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_reliant_config_v1_gtm_config_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_reliant_config_v1_gtm_config_proto_goTypes = []any{
-	(*GtmConfig)(nil), // 0: reliant.config.v1.GtmConfig
+	(*GtmConfig)(nil),       // 0: reliant.config.v1.GtmConfig
+	(*GtmAssetsConfig)(nil), // 1: reliant.config.v1.GtmAssetsConfig
 }
 var file_reliant_config_v1_gtm_config_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -135,7 +382,7 @@ func file_reliant_config_v1_gtm_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_config_v1_gtm_config_proto_rawDesc), len(file_reliant_config_v1_gtm_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

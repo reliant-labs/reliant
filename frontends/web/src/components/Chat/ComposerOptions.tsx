@@ -4,7 +4,6 @@ import {
   ChevronLeft,
   ChevronRight,
   FileText,
-  Folder,
   Gauge,
   Image as ImageIcon,
   Paperclip,
@@ -43,8 +42,7 @@ export type ComposerOptionsPage =
   | { id: "preset"; target: string }
   | { id: "workflow" }
   | { id: "commands" }
-  | { id: "account" }
-  | { id: "projects" };
+  | { id: "account" };
 
 export type AttachKind = "photos" | "camera" | "files";
 
@@ -78,26 +76,21 @@ export interface ComposerOptionsProps {
     /** The shared settings content (ChatSettingsPopover, embedded) on a page. */
     renderSettings: (initialPage: SettingsPageId, onExit: () => void) => ReactNode;
   };
-  presets: PresetRow[];
-  onPresetChange: (target: string, preset: Preset | null) => void;
-  workflow: {
+  presets?: PresetRow[];
+  onPresetChange?: (target: string, preset: Preset | null) => void;
+  workflow?: {
     value: string | null;
     /** The chat has started: the workflow is fixed. */
     locked: boolean;
     disabled: boolean;
     onChange: (workflow: string | null) => void;
   };
-  onPrompts: () => void;
-  commands: SlashCommand[];
-  onCommand: (command: SlashCommand) => void;
+  onPrompts?: () => void;
+  commands?: SlashCommand[];
+  onCommand?: (command: SlashCommand) => void;
+  /** General conversations have a model but no workflow settings. */
+  modelOnly?: { value: ReactNode; render: (onBack: () => void) => ReactNode };
   chatId?: string;
-  /** The chat's projects (Chat/ChatProjectChips); absent where they cannot change. */
-  projects?: null | {
-    /** The row's value: the projects, briefly. */
-    summary: string;
-    /** The page: the chips, and the selector to add one. */
-    renderPage: (onBack: () => void) => ReactNode;
-  };
 }
 
 const GROUP = "overflow-hidden rounded-xl border border-border/60 bg-background";
@@ -192,37 +185,39 @@ function OptionsPage(props: ComposerOptionsProps & { toRoot: () => void }) {
   const { page, toRoot, configure } = props;
   switch (page.id) {
     case "model":
+      if (props.modelOnly) return <>{props.modelOnly.render(toRoot)}</>;
       if (!configure || configure.status !== "ready" || configure.model === null) return <RootPage {...props} />;
       return <>{configure.renderSettings("model", toRoot)}</>;
     case "settings":
       if (!configure || configure.status !== "ready") return <RootPage {...props} />;
       return <>{configure.renderSettings(page.initial, toRoot)}</>;
     case "preset": {
-      const row = props.presets.find((p) => p.target === page.target);
+      const row = props.presets?.find((p) => p.target === page.target);
       if (!row) return <RootPage {...props} />;
-      return <PresetPage row={row} onBack={toRoot} onSelect={(preset) => { props.onPresetChange(row.target, preset); toRoot(); }} />;
+      return <PresetPage row={row} onBack={toRoot} onSelect={(preset) => { props.onPresetChange?.(row.target, preset); toRoot(); }} />;
     }
     case "workflow":
-      if (props.workflow.locked) return <RootPage {...props} />;
+      if (!props.workflow || props.workflow.locked) return <RootPage {...props} />;
+      { const workflow = props.workflow;
       return (
         <>
           <PageHeader title="Workflow" onBack={toRoot} />
           <ComposerWorkflowPicker
-            value={props.workflow.value}
+            value={workflow.value}
             onChange={(next) => {
-              props.workflow.onChange(next);
+              workflow.onChange(next);
               toRoot();
             }}
           />
         </>
-      );
+      ); }
     case "commands":
       return (
         <>
           <PageHeader title="Commands" onBack={toRoot} />
           <div className={GROUP}>
-            {props.commands.map((command) => (
-              <button key={command.id} type="button" className={ROW} onClick={() => props.onCommand(command)}>
+            {props.commands?.map((command) => (
+              <button key={command.id} type="button" className={ROW} onClick={() => props.onCommand?.(command)}>
                 {command.icon && <span className="flex shrink-0 items-center text-muted-foreground">{command.icon}</span>}
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium text-foreground">{command.title}</span>
@@ -235,14 +230,6 @@ function OptionsPage(props: ComposerOptionsProps & { toRoot: () => void }) {
       );
     case "account":
       return <AccountPage chatId={props.chatId} onBack={toRoot} />;
-    case "projects":
-      if (!props.projects) return <RootPage {...props} />;
-      return (
-        <>
-          <PageHeader title="Projects" onBack={toRoot} />
-          {props.projects.renderPage(toRoot)}
-        </>
-      );
     case "root":
       return <RootPage {...props} />;
   }
@@ -255,9 +242,9 @@ function RootPage({
   presets,
   workflow,
   onPrompts,
-  commands,
+  commands = [],
   chatId,
-  projects,
+  modelOnly,
 }: ComposerOptionsProps) {
   return (
     <div className="space-y-3 pb-2">
@@ -271,11 +258,12 @@ function RootPage({
         </div>
       )}
 
-      <div className={GROUP}>
+      {(modelOnly || configure || workflow || (presets?.length ?? 0) > 0) && <div className={GROUP}>
+        {modelOnly && <Row label="Model" value={modelOnly.value} onClick={() => onNavigate({ id: "model" })} testId="options-model-row" />}
         {configure?.status === "ready" && configure.model !== null && (
           <Row label="Model" value={configure.model} onClick={() => onNavigate({ id: "model" })} testId="options-model-row" />
         )}
-        {presets.map((row) => (
+        {presets?.map((row) => (
           <Row
             key={row.target || "workflow"}
             label={row.target ? `${row.label} preset` : "Preset"}
@@ -284,25 +272,16 @@ function RootPage({
             disabled={row.loading}
           />
         ))}
-        <WorkflowRow workflow={workflow} onOpen={() => onNavigate({ id: "workflow" })} />
+        {workflow && <WorkflowRow workflow={workflow} onOpen={() => onNavigate({ id: "workflow" })} />}
         {configure && <SettingsRow configure={configure} onOpen={() => onNavigate({ id: "settings", initial: "main" })} />}
-        {projects && (
-          <Row
-            label="Projects"
-            icon={<Folder className="h-4 w-4" />}
-            value={projects.summary}
-            onClick={() => onNavigate({ id: "projects" })}
-            testId="options-projects-row"
-          />
-        )}
-      </div>
+      </div>}
 
-      <div className={GROUP}>
-        <Row label="Prompts" icon={<FileText className="h-4 w-4" />} onClick={onPrompts} />
+      {(onPrompts || commands.length > 0) && <div className={GROUP}>
+        {onPrompts && <Row label="Prompts" icon={<FileText className="h-4 w-4" />} onClick={onPrompts} />}
         {commands.length > 0 && (
           <Row label="Commands" icon={<Slash className="h-4 w-4" />} onClick={() => onNavigate({ id: "commands" })} />
         )}
-      </div>
+      </div>}
 
       <AccountRow chatId={chatId} onOpen={() => onNavigate({ id: "account" })} />
     </div>
@@ -323,7 +302,7 @@ function AttachTile({ label, icon, onClick, disabled }: { label: string; icon: R
   );
 }
 
-function WorkflowRow({ workflow, onOpen }: { workflow: ComposerOptionsProps["workflow"]; onOpen: () => void }) {
+function WorkflowRow({ workflow, onOpen }: { workflow: NonNullable<ComposerOptionsProps["workflow"]>; onOpen: () => void }) {
   const { label } = useComposerWorkflows(workflow.value);
   if (workflow.locked) {
     // Fixed once the chat has started: say so, rather than offering a row that

@@ -114,7 +114,10 @@ func TestSweepDryRunReportsAndNeverDeletes(t *testing.T) {
 	dirty := s.plain(filepath.Join(s.tmp, "dirty"), "agent/dirty")
 	write(t, filepath.Join(dirty, "a.txt"), "uncommitted\n")
 
-	rep := s.r.SweepMachine(context.Background(), s.opts(SweepDryRun))
+	// Auto-capture off: the dirty one is proposed (its dry-run report).
+	dopts := s.opts(SweepDryRun)
+	dopts.CaptureIdle = -1
+	rep := s.r.SweepMachine(context.Background(), dopts)
 	e := entryFor(t, rep, clean)
 	if e.Class != ClassAutoSafe || e.Outcome != OutcomeWouldReclaim || e.Bytes <= 0 {
 		t.Fatalf("clean pushed worktree: %+v, want auto-safe, would reclaim, with its bytes", e)
@@ -179,8 +182,10 @@ func TestSweepCaptureOnlyCapturesAndNeverDeletes(t *testing.T) {
 			t.Fatalf("%s capture: %+v, %v; want a clean capture-only capture", p, got, err)
 		}
 	}
-	if e := entryFor(t, rep, dirty); e.CaptureRef != "" || e.Outcome != OutcomeAwaiting {
-		t.Fatalf("dirty worktree: %+v, want awaiting approval and not captured", e)
+	// Capture-only captures the auto-safe class; a dirty worktree, which a
+	// pass in mode on would capture and reclaim, is only reported here.
+	if e := entryFor(t, rep, dirty); e.CaptureRef != "" || e.Class != ClassAutoCapture || e.Outcome != OutcomeWouldReclaim {
+		t.Fatalf("dirty worktree: %+v, want would reclaim and not captured", e)
 	}
 	if _, ok := LatestCapture(ctx, s.project, "row-9", row); ok {
 		t.Fatal("worktree.ensure would apply a capture-only capture to the row")
@@ -210,6 +215,7 @@ func TestSweepCaptureOnlyCapturesAndNeverDeletes(t *testing.T) {
 // In mode on an auto-safe worktree is captured, then deleted; its branch
 // stays, a tombstone says how to restore it, and the restore works.
 func TestSweepOnReclaimsAutoSafeAfterCapture(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~60 git processes")
 	s := newSweepFixture(t)
@@ -278,11 +284,13 @@ func TestHiddenIndexEntriesAreNeverCaptured(t *testing.T) {
 	}
 }
 
-// A worktree with work only it holds is never deleted without a person's
+// With auto-capture off (RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE=off), a
+// worktree with work only it holds is never deleted without a person's
 // approval of that exact state: on its own it is only proposed; approved, it
 // is captured and reclaimed; changed after the approval, it is proposed
 // again.
 func TestSweepNeverAutoDeletesNeedsApproval(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~90 git processes")
 	s := newSweepFixture(t)
@@ -292,8 +300,10 @@ func TestSweepNeverAutoDeletesNeedsApproval(t *testing.T) {
 	other := s.plain(filepath.Join(s.tmp, "wip2"), "agent/wip2")
 	write(t, filepath.Join(other, "draft.md"), "draft\n")
 
+	off := s.opts(SweepOn)
+	off.CaptureIdle = -1
 	for range 2 {
-		rep := s.r.SweepMachine(ctx, s.opts(SweepOn))
+		rep := s.r.SweepMachine(ctx, off)
 		for _, p := range []string{dirty, other} {
 			if e := entryFor(t, rep, p); e.Class != ClassNeedsApproval || e.Outcome != OutcomeAwaiting {
 				t.Fatalf("%s: %+v, want awaiting approval", p, e)
@@ -318,6 +328,7 @@ func TestSweepNeverAutoDeletesNeedsApproval(t *testing.T) {
 	write(t, filepath.Join(other, "draft.md"), "draft, edited after approval\n")
 
 	opts := s.opts(SweepOn)
+	opts.CaptureIdle = -1
 	opts.ApprovedOnly = true
 	// An approval only in approvals.json (any process running as the user
 	// can write it) deletes nothing.
@@ -353,6 +364,7 @@ func TestSweepNeverAutoDeletesNeedsApproval(t *testing.T) {
 // The capture is verified against the parked checkout immediately before
 // deletion; a change in between puts the checkout back and deletes nothing.
 func TestSweepVerifyMismatchAbortsDeletion(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~50 git processes")
 	s := newSweepFixture(t)
@@ -535,6 +547,7 @@ func parkMidDeletion(t *testing.T, s *sweepFixture, orig string) (string, Captur
 // registration and the markers go, the capture stays and restores the whole
 // checkout. A dry-run pass only reports it.
 func TestSweepFinishesAnInterruptedDeletion(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~50 git processes")
 	s := newSweepFixture(t)

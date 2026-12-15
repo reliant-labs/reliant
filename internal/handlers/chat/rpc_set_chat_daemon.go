@@ -33,6 +33,10 @@ func (s *Service) SetChatDaemon(
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
 
+	if chat.GeneralChat && req.Msg.DaemonId != "" {
+		return nil, svcerr.FailedPrecondition("general chats cannot connect to a machine")
+	}
+
 	// Set or clear the active daemon. A daemon must be one the caller owns and,
 	// when the project tracks installs, one it is installed on — the same rule
 	// StartChat applies to a chosen daemon.
@@ -59,7 +63,7 @@ func (s *Service) SetChatDaemon(
 	// chat_config_changed update UpdateChat emits.
 	connecting := chat.NoMachine && daemonID != nil
 	if err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		if err := s.deps.Repo.UpdateChatActiveDaemon(txCtx, chat.ID, daemonID); err != nil {
+		if err := s.chatRows().UpdateChatActiveDaemon(txCtx, chat.ID, daemonID); err != nil {
 			return err
 		}
 		configData, err := json.Marshal(map[string]interface{}{

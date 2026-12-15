@@ -11,7 +11,7 @@ The proof is the release-health verdict: Forge compares the window after a promo
 
 ## Before you begin
 
-- A Forge project with `staging` and `prod` environments on Reliant hosting. [Deploy a Go API with managed Postgres](/guides/hosting/deploy-go-api-managed-postgres) gets you one. Two hosted environments need [billing](/hosting/overview#billing).
+- A Forge project with `staging` and `prod` environments on Reliant Cloud. [Deploy a Go API with managed Postgres](/guides/hosting/deploy-go-api-managed-postgres) gets you one. Two hosted environments need [billing](/hosting/overview#billing).
 - Forge v1.7.0 or later. Run `reliant forge --version` inside the project.
 - A service that exports OpenTelemetry traces. Services Forge builds do this already. An app built from its own Dockerfile needs an OpenTelemetry SDK, or every verdict is INCONCLUSIVE (see [Bring an existing app](/guides/forge/bring-existing-app-any-language)).
 - Real traffic on staging. With fewer than 50 requests in each 15-minute window, a service is not judged.
@@ -177,7 +177,7 @@ During an incident, `--override-health-gate "<why>"` overrides this gate only, a
     Staging runs the release, but the control plane has not stored a verdict yet. Run `reliant forge obs check staging --release <version> --wait`, wait a few more minutes, then retry the deploy.
   </Accordion>
   <Accordion title="INCONCLUSIVE — no request telemetry">
-    No service sent a server span in either window. Either the release served no traffic during its window, or the app exports no traces. Hosting sets `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` on every workload, so an OpenTelemetry SDK only has to export to them.
+    No service sent a server span in either window. Either the release served no traffic during its window, or the app exports no traces. Reliant Cloud sets `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` on every workload, so an OpenTelemetry SDK only has to export to them.
   </Accordion>
 </AccordionGroup>
 

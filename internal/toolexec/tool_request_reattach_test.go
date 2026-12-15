@@ -32,6 +32,15 @@ type reattachDaemon struct {
 	status  *ToolStatusResponse
 	content string
 	delay   time.Duration
+	// deferred, when set, is asked with each tool.status's 1-based number;
+	// true answers it with the recovery-admission refusal a daemon before
+	// tool.status was answered ahead of admission sent while any worktree on
+	// the machine finalized a recovery (ErrRecoveryFinalizing).
+	deferred func(n int) bool
+	// dropAt, when non-zero, is the tool.status after which a gateway reports
+	// the daemon's stream dropped under the request (DAEMON_INTERRUPTED on
+	// its result subject), as a gateway rollout does mid-run.
+	dropAt int
 
 	mu       sync.Mutex
 	asked    int
@@ -53,7 +62,26 @@ func (d *reattachDaemon) SendDaemonCommandToDaemon(ctx context.Context, userID, 
 	}
 	d.mu.Lock()
 	d.asked++
+	n := d.asked
 	d.mu.Unlock()
+	if d.dropAt != 0 && n == d.dropAt {
+		var q ToolStatusRequest
+		if err := json.Unmarshal(req.Payload, &q); err != nil {
+			return nil, err
+		}
+		dropped, err := json.Marshal(&ToolExecutionResponse{RequestID: q.RequestID, IsError: true,
+			ErrorCode: ErrorCodeDaemonInterrupted, ErrorMessage: ErrDaemonConnectionInterrupted.Error()})
+		if err != nil {
+			return nil, err
+		}
+		if err := d.nc.Publish(toolResultSubject(reconnectUser, reconnectDaemon, q.RequestID), dropped); err != nil {
+			return nil, err
+		}
+	}
+	if d.deferred != nil && d.deferred(n) {
+		return &reliantv1.DaemonCommandResponse{RequestId: req.RequestId, CommandType: req.CommandType,
+			ErrorMessage: ErrRecoveryFinalizing.Error()}, nil
+	}
 	if d.status == nil {
 		return &reliantv1.DaemonCommandResponse{RequestId: req.RequestId, CommandType: req.CommandType,
 			ErrorMessage: `unknown daemon command type: "tool.status"`}, nil
@@ -174,6 +202,74 @@ func TestReattach_NotAttachedWhenTheDaemonCannotVouchForTheRequest(t *testing.T)
 			assert.Empty(t, sent, "and the command is never sent")
 		})
 	}
+}
+
+// shrinkRedeliveryWaits makes the router ask a daemon again within
+// milliseconds, so a wait that spans many questions runs in a test.
+func shrinkRedeliveryWaits(t *testing.T) {
+	t.Helper()
+	recheck, deferredPause := redeliveryRecheckInterval, statusDeferredInterval
+	redeliveryRecheckInterval, statusDeferredInterval = 50*time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { redeliveryRecheckInterval, statusDeferredInterval = recheck, deferredPause })
+}
+
+// A daemon finalizing a worktree recovery anywhere on the machine refused
+// every unscoped command, tool.status included, until tool.status was
+// answered ahead of admission; the fleet still runs such daemons. The refusal
+// says "not now", not "I do not know the request": the router asks again and
+// waits for the command's real result — before it attaches, and while it waits
+// for a long command, across a gateway that reports the stream dropped
+// mid-run. Before, either refusal ended the wait as a lost request: a prod
+// deploy that was still running (and went on to succeed) was recorded failed,
+// exit 128 (2026-11-30, rc-train v1.40.0-rc.3, tool.status refused 5 minutes
+// into the reattached wait).
+func TestReattach_RidesOutADaemonThatDefersItsAnswer(t *testing.T) {
+	shrinkRedeliveryWaits(t)
+	for name, d := range map[string]*reattachDaemon{
+		"before attaching": {
+			status: &ToolStatusResponse{State: ToolRequestRunning}, content: "deployed", delay: 300 * time.Millisecond,
+			deferred: func(n int) bool { return n <= 3 },
+		},
+		"while waiting for a long command, after a stream drop": {
+			// Ask 1 attaches (and starts the command's clock), the
+			// rechecks after it find the stream dropped and the daemon
+			// deferring, and the result lands well after the old wait would
+			// have given up at the first refused recheck.
+			status: &ToolStatusResponse{State: ToolRequestRunning}, content: "deployed", delay: 600 * time.Millisecond,
+			deferred: func(n int) bool { return n >= 2 && n <= 6 }, dropAt: 2,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			router := reattachRouter(t, d)
+
+			resp, attached, err := reattach(t, router, 30*time.Second)
+			require.NoError(t, err)
+			require.True(t, attached, "a daemon that defers its answer still has the command")
+			assert.Equal(t, "deployed", resp.Content, "the result of the command the earlier attempt started")
+			asked, sent := d.questions()
+			assert.Greater(t, asked, 3, "the daemon was asked again after each refusal")
+			assert.Empty(t, sent, "a reattach never sends the command")
+		})
+	}
+}
+
+// A daemon that defers its answer for longer than the caller's deadline ends
+// the reattach as any wait does at its deadline: never as a lost request
+// before then.
+func TestReattach_DeferredAnswerEndsAtTheDeadline(t *testing.T) {
+	shrinkRedeliveryWaits(t)
+	d := &reattachDaemon{status: &ToolStatusResponse{State: ToolRequestRunning}, deferred: func(int) bool { return true }}
+	router := reattachRouter(t, d)
+
+	start := time.Now()
+	resp, attached, err := reattach(t, router, 500*time.Millisecond)
+	require.NoError(t, err)
+	assert.False(t, attached, "the daemon never vouched for the request")
+	assert.Nil(t, resp)
+	assert.GreaterOrEqual(t, time.Since(start), 400*time.Millisecond, "it was asked until the deadline, not given up on at once")
+	asked, sent := d.questions()
+	assert.Greater(t, asked, 1)
+	assert.Empty(t, sent)
 }
 
 // A request id that cannot be a result subject is never asked about.

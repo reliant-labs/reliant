@@ -25,7 +25,7 @@ describe("SettingsNavigation grouping", () => {
     expect(labels("AI")).toEqual(["Personal accounts", "Organization accounts", "Models & tools"]);
     expect(labels("Connections")).toEqual(["Integrations", "GitHub", "Organization GitHub", "Tools (MCP)"]);
     expect(labels("Sandboxes & projects")).toEqual(["Agent sandboxes", "Projects"]);
-    expect(labels("Preferences")).toEqual(["Appearance", "Chat & editor", "Notifications", "Keyboard shortcuts"]);
+    expect(labels("Preferences")).toEqual(["Appearance", "Navigation & scope", "Chat & editor", "Notifications", "Keyboard shortcuts"]);
   });
 
   it("collapses Advanced by default: its heading shows, its sections do not", () => {

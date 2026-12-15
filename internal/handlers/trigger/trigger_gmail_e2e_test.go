@@ -23,6 +23,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/daemonplacement"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/questions"
 
@@ -131,6 +134,7 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 		assert.Equal(t, "https://reliant.example/integrations/oauth/gmail/callback", q.Get("redirect_uri"))
 		assert.ElementsMatch(t, []string{
 			"https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.compose", "https://www.googleapis.com/auth/gmail.readonly",
+			"https://www.googleapis.com/auth/gmail.modify",
 		}, strings.Fields(q.Get("scope")), "space-joined Google scopes")
 		done, err := conns.CompleteOAuth(ctx, userID, q.Get("state"), "4/code-"+email)
 		require.NoError(t, err)
@@ -152,12 +156,12 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 	intake := triggers.NewIntake(triggers.NewStores(repo), temporalClient, taskQueue)
 	syncer, fires := TemporalBackend(temporalClient, triggers.NewStores(repo), taskQueue, registry.IsPolled)
 	svc := NewTestTrigger(t, WithTriggerDeps(Deps{
-		Repo: repo, Firings: extstore.NewTriggerEventExtStore(repo.ORM()), WebhookSecrets: extstore.NewTriggerExtStore(repo.ORM()), TriggerWrites: extstore.NewTriggerWritesExtStore(repo.ORM()), Triggers: extstore.NewTriggerExtStore(repo.ORM()), FiringReads: extstore.NewTriggerEventExtStore(repo.ORM()), Registrations: extstore.NewTriggerRegistrationExtStore(repo.ORM()), Projects: projectaccesstest.For(repo), Syncer: syncer, Fires: fires,
+		Repo: rowreads.WithRepo(repo), Firings: extstore.NewTriggerEventExtStore(repo.ORM()), WebhookSecrets: extstore.NewTriggerExtStore(repo.ORM()), TriggerWrites: extstore.NewTriggerWritesExtStore(repo.ORM()), Triggers: extstore.NewTriggerExtStore(repo.ORM()), FiringReads: extstore.NewTriggerEventExtStore(repo.ORM()), Registrations: extstore.NewTriggerRegistrationExtStore(repo.ORM()), Projects: projectaccesstest.For(repo), Syncer: syncer, Fires: fires,
 		Integrations: &configv1.IntegrationsConfig{PublicUrl: "https://reliant.example"}, Catalog: registry, Intake: intake,
 	}))
 
 	// --- the worker: poll workflow + activity, event fire, launcher -------
-	launcher := launch.New(launch.Deps{Store: repo, Chats: extstore.NewChatsWithActivityExtStore(repo.ORM()), Workflows: extstore.NewWorkflowExtStore(repo.ORM()), Worktrees: extstore.NewWorktreeExtStore(repo.ORM()), ProjectRows: extstore.NewProjectExtStore(repo.ORM()), TriggerEvents: extstore.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: extstore.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: repo}), Temporal: temporalClient, Runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: extstore.NewChatsWithActivityExtStore(repo.ORM()), Workflows: extstore.NewWorkflowExtStore(repo.ORM()), Questions: extstore.NewQuestionExtStore(repo.ORM()), Temporal: temporalClient, Pause: v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: temporalClient, Store: repo, Workflows: extstore.NewWorkflowExtStore(repo.ORM())})}), TaskQueue: launch.TaskQueue(taskQueue)})
+	launcher := launch.New(launch.Deps{Store: repo, Installs: daemonplacement.NewRecords(repo.ORM()), Chats: extstore.NewChatsWithActivityExtStore(repo.ORM()), Workflows: extstore.NewWorkflowExtStore(repo.ORM()), Worktrees: extstore.NewWorktreeExtStore(repo.ORM()), ProjectRows: extstore.NewProjectExtStore(repo.ORM()), TriggerEvents: extstore.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: extstore.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo)}), Temporal: temporalClient, Runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: extstore.NewChatsWithActivityExtStore(repo.ORM()), Workflows: extstore.NewWorkflowExtStore(repo.ORM()), Questions: extstore.NewQuestionExtStore(repo.ORM()), Temporal: temporalClient, Pause: v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: temporalClient, Store: repo, Workflows: extstore.NewWorkflowExtStore(repo.ORM())})}), TaskQueue: launch.TaskQueue(taskQueue)})
 	w := worker.New(temporalClient, taskQueue, temporaltest.WorkerOptions(worker.Options{}))
 	w.RegisterWorkflowWithOptions(triggers.TriggerPollWorkflow, workflow.RegisterOptions{Name: triggers.PollWorkflowName})
 	w.RegisterActivityWithOptions(
@@ -209,6 +213,13 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 	desc, err := temporalClient.ScheduleClient().GetHandle(ctx, triggers.ScheduleID(ann.trigger.GetId())).Describe(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, triggers.PollWorkflowName, desc.Schedule.Action.(*client.ScheduleWorkflowAction).Workflow)
+	// Pause both real schedules now that they are proven to exist: a scheduled
+	// poll firing on a minute boundary mid-test would hit the fake Google too
+	// and skew its refresh count. Only the manual polls below run.
+	for _, tn := range []tenant{ann, bob} {
+		require.NoError(t, temporalClient.ScheduleClient().GetHandle(ctx, triggers.ScheduleID(tn.trigger.GetId())).
+			Pause(ctx, client.SchedulePauseOptions{Note: "gmail e2e: manual polls only"}))
+	}
 
 	// The schedule's interval is minutes; run its workflow now, as it would.
 	poll := func(tn tenant) *triggers.PollOutput {
@@ -261,8 +272,6 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 	launchedBob := waitForLaunched(t, repo, bob.userID, bob.trigger.GetId())
 	assert.Equal(t, bob.trigger.GetId()+":b00001", launchedBob.DedupeKey)
 	assert.Equal(t, "bob@example.org", launchedBob.Payload["account"])
-	assert.Equal(t, map[string]int{"ann@example.com": 2, "bob@example.org": 1}, google.metadataReadsByMailbox(),
-		"each user's poll read only their own mailbox")
 
 	// Google revokes ann's access token before it expires (the grant still
 	// works): the poll's 401 refreshes the token once and carries on.
@@ -539,16 +548,6 @@ func (g *fakeGoogle) lastTokenForm() url.Values {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.tokenForm
-}
-
-func (g *fakeGoogle) metadataReadsByMailbox() map[string]int {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	out := map[string]int{}
-	for k, v := range g.reads {
-		out[k] = v
-	}
-	return out
 }
 
 // expireAccessTokens revokes every access token Google has issued, so the

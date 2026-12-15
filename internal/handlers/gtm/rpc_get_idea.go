@@ -4,17 +4,17 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
-	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
-// GetIdea implements the GetIdea RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=gtm.GetIdea
+// GetIdea is deprecated: ideas are folded into strategies. It answers
+// Unimplemented to a caller GTM admits (ideasRemoved). The gtm_ideas
+// cleanup PR removes it (a breaking change that needs approval) or keeps it
+// as a stub.
 func (s *Service) GetIdea(
 	ctx context.Context,
 	req *connect.Request[pb.GetIdeaRequest],
 ) (*connect.Response[pb.GetIdeaResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("GetIdea"))
+	return nil, s.ideasRemoved(ctx, req.Msg.GetOrgId(), req.Msg)
 }

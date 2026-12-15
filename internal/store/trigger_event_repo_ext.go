@@ -286,12 +286,15 @@ func ListStalePendingTriggerEvents(ctx context.Context, db orm.Context, olderTha
 		limit = defaultTriggerEventLimit
 	}
 	// Ordinary delivery recovery has its own budget. Capacity recovery rotates
-	// one head per scope by last-attempt time, so a large blocked pool cannot
+	// one head per queue by last-attempt time, so a large blocked pool cannot
 	// monopolize every tenant's redrive or expiry sweep. An unbound launch is a
 	// candidate only while it still holds its slot: a released one has nothing
 	// left to recover, and redriving it forever would starve the heads. A
-	// scope's head is in admission order (priority, then arrival); a head held
-	// back by its key's running cap hands its turn on when its fire declines
+	// scope keeps one queue per placement target (capacityTargetOf), so each
+	// target's head is redriven: a head whose machine pool is full never hides
+	// the head of another pool's queue (bug 91fc4fc4). A head is in admission
+	// order (priority, then arrival); a head held back by its key's running
+	// cap hands its turn on when its fire declines
 	// (triggers.capacityWake.wakeNext), as the redriver does not know the cap.
 	//
 	// A head is due when its scope has changed since it was last redriven:
@@ -308,10 +311,11 @@ func ListStalePendingTriggerEvents(ctx context.Context, db orm.Context, olderTha
  SELECT id FROM trigger_events WHERE capacity_order IS NULL AND outcome = 'pending' AND created_at < ?0
  ORDER BY created_at,id LIMIT ?1
 ), heads AS (
- SELECT DISTINCT ON (user_id,capacity_project_id,capacity_workflow_ref) id,user_id,capacity_project_id,capacity_workflow_ref,capacity_redriven_at,created_at
- FROM trigger_events WHERE capacity_order IS NOT NULL AND created_at < ?0
- AND outcome = 'pending'
- ORDER BY user_id,capacity_project_id,capacity_workflow_ref,COALESCE(capacity_priority,0) DESC,capacity_order
+ SELECT DISTINCT ON (event.user_id,event.capacity_project_id,event.capacity_workflow_ref,`+capacityTargetOf("event")+`)
+  event.id,event.user_id,event.capacity_project_id,event.capacity_workflow_ref,event.capacity_redriven_at,event.created_at
+ FROM trigger_events event WHERE event.capacity_order IS NOT NULL AND event.created_at < ?0
+ AND event.outcome = 'pending'
+ ORDER BY event.user_id,event.capacity_project_id,event.capacity_workflow_ref,`+capacityTargetOf("event")+`,COALESCE(event.capacity_priority,0) DESC,event.capacity_order
 ), due AS (
  SELECT h.id,h.capacity_redriven_at,h.created_at FROM heads h
  WHERE h.capacity_redriven_at IS NULL
@@ -685,7 +689,7 @@ func RecentTriggerOutcomes(ctx context.Context, db orm.Context, userID string, t
 
 // firingsSinceLastSuccessSQL is every firing of each named trigger after its
 // newest SUCCESS (a launched firing whose run completed, and did not complete
-// only because its failure path ran), newest first, capped at ?2 rows. A trigger with no success returns its whole history up to the
+// only because its failure path ran, nor into a declared skip), newest first, capped at ?2 rows. A trigger with no success returns its whole history up to the
 // cap. This is the failure episode: Go reads its length and its oldest
 // failure from it, so the episode is not truncated at the 10-firing health
 // window.
@@ -696,8 +700,12 @@ func RecentTriggerOutcomes(ctx context.Context, db orm.Context, userID string, t
 // that completed with run_outcome failure_handled — a node failed and the run
 // went on past it (reliant#2753) — is not a success: resolveRecordedRun
 // counts it a failure, so it must not end the episode either, or the streak
-// would restart at every handled failure. A completed run with no outcome
-// (recorded before run_outcome existed) is still a success.
+// would restart at every handled failure. Nor is one that completed with
+// run_outcome skipped — it declared it did not do its work this time:
+// resolveRecordedRun counts it a skip, which neither ends nor extends the
+// streak, so ending the episode at it would split one outage in two at every
+// skip. A completed run with no outcome (recorded before run_outcome existed)
+// is still a success.
 //
 // The outcome is read on the at most ?2 firings the success search already
 // holds, so it filters those rows and changes nothing about the index walks
@@ -759,7 +767,7 @@ LEFT JOIN LATERAL (
 		LIMIT ?2::integer
 	) w
 	WHERE w.outcome = 'launched'
-		AND ((w.run_status = 'completed' AND (w.run_outcome IS NULL OR w.run_outcome <> 'failure_handled'))
+		AND ((w.run_status = 'completed' AND (w.run_outcome IS NULL OR w.run_outcome NOT IN ('failure_handled', 'skipped')))
 			OR (w.run_status IS NULL AND (
 				SELECT sc.display_state FROM chats_with_activity sc
 				WHERE sc.id = w.chat_id AND sc.user_id = w.user_id) = 5))
@@ -1010,20 +1018,21 @@ func triggerEventFromCore(ev *core.TriggerEvent) (*TriggerEvent, error) {
 		return nil, err
 	}
 	return &TriggerEvent{
-		ID:            ev.ID,
-		TriggerID:     ev.TriggerID,
-		UserID:        ev.UserID,
-		Kind:          ev.Kind,
-		DedupeKey:     ev.DedupeKey,
-		OccurredAt:    ev.OccurredAt,
-		Payload:       payload,
-		Outcome:       ev.Outcome,
-		OutcomeDetail: ev.OutcomeDetail,
-		ChatID:        ev.ChatID,
-		CreatedAt:     ev.CreatedAt,
-		Sender:        sender,
-		Origin:        origin,
-		Definition:    definition,
+		ID:                ev.ID,
+		TriggerID:         ev.TriggerID,
+		UserID:            ev.UserID,
+		Kind:              ev.Kind,
+		DedupeKey:         ev.DedupeKey,
+		OccurredAt:        ev.OccurredAt,
+		Payload:           payload,
+		Outcome:           ev.Outcome,
+		OutcomeDetail:     ev.OutcomeDetail,
+		ChatID:            ev.ChatID,
+		CreatedAt:         ev.CreatedAt,
+		Sender:            sender,
+		Origin:            origin,
+		Definition:        definition,
+		PlacementPriority: ev.PlacementPriority,
 	}, nil
 }
 
@@ -1086,6 +1095,7 @@ func triggerEventToCore(row *TriggerEvent) (*core.TriggerEvent, error) {
 		CapacityKey:         row.CapacityKey,
 		CapacityRunningKey:  row.CapacityRunningKey,
 		CapacityPriority:    row.CapacityPriority,
+		PlacementPriority:   row.PlacementPriority,
 	}
 	if row.RunStatus != nil {
 		ev.RunStatus = *row.RunStatus
@@ -1094,6 +1104,88 @@ func triggerEventToCore(row *TriggerEvent) (*core.TriggerEvent, error) {
 		ev.RunOutcome = *row.RunOutcome
 	}
 	return ev, nil
+}
+
+// priorTriggerFailuresSQL is, for each (trigger, since, before) triple, the
+// time of the trigger's newest FAILED firing in [since, before) after its
+// latest success before before: ?1 the trigger ids, ?2 and ?3 the bounds,
+// in the same order, ?0 the user. A
+// failed firing is one that could not launch, or one whose run failed or
+// completed only because its failure path ran (resolveRecordedRun's rule); a
+// skipped run, or one still going, is not. ord is the triple's 1-based
+// position, so the same trigger may be asked about at several bounds.
+//
+// Each lateral walks idx_trigger_events_trigger_occurred_id newest first
+// within the window. A success before since cannot separate any candidate
+// failure from before, so the success search need not read older history.
+const priorTriggerFailuresSQL = `SELECT t.ord::integer AS ord, f.occurred_at
+FROM unnest(?1::text[], ?2::timestamptz[], ?3::timestamptz[]) WITH ORDINALITY AS t(id, since, before, ord)
+LEFT JOIN LATERAL (
+	SELECT s.occurred_at, s.id FROM trigger_events s
+	WHERE s.trigger_id = t.id AND s.user_id = ?0::text
+		AND s.occurred_at >= t.since AND s.occurred_at < t.before
+		AND s.outcome = 'launched'
+		AND ((s.run_status = 'completed' AND (s.run_outcome IS NULL OR s.run_outcome NOT IN ('failure_handled', 'skipped')))
+			OR (s.run_status IS NULL AND (
+				SELECT sc.display_state FROM chats_with_activity sc
+				WHERE sc.id = s.chat_id AND sc.user_id = s.user_id) = 5))
+	ORDER BY s.occurred_at DESC, s.id DESC
+	LIMIT 1
+) ls ON true
+CROSS JOIN LATERAL (
+	SELECT x.occurred_at FROM trigger_events x
+	WHERE x.trigger_id = t.id AND x.user_id = ?0::text
+		AND x.occurred_at >= t.since AND x.occurred_at < t.before
+		AND (x.occurred_at, x.id) > (COALESCE(ls.occurred_at, '-infinity'::timestamptz), COALESCE(ls.id, ''))
+		AND (x.outcome = 'failed'
+			OR (x.outcome = 'launched' AND (x.run_status = 'failed' OR x.run_outcome = 'failure_handled')))
+	ORDER BY x.occurred_at DESC, x.id DESC
+	LIMIT 1
+) f`
+
+// PriorTriggerFailuresSQL returns PriorTriggerFailures' statement, with bun's
+// ?0..?3 placeholders, so a plan test runs the exact statement the Inbox does.
+func PriorTriggerFailuresSQL() string { return priorTriggerFailuresSQL }
+
+// PriorTriggerFailures returns, for each triggerIDs[i], when its newest failed
+// firing in the window before before[i] occurred: in [before[i]-window,
+// before[i]) and after its latest success, nil when it had none. The result
+// is aligned with triggerIDs; a trigger may be named more than once, at
+// different bounds. It is what tells a new streak after recovery or a quiet
+// spell from one more failure of an
+// automation that keeps failing (triggers.Habitual).
+func PriorTriggerFailures(ctx context.Context, db orm.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error) {
+	if userID == "" {
+		return nil, errors.New("user ID cannot be empty")
+	}
+	if len(triggerIDs) != len(before) {
+		return nil, fmt.Errorf("prior trigger failures: %d trigger ids, %d bounds", len(triggerIDs), len(before))
+	}
+	out := make([]*time.Time, len(triggerIDs))
+	if len(triggerIDs) == 0 {
+		return out, nil
+	}
+	since := make([]time.Time, len(before))
+	for i, b := range before {
+		since[i] = b.Add(-window)
+	}
+	var rows []struct {
+		Ord        int       `bun:"ord"`
+		OccurredAt time.Time `bun:"occurred_at"`
+	}
+	// Every value binds (orm.Arg), as in triggerFiringsByTrigger: one
+	// prepared statement whatever the user, triggers or bounds.
+	if err := db.Bun().NewRaw(priorTriggerFailuresSQL, userID, orm.Arg(triggerIDs), orm.Arg(since), orm.Arg(before)).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("failed to list prior trigger failures: %w", err)
+	}
+	for _, r := range rows {
+		if r.Ord < 1 || r.Ord > len(out) {
+			continue
+		}
+		at := r.OccurredAt
+		out[r.Ord-1] = &at
+	}
+	return out, nil
 }
 
 // TriggerEventExtra carries fields on TriggerEvent that are NOT columns — computed

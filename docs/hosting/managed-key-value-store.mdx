@@ -1,0 +1,79 @@
+---
+title: "Managed key-value stores: Valkey for queues, caches and sessions"
+sidebarTitle: "Managed key-value stores"
+description: "A dedicated Valkey (Redis protocol) per environment on Reliant Cloud: durable for job queues or cache for rebuildable data, its size and bill, no backups yet, and where to see it."
+---
+
+<Note>
+**Rolling out.** Managed key-value stores are being switched on across Reliant Cloud. A hosted store deploys only where the platform advertises `manages-key-value-stores`. Until it does for you, `forge env deploy` refuses the store and says so. Meanwhile, bind that environment's store to `forge.KeyValueStoreExternal` (a store you buy, such as Upstash). Your app code doesn't change when the binding does.
+</Note>
+
+An environment on [Reliant Cloud](/hosting/overview) can have key-value stores that the platform runs for you. A store speaks the Redis protocol (it is [Valkey](https://valkey.io), the open-source fork of Redis), so Sidekiq, BullMQ, Celery and every Redis client work unchanged. Each store is its own server with its own volume in your organization's namespace for that environment. No other customer shares it, and only that environment's hosted workloads can reach it. This page covers how you declare one, what each mode promises about your data, what it costs, and where you see it.
+
+## Declare a store
+
+A store is a `forge.KeyValueStore` in the environment's KCL, bound to the hosted runtime. A workload reads it through `forge.KeyValueStoreRef`, or through `forge.key_value_store_env` for every connection field at once:
+
+```python
+# deploy/kcl/prod/main.k
+key_value_stores = [forge.KeyValueStore {name = "queue", runtime = forge.OnHosted {}}]
+
+# on the workload, the same in every environment:
+env = forge.key_value_store_env("REDIS", "queue")
+# sets REDIS_URL, REDIS_HOST, REDIS_PORT, REDIS_USERNAME and REDIS_PASSWORD
+```
+
+`REDIS_URL` is `redis://default:<password>@<host>:<port>/0`, which most clients take whole. If you only need the URL, `env = {REDIS_URL = forge.KeyValueStoreRef {name = "queue"}}` is enough, and it also works with a `forge.KeyValueStoreExternal` binding.
+
+A store exists only when you declare one. Its `name` is a lowercase DNS label of at most 40 characters, and it is also the store's address in the environment, so no workload of the environment may share it. Each environment declares its own store, so `staging` and `prod` never share data. In development, bind the same declaration to the compose Valkey (`forge.KeyValueStoreOnCompose`). `forge agent skill load deploy/key-value-store` has every binding.
+
+### How the credential reaches your app
+
+The platform generates the store's password once, when the store is created, and publishes it only to your workloads, as the `REDIS_*` variables. You never copy a connection string into a secret. **The password is never rotated**: redeploys and platform upgrades keep it, so connected clients never lose access.
+
+## Durable or cache
+
+`mode` is what the store is for, and **`"durable"` is the default**.
+
+| | `durable` (default) | `cache` |
+|---|---|---|
+| Persistence | Every write goes to an append-only file on the store's volume (fsynced every second), plus snapshots | None: a restart empties it |
+| When memory is full | Refuses the write (`OOM command not allowed`) | Evicts the least recently used key |
+| Use it for | Job queues, sessions, rate limits: anything you can't lose | A cache your app can rebuild |
+
+A queue needs durable: an evicted key is a lost job. Use two stores when an app has both a queue and a cache.
+
+## Not backed up
+
+Key-value stores are **not backed up**. A durable store's data survives restarts, platform upgrades and suspensions on its volume, but nothing copies that volume anywhere else, and nothing can restore it to an earlier point. A crash can lose about the last second of writes. A cache keeps nothing across a restart. If losing the volume would lose data you can't rebuild, keep that data in [managed Postgres](/hosting/managed-postgres), or use a store you buy with its own backups (`forge.KeyValueStoreExternal`).
+
+A store is also a single server: no replica and no failover. When the platform moves or upgrades it, it restarts in seconds and a durable store reloads its data.
+
+## Size and billing
+
+`memory_mib` is the store's memory, one of 128, 256 (the default), 512, 1024, 2048, 4096 or 8192. Part of it holds your data (Valkey's `maxmemory`): 60% for a durable store, whose persistence needs the headroom, and 80% for a cache. A durable store's volume is 1 to 100 GiB (`storage_gib`, derived when unset).
+
+A store is billed like a hosted workload, on the same meters: its CPU request, its memory and its volume. There is no separate price list. Until [Reliant Cloud billing](/hosting/overview#billing) is active, a deploy that declares a store is queued and nothing is created. A [deploy without an account](/forge/deploy-without-an-account) can have one store of at most 128 MiB.
+
+## See it in the console
+
+Each environment's stores are on its project's **Data** page, beside its databases. The card shows what the deploy did and what the platform reports about the store: whether it is serving, its mode, its memory (and how much your data uses), its volume, the Valkey version, the plain line that it is not backed up, and the line to read it from a workload.
+
+Every store also gets a dashboard and alerts with no configuration of yours: the store is down, it is refusing connections, and for a durable store, memory near full, writes refused and persistence failing. They appear under the service `<name>-valkey`.
+
+## Stop, lapse and delete
+
+- **Stopping the environment, or a billing lapse,** stops the store. A durable store keeps its volume and comes back with its data and its address; a cache comes back empty.
+- **Removing the declaration**: `deletion_policy = "retain"` (the default) keeps a durable store's volume and credential, and declaring the store again under the same name brings both back. `"delete"` deletes them. A cache has nothing to keep.
+- **Deleting the environment** deletes its stores, unless you pass `--keep-data`: a durable store's volume is then kept, billed as storage, and listed with the retained databases (`forge env retained list`) until you purge it.
+
+## What a client can't do
+
+Clients can run every command a queue library needs, including `EVAL`, `BLMOVE`, `XADD`, `INFO`, `CONFIG GET` and `FLUSHDB`. They can't reconfigure, replicate, stop or snapshot the server: `CONFIG SET`, `REPLICAOF`, `SHUTDOWN`, `SAVE`, `MODULE`, `DEBUG`, `MONITOR` and `RESTORE` answer `NOPERM`. Change the store through its declaration instead.
+
+## Related topics
+
+- [Reliant Cloud](/hosting/overview)
+- [Managed Postgres](/hosting/managed-postgres)
+- [Deploy without an account](/forge/deploy-without-an-account)
+- [Secrets](/hosting/secrets)

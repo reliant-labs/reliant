@@ -6,6 +6,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"connectrpc.com/connect"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
@@ -105,7 +108,7 @@ func TestSendMessage_RejectedParamsPersistNothing(t *testing.T) {
 			}
 			service := &Service{
 				deps: Deps{
-					Repo:        repo,
+					Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 					Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 					Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 					ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
@@ -137,7 +140,7 @@ func TestSendMessage_RejectedParamsPersistNothing(t *testing.T) {
 			wf, err := store.LoadWorkflow(ctx, repo.ORM(), fx.rootThreadID)
 			require.NoError(t, err)
 			assert.Equal(t, tc.dbStatus, wf.Status, "a refused send must not move the run's status")
-			turn, err := repo.ChatPersonTurnAt(ctx, fx.chatID)
+			turn, err := store.ChatPersonTurnAt(ctx, repo.ORM(), fx.chatID)
 			require.NoError(t, err)
 			assert.Nil(t, turn, "a refused send must not make the trigger's chat attended")
 		})

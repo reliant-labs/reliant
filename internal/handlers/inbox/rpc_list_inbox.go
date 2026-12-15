@@ -61,21 +61,31 @@ func (s *Service) ListInbox(
 		return nil, err
 	}
 
-	read, err := s.sharedRead(withCallerJWT(ctx, auth.BearerToken(req.Header().Get("Authorization"))), userID)
+	readCtx := withCallerJWT(ctx, auth.BearerToken(req.Header().Get("Authorization")))
+	var read *inboxReads
+	if categories := req.Msg.GetCategories(); len(categories) == 1 && categories[0] == reliantv1.InboxCategory_INBOX_CATEGORY_HOUSEKEEPING {
+		read, err = s.readHousekeeping(readCtx, userID)
+	} else {
+		read, err = s.sharedRead(readCtx, userID)
+	}
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list inbox"))
 	}
 	items := make([]*reliantv1.InboxItem, 0, len(read.pending)+len(read.failing)+len(read.storage)+len(read.declarations))
 	for _, p := range read.pending {
+		// Pending items do not identify a trigger's failure streak. A
+		// prior failure may precede a successful run, so it cannot make
+		// a new launch failure or paused run habitual.
 		items = append(items, inboxItemFromPending(p))
 	}
 	// The read may be shared with concurrent calls (sharedRead): this
 	// response gets its own copies.
-	for _, shared := range [][]*reliantv1.InboxItem{read.failing, read.storage, read.declarations, read.recovery, read.orgKeys, read.automationNotices} {
+	for _, shared := range [][]*reliantv1.InboxItem{read.failing, read.storage, read.declarations, read.recovery, read.orgKeys, read.automationNotices, read.notices, read.mlRemediations, read.connectionGrants} {
 		for _, it := range shared {
 			items = append(items, proto.CloneOf(it))
 		}
 	}
+	items = append(items, s.secretRequestItems(readCtx, userID, scope)...)
 	items = dropSupersededByBroken(items)
 
 	items, err = s.dropDismissed(ctx, userID, items)
@@ -86,13 +96,29 @@ func (s *Service) ListInbox(
 	items = read.inScope(items, scope)
 
 	resp := &reliantv1.ListInboxResponse{}
+	inProject := func(it *reliantv1.InboxItem) bool {
+		// A machine's storage, and its worktrees, are not any project's:
+		// they show in every scope.
+		// Nor is an org's ML fleet.
+		return it.ProjectId == projectID || it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE ||
+			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM ||
+			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION
+	}
+	// What the Inbox lists of what is left: the categories asked for, or the
+	// person's filters. Every count below is of what is listed. Unscoped,
+	// every item is in scope (nil).
+	for _, it := range items {
+		it.Category = inboxCategory(it)
+	}
+	counted := inProject
+	if projectID == "" {
+		counted = nil
+	}
+	items = filterCategories(items, req.Msg.GetCategories(), read.filters, counted, resp)
 	if projectID != "" {
 		scoped := items[:0]
 		for _, it := range items {
-			// A machine's storage, and its worktrees, are not any project's:
-			// they show in every scope.
-			if it.ProjectId == projectID || it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE ||
-				it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM {
+			if inProject(it) {
 				scoped = append(scoped, it)
 			} else {
 				resp.OtherProjectsCount++
@@ -102,6 +128,9 @@ func (s *Service) ListInbox(
 	}
 
 	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].Category != items[j].Category {
+			return items[i].Category < items[j].Category
+		}
 		if items[i].Kind != items[j].Kind {
 			return items[i].Kind < items[j].Kind
 		}
@@ -152,6 +181,21 @@ func (s *Service) sharedRead(ctx context.Context, userID string) (*inboxReads, e
 	})
 }
 
+// readHousekeeping keeps the machine settings surface independent of pending
+// items, automation health and recoveries. It uses the same storage cache and
+// org resolution as the full Inbox, but does not share that read's failures.
+func (s *Service) readHousekeeping(ctx context.Context, userID string) (*inboxReads, error) {
+	items, err := s.storageItems(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	reads := s.readableItem()
+	for _, it := range items {
+		reads.resolveOrg(ctx, userID, it)
+	}
+	return &inboxReads{storage: items, orgs: reads.orgs}, nil
+}
+
 // readInbox runs ListInbox's reads concurrently, at most inboxReadConcurrency
 // at once plus inboxHealthReadConcurrency of automation health. The pending
 // rows and automation health are the inbox: either one failing fails the
@@ -174,11 +218,23 @@ func (s *Service) readInbox(ctx context.Context, userID string) (*inboxReads, er
 	}
 
 	g.Go(func() error {
-		return lim.do(gctx, func() (err error) {
+		if err := lim.do(gctx, func() (err error) {
 			out.pending, err = s.deps.Items.ListInboxPending(gctx, userID)
 			out.pending = authz.Visible(gctx, userID, out.pending, reads.pending)
 			return err
+		}); err != nil {
+			return err
+		}
+		return nil
+	})
+	g.Go(func() error {
+		err := lim.do(gctx, func() (err error) {
+			out.filters, err = s.readFilters(gctx, userID)
+			return err
 		})
+		// Advisory: without them the Inbox is the default one.
+		advisory("Failed to read the inbox filters; listing the default inbox", err)
+		return nil
 	})
 	g.Go(func() error {
 		// Both automation sections start from the caller's triggers; read
@@ -231,11 +287,35 @@ func (s *Service) readInbox(ctx context.Context, userID string) (*inboxReads, er
 	})
 	g.Go(func() error {
 		err := lim.do(gctx, func() (err error) {
+			out.connectionGrants, err = s.connectionGrantItems(gctx, userID)
+			return err
+		})
+		// Advisory: an administrator also finds them under the connection's Requests.
+		advisory("Failed to list the pending connection access requests of the caller for inbox", err)
+		return nil
+	})
+	g.Go(func() error {
+		err := lim.do(gctx, func() (err error) {
 			out.automationNotices, err = s.automationNoticeItems(gctx, userID)
 			return err
 		})
 		// Advisory: each automation shows its own pause and funding.
 		advisory("Failed to list the org account notices of the caller's automations for inbox", err)
+		return nil
+	})
+	g.Go(func() error {
+		err := lim.do(gctx, func() (err error) {
+			out.notices, err = s.noticeItems(gctx, userID)
+			return err
+		})
+		// Advisory: a notice is informational, and the run that sent it
+		// keeps its result.
+		advisory("Failed to list the caller's notices for inbox", err)
+		return nil
+	})
+	g.Go(func() error {
+		// No pool connection: control-plane calls only.
+		out.mlRemediations = s.mlRemediationItems(gctx, userID)
 		return nil
 	})
 	// Recoveries are durable catalog entries, NOT machine storage observations.

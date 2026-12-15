@@ -190,7 +190,7 @@ func TestDiscoverTargets_LaptopDefaultsNestCachesUnderHome(t *testing.T) {
 func watcherOn(t *testing.T, fs *fakeFS, env Environment, now *time.Time) *Watcher {
 	t.Helper()
 	w := New(Options{Env: env, Now: func() time.Time { return *now }, stat: fs.stat, noDocker: true, mounts: func() []overlayMount { return nil },
-		reaper: func(context.Context, string) (reaperRun, error) { return reaperRun{}, nil }})
+		reaper: func(context.Context, string, bool) (reaperRun, error) { return reaperRun{}, nil }})
 	// A policy location of its own, so a clean-up never reads the machine's.
 	w.ConfigureReaper(ReaperConfig{PolicyPath: filepath.Join(t.TempDir(), "storage.json")})
 	return w

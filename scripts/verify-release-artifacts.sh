@@ -16,8 +16,8 @@
 #      (<ch>-mac.yml, <ch>.yml (Windows), <ch>-linux.yml, <ch>-linux-arm64.yml)
 #   3. every file a feed names returns 200 (what the updater downloads)
 #
-# Feeds are retried until --wait seconds pass, because a purge takes a moment
-# to reach every edge. Installers are not: a missing one is missing.
+# Feeds are retried until --wait seconds pass, because the edge keeps a feed
+# for its max-age (60s) after the upload. Installers are not: a missing one is missing.
 #
 # Usage: scripts/verify-release-artifacts.sh <vX.Y.Z> [--channel latest|alpha]
 #                                            [--wait SECONDS] [--base URL]

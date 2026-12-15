@@ -43,6 +43,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -169,12 +170,19 @@ type StaleApproval struct {
 //
 // A capability-grant card (core.ApprovalKindPipelineCapabilityGrant) waits on
 // no run: approving it writes the grant (internal/pipeline/grants), whenever
-// the owner gets to it. So only its chat's deletion or archive closes it.
+// the owner gets to it. So only its chat's deletion or archive closes it. An
+// access request for a connection (core.ApprovalKindConnectionGrantRequest)
+// is the same: the run that asked already failed.
+//
+// A `reliant secret exec` card (core.ApprovalMetadataSecretExecCLI) waits on
+// the CLI that raised it, not on a run: the chat's run may well have
+// finished. It closes when its chat goes, or when its own deadline passes.
 const listStaleApprovalsSQL = `
 SELECT a.id, a.chat_id,
     CASE
         WHEN ch.id IS NULL THEN 'its chat was deleted'
         WHEN ch.state = 3 THEN 'its chat was archived'
+        WHEN COALESCE(a.metadata, '') LIKE '%"` + core.ApprovalMetadataSecretExecCLI + `"%' THEN 'no one answered before its time limit'
         WHEN g.run_stop_reason = 4 OR rw.stop_reason = 4 THEN 'the run waiting on it was cancelled'
         ELSE 'the run waiting on it finished'
     END AS why
@@ -184,15 +192,57 @@ LEFT JOIN workflows rw ON rw.id = ch.workflow_id
 LEFT JOIN pending_input_gates g ON g.kind = 'approval' AND g.id = a.id
 WHERE a.status = 1
   AND (
-      ch.id IS NULL
-      OR ch.state = 3
-      OR (COALESCE(a.metadata, '') NOT LIKE '%"kind":"` + core.ApprovalKindPipelineCapabilityGrant + `"%' AND (
+      ((ch.id IS NULL OR ch.state = 3)
+          AND a.entity_id NOT LIKE 'secret_request:%')
+      OR CASE WHEN COALESCE(a.metadata, '') LIKE '%"` + core.ApprovalMetadataSecretExecCLI + `"%'
+          THEN (a.metadata::jsonb -> '` + core.ApprovalMetadataSecretExecCLI + `' ->> 'expires_at')::timestamptz < CURRENT_TIMESTAMP
+          ELSE false END
+      OR (COALESCE(a.metadata, '') NOT LIKE '%"kind":"` + core.ApprovalKindPipelineCapabilityGrant + `"%'
+          AND NOT ` + InformationalApprovalSQL + `
+          AND COALESCE(a.metadata, '') NOT LIKE '%"` + core.ApprovalMetadataSecretExecCLI + `"%' AND (
           (g.run_state = 3 AND g.run_stop_reason IN (1, 4))
           OR (rw.state = 3 AND rw.stop_reason IN (1, 4))
       ))
   )
 ORDER BY a.created_at, a.id
 LIMIT ?0`
+
+// InformationalApprovalSQL is core.IsInformationalApproval over an approvals
+// row aliased a: a card that waits on no run (core.ConnectionGrantCardEntityPrefix,
+// core.SecretRequestCardEntityPrefix) and blocks no one. Every query that
+// counts or closes approvals by what blocks a run or a person leaves such a
+// card out through it.
+const InformationalApprovalSQL = `(starts_with(a.entity_id, '` + core.ConnectionGrantCardEntityPrefix + `')` +
+	` OR starts_with(a.entity_id, '` + core.SecretRequestCardEntityPrefix + `'))`
+
+// listPendingSecretRequestCardsSQL is the pending secret-request cards
+// (core.SecretRequestCardEntityPrefix) of the organizations ?0, newest first.
+// The organization is the card's own (metadata org_id, written when the
+// request was filed); a card of a deleted or archived chat is still listed,
+// since the request it stands for waits on an administrator, not the chat.
+const listPendingSecretRequestCardsSQL = `
+SELECT a.id, a.chat_id, a.approval_type, a.entity_id, a.status, a.denial_reason, a.title, a.metadata,
+    a.created_at, a.resolved_at, a.action_taken, a.temporal_workflow_id, a.thread_id, a.batch_id, a.decided_by, a.min_role
+FROM approvals a
+WHERE a.status = 1
+  AND starts_with(a.entity_id, '` + core.SecretRequestCardEntityPrefix + `')
+  AND a.metadata IS NOT NULL
+  AND (a.metadata::jsonb ->> 'org_id') = ANY(?0::text[])
+ORDER BY a.created_at DESC, a.id
+LIMIT ?1`
+
+// ListPendingSecretRequestCards returns up to limit pending secret-request
+// cards of orgIDs (listPendingSecretRequestCardsSQL). None for no orgs.
+func ListPendingSecretRequestCards(ctx context.Context, db orm.Context, orgIDs []string, limit int) ([]*core.Approval, error) {
+	if len(orgIDs) == 0 || limit <= 0 {
+		return nil, nil
+	}
+	var rows []*Approval
+	if err := db.Bun().NewRaw(listPendingSecretRequestCardsSQL, pgdialect.Array(orgIDs), limit).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("list pending secret request cards: %w", err)
+	}
+	return approvalsToCore(rows), nil
+}
 
 // ListStaleApprovals returns up to limit pending approvals whose wait is over
 // (listStaleApprovalsSQL), oldest first.

@@ -19,6 +19,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
@@ -37,6 +38,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/coverage_source"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	"github.com/reliant-labs/reliant/internal/handlers/gtm"
@@ -52,12 +54,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/plan"
 	"github.com/reliant-labs/reliant/internal/handlers/preset"
 	"github.com/reliant-labs/reliant/internal/handlers/project"
+	"github.com/reliant-labs/reliant/internal/handlers/project_group"
 	"github.com/reliant-labs/reliant/internal/handlers/provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/pull_request_record"
 	"github.com/reliant-labs/reliant/internal/handlers/question"
 	"github.com/reliant-labs/reliant/internal/handlers/repo"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/handlers/scenario"
+	"github.com/reliant-labs/reliant/internal/handlers/secret_exec"
 	"github.com/reliant-labs/reliant/internal/handlers/settings"
 	"github.com/reliant-labs/reliant/internal/handlers/sharing"
 	streaminghandler "github.com/reliant-labs/reliant/internal/handlers/streaming"
@@ -71,6 +75,9 @@ import (
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
+
+	"github.com/reliant-labs/reliant/internal/handlers/engine_approval"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_end_user"
 )
 
 const routesTestAPIKey = "api-routes-test-key"
@@ -95,7 +102,9 @@ var userServices = []string{
 	reliantv1connect.OrgProviderAccountServiceName, reliantv1connect.OrgUsageServiceName, reliantv1connect.OrgPolicyImpactServiceName,
 	reliantv1connect.CoverageSourceServiceName, reliantv1connect.PullRequestRecordServiceName,
 	reliantv1connect.ChatTraceServiceName, reliantv1connect.PipelineServiceName,
-	reliantv1connect.GtmServiceName,
+	reliantv1connect.GtmServiceName, reliantv1connect.ProjectGroupServiceName,
+	enginev1connect.EngineRunServiceName, enginev1connect.EngineEndUserServiceName, enginev1connect.EngineApprovalServiceName,
+	reliantv1connect.SecretExecServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -121,6 +130,11 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		ChatTrace:         &chat_trace.Service{},
 		Pipeline:          &pipeline.Service{},
 		SvcGtm:            &gtm.Service{},
+		ProjectGroup:      &project_group.Service{},
+		EngineRun:         &engine_run.Service{},
+		EngineEndUser:     &engine_end_user.Service{},
+		EngineApproval:    &engine_approval.Service{},
+		SecretExec:        &secret_exec.Service{},
 		Logger:            slog.Default(),
 		Options:           opts,
 	})

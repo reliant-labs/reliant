@@ -54,8 +54,8 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
   'reliant.v1.ProjectService/TouchProject': {
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
-      'projects', 'projects-project-page', 'billing', 'usage', 'hosting', 'shell-usage-billing', 'shell-settings (desktop)',
-      'shell-inbox (desktop)', 'gtm-strategy', 'gtm-strategy-library', 'gtm-channels', 'gtm-ideas', 'gtm-campaigns', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
+      'projects', 'projects-all-overview', 'projects-project-page', 'billing', 'usage', 'hosting', 'shell-usage-billing', 'shell-settings (desktop)',
+      'shell-inbox (desktop)', 'gtm-overview', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
     // The desktop daemonless home sends Alex to Projects; a project selected
@@ -262,15 +262,15 @@ const SURFACES: Surface[] = [
     act: openFixtureChat,
   },
   {
-    // The fixture chat with a second project attached: the composer lists
-    // both as chips (the attached one removable) and offers Add project.
+    // The fixture chat with a second project attached before groups: the
+    // composer's scope line names both, read-only, as its projects.
     name: 'chat-projects',
     path: '/',
     on: ['desktop'],
     ready: (page) => page.getByText(FIXTURE_BOTTOM).first(),
     act: async (page) => {
       await openFixtureChat(page)
-      await expect(page.getByTestId('chat-project-chips')).toBeVisible()
+      await expect(page.getByTestId('chat-scope-strip')).toBeVisible()
     },
     harness: { overlays: ['chat-attached-projects'] },
   },
@@ -566,23 +566,52 @@ const SURFACES: Surface[] = [
     harness: { overlays: ['project-selector'] },
   },
   {
-    // The app's one project filter, choose N of M: the nav's switcher in
-    // multi-select mode ("Select several projects…"), three projects of
-    // eight chosen by the URL. Desktop only, like the selector: the phone
-    // surface's chat list has its own project list.
-    name: 'project-switcher-several',
+    // The scope switcher (Layout/scope/ScopeSwitcher.tsx), open from the
+    // nav's `Org / Scope` chip with three projects of eight in view (the URL's
+    // choice of several; ⇧↵ adds one). No groups in the shop's org, so no
+    // project is folded. Desktop only, like the selector: the phone surface's
+    // chat list has its own project list.
+    name: 'scope-switcher',
     path: `/?projects=${FILTER_PROJECT_IDS.join(',')}`,
     on: ['desktop'],
-    ready: (page) => page.getByTestId('project-selector-chosen-count').getByText('3 chosen'),
+    ready: (page) => page.getByTestId('scope-switcher').getByTestId('shell-switcher-all-projects'),
     act: async (page) => {
       // The home focuses its composer once it has rendered. Opening the
       // switcher before then lets that late focus land after the click, and
       // the panel closes on losing focus. So wait for the composer to have it.
       await expect(page.getByTestId('chat-input')).toBeFocused()
       await page.getByTestId('shell-project-switcher').click()
-      await page.getByTestId('shell-switcher-select-several').click()
     },
     harness: { overlays: ['project-selector'] },
+  },
+  {
+    // A project group as the scope (project groups): the nav's chip names
+    // Platform, the breadcrumb reads All projects / Platform / Project, the
+    // nav lists the group's projects, and the Overview is theirs.
+    name: 'scope-group',
+    path: '/forge/p/forge?group=grp-platform',
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('scope-breadcrumb').getByText('Platform'),
+    harness: { overlays: ['project-groups'] },
+  },
+  {
+    // A new chat on a project group (Chat/NewChatScopeChip): the shell is on
+    // Platform, so the home's new chat starts on Group Platform, and its
+    // picker lists the groups, then the projects, each labelled by what
+    // starting there does to the machine, with "+ New group" (the shell's
+    // group editor) at its foot.
+    name: 'new-chat-group',
+    path: '/?group=grp-platform',
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('new-chat-scope-chip').getByText('Platform'),
+    act: async (page) => {
+      // The home focuses its composer once it has rendered, and the picker
+      // closes on losing focus (as scope-switcher says): open it after.
+      await expect(page.getByTestId('chat-input')).toBeFocused()
+      await page.getByTestId('new-chat-scope-chip').click()
+      await expect(page.getByTestId('scope-new-group')).toBeVisible()
+    },
+    harness: { overlays: ['project-groups-new-chat'] },
   },
   {
     // The chat list once three projects are chosen, from the URL: the
@@ -613,6 +642,13 @@ const SURFACES: Surface[] = [
     path: '/projects',
     on: ['desktop', 'mobile'],
     ready: (page) => page.getByText('ledger-worker', { exact: true }).first(),
+    harness: { overlays: ['projects-page'] },
+  },
+  {
+    name: 'projects-all-overview',
+    path: '/projects?projects=all',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('projects-overview').getByRole('button', { name: 'Add project' }),
     harness: { overlays: ['projects-page'] },
   },
   {
@@ -700,10 +736,25 @@ const SURFACES: Surface[] = [
   {
     // The GTM area (components/Gtm, sample pack in src/fixtures/shop/handlers/reliant/gtm.ts):
     // each page waits on a sample record that only its own read can supply.
+    name: 'gtm-overview',
+    path: '/gtm',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('gtm-overview-decisions').getByText('Explain roast dates in one post'),
+  },
+  {
+    // Strategies opens on Proposed while proposals wait for a decision.
     name: 'gtm-strategy',
     path: '/gtm/strategy',
     on: ['desktop', 'mobile'],
-    ready: (page) => page.getByText('Subscriber-led growth this half').first(),
+    ready: (page) => page.getByText('Explain roast dates in one post').first(),
+  },
+  {
+    // No strategy yet: the first run, twelve library plays to add from.
+    name: 'gtm-strategy-first-run',
+    path: '/gtm/strategy',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('gtm-library-strip-card').nth(11),
+    harness: { overlays: ['gtm-first-run'] },
   },
   {
     // The strategy library: real idea-bank entries that fit the sample org's
@@ -718,12 +769,6 @@ const SURFACES: Surface[] = [
     path: '/gtm/channels',
     on: ['desktop', 'mobile'],
     ready: (page) => page.getByText('Podcast guest spots').first(),
-  },
-  {
-    name: 'gtm-ideas',
-    path: '/gtm/ideas',
-    on: ['desktop', 'mobile'],
-    ready: (page) => page.getByText('Explain roast dates in one post').first(),
   },
   {
     name: 'gtm-campaigns',

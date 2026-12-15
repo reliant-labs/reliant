@@ -1,6 +1,7 @@
 """
 reliant's `preview` environment: a hosted, clickable preview of the web app,
-signed in, on the shop world's sample data, reaching no backend.
+signed in, on the shop world's sample data, reaching no backend. It is the
+public demo: the demo layer is on.
 
 THE BYTES ARE THE PRODUCTION BUILD. `web` is frontends/web built by the plain
 `npm run build` (no env_vars, no build target, no harness plugin), the same
@@ -14,6 +15,18 @@ Supabase sign-in with a fixed session for the pack's user and throws on any
 other request off the page. The visual harness (frontends/web/e2e/visual)
 renders the same build on the same pack, so a screenshot there is what a
 preview visitor sees, at a fixed clock.
+
+THE DEMO LAYER. config.js also sets DEMO_LAYER = "true", which only fixture
+mode honours (frontends/web/src/lib/demoLayer.ts). The page then lazily loads
+src/demoLayer: a welcome page, the How it was built page, and a call to action
+in place of every sign-up, sign-in, onboarding, billing and settings entry,
+leading to the real app's sign-up (DEMO_SIGNUP_URL, a link the page never
+fetches). It also records the anonymous visitor, per DEMO_TELEMETRY (page and
+tour events and masked session replay, under service reliant-forge-demo), to
+the platform's ingest on the page's own origin, /_otel. That ingest is the one
+live thing the page reaches: outside.ts passes it through and nothing else. A
+browser that sends Do Not Track or Global Privacy Control is never recorded.
+fixtures_guard.k accepts exactly those two values beside the demo key.
 
 Only this env may turn fixture mode on: internal/forgetest/fixtures_env_test.go
 fails a fixture key in any other env's source or render, and checks that this
@@ -56,12 +69,21 @@ _app_config = fcg.reliantWebConfigRuntime(fcg.ReliantWebConfig {
     supabase_anon_key = "preview-fixtures"
     # No checkout: embedded checkout reports itself unavailable.
     stripe_publishable_key = ""
-    # No browser telemetry from sample data.
-    otel_endpoint = ""
-    otel_replay = "false"
+    # The demo layer (module docstring): on, recording page and tour events
+    # and masked replay to the platform's same-origin ingest. fixtures_guard.k
+    # accepts "/_otel" only beside demo_layer = "true". Its calls to action
+    # lead to demo_signup_url's default, https://app.reliantlabs.io/auth.
+    demo_layer = "true"
+    demo_telemetry = "replay"
+    otel_endpoint = "/_otel"
     # A link, but an origin all the same: fixtures_guard.k refuses any live one.
     download_base_url = "https://downloads.preview.invalid"
 })
+
+# OTEL_REPLAY is left to `telemetry` below: forge merges runtime_config over
+# the keys it derives from telemetry, and the typed config always carries the
+# key, so the typed one is dropped here rather than restating replay twice.
+_runtime_config = {k: v for k, v in _app_config if k != "OTEL_REPLAY"}
 
 _web = forge.Frontend {
     name = "web"
@@ -77,7 +99,11 @@ _web = forge.Frontend {
     # It names the frontend, not the env, so another env of this project
     # that serves `web` promotes the same artifact by digest.
     image = "web"
-    runtime_config = _app_config
+    runtime_config = _runtime_config
+    # Replay on: forge renders OTEL_REPLAY = "true" into config.js and opts
+    # this env's observability policy in to replay, so the platform keeps the
+    # demo's replay events (it drops them for an env that has not opted in).
+    telemetry = forge.BrowserTelemetry {replay = True}
     # The fixture switch: forge renders it into config.js as
     # FIXTURES_SCENARIO = "shop" and FIXTURES_READ_ONLY = "true" (read_only
     # defaults to True; a hosted env never writes). Needs a forge with
@@ -93,6 +119,8 @@ output = forge.render(dsi.only_in_dev("preview", fg.inert_when_fixtures(forge.Bu
     env = "preview"
     # Reliant cloud: needed by OnHosted.
     control_plane = forge.ControlPlane {}
+    # The platform keeps replay events only for an env that opts in.
+    observability = forge.Observability {}
     frontends = [_web]
     # The preview carries the production web build, so it is held to prod's
     # bar: a KEV or fixable critical finding in its SBOM (from pnpm-lock.yaml)

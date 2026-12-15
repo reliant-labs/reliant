@@ -4,7 +4,7 @@
 # org_policy_enforcement, control-plane docs/design/org-policies.md §7) as a
 # deployment projects them into the API server and the worker: at the schema
 # default (audit: count, refuse nothing — every enforcement point ships so),
-# as this repo's dev and demo envs render them, flipped to enforce, and off. It goes
+# as this repo's dev env renders them, flipped to enforce, and off. It goes
 # through the same config_gen.workloadEnvMap and workloads bindings every env
 # uses, so a default that flips, an env-map entry that drops, or the variable
 # leaving a root's reach fails the test. prod's ServerProcessConfig is composed
@@ -18,7 +18,6 @@
 import config_gen
 import workloads
 import dev.config as devcfg
-import demo.config as democfg
 
 _process = lambda server: config_gen.ServerProcessConfig -> config_gen.ReliantProcess {
     config_gen.ReliantProcess {
@@ -37,8 +36,6 @@ api_default = config_gen.workloadEnvMap(_process(config_gen.ServerProcessConfig 
 worker_default = config_gen.workloadEnvMap(_process(config_gen.ServerProcessConfig {}), workloads.temporal_worker)
 dev_api = config_gen.workloadEnvMap(devcfg.reliant_process, workloads.api_server)
 dev_worker = config_gen.workloadEnvMap(devcfg.reliant_process, workloads.temporal_worker)
-demo_api = config_gen.workloadEnvMap(democfg.reliant_process, workloads.api_server)
-demo_worker = config_gen.workloadEnvMap(democfg.reliant_process, workloads.temporal_worker)
 api_enforce = config_gen.workloadEnvMap(_process(_enforce), workloads.api_server)
 worker_enforce = config_gen.workloadEnvMap(_process(_enforce), workloads.temporal_worker)
 api_off = config_gen.workloadEnvMap(_process(_off), workloads.api_server)

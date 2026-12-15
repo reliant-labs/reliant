@@ -261,6 +261,12 @@ var purgeSteps = []step{
 	// payloads included, keyed by chat with no foreign key.
 	{"chat_update_heads", `
 		DELETE FROM chat_update_heads WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
+	// The run event log projected from chat_updates, and its per-run
+	// counters: keyed by chat with no foreign key.
+	{"run_event_log", `
+		DELETE FROM run_event_log WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
+	{"run_event_log_counters", `
+		DELETE FROM run_event_log_counters WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
 	// Per-person grants (chat-collaboration.md §3.1): the grants the user
 	// holds on other people's chats, and every grant on their own chats
 	// (which chats would cascade, deleted explicitly so a future FK change
@@ -325,6 +331,12 @@ var purgeSteps = []step{
 	{"worktrees", `
 		DELETE FROM worktrees WHERE project_id IN (SELECT id FROM projects WHERE user_id = $1)`},
 	{"projects", `DELETE FROM projects WHERE user_id = $1`},
+	// A person's private project groups are theirs alone (their members
+	// went with the projects above, or are other people's projects, which
+	// a member row only names). An org group they created is the org's and
+	// stays.
+	{"project_groups", `
+		DELETE FROM project_groups WHERE created_by = $1 AND visibility <> 'org'`},
 
 	// --- Depth 5: standalone user-owned rows, no ordering constraints. ---
 
@@ -345,6 +357,12 @@ var purgeSteps = []step{
 	{"visibility_overrides", `DELETE FROM visibility_overrides WHERE user_id = $1`},
 	{"command_favorites", `DELETE FROM command_favorites WHERE user_id = $1`},
 	{"settings", `DELETE FROM settings WHERE user_id = $1`},
+	// The folders of the projects the person deleted (keyed by them, no
+	// foreign key): what keeps a machine from re-creating those projects.
+	{"project_path_dismissals", `DELETE FROM project_path_dismissals WHERE user_id = $1`},
+	// The app deletions the person's project deletes asked for: they name
+	// the person, and the control plane refuses a departed actor anyway.
+	{"project_app_deletions", `DELETE FROM project_app_deletions WHERE actor_user_id = $1`},
 	{"attachments", `DELETE FROM attachments WHERE user_id = $1`},
 
 	// The LLM usage ledger and its daily rollup: counts keyed by the user. Both
@@ -368,6 +386,10 @@ var purgeSteps = []step{
 	// The person's pick of a chat's root provider, their consent to spend
 	// their own account there: it goes with them. Chats cascade it too.
 	{"chat_person_picks", `DELETE FROM chat_person_picks WHERE user_id = $1`},
+	// The notices the person's workflows put in their Inbox (notify), and any
+	// their runs sent to someone else: the text is theirs either way.
+	{"inbox_notices", `DELETE FROM inbox_notices WHERE user_id = $1 OR sender_user_id = $1`},
+	{"inbox_notice_nudges", `DELETE FROM inbox_notice_nudges WHERE user_id = $1`},
 	// The GitHub checks the person's automations posted (workflowcheck):
 	// where each was written, and the run's check output. Their firings
 	// cascade them too; this covers a firing kept.
@@ -398,6 +420,14 @@ var purgeSteps = []step{
 	{"integration_writes", `DELETE FROM integration_writes WHERE user_id = $1`},
 	// Video generation jobs: the provider's job id and the attachment made.
 	{"video_generation_jobs", `DELETE FROM video_generation_jobs WHERE user_id = $1`},
+	// The idempotency keys the person's StartRun calls named
+	// (internal/runstart), with the runs they are bound to. Kept 24 hours
+	// otherwise.
+	{"run_start_idempotency_keys", `DELETE FROM run_start_idempotency_keys WHERE user_id = $1`},
+	// Reliant Engine's record of the runs an app (a service account) started:
+	// its end users' ids and its metadata tags. They cascade with the runs;
+	// deleted by owner too, so a run kept for any reason never keeps them.
+	{"engine_runs", `DELETE FROM engine_runs WHERE user_id = $1`},
 }
 
 // vaultKeysStep is the last statement of the purge, after every credential package has deleted

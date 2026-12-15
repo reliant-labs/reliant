@@ -78,8 +78,10 @@ OAuth traces, account identifiers, or export rows.
   **Google** and **GitHub**, return through the real provider callback and
   broker, and verify that the resulting server-side session can call a
   protected RPC. For GitHub, also verify that sign-in yields working repo access
-  for a test repository without a second sign-in. The authorize-URL check is a
-  prerequisite, not a substitute for either round trip.
+  for a test repository without a second sign-in. Follow the [live provider
+  rehearsal](forge-identity-social-rehearsal.md) for target approval, callback
+  setup, subject verification and the current repo-access blocker. The
+  authorize-URL check is a prerequisite, not a substitute for either round trip.
 - [ ] **R5 — Account import, not just an importer.** First rehearse dry run,
   apply, and an idempotent re-run using synthetic source-format rows on the
   intended non-production path. Prove the same subject and existing Reliant

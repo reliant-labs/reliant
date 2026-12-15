@@ -45,6 +45,14 @@ afterEach(() => {
 });
 
 describe("the chat list of several projects", () => {
+  it.each([{ scope: [] }, { scope: "projects:" }])("an empty resolved scope never reads all projects ($scope)", ({ scope }) => {
+    queryClient.setQueryData(chatKeys.list(null), { chats: [{ id: "all-chat" }], mainWorktrees: [], lastUserUpdateSequence: 0 });
+    const view = renderHook(() => useChatListWithWorkspaces(scope as string | string[]), { wrapper });
+    expect(view.result.current.data).toEqual({ chats: [], mainWorktrees: [], total: 0, lastUserUpdateSequence: 0 });
+    expect(view.result.current.fetchStatus).toBe("idle");
+    expect(requests).toEqual([]);
+  });
+
   it("asks for the projects in one request, and lists only them even from a server that answers every project", async () => {
     const view = renderHook(() => useChatListWithWorkspaces(["c", "a"]), { wrapper });
     await waitFor(() => expect(view.result.current.data?.chats.map((c) => c.projectId)).toEqual(["a", "c"]));

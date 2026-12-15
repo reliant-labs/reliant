@@ -114,6 +114,9 @@ export function shouldRedirectToMobile(env: MobileRedirectEnv): boolean {
     // drawer opens them rather than the chat list.
     "/connectors",
     "/usage",
+    // GTM (components/Gtm) has no phone twin: its pages are responsive pages
+    // of the shell, a sheet for each dialog, so a phone stays on them.
+    "/gtm",
   ];
   if (PRESERVED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return false;
@@ -192,7 +195,7 @@ export function mobilePathFor(pathname: string, search = ""): string {
 }
 
 /** The shell's scope params every page carries (routeSchemas PROJECTS_CARRIED). */
-const PROJECTS_CARRIED = ["projects", "focus"] as const;
+const PROJECTS_CARRIED = ["projects", "focus", "group", "tag"] as const;
 
 /** The chat home of one project (org-free, no trailing slash). */
 const PROJECT_HOME = /^\/project\/([^/]+)$/;
@@ -236,7 +239,7 @@ function mobileTwinOf(path: string, query: URLSearchParams): string {
   // Billing on a phone is a screen inside /m/settings. A visit that has a way
   // back (the claim page sends people here to subscribe) keeps it: the mobile
   // twin opens on billing and offers the same return. The App hosting tab
-  // (`?tab=hosting`: "Set up hosting billing", a deploy queued on billing, a
+  // (`?tab=hosting`: "Set up Reliant Cloud billing", a deploy queued on billing, a
   // hosting checkout's return) keeps its tab, so the screen opens on the
   // hosting card, and its `org`, which that card asks about before acting in
   // another organization. A checkout's `checkout=` marker is not carried: it

@@ -130,6 +130,9 @@ func (s *Service) MoveChatToProject(
 	if err != nil {
 		return nil, err
 	}
+	if chat.GeneralChat || target.SystemGeneralChat {
+		return nil, svcerr.FailedPrecondition("general chats cannot be moved; continue in a project instead")
+	}
 	if chat.ProjectID == projectID {
 		return connect.NewResponse(&reliantv1.MoveChatToProjectResponse{Chat: s.chatToProtoWithSelection(ctx, chat)}), nil
 	}
@@ -448,7 +451,7 @@ func (s *Service) writeMoveNote(txCtx context.Context, chatID string, at *noteTh
 		return nil
 	}
 	hidden := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
-	if _, err := s.deps.Repo.SaveMessageToThread(txCtx, chatID, at.thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM),
+	if _, err := s.deps.Writer.SaveMessageToThread(txCtx, chatID, at.thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM),
 		note, &at.workflowID, nil, &hidden); err != nil {
 		return fmt.Errorf("save the move note: %w", err)
 	}

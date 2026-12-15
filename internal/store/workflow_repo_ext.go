@@ -32,8 +32,9 @@ import (
 // aborts the surrounding transaction the way a duplicate-key violation
 // (SQLSTATE 25P02) would.
 //
-// It writes the columns a new run has: the outcome, the worker stamps and
-// the failed-start stamp start NULL whatever w carries.
+// It writes the columns a new run has: the outcome, the worker stamps, the
+// failed-start stamp and the workflow source (RecordWorkflowSource) start
+// NULL whatever w carries.
 func InsertWorkflowIfAbsent(ctx context.Context, db orm.Context, w *core.Workflow) error {
 	state := w.Status.State
 	row := &Workflow{
@@ -49,9 +50,12 @@ func InsertWorkflowIfAbsent(ctx context.Context, db orm.Context, w *core.Workflo
 		CreatedAt:       w.CreatedAt,
 		CompletedAt:     w.CompletedAt,
 		OwnerUserID:     w.OwnerUserID,
+		// nil: the run inherits its chat's end user on insert
+		// (workflows_inherit_chat_org), as it inherits its org.
+		EndUserID: w.EndUserID,
 	}
 	_, err := db.Bun().NewInsert().Model(row).
-		ExcludeColumn(WorkflowFieldOutcome, WorkflowFieldWorkerStartedAt, WorkflowFieldWorkerStoppedAt, WorkflowFieldStartFailedAt, WorkflowFieldFailureDetail, WorkflowFieldRunOutcome).
+		ExcludeColumn(WorkflowFieldOutcome, WorkflowFieldWorkerStartedAt, WorkflowFieldWorkerStoppedAt, WorkflowFieldStartFailedAt, WorkflowFieldFailureDetail, WorkflowFieldRunOutcome, WorkflowFieldWorkflowSourceJSON).
 		On("CONFLICT (id) DO NOTHING").
 		Returning("NULL").
 		Exec(ctx)
@@ -121,7 +125,9 @@ func ListWorkflowsByStatus(ctx context.Context, db orm.Context, status core.Work
 
 func selectWorkflows(ctx context.Context, db orm.Context, apply func(*bun.SelectQuery) *bun.SelectQuery) ([]*core.Workflow, error) {
 	var rows []*Workflow
-	if err := apply(db.Bun().NewSelect().Model(&rows)).Scan(ctx); err != nil {
+	// The workflow source is read on its own (GetWorkflowSourceJSON), never
+	// with a list.
+	if err := apply(db.Bun().NewSelect().Model(&rows).ExcludeColumn(WorkflowFieldWorkflowSourceJSON)).Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]*core.Workflow, len(rows))
@@ -581,6 +587,120 @@ func ResumeWorkflowsByChat(ctx context.Context, db orm.Context, chatID string) e
 	return err
 }
 
+// RecordWorkflowSource stores where a run's definitions come from (the
+// db.RunWorkflowSource JSON). changed is false when the run already recorded
+// exactly this, or has no row.
+//
+// shadowed_children, once set (MarkWorkflowShadowedChildren), survives a
+// re-record: a continue-as-new successor records its root again, and that
+// must not clear what an earlier load of the run found.
+func RecordWorkflowSource(ctx context.Context, db orm.Context, id, sourceJSON string) (changed bool, err error) {
+	const merged = `(?::jsonb || CASE WHEN COALESCE(NULLIF(workflow_source_json, '')::jsonb, '{}'::jsonb) ->> 'shadowed_children' = 'true'
+		THEN '{"shadowed_children":true}'::jsonb ELSE '{}'::jsonb END)`
+	res, err := db.Bun().NewUpdate().Model((*Workflow)(nil)).
+		Set("workflow_source_json = "+merged+"::text", sourceJSON).
+		Where("id = ?", id).
+		Where("NULLIF(workflow_source_json, '')::jsonb IS DISTINCT FROM "+merged, sourceJSON).
+		Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// MarkWorkflowShadowedChildren sets shadowed_children on the run's workflow
+// source (db.RunWorkflowSource.ShadowedChildren), creating the record when the
+// run has none yet. It only ever sets it, and fails when the run has no row.
+func MarkWorkflowShadowedChildren(ctx context.Context, db orm.Context, id string) error {
+	res, err := db.Bun().NewRaw(`UPDATE workflows
+SET workflow_source_json = (COALESCE(NULLIF(workflow_source_json, '')::jsonb, '{}'::jsonb) || '{"shadowed_children":true}'::jsonb)::text
+WHERE id = ?`, id).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return fmt.Errorf("%w: %s", svcerr.NotFound("workflow"), id)
+	}
+	return nil
+}
+
+// GetWorkflowSourceJSON is the workflow source a run recorded, nil when it
+// recorded none; a run that does not exist is a not-found error.
+func GetWorkflowSourceJSON(ctx context.Context, db orm.Context, id string) (*string, error) {
+	row := new(Workflow)
+	err := db.Bun().NewSelect().Model(row).Column(WorkflowFieldWorkflowSourceJSON).Where("id = ?", id).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("%w: %s", svcerr.NotFound("workflow"), id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return row.WorkflowSourceJSON, nil
+}
+
+// RunApprovalDeciders is, for each run the workflows ids belong to (a run's
+// root, or a workflow it started, at any depth), the `approval.decider` its
+// root recorded with its workflow source (db.RunWorkflowSource): "" where
+// the root declared none. When none of ids is a workflow, it is every root
+// run of chatID instead ("" names no chat). unknown counts the roots that
+// recorded no source at all (a run that started before sources were
+// recorded, or whose source could not be described), whose decider cannot
+// be read. A root is counted once however many ids reach it.
+func RunApprovalDeciders(ctx context.Context, db orm.Context, ids []string, chatID string) (deciders []string, unknown int, err error) {
+	if len(ids) > 0 {
+		deciders, unknown, err = runApprovalDeciders(ctx, db, `SELECT id, parent_id, workflow_source_json, 0 FROM workflows WHERE id = ANY($1::text[])`, ids)
+		if err != nil || len(deciders)+unknown > 0 {
+			return deciders, unknown, err
+		}
+	}
+	if chatID == "" {
+		return nil, 0, nil
+	}
+	return runApprovalDeciders(ctx, db, `SELECT id, parent_id, workflow_source_json, 0 FROM workflows
+    WHERE chat_id = $1 AND (parent_id IS NULL OR parent_id = '')`, chatID)
+}
+
+// runApprovalDeciders walks seed (a SELECT of id, parent_id,
+// workflow_source_json, 0 over workflows, with one parameter) up to its
+// roots and reads each root's recorded approval decider.
+func runApprovalDeciders(ctx context.Context, db orm.Context, seed string, arg any) (deciders []string, unknown int, err error) {
+	rows, err := db.Query(ctx, `WITH RECURSIVE up (id, parent_id, workflow_source_json, depth) AS (
+    `+seed+`
+    UNION
+    SELECT w.id, w.parent_id, w.workflow_source_json, up.depth + 1
+    FROM workflows w JOIN up ON w.id = up.parent_id
+    WHERE up.depth < 64
+)
+SELECT DISTINCT id, workflow_source_json IS NULL, COALESCE(workflow_source_json::jsonb ->> 'approval_decider', '')
+FROM up WHERE parent_id IS NULL OR parent_id = ''`, arg)
+	if err != nil {
+		return nil, 0, fmt.Errorf("read the approval decider of runs: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			id      string
+			missing bool
+			decider string
+		)
+		if err := rows.Scan(&id, &missing, &decider); err != nil {
+			return nil, 0, fmt.Errorf("read the approval decider of runs: %w", err)
+		}
+		if missing {
+			unknown++
+			continue
+		}
+		deciders = append(deciders, decider)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read the approval decider of runs: %w", err)
+	}
+	return deciders, unknown, nil
+}
+
 func workflowToCore(row *Workflow) *core.Workflow {
 	w := &core.Workflow{
 		ID:              row.ID,
@@ -601,6 +721,7 @@ func workflowToCore(row *Workflow) *core.Workflow {
 		RunOutcome:      row.RunOutcome,
 		OwnerUserID:     row.OwnerUserID,
 		OrgID:           row.OrgID,
+		EndUserID:       row.EndUserID,
 	}
 	if row.State != nil {
 		w.Status.State = *row.State

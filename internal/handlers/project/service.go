@@ -65,6 +65,19 @@ type Deps struct {
 	// apps unlinked and the hosted apps UNAVAILABLE.
 	// forge:optional-dep
 	Apps HostedApps
+	// AppDeletions deletes the org apps a project holds with it, and
+	// cancels or purges them with its restore or immediate purge
+	// (projectappdelete). Nil (self-hosted: no control plane) deletes the
+	// project alone.
+	// forge:optional-dep
+	AppDeletions ProjectAppDeletions
+	// AppLinks reads the hosted apps each project owns: the Projects list
+	// shows them, deleting a project deletes them, and the connect-time
+	// folder heal leaves a project a deploy made for an app off machines.
+	// Nil (a service built without it: a unit test) is no owned apps, and
+	// the link by forge.yaml name alone.
+	// forge:optional-dep
+	AppLinks HostedAppLinks
 	// Orgs says which organization a create acts in and verifies the org a
 	// list names (internal/orgs). Nil, or a nil *orgs.Resolver, is a
 	// deployment with no orgs: projects are created with none and lists
@@ -82,6 +95,18 @@ type Deps struct {
 	// Shared lists what others shared with the caller's org for
 	// ListProjectsWithApps (SharedProjects).
 	Shared SharedProjects
+	// Tags writes a project's tags (SetProjectTags). Nil (a service built
+	// without them: a unit test) answers SetProjectTags UNIMPLEMENTED.
+	//
+	// forge:optional-dep
+	Tags ProjectTagWriter
+	// TagCounts counts an org's tags for ListProjectTags; nil as Tags.
+	//
+	// forge:optional-dep
+	TagCounts TagCounter
+	// Merges folds one of the caller's projects into another, and previews
+	// it (ProjectMerges).
+	Merges ProjectMerges
 	// Moves starts a move's saga (orgmove.ProjectOrgMoveWorkflow). Nil — no
 	// Temporal — refuses MoveProjectToOrg.
 	// forge:optional-dep
@@ -149,6 +174,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Shared == nil {
 		return fmt.Errorf("project: Deps.Shared is required")
+	}
+	if d.Merges == nil {
+		return fmt.Errorf("project: Deps.Merges is required")
 	}
 	return nil
 }

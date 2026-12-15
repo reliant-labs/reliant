@@ -16,43 +16,100 @@ import (
 	"github.com/reliant-labs/forge/pkg/hostslot"
 )
 
-func TestDefaultShare(t *testing.T) {
-	for _, tc := range []struct{ cpus, slots, want int }{
-		{32, 8, 6},
-		{31, 8, 5}, // the 2026-11-03 machine: 8 x 5 = 40 CPUs, 1.3x
-		{4, 8, 2},  // never below two
-		{64, 4, 24},
-		{30, 8, 5}, // rounds down
-		{1, 1, 2},
-		{16, 0, 24}, // no slot count reads as one slot
+// pinned is the FORGE_HEAVY_SHARE opt carries for forge ("" when none), and
+// the share the slot it acquires would run on: forge's own resolution.
+func pinned(t *testing.T, opt hostslot.Options) (string, int) {
+	t.Helper()
+	v, _ := lookup(opt.Env, shareEnvVar)
+	if v == "" {
+		return "", 0
+	}
+	capy, err := hostslot.CapacityFor(hostslot.Heavy, opt.Env)
+	if err != nil {
+		t.Fatalf("forge refuses the pinned environment %q: %v", opt.Env, err)
+	}
+	return v, capy.ShareFor(1)
+}
+
+func noCap() (float64, bool) { return 0, false }
+
+func TestPinShare(t *testing.T) {
+	fourSlots, err := hostslot.CapacityFor(hostslot.Heavy, []string{"FORGE_HEAVY_SLOTS=4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The full pool's share, forge's formula for every slot held.
+	if want := hostslot.DefaultShare(fourSlots.Machine, 4); fourSlots.Share != want {
+		t.Fatalf("four slots share %d, want DefaultShare %d", fourSlots.Share, want)
+	}
+	full := strconv.Itoa(fourSlots.Share)
+	for _, tc := range []struct {
+		name string
+		opt  hostslot.Options
+		want int
+		cap  func() (float64, bool)
+		pin  string // "" pins nothing
+	}{
+		{"configured share", hostslot.Options{}, 5, noCap, "5"},
+		{"configured share over the inherited cap", hostslot.Options{}, 5, func() (float64, bool) { return 3.5, true }, "3"},
+		{"inherited cap under one CPU", hostslot.Options{}, 5, func() (float64, bool) { return 0.5, true }, "1"},
+		{"configured share beats forge's knob", hostslot.Options{Env: []string{"FORGE_HEAVY_SHARE=off"}}, 6, noCap, "6"},
+		{"configured share replaces duplicate knobs", hostslot.Options{Env: []string{"FORGE_HEAVY_SHARE=off", "OTHER=kept", "FORGE_HEAVY_SHARE=9"}}, 6, noCap, "6"},
+		// Derived: the share every slot held gives, never the wider one a
+		// holder alone on the machine would get from forge's busy count.
+		{"derived from FORGE_HEAVY_SLOTS", hostslot.Options{Env: []string{"FORGE_HEAVY_SLOTS=4"}}, 0, noCap, full},
+		{"derived from --slots", hostslot.Options{Env: []string{"FORGE_HEAVY_SLOTS=9"}, Slots: 4}, 0, noCap, full},
+		{"forge's knob fixes it", hostslot.Options{Env: []string{"FORGE_HEAVY_SLOTS=4", "FORGE_HEAVY_SHARE=7"}}, 0, noCap, "7"},
+		{"forge's knob switches it off", hostslot.Options{Env: []string{"FORGE_HEAVY_SLOTS=4", "FORGE_HEAVY_SHARE=off"}}, 0, noCap, ""},
+		{"slots off", hostslot.Options{Env: []string{"FORGE_HEAVY_SLOTS=off"}}, 0, noCap, ""},
+		{"a value forge refuses is left for Acquire to report", hostslot.Options{Env: []string{"FORGE_HEAVY_SHARE=lots"}}, 0, noCap, ""},
 	} {
-		if got := DefaultShare(tc.cpus, tc.slots); got != tc.want {
-			t.Errorf("DefaultShare(%d CPUs, %d slots) = %d, want %d", tc.cpus, tc.slots, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			env := slices.Clone(tc.opt.Env)
+			got := pinShare(tc.opt, tc.want, tc.cap)
+			if !slices.Equal(tc.opt.Env, env) {
+				t.Fatalf("pinShare changed the caller's environment: %q", tc.opt.Env)
+			}
+			if got.Slots != tc.opt.Slots {
+				t.Fatalf("Slots %d, want %d", got.Slots, tc.opt.Slots)
+			}
+			if tc.pin == "" {
+				if v, _ := lookup(got.Env, shareEnvVar); len(got.Env) != len(env) {
+					t.Fatalf("pinned %s=%s, want nothing", shareEnvVar, v)
+				}
+				return
+			}
+			wantEnv := make([]string, 0, len(env)+1)
+			for _, kv := range env {
+				if k, _, _ := strings.Cut(kv, "="); k != shareEnvVar {
+					wantEnv = append(wantEnv, kv)
+				}
+			}
+			wantEnv = append(wantEnv, shareEnvVar+"="+tc.pin)
+			if !slices.Equal(got.Env, wantEnv) {
+				t.Fatalf("environment %q, want exactly one pin and unchanged other entries %q", got.Env, wantEnv)
+			}
+			v, share := pinned(t, got)
+			if v != tc.pin || strconv.Itoa(share) != tc.pin {
+				t.Fatalf("pinned %s=%q (forge resolves %d), want %s", shareEnvVar, v, share, tc.pin)
+			}
+		})
 	}
 }
 
-func TestShareEnvKeepsWhatTheCommandSet(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		env  []string
-		want []string
-	}{
-		{"unset", []string{"PATH=/bin"}, []string{"GOMAXPROCS=8", "UV_THREADPOOL_SIZE=8"}},
-		{"own GOMAXPROCS", []string{"GOMAXPROCS=16"}, []string{"UV_THREADPOOL_SIZE=8"}},
-		{"own pool", []string{"UV_THREADPOOL_SIZE=2", "GOMAXPROCS=3"}, nil},
-		{"empty reads as unset", []string{"GOMAXPROCS="}, []string{"GOMAXPROCS=8", "UV_THREADPOOL_SIZE=8"}},
-		// GOFLAGS is never written: -p defaults to the go command's
-		// GOMAXPROCS, so the share already bounds it, and an explicit -p
-		// stays exactly as the command set it.
-		{"own GOFLAGS -p", []string{"GOFLAGS=-p=2 -mod=mod"}, []string{"GOMAXPROCS=8", "UV_THREADPOOL_SIZE=8"}},
-	} {
-		if got := shareEnv(tc.env, 8); !slices.Equal(got, tc.want) {
-			t.Errorf("%s: shareEnv(%q) = %q, want %q", tc.name, tc.env, got, tc.want)
-		}
+// A holder alone on the machine is given the full pool's share, not the
+// wider one forge would give it for one busy holder: its cpu.max is set once
+// and would otherwise outlive the idle machine it was sized for.
+func TestPinnedSlotKeepsTheFullPoolsShare(t *testing.T) {
+	opt := pinShare(hostslot.Options{Dir: t.TempDir(), Env: []string{"FORGE_HEAVY_SLOTS=16"}}, 0, noCap)
+	slot, err := hostslot.Acquire(t.Context(), hostslot.Heavy, opt)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := shareEnv(nil, 0); got != nil {
-		t.Errorf("no share exported %q", got)
+	defer func() { _ = slot.Release() }()
+	capy := slot.Capacity()
+	if want := hostslot.DefaultShare(capy.Machine, 16); slot.Share() != want || capy.Share != want {
+		t.Fatalf("alone in a 16-slot pool: Share %d, Capacity().Share %d, want %d for all 16 held", slot.Share(), capy.Share, want)
 	}
 }
 
@@ -137,11 +194,24 @@ func TestWrapperRunsLeanAndItsCommandGetsItsShare(t *testing.T) {
 			t.Fatalf("wrapper ran at gomaxprocs=%s, want 1 throughout:\n%s", m[1], out)
 		}
 	}
-	// 1.5x the CPUs for one slot, but never above the cpu.max the wrapper
-	// inherited (under an agent's daemon, a cgroup capped at a share).
-	want := strconv.Itoa(inheritedShare(DefaultShare(cpus, 1)))
-	if line := fmt.Sprintf("child GOMAXPROCS=[%s] UV=[%s] GOFLAGS=[]", want, want); !strings.Contains(out, line) {
-		t.Fatalf("want %q (%d CPUs, 1 slot, clamped to the inherited cap) in:\n%s", line, cpus, out)
+	// forge's share for one slot, but never above the cpu.max the wrapper
+	// inherited (under an agent's daemon, a cgroup capped at a share), and
+	// exported as forge's Slot.CPUEnv does: GOMAXPROCS only when narrower
+	// than the pool's machine, UV_THREADPOOL_SIZE only below libuv's 4.
+	capy, err := hostslot.CapacityFor(hostslot.Heavy, []string{"FORGE_HEAVY_SLOTS=1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	share := inheritedShare(capy.Share)
+	gomaxprocs, uv := "", ""
+	if share < max(1, int(math.Floor(capy.Machine.CPUs))) {
+		gomaxprocs = strconv.Itoa(share)
+	}
+	if share < 4 {
+		uv = strconv.Itoa(share)
+	}
+	if line := fmt.Sprintf("child GOMAXPROCS=[%s] UV=[%s] GOFLAGS=[]", gomaxprocs, uv); !strings.Contains(out, line) {
+		t.Fatalf("want %q (share %d on %d CPUs, 1 slot, clamped to the inherited cap) in:\n%s", line, share, cpus, out)
 	}
 }
 

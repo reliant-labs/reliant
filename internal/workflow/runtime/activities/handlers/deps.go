@@ -183,6 +183,11 @@ type TransitionMessageWriter interface {
 	SaveMessageToThread(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
 }
 
+// AutomationFailureMessageWriter writes the best-effort failure message once.
+type AutomationFailureMessageWriter interface {
+	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error)
+}
+
 // ChatTransitioner is what TransitionChatOnCompletion reads and writes. It
 // loads the completed workflow's definition through LoadWorkflowActivity.
 type ChatTransitioner interface {
@@ -236,6 +241,14 @@ type TriggerCapacitySlotDeps struct {
 // implements it.
 type ApprovalResolveStore interface {
 	ResolvePendingApproval(ctx context.Context, id string, status int32, reason, actionTaken string) (bool, error)
+}
+
+// ThreadMemoryRepos records the nested repos whose memory a thread's turns
+// carry in full (formatScopedRepoMemoryMessages). The set only grows, so it
+// survives compaction, which drops the tool calls that put a repo in it.
+// store.ThreadExtStore satisfies it.
+type ThreadMemoryRepos interface {
+	RecordThreadMemoryRepos(ctx context.Context, chatID, threadID string, repos []string) ([]string, error)
 }
 
 // CallLLMStore is what CallLLMActivity reads and writes. It forwards the store
@@ -446,6 +459,16 @@ type LoadPresetParamsStore interface {
 	workflowsource.PinnedStore
 }
 
+// RunSourceRecorder records where a run's definitions came from (db.Repo).
+// LoadWorkflowActivity records through it when its store has it; a store
+// without it (a scenario's, a test's) records nothing.
+type RunSourceRecorder interface {
+	RecordRunWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) (changed bool, err error)
+	// MarkRunShadowedChildren records, set-only, that a definition the run
+	// loaded after its root shadowed a same-named one.
+	MarkRunShadowedChildren(ctx context.Context, workflowID string) error
+}
+
 // LoadWorkflowStore is what LoadWorkflowActivity reads: the chat's project or
 // worktree, its presets, and the workflow itself through workflowsource, from
 // the catalog the run's machine synced (workflowsource.MachineStore).
@@ -594,9 +617,28 @@ type TriggerPauser interface {
 	SystemPauseTrigger(ctx context.Context, id, reason string) (paused bool, err error)
 }
 
+// MachinePause records or clears a chat's daemon-offline breaker mark.
+// store.ChatExtStore satisfies it.
+type MachinePause interface {
+	SetChatPausedForMachine(context.Context, string, bool) (bool, error)
+}
+
 // WorkflowStatusDeps is what NewWorkflowStatusActivity takes.
 type WorkflowStatusDeps struct {
 	Repo WorkflowStatusStore
+	// Messages writes the best-effort transition note. Nil skips the note.
+	//
+	// forge:optional-dep
+	Messages TransitionMessageWriter
+	// FailureMessages writes the best-effort automation failure message. Nil skips it.
+	//
+	// forge:optional-dep
+	FailureMessages AutomationFailureMessageWriter
+	// MachinePause records the daemon-offline breaker mark; nil skips the
+	// best-effort mark (for callers that do not manage machines).
+	//
+	// forge:optional-dep
+	MachinePause MachinePause
 	// Triggers reads the trigger a run was launched by (NewTriggerReads).
 	Triggers StatusTriggers
 	// Updates tells the chat's clients to re-read its workflow executions
@@ -634,7 +676,6 @@ func NewRunRecords(db orm.Context) RunRecords {
 // the transition to the next workflow. It forwards the store to
 // threads.Service, runevents.EmitTerminal and TransitionChatOnCompletion.
 type WorkflowStatusStore interface {
-	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error)
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 	GetThread(ctx context.Context, id string) (*db.Thread, error)
 	CreateWorkflow(ctx context.Context, workflow *db.Workflow) error
@@ -646,11 +687,13 @@ type WorkflowStatusStore interface {
 	ReviveThread(ctx context.Context, threadID string) (int64, error)
 	UpdateChatState(ctx context.Context, chatID string, state db.ChatState, reason string) error
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
-	SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error)
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
+	// PriorTriggerFailures is each trigger's newest failed firing in the
+	// window before a bound: whether a new failure streak follows a quiet
+	// spell (failureNotifies).
+	PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error)
 	threads.Repository
 	ChatTransitioner
-	TransitionMessageWriter
 }
 
 // MessageSaver writes a message through the threads service: the allocation

@@ -335,8 +335,10 @@ func (s *terminalWSSession) finish(ctx context.Context) {
 		attrs = append(attrs, attribute.Int(attrExitCode, int(*s.exitCode)))
 	}
 	s.span.SetAttributes(attrs...)
-	// A connected machine that did not answer is logged as an error too
-	// (logTerminalMachineState); a machine that is not up is not one.
+	// A connected machine that did not answer is a server condition, as a
+	// daemon-proxy rpc's DeadlineExceeded is (daemonerr.MachineState), though
+	// it is logged at WARN (logTerminalMachineState). A machine that is not
+	// up, is reconnecting, or refused for a moment is not one.
 	if errorOutcomes[outcome] || (outcome == outcomeMachineUnavailable && s.machine == terminalMachineNotAnswering) {
 		// The outcome, not the error's text: a daemon's error can name a
 		// path on the user's machine. The connection's log line carries it.

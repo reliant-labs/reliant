@@ -30,21 +30,20 @@ func (s *Service) GetConfigHealth(
 	errors := collector.Errors()
 
 	// Credential health is per-user, so it is computed here rather than held in
-	// the process-global collector.
+	// the process-global collector. This is a read (NO_SIDE_EFFECTS): it reports
+	// a legacy key and never replaces it. Replacing it is the hourly sweep's
+	// (drivers.RunReliantKeySweeps) and the next model request's
+	// (BuildAvailableDrivers heals as it builds), so a key still stale here is
+	// one those have not managed to replace.
 	if userID, ok := auth.GetUserIDFromContext(ctx); ok {
 		if stale, err := drivers.HasStaleReliantKey(ctx, s.deps.Accounts, userID); err == nil && stale {
-			// Heal first: the message is only true if the replacement failed.
-			if _, configured, healErr := drivers.HealReliantKey(ctx, userID); healErr != nil {
-				errors = append(errors, validation.NewError(validation.CategoryConfig,
-					"Your Reliant LLM key is in a legacy format the gateway rejects, so Reliant models are unavailable, and automatic replacement failed: "+healErr.Error()+". Reconnect your Reliant account (re-sync) to replace the key.").
-					Source("provider:reliant").
-					Build())
-			} else if !configured {
-				errors = append(errors, validation.NewError(validation.CategoryConfig,
-					"Your Reliant LLM key is in a legacy format the gateway rejects, so Reliant models are unavailable, and this deployment cannot replace it automatically. Reconnect your Reliant account (re-sync) to replace the key.").
-					Source("provider:reliant").
-					Build())
+			msg := "Your Reliant LLM key is in a legacy format the gateway rejects, so Reliant models are unavailable, and this deployment cannot replace it automatically. Reconnect your Reliant account (re-sync) to replace the key."
+			if drivers.ReliantKeyHealerInstalled() {
+				msg = "Your Reliant LLM key is in a legacy format the gateway rejects, so Reliant models are unavailable, and automatic replacement has not succeeded yet (Reliant retries it hourly and whenever a Reliant model is used). Reconnect your Reliant account (re-sync) to replace the key now."
 			}
+			errors = append(errors, validation.NewError(validation.CategoryConfig, msg).
+				Source("provider:reliant").
+				Build())
 		}
 	}
 

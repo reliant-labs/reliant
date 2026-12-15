@@ -29,7 +29,7 @@ func TestRepoForgeAppQueries(t *testing.T) {
 		{ID: "repo-a", ProjectID: "proj-fa", Name: "a", RelativePath: "a", CreatedAt: now, UpdatedAt: now},
 		{ID: "repo-b", ProjectID: "proj-fa", Name: "b", RelativePath: "b", CreatedAt: now, UpdatedAt: now},
 	} {
-		require.NoError(t, env.Repo.CreateRepo(ctx, r))
+		require.NoError(t, store.InsertRepo(ctx, env.ORM, r))
 	}
 	set := func(repoID string, complete bool, apps ...core.RepoForgeApp) {
 		t.Helper()
@@ -45,7 +45,7 @@ func TestRepoForgeAppQueries(t *testing.T) {
 	}
 	scannedAt := func(repoID string) *time.Time {
 		t.Helper()
-		r, err := env.Repo.GetRepo(ctx, repoID)
+		r, err := store.GetRepo(ctx, env.ORM, repoID)
 		require.NoError(t, err)
 		return r.ForgeAppsScannedAt
 	}
@@ -76,14 +76,14 @@ func TestRepoForgeAppQueries(t *testing.T) {
 	require.NotNil(t, scannedAt("repo-a"))
 
 	// The Repository's transaction wraps the same query.
-	require.NoError(t, env.Repo.SetRepoForgeApps(ctx, "repo-b", []core.RepoForgeApp{{Subpath: "svc", Name: "svc"}}, true))
-	got, err := env.Repo.ListRepoForgeAppsByProject(ctx, "proj-fa")
+	require.NoError(t, store.SetRepoForgeApps(ctx, env.ORM, "repo-b", []core.RepoForgeApp{{Subpath: "svc", Name: "svc"}}, true))
+	got, err := store.ListRepoForgeAppsByProject(ctx, env.ORM, "proj-fa")
 	require.NoError(t, err)
 	require.Equal(t, []core.RepoForgeApp{{RepoID: "repo-b", Subpath: "svc", Name: "svc"}}, got)
 
 	// A repo deleted meanwhile is a no-op, and deleting one takes its apps.
-	require.NoError(t, env.Repo.SetRepoForgeApps(ctx, "repo-gone", []core.RepoForgeApp{{Subpath: "", Name: "x"}}, true))
-	require.NoError(t, env.Repo.DeleteRepo(ctx, "repo-b"))
+	require.NoError(t, store.SetRepoForgeApps(ctx, env.ORM, "repo-gone", []core.RepoForgeApp{{Subpath: "", Name: "x"}}, true))
+	require.NoError(t, store.RemoveRepo(ctx, env.ORM, "repo-b"))
 	require.Empty(t, list())
 }
 
@@ -106,14 +106,14 @@ func TestListReposHoldingForgeApp(t *testing.T) {
 		{ID: "r2-root", ProjectID: "proj-2", Name: "root", RelativePath: "", CreatedAt: now, UpdatedAt: now},
 		{ID: "ro-root", ProjectID: "proj-other", Name: "root", RelativePath: "", CreatedAt: now, UpdatedAt: now},
 	} {
-		require.NoError(t, env.Repo.CreateRepo(ctx, r))
+		require.NoError(t, store.InsertRepo(ctx, env.ORM, r))
 	}
-	require.NoError(t, env.Repo.SetRepoForgeApps(ctx, "r1-root", []core.RepoForgeApp{{Subpath: "", Name: "shop"}, {Subpath: "deploy", Name: "shop"}}, true))
-	require.NoError(t, env.Repo.SetRepoForgeApps(ctx, "r1-lib", []core.RepoForgeApp{{Subpath: "", Name: "lib"}}, true))
-	require.NoError(t, env.Repo.SetRepoForgeApps(ctx, "r2-root", []core.RepoForgeApp{{Subpath: "web", Name: "shop"}}, true))
-	require.NoError(t, env.Repo.SetRepoForgeApps(ctx, "ro-root", []core.RepoForgeApp{{Subpath: "", Name: "shop"}}, true))
+	require.NoError(t, store.SetRepoForgeApps(ctx, env.ORM, "r1-root", []core.RepoForgeApp{{Subpath: "", Name: "shop"}, {Subpath: "deploy", Name: "shop"}}, true))
+	require.NoError(t, store.SetRepoForgeApps(ctx, env.ORM, "r1-lib", []core.RepoForgeApp{{Subpath: "", Name: "lib"}}, true))
+	require.NoError(t, store.SetRepoForgeApps(ctx, env.ORM, "r2-root", []core.RepoForgeApp{{Subpath: "web", Name: "shop"}}, true))
+	require.NoError(t, store.SetRepoForgeApps(ctx, env.ORM, "ro-root", []core.RepoForgeApp{{Subpath: "", Name: "shop"}}, true))
 
-	got, err := env.Repo.ListReposHoldingForgeApp(ctx, "shop", []string{"proj-1", "proj-2"})
+	got, err := store.ListReposHoldingForgeApp(ctx, env.ORM, "shop", []string{"proj-1", "proj-2"})
 	require.NoError(t, err)
 	ids := make([]string, len(got))
 	for i, r := range got {
@@ -122,7 +122,7 @@ func TestListReposHoldingForgeApp(t *testing.T) {
 	require.Equal(t, []string{"r1-root", "r2-root"}, ids)
 	require.Equal(t, remote, *got[0].RemoteURL)
 
-	got, err = env.Repo.ListReposHoldingForgeApp(ctx, "shop", nil)
+	got, err = store.ListReposHoldingForgeApp(ctx, env.ORM, "shop", nil)
 	require.NoError(t, err)
 	require.Empty(t, got, "no projects, no repos")
 }

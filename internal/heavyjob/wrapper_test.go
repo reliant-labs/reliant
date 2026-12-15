@@ -73,7 +73,7 @@ func testEnv() []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		key, _, _ := strings.Cut(kv, "=")
-		if key != hostslot.EnvHeld && !slices.Contains(shareVars, key) && key != "GOFLAGS" && key != laneEnv {
+		if key != hostslot.EnvHeld && !slices.Contains([]string{gomaxprocsVar, "UV_THREADPOOL_SIZE", shareEnvVar}, key) && key != "GOFLAGS" && key != laneEnv {
 			env = append(env, kv)
 		}
 	}

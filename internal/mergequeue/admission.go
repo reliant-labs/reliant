@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/pipeline/config"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/prpolicy"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Refusal is why a PR head is not admissible. The zero value admits.
@@ -51,7 +52,11 @@ func refuse(code, format string, args ...any) Refusal {
 // admission decides §3.1's queue.admissible(pr, head) from DB state and the
 // repository's resolved config.
 type admission struct {
-	store Store
+	store     Store
+	prs       PRs
+	decisions Decisions
+	// records reads the PR record's checks.
+	records store.PipelineSchedulerExtStore
 	// auth decides the land capability in mode on; nil grants nothing.
 	auth grants.Authorizer
 	now  func() time.Time
@@ -72,7 +77,7 @@ func (a admission) admit(ctx context.Context, repo *core.PipelineRepo, cfg confi
 	case rec.HeadSHA != head:
 		return refuse(RefuseHeadMoved, "the PR's head is %s, not %s", rec.HeadSHA, head), nil
 	}
-	v, err := a.store.LatestPRHeadVerdict(ctx, rec.ID, head)
+	v, err := a.prs.LatestPRHeadVerdict(ctx, rec.ID, head)
 	if err != nil {
 		return Refusal{}, err
 	}
@@ -88,7 +93,7 @@ func (a admission) admit(ctx context.Context, repo *core.PipelineRepo, cfg confi
 		}
 	}
 	now := a.now()
-	hold, err := a.store.ActivePipelineHold(ctx, rec.ID, now)
+	hold, err := a.decisions.ActivePipelineHold(ctx, rec.ID, now)
 	if err != nil {
 		return Refusal{}, err
 	}
@@ -151,7 +156,7 @@ func (a admission) unmetDecisions(ctx context.Context, cfg config.Resolved, rec 
 	if len(required) == 0 {
 		return nil, nil
 	}
-	decisions, err := a.store.ActivePipelineDecisionsFor(ctx, core.PipelineDecisionSubjectPRHead, rec.ID, head, now)
+	decisions, err := a.decisions.ActivePipelineDecisionsFor(ctx, core.PipelineDecisionSubjectPRHead, rec.ID, head, now)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +175,7 @@ func (a admission) checkTier(ctx context.Context, cfg config.Resolved, rec *core
 	if cfg.Check == nil || len(cfg.Check.Checks) == 0 {
 		return Refusal{}, nil
 	}
-	checks, err := a.store.ListQueueHeadChecks(ctx, rec.ID, head)
+	checks, err := a.records.ListQueueHeadChecks(ctx, rec.ID, head)
 	if err != nil {
 		return Refusal{}, err
 	}

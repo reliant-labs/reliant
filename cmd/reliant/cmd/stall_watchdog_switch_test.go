@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -47,7 +46,7 @@ func assertReconcilerMode(t *testing.T, process *config.ServerProcessConfig, wan
 // the api root, where the reconciler runs) projects
 // RELIANT_RECONCILER_STALL_WATCHDOG, `server api` loads its
 // ServerProcessConfig from it, and the reconciler is built in that mode. At
-// the schema default, and in this repo's dev and demo envs, it is off.
+// the schema default, and in this repo's dev env, it is off.
 func TestStallWatchdogSwitchReachesTheReconciler(t *testing.T) {
 	testkit.Slow(t, "evaluates deploy/kcl through `forge env kcl eval`",
 		testkit.Inputs("deploy/kcl/**"))
@@ -60,13 +59,12 @@ func TestStallWatchdogSwitchReachesTheReconciler(t *testing.T) {
 	}{
 		{"watchdog_default", reconciliation.StallWatchdogOff},
 		{"dev_api", reconciliation.StallWatchdogOff},
-		{"demo_api", reconciliation.StallWatchdogOff},
 		{"watchdog_report", reconciliation.StallWatchdogReport},
 		{"watchdog_enforce", reconciliation.StallWatchdogEnforce},
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var env map[string]any
-			require.NoError(t, kcleval.Select(context.Background(), fixture, tc.selector, &env, project))
+			require.NoError(t, kclSelect(fixture, tc.selector, &env, project))
 			got, ok := env[stallWatchdogEnv]
 			require.True(t, ok, "the api server's projected env has no %s: %v", stallWatchdogEnv, env)
 			require.Equal(t, string(tc.want), got)

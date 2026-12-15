@@ -21,12 +21,12 @@ For usage information and examples, see the [Presets Guide](/docs/workflows/pres
 | `code_reviewer` | `tags:flagship` | `tag:shell`, `tag:web`, `view`, `code_context` | Code review orchestrator that spawns specialized reviewers for comprehensive ... |
 | `debug` | `tags:flagship` | `view`, `tag:shell`, `code_context` | Debugging orchestrator that coordinates research and testing to isolate bugs ... |
 | `documentation` | `tags:moderate` | `view` (+5 more) | Documentation specialist creating comprehensive, narrative-driven technical d... |
-| `forge` | `tags:flagship` | `tag:coding:default` (+13 more) | Balanced general-purpose agent for Forge app generation workflows with full t... |
-| `forge_implementer` | `tags:moderate` | `tag:coding:default` (+2 more) | Implementation specialist for a single seam of a Forge app — same tier as `... |
-| `general` | `tags:flagship` | `tag:coding:default` (+2 more) | Balanced general-purpose agent with full tool access including file modificat... |
+| `forge` | `tags:flagship` | `tag:coding:core` (+13 more) | Balanced general-purpose agent for Forge app generation workflows with full t... |
+| `forge_implementer` | `tags:moderate` | `tag:coding:core` (+2 more) | Implementation specialist for a single seam of a Forge app — same tier as `... |
+| `general` | `tags:flagship` | `tag:coding:core` | Balanced general-purpose agent with full tool access including file modificat... |
 | `git` | `tags:fast` | `tag:shell`, `view` | Git specialist for commits, branching, and version control operations - loads... |
-| `implementer` | `tags:moderate` | `tag:coding:default`, `prove_test` | Implementation specialist for well-specified code changes — follows detaile... |
-| `migrate` | `tags:flagship` | `tag:coding:default` | Guided migration assistant for moving from Claude Code, Cursor, Codex, or Win... |
+| `implementer` | `tags:moderate` | `tag:coding:core`, `prove_test` | Implementation specialist for well-specified code changes — follows detaile... |
+| `migrate` | `tags:flagship` | `tag:coding:core` | Guided migration assistant for moving from Claude Code, Cursor, Codex, or Win... |
 | `planner` | `tags:flagship` | `view`, `tag:shell`, `code_context`, `create_plan` | Strategic planner who orchestrates research and synthesizes actionable implem... |
 | `refactor` | `tags:moderate` | `view` (+7 more) | Code refactoring specialist who reorganizes and improves code structure while... |
 | `researcher` | `tags:flagship` | `tag:shell`, `tag:web`, `view`, `code_context` | Research and analysis specialist conducting comprehensive investigations of t... |
@@ -83,7 +83,7 @@ Balanced general-purpose agent for Forge app generation workflows with full tool
 |-----------|-------|
 | **Model** | `tags:flagship` |
 | **Tag** | `agent` |
-| **Tools** | `tag:coding:default`, `ask_user`, `tag:web`, `mcp__chrome-devtools__take_screenshot`, `mcp__chrome-devtools__take_snapshot`, `mcp__chrome-devtools__new_page`, `mcp__chrome-devtools__select_page`, `mcp__chrome-devtools__list_pages`, `mcp__chrome-devtools__list_console_messages`, `mcp__chrome-devtools__click`, `mcp__chrome-devtools__fill`, `mcp__chrome-devtools__press_key`, `mcp__chrome-devtools__evaluate_script`, `component_library` |
+| **Tools** | `tag:coding:core`, `ask_user`, `tag:web`, `mcp__chrome-devtools__take_screenshot`, `mcp__chrome-devtools__take_snapshot`, `mcp__chrome-devtools__new_page`, `mcp__chrome-devtools__select_page`, `mcp__chrome-devtools__list_pages`, `mcp__chrome-devtools__list_console_messages`, `mcp__chrome-devtools__click`, `mcp__chrome-devtools__fill`, `mcp__chrome-devtools__press_key`, `mcp__chrome-devtools__evaluate_script`, `component_library` |
 | **Spawn Presets** | `general`, `forge`, `researcher`, `planner`, `implementer`, `forge_implementer`, `code_reviewer`, `documentation`, `refactor`, `debug`, `tester`, `git`, `ux` |
 
 ---
@@ -96,7 +96,7 @@ Implementation specialist for a single seam of a Forge app — same tier as `imp
 |-----------|-------|
 | **Model** | `tags:moderate` |
 | **Tag** | `agent` |
-| **Tools** | `tag:coding:default`, `component_library`, `prove_test` |
+| **Tools** | `tag:coding:core`, `component_library`, `prove_test` |
 | **Spawn Presets** | `researcher` |
 
 ---
@@ -109,7 +109,7 @@ Balanced general-purpose agent with full tool access including file modification
 |-----------|-------|
 | **Model** | `tags:flagship` |
 | **Tag** | `agent` |
-| **Tools** | `tag:coding:default`, `mcp__reliant-docs__search_reliant`, `mcp__reliant-docs__query_docs_filesystem_reliant` |
+| **Tools** | `tag:coding:core` |
 | **Spawn Presets** | `general`, `researcher`, `planner`, `implementer`, `code_reviewer`, `documentation`, `refactor`, `debug`, `tester`, `git`, `ux` |
 
 ---
@@ -134,7 +134,7 @@ Implementation specialist for well-specified code changes — follows detailed i
 |-----------|-------|
 | **Model** | `tags:moderate` |
 | **Tag** | `agent` |
-| **Tools** | `tag:coding:default`, `prove_test` |
+| **Tools** | `tag:coding:core`, `prove_test` |
 | **Spawn Presets** | `researcher` |
 
 ---
@@ -147,7 +147,7 @@ Guided migration assistant for moving from Claude Code, Cursor, Codex, or Windsu
 |-----------|-------|
 | **Model** | `tags:flagship` |
 | **Tag** | `agent` |
-| **Tools** | `tag:coding:default` |
+| **Tools** | `tag:coding:core` |
 | **Spawn Presets** | `general`, `researcher`, `planner`, `implementer`, `documentation`, `refactor`, `tester`, `debug` |
 
 ---

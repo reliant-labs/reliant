@@ -68,13 +68,18 @@ func (s *Service) ListProjectsWithApps(
 		<-appsDone
 		return nil, err
 	}
-	ids := make([]string, len(listed))
+	deleted := s.projectsWithAppsDeleted(ctx, userID, scope, orgID)
+	ids := make([]string, len(listed), len(listed)+len(deleted))
 	var ownedIDs []string
 	for i, l := range listed {
 		ids[i] = l.project.ID
 		if !l.viewer {
 			ownedIDs = append(ownedIDs, l.project.ID)
 		}
+	}
+	// A deleted project's repos are read only for the names of its apps.
+	for _, p := range deleted {
+		ids = append(ids, p.ID)
 	}
 	repos, err := s.deps.Repo.ListReposByProjects(ctx, ids)
 	if err != nil {
@@ -85,6 +90,11 @@ func (s *Service) ListProjectsWithApps(
 	if err != nil {
 		<-appsDone
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list the projects' forge apps"))
+	}
+	ownedByProject, err := s.ownedApps(ctx, ids)
+	if err != nil {
+		<-appsDone
+		return nil, err
 	}
 	// Where a project is checked out is its owner's to see, never a viewer's.
 	checkouts, err := s.deps.Repo.ListProjectDaemonsForProjects(ctx, ownedIDs)
@@ -116,7 +126,19 @@ func (s *Service) ListProjectsWithApps(
 	// same NOT_HOSTED whatever the org deploys, no ProjectApp carries hosted
 	// metadata, and no app-only row is listed, so a caller without
 	// deploy:read learns nothing about the org's apps.
-	links, unlinked := linkProjectApps(refs, hosted.apps, hosted.state == pb.HostedAppsState_HOSTED_APPS_STATE_OK)
+	appsKnown := hosted.state == pb.HostedAppsState_HOSTED_APPS_STATE_OK
+	// The apps each project owns by its stored link join its forge.yamls'
+	// (withOwnedApps), so an app it owns is listed under it, not as an
+	// app without code.
+	owned := make([]map[string]bool, len(listed))
+	ownRemotes := make([]string, len(listed))
+	for i, l := range listed {
+		owned[i] = ownedByProject[l.project.ID]
+		ownRemotes[i] = ownRemote(l.project, reposByProject[l.project.ID])
+	}
+	refs = withOwnedApps(refs, owned, ownRemotes, hosted.apps, appsKnown)
+	links, unlinked := linkProjectApps(refs, hosted.apps, appsKnown)
+	unlinked = withoutDeletedProjectsApps(unlinked, deleted, reposByProject, appsByRepo, ownedByProject)
 
 	out := &pb.ListProjectsWithAppsResponse{
 		OrgId:           orgID,
@@ -144,7 +166,7 @@ func (s *Service) ListProjectsWithApps(
 			entry.Repos = append(entry.Repos, summary)
 		}
 		for j, ref := range refs[i] {
-			app := &pb.ProjectApp{Name: ref.Name, RepoId: ref.RepoID, Subpath: ref.Subpath, Link: links[i][j].Link}
+			app := &pb.ProjectApp{Name: ref.Name, RepoId: ref.RepoID, Subpath: ref.Subpath, Link: links[i][j].Link, Owns: ref.Owns}
 			if links[i][j].Hosted != nil {
 				app.Hosted = hostedAppToProto(links[i][j].Hosted)
 			}
@@ -245,6 +267,91 @@ func (s *Service) projectsWithAppsListed(ctx context.Context, userID string, sco
 		return a.ID < b.ID
 	})
 	return listed, nil
+}
+
+// projectsWithAppsDeleted is the caller's projects in the org that are
+// scheduled for deletion (what ListDeletedProjects reads: their own, and the
+// ones they deleted as an org admin), for the apps they hold. With no org
+// there are no apps to hold. A failed read is logged and lists none: the
+// list never fails on it, it only shows those apps as app-only rows.
+func (s *Service) projectsWithAppsDeleted(ctx context.Context, userID string, scope *core.OrgScope, orgID string) []*core.Project {
+	if s.deps.Purges == nil || orgID == "" {
+		return nil
+	}
+	deleted, err := s.deps.Purges.ListDeletedProjects(ctx, userID, scope, true)
+	if err != nil {
+		logging.WarnContext(ctx, "could not read the caller's deleted projects; their apps list as apps without code",
+			"error", err, "org_id", orgID)
+		return nil
+	}
+	return deleted
+}
+
+// withoutDeletedProjectsApps is unlinked less the apps a project scheduled
+// for deletion holds: names in its forge.yamls, or owns by its stored link
+// (owned, by project id). Deleting a project takes it out of every list at once
+// (rpc_delete_project.go), and its apps go with it: an app it held is not
+// listed again as an app without code here, under the name the project
+// just had, while the project can still be restored. The apps themselves
+// are untouched; deleting one is its own act (control-plane
+// ScheduleAppDeletion).
+func withoutDeletedProjectsApps(unlinked []controlplane.HostedApp, deleted []*core.Project, reposByProject map[string][]*core.Repo, appsByRepo map[string][]core.RepoForgeApp, owned map[string]map[string]bool) []controlplane.HostedApp {
+	if len(deleted) == 0 || len(unlinked) == 0 {
+		return unlinked
+	}
+	held := make(map[string]bool)
+	for _, p := range deleted {
+		for _, ref := range projectAppRefs(p, reposByProject[p.ID], appsByRepo) {
+			held[ref.Name] = true
+		}
+		for name := range owned[p.ID] {
+			held[name] = true
+		}
+	}
+	out := unlinked[:0:0]
+	for _, app := range unlinked {
+		if !held[app.Name] {
+			out = append(out, app)
+		}
+	}
+	return out
+}
+
+// ownedApps is the names of the apps each of projectIDs owns by a valid
+// stored link (project_hosted_apps), by project id; none without AppLinks.
+func (s *Service) ownedApps(ctx context.Context, projectIDs []string) (map[string]map[string]bool, error) {
+	if s.deps.AppLinks == nil || len(projectIDs) == 0 {
+		return nil, nil
+	}
+	links, err := s.deps.AppLinks.ListProjectHostedAppLinks(ctx, projectIDs)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list the apps the projects own"))
+	}
+	out := make(map[string]map[string]bool)
+	for _, l := range links {
+		if out[l.ProjectID] == nil {
+			out[l.ProjectID] = map[string]bool{}
+		}
+		out[l.ProjectID][l.AppName] = true
+	}
+	return out, nil
+}
+
+// ownRemote is the canonical remote of the project's own repository
+// (ownRepoID), or of the project itself when it has no repository; "" when
+// neither has a shareable one.
+func ownRemote(p *core.Project, repos []*core.Repo) string {
+	if own := ownRepoID(repos); own != "" {
+		for _, r := range repos {
+			if r.ID == own {
+				return repoRemote(p, r)
+			}
+		}
+	}
+	if len(repos) == 0 && p.RemoteURL != nil {
+		return forgeRemote(*p.RemoteURL)
+	}
+	return ""
 }
 
 // hostedApps reads the org's apps as the caller. It never fails the list:

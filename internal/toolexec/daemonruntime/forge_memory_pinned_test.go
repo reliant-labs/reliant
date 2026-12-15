@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	forgecli "github.com/reliant-labs/forge/cli"
+	fpin "github.com/reliant-labs/forge/pkg/forgepin"
 	"github.com/reliant-labs/reliant/internal/forgepin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,17 +37,17 @@ func useFakePinnedForges(t *testing.T) *fakePinnedForges {
 	prev := pinnedForge
 	t.Cleanup(func() { pinnedForge = prev })
 	cache := t.TempDir()
-	resolve := func(_ context.Context, root, _ string, _ io.Writer) (forgecli.PinnedForge, bool, error) {
+	resolve := func(_ context.Context, root, _ string, _ io.Writer) (fpin.Forge, bool, error) {
 		yaml, _ := os.ReadFile(filepath.Join(root, "forge.yaml"))
 		m := pinRE.FindSubmatch(yaml)
 		switch {
 		case m == nil:
-			return forgecli.PinnedForge{}, false, nil
+			return fpin.Forge{}, false, nil
 		case string(m[1]) == "unobtainable":
-			return forgecli.PinnedForge{}, false, errors.New("could not build forge unobtainable: no such host")
+			return fpin.Forge{}, false, errors.New("could not build forge unobtainable: no such host")
 		}
 		v := string(m[1])
-		return forgecli.PinnedForge{Path: "/pinned/" + v, Key: "pin:" + v, Want: "forge_version " + v}, true, nil
+		return fpin.Forge{Path: "/pinned/" + v, Key: "pin:" + v, Want: "forge_version " + v}, true, nil
 	}
 	run := func(bin, dir string, args ...string) ([]byte, error) {
 		f.mu.Lock()
@@ -65,7 +66,7 @@ func useFakePinnedForges(t *testing.T) *fakePinnedForges {
 }
 
 // restart is a new process: fresh memory, the same disk cache.
-func (f *fakePinnedForges) restart(resolve func(context.Context, string, string, io.Writer) (forgecli.PinnedForge, bool, error), run func(string, string, ...string) ([]byte, error), cache string) {
+func (f *fakePinnedForges) restart(resolve func(context.Context, string, string, io.Writer) (fpin.Forge, bool, error), run func(string, string, ...string) ([]byte, error), cache string) {
 	f.deps = forgepin.Deps{Resolve: resolve, Run: run, CacheDir: func() string { return cache }}
 	pinnedForge = forgepin.New(f.deps)
 }

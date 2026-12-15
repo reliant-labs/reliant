@@ -25,6 +25,9 @@ func TestForgeScopes_IsEveryControlPlaneCapability(t *testing.T) {
 		fat.ScopeTriggersFire, fat.ScopeTriggersManage,
 		fat.ScopeInboxRead, fat.ScopeInboxManage,
 		fat.ScopeApprovalsDecide, fat.ScopeQuestionsAnswer,
+		// A person's own OAuth and API-key connections (forge #3235): also
+		// RequiresActingUser, a slice of reliant:api for Engine end users.
+		fat.ScopeConnectionsManage,
 		// A port share: forge refuses it on a daemon binding.
 		fat.ScopeProxyPort,
 		// Token administration: reserved to a signed-in person.
@@ -43,6 +46,22 @@ func TestForgeScopes_IsEveryControlPlaneCapability(t *testing.T) {
 		// The hosted Reliant Forge MCP server's OAuth token (forge #2706):
 		// the same shape as mcp:oauth, for another resource.
 		fat.ScopeMCPForge,
+		// Marking a hosted runbook revision reviewed (forge #3431): a
+		// person's sign-off, so forge never binds it to a daemon.
+		fat.ScopeRunbooksReview,
+		// Reading captured GenAI content (forge obs:content:read): it acts
+		// as a person (RequiresActingUser), so it never rides a daemon.
+		fat.ScopeObsContentRead,
+		// A training workload's ledger credential (forge ml:ledger): its
+		// binding to one environment is required, so forge refuses it on a
+		// daemon binding.
+		fat.ScopeMLLedger,
+		// Running a command with a stored secret (forge secret:use, #3496):
+		// sensitive and granted only by name, so it never rides a daemon.
+		fat.ScopeSecretUse,
+		// The in-cluster ML remediation executor's machine credential
+		// (forge ml:remediate): it acts as no person and never rides a daemon.
+		fat.ScopeMLRemediate,
 	)
 	requested, err := fat.NewSet(ForgeScopes())
 	if err != nil {

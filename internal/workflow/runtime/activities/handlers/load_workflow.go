@@ -17,10 +17,11 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/preset"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
+	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
 	"github.com/reliant-labs/reliant/internal/workflow/validation"
@@ -47,6 +48,11 @@ type LoadWorkflowOutput struct {
 	// ProjectDefinition attests to the original bytes from which this load
 	// parsed the workflow, not the re-marshaled YAML used by the evaluator.
 	ProjectDefinition *types.ProjectDefinition `json:"project_definition,omitempty"`
+	// WorkflowSource is where the run's definitions come from, from a root
+	// load (LoadWorkflowInput.Root): the runtime records it on the run with
+	// its "started" status (WorkflowStatusInput.WorkflowSource). nil from any
+	// other load, or when it could not be described.
+	WorkflowSource *db.RunWorkflowSource `json:"workflow_source,omitempty"`
 	// OrgID is the org of the run's chat, as the worker stamps it on every
 	// span of the run (the run-scope interceptor's chat-owner lookup): the
 	// workflow names its own span with it (runtime.nameRunOrg), which it
@@ -91,6 +97,17 @@ type loadedWorkflow struct {
 	Workflow          *reliantv1.Workflow
 	HasTemplates      bool
 	ProjectDefinition *types.ProjectDefinition
+	// Source is where the ref resolved, and ContentHash the hash of the
+	// definition's raw bytes (config.DefinitionHash): the root's, for the
+	// run's workflow source.
+	Source      workflowref.Source
+	ContentHash string
+	// Shadowed is the same-named definition the ref's precedence passed over
+	// (workflowref.Resolved.Shadowed), "" when there was none.
+	Shadowed string
+	// Resolved is the resolution this was loaded from: its YAML is the exact
+	// buffer that was parsed into Workflow and hashed into ContentHash.
+	Resolved *workflowref.Resolved
 }
 
 // Execute loads a workflow definition from DB (or embedded builtins) and returns both raw YAML and validated JSON.
@@ -133,6 +150,18 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		return nil, fmt.Errorf("workflow tree validation failed for %s:\n%s", input.WorkflowName, validationResult.Error())
 	}
 
+	// A project definition standing in for a same-named account workflow, on
+	// any load after the root's, is on the run before this load returns: no
+	// step of it can then resolve a secret without the guard seeing it. A
+	// failure is the load's failure (retried, then the run fails) rather than
+	// a log line, because a run that cannot say what it loaded cannot be
+	// trusted with secrets.
+	if !input.Root && input.WorkflowID != "" {
+		if err := a.markShadowedLoad(ctx, input, loaded); err != nil {
+			return nil, err
+		}
+	}
+
 	// Convert proto to JSON
 	jsonData, err := protojson.Marshal(loaded.Workflow)
 	if err != nil {
@@ -143,14 +172,49 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		}
 	}
 
-	return &LoadWorkflowOutput{
+	out := &LoadWorkflowOutput{
 		YAML:              yamlData,
 		WorkflowJSON:      jsonData,
 		HasTemplates:      loaded.HasTemplates,
 		CatalogPin:        wfCtx.catalogPin,
 		ProjectDefinition: loaded.ProjectDefinition,
 		OrgID:             telemetry.RunScopeFromContext(ctx).OrgID,
-	}, nil
+	}
+	if input.Root {
+		// Provenance, not resolution, which the pin already governs: a
+		// source that cannot be described is logged and the run goes on.
+		// What is known of it is still sent, with no closure digest: the
+		// row may hold an earlier run's digest (a retried or restarted
+		// start), and recording this one overwrites it, where sending
+		// nothing would leave it standing over these definitions.
+		src, err := a.describeWorkflowSource(ctx, input, wfCtx, loaded)
+		if err != nil {
+			logging.WarnContext(ctx, "could not describe the run's workflow source; its loads still read the pinned catalog",
+				"workflow_name", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "error", err)
+			src.Root.ClosureDigest = ""
+		}
+		out.WorkflowSource = &src
+	}
+	return out, nil
+}
+
+// markShadowedLoad records on the run that a definition it loaded after its
+// root was a project file that shadowed a same-named account workflow. Only
+// a project source can: an account workflow that passed over a project file is
+// what a secret allowed to the name expects. A store that cannot record (a
+// scenario's, a test's) records nothing, as the root's record does.
+func (a *LoadWorkflowActivity) markShadowedLoad(ctx context.Context, input LoadWorkflowInput, loaded *loadedWorkflow) error {
+	if loaded.Source != workflowref.SourceProject || loaded.Shadowed == "" {
+		return nil
+	}
+	recorder, ok := a.repo.(RunSourceRecorder)
+	if !ok {
+		return nil
+	}
+	if err := recorder.MarkRunShadowedChildren(ctx, input.WorkflowID); err != nil {
+		return fmt.Errorf("record that workflow %q shadows %s for run %s: %w", input.WorkflowName, loaded.Shadowed, input.WorkflowID, err)
+	}
+	return nil
 }
 
 // pinCatalog sets the project catalog this load resolves against: pin, the
@@ -170,6 +234,67 @@ func (a *LoadWorkflowActivity) pinCatalog(ctx context.Context, wfCtx *workflowCo
 	}
 	wfCtx.catalogPin = pinned
 	return nil
+}
+
+// describeWorkflowSource is a root load's db.RunWorkflowSource: the catalog
+// it pinned, whose machine and git state that is, and the definition the root
+// ref resolved to.
+func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input LoadWorkflowInput, wfCtx *workflowContext, loaded *loadedWorkflow) (db.RunWorkflowSource, error) {
+	shadowed := loaded.Shadowed
+	src := db.RunWorkflowSource{
+		Kind: db.RunSourceNone,
+		Root: db.RunRootDefinition{Ref: input.WorkflowName, Source: string(loaded.Source), ContentHash: loaded.ContentHash, Shadowed: &shadowed},
+	}
+	if loaded.ProjectDefinition != nil {
+		src.Root.Path = loaded.ProjectDefinition.Path
+	}
+	// Who may decide the run's approvals is the root's to declare
+	// (Workflow.approval): recorded here, read by the API when one is
+	// decided (Reliant Engine §4.4).
+	src.ApprovalDecider = loaded.Workflow.GetApproval().GetDecider()
+	src.Root.ClosureDigest = a.closureDigest(ctx, input, wfCtx, loaded)
+	if wfCtx.catalogPin == "" {
+		return src, nil
+	}
+	src.CatalogPin = wfCtx.catalogPin
+	pinned, ok := a.repo.(workflowsource.PinnedStore)
+	if !ok {
+		return src, fmt.Errorf("this store cannot read catalog %s", wfCtx.catalogPin)
+	}
+	catalog, found, err := pinned.GetPinnedProjectCatalog(ctx, wfCtx.catalogPin)
+	if err != nil {
+		return src, err
+	}
+	if !found {
+		return src, fmt.Errorf("catalog %s is no longer stored", wfCtx.catalogPin)
+	}
+	src.Kind = db.RunSourceUnion
+	if catalog.DaemonID != "" {
+		src.Kind, src.DaemonID, src.Repos = db.RunSourceMachine, catalog.DaemonID, catalog.RepoStates
+	}
+	return src, nil
+}
+
+// closureDigest is the digest of the root and every workflow it runs, or ""
+// when it cannot be computed (closuredigest.Compute says why, and it is
+// logged). Like the rest of the record it is best-effort: a run that needs a
+// digest it does not have is refused where it is used.
+func (a *LoadWorkflowActivity) closureDigest(ctx context.Context, input LoadWorkflowInput, wfCtx *workflowContext, loaded *loadedWorkflow) string {
+	var store workflowsource.Store
+	if a.repo != nil {
+		store = a.repo
+	}
+	src := closuredigest.StoreSource(store, wfCtx.sourceOptions())
+	digest, reason, err := closuredigest.Compute(ctx, loaded.Resolved, src)
+	switch {
+	case err != nil:
+		logging.WarnContext(ctx, "could not compute the run's closure digest",
+			"workflow_name", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "error", err)
+	case digest == "":
+		logging.InfoContext(ctx, "the run's workflow has no closure digest",
+			"workflow_name", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "reason", reason)
+	}
+	return digest
 }
 
 // workflowContext holds the resolved context needed for workflow loading
@@ -271,18 +396,9 @@ func (a *LoadWorkflowActivity) resolveWorkflowContext(ctx context.Context, chatI
 		return nil, fmt.Errorf("failed to get chat: %w", err)
 	}
 
+	o := workflowsource.ChatOptions(chat)
 	wfCtx := &workflowContext{
-		userID:    chat.UserID,
-		projectID: chat.ProjectID,
-		// The chat's origin, not its trigger id: deleting the trigger clears
-		// the id, and must not switch a running automation to account-first.
-		projectFirst: chat.Origin == core.ChatOriginAutomation,
-	}
-	if chat.LaunchKind == string(core.TriggerEventKindBuilderTest) && chat.WorkflowName != nil {
-		wfCtx.draftRoot = *chat.WorkflowName
-	}
-	if !chat.NoMachine && chat.ActiveDaemonID != nil {
-		wfCtx.daemonID = *chat.ActiveDaemonID
+		userID: o.UserID, projectID: o.ProjectID, projectFirst: o.ProjectFirst, draftRoot: o.DraftRoot, daemonID: o.DaemonID,
 	}
 
 	return wfCtx, nil
@@ -313,8 +429,9 @@ func (a *LoadWorkflowActivity) loadWorkflowByNameWithRaw(ctx context.Context, wo
 	}
 
 	hasTemplates := bytes.Contains(resolved.YAML, []byte("{{"))
+	contentHash := cfg.DefinitionHash(resolved.YAML)
 	if resolved.Source == workflowref.SourceBuiltin {
-		return resolved.YAML, &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates}, nil
+		return resolved.YAML, &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash, Shadowed: resolved.Shadowed, Resolved: resolved}, nil
 	}
 
 	// Re-marshal to YAML for template resolution
@@ -322,10 +439,10 @@ func (a *LoadWorkflowActivity) loadWorkflowByNameWithRaw(ctx context.Context, wo
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to marshal workflow to YAML: %w", err)
 	}
-	loaded := &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates}
+	loaded := &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash, Shadowed: resolved.Shadowed, Resolved: resolved}
 	if resolved.Source == workflowref.SourceProject {
 		loaded.ProjectDefinition = &types.ProjectDefinition{
-			Path: workflowref.ProjectRelative(resolved.Path), ContentHash: cfg.DefinitionHash(resolved.YAML),
+			Path: workflowref.ProjectRelative(resolved.Path), ContentHash: contentHash,
 		}
 	}
 	return yamlData, loaded, nil

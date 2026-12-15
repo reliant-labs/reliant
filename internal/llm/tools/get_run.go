@@ -20,7 +20,7 @@ const (
 	GetRunToolName    = "get_run"
 	getRunDescription = `Check on one top-level run: its state, title, workflow, when it was created and last active, an excerpt of the last thing its agent said, and a nodes section with per-attempt status, timing and errors. Command nodes include exit codes and redacted stdout/stderr tails (up to 50 lines each). The newest 200 attempts are shown; older attempts are explicitly marked omitted.
 
-The state is the run's root workflow: pending, running, paused, completed, failed or cancelled. "completed" means the workflow reached its end, not that the work was right — read the excerpt. An ended run also has an outcome: succeeded, failed, or failure_handled when it completed only because a node failed and its failure path ran. A live run blocked outside itself also says what it is waiting for (usage limit with when it retries, machine, or input) and how many of its threads are working.
+The state is the run's root workflow: pending, running, paused, completed, failed or cancelled. "completed" means the workflow reached its end, not that the work was right — read the excerpt. An ended run also has an outcome: succeeded, failed, failure_handled when it completed only because a node failed and its failure path ran, or skipped when it completed into a node that declares outcome: skipped (it chose not to do its work this time; not a failure). A live run blocked outside itself also says what it is waiting for (usage limit with when it retries, machine, or input) and how many of its threads are working.
 
 Only runs the user owns can be inspected. To check on a sub-agent you spawned, use spawn_status.`
 
@@ -64,8 +64,9 @@ type RunDetail struct {
 	// account there is.
 	Failure string `json:"failure,omitempty"`
 	// Outcome is how an ended run ended for whoever judges whether it
-	// worked: succeeded, failed, or failure_handled — completed, but a node
-	// in it failed and its failure path ran (reliant#2753). Empty while it
+	// worked: succeeded, failed, failure_handled — completed, but a node
+	// in it failed and its failure path ran (reliant#2753) — or skipped —
+	// completed into a declared outcome: skipped. Empty while it
 	// runs, when it was cancelled, and for a run that ended before outcomes
 	// were recorded.
 	Outcome string `json:"outcome,omitempty"`
@@ -169,9 +170,13 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 			sb.WriteString("Failure: no reason was recorded on the run.\n")
 		}
 	}
-	if detail.Outcome == core.RunOutcomeFailureHandled {
+	switch detail.Outcome {
+	case "":
+	case core.RunOutcomeFailureHandled:
 		sb.WriteString("Outcome: failure_handled: the run completed, but a node in it failed and its failure path ran. Look for the failed node below.\n")
-	} else if detail.Outcome != "" {
+	case core.RunOutcomeSkipped:
+		sb.WriteString("Outcome: skipped: the run completed into a node that declares outcome: skipped. It chose not to do its work this time and will be asked again; it is not a failure.\n")
+	default:
 		fmt.Fprintf(&sb, "Outcome: %s\n", detail.Outcome)
 	}
 	if detail.Waiting != "" {
@@ -194,12 +199,31 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 	} else {
 		sb.WriteString("\nNo assistant message yet.\n")
 	}
-	writeRunNodes(&sb, detail.Nodes, detail.NodesTruncated, detail.State == "failed")
+	writeRunNodes(&sb, detail.Nodes, detail.NodesTruncated, detail.State == "failed", runIsLive(detail.State))
 	return WithResponseMetadata(NewTextResponse(sb.String()), detail), nil
 }
 
-func writeRunNodes(sb *strings.Builder, nodes []*pb.RunNodeExecution, truncated, failed bool) {
+// runIsLive reports whether a run in state may still record node attempts.
+func runIsLive(state string) bool {
+	return state == "pending" || state == "running" || state == "paused"
+}
+
+// releasedAttempt reports whether a node attempt was released while its
+// command kept running (run_step.go's RunStepReleased): a retry reattaches to
+// the command and records its own row only when the command finishes.
+func releasedAttempt(n *pb.RunNodeExecution) bool {
+	return n.Status == "failed" && strings.Contains(n.Error, "RunStepReleased")
+}
+
+// writeRunNodes lists the run's node attempts. A node attempt row is written
+// only when the attempt finishes, so in a live run the retry of a released
+// attempt has no row: without a line saying a retry is expected, the released
+// attempt reads as the node's last word (bug report 709aa4d4: a 13-minute
+// reattached deploy read as a lost result). The line states only that
+// inference; a stalled retry and a healthy one read the same here.
+func writeRunNodes(sb *strings.Builder, nodes []*pb.RunNodeExecution, truncated, failed, live bool) {
 	sb.WriteString("\nNodes (newest attempts first):\n")
+	newest := map[string]bool{} // node instances whose newest attempt has been listed
 	switch {
 	case len(nodes) == 0 && failed:
 		sb.WriteString("None: the run failed before its first node ran (the Failure line says why).\n")
@@ -210,6 +234,21 @@ func writeRunNodes(sb *strings.Builder, nodes []*pb.RunNodeExecution, truncated,
 		id := n.NodePath
 		if id == "" {
 			id = n.NodeId
+		}
+		key := n.WorkflowId + "\x00" + id
+		if n.LoopIteration != nil {
+			key += fmt.Sprintf("\x00%d", *n.LoopIteration)
+		}
+		if !newest[key] {
+			newest[key] = true
+			if live && releasedAttempt(n) {
+				// Only what the rows establish: the attempt was released and the
+				// run is live, so a retry is expected. Whether it has started,
+				// reattached, or its command still runs is not recorded until
+				// the retry finishes, so this line never claims it.
+				fmt.Fprintf(sb, "- %s [retry expected] (workflow %s, attempt %d: attempt %d was released before its command's result came back and no newer attempt is recorded; whether the retry has started, reattached to the command, or the command is still running is unknown until that attempt finishes)\n",
+					id, n.WorkflowId, n.Attempt+1, n.Attempt)
+			}
 		}
 		fmt.Fprintf(sb, "- %s [%s] (workflow %s, attempt %d", id, n.Status, n.WorkflowId, n.Attempt)
 		if n.LoopIteration != nil {

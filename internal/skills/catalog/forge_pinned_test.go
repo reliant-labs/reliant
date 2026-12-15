@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	forgecli "github.com/reliant-labs/forge/cli"
+	fpin "github.com/reliant-labs/forge/pkg/forgepin"
 	"github.com/reliant-labs/reliant/internal/forgepin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -47,17 +47,17 @@ func useFakePinnedForge(t *testing.T, f *fakePinnedForge) {
 		pinnedForge = prev
 		clearPinnedCatalog()
 	})
-	resolve := func(_ context.Context, _, command string, _ io.Writer) (forgecli.PinnedForge, bool, error) {
+	resolve := func(_ context.Context, _, command string, _ io.Writer) (fpin.Forge, bool, error) {
 		f.mu.Lock()
 		f.resolves++
 		f.mu.Unlock()
 		if f.resolveErr != nil {
-			return forgecli.PinnedForge{}, false, f.resolveErr
+			return fpin.Forge{}, false, f.resolveErr
 		}
 		if f.unpinned {
-			return forgecli.PinnedForge{}, false, nil
+			return fpin.Forge{}, false, nil
 		}
-		return forgecli.PinnedForge{Path: "/pinned/forge", Key: "pin:v1.0.4", Want: "forge_version v1.0.4"}, true, nil
+		return fpin.Forge{Path: "/pinned/forge", Key: "pin:v1.0.4", Want: "forge_version v1.0.4"}, true, nil
 	}
 	run := func(bin, _ string, args ...string) ([]byte, error) {
 		f.mu.Lock()

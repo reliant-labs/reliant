@@ -177,7 +177,7 @@ func newServicePurges(t *testing.T, store project.Repository, purges project.Pro
 	if len(router) > 0 {
 		r = router[0]
 	}
-	return project.NewTestProject(t, withDeps(project.Deps{Repo: store, Projects: projectaccesstest.For(store), Purges: purges, Router: r}))
+	return project.NewTestProject(t, withDeps(project.Deps{Merges: &project.MockProjectMerges{}, Repo: store, Projects: projectaccesstest.For(store), Purges: purges, Router: r}))
 }
 
 // onDaemon is a store where ownedProject is cloned at /clone on daemon d-1,

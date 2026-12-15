@@ -44,8 +44,9 @@ import { reportError } from "./errorReporting";
 import { isRpcFailureDecided } from "./handledRpcFailures";
 import { clickstackEnabled } from "./telemetryEndpoint";
 import { SERVICE_NAME } from "./otel_gen";
-import { getShell, type AppShell } from "./shell";
 import { demoTelemetry, type DemoTelemetry } from "./demoTelemetry";
+import { demoLayerRequested } from "./demoLayer";
+import { getShell, type AppShell } from "./shell";
 
 const PRERELEASE_REGEX = /-rc\.|rc[0-9]+|-beta\.|beta[0-9]+|-alpha\.|alpha[0-9]+/i;
 
@@ -138,12 +139,16 @@ export interface TelemetryConfigInput {
   buildVersion: string;
   /** True in the Electron renderer (window.electronAPI is present). */
   desktop?: boolean;
-  /** The app shell this page mounts (lib/shell.ts). Default "reliant". */
+  /** This page load's app shell (lib/shell.ts). */
   shell?: AppShell;
-  /** In the demo shell: what it records (demoTelemetry.ts). Replay follows this, not OTEL_REPLAY. */
+  /**
+   * The page's visitors are the public demo's anonymous ones: the production
+   * build under the demo layer (lib/demoLayer.ts). They are recorded as the
+   * demo's (service reliant-forge-demo, DEMO_TELEMETRY), never as the app's.
+   */
+  demoVisitors?: boolean;
+  /** For the demo's visitors: what it records (demoTelemetry.ts). Replay follows this, not OTEL_REPLAY. */
   demoTelemetry?: DemoTelemetry;
-  /** This bundle is the forge demo's own build (demo.html, `__WEB_TARGET__`), the `forge-demo` frontend. */
-  demoBuild?: boolean;
   replayRate: number;
   extraApiOrigins?: Array<string | undefined>;
 }
@@ -158,50 +163,39 @@ export interface TelemetryConfigInput {
  */
 export const WEB_FRONTEND = "reliant-web";
 
-/**
- * The service.name the forge shell reports (lib/shell.ts), so forge's funnels
- * and dashboards separate from Reliant's by ServiceName with no new column.
- * Only the SERVICE changes: the bundle is still the `reliant-web` frontend,
- * which is the name its source maps are filed under.
- */
-export const FORGE_SHELL_SERVICE_NAME = "forge-web";
+// There is no service name for the forge brand: the app reports `reliant-web`
+// on every host and journey (the brand is the visitor's journey, not a
+// deployment). It was `forge-web` until the single sign-in host; a funnel that
+// must split forge-journey visitors reads page_visited's `brand_journey`
+// (components/PageVisitTracker.tsx), and a dashboard filtered on `forge-web`
+// unions both names for the cutover window.
 
 /**
- * The service.name the public demo reports (lib/shell.ts `demo`): its
- * anonymous visitors must not move forge-web's error rate or funnels, and
+ * The service.name the public demo reports (demoVisitors()): its anonymous
+ * visitors must not move reliant-web's error rate or funnels, and
  * `product_events` is keyed by ServiceName, so no new column is needed.
- * It is forge's derivation for the demo's own frontend (`<project>-<frontend>`,
- * reliant's `forge-demo` in deploy/kcl/demo), the name its generated dashboard
- * and alert defaults filter on (deploy/observability/).
+ * It began as forge's derivation for reliant's old `forge-demo` frontend
+ * (`<project>-<frontend>`), the separate demo bundle, and stayed the demo's
+ * name when the demo moved onto this build: the name its dashboards and alert
+ * defaults filter on. Its source maps are reliant-web's (the frontend is
+ * WEB_FRONTEND).
  */
 export const DEMO_SHELL_SERVICE_NAME = "reliant-forge-demo";
-
-/**
- * The forge demo's own build (demo.html) is the `forge-demo` frontend of the
- * `demo` env: its source maps are filed under that name, not reliant-web's.
- */
-export const DEMO_FRONTEND = "forge-demo";
 export const DESKTOP_FRONTEND = "desktop";
-
-const SHELL_SERVICE_NAME: Record<AppShell, string> = {
-  reliant: SERVICE_NAME,
-  forge: FORGE_SHELL_SERVICE_NAME,
-  demo: DEMO_SHELL_SERVICE_NAME,
-};
 
 /** The runtime config for this build. Pure; the privacy-relevant options are fixed here. */
 export function buildTelemetryConfig(
   input: TelemetryConfigInput,
 ): BrowserTelemetryConfig {
   const { config } = input;
-  const demo = input.shell === "demo";
+  const demo = input.demoVisitors ?? false;
   return {
     // forge's derivation for this frontend ("<project>-<frontend>"), the
     // service.name the generated dashboards and alert defaults filter on
     // (deploy/observability/). A literal here drifted from it once, and every
     // web alert matched nothing.
-    serviceName: SHELL_SERVICE_NAME[input.shell ?? "reliant"],
-    frontend: input.desktop ? DESKTOP_FRONTEND : input.demoBuild ? DEMO_FRONTEND : WEB_FRONTEND,
+    serviceName: demo ? DEMO_SHELL_SERVICE_NAME : SERVICE_NAME,
+    frontend: input.desktop ? DESKTOP_FRONTEND : WEB_FRONTEND,
     serviceVersion: input.appVersion || input.buildVersion,
     environment: input.prerelease ? "prerelease" : "prod",
     endpoint: config.OTEL_ENDPOINT || undefined,
@@ -286,6 +280,26 @@ function onConsentChange(consent: { crashReportingEnabled: boolean }): void {
 }
 
 /**
+ * Whether this page's visitors are the public demo's anonymous ones: the
+ * production build under the demo layer (lib/demoLayer.ts, DEMO_LAYER in
+ * fixture mode).
+ */
+export function demoVisitors(): boolean {
+  return demoLayerRequested();
+}
+
+/**
+ * Whether telemetry may run. The app's people consent by their privacy
+ * settings (crash reporting). The demo's anonymous visitors have none: on the
+ * demo layer the settings are the sample user's, so they consent by the
+ * demo's visible notice and their browser (demoTelemetry.ts: DNT and GPC
+ * record nothing).
+ */
+function consented(): boolean {
+  return demoLayerRequested() || privacyConsent().crashReportingEnabled;
+}
+
+/**
  * Start browser telemetry. Idempotent, never throws, and resolves to whether
  * it is running. Concurrent callers share one attempt; an attempt that ends
  * not running is forgotten, so a later call tries again (and can still hand
@@ -294,10 +308,10 @@ function onConsentChange(consent: { crashReportingEnabled: boolean }): void {
 export function initTelemetry(): Promise<boolean> {
   if (started) return started;
   if (isDev || !clickstackEnabled()) return Promise.resolve(false);
-  if (!privacyConsent().crashReportingEnabled) return Promise.resolve(false);
+  if (!consented()) return Promise.resolve(false);
   // The demo's anonymous visitors: nothing at all when it is switched off or
   // the browser sent Do Not Track / Global Privacy Control (demoTelemetry.ts).
-  if (getShell() === "demo" && demoTelemetry() === "off") return Promise.resolve(false);
+  if (demoVisitors() && demoTelemetry() === "off") return Promise.resolve(false);
 
   const attempt: Promise<boolean> = start()
     .catch((err) => {
@@ -326,10 +340,10 @@ async function start(): Promise<boolean> {
   }
 
   // Consent may have been withdrawn while the version was being read.
-  if (!privacyConsent().crashReportingEnabled) return false;
+  if (!consented()) return false;
 
   const buildVersion = appBuild()?.version ?? "unknown";
-  const shell = getShell();
+  const demo = demoVisitors();
   const config = buildTelemetryConfig({
     config: runtime,
     // BUILD-TIME ON PURPOSE, the one VITE_ read left: forge stamps its
@@ -341,12 +355,12 @@ async function start(): Promise<boolean> {
     prerelease,
     buildVersion,
     desktop,
-    shell,
-    demoBuild: __WEB_TARGET__ === "demo",
-    demoTelemetry: shell === "demo" ? demoTelemetry() : undefined,
+    shell: getShell(),
+    demoVisitors: demo,
+    demoTelemetry: demo ? demoTelemetry() : undefined,
     // The demo records every visit (a numeric override still wins); its
     // visitors have no sessions to count toward the new-user policy.
-    replayRate: shell === "demo"
+    replayRate: demo
       ? demoReplayRate(runtime.OTEL_REPLAY_SAMPLE_RATE)
       : replaySampleRate({
           prerelease,
@@ -365,12 +379,12 @@ async function start(): Promise<boolean> {
 
   // The landing site's rid / utm_* handoff, held since boot: by now the router and
   // the sign-in have replaced the URL it arrived on (landingAttribution.ts). Handed
-  // to the runtime only with analytics consent, as the landing site gave it only
-  // with that consent, and dropped without it. It stays held until the runtime is
+  // to the runtime only with analytics consent (the demo's notice, not the sample
+  // user's settings), and dropped without it. It stays held until the runtime is
   // running, so a failed start leaves it for the next page load's attempt.
   const handoff = readLandingAttribution();
   if (handoff) {
-    if (privacyConsent().analyticsEnabled) {
+    if (config.analytics === "full" || privacyConsent().analyticsEnabled) {
       enableAttribution({ search: handoff });
     } else {
       dropLandingAttribution();
@@ -393,6 +407,9 @@ async function start(): Promise<boolean> {
   undoRpcConsoleFilter?.();
   undoRpcConsoleFilter = keepHandledRpcFailuresOutOfSdk(beneathSdk);
 
+  // The demo's visitors consent by its notice and their browser (consented());
+  // the privacy settings the app loads there are the sample user's.
+  if (demo) return true;
   unsubscribeConsent = subscribePrivacyConsent(onConsentChange);
   // The subscription does not replay the current consent, and initBrowserTelemetry
   // awaited visibility and the SDK import: a withdrawal saved in that window
@@ -423,6 +440,9 @@ function safeStorage(
  * the renderer's user.
  */
 export function setTelemetryUserId(user: { id: string } | null): void {
+  // On the demo layer the signed-in user is the fixture pack's, the same for
+  // every visitor: naming them would merge every visit into one user.
+  if (demoLayerRequested()) return;
   if (!isDev) {
     try {
       void window.electronAPI?.setTelemetryUser?.(user ? user.id : null)?.catch(() => {});

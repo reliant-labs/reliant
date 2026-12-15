@@ -113,7 +113,7 @@ func TestReaperTickRemembersBuildCachesAndHandsThemToForge(t *testing.T) {
 	if tail := args[len(args)-2:]; !reflect.DeepEqual(tail, want) {
 		t.Fatalf("the Go-cache pass's argv %q does not hand forge the cache", args)
 	}
-	args = reaperCommandArgs(h.policy, goCacheFlags(h.policy)...)
+	args = reaperCommandArgs(h.policy, true, goCacheFlags(h.policy)...)
 	if tail := args[len(args)-2:]; !reflect.DeepEqual(tail, want) {
 		t.Fatalf("the full pass's argv %q does not hand forge the cache", args)
 	}

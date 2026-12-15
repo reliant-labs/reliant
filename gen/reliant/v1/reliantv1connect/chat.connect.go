@@ -134,6 +134,9 @@ const (
 	// ChatServiceMoveChatToProjectProcedure is the fully-qualified name of the ChatService's
 	// MoveChatToProject RPC.
 	ChatServiceMoveChatToProjectProcedure = "/reliant.v1.ChatService/MoveChatToProject"
+	// ChatServiceContinueChatInProjectProcedure is the fully-qualified name of the ChatService's
+	// ContinueChatInProject RPC.
+	ChatServiceContinueChatInProjectProcedure = "/reliant.v1.ChatService/ContinueChatInProject"
 	// ChatServiceListChatProjectsProcedure is the fully-qualified name of the ChatService's
 	// ListChatProjects RPC.
 	ChatServiceListChatProjectsProcedure = "/reliant.v1.ChatService/ListChatProjects"
@@ -313,12 +316,20 @@ type ChatServiceClient interface {
 	// leave_workspace is set: the workspace belongs to the old project and stays
 	// there. Moving a chat to the project it is already in returns it unchanged.
 	MoveChatToProject(context.Context, *connect.Request[v1.MoveChatToProjectRequest]) (*connect.Response[v1.MoveChatToProjectResponse], error)
+	// ContinueChatInProject creates a separate project chat from settled visible
+	// text. It does not share access, start a run, or change the original chat.
+	// forge:custom
+	ContinueChatInProject(context.Context, *connect.Request[v1.ContinueChatInProjectRequest]) (*connect.Response[v1.ContinueChatInProjectResponse], error)
 	// ListChatProjects lists the projects a chat works in: its primary project
 	// (Chat.project_id) first, then the projects attached to it, oldest first.
 	// The chat's owner only: a viewer of a shared chat is answered as anyone
 	// else who cannot read it (NOT_FOUND).
 	// forge:custom
 	ListChatProjects(context.Context, *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error)
+	// Deprecated: start the chat on a project group instead
+	// (StartChatRequest.project_group_id); clients no longer attach projects
+	// one by one. It keeps working, unchanged, for older clients.
+	//
 	// AttachProjectToChat attaches another of the caller's projects to a chat,
 	// beside its primary project. The chat's tools can then work in that
 	// project's main checkout (each file, search and shell tool takes a
@@ -596,6 +607,12 @@ func NewChatServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(chatServiceMethods.ByName("MoveChatToProject")),
 			connect.WithClientOptions(opts...),
 		),
+		continueChatInProject: connect.NewClient[v1.ContinueChatInProjectRequest, v1.ContinueChatInProjectResponse](
+			httpClient,
+			baseURL+ChatServiceContinueChatInProjectProcedure,
+			connect.WithSchema(chatServiceMethods.ByName("ContinueChatInProject")),
+			connect.WithClientOptions(opts...),
+		),
 		listChatProjects: connect.NewClient[v1.ListChatProjectsRequest, v1.ListChatProjectsResponse](
 			httpClient,
 			baseURL+ChatServiceListChatProjectsProcedure,
@@ -658,6 +675,7 @@ type chatServiceClient struct {
 	getThreadWorkflowInputs   *connect.Client[v1.GetThreadWorkflowInputsRequest, v1.GetThreadWorkflowInputsResponse]
 	setChatDaemon             *connect.Client[v1.SetChatDaemonRequest, v1.SetChatDaemonResponse]
 	moveChatToProject         *connect.Client[v1.MoveChatToProjectRequest, v1.MoveChatToProjectResponse]
+	continueChatInProject     *connect.Client[v1.ContinueChatInProjectRequest, v1.ContinueChatInProjectResponse]
 	listChatProjects          *connect.Client[v1.ListChatProjectsRequest, v1.ListChatProjectsResponse]
 	attachProjectToChat       *connect.Client[v1.AttachProjectToChatRequest, v1.AttachProjectToChatResponse]
 	detachProjectFromChat     *connect.Client[v1.DetachProjectFromChatRequest, v1.DetachProjectFromChatResponse]
@@ -853,6 +871,11 @@ func (c *chatServiceClient) MoveChatToProject(ctx context.Context, req *connect.
 	return c.moveChatToProject.CallUnary(ctx, req)
 }
 
+// ContinueChatInProject calls reliant.v1.ChatService.ContinueChatInProject.
+func (c *chatServiceClient) ContinueChatInProject(ctx context.Context, req *connect.Request[v1.ContinueChatInProjectRequest]) (*connect.Response[v1.ContinueChatInProjectResponse], error) {
+	return c.continueChatInProject.CallUnary(ctx, req)
+}
+
 // ListChatProjects calls reliant.v1.ChatService.ListChatProjects.
 func (c *chatServiceClient) ListChatProjects(ctx context.Context, req *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error) {
 	return c.listChatProjects.CallUnary(ctx, req)
@@ -1036,12 +1059,20 @@ type ChatServiceHandler interface {
 	// leave_workspace is set: the workspace belongs to the old project and stays
 	// there. Moving a chat to the project it is already in returns it unchanged.
 	MoveChatToProject(context.Context, *connect.Request[v1.MoveChatToProjectRequest]) (*connect.Response[v1.MoveChatToProjectResponse], error)
+	// ContinueChatInProject creates a separate project chat from settled visible
+	// text. It does not share access, start a run, or change the original chat.
+	// forge:custom
+	ContinueChatInProject(context.Context, *connect.Request[v1.ContinueChatInProjectRequest]) (*connect.Response[v1.ContinueChatInProjectResponse], error)
 	// ListChatProjects lists the projects a chat works in: its primary project
 	// (Chat.project_id) first, then the projects attached to it, oldest first.
 	// The chat's owner only: a viewer of a shared chat is answered as anyone
 	// else who cannot read it (NOT_FOUND).
 	// forge:custom
 	ListChatProjects(context.Context, *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error)
+	// Deprecated: start the chat on a project group instead
+	// (StartChatRequest.project_group_id); clients no longer attach projects
+	// one by one. It keeps working, unchanged, for older clients.
+	//
 	// AttachProjectToChat attaches another of the caller's projects to a chat,
 	// beside its primary project. The chat's tools can then work in that
 	// project's main checkout (each file, search and shell tool takes a
@@ -1315,6 +1346,12 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(chatServiceMethods.ByName("MoveChatToProject")),
 		connect.WithHandlerOptions(opts...),
 	)
+	chatServiceContinueChatInProjectHandler := connect.NewUnaryHandler(
+		ChatServiceContinueChatInProjectProcedure,
+		svc.ContinueChatInProject,
+		connect.WithSchema(chatServiceMethods.ByName("ContinueChatInProject")),
+		connect.WithHandlerOptions(opts...),
+	)
 	chatServiceListChatProjectsHandler := connect.NewUnaryHandler(
 		ChatServiceListChatProjectsProcedure,
 		svc.ListChatProjects,
@@ -1412,6 +1449,8 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 			chatServiceSetChatDaemonHandler.ServeHTTP(w, r)
 		case ChatServiceMoveChatToProjectProcedure:
 			chatServiceMoveChatToProjectHandler.ServeHTTP(w, r)
+		case ChatServiceContinueChatInProjectProcedure:
+			chatServiceContinueChatInProjectHandler.ServeHTTP(w, r)
 		case ChatServiceListChatProjectsProcedure:
 			chatServiceListChatProjectsHandler.ServeHTTP(w, r)
 		case ChatServiceAttachProjectToChatProcedure:
@@ -1577,6 +1616,10 @@ func (UnimplementedChatServiceHandler) SetChatDaemon(context.Context, *connect.R
 
 func (UnimplementedChatServiceHandler) MoveChatToProject(context.Context, *connect.Request[v1.MoveChatToProjectRequest]) (*connect.Response[v1.MoveChatToProjectResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ChatService.MoveChatToProject is not implemented"))
+}
+
+func (UnimplementedChatServiceHandler) ContinueChatInProject(context.Context, *connect.Request[v1.ContinueChatInProjectRequest]) (*connect.Response[v1.ContinueChatInProjectResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ChatService.ContinueChatInProject is not implemented"))
 }
 
 func (UnimplementedChatServiceHandler) ListChatProjects(context.Context, *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error) {

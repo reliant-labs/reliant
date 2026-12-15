@@ -114,15 +114,6 @@ type MigOrderPlan struct {
 	LaneFull
 }
 
-// WebDemoPlan is the forge demo bundle's build lane (all or nothing):
-// frontends/web's `vite build --mode demo` must succeed, which is where
-// vite-plugin-demo-bundle.ts fails on a Reliant-only module in the bundle.
-// Selected when a changed file is in the bundle's import graph
-// (WebGraph.Demo), is one of demoBuildInputs, or the web lane is FULL.
-type WebDemoPlan struct {
-	LaneFull
-}
-
 // WebBuildPlan is the renderer's release build lane (all or nothing):
 // frontends/web's production `vite build` must succeed and its bundle pass
 // .github/scripts/verify-bundle.mjs, as the release gate's webbuild step
@@ -148,7 +139,6 @@ type Plan struct {
 	ForgeGen    ForgeGenPlan `json:"forge_generate"`
 	DocGen      DocGenPlan   `json:"docs_generate"`
 	MigOrder    MigOrderPlan `json:"migration_order"`
-	WebDemo     WebDemoPlan  `json:"web_demo"`
 	WebBuild    WebBuildPlan `json:"web_build"`
 	// Lockfiles are the npm projects whose manifest or lockfile changed: the
 	// runner checks each still installs from its lockfile (`npm ci`, or pnpm's
@@ -271,6 +261,8 @@ type classifier struct {
 	hookGens map[string][]string
 	hooks    map[string]bool
 	hookWhy  map[string]bool
+	// goModInDiff: go.sum is judged with go.mod (attributeGoMod).
+	goModInDiff bool
 
 	web         *reasons        // web test file (relative to frontends/web/) -> why
 	webNear     *reasons        // ReachDirect: the tests within two edges of a changed module
@@ -310,6 +302,7 @@ func ClassifyReachCap(changes []Change, g *Graph, reachMode string, goCap int) *
 		hookGens:    generatorSets(g, func(dir string) bool { return slices.Contains(forgeHookGenerators, dir) }),
 		hooks:       map[string]bool{}, hookWhy: map[string]bool{},
 	}
+	c.goModInDiff = slices.ContainsFunc(changes, func(ch Change) bool { return ch.Path == "go.mod" })
 	for _, ch := range changes {
 		c.attribute(ch)
 		c.noteLockfile(ch)
@@ -329,7 +322,6 @@ func ClassifyReachCap(changes []Change, g *Graph, reachMode string, goCap int) *
 	}
 	c.pl.DocGen.LaneFull = laneFull(c.full[laneDocGen])
 	c.pl.MigOrder.LaneFull = laneFull(c.full[laneMigOrder])
-	c.selectWebDemo()
 	c.selectWebBuild()
 	return c.pl
 }
@@ -351,57 +343,6 @@ func (c *classifier) attributeToWebBuild(ch Change) {
 			c.full[laneWebBuild] = append(c.full[laneWebBuild], ch.Path+": the renderer's release build reads it")
 			return
 		}
-	}
-}
-
-// selectWebDemo decides the forge demo bundle's build. A FULL web lane (its
-// dependencies or build config changed, or a path no rule claims) builds it
-// too, for the same reasons: a new dependency can carry a module the guard
-// refuses. Otherwise the reasons attributeToDemo collected decide.
-func (c *classifier) selectWebDemo() {
-	if c.pl.Web.Full {
-		c.full[laneWebDemo] = append(c.full[laneWebDemo], c.pl.Web.Reasons...)
-	}
-	c.pl.WebDemo.LaneFull = laneFull(c.full[laneWebDemo])
-}
-
-// attributeToDemo records why a changed file selects the demo build: it is in
-// the bundle's import graph (directly, or as the TypeScript a .proto
-// regenerates), or the build reads it. Without the bundle's entry the graph
-// is unknown, so any web change selects it (fail-safe).
-func (c *classifier) attributeToDemo(ch Change) {
-	if !strings.HasPrefix(ch.Path, "frontends/web/") && !strings.HasSuffix(ch.Path, ".proto") {
-		return
-	}
-	for _, pat := range demoBuildInputs {
-		if matchGlob(pat, ch.Path) {
-			c.full[laneWebDemo] = append(c.full[laneWebDemo], ch.Path+": the forge demo build reads it")
-			return
-		}
-	}
-	w := c.g.Web
-	if w == nil {
-		return
-	}
-	if w.Demo == nil {
-		if strings.HasPrefix(ch.Path, "frontends/web/") {
-			c.full[laneWebDemo] = append(c.full[laneWebDemo], ch.Path+": "+demoEntry+" is missing, so the demo bundle's graph is unknown (fail-safe)")
-		}
-		return
-	}
-	f := ch.Path
-	if strings.HasSuffix(f, ".proto") {
-		if !strings.HasPrefix(f, "proto/") && !strings.HasPrefix(f, "proto-vendor/controlplane/") {
-			return
-		}
-		f = "frontends/web/" + webGenPath(f)
-	}
-	if w.Demo[f] {
-		why := "in the forge demo bundle's import graph"
-		if f != ch.Path {
-			why = "regenerates " + path.Base(f) + ", " + why
-		}
-		c.full[laneWebDemo] = append(c.full[laneWebDemo], ch.Path+": "+why)
 	}
 }
 
@@ -433,8 +374,10 @@ func (c *classifier) attribute(ch Change) {
 		}
 	}
 	c.attributeToReaders(ch)
-	c.attributeToDemo(ch)
 	c.attributeToWebBuild(ch)
+	if isGoModFile(ch.Path) {
+		c.attributeGoMod(ch, &rep)
+	}
 	if why, hook, ok := c.forgeGenInput(ch); ok {
 		rep.Rules = append(rep.Rules, "forge-input")
 		c.full[laneForgeGen] = append(c.full[laneForgeGen], ch.Path+": "+why)

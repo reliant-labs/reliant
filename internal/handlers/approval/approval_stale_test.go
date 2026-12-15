@@ -62,7 +62,7 @@ func TestApproval_ExpiredIsAnnouncedAndExplained(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, closed)
 
-	a, err := repo.GetApproval(ctx, approvalID)
+	a, err := store.GetApproval(ctx, repo.ORM(), approvalID)
 	require.NoError(t, err)
 	assert.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_EXPIRED), a.Status)
 	require.NotNil(t, a.DenialReason)
@@ -95,7 +95,7 @@ func TestResolvePendingApproval_KeepsADecision(t *testing.T) {
 		int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_EXPIRED), "timed out", "timeout")
 	require.NoError(t, err)
 	assert.False(t, closed)
-	a, err := repo.GetApproval(ctx, approvalID)
+	a, err := store.GetApproval(ctx, repo.ORM(), approvalID)
 	require.NoError(t, err)
 	assert.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), a.Status)
 }
@@ -130,12 +130,67 @@ func TestBatchApprove_SkipsResolvedApprovals(t *testing.T) {
 	assert.Equal(t, int32(1), resp.Msg.Approved)
 	assert.Contains(t, resp.Msg.Message, "1 already resolved")
 
-	a, err := repo.GetApproval(ctx, live)
+	a, err := store.GetApproval(ctx, repo.ORM(), live)
 	require.NoError(t, err)
 	assert.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), a.Status)
-	s, err := repo.GetApproval(ctx, stale)
+	s, err := store.GetApproval(ctx, repo.ORM(), stale)
 	require.NoError(t, err)
 	assert.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_CANCELLED), s.Status, "a skipped approval keeps its close")
+}
+
+// poolApprovalReader deliberately ignores the ambient transaction, as an
+// independently injected pool-backed reader is allowed to do.
+type poolApprovalReader struct {
+	Approvals
+}
+
+func (r poolApprovalReader) GetApproval(_ context.Context, id string) (*db.Approval, error) {
+	return r.Approvals.GetApproval(context.Background(), id)
+}
+
+type competingResolutionRepo struct {
+	Repository
+	beforeUpdate func()
+}
+
+func (r *competingResolutionRepo) UpdateApprovalStatus(ctx context.Context, id string, status int32, reason, action, metadata *string) error {
+	if r.beforeUpdate != nil {
+		f := r.beforeUpdate
+		r.beforeUpdate = nil
+		f()
+	}
+	return r.Repository.UpdateApprovalStatus(ctx, id, status, reason, action, metadata)
+}
+
+// A competing resolver commits between the handler's pending read and write.
+// Even with a reader that cannot join RunTx, the transactional read must make
+// the write retry and preserve the winner rather than overwrite its decision.
+func TestApprove_PoolReaderCannotOverwriteCompetingResolution(t *testing.T) {
+	service, repo := setupTestApprovalService(t)
+	chatID, workflowID := createApprovalTestData(t, repo)
+	approvalID := createTestApproval(t, repo, chatID, workflowID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING))
+	service.deps.Approvals = poolApprovalReader{Approvals: service.deps.Approvals}
+	competed := false
+	service.deps.Repo = &competingResolutionRepo{
+		Repository: repo,
+		beforeUpdate: func() {
+			closed, err := approvalclose.NewFromRepo(repo).ResolvePendingApproval(context.Background(), approvalID,
+				int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_EXPIRED), "competing timeout", "timeout")
+			require.NoError(t, err)
+			require.True(t, closed)
+			competed = true
+		},
+	}
+
+	_, err := service.Approve(approvalTestCtx(), connect.NewRequest(&reliantv1.ApproveRequest{RequestId: approvalID}))
+	assert.Equal(t, "This request expired: competing timeout", notActionableErr(t, err))
+	require.True(t, competed, "the competing decision must land between read and write")
+	a, err := store.GetApproval(context.Background(), repo.ORM(), approvalID)
+	require.NoError(t, err)
+	assert.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_EXPIRED), a.Status)
+	require.NotNil(t, a.DenialReason)
+	assert.Equal(t, "competing timeout", *a.DenialReason)
+	assert.Equal(t, "expired", latestApprovalFeedStatus(t, repo, chatID, approvalID))
 }
 
 // A pending approval in an archived chat is stale: nothing will act on it.

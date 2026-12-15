@@ -71,6 +71,9 @@ function describe(page: ConsolePage): { title: string; shows: string } {
     case "tests-flaky":
     case "tests-flaky-test":
       return { title: "Tests", shows: "Coverage, test runs and flaky tests, per commit, branch and release" };
+    case "runbooks":
+    case "runbook":
+      return { title: "Runbooks", shows: PAGE_SUBTITLES.runbooks };
     case "extension": {
       const label = consoleNavEntries().find((entry) => entry.id === page.id)?.label ?? page.segment;
       return { title: label, shows: `${label} for your app` };
@@ -95,7 +98,7 @@ export function AppSectionEmptyState({ page, projectId, title: heading }: { page
       learn={learnSectionOf(page) ?? "overview"}
     >
       <p>{shows}.</p>
-      <p>Deploying puts the app on Reliant hosting with prod and staging; this page fills in with its first release. Already have an app somewhere else? Move it onto forge.</p>
+      <p>Deploying puts the app on Reliant Cloud with prod and staging; this page fills in with its first release. Already have an app somewhere else? Move it onto forge.</p>
     </ProjectEmptyCta>
   );
 }

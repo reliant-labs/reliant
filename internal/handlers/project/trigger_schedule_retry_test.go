@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 
 	"connectrpc.com/connect"
@@ -90,7 +92,7 @@ func (s *temporalSchedules) failing(fail func(call int) bool) {
 func retryingService(t *testing.T, f *deleteAuthFixture, temporal *temporalSchedules, attempts int) (*Service, context.Context) {
 	t.Helper()
 	m := orgs.New(f.members)
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Repo: f.repo, Projects: projectaccesstest.For(f.repo), Purges: f.purges, Orgs: m, Schedules: temporal, Now: func() time.Time { return deleteNow }})))
+	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(f.repo), Projects: projectaccesstest.For(f.repo), Purges: f.purges, Orgs: m, Schedules: temporal, Now: func() time.Time { return deleteNow }})))
 	svc.SetScheduleRetry(0, 0, attempts)
 	return svc, as(m, f.owner, auth.CredentialSession, "")
 }
@@ -195,7 +197,7 @@ func TestCloseStopsATriggerScheduleRetryInItsBackoff(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	temporal := &scriptedSchedules{sync: func(context.Context, int) error { return errTemporalUnavailable }}
-	svc := NewTestProject(t, WithProjectDeps(Deps{Schedules: temporal}))
+	svc := NewTestProject(t, WithProjectDeps(Deps{Schedules: temporal, Merges: &MockProjectMerges{}}))
 	svc.SetScheduleRetry(time.Hour, time.Hour, 5)
 	waits := make(chan time.Duration, 4)
 	// A backoff that never fires: only the close can end the wait.
@@ -225,7 +227,7 @@ func TestCloseCancelsATriggerScheduleRetryAttempt(t *testing.T) {
 		<-attemptCtx.Done()
 		return attemptCtx.Err()
 	}}
-	svc := NewTestProject(t, WithProjectDeps(Deps{Schedules: temporal}))
+	svc := NewTestProject(t, WithProjectDeps(Deps{Schedules: temporal, Merges: &MockProjectMerges{}}))
 	svc.SetScheduleRetry(0, 0, 5)
 	svc.SetScheduleRetryTimer(firedTimer)
 
@@ -249,7 +251,7 @@ func TestCloseIsBoundedByItsContext(t *testing.T) {
 		<-stuck
 		return nil
 	}}
-	svc := NewTestProject(t, WithProjectDeps(Deps{Schedules: temporal}))
+	svc := NewTestProject(t, WithProjectDeps(Deps{Schedules: temporal, Merges: &MockProjectMerges{}}))
 	svc.SetScheduleRetry(0, 0, 5)
 	svc.SetScheduleRetryTimer(firedTimer)
 

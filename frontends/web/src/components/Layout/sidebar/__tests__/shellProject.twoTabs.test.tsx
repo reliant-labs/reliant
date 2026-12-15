@@ -37,6 +37,12 @@ const row = (id: string): ProjectCatalogRow => ({
 });
 const catalog: ProjectCatalog = { orgId: "org", hostedAppsState: "ok", rows: ["p1", "p2", "p3", "p4"].map(row) };
 
+// Project groups (lib/projectGroups.ts) are read with react-query; these tests have no groups.
+vi.mock("@/hooks/project-group-queries", () => ({
+  useProjectGroups: () => ({ groups: [], available: false }),
+  useProjectTagCounts: () => undefined,
+  useIsOrgAdmin: () => false,
+}));
 vi.mock("../../../Projects/ProjectSelector", () => ({ useSelectorCatalog: () => ({ catalog, loading: false }) }));
 vi.mock("@/hooks/chat-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/chat-queries")>()),

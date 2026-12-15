@@ -67,7 +67,7 @@ function cleanStepForYaml(step: Step): Record<string, unknown> {
   if (keyExpr) result.key = keyExpr
   const onFailure = getStepOnFailure(step)
   if (onFailure) result.on_failure = onFailure
-  if (step.args?.case === 'workflow' && step.args.value.propagateOutcome) result.propagate_outcome = true
+  if ((step.args?.case === 'workflow' || step.args?.case === 'loop') && step.args.value.propagateOutcome) result.propagate_outcome = true
   const condStr = normalizeCelString(step.condition)
   if (condStr) result.condition = condStr
   const timeoutStr = normalizeCelString(step.timeout)
@@ -633,6 +633,7 @@ function parseRawStep(raw: Record<string, unknown>): Step {
       if (!inlineRaw.name) inlineRaw.name = `${step.id}-inline`
       loopArgs.inline = deserializeWorkflowFromYAML(yaml.dump(inlineRaw))
     }
+    if (raw.propagate_outcome === true) loopArgs.propagateOutcome = true
     const whileExpr = parseOptionalString(raw.while)
     if (whileExpr) loopArgs.while = directCel(whileExpr)
     const parallel = raw.parallel

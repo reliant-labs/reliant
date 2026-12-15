@@ -13,6 +13,7 @@ import (
 	_ "github.com/reliant-labs/forge/pkg/forgepb"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -196,6 +197,169 @@ func (ConnectionOwnerKind) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{2}
 }
 
+// ConnectionAccessMode says who may use a connection in a run.
+type ConnectionAccessMode int32
+
+const (
+	// A server that predates access modes sends this; read it as OWNER.
+	ConnectionAccessMode_CONNECTION_ACCESS_MODE_UNSPECIFIED ConnectionAccessMode = 0
+	// The connection's owner, and the members of the owning organization,
+	// may use it, as before access modes existed.
+	ConnectionAccessMode_CONNECTION_ACCESS_MODE_OWNER ConnectionAccessMode = 1
+	// Only the principals granted access (ConnectionGrant) may use it.
+	ConnectionAccessMode_CONNECTION_ACCESS_MODE_GRANTS ConnectionAccessMode = 2
+)
+
+// Enum value maps for ConnectionAccessMode.
+var (
+	ConnectionAccessMode_name = map[int32]string{
+		0: "CONNECTION_ACCESS_MODE_UNSPECIFIED",
+		1: "CONNECTION_ACCESS_MODE_OWNER",
+		2: "CONNECTION_ACCESS_MODE_GRANTS",
+	}
+	ConnectionAccessMode_value = map[string]int32{
+		"CONNECTION_ACCESS_MODE_UNSPECIFIED": 0,
+		"CONNECTION_ACCESS_MODE_OWNER":       1,
+		"CONNECTION_ACCESS_MODE_GRANTS":      2,
+	}
+)
+
+func (x ConnectionAccessMode) Enum() *ConnectionAccessMode {
+	p := new(ConnectionAccessMode)
+	*p = x
+	return p
+}
+
+func (x ConnectionAccessMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ConnectionAccessMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_connection_proto_enumTypes[3].Descriptor()
+}
+
+func (ConnectionAccessMode) Type() protoreflect.EnumType {
+	return &file_reliant_v1_connection_proto_enumTypes[3]
+}
+
+func (x ConnectionAccessMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ConnectionAccessMode.Descriptor instead.
+func (ConnectionAccessMode) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{3}
+}
+
+// WorkflowSource is where a granted workflow is defined.
+type WorkflowSource int32
+
+const (
+	WorkflowSource_WORKFLOW_SOURCE_UNSPECIFIED WorkflowSource = 0
+	// A workflow saved in the owner's account, identified by workflow_id.
+	WorkflowSource_WORKFLOW_SOURCE_ACCOUNT WorkflowSource = 1
+	// A workflow file of a project, identified by project_id and path.
+	WorkflowSource_WORKFLOW_SOURCE_PROJECT WorkflowSource = 2
+)
+
+// Enum value maps for WorkflowSource.
+var (
+	WorkflowSource_name = map[int32]string{
+		0: "WORKFLOW_SOURCE_UNSPECIFIED",
+		1: "WORKFLOW_SOURCE_ACCOUNT",
+		2: "WORKFLOW_SOURCE_PROJECT",
+	}
+	WorkflowSource_value = map[string]int32{
+		"WORKFLOW_SOURCE_UNSPECIFIED": 0,
+		"WORKFLOW_SOURCE_ACCOUNT":     1,
+		"WORKFLOW_SOURCE_PROJECT":     2,
+	}
+)
+
+func (x WorkflowSource) Enum() *WorkflowSource {
+	p := new(WorkflowSource)
+	*p = x
+	return p
+}
+
+func (x WorkflowSource) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WorkflowSource) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_connection_proto_enumTypes[4].Descriptor()
+}
+
+func (WorkflowSource) Type() protoreflect.EnumType {
+	return &file_reliant_v1_connection_proto_enumTypes[4]
+}
+
+func (x WorkflowSource) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WorkflowSource.Descriptor instead.
+func (WorkflowSource) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{4}
+}
+
+type ConnectionGrantRequestStatus int32
+
+const (
+	ConnectionGrantRequestStatus_CONNECTION_GRANT_REQUEST_STATUS_UNSPECIFIED ConnectionGrantRequestStatus = 0
+	ConnectionGrantRequestStatus_CONNECTION_GRANT_REQUEST_STATUS_PENDING     ConnectionGrantRequestStatus = 1
+	ConnectionGrantRequestStatus_CONNECTION_GRANT_REQUEST_STATUS_APPROVED    ConnectionGrantRequestStatus = 2
+	ConnectionGrantRequestStatus_CONNECTION_GRANT_REQUEST_STATUS_DENIED      ConnectionGrantRequestStatus = 3
+	// The workflow changed after the request was made, so approving it would
+	// grant a version nobody reviewed.
+	ConnectionGrantRequestStatus_CONNECTION_GRANT_REQUEST_STATUS_STALE ConnectionGrantRequestStatus = 4
+)
+
+// Enum value maps for ConnectionGrantRequestStatus.
+var (
+	ConnectionGrantRequestStatus_name = map[int32]string{
+		0: "CONNECTION_GRANT_REQUEST_STATUS_UNSPECIFIED",
+		1: "CONNECTION_GRANT_REQUEST_STATUS_PENDING",
+		2: "CONNECTION_GRANT_REQUEST_STATUS_APPROVED",
+		3: "CONNECTION_GRANT_REQUEST_STATUS_DENIED",
+		4: "CONNECTION_GRANT_REQUEST_STATUS_STALE",
+	}
+	ConnectionGrantRequestStatus_value = map[string]int32{
+		"CONNECTION_GRANT_REQUEST_STATUS_UNSPECIFIED": 0,
+		"CONNECTION_GRANT_REQUEST_STATUS_PENDING":     1,
+		"CONNECTION_GRANT_REQUEST_STATUS_APPROVED":    2,
+		"CONNECTION_GRANT_REQUEST_STATUS_DENIED":      3,
+		"CONNECTION_GRANT_REQUEST_STATUS_STALE":       4,
+	}
+)
+
+func (x ConnectionGrantRequestStatus) Enum() *ConnectionGrantRequestStatus {
+	p := new(ConnectionGrantRequestStatus)
+	*p = x
+	return p
+}
+
+func (x ConnectionGrantRequestStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ConnectionGrantRequestStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_connection_proto_enumTypes[5].Descriptor()
+}
+
+func (ConnectionGrantRequestStatus) Type() protoreflect.EnumType {
+	return &file_reliant_v1_connection_proto_enumTypes[5]
+}
+
+func (x ConnectionGrantRequestStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ConnectionGrantRequestStatus.Descriptor instead.
+func (ConnectionGrantRequestStatus) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{5}
+}
+
 type ApiKeyConnectionKind int32
 
 const (
@@ -235,11 +399,11 @@ func (x ApiKeyConnectionKind) String() string {
 }
 
 func (ApiKeyConnectionKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_connection_proto_enumTypes[3].Descriptor()
+	return file_reliant_v1_connection_proto_enumTypes[6].Descriptor()
 }
 
 func (ApiKeyConnectionKind) Type() protoreflect.EnumType {
-	return &file_reliant_v1_connection_proto_enumTypes[3]
+	return &file_reliant_v1_connection_proto_enumTypes[6]
 }
 
 func (x ApiKeyConnectionKind) Number() protoreflect.EnumNumber {
@@ -248,7 +412,7 @@ func (x ApiKeyConnectionKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ApiKeyConnectionKind.Descriptor instead.
 func (ApiKeyConnectionKind) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{3}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{6}
 }
 
 // Connection is metadata only. There is deliberately no field that could hold
@@ -285,7 +449,15 @@ type Connection struct {
 	// the org's account (its Slack bot, its API key), not the caller's.
 	OwnerKind ConnectionOwnerKind `protobuf:"varint,17,opt,name=owner_kind,json=ownerKind,proto3,enum=reliant.v1.ConnectionOwnerKind" json:"owner_kind,omitempty"`
 	// The organization of an org connection; empty for a personal one.
-	OrgId         string `protobuf:"bytes,18,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	OrgId string `protobuf:"bytes,18,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// AllowedHosts are the hosts this connection's credential may be sent to,
+	// exact and in lower case. Empty for a connection that is not pinned to
+	// hosts. It is set when the connection is created and never changes: to
+	// change the hosts, create a new connection.
+	AllowedHosts []string `protobuf:"bytes,19,rep,name=allowed_hosts,json=allowedHosts,proto3" json:"allowed_hosts,omitempty"`
+	// AccessMode says who may use the connection. Like allowed_hosts it is set
+	// when the connection is created and never changes.
+	AccessMode    ConnectionAccessMode `protobuf:"varint,20,opt,name=access_mode,json=accessMode,proto3,enum=reliant.v1.ConnectionAccessMode" json:"access_mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -446,6 +618,415 @@ func (x *Connection) GetOrgId() string {
 	return ""
 }
 
+func (x *Connection) GetAllowedHosts() []string {
+	if x != nil {
+		return x.AllowedHosts
+	}
+	return nil
+}
+
+func (x *Connection) GetAccessMode() ConnectionAccessMode {
+	if x != nil {
+		return x.AccessMode
+	}
+	return ConnectionAccessMode_CONNECTION_ACCESS_MODE_UNSPECIFIED
+}
+
+// WorkflowPrincipal is one workflow at one version. A grant binds to the
+// workflow's definition digest, so editing the workflow, or any workflow it
+// runs as a step, ends the grant.
+type WorkflowPrincipal struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Source WorkflowSource         `protobuf:"varint,1,opt,name=source,proto3,enum=reliant.v1.WorkflowSource" json:"source,omitempty"`
+	// WorkflowId identifies an ACCOUNT workflow. It is the workflow's id, not
+	// its name.
+	WorkflowId string `protobuf:"bytes,2,opt,name=workflow_id,json=workflowId,proto3" json:"workflow_id,omitempty"`
+	// ProjectId and Path identify a PROJECT workflow: the project, and the
+	// file's path relative to the project root. On a request that names an
+	// ACCOUNT workflow, project_id is optional and only a hint: the project
+	// whose catalog the workflow's sub-workflows resolve against, as a run in
+	// that project would. An account workflow that runs other workflows has a
+	// digest only inside a project.
+	ProjectId string `protobuf:"bytes,3,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Path      string `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
+	// DefinitionDigest is the digest of the workflow and the workflows it
+	// runs ("wfc1:" and hex). The server computes it when a grant is created
+	// and echoes it on read; a value sent in a request is ignored.
+	DefinitionDigest string `protobuf:"bytes,5,opt,name=definition_digest,json=definitionDigest,proto3" json:"definition_digest,omitempty"`
+	// DisplayName is the workflow's current name. Read-only.
+	DisplayName   string `protobuf:"bytes,6,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorkflowPrincipal) Reset() {
+	*x = WorkflowPrincipal{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkflowPrincipal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkflowPrincipal) ProtoMessage() {}
+
+func (x *WorkflowPrincipal) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkflowPrincipal.ProtoReflect.Descriptor instead.
+func (*WorkflowPrincipal) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *WorkflowPrincipal) GetSource() WorkflowSource {
+	if x != nil {
+		return x.Source
+	}
+	return WorkflowSource_WORKFLOW_SOURCE_UNSPECIFIED
+}
+
+func (x *WorkflowPrincipal) GetWorkflowId() string {
+	if x != nil {
+		return x.WorkflowId
+	}
+	return ""
+}
+
+func (x *WorkflowPrincipal) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *WorkflowPrincipal) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *WorkflowPrincipal) GetDefinitionDigest() string {
+	if x != nil {
+		return x.DefinitionDigest
+	}
+	return ""
+}
+
+func (x *WorkflowPrincipal) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+// AttendedAgentPrincipal is a person's own agent chat: a built-in workflow
+// run by a person who is a member of the connection's organization (or its
+// owner). It has no workflow identity or digest.
+type AttendedAgentPrincipal struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AttendedAgentPrincipal) Reset() {
+	*x = AttendedAgentPrincipal{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AttendedAgentPrincipal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AttendedAgentPrincipal) ProtoMessage() {}
+
+func (x *AttendedAgentPrincipal) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AttendedAgentPrincipal.ProtoReflect.Descriptor instead.
+func (*AttendedAgentPrincipal) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{2}
+}
+
+// ConnectionGrant lets one principal use a connection.
+type ConnectionGrant struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Id           string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ConnectionId string                 `protobuf:"bytes,2,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	// Types that are valid to be assigned to Principal:
+	//
+	//	*ConnectionGrant_Workflow
+	//	*ConnectionGrant_AttendedAgent
+	Principal isConnectionGrant_Principal `protobuf_oneof:"principal"`
+	// GrantedBy is the user id of the person who granted it.
+	GrantedBy string                 `protobuf:"bytes,5,opt,name=granted_by,json=grantedBy,proto3" json:"granted_by,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// RevokedAt is set once the grant has ended.
+	RevokedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=revoked_at,json=revokedAt,proto3,oneof" json:"revoked_at,omitempty"`
+	// RequestId is the access request this grant approved, if any.
+	RequestId string `protobuf:"bytes,8,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// RevokedBy is the user id of the person who ended it, once it has ended.
+	RevokedBy     string `protobuf:"bytes,9,opt,name=revoked_by,json=revokedBy,proto3" json:"revoked_by,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConnectionGrant) Reset() {
+	*x = ConnectionGrant{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConnectionGrant) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConnectionGrant) ProtoMessage() {}
+
+func (x *ConnectionGrant) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConnectionGrant.ProtoReflect.Descriptor instead.
+func (*ConnectionGrant) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ConnectionGrant) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ConnectionGrant) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+func (x *ConnectionGrant) GetPrincipal() isConnectionGrant_Principal {
+	if x != nil {
+		return x.Principal
+	}
+	return nil
+}
+
+func (x *ConnectionGrant) GetWorkflow() *WorkflowPrincipal {
+	if x != nil {
+		if x, ok := x.Principal.(*ConnectionGrant_Workflow); ok {
+			return x.Workflow
+		}
+	}
+	return nil
+}
+
+func (x *ConnectionGrant) GetAttendedAgent() *AttendedAgentPrincipal {
+	if x != nil {
+		if x, ok := x.Principal.(*ConnectionGrant_AttendedAgent); ok {
+			return x.AttendedAgent
+		}
+	}
+	return nil
+}
+
+func (x *ConnectionGrant) GetGrantedBy() string {
+	if x != nil {
+		return x.GrantedBy
+	}
+	return ""
+}
+
+func (x *ConnectionGrant) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *ConnectionGrant) GetRevokedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RevokedAt
+	}
+	return nil
+}
+
+func (x *ConnectionGrant) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *ConnectionGrant) GetRevokedBy() string {
+	if x != nil {
+		return x.RevokedBy
+	}
+	return ""
+}
+
+type isConnectionGrant_Principal interface {
+	isConnectionGrant_Principal()
+}
+
+type ConnectionGrant_Workflow struct {
+	Workflow *WorkflowPrincipal `protobuf:"bytes,3,opt,name=workflow,proto3,oneof"`
+}
+
+type ConnectionGrant_AttendedAgent struct {
+	AttendedAgent *AttendedAgentPrincipal `protobuf:"bytes,4,opt,name=attended_agent,json=attendedAgent,proto3,oneof"`
+}
+
+func (*ConnectionGrant_Workflow) isConnectionGrant_Principal() {}
+
+func (*ConnectionGrant_AttendedAgent) isConnectionGrant_Principal() {}
+
+// ConnectionGrantRequest asks the connection's administrators to grant one
+// version of a workflow access to the connection.
+type ConnectionGrantRequest struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Id           string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ConnectionId string                 `protobuf:"bytes,2,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	// Workflow is the workflow version the request is for.
+	Workflow *WorkflowPrincipal `protobuf:"bytes,3,opt,name=workflow,proto3" json:"workflow,omitempty"`
+	// RequestedBy is the user id of the person whose run or action asked.
+	RequestedBy string `protobuf:"bytes,4,opt,name=requested_by,json=requestedBy,proto3" json:"requested_by,omitempty"`
+	// RunId is the run that was refused, when a run made the request.
+	RunId  string                       `protobuf:"bytes,5,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	Status ConnectionGrantRequestStatus `protobuf:"varint,6,opt,name=status,proto3,enum=reliant.v1.ConnectionGrantRequestStatus" json:"status,omitempty"`
+	// DecidedBy and DecidedAt are set once the request is no longer pending.
+	DecidedBy     string                 `protobuf:"bytes,7,opt,name=decided_by,json=decidedBy,proto3" json:"decided_by,omitempty"`
+	DecidedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=decided_at,json=decidedAt,proto3,oneof" json:"decided_at,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConnectionGrantRequest) Reset() {
+	*x = ConnectionGrantRequest{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConnectionGrantRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConnectionGrantRequest) ProtoMessage() {}
+
+func (x *ConnectionGrantRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConnectionGrantRequest.ProtoReflect.Descriptor instead.
+func (*ConnectionGrantRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ConnectionGrantRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ConnectionGrantRequest) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+func (x *ConnectionGrantRequest) GetWorkflow() *WorkflowPrincipal {
+	if x != nil {
+		return x.Workflow
+	}
+	return nil
+}
+
+func (x *ConnectionGrantRequest) GetRequestedBy() string {
+	if x != nil {
+		return x.RequestedBy
+	}
+	return ""
+}
+
+func (x *ConnectionGrantRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *ConnectionGrantRequest) GetStatus() ConnectionGrantRequestStatus {
+	if x != nil {
+		return x.Status
+	}
+	return ConnectionGrantRequestStatus_CONNECTION_GRANT_REQUEST_STATUS_UNSPECIFIED
+}
+
+func (x *ConnectionGrantRequest) GetDecidedBy() string {
+	if x != nil {
+		return x.DecidedBy
+	}
+	return ""
+}
+
+func (x *ConnectionGrantRequest) GetDecidedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DecidedAt
+	}
+	return nil
+}
+
+func (x *ConnectionGrantRequest) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
 // Integration is one catalog integration a connection can be made to.
 type Integration struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
@@ -459,14 +1040,28 @@ type Integration struct {
 	// integration in its runs (control-plane docs/design/org-policies.md §4.3).
 	// Unset when the request names no org, or the org's policy does not govern
 	// integrations: every integration may be used, as before this field.
-	OrgPolicy     *IntegrationOrgPolicy `protobuf:"bytes,8,opt,name=org_policy,json=orgPolicy,proto3" json:"org_policy,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	OrgPolicy *IntegrationOrgPolicy `protobuf:"bytes,8,opt,name=org_policy,json=orgPolicy,proto3" json:"org_policy,omitempty"`
+	// ConnectsThrough is the integration whose connection this one uses
+	// ("google" for google_drive), set when its manifest declares
+	// connection.use. Such an integration has no methods of its own: connect
+	// (or add scopes to) the named integration instead.
+	ConnectsThrough string `protobuf:"bytes,9,opt,name=connects_through,json=connectsThrough,proto3" json:"connects_through,omitempty"`
+	// RequiredScopes are the scopes this integration needs on the
+	// connects_through integration's grant.
+	RequiredScopes []string `protobuf:"bytes,10,rep,name=required_scopes,json=requiredScopes,proto3" json:"required_scopes,omitempty"`
+	// RequiresAllowedHosts is true when a pasted-credential connection to this
+	// integration must name the hosts its credential may be sent to
+	// (CreateApiKeyConnectionRequest.allowed_hosts). A client shows the field
+	// as required; the server still accepts a create without it (see
+	// CreateApiKeyConnectionRequest.allowed_hosts).
+	RequiresAllowedHosts bool `protobuf:"varint,11,opt,name=requires_allowed_hosts,json=requiresAllowedHosts,proto3" json:"requires_allowed_hosts,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *Integration) Reset() {
 	*x = Integration{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[1]
+	mi := &file_reliant_v1_connection_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -478,7 +1073,7 @@ func (x *Integration) String() string {
 func (*Integration) ProtoMessage() {}
 
 func (x *Integration) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[1]
+	mi := &file_reliant_v1_connection_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -491,7 +1086,7 @@ func (x *Integration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Integration.ProtoReflect.Descriptor instead.
 func (*Integration) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{1}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Integration) GetId() string {
@@ -529,6 +1124,27 @@ func (x *Integration) GetOrgPolicy() *IntegrationOrgPolicy {
 	return nil
 }
 
+func (x *Integration) GetConnectsThrough() string {
+	if x != nil {
+		return x.ConnectsThrough
+	}
+	return ""
+}
+
+func (x *Integration) GetRequiredScopes() []string {
+	if x != nil {
+		return x.RequiredScopes
+	}
+	return nil
+}
+
+func (x *Integration) GetRequiresAllowedHosts() bool {
+	if x != nil {
+		return x.RequiresAllowedHosts
+	}
+	return false
+}
+
 // IntegrationOrgPolicy is an org's policy on one integration. It governs USE
 // in the org's runs, never connecting: a person's own connection stays usable
 // in their other orgs, so a picker marks a disallowed integration "not
@@ -549,7 +1165,7 @@ type IntegrationOrgPolicy struct {
 
 func (x *IntegrationOrgPolicy) Reset() {
 	*x = IntegrationOrgPolicy{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[2]
+	mi := &file_reliant_v1_connection_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -561,7 +1177,7 @@ func (x *IntegrationOrgPolicy) String() string {
 func (*IntegrationOrgPolicy) ProtoMessage() {}
 
 func (x *IntegrationOrgPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[2]
+	mi := &file_reliant_v1_connection_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -574,7 +1190,7 @@ func (x *IntegrationOrgPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationOrgPolicy.ProtoReflect.Descriptor instead.
 func (*IntegrationOrgPolicy) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{2}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *IntegrationOrgPolicy) GetAllowed() bool {
@@ -615,7 +1231,7 @@ type IntegrationAuthMethod struct {
 
 func (x *IntegrationAuthMethod) Reset() {
 	*x = IntegrationAuthMethod{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[3]
+	mi := &file_reliant_v1_connection_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -627,7 +1243,7 @@ func (x *IntegrationAuthMethod) String() string {
 func (*IntegrationAuthMethod) ProtoMessage() {}
 
 func (x *IntegrationAuthMethod) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[3]
+	mi := &file_reliant_v1_connection_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -640,7 +1256,7 @@ func (x *IntegrationAuthMethod) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationAuthMethod.ProtoReflect.Descriptor instead.
 func (*IntegrationAuthMethod) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{3}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *IntegrationAuthMethod) GetKind() ConnectionAuthKind {
@@ -686,7 +1302,7 @@ type IntegrationConnectionParam struct {
 
 func (x *IntegrationConnectionParam) Reset() {
 	*x = IntegrationConnectionParam{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[4]
+	mi := &file_reliant_v1_connection_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -698,7 +1314,7 @@ func (x *IntegrationConnectionParam) String() string {
 func (*IntegrationConnectionParam) ProtoMessage() {}
 
 func (x *IntegrationConnectionParam) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[4]
+	mi := &file_reliant_v1_connection_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -711,7 +1327,7 @@ func (x *IntegrationConnectionParam) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntegrationConnectionParam.ProtoReflect.Descriptor instead.
 func (*IntegrationConnectionParam) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{4}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *IntegrationConnectionParam) GetName() string {
@@ -768,7 +1384,7 @@ type ListIntegrationsRequest struct {
 
 func (x *ListIntegrationsRequest) Reset() {
 	*x = ListIntegrationsRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[5]
+	mi := &file_reliant_v1_connection_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -780,7 +1396,7 @@ func (x *ListIntegrationsRequest) String() string {
 func (*ListIntegrationsRequest) ProtoMessage() {}
 
 func (x *ListIntegrationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[5]
+	mi := &file_reliant_v1_connection_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -793,7 +1409,7 @@ func (x *ListIntegrationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIntegrationsRequest.ProtoReflect.Descriptor instead.
 func (*ListIntegrationsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{5}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListIntegrationsRequest) GetOrgId() string {
@@ -812,7 +1428,7 @@ type ListIntegrationsResponse struct {
 
 func (x *ListIntegrationsResponse) Reset() {
 	*x = ListIntegrationsResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[6]
+	mi := &file_reliant_v1_connection_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -824,7 +1440,7 @@ func (x *ListIntegrationsResponse) String() string {
 func (*ListIntegrationsResponse) ProtoMessage() {}
 
 func (x *ListIntegrationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[6]
+	mi := &file_reliant_v1_connection_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -837,7 +1453,7 @@ func (x *ListIntegrationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIntegrationsResponse.ProtoReflect.Descriptor instead.
 func (*ListIntegrationsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{6}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListIntegrationsResponse) GetIntegrations() []*Integration {
@@ -863,7 +1479,7 @@ type ListConnectionsRequest struct {
 
 func (x *ListConnectionsRequest) Reset() {
 	*x = ListConnectionsRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[7]
+	mi := &file_reliant_v1_connection_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -875,7 +1491,7 @@ func (x *ListConnectionsRequest) String() string {
 func (*ListConnectionsRequest) ProtoMessage() {}
 
 func (x *ListConnectionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[7]
+	mi := &file_reliant_v1_connection_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -888,7 +1504,7 @@ func (x *ListConnectionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionsRequest.ProtoReflect.Descriptor instead.
 func (*ListConnectionsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{7}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListConnectionsRequest) GetIntegrationId() string {
@@ -914,7 +1530,7 @@ type ListConnectionsResponse struct {
 
 func (x *ListConnectionsResponse) Reset() {
 	*x = ListConnectionsResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[8]
+	mi := &file_reliant_v1_connection_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -926,7 +1542,7 @@ func (x *ListConnectionsResponse) String() string {
 func (*ListConnectionsResponse) ProtoMessage() {}
 
 func (x *ListConnectionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[8]
+	mi := &file_reliant_v1_connection_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -939,7 +1555,7 @@ func (x *ListConnectionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionsResponse.ProtoReflect.Descriptor instead.
 func (*ListConnectionsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{8}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListConnectionsResponse) GetConnections() []*Connection {
@@ -963,7 +1579,7 @@ type GetConnectionRequest struct {
 
 func (x *GetConnectionRequest) Reset() {
 	*x = GetConnectionRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[9]
+	mi := &file_reliant_v1_connection_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -975,7 +1591,7 @@ func (x *GetConnectionRequest) String() string {
 func (*GetConnectionRequest) ProtoMessage() {}
 
 func (x *GetConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[9]
+	mi := &file_reliant_v1_connection_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -988,7 +1604,7 @@ func (x *GetConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConnectionRequest.ProtoReflect.Descriptor instead.
 func (*GetConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{9}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetConnectionRequest) GetId() string {
@@ -1014,7 +1630,7 @@ type GetConnectionResponse struct {
 
 func (x *GetConnectionResponse) Reset() {
 	*x = GetConnectionResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[10]
+	mi := &file_reliant_v1_connection_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1026,7 +1642,7 @@ func (x *GetConnectionResponse) String() string {
 func (*GetConnectionResponse) ProtoMessage() {}
 
 func (x *GetConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[10]
+	mi := &file_reliant_v1_connection_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1039,7 +1655,7 @@ func (x *GetConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConnectionResponse.ProtoReflect.Descriptor instead.
 func (*GetConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{10}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetConnectionResponse) GetConnection() *Connection {
@@ -1064,14 +1680,24 @@ type CreateApiKeyConnectionRequest struct {
 	// The deployment must enable org connections (orgs.connections_enabled).
 	// It is never filled in for the caller (it is not org_id, which the web
 	// app fills with the active org): acting on an org's account is explicit.
-	OwnerOrgId    *string `protobuf:"bytes,6,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	OwnerOrgId *string `protobuf:"bytes,6,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	// AllowedHosts are the hosts the credential may be sent to: exact host
+	// names, port 443 only, no wildcards, at most 20, for an integration whose
+	// requires_allowed_hosts is true. A connection created with hosts is usable
+	// only by principals granted access (ConnectionAccessMode GRANTS).
+	// Deprecated shape: leaving them empty for such an integration, as clients
+	// older than this field do, still creates a legacy connection with no host
+	// list (owner access, held to the host each call starts at) until the
+	// unpinned-connection refusal date, after which it is refused with reason
+	// unpinned_expired.
+	AllowedHosts  []string `protobuf:"bytes,7,rep,name=allowed_hosts,json=allowedHosts,proto3" json:"allowed_hosts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateApiKeyConnectionRequest) Reset() {
 	*x = CreateApiKeyConnectionRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[11]
+	mi := &file_reliant_v1_connection_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1083,7 +1709,7 @@ func (x *CreateApiKeyConnectionRequest) String() string {
 func (*CreateApiKeyConnectionRequest) ProtoMessage() {}
 
 func (x *CreateApiKeyConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[11]
+	mi := &file_reliant_v1_connection_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1096,7 +1722,7 @@ func (x *CreateApiKeyConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateApiKeyConnectionRequest.ProtoReflect.Descriptor instead.
 func (*CreateApiKeyConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CreateApiKeyConnectionRequest) GetIntegrationId() string {
@@ -1141,6 +1767,13 @@ func (x *CreateApiKeyConnectionRequest) GetOwnerOrgId() string {
 	return ""
 }
 
+func (x *CreateApiKeyConnectionRequest) GetAllowedHosts() []string {
+	if x != nil {
+		return x.AllowedHosts
+	}
+	return nil
+}
+
 type CreateApiKeyConnectionResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Connection    *Connection            `protobuf:"bytes,1,opt,name=connection,proto3" json:"connection,omitempty"`
@@ -1150,7 +1783,7 @@ type CreateApiKeyConnectionResponse struct {
 
 func (x *CreateApiKeyConnectionResponse) Reset() {
 	*x = CreateApiKeyConnectionResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[12]
+	mi := &file_reliant_v1_connection_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1162,7 +1795,7 @@ func (x *CreateApiKeyConnectionResponse) String() string {
 func (*CreateApiKeyConnectionResponse) ProtoMessage() {}
 
 func (x *CreateApiKeyConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[12]
+	mi := &file_reliant_v1_connection_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1175,7 +1808,7 @@ func (x *CreateApiKeyConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateApiKeyConnectionResponse.ProtoReflect.Descriptor instead.
 func (*CreateApiKeyConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CreateApiKeyConnectionResponse) GetConnection() *Connection {
@@ -1215,7 +1848,7 @@ type StartOAuthRequest struct {
 
 func (x *StartOAuthRequest) Reset() {
 	*x = StartOAuthRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[13]
+	mi := &file_reliant_v1_connection_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1227,7 +1860,7 @@ func (x *StartOAuthRequest) String() string {
 func (*StartOAuthRequest) ProtoMessage() {}
 
 func (x *StartOAuthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[13]
+	mi := &file_reliant_v1_connection_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1240,7 +1873,7 @@ func (x *StartOAuthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartOAuthRequest.ProtoReflect.Descriptor instead.
 func (*StartOAuthRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *StartOAuthRequest) GetIntegrationId() string {
@@ -1301,7 +1934,7 @@ type StartOAuthResponse struct {
 
 func (x *StartOAuthResponse) Reset() {
 	*x = StartOAuthResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[14]
+	mi := &file_reliant_v1_connection_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1313,7 +1946,7 @@ func (x *StartOAuthResponse) String() string {
 func (*StartOAuthResponse) ProtoMessage() {}
 
 func (x *StartOAuthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[14]
+	mi := &file_reliant_v1_connection_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1326,7 +1959,7 @@ func (x *StartOAuthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartOAuthResponse.ProtoReflect.Descriptor instead.
 func (*StartOAuthResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{14}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *StartOAuthResponse) GetAuthorizeUrl() string {
@@ -1346,7 +1979,7 @@ type CompleteOAuthRequest struct {
 
 func (x *CompleteOAuthRequest) Reset() {
 	*x = CompleteOAuthRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[15]
+	mi := &file_reliant_v1_connection_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1358,7 +1991,7 @@ func (x *CompleteOAuthRequest) String() string {
 func (*CompleteOAuthRequest) ProtoMessage() {}
 
 func (x *CompleteOAuthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[15]
+	mi := &file_reliant_v1_connection_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1371,7 +2004,7 @@ func (x *CompleteOAuthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteOAuthRequest.ProtoReflect.Descriptor instead.
 func (*CompleteOAuthRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{15}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CompleteOAuthRequest) GetState() string {
@@ -1398,7 +2031,7 @@ type CompleteOAuthResponse struct {
 
 func (x *CompleteOAuthResponse) Reset() {
 	*x = CompleteOAuthResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[16]
+	mi := &file_reliant_v1_connection_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1410,7 +2043,7 @@ func (x *CompleteOAuthResponse) String() string {
 func (*CompleteOAuthResponse) ProtoMessage() {}
 
 func (x *CompleteOAuthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[16]
+	mi := &file_reliant_v1_connection_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1423,7 +2056,7 @@ func (x *CompleteOAuthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteOAuthResponse.ProtoReflect.Descriptor instead.
 func (*CompleteOAuthResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CompleteOAuthResponse) GetConnection() *Connection {
@@ -1454,7 +2087,7 @@ type TestConnectionRequest struct {
 
 func (x *TestConnectionRequest) Reset() {
 	*x = TestConnectionRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[17]
+	mi := &file_reliant_v1_connection_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1466,7 +2099,7 @@ func (x *TestConnectionRequest) String() string {
 func (*TestConnectionRequest) ProtoMessage() {}
 
 func (x *TestConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[17]
+	mi := &file_reliant_v1_connection_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1479,7 +2112,7 @@ func (x *TestConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestConnectionRequest.ProtoReflect.Descriptor instead.
 func (*TestConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *TestConnectionRequest) GetId() string {
@@ -1511,7 +2144,7 @@ type TestConnectionResponse struct {
 
 func (x *TestConnectionResponse) Reset() {
 	*x = TestConnectionResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[18]
+	mi := &file_reliant_v1_connection_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1523,7 +2156,7 @@ func (x *TestConnectionResponse) String() string {
 func (*TestConnectionResponse) ProtoMessage() {}
 
 func (x *TestConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[18]
+	mi := &file_reliant_v1_connection_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1536,7 +2169,7 @@ func (x *TestConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestConnectionResponse.ProtoReflect.Descriptor instead.
 func (*TestConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *TestConnectionResponse) GetOk() bool {
@@ -1582,7 +2215,7 @@ type RenameConnectionRequest struct {
 
 func (x *RenameConnectionRequest) Reset() {
 	*x = RenameConnectionRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[19]
+	mi := &file_reliant_v1_connection_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1594,7 +2227,7 @@ func (x *RenameConnectionRequest) String() string {
 func (*RenameConnectionRequest) ProtoMessage() {}
 
 func (x *RenameConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[19]
+	mi := &file_reliant_v1_connection_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1607,7 +2240,7 @@ func (x *RenameConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameConnectionRequest.ProtoReflect.Descriptor instead.
 func (*RenameConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *RenameConnectionRequest) GetId() string {
@@ -1640,7 +2273,7 @@ type RenameConnectionResponse struct {
 
 func (x *RenameConnectionResponse) Reset() {
 	*x = RenameConnectionResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[20]
+	mi := &file_reliant_v1_connection_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1652,7 +2285,7 @@ func (x *RenameConnectionResponse) String() string {
 func (*RenameConnectionResponse) ProtoMessage() {}
 
 func (x *RenameConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[20]
+	mi := &file_reliant_v1_connection_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1665,7 +2298,7 @@ func (x *RenameConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameConnectionResponse.ProtoReflect.Descriptor instead.
 func (*RenameConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *RenameConnectionResponse) GetConnection() *Connection {
@@ -1690,7 +2323,7 @@ type SetDefaultConnectionRequest struct {
 
 func (x *SetDefaultConnectionRequest) Reset() {
 	*x = SetDefaultConnectionRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[21]
+	mi := &file_reliant_v1_connection_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1702,7 +2335,7 @@ func (x *SetDefaultConnectionRequest) String() string {
 func (*SetDefaultConnectionRequest) ProtoMessage() {}
 
 func (x *SetDefaultConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[21]
+	mi := &file_reliant_v1_connection_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1715,7 +2348,7 @@ func (x *SetDefaultConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDefaultConnectionRequest.ProtoReflect.Descriptor instead.
 func (*SetDefaultConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SetDefaultConnectionRequest) GetId() string {
@@ -1741,7 +2374,7 @@ type SetDefaultConnectionResponse struct {
 
 func (x *SetDefaultConnectionResponse) Reset() {
 	*x = SetDefaultConnectionResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[22]
+	mi := &file_reliant_v1_connection_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1753,7 +2386,7 @@ func (x *SetDefaultConnectionResponse) String() string {
 func (*SetDefaultConnectionResponse) ProtoMessage() {}
 
 func (x *SetDefaultConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[22]
+	mi := &file_reliant_v1_connection_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1766,7 +2399,7 @@ func (x *SetDefaultConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDefaultConnectionResponse.ProtoReflect.Descriptor instead.
 func (*SetDefaultConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{22}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SetDefaultConnectionResponse) GetConnection() *Connection {
@@ -1790,7 +2423,7 @@ type DeleteConnectionRequest struct {
 
 func (x *DeleteConnectionRequest) Reset() {
 	*x = DeleteConnectionRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[23]
+	mi := &file_reliant_v1_connection_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1802,7 +2435,7 @@ func (x *DeleteConnectionRequest) String() string {
 func (*DeleteConnectionRequest) ProtoMessage() {}
 
 func (x *DeleteConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[23]
+	mi := &file_reliant_v1_connection_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1815,7 +2448,7 @@ func (x *DeleteConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConnectionRequest.ProtoReflect.Descriptor instead.
 func (*DeleteConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{23}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *DeleteConnectionRequest) GetId() string {
@@ -1840,7 +2473,7 @@ type DeleteConnectionResponse struct {
 
 func (x *DeleteConnectionResponse) Reset() {
 	*x = DeleteConnectionResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[24]
+	mi := &file_reliant_v1_connection_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1852,7 +2485,7 @@ func (x *DeleteConnectionResponse) String() string {
 func (*DeleteConnectionResponse) ProtoMessage() {}
 
 func (x *DeleteConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[24]
+	mi := &file_reliant_v1_connection_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1865,7 +2498,7 @@ func (x *DeleteConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConnectionResponse.ProtoReflect.Descriptor instead.
 func (*DeleteConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{24}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{28}
 }
 
 type ConnectionEvent struct {
@@ -1884,14 +2517,31 @@ type ConnectionEvent struct {
 	// The person the event is attributed to: who acted, also on an org's
 	// connection (the member whose run used it), so an org admin can tell who
 	// used the org's account.
-	UserId        string `protobuf:"bytes,9,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserId string `protobuf:"bytes,9,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// Host and Method are what a request the connection signed was sent to
+	// (never its path or query), and HttpStatus the response's status; set on
+	// "sent" events, and the status only once the response arrived.
+	Host       string `protobuf:"bytes,10,opt,name=host,proto3" json:"host,omitempty"`
+	Method     string `protobuf:"bytes,11,opt,name=method,proto3" json:"method,omitempty"`
+	HttpStatus int32  `protobuf:"varint,12,opt,name=http_status,json=httpStatus,proto3" json:"http_status,omitempty"`
+	// Outcome is "allowed", "denied", "sent" or "error". Empty on an event
+	// recorded before outcomes were.
+	Outcome string `protobuf:"bytes,13,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	// GrantId is the grant that allowed the use, when one did.
+	GrantId string `protobuf:"bytes,14,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
+	// Principal is the workflow version the use was matched against. Unset for
+	// an attended agent and for events that match no principal.
+	Principal *WorkflowPrincipal `protobuf:"bytes,15,opt,name=principal,proto3" json:"principal,omitempty"`
+	// Reason says why a use was denied or failed: "not_granted",
+	// "host_not_allowed", "no_run_source", "dynamic_ref" or "unpinned_expired".
+	Reason        string `protobuf:"bytes,16,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ConnectionEvent) Reset() {
 	*x = ConnectionEvent{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[25]
+	mi := &file_reliant_v1_connection_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1903,7 +2553,7 @@ func (x *ConnectionEvent) String() string {
 func (*ConnectionEvent) ProtoMessage() {}
 
 func (x *ConnectionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[25]
+	mi := &file_reliant_v1_connection_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1916,7 +2566,7 @@ func (x *ConnectionEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionEvent.ProtoReflect.Descriptor instead.
 func (*ConnectionEvent) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{25}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ConnectionEvent) GetId() int64 {
@@ -1982,6 +2632,55 @@ func (x *ConnectionEvent) GetUserId() string {
 	return ""
 }
 
+func (x *ConnectionEvent) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *ConnectionEvent) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *ConnectionEvent) GetHttpStatus() int32 {
+	if x != nil {
+		return x.HttpStatus
+	}
+	return 0
+}
+
+func (x *ConnectionEvent) GetOutcome() string {
+	if x != nil {
+		return x.Outcome
+	}
+	return ""
+}
+
+func (x *ConnectionEvent) GetGrantId() string {
+	if x != nil {
+		return x.GrantId
+	}
+	return ""
+}
+
+func (x *ConnectionEvent) GetPrincipal() *WorkflowPrincipal {
+	if x != nil {
+		return x.Principal
+	}
+	return nil
+}
+
+func (x *ConnectionEvent) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 type ListConnectionEventsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1989,18 +2688,30 @@ type ListConnectionEventsRequest struct {
 	// Return events older than this id; unset (or 0) for the newest page.
 	BeforeId *int64 `protobuf:"varint,3,opt,name=before_id,json=beforeId,proto3,oneof" json:"before_id,omitempty"`
 	// OwnerOrgId, when set, makes this about a connection of that
-	// organization (owner_kind ORG) instead of the caller's own. Only an owner or admin of it, signed in to the app as a person, may. They see every member's use
-	// of it (ConnectionEvent.user_id).
+	// organization (owner_kind ORG) instead of the caller's own. An owner or
+	// admin of it, signed in to the app as a person, sees every member's use
+	// of it (ConnectionEvent.user_id); any other live member sees only their
+	// own rows.
 	// It is never filled in for the caller (it is not org_id, which the web
 	// app fills with the active org): acting on an org's account is explicit.
-	OwnerOrgId    *string `protobuf:"bytes,4,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	OwnerOrgId *string `protobuf:"bytes,4,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	// Kinds keeps only events of these kinds (see ConnectionEvent.kind). Empty
+	// keeps every kind.
+	Kinds []string `protobuf:"bytes,5,rep,name=kinds,proto3" json:"kinds,omitempty"`
+	// Since keeps only events at or after this time.
+	Since *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=since,proto3,oneof" json:"since,omitempty"`
+	// RunId keeps only the events of one run.
+	RunId *string `protobuf:"bytes,7,opt,name=run_id,json=runId,proto3,oneof" json:"run_id,omitempty"`
+	// PageToken is the next_page_token of the previous page; unset for the
+	// newest page. It takes the place of before_id, which still works.
+	PageToken     *string `protobuf:"bytes,8,opt,name=page_token,json=pageToken,proto3,oneof" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListConnectionEventsRequest) Reset() {
 	*x = ListConnectionEventsRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[26]
+	mi := &file_reliant_v1_connection_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2012,7 +2723,7 @@ func (x *ListConnectionEventsRequest) String() string {
 func (*ListConnectionEventsRequest) ProtoMessage() {}
 
 func (x *ListConnectionEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[26]
+	mi := &file_reliant_v1_connection_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2025,7 +2736,7 @@ func (x *ListConnectionEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListConnectionEventsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{26}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ListConnectionEventsRequest) GetId() string {
@@ -2056,16 +2767,46 @@ func (x *ListConnectionEventsRequest) GetOwnerOrgId() string {
 	return ""
 }
 
+func (x *ListConnectionEventsRequest) GetKinds() []string {
+	if x != nil {
+		return x.Kinds
+	}
+	return nil
+}
+
+func (x *ListConnectionEventsRequest) GetSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Since
+	}
+	return nil
+}
+
+func (x *ListConnectionEventsRequest) GetRunId() string {
+	if x != nil && x.RunId != nil {
+		return *x.RunId
+	}
+	return ""
+}
+
+func (x *ListConnectionEventsRequest) GetPageToken() string {
+	if x != nil && x.PageToken != nil {
+		return *x.PageToken
+	}
+	return ""
+}
+
 type ListConnectionEventsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Events        []*ConnectionEvent     `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Events []*ConnectionEvent     `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	// NextPageToken is set when older events remain.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListConnectionEventsResponse) Reset() {
 	*x = ListConnectionEventsResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[27]
+	mi := &file_reliant_v1_connection_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2077,7 +2818,7 @@ func (x *ListConnectionEventsResponse) String() string {
 func (*ListConnectionEventsResponse) ProtoMessage() {}
 
 func (x *ListConnectionEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[27]
+	mi := &file_reliant_v1_connection_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2090,7 +2831,7 @@ func (x *ListConnectionEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListConnectionEventsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{27}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListConnectionEventsResponse) GetEvents() []*ConnectionEvent {
@@ -2100,12 +2841,1258 @@ func (x *ListConnectionEventsResponse) GetEvents() []*ConnectionEvent {
 	return nil
 }
 
+func (x *ListConnectionEventsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+type ListConnectionGrantsRequest struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ConnectionId string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	// IncludeRevoked also lists the grants that have ended.
+	IncludeRevoked bool `protobuf:"varint,2,opt,name=include_revoked,json=includeRevoked,proto3" json:"include_revoked,omitempty"`
+	// OwnerOrgId makes this about a connection of that organization, as on the
+	// other connection rpcs.
+	OwnerOrgId    *string `protobuf:"bytes,3,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListConnectionGrantsRequest) Reset() {
+	*x = ListConnectionGrantsRequest{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListConnectionGrantsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListConnectionGrantsRequest) ProtoMessage() {}
+
+func (x *ListConnectionGrantsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListConnectionGrantsRequest.ProtoReflect.Descriptor instead.
+func (*ListConnectionGrantsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *ListConnectionGrantsRequest) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+func (x *ListConnectionGrantsRequest) GetIncludeRevoked() bool {
+	if x != nil {
+		return x.IncludeRevoked
+	}
+	return false
+}
+
+func (x *ListConnectionGrantsRequest) GetOwnerOrgId() string {
+	if x != nil && x.OwnerOrgId != nil {
+		return *x.OwnerOrgId
+	}
+	return ""
+}
+
+type ListConnectionGrantsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Grants        []*ConnectionGrant     `protobuf:"bytes,1,rep,name=grants,proto3" json:"grants,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListConnectionGrantsResponse) Reset() {
+	*x = ListConnectionGrantsResponse{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListConnectionGrantsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListConnectionGrantsResponse) ProtoMessage() {}
+
+func (x *ListConnectionGrantsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListConnectionGrantsResponse.ProtoReflect.Descriptor instead.
+func (*ListConnectionGrantsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ListConnectionGrantsResponse) GetGrants() []*ConnectionGrant {
+	if x != nil {
+		return x.Grants
+	}
+	return nil
+}
+
+type GrantConnectionRequest struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ConnectionId string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	// Workflow names the workflow to grant: workflow_id for an ACCOUNT
+	// workflow, project_id and path for a PROJECT one. Its definition_digest
+	// is ignored.
+	Workflow *WorkflowPrincipal `protobuf:"bytes,2,opt,name=workflow,proto3" json:"workflow,omitempty"`
+	// ReviewedDigest is the digest the administrator reviewed
+	// (PreviewWorkflowDigest). Required: a grant without it is refused with
+	// connection_grant_review_required, and with one that differs from the
+	// workflow's current digest with connection_grant_digest_changed, so a
+	// workflow is never granted unseen.
+	ReviewedDigest *string `protobuf:"bytes,3,opt,name=reviewed_digest,json=reviewedDigest,proto3,oneof" json:"reviewed_digest,omitempty"`
+	OwnerOrgId     *string `protobuf:"bytes,4,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GrantConnectionRequest) Reset() {
+	*x = GrantConnectionRequest{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantConnectionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantConnectionRequest) ProtoMessage() {}
+
+func (x *GrantConnectionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantConnectionRequest.ProtoReflect.Descriptor instead.
+func (*GrantConnectionRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *GrantConnectionRequest) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+func (x *GrantConnectionRequest) GetWorkflow() *WorkflowPrincipal {
+	if x != nil {
+		return x.Workflow
+	}
+	return nil
+}
+
+func (x *GrantConnectionRequest) GetReviewedDigest() string {
+	if x != nil && x.ReviewedDigest != nil {
+		return *x.ReviewedDigest
+	}
+	return ""
+}
+
+func (x *GrantConnectionRequest) GetOwnerOrgId() string {
+	if x != nil && x.OwnerOrgId != nil {
+		return *x.OwnerOrgId
+	}
+	return ""
+}
+
+type GrantConnectionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Grant         *ConnectionGrant       `protobuf:"bytes,1,opt,name=grant,proto3" json:"grant,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GrantConnectionResponse) Reset() {
+	*x = GrantConnectionResponse{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantConnectionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantConnectionResponse) ProtoMessage() {}
+
+func (x *GrantConnectionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantConnectionResponse.ProtoReflect.Descriptor instead.
+func (*GrantConnectionResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *GrantConnectionResponse) GetGrant() *ConnectionGrant {
+	if x != nil {
+		return x.Grant
+	}
+	return nil
+}
+
+type RevokeConnectionGrantRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ConnectionId  string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	GrantId       string                 `protobuf:"bytes,2,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
+	OwnerOrgId    *string                `protobuf:"bytes,3,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeConnectionGrantRequest) Reset() {
+	*x = RevokeConnectionGrantRequest{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeConnectionGrantRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeConnectionGrantRequest) ProtoMessage() {}
+
+func (x *RevokeConnectionGrantRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeConnectionGrantRequest.ProtoReflect.Descriptor instead.
+func (*RevokeConnectionGrantRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *RevokeConnectionGrantRequest) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+func (x *RevokeConnectionGrantRequest) GetGrantId() string {
+	if x != nil {
+		return x.GrantId
+	}
+	return ""
+}
+
+func (x *RevokeConnectionGrantRequest) GetOwnerOrgId() string {
+	if x != nil && x.OwnerOrgId != nil {
+		return *x.OwnerOrgId
+	}
+	return ""
+}
+
+type RevokeConnectionGrantResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Grant         *ConnectionGrant       `protobuf:"bytes,1,opt,name=grant,proto3" json:"grant,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeConnectionGrantResponse) Reset() {
+	*x = RevokeConnectionGrantResponse{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeConnectionGrantResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeConnectionGrantResponse) ProtoMessage() {}
+
+func (x *RevokeConnectionGrantResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeConnectionGrantResponse.ProtoReflect.Descriptor instead.
+func (*RevokeConnectionGrantResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *RevokeConnectionGrantResponse) GetGrant() *ConnectionGrant {
+	if x != nil {
+		return x.Grant
+	}
+	return nil
+}
+
+type SetAttendedAgentAccessRequest struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ConnectionId string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	// Enabled lets members' agent chats use the connection; false ends it.
+	Enabled       bool    `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	OwnerOrgId    *string `protobuf:"bytes,3,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAttendedAgentAccessRequest) Reset() {
+	*x = SetAttendedAgentAccessRequest{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAttendedAgentAccessRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAttendedAgentAccessRequest) ProtoMessage() {}
+
+func (x *SetAttendedAgentAccessRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAttendedAgentAccessRequest.ProtoReflect.Descriptor instead.
+func (*SetAttendedAgentAccessRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *SetAttendedAgentAccessRequest) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+func (x *SetAttendedAgentAccessRequest) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *SetAttendedAgentAccessRequest) GetOwnerOrgId() string {
+	if x != nil && x.OwnerOrgId != nil {
+		return *x.OwnerOrgId
+	}
+	return ""
+}
+
+type SetAttendedAgentAccessResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Grant is the live attended-agent grant; unset after enabled=false.
+	Grant         *ConnectionGrant `protobuf:"bytes,1,opt,name=grant,proto3,oneof" json:"grant,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAttendedAgentAccessResponse) Reset() {
+	*x = SetAttendedAgentAccessResponse{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAttendedAgentAccessResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAttendedAgentAccessResponse) ProtoMessage() {}
+
+func (x *SetAttendedAgentAccessResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAttendedAgentAccessResponse.ProtoReflect.Descriptor instead.
+func (*SetAttendedAgentAccessResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *SetAttendedAgentAccessResponse) GetGrant() *ConnectionGrant {
+	if x != nil {
+		return x.Grant
+	}
+	return nil
+}
+
+type RequestConnectionGrantRequest struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ConnectionId string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	Workflow     *WorkflowPrincipal     `protobuf:"bytes,2,opt,name=workflow,proto3" json:"workflow,omitempty"`
+	// RunId is the run that was refused, when a run is asking.
+	RunId         *string `protobuf:"bytes,3,opt,name=run_id,json=runId,proto3,oneof" json:"run_id,omitempty"`
+	OwnerOrgId    *string `protobuf:"bytes,4,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequestConnectionGrantRequest) Reset() {
+	*x = RequestConnectionGrantRequest{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestConnectionGrantRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestConnectionGrantRequest) ProtoMessage() {}
+
+func (x *RequestConnectionGrantRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequestConnectionGrantRequest.ProtoReflect.Descriptor instead.
+func (*RequestConnectionGrantRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *RequestConnectionGrantRequest) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+func (x *RequestConnectionGrantRequest) GetWorkflow() *WorkflowPrincipal {
+	if x != nil {
+		return x.Workflow
+	}
+	return nil
+}
+
+func (x *RequestConnectionGrantRequest) GetRunId() string {
+	if x != nil && x.RunId != nil {
+		return *x.RunId
+	}
+	return ""
+}
+
+func (x *RequestConnectionGrantRequest) GetOwnerOrgId() string {
+	if x != nil && x.OwnerOrgId != nil {
+		return *x.OwnerOrgId
+	}
+	return ""
+}
+
+type RequestConnectionGrantResponse struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Request       *ConnectionGrantRequest `protobuf:"bytes,1,opt,name=request,proto3" json:"request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequestConnectionGrantResponse) Reset() {
+	*x = RequestConnectionGrantResponse{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestConnectionGrantResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestConnectionGrantResponse) ProtoMessage() {}
+
+func (x *RequestConnectionGrantResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequestConnectionGrantResponse.ProtoReflect.Descriptor instead.
+func (*RequestConnectionGrantResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *RequestConnectionGrantResponse) GetRequest() *ConnectionGrantRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+type ListConnectionGrantRequestsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ConnectionId keeps only that connection's requests. Unset lists the
+	// requests of every connection the caller administers in the organization.
+	ConnectionId *string `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3,oneof" json:"connection_id,omitempty"`
+	// Status keeps only requests in that state. Unset lists pending ones.
+	Status        *ConnectionGrantRequestStatus `protobuf:"varint,2,opt,name=status,proto3,enum=reliant.v1.ConnectionGrantRequestStatus,oneof" json:"status,omitempty"`
+	OwnerOrgId    *string                       `protobuf:"bytes,3,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	Limit         int32                         `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	PageToken     *string                       `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3,oneof" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListConnectionGrantRequestsRequest) Reset() {
+	*x = ListConnectionGrantRequestsRequest{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListConnectionGrantRequestsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListConnectionGrantRequestsRequest) ProtoMessage() {}
+
+func (x *ListConnectionGrantRequestsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListConnectionGrantRequestsRequest.ProtoReflect.Descriptor instead.
+func (*ListConnectionGrantRequestsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *ListConnectionGrantRequestsRequest) GetConnectionId() string {
+	if x != nil && x.ConnectionId != nil {
+		return *x.ConnectionId
+	}
+	return ""
+}
+
+func (x *ListConnectionGrantRequestsRequest) GetStatus() ConnectionGrantRequestStatus {
+	if x != nil && x.Status != nil {
+		return *x.Status
+	}
+	return ConnectionGrantRequestStatus_CONNECTION_GRANT_REQUEST_STATUS_UNSPECIFIED
+}
+
+func (x *ListConnectionGrantRequestsRequest) GetOwnerOrgId() string {
+	if x != nil && x.OwnerOrgId != nil {
+		return *x.OwnerOrgId
+	}
+	return ""
+}
+
+func (x *ListConnectionGrantRequestsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListConnectionGrantRequestsRequest) GetPageToken() string {
+	if x != nil && x.PageToken != nil {
+		return *x.PageToken
+	}
+	return ""
+}
+
+type ListConnectionGrantRequestsResponse struct {
+	state         protoimpl.MessageState    `protogen:"open.v1"`
+	Requests      []*ConnectionGrantRequest `protobuf:"bytes,1,rep,name=requests,proto3" json:"requests,omitempty"`
+	NextPageToken string                    `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListConnectionGrantRequestsResponse) Reset() {
+	*x = ListConnectionGrantRequestsResponse{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListConnectionGrantRequestsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListConnectionGrantRequestsResponse) ProtoMessage() {}
+
+func (x *ListConnectionGrantRequestsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListConnectionGrantRequestsResponse.ProtoReflect.Descriptor instead.
+func (*ListConnectionGrantRequestsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ListConnectionGrantRequestsResponse) GetRequests() []*ConnectionGrantRequest {
+	if x != nil {
+		return x.Requests
+	}
+	return nil
+}
+
+func (x *ListConnectionGrantRequestsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+type DecideConnectionGrantRequestRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Approve grants the request; false denies it.
+	Approve    bool    `protobuf:"varint,2,opt,name=approve,proto3" json:"approve,omitempty"`
+	OwnerOrgId *string `protobuf:"bytes,3,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	// ReviewedDigest is the digest the administrator reviewed
+	// (PreviewWorkflowDigest, with this request's id). An approval without it
+	// is refused with connection_grant_review_required, and with one that is
+	// not both the request's digest and the workflow's current one with
+	// connection_grant_reviewed_digest_mismatch, so an administrator approves
+	// exactly what they were shown. A denial needs none.
+	ReviewedDigest *string `protobuf:"bytes,4,opt,name=reviewed_digest,json=reviewedDigest,proto3,oneof" json:"reviewed_digest,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DecideConnectionGrantRequestRequest) Reset() {
+	*x = DecideConnectionGrantRequestRequest{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecideConnectionGrantRequestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecideConnectionGrantRequestRequest) ProtoMessage() {}
+
+func (x *DecideConnectionGrantRequestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecideConnectionGrantRequestRequest.ProtoReflect.Descriptor instead.
+func (*DecideConnectionGrantRequestRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *DecideConnectionGrantRequestRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *DecideConnectionGrantRequestRequest) GetApprove() bool {
+	if x != nil {
+		return x.Approve
+	}
+	return false
+}
+
+func (x *DecideConnectionGrantRequestRequest) GetOwnerOrgId() string {
+	if x != nil && x.OwnerOrgId != nil {
+		return *x.OwnerOrgId
+	}
+	return ""
+}
+
+func (x *DecideConnectionGrantRequestRequest) GetReviewedDigest() string {
+	if x != nil && x.ReviewedDigest != nil {
+		return *x.ReviewedDigest
+	}
+	return ""
+}
+
+type DecideConnectionGrantRequestResponse struct {
+	state   protoimpl.MessageState  `protogen:"open.v1"`
+	Request *ConnectionGrantRequest `protobuf:"bytes,1,opt,name=request,proto3" json:"request,omitempty"`
+	// Grant is the grant an approval created.
+	Grant         *ConnectionGrant `protobuf:"bytes,2,opt,name=grant,proto3,oneof" json:"grant,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecideConnectionGrantRequestResponse) Reset() {
+	*x = DecideConnectionGrantRequestResponse{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecideConnectionGrantRequestResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecideConnectionGrantRequestResponse) ProtoMessage() {}
+
+func (x *DecideConnectionGrantRequestResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecideConnectionGrantRequestResponse.ProtoReflect.Descriptor instead.
+func (*DecideConnectionGrantRequestResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *DecideConnectionGrantRequestResponse) GetRequest() *ConnectionGrantRequest {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+func (x *DecideConnectionGrantRequestResponse) GetGrant() *ConnectionGrant {
+	if x != nil {
+		return x.Grant
+	}
+	return nil
+}
+
+type PreviewWorkflowDigestRequest struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ConnectionId string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	// Workflow names the workflow, as in GrantConnectionRequest.
+	Workflow   *WorkflowPrincipal `protobuf:"bytes,2,opt,name=workflow,proto3" json:"workflow,omitempty"`
+	OwnerOrgId *string            `protobuf:"bytes,3,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	// RequestId, when set, previews the workflow as that access request of the
+	// connection was made: in the project, on the machine and with the
+	// precedence its run had, under the same read rules as approving it. The
+	// digest returned is then the one an approval of the request recomputes, so
+	// the administrator reviews, and approves, the same thing. A request of
+	// another connection, or one the caller may not decide, is not found.
+	RequestId     *string `protobuf:"bytes,4,opt,name=request_id,json=requestId,proto3,oneof" json:"request_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewWorkflowDigestRequest) Reset() {
+	*x = PreviewWorkflowDigestRequest{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewWorkflowDigestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewWorkflowDigestRequest) ProtoMessage() {}
+
+func (x *PreviewWorkflowDigestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewWorkflowDigestRequest.ProtoReflect.Descriptor instead.
+func (*PreviewWorkflowDigestRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *PreviewWorkflowDigestRequest) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+func (x *PreviewWorkflowDigestRequest) GetWorkflow() *WorkflowPrincipal {
+	if x != nil {
+		return x.Workflow
+	}
+	return nil
+}
+
+func (x *PreviewWorkflowDigestRequest) GetOwnerOrgId() string {
+	if x != nil && x.OwnerOrgId != nil {
+		return *x.OwnerOrgId
+	}
+	return ""
+}
+
+func (x *PreviewWorkflowDigestRequest) GetRequestId() string {
+	if x != nil && x.RequestId != nil {
+		return *x.RequestId
+	}
+	return ""
+}
+
+type PreviewWorkflowDigestResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// DefinitionDigest is what a grant made now would bind to. Empty when the
+	// workflow cannot be granted; digest_unavailable_reason says why.
+	DefinitionDigest string `protobuf:"bytes,1,opt,name=definition_digest,json=definitionDigest,proto3" json:"definition_digest,omitempty"`
+	// Yaml is the workflow's definition.
+	Yaml string `protobuf:"bytes,2,opt,name=yaml,proto3" json:"yaml,omitempty"`
+	// References are the steps of the workflow, and of the workflows it runs,
+	// that name the connection.
+	References []*WorkflowConnectionReference `protobuf:"bytes,3,rep,name=references,proto3" json:"references,omitempty"`
+	// DigestUnavailableReason is "dynamic_ref" when the workflow runs
+	// sub-workflows chosen at run time, whose definitions cannot be known.
+	DigestUnavailableReason string `protobuf:"bytes,4,opt,name=digest_unavailable_reason,json=digestUnavailableReason,proto3" json:"digest_unavailable_reason,omitempty"`
+	// DisplayName is the workflow's current name.
+	DisplayName string `protobuf:"bytes,5,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	// Definitions are the definitions the digest covers, as authored: the
+	// workflow itself and every workflow it runs that is not a builtin
+	// (builtins are part of the digest by name alone). Each reference's
+	// workflow_ref names one of them, and its line is a line of that
+	// definition's yaml.
+	Definitions []*WorkflowDefinition `protobuf:"bytes,6,rep,name=definitions,proto3" json:"definitions,omitempty"`
+	// Presets are the project presets the digest covers, when the workflow or
+	// one it runs chooses a preset at run time: an edit to any of them changes
+	// the digest. Empty when the closure uses none, or the project has none.
+	Presets []*PresetDigestEntry `protobuf:"bytes,7,rep,name=presets,proto3" json:"presets,omitempty"`
+	// PresetsCovered is whether the digest includes the project's presets,
+	// which is so when the closure has a place a preset is chosen.
+	PresetsCovered bool `protobuf:"varint,8,opt,name=presets_covered,json=presetsCovered,proto3" json:"presets_covered,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PreviewWorkflowDigestResponse) Reset() {
+	*x = PreviewWorkflowDigestResponse{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewWorkflowDigestResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewWorkflowDigestResponse) ProtoMessage() {}
+
+func (x *PreviewWorkflowDigestResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewWorkflowDigestResponse.ProtoReflect.Descriptor instead.
+func (*PreviewWorkflowDigestResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *PreviewWorkflowDigestResponse) GetDefinitionDigest() string {
+	if x != nil {
+		return x.DefinitionDigest
+	}
+	return ""
+}
+
+func (x *PreviewWorkflowDigestResponse) GetYaml() string {
+	if x != nil {
+		return x.Yaml
+	}
+	return ""
+}
+
+func (x *PreviewWorkflowDigestResponse) GetReferences() []*WorkflowConnectionReference {
+	if x != nil {
+		return x.References
+	}
+	return nil
+}
+
+func (x *PreviewWorkflowDigestResponse) GetDigestUnavailableReason() string {
+	if x != nil {
+		return x.DigestUnavailableReason
+	}
+	return ""
+}
+
+func (x *PreviewWorkflowDigestResponse) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *PreviewWorkflowDigestResponse) GetDefinitions() []*WorkflowDefinition {
+	if x != nil {
+		return x.Definitions
+	}
+	return nil
+}
+
+func (x *PreviewWorkflowDigestResponse) GetPresets() []*PresetDigestEntry {
+	if x != nil {
+		return x.Presets
+	}
+	return nil
+}
+
+func (x *PreviewWorkflowDigestResponse) GetPresetsCovered() bool {
+	if x != nil {
+		return x.PresetsCovered
+	}
+	return false
+}
+
+// PresetDigestEntry is one project preset a digest covers.
+type PresetDigestEntry struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Name is the preset's name (qualified by its repo when it is a nested
+	// repo's).
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// ContentHash is the hash of the preset's definition.
+	ContentHash string `protobuf:"bytes,2,opt,name=content_hash,json=contentHash,proto3" json:"content_hash,omitempty"`
+	// Yaml is the preset's definition as the pinned catalog holds it. Empty
+	// when the caller may not read the project the catalog is of: its name
+	// and hash still say what the digest covers.
+	Yaml          string `protobuf:"bytes,3,opt,name=yaml,proto3" json:"yaml,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PresetDigestEntry) Reset() {
+	*x = PresetDigestEntry{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PresetDigestEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PresetDigestEntry) ProtoMessage() {}
+
+func (x *PresetDigestEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PresetDigestEntry.ProtoReflect.Descriptor instead.
+func (*PresetDigestEntry) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *PresetDigestEntry) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PresetDigestEntry) GetContentHash() string {
+	if x != nil {
+		return x.ContentHash
+	}
+	return ""
+}
+
+func (x *PresetDigestEntry) GetYaml() string {
+	if x != nil {
+		return x.Yaml
+	}
+	return ""
+}
+
+// WorkflowDefinition is one workflow definition of a digest's closure.
+type WorkflowDefinition struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// WorkflowRef is the ref the workflow is run by (project://deploy).
+	WorkflowRef string `protobuf:"bytes,1,opt,name=workflow_ref,json=workflowRef,proto3" json:"workflow_ref,omitempty"`
+	// Source is where it is defined: "user" (a saved workflow) or "project".
+	Source string `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	// Path is the project file of a project workflow, relative to the project
+	// root; empty otherwise.
+	Path string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	// Yaml is the definition as authored.
+	Yaml          string `protobuf:"bytes,4,opt,name=yaml,proto3" json:"yaml,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorkflowDefinition) Reset() {
+	*x = WorkflowDefinition{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkflowDefinition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkflowDefinition) ProtoMessage() {}
+
+func (x *WorkflowDefinition) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkflowDefinition.ProtoReflect.Descriptor instead.
+func (*WorkflowDefinition) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *WorkflowDefinition) GetWorkflowRef() string {
+	if x != nil {
+		return x.WorkflowRef
+	}
+	return ""
+}
+
+func (x *WorkflowDefinition) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *WorkflowDefinition) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *WorkflowDefinition) GetYaml() string {
+	if x != nil {
+		return x.Yaml
+	}
+	return ""
+}
+
+// WorkflowConnectionReference is one step that names a connection.
+type WorkflowConnectionReference struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// WorkflowRef is the workflow the step is in: the root, or a workflow it runs.
+	WorkflowRef string `protobuf:"bytes,1,opt,name=workflow_ref,json=workflowRef,proto3" json:"workflow_ref,omitempty"`
+	NodeId      string `protobuf:"bytes,2,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	// NodeKind is the kind of step (an http request, an LLM call, ...).
+	NodeKind string `protobuf:"bytes,3,opt,name=node_kind,json=nodeKind,proto3" json:"node_kind,omitempty"`
+	// UrlHosts are the hosts the step's URLs name; a URL built at run time
+	// contributes none.
+	UrlHosts []string `protobuf:"bytes,4,rep,name=url_hosts,json=urlHosts,proto3" json:"url_hosts,omitempty"`
+	// Line is the 1-based line of the step in the yaml of the definition
+	// workflow_ref names (the root's is PreviewWorkflowDigestResponse.yaml);
+	// 0 when unknown.
+	Line int32 `protobuf:"varint,5,opt,name=line,proto3" json:"line,omitempty"`
+	// MayName is true when the step takes its connection from an expression
+	// that could not be resolved from the workflow's input defaults, so the
+	// step may use this connection at run time without naming it: the
+	// administrator should read it, not rely on the absence of a match.
+	MayName       bool `protobuf:"varint,6,opt,name=may_name,json=mayName,proto3" json:"may_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorkflowConnectionReference) Reset() {
+	*x = WorkflowConnectionReference{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkflowConnectionReference) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkflowConnectionReference) ProtoMessage() {}
+
+func (x *WorkflowConnectionReference) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkflowConnectionReference.ProtoReflect.Descriptor instead.
+func (*WorkflowConnectionReference) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *WorkflowConnectionReference) GetWorkflowRef() string {
+	if x != nil {
+		return x.WorkflowRef
+	}
+	return ""
+}
+
+func (x *WorkflowConnectionReference) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *WorkflowConnectionReference) GetNodeKind() string {
+	if x != nil {
+		return x.NodeKind
+	}
+	return ""
+}
+
+func (x *WorkflowConnectionReference) GetUrlHosts() []string {
+	if x != nil {
+		return x.UrlHosts
+	}
+	return nil
+}
+
+func (x *WorkflowConnectionReference) GetLine() int32 {
+	if x != nil {
+		return x.Line
+	}
+	return 0
+}
+
+func (x *WorkflowConnectionReference) GetMayName() bool {
+	if x != nil {
+		return x.MayName
+	}
+	return false
+}
+
 var File_reliant_v1_connection_proto protoreflect.FileDescriptor
 
 const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\n" +
 	"\x1breliant/v1/connection.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xf2\x05\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xda\x06\n" +
 	"\n" +
 	"Connection\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
@@ -2131,17 +4118,65 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\tsender_id\x18\x10 \x01(\tR\bsenderId\x12>\n" +
 	"\n" +
 	"owner_kind\x18\x11 \x01(\x0e2\x1f.reliant.v1.ConnectionOwnerKindR\townerKind\x12\x15\n" +
-	"\x06org_id\x18\x12 \x01(\tR\x05orgId\x1a9\n" +
+	"\x06org_id\x18\x12 \x01(\tR\x05orgId\x12#\n" +
+	"\rallowed_hosts\x18\x13 \x03(\tR\fallowedHosts\x12A\n" +
+	"\vaccess_mode\x18\x14 \x01(\x0e2 .reliant.v1.ConnectionAccessModeR\n" +
+	"accessMode\x1a9\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x93\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xeb\x01\n" +
+	"\x11WorkflowPrincipal\x122\n" +
+	"\x06source\x18\x01 \x01(\x0e2\x1a.reliant.v1.WorkflowSourceR\x06source\x12\x1f\n" +
+	"\vworkflow_id\x18\x02 \x01(\tR\n" +
+	"workflowId\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x03 \x01(\tR\tprojectId\x12\x12\n" +
+	"\x04path\x18\x04 \x01(\tR\x04path\x12+\n" +
+	"\x11definition_digest\x18\x05 \x01(\tR\x10definitionDigest\x12!\n" +
+	"\fdisplay_name\x18\x06 \x01(\tR\vdisplayName\"\x18\n" +
+	"\x16AttendedAgentPrincipal\"\xc4\x03\n" +
+	"\x0fConnectionGrant\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
+	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\x12;\n" +
+	"\bworkflow\x18\x03 \x01(\v2\x1d.reliant.v1.WorkflowPrincipalH\x00R\bworkflow\x12K\n" +
+	"\x0eattended_agent\x18\x04 \x01(\v2\".reliant.v1.AttendedAgentPrincipalH\x00R\rattendedAgent\x12\x1d\n" +
+	"\n" +
+	"granted_by\x18\x05 \x01(\tR\tgrantedBy\x129\n" +
+	"\n" +
+	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12>\n" +
+	"\n" +
+	"revoked_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampH\x01R\trevokedAt\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\b \x01(\tR\trequestId\x12\x1d\n" +
+	"\n" +
+	"revoked_by\x18\t \x01(\tR\trevokedByB\v\n" +
+	"\tprincipalB\r\n" +
+	"\v_revoked_at\"\xad\x03\n" +
+	"\x16ConnectionGrantRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
+	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\x129\n" +
+	"\bworkflow\x18\x03 \x01(\v2\x1d.reliant.v1.WorkflowPrincipalR\bworkflow\x12!\n" +
+	"\frequested_by\x18\x04 \x01(\tR\vrequestedBy\x12\x15\n" +
+	"\x06run_id\x18\x05 \x01(\tR\x05runId\x12@\n" +
+	"\x06status\x18\x06 \x01(\x0e2(.reliant.v1.ConnectionGrantRequestStatusR\x06status\x12\x1d\n" +
+	"\n" +
+	"decided_by\x18\a \x01(\tR\tdecidedBy\x12>\n" +
+	"\n" +
+	"decided_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampH\x00R\tdecidedAt\x88\x01\x01\x129\n" +
+	"\n" +
+	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAtB\r\n" +
+	"\v_decided_at\"\x9d\x03\n" +
 	"\vIntegration\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12;\n" +
 	"\amethods\x18\x06 \x03(\v2!.reliant.v1.IntegrationAuthMethodR\amethods\x12S\n" +
 	"\x11connection_params\x18\a \x03(\v2&.reliant.v1.IntegrationConnectionParamR\x10connectionParams\x12?\n" +
 	"\n" +
-	"org_policy\x18\b \x01(\v2 .reliant.v1.IntegrationOrgPolicyR\torgPolicy\"s\n" +
+	"org_policy\x18\b \x01(\v2 .reliant.v1.IntegrationOrgPolicyR\torgPolicy\x12)\n" +
+	"\x10connects_through\x18\t \x01(\tR\x0fconnectsThrough\x12'\n" +
+	"\x0frequired_scopes\x18\n" +
+	" \x03(\tR\x0erequiredScopes\x124\n" +
+	"\x16requires_allowed_hosts\x18\v \x01(\bR\x14requiresAllowedHosts\"s\n" +
 	"\x14IntegrationOrgPolicy\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12\x1a\n" +
 	"\benforced\x18\x02 \x01(\bR\benforced\x12%\n" +
@@ -2181,7 +4216,7 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\x15GetConnectionResponse\x126\n" +
 	"\n" +
 	"connection\x18\x01 \x01(\v2\x16.reliant.v1.ConnectionR\n" +
-	"connection\"\xe1\x03\n" +
+	"connection\"\x86\x04\n" +
 	"\x1dCreateApiKeyConnectionRequest\x12%\n" +
 	"\x0eintegration_id\x18\x01 \x01(\tR\rintegrationId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x124\n" +
@@ -2189,7 +4224,8 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\x06fields\x18\x04 \x03(\v25.reliant.v1.CreateApiKeyConnectionRequest.FieldsEntryB\x03\x80\x01\x01R\x06fields\x12M\n" +
 	"\x06params\x18\x05 \x03(\v25.reliant.v1.CreateApiKeyConnectionRequest.ParamsEntryR\x06params\x12%\n" +
 	"\fowner_org_id\x18\x06 \x01(\tH\x00R\n" +
-	"ownerOrgId\x88\x01\x01\x1a9\n" +
+	"ownerOrgId\x88\x01\x01\x12#\n" +
+	"\rallowed_hosts\x18\a \x03(\tR\fallowedHosts\x1a9\n" +
 	"\vFieldsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a9\n" +
@@ -2259,7 +4295,7 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\fowner_org_id\x18\x02 \x01(\tH\x00R\n" +
 	"ownerOrgId\x88\x01\x01B\x0f\n" +
 	"\r_owner_org_id\"\x1a\n" +
-	"\x18DeleteConnectionResponse\"\xeb\x01\n" +
+	"\x18DeleteConnectionResponse\"\xc2\x03\n" +
 	"\x0fConnectionEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12#\n" +
 	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\x12\x12\n" +
@@ -2270,18 +4306,144 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"toolCallId\x12\x14\n" +
 	"\x05actor\x18\a \x01(\tR\x05actor\x12\x0e\n" +
 	"\x02at\x18\b \x01(\tR\x02at\x12\x17\n" +
-	"\auser_id\x18\t \x01(\tR\x06userId\"\xb3\x01\n" +
+	"\auser_id\x18\t \x01(\tR\x06userId\x12\x12\n" +
+	"\x04host\x18\n" +
+	" \x01(\tR\x04host\x12\x16\n" +
+	"\x06method\x18\v \x01(\tR\x06method\x12\x1f\n" +
+	"\vhttp_status\x18\f \x01(\x05R\n" +
+	"httpStatus\x12\x18\n" +
+	"\aoutcome\x18\r \x01(\tR\aoutcome\x12\x19\n" +
+	"\bgrant_id\x18\x0e \x01(\tR\agrantId\x12;\n" +
+	"\tprincipal\x18\x0f \x01(\v2\x1d.reliant.v1.WorkflowPrincipalR\tprincipal\x12\x16\n" +
+	"\x06reason\x18\x10 \x01(\tR\x06reason\"\xe4\x02\n" +
 	"\x1bListConnectionEventsRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12 \n" +
 	"\tbefore_id\x18\x03 \x01(\x03H\x00R\bbeforeId\x88\x01\x01\x12%\n" +
 	"\fowner_org_id\x18\x04 \x01(\tH\x01R\n" +
-	"ownerOrgId\x88\x01\x01B\f\n" +
+	"ownerOrgId\x88\x01\x01\x12\x14\n" +
+	"\x05kinds\x18\x05 \x03(\tR\x05kinds\x125\n" +
+	"\x05since\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampH\x02R\x05since\x88\x01\x01\x12\x1a\n" +
+	"\x06run_id\x18\a \x01(\tH\x03R\x05runId\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"page_token\x18\b \x01(\tH\x04R\tpageToken\x88\x01\x01B\f\n" +
 	"\n" +
 	"_before_idB\x0f\n" +
-	"\r_owner_org_id\"S\n" +
+	"\r_owner_org_idB\b\n" +
+	"\x06_sinceB\t\n" +
+	"\a_run_idB\r\n" +
+	"\v_page_token\"{\n" +
 	"\x1cListConnectionEventsResponse\x123\n" +
-	"\x06events\x18\x01 \x03(\v2\x1b.reliant.v1.ConnectionEventR\x06events*\xe0\x01\n" +
+	"\x06events\x18\x01 \x03(\v2\x1b.reliant.v1.ConnectionEventR\x06events\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xab\x01\n" +
+	"\x1bListConnectionGrantsRequest\x12+\n" +
+	"\rconnection_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\fconnectionId\x12'\n" +
+	"\x0finclude_revoked\x18\x02 \x01(\bR\x0eincludeRevoked\x12%\n" +
+	"\fowner_org_id\x18\x03 \x01(\tH\x00R\n" +
+	"ownerOrgId\x88\x01\x01B\x0f\n" +
+	"\r_owner_org_id\"S\n" +
+	"\x1cListConnectionGrantsResponse\x123\n" +
+	"\x06grants\x18\x01 \x03(\v2\x1b.reliant.v1.ConnectionGrantR\x06grants\"\x82\x02\n" +
+	"\x16GrantConnectionRequest\x12+\n" +
+	"\rconnection_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\fconnectionId\x12A\n" +
+	"\bworkflow\x18\x02 \x01(\v2\x1d.reliant.v1.WorkflowPrincipalB\x06\xbaH\x03\xc8\x01\x01R\bworkflow\x12,\n" +
+	"\x0freviewed_digest\x18\x03 \x01(\tH\x00R\x0ereviewedDigest\x88\x01\x01\x12%\n" +
+	"\fowner_org_id\x18\x04 \x01(\tH\x01R\n" +
+	"ownerOrgId\x88\x01\x01B\x12\n" +
+	"\x10_reviewed_digestB\x0f\n" +
+	"\r_owner_org_id\"L\n" +
+	"\x17GrantConnectionResponse\x121\n" +
+	"\x05grant\x18\x01 \x01(\v2\x1b.reliant.v1.ConnectionGrantR\x05grant\"\xa6\x01\n" +
+	"\x1cRevokeConnectionGrantRequest\x12+\n" +
+	"\rconnection_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\fconnectionId\x12!\n" +
+	"\bgrant_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\agrantId\x12%\n" +
+	"\fowner_org_id\x18\x03 \x01(\tH\x00R\n" +
+	"ownerOrgId\x88\x01\x01B\x0f\n" +
+	"\r_owner_org_id\"R\n" +
+	"\x1dRevokeConnectionGrantResponse\x121\n" +
+	"\x05grant\x18\x01 \x01(\v2\x1b.reliant.v1.ConnectionGrantR\x05grant\"\x9e\x01\n" +
+	"\x1dSetAttendedAgentAccessRequest\x12+\n" +
+	"\rconnection_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\fconnectionId\x12\x18\n" +
+	"\aenabled\x18\x02 \x01(\bR\aenabled\x12%\n" +
+	"\fowner_org_id\x18\x03 \x01(\tH\x00R\n" +
+	"ownerOrgId\x88\x01\x01B\x0f\n" +
+	"\r_owner_org_id\"b\n" +
+	"\x1eSetAttendedAgentAccessResponse\x126\n" +
+	"\x05grant\x18\x01 \x01(\v2\x1b.reliant.v1.ConnectionGrantH\x00R\x05grant\x88\x01\x01B\b\n" +
+	"\x06_grant\"\xee\x01\n" +
+	"\x1dRequestConnectionGrantRequest\x12+\n" +
+	"\rconnection_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\fconnectionId\x12A\n" +
+	"\bworkflow\x18\x02 \x01(\v2\x1d.reliant.v1.WorkflowPrincipalB\x06\xbaH\x03\xc8\x01\x01R\bworkflow\x12\x1a\n" +
+	"\x06run_id\x18\x03 \x01(\tH\x00R\x05runId\x88\x01\x01\x12%\n" +
+	"\fowner_org_id\x18\x04 \x01(\tH\x01R\n" +
+	"ownerOrgId\x88\x01\x01B\t\n" +
+	"\a_run_idB\x0f\n" +
+	"\r_owner_org_id\"^\n" +
+	"\x1eRequestConnectionGrantResponse\x12<\n" +
+	"\arequest\x18\x01 \x01(\v2\".reliant.v1.ConnectionGrantRequestR\arequest\"\xb3\x02\n" +
+	"\"ListConnectionGrantRequestsRequest\x12(\n" +
+	"\rconnection_id\x18\x01 \x01(\tH\x00R\fconnectionId\x88\x01\x01\x12E\n" +
+	"\x06status\x18\x02 \x01(\x0e2(.reliant.v1.ConnectionGrantRequestStatusH\x01R\x06status\x88\x01\x01\x12%\n" +
+	"\fowner_org_id\x18\x03 \x01(\tH\x02R\n" +
+	"ownerOrgId\x88\x01\x01\x12\x14\n" +
+	"\x05limit\x18\x04 \x01(\x05R\x05limit\x12\"\n" +
+	"\n" +
+	"page_token\x18\x05 \x01(\tH\x03R\tpageToken\x88\x01\x01B\x10\n" +
+	"\x0e_connection_idB\t\n" +
+	"\a_statusB\x0f\n" +
+	"\r_owner_org_idB\r\n" +
+	"\v_page_token\"\x8d\x01\n" +
+	"#ListConnectionGrantRequestsResponse\x12>\n" +
+	"\brequests\x18\x01 \x03(\v2\".reliant.v1.ConnectionGrantRequestR\brequests\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xd1\x01\n" +
+	"#DecideConnectionGrantRequestRequest\x12\x16\n" +
+	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x12\x18\n" +
+	"\aapprove\x18\x02 \x01(\bR\aapprove\x12%\n" +
+	"\fowner_org_id\x18\x03 \x01(\tH\x00R\n" +
+	"ownerOrgId\x88\x01\x01\x12,\n" +
+	"\x0freviewed_digest\x18\x04 \x01(\tH\x01R\x0ereviewedDigest\x88\x01\x01B\x0f\n" +
+	"\r_owner_org_idB\x12\n" +
+	"\x10_reviewed_digest\"\xa6\x01\n" +
+	"$DecideConnectionGrantRequestResponse\x12<\n" +
+	"\arequest\x18\x01 \x01(\v2\".reliant.v1.ConnectionGrantRequestR\arequest\x126\n" +
+	"\x05grant\x18\x02 \x01(\v2\x1b.reliant.v1.ConnectionGrantH\x00R\x05grant\x88\x01\x01B\b\n" +
+	"\x06_grant\"\xf9\x01\n" +
+	"\x1cPreviewWorkflowDigestRequest\x12+\n" +
+	"\rconnection_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\fconnectionId\x12A\n" +
+	"\bworkflow\x18\x02 \x01(\v2\x1d.reliant.v1.WorkflowPrincipalB\x06\xbaH\x03\xc8\x01\x01R\bworkflow\x12%\n" +
+	"\fowner_org_id\x18\x03 \x01(\tH\x00R\n" +
+	"ownerOrgId\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"request_id\x18\x04 \x01(\tH\x01R\trequestId\x88\x01\x01B\x0f\n" +
+	"\r_owner_org_idB\r\n" +
+	"\v_request_id\"\xac\x03\n" +
+	"\x1dPreviewWorkflowDigestResponse\x12+\n" +
+	"\x11definition_digest\x18\x01 \x01(\tR\x10definitionDigest\x12\x12\n" +
+	"\x04yaml\x18\x02 \x01(\tR\x04yaml\x12G\n" +
+	"\n" +
+	"references\x18\x03 \x03(\v2'.reliant.v1.WorkflowConnectionReferenceR\n" +
+	"references\x12:\n" +
+	"\x19digest_unavailable_reason\x18\x04 \x01(\tR\x17digestUnavailableReason\x12!\n" +
+	"\fdisplay_name\x18\x05 \x01(\tR\vdisplayName\x12@\n" +
+	"\vdefinitions\x18\x06 \x03(\v2\x1e.reliant.v1.WorkflowDefinitionR\vdefinitions\x127\n" +
+	"\apresets\x18\a \x03(\v2\x1d.reliant.v1.PresetDigestEntryR\apresets\x12'\n" +
+	"\x0fpresets_covered\x18\b \x01(\bR\x0epresetsCovered\"^\n" +
+	"\x11PresetDigestEntry\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
+	"\fcontent_hash\x18\x02 \x01(\tR\vcontentHash\x12\x12\n" +
+	"\x04yaml\x18\x03 \x01(\tR\x04yaml\"w\n" +
+	"\x12WorkflowDefinition\x12!\n" +
+	"\fworkflow_ref\x18\x01 \x01(\tR\vworkflowRef\x12\x16\n" +
+	"\x06source\x18\x02 \x01(\tR\x06source\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12\x12\n" +
+	"\x04yaml\x18\x04 \x01(\tR\x04yaml\"\xc2\x01\n" +
+	"\x1bWorkflowConnectionReference\x12!\n" +
+	"\fworkflow_ref\x18\x01 \x01(\tR\vworkflowRef\x12\x17\n" +
+	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x1b\n" +
+	"\tnode_kind\x18\x03 \x01(\tR\bnodeKind\x12\x1b\n" +
+	"\turl_hosts\x18\x04 \x03(\tR\burlHosts\x12\x12\n" +
+	"\x04line\x18\x05 \x01(\x05R\x04line\x12\x19\n" +
+	"\bmay_name\x18\x06 \x01(\bR\amayName*\xe0\x01\n" +
 	"\x12ConnectionAuthKind\x12$\n" +
 	" CONNECTION_AUTH_KIND_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bCONNECTION_AUTH_KIND_OAUTH2\x10\x01\x12 \n" +
@@ -2297,11 +4459,25 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\x13ConnectionOwnerKind\x12%\n" +
 	"!CONNECTION_OWNER_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aCONNECTION_OWNER_KIND_USER\x10\x01\x12\x1d\n" +
-	"\x19CONNECTION_OWNER_KIND_ORG\x10\x02*\x87\x01\n" +
+	"\x19CONNECTION_OWNER_KIND_ORG\x10\x02*\x83\x01\n" +
+	"\x14ConnectionAccessMode\x12&\n" +
+	"\"CONNECTION_ACCESS_MODE_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cCONNECTION_ACCESS_MODE_OWNER\x10\x01\x12!\n" +
+	"\x1dCONNECTION_ACCESS_MODE_GRANTS\x10\x02*k\n" +
+	"\x0eWorkflowSource\x12\x1f\n" +
+	"\x1bWORKFLOW_SOURCE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17WORKFLOW_SOURCE_ACCOUNT\x10\x01\x12\x1b\n" +
+	"\x17WORKFLOW_SOURCE_PROJECT\x10\x02*\x81\x02\n" +
+	"\x1cConnectionGrantRequestStatus\x12/\n" +
+	"+CONNECTION_GRANT_REQUEST_STATUS_UNSPECIFIED\x10\x00\x12+\n" +
+	"'CONNECTION_GRANT_REQUEST_STATUS_PENDING\x10\x01\x12,\n" +
+	"(CONNECTION_GRANT_REQUEST_STATUS_APPROVED\x10\x02\x12*\n" +
+	"&CONNECTION_GRANT_REQUEST_STATUS_DENIED\x10\x03\x12)\n" +
+	"%CONNECTION_GRANT_REQUEST_STATUS_STALE\x10\x04*\x87\x01\n" +
 	"\x14ApiKeyConnectionKind\x12'\n" +
 	"#API_KEY_CONNECTION_KIND_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fAPI_KEY_CONNECTION_KIND_API_KEY\x10\x01\x12!\n" +
-	"\x1dAPI_KEY_CONNECTION_KIND_BASIC\x10\x022\xfc\f\n" +
+	"\x1dAPI_KEY_CONNECTION_KIND_BASIC\x10\x022\xc2\x16\n" +
 	"\x11ConnectionService\x12b\n" +
 	"\x10ListIntegrations\x12#.reliant.v1.ListIntegrationsRequest\x1a$.reliant.v1.ListIntegrationsResponse\"\x03\x90\x02\x01\x12_\n" +
 	"\x0fListConnections\x12\".reliant.v1.ListConnectionsRequest\x1a#.reliant.v1.ListConnectionsResponse\"\x03\x90\x02\x01\x12Y\n" +
@@ -2326,7 +4502,29 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\n" +
 	"connection\x12\x02id\x1a\x18response.connection.name*\"response.connection.integration_id\x12_\n" +
 	"\x10DeleteConnection\x12#.reliant.v1.DeleteConnectionRequest\x1a$.reliant.v1.DeleteConnectionResponse\"\x00\x12n\n" +
-	"\x14ListConnectionEvents\x12'.reliant.v1.ListConnectionEventsRequest\x1a(.reliant.v1.ListConnectionEventsResponse\"\x03\x90\x02\x01B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
+	"\x14ListConnectionEvents\x12'.reliant.v1.ListConnectionEventsRequest\x1a(.reliant.v1.ListConnectionEventsResponse\"\x03\x90\x02\x01\x12n\n" +
+	"\x14ListConnectionGrants\x12'.reliant.v1.ListConnectionGrantsRequest\x1a(.reliant.v1.ListConnectionGrantsResponse\"\x03\x90\x02\x01\x12\x86\x01\n" +
+	"\x0fGrantConnection\x12\".reliant.v1.GrantConnectionRequest\x1a#.reliant.v1.GrantConnectionResponse\"*\xa2\xbb\x18&:$\n" +
+	"\x05grant\x12\x1b\n" +
+	"\n" +
+	"connection\x12\rconnection_id\x12\xa2\x01\n" +
+	"\x15RevokeConnectionGrant\x12(.reliant.v1.RevokeConnectionGrantRequest\x1a).reliant.v1.RevokeConnectionGrantResponse\"4\xa2\xbb\x18-:+\n" +
+	"\frevoke_grant\x12\x1b\n" +
+	"\n" +
+	"connection\x12\rconnection_id\x90\x02\x02\x12\xbb\x01\n" +
+	"\x16SetAttendedAgentAccess\x12).reliant.v1.SetAttendedAgentAccessRequest\x1a*.reliant.v1.SetAttendedAgentAccessResponse\"J\xa2\xbb\x18C:A\n" +
+	"\x19set_attended_agent_access\x12\x1b\n" +
+	"\n" +
+	"connection\x12\rconnection_id*\aenabled\x90\x02\x02\x12\xa3\x01\n" +
+	"\x16RequestConnectionGrant\x12).reliant.v1.RequestConnectionGrantRequest\x1a*.reliant.v1.RequestConnectionGrantResponse\"2\xa2\xbb\x18.:,\n" +
+	"\rrequest_grant\x12\x1b\n" +
+	"\n" +
+	"connection\x12\rconnection_id\x12\x83\x01\n" +
+	"\x1bListConnectionGrantRequests\x12..reliant.v1.ListConnectionGrantRequestsRequest\x1a/.reliant.v1.ListConnectionGrantRequestsResponse\"\x03\x90\x02\x01\x12\xc8\x01\n" +
+	"\x1cDecideConnectionGrantRequest\x12/.reliant.v1.DecideConnectionGrantRequestRequest\x1a0.reliant.v1.DecideConnectionGrantRequestResponse\"E\xa2\xbb\x18A:?\n" +
+	"\x14decide_grant_request\x12\x1e\n" +
+	"\x18connection_grant_request\x12\x02id*\aapprove\x12q\n" +
+	"\x15PreviewWorkflowDigest\x12(.reliant.v1.PreviewWorkflowDigestRequest\x1a).reliant.v1.PreviewWorkflowDigestResponse\"\x03\x90\x02\x01B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
 	file_reliant_v1_connection_proto_rawDescOnce sync.Once
@@ -2340,96 +4538,166 @@ func file_reliant_v1_connection_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_connection_proto_rawDescData
 }
 
-var file_reliant_v1_connection_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_reliant_v1_connection_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_reliant_v1_connection_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_reliant_v1_connection_proto_msgTypes = make([]protoimpl.MessageInfo, 56)
 var file_reliant_v1_connection_proto_goTypes = []any{
-	(ConnectionAuthKind)(0),                // 0: reliant.v1.ConnectionAuthKind
-	(ConnectionStatus)(0),                  // 1: reliant.v1.ConnectionStatus
-	(ConnectionOwnerKind)(0),               // 2: reliant.v1.ConnectionOwnerKind
-	(ApiKeyConnectionKind)(0),              // 3: reliant.v1.ApiKeyConnectionKind
-	(*Connection)(nil),                     // 4: reliant.v1.Connection
-	(*Integration)(nil),                    // 5: reliant.v1.Integration
-	(*IntegrationOrgPolicy)(nil),           // 6: reliant.v1.IntegrationOrgPolicy
-	(*IntegrationAuthMethod)(nil),          // 7: reliant.v1.IntegrationAuthMethod
-	(*IntegrationConnectionParam)(nil),     // 8: reliant.v1.IntegrationConnectionParam
-	(*ListIntegrationsRequest)(nil),        // 9: reliant.v1.ListIntegrationsRequest
-	(*ListIntegrationsResponse)(nil),       // 10: reliant.v1.ListIntegrationsResponse
-	(*ListConnectionsRequest)(nil),         // 11: reliant.v1.ListConnectionsRequest
-	(*ListConnectionsResponse)(nil),        // 12: reliant.v1.ListConnectionsResponse
-	(*GetConnectionRequest)(nil),           // 13: reliant.v1.GetConnectionRequest
-	(*GetConnectionResponse)(nil),          // 14: reliant.v1.GetConnectionResponse
-	(*CreateApiKeyConnectionRequest)(nil),  // 15: reliant.v1.CreateApiKeyConnectionRequest
-	(*CreateApiKeyConnectionResponse)(nil), // 16: reliant.v1.CreateApiKeyConnectionResponse
-	(*StartOAuthRequest)(nil),              // 17: reliant.v1.StartOAuthRequest
-	(*StartOAuthResponse)(nil),             // 18: reliant.v1.StartOAuthResponse
-	(*CompleteOAuthRequest)(nil),           // 19: reliant.v1.CompleteOAuthRequest
-	(*CompleteOAuthResponse)(nil),          // 20: reliant.v1.CompleteOAuthResponse
-	(*TestConnectionRequest)(nil),          // 21: reliant.v1.TestConnectionRequest
-	(*TestConnectionResponse)(nil),         // 22: reliant.v1.TestConnectionResponse
-	(*RenameConnectionRequest)(nil),        // 23: reliant.v1.RenameConnectionRequest
-	(*RenameConnectionResponse)(nil),       // 24: reliant.v1.RenameConnectionResponse
-	(*SetDefaultConnectionRequest)(nil),    // 25: reliant.v1.SetDefaultConnectionRequest
-	(*SetDefaultConnectionResponse)(nil),   // 26: reliant.v1.SetDefaultConnectionResponse
-	(*DeleteConnectionRequest)(nil),        // 27: reliant.v1.DeleteConnectionRequest
-	(*DeleteConnectionResponse)(nil),       // 28: reliant.v1.DeleteConnectionResponse
-	(*ConnectionEvent)(nil),                // 29: reliant.v1.ConnectionEvent
-	(*ListConnectionEventsRequest)(nil),    // 30: reliant.v1.ListConnectionEventsRequest
-	(*ListConnectionEventsResponse)(nil),   // 31: reliant.v1.ListConnectionEventsResponse
-	nil,                                    // 32: reliant.v1.Connection.ParamsEntry
-	nil,                                    // 33: reliant.v1.IntegrationAuthMethod.FieldLabelsEntry
-	nil,                                    // 34: reliant.v1.CreateApiKeyConnectionRequest.FieldsEntry
-	nil,                                    // 35: reliant.v1.CreateApiKeyConnectionRequest.ParamsEntry
-	nil,                                    // 36: reliant.v1.StartOAuthRequest.ParamsEntry
+	(ConnectionAuthKind)(0),                      // 0: reliant.v1.ConnectionAuthKind
+	(ConnectionStatus)(0),                        // 1: reliant.v1.ConnectionStatus
+	(ConnectionOwnerKind)(0),                     // 2: reliant.v1.ConnectionOwnerKind
+	(ConnectionAccessMode)(0),                    // 3: reliant.v1.ConnectionAccessMode
+	(WorkflowSource)(0),                          // 4: reliant.v1.WorkflowSource
+	(ConnectionGrantRequestStatus)(0),            // 5: reliant.v1.ConnectionGrantRequestStatus
+	(ApiKeyConnectionKind)(0),                    // 6: reliant.v1.ApiKeyConnectionKind
+	(*Connection)(nil),                           // 7: reliant.v1.Connection
+	(*WorkflowPrincipal)(nil),                    // 8: reliant.v1.WorkflowPrincipal
+	(*AttendedAgentPrincipal)(nil),               // 9: reliant.v1.AttendedAgentPrincipal
+	(*ConnectionGrant)(nil),                      // 10: reliant.v1.ConnectionGrant
+	(*ConnectionGrantRequest)(nil),               // 11: reliant.v1.ConnectionGrantRequest
+	(*Integration)(nil),                          // 12: reliant.v1.Integration
+	(*IntegrationOrgPolicy)(nil),                 // 13: reliant.v1.IntegrationOrgPolicy
+	(*IntegrationAuthMethod)(nil),                // 14: reliant.v1.IntegrationAuthMethod
+	(*IntegrationConnectionParam)(nil),           // 15: reliant.v1.IntegrationConnectionParam
+	(*ListIntegrationsRequest)(nil),              // 16: reliant.v1.ListIntegrationsRequest
+	(*ListIntegrationsResponse)(nil),             // 17: reliant.v1.ListIntegrationsResponse
+	(*ListConnectionsRequest)(nil),               // 18: reliant.v1.ListConnectionsRequest
+	(*ListConnectionsResponse)(nil),              // 19: reliant.v1.ListConnectionsResponse
+	(*GetConnectionRequest)(nil),                 // 20: reliant.v1.GetConnectionRequest
+	(*GetConnectionResponse)(nil),                // 21: reliant.v1.GetConnectionResponse
+	(*CreateApiKeyConnectionRequest)(nil),        // 22: reliant.v1.CreateApiKeyConnectionRequest
+	(*CreateApiKeyConnectionResponse)(nil),       // 23: reliant.v1.CreateApiKeyConnectionResponse
+	(*StartOAuthRequest)(nil),                    // 24: reliant.v1.StartOAuthRequest
+	(*StartOAuthResponse)(nil),                   // 25: reliant.v1.StartOAuthResponse
+	(*CompleteOAuthRequest)(nil),                 // 26: reliant.v1.CompleteOAuthRequest
+	(*CompleteOAuthResponse)(nil),                // 27: reliant.v1.CompleteOAuthResponse
+	(*TestConnectionRequest)(nil),                // 28: reliant.v1.TestConnectionRequest
+	(*TestConnectionResponse)(nil),               // 29: reliant.v1.TestConnectionResponse
+	(*RenameConnectionRequest)(nil),              // 30: reliant.v1.RenameConnectionRequest
+	(*RenameConnectionResponse)(nil),             // 31: reliant.v1.RenameConnectionResponse
+	(*SetDefaultConnectionRequest)(nil),          // 32: reliant.v1.SetDefaultConnectionRequest
+	(*SetDefaultConnectionResponse)(nil),         // 33: reliant.v1.SetDefaultConnectionResponse
+	(*DeleteConnectionRequest)(nil),              // 34: reliant.v1.DeleteConnectionRequest
+	(*DeleteConnectionResponse)(nil),             // 35: reliant.v1.DeleteConnectionResponse
+	(*ConnectionEvent)(nil),                      // 36: reliant.v1.ConnectionEvent
+	(*ListConnectionEventsRequest)(nil),          // 37: reliant.v1.ListConnectionEventsRequest
+	(*ListConnectionEventsResponse)(nil),         // 38: reliant.v1.ListConnectionEventsResponse
+	(*ListConnectionGrantsRequest)(nil),          // 39: reliant.v1.ListConnectionGrantsRequest
+	(*ListConnectionGrantsResponse)(nil),         // 40: reliant.v1.ListConnectionGrantsResponse
+	(*GrantConnectionRequest)(nil),               // 41: reliant.v1.GrantConnectionRequest
+	(*GrantConnectionResponse)(nil),              // 42: reliant.v1.GrantConnectionResponse
+	(*RevokeConnectionGrantRequest)(nil),         // 43: reliant.v1.RevokeConnectionGrantRequest
+	(*RevokeConnectionGrantResponse)(nil),        // 44: reliant.v1.RevokeConnectionGrantResponse
+	(*SetAttendedAgentAccessRequest)(nil),        // 45: reliant.v1.SetAttendedAgentAccessRequest
+	(*SetAttendedAgentAccessResponse)(nil),       // 46: reliant.v1.SetAttendedAgentAccessResponse
+	(*RequestConnectionGrantRequest)(nil),        // 47: reliant.v1.RequestConnectionGrantRequest
+	(*RequestConnectionGrantResponse)(nil),       // 48: reliant.v1.RequestConnectionGrantResponse
+	(*ListConnectionGrantRequestsRequest)(nil),   // 49: reliant.v1.ListConnectionGrantRequestsRequest
+	(*ListConnectionGrantRequestsResponse)(nil),  // 50: reliant.v1.ListConnectionGrantRequestsResponse
+	(*DecideConnectionGrantRequestRequest)(nil),  // 51: reliant.v1.DecideConnectionGrantRequestRequest
+	(*DecideConnectionGrantRequestResponse)(nil), // 52: reliant.v1.DecideConnectionGrantRequestResponse
+	(*PreviewWorkflowDigestRequest)(nil),         // 53: reliant.v1.PreviewWorkflowDigestRequest
+	(*PreviewWorkflowDigestResponse)(nil),        // 54: reliant.v1.PreviewWorkflowDigestResponse
+	(*PresetDigestEntry)(nil),                    // 55: reliant.v1.PresetDigestEntry
+	(*WorkflowDefinition)(nil),                   // 56: reliant.v1.WorkflowDefinition
+	(*WorkflowConnectionReference)(nil),          // 57: reliant.v1.WorkflowConnectionReference
+	nil,                                          // 58: reliant.v1.Connection.ParamsEntry
+	nil,                                          // 59: reliant.v1.IntegrationAuthMethod.FieldLabelsEntry
+	nil,                                          // 60: reliant.v1.CreateApiKeyConnectionRequest.FieldsEntry
+	nil,                                          // 61: reliant.v1.CreateApiKeyConnectionRequest.ParamsEntry
+	nil,                                          // 62: reliant.v1.StartOAuthRequest.ParamsEntry
+	(*timestamppb.Timestamp)(nil),                // 63: google.protobuf.Timestamp
 }
 var file_reliant_v1_connection_proto_depIdxs = []int32{
 	0,  // 0: reliant.v1.Connection.auth_kind:type_name -> reliant.v1.ConnectionAuthKind
 	1,  // 1: reliant.v1.Connection.status:type_name -> reliant.v1.ConnectionStatus
-	32, // 2: reliant.v1.Connection.params:type_name -> reliant.v1.Connection.ParamsEntry
+	58, // 2: reliant.v1.Connection.params:type_name -> reliant.v1.Connection.ParamsEntry
 	2,  // 3: reliant.v1.Connection.owner_kind:type_name -> reliant.v1.ConnectionOwnerKind
-	7,  // 4: reliant.v1.Integration.methods:type_name -> reliant.v1.IntegrationAuthMethod
-	8,  // 5: reliant.v1.Integration.connection_params:type_name -> reliant.v1.IntegrationConnectionParam
-	6,  // 6: reliant.v1.Integration.org_policy:type_name -> reliant.v1.IntegrationOrgPolicy
-	0,  // 7: reliant.v1.IntegrationAuthMethod.kind:type_name -> reliant.v1.ConnectionAuthKind
-	33, // 8: reliant.v1.IntegrationAuthMethod.field_labels:type_name -> reliant.v1.IntegrationAuthMethod.FieldLabelsEntry
-	5,  // 9: reliant.v1.ListIntegrationsResponse.integrations:type_name -> reliant.v1.Integration
-	4,  // 10: reliant.v1.ListConnectionsResponse.connections:type_name -> reliant.v1.Connection
-	4,  // 11: reliant.v1.GetConnectionResponse.connection:type_name -> reliant.v1.Connection
-	3,  // 12: reliant.v1.CreateApiKeyConnectionRequest.kind:type_name -> reliant.v1.ApiKeyConnectionKind
-	34, // 13: reliant.v1.CreateApiKeyConnectionRequest.fields:type_name -> reliant.v1.CreateApiKeyConnectionRequest.FieldsEntry
-	35, // 14: reliant.v1.CreateApiKeyConnectionRequest.params:type_name -> reliant.v1.CreateApiKeyConnectionRequest.ParamsEntry
-	4,  // 15: reliant.v1.CreateApiKeyConnectionResponse.connection:type_name -> reliant.v1.Connection
-	36, // 16: reliant.v1.StartOAuthRequest.params:type_name -> reliant.v1.StartOAuthRequest.ParamsEntry
-	4,  // 17: reliant.v1.CompleteOAuthResponse.connection:type_name -> reliant.v1.Connection
-	4,  // 18: reliant.v1.RenameConnectionResponse.connection:type_name -> reliant.v1.Connection
-	4,  // 19: reliant.v1.SetDefaultConnectionResponse.connection:type_name -> reliant.v1.Connection
-	29, // 20: reliant.v1.ListConnectionEventsResponse.events:type_name -> reliant.v1.ConnectionEvent
-	9,  // 21: reliant.v1.ConnectionService.ListIntegrations:input_type -> reliant.v1.ListIntegrationsRequest
-	11, // 22: reliant.v1.ConnectionService.ListConnections:input_type -> reliant.v1.ListConnectionsRequest
-	13, // 23: reliant.v1.ConnectionService.GetConnection:input_type -> reliant.v1.GetConnectionRequest
-	15, // 24: reliant.v1.ConnectionService.CreateApiKeyConnection:input_type -> reliant.v1.CreateApiKeyConnectionRequest
-	17, // 25: reliant.v1.ConnectionService.StartOAuth:input_type -> reliant.v1.StartOAuthRequest
-	19, // 26: reliant.v1.ConnectionService.CompleteOAuth:input_type -> reliant.v1.CompleteOAuthRequest
-	21, // 27: reliant.v1.ConnectionService.TestConnection:input_type -> reliant.v1.TestConnectionRequest
-	23, // 28: reliant.v1.ConnectionService.RenameConnection:input_type -> reliant.v1.RenameConnectionRequest
-	25, // 29: reliant.v1.ConnectionService.SetDefaultConnection:input_type -> reliant.v1.SetDefaultConnectionRequest
-	27, // 30: reliant.v1.ConnectionService.DeleteConnection:input_type -> reliant.v1.DeleteConnectionRequest
-	30, // 31: reliant.v1.ConnectionService.ListConnectionEvents:input_type -> reliant.v1.ListConnectionEventsRequest
-	10, // 32: reliant.v1.ConnectionService.ListIntegrations:output_type -> reliant.v1.ListIntegrationsResponse
-	12, // 33: reliant.v1.ConnectionService.ListConnections:output_type -> reliant.v1.ListConnectionsResponse
-	14, // 34: reliant.v1.ConnectionService.GetConnection:output_type -> reliant.v1.GetConnectionResponse
-	16, // 35: reliant.v1.ConnectionService.CreateApiKeyConnection:output_type -> reliant.v1.CreateApiKeyConnectionResponse
-	18, // 36: reliant.v1.ConnectionService.StartOAuth:output_type -> reliant.v1.StartOAuthResponse
-	20, // 37: reliant.v1.ConnectionService.CompleteOAuth:output_type -> reliant.v1.CompleteOAuthResponse
-	22, // 38: reliant.v1.ConnectionService.TestConnection:output_type -> reliant.v1.TestConnectionResponse
-	24, // 39: reliant.v1.ConnectionService.RenameConnection:output_type -> reliant.v1.RenameConnectionResponse
-	26, // 40: reliant.v1.ConnectionService.SetDefaultConnection:output_type -> reliant.v1.SetDefaultConnectionResponse
-	28, // 41: reliant.v1.ConnectionService.DeleteConnection:output_type -> reliant.v1.DeleteConnectionResponse
-	31, // 42: reliant.v1.ConnectionService.ListConnectionEvents:output_type -> reliant.v1.ListConnectionEventsResponse
-	32, // [32:43] is the sub-list for method output_type
-	21, // [21:32] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	3,  // 4: reliant.v1.Connection.access_mode:type_name -> reliant.v1.ConnectionAccessMode
+	4,  // 5: reliant.v1.WorkflowPrincipal.source:type_name -> reliant.v1.WorkflowSource
+	8,  // 6: reliant.v1.ConnectionGrant.workflow:type_name -> reliant.v1.WorkflowPrincipal
+	9,  // 7: reliant.v1.ConnectionGrant.attended_agent:type_name -> reliant.v1.AttendedAgentPrincipal
+	63, // 8: reliant.v1.ConnectionGrant.created_at:type_name -> google.protobuf.Timestamp
+	63, // 9: reliant.v1.ConnectionGrant.revoked_at:type_name -> google.protobuf.Timestamp
+	8,  // 10: reliant.v1.ConnectionGrantRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
+	5,  // 11: reliant.v1.ConnectionGrantRequest.status:type_name -> reliant.v1.ConnectionGrantRequestStatus
+	63, // 12: reliant.v1.ConnectionGrantRequest.decided_at:type_name -> google.protobuf.Timestamp
+	63, // 13: reliant.v1.ConnectionGrantRequest.created_at:type_name -> google.protobuf.Timestamp
+	14, // 14: reliant.v1.Integration.methods:type_name -> reliant.v1.IntegrationAuthMethod
+	15, // 15: reliant.v1.Integration.connection_params:type_name -> reliant.v1.IntegrationConnectionParam
+	13, // 16: reliant.v1.Integration.org_policy:type_name -> reliant.v1.IntegrationOrgPolicy
+	0,  // 17: reliant.v1.IntegrationAuthMethod.kind:type_name -> reliant.v1.ConnectionAuthKind
+	59, // 18: reliant.v1.IntegrationAuthMethod.field_labels:type_name -> reliant.v1.IntegrationAuthMethod.FieldLabelsEntry
+	12, // 19: reliant.v1.ListIntegrationsResponse.integrations:type_name -> reliant.v1.Integration
+	7,  // 20: reliant.v1.ListConnectionsResponse.connections:type_name -> reliant.v1.Connection
+	7,  // 21: reliant.v1.GetConnectionResponse.connection:type_name -> reliant.v1.Connection
+	6,  // 22: reliant.v1.CreateApiKeyConnectionRequest.kind:type_name -> reliant.v1.ApiKeyConnectionKind
+	60, // 23: reliant.v1.CreateApiKeyConnectionRequest.fields:type_name -> reliant.v1.CreateApiKeyConnectionRequest.FieldsEntry
+	61, // 24: reliant.v1.CreateApiKeyConnectionRequest.params:type_name -> reliant.v1.CreateApiKeyConnectionRequest.ParamsEntry
+	7,  // 25: reliant.v1.CreateApiKeyConnectionResponse.connection:type_name -> reliant.v1.Connection
+	62, // 26: reliant.v1.StartOAuthRequest.params:type_name -> reliant.v1.StartOAuthRequest.ParamsEntry
+	7,  // 27: reliant.v1.CompleteOAuthResponse.connection:type_name -> reliant.v1.Connection
+	7,  // 28: reliant.v1.RenameConnectionResponse.connection:type_name -> reliant.v1.Connection
+	7,  // 29: reliant.v1.SetDefaultConnectionResponse.connection:type_name -> reliant.v1.Connection
+	8,  // 30: reliant.v1.ConnectionEvent.principal:type_name -> reliant.v1.WorkflowPrincipal
+	63, // 31: reliant.v1.ListConnectionEventsRequest.since:type_name -> google.protobuf.Timestamp
+	36, // 32: reliant.v1.ListConnectionEventsResponse.events:type_name -> reliant.v1.ConnectionEvent
+	10, // 33: reliant.v1.ListConnectionGrantsResponse.grants:type_name -> reliant.v1.ConnectionGrant
+	8,  // 34: reliant.v1.GrantConnectionRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
+	10, // 35: reliant.v1.GrantConnectionResponse.grant:type_name -> reliant.v1.ConnectionGrant
+	10, // 36: reliant.v1.RevokeConnectionGrantResponse.grant:type_name -> reliant.v1.ConnectionGrant
+	10, // 37: reliant.v1.SetAttendedAgentAccessResponse.grant:type_name -> reliant.v1.ConnectionGrant
+	8,  // 38: reliant.v1.RequestConnectionGrantRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
+	11, // 39: reliant.v1.RequestConnectionGrantResponse.request:type_name -> reliant.v1.ConnectionGrantRequest
+	5,  // 40: reliant.v1.ListConnectionGrantRequestsRequest.status:type_name -> reliant.v1.ConnectionGrantRequestStatus
+	11, // 41: reliant.v1.ListConnectionGrantRequestsResponse.requests:type_name -> reliant.v1.ConnectionGrantRequest
+	11, // 42: reliant.v1.DecideConnectionGrantRequestResponse.request:type_name -> reliant.v1.ConnectionGrantRequest
+	10, // 43: reliant.v1.DecideConnectionGrantRequestResponse.grant:type_name -> reliant.v1.ConnectionGrant
+	8,  // 44: reliant.v1.PreviewWorkflowDigestRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
+	57, // 45: reliant.v1.PreviewWorkflowDigestResponse.references:type_name -> reliant.v1.WorkflowConnectionReference
+	56, // 46: reliant.v1.PreviewWorkflowDigestResponse.definitions:type_name -> reliant.v1.WorkflowDefinition
+	55, // 47: reliant.v1.PreviewWorkflowDigestResponse.presets:type_name -> reliant.v1.PresetDigestEntry
+	16, // 48: reliant.v1.ConnectionService.ListIntegrations:input_type -> reliant.v1.ListIntegrationsRequest
+	18, // 49: reliant.v1.ConnectionService.ListConnections:input_type -> reliant.v1.ListConnectionsRequest
+	20, // 50: reliant.v1.ConnectionService.GetConnection:input_type -> reliant.v1.GetConnectionRequest
+	22, // 51: reliant.v1.ConnectionService.CreateApiKeyConnection:input_type -> reliant.v1.CreateApiKeyConnectionRequest
+	24, // 52: reliant.v1.ConnectionService.StartOAuth:input_type -> reliant.v1.StartOAuthRequest
+	26, // 53: reliant.v1.ConnectionService.CompleteOAuth:input_type -> reliant.v1.CompleteOAuthRequest
+	28, // 54: reliant.v1.ConnectionService.TestConnection:input_type -> reliant.v1.TestConnectionRequest
+	30, // 55: reliant.v1.ConnectionService.RenameConnection:input_type -> reliant.v1.RenameConnectionRequest
+	32, // 56: reliant.v1.ConnectionService.SetDefaultConnection:input_type -> reliant.v1.SetDefaultConnectionRequest
+	34, // 57: reliant.v1.ConnectionService.DeleteConnection:input_type -> reliant.v1.DeleteConnectionRequest
+	37, // 58: reliant.v1.ConnectionService.ListConnectionEvents:input_type -> reliant.v1.ListConnectionEventsRequest
+	39, // 59: reliant.v1.ConnectionService.ListConnectionGrants:input_type -> reliant.v1.ListConnectionGrantsRequest
+	41, // 60: reliant.v1.ConnectionService.GrantConnection:input_type -> reliant.v1.GrantConnectionRequest
+	43, // 61: reliant.v1.ConnectionService.RevokeConnectionGrant:input_type -> reliant.v1.RevokeConnectionGrantRequest
+	45, // 62: reliant.v1.ConnectionService.SetAttendedAgentAccess:input_type -> reliant.v1.SetAttendedAgentAccessRequest
+	47, // 63: reliant.v1.ConnectionService.RequestConnectionGrant:input_type -> reliant.v1.RequestConnectionGrantRequest
+	49, // 64: reliant.v1.ConnectionService.ListConnectionGrantRequests:input_type -> reliant.v1.ListConnectionGrantRequestsRequest
+	51, // 65: reliant.v1.ConnectionService.DecideConnectionGrantRequest:input_type -> reliant.v1.DecideConnectionGrantRequestRequest
+	53, // 66: reliant.v1.ConnectionService.PreviewWorkflowDigest:input_type -> reliant.v1.PreviewWorkflowDigestRequest
+	17, // 67: reliant.v1.ConnectionService.ListIntegrations:output_type -> reliant.v1.ListIntegrationsResponse
+	19, // 68: reliant.v1.ConnectionService.ListConnections:output_type -> reliant.v1.ListConnectionsResponse
+	21, // 69: reliant.v1.ConnectionService.GetConnection:output_type -> reliant.v1.GetConnectionResponse
+	23, // 70: reliant.v1.ConnectionService.CreateApiKeyConnection:output_type -> reliant.v1.CreateApiKeyConnectionResponse
+	25, // 71: reliant.v1.ConnectionService.StartOAuth:output_type -> reliant.v1.StartOAuthResponse
+	27, // 72: reliant.v1.ConnectionService.CompleteOAuth:output_type -> reliant.v1.CompleteOAuthResponse
+	29, // 73: reliant.v1.ConnectionService.TestConnection:output_type -> reliant.v1.TestConnectionResponse
+	31, // 74: reliant.v1.ConnectionService.RenameConnection:output_type -> reliant.v1.RenameConnectionResponse
+	33, // 75: reliant.v1.ConnectionService.SetDefaultConnection:output_type -> reliant.v1.SetDefaultConnectionResponse
+	35, // 76: reliant.v1.ConnectionService.DeleteConnection:output_type -> reliant.v1.DeleteConnectionResponse
+	38, // 77: reliant.v1.ConnectionService.ListConnectionEvents:output_type -> reliant.v1.ListConnectionEventsResponse
+	40, // 78: reliant.v1.ConnectionService.ListConnectionGrants:output_type -> reliant.v1.ListConnectionGrantsResponse
+	42, // 79: reliant.v1.ConnectionService.GrantConnection:output_type -> reliant.v1.GrantConnectionResponse
+	44, // 80: reliant.v1.ConnectionService.RevokeConnectionGrant:output_type -> reliant.v1.RevokeConnectionGrantResponse
+	46, // 81: reliant.v1.ConnectionService.SetAttendedAgentAccess:output_type -> reliant.v1.SetAttendedAgentAccessResponse
+	48, // 82: reliant.v1.ConnectionService.RequestConnectionGrant:output_type -> reliant.v1.RequestConnectionGrantResponse
+	50, // 83: reliant.v1.ConnectionService.ListConnectionGrantRequests:output_type -> reliant.v1.ListConnectionGrantRequestsResponse
+	52, // 84: reliant.v1.ConnectionService.DecideConnectionGrantRequest:output_type -> reliant.v1.DecideConnectionGrantRequestResponse
+	54, // 85: reliant.v1.ConnectionService.PreviewWorkflowDigest:output_type -> reliant.v1.PreviewWorkflowDigestResponse
+	67, // [67:86] is the sub-list for method output_type
+	48, // [48:67] is the sub-list for method input_type
+	48, // [48:48] is the sub-list for extension type_name
+	48, // [48:48] is the sub-list for extension extendee
+	0,  // [0:48] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_connection_proto_init() }
@@ -2437,23 +4705,38 @@ func file_reliant_v1_connection_proto_init() {
 	if File_reliant_v1_connection_proto != nil {
 		return
 	}
-	file_reliant_v1_connection_proto_msgTypes[5].OneofWrappers = []any{}
-	file_reliant_v1_connection_proto_msgTypes[7].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[3].OneofWrappers = []any{
+		(*ConnectionGrant_Workflow)(nil),
+		(*ConnectionGrant_AttendedAgent)(nil),
+	}
+	file_reliant_v1_connection_proto_msgTypes[4].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[9].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[11].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[13].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[15].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[17].OneofWrappers = []any{}
-	file_reliant_v1_connection_proto_msgTypes[19].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[21].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[23].OneofWrappers = []any{}
-	file_reliant_v1_connection_proto_msgTypes[26].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[25].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[27].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[30].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[32].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[34].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[36].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[38].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[39].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[40].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[42].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[44].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[45].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[46].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_connection_proto_rawDesc), len(file_reliant_v1_connection_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   33,
+			NumEnums:      7,
+			NumMessages:   56,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

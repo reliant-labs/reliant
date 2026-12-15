@@ -237,7 +237,18 @@ type HandledNodeFailure struct {
 // It reads the run when it has ended, so the node it finds is one the run went
 // on past: a run that a node failure ended is FAILED, not handled. Newest
 // failure first.
+//
+// The two scopes are two statements, not one CASE: a CASE predicate is never
+// an index condition, so the run-id read walked every attempt the reused
+// workflow id ever recorded (prod, 2026-11-29: a chat's root held 56k
+// attempts, the read ran past the WorkflowStatus attempt's 30s and the status
+// write failed with it). With a run id the read starts from that run's own
+// attempts (idx_step_executions_run).
 func FirstHandledNodeFailure(ctx context.Context, db orm.Context, workflowID, runID string, since time.Time) (*HandledNodeFailure, error) {
+	scope := `se.workflow_id IN (SELECT id FROM tree) AND se.created_at >= ?1`
+	if runID != "" {
+		scope = `se.run_id = ?2 AND se.workflow_id IN (SELECT id FROM tree)`
+	}
 	var rows []HandledNodeFailure
 	err := db.Bun().NewRaw(`WITH RECURSIVE tree AS (
     SELECT id, chat_id FROM workflows WHERE id = ?0
@@ -250,10 +261,9 @@ func FirstHandledNodeFailure(ctx context.Context, db orm.Context, workflowID, ru
                      AND (se.output_json::jsonb->>'is_error') = 'true'
                 THEN coalesce(nullif(left(se.output_json::jsonb->>'content', 2000), ''), 'the node reported is_error')
            END AS failure
-    FROM step_executions se JOIN tree t ON t.id = se.workflow_id
+    FROM step_executions se
     WHERE se.activity_name <> ALL(ARRAY['WorkflowStatus', 'FetchThreadResult', 'Cleanup', 'WorkflowError', 'SkippedStep']::text[])
-      AND CASE WHEN ?2::text <> '' THEN se.run_id = ?2::text
-               ELSE se.created_at >= ?1 END
+      AND `+scope+`
     ORDER BY se.workflow_id, coalesce(se.node_path, se.step_id), coalesce(se.loop_node_id, ''), coalesce(se.loop_iteration, -1),
              se.created_at DESC, se.id DESC
 )

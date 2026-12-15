@@ -8,10 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/pkg/config"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -19,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
@@ -81,9 +86,9 @@ func newWithAppsFixture(t *testing.T) (*withAppsFixture, *db.Repo) {
 	repoWithApps := func(projectID, remote string, apps ...core.RepoForgeApp) {
 		t.Helper()
 		id := "repo-" + projectID
-		must(repo.CreateRepo(ctx, &core.Repo{ID: id, ProjectID: projectID, Name: projectID, RelativePath: "",
+		must(rowreads.Of(repo).CreateRepo(ctx, &core.Repo{ID: id, ProjectID: projectID, Name: projectID, RelativePath: "",
 			RemoteURL: str(remote), CreatedAt: now, UpdatedAt: now}))
-		must(repo.SetRepoForgeApps(ctx, id, apps, true))
+		must(rowreads.Of(repo).SetRepoForgeApps(ctx, id, apps, true))
 	}
 
 	// The shared project (viewertest's, the owner's): three forge.yamls.
@@ -154,7 +159,7 @@ func appLinks(p *reliantv1.ProjectWithApps) string {
 func TestListProjectsWithApps_Viewer(t *testing.T) {
 	f, repo := newWithAppsFixture(t)
 	apps := &fakeHostedApps{apps: f.Apps}
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Repo: repo, Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: apps})))
+	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: apps})))
 	org := viewertest.OrgID
 
 	resp, err := listWithApps(t, svc, f.Viewer, "viewer-token", &org)
@@ -223,7 +228,7 @@ func TestListProjectsWithApps_Viewer(t *testing.T) {
 func TestListProjectsWithApps_OwnerDefaultOrg(t *testing.T) {
 	f, repo := newWithAppsFixture(t)
 	apps := &fakeHostedApps{apps: f.Apps}
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Repo: repo, Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: apps})))
+	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: apps})))
 
 	resp, err := listWithApps(t, svc, f.Owner, "owner-token", nil)
 	if err != nil {
@@ -262,12 +267,59 @@ func TestListProjectsWithApps_OwnerDefaultOrg(t *testing.T) {
 	}
 }
 
+// Deleting a project takes its apps out of the list with it: the app its
+// code held is not listed again as an app without code here, under the name
+// the project just had, while the delete can be restored; restoring it links
+// the app to the project again. Another member, who never held it, still
+// sees the org's app.
+func TestListProjectsWithApps_DeletedProjectsAppsLeaveWithIt(t *testing.T) {
+	f, repo := newWithAppsFixture(t)
+	apps := &fakeHostedApps{apps: f.Apps}
+	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: apps,
+		Purges: projectpurge.New(projectpurge.Deps{DB: repo.ORM()})})))
+	org := viewertest.OrgID
+	unlinkedOf := func(ctx context.Context, bearer string) (string, *reliantv1.ListProjectsWithAppsResponse) {
+		t.Helper()
+		resp, err := listWithApps(t, svc, ctx, bearer, &org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, a := range resp.GetUnlinkedApps() {
+			names = append(names, a.GetName())
+		}
+		return strings.Join(names, ","), resp
+	}
+
+	if _, err := svc.DeleteProject(f.Owner, connect.NewRequest(&reliantv1.DeleteProjectRequest{ProjectId: f.SecretID})); err != nil {
+		t.Fatal(err)
+	}
+	unlinked, resp := unlinkedOf(f.Owner, "owner-token")
+	if got := byProjectID(resp); got[f.SecretID] != nil || got[f.ProjectID] == nil {
+		t.Fatalf("owner's projects after the delete %v, want the deleted one gone", got)
+	}
+	if unlinked != "legacy-app" {
+		t.Fatalf("owner's unlinked after deleting the project %v, want its app gone with it (only legacy-app)", unlinked)
+	}
+	if unlinked, _ := unlinkedOf(f.Viewer, "viewer-token"); unlinked != "secret-app" {
+		t.Fatalf("viewer's unlinked %v, want the org's app still listed for a member who never held it", unlinked)
+	}
+
+	if _, err := svc.RestoreProject(f.Owner, connect.NewRequest(&reliantv1.RestoreProjectRequest{ProjectId: f.SecretID})); err != nil {
+		t.Fatal(err)
+	}
+	unlinked, resp = unlinkedOf(f.Owner, "owner-token")
+	if links := appLinks(byProjectID(resp)[f.SecretID]); links != "secret-app@:SOURCE" || unlinked != "legacy-app" {
+		t.Fatalf("after the restore: project apps %q unlinked %q, want secret-app linked again", links, unlinked)
+	}
+}
+
 // An org the caller is not a member of is refused, named or forged, before
 // anything is read from control-plane.
 func TestListProjectsWithApps_NotAMember(t *testing.T) {
 	f, repo := newWithAppsFixture(t)
 	apps := &fakeHostedApps{apps: f.Apps}
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Repo: repo, Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: apps})))
+	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: apps})))
 	acme, globex, forged := viewertest.OrgID, viewertest.OtherOrgID, "org-that-does-not-exist"
 
 	for name, call := range map[string]func() error{
@@ -305,7 +357,20 @@ func TestListProjectsWithApps_HostedAppsUnreadable(t *testing.T) {
 		{"no control plane", nil, reliantv1.HostedAppsState_HOSTED_APPS_STATE_UNAVAILABLE},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Repo: repo, Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: tc.apps})))
+			svc := NewTestProject(t, WithProjectDeps(withStores(Deps{
+				Logger: testkit.Logger(t), Config: &config.Config{},
+				Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo),
+				ProjectRows:    store.NewProjectExtStore(repo.ORM()),
+				Machines:       store.NewDaemonExtStore(repo.ORM()),
+				Repos:          store.NewRepoExtStore(repo.ORM()),
+				Lookups:        store.NewProjectExtStore(repo.ORM()),
+				Installs:       store.NewProjectDaemonExtStore(repo.ORM()),
+				Detachments:    store.NewProjectDaemonDetachmentExtStore(repo.ORM()),
+				ProjectConfigs: &MockProjectConfigs{}, Ledger: &MockMoveLedger{},
+				Purges:   &MockProjectPurges{},
+				Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()),
+				Orgs: f.Membership, Apps: tc.apps,
+			})))
 			resp, err := listWithApps(t, svc, f.Viewer, "viewer-token", &org)
 			if err != nil {
 				t.Fatal(err)
@@ -324,5 +389,94 @@ func TestListProjectsWithApps_HostedAppsUnreadable(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Every hosted app belongs to a project: an app a listed project owns by its
+// stored link is listed under it (owns), with repo_id "" when no forge.yaml
+// of it names the app, and is no longer an app without code; a deleted
+// project's owned app leaves the list with it; a link of a project in
+// another org is no link; and a caller who cannot read the org's apps
+// learns none from a link.
+func TestListProjectsWithApps_OwnedApps(t *testing.T) {
+	f, repo := newWithAppsFixture(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	org := viewertest.OrgID
+	trashID := "trash-" + f.ForkID
+	if err := repo.CreateProject(ctx, &db.Project{ID: trashID, UserID: f.ViewerID, OrgID: &org, Name: "Trash",
+		Path: "/home/" + f.ViewerID + "/trash", CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.ORM().Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project) VALUES
+		(?0, 'orphan', ?1, 'created', true), (?0, 'shop', ?2, 'remote', false), (?0, 'trash-app', ?3, 'created', true),
+		(?0, 'foreign-app', ?4, 'name', false)`, org, f.ForkID, f.ProjectID, trashID, f.ElsewhereID).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	hosted := append(append([]controlplane.HostedApp{}, f.Apps...),
+		controlplane.HostedApp{Name: "orphan", CreatedAt: now, Sources: []controlplane.HostedAppSource{
+			{Remote: "github.com/viewer/shop", Subpath: "apps/orphan", LastSeenAt: now}}},
+		controlplane.HostedApp{Name: "trash-app", CreatedAt: now},
+		controlplane.HostedApp{Name: "foreign-app", CreatedAt: now})
+	service := func(apps HostedApps) *Service {
+		o := repo.ORM()
+		return NewTestProject(t, WithProjectDeps(Deps{
+			Logger: testkit.Logger(t), Config: &config.Config{},
+			Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo),
+			ProjectRows: store.NewProjectExtStore(o), Machines: store.NewDaemonExtStore(o), Repos: store.NewRepoExtStore(o),
+			Lookups: store.NewProjectExtStore(o), Installs: store.NewProjectDaemonExtStore(o),
+			Detachments: store.NewProjectDaemonDetachmentExtStore(o), ProjectConfigs: store.NewProjectConfigExtStore(o),
+			Ledger: store.NewProjectOrgMoveExtStore(o), Purges: projectpurge.New(projectpurge.Deps{DB: o}),
+			Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(o), Orgs: f.Membership, Apps: apps,
+			AppLinks: store.NewProjectHostedAppLinkExtStore(o),
+		}))
+	}
+	svc := service(&fakeHostedApps{apps: hosted})
+	if _, err := svc.DeleteProject(f.Viewer, connect.NewRequest(&reliantv1.DeleteProjectRequest{ProjectId: trashID})); err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := listWithApps(t, svc, f.Viewer, "viewer-token", &org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := byProjectID(resp)
+	owns := func(p *reliantv1.ProjectWithApps) string {
+		var parts []string
+		for _, a := range p.GetApps() {
+			parts = append(parts, fmt.Sprintf("%s:%v:%q", a.GetName(), a.GetOwns(), a.GetRepoId()))
+		}
+		return strings.Join(parts, ",")
+	}
+	if links := appLinks(got[f.ForkID]); links != "shop@:NAME,orphan@:SOURCE" {
+		t.Fatalf("the fork's apps %s, want its owned app linked by its own remote", links)
+	}
+	if o := owns(got[f.ForkID]); o != `shop:false:"repo-`+f.ForkID+`",orphan:true:""` {
+		t.Fatalf("the fork's apps %s", o)
+	}
+	if h := got[f.ForkID].GetApps()[1].GetHosted(); h.GetName() != "orphan" {
+		t.Fatalf("the owned app's hosted %+v", h)
+	}
+	if links := appLinks(got[f.ProjectID]); links != "shop@:SOURCE,draft@tools:NOT_HOSTED,site@web:NAME" {
+		t.Fatalf("the shared project's apps %s, want no extra row for the app it names and owns", links)
+	}
+	if a := got[f.ProjectID].GetApps()[0]; a.GetName() != "shop" || !a.GetOwns() {
+		t.Fatalf("the shared project's shop %+v, want it owned", a)
+	}
+	var unlinked []string
+	for _, a := range resp.GetUnlinkedApps() {
+		unlinked = append(unlinked, a.GetName())
+	}
+	if strings.Join(unlinked, ",") != "secret-app,foreign-app" {
+		t.Fatalf("unlinked %v: want the private project's app, and the app linked to a project of another org", unlinked)
+	}
+
+	// No deploy:read: nothing is learnt from a link.
+	resp, err = listWithApps(t, service(&fakeHostedApps{err: fmt.Errorf("%w: denied", controlplane.ErrHostedAppsDenied)}), f.Viewer, "viewer-token", &org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := owns(byProjectID(resp)[f.ForkID]); o != `shop:false:"repo-`+f.ForkID+`"` {
+		t.Fatalf("the fork's apps without deploy:read %s", o)
 	}
 }

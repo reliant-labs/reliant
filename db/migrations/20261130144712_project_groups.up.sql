@@ -1,0 +1,1 @@
+-- forge:backward-compatible — no-op; project groups are already created by 20261130091958_project_groups, so existing tables and data are unchanged.

@@ -47,6 +47,7 @@ import { getForcedEligibility } from "../forcedEligibility";
 import { formatPrice } from "@/components/Billing/priceFormat";
 import {
   describeKeyError,
+  describeOnboardingFailure,
   oauthErrorCode,
   reportOnboardingError,
   type OnboardingFailure,
@@ -400,7 +401,7 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
     } catch (err) {
       showFailure({
         code: "oauth_exception",
-        message: err instanceof Error ? err.message : String(err),
+        message: describeOnboardingFailure(err, "Sign-in didn't finish. Try again."),
       });
     }
   }, [
@@ -453,7 +454,7 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
       trackEvent("onboarding_provider_deferred", { provider: provider.id });
       await finishOnboarding(provider.modelProvider);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save your choice. Please try again.");
+      setError(describeOnboardingFailure(err, "Could not save your choice. Please try again."));
     } finally {
       setDeferring(false);
     }
@@ -540,7 +541,9 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          {/* One column on a phone: two 150px tiles squeezed each name onto
+              two lines and the subscription hint onto four. */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="onboarding-provider-grid">
             {orderedProviders.map((item) => {
               const needsLocalHelper =
                 isRedirectOAuthProvider(item.usesOAuth) && !localMachineConnected;
@@ -584,7 +587,7 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
                     {needsLocalHelper && (
                       <span
                         id={hintId}
-                        className="block text-2xs leading-snug text-muted-foreground"
+                        className="block text-meta leading-snug text-muted-foreground"
                       >
                         {SUBSCRIPTION_NEEDS_LOCAL_HINT}
                       </span>

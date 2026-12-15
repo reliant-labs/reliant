@@ -54,6 +54,8 @@ import { useChatNavigationStore } from "./store/chatNavigationStore";
 import { useWindowContext } from "./hooks/useWindowContext";
 import { useOpenProjectListener } from "./hooks/useOpenProjectListener";
 import { openChat, openNewChat } from "./store/openChat";
+import { chatShellRouteOf, isGeneralChatIntent } from "./lib/chatRoute";
+import { GeneralChatComposer } from "./components/Chat/GeneralChatComposer";
 import { openAddProject } from "./store/addProjectDialogStore";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useShortcutHost, useShortcutLayer } from "./hooks/useShortcutHost";
@@ -135,7 +137,6 @@ function App() {
   // user record (and, at the home, the daemon list) instead, so it never
   // bounces twice. `holding` is true while it is about to leave.
   const { holding: chatRouteHolding, setup: chatSetupState } = useChatRouteRedirect();
-  // New chat (the shortcut) while chats cannot run: set them up instead.
   const chatSetupRef = useRef(chatSetupState);
   chatSetupRef.current = chatSetupState;
 
@@ -210,6 +211,8 @@ function App() {
   const activeViewerId = useViewerStore((state) => state.activeViewerId);
   const setActiveViewer = useViewerStore((state) => state.setActiveViewer);
   const location = useLocation();
+  const generalNew = chatShellRouteOf(location.pathname)?.kind === "new" && isGeneralChatIntent(location.search as Record<string, unknown>);
+  const generalSurface = generalNew || Boolean(activeChatDetail?.generalChat);
   // Startup restoration and the mounted filter bridge share route identity.
   const routeProjectId = useRouteProjectId();
   const isSettingsMode = location.pathname.startsWith("/settings");
@@ -441,14 +444,11 @@ function App() {
   const keyboardHandlers = useMemo(
     () => ({
       onNewChat: () => {
-        // Chats cannot run yet: walk them through setting chats up instead.
         const setup = chatSetupRef.current;
         if (chatSetupNeeded(setup)) {
           void navigate({ href: chatSetupPath(setup) });
           return;
         }
-        // The new-chat view, in the filter's project, else the open chat's,
-        // else the last one used (openNewChat).
         void openNewChat();
       },
       onCloseTab: () => {
@@ -1534,7 +1534,9 @@ function App() {
         <div className="flex-1 overflow-hidden min-h-0">
           {/* NOTE: Using overflow-hidden instead of overflow-auto to allow sticky positioning to work in ChatMessagesContainer */}
           <div className="h-full overflow-hidden min-h-0">
-            {routeNotice ? (
+            {generalNew ? (
+              <GeneralChatComposer />
+            ) : routeNotice ? (
               <ChatRouteNotice kind={routeNotice} />
             ) : activeChatId ? (
               <ChatInterface
@@ -1617,7 +1619,7 @@ function App() {
     // account with no projects yet sees the first-run state. Header is
     // hoisted to the App-level return — this branch returns only the content
     // rendered below it.
-    if (!currentProject && !viewingSharedChat) {
+    if (!currentProject && !viewingSharedChat && !activeChatDetail?.generalChat && !generalNew) {
       if (!projectsLoading && projects.length === 0) {
         return (
           <div className="flex-1 min-h-0 overflow-hidden">
@@ -1653,15 +1655,16 @@ function App() {
 
             {/* Right area: Viewer Panel + Terminal */}
             {(hasOpenViewers || currentProject) && (
-              <div id="layout-right-panel" className="flex flex-col h-full">
+              <div id="layout-right-panel" className={generalSurface ? "hidden" : "flex h-full flex-col"}>
                 {hasOpenViewers && (
                   <TabbedViewerPanel
-                    hasTerminal={isTerminalOpen && !!currentProject}
+                    hasTerminal={isTerminalOpen && !!currentProject && !currentProject.no_checkout}
                   />
                 )}
 
-                {/* Keep terminal mounted but hidden to preserve running processes */}
-                {currentProject && (
+                {/* Keep terminal mounted but hidden to preserve running processes.
+                    A project with no checkout has nowhere to run one. */}
+                {currentProject && !currentProject.no_checkout && (
                   <div
                     style={{
                       display: isTerminalOpen ? "flex" : "none",
@@ -1679,7 +1682,7 @@ function App() {
             )}
 
             {/* File Browser Sidebar */}
-            {showFileBrowser && (
+            {showFileBrowser && !generalSurface && (
               <ResizableSidebar
                 defaultWidth={200}
                 minWidth={200}
@@ -1816,8 +1819,9 @@ function App() {
           onNavigateToSettingsSection={(section) => {
             navigate({ to: settingsPath(section) });
           }}
-          onToggleTerminal={toggleTerminal}
-          onToggleFileBrowser={() => setShowFileBrowser((prev) => !prev)}
+          generalChat={generalSurface}
+          onToggleTerminal={generalSurface ? undefined : toggleTerminal}
+          onToggleFileBrowser={generalSurface ? undefined : () => setShowFileBrowser((prev) => !prev)}
           onToggleChatSidebar={toggleShellNav}
           onOpenWorkflows={() => {
             navigate({ to: workflowsPath() });

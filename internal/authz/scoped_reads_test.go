@@ -33,17 +33,12 @@ const (
 	// readOrgless: machines and their state, and trigger firings, which
 	// belong to no org (authz decides them owner-only).
 	readOrgless = "orgless: machines, their disks and firings"
-	// readBackground: the owner's own background work (delivery, sweeps,
-	// capacity accounting), shown to no caller; a launch it leads to is
-	// decided by authz in the launcher.
-	readBackground = "background owner work, shown to no caller"
 )
 
 // userScopedReads classifies every exported *Repo read in internal/db that
 // takes a user id or a *Filters struct. A new one fails
 // TestEveryUserScopedReadIsClassified until it is added here.
 var userScopedReads = map[string]string{
-	"GetProjectWithUserCheck":  readRepoChecks,
 	"GetUsableWorkflowBySlug":  readRepoChecks,
 	"GetWorkflowDraftByName":   readRepoChecks,
 	"GetWorkflowDraftBySlug":   readRepoChecks,
@@ -105,8 +100,7 @@ var userScopedReads = map[string]string{
 	"ListDaemonStorageState":            readOrgless,
 	"ListDaemonsByUserID":               readOrgless,
 	"ListFreshDaemonAttachmentsForUser": readOrgless,
-
-	"ListCapacityWakeTargets": readBackground,
+	"FiringsSinceLastSuccess":           readOrgless,
 }
 
 var (

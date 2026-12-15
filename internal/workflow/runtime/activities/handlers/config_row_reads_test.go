@@ -7,6 +7,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/stretchr/testify/require"
 
@@ -23,6 +26,7 @@ import (
 // worker allocation per 22 minutes.
 type fullConfigRowReads struct {
 	*db.Repo
+	rowreads.Reads
 
 	mu      sync.Mutex
 	callers []string
@@ -54,7 +58,7 @@ func TestWorkerPresetPathsReadOnlyThePresetsColumn(t *testing.T) {
 		ProjectID: "test-project", DaemonID: "daemon-1",
 		ProjectPresetsJSON: &presets, ProjectSkillsJSON: &skills,
 	}))
-	spy := &fullConfigRowReads{Repo: repo}
+	spy := &fullConfigRowReads{Repo: repo, Reads: rowreads.Of(repo)}
 
 	// CallLLM: the spawn tool's description lists the project preset's own.
 	spawn := (&CallLLMActivity{repo: spy}).getSpawnTool(ctx, spawnPresetSource{projectID: "test-project"}, &SpawnConfig{Presets: []string{"project-reviewer"}})
@@ -79,6 +83,10 @@ func TestWorkerPresetPathsReadOnlyThePresetsColumn(t *testing.T) {
 	spy.mu.Lock()
 	defer spy.mu.Unlock()
 	require.Empty(t, spy.callers, "worker preset paths read the whole project config row")
+}
+
+func (s *fullConfigRowReads) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
+	return store.ChatPersonTurnAt(ctx, s.ORM(), chatID)
 }
 
 func (s *fullConfigRowReads) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {

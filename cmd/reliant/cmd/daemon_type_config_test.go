@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"os"
 	"slices"
 	"testing"
@@ -125,7 +124,7 @@ func TestDaemonTypeProjectsThroughKCL(t *testing.T) {
 	project := kcleval.Options{ProjectDir: "../../..", Binary: pinnedForge(t)}
 
 	var cases map[string]map[string]any
-	require.NoError(t, kcleval.Select(context.Background(), "deploy/kcl/testdata/daemon_type.k", "cases", &cases, project))
+	require.NoError(t, kclSelect("deploy/kcl/testdata/daemon_type.k", "cases", &cases, project))
 
 	for name, want := range map[string]string{
 		"daemon_start_daemon_field": "managed",

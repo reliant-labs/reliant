@@ -121,6 +121,9 @@ var userActionCommands = map[string]bool{
 	"exec.bg_kill":  true,
 	"exec.bg_start": true,
 	"exec.run":      true,
+	// An agent asked to run a command with secrets: digests for its card,
+	// and a key for the exec that follows.
+	"exec.prepare": true,
 
 	"forge.deploy_plan_start": true,
 	"forge.deploy_start":      true,
@@ -134,6 +137,24 @@ var userActionCommands = map[string]bool{
 	"fs.patch_file":         true,
 	"fs.write_binary_file":  true,
 	"fs.write_file":         true,
+	// A person uploading a file from the Files tab: every piece of it,
+	// so a long upload is never mistaken for idleness.
+	"fs.upload_abort":  true,
+	"fs.upload_begin":  true,
+	"fs.upload_chunk":  true,
+	"fs.upload_commit": true,
+	// A person downloading a large file or a folder from the Files tab:
+	// every piece, and the status polls while a folder is zipped, so a
+	// long download is never mistaken for idleness. The polls run only
+	// while a download the person started is in progress.
+	"fs.archive_prepare": true,
+	"fs.archive_read":    true,
+	"fs.archive_release": true,
+	"fs.archive_status":  true,
+	"fs.read_range":      true,
+	// A file dropped into the chat composer, sent to the machine's uploads
+	// folder (its chunks and commit are the fs.upload_* above).
+	"fs.user_upload_begin": true,
 
 	"git.clone":   true,
 	"git.pull":    true,
@@ -253,6 +274,8 @@ var backgroundCommands = map[string]bool{
 	"fs.read_pdf_pages":   true,
 	"fs.search":           true,
 	"fs.stat":             true,
+	// How far an upload got, read before resuming it.
+	"fs.upload_status": true,
 
 	"mcp.check_resource":   true,
 	"mcp.ensure_gitignore": true,

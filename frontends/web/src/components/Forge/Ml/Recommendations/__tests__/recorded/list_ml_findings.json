@@ -1,0 +1,609 @@
+{
+  "findings": [
+    {
+      "id": "bad-accelerator/ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+      "ruleId": "bad-accelerator",
+      "category": "ML_FINDING_CATEGORY_HEALTH",
+      "severity": "ML_FINDING_SEVERITY_CRITICAL",
+      "title": "Unhealthy accelerators",
+      "summary": "A node's allocatable accelerators are fewer than its capacity: the device plugin marked a device unhealthy.",
+      "why": "GPU 0 scores 60/100 (fatal Xid 79 in the last 7d); GPU 1 scores 60/100 (ECC double-bit errors).",
+      "impact": {
+        "unit": "ML_IMPACT_UNIT_GPU_HOURS_PER_DAY",
+        "value": 48,
+        "usdPerDay": "NaN",
+        "gpuHoursPerDay": 48,
+        "text": "2 GPUs out of service · 48 GPU-h/day"
+      },
+      "subjects": [
+        {
+          "kind": "ML_SUBJECT_KIND_NODE",
+          "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+          "label": "k3d-ml-fleet-e2e-agent-0"
+        },
+        {
+          "kind": "ML_SUBJECT_KIND_DEVICE",
+          "id": "GPU-00000000-0000-0000-0000-000000000000",
+          "label": "GPU 0"
+        },
+        {
+          "kind": "ML_SUBJECT_KIND_DEVICE",
+          "id": "GPU-00000000-0000-0000-0000-000000000001",
+          "label": "GPU 1"
+        }
+      ],
+      "clusterIds": [
+        "ml-fleet-e2e"
+      ],
+      "state": "ML_FINDING_STATE_OPEN",
+      "firstSeenAt": "2026-11-26T12:00:00Z",
+      "lastSeenAt": "2026-11-26T12:00:00Z",
+      "rule": "A node's allocatable accelerators are fewer than its capacity: the device plugin marked a device unhealthy. Live: a device whose bad-GPU score is 60 or more, or with ECC double-bit errors (MlDevice.health).",
+      "evidenceTable": {
+        "columns": [
+          "GPU",
+          "UUID",
+          "Health score",
+          "Reason"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "0",
+              "GPU-00000000-0000-0000-0000-000000000000",
+              "60",
+              "fatal Xid 79 in the last 7d"
+            ],
+            "subject": {
+              "kind": "ML_SUBJECT_KIND_DEVICE",
+              "id": "GPU-00000000-0000-0000-0000-000000000000",
+              "label": "GPU 0"
+            }
+          },
+          {
+            "cells": [
+              "1",
+              "GPU-00000000-0000-0000-0000-000000000001",
+              "60",
+              "ECC double-bit errors"
+            ],
+            "subject": {
+              "kind": "ML_SUBJECT_KIND_DEVICE",
+              "id": "GPU-00000000-0000-0000-0000-000000000001",
+              "label": "GPU 1"
+            }
+          }
+        ]
+      },
+      "evidenceFacts": [
+        {
+          "label": "Node",
+          "value": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0"
+        },
+        {
+          "label": "Allocatable GPUs",
+          "value": "8/8"
+        },
+        {
+          "label": "Cordoned",
+          "value": "false"
+        }
+      ],
+      "evidenceEvents": [
+        {
+          "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0/0",
+          "at": "2026-11-26T12:00:00Z",
+          "kind": "ML_EVENT_KIND_XID",
+          "severity": "ML_SEVERITY_CRITICAL",
+          "title": "GPUXid79",
+          "detail": "Node condition GPUProblem is now: True, reason: GPUXid79, message: \"NVRM: Xid (PCI:0000:3b:00): 79, pid=1234, name=python, GPU has fallen off the bus.\"",
+          "subject": {
+            "kind": "ML_SUBJECT_KIND_NODE",
+            "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+            "label": "k3d-ml-fleet-e2e-agent-0"
+          },
+          "source": "npd",
+          "attributes": {
+            "count": "1",
+            "reporter": "kernel-monitor",
+            "xid": "79"
+          }
+        },
+        {
+          "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0/1",
+          "at": "2026-11-26T12:00:00Z",
+          "kind": "ML_EVENT_KIND_XID",
+          "severity": "ML_SEVERITY_CRITICAL",
+          "title": "GPUXid79",
+          "detail": "NVRM: Xid (PCI:0000:3b:00): 79, pid=1234, name=python, GPU has fallen off the bus.",
+          "subject": {
+            "kind": "ML_SUBJECT_KIND_NODE",
+            "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+            "label": "k3d-ml-fleet-e2e-agent-0"
+          },
+          "source": "npd",
+          "attributes": {
+            "count": "1",
+            "reporter": "kernel-monitor",
+            "xid": "79"
+          }
+        }
+      ],
+      "fix": {
+        "kind": "ML_FIX_KIND_COMMAND",
+        "summary": "Cordon the node, then reset the device or RMA it.",
+        "command": "kubectl cordon k3d-ml-fleet-e2e-agent-0"
+      },
+      "verify": "allocatable GPUs equal capacity and no device on the node is faulty"
+    },
+    {
+      "id": "xid-drain-node/ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+      "ruleId": "xid-drain-node",
+      "category": "ML_FINDING_CATEGORY_HEALTH",
+      "severity": "ML_FINDING_SEVERITY_CRITICAL",
+      "title": "Xid needs the node drained",
+      "summary": "A device logged an Xid that needs the node drained: 79 (fallen off the bus), 64, 74, a repeated 95, or 144-150.",
+      "why": "GPU 0 (GPU-00000000-0000-0000-0000-000000000000): Xid 79.",
+      "impact": {
+        "unit": "ML_IMPACT_UNIT_GPU_HOURS_PER_DAY",
+        "value": 24,
+        "usdPerDay": "NaN",
+        "gpuHoursPerDay": 24,
+        "text": "1 GPU out of service · 24 GPU-h/day"
+      },
+      "subjects": [
+        {
+          "kind": "ML_SUBJECT_KIND_NODE",
+          "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+          "label": "k3d-ml-fleet-e2e-agent-0"
+        },
+        {
+          "kind": "ML_SUBJECT_KIND_DEVICE",
+          "id": "GPU-00000000-0000-0000-0000-000000000000",
+          "label": "GPU 0"
+        }
+      ],
+      "clusterIds": [
+        "ml-fleet-e2e"
+      ],
+      "state": "ML_FINDING_STATE_OPEN",
+      "firstSeenAt": "2026-11-26T12:00:00Z",
+      "lastSeenAt": "2026-11-26T12:00:00Z",
+      "rule": "A device logged an Xid that needs the node drained: 79 (fallen off the bus), 64, 74, a repeated 95, or 144-150. Reads the DCGM Xid gauge and counters (DCGM_FI_DEV_XID_ERRORS, DCGM_EXP_XID_ERRORS_*) and NVRM Xid kernel lines, over 7d.",
+      "evidenceTable": {
+        "columns": [
+          "GPU",
+          "UUID",
+          "Xids (7d)",
+          "Health score"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "0",
+              "GPU-00000000-0000-0000-0000-000000000000",
+              "Xid 79",
+              "60"
+            ],
+            "subject": {
+              "kind": "ML_SUBJECT_KIND_DEVICE",
+              "id": "GPU-00000000-0000-0000-0000-000000000000",
+              "label": "GPU 0"
+            }
+          }
+        ]
+      },
+      "evidenceFacts": [
+        {
+          "label": "Node",
+          "value": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0"
+        },
+        {
+          "label": "Class",
+          "value": "xid-drain-node"
+        }
+      ],
+      "evidenceEvents": [
+        {
+          "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0/0",
+          "at": "2026-11-26T12:00:00Z",
+          "kind": "ML_EVENT_KIND_XID",
+          "severity": "ML_SEVERITY_CRITICAL",
+          "title": "GPUXid79",
+          "detail": "Node condition GPUProblem is now: True, reason: GPUXid79, message: \"NVRM: Xid (PCI:0000:3b:00): 79, pid=1234, name=python, GPU has fallen off the bus.\"",
+          "subject": {
+            "kind": "ML_SUBJECT_KIND_NODE",
+            "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+            "label": "k3d-ml-fleet-e2e-agent-0"
+          },
+          "source": "npd",
+          "attributes": {
+            "count": "1",
+            "reporter": "kernel-monitor",
+            "xid": "79"
+          }
+        },
+        {
+          "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0/1",
+          "at": "2026-11-26T12:00:00Z",
+          "kind": "ML_EVENT_KIND_XID",
+          "severity": "ML_SEVERITY_CRITICAL",
+          "title": "GPUXid79",
+          "detail": "NVRM: Xid (PCI:0000:3b:00): 79, pid=1234, name=python, GPU has fallen off the bus.",
+          "subject": {
+            "kind": "ML_SUBJECT_KIND_NODE",
+            "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+            "label": "k3d-ml-fleet-e2e-agent-0"
+          },
+          "source": "npd",
+          "attributes": {
+            "count": "1",
+            "reporter": "kernel-monitor",
+            "xid": "79"
+          }
+        }
+      ],
+      "fix": {
+        "kind": "ML_FIX_KIND_COMMAND",
+        "summary": "Cordon and drain the node, then reset the GPU or reboot the node.",
+        "command": "kubectl cordon k3d-ml-fleet-e2e-agent-0"
+      },
+      "verify": "no Xid of this class on the node's devices for 7 days"
+    },
+    {
+      "id": "accel-throttled/ml-fleet-e2e",
+      "ruleId": "accel-throttled",
+      "category": "ML_FINDING_CATEGORY_HEALTH",
+      "severity": "ML_FINDING_SEVERITY_WARNING",
+      "title": "Accelerators throttled by hardware",
+      "summary": "Accelerators throttled by hardware slowdown, HW thermal slowdown or the power brake for more than 1% of the last 24h, or throttled now.",
+      "why": "1 GPU throttled by hardware in ml-fleet-e2e.",
+      "impact": {
+        "unit": "ML_IMPACT_UNIT_GPU_HOURS_PER_DAY",
+        "value": 24,
+        "usdPerDay": "NaN",
+        "gpuHoursPerDay": 24,
+        "text": "24 GPU-h/day"
+      },
+      "subjects": [
+        {
+          "kind": "ML_SUBJECT_KIND_DEVICE",
+          "id": "GPU-00000000-0000-0000-0000-000000000002",
+          "label": "GPU 2"
+        }
+      ],
+      "clusterIds": [
+        "ml-fleet-e2e"
+      ],
+      "state": "ML_FINDING_STATE_OPEN",
+      "lastSeenAt": "2026-11-26T12:00:00Z",
+      "rule": "Accelerators throttled by hardware slowdown, HW thermal slowdown or the power brake for more than 1% of the last 24h, or throttled now. Reads the clock-event reasons bitmask (DCGM_FI_DEV_CLOCK_THROTTLE_REASONS / DCGM_FI_DEV_CLOCKS_EVENT_REASONS) and the violation counters.",
+      "evidenceTable": {
+        "columns": [
+          "Node",
+          "GPU",
+          "UUID",
+          "Reasons now",
+          "Throttled share, 24h"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "k3d-ml-fleet-e2e-agent-0",
+              "2",
+              "GPU-00000000-0000-0000-0000-000000000002",
+              "HW thermal slowdown",
+              "100%"
+            ],
+            "subject": {
+              "kind": "ML_SUBJECT_KIND_DEVICE",
+              "id": "GPU-00000000-0000-0000-0000-000000000002",
+              "label": "GPU 2"
+            }
+          }
+        ]
+      },
+      "fix": {
+        "kind": "ML_FIX_KIND_EXPLAIN",
+        "summary": "Check the node's cooling and power delivery; a single board throttling alone is a hardware fault."
+      },
+      "verify": "no hardware throttle reason on any device for 24h"
+    },
+    {
+      "id": "dcgm-profiling-off/ml-fleet-e2e",
+      "ruleId": "dcgm-profiling-off",
+      "category": "ML_FINDING_CATEGORY_COVERAGE",
+      "severity": "ML_FINDING_SEVERITY_WARNING",
+      "title": "DCGM profiling counters not collected",
+      "summary": "A DCGM exporter whose field set (probe, counters CSV or its release's default) lacks the DCGM_FI_PROF_* activity counters.",
+      "why": "Profiling counters (SM active, tensor): not collected on 32 GPUs across 4 nodes in ml-fleet-e2e.",
+      "impact": {
+        "unit": "ML_IMPACT_UNIT_BLIND_SPOT",
+        "value": "NaN",
+        "usdPerDay": "NaN",
+        "gpuHoursPerDay": "NaN",
+        "text": "blind spot"
+      },
+      "subjects": [
+        {
+          "kind": "ML_SUBJECT_KIND_CLUSTER",
+          "id": "ml-fleet-e2e",
+          "label": "ml-fleet-e2e"
+        }
+      ],
+      "clusterIds": [
+        "ml-fleet-e2e"
+      ],
+      "state": "ML_FINDING_STATE_OPEN",
+      "lastSeenAt": "2026-11-26T12:00:00Z",
+      "rule": "A DCGM exporter whose field set (probe, counters CSV or its release's default) lacks the DCGM_FI_PROF_* activity counters.",
+      "evidenceTable": {
+        "columns": [
+          "Coverage",
+          "State",
+          "Detail"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "Profiling counters (SM active, tensor)",
+              "not collected",
+              "not collected: no device reports DCGM_FI_PROF_SM_ACTIVE or DCGM_FI_PROF_SM_UTIL_RATIO or DCGM_FI_PROF_GR_ENGINE_ACTIVE or DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO or DCGM_FI_PROF_PIPE_TENSOR_ACTIVE or DCGM_FI_PROF_TENSOR_UTIL_RATIO"
+            ],
+            "subject": {
+              "kind": "ML_SUBJECT_KIND_CLUSTER",
+              "id": "ml-fleet-e2e",
+              "label": "ml-fleet-e2e"
+            }
+          }
+        ]
+      },
+      "evidenceFacts": [
+        {
+          "label": "Coverage",
+          "value": "80%"
+        }
+      ],
+      "fix": {
+        "kind": "ML_FIX_KIND_COMMAND",
+        "summary": "Add the PROF fields to their counters CSV (GPU Operator: a ConfigMap named by ClusterPolicy spec.dcgmExporter.config); KCL when forge installed the exporter.",
+        "command": "reliant forge ml discover --context ml-fleet-e2e",
+        "approach": "adopt"
+      },
+      "verify": "Setup shows Profiling counters (SM active, tensor) as adopted"
+    },
+    {
+      "id": "accel-interconnect-off/ml-fleet-e2e",
+      "ruleId": "accel-interconnect-off",
+      "category": "ML_FINDING_CATEGORY_COVERAGE",
+      "severity": "ML_FINDING_SEVERITY_INFO",
+      "title": "PCIe not collected",
+      "summary": "A DCGM exporter whose field set lacks the PCIe replay and throughput fields.",
+      "why": "PCIe: not collected on 32 GPUs across 4 nodes in ml-fleet-e2e.",
+      "impact": {
+        "unit": "ML_IMPACT_UNIT_BLIND_SPOT",
+        "value": "NaN",
+        "usdPerDay": "NaN",
+        "gpuHoursPerDay": "NaN",
+        "text": "blind spot"
+      },
+      "subjects": [
+        {
+          "kind": "ML_SUBJECT_KIND_CLUSTER",
+          "id": "ml-fleet-e2e",
+          "label": "ml-fleet-e2e"
+        }
+      ],
+      "clusterIds": [
+        "ml-fleet-e2e"
+      ],
+      "state": "ML_FINDING_STATE_OPEN",
+      "lastSeenAt": "2026-11-26T12:00:00Z",
+      "rule": "A DCGM exporter whose field set lacks the PCIe replay and throughput fields.",
+      "evidenceTable": {
+        "columns": [
+          "Coverage",
+          "State",
+          "Detail"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "PCIe",
+              "not collected",
+              "not collected: no device reports DCGM_FI_DEV_PCIE_REPLAY_COUNTER or DCGM_FI_DEV_PCIE_REPLAY_TOTAL or DCGM_FI_PROF_PCIE_TX_BYTES or DCGM_FI_DEV_PCIE_TX_THROUGHPUT or DCGM_FI_DEV_PCIE_LINK_GEN"
+            ],
+            "subject": {
+              "kind": "ML_SUBJECT_KIND_CLUSTER",
+              "id": "ml-fleet-e2e",
+              "label": "ml-fleet-e2e"
+            }
+          }
+        ]
+      },
+      "evidenceFacts": [
+        {
+          "label": "Coverage",
+          "value": "80%"
+        }
+      ],
+      "fix": {
+        "kind": "ML_FIX_KIND_COMMAND",
+        "summary": "Add the PCIe fields to their counters CSV.",
+        "command": "reliant forge ml discover --context ml-fleet-e2e",
+        "approach": "adopt"
+      },
+      "verify": "Setup shows PCIe as adopted"
+    },
+    {
+      "id": "accel-unallocated/ml-fleet-e2e",
+      "ruleId": "accel-unallocated",
+      "category": "ML_FINDING_CATEGORY_WASTE",
+      "severity": "ML_FINDING_SEVERITY_INFO",
+      "title": "Schedulable accelerators nothing requests",
+      "summary": "Ready, schedulable nodes with allocatable accelerators and no pod requesting them, at snapshot time.",
+      "why": "31 schedulable GPUs in ml-fleet-e2e have no pod: 744 GPU-h/day if it lasts.",
+      "impact": {
+        "unit": "ML_IMPACT_UNIT_GPU_HOURS_PER_DAY",
+        "value": 744,
+        "usdPerDay": "NaN",
+        "gpuHoursPerDay": 744,
+        "text": "744 GPU-h/day"
+      },
+      "subjects": [
+        {
+          "kind": "ML_SUBJECT_KIND_NODE",
+          "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+          "label": "k3d-ml-fleet-e2e-agent-0"
+        },
+        {
+          "kind": "ML_SUBJECT_KIND_NODE",
+          "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+          "label": "k3d-ml-fleet-e2e-agent-1"
+        },
+        {
+          "kind": "ML_SUBJECT_KIND_NODE",
+          "id": "ml-fleet-e2e/kwok-gpu-0",
+          "label": "kwok-gpu-0"
+        },
+        {
+          "kind": "ML_SUBJECT_KIND_NODE",
+          "id": "ml-fleet-e2e/kwok-gpu-1",
+          "label": "kwok-gpu-1"
+        }
+      ],
+      "clusterIds": [
+        "ml-fleet-e2e"
+      ],
+      "state": "ML_FINDING_STATE_OPEN",
+      "lastSeenAt": "2026-11-26T12:00:00Z",
+      "rule": "Ready, schedulable nodes with allocatable accelerators and no pod requesting them, at snapshot time.",
+      "evidenceTable": {
+        "columns": [
+          "Node",
+          "Allocatable",
+          "Allocated"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "k3d-ml-fleet-e2e-agent-0",
+              "8",
+              "0"
+            ],
+            "subject": {
+              "kind": "ML_SUBJECT_KIND_NODE",
+              "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+              "label": "k3d-ml-fleet-e2e-agent-0"
+            }
+          },
+          {
+            "cells": [
+              "k3d-ml-fleet-e2e-agent-1",
+              "8",
+              "1"
+            ],
+            "subject": {
+              "kind": "ML_SUBJECT_KIND_NODE",
+              "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+              "label": "k3d-ml-fleet-e2e-agent-1"
+            }
+          },
+          {
+            "cells": [
+              "kwok-gpu-0",
+              "8",
+              "0"
+            ],
+            "subject": {
+              "kind": "ML_SUBJECT_KIND_NODE",
+              "id": "ml-fleet-e2e/kwok-gpu-0",
+              "label": "kwok-gpu-0"
+            }
+          },
+          {
+            "cells": [
+              "kwok-gpu-1",
+              "8",
+              "0"
+            ],
+            "subject": {
+              "kind": "ML_SUBJECT_KIND_NODE",
+              "id": "ml-fleet-e2e/kwok-gpu-1",
+              "label": "kwok-gpu-1"
+            }
+          }
+        ]
+      },
+      "fix": {
+        "kind": "ML_FIX_KIND_EXPLAIN",
+        "summary": "If it lasts, scale the pool down with its autoscaler."
+      },
+      "verify": "every schedulable GPU has a pod for 24h"
+    },
+    {
+      "id": "dcgm-nvlink-off/ml-fleet-e2e",
+      "ruleId": "dcgm-nvlink-off",
+      "category": "ML_FINDING_CATEGORY_COVERAGE",
+      "severity": "ML_FINDING_SEVERITY_INFO",
+      "title": "NVLink not collected",
+      "summary": "Multi-GPU NVIDIA nodes whose DCGM exporter lacks NVLink bandwidth or error counters.",
+      "why": "NVLink: not collected on 32 GPUs across 4 nodes in ml-fleet-e2e.",
+      "impact": {
+        "unit": "ML_IMPACT_UNIT_BLIND_SPOT",
+        "value": "NaN",
+        "usdPerDay": "NaN",
+        "gpuHoursPerDay": "NaN",
+        "text": "blind spot"
+      },
+      "subjects": [
+        {
+          "kind": "ML_SUBJECT_KIND_CLUSTER",
+          "id": "ml-fleet-e2e",
+          "label": "ml-fleet-e2e"
+        }
+      ],
+      "clusterIds": [
+        "ml-fleet-e2e"
+      ],
+      "state": "ML_FINDING_STATE_OPEN",
+      "lastSeenAt": "2026-11-26T12:00:00Z",
+      "rule": "Multi-GPU NVIDIA nodes whose DCGM exporter lacks NVLink bandwidth or error counters.",
+      "evidenceTable": {
+        "columns": [
+          "Coverage",
+          "State",
+          "Detail"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "NVLink",
+              "not collected",
+              "not collected: no device reports DCGM_FI_DEV_NVLINK_BANDWIDTH_TOTAL or DCGM_FI_DEV_NVLINK_THROUGHPUT_BYTES_PER_SECOND or DCGM_FI_DEV_NVLINK_CRC_FLIT_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_CRC_DATA_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_REPLAY_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_RECOVERY_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_CRC_ERROR_TOTAL or DCGM_FI_DEV_NVLINK_REPLAY_TOTAL or DCGM_FI_DEV_NVLINK_RECOVERY_TOTAL"
+            ],
+            "subject": {
+              "kind": "ML_SUBJECT_KIND_CLUSTER",
+              "id": "ml-fleet-e2e",
+              "label": "ml-fleet-e2e"
+            }
+          }
+        ]
+      },
+      "evidenceFacts": [
+        {
+          "label": "Coverage",
+          "value": "80%"
+        }
+      ],
+      "fix": {
+        "kind": "ML_FIX_KIND_COMMAND",
+        "summary": "Add the NVLink fields to their counters CSV.",
+        "command": "reliant forge ml discover --context ml-fleet-e2e",
+        "approach": "adopt"
+      },
+      "verify": "Setup shows NVLink as adopted"
+    }
+  ],
+  "coverageRatio": 0.8
+}

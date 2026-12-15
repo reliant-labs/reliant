@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,8 +15,8 @@ import (
 )
 
 // TestProjectMovesGateReachesTheProjectHandler pins the rollout gate for
-// moving a project to another org on the path production takes. dev and demo,
-// as this repo renders them, ship it off. An env's KCL
+// moving a project to another org on the path production takes. dev,
+// as this repo renders it, ships it off. An env's KCL
 // (config_gen.workloadEnvMap for the api root) projects
 // RELIANT_ORGS_PROJECT_MOVES_ENABLED, `server api` loads its ApiServerConfig
 // from it, and app.ProjectOrgRollout (what newProject hands the project
@@ -40,12 +39,11 @@ func TestProjectMovesGateReachesTheProjectHandler(t *testing.T) {
 	}{
 		{"gate_default", "false", false},
 		{"dev_api", "false", false},
-		{"demo_api", "false", false},
 		{"gate_on", "true", true},
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var env map[string]any
-			require.NoError(t, kcleval.Select(context.Background(), fixture, tc.selector, &env, kcl))
+			require.NoError(t, kclSelect(fixture, tc.selector, &env, kcl))
 			got, ok := env[name]
 			require.True(t, ok, "the api server's projected env has no %s: %v", name, env)
 			require.Equal(t, tc.wantEnv, got)

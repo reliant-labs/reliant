@@ -53,6 +53,15 @@ func approvalToProto(a *db.Approval) *reliantv1.Approval {
 	if p := a.ConnectionProposal(); p != nil {
 		proto.ConnectionProposal = proposalToProto(p)
 	}
+	if u := a.SecretUse(); u != nil {
+		proto.SecretUse = secretUseToProto(u)
+	}
+	if c := a.ChangeApproval(); c != nil {
+		proto.ChangeApproval = changeApprovalToProto(c)
+	}
+	fillCard(proto, a)
+	proto.ConnectionGrant = db.ConnectionGrantCardProto(a)
+	proto.SecretRequest = db.SecretRequestCardProto(a)
 
 	return proto
 }
@@ -70,7 +79,7 @@ func (s *Service) ListApprovalsByChat(
 		return nil, err
 	}
 
-	approvals, err := s.deps.Repo.ListPendingApprovalsByChat(ctx, req.Msg.ChatId)
+	approvals, err := s.deps.Approvals.ListPendingApprovalsByChat(ctx, req.Msg.ChatId)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list approvals"))
 	}

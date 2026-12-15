@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // roleMembers answers roles[user][org], fresh, and counts the asks. A user
@@ -86,5 +88,39 @@ func TestRequireOrgAdminRecordsCredentialRefusal(t *testing.T) {
 	_ = RequireOrgAdmin(ctx, "adam", "acme")
 	if bound, refused, ok := CredentialRefusal(ctx); !ok || bound != "globex" || refused != "acme" {
 		t.Fatalf("CredentialRefusal = %q, %q, %v; want globex, acme, true", bound, refused, ok)
+	}
+}
+
+// A project's tags are its owner's to set, and an org admin's while the owner
+// shares it with the org (ProjectTagsDenial).
+func TestProjectTagsDenial(t *testing.T) {
+	acme := "acme"
+	m := roleMembers{roles: map[string]map[string]string{"adam": {"acme": "admin"}, "mia": {"acme": "member"}}}
+	ctx := person(WithMembership(context.Background(), m))
+	shared := &core.Project{ID: "p", UserID: "alice", OrgID: &acme, Visibility: core.VisibilityOrg}
+	private := &core.Project{ID: "q", UserID: "alice", OrgID: &acme}
+	orgless := &core.Project{ID: "r", UserID: "alice", Visibility: core.VisibilityOrg}
+	cases := []struct {
+		name    string
+		ctx     context.Context
+		user    string
+		project *core.Project
+		want    error
+	}{
+		{"owner, shared", ctx, "alice", shared, nil},
+		{"owner, private", ctx, "alice", private, nil},
+		{"admin, shared", ctx, "adam", shared, nil},
+		{"admin, private", ctx, "adam", private, ErrDenied},
+		{"admin, no org", ctx, "adam", orgless, ErrDenied},
+		{"member, shared", ctx, "mia", shared, ErrNotOrgAdmin},
+		{"admin as an agent", WithCredentialKind(WithMembership(context.Background(), m), CredentialKindSoftware), "adam", shared, ErrPersonRequired},
+		{"no project", ctx, "adam", nil, ErrDenied},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ProjectTagsDenial(tc.ctx, tc.user, tc.project); !errors.Is(got, tc.want) || (tc.want == nil && got != nil) {
+				t.Fatalf("ProjectTagsDenial(%q) = %v, want %v", tc.user, got, tc.want)
+			}
+		})
 	}
 }

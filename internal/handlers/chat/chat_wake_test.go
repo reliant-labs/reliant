@@ -7,6 +7,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/api/enums/v1"
@@ -48,7 +51,7 @@ func newAttendedSendFixture(t *testing.T, wakeErr error) (*Service, *wakeRecordi
 	t.Cleanup(cleanup)
 	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Completed())
 	pinned := "daemon-pinned"
-	require.NoError(t, repo.UpdateChatActiveDaemon(ctx, fx.chatID, &pinned))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), fx.chatID, &pinned))
 
 	auth.SetUserJWT("test-user", "user-jwt")
 	t.Cleanup(func() { auth.SetUserJWT("test-user", "") })
@@ -58,7 +61,7 @@ func newAttendedSendFixture(t *testing.T, wakeErr error) (*Service, *wakeRecordi
 	router := &wakeRecordingRouter{Recorder: &toolexectest.Recorder{}, err: wakeErr}
 	svc := &Service{
 		deps: Deps{
-			Repo:        repo,
+			Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),

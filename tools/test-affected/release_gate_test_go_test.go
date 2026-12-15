@@ -1,0 +1,204 @@
+// Copyright (c) 2025 Reliant Labs
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/reliant-labs/forge/pkg/testkit"
+)
+
+// fakeTask is `task test TEST_LANE=<lane> -- [-timeout <d>] <pkg>...` for
+// release-gate.sh's test_go: it logs each invocation and, per package, takes
+// the next outcome (pass, timeout, kill, pglost, fail) from $STATE/<n> (packages numbered
+// in $STATE/names), writing the `go test -json` events forge test capture
+// would store in $FORGE_TEST_RUN/<lane>/results.json.
+const fakeTask = `#!/usr/bin/env bash
+set -u
+lane=; to=300s
+for a in "$@"; do case "$a" in TEST_LANE=*) lane=${a#TEST_LANE=} ;; --) break ;; esac; done
+while [ "$1" != -- ]; do shift; done; shift
+[ "${1:-}" = -timeout ] && { to=$2; shift 2; }
+echo "lane=$lane timeout=$to pkgs=$*" >>"$STATE/log"
+mkdir -p "$FORGE_TEST_RUN/$lane"; out="$FORGE_TEST_RUN/$lane/results.json"; : >"$out"
+rc=0
+for p in "$@"; do
+  n=$(grep -nxF "$p" "$STATE/names" | cut -d: -f1)
+  o=$(head -1 "$STATE/$n"); sed -i 1d "$STATE/$n"
+  case "$o" in
+    pass) echo "{\"Action\":\"pass\",\"Package\":\"$p\",\"Elapsed\":1}" >>"$out" ;;
+    timeout) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestSlow\",\"Output\":\"panic: test timed out after $to\\n\"}" >>"$out"
+             echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Elapsed\":300}" >>"$out"; rc=1 ;;
+    kill) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Output\":\"*** Test killed with quit: ran too long (6m0s).\\n\"}" >>"$out"
+          echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Elapsed\":360}" >>"$out"; rc=1 ;;
+    pglost) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestDB\",\"Output\":\"    db_test.go:9: pgtest: ping forge_test_1: server error: FATAL: the database system is shutting down (SQLSTATE 57P03)\\n\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
+    mixed|passing-signature|package-signature|subtest|passing-sibling)
+          test=TestDB; action=fail
+          [ "$o" != passing-signature ] || action=pass
+          [ "$o" != package-signature ] || test=
+          case "$o" in subtest|passing-sibling) test=TestDB/connection ;; esac
+          [ "$o" != passing-sibling ] || action=pass
+          echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"$test\",\"Output\":\"SQLSTATE 57P03\"}" >>"$out"
+          [ -z "$test" ] || echo "{\"Action\":\"$action\",\"Package\":\"$p\",\"Test\":\"$test\"}" >>"$out"
+          case "$o" in
+            subtest) echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out" ;;
+            passing-sibling) echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB/assertion\"}" >>"$out"
+                             echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out" ;;
+            *) echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestBroken\"}" >>"$out" ;;
+          esac
+          echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
+    fail) echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestBroken\"}" >>"$out"
+          echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
+  esac
+done
+exit $rc
+`
+
+// test_go (scripts/release-gate.sh's test-go step) runs a package with a
+// declared budget alone under it, names a timeout as one and reruns it once,
+// and never reruns a real failure. A step whose only failures were timeouts
+// that passed their rerun passes; the coverage step reads go-timeouts to stay
+// unjudged. A failure that is not a timeout is named with its failed tests in
+// go-failures, the record's go_failures, so a red record says what failed.
+func TestReleaseGateTestGoBudgetsAndTimeouts(t *testing.T) {
+	testkit.Slow(t, "runs release-gate.sh's test_go in bash against a fake task",
+		testkit.Inputs("scripts/release-gate.sh"))
+	b, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "release-gate.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fns []string
+	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "pg_lost_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_lane", "test_go_failed", "test_go"} {
+		fn := regexp.MustCompile(`(?s)\n` + name + `\(\) \{[^\n]*\}\n|\n` + name + `\(\) \{\n.*?\n\}\n`).FindString(string(b))
+		if fn == "" {
+			t.Fatalf("release-gate.sh has no %s function", name)
+		}
+		fns = append(fns, fn)
+	}
+	const slow, a, c = "example.com/slow", "example.com/a", "example.com/c"
+	for _, tc := range []struct {
+		name     string
+		outcomes map[string]string // package -> its outcomes, in order
+		wantOK   bool
+		wantLog  []string // invocations, in order
+		timeouts string   // go-timeouts
+		reruns   string   // go-reruns
+		failures string   // go-failures
+	}{
+		{"green: the budgeted package runs alone under its budget",
+			map[string]string{slow: "pass", a: "pass", c: "pass"}, true,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", ""},
+		{"a timeout whose one rerun passes is green",
+			map[string]string{slow: "pass", a: "timeout pass", c: "pass"}, true,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a budgeted package's rerun keeps its budget; timing out twice is red, named as a timeout",
+			map[string]string{slow: "timeout timeout", a: "pass", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=600s pkgs=" + slow}, slow, `{"` + slow + `":"TIMEOUT"}`, ""},
+		{"a real failure is never rerun, and a passing rerun does not hide it",
+			map[string]string{slow: "pass", a: "timeout pass", c: "fail"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, `{"` + c + `":["TestBroken"]}`},
+		{"a failure with no timeout is not rerun, and is named with its failed test",
+			map[string]string{slow: "pass", a: "fail", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken"]}`},
+		{"a timeout whose rerun fails is named with the rerun's failed test",
+			map[string]string{slow: "pass", a: "timeout fail", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"FAIL"}`, `{"` + a + `":["TestBroken"]}`},
+		{"a killed test binary whose one rerun passes is green",
+			map[string]string{slow: "pass", a: "kill pass", c: "pass"}, true,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a second kill stays red and is named as a timeout",
+			map[string]string{slow: "pass", a: "kill kill", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, a, `{"` + a + `":"TIMEOUT"}`, ""},
+		{"a passing rerun of a killed test binary does not hide an unrelated failure",
+			map[string]string{slow: "pass", a: "kill pass", c: "fail"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, `{"` + c + `":["TestBroken"]}`},
+		{"a package that lost the shared test Postgres is rerun once, and its passing rerun is green",
+			map[string]string{slow: "pass", a: "pglost pass", c: "pass"}, true,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"mixed failures in one package are never rerun, even if a rerun would pass",
+			map[string]string{slow: "pass", a: "mixed pass", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken","TestDB"]}`},
+		{"a passing test's shutdown output cannot explain another test's failure",
+			map[string]string{slow: "pass", a: "passing-signature pass", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken"]}`},
+		{"package output cannot explain a failed test",
+			map[string]string{slow: "pass", a: "package-signature pass", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken"]}`},
+		{"a failed subtest's shutdown output explains its parent failure",
+			map[string]string{slow: "pass", a: "subtest pass", c: "pass"}, true,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a passing subtest's shutdown output cannot explain a failed sibling",
+			map[string]string{slow: "pass", a: "passing-sibling pass", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestDB"]}`},
+		{"a package that lost the shared test Postgres and fails its rerun stays red",
+			map[string]string{slow: "pass", a: "pglost fail", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"FAIL"}`, `{"` + a + `":["TestBroken","TestDB"]}`},
+		{"a lost shared test Postgres does not hide an unrelated failure",
+			map[string]string{slow: "pglost pass", a: "pass", c: "fail"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=600s pkgs=" + slow}, "", `{"` + slow + `":"PASS"}`, `{"` + c + `":["TestBroken"]}`},
+		{"a killed test binary whose rerun fails stays red with its failed test",
+			map[string]string{slow: "pass", a: "kill fail", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"FAIL"}`, `{"` + a + `":["TestBroken"]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			state, bin, run, l := filepath.Join(dir, "state"), filepath.Join(dir, "bin"), filepath.Join(dir, "run"), filepath.Join(dir, "L")
+			for _, d := range []string{state, bin, run, l, filepath.Join(dir, "scripts")} {
+				if err := os.MkdirAll(d, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write := func(path, body string, mode os.FileMode) {
+				t.Helper()
+				if err := os.WriteFile(path, []byte(body), mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(filepath.Join(bin, "task"), fakeTask, 0o755)
+			// `go list <import paths>` prints them back.
+			write(filepath.Join(bin, "go"), "#!/usr/bin/env bash\n[ \"$1\" = list ] && shift && printf '%s\\n' \"$@\"\n", 0o755)
+			write(filepath.Join(dir, "scripts", "go-test-budgets.txt"), "# budgets\n"+slow+" 600 a reason, with words\n", 0o644)
+			names := []string{a, c, slow}
+			write(filepath.Join(state, "names"), strings.Join(names, "\n")+"\n", 0o644)
+			for i, p := range names {
+				write(filepath.Join(state, string(rune('1'+i))), strings.ReplaceAll(tc.outcomes[p], " ", "\n")+"\n", 0o644)
+			}
+			cmd := exec.Command("bash", "-c", strings.Join(fns, "")+"\ntest_go \"$@\"", "bash", a, slow, c)
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "STATE="+state, "FORGE_TEST_RUN="+run, "L="+l)
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != tc.wantOK {
+				t.Fatalf("test_go: err=%v, want ok=%v:\n%s", err, tc.wantOK, out)
+			}
+			log, _ := os.ReadFile(filepath.Join(state, "log"))
+			if got := strings.Split(strings.TrimSpace(string(log)), "\n"); strings.Join(got, "\n") != strings.Join(tc.wantLog, "\n") {
+				t.Fatalf("invocations:\n%s\nwant:\n%s\noutput:\n%s", strings.Join(got, "\n"), strings.Join(tc.wantLog, "\n"), out)
+			}
+			read := func(name string) string {
+				b, _ := os.ReadFile(filepath.Join(l, name))
+				return strings.TrimSpace(string(b))
+			}
+			if got := read("go-timeouts"); got != tc.timeouts {
+				t.Errorf("go-timeouts = %q, want %q", got, tc.timeouts)
+			}
+			if got := read("go-reruns"); got != tc.reruns {
+				t.Errorf("go-reruns = %q, want %q", got, tc.reruns)
+			}
+			if got := read("go-failures"); got != tc.failures {
+				t.Errorf("go-failures = %q, want %q", got, tc.failures)
+			}
+			if tc.failures != "" && !strings.Contains(string(out), "test-go: FAILED (not a timeout): ") {
+				t.Errorf("a failure is named as one:\n%s", out)
+			}
+			if tc.timeouts != "" && !strings.Contains(string(out), "TIMED OUT (host/budget, not a test failure): "+tc.timeouts) {
+				t.Errorf("a timeout is named as one:\n%s", out)
+			}
+		})
+	}
+}

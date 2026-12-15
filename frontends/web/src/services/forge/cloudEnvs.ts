@@ -49,6 +49,7 @@ import {
 } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import {
   DeployService,
+  RetainedResourceKind,
   type DeploymentStatus,
   type GetDeploymentStatusResponse,
 } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
@@ -210,16 +211,14 @@ function observedStateOf(state: DeployObservedState | undefined): string {
   return (DeployObservedState[state] ?? "unknown").toLowerCase();
 }
 
-// DEPLOY_SUSPEND_REASON_CLAIMABLE_EXPIRED = 4 on the control plane. The vendored
-// proto (proto-vendor/controlplane) does not carry it until the next re-vendor, so
-// the wire value is named here; swap for DeploySuspendReason.CLAIMABLE_EXPIRED then.
-const CLAIMABLE_EXPIRED_WIRE_VALUE = 4;
-
-function suspendReasonOf(reason: DeploySuspendReason | undefined): string {
+export function suspendReasonOf(reason: DeploySuspendReason | undefined): string {
   if (reason === DeploySuspendReason.OWNER) return "owner";
   if (reason === DeploySuspendReason.NO_COMPUTE_PLAN) return "no_compute_plan";
   if (reason === DeploySuspendReason.BILLING_LAPSED) return "billing_lapsed";
-  if ((reason as number | undefined) === CLAIMABLE_EXPIRED_WIRE_VALUE) return "claimable_expired";
+  if (reason === DeploySuspendReason.CLAIMABLE_EXPIRED) return "claimable_expired";
+  // Scale-to-zero: the platform holds it at zero because nothing used it. Still
+  // observed SUSPENDED, so a client that predates the reason reads a stop.
+  if (reason === DeploySuspendReason.SLEEPING) return "sleeping";
   return "unspecified";
 }
 
@@ -379,6 +378,30 @@ export async function setEnvironmentRunState(transport: Transport, environmentId
   await client(transport).setEnvironmentRunState({ environmentId, runState: runStateEnum(state) });
 }
 
+/** What DeployService.WakeEnvironment recorded. */
+export interface WakeOutcome {
+  /** False when nothing in the environment was asleep or waking: the call changed nothing. */
+  sleeping: boolean;
+  /** Workloads this call moved from asleep to waking. */
+  woken: number;
+  /** Workloads already waking (a visitor's request, a deploy or another wake got there first). */
+  alreadyWaking: number;
+  /** The environment's databases and key-value stores were asleep too: about a minute, not seconds. */
+  data: boolean;
+}
+
+/**
+ * Wake every workload of an environment the platform put to sleep for
+ * inactivity. It only undoes sleep: an owner's stop, a billing hold or an
+ * expired unclaimed deploy is refused (FailedPrecondition, the hold named in
+ * the message) and nothing is written. It returns once the wake is recorded;
+ * GetStatus shows the workloads coming up.
+ */
+export async function wakeEnvironment(transport: Transport, environmentId: string): Promise<WakeOutcome> {
+  const res = await client(transport).wakeEnvironment({ environmentId });
+  return { sleeping: res.sleeping, woken: res.woken, alreadyWaking: res.alreadyWaking, data: res.data };
+}
+
 /**
  * Stop or start ONE hosted workload's deployment: its RUN STATE (running or
  * suspended), which DeployService.Scale carries. Not a replica count — forge's
@@ -491,6 +514,13 @@ export interface RetainedDatabase {
   /** Provisioned storage across all instances, in GiB. */
   storageGib: number;
   retainedAt?: string;
+  /**
+   * What was kept: a managed database, or a durable managed key-value store
+   * (its volume and credential; `databaseName` is then the store's name). A
+   * server that predates key-value stores does not say, and keeps databases
+   * only. Absent reads as a database.
+   */
+  kind?: "database" | "key_value_store";
 }
 
 /** Every retained database of the org (`orgId`, null for none), across its apps. */
@@ -506,6 +536,7 @@ export async function listRetainedDatabases(transport: Transport, orgId: string 
       databaseName: row.databaseName,
       storageGib: Number(row.storageGib),
       retainedAt: toISO(row.retainedAt),
+      kind: row.resourceKind === RetainedResourceKind.KEY_VALUE_STORE ? ("key_value_store" as const) : ("database" as const),
     }));
 }
 

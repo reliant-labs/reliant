@@ -5,6 +5,9 @@ import (
 	"context"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"connectrpc.com/connect"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/workflowservice/v1"
@@ -114,7 +117,7 @@ func TestSendMessage_RunningWorkflowWakesTargetThread(t *testing.T) {
 	}
 	service := &Service{
 		deps: Deps{
-			Repo:        repo,
+			Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
@@ -163,7 +166,7 @@ func TestSendMessage_PausedWorkflowWakesTargetThreadOnResume(t *testing.T) {
 	}
 	service := &Service{
 		deps: Deps{
-			Repo:        repo,
+			Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
@@ -209,7 +212,7 @@ func TestSendMessage_NewRunDoesNotWake(t *testing.T) {
 	}
 	service := &Service{
 		deps: Deps{
-			Repo:        repo,
+			Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
@@ -247,7 +250,7 @@ func TestSendMessage_WakeFailureStillSavesMessage(t *testing.T) {
 	}
 	service := &Service{
 		deps: Deps{
-			Repo:        repo,
+			Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),

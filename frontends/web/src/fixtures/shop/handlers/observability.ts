@@ -9,8 +9,8 @@
  * encoded into the proto messages: each handler decodes the request into the
  * console's model, asks the story's model, and encodes the answer. So the demo host
  * runs the console's REAL client — api.ts, its mappers, the read scheduler —
- * over the mock transport, and swapping in the demo-data gateway
- * (Forge/Demo/demoTransport.ts, `passthrough: "first"`) is a config flip, not new code.
+ * over the mock transport, and swapping in a demo-data gateway
+ * (app.ts createShopAppTransport's `passthrough`) is a config flip, not new code.
  *
  * Every ObservabilityService read the console makes is served here
  * (telemetry, panels, workloads, the service graph, metrics, release health,
@@ -56,7 +56,7 @@ import {
   type QueryScope,
   type SearchLogsRequest,
 } from "@/gen/controlplane/services/observability/v1/observability_pb";
-import { DeclaredSpecGap as WireDeclaredSpecGap, WorkloadKind as WireWorkloadKind } from "@/gen/controlplane/controlplane/v1/deploy_pb";
+import { DeclaredSpecGap as WireDeclaredSpecGap, DeploySuspendReason as WireDeploySuspendReason, WorkloadKind as WireWorkloadKind } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import type { ReleaseFindingCode, ReleaseHealth, ServiceWindowStats } from "@/services/controlPlane/observability/deliveryTypes";
 import type { GraphEdge, GraphNode, GraphQuality } from "@/services/controlPlane/observability/graphTypes";
 import type { MetricCatalogEntry, MetricKind } from "@/services/controlPlane/observability/metricsTypes";
@@ -83,6 +83,7 @@ import type {
   WorkloadKind,
   WorkloadMetric,
   WorkloadReleaseBasis,
+  WorkloadSuspendReason,
 } from "@/services/controlPlane/observability/types";
 
 import forgeDashboardsRaw from "../model/forge-dashboards.json?raw";
@@ -90,6 +91,7 @@ import { createShopApi } from "../model/shopApi";
 import { demoNow } from "../shopStory";
 import { completed } from "./defaults";
 import { alertingHandlers } from "./alerting";
+import { genaiContentHandlers } from "./genaiContent";
 import { observabilityBillingHandlers } from "./observabilityBilling";
 import { dashboardsHandlers } from "./dashboards";
 import { deliveryHandlers } from "./delivery";
@@ -141,6 +143,9 @@ export function modelScope(scope: QueryScope | undefined, clock: PackClock = dem
     services: [...(scope?.services ?? [])],
   };
 }
+
+/** The window a paged read was answered over, echoed as control-plane echoes it, for the next page to ask again. */
+const effectiveRange = (window: TimeWindow) => ({ start: ts(window.startMs), end: ts(window.endMs) });
 
 /** SearchLogs' query back into what the reader typed and the trace/span it is scoped to (api.ts composeLogQuery). */
 export function splitLogQuery(query: string): { query: string; traceId?: string; spanId?: string } {
@@ -244,13 +249,15 @@ export function observabilityHandlers(fixtures: ObservabilityApi = createShopApi
   return {
     ...observabilityServiceHandlers(fixtures, clock),
     ...alertingHandlers(fixtures, { clock }),
-    ...deliveryHandlers(fixtures),
+    ...deliveryHandlers(fixtures, { clock }),
     ...issuesHandlers(fixtures, { clock }),
     ...userHandlers(fixtures),
     ...rumHandlers(fixtures, { clock }),
     ...dashboardsHandlers(fixtures),
     // The demo has no billing: answered as a control plane without the billing API.
     ...observabilityBillingHandlers(),
+    // No shop environment captures GenAI content: answered CAPTURE_OFF, as control-plane would.
+    ...genaiContentHandlers(fixtures),
   };
 }
 
@@ -279,6 +286,7 @@ function observabilityServiceHandlers(fixtures: ObservabilityApi, clock: PackClo
         nextPageToken: res.nextCursor,
         red: res.red ? wireRed(res.red) : undefined,
         redGroups: res.redGroups.map((g) => ({ group: { ...g.group }, red: wireRed(g.red) })),
+        effectiveTimeRange: effectiveRange(scope.window),
       });
     },
     [TELEMETRY_RPCS.getTrace]: async (req: GetTraceRequest) => {
@@ -306,7 +314,7 @@ function observabilityServiceHandlers(fixtures: ObservabilityApi, clock: PackClo
         limit: req.pageSize,
         cursor: req.pageToken || undefined,
       });
-      return create(SearchLogsResponseSchema, { logs: res.records.map(wireLog), nextPageToken: res.nextCursor });
+      return create(SearchLogsResponseSchema, { logs: res.records.map(wireLog), nextPageToken: res.nextCursor, effectiveTimeRange: effectiveRange(scope.window) });
     },
     [TELEMETRY_RPCS.getServiceOverview]: async (req: GetServiceOverviewRequest) => {
       const scope = modelScope(req.scope, clock);
@@ -511,6 +519,14 @@ const WIRE_CAUSE: Record<WorkloadCause, WireWorkloadCause> = {
   platform: WireWorkloadCause.PLATFORM,
   undetermined: WireWorkloadCause.UNDETERMINED,
 };
+const WIRE_SUSPEND_REASON: Record<WorkloadSuspendReason, WireDeploySuspendReason> = {
+  unspecified: WireDeploySuspendReason.UNSPECIFIED,
+  owner: WireDeploySuspendReason.OWNER,
+  no_compute_plan: WireDeploySuspendReason.NO_COMPUTE_PLAN,
+  billing_lapsed: WireDeploySuspendReason.BILLING_LAPSED,
+  claimable_expired: WireDeploySuspendReason.CLAIMABLE_EXPIRED,
+  sleeping: WireDeploySuspendReason.SLEEPING,
+};
 const WIRE_BASIS: Record<WorkloadReleaseBasis, WireWorkloadReleaseBasis> = {
   digest: WireWorkloadReleaseBasis.DIGEST,
   promotion: WireWorkloadReleaseBasis.PROMOTION,
@@ -603,6 +619,7 @@ function wireWorkload(w: Workload) {
     healthReason: w.healthReason,
     healthCause: WIRE_CAUSE[w.healthCause],
     healthDetail: w.healthDetail,
+    suspendReason: WIRE_SUSPEND_REASON[w.suspendReason ?? "unspecified"],
     readyReplicas: nullable(w.readyReplicas),
     desiredReplicas: nullable(w.desiredReplicas),
     releaseVersion: w.releaseVersion,

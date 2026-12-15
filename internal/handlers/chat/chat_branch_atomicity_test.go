@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -17,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
@@ -60,7 +63,7 @@ func setupBranchAtomicitySource(t *testing.T, repo *db.Repo, ctx context.Context
 		UpdatedAt: now,
 	}))
 
-	threadsSvc := threads.New(threads.Deps{Repo: repo, Chats: chataccess.NewFromORM(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
+	threadsSvc := threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Chats: chataccess.NewFromORM(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
 	_, _, _, err := threadsSvc.CreateWorkflowWithThread(ctx, threads.CreateWorkflowWithThreadOpts{
 		Workflow: &db.Workflow{
 			ID:           chatID,
@@ -117,10 +120,10 @@ func TestBranchChat_AtomicOnMidTransactionFailure(t *testing.T) {
 
 	sourceChatID, msgID := setupBranchAtomicitySource(t, repo, ctx, projectID)
 
-	failingRepo := &branchAtomicityRepo{Repository: repo, shouldFail: true}
+	failingRepo := &branchAtomicityRepo{Repository: rowreads.WithRepo(repo), shouldFail: true}
 	service := &Service{
 		deps: Deps{
-			Repo: failingRepo, Chats: chataccesstest.For(repo),
+			Writer: testMessageWriter(repo), Repo: failingRepo, Chats: chataccesstest.For(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
@@ -154,6 +157,61 @@ func TestBranchChat_AtomicOnMidTransactionFailure(t *testing.T) {
 	}
 }
 
+// The branch note is written in BranchChat's transaction: a note write that
+// fails after saving leaves neither the note nor the branch behind.
+func TestBranchChat_NoteFailureRollsBackTheBranch(t *testing.T) {
+	t.Parallel()
+
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+
+	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
+	projectID := "test-project-branch-note-" + uuid.NewString()
+	now := time.Now().UTC()
+	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		ID: projectID, UserID: "test-user", Name: "Branch Note Project", Path: t.TempDir(),
+		CreatedAt: now, UpdatedAt: now, LastActive: now,
+	}))
+	sourceChatID, msgID := setupBranchAtomicitySource(t, repo, ctx, projectID)
+
+	role := rowreads.WithRepo(repo)
+	real := testMessageWriter(repo)
+	var branchChatID string
+	writer := &MockMessageWriter{SaveMessageToThreadFunc: func(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error) {
+		branchChatID = chatID
+		if _, err := real.SaveMessageToThread(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("injected failure after the note was saved")
+	}}
+	service := &Service{
+		deps: Deps{
+			Writer: writer, Repo: role, Chats: chataccesstest.For(repo), Projects: projectaccesstest.For(repo),
+			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
+			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
+			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
+			Questions: &MockQuestions{}, Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
+		},
+		threads: threads.New(threads.Deps{Repo: role, AmbientMemory: store.NewThreadExtStore(repo.ORM())}),
+	}
+
+	before, err := store.ListChats(ctx, repo.ORM(), db.ChatFilters{ProjectID: &projectID})
+	require.NoError(t, err)
+
+	_, err = service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{ChatId: sourceChatID, MessageId: msgID}))
+	require.Error(t, err)
+
+	chats, err := store.ListChats(ctx, repo.ORM(), db.ChatFilters{ProjectID: &projectID})
+	require.NoError(t, err)
+	require.Len(t, chats, len(before), "no branch chat survives")
+	require.NotEmpty(t, branchChatID, "the note was written")
+	messages, err := repo.ListMessages(ctx, branchChatID, db.MessageListOptions{})
+	require.NoError(t, err)
+	require.Empty(t, messages, "the note saved before the failure rolled back with the branch")
+}
+
 // TestBranchChat_SucceedsWithoutInjectedFailure is the control for
 // TestBranchChat_AtomicOnMidTransactionFailure: with the injected failure
 // disabled, branching must succeed and leave a consistent branch chat +
@@ -180,10 +238,10 @@ func TestBranchChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 
 	sourceChatID, msgID := setupBranchAtomicitySource(t, repo, ctx, projectID)
 
-	failingRepo := &branchAtomicityRepo{Repository: repo, shouldFail: false}
+	failingRepo := &branchAtomicityRepo{Repository: rowreads.WithRepo(repo), shouldFail: false}
 	service := &Service{
 		deps: Deps{
-			Repo: failingRepo, Chats: chataccesstest.For(repo),
+			Writer: testMessageWriter(repo), Repo: failingRepo, Chats: chataccesstest.For(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
@@ -191,7 +249,15 @@ func TestBranchChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 		},
-		threads: threads.New(threads.Deps{Repo: failingRepo, AmbientMemory: store.NewThreadExtStore(repo.ORM())}),
+		threads: threads.New(threads.Deps{
+			Repo:          failingRepo,
+			Chats:         chataccesstest.For(repo),
+			Messages:      store.NewMessageExtStore(repo.ORM()),
+			Senders:       store.NewThreadExtStore(repo.ORM()),
+			AmbientMemory: store.NewThreadExtStore(repo.ORM()),
+			Signaler:      &threads.MockTemporalSignaler{},
+			ToolCanceler:  &threads.MockToolCanceler{},
+		}),
 	}
 
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
@@ -210,7 +276,7 @@ func TestBranchChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 	require.NoError(t, wfErr)
 	require.NotNil(t, wf, "forked root workflow should exist for the branched chat")
 
-	thread, threadErr := repo.GetThread(ctx, branchChatID)
+	thread, threadErr := store.GetThread(ctx, repo.ORM(), branchChatID)
 	require.NoError(t, threadErr)
 	require.NotNil(t, thread, "forked root thread should exist for the branched chat")
 

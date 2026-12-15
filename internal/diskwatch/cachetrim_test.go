@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -331,7 +332,12 @@ func TestTrimCaches_UrgentEntrypoint(t *testing.T) {
 	m.w.ConfigureCacheTrim(CacheTrimConfig{RatePerSec: 1 << 20, UrgentFactor: 0.5,
 		Npm: CacheBudget{Min: 16 * unit, Max: 16 * unit, Target: 1, MinAge: time.Hour}})
 	var reaperRuns atomic.Int32
-	m.w.reaper.run = func(context.Context, string) (reaperRun, error) { reaperRuns.Add(1); return reaperRun{}, nil }
+	var pressured []bool
+	m.w.reaper.run = func(_ context.Context, _ string, pressure bool) (reaperRun, error) {
+		reaperRuns.Add(1)
+		pressured = append(pressured, pressure)
+		return reaperRun{}, nil
+	}
 
 	// Not urgent: 20 entries against a budget of 16 → down to 16.
 	if r := m.w.TrimCaches(context.Background(), false).Caches[0]; r.Removed != 4 {
@@ -344,6 +350,10 @@ func TestTrimCaches_UrgentEntrypoint(t *testing.T) {
 	}
 	if reaperRuns.Load() != 2 {
 		t.Fatalf("reaper ran %d times, want once per TrimCaches", reaperRuns.Load())
+	}
+	// Only the urgent trim (the disk guard's) asks forge for its pressure pass.
+	if !slices.Equal(pressured, []bool{false, true}) {
+		t.Fatalf("reaper passes asked for pressure %v, want [false true] (routine, then urgent)", pressured)
 	}
 	var kept []int
 	for i, p := range paths {
@@ -361,7 +371,7 @@ func TestTrimCaches_UrgentEntrypoint(t *testing.T) {
 func TestTrimCaches_SingleFlight(t *testing.T) {
 	m := newTrimMachine(t, 100*GiB, CacheTrimConfig{})
 	var inFlight, maxInFlight atomic.Int32
-	m.w.reaper.run = func(context.Context, string) (reaperRun, error) {
+	m.w.reaper.run = func(context.Context, string, bool) (reaperRun, error) {
 		n := inFlight.Add(1)
 		for {
 			cur := maxInFlight.Load()
@@ -396,7 +406,7 @@ func TestTrimCaches_SingleFlight(t *testing.T) {
 }
 
 func TestTrimNativeCaches_RefusesTheRealMachineUnderTest(t *testing.T) {
-	w := New(Options{noDocker: true, reaper: func(context.Context, string) (reaperRun, error) { return reaperRun{}, nil }})
+	w := New(Options{noDocker: true, reaper: func(context.Context, string, bool) (reaperRun, error) { return reaperRun{}, nil }})
 	if out := w.trimNativeCaches(context.Background(), true, true, "test"); out != nil {
 		t.Fatalf("trimmed this machine's real caches from a test: %+v", out)
 	}

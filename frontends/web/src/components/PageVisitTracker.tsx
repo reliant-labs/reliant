@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { privacyConsentKnown, subscribePrivacyConsent } from "../hooks/privacy-queries";
 import { trackEvent } from "../lib/analytics";
+import { demoLayerRequested } from "../lib/demoLayer";
+import { getBrandEntry, getShell } from "../lib/shell";
 import { routeTemplate } from "../lib/pageVisit";
 import { consolePageOf } from "./Forge/Console/paths";
 import { isSampleApp } from "./Forge/Sample/sampleApp";
@@ -24,7 +26,22 @@ import { isSampleApp } from "./Forge/Sample/sampleApp";
  * A page of the forge tour's sample app (Forge/Sample/sampleApp.ts) carries
  * `sample: "true"`: its template is a real console page's, and a funnel must
  * be able to tell a tour's visit from a person's own app.
+ *
+ * On the public demo's layer (lib/demoLayer.ts) nothing is held: the saved
+ * settings there are the sample user's, not the visitor's, whose consent is
+ * the demo's notice and their browser (analytics.ts decides it per event).
  */
+/**
+ * Which brand this page load wears and what chose it, on EVERY visit (both
+ * brands), so a funnel can split forge-journey visitors now that one
+ * service.name, `reliant-web`, covers every host. Named `brand_journey`, not
+ * `journey`: the first visit's `journey` is the landing picker's choice
+ * (forgeEntry: forge|workflows), which is a different fact.
+ */
+function brandProps(): Record<string, string> {
+  return { brand_journey: demoLayerRequested() ? "demo" : getShell(), brand_entry: getBrandEntry() };
+}
+
 /** Visits held while consent loads; a signed-out stretch keeps only the latest. */
 const MAX_HELD_VISITS = 20;
 
@@ -59,12 +76,13 @@ export function PageVisitTracker({ firstVisitProps }: { firstVisitProps?: Record
     const pathname = visit.slice(0, visit.indexOf("\n"));
     const props = {
       ...(previous.current ? {} : firstVisitProps),
+      ...brandProps(),
       pageName: template,
       ...(previous.current ? { previousPage: previous.current } : {}),
       ...(isSampleApp(consolePageOf(pathname)?.project) ? { sample: "true" } : {}),
     };
     previous.current = template;
-    if (privacyConsentKnown()) {
+    if (demoLayerRequested() || privacyConsentKnown()) {
       trackEvent("page_visited", props);
     } else {
       held.current.push(props);

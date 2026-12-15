@@ -25,7 +25,7 @@
  *     issues across them (ListIssues with project_ids).
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { useApps } from "@/hooks/apps-queries";
@@ -81,11 +81,16 @@ export const VERDICT_WORDS = VERDICT_LABEL;
 
 const OVERVIEW_PAGE = { kind: "overview" } as const;
 
+interface OverviewHeaderProps {
+  headerActions?: ReactNode;
+  headerNavigation?: ReactNode;
+}
+
 /** The Overview of the projects the shell shows, outside the console (the Projects page's Home). */
-export function ProjectsOverview() {
+export function ProjectsOverview(header: OverviewHeaderProps) {
   const several = useSeveralApps();
   if (!several) return null;
-  return <ProjectsOverviewPage page={OVERVIEW_PAGE} apps={several.apps} mode={several.mode} />;
+  return <ProjectsOverviewPage page={OVERVIEW_PAGE} apps={several.apps} mode={several.mode} {...header} />;
 }
 
 /** QueryScope takes at most this many environments, and project_ids at most this many projects. */
@@ -211,7 +216,7 @@ const titleCase = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 // ── The page ────────────────────────────────────────────────────────────────
 
 /** The Overview's aggregate page: the scorecard of the projects in scope, then their releases and top errors. */
-export function ProjectsOverviewPage({ page, apps, mode }: AggregatePageProps) {
+export function ProjectsOverviewPage({ page, apps, mode, headerActions, headerNavigation }: AggregatePageProps & OverviewHeaderProps) {
   const search = useSearch({ strict: false }) as { range?: string; env?: string };
   const navigate = useNavigate();
   const window = overviewWindow(search.range);
@@ -236,8 +241,12 @@ export function ProjectsOverviewPage({ page, apps, mode }: AggregatePageProps) {
           <p className="mt-1 text-ui text-ink-muted" data-testid="aggregate-scope">
             {active.length} active of {total}. {titleCase(env)} over the last {WINDOW_WORDS[window]}, tests and coverage on each default branch, cost month to date.
           </p>
+          {headerNavigation && <div className="mt-2 flex flex-wrap items-center gap-4 text-ui">{headerNavigation}</div>}
         </div>
-        <SegmentedControl<OverviewWindow> label="Window" value={window} options={WINDOW_OPTIONS} onChange={setWindow} testId="overview-window" />
+        <div className="flex flex-wrap items-center gap-2">
+          {headerActions}
+          <SegmentedControl<OverviewWindow> label="Window" value={window} options={WINDOW_OPTIONS} onChange={setWindow} testId="overview-window" />
+        </div>
       </div>
       <Scorecard
         rows={active}
@@ -288,7 +297,7 @@ function useScorecardData(apps: readonly SeveralApp[], mode: "many" | "all", env
       out.push({ scope, range: window, panel: figuresPanel });
       out.push({ scope, range: window, panel: trendPanel });
       // The window before is compared for 24 hours only: the week before a week is past what traces keep.
-      out.push({ scope, range: window, panel: priorPanel, options: { offsetKey: "prior", offsetMs: () => length, enabled: window === "24h" } });
+      out.push({ scope, range: window, panel: priorPanel, options: { offset: { endsAgoMs: length }, enabled: window === "24h" } });
     });
     return { reads: out, readAt: at };
   }, [scopes, window, figuresPanel, trendPanel, priorPanel, length]);

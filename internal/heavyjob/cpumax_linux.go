@@ -76,6 +76,16 @@ type cpuCap struct {
 	fd int
 }
 
+// inheritedCPUCap is the cpu.max this process already runs under
+// (inheritedCPUs of its own cgroup), which no share it exports may exceed.
+func inheritedCPUCap() (float64, bool) {
+	rel, why := ownCgroup("/proc/self/cgroup")
+	if why != "" {
+		return 0, false
+	}
+	return inheritedCPUs(cgroupFS, rel)
+}
+
 // limitCPU caps the command this wrapper is about to start at share CPUs.
 func limitCPU(share int) *cpuCap { return limitCPUAt("/proc/self/cgroup", cgroupFS, share) }
 

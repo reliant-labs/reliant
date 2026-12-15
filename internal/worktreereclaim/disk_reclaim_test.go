@@ -33,6 +33,7 @@ func archive(t *testing.T, path, id string, at time.Time) {
 // worktree.ensure restores it if the row is revived) and reclaimed, and one
 // with work only it holds is proposed, never deleted.
 func TestSweepReclaimsArchivedCheckoutsTheProtocolLeft(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "~120 git processes")
 	s := newSweepFixture(t)
@@ -45,7 +46,10 @@ func TestSweepReclaimsArchivedCheckoutsTheProtocolLeft(t *testing.T) {
 	write(t, filepath.Join(work, "wip.txt"), "only here\n")
 	archive(t, work, "row-work", now.Add(-48*time.Hour))
 
-	rep := s.r.SweepMachine(context.Background(), s.opts(SweepOn))
+	// The approval path, which only a pass with auto-capture off takes.
+	opts := s.opts(SweepOn)
+	opts.CaptureIdle = -1
+	rep := s.r.SweepMachine(context.Background(), opts)
 	e := entryFor(t, rep, stale)
 	if e.Outcome != OutcomeReclaimed || e.CaptureRef == "" || exists(stale) {
 		t.Fatalf("archived, clean and pushed, past the grace: %+v exists=%v; want reclaimed with a capture", e, exists(stale))
@@ -69,6 +73,7 @@ func TestSweepReclaimsArchivedCheckoutsTheProtocolLeft(t *testing.T) {
 // moves were recorded, is retired, not held as used after its archive
 // forever. A change at the root after that put-back still counts.
 func TestRetirementForgivesALegacyRollbackOfItsOwn(t *testing.T) {
+	requireOpenat2(t)
 	t.Parallel()
 	heavyUnderShort(t, "a multi-repo workspace through a full retirement (~80 git processes)")
 	for _, touched := range []bool{false, true} {

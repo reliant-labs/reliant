@@ -23,6 +23,8 @@ type Deps struct {
 	// Repo reads and resolves approvals, checks the chats that own them,
 	// and writes the denial message a denied step leaves in the chat.
 	Repo Repository
+	// Approvals reads approvals (store.ApprovalExtStore).
+	Approvals Approvals
 	// Chats reads the chat an approval belongs to (store.ChatExtStore).
 	Chats Chats
 	// Signals delivers a resolved approval to the workflow parked on it.
@@ -37,6 +39,25 @@ type Deps struct {
 	//
 	// forge:optional-dep
 	Grants CapabilityGrants
+	// Deciders reads who may decide a run's approvals: the `approval.decider`
+	// its root recorded (store.WorkflowExtStore). Optional: without it no run
+	// lets an org member decide, and no Engine end user decides anything
+	// (who may cannot be read, so it fails closed).
+	//
+	// forge:optional-dep
+	Deciders RunDeciders
+	// ConnectionGrants decides a connection-grant card (an access request
+	// for a host-pinned connection). Optional: without it such a card can be
+	// decided only from Settings → Integrations → the connection → Requests.
+	//
+	// forge:optional-dep
+	ConnectionGrants ConnectionGrantDecider
+	// SecretRequests closes a secret-request card (a control-plane
+	// credential request) to the state control-plane holds it in: a person
+	// decided it there, as themselves. Without it such a card is refused.
+	//
+	// forge:optional-dep
+	SecretRequests SecretRequestReconciler
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -50,6 +71,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Repo == nil {
 		return fmt.Errorf("approval: Deps.Repo is required")
+	}
+	if d.Approvals == nil {
+		return fmt.Errorf("approval: Deps.Approvals is required")
 	}
 	if d.Chats == nil {
 		return fmt.Errorf("approval: Deps.Chats is required")

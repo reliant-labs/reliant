@@ -140,7 +140,7 @@ func nodeObservationToCore(r *NodeObservation) *core.NodeObservation {
 	return o
 }
 
-// The observation prune (internal/db/ledger_retention.go): the step prune's
+// The observation prune (internal/retention): the step prune's
 // walk over root runs (StepRetentionRoots) and its judgment of each workflow
 // in a tree (stepRetentionTreeSQL: completed or cancelled before the cutoff),
 // on node_observations, with its own cursor and deferred roots so it runs on

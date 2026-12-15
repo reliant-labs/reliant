@@ -9,10 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
@@ -78,7 +81,7 @@ func TestProjectDirHeal_TargetsTheConnectedDaemon(t *testing.T) {
 	healTestProjects(t, repo, userID, 2)
 
 	router := &mkdirRecordingRouter{}
-	svc := newProjectService(t, repo, router)
+	svc := newProjectService(t, rowreads.WithRepo(repo), router)
 	require.NoError(t, svc.ensureProjectDirsOnDaemon(userID, "cloud-daemon"))
 
 	router.mu.Lock()
@@ -98,14 +101,14 @@ func TestProjectDirHeal_StopsAtTheFirstTransportFailure(t *testing.T) {
 	healTestProjects(t, repo, userID, 3)
 
 	router := &mkdirRecordingRouter{err: fmt.Errorf("daemon command %q via NATS failed: %w", "fs.mkdir", toolexec.ErrDaemonTimeout)}
-	svc := newProjectService(t, repo, router)
+	svc := newProjectService(t, rowreads.WithRepo(repo), router)
 	require.Error(t, svc.ensureProjectDirsOnDaemon(userID, "laptop"))
 	router.mu.Lock()
 	require.Len(t, router.mkdired, 1, "the heal must stop at the first mkdir whose round trip failed")
 	router.mu.Unlock()
 
 	refusing := &mkdirRecordingRouter{err: toolexec.DaemonReportedFailure("fs.mkdir", "permission denied")}
-	svc = newProjectService(t, repo, refusing)
+	svc = newProjectService(t, rowreads.WithRepo(repo), refusing)
 	require.NoError(t, svc.ensureProjectDirsOnDaemon(userID, "laptop"))
 	refusing.mu.Lock()
 	defer refusing.mu.Unlock()
@@ -145,7 +148,7 @@ func TestProjectDirHeal_NeverCreatesARepositoryProjectsDirectory(t *testing.T) {
 	require.NoError(t, repo.CreateProject(ctx, plain))
 
 	router := &mkdirRecordingRouter{}
-	svc := newProjectService(t, repo, router)
+	svc := newProjectService(t, rowreads.WithRepo(repo), router)
 	require.NoError(t, svc.ensureProjectDirsOnDaemon(userID, "daemon-1"))
 
 	router.mu.Lock()
@@ -159,6 +162,50 @@ func TestProjectDirHeal_NeverCreatesARepositoryProjectsDirectory(t *testing.T) {
 	}
 }
 
+// A project a deploy from a local folder made for its hosted app has no code
+// on any machine: its path is a placeholder, and a folder the heal made there
+// would read as its (empty) checkout. A plain project is still healed.
+func TestProjectDirHeal_NeverCreatesADeployMadeProjectsDirectory(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	userID := "user-heal-" + uuid.NewString()
+	healTestProjects(t, repo, userID, 2)
+	projects, err := repo.ListProjects(context.Background(), db.ProjectFilters{UserID: userID})
+	require.NoError(t, err)
+	require.Len(t, projects, 2)
+	made, plain := projects[0], projects[1]
+
+	router := &mkdirRecordingRouter{}
+	svc := newProjectService(t, rowreads.WithRepo(repo), router)
+	svc.deps.AppLinks = madeForApps{made.ID}
+	require.NoError(t, svc.ensureProjectDirsOnDaemon(userID, "daemon-1"))
+
+	router.mu.Lock()
+	defer router.mu.Unlock()
+	require.Equal(t, []string{plain.Path}, router.mkdired, "only the plain project is healed")
+}
+
+// madeForApps is HostedAppLinks answering that its projects were made by a
+// deploy (store.ListProjectsCreatedForApps, proven against a database in
+// internal/store).
+type madeForApps []string
+
+func (madeForApps) ListProjectHostedAppLinks(context.Context, []string) ([]core.ProjectHostedAppLink, error) {
+	return nil, nil
+}
+
+func (m madeForApps) ListProjectsCreatedForApps(_ context.Context, ids []string) ([]string, error) {
+	var out []string
+	for _, id := range ids {
+		for _, made := range m {
+			if id == made {
+				out = append(out, id)
+			}
+		}
+	}
+	return out, nil
+}
+
 // A connect event that names no machine heals nothing. There is no machine to
 // pin the mkdirs to, and default resolution may name a machine other than the
 // one that connected (a cloud machine's connect healed the user's laptop).
@@ -169,7 +216,7 @@ func TestProjectDirHeal_AConnectNamingNoMachineHealsNothing(t *testing.T) {
 	healTestProjects(t, repo, userID, 2)
 
 	router := &mkdirRecordingRouter{}
-	require.NoError(t, newProjectService(t, repo, router).ensureProjectDirsOnDaemon(userID, ""))
+	require.NoError(t, newProjectService(t, rowreads.WithRepo(repo), router).ensureProjectDirsOnDaemon(userID, ""))
 
 	router.mu.Lock()
 	defer router.mu.Unlock()
@@ -198,7 +245,7 @@ func TestProjectDirHeal_LeavesAFolderThatLivesOnAnotherMachine(t *testing.T) {
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, elsewhere.ID, laptop.ID, elsewhere.Path, nil))
 
 	router := &mkdirRecordingRouter{}
-	newProjectService(t, repo, router).ensureProjectDirsOnDaemon(userID, "cloud-1")
+	newProjectService(t, rowreads.WithRepo(repo), router).ensureProjectDirsOnDaemon(userID, "cloud-1")
 
 	router.mu.Lock()
 	defer router.mu.Unlock()
@@ -244,7 +291,7 @@ func TestProjectDirHeal_AReplacedMachinesLeftoverRowDoesNotBlockTheHeal(t *testi
 	require.NoError(t, repo.UpsertDaemon(ctx, replacement))
 
 	router := &mkdirRecordingRouter{}
-	newProjectService(t, repo, router).ensureProjectDirsOnDaemon(userID, replacement.ID)
+	newProjectService(t, rowreads.WithRepo(repo), router).ensureProjectDirsOnDaemon(userID, replacement.ID)
 
 	router.mu.Lock()
 	defer router.mu.Unlock()
@@ -254,7 +301,7 @@ func TestProjectDirHeal_AReplacedMachinesLeftoverRowDoesNotBlockTheHeal(t *testi
 	// And recorded as that machine's checkout in the same step, so its chats
 	// resolve a directory this session, whatever the concurrent connect
 	// reconcile probed.
-	checkout, err := projectcheckout.On(ctx, repo, userID, myProject, replacement.ID, "use it")
+	checkout, err := projectcheckout.On(ctx, rowreads.WithRepo(repo), userID, myProject, replacement.ID, "use it")
 	require.NoError(t, err)
 	require.Equal(t, myProject.Path, checkout.Path)
 }

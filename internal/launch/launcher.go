@@ -59,19 +59,21 @@ type RunRecorder interface {
 // greenfield probe included — happens inside the run, so a launch costs a
 // transaction and a Temporal start whether the machine is up, asleep or gone.
 type Launcher struct {
-	repo        Store
-	chats       ChatReader
-	events      TriggerEventStore
-	workflows   WorkflowLoader
-	worktrees   WorktreeReader
-	projectRows ProjectReader
-	projects    projectaccess.Service
-	selections  chatselection.Store
-	temporal    TemporalStarter
-	runs        RunRecorder
-	threads     ThreadCreator
-	taskQueue   TaskQueue
-	pinner      ChatPinner
+	repo           Store
+	chats          ChatReader
+	machineBinding MachineBinding
+	events         TriggerEventStore
+	workflows      WorkflowLoader
+	worktrees      WorktreeReader
+	installs       daemonplacement.Installs
+	projectRows    ProjectReader
+	projects       projectaccess.Service
+	selections     chatselection.Store
+	temporal       TemporalStarter
+	runs           RunRecorder
+	threads        ThreadCreator
+	taskQueue      TaskQueue
+	pinner         ChatPinner
 	// sources reads an org-accounts-only launch's sources
 	// (checkOrgAccountsOnly); nil is drivers.LookupAvailableDrivers.
 	sources orgSources
@@ -125,21 +127,26 @@ func New(deps Deps) *Launcher {
 	if deps.Store != nil && deps.TriggerEvents == nil {
 		panic("launch: New requires Deps.TriggerEvents beside Deps.Store")
 	}
+	if deps.Store != nil && deps.Installs == nil {
+		panic("launch: New requires Deps.Installs beside Deps.Store")
+	}
 	return &Launcher{
-		repo:        deps.Store,
-		chats:       deps.Chats,
-		events:      deps.TriggerEvents,
-		workflows:   deps.Workflows,
-		worktrees:   deps.Worktrees,
-		projectRows: deps.ProjectRows,
-		projects:    deps.Projects,
-		selections:  deps.Selections,
-		temporal:    deps.Temporal,
-		runs:        deps.Runs,
-		threads:     deps.Threads,
-		taskQueue:   deps.TaskQueue,
-		pinner:      deps.Pinner,
-		titleStarts: &sync.WaitGroup{},
+		repo:           deps.Store,
+		chats:          deps.Chats,
+		machineBinding: deps.MachineBinding,
+		events:         deps.TriggerEvents,
+		workflows:      deps.Workflows,
+		worktrees:      deps.Worktrees,
+		installs:       deps.Installs,
+		projectRows:    deps.ProjectRows,
+		projects:       deps.Projects,
+		selections:     deps.Selections,
+		temporal:       deps.Temporal,
+		runs:           deps.Runs,
+		threads:        deps.Threads,
+		taskQueue:      deps.TaskQueue,
+		pinner:         deps.Pinner,
+		titleStarts:    &sync.WaitGroup{},
 	}
 }
 
@@ -211,8 +218,14 @@ func (l *Launcher) replayOfNamedStart(ctx context.Context, ev Event, spec Spec, 
 	if err != nil || !authz.CanOwnChat(ctx, spec.OwnerUserID, chat) {
 		return nil, nil
 	}
-	result := &Result{Chat: chat, WorkflowID: chat.MainThreadID(), EventID: stored.ID}
-	if chat.RunID != nil {
+	workflowID, _ := stored.Payload["workflow_id"].(string)
+	if workflowID == "" {
+		// Compatibility with launch records written before workflow_id
+		// was captured in the same transaction as the seed.
+		workflowID = chat.MainThreadID()
+	}
+	result := &Result{Chat: chat, WorkflowID: workflowID, EventID: stored.ID}
+	if chat.RunID != nil && workflowID == chat.MainThreadID() {
 		result.RunID = *chat.RunID
 	}
 	return result, nil
@@ -222,8 +235,10 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 	userContent, systemMessages, hasUserContent := splitSeedMessages(spec.Messages)
 	seed := seedContent{userContent: userContent, systemMessages: systemMessages, hasUserContent: hasUserContent}
 
-	// Require at least one user message or attachments
-	if !hasUserContent && len(spec.Attachments) == 0 {
+	// Explicit workflow starts need no fabricated user turn. Interactive chat
+	// starts still require user content, even when they name a workflow.
+	workflowStart := ev.Kind == core.TriggerEventKindAgentStartRun && spec.Workflow != ""
+	if !hasUserContent && len(spec.Attachments) == 0 && !workflowStart {
 		return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
 	}
 
@@ -317,6 +332,15 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	if err != nil {
 		return nil, projectLookupError(err)
 	}
+	if project.SystemGeneralChat != spec.GeneralChat {
+		return nil, &ValidationError{Reason: "general conversation backing projects are reserved for general chats"}
+	}
+	if spec.GeneralChat && (ev.Kind != core.TriggerEventKindChatStart || !project.NoCheckout || !spec.NoMachine || spec.DaemonID != "" || spec.MachinePool != nil || spec.AppName != nil || spec.ProjectGroupID != nil || spec.EndUserID != nil || spec.OnChatCreated != nil || spec.WorktreeID != nil) {
+		return nil, &ValidationError{Reason: "general conversations cannot use a project context or machine"}
+	}
+	if (spec.Workflow == "builtin://conversation") != spec.GeneralChat {
+		return nil, &ValidationError{Reason: "builtin://conversation is reserved for general chats"}
+	}
 	orgID, err := chatOrg(spec, project)
 	if err != nil {
 		return nil, err
@@ -324,6 +348,9 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 
 	// Resolve workflow - use user's default if not specified
 	workflowName := l.ResolveDefaultWorkflow(ctx, userID, spec.Workflow)
+	if (workflowName == "builtin://conversation") != spec.GeneralChat {
+		return nil, &ValidationError{Reason: "builtin://conversation is reserved for general chats"}
+	}
 	now := time.Now().UTC()
 
 	// Prepare title
@@ -334,12 +361,18 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 
 	// Create chat object (not yet persisted) - model/temperature/max_tokens are workflow input params, not stored on chat
 	chat := &db.Chat{
-		ID:           chatID,
-		UserID:       userID,
-		Title:        title,
-		ProjectID:    spec.ProjectID,
-		OrgID:        orgID,
-		AppName:      spec.AppName,
+		GeneralChat: spec.GeneralChat,
+		ID:          chatID,
+		UserID:      userID,
+		Title:       title,
+		ProjectID:   spec.ProjectID,
+		OrgID:       orgID,
+		AppName:     spec.AppName,
+		// The group the chat was started on, for display only.
+		ProjectGroupID: spec.ProjectGroupID,
+		// The Engine end user the chat is started for; its runs inherit it
+		// on insert (workflows_inherit_chat_org).
+		EndUserID:    spec.EndUserID,
 		WorkflowName: &workflowName,
 		State:        db.ChatStateIdle,
 		// Who started it decides whether it is a conversation (the chat
@@ -363,6 +396,18 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		chat.TriggerID = &triggerID
 	}
 
+	// A project with no checkout (projects.no_checkout) is on no machine:
+	// every chat and run in it runs with no machine, whether or not the
+	// caller said so, and one naming a machine is refused.
+	if project.NoCheckout {
+		if spec.DaemonID != "" || spec.MachinePool != nil {
+			return nil, &ValidationError{
+				Kind:   ValidationFailedPrecondition,
+				Reason: "this project has no checkout on any machine, so its chats run with no machine: omit daemon_id",
+			}
+		}
+		spec.NoMachine = true
+	}
 	chat.NoMachine = spec.NoMachine
 	if spec.MachinePool != nil {
 		if spec.NoMachine || spec.DaemonID == "" {
@@ -497,6 +542,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		Params:          spec.Params,
 		Prompt:          seed.userContent,
 	})
+	eventRow.Payload["workflow_id"] = workflowID
 	if pending != nil {
 		// The adopted row keeps its identity, the time the source says the
 		// event happened and the sender intake recorded; only its payload
@@ -799,6 +845,9 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 	// it would run. A pending chat has produced nothing, so its workflow can
 	// still change; this is the one place the system allows it.
 	workflowName, _, _ := effectiveStart(chat, spec)
+	if project.SystemGeneralChat || chat.GeneralChat || workflowName == "builtin://conversation" {
+		return nil, &ValidationError{Reason: "general conversations cannot be started as pending branches"}
+	}
 	// The chat as this start leaves it: a daemon named at the first send pins
 	// it and ends no-machine. Every admission read below is scoped by it, so
 	// the tree, the presets and the input schema all come from that machine.
@@ -866,6 +915,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 			Params:          spec.Params,
 			Prompt:          seed.userContent,
 		})
+		eventRow.Payload["workflow_id"] = workflowID
 
 		created, err := l.events.InsertTriggerEventIfAbsent(txCtx, eventRow)
 		if err != nil {
@@ -893,7 +943,10 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 		}
 		if spec.DaemonID != "" && (cur.ActiveDaemonID == nil || *cur.ActiveDaemonID != spec.DaemonID) {
 			daemonID := spec.DaemonID
-			if err := l.repo.UpdateChatActiveDaemon(txCtx, cur.ID, &daemonID); err != nil {
+			if l.machineBinding == nil {
+				return fmt.Errorf("failed to pin chat to daemon: machine binding is unavailable")
+			}
+			if err := l.machineBinding.UpdateChatActiveDaemon(txCtx, cur.ID, &daemonID); err != nil {
 				return fmt.Errorf("failed to pin chat to daemon: %w", err)
 			}
 		}
@@ -1262,6 +1315,8 @@ func newEventRow(ev Event, userID, chatID, workflowName string, worktreeID *stri
 		Definition: ev.Definition,
 		Outcome:    core.TriggerEventLaunched,
 		ChatID:     &chatID,
+		// A manual fire's; the engine records the resolved one otherwise.
+		PlacementPriority: ev.PlacementPriority,
 	}
 	if ev.TriggerID != "" {
 		triggerID := ev.TriggerID

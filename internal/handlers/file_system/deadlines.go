@@ -79,5 +79,18 @@ func FileSystemRPCDeadlines() map[string]time.Duration {
 		reliantv1connect.FileSystemServiceReplaceInFilesProcedure:       seq(fsScanTimeoutMs),
 		reliantv1connect.FileSystemServiceDownloadFileProcedure:         seq(homeDirTimeoutMs, previewInfoTimeoutMs, wholeFileReadTimeoutMs),
 		reliantv1connect.FileSystemServiceListMachineDirectoryProcedure: seq(machineListTimeoutMs),
+		// Uploads (upload.go). A begin a daemon too old for staged uploads
+		// refuses is followed by the legacy fallback's stat.
+		reliantv1connect.FileSystemServiceBeginFileUploadProcedure:     seq(uploadBeginTimeoutMs, legacyStatTimeoutMs),
+		reliantv1connect.FileSystemServiceUploadFileChunkProcedure:     seq(uploadChunkTimeoutMs),
+		reliantv1connect.FileSystemServiceCommitFileUploadProcedure:    seq(uploadCommitTimeoutMs),
+		reliantv1connect.FileSystemServiceAbortFileUploadProcedure:     seq(uploadAbortTimeoutMs),
+		reliantv1connect.FileSystemServiceGetFileUploadStatusProcedure: seq(uploadStatusTimeoutMs),
+		// Large downloads and folder archives (transfer.go). A ranged read
+		// of a "~/..." path asks the machine for its home directory first.
+		reliantv1connect.FileSystemServiceReadFileRangeProcedure:          seq(homeDirTimeoutMs, readRangeTimeoutMs),
+		reliantv1connect.FileSystemServicePrepareFolderArchiveProcedure:   seq(archivePrepareTimeoutMs),
+		reliantv1connect.FileSystemServiceGetFolderArchiveStatusProcedure: seq(archiveStatusTimeoutMs),
+		reliantv1connect.FileSystemServiceReleaseFolderArchiveProcedure:   seq(archiveReleaseTimeoutMs),
 	}
 }

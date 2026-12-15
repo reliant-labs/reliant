@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Files, GitBranch, ListTodo, Check, Terminal, Globe, PanelBottom } from "lucide-react";
+import { Files, GitBranch, ListTodo, Check, Terminal, Globe, PanelBottom, Activity } from "lucide-react";
 import { FileTree, type FileTreeHandle } from "./FileTree";
 import { FileTreeToolbar } from "./FileTreeToolbar";
+import { UploadProgressPanel } from "./UploadProgressPanel";
+import { FileUploadConflictPrompt } from "./UploadConflictDialog";
 import { FileScopeSwitcher } from "./FileScopeSwitcher";
 import { MachineBrowser } from "./MachineBrowser";
 import { useFileBrowserScopeStore } from "../../store/fileBrowserScopeStore";
@@ -15,6 +17,7 @@ import { isElectron } from "../../lib/constants";
 import { useUnifiedProcessCounts } from "../../hooks/useUnifiedProcesses";
 import { RecentChanges } from "../Chat/RecentChanges";
 import { TasksPanel } from "../Chat/TasksPanel";
+import { ChatTracePanel } from "../Chat/ChatTrace/ChatTracePanel";
 import { CommandsViewerTab } from "../PackageCommands/CommandsViewerTab";
 import { BrowserSidebarContent } from "../Browser/BrowserSidebarContent";
 import { useTaskStats } from "../../hooks/task-queries";
@@ -30,6 +33,7 @@ import { logger } from "../../lib/logger";
 import { useGitStatusRefreshTrigger } from "../../store/gitStatusStore";
 import { useFileTreePushRefresh } from "./useFileTreePushRefresh";
 import { withAncestorsExpanded } from "./treePaths";
+import { NO_CHECKOUT_EMPTY_COPY } from "../Projects/projectCopy";
 import type { FileNode } from "./index";
 import { useCurrentWorktree, useActiveWorktreeId } from "../../hooks/worktree-queries";
 
@@ -487,7 +491,9 @@ export function RightSidebar() {
   // arrow keys move along the strip (and open what they land on), and each
   // tab's status dot is in its accessible name, not only its colour.
   const tabRefs = useRef<Partial<Record<RightSidebarTab, HTMLButtonElement | null>>>({});
-  const tabs: Array<{
+  // A project with no checkout has no files, changes or terminal to show.
+  const noCheckout = Boolean(currentProject?.no_checkout);
+  const allTabs: Array<{
     id: RightSidebarTab;
     label: string;
     tooltip: string;
@@ -525,6 +531,8 @@ export function RightSidebar() {
               ? { icon: <Check className="w-2.5 h-2.5 text-success-ink" />, label: "all done" }
               : undefined,
     },
+    // The open chat's steps, model calls and cost (ChatTraceService).
+    { id: "trace", label: "Trace", tooltip: "Trace: steps, model calls and cost", icon: <Activity className="w-4 h-4" /> },
     // The in-app browser is an Electron <webview>: no tab in the web build,
     // where it cannot be mounted.
     ...(isElectron()
@@ -542,6 +550,7 @@ export function RightSidebar() {
         ]
       : []),
   ];
+  const tabs = noCheckout ? allTabs.filter((tab) => tab.id !== "files" && tab.id !== "changes") : allTabs;
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const last = tabs.length - 1;
@@ -579,10 +588,10 @@ export function RightSidebar() {
       tabIndex={-1}
     >
       {/* Share the available width, including the Tooltip trigger wrappers:
-          all five Electron tabs and the terminal fit even at the 200px
+          all six Electron tabs and the terminal fit even at the 200px
           file-browser minimum. Cap the strip on wider panels. */}
       <div className="flex h-10 shrink-0 overflow-x-auto bg-accent border-b border-border pt-1">
-        <div className="mx-auto flex h-full w-full max-w-60 shrink-0">
+        <div className="mx-auto flex h-full w-full max-w-72 shrink-0">
         <div role="tablist" aria-label="Sidebar" className="flex h-full min-w-0 flex-1">
           {tabs.map((tab, index) => {
             const selected = activeSidebarTab === tab.id;
@@ -628,7 +637,7 @@ export function RightSidebar() {
         {/* Terminal toggle. Not a tab — the terminal panel lives below the
             viewer, so this shows/hides it rather than switching sidebar
             content. Separated by a divider to make that distinction visible. */}
-        {currentProject && (
+        {currentProject && !noCheckout && (
           <>
             <span aria-hidden="true" className="self-center h-4 w-px shrink-0 bg-border mx-1" />
             <Tooltip content={withShortcut(isTerminalOpen ? "Hide terminal" : "Show terminal", shortcuts.terminal)} side="bottom" delay={300} triggerClassName="inline-flex h-full w-8 shrink-0">
@@ -657,14 +666,15 @@ export function RightSidebar() {
       </div>
 
       {/* Header and search bar - only show for files tab */}
-      {activeSidebarTab === "files" && currentProject && <FileScopeSwitcher hasChat={!!activeChatId} />}
-      {activeSidebarTab === "files" && fileScope === "project" && (
+      {activeSidebarTab === "files" && currentProject && !noCheckout && <FileScopeSwitcher hasChat={!!activeChatId} />}
+      {activeSidebarTab === "files" && fileScope === "project" && !noCheckout && (
         <FileTreeToolbar
           projectName={currentProject?.name}
           onNewFile={handleToolbarNewFile}
           onNewFolder={handleToolbarNewFolder}
           onRefresh={handleRefresh}
           onCollapseAll={handleCollapseAll}
+          onUploadFiles={(files) => fileTreeRef.current?.uploadFiles(files)}
         />
       )}
 
@@ -675,7 +685,14 @@ export function RightSidebar() {
         id="right-sidebar-panel"
         aria-labelledby={`right-sidebar-tab-${activeSidebarTab}`}
       >
+        {/* The tab saved for this project may be one it no longer offers. */}
+        {noCheckout && (activeSidebarTab === "files" || activeSidebarTab === "changes") && (
+          <div className="flex items-center justify-center h-full px-4 text-center text-muted-foreground text-sm" data-testid="right-sidebar-no-checkout">
+            {NO_CHECKOUT_EMPTY_COPY}
+          </div>
+        )}
         {/* Keep FileTree mounted but hidden to preserve state and scroll position */}
+        {!noCheckout && (
         <div className={cn("flex-1 overflow-y-auto", (activeSidebarTab !== "files" || fileScope !== "project") && "hidden")}>
           <FileTree
             ref={fileTreeRef}
@@ -695,9 +712,11 @@ export function RightSidebar() {
             expandedPaths={expandedPaths}
             onExpandedPathsChange={setExpandedPaths}
             autoFocus={shouldAutoFocus}
+            enableUploads
           />
         </div>
-        {activeSidebarTab === "files" && fileScope !== "project" && currentProject && (
+        )}
+        {activeSidebarTab === "files" && fileScope !== "project" && currentProject && !noCheckout && (
           <div className="flex-1 min-h-0">
             <MachineBrowser
               key={fileScope}
@@ -708,7 +727,8 @@ export function RightSidebar() {
             />
           </div>
         )}
-        {activeSidebarTab === "changes" && (
+        {activeSidebarTab === "files" && <UploadProgressPanel />}
+        {activeSidebarTab === "changes" && !noCheckout && (
           <div className="flex-1 overflow-y-auto">
             {currentProject ? (
               <RecentChanges 
@@ -727,6 +747,9 @@ export function RightSidebar() {
         {activeSidebarTab === "tasks" && (
           <TasksPanel chatId={activeChatId || undefined} />
         )}
+        {activeSidebarTab === "trace" && (
+          <ChatTracePanel chatId={activeChatId} />
+        )}
         {activeSidebarTab === "processes" && (
           <CommandsViewerTab worktreeId={activeWorktreeId} />
         )}
@@ -734,6 +757,9 @@ export function RightSidebar() {
           <BrowserSidebarContent worktreeId={activeWorktreeId} />
         )}
       </div>
+      {/* Outside the tabs: an upload waiting on "already exists" asks even
+          when another tab is open. */}
+      <FileUploadConflictPrompt />
     </div>
   );
 }

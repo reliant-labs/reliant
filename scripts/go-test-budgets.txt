@@ -1,0 +1,17 @@
+# go-test-budgets.txt — the Go packages whose `go test -race` binary needs more
+# than `task test`'s 300s -timeout, each with the budget it declares and why.
+#
+#   <import path> <seconds> <why, to the end of the line>
+#
+# The release gate's test-go step (scripts/release-gate.sh) runs every package
+# listed here that its shard holds ALONE, as `task test -- -timeout <s>s <pkg>`,
+# and everything else under the global 300s. The global budget never moves for
+# one package: a package goes here only with its measured seconds, and leaves
+# when it is fast again (P8 moves the global budget toward forge's 120s).
+#
+# A budget is not a fix. Its entry names the measurement and the issue or PR
+# making the package fast; keep the budget about twice the worst measured run.
+github.com/reliant-labs/reliant/cmd/reliant/cmd 600 152-299s under -race on GitHub runners (release-gate records 2026-11-28..29), timed out at 300s on v1.39.0-rc.1 and main; load-dependent. Being made fast in the same change that declared this.
+github.com/reliant-labs/reliant/internal/connections 600 245-283s under -race in the release gate's shared lane (records 2026-11-02..12-11), past 300s on 11e8e174f905, 593be72572c9, 7e5e35a58b79 and v1.56.2-rc.2 (52dcb25c336e: 300.5s, its last DB tests failing as the lane's shared Postgres shut down); load-dependent; not yet made fast.
+github.com/reliant-labs/reliant/internal/toolexec/daemonruntime 500 130-252s under -race in the release gate's shared lane (records 2026-10-31..12-11), past 300s on cc0b86aae3e8, d11527e0efab and 3b52af8c527c; its credentials-none exec built a sandbox past the 60s exec timeout in the loaded lane on v1.56.2-rc.2 (52dcb25c336e). Load-dependent (each sandboxed exec builds real user, mount and PID namespaces); not yet made fast.
+github.com/reliant-labs/reliant/tools/test-affected 600 83-287s under -race in the release gate (records 2026-12-09..11), past 300s on f0252fd5c7fa and 9f801b035f3f (passed their reruns), and on 75fe82124ead in the shared lane AND alone on its rerun (300.08s: the real golangci-lint tests, TestGolangciChangedFailsOnAG101 4m11s and TestGolangciChangedFailsOnANewDeprecationsUse 1m48s, ~3s each on an idle host); load-dependent; not yet made fast.

@@ -297,15 +297,14 @@ export function MetricsExplorer({ project, org: orgPlace, env, environments, sea
   // ── Comparison and markers ──
   const releases = useReleaseMarkers(scope, range, environments, true);
   const delivery = useMemo(() => (scope ? deliveryScopeOf(scope, environments) : null), [scope, environments]);
-  const promotions = useReleases(delivery, "days:30", () => ({ startMs: Date.now() - 30 * 86_400_000, endMs: Date.now() }), { enabled: !!envId });
+  const promotions = useReleases(delivery, 30 * 86_400_000, { enabled: !!envId });
   const now = Date.now();
   const target = compareTarget(state.compare, range, promotions.data?.promotions ?? [], envId, now);
   const releaseTarget = compareTarget("release", range, promotions.data?.promotions ?? [], envId, now);
   const comparing = target.mode === "period" || target.mode === "release";
   const compareQuery = useExplorerPanelQuery(scope, range, debounced, {
     enabled: comparing && !sqlTab,
-    offsetKey: target.mode === "period" ? "period" : target.mode === "release" ? `release:${target.promotion.promotionId}` : "",
-    offsetMs: () => (comparing ? target.offsetMs : 0),
+    offset: target.mode === "period" ? { endsAgoMs: target.offsetMs } : target.mode === "release" ? { endsAtMs: target.promotion.promotedAtMs } : undefined,
   });
 
   // ── Exemplars (a histogram's first query, on a line chart) ──

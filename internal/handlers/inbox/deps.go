@@ -26,6 +26,13 @@ type OrgLister interface {
 	ListMyOrganizations(ctx context.Context, jwt string) ([]controlplane.MyOrganization, error)
 }
 
+// MlRemediations lists an org's ML remediation actions that wait for a
+// decision, from the control plane, as the caller (jwt is their session).
+// controlplane.Service satisfies it.
+type MlRemediations interface {
+	ListPendingMlRemediations(ctx context.Context, jwt, orgID string, now time.Time) ([]controlplane.MlRemediation, error)
+}
+
 // OrgMemberCounter is how many live members an org has, asked of the control
 // plane now as userID (orgs.Resolver.LiveMembersFresh); known is false when it
 // gives no count.
@@ -62,6 +69,13 @@ type Items interface {
 	AttentionManagedChats(ctx context.Context, userID string, chatIDs []string) (map[string]bool, error)
 }
 
+// InboxNotices lists the notices workflows sent a person (inbox_notices) that
+// have not expired at now, newest first. store.InboxNoticeExtStore satisfies
+// it.
+type InboxNotices interface {
+	ListInboxNotices(ctx context.Context, userID string, now time.Time, limit int) ([]*core.InboxNotice, error)
+}
+
 // Firings is what an automation's health is judged from. store.TriggerEventExtStore
 // satisfies it.
 type Firings interface {
@@ -76,6 +90,16 @@ type Firings interface {
 	// GetLatestTriggerEvent is a trigger's newest event with outcome, nil
 	// when it has none.
 	GetLatestTriggerEvent(ctx context.Context, triggerID string, outcome *core.TriggerEventOutcome) (*core.TriggerEvent, error)
+	// PriorTriggerFailures is, for each triggerIDs[i], its newest failed
+	// firing in the window before before[i] (nil for none): what makes a
+	// failing automation's item habitual (triggers.Habitual).
+	PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error)
+}
+
+// Preferences reads the person's settings whose key is LIKE keyPattern, every
+// scope: the Inbox's filters (inbox.show_*). store.SettingExtStore satisfies it.
+type Preferences interface {
+	ListSettingsByKey(ctx context.Context, userID, keyPattern string) ([]*core.Setting, error)
 }
 
 // Registrations reads the integration registrations of the caller's triggers,
@@ -143,4 +167,23 @@ type Sweeper interface {
 	ReclaimMarkedNow(ctx context.Context, store worktreesweep.MarkDecisionStore, userID, id, markID string) error
 	// GraceFor is when a marked worktree will be reclaimed.
 	GraceFor(wt *core.Worktree) time.Time
+}
+
+// GrantRequests lists the pending access requests of the grants-mode
+// connections userID owns personally and of those the organizations orgIDs
+// own (the orgs the caller has been shown to administer), newest first.
+// store.ConnectionGrantRequestExtStore satisfies it.
+type GrantRequests interface {
+	ListPendingGrantRequestsFor(ctx context.Context, userID string, orgIDs []string, limit int) ([]core.PendingGrantRequest, error)
+	// PendingGrantRequestOrgIDs names, in id order, the orgs after the id
+	// after that have a pending request: the candidates to check one by one
+	// when no control plane lists the caller's, paged until fewer than limit.
+	PendingGrantRequestOrgIDs(ctx context.Context, after string, limit int) ([]string, error)
+}
+
+// SecretRequests lists pending secret-request cards (control-plane credential
+// requests) of the organizations orgIDs, newest first.
+// *secretrequests.Service satisfies it.
+type SecretRequests interface {
+	Pending(ctx context.Context, orgIDs []string) ([]*core.Approval, error)
 }

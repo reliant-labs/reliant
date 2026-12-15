@@ -8,6 +8,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/planning"
+	"github.com/reliant-labs/reliant/internal/secretexec"
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -69,6 +70,10 @@ type ToolsOptions struct {
 	// report that it is unavailable here, like a nil Repo.
 	Placement PlacementRecords
 	Workflows RunWorkflows
+	// InboxNotices stores the notices notify sends to the run's owner
+	// (store.InboxNoticeExtStore). Optional: nil makes notify report that it
+	// is unavailable here, like a nil Repo.
+	InboxNotices InboxNoticeWriter
 	// Refetch tells the chat's and the user's clients a plan, its tasks or the
 	// worktree list changed (chatupdates.Service). Optional: nil announces
 	// nothing, and clients fall back to their poll.
@@ -139,11 +144,36 @@ type ToolsOptions struct {
 	// manage_change. Optional: nil means they report they are unavailable
 	// here (self-hosted, or the daemon runtime).
 	ChangeController ChangeController
+	// SecretLister lists the hosted secrets the run's owner may use, by
+	// name, for list_secrets. Optional: nil means the deployment has no
+	// control plane (self-hosted, or the daemon runtime), and the tool is
+	// not offered (HasControlPlane).
+	SecretLister SecretLister
+	// GTM is the GTM domain (gtm.Service) behind the GTM tools, which act
+	// on it as an agent for the calling chat's user and org. Optional: nil
+	// means they report GTM is unavailable here. The tools are feature-gated
+	// whether or not it is set (feature_gated.go).
+	GTM GTMService
+	// GTMEmail sends an approved GTM email for send_gtm_email, behind the
+	// owner's card (internal/gtm/email's Approver). Optional: nil refuses
+	// every send.
+	GTMEmail GTMEmailSender
 	// ConnectionProposer checks a propose_connection call (the chat's org,
 	// the person's org role, an identical proposal already waiting) and reads
 	// back the connection the person made. Optional: nil means the tool
 	// reports it is unavailable here (the daemon runtime).
 	ConnectionProposer ConnectionProposer
+	// SecretRequester files request_credential's request at the control
+	// plane, raises its card and tells the organization's admins. Optional:
+	// nil means the tool reports secret requests are unavailable here
+	// (self-hosted, or the daemon runtime).
+	SecretRequester SecretRequester
+	// SecretExecMachines and SecretExecResolver are, with SecretLister,
+	// what run_with_secrets needs: the run's own machine pinned by id, and
+	// the one-use ticket and sealed resolve. Optional: any nil makes the
+	// tool refuse (self-hosted, or the daemon runtime).
+	SecretExecMachines SecretExecMachines
+	SecretExecResolver secretexec.Resolver
 	// ShellPlatform is the shell family of the DAEMON that will execute shell
 	// commands, which is frequently not this process's own platform: the
 	// server and worker run Linux while the daemon may be Windows. The shell
@@ -304,6 +334,14 @@ func (f *ToolsFactory) refetch() Refetcher {
 	return f.opts.Refetch
 }
 
+// inboxNotices is InboxNotices, a nil interface when there is none.
+func (f *ToolsFactory) inboxNotices() InboxNoticeWriter {
+	if f.opts == nil || f.opts.InboxNotices == nil {
+		return nil
+	}
+	return f.opts.InboxNotices
+}
+
 func (f *ToolsFactory) planning() toolPlanning {
 	if f.opts == nil || f.opts.Planning == nil {
 		return nil
@@ -361,7 +399,7 @@ func (f *ToolsFactory) spawnStatusStore() spawnStatusStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return f.opts.Repo
+	return WithChats(f.opts.Repo)
 }
 
 // spawnSendStore and spawnStopStore are store() as those tools' roles, nil when
@@ -370,14 +408,14 @@ func (f *ToolsFactory) spawnSendStore() spawnSendStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return f.opts.Repo
+	return WithChats(f.opts.Repo)
 }
 
 func (f *ToolsFactory) spawnStopStore() spawnStopStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return f.opts.Repo
+	return WithChats(f.opts.Repo)
 }
 
 // cloneOpts copies this factory's options so a With* helper can override one
@@ -690,8 +728,41 @@ func (f *ToolsFactory) ManageChange() Tool {
 	return NewManageChangeTool(f.store(), f.opts.ChangeController)
 }
 
+func (f *ToolsFactory) RunWithSecrets() Tool {
+	var catalog SecretUseCatalog
+	if f.opts.SecretLister != nil {
+		catalog = ListerCatalog{Lister: f.opts.SecretLister}
+	}
+	return NewRunWithSecretsTool(f.store(), catalog, f.opts.SecretExecMachines, f.opts.SecretExecResolver)
+}
+
+func (f *ToolsFactory) ListSecrets() Tool {
+	var projects secretProjects
+	if f.opts.Placement != nil {
+		projects = f.opts.Placement
+	}
+	return NewListSecretsTool(f.store(), projects, f.opts.SecretLister)
+}
+
+// HasControlPlane reports whether this factory reaches a control plane: a
+// worker of a hosted deployment. Without one, the tools that exist only to
+// reach it (NeedsControlPlane) are not offered (CapabilityInputs.NoControlPlane).
+func (f *ToolsFactory) HasControlPlane() bool {
+	return f != nil && f.opts != nil && f.opts.SecretLister != nil
+}
+
 func (f *ToolsFactory) ProposeConnection() Tool {
 	return NewProposeConnectionTool(f.store(), f.opts.ConnectionProposer)
+}
+
+// RequestCredential files a request to use a hosted secret, decided by an
+// owner or admin of the chat's organization.
+func (f *ToolsFactory) RequestCredential() Tool {
+	var requester SecretRequester
+	if f.opts != nil {
+		requester = f.opts.SecretRequester
+	}
+	return NewRequestCredentialTool(f.store(), requester)
 }
 
 func (f *ToolsFactory) ListTriggers() Tool {
@@ -762,15 +833,27 @@ func (f *ToolsFactory) MoveCode() Tool {
 
 // Workflow editing tools
 func (f *ToolsFactory) CreateWorkflow() Tool {
-	return NewCreateWorkflowTool(f.store(), f.drafts(), f.opts.WorkflowSlugs)
+	return NewCreateWorkflowTool(f.store(), f.drafts(), f.opts.WorkflowSlugs, f.workflowToolOptions()...)
 }
 
 func (f *ToolsFactory) EditWorkflow() Tool {
-	return NewEditWorkflowTool(f.store(), f.drafts())
+	return NewEditWorkflowTool(f.store(), f.drafts(), f.workflowToolOptions()...)
 }
 
 func (f *ToolsFactory) WriteWorkflow() Tool {
-	return NewWriteWorkflowTool(f.store(), f.drafts())
+	return NewWriteWorkflowTool(f.store(), f.drafts(), f.workflowToolOptions()...)
+}
+
+// workflowToolOptions files a saved workflow's secret asks through the
+// secret requester, when it can.
+func (f *ToolsFactory) workflowToolOptions() []WorkflowToolOption {
+	if f.opts == nil {
+		return nil
+	}
+	if filer, ok := f.opts.SecretRequester.(DeclaredSecretFiler); ok && filer != nil {
+		return []WorkflowToolOption{WithDeclaredSecretFiler(filer)}
+	}
+	return nil
 }
 
 // Workflow discovery tools
@@ -905,40 +988,21 @@ func (f *ToolsFactory) ListAvailableTools() []string {
 func (f *ToolsFactory) AskUser() Tool {
 	return NewSchemaOnlyTool(
 		ToolAskUser,
-		`Ask the user one or more questions. By default the question is posted to the user (in the chat and their inbox) and the tool returns at once: you keep working. Use this when you want to:
-1. Clarify ambiguous instructions
-2. Get user preferences or decisions
-3. Offer choices about implementation direction
-4. Confirm before taking significant actions
+		`Ask the user one or more questions (up to 4, related ones in one call): to clarify, get a decision or preference, offer implementation choices, or confirm a significant action.
 
-Default (async) — the norm: proceed on a sensible default, usually the option you recommend, and say in the question which one you are going with. If the user answers, the answer arrives later as a message from the user; adjust your work then if it changes anything. Do not wait for it and do not ask the same question again. If your work makes a question moot before it is answered, withdraw it (withdraw_question) so it leaves the user's inbox.
+- Default (async), the norm: the question is posted (chat and inbox) and the tool returns at once. Proceed on a sensible default, usually your recommended option, and say in the question which one. An answer arrives later as a user message; adjust then if needed. Do not wait or ask again.
+- blocking: true, the exception: stop until the user answers. Only when every reasonable default would be wrong or wasted work, or the next action is significant or hard to undo and needs their go-ahead.
+- task: true: each entry is a to-do only the user can do (sign in or run a command on their machine, change something in an external system, provide a secret or file, a physical action). Write it as an instruction (what and why), say what you do meanwhile and what happens once it is done; no options. The user marks it done or not done, optionally with a note. Combines with blocking (e.g. "Run gcloud auth login, then mark this done").
 
-blocking: true — the exception: stop and wait for the answer. Use it only when you truly cannot make progress without it — every reasonable default would be wrong or wasted work, or the next action is significant or hard to undo and needs the user's go-ahead first.
+Before asking, call list_pending_questions if you may have asked already: never re-ask a pending question. Withdraw (withdraw_question) any question your work or default made moot, so it leaves the user's inbox; check before finishing.
 
-task: true — a to-do for the user instead of a question. Use it for something only the user can do: sign in or run a command on their machine, approve or change something in an external system, provide a secret or a file, a physical action. Each entry of questions is then one task: write its question as an instruction to the user (what to do, and why), say what you do meanwhile and what happens once it is done, and give no options. The user marks each task done or not done, optionally with a note or the reason they did not do it. It combines with blocking: by default you keep working and get a message when the user marks it; with blocking: true you wait until they do (e.g. "Run gcloud auth login, then mark this done").
+Each question stands on its own: the user may see it alone in their inbox, without this chat. Name what it is about (the issue, PR, file or system, not a bare id: "PR #123, retrying on daemon reconnect", not "#123"), why you are asking now, and what you will do by default. No internal shorthand, no "above" or "earlier". Each option's description says what choosing it means in practice and its main trade-off, never the label again.
 
-Before asking, call list_pending_questions if you may have asked already: do not ask a question that is still pending. Before finishing, withdraw questions your default made moot.
+Voice: "I" is you, the agent; "you" is the reader. Never write "the user", "they", "the agent" or "we"; name anyone else ("the PR author", "the sub-agent fixing the build"). Every option names who acts, the same party in its label and its description: "I…" when you will do it once it is picked, "You…" when the reader must do it. A bare verb ("Apply it") is ambiguous.
+- Good: label "I add the label (Recommended)", description "I add breaking:approved to PR #4174 once the fixes are in; you do nothing more."
+- Bad: label "You apply it", description "I add breaking:approved to #4174…" (who acts: the reader or you?)
 
-Make each question stand on its own. Include enough context for users, as sometimes they may only see the question in isolation in their feed. Someone who has not read this chat must be able to answer it:
-- Say what the decision is about: name the issue, PR, file or system, not just an id ("PR #123, retrying on daemon reconnect", not "#123").
-- Say why you are asking now: what you found, or what is blocked on the answer.
-- In each option's description, say what choosing it means in practice and its main trade-off; do not restate the label.
-- Say what you will do by default if nobody answers.
-- Avoid internal shorthand, ids with no description, and references to "above", "earlier" or other messages the user may not see.
-
-Write every question and option as you, the agent, speaking directly to the user, so that "I" and "you" each mean exactly one party:
-- "I", "me", "my" are you, the agent asking. "You", "your" are the person reading and answering.
-- Never call the reader "the user" or "they", and never call yourself "the agent" or "we": they read the question as if you were talking to them.
-- Name anyone else explicitly: "the sub-agent fixing the build", "the PR author", "the reviewer bot", "the owner", not "it", "they" or "you".
-- In option labels and descriptions, say who acts whenever it is not obvious: "I delete the branch" or "You review the diff first", not a bare "Delete the branch".
-- Good: "I found two migrations that conflict. Should I keep yours and drop mine? If you don't answer, I'll keep yours."
-- Bad: "Should the user's migration be kept? The agent will default to keeping it." (Whose migration? Who is "the user"?)
-
-Usage notes:
-- The user will always have an option to provide freetext input in addition to any predefined options.
-- If you recommend a specific option, list it first and add "(Recommended)" to the label.
-- Use allow_multiple: true when choices are not mutually exclusive.
-- Group related questions in a single call (up to 4 questions).`,
+The user can always answer in free text. List the option you recommend first, with "(Recommended)" in its label. allow_multiple: true when choices are not mutually exclusive.`,
 		map[string]interface{}{
 			"type": "object",
 			"properties": map[string]interface{}{
@@ -952,11 +1016,11 @@ Usage notes:
 						"properties": map[string]interface{}{
 							"question": map[string]interface{}{
 								"type":        "string",
-								"description": "The question to ask, clear, specific and able to stand on its own: the user may see it alone in their inbox or feed, without this chat. Name what it is about (the issue, PR or system, not a bare id), why you are asking now, and the default you will proceed with. No internal shorthand, and no references to \"above\" or earlier messages. Speak to the reader directly: 'I' is you, the agent, and 'you' is the reader; never 'the user' or 'the agent'.",
+								"description": "The question, able to stand alone (the user may see it without this chat): what it is about, why now, and your default. 'I' is you, the agent; 'you' is the reader.",
 							},
 							"options": map[string]interface{}{
 								"type":        "array",
-								"description": "Available choices. Required for a question; omit it for a task (task: true), which the user marks done or not done. The user can always provide freetext instead.",
+								"description": "Choices: required for a question, omitted for a task (task: true). The user can always answer in free text.",
 								"minItems":    2,
 								"maxItems":    6,
 								"items": map[string]interface{}{
@@ -964,11 +1028,11 @@ Usage notes:
 									"properties": map[string]interface{}{
 										"label": map[string]interface{}{
 											"type":        "string",
-											"description": "Short display text for this option (1-5 words).",
+											"description": "1-5 words naming who acts: 'I…' (you, the agent, once picked) or 'You…' (the reader must), the same party as the description.",
 										},
 										"description": map[string]interface{}{
 											"type":        "string",
-											"description": "What choosing this option means in practice: its consequence and main trade-off. Do not restate the label. Say who acts when it is not obvious: 'I'll…' for you, the agent; 'You…' for the reader.",
+											"description": "What choosing it means in practice and its main trade-off, not the label again; names the same actor as the label.",
 										},
 										"preview": map[string]interface{}{
 											"type":        "string",
@@ -991,12 +1055,12 @@ Usage notes:
 				},
 				"blocking": map[string]interface{}{
 					"type":        "boolean",
-					"description": "If true, stop and wait for the user's answer before continuing. Only when you cannot make progress without it. Default is false: the questions are posted, the tool returns at once, you keep working on your best default, and the user's answer, if any, arrives later as a message.",
+					"description": "Stop and wait for the answer; only when you cannot make progress without it. Default false: post, keep working on your default; an answer arrives later as a message.",
 					"default":     false,
 				},
 				"task": map[string]interface{}{
 					"type":        "boolean",
-					"description": "If true, each entry of questions is a to-do for the user rather than a question: something only they can do, written as an instruction to them, with no options. The user marks each one done or not done, optionally saying why. Independent of blocking. Default is false.",
+					"description": "Each entry is a to-do only the user can do, written as an instruction, with no options; the user marks it done or not done. Independent of blocking. Default false.",
 					"default":     false,
 				},
 			},

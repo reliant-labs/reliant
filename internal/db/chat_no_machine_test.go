@@ -27,14 +27,14 @@ func TestUpdateChatActiveDaemon_PinningEndsNoMachineAndClearingNeverRestoresIt(t
 	require.NoError(t, err)
 
 	daemonID := "daemon-nm-pin"
-	require.NoError(t, repo.UpdateChatActiveDaemon(ctx, "nm-pin", &daemonID))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), "nm-pin", &daemonID))
 	chat, err := store.GetChat(ctx, repo.ORM(), "nm-pin")
 	require.NoError(t, err)
 	assert.False(t, chat.NoMachine, "pinning a daemon puts the chat on a machine")
 	require.NotNil(t, chat.ActiveDaemonID)
 	assert.Equal(t, daemonID, *chat.ActiveDaemonID)
 
-	require.NoError(t, repo.UpdateChatActiveDaemon(ctx, "nm-pin", nil))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), "nm-pin", nil))
 	chat, err = store.GetChat(ctx, repo.ORM(), "nm-pin")
 	require.NoError(t, err)
 	assert.Nil(t, chat.ActiveDaemonID)
@@ -54,7 +54,7 @@ func TestUpdateChatActiveDaemon_ClearingLeavesNoMachineAlone(t *testing.T) {
 	_, err := raw.Exec(`UPDATE chats SET no_machine = true WHERE id = $1`, "nm-clear")
 	require.NoError(t, err)
 
-	require.NoError(t, repo.UpdateChatActiveDaemon(ctx, "nm-clear", nil))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), "nm-clear", nil))
 	chat, err := store.GetChat(ctx, repo.ORM(), "nm-clear")
 	require.NoError(t, err)
 	assert.True(t, chat.NoMachine)
@@ -71,7 +71,7 @@ func TestChats_NoMachineWithAnActiveDaemonIsRefused(t *testing.T) {
 
 	createActivityTestChat(t, repo, "nm-check")
 	daemonID := "daemon-nm-check"
-	require.NoError(t, repo.UpdateChatActiveDaemon(ctx, "nm-check", &daemonID))
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), "nm-check", &daemonID))
 
 	_, err := raw.Exec(`UPDATE chats SET no_machine = true WHERE id = $1`, "nm-check")
 	require.Error(t, err)

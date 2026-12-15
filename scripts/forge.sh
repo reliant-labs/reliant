@@ -25,15 +25,25 @@
 #      this checkout's pin) `reliant forge` would run the forge built into
 #      reliant instead, so it is that only when reliant's forge IS the pin, and
 #      otherwise the pinned build reliant's hand-off keeps (reliant_pinned).
-#   4. go install …/cmd/forge@<pin>, for a published pin: what a CI runner,
-#      which has Go and neither forge nor reliant, runs. It builds the pin
-#      once into <user cache>/reliant-forge/<pin>/<os>-<arch>/forge
-#      (${XDG_CACHE_HOME:-$HOME/.cache}; never the repo) and execs that, so
-#      forge's own exit status reaches the caller. Not `go run`: it reports
-#      ANY non-zero exit of the program as its own exit 1 (printing `exit
-#      status N`), so every caller that branches on forge's exit codes —
-#      test-flake.sh's 2 "no new or edited tests" — read a 1 instead.
-#      --which builds it too, so the path it prints runs.
+#   4. For a published pin, what a CI runner, which has neither forge nor
+#      reliant, runs:
+#      a. the pin in forge's own cache of pinned forges,
+#         <cache>/<pin>/<os>-<arch>/forge, where <cache> is
+#         $FORGE_PINNED_CACHE, else <user cache dir>/forge/pinned: where
+#         reliant's and forge's hand-off and a forge project's scripts/forge.sh
+#         keep it, so any of them fills it for the others;
+#      b. for a release version (not a pseudo-version), its signed release
+#         binary, downloaded once into that cache (release_installed: about
+#         60 MB, where building it fetches about 1.5 GB of modules);
+#      c. otherwise go install …/cmd/forge@<pin>, saying why. It builds the
+#         pin once into <user cache>/reliant-forge/<pin>/<os>-<arch>/forge
+#         (${XDG_CACHE_HOME:-$HOME/.cache}; never the repo).
+#      Each execs the binary, so forge's own exit status reaches the caller.
+#      Not `go run`: it reports ANY non-zero exit of the program as its own
+#      exit 1 (printing `exit status N`), so every caller that branches on
+#      forge's exit codes — test-flake.sh's 2 "no new or edited tests" —
+#      read a 1 instead. --which fetches or builds it too, so the path it
+#      prints runs.
 #
 # Nothing found: it says what to install and exits 127.
 #
@@ -119,6 +129,149 @@ reliant_pinned() {
   return 1
 }
 
+# pinned_cache: forge's cache of pinned forges ($FORGE_PINNED_CACHE, else
+# <user cache dir>/forge/pinned, Go's os.UserCacheDir).
+pinned_cache() {
+  if [ -n "${FORGE_PINNED_CACHE:-}" ]; then
+    echo "$FORGE_PINNED_CACHE"
+    return
+  fi
+  case "$(uname -s)" in
+    Darwin) echo "$HOME/Library/Caches/forge/pinned" ;;
+    *) echo "${XDG_CACHE_HOME:-$HOME/.cache}/forge/pinned" ;;
+  esac
+}
+
+# release_installed: the pin's executable in forge's cache of pinned forges
+# (step 4a), else its signed release binary downloaded there (4b). It returns
+# 1, with the reason in $why, when no release can serve the pin; a download
+# that does not verify is fatal, and never falls back to a build.
+#
+# Verification is forge's own (its npm launcher, its hand-off): the archive
+# must match the checksums signed for the release, which the npm package
+# @reliantlabs/forge of the same version carries (lib/release-checksums.txt,
+# written by forge's release workflow only after the Sigstore signature
+# verified). Without that package, the release's own checksums.txt, with a
+# warning (it cannot detect a tampered release); FORGE_REQUIRE_SIGNATURE=1
+# refuses instead. FORGE_RELEASE_BASE_URL and FORGE_NPM_REGISTRY name mirrors.
+release_installed() {
+  local goos goarch entry bin tmp base registry asset want got source require
+  case "$(uname -s)" in
+    Linux) goos=linux ;;
+    Darwin) goos=darwin ;;
+    *) why="forge releases ship no binary for $(uname -s)"; return 1 ;;
+  esac
+  case "$(uname -m)" in
+    x86_64 | amd64) goarch=amd64 ;;
+    aarch64 | arm64) goarch=arm64 ;;
+    *) why="forge releases ship no binary for $(uname -m)"; return 1 ;;
+  esac
+  entry=$(pinned_cache)/$(printf '%s' "$pin" | tr -c 'A-Za-z0-9._-' '_')/$goos-$goarch
+  case "${FORGE_REQUIRE_SIGNATURE:-}" in
+    1 | true | yes) require=1 ;;
+    "" | 0 | false | no) require=0 ;;
+    *) echo "forge.sh: FORGE_REQUIRE_SIGNATURE must be 1 or 0 (got: $FORGE_REQUIRE_SIGNATURE)" >&2; exit 1 ;;
+  esac
+  # Only this separate entry proves a download used signed checksums. The
+  # shared cache may contain a build or an older unsigned download; strict
+  # policy must not trust it. Keep accepting it for non-strict callers.
+  bin=$entry/verified/forge
+  if [ -f "$bin" ] && [ -x "$bin" ]; then
+    cmd=("$bin")
+    return 0
+  fi
+  if [ "$require" = 0 ] && [ -f "$entry/forge" ] && [ -x "$entry/forge" ]; then
+    cmd=("$entry/forge")
+    return 0
+  fi
+  if ! [[ $pin =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+    why="$pin is not a release version"
+    return 1
+  fi
+  # A Go pseudo-version (…-20060102150405-abcdefabcdef) names a commit.
+  if [[ $pin =~ [0-9]{14}-[0-9a-f]{12}$ ]]; then
+    why="$pin is a pseudo-version, which names a commit, not a release"
+    return 1
+  fi
+  local tool
+  for tool in curl tar gzip awk; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      why="$tool is not installed to download and unpack it"
+      return 1
+    fi
+  done
+  if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
+    why="neither sha256sum nor shasum is installed to verify it"
+    return 1
+  fi
+  base=${FORGE_RELEASE_BASE_URL:-https://github.com/reliant-labs/forge/releases}
+  base=${base%/}/download/$pin
+  registry=${FORGE_NPM_REGISTRY:-https://registry.npmjs.org}
+  registry=${registry%/}
+  asset=forge_${goos}_${goarch}.tar.gz
+
+  mkdir -p "$entry" || exit 1
+  tmp=$(mktemp -d "$entry/.stage.XXXXXX") || exit 1
+  echo "forge.sh: downloading forge $pin ($asset, one time; cached in $entry)" >&2
+  # A redirect may not downgrade the download to plain http.
+  if ! curl -fsSL --proto-redir =https --retry 3 -o "$tmp/$asset" "$base/$asset"; then
+    rm -rf "$tmp"
+    why="could not download $base/$asset"
+    return 1
+  fi
+  if curl -fsSL --proto-redir =https --retry 3 -o "$tmp/npm.tgz" "$registry/@reliantlabs/forge/-/forge-${pin#v}.tgz" 2>/dev/null &&
+    tar -xzf "$tmp/npm.tgz" -C "$tmp" package/lib/release-checksums.txt 2>/dev/null; then
+    source="the checksums signed for $pin (npm @reliantlabs/forge@${pin#v})"
+    want=$(digest_in "$tmp/package/lib/release-checksums.txt" "$asset")
+  else
+    if [ "$require" = 1 ]; then
+      rm -rf "$tmp"
+      echo "forge.sh: the checksums signed for $pin (npm @reliantlabs/forge@${pin#v}) could not be had, and FORGE_REQUIRE_SIGNATURE=1 refuses an unverified forge" >&2
+      exit 1
+    fi
+    if ! curl -fsSL --proto-redir =https --retry 3 -o "$tmp/checksums.txt" "$base/checksums.txt"; then
+      rm -rf "$tmp"
+      why="neither the checksums signed for $pin nor $base/checksums.txt could be downloaded to verify it"
+      return 1
+    fi
+    echo "forge.sh: warning: the checksums signed for $pin (npm @reliantlabs/forge@${pin#v}) could not be had; checking $asset against the release's own checksums.txt, which cannot detect a tampered release. FORGE_REQUIRE_SIGNATURE=1 refuses instead." >&2
+    source=$base/checksums.txt
+    want=$(digest_in "$tmp/checksums.txt" "$asset")
+    bin=$entry/forge
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then
+    got=$(sha256sum "$tmp/$asset" | awk '{print $1}')
+  else
+    got=$(shasum -a 256 "$tmp/$asset" | awk '{print $1}')
+  fi
+  if [ -z "$want" ] || [ "$got" != "$want" ]; then
+    rm -rf "$tmp"
+    echo "forge.sh: sha256 mismatch for $asset (${source} expect ${want:-no entry}, the download is $got); nothing was installed. It may have been tampered with: https://github.com/reliant-labs/forge/security" >&2
+    exit 1
+  fi
+  mkdir "$tmp/unpacked"
+  if ! tar -xzf "$tmp/$asset" -C "$tmp/unpacked" forge || [ ! -f "$tmp/unpacked/forge" ]; then
+    rm -rf "$tmp"
+    echo "forge.sh: $asset does not contain forge" >&2
+    exit 1
+  fi
+  chmod 755 "$tmp/unpacked/forge"
+  mkdir -p "$(dirname "$bin")" || { rm -rf "$tmp"; exit 1; }
+  # Never replace a binary another process may be running: a link fails when
+  # one is already there (a concurrent download won), and then that one is it.
+  ln "$tmp/unpacked/forge" "$bin" 2>/dev/null || [ -f "$bin" ] || mv -f "$tmp/unpacked/forge" "$bin" || {
+    rm -rf "$tmp"
+    exit 1
+  }
+  rm -rf "$tmp"
+  cmd=("$bin")
+}
+
+# digest_in FILE ASSET prints ASSET's sha256 from a checksums file.
+digest_in() {
+  awk -v f="$2" '$2 == f || $2 == "*" f { print $1; exit }' "$1" | tr 'A-F' 'a-f'
+}
+
 # go_installed: the pin, built by `go install` once per machine into a cache
 # directory keyed by the pin and platform, then run directly (step 4 above).
 # The build lands in a fresh directory beside the final path and is renamed
@@ -166,11 +319,18 @@ resolve() {
     if reliant_pinned; then
       return
     fi
-    echo "forge.sh: reliant has no build of forge $pin to run outside $root; trying go install" >&2
+    echo "forge.sh: reliant has no build of forge $pin to run outside $root; trying its release binary, then go install" >&2
   fi
-  if [ "$machine" = 0 ] && [ "$published" = 1 ] && command -v go >/dev/null 2>&1; then
-    go_installed
-    return
+  if [ "$machine" = 0 ] && [ "$published" = 1 ]; then
+    why=""
+    if release_installed; then
+      return
+    fi
+    if command -v go >/dev/null 2>&1; then
+      echo "forge.sh: no release binary to download for forge $pin ($why); building it with go install" >&2
+      go_installed
+      return
+    fi
   fi
   if [ "$machine" = 1 ]; then
     echo "forge.sh: no forge on this machine: set FORGE_BIN, or put forge or reliant on PATH" >&2

@@ -44,6 +44,7 @@ import { useCallback, useMemo, useState } from "react";
 import { AlertCircle, Loader2 } from "lucide-react";
 
 import { LinkIdentityModal } from "@/components/Billing/LinkIdentityModal";
+import { SandboxSaleAvailabilityContext } from "@/components/Billing/sandboxSaleAvailability";
 import {
   OnboardingCheckout,
   type CheckoutLine,
@@ -112,6 +113,14 @@ export function CheckoutStep({ plan, updatePlan, onNext }: StepProps) {
   // fresh intent — nothing else about the purchase changed, so nothing else
   // would make it retry.
   const [linkAttempt, setLinkAttempt] = useState(0);
+  // How many "a sandbox can't be bought right now" notices the checkout below
+  // is showing (sandboxSaleAvailability). While any is, the header stops
+  // saying "Confirm and pay" above a message that says there is nothing to pay.
+  const [saleUnavailableCount, setSaleUnavailableCount] = useState(0);
+  const reportSaleUnavailable = useCallback(
+    (delta: 1 | -1) => setSaleUnavailableCount((n) => Math.max(0, n + delta)),
+    [],
+  );
 
   const requirement = requiresPayment(plan, facts);
 
@@ -282,8 +291,8 @@ export function CheckoutStep({ plan, updatePlan, onNext }: StepProps) {
         kind: "compute",
         label: "Sandbox",
         detail: selectedPlan
-          ? `${planDisplayName(selectedPlan)} — a Reliant-hosted machine to run your work on.`
-          : "A Reliant-hosted machine to run your work on.",
+          ? `${planDisplayName(selectedPlan)} — a Reliant Cloud machine to run your work on.`
+          : "A Reliant Cloud machine to run your work on.",
         amountCents: display.monthlyPriceCents ?? 0,
         recurring: true,
         covered: !requirement.needsCompute,
@@ -377,23 +386,28 @@ export function CheckoutStep({ plan, updatePlan, onNext }: StepProps) {
 
   const bothLegs =
     isCloudCompute(plan.compute) && plan.modelProvider === "reliant_credits";
+  const cannotBuySandbox = requirement.needsCompute && saleUnavailableCount > 0;
 
   return (
     <div className="space-y-6">
       <div className="space-y-2 text-center">
         <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-          Confirm and pay
+          {cannotBuySandbox ? "Choose how to continue" : "Confirm and pay"}
         </h2>
         <p className="mx-auto max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
           {/* No more "there are two payments". There is one, because the two
               legs now bill the same Stripe customer and the second reuses the
               card the first collected. The header says what the user is about
-              to do, and the summary below says exactly what for. */}
-          {bothLegs
-            ? "Here's everything you picked. One card covers both."
-            : requirement.needsCompute
-              ? "Here's the machine you picked."
-              : "Here's the credit you picked."}
+              to do, and the summary below says exactly what for. When the
+              sandbox cannot be bought, there is nothing to confirm: the header
+              says so, and the notice below says why and offers the ways on. */}
+          {cannotBuySandbox
+            ? "A Reliant Cloud sandbox can't be bought right now."
+            : bothLegs
+              ? "Here's everything you picked. One card covers both."
+              : requirement.needsCompute
+                ? "Here's the machine you picked."
+                : "Here's the credit you picked."}
         </p>
       </div>
 
@@ -430,6 +444,7 @@ export function CheckoutStep({ plan, updatePlan, onNext }: StepProps) {
              tiles and the credit amount are gone from this screen entirely —
              they were decided on the steps that asked for them, with their
              prices visible, before any card was involved. */
+          <SandboxSaleAvailabilityContext.Provider value={reportSaleUnavailable}>
           <OnboardingCheckout
             key={`checkout:${linkAttempt}`}
             lines={lines}
@@ -451,6 +466,7 @@ export function CheckoutStep({ plan, updatePlan, onNext }: StepProps) {
               />
             )}
           />
+          </SandboxSaleAvailabilityContext.Provider>
         )}
 
         {error && <p className="text-center text-xs text-destructive-ink">{error}</p>}

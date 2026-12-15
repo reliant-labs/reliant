@@ -15,25 +15,26 @@
  * read (forOrg).
  *
  * Each read goes over the nearest TransportScope's transport, else the app's
- * (lib/transportScope.tsx).
+ * (lib/transportScope.tsx). The storage pool and project cost reads run on
+ * the generated BillingService hooks, which resolve it from the QueryClient
+ * they run on. The usage history and the cost summary stay hand-written,
+ * because forOrg may send a second request inside one fetch.
  */
 
 import { useQueries, useQuery } from "@tanstack/react-query";
-import type { Transport } from "@connectrpc/connect";
 
 import { transport as appTransport } from "@/lib/connect";
 import { logger } from "@/lib/logger";
 import { useTransport } from "@/lib/transportScope";
-import { getOrganizationCostSummary, getProjectCost, getStorageUsage } from "@/services/controlPlane/observability/organizationCostsApi";
+import { getOrganizationCostSummary } from "@/services/controlPlane/observability/organizationCostsApi";
 import { listOrganizationUsage, type OrganizationUsageRequest } from "@/services/controlPlane/observability/organizationUsageApi";
+import { billingServiceQueries, useGetProjectCost, useGetStorageUsage } from "./controlplane/billing-service-hooks_gen";
 
 export const organizationUsageKeys = {
   all: (orgId: string) => ["organization-usage", orgId] as const,
   usage: (req: OrganizationUsageRequest) => ["organization-usage", req.orgId, req.startMs, req.endMs, req.granularity, req.groupBy] as const,
   /** The same key OrganizationCostsView reads, so the two views share one cached summary. */
   costSummary: (orgId: string) => ["organization-cost-summary", orgId] as const,
-  projectCost: (orgId: string, projectId: string) => ["project-cost", orgId, projectId] as const,
-  storage: (orgId: string) => ["storage-usage", orgId] as const,
 };
 
 /** A billing answer that named another organization than the one asked about, twice. */
@@ -81,14 +82,7 @@ export function useOrganizationUsage(req: OrganizationUsageRequest | null) {
 
 /** The organization's storage pool by product (BillingService.GetStorageUsage). */
 export function useStorageUsage(orgId: string | null) {
-  const transport = useTransport(appTransport);
-  return useQuery({
-    queryKey: organizationUsageKeys.storage(orgId ?? ""),
-    queryFn: () => getStorageUsage(orgId as string, transport),
-    enabled: !!orgId,
-    staleTime: 60_000,
-    retry: false,
-  });
+  return useGetStorageUsage({ orgId: orgId ?? "" }, { enabled: !!orgId, staleTime: 60_000, retry: false });
 }
 
 export function useOrganizationCostSummary(orgId: string | null) {
@@ -104,27 +98,24 @@ export function useOrganizationCostSummary(orgId: string | null) {
 
 /** One project's hosting cost this month (BillingService.GetProjectCost): the project shell's Usage page. */
 export function useProjectCost(orgId: string | null | undefined, projectId: string | null | undefined) {
-  const transport = useTransport(appTransport);
-  return useQuery(projectCostQuery(transport, orgId, projectId));
+  return useGetProjectCost({ orgId: orgId ?? "", projectId: projectId ?? "" }, projectCostOptions(orgId, projectId));
 }
 
 /**
  * Several projects' hosting cost this month, one GetProjectCost each, in the
  * order asked (a null entry reads nothing): useProjectCost for a list whose
- * length is data (the Overview of several projects).
+ * length is data (the Overview of several projects). Each is the generated
+ * read's own query, so it shares useProjectCost's cache entry.
  */
 export function useProjectCosts(orgId: string | null | undefined, projectIds: readonly (string | null)[]) {
-  const transport = useTransport(appTransport);
-  return useQueries({ queries: projectIds.map((projectId) => projectCostQuery(transport, orgId, projectId)) });
+  return useQueries({
+    queries: projectIds.map((projectId) =>
+      billingServiceQueries.getProjectCost({ orgId: orgId ?? "", projectId: projectId ?? "" }, projectCostOptions(orgId, projectId)),
+    ),
+  });
 }
 
-/** The query useProjectCost and useProjectCosts run: one key, one cache entry. */
-function projectCostQuery(transport: Transport, orgId: string | null | undefined, projectId: string | null | undefined) {
-  return {
-    queryKey: organizationUsageKeys.projectCost(orgId ?? "", projectId ?? ""),
-    queryFn: () => getProjectCost(orgId as string, projectId as string, undefined, transport),
-    enabled: !!orgId && !!projectId,
-    staleTime: 60_000,
-    retry: false,
-  };
+/** The options useProjectCost and useProjectCosts read with. */
+function projectCostOptions(orgId: string | null | undefined, projectId: string | null | undefined) {
+  return { enabled: !!orgId && !!projectId, staleTime: 60_000, retry: false } as const;
 }

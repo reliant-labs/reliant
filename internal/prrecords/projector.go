@@ -29,6 +29,10 @@ type Deps struct {
 	// projector is exactly the records projector.
 	// forge:optional-dep
 	Pipeline PipelineStore
+	// PRPipelines keeps each enrolled PR's pr_pipeline row. It is set
+	// exactly when Pipeline is.
+	// forge:optional-dep
+	PRPipelines PRPipelineStore
 }
 
 // projector applies deliveries to records. It is safe for concurrent use.
@@ -38,13 +42,19 @@ type projector struct {
 	store    Store
 	scope    Scope
 	pipeline PipelineStore
+	prs      PRPipelineStore
 	newID    func() string
 	now      func() time.Time
 }
 
-// New builds a projector that keeps records for deps.Scope.
+// New builds a projector that keeps records for deps.Scope. It panics when
+// only one of Pipeline and PRPipelines is set: the pipeline projection needs
+// both.
 func New(deps Deps) Service {
-	return &projector{store: deps.Store, scope: deps.Scope, pipeline: deps.Pipeline,
+	if (deps.Pipeline == nil) != (deps.PRPipelines == nil) {
+		panic("prrecords: Deps.Pipeline and Deps.PRPipelines are set together")
+	}
+	return &projector{store: deps.Store, scope: deps.Scope, pipeline: deps.Pipeline, prs: deps.PRPipelines,
 		newID: uuid.NewString, now: time.Now}
 }
 

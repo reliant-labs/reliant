@@ -1,0 +1,784 @@
+{
+  "pool": {
+    "id": "ml-fleet-e2e/a100",
+    "clusterId": "ml-fleet-e2e",
+    "name": "a100",
+    "vendor": "nvidia",
+    "product": "NVIDIA-A100-SXM4-80GB",
+    "memoryGb": 80,
+    "nodeCount": 4,
+    "gpusTotal": 32,
+    "gpusAllocated": 1,
+    "gpusFaulty": 2,
+    "smActiveP50": "NaN",
+    "busyRatio": 0.68,
+    "nodesUnhealthy": 2,
+    "usdPerGpuHour": "NaN",
+    "usdPerDay": "NaN"
+  },
+  "nodes": [
+    {
+      "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+      "name": "k3d-ml-fleet-e2e-agent-0",
+      "clusterId": "ml-fleet-e2e",
+      "poolId": "ml-fleet-e2e/a100",
+      "providerId": "k3s://k3d-ml-fleet-e2e-agent-0",
+      "instanceType": "k3s",
+      "healthState": "ML_HEALTH_FAULTY",
+      "healthScore": 100,
+      "healthReason": "GPUProblem: GPUXid79",
+      "gpus": 8,
+      "gpusAllocatable": 8,
+      "busyRatio": "NaN",
+      "kernelVersion": "6.8.0-149-generic",
+      "osImage": "K3s v1.35.5+k3s1",
+      "devices": [
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000000",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000001",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+          "index": 1,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000002",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+          "index": 2,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000003",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+          "index": 3,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000004",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+          "index": 4,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000005",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+          "index": 5,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000006",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+          "index": 6,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000007",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+          "index": 7,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        }
+      ],
+      "conditions": [
+        {
+          "type": "GPUProblem",
+          "status": "True",
+          "bad": true,
+          "reason": "GPUXid79",
+          "message": "NVRM: Xid (PCI:0000:3b:00): 79, pid=1234, name=python, GPU has fallen off the bus.",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "npd"
+        },
+        {
+          "type": "gpu-fractioning.nvidia.com/Ready",
+          "status": "True",
+          "bad": true,
+          "reason": "FakeGpuSimulation",
+          "message": "fake GPU fractioning readiness is simulated",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "npd"
+        },
+        {
+          "type": "MemoryPressure",
+          "status": "False",
+          "reason": "KubeletHasSufficientMemory",
+          "message": "kubelet has sufficient memory available",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "DiskPressure",
+          "status": "False",
+          "reason": "KubeletHasNoDiskPressure",
+          "message": "kubelet has no disk pressure",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "PIDPressure",
+          "status": "False",
+          "reason": "KubeletHasSufficientPID",
+          "message": "kubelet has sufficient PID available",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "Ready",
+          "status": "True",
+          "reason": "KubeletReady",
+          "message": "kubelet is posting ready status",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        }
+      ],
+      "sharing": "mig"
+    },
+    {
+      "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+      "name": "k3d-ml-fleet-e2e-agent-1",
+      "clusterId": "ml-fleet-e2e",
+      "poolId": "ml-fleet-e2e/a100",
+      "providerId": "k3s://k3d-ml-fleet-e2e-agent-1",
+      "instanceType": "k3s",
+      "healthState": "ML_HEALTH_DEGRADED",
+      "healthScore": 20,
+      "healthReason": "gpu-fractioning.nvidia.com/Ready: FakeGpuSimulation",
+      "gpus": 8,
+      "gpusAllocatable": 8,
+      "gpusAllocated": 1,
+      "busyRatio": 0.68,
+      "kernelVersion": "6.8.0-149-generic",
+      "osImage": "K3s v1.35.5+k3s1",
+      "devices": [
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000008",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "busyRatio": 0.68,
+          "smActive": "NaN",
+          "memoryUsedGb": 80,
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN",
+          "allocatedTo": {
+            "kind": "ML_SUBJECT_KIND_POD",
+            "id": "default/gpu-train",
+            "label": "gpu-train"
+          }
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000009",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+          "index": 1,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000010",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+          "index": 2,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000011",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+          "index": 3,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000012",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+          "index": 4,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000013",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+          "index": 5,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000014",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+          "index": 6,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000015",
+          "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+          "index": 7,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        }
+      ],
+      "conditions": [
+        {
+          "type": "GPUProblem",
+          "status": "False",
+          "reason": "NoGPUProblem",
+          "message": "no GPU Xid seen",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "npd"
+        },
+        {
+          "type": "gpu-fractioning.nvidia.com/Ready",
+          "status": "True",
+          "bad": true,
+          "reason": "FakeGpuSimulation",
+          "message": "fake GPU fractioning readiness is simulated",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "npd"
+        },
+        {
+          "type": "MemoryPressure",
+          "status": "False",
+          "reason": "KubeletHasSufficientMemory",
+          "message": "kubelet has sufficient memory available",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "DiskPressure",
+          "status": "False",
+          "reason": "KubeletHasNoDiskPressure",
+          "message": "kubelet has no disk pressure",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "PIDPressure",
+          "status": "False",
+          "reason": "KubeletHasSufficientPID",
+          "message": "kubelet has sufficient PID available",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "Ready",
+          "status": "True",
+          "reason": "KubeletReady",
+          "message": "kubelet is posting ready status",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        }
+      ],
+      "sharing": "mig"
+    },
+    {
+      "id": "ml-fleet-e2e/kwok-gpu-0",
+      "name": "kwok-gpu-0",
+      "clusterId": "ml-fleet-e2e",
+      "poolId": "ml-fleet-e2e/a100",
+      "healthState": "ML_HEALTH_DEGRADED",
+      "healthScore": 55,
+      "healthReason": "gpu-fractioning.nvidia.com/Ready: FakeGpuSimulation",
+      "gpus": 8,
+      "gpusAllocatable": 8,
+      "busyRatio": "NaN",
+      "kernelVersion": "kwok-v0.7.0",
+      "devices": [
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000016",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-0",
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000017",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-0",
+          "index": 1,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000018",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-0",
+          "index": 2,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_DEGRADED",
+          "healthScore": 10,
+          "healthReason": "HW slowdown, thermal or power-brake time, 24h: 100%",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": 310,
+          "powerLimitW": 400,
+          "temperatureC": 62,
+          "memoryTemperatureC": 70,
+          "clockEventReasons": [
+            "HW thermal slowdown"
+          ],
+          "scoreInputs": [
+            {
+              "input": "HW slowdown, thermal or power-brake time, 24h",
+              "value": "100%",
+              "points": 10
+            },
+            {
+              "input": "clock events now",
+              "value": "HW thermal slowdown"
+            }
+          ]
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000019",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-0",
+          "index": 3,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_DEGRADED",
+          "healthScore": 25,
+          "healthReason": "row remap pending: true",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": 310,
+          "powerLimitW": 400,
+          "temperatureC": 62,
+          "memoryTemperatureC": 70,
+          "scoreInputs": [
+            {
+              "input": "row remap pending",
+              "value": "true",
+              "points": 25
+            }
+          ]
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000020",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-0",
+          "index": 4,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000021",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-0",
+          "index": 5,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000022",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-0",
+          "index": 6,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000023",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-0",
+          "index": 7,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        }
+      ],
+      "conditions": [
+        {
+          "type": "gpu-fractioning.nvidia.com/Ready",
+          "status": "True",
+          "bad": true,
+          "reason": "FakeGpuSimulation",
+          "message": "fake GPU fractioning readiness is simulated",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "npd"
+        },
+        {
+          "type": "Ready",
+          "status": "True",
+          "reason": "KubeletReady",
+          "message": "kubelet is posting ready status",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "MemoryPressure",
+          "status": "False",
+          "reason": "KubeletHasSufficientMemory",
+          "message": "kubelet has sufficient memory available",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "DiskPressure",
+          "status": "False",
+          "reason": "KubeletHasNoDiskPressure",
+          "message": "kubelet has no disk pressure",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "PIDPressure",
+          "status": "False",
+          "reason": "KubeletHasSufficientPID",
+          "message": "kubelet has sufficient PID available",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "NetworkUnavailable",
+          "status": "False",
+          "reason": "RouteCreated",
+          "message": "RouteController created a route",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        }
+      ],
+      "sharing": "mig"
+    },
+    {
+      "id": "ml-fleet-e2e/kwok-gpu-1",
+      "name": "kwok-gpu-1",
+      "clusterId": "ml-fleet-e2e",
+      "poolId": "ml-fleet-e2e/a100",
+      "healthState": "ML_HEALTH_FAULTY",
+      "healthScore": 100,
+      "healthReason": "gpu-fractioning.nvidia.com/Ready: FakeGpuSimulation",
+      "gpus": 8,
+      "gpusAllocatable": 8,
+      "busyRatio": "NaN",
+      "kernelVersion": "kwok-v0.7.0",
+      "devices": [
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000024",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-1",
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_FAULTY",
+          "healthScore": 60,
+          "healthReason": "fatal Xid 79 in the last 7d",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": 310,
+          "powerLimitW": 400,
+          "temperatureC": 62,
+          "memoryTemperatureC": 70,
+          "xidLast": 79,
+          "xids24h": 1,
+          "scoreInputs": [
+            {
+              "input": "Xid 79",
+              "value": "1× in 7d",
+              "points": 60
+            }
+          ]
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000025",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-1",
+          "index": 1,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_FAULTY",
+          "healthScore": 60,
+          "healthReason": "ECC double-bit errors",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": 310,
+          "powerLimitW": 400,
+          "temperatureC": 62,
+          "memoryTemperatureC": 70,
+          "scoreInputs": [
+            {
+              "input": "ECC double-bit errors increased",
+              "value": "+2",
+              "points": 60
+            }
+          ]
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000026",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-1",
+          "index": 2,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000027",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-1",
+          "index": 3,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000028",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-1",
+          "index": 4,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000029",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-1",
+          "index": 5,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000030",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-1",
+          "index": 6,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        },
+        {
+          "uuid": "GPU-00000000-0000-0000-0000-000000000031",
+          "nodeId": "ml-fleet-e2e/kwok-gpu-1",
+          "index": 7,
+          "product": "NVIDIA-A100-SXM4-80GB",
+          "health": "ML_HEALTH_HEALTHY",
+          "smActive": "NaN",
+          "memoryTotalGb": 80,
+          "powerW": "NaN",
+          "powerLimitW": "NaN",
+          "temperatureC": "NaN",
+          "memoryTemperatureC": "NaN"
+        }
+      ],
+      "conditions": [
+        {
+          "type": "gpu-fractioning.nvidia.com/Ready",
+          "status": "True",
+          "bad": true,
+          "reason": "FakeGpuSimulation",
+          "message": "fake GPU fractioning readiness is simulated",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "npd"
+        },
+        {
+          "type": "Ready",
+          "status": "True",
+          "reason": "KubeletReady",
+          "message": "kubelet is posting ready status",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "MemoryPressure",
+          "status": "False",
+          "reason": "KubeletHasSufficientMemory",
+          "message": "kubelet has sufficient memory available",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "DiskPressure",
+          "status": "False",
+          "reason": "KubeletHasNoDiskPressure",
+          "message": "kubelet has no disk pressure",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "PIDPressure",
+          "status": "False",
+          "reason": "KubeletHasSufficientPID",
+          "message": "kubelet has sufficient PID available",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        },
+        {
+          "type": "NetworkUnavailable",
+          "status": "False",
+          "reason": "RouteCreated",
+          "message": "RouteController created a route",
+          "since": "2026-11-26T12:00:00Z",
+          "source": "kubelet"
+        }
+      ],
+      "sharing": "mig"
+    }
+  ],
+  "skew": [
+    {
+      "osImage": "K3s v1.35.5+k3s1",
+      "nodes": 2
+    },
+    {
+      "nodes": 2
+    }
+  ],
+  "throttleReasons": [
+    {
+      "name": "HW thermal slowdown",
+      "value": 24,
+      "share": 1
+    }
+  ],
+  "allocationByNamespace": [
+    {
+      "name": "default",
+      "value": 1,
+      "share": 1
+    }
+  ]
+}

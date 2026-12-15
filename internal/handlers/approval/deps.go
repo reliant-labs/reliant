@@ -16,16 +16,25 @@ import (
 type Repository interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 
+	// GetApproval joins RunTx's transaction, so the pending check and status
+	// update are serialized together even when Approvals uses another pool.
+	GetApproval(ctx context.Context, id string) (*db.Approval, error)
+
 	CreateChatUpdate(ctx context.Context, chatID string, updateType pb.ChatUpdateType, entityID string, data string) error
 
-	GetApproval(ctx context.Context, id string) (*db.Approval, error)
-	ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error)
 	UpdateApprovalStatus(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string) error
 
 	ListMessages(ctx context.Context, chatID string, opts db.MessageListOptions) ([]*db.Message, error)
 	ListContentBlocks(ctx context.Context, messageID string) ([]*db.MessageContentBlock, error)
 	CreateNumberedMessage(ctx context.Context, msg *db.Message) error
 	CreateContentBlock(ctx context.Context, block *db.MessageContentBlock) error
+}
+
+// Approvals reads the approvals the handlers decide on and lists a chat's
+// pending ones. store.ApprovalExtStore satisfies it.
+type Approvals interface {
+	GetApproval(ctx context.Context, id string) (*db.Approval, error)
+	ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error)
 }
 
 // Chats reads the chat an approval belongs to, so the caller's right to act on
@@ -52,4 +61,27 @@ type ProposalConnections interface {
 // card asks for, once its owner approves it. *grants.Service implements it.
 type CapabilityGrants interface {
 	GrantApproved(ctx context.Context, approverID string, card *core.Approval) ([]*core.PipelineCapabilityGrant, error)
+}
+
+// RunDeciders reads the `approval.decider` each run of some workflows (or,
+// when none of them is one, of a chat) recorded at its root, and how many of
+// those roots recorded no source to read it from.
+// store.WorkflowExtStore satisfies it.
+type RunDeciders interface {
+	RunApprovalDeciders(ctx context.Context, ids []string, chatID string) ([]string, int, error)
+}
+
+// ConnectionGrantDecider decides the access request a connection-grant card
+// stands for, as the person who administers its connection (not as the
+// chat's owner). *connectiongrants.Service implements it.
+type ConnectionGrantDecider interface {
+	DecideFromCard(ctx context.Context, caller, requestID string, approve bool) error
+}
+
+// SecretRequestReconciler closes a secret-request card to what control-plane
+// says of its request, for a caller who administers the request's
+// organization. handled is false for any other approval.
+// *secretrequests.Service implements it.
+type SecretRequestReconciler interface {
+	Reconcile(ctx context.Context, caller, approvalID string, approve bool) (handled bool, err error)
 }

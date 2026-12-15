@@ -74,11 +74,11 @@ vi.mock("@/hooks/observability-queries", () => ({
     state.scopes.push(scope);
     return { data: scope ? series({ requests: 1500, errors: 41, p95: 4000 }) : undefined };
   },
-  usePanelQueries: (reads: { scope: ObsScope | null; panel: { id: string; kind: string }; options?: { offsetKey?: string } }[]) =>
+  usePanelQueries: (reads: { scope: ObsScope | null; panel: { id: string; kind: string }; options?: { offset?: unknown } }[]) =>
     reads.map(({ scope, panel, options }) => {
       const app = scope?.projectId ?? "";
       if (panel.kind === "line") return { data: { series: [{ label: "errors", values: [0, 1, 2], value: null }] } };
-      if (options?.offsetKey === "prior") return { data: series({ errors: PRIOR[app] ?? 0 }) };
+      if (options?.offset) return { data: series({ errors: PRIOR[app] ?? 0 }) };
       return { data: series(FIGURES[app] ?? {}) };
     }),
   useIssues: () => ({ data: { pages: [{ issues: [] }] } }),

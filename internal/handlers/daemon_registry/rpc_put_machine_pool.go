@@ -2,6 +2,7 @@ package daemon_registry
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +19,11 @@ import (
 // PutMachinePool creates the caller's pool of that name or replaces its
 // definition. Members are not written: they are the caller's machines whose
 // labels match the selector.
+//
+// reserved_slots and reserved_min_priority are the exception to "replaces":
+// a client that predates them sends them absent, and absent keeps what the
+// pool stores (none, for a new pool), so an older CLI's put never clears a
+// reservation it cannot see.
 func (s *Service) PutMachinePool(
 	ctx context.Context,
 	req *connect.Request[pb.PutMachinePoolRequest],
@@ -43,10 +49,22 @@ func (s *Service) PutMachinePool(
 		MaxRunsPerMember:  int(spec.GetMaxRunsPerMember()),
 		MemberIdleTimeout: spec.GetMemberIdleTimeout(),
 	}
+	pool.KeepReservedSlots = spec.ReservedSlots == nil
+	pool.KeepReservedMinPriority = spec.ReservedMinPriority == nil
+	if spec.ReservedSlots != nil {
+		pool.ReservedSlots = int(spec.GetReservedSlots())
+	}
+	if spec.ReservedMinPriority != nil {
+		pool.ReservedMinPriority = int(spec.GetReservedMinPriority())
+	}
 	if err := machinepool.NormalizeSpec(pool); err != nil {
 		return nil, err
 	}
 	stored, err := s.deps.Pools.PutMachinePool(ctx, pool, uuid.NewString(), time.Now().UTC())
+	if errors.Is(err, core.ErrInvalidMachinePoolReservation) {
+		// The effective reservation must fit the new run limit.
+		return nil, svcerr.InvalidArgument(err.Error())
+	}
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to write the machine pool"))
 	}

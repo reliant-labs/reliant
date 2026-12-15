@@ -68,13 +68,18 @@ type API struct {
 	SignIn *SignInSessions
 	// LLMUsageRetention prunes per-call LLM usage past its retention period.
 	LLMUsageRetention *LLMUsageRetention
+	// ConnectionEventRetention prunes connection audit rows past their
+	// retention period.
+	ConnectionEventRetention *ConnectionEventRetention
 	// OrgCredentials deletes stale org-account grants and purges gone orgs'
 	// credentials; nil without a control plane.
 	OrgCredentials *OrgCredentialSweep
 	// ChatUpdateHeadsBackfill brings chats' materialized snapshot heads up to
 	// their logs.
 	ChatUpdateHeadsBackfill *ChatUpdateHeadsBackfill
-	Router                  *APIDaemonRouter
+	// GtmAssetSweep deletes GTM assets left PENDING; nil with assets off.
+	GtmAssetSweep *GtmAssetSweep
+	Router        *APIDaemonRouter
 	// Feed publishes the repository's user and chat updates; it has no
 	// lifecycle, and orders the hubs after the router.
 	Feed      *RepoUpdateFeed

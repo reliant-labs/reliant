@@ -326,7 +326,7 @@ func (t *generateVideoTool) tierUnavailable(tc *rctx.ToolContext, userID string,
 // call. It never Submits: the provider job is already running (or finished),
 // and a second Submit is a second billed clip.
 func (t *generateVideoTool) resume(tc *rctx.ToolContext, userID string, prior *videojobs.Job, params GenerateVideoParams) (ToolResponse, error) {
-	if !authz.CanAccessPersonal(userID, prior.UserID) {
+	if !authz.CanAccessPersonal(tc.Context, userID, prior.UserID) {
 		return NewTextErrorResponse("Video job unavailable."), nil
 	}
 	request := videogen.Request{
@@ -402,7 +402,7 @@ func (t *generateVideoTool) await(tc *rctx.ToolContext, generator VideoGenerator
 	}
 
 	filename := generatedVideoFilename(response.MIMEType)
-	attachmentID, err := t.storeAttachment(tc.Context, job.UserID, filename, response)
+	attachmentID, err := t.storeAttachment(tc.Context, job.UserID, chatOrgID(tc.Context, t.repo, job.ChatID, job.UserID), filename, response)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Generated the video but could not store it: %v (provider job %s is still available at the provider for about 2 days)", err, providerJob.ID)), nil
 	}
@@ -517,7 +517,7 @@ func videoErrorMessage(prefix string, err error) string {
 func (t *generateVideoTool) lookupEdit(ctx context.Context, userID, handle string) (*videojobs.Job, *ToolResponse) {
 	const unavailable = "Edit handle unavailable; regenerate with a full prompt instead."
 	prior, err := t.jobs.GetByAttachment(ctx, handle)
-	if err != nil || prior == nil || !authz.CanAccessPersonal(userID, prior.UserID) || prior.State != videojobs.StateCompleted {
+	if err != nil || prior == nil || !authz.CanAccessPersonal(ctx, userID, prior.UserID) || prior.State != videojobs.StateCompleted {
 		resp := NewTextErrorResponse(unavailable)
 		return nil, &resp
 	}
@@ -604,7 +604,7 @@ func tierOf(registry *models.ModelRegistry, modelID string) string {
 
 func (t *generateVideoTool) loadImage(ctx context.Context, userID, attachmentID string) (*videogen.Image, error) {
 	att, err := t.repo.GetAttachment(ctx, attachmentID)
-	if err != nil || att == nil || !authz.CanAccessPersonal(userID, att.UserID) {
+	if err != nil || att == nil || !authz.CanAccessPersonal(ctx, userID, att.UserID) {
 		return nil, fmt.Errorf("attachment %s was not found", attachmentID)
 	}
 	if att.AttachmentType != string(attachment.TypeImage) || len(att.Content) == 0 {
@@ -629,7 +629,7 @@ func (t *generateVideoTool) userID(tc *rctx.ToolContext) string {
 
 // storeAttachment persists the clip in the database, the one substrate every
 // process can read in distributed mode.
-func (t *generateVideoTool) storeAttachment(ctx context.Context, userID, filename string, response *videogen.Response) (string, error) {
+func (t *generateVideoTool) storeAttachment(ctx context.Context, userID string, orgID *string, filename string, response *videogen.Response) (string, error) {
 	attachmentID := uuid.New().String()
 	hash := sha256.Sum256(response.Bytes)
 	fileHash := hex.EncodeToString(hash[:])
@@ -637,7 +637,7 @@ func (t *generateVideoTool) storeAttachment(ctx context.Context, userID, filenam
 	att := &db.Attachment{
 		ID: attachmentID, UserID: userID, Filename: filename, Size: int64(len(response.Bytes)),
 		MimeType: response.MIMEType, FileHash: &fileHash, FilePath: filepath.Join(userID, filename),
-		AttachmentType: string(attachment.TypeVideo), Content: response.Bytes, CreatedAt: now, UpdatedAt: now,
+		AttachmentType: string(attachment.TypeVideo), Content: response.Bytes, OrgID: orgID, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := t.repo.CreateAttachment(ctx, att); err != nil {
 		return "", err

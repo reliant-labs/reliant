@@ -21,7 +21,8 @@ _process = lambda worker: config_gen.WorkerConfig -> config_gen.ReliantProcess {
     }
 }
 
-# Retention left at its schema defaults: deletion off, a one-hour start delay.
+# Retention left at its schema defaults: ledger deletion off, a one-hour start
+# delay, and run event log retention on at 90 days.
 default_worker = config_gen.workloadEnvMap(_process(config_gen.WorkerConfig {}), workloads.temporal_worker)
 
 # Explicit settings reach the worker as written.
@@ -30,4 +31,5 @@ enabled_worker = config_gen.workloadEnvMap(_process(config_gen.WorkerConfig {
     step_execution_retention = "2160h"
     node_observation_retention = "4320h"
     ledger_retention_start_delay = "0s"
+    run_event_log_retention = "0s"
 }), workloads.temporal_worker)

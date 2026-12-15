@@ -62,6 +62,40 @@ describe("DaemonStatusDot", () => {
     expect(state.navigate).toHaveBeenCalledWith({ to: "/settings/machines" });
   });
 
+  it("says an outdated machine is outdated, and nothing for a current one", () => {
+    const outdated = create(DaemonInfoSchema, {
+      daemonId: "old",
+      name: "Hannah's Mac",
+      status: DaemonStatus.ACTIVE,
+      version: "1.9.0",
+      latestVersion: "1.52.2",
+      updateAvailable: true,
+    });
+    state.daemons = [outdated];
+    state.activeDaemon = outdated;
+    const { unmount } = render(<DaemonStatusDot />);
+    expect(
+      screen.getByRole("button", {
+        name: "Machine connected: Hannah's Mac. Outdated: v1.9.0, latest v1.52.2. Open machine settings",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("header-machine-update")).toBeInTheDocument();
+    unmount();
+
+    const current = create(DaemonInfoSchema, {
+      daemonId: "cur",
+      name: "Box",
+      status: DaemonStatus.ACTIVE,
+      version: "1.52.2",
+      latestVersion: "1.52.2",
+    });
+    state.daemons = [current];
+    state.activeDaemon = current;
+    render(<DaemonStatusDot />);
+    expect(screen.getByRole("button", { name: "Machine connected: Box. Open machine settings" })).toBeInTheDocument();
+    expect(screen.queryByTestId("header-machine-update")).toBeNull();
+  });
+
   it("opens machine settings from the keyboard", async () => {
     const user = userEvent.setup();
     render(<DaemonStatusDot />);

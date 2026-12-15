@@ -168,7 +168,7 @@ func TestNoSelfDeadlockOnARowTheTransactionLocked(t *testing.T) {
 			if _, err := env.ORM.Exec(ctx, `SELECT 1 FROM chats WHERE id = $1 FOR UPDATE`, "chat-locked"); err != nil {
 				return err
 			}
-			return env.Repo.UpdateChatActiveDaemon(ctx, "chat-locked", &daemon)
+			return store.UpdateChatActiveDaemon(ctx, env.Repo.ORM(), "chat-locked", &daemon)
 		})
 		if err != nil {
 			t.Fatalf("orm RunTx: %v (a deadline here means the Repository write ran outside the transaction)", err)

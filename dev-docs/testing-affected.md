@@ -26,9 +26,8 @@ before a release: `dev-docs/merge-and-release-gates.md`.
 | Go | `go test -short -timeout 5m <pkgs>` (cached, no `-race`) | the changed package, **plus every package whose test binary imports it** |
 | web | `npx vitest run <files>` in `frontends/web/` | every vitest file that imports a changed module, transitively |
 | electron | `pnpm test` in `electron/` | any change under `electron/`, or a changed file an electron test names |
-| forge-generate | `task generate:check`, first: forge.yaml's pinned `forge generate`, failing (and naming each file) if it changed anything | a change to something forge reads or writes: `proto/**`, `db/**`, a `contract.go` or `doc.go`, `internal/handlers/**` (not its hand-written `_test.go` files, which forge never reads), every generated file (`*_gen.go`, `*_gen.ts`, `*_gen_test.go`, ...), `gen/**`, `deploy/**`, `forge.yaml`, `go.mod`/`go.sum`, `buf.yaml`/`buf.gen.yaml` (`forgeInputs` in `rules.go`) |
+| forge-generate | `task generate:check`, first: forge.yaml's pinned `forge generate`, failing (and naming each file) if it changed anything | a change to something forge reads or writes: `proto/**`, `db/**`, a `contract.go` or `doc.go`, `internal/handlers/**` (not its hand-written `_test.go` files, which forge never reads), every generated file (`*_gen.go`, `*_gen.ts`, `*_gen_test.go`, ...), `gen/**`, `deploy/**`, `forge.yaml`, `buf.yaml`/`buf.gen.yaml` (`forgeInputs` in `rules.go`); `go.mod`/`go.sum` only when the change can alter what the generators write (below) |
 | docs-generate | `task generate:docs:check`, second (in a heavy slot): every docs generator (`Taskfile.yml`'s `generate:docs`), failing (and naming each file) if it changed anything | a change to something a docs generator reads or writes (below) |
-| web-demo | `WEB_BUILD_TARGET=demo npx vite build` in `frontends/web/` (the forge demo bundle; its `vite-plugin-demo-bundle.ts` guard fails on a Reliant-only module in it) | a changed file in the demo bundle's import graph (`WebGraph.Demo`, below), the demo build's own inputs (`demoBuildInputs` in `rules.go`: `vite.config.ts`, `vite-plugin-*.ts`, `demo.html`), or a FULL web lane |
 | web-build | `scripts/web-release-build.sh`: `NODE_ENV=production npx vite build` in `frontends/web/` into a temporary directory, then `.github/scripts/verify-bundle.mjs` (the release gate's webbuild, minus eslint and `tsc -b`) | a FULL web lane (its dependencies, lockfile or build config changed; reliant#2850) or the release build's own inputs (`webBuildInputs` in `rules.go`: `vite.config.ts`, `vite-plugin-*.ts`, `index.html`) |
 | migration-order | `go run ./tools/test-affected migration-order`, first: fetches `origin/main` and fails a migration the branch added whose version is at or below main's newest (never applied; the migrator refuses to start on it, reliant#1399). Fails closed when `origin/main` cannot be fetched (`MIGRATION_ORDER_OFFLINE=1` to override) | any added or changed file under `db/migrations/` (a deletion cannot put a file below the head) |
 
@@ -59,7 +58,7 @@ selects it (`docGenInput` in `plan.go`):
   counts through the `gen/` package it regenerates. Test files and
   build-tagged files do not.
 - **`docGenPaths` in `rules.go`**: the generators themselves
-  (`tools/docgen/**`, the Mintlify script), `go.mod`/`go.sum`, the files they
+  (`tools/docgen/**`, the Mintlify script), the files they
   read at run time (`config/shortcuts.yaml`, the scenario `types.go`, the
   preset YAMLs, `docs/data/releases/**`) and every output
   (`generated/docs-source/**`, `docs/reference/*.mdx`, `docs/changelog.mdx`,
@@ -68,23 +67,35 @@ selects it (`docGenInput` in `plan.go`):
   against the Taskfile's docs tasks and the generators' own sources, and checks
   that `generate:docs` names every docs generator and that the gates (and
   `ci.yml`) run the list instead of naming a docs task themselves.
+- **`go.mod`/`go.sum`**, when the change can alter what a generator writes
+  (next section).
 
-The web-demo lane exists because `tsc -b` cannot see what the demo bundle's
-guard refuses: #2669 made `hooks/useOrgs.ts` import `store/authStore.ts`,
-type-checked clean, and failed the v1.17.0-rc.3 cut on
-`[reliant:demo-bundle-guard] … useOrgs.ts → authStore.ts`. Its graph
-(`demoGraph` in `webgraph.go`) is the web graph's forward closure from
-`src/demoBundle/main.tsx`, the entry `demo.html` loads, with the demo build's
-substitution applied: a module `x.ts` with a sibling `x.demo.ts` (a **demo
-twin**) is replaced by the twin, so the twin is followed and the original is a
-member but its own imports are not (after #2699 gave `useOrgs.ts` a twin,
-`authStore.ts` left the graph). Unlike the test graph it also follows a
-stylesheet's `@import`s, since vite inlines them: `index.css` imports the
-`styles/` and `themes/` sheets, and a broken nested `@import` breaks the demo
-build. Like the test graph it over-approximates
-(every quoted specifier is an edge); a missing entry selects the lane for any
-web change. It takes 1.8-2.0 minutes on a loaded host; most web changes reach
-it, since the demo shares the console pages, hooks and stores.
+**go.mod and go.sum in the codegen lanes.** Both lanes build against go.mod,
+and forge generate ends with `go mod tidy`, but most go.mod changes are a
+dependency bump no generator compiles, and each one ran the whole
+`task generate:check` (237 CPU-seconds, ~3 minutes idle, over 5 under the
+pipeline's load) to find nothing. So a go.mod or go.sum change selects a
+codegen lane (`gomodgen.go`, the rule control-plane#4290 gave the pipeline's
+check) when ANY of:
+
+- a `github.com/reliant-labs/*` require moved: the forge pin (forge generate is
+  that forge, and `cli.md` documents its commands), or this repository's
+  `sdk/go`, which the sdk-aliases hook reads at run time;
+- anything but a require line changed: `go`, `toolchain`, `tool`, `replace`,
+  `exclude`, `retract`, `godebug`, the module line, a comment;
+- `go mod tidy -diff` fails: forge generate's tidy would rewrite the files;
+- a module whose required version moved (added, dropped or bumped) is in the
+  build of one of the lane's generators, by `go list -deps`: for
+  forge-generate, go.mod's `tool` packages (buf and the protoc plugins) and
+  each `forgeHookGenerators` program; for docs-generate, each `tools/docgen`
+  program. A move only hook generators compile runs only those hooks (the
+  reason names them), as a hook generator's own code change does.
+
+An `// indirect` flip is not a move (tidiness catches a wrong one), and a
+go.sum change with go.mod unchanged moves nothing: tidiness alone judges it.
+Anything the planner cannot read or run, and a what-if file list, selects
+both lanes. go.mod's own row in the plan says which lanes it did not run and
+why. The Go lane is unchanged: go.mod still runs it in full (below).
 
 `-reach direct` (or `TEST_REACH=direct`) stops the Go fan-out after one hop:
 the changed packages and the packages that import one by name. The plan lists
@@ -156,7 +167,7 @@ rule claims and no Go package owns runs **everything** (fail-safe).
 
 | Changed path | Effect |
 |---|---|
-| a `.go` file | its package + reverse dependencies (test binary imports it); packages that walk every Go file (`architecture`, `features`, ...) |
+| a `.go` file | its package + reverse dependencies (test binary imports it); packages that walk every Go file (`architecture`, `features`, ...: a test file that walks the tree, lists it with `git ls-files`, or follows imports from the root with `os.ReadDir` and `parser.ParseFile`, filtering on a Go suffix such as `".go"` or `"_test.go"`; one that walks a tree of its own opts out with `test-affected:not-a-tree-walker` in a comment). `go run ./tools/test-affected walkers` lists them with their walking tests, which control-plane's PR check runs on any Go change (`guards-walkers`) |
 | a `_test.go` file | only its own package |
 | a Go file behind a build tag (`e2e`, `live`, ...) | nothing: `go test -short` does not build it |
 | a file a package `go:embed`s | its package + reverse dependencies, like code |
@@ -169,14 +180,15 @@ rule claims and no Go package owns runs **everything** (fail-safe).
 | `frontends/web/e2e/**` | nothing (Playwright is separate) |
 | `electron/**` | the electron lane |
 | `docs/**`, `**/*.md`, `.github/**`, `research/**`, lint config | nothing, unless a test names the file |
-| `go.mod`, `go.sum`, `tools/tools.go` | **Go: full** (`go.mod`/`go.sum` also run forge-generate and docs-generate), unless the diff is a forge pin move alone (next row) |
-| a forge pin move alone: `go.mod`'s forge require, forge's `go.sum` lines, `forge.yaml`'s `forge_version`, and nothing else in those three files | Go: the packages that contain (or, under `-reach direct`, import) a forge package whose build changed between the two forge versions, and what names the files; forge-generate and docs-generate: full, as before (below) |
+| `go.mod`, `go.sum`, `tools/tools.go` | **Go: full** (`go.mod`/`go.sum` also run forge-generate and docs-generate when a generator can see the change, above), unless the diff is a forge pin move alone (next row) |
+| a forge pin move alone: `go.mod`'s forge require, forge's `go.sum` lines, `forge.yaml`'s `forge_version`, and nothing else in those three files | Go: the packages that contain (or, under `-reach direct`, import) a forge package whose build changed between the two forge versions, and what names the files; forge-generate and docs-generate: full (below) |
 | `package.json`, lockfiles at the root | **web and electron: full** |
-| `frontends/web/package.json`, `vite.config.ts`, `tsconfig*.json`, `tailwind`/`postcss` config, `frontends/web/src/test/setup.ts` | **web: full** (the merge gate runs the reached files; above), the demo build, and the renderer's release build |
+| `frontends/web/package.json`, `vite.config.ts`, `tsconfig*.json`, `tailwind`/`postcss` config, `frontends/web/src/test/setup.ts` | **web: full** (the merge gate runs the reached files; above) and the renderer's release build |
 | `buf*.yaml` (root) | forge-generate only: the code it generates is in the diff and selects its own tests, or the no-op check fails |
 | `Taskfile.yml` | **forge-generate and docs-generate: full** (the tasks they run); the test lanes do not run through the Taskfile |
 | `forge.yaml` (the forge pin) | Go and forge-generate: full (Go narrows on a forge pin move alone, above) |
-| `proto/**` that is not a `.proto` | **Go and web: full** |
+| `proto/**`, `proto-vendor/**` that is not a `.proto` | **Go and web: full** |
+| `proto-vendor/controlplane/SOURCE` (the vendored tree's control-plane commit) | forge-generate only: no generator reads it, and a re-vendor's protos select their own clients |
 | a deleted web module | the vitest files that still reach it (the graph resolves specifiers against the base tree's files too); its importers changed too and select their own |
 | anything else | **everything: full** |
 
@@ -221,6 +233,15 @@ lockfile every fresh install rejected ("Missing: zone.js from lock file") with
 every local test green. The gates and CI install with a plain frozen install
 for the same reason: an `npm ci || npm install` fallback repaired the drift on
 the runner and hid it.
+
+**Missing or stale `node_modules`.** Before any test, the runner installs
+`frontends/web` (when a web or web-build step runs) and `electron`
+(when its lane runs) with a frozen `pnpm install`, when their
+`node_modules/.modules.yaml` is missing or older than `pnpm-lock.yaml`: the
+rule `scripts/merge-gate.sh` installs by, so the merge gate's run finds nothing
+to do (`tools/test-affected/nodedeps.go`). A fresh worktree otherwise failed
+the web lane with vite's `Could not resolve '@vitejs/plugin-react'` and named
+nothing about the install.
 
 ## How the selection works, and where it errs
 
@@ -302,7 +323,7 @@ release, the two gates run (`dev-docs/merge-and-release-gates.md`):
 
 | Gate | Go | Everything else |
 |---|---|---|
-| **merge** (`task ci:merge`) | this selector with `-reach direct -go-reach-cap 20`, `-short`, cached, no `-race`: the changed packages and their direct importers, and the whole closure when it adds at most 20 | the web and electron lanes this selector picks (a FULL web lane: the reached files), `go build ./...`, a compile of every test package (`scripts/test-build.sh`), `forge lint --scope <changed dirs>` (the merge queue too), `forge lint --graph --closed-sets --proto-format` on every diff, the demo build, the renderer's release build on a web dependency or build-config change, and the forge-generate / docs-generate / migration checks when their inputs changed |
+| **merge** (`task ci:merge`) | this selector with `-reach direct -go-reach-cap 20`, `-short`, cached, no `-race`: the changed packages and their direct importers, and the whole closure when it adds at most 20 | the web and electron lanes this selector picks (a FULL web lane: the reached files), `go build ./...`, a compile of every test package (`scripts/test-build.sh`), `forge lint --scope <changed dirs>` (the merge queue too), `forge lint --graph --closed-sets --proto-format` on every diff, the renderer's release build on a web dependency or build-config change, and the forge-generate / docs-generate / migration checks when their inputs changed |
 | **release** (`task release:gate`) | `task test`: every package, `-race -count=1`, no `-short`, so every slow test runs; then `task test:integration` and `task test:e2e` | unscoped `forge lint` (golangci-lint, buf, the frontends), `go vet`, `task generate:check`, `task generate:docs:check` |
 
 Nothing the merge gate skips is deleted; it runs in the release gate, and a
@@ -368,7 +389,7 @@ so it cannot disagree with a local run:
   package-level var or an option) so it keeps running before every merge.
 - **To run the release tier before merging**, run the package without
   `-short` (`task test -- ./internal/<pkg>/...`), or run the whole gate on a
-  commit: `task release:gate -- <sha>` (`RG_ONLY=test,integration` for a
+  commit: `task release:gate -- <sha>` (`RG_ONLY=test-go,integration` for a
   subset, never recorded), or `gh workflow run ci.yml --ref <branch>`.
 - **A red main is surfaced.** `gate-health.yml` audits main's newest CI run
   after every run on main, and keeps one issue labelled `ci:main-red` open while

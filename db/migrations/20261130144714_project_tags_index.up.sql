@@ -1,0 +1,1 @@
+-- forge:backward-compatible — no-op; the tags index is already built concurrently by 20261130092000_project_tags_index, so existing indexes and data are unchanged.
