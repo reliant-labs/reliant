@@ -24,7 +24,7 @@ import (
 type fakeSelfUpdate struct {
 	auto, selfOwned bool
 	version         string
-	stageErr        error
+	stageErr        error // guarded by mu once the daemon runs
 	// beforeDrain runs inside Apply, before the drain: a test makes work
 	// arrive "as the quiet moment was seen" there.
 	beforeDrain func()
@@ -43,7 +43,23 @@ func (f *fakeSelfUpdate) Confirm()         { f.confirms.Add(1) }
 
 func (f *fakeSelfUpdate) Stage(context.Context) (string, error) {
 	f.stages.Add(1)
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return f.version, f.stageErr
+}
+
+// publish makes version the channel's newest release.
+func (f *fakeSelfUpdate) publish(version string) {
+	f.mu.Lock()
+	f.version = version
+	f.mu.Unlock()
+}
+
+// fail makes every Stage from now on answer err.
+func (f *fakeSelfUpdate) fail(err error) {
+	f.mu.Lock()
+	f.stageErr = err
+	f.mu.Unlock()
 }
 
 func (f *fakeSelfUpdate) Apply(ctx context.Context, req cliupdate.ApplyRequest) error {
@@ -121,7 +137,9 @@ func (s *selfUpdatingDaemon) start(t *testing.T) {
 func (s *selfUpdatingDaemon) waitInstalled(t *testing.T) {
 	t.Helper()
 	require.Eventually(t, s.d.upgrade.exitRequested, 5*time.Second, time.Millisecond, "the daemon never stopped for the install")
-	assert.True(t, s.stopped.Load(), "the install stops the runtime")
+	// upgradeExit marks the exit under its lock and stops the runtime after
+	// releasing it: the stop can land a moment after exitRequested reads true.
+	require.Eventually(t, s.stopped.Load, 5*time.Second, time.Millisecond, "the install stops the runtime")
 }
 
 // A staged release is installed by itself once nothing has happened for the

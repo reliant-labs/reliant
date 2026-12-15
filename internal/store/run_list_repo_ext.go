@@ -86,6 +86,39 @@ const runChildOfSQL = `
               AND te.payload->>'parent_chat_id' = ?1::text
               AND te.chat_id IS NOT NULL)`
 
+// runChatsWithActiveWorkflowSQL narrows the runs to chats with an ACTIVE
+// workflow. It changes no result where it is applied (onlyActiveRoots):
+// display_state stays the filter, and every run it can keep has an ACTIVE
+// root, which is a workflow of its own chat (a run's root workflow is its
+// chat's). What it changes is the plan. display_state is computed per row,
+// so a filter on it alone made Postgres read every chat the user owns
+// through chats_with_activity, then keep the few that are live: for the
+// heaviest prod account (8,967 unarchived of 121,785 chats on 2026-12-01)
+// a Seq Scan of chats and a hash of every workflow, 355ms warm and past the
+// web client's 10s budget under load (obs f0bf5f96: the side nav's live-run
+// count, useLiveRuns). With this the plan starts from idx_workflows_state's
+// few dozen ACTIVE workflows and probes chats by key: 5ms on the same data.
+// The state is a literal, not a parameter, so even a generic plan estimates
+// it from the column's statistics (few ACTIVE rows) as the view's own
+// probes are.
+var runChatsWithActiveWorkflowSQL = fmt.Sprintf(`r.chat_id IN (SELECT w.chat_id FROM workflows w WHERE w.state = %d)`, int32(core.WorkflowStateActive))
+
+// onlyActiveRoots reports whether every display state asked for is one an
+// ACTIVE root workflow derives: running, needs-input, waiting for a machine.
+func onlyActiveRoots(states []core.RunDisplayState) bool {
+	if len(states) == 0 {
+		return false
+	}
+	for _, st := range states {
+		switch st {
+		case core.RunDisplayRunning, core.RunDisplayNeedsInput, core.RunDisplayWaitingForMachine:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 var runRowColumns = columnsOf[runRow]("r")
 
 // selectRuns selects runRow's columns over the runs of userID, narrowed to
@@ -186,6 +219,9 @@ func ListRuns(ctx context.Context, db orm.Context, filters core.RunListFilters) 
 			states[i] = int32(st)
 		}
 		q = q.Where("r.display_state = ANY(?)", pgdialect.Array(states))
+		if onlyActiveRoots(filters.DisplayStates) {
+			q = q.Where(runChatsWithActiveWorkflowSQL)
+		}
 	}
 	if filters.StartedAfter != nil {
 		q = q.Where("r.created_at >= ?", *filters.StartedAfter)

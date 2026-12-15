@@ -8,7 +8,7 @@
  */
 
 import type { ReactNode } from "react";
-import { AlertTriangle, Database, Lock, PlugZap, RefreshCw, SearchX, ShieldOff, Timer } from "lucide-react";
+import { AlertTriangle, Database, Lock, Moon, PauseCircle, PlugZap, RefreshCw, SearchX, ShieldOff, Sunrise, Timer } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
 import { dataBrowserErrorKind, obsErrorMessage, type DataBrowserErrorKind } from "@/services/controlPlane/observability/errors";
@@ -21,12 +21,18 @@ const KIND_ICON: Record<DataBrowserErrorKind, ReactNode> = {
   confirmation: <Lock className="h-4 w-4" />,
   "shape-unknown": <Database className="h-4 w-4" />,
   unreachable: <PlugZap className="h-4 w-4" />,
+  waking: <Sunrise className="h-4 w-4" />,
+  held: <PauseCircle className="h-4 w-4" />,
+  asleep: <Moon className="h-4 w-4" />,
   "not-found": <SearchX className="h-4 w-4" />,
   busy: <Timer className="h-4 w-4" />,
   "too-slow": <Timer className="h-4 w-4" />,
   invalid: <AlertTriangle className="h-4 w-4" />,
   unavailable: <AlertTriangle className="h-4 w-4" />,
 };
+
+/** Answers that are a fact about the environment, not a fault: drawn neutral. */
+const NEUTRAL_KINDS: ReadonlySet<DataBrowserErrorKind> = new Set(["busy", "shape-unknown", "waking", "held", "asleep"]);
 
 function errorCopy(kind: DataBrowserErrorKind, env: string, subject: string): { title: string; body: ReactNode } {
   switch (kind) {
@@ -57,6 +63,21 @@ function errorCopy(kind: DataBrowserErrorKind, env: string, subject: string): { 
             deploy it once (<code className="font-mono text-ink">reliant forge env deploy {env}</code>) and they appear here.
           </>
         ),
+      };
+    case "waking":
+      return {
+        title: "The database is still waking up",
+        body: "It was asleep because nothing used it for a while, and opening it here woke it. A database takes about a minute to wake; nothing was lost. Try again in a moment.",
+      };
+    case "held":
+      return {
+        title: "The database is stopped",
+        body: `Its environment is stopped, or ${env}'s plan is not active, so no instance runs and it can't be read. Nothing was woken: it starts again when the environment is started or billing is restored, and trying again before then does not help.`,
+      };
+    case "asleep":
+      return {
+        title: "The database is asleep",
+        body: "Nothing used it for a while, so the platform stopped its instances. Its data is kept. It wakes when its app is next visited, or when you open it here.",
       };
     case "unreachable":
       return {
@@ -106,12 +127,13 @@ export function DataError({
   const kind = dataBrowserErrorKind(error);
   const copy = errorCopy(kind, env, subject);
   const detail = kind === "invalid" || kind === "unavailable" || kind === "not-configured" ? obsErrorMessage(error) : "";
-  const canRetry = onRetry && (kind === "busy" || kind === "too-slow" || kind === "unavailable");
+  // A held database comes back only when a person acts: no Try again.
+  const canRetry = onRetry && (kind === "busy" || kind === "too-slow" || kind === "unavailable" || kind === "waking" || kind === "asleep");
   return (
     <div data-testid={testId} data-kind={kind}>
       <StateFrame
         testId={`${testId}-${kind}`}
-        tone={kind === "busy" || kind === "shape-unknown" ? "neutral" : "error"}
+        tone={NEUTRAL_KINDS.has(kind) ? "neutral" : "error"}
         icon={KIND_ICON[kind]}
         title={copy.title}
         actions={
@@ -129,6 +151,22 @@ export function DataError({
       >
         <p>{copy.body}</p>
         {detail && <p className="break-words font-mono text-2xs text-ink">{detail}</p>}
+      </StateFrame>
+    </div>
+  );
+}
+
+/**
+ * A read that woke a sleeping database and is asking again by itself
+ * (dataBrowserRetry, at the server's Retry-After): said in words instead of a
+ * skeleton that would look stuck for a minute. Null for any other failure.
+ */
+export function DataWaking({ failure, subject, testId = "data-waking" }: { failure: unknown; subject: string; testId?: string }) {
+  if (!failure || dataBrowserErrorKind(failure) !== "waking") return null;
+  return (
+    <div data-testid={testId} aria-busy="true">
+      <StateFrame testId={`${testId}-frame`} icon={<Sunrise className="h-4 w-4" />} title={`Waking ${subject}…`}>
+        <p>It was asleep because nothing used it for a while, and opening it here woke it. A database takes about a minute to wake; this page fills in by itself once it is up.</p>
       </StateFrame>
     </div>
   );

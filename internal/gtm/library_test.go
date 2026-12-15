@@ -274,13 +274,17 @@ func TestStrategyLibrary(t *testing.T) {
 		_, err = f.svc.GetStrategyLibraryEntry(ctx(), agent, GetStrategyLibraryEntryInput{Key: "Not A Key"})
 		require.ErrorIs(t, err, ErrInvalidArgument)
 	})
-	t.Run("use makes a DRAFT strategy, and a first campaign planning the fitting channels", func(t *testing.T) {
+	t.Run("use makes a PROPOSED strategy, and a first campaign planning the fitting channels", func(t *testing.T) {
 		f := newFixture(t)
 		be := bankEntry(t, func(e library.Entry) bool { return slices.Contains(e.ChannelTypes, "forum") && len(e.KPIs) > 0 })
-		res, err := f.svc.UseLibraryStrategy(ctx(), agent, UseLibraryStrategyInput{LibraryKey: be.Key, CreateFirstCampaign: true})
+		answers := []TailorAnswer{{Question: "Where?", Answer: "Online."}}
+		res, err := f.svc.UseLibraryStrategy(ctx(), agent, UseLibraryStrategyInput{LibraryKey: be.Key, CreateFirstCampaign: true, TailorAnswers: answers})
 		require.NoError(t, err)
 		st := res.Strategy
-		assert.Equal(t, StrategyDraft, st.Status)
+		assert.Equal(t, StrategyProposed, st.Status)
+		assert.Equal(t, StrategySourceAgent, st.Source)
+		assert.Equal(t, answers, st.TailorAnswers)
+		assert.Equal(t, be.SuggestedWorkflow, st.SuggestedWorkflowMD)
 		assert.Equal(t, be.Name, st.Name)
 		assert.Equal(t, be.Key, st.LibraryKey)
 		assert.Equal(t, StrategyCategory(toEnum(categoryPrefix, be.Category)), st.Category)
@@ -289,6 +293,8 @@ func TestStrategyLibrary(t *testing.T) {
 		require.NotNil(t, res.Campaign)
 		assert.Equal(t, CampaignDraft, res.Campaign.Status)
 		assert.Equal(t, st.ID, res.Campaign.StrategyID)
+		_, err = f.svc.UseLibraryStrategy(ctx(), agent, UseLibraryStrategyInput{LibraryKey: be.Key, TailorAnswers: []TailorAnswer{{Question: " "}}})
+		require.ErrorIs(t, err, ErrInvalidArgument, "tailor answers are checked as on create")
 		assert.Subset(t, res.Campaign.PlannedChannelIDs, []string{f.channel(t, "reddit").ID, f.channel(t, "hacker-news").ID}, "the forum channels")
 
 		bare, err := f.svc.UseLibraryStrategy(ctx(), person, UseLibraryStrategyInput{LibraryKey: be.Key})
@@ -336,7 +342,7 @@ func TestPositioningBusinessProfile(t *testing.T) {
 	}
 }
 
-func TestIdeasFromTheBank(t *testing.T) {
+func TestStrategiesFromTheLibrary(t *testing.T) {
 	be := library.All()[0]
 	answers := make([]TailorAnswer, 0, len(be.TailorQuestions))
 	for _, q := range be.TailorQuestions {
@@ -345,10 +351,14 @@ func TestIdeasFromTheBank(t *testing.T) {
 	t.Run("an agent and a person cite an entry and answer its questions", func(t *testing.T) {
 		f := newFixture(t)
 		for _, a := range []Actor{agent, person} {
-			i, err := f.svc.CreateIdea(ctx(), a, CreateIdeaInput{Kind: IdeaKindGTM, Title: be.Name, LibraryKey: be.Key, TailorAnswers: answers, SuggestedWorkflowMD: be.SuggestedWorkflow})
+			i, err := f.svc.CreateStrategy(ctx(), a, CreateStrategyInput{Name: be.Name, LibraryKey: be.Key, TailorAnswers: answers, SuggestedWorkflowMD: be.SuggestedWorkflow,
+				BodyMD: "Why now.", Evidence: []Evidence{{Kind: "note", Title: "asked"}}})
 			require.NoError(t, err, a.Kind)
-			got, err := f.svc.GetIdea(ctx(), person, GetIdeaInput{ID: i.ID})
+			d, err := f.svc.GetStrategy(ctx(), person, GetStrategyInput{ID: i.ID})
 			require.NoError(t, err)
+			got := d.Strategy
+			assert.Equal(t, "Why now.", got.BodyMD)
+			assert.Equal(t, []Evidence{{Kind: "note", Title: "asked"}}, got.Evidence)
 			assert.Equal(t, be.Key, got.LibraryKey)
 			assert.Equal(t, answers, got.TailorAnswers)
 			assert.Equal(t, be.SuggestedWorkflow, got.SuggestedWorkflowMD)
@@ -356,18 +366,18 @@ func TestIdeasFromTheBank(t *testing.T) {
 	})
 	t.Run("update sets, replaces and clears them", func(t *testing.T) {
 		f := newFixture(t)
-		i, err := f.svc.CreateIdea(ctx(), agent, CreateIdeaInput{Kind: IdeaKindGTM, Title: "t"})
+		i, err := f.svc.CreateStrategy(ctx(), agent, CreateStrategyInput{Name: "t"})
 		require.NoError(t, err)
 		assert.Empty(t, i.LibraryKey)
-		i, err = f.svc.UpdateIdea(ctx(), agent, UpdateIdeaInput{ID: i.ID, ExpectedRevision: i.Revision, LibraryKey: &be.Key, TailorAnswers: &answers, SuggestedWorkflowMD: ptr("Every Monday, draft the post.")})
+		i, err = f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: i.ID, ExpectedRevision: i.Revision, LibraryKey: &be.Key, TailorAnswers: &answers, SuggestedWorkflowMD: ptr("Every Monday, draft the post.")})
 		require.NoError(t, err)
 		assert.Equal(t, be.Key, i.LibraryKey)
 		assert.Equal(t, answers, i.TailorAnswers)
-		i, err = f.svc.UpdateIdea(ctx(), person, UpdateIdeaInput{ID: i.ID, ExpectedRevision: i.Revision, Title: ptr("renamed")})
+		i, err = f.svc.UpdateStrategy(ctx(), person, UpdateStrategyInput{ID: i.ID, ExpectedRevision: i.Revision, Name: ptr("renamed")})
 		require.NoError(t, err)
 		assert.Equal(t, be.Key, i.LibraryKey, "a nil field is left alone")
 		assert.Equal(t, answers, i.TailorAnswers)
-		i, err = f.svc.UpdateIdea(ctx(), person, UpdateIdeaInput{ID: i.ID, ExpectedRevision: i.Revision, LibraryKey: ptr(""), TailorAnswers: &[]TailorAnswer{}, SuggestedWorkflowMD: ptr("")})
+		i, err = f.svc.UpdateStrategy(ctx(), person, UpdateStrategyInput{ID: i.ID, ExpectedRevision: i.Revision, LibraryKey: ptr(""), TailorAnswers: &[]TailorAnswer{}, SuggestedWorkflowMD: ptr("")})
 		require.NoError(t, err)
 		assert.Empty(t, i.LibraryKey)
 		assert.Empty(t, i.TailorAnswers)
@@ -379,7 +389,7 @@ func TestIdeasFromTheBank(t *testing.T) {
 		for k := range many {
 			many[k] = TailorAnswer{Question: "q", Answer: "a"}
 		}
-		for name, in := range map[string]CreateIdeaInput{
+		for name, in := range map[string]CreateStrategyInput{
 			"unknown key":   {LibraryKey: "no-such-entry"},
 			"too many":      {TailorAnswers: many},
 			"no question":   {TailorAnswers: []TailorAnswer{{Question: " ", Answer: "a"}}},
@@ -387,19 +397,19 @@ func TestIdeasFromTheBank(t *testing.T) {
 			"long answer":   {TailorAnswers: []TailorAnswer{{Question: "q", Answer: strings.Repeat("a", MaxTailorAnswerLen+1)}}},
 			"long workflow": {SuggestedWorkflowMD: strings.Repeat("w", MaxSuggestedWorkflowLen+1)},
 		} {
-			in.Kind, in.Title = IdeaKindGTM, "t"
-			_, err := f.svc.CreateIdea(ctx(), agent, in)
+			in.Name = "t"
+			_, err := f.svc.CreateStrategy(ctx(), agent, in)
 			require.ErrorIs(t, err, ErrInvalidArgument, name)
 		}
 		ok := make([]TailorAnswer, MaxTailorAnswers)
 		for k := range ok {
 			ok[k] = TailorAnswer{Question: "q", Answer: strings.Repeat("a", MaxTailorAnswerLen)}
 		}
-		i, err := f.svc.CreateIdea(ctx(), agent, CreateIdeaInput{Kind: IdeaKindGTM, Title: "t", TailorAnswers: ok})
+		i, err := f.svc.CreateStrategy(ctx(), agent, CreateStrategyInput{Name: "t", TailorAnswers: ok})
 		require.NoError(t, err, "exactly at the caps")
-		_, err = f.svc.UpdateIdea(ctx(), agent, UpdateIdeaInput{ID: i.ID, ExpectedRevision: i.Revision, LibraryKey: ptr("no-such-entry")})
+		_, err = f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: i.ID, ExpectedRevision: i.Revision, LibraryKey: ptr("no-such-entry")})
 		require.ErrorIs(t, err, ErrInvalidArgument)
-		_, err = f.svc.UpdateIdea(ctx(), agent, UpdateIdeaInput{ID: i.ID, ExpectedRevision: i.Revision, TailorAnswers: &many})
+		_, err = f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: i.ID, ExpectedRevision: i.Revision, TailorAnswers: &many})
 		require.ErrorIs(t, err, ErrInvalidArgument)
 	})
 }

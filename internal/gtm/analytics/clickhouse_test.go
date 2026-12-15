@@ -98,7 +98,10 @@ type chContainer struct {
 }
 
 // newClickHouse seeds chSeed, or skips without a container.
-func newClickHouse(t *testing.T) *chContainer {
+func newClickHouse(t *testing.T) *chContainer { return newClickHouseWith(t, chSeed) }
+
+// newClickHouseWith seeds seed, or skips without a container.
+func newClickHouseWith(t *testing.T, seed string) *chContainer {
 	t.Helper()
 	container := os.Getenv("GTM_ANALYTICS_CLICKHOUSE")
 	if testing.Short() || container == "" {
@@ -109,7 +112,7 @@ func newClickHouse(t *testing.T) *chContainer {
 		pw = "pw"
 	}
 	c := &chContainer{t: t, container: container, password: pw}
-	c.exec(chSeed, "--multiquery")
+	c.exec(seed, "--multiquery")
 	t.Cleanup(func() { c.exec("DROP DATABASE IF EXISTS "+chDatabase, "--multiquery") })
 	return c
 }
@@ -148,6 +151,13 @@ func (c *chContainer) panel(q gtm.AnalyticsQuery, envs ...string) gtm.AnalyticsR
 	if err != nil {
 		c.t.Fatalf("fold: %v\n%s", err, out)
 	}
+	if q.Template.PeriodTemplate() {
+		rows, hidden, err := decodePeriods(q, resp)
+		if err != nil {
+			c.t.Fatalf("decode: %v\n%s", err, out)
+		}
+		return gtm.AnalyticsResult{Template: q.Template, Rows: rows, HiddenGroups: hidden}
+	}
 	res, err := decode(q, resp)
 	if err != nil {
 		c.t.Fatalf("decode: %v\n%s", err, out)
@@ -156,7 +166,9 @@ func (c *chContainer) panel(q gtm.AnalyticsQuery, envs ...string) gtm.AnalyticsR
 }
 
 // numeric are the columns a draw "table" response carries as values.
-var numeric = map[string]bool{countColumn: true, groupsColumn: true, hiddenColumn: true}
+var numeric = map[string]bool{countColumn: true, groupsColumn: true, hiddenColumn: true,
+	usersColumn: true, retainedColumn: true, churnedColumn: true, newColumn: true,
+	visitorsColumn: true, signupsColumn: true, visitorsHiddenColumn: true, signupsHiddenColumn: true}
 
 func foldTable(tsv string) (*obsv1.QueryPanelResponse, error) {
 	lines := strings.Split(strings.TrimRight(tsv, "\n"), "\n")
@@ -254,8 +266,205 @@ func TestClickHouseTemplates(t *testing.T) {
 	}
 }
 
-func with(q gtm.AnalyticsQuery, f func(*gtm.AnalyticsQuery)) gtm.AnalyticsQuery {
-	q.Events = append([]string(nil), q.Events...)
-	f(&q)
-	return q
+// chPeriodSeed is a tenant's product_events for active_users and retention,
+// in weeks counted back from to (2026-11-15): W0 [11-08, 11-15), W1
+// [11-01, 11-08), W2 [10-25, 11-01), W3 [10-18, 10-25) and W4 [10-11,
+// 10-18), the week before a 4-week read. Every event is env-prod.
+//
+//	a0..a9   chat.started 10-12, 10-19, 10-26, 11-02, 11-09 (every week)
+//	b0..b4   chat.started 10-20 (W3 only)
+//	c0..c3   chat.started 11-03, 11-10 (W1, W0)
+//	d0, d1   chat.started 11-11 (W0 only: 2 new, under k)
+//	e0..e2   chat.started 2026-11-14 23:59:59.999999999 (the last instant of W0)
+//	f0..f2   chat.started 2026-11-15 00:00:00 (at to: outside)
+//	i0..i4   chat.started every week, and internal_user 11-01: internal, never counted
+//	p0..p4   billing_subscription_state 10-27: not activity unless named
+//	''       chat.started 11-09, 30 anonymous events
+const chPeriodSeed = `
+DROP DATABASE IF EXISTS ` + chDatabase + `;
+CREATE DATABASE ` + chDatabase + `;
+CREATE TABLE ` + chDatabase + `.product_events (
+    Timestamp DateTime64(9), ServiceName LowCardinality(String), EnvId LowCardinality(String),
+    SessionId String, UserId String, EventName LowCardinality(String), Props Map(LowCardinality(String), String),
+    Client LowCardinality(String), VisitorId String
+) ENGINE = MergeTree ORDER BY (ServiceName, EventName, Timestamp);
+INSERT INTO ` + chDatabase + `.product_events (Timestamp, ServiceName, EnvId, SessionId, UserId, EventName, Props, Client, VisitorId)
+SELECT toDateTime64(d, 9, 'UTC') + toIntervalHour(10), 'web', 'env-prod', 's', u, e, map(), 'web', 'v'
+FROM (
+  SELECT arrayJoin(['2026-10-12', '2026-10-19', '2026-10-26', '2026-11-02', '2026-11-09']) AS d, concat('a', toString(number)) AS u, 'chat.started' AS e FROM numbers(10)
+  UNION ALL SELECT '2026-10-20', concat('b', toString(number)), 'chat.started' FROM numbers(5)
+  UNION ALL SELECT arrayJoin(['2026-11-03', '2026-11-10']), concat('c', toString(number)), 'chat.started' FROM numbers(4)
+  UNION ALL SELECT '2026-11-11', concat('d', toString(number)), 'chat.started' FROM numbers(2)
+  UNION ALL SELECT arrayJoin(['2026-10-12', '2026-10-19', '2026-10-26', '2026-11-02', '2026-11-09']), concat('i', toString(number)), 'chat.started' FROM numbers(5)
+  UNION ALL SELECT '2026-11-01', concat('i', toString(number)), 'internal_user' FROM numbers(5)
+  UNION ALL SELECT '2026-10-27', concat('p', toString(number)), 'billing_subscription_state' FROM numbers(5)
+  UNION ALL SELECT '2026-11-09', '', 'chat.started' FROM numbers(30)
+);
+INSERT INTO ` + chDatabase + `.product_events (Timestamp, ServiceName, EnvId, SessionId, UserId, EventName, Props, Client, VisitorId)
+SELECT toDateTime64('2026-11-14 23:59:59.999999999', 9, 'UTC'), 'web', 'env-prod', 's', concat('e', toString(number)), 'chat.started', map(), 'web', 'v' FROM numbers(3);
+INSERT INTO ` + chDatabase + `.product_events (Timestamp, ServiceName, EnvId, SessionId, UserId, EventName, Props, Client, VisitorId)
+SELECT toDateTime64('2026-11-15 00:00:00', 9, 'UTC'), 'web', 'env-prod', 's', concat('f', toString(number)), 'chat.started', map(), 'web', 'v' FROM numbers(3);
+`
+
+// periodText is rows as "start|count|retained|churned|new|hidden" lines.
+func periodText(rows []gtm.AnalyticsRow) string {
+	var b strings.Builder
+	for _, r := range rows {
+		fmt.Fprintf(&b, "%s|%d|%d|%d|%d|%d\n", r.PeriodStart.Format("01-02"), r.Count, r.Retained, r.Churned, r.New, r.Hidden)
+	}
+	return b.String()
+}
+
+// Internal markers in another environment must not exclude prod's users,
+// including users retained from the lookback period.
+func TestClickHousePeriodEnvironmentContainment(t *testing.T) {
+	c := newClickHouseWith(t, chPeriodSeed+`
+INSERT INTO `+chDatabase+`.product_events (Timestamp, ServiceName, EnvId, UserId, EventName)
+SELECT toDateTime64('2026-11-01', 9, 'UTC'), 'web', 'env-dev', concat('a', toString(number)), 'internal_user' FROM numbers(10);
+`)
+	for _, tc := range []struct {
+		template gtm.AnalyticsTemplate
+		rows     string
+	}{
+		{gtm.AnalyticsActiveUsers, "10-18|15|0|0|0|0\n10-25|10|0|0|0|0\n11-01|14|0|0|0|0\n11-08|19|0|0|0|0\n"},
+		{gtm.AnalyticsRetention, "10-18|15|10|0|5|0\n10-25|10|10|5|0|0\n11-01|14|10|0|4|0\n11-08|19|14|0|5|0\n"},
+	} {
+		t.Run(string(tc.template), func(t *testing.T) {
+			res := c.panel(periodQuery(tc.template, gtm.PeriodWeek, 4), "env-prod")
+			if got := periodText(res.Rows); got != tc.rows {
+				t.Errorf("rows:\n%s\nwant:\n%s", got, tc.rows)
+			}
+			if res.HiddenGroups != 0 {
+				t.Errorf("hidden = %d, want 0", res.HiddenGroups)
+			}
+		})
+	}
+}
+
+func TestClickHousePeriodTemplates(t *testing.T) {
+	c := newClickHouseWith(t, chPeriodSeed)
+	week := gtm.AnalyticsRetention
+	for _, tc := range []struct {
+		name   string
+		q      gtm.AnalyticsQuery
+		envs   []string
+		rows   string
+		hidden int
+	}{
+		{name: "weekly active users", q: periodQuery(gtm.AnalyticsActiveUsers, gtm.PeriodWeek, 4),
+			rows: "10-18|15|0|0|0|0\n10-25|10|0|0|0|0\n11-01|14|0|0|0|0\n11-08|19|0|0|0|0\n"},
+		{name: "weekly active users, billing named", q: periodQuery(gtm.AnalyticsActiveUsers, gtm.PeriodWeek, 4, "billing_subscription_state"),
+			rows: "10-18|0|0|0|0|0\n10-25|5|0|0|0|0\n11-01|0|0|0|0|0\n11-08|0|0|0|0|0\n"},
+		{name: "weekly active users, another environment", q: periodQuery(gtm.AnalyticsActiveUsers, gtm.PeriodWeek, 4), envs: []string{"env-dev"},
+			rows: "10-18|0|0|0|0|0\n10-25|0|0|0|0|0\n11-01|0|0|0|0|0\n11-08|0|0|0|0|0\n"},
+		{name: "daily active users", q: periodQuery(gtm.AnalyticsActiveUsers, gtm.PeriodDay, 14),
+			rows: "11-01|0|0|0|0|0\n11-02|10|0|0|0|0\n11-03|4|0|0|0|0\n11-04|0|0|0|0|0\n11-05|0|0|0|0|0\n11-06|0|0|0|0|0\n11-07|0|0|0|0|0\n" +
+				"11-08|0|0|0|0|0\n11-09|10|0|0|0|0\n11-10|4|0|0|0|0\n11-11|0|0|0|0|1\n11-12|0|0|0|0|0\n11-13|0|0|0|0|0\n11-14|3|0|0|0|0\n", hidden: 1},
+		{name: "monthly active users", q: periodQuery(gtm.AnalyticsActiveUsers, gtm.PeriodMonth, 1),
+			rows: "10-16|24|0|0|0|0\n"},
+		{name: "weekly retention", q: periodQuery(week, gtm.PeriodWeek, 4),
+			rows: "10-18|15|10|0|5|0\n10-25|10|10|5|0|0\n11-01|14|10|0|4|0\n11-08|19|14|0|5|0\n"},
+		{name: "monthly retention", q: periodQuery(gtm.AnalyticsRetention, gtm.PeriodMonth, 1),
+			rows: "10-16|24|10|0|14|0\n"},
+		{name: "weekly retention of c and d", q: periodQuery(week, gtm.PeriodWeek, 2, "chat.started"),
+			rows: "11-01|14|10|0|4|0\n11-08|19|14|0|5|0\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := validate(tenantZero, tc.q); err != nil {
+				t.Fatal(err)
+			}
+			res := c.panel(tc.q, tc.envs...)
+			if got := periodText(res.Rows); got != tc.rows {
+				t.Errorf("rows:\n%s\nwant:\n%s", got, tc.rows)
+			}
+			if res.HiddenGroups != tc.hidden {
+				t.Errorf("hidden = %d, want %d", res.HiddenGroups, tc.hidden)
+			}
+		})
+	}
+}
+
+// chAttributionSeed is a tenant's tagged traffic in [2026-11-01, 2026-11-15),
+// campaign "launch" unless said:
+//
+//	h1..h4   page_viewed 11-03, linkedin, content 01JITEM1 (h1 twice): 4 visitor-days
+//	h5       page_viewed 11-03, x, content 01JITEM1: 1 visitor-day (hidden)
+//	v1..v3   page_viewed 11-04 with no DayVisitor (VisitorId only), email, step-1: 3
+//	h6..h8   page_viewed 11-05, linkedin, content hand-made: 3, as (other)
+//	h9       page_viewed 11-05, a bot: never counted
+//	o1..o5   page_viewed 11-05, campaign "elsewhere": never read
+//	u1..u3   user_signed_up 11-03, linkedin, 01JITEM1: 3 sign-ups
+//	u4       user_signed_up 11-04, email, step-1: 1 (withheld)
+//	''       user_signed_up 11-04 anonymous, step-1: counts no one
+const chAttributionSeed = `
+DROP DATABASE IF EXISTS ` + chDatabase + `;
+CREATE DATABASE ` + chDatabase + `;
+CREATE TABLE ` + chDatabase + `.product_events (
+    Timestamp DateTime64(9), ServiceName LowCardinality(String), EnvId LowCardinality(String),
+    SessionId String, UserId String, EventName LowCardinality(String), Props Map(LowCardinality(String), String),
+    Client LowCardinality(String), VisitorId String,
+    DayVisitor String DEFAULT '', DeviceType LowCardinality(String) DEFAULT ''
+) ENGINE = MergeTree ORDER BY (ServiceName, EventName, Timestamp);
+INSERT INTO ` + chDatabase + `.product_events (Timestamp, ServiceName, EnvId, SessionId, UserId, EventName, Props, Client, VisitorId, DayVisitor, DeviceType) VALUES
+    ('2026-11-03 10:00:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'LinkedIn', 'utm_content': '01JITEM1'}, 'landing', '', 'h1', 'desktop'),
+    ('2026-11-03 10:05:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'linkedin', 'utm_content': '01JITEM1'}, 'landing', '', 'h1', 'desktop'),
+    ('2026-11-03 11:00:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'linkedin', 'utm_content': '01JITEM1'}, 'landing', '', 'h2', 'mobile'),
+    ('2026-11-03 12:00:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'linkedin', 'utm_content': '01JITEM1'}, 'landing', '', 'h3', 'desktop'),
+    ('2026-11-03 13:00:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'linkedin', 'utm_content': '01JITEM1'}, 'landing', '', 'h4', 'desktop'),
+    ('2026-11-03 14:00:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'x', 'utm_content': '01JITEM1'}, 'landing', '', 'h5', 'desktop'),
+    ('2026-11-04 10:00:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'email', 'utm_content': 'step-1'}, 'landing', 'v1', '', ''),
+    ('2026-11-04 11:00:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'email', 'utm_content': 'step-1'}, 'landing', 'v2', '', ''),
+    ('2026-11-04 12:00:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'email', 'utm_content': 'step-1'}, 'landing', 'v3', '', ''),
+    ('2026-11-05 10:00:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'linkedin', 'utm_content': 'hand-made'}, 'landing', '', 'h6', 'desktop'),
+    ('2026-11-05 10:00:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'linkedin', 'utm_content': 'hand-made'}, 'landing', '', 'h7', 'desktop'),
+    ('2026-11-05 10:00:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'linkedin', 'utm_content': 'hand-made'}, 'landing', '', 'h8', 'desktop'),
+    ('2026-11-05 10:00:00', 'landing', 'env-prod', '', '', 'page_viewed', {'utm_campaign': 'launch', 'utm_source': 'linkedin', 'utm_content': '01JITEM1'}, 'landing', '', 'h9', 'bot'),
+    ('2026-11-03 10:20:00', 'api', 'env-prod', '', 'u1', 'user_signed_up', {'utm_campaign': 'launch', 'utm_source': 'linkedin', 'utm_content': '01JITEM1'}, 'backend', '', '', ''),
+    ('2026-11-03 11:20:00', 'api', 'env-prod', '', 'u2', 'user_signed_up', {'utm_campaign': 'launch', 'utm_source': 'linkedin', 'utm_content': '01JITEM1'}, 'backend', '', '', ''),
+    ('2026-11-03 12:20:00', 'api', 'env-prod', '', 'u3', 'user_signed_up', {'utm_campaign': 'launch', 'utm_source': 'linkedin', 'utm_content': '01JITEM1'}, 'backend', '', '', ''),
+    ('2026-11-04 10:20:00', 'api', 'env-prod', '', 'u4', 'user_signed_up', {'utm_campaign': 'launch', 'utm_source': 'email', 'utm_content': 'step-1'}, 'backend', '', '', ''),
+    ('2026-11-04 10:30:00', 'api', 'env-prod', '', '', 'user_signed_up', {'utm_campaign': 'launch', 'utm_source': 'email', 'utm_content': 'step-1'}, 'backend', '', '', '');
+INSERT INTO ` + chDatabase + `.product_events (Timestamp, ServiceName, EnvId, SessionId, UserId, EventName, Props, Client, VisitorId, DayVisitor, DeviceType)
+SELECT toDateTime64('2026-11-05 12:00:00', 9, 'UTC'), 'landing', 'env-prod', '', '', 'page_viewed', map('utm_campaign', 'elsewhere', 'utm_source', 'linkedin'), 'landing', '', concat('o', toString(number)), 'desktop'
+FROM numbers(5);
+`
+
+// attributionText is rows as "campaign|content|source|visitors|signups|hidden" lines.
+func attributionText(rows []gtm.AnalyticsRow) string {
+	var b strings.Builder
+	for _, r := range rows {
+		fmt.Fprintf(&b, "%s|%s|%s|%d|%d|%d\n", r.Campaign, r.Content, r.Source, r.Visitors, r.Signups, r.Hidden)
+	}
+	return b.String()
+}
+
+func TestClickHouseCampaignAttribution(t *testing.T) {
+	c := newClickHouseWith(t, chAttributionSeed)
+	q := attributionQueries["campaign_attribution"]
+	if err := validate(tenantZero, q); err != nil {
+		t.Fatal(err)
+	}
+	res := c.panel(q)
+	want := "launch|01JITEM1|linkedin|4|3|0\n" +
+		"launch|(other)|linkedin|3|0|0\n" +
+		fmt.Sprintf("launch|step-1|email|3|0|%d\n", gtm.HiddenSignups)
+	if got := attributionText(res.Rows); got != want {
+		t.Errorf("rows:\n%s\nwant:\n%s", got, want)
+	}
+	// The x group (1 visitor-day) is hidden; step-1's one sign-up is withheld.
+	if res.HiddenGroups != 2 || res.Truncated {
+		t.Errorf("hidden = %d, truncated = %v; want 2, false", res.HiddenGroups, res.Truncated)
+	}
+	t.Run("limit 1", func(t *testing.T) {
+		res := c.panel(with(q, func(q *gtm.AnalyticsQuery) { q.Limit = 1 }))
+		if got := attributionText(res.Rows); got != "launch|01JITEM1|linkedin|4|3|0\n" || !res.Truncated {
+			t.Errorf("rows:\n%s truncated %v", got, res.Truncated)
+		}
+	})
+	t.Run("another environment reads nothing", func(t *testing.T) {
+		res := c.panel(q, "env-dev")
+		if len(res.Rows) != 0 || res.HiddenGroups != 0 {
+			t.Errorf("rows %v hidden %d", res.Rows, res.HiddenGroups)
+		}
+	})
 }

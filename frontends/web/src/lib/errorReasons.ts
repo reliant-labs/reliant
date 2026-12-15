@@ -61,6 +61,21 @@ export const ERROR_REASONS = [
   "approval_not_pending",
   /** The operator turned the forge rpc surface off (internal/grpc/forge_api_disabled.go). */
   "forge_api_disabled",
+  /** The machine ran forge and forge failed with no report; the message is the machine's account (handlers/forge command_failure.go). FailedPrecondition. */
+  "forge_command_failed",
+  /** forge_command_failed because the machine's forge is older than the project's forge.yaml pin and the pin could not be fetched: updating Reliant there fixes it. ErrorInfo MACHINE_FORGE_TOO_OLD names both versions and the machine (lib/daemonFailure.ts). FailedPrecondition. */
+  "machine_forge_too_old",
+  // ── reliant: Files tab downloads (handlers/file_system; api/fileDownload.ts) ──
+  /** DownloadFile of a file over its one-response cap, 25 MB (FailedPrecondition). */
+  "file_too_large_to_download",
+  /** ReadFileRange or PrepareFolderArchive on a machine whose Reliant predates them (FailedPrecondition). */
+  "ranged_download_unsupported",
+  /** ReadFileRange: the file changed between two pieces of one download (FailedPrecondition). */
+  "file_changed_during_download",
+  /** PrepareFolderArchive: the folder holds more than the server's cap, 2 GiB by default (FailedPrecondition). */
+  "folder_too_large_to_download",
+  /** A file chat can't attach could not go to the chat's machine: its daemon predates the uploads folder (handlers/file_system). FailedPrecondition. */
+  "machine_needs_update_for_uploads",
   /** ListMachineDirectory on a machine whose daemon predates it; updating Reliant there fixes it (handlers/file_system). FailedPrecondition. */
   "machine_browse_unsupported",
   /** ListMachineDirectory on a path that is a file; open it instead (handlers/file_system). FailedPrecondition. */
@@ -72,6 +87,14 @@ export const ERROR_REASONS = [
   "upgrade_required",
   /** A protected environment wants a fresh step-up (control-plane secret_store). */
   "step_up_required",
+  /** DecideCredentialRequest: the workflow changed since the request; the next run files a new one (control-plane secret_store). FailedPrecondition. */
+  "credential_request_stale",
+  /** DecideCredentialRequest on a request already decided, expired or cancelled (control-plane secret_store). FailedPrecondition. */
+  "credential_request_not_pending",
+  /** Approve/Deny of a secret request card whose control-plane request is still pending: the person's own decision did not land (handlers/approval). FailedPrecondition. */
+  "secret_request_still_pending",
+  /** ScheduleAppDeletion with a batch_id the batch step-up does not cover: not listed, already used, or expired (control-plane deploy, BeginAppsStepUp). FailedPrecondition. */
+  "app_batch_step_up_required",
   // ── control-plane: daemon lifecycle and entitlement (internal/svcdaemon) ──
   /** Resume of a machine that is not suspended — it is already up or coming up. */
   "daemon_not_suspended",
@@ -144,6 +167,13 @@ export const ERROR_REASONS = [
   "bad_page_token",
   "not_previewable",
   "too_large",
+  // ── control-plane: a sleeping managed database (internal/appdb errors.go) ──
+  /** The read found the database asleep and woke it; retry once it is up (Unavailable, with Retry-After). */
+  "database_waking",
+  /** An owner's stop or a billing hold keeps the database down; nothing was woken and retrying does not help. */
+  "database_held",
+  /** A background read (a dashboard panel) of a sleeping database, which it never wakes. */
+  "database_asleep",
   // ── control-plane: git credentials (internal/gitcredential; reliant token_git.go) ──
   /** No git provider account is connected for the user. */
   "git_credential_not_connected",
@@ -238,6 +268,15 @@ export const ERROR_REASONS = [
   "metric_missing",
   /** GetChangeReadout of a run whose split has no control and treatment to compare (FailedPrecondition). */
   "readout_plan_invalid",
+  // ── control-plane: runbooks (RunbooksService; handlers/runbooks/service.go) ──
+  /** PutPage/RevertPage named a base revision the page has moved past (Aborted); nothing was written. */
+  "runbook_revision_conflict",
+  /** ReviewRevision's content_hash is not the revision's: the reviewer read other content (Aborted). */
+  "runbook_hash_mismatch",
+  /** A write holds something shaped like a credential (InvalidArgument); the message names the line. */
+  "runbook_secret",
+  /** A write's document does not parse or validate as a page (InvalidArgument); the message names every problem. */
+  "runbook_invalid_page",
   // ── control-plane: free static hosting (OrganizationService.MoveFreeHostingDesignation) ──
   /** PermissionDenied: the caller is not a member of the target org. */
   "not_org_member",
@@ -247,6 +286,14 @@ export const ERROR_REASONS = [
   "free_hosting_target_billed",
   /** FailedPrecondition: a real move inside the 30-day cooldown; the message carries the RFC3339 date it ends. */
   "free_hosting_move_cooldown",
+  // ── control-plane: features granted by request (internal/entitlement; ml_early_access.proto) ──
+  /**
+   * PermissionDenied: the org has no entitlement to the feature (today only
+   * "ml", which every MlEarlyAccessService rpc requires). The server's
+   * spelling is upper case. The `x-forge-error-feature` header naming the
+   * feature is not CORS-exposed, so a reader never depends on it.
+   */
+  "FEATURE_NOT_ENTITLED",
 ] as const;
 
 export type ErrorReason = (typeof ERROR_REASONS)[number];

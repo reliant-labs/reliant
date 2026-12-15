@@ -20,7 +20,7 @@ func TestMergeGateBudgetContract(t *testing.T) {
 	if err = json.Unmarshal(b, &got); err != nil {
 		t.Fatal(err)
 	}
-	want := gateBudgets{Wall: 300, Steps: map[string]int{"plan": 25, "pnpm-frontends-web": 60, "pnpm-electron": 60, "pnpm-tools-protoc-gen-es": 15, "pgtest": 15, "generate": 60, "prewarm": 60, "docs": 60, "plan-2": 20, "build": 45, "testbuild": 60, "test": 120, "typecheck": 120, "demo": 150, "webbuild": 150, "golangci": 120, "lint": 60, "projectlint": 60, "proto": 15, "vet": 60, "migsafety": 10, "migorder": 15}}
+	want := gateBudgets{Wall: 300, Steps: map[string]int{"plan": 25, "pnpm-frontends-web": 60, "pnpm-electron": 60, "pnpm-tools-protoc-gen-es": 15, "pgtest": 15, "generate": 60, "prewarm": 60, "docs": 60, "plan-2": 20, "build": 45, "testbuild": 60, "test": 120, "typecheck": 120, "webbuild": 150, "golangci": 120, "lint": 60, "projectlint": 60, "proto": 15, "vet": 60, "migsafety": 10, "migorder": 15}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("budget changed: got %+v want %+v; fix slow checks or move them to the release gate; do not raise the 300s target", got, want)
 	}
@@ -143,21 +143,14 @@ func TestMergeGateCoverageAndWiring(t *testing.T) {
 		return string(b)
 	}
 	merge, release := read("scripts/merge-gate.sh"), read("scripts/release-gate.sh")
-	for _, s := range []string{"plan -json", "-lanes \"$test_lanes\" -web-full reached -p", "phase demo demo_build", "--optional-deps-guard", "phase docs gen_docs", "task generate:docs", "phase proto env CI_BASE=\"$base\" CI_QUEUE_ENTRY=\"$queue\" bash -c 'task proto:lint && scripts/check-compat.sh proto'", "phase migsafety env CI_BASE=\"$base\" CI_QUEUE_ENTRY=\"$queue\" bash -c", "scripts/check-compat.sh migrations", "phase vet", "gate-report", "summary.md", `-mem-peak "$cg_peak" -mem-limit "$mem_limit"`, `>"$L/$n.oom"`} {
+	for _, s := range []string{"plan -json", "-lanes \"$test_lanes\" -web-full reached -p", "--optional-deps-guard", "phase docs gen_docs", "task generate:docs", "phase proto env CI_BASE=\"$base\" CI_QUEUE_ENTRY=\"$queue\" bash -c 'task proto:lint && scripts/check-compat.sh proto'", "phase migsafety env CI_BASE=\"$base\" CI_QUEUE_ENTRY=\"$queue\" bash -c", "scripts/check-compat.sh migrations", "phase vet", "gate-report", "summary.md", `-mem-peak "$cg_peak" -mem-limit "$mem_limit"`, `>"$L/$n.oom"`} {
 		if !strings.Contains(merge, s) {
 			t.Errorf("merge missing %s", s)
 		}
 	}
-	for _, s := range []string{"task generate:docs:check", "task build:web:verify", "test_go $pkgs", `task test TEST_LANE="$lane" --`, "task test:web", "task test:electron", "task test:integration", "cmd_assemble", "PARTS=(static lint go web)", "task test:e2e", "go build ./...", "go vet ./...", "STEPS=(npm generate docs lint build webbuild", "missing_steps", "demo-size) task demo:bundle-size", `[webbuild]="npm webbuild demo-size"`, `[static]="npm generate docs build webbuild demo-size typecheck vet"`} {
+	for _, s := range []string{"task generate:docs:check", "task build:web:verify", "test_go $pkgs", `task test TEST_LANE="$lane" --`, "task test:web", "task test:electron", "task test:integration", "cmd_assemble", "PARTS=(static lint go web)", "task test:e2e", "go build ./...", "go vet ./...", "STEPS=(npm generate docs lint build webbuild", "missing_steps", `[webbuild]="npm webbuild"`, `[static]="npm generate docs build webbuild typecheck vet"`} {
 		if !strings.Contains(release, s) {
 			t.Errorf("release missing %s", s)
-		}
-	}
-	// The demo bundle's size budget gates releases only: a pull request
-	// reports it (dev-docs/demo-inventory.md, "Bundle size").
-	for _, s := range []string{"demo:bundle-size", "demo-bundle-size", "bundle-size.mjs"} {
-		if strings.Contains(merge, s) {
-			t.Errorf("the merge gate runs %s; the demo size budget is the release gate's alone", s)
 		}
 	}
 	pl := &Plan{Go: GoPlan{Packages: []string{"./internal/x"}}}

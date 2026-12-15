@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/runstart"
 )
 
 // startChatIDNamespace derives the id of a chat a client named its first
@@ -42,6 +43,27 @@ func (s *Service) startChat(
 	appName, err := parseAppName(msg.AppName)
 	if err != nil {
 		return nil, err
+	}
+	if msg.GetGeneralChat() {
+		orgID := ""
+		if s.deps.Orgs != nil {
+			var orgErr error
+			orgID, orgErr = s.deps.Orgs.Named(ctx, userID, msg.GetOrgId())
+			if orgErr != nil {
+				return nil, orgErr
+			}
+			if orgID == "" {
+				orgID, orgErr = s.deps.Orgs.DefaultOrg(ctx, userID)
+				if orgErr != nil {
+					return nil, svcerr.WrapOr(orgErr, svcerr.Internal("failed to resolve organization for general chat"))
+				}
+			}
+		}
+		projectID, ensureErr := s.deps.Repo.EnsureGeneralChatProject(ctx, userID, orgID)
+		if ensureErr != nil {
+			return nil, svcerr.WrapOr(ensureErr, svcerr.Internal("failed to prepare general chat"))
+		}
+		msg.ProjectId = projectID
 	}
 	// A start on a project group is a start on its primary with the others
 	// attached, resolved (and snapshotted) here, before anything reads
@@ -89,6 +111,7 @@ func (s *Service) startChat(
 	}
 
 	spec := launch.Spec{
+		GeneralChat: msg.GetGeneralChat(),
 		OwnerUserID: userID,
 		ProjectID:   msg.ProjectId,
 		WorktreeID:  msg.WorktreeId,
@@ -111,8 +134,8 @@ func (s *Service) startChat(
 		// branch is not a first turn of new work, so it skips the probe. A
 		// command-line run is always titled by StartChat (RunTitle), and a
 		// generated title would replace it with "Run X Workflow".
-		GenerateTitle:   eventKind != core.TriggerEventKindCLIRun,
-		GreenfieldProbe: msg.GetChatId() == "",
+		GenerateTitle:   eventKind != core.TriggerEventKindCLIRun && (eventKind != core.TriggerEventKindAgentStartRun || len(msg.Messages) > 0),
+		GreenfieldProbe: !msg.GetGeneralChat() && msg.GetChatId() == "",
 	}
 	if jwt, ok := auth.GetUserJWT(userID); ok {
 		spec.UserJWT = jwt
@@ -126,6 +149,12 @@ func (s *Service) startChat(
 		// Attached projects are written with the chat, against the machine
 		// it was pinned to, before its first turn (chat_projects.go).
 		spec.OnChatCreated = s.attachStartProjects(userID, msg.GetAttachedProjectIds())
+		// A Reliant Engine run for one of the app's end users: the run
+		// service resolved it in the app's org and put it on ctx
+		// (runstart.WithEndUser); no request field can name one.
+		if endUserID, ok := runstart.EndUserFrom(ctx); ok {
+			spec.EndUserID = &endUserID
+		}
 	}
 
 	// A chat with no machine by design: there is nothing to choose, validate

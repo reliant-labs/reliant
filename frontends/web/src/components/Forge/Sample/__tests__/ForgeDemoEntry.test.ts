@@ -12,6 +12,7 @@ const openExternalLink = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@/lib/open-link", () => ({ openExternalLink }));
 
 import { useAuthStore } from "@/store/authStore";
+import { setRuntimeConfig } from "@/test/runtimeConfig";
 
 import { enterForgeDemo, sampleHrefForDemo } from "../ForgeDemoEntry";
 
@@ -26,6 +27,15 @@ describe("sampleHrefForDemo", () => {
 
   it("drops the panel's own keys, which name nothing on the console", () => {
     expect(sampleHrefForDemo({ section: "built", browser: "data", view: "errors", issue: undefined })).toBe("/forge/p/sample_shop/observability/errors");
+  });
+
+  it("opens the fixture world's own app in fixture mode (the hosted preview), where every app is sample data", () => {
+    setRuntimeConfig({ FIXTURES_SCENARIO: "shop" });
+    try {
+      expect(sampleHrefForDemo({ view: "traces", tour: "forge" })).toBe("/forge/p/shop/observability/traces?tour=forge");
+    } finally {
+      setRuntimeConfig({});
+    }
   });
 });
 

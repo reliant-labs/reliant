@@ -46,7 +46,7 @@ func assertReconcilerMode(t *testing.T, process *config.ServerProcessConfig, wan
 // the api root, where the reconciler runs) projects
 // RELIANT_RECONCILER_STALL_WATCHDOG, `server api` loads its
 // ServerProcessConfig from it, and the reconciler is built in that mode. At
-// the schema default, and in this repo's dev and demo envs, it is off.
+// the schema default, and in this repo's dev env, it is off.
 func TestStallWatchdogSwitchReachesTheReconciler(t *testing.T) {
 	testkit.Slow(t, "evaluates deploy/kcl through `forge env kcl eval`",
 		testkit.Inputs("deploy/kcl/**"))
@@ -59,7 +59,6 @@ func TestStallWatchdogSwitchReachesTheReconciler(t *testing.T) {
 	}{
 		{"watchdog_default", reconciliation.StallWatchdogOff},
 		{"dev_api", reconciliation.StallWatchdogOff},
-		{"demo_api", reconciliation.StallWatchdogOff},
 		{"watchdog_report", reconciliation.StallWatchdogReport},
 		{"watchdog_enforce", reconciliation.StallWatchdogEnforce},
 	} {

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -109,7 +111,7 @@ func TestWorktreeTool_RunsGitOnTheRunsMachine(t *testing.T) {
 	t.Cleanup(cleanup)
 	// Repos reach a server-side tool through the registry: the in-process
 	// executor's context map does not carry them.
-	require.NoError(t, database.CreateRepo(context.Background(), &core.Repo{
+	require.NoError(t, rowreads.Of(database).CreateRepo(context.Background(), &core.Repo{
 		ID: "repo-1", ProjectID: "test-project", Name: "project", RelativePath: "",
 	}))
 
@@ -117,7 +119,7 @@ func TestWorktreeTool_RunsGitOnTheRunsMachine(t *testing.T) {
 	executor := NewRemoteExecutor(router)
 	executor.SetServerExecutor(NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{
 		Repo:       database,
-		Placement:  database,
+		Placement:  rowreads.WithRepo(database),
 		RunMachine: NewRunMachine(router),
 	})))
 

@@ -32,7 +32,9 @@ var entryPoints = []struct {
 }{
 	{"cmd/reliant/cmd/workflow.go", "workflowref.Resolve(", "CLI: validate, validate-tree and the scenario runner resolve refs"},
 	{"cmd/reliant/cmd/workflow.go", "workflowref.ReadLayout(", "CLI: workflow and scenario discovery"},
-	{"internal/toolexec/daemonruntime/runtime.go", "workflowref.ReadSourceLayout(", "app: the daemon indexes .reliant/workflows through a confined filesystem for the server"},
+	{"internal/toolexec/daemonruntime/runtime.go", "definitionindex.ReadDir(", "app: the daemon indexes its checkout with the indexer the server shares"},
+	{"internal/workflow/definitionindex/definitionindex.go", "workflowref.ReadSourceLayout(", "app: the shared indexer reads a checkout's .reliant/workflows through a confined filesystem"},
+	{"internal/workflow/definitionindex/definitionindex.go", "workflowref.ReadLayoutContext(", "app: the shared indexer reads any fs.FS (a git tree) with the CLI's locator"},
 	{"internal/workflow/workflowsource/workflowsource.go", "workflowref.Resolve(", "app: every server-side resolution"},
 	{"internal/workflow/runtime/activities/handlers/load_workflow.go", "workflowsource.Resolve(", "app: the runtime's LoadWorkflow activity"},
 	{"internal/launch/workflows.go", "workflowsource.Resolve(", "app: run start"},

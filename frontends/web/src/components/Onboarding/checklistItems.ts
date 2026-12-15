@@ -56,7 +56,7 @@ export const CHECKLIST_ITEMS: ChecklistItem[] = [
   {
     id: "deploy-app",
     title: "Deploy an app",
-    description: "Build one with forge and get a live URL on Reliant hosting",
+    description: "Build one with forge and get a live URL on Reliant Cloud",
     available: () => orgMembershipAvailable,
   },
   {

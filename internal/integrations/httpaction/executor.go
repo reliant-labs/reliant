@@ -27,9 +27,14 @@ type ExecutorCall struct {
 	Params     map[string]any
 	Credential Credential
 	// Runner is the guarded runner, for executors that make HTTP calls: its
-	// Client goes through the SSRF guard and never follows a redirect off the
-	// integration's hosts.
+	// Client goes through the SSRF guard (private and metadata addresses are
+	// refused) and returns every 3xx as the answer rather than following it.
 	Runner *Runner
+	// Site is who the call is for, as RunAuthenticated was given it (zero
+	// for Run). Its ToolCallID keys toolinput.ResumeFor when a paused call
+	// is replayed. StepCredential is never set here: Credential already
+	// carries whatever authenticates the call.
+	Site CallSite
 	// subs collects what Do's requests said about themselves, so the call's
 	// result reports them when the executor's own result does not.
 	subs *subRequests
@@ -173,8 +178,37 @@ func (r *Runner) WithExecutors(reg *ExecutorRegistry) *Runner {
 	return &clone
 }
 
-// Client is the guarded HTTP client, for executors.
-func (r *Runner) Client() *http.Client { return r.client }
+type callSiteKey struct{}
+
+// withCallSite carries site to the executor the call dispatches to, without
+// threading it through run (and Do's sub-requests inherit it). The step's
+// credential is dropped: it is already part of the call's Credential.
+func withCallSite(ctx context.Context, site CallSite) context.Context {
+	site.StepCredential = nil
+	return context.WithValue(ctx, callSiteKey{}, site)
+}
+
+func callSiteFrom(ctx context.Context) CallSite {
+	site, _ := ctx.Value(callSiteKey{}).(CallSite)
+	return site
+}
+
+// Client is the guarded HTTP client, for executors: dials go through the SSRF
+// guard, and it never follows a redirect. It returns a copy that answers every
+// 3xx with the 3xx itself (http.ErrUseLastResponse), because net/http would
+// otherwise follow up to ten of them and copy the request's headers, a
+// credential's included, onto each hop without calling the credential again.
+// A caller that wants a redirect followed makes that decision itself, on a
+// request it has judged, not through this client.
+//
+// The runner's own request path has its own client and redirect hook (the
+// credential's HostPolicy); this one is for executors that build their own
+// requests. Its callers are pinned by a test in internal/architecture.
+func (r *Runner) Client() *http.Client {
+	c := *r.client
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &c
+}
 
 func (r *Runner) runExecutor(ctx context.Context, m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, name string, params map[string]any, cred Credential) (*Result, error) {
 	fn, ok := r.executors.lookup(name)
@@ -182,7 +216,7 @@ func (r *Runner) runExecutor(ctx context.Context, m *reliantv1.IntegrationManife
 		return nil, fmt.Errorf("%s/%s: executor %q is not registered in this process", m.GetId(), a.GetId(), name)
 	}
 	subs := &subRequests{}
-	res, err := fn(ctx, ExecutorCall{Manifest: m, Action: a, Params: params, Credential: cred, Runner: r, subs: subs})
+	res, err := fn(ctx, ExecutorCall{Manifest: m, Action: a, Params: params, Credential: cred, Runner: r, Site: callSiteFrom(ctx), subs: subs})
 	if err != nil {
 		return nil, err
 	}

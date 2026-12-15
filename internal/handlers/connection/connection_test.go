@@ -36,6 +36,8 @@ var responseFieldAllowList = map[string]bool{
 	"reliant.v1.Integration.methods":                      true,
 	"reliant.v1.Integration.connection_params":            true,
 	"reliant.v1.Integration.org_policy":                   true,
+	"reliant.v1.Integration.connects_through":             true,
+	"reliant.v1.Integration.required_scopes":              true,
 	"reliant.v1.IntegrationOrgPolicy.allowed":             true,
 	"reliant.v1.IntegrationOrgPolicy.enforced":            true,
 	"reliant.v1.IntegrationOrgPolicy.policy_version":      true,
@@ -98,6 +100,85 @@ var responseFieldAllowList = map[string]bool{
 	// Who owns the connection (a person or an org) and which org: ids.
 	"reliant.v1.Connection.owner_kind": true,
 	"reliant.v1.Connection.org_id":     true,
+	// Host-pinned connections, who may use them, and the audit of their use:
+	// ids, hosts, timestamps, enums, workflow identities and digests.
+	// PreviewWorkflowDigestResponse.yaml is a workflow's definition as
+	// written, which can hold whatever its author put there, a pasted
+	// credential included: unlike the rest of this list it is not safe by
+	// construction. It is allowed only because a preview shows a workflow the
+	// caller can already read, so it must never be served for one they
+	// cannot. PresetDigestEntry.yaml is the same, a project preset as
+	// written, and is served only to a caller who can read the project whose
+	// catalog holds it (connectiongrants mayReadCatalog). next_page_token is an opaque cursor over a list, never a
+	// credential.
+	"google.protobuf.Timestamp.seconds":                                  true,
+	"google.protobuf.Timestamp.nanos":                                    true,
+	"reliant.v1.Connection.access_mode":                                  true,
+	"reliant.v1.Connection.allowed_hosts":                                true,
+	"reliant.v1.ConnectionEvent.grant_id":                                true,
+	"reliant.v1.ConnectionEvent.host":                                    true,
+	"reliant.v1.ConnectionEvent.http_status":                             true,
+	"reliant.v1.ConnectionEvent.method":                                  true,
+	"reliant.v1.ConnectionEvent.outcome":                                 true,
+	"reliant.v1.ConnectionEvent.principal":                               true,
+	"reliant.v1.ConnectionEvent.reason":                                  true,
+	"reliant.v1.ConnectionGrant.attended_agent":                          true,
+	"reliant.v1.ConnectionGrant.connection_id":                           true,
+	"reliant.v1.ConnectionGrant.created_at":                              true,
+	"reliant.v1.ConnectionGrant.granted_by":                              true,
+	"reliant.v1.ConnectionGrant.id":                                      true,
+	"reliant.v1.ConnectionGrant.request_id":                              true,
+	"reliant.v1.ConnectionGrant.revoked_at":                              true,
+	"reliant.v1.ConnectionGrant.revoked_by":                              true,
+	"reliant.v1.ConnectionGrant.workflow":                                true,
+	"reliant.v1.ConnectionGrantRequest.connection_id":                    true,
+	"reliant.v1.ConnectionGrantRequest.created_at":                       true,
+	"reliant.v1.ConnectionGrantRequest.decided_at":                       true,
+	"reliant.v1.ConnectionGrantRequest.decided_by":                       true,
+	"reliant.v1.ConnectionGrantRequest.id":                               true,
+	"reliant.v1.ConnectionGrantRequest.requested_by":                     true,
+	"reliant.v1.ConnectionGrantRequest.run_id":                           true,
+	"reliant.v1.ConnectionGrantRequest.status":                           true,
+	"reliant.v1.ConnectionGrantRequest.workflow":                         true,
+	"reliant.v1.DecideConnectionGrantRequestResponse.grant":              true,
+	"reliant.v1.DecideConnectionGrantRequestResponse.request":            true,
+	"reliant.v1.GrantConnectionResponse.grant":                           true,
+	"reliant.v1.Integration.requires_allowed_hosts":                      true,
+	"reliant.v1.ListConnectionEventsResponse.next_page_token":            true,
+	"reliant.v1.ListConnectionGrantRequestsResponse.next_page_token":     true,
+	"reliant.v1.ListConnectionGrantRequestsResponse.requests":            true,
+	"reliant.v1.ListConnectionGrantsResponse.grants":                     true,
+	"reliant.v1.PreviewWorkflowDigestResponse.definition_digest":         true,
+	"reliant.v1.PreviewWorkflowDigestResponse.digest_unavailable_reason": true,
+	"reliant.v1.PreviewWorkflowDigestResponse.display_name":              true,
+	"reliant.v1.PreviewWorkflowDigestResponse.references":                true,
+	"reliant.v1.PreviewWorkflowDigestResponse.yaml":                      true,
+	// The definitions the digest covers, as authored (the same caveat as yaml).
+	"reliant.v1.PreviewWorkflowDigestResponse.definitions":     true,
+	"reliant.v1.PreviewWorkflowDigestResponse.presets":         true,
+	"reliant.v1.PreviewWorkflowDigestResponse.presets_covered": true,
+	"reliant.v1.PresetDigestEntry.name":                        true,
+	"reliant.v1.PresetDigestEntry.content_hash":                true,
+	"reliant.v1.PresetDigestEntry.yaml":                        true,
+	"reliant.v1.WorkflowDefinition.workflow_ref":               true,
+	"reliant.v1.WorkflowDefinition.source":                     true,
+	"reliant.v1.WorkflowDefinition.path":                       true,
+	"reliant.v1.WorkflowDefinition.yaml":                       true,
+	"reliant.v1.RequestConnectionGrantResponse.request":        true,
+	"reliant.v1.RevokeConnectionGrantResponse.grant":           true,
+	"reliant.v1.SetAttendedAgentAccessResponse.grant":          true,
+	"reliant.v1.WorkflowConnectionReference.line":              true,
+	"reliant.v1.WorkflowConnectionReference.may_name":          true,
+	"reliant.v1.WorkflowConnectionReference.node_id":           true,
+	"reliant.v1.WorkflowConnectionReference.node_kind":         true,
+	"reliant.v1.WorkflowConnectionReference.url_hosts":         true,
+	"reliant.v1.WorkflowConnectionReference.workflow_ref":      true,
+	"reliant.v1.WorkflowPrincipal.definition_digest":           true,
+	"reliant.v1.WorkflowPrincipal.display_name":                true,
+	"reliant.v1.WorkflowPrincipal.path":                        true,
+	"reliant.v1.WorkflowPrincipal.project_id":                  true,
+	"reliant.v1.WorkflowPrincipal.source":                      true,
+	"reliant.v1.WorkflowPrincipal.workflow_id":                 true,
 }
 
 func walkMessage(md protoreflect.MessageDescriptor, seen map[protoreflect.FullName]bool, visit func(protoreflect.FieldDescriptor)) {
@@ -152,7 +233,7 @@ func TestConnectionServiceResponsesHaveNoCredentialShapedFields(t *testing.T) {
 			for _, bad := range []string{"secret", "password", "api_key", "apikey", "ciphertext", "refresh", "client_secret", "private"} {
 				require.NotContains(t, n, bad, "%s", fd.FullName())
 			}
-			if strings.Contains(n, "token") {
+			if strings.Contains(n, "token") && !strings.HasSuffix(n, "page_token") { // a list cursor
 				require.Contains(t, n, "none", "%s looks like a token field", fd.FullName())
 			}
 			require.NotEqual(t, protoreflect.BytesKind, fd.Kind(), "%s: a bytes field could hold ciphertext", fd.FullName())
@@ -278,6 +359,9 @@ func (f *connectionFixture) createKey(t *testing.T, user, integration, name stri
 	resp, err := f.svc.CreateApiKeyConnection(asConnUser(user), connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
 		IntegrationId: integration, Name: name, Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
 		Fields: map[string]string{"api_key": "sk-secret-value-123"},
+		// The generic HTTP integration saves a key only with the hosts it
+		// may be sent to.
+		AllowedHosts: map[bool][]string{true: {"api.example.com"}}[integration == "http"],
 	}))
 	require.NoError(t, err)
 	return resp.Msg.Connection
@@ -299,7 +383,7 @@ func TestConnectionService_RequiresAuthentication(t *testing.T) {
 
 func TestConnectionService_CreateListGetNeverReturnSecret(t *testing.T) {
 	f := newConnectionFixture(t)
-	c := f.createKey(t, "alice", "http", "work")
+	c := f.createKey(t, "alice", "github", "work")
 	require.Equal(t, reliantv1.ConnectionAuthKind_CONNECTION_AUTH_KIND_API_KEY, c.AuthKind)
 	require.Equal(t, reliantv1.ConnectionStatus_CONNECTION_STATUS_ACTIVE, c.Status)
 	require.True(t, c.IsDefault)
@@ -399,13 +483,13 @@ func TestConnectionService_ErrorCodes(t *testing.T) {
 
 	_, err := f.svc.CreateApiKeyConnection(alice, connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
 		IntegrationId: "http", Name: "work", Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
-		Fields: map[string]string{"api_key": "k"},
+		Fields: map[string]string{"api_key": "k"}, AllowedHosts: []string{"api.example.com"},
 	}))
 	requireConnectCode(t, err, connect.CodeAlreadyExists)
 
 	_, err = f.svc.CreateApiKeyConnection(alice, connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
 		IntegrationId: "http", Name: "other", Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
-		Fields: map[string]string{},
+		Fields: map[string]string{}, AllowedHosts: []string{"api.example.com"},
 	}))
 	requireConnectCode(t, err, connect.CodeInvalidArgument)
 
@@ -466,13 +550,69 @@ func TestConnectionService_ListIntegrationsShowsUnavailableWithReason(t *testing
 	require.True(t, gh.Methods[2].Available)
 	require.Equal(t, "Personal access token", gh.Methods[2].FieldLabels["api_key"])
 	require.NotNil(t, byID["http"], "the generic HTTP integration takes saved credentials too")
+	require.True(t, byID["http"].RequiresAllowedHosts, "and says its key needs hosts")
+	require.False(t, gh.RequiresAllowedHosts)
+}
+
+// The generic HTTP integration saves a key with the hosts it may be sent to;
+// the connection read back carries them and the grants access mode. Any other
+// integration refuses hosts. The request without hosts, which clients older
+// than allowed_hosts send, still creates the legacy owner-mode connection.
+func TestConnectionService_CreateApiKeyRequiresAllowedHostsForHTTP(t *testing.T) {
+	f := newConnectionFixture(t)
+	alice := asConnUser("alice")
+	req := func(integration string, hosts ...string) *connect.Request[reliantv1.CreateApiKeyConnectionRequest] {
+		return connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
+			IntegrationId: integration, Name: "n-" + integration, Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
+			Fields: map[string]string{"api_key": "sk-secret-value-123"}, AllowedHosts: hosts,
+		})
+	}
+
+	old := req("http")
+	old.Msg.Name = "legacy-http"
+	legacy, err := f.svc.CreateApiKeyConnection(alice, old)
+	require.NoError(t, err, "the old request shape keeps working (semver v1)")
+	require.Empty(t, legacy.Msg.Connection.AllowedHosts)
+	require.Equal(t, reliantv1.ConnectionAccessMode_CONNECTION_ACCESS_MODE_OWNER, legacy.Msg.Connection.AccessMode)
+	_, err = f.svc.CreateApiKeyConnection(alice, req("http", "https://api.example.com/v1"))
+	requireConnectCode(t, err, connect.CodeInvalidArgument)
+	_, err = f.svc.CreateApiKeyConnection(alice, req("github", "api.example.com"))
+	requireConnectCode(t, err, connect.CodeInvalidArgument)
+
+	resp, err := f.svc.CreateApiKeyConnection(alice, req("http", "API.example.com.", "b.example.com"))
+	require.NoError(t, err)
+	require.Equal(t, []string{"api.example.com", "b.example.com"}, resp.Msg.Connection.AllowedHosts)
+	require.Equal(t, reliantv1.ConnectionAccessMode_CONNECTION_ACCESS_MODE_GRANTS, resp.Msg.Connection.AccessMode)
+
+	got, err := f.svc.GetConnection(alice, connect.NewRequest(&reliantv1.GetConnectionRequest{Id: resp.Msg.Connection.Id}))
+	require.NoError(t, err)
+	require.Equal(t, []string{"api.example.com", "b.example.com"}, got.Msg.Connection.AllowedHosts)
+	require.Equal(t, reliantv1.ConnectionAccessMode_CONNECTION_ACCESS_MODE_GRANTS, got.Msg.Connection.AccessMode)
+
+	plain, err := f.svc.CreateApiKeyConnection(alice, req("github"))
+	require.NoError(t, err)
+	require.Empty(t, plain.Msg.Connection.AllowedHosts)
+	require.Equal(t, reliantv1.ConnectionAccessMode_CONNECTION_ACCESS_MODE_OWNER, plain.Msg.Connection.AccessMode)
+}
+
+// A connection with allowed hosts is used only where a step names it: it is
+// not the first default, and it cannot be chosen as one.
+func TestConnectionService_PinnedConnectionIsNeverTheDefault(t *testing.T) {
+	f := newConnectionFixture(t)
+	alice := asConnUser("alice")
+	pinned := f.createKey(t, "alice", "http", "pinned")
+	require.False(t, pinned.IsDefault)
+
+	_, err := f.svc.SetDefaultConnection(alice, connect.NewRequest(&reliantv1.SetDefaultConnectionRequest{Id: pinned.Id}))
+	requireConnectCode(t, err, connect.CodeFailedPrecondition)
+	require.Contains(t, svcerr.ToConnect(err).Message(), "a connection with allowed hosts is used only where a step names it")
 }
 
 func TestConnectionService_DefaultRenameDeleteEvents(t *testing.T) {
 	f := newConnectionFixture(t)
 	alice := asConnUser("alice")
-	a := f.createKey(t, "alice", "http", "a")
-	b := f.createKey(t, "alice", "http", "b")
+	a := f.createKey(t, "alice", "github", "a")
+	b := f.createKey(t, "alice", "github", "b")
 	require.True(t, a.IsDefault)
 	require.False(t, b.IsDefault)
 
@@ -527,7 +667,7 @@ func TestConnectionService_OrgConnectionAdministrationIsHumanOnly(t *testing.T) 
 	create := func(ctx context.Context, name string) (*connect.Response[reliantv1.CreateApiKeyConnectionResponse], error) {
 		return f.svc.CreateApiKeyConnection(ctx, connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
 			IntegrationId: "http", Name: name, Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
-			Fields: map[string]string{"api_key": "sk-org-secret-1"}, OwnerOrgId: &org,
+			Fields: map[string]string{"api_key": "sk-org-secret-1"}, OwnerOrgId: &org, AllowedHosts: []string{"api.example.com"},
 		}))
 	}
 	for _, c := range []auth.Credential{auth.CredentialAccessToken, auth.CredentialOAuthClient, auth.CredentialUnknown} {

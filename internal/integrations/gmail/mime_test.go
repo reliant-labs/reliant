@@ -185,3 +185,141 @@ func TestEncodeRawIsUnpaddedBase64URL(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, in, out)
 }
+
+// goldenNoFrom is what Build wrote for goldenMessage before From existed
+// (captured from main at dd693428). A message without From must stay
+// byte for byte the same.
+const goldenNoFrom = "To: \"Ann\" <ann@example.com>, <bo@example.com>\r\n" +
+	"Cc: =?utf-8?q?Zo=C3=AB?= <zoe@example.com>\r\n" +
+	"Bcc: <audit@example.com>\r\n" +
+	"Subject: =?UTF-8?q?Re:_Caf=C3=A9_plans?=\r\n" +
+	"Date: Mon, 05 Oct 2026 09:30:00 +0000\r\n" +
+	"In-Reply-To: <CAF1@mail.gmail.com>\r\n" +
+	"References: <CAF1@mail.gmail.com>\r\n" +
+	"MIME-Version: 1.0\r\n" +
+	"Content-Type: text/plain; charset=UTF-8\r\n" +
+	"Content-Transfer-Encoding: base64\r\n" +
+	"\r\n" +
+	"U2VlIHlvdSBhdCA5LgotLSAKQm8=\r\n"
+
+func goldenMessage() gmail.Message {
+	return gmail.Message{
+		To: []string{"Ann <ann@example.com>", "bo@example.com"}, Cc: []string{"Zoë <zoe@example.com>"}, Bcc: []string{"audit@example.com"},
+		Subject: "Re: Café plans", Text: "See you at 9.\n-- \nBo",
+		InReplyTo: "<CAF1@mail.gmail.com>", Date: time.Date(2026, 10, 5, 9, 30, 0, 0, time.UTC),
+	}
+}
+
+func TestBuildWithoutFromIsUnchanged(t *testing.T) {
+	raw, err := gmail.Build(goldenMessage())
+	require.NoError(t, err)
+	assert.Equal(t, goldenNoFrom, string(raw))
+}
+
+// From goes first, re-rendered from the parsed address; the rest of the
+// message is exactly the golden.
+func TestBuildFromHeader(t *testing.T) {
+	for from, want := range map[string]string{
+		"sales@outreach.example":                 "<sales@outreach.example>",
+		"Bo Chen <sales@outreach.example>":       `"Bo Chen" <sales@outreach.example>`,
+		"Zoë Sales <sales@outreach.example>":     "=?utf-8?q?Zo=C3=AB_Sales?= <sales@outreach.example>",
+		`"Chen, Bo" <sales@outreach.example>`:    `"Chen, Bo" <sales@outreach.example>`,
+		`"Sales; EU" <sales@outreach.example>`:   `"Sales; EU" <sales@outreach.example>`,
+		"=?utf-8?q?Zo=C3=AB?= <sales@x.example>": "=?utf-8?q?Zo=C3=AB?= <sales@x.example>",
+	} {
+		t.Run(from, func(t *testing.T) {
+			m := goldenMessage()
+			m.From = from
+			raw, err := gmail.Build(m)
+			require.NoError(t, err)
+			assert.Equal(t, "From: "+want+"\r\n"+goldenNoFrom, string(raw))
+			p := parse(t, raw)
+			addrs, err := p.header.AddressList("From")
+			require.NoError(t, err)
+			require.Len(t, addrs, 1)
+		})
+	}
+}
+
+func TestParseFromRefusesAnythingButOneAddress(t *testing.T) {
+	for name, from := range map[string]string{
+		"CRLF injection":                        "a@x.example\r\nBcc: evil@attacker.example",
+		"LF in name":                            "A\nBcc: evil@attacker.example <a@x.example>",
+		"CR":                                    "a@x.example\r",
+		"NUL":                                   "a@x.example\x00",
+		"encoded CRLF in name":                  "=?utf-8?q?A=0D=0ABcc:_evil@attacker.example?= <a@x.example>",
+		"two addresses":                         "a@x.example, b@x.example",
+		"group":                                 "team: a@x.example;",
+		"open group":                            "team: a@x.example",
+		"empty group":                           "team:;",
+		"quoted local part":                     `"a b"@x.example`,
+		"no domain dot":                         "a@localhost",
+		"ip literal":                            "a@[127.0.0.1]",
+		"not an address":                        "hello",
+		"empty brackets":                        "Name <>",
+		"invalid UTF-8":                         "\xff <a@x.example>",
+		"too long":                              strings.Repeat("a", 700) + "@x.example",
+		"address in name":                       `"PayPal Security <security@paypal.com>" <a@x.example>`,
+		"at sign in name":                       `"security@paypal.com" <a@x.example>`,
+		"angle in name":                         `"a > b" <a@x.example>`,
+		"encoded address name":                  "=?utf-8?q?PayPal_=3Csecurity@paypal.com=3E?= <a@x.example>",
+		"RLO in name":                           "\u202eSales <a@x.example>",
+		"LRE in name":                           "Sa\u202ales <a@x.example>",
+		"isolate in name":                       "Sa\u2066les <a@x.example>",
+		"RLM in name":                           "Sales\u200f <a@x.example>",
+		"zero-width in name":                    "Pay\u200bPal <a@x.example>",
+		"BOM in name":                           "\ufeffSales <a@x.example>",
+		"name too long":                         strings.Repeat("n", 101) + " <a@x.example>",
+		"fullwidth at in name":                  "\"Pay\uff20Pal\" <a@x.example>",
+		"fullwidth lt in name":                  "\"Pay\uff1cPal\" <a@x.example>",
+		"fullwidth gt in name":                  "\"Pay\uff1ePal\" <a@x.example>",
+		"small at in name":                      "\"Pay\ufe6bPal\" <a@x.example>",
+		"small lt in name":                      "\"Pay\ufe64Pal\" <a@x.example>",
+		"small gt in name":                      "\"Pay\ufe65Pal\" <a@x.example>",
+		"single guillemet left in name":         "\"Pay\u2039Pal\" <a@x.example>",
+		"single guillemet right in name":        "\"Pay\u203aPal\" <a@x.example>",
+		"guillemet left in name":                "\"Pay\u00abPal\" <a@x.example>",
+		"guillemet right in name":               "\"Pay\u00bbPal\" <a@x.example>",
+		"math angle left in name":               "\"Pay\u27e8Pal\" <a@x.example>",
+		"math angle right in name":              "\"Pay\u27e9Pal\" <a@x.example>",
+		"CJK angle left in name":                "\"Pay\u3008Pal\" <a@x.example>",
+		"CJK angle right in name":               "\"Pay\u3009Pal\" <a@x.example>",
+		"deprecated angle left in name":         "\"Pay\u2329Pal\" <a@x.example>",
+		"modifier arrowhead in name":            "\"Pay\u02c2Pal\" <a@x.example>",
+		"line separator in name":                "\"Pay\u2028Pal\" <a@x.example>",
+		"paragraph separator in name":           "\"Pay\u2029Pal\" <a@x.example>",
+		"hangul filler in name":                 "\"Pay\u3164Pal\" <a@x.example>",
+		"halfwidth hangul filler in name":       "\"Pay\uffa0Pal\" <a@x.example>",
+		"hangul choseong filler in name":        "\"Pay\u115fPal\" <a@x.example>",
+		"hangul jungseong filler in name":       "\"Pay\u1160Pal\" <a@x.example>",
+		"braille blank in name":                 "\"Pay\u2800Pal\" <a@x.example>",
+		"combining grapheme joiner in name":     "\"Pay\u034fPal\" <a@x.example>",
+		"variation selector in name":            "\"Pay\ufe0fPal\" <a@x.example>",
+		"variation selector supplement in name": "\"Pay\U000e0100Pal\" <a@x.example>",
+		"blank spaces in name":                  "\"\u2003\u3000\" <a@x.example>",
+		"blank quoted name":                     `"   " <a@x.example>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := gmail.ParseFrom(from)
+			require.Error(t, err)
+			m := goldenMessage()
+			m.From = from
+			raw, err := gmail.Build(m)
+			require.Error(t, err)
+			assert.Nil(t, raw)
+		})
+	}
+}
+
+func TestParseFromDisplayNameLimit(t *testing.T) {
+	a, err := gmail.ParseFrom(strings.Repeat("é", 100) + " <a@x.example>")
+	require.NoError(t, err, "100 characters is fine, however many bytes")
+	assert.Equal(t, strings.Repeat("é", 100), a.Name)
+}
+
+// A name that passes is written as given, not as its NFKC form.
+func TestParseFromKeepsTheNameAsGiven(t *testing.T) {
+	a, err := gmail.ParseFrom("\"ﬁnance Ⅳ\" <a@x.example>")
+	require.NoError(t, err)
+	assert.Equal(t, "ﬁnance Ⅳ", a.Name, "NFKC would make it \"finance IV\"")
+}

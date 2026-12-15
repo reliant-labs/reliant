@@ -11,7 +11,9 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { ChevronDown, Plus, GitBranch, Layers } from "lucide-react";
+import { GitBranch, Layers } from "lucide-react";
+import { ComposerFrame, ComposerGrid } from "./ComposerFrame";
+import { ComposerModelButton } from "./ComposerModelButton";
 import { useCapability, useSurface } from "../../lib/surfaceContext";
 import { ComposerOptions, type AttachKind, type ComposerOptionsPage } from "./ComposerOptions";
 import { ChatScopeStrip } from "./ChatScopeStrip";
@@ -24,13 +26,19 @@ import { detectPlatform } from "../../lib/keyboard/platform";
 import { useComposerUploads } from "./useComposerUploads";
 import { legacyPasteDraftKeys, migrateLegacyPasteDrafts, pastedTextFilename, useLongPaste } from "./useLongPaste";
 import { isDraftAttachmentPersisted, useAttachmentStore } from "../../store/attachmentStore";
+import {
+  cannotAttachMessage,
+  goesToMachine,
+  machineUploadContext,
+  useMachineUploadStore,
+} from "../../store/machineUploadStore";
 import { getOrgScope } from "../../lib/orgScope";
-import { useAuthUserId } from "@/lib/auth/use-auth";
+import { useSession } from "@/lib/session";
 import { useChatParamsStore } from "../../store/chatParamsStore";
 import { useActiveChatId } from "../../store/chatStoreHooks";
 import { useModels } from "../../store/globalDataStore";
 import { useChatNavigationStore } from "../../store/chatNavigationStore";
-import { AttachmentPreview, ComposerChip, UploadChip } from "./AttachmentPreview";
+import { AttachmentPreview, ComposerChip, MachineUploadChip, UploadChip } from "./AttachmentPreview";
 import { WorkflowSelector } from "./WorkflowSelector";
 import { ChatTextArea } from "./ChatTextArea";
 import { useCodeContexts, extractMarkers } from "./useCodeContexts";
@@ -46,8 +54,6 @@ import { useChatInputState } from "./useChatInputState";
 import { useDragAndDrop } from "../../hooks/useDragAndDrop";
 import { DragDropOverlay } from "./DragDropOverlay";
 import type { ConnectionStatus } from "../../types/streaming";
-import { cn } from "../../lib/utils";
-import Tooltip from "../forge-ui/tooltip";
 import { getAcceptedMimeTypes } from "../../lib/filetypes";
 import { type WorkflowInputs } from "../workflow/WorkflowParamsPanel";
 import { ChatSettingsPopover } from "./settings";
@@ -93,7 +99,6 @@ import {
 import { askUserQuestionItems, isTaskAskUserMetadata } from "./askUserUtils";
 import { QuestionPrompt } from "./QuestionPrompt";
 import { TaskPrompt } from "./TaskPrompt";
-import { COMPOSER_CONTROL, COMPOSER_ROUND_BUTTON } from "./composerControl";
 import { useQueuedAgentMessages } from "../../hooks/queued-agent-messages";
 import { fetchThreadWorkflowInputs } from "../../hooks/chat-pull-queries";
 import { fetchDefaultPresets, useDefaultPresets, usePresetsForWorkflow, type Preset } from "../../hooks/preset-queries";
@@ -120,6 +125,7 @@ import {
 } from "../../lib/pendingSends";
 import { initEventBus } from "../../lib/events";
 import * as chatActions from "../../hooks/chat-actions";
+import { GeneralConversationInput, type GeneralConversationInputProps } from "./GeneralConversationInput";
 
 /** Extract WorkflowInputs schema from a proto Workflow's inputs.
  *  Returns { inputs, groupTags, groupUIs } for use with WorkflowParamsPanel. */
@@ -175,7 +181,7 @@ export interface ComposerPrefill {
   id: number;
 }
 
-interface ChatInputProps {
+export interface ChatInputProps {
   onSend: (
     message: string,
     attachmentIds?: string[],
@@ -1202,6 +1208,42 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     }, [isStreaming, effectiveStreaming, isChatBusy, chatId]);
 
     const uploadQueue = useComposerUploads(attachFile, removeAttachment, attachmentSessionId);
+
+    // Files chat can't attach (an xlsx, a zip, a file over the attachment
+    // cap) go to the chat's machine instead, into ~/.reliant/uploads/<chat>/
+    // outside the repo, and the message names their absolute path
+    // (store/machineUploadStore.ts).
+    const allMachineUploads = useMachineUploadStore((state) => state.uploads);
+    const machineUploads = useMemo(
+      () => allMachineUploads.filter((upload) => upload.session === attachmentSessionId),
+      [allMachineUploads, attachmentSessionId],
+    );
+    const machineUploading = machineUploads.some((upload) => upload.status === "uploading");
+    const machineUploadsDone = machineUploads.some((upload) => upload.status === "done");
+    const sendToMachine = (files: File[]) => {
+      if (files.length === 0) return;
+      // A new chat has no machine until its first message starts it (the
+      // default, a chosen one, or none), so there is nowhere certain to send
+      // the file yet: say so instead of guessing a machine.
+      if (!chatId) {
+        for (const file of files) {
+          toast.error(
+            `Send a message to start this chat, then add ${file.name}: files chat can't attach go to the chat's machine, and a new chat doesn't have one yet.`,
+            { duration: 8000 },
+          );
+        }
+        return;
+      }
+      const projectId = chatForStatus?.projectId ?? currentProjectFromStore?.id;
+      if (!projectId) {
+        for (const file of files) toast.error(cannotAttachMessage(file), { duration: 6000 });
+        return;
+      }
+      useMachineUploadStore.getState().add(attachmentSessionId, files, {
+        scope: { projectId, worktreeId: chatForStatus?.worktreeId || undefined, chatId },
+        uploadsFolder: chatId,
+      });
+    };
     // A long paste is an ordinary upload, named after the draft's other files.
     useLongPaste({
       textarea: textareaRef,
@@ -1218,7 +1260,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     });
 
     // Long pastes a v1.10 composer stored for this draft become its attachments.
-    const pasteUserId = useAuthUserId() ?? undefined;
+    const pasteUserId = useSession().user?.id;
     const pasteProjectId = currentProjectFromStore?.id;
     useEffect(() => {
       if (!canAttach) return;
@@ -1242,7 +1284,9 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     // Drag and drop functionality
     const handleFileDrop = async (files: File[]) => {
       if (!canAttach || disabled || sendingRef.current || queueingRef.current) return;
-      await uploadQueue.add(attachmentSessionId, files);
+      sendToMachine(files.filter(goesToMachine));
+      const direct = files.filter((file) => !goesToMachine(file));
+      if (direct.length > 0) await uploadQueue.add(attachmentSessionId, direct);
     };
 
     const { isDragging, isValidDrag, handlers, handlePaste } = useDragAndDrop({
@@ -1260,7 +1304,10 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/octet-stream", // Allow unknown types, will be validated by filename
       ],
-      maxFileSize: 50 * 1024 * 1024, // 50MB
+      // Any type, up to the machine upload cap: what chat cannot attach goes
+      // to the chat's machine (handleFileDrop).
+      acceptAnyType: true,
+      maxFileSize: 2 * 1024 * 1024 * 1024, // 2 GiB
       maxFiles: 10,
       disabled: disabled || uploading,
     });
@@ -1284,7 +1331,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     }, [chatId, pendingQuestion]);
 
     const handleSend = async () => {
-      if (disabled || sendingRef.current || queueingRef.current || uploading || uploadQueue.hasPending()) return;
+      if (disabled || sendingRef.current || queueingRef.current || uploading || uploadQueue.hasPending() || machineUploading) return;
       if (canConfigure && hasUnsetParams) {
         // The server refuses a run missing a required input; take the user
         // straight to where they can fill it in.
@@ -1303,7 +1350,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       const markers = [...contexts, ...fromText.contexts];
       const hasCodeContexts = markers.length > 0;
 
-      const hasSomethingToSend = hasContent || hasAttachments || hasCodeContexts;
+      const uploadedToMachine = machineUploadContext(machineUploads);
+      const hasSomethingToSend = hasContent || hasAttachments || hasCodeContexts || uploadedToMachine !== "";
       const willSend =
         hasSomethingToSend && !effectiveStreaming && isMessagingAllowed;
 
@@ -1369,6 +1417,11 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
           }
         }
         
+        // Files sent to the chat's machine: the agent is told where they are.
+        if (uploadedToMachine) {
+          messageWithContexts = messageWithContexts ? `${messageWithContexts}\n\n${uploadedToMachine}` : uploadedToMachine;
+        }
+
         // Only use regular attachments (no file reference attachments)
         const allAttachmentIds = [...attachmentIds];
 
@@ -1406,9 +1459,12 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
         // bound now to the draft being submitted: by the time the send settles
         // the user may be looking at another chat or project's draft.
         const clearSubmittedDraft = mobile ? captureSubmittedDraft(input) : undefined;
+        const submittedUploads = machineUploads.filter((upload) => upload.status === "done");
         if (!mobile) {
           handleClearInput(); // Desktop failures are retained in the transcript.
           clearAttachments(attachmentSessionId);
+          // Keep machine file references until this send succeeds so a failed
+          // desktop send can be retried without uploading the files again.
           clearContexts();
         }
 
@@ -1421,6 +1477,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
             undefined, // targetThread
             Object.keys(presetsToSend).length > 0 ? presetsToSend : undefined
           );
+          for (const upload of submittedUploads) useMachineUploadStore.getState().remove(upload.id);
           if (clearSubmittedDraft) {
             // attachmentSessionId is the submitted draft's bucket, captured
             // with this send. The code-context chips are this composer's own
@@ -1489,8 +1546,10 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     const handleQueue = useCallback(async () => {
       // The mailbox requires a body; attachment-only submissions get an
       // explicit description rather than a fabricated blank message.
-      const message = input.trim() || (attachments.length ? `Attached: ${attachments.map((a) => a.filename).join(", ")}` : "");
-      if (!message || sendingRef.current || queueingRef.current || disabled || uploading || uploadQueue.hasPending()) return;
+      const typed = input.trim() || (attachments.length ? `Attached: ${attachments.map((a) => a.filename).join(", ")}` : "");
+      const uploadedToMachine = machineUploadContext(machineUploads);
+      const message = uploadedToMachine ? (typed ? `${typed}\n\n${uploadedToMachine}` : uploadedToMachine) : typed;
+      if (!message || sendingRef.current || queueingRef.current || disabled || uploading || uploadQueue.hasPending() || machineUploading) return;
       if (!chatId || !targetThreadId) {
         toast.error("Can't queue a message: this chat has no running agent yet.");
         return;
@@ -1530,6 +1589,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
         }
         queued = true;
         clearAttachments(attachmentSessionId);
+        useMachineUploadStore.getState().clearDone(attachmentSessionId);
       } catch (error) {
         logger.error("[ChatInput] Failed to queue agent message", {
           error,
@@ -1548,7 +1608,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
             messageIds: [clientMessageId],
           });
           const typedSince = latestInputRef.current.trim();
-          replaceInput(typedSince ? `${message}\n\n${typedSince}` : message);
+          // The machine uploads' lines stay in their chips, not the text.
+          replaceInput(typedSince ? `${typed}\n\n${typedSince}` : typed);
         }
       }
       await refreshQueuedMessages();
@@ -1565,6 +1626,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       disabled,
       uploading,
       uploadQueue,
+      machineUploads,
+      machineUploading,
     ]);
 
     const handleAttachClick = () => {
@@ -1855,18 +1918,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
         : currentModelId
           ? findPinnedModel(currentModelId, availableModels)
           : null;
-      const provider = resolvedModel?.driverId || (modelValue?.driver_id as string) || undefined;
-      return { name: resolvedModel?.name, pinnedId: currentModelId, provider };
+      return { name: resolvedModel?.name, pinnedId: currentModelId };
     })();
-    const providerDotColor = (driverId?: string): string => {
-      switch (driverId) {
-        case 'anthropic': case 'claude': return 'bg-orange-400';
-        case 'openai': case 'codex': return 'bg-green-500';
-        case 'gemini': case 'vertexai': return 'bg-blue-400';
-        default: return 'bg-gray-400';
-      }
-    };
-
     const handleWorkflowChange = (wf: string | null) => {
       // Mark the workflow user explicitly changed to - skip loading defaults for it
       // We need to compute the effective workflow name (wf or userDefaultWorkflow)
@@ -1935,14 +1988,16 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       : [];
 
     const hasText = input.trim().length > 0;
-    const hasContent = hasText || attachments.length > 0 || contexts.length > 0;
-    const sendDisabled = disabled || sending || queueing || uploading || uploadQueue.uploads.length > 0 || !isMessagingAllowed;
+    const hasContent = hasText || attachments.length > 0 || contexts.length > 0 || machineUploadsDone;
+    // Send waits for every file still on its way to the chat's machine.
+    const sendDisabled = disabled || sending || queueing || uploading || uploadQueue.uploads.length > 0 || machineUploading || !isMessagingAllowed;
     const { isMac } = detectPlatform();
     const sendKeyHint = coarsePointer ? (isMac ? "⌘↵" : "Ctrl+Enter") : "Enter";
 
     const hasChips =
       contexts.length > 0 ||
       uploadQueue.uploads.length > 0 ||
+      machineUploads.length > 0 ||
       attachments.length > 0 ||
       !!threadBorderColor ||
       armedPresets.length > 0;
@@ -1960,41 +2015,16 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     };
 
     return (
-      <div
-        className={`layout-stable ${
-          effectiveStreaming ? "chat-streaming" : ""
-        }`}
-        style={{ minHeight: 0, position: "relative", zIndex: 20 }}
-      >
-        {/* The conversation column: the composer is as wide as the
-            transcript it writes into, with the same gutter. */}
-        <div className="px-[var(--chat-gutter)]">
-          <div className="mx-auto max-w-[var(--chat-column)]">
-            {/* px, not rem, for the card's inset and the band around it: the
-                one-line card is 44px controls + 1px border + 3px padding = 52
-                (design §5.3), and the band adds 7px + its hairline, at every
-                Appearance step. */}
-            <div ref={containerRef} className="composer-root mb-[4px] mt-[3px]">
-              <div
-                className={cn(
-                  // The page surface, one firm edge that turns blue while
-                  // you write, and room inside.
-                  "relative rounded-2xl border bg-background p-2 chat-input-container cursor-text transition-[border-color,box-shadow] duration-200",
-                  hasPendingQuestion
-                    ? "border-warning/70"
-                    : "border-border focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
-                  isDragging && "bg-[var(--chat-drag-bg,var(--transparent-button-hover))]",
-                )}
-                data-onboarding="chat-input"
-                onClick={handleInputContainerClick}
-                {...handlers}
-              >
-                {/* Drag overlay indicator */}
-                <DragDropOverlay
-                  isDragging={isDragging}
-                  isValid={isValidDrag}
-                />
-                <div className="flex flex-col gap-1 relative z-[1001]">
+      <>
+        <ComposerFrame
+          containerRef={containerRef}
+          streaming={effectiveStreaming}
+          pendingQuestion={hasPendingQuestion}
+          dragging={isDragging}
+          onClick={handleInputContainerClick}
+          dragHandlers={handlers}
+          overlay={<DragDropOverlay isDragging={isDragging} isValid={isValidDrag} />}
+        >
                   {/* What the chat works in (Chat/ChatScopeStrip), read-only. */}
                   {!showAskOnly && scopeLine}
                   {/* Question prompt - replaces normal input when ask_user question is pending */}
@@ -2052,13 +2082,10 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
 
                   {/* Normal input UI - hidden when question prompt is shown */}
                   {!showAskOnly && (
-                  <div className="composer-grid">
-                    {/* Armed state, only when there is some: what this send
-                        carries beyond its text. No chips, no row. */}
-                    {hasChips && (
-                    <div className="composer-chips mb-1 flex min-w-0 flex-col gap-1 px-1 pt-1">
-                    {hasChips && (
-                      <div className="flex gap-1.5 overflow-x-auto" data-testid="composer-chips">
+                  <ComposerGrid
+                    onOpenOptions={() => openOptions()}
+                    showRequiredDot={canConfigure && hasUnsetParams}
+                    chips={hasChips && (<>
                         {contexts.map((context) => (
                           <CodeContextChip
                             key={context.id}
@@ -2073,6 +2100,14 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                             failed={upload.status === "failed"}
                             onRetry={() => void uploadQueue.retry(upload.id)}
                             onCancel={() => uploadQueue.cancel(upload.id)}
+                          />
+                        ))}
+                        {machineUploads.map((upload) => (
+                          <MachineUploadChip
+                            key={upload.id}
+                            upload={upload}
+                            onRetry={() => useMachineUploadStore.getState().retry(upload.id)}
+                            onRemove={sending || queueing ? undefined : () => useMachineUploadStore.getState().remove(upload.id)}
                           />
                         ))}
                         <AttachmentPreview
@@ -2100,29 +2135,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                             removeLabel={`Clear ${target.name || "the"} preset`}
                           />
                         ))}
-                      </div>
-                    )}
-                    </div>
-                    )}
-
-                    <div className="composer-plus" data-onboarding="chat-controls">
-                      <Tooltip content="Chat options" side="top" delay={300} triggerClassName="inline-flex">
-                        <button
-                          type="button"
-                          aria-label="Chat options"
-                          aria-haspopup="dialog"
-                          onClick={() => openOptions()}
-                          className={cn(COMPOSER_ROUND_BUTTON, "text-muted-foreground hover:bg-foreground/5 hover:text-foreground")}
-                        >
-                          <Plus className="h-5 w-5" aria-hidden />
-                          {canConfigure && hasUnsetParams && (
-                            <span data-testid="options-required-dot" className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive" aria-hidden />
-                          )}
-                        </button>
-                      </Tooltip>
-                    </div>
-
-                    <div className="composer-text">
+                    </>)}
+                    editor={
                       <ChatTextArea
                         ref={textareaRef}
                         value={input}
@@ -2136,10 +2150,9 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                         placeholder={placeholder}
                         slashCommands={slashCommandList}
                       />
-                    </div>
-
-                    {/* Priority+ row: wide containers only (chat-composer.css). */}
-                    <div ref={toolsRef} className="composer-tools" data-testid="composer-tools">
+                    }
+                    toolsRef={toolsRef}
+                    tools={<>
                       {isPendingChat && (
                         <div {...toolProps("workflow")}>
                           <WorkflowSelector
@@ -2161,26 +2174,12 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                               open: settingsPage === 'model',
                               onOpen: () => setSettingsPage('model'),
                               trigger: (triggerProps) => (
-                                <Tooltip content="Model settings" side="top" delay={300} triggerClassName="inline-flex">
-                                  <button
-                                    {...triggerProps}
-                                    type="button"
-                                    // The toolbar params' pill (InlineParamInput): same shape, fill and open state.
-                                    className={cn(
-                                      "flex items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors",
-                                      COMPOSER_CONTROL,
-                                      settingsPage === 'model'
-                                        ? "bg-primary/20 text-primary-ink"
-                                        : "bg-[var(--chat-button-bg)] text-[var(--chat-button-text)] hover:bg-[var(--chat-button-hover)]"
-                                    )}
-                                    disabled={disabled || !isMessagingAllowed}
-                                    aria-label="Model settings"
-                                  >
-                                    <span className={cn("w-1.5 h-1.5 rounded-full", providerDotColor(composerModel.provider))} />
-                                    <ComposerModelName name={composerModel.name} pinnedId={composerModel.pinnedId} />
-                                    <ChevronDown className="size-3.5 opacity-60" />
-                                  </button>
-                                </Tooltip>
+                                <ComposerModelButton
+                                  {...composerModel}
+                                  triggerProps={triggerProps}
+                                  open={settingsPage === 'model'}
+                                  disabled={disabled || !isMessagingAllowed}
+                                />
                               ),
                             },
                           })}
@@ -2209,21 +2208,20 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                         <FundingBadge chatId={chatId} />
                         <AccountUsageChip chatId={chatId} />
                       </div>
-                    </div>
-
-                    <div className="composer-action">
+                    </>}
+                    action={
                       <ComposerActionSlot
                         onSend={handleSend}
                         onStop={handleStop}
                         onQueue={handleQueue}
                         isStreaming={effectiveStreaming}
                         hasContent={hasContent}
-                        hasText={hasText || attachments.length > 0}
+                        hasText={hasText || attachments.length > 0 || machineUploadsDone}
                         disabled={sendDisabled}
                         sendKeyHint={sendKeyHint}
                       />
-                    </div>
-                  </div>
+                    }
+                  />
                   )}
 
                   {/* Hidden file inputs: Files, Photos, and Camera (capture
@@ -2232,7 +2230,10 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept={getAcceptedMimeTypes()}
+                    // In a chat any file is taken: what chat can't attach
+                    // goes to the chat's machine. A new chat has no machine
+                    // yet, so its picker offers only what chat attaches.
+                    accept={chatId ? undefined : getAcceptedMimeTypes()}
                     onChange={handleFileSelect}
                     className="hidden"
                     data-testid="attach-files-input"
@@ -2268,11 +2269,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                       window.dispatchEvent(new CustomEvent("focus-chat-input"));
                     }}
                   />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        </ComposerFrame>
 
         {optionsPage && (
           <ComposerOptions
@@ -2332,9 +2329,16 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
             }}
           />
         )}
-      </div>
+      </>
     );
   }
 );
 
-export const ChatInput = memo(ChatInputComponent);
+const ScopedChatInput = forwardRef<HTMLTextAreaElement, (ChatInputProps & { scope?: "project" }) | (GeneralConversationInputProps & { scope: "general" })>(
+  function ScopedChatInput(props, ref) {
+    if (props.scope === "general") return <GeneralConversationInput {...props} textareaRef={ref} />;
+    return <ChatInputComponent {...props} ref={ref} />;
+  },
+);
+
+export const ChatInput = memo(ScopedChatInput);

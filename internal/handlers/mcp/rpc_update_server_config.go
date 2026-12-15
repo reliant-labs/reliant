@@ -59,10 +59,21 @@ func (s *Service) UpdateServerConfig(
 	if serverCfg.Env == nil {
 		serverCfg.Env = make(map[string]string)
 	}
+	// Resolve against the stored values first, so a refused placeholder leaves
+	// the config untouched.
+	updates := make(map[string]string, len(req.Msg.Env))
 	for k, v := range req.Msg.Env {
-		if v != "" {
-			serverCfg.Env[k] = v
+		if v == "" {
+			continue
 		}
+		restored, err := restoreMaskedValue("environment variable", k, v, serverCfg.Env)
+		if err != nil {
+			return nil, err
+		}
+		updates[k] = restored
+	}
+	for k, v := range updates {
+		serverCfg.Env[k] = v
 	}
 	mcpConfig.MCPServers[name] = serverCfg
 

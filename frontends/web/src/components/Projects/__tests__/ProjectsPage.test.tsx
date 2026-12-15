@@ -12,8 +12,9 @@
 
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 
 import { HostedAppsState, ProjectAppLink, ProjectInstallState, ProjectSchema } from "@/gen/reliant/v1/project_pb";
 import { catalogFromResponse, type ProjectCatalog, type WireHostedApp, type WireProjectWithApps } from "@/services/projects/catalog";
@@ -35,12 +36,14 @@ const state = vi.hoisted(() => ({
   several: null as "all" | "many" | null,
   startBuilding: vi.fn(),
   goToBilling: vi.fn(),
+  user: null as { id: string } | null,
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => state.navigate,
   useSearch: () => state.search,
+  useLocation: () => ({ pathname: "/projects" }),
   Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => (
     <a href={to} {...rest}>
       {children}
@@ -61,15 +64,27 @@ vi.mock("@/hooks/sidebar-project-queries", () => ({
     setShowAll: vi.fn(),
   }),
 }));
+// Bulk selection's role check (ProjectsPage.bulk.test.tsx covers what it changes).
+vi.mock("../../Forge/orgAuthority", () => ({ useOrgAuthority: () => "admin" }));
 vi.mock("@/hooks/useDaemonStatus", () => ({ useDaemonStatus: () => ({ daemons: state.daemons }) }));
 vi.mock("@/store/addProjectDialogStore", () => ({ openAddProject: state.openAddProject }));
 vi.mock("../../Layout/AreaShell", () => ({ AreaShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("../../OnboardingFlow/useChatSetup", () => ({ useChatSetup: () => state.setup }));
 vi.mock("../../Apps/startBuilding", () => ({ useStartBuildingApp: () => state.startBuilding }));
 vi.mock("@/hooks/useGoToBilling", () => ({ useGoToBilling: (from: string) => () => state.goToBilling(from) }));
-// The summary of several projects (the project shell's Home) has its own tests.
-vi.mock("../../Forge/Console/ProjectsOverview", () => ({ ProjectsOverview: () => null }));
-vi.mock("../../Layout/sidebar/shellProject", () => ({ useShellSeveral: () => ({ mode: state.several, rows: [] }) }));
+// The first-visit tour offer: a signed-in person, no machine.
+vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => state.user }));
+vi.mock("@/hooks/useOnboardingQueries", () => ({ useDaemonList: () => ({ data: [] }) }));
+// Render the real aggregate header, with its data reads isolated from this page test.
+vi.mock("../../Forge/Console/severalProjects", () => ({ useSeveralApps: () => state.several ? { mode: state.several, apps: [] } : null }));
+vi.mock("@/hooks/apps-queries", () => ({ useApps: () => ({ apps: [], loading: false }) }));
+vi.mock("@/hooks/organization-usage-queries", () => ({ useProjectCost: () => ({ data: undefined }) }));
+vi.mock("@/hooks/observability-queries", () => ({ useObservabilityOrg: () => ({ orgId: null }), usePanelQuery: () => ({ data: undefined }) }));
+vi.mock("@/hooks/test-queries", () => ({ useTestPortfolio: () => ({ data: undefined, capped: false }) }));
+vi.mock("../../Layout/sidebar/shellProject", () => ({
+  useShellSeveral: () => ({ mode: state.several, rows: [] }),
+  useShellLastPick: (select: (store: { set: () => void }) => unknown) => select({ set: vi.fn() }),
+}));
 // The merge dialog has its own tests (MergeProjectsDialog.test.tsx); here, only which pair it opens on.
 vi.mock("../MergeProjectsDialog", () => ({
   MergeProjectsDialog: ({ source, target, onClose }: { source: { key: string }; target: { key: string }; onClose: () => void }) => (
@@ -82,6 +97,8 @@ vi.mock("../MergeProjectsDialog", () => ({
 }));
 
 import { ProjectsBody } from "../ProjectsPage";
+import { memoryTourStorage, setTourStorage } from "../../Onboarding/tourShell";
+import { useTourStore } from "@/store/tourStore";
 
 function hosted(name: string, over: Partial<WireHostedApp> = {}): WireHostedApp {
   return { name, createdAt: "2026-01-01T00:00:00Z", environments: [], hasStaticSite: false, sources: [], warning: "", ...over };
@@ -139,6 +156,7 @@ beforeEach(() => {
   state.hidden = new Set();
   state.daemons = [];
   state.search = {};
+  state.user = null;
   vi.clearAllMocks();
 });
 
@@ -241,6 +259,11 @@ describe("the Projects page", () => {
     state.error = new Error("boom");
     rerender(<ProjectsBody />);
     expect(screen.getByTestId("projects-error")).toHaveTextContent("boom");
+    // A ConnectError reads as its sentence, not "[permission_denied] …".
+    state.error = new ConnectError("you are not a member of this organization", Code.PermissionDenied);
+    rerender(<ProjectsBody />);
+    expect(screen.getByTestId("projects-error")).toHaveTextContent("you are not a member of this organization");
+    expect(screen.getByTestId("projects-error")).not.toHaveTextContent("[permission_denied]");
     state.error = null;
     state.catalog = catalogFromResponse({ orgId: "org-1", hostedAppsState: HostedAppsState.OK, projects: [], unlinkedApps: [] });
     rerender(<ProjectsBody />);
@@ -291,14 +314,29 @@ describe("merging two projects of one repository", () => {
 });
 
 describe("ProjectsBody with several projects in the shell", () => {
-  it("is their Home: the summary alone, with a quiet way to browse every project", () => {
-    state.several = "all";
+  it.each(["all", "many"] as const)("offers Add project and browsing in the %s Overview header", (several) => {
+    state.several = several;
     render(<ProjectsBody />);
-    expect(screen.getByTestId("projects-page")).toHaveAttribute("data-mode", "home");
-    expect(screen.queryByRole("heading", { name: "Projects" })).toBeNull();
-    expect(screen.queryByTestId("projects-row")).toBeNull();
-    fireEvent.click(screen.getByTestId("projects-browse-all"));
+    const overview = screen.getByTestId("projects-overview");
+    const heading = within(overview).getByRole("heading", { name: "Overview" });
+    const add = within(heading.parentElement!).getByRole("button", { name: "Add project" });
+    fireEvent.click(add);
+    expect(state.openAddProject).toHaveBeenCalledWith();
+    const browse = within(overview).getByRole("link", { name: "Browse all projects" });
+    expect(browse).toHaveAttribute("href", "/projects?browse=1");
+    fireEvent.click(browse);
     expect(state.navigate).toHaveBeenCalledWith({ href: "/projects?browse=1" });
+    expect(screen.queryByTestId("projects-row")).toBeNull();
+  });
+
+  it.each([["onboard", "/onboarding"], ["connect-machine", "/settings/machines"]])("keeps Connect a machine primary and Add project available for %s", (setup, href) => {
+    state.several = "all";
+    state.setup = setup;
+    render(<ProjectsBody />);
+    const overview = screen.getByTestId("projects-overview");
+    expect(within(overview).getByRole("link", { name: "Connect a machine" })).toHaveAttribute("href", href);
+    fireEvent.click(within(overview).getByRole("button", { name: "Add project" }));
+    expect(state.openAddProject).toHaveBeenCalledWith();
   });
 
   it.each(["all", "many"] as const)("shows the list a filter names (the retired /apps and /sites), with %s projects", (several) => {
@@ -350,6 +388,107 @@ describe("ProjectsBody's Set up chats card", () => {
     state.setup = setup;
     render(<ProjectsBody />);
     expect(screen.queryByTestId("set-up-chats-card")).toBeNull();
+  });
+});
+
+describe("ProjectsBody's tour offer (Onboarding/TourOffer.tsx)", () => {
+  beforeEach(() => {
+    setTourStorage(memoryTourStorage());
+    useTourStore.getState().reset();
+  });
+
+  it("offers a fresh person with no machine the tour, forge selected, below Set up chats", async () => {
+    state.setup = "onboard";
+    state.user = { id: "u1" };
+    await act(async () => {
+      await useTourStore.getState().loadState();
+    });
+    render(<ProjectsBody />);
+    const offer = screen.getByTestId("tour-offer");
+    expect(offer).toHaveAttribute("data-preselect", "forge");
+    expect(screen.getByTestId("set-up-chats-card").compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("is not there while signed out", async () => {
+    state.user = null;
+    await act(async () => {
+      await useTourStore.getState().loadState();
+    });
+    render(<ProjectsBody />);
+    expect(screen.queryByTestId("tour-offer")).toBeNull();
+  });
+});
+
+/**
+ * With no machine, Add project cannot work (a project's code lives on a
+ * machine): connecting one leads the header, and an empty list leads with
+ * what works without one, deploying an app. A person with a machine sees the
+ * page as before.
+ */
+describe("ProjectsBody with no machine connected", () => {
+  const header = () => screen.getByRole("heading", { level: 1, name: "Projects" }).closest("div.flex")!.parentElement!;
+  const emptyCatalog = () => catalogFromResponse({ orgId: "org-1", hostedAppsState: HostedAppsState.OK, projects: [], unlinkedApps: [] });
+
+  it.each([
+    ["onboard", "/onboarding"],
+    ["connect-machine", "/settings/machines"],
+  ])("leads the header with Connect a machine for %s (%s), and keeps Add project as a quieter link", (setup, href) => {
+    state.setup = setup;
+    render(<ProjectsBody />);
+    const connect = within(header()).getByRole("link", { name: "Connect a machine" });
+    expect(connect).toHaveAttribute("href", href);
+    expect(connect.className).toContain("bg-accent");
+    // Add project is no longer the header's filled action, but still one click away.
+    const add = within(header()).getByRole("button", { name: "Add project" });
+    expect(add).toHaveAttribute("data-testid", "projects-add-project");
+    expect(add.className).not.toContain("bg-accent");
+    fireEvent.click(add);
+    expect(state.openAddProject).toHaveBeenCalledWith();
+  });
+
+  it("puts no primary in the header while the machine list is still being read", () => {
+    state.setup = "checking";
+    render(<ProjectsBody />);
+    expect(within(header()).queryByRole("link", { name: "Connect a machine" })).toBeNull();
+    expect(within(header()).queryByRole("button", { name: "Add project" })).toBeNull();
+  });
+
+  it.each(["ready", "unknown"])("keeps Add project as the header's primary for %s", (setup) => {
+    state.setup = setup;
+    render(<ProjectsBody />);
+    expect(within(header()).getByRole("button", { name: "Add project" }).className).toContain("bg-accent");
+    expect(screen.queryByRole("link", { name: "Connect a machine" })).toBeNull();
+    expect(screen.queryByTestId("projects-add-project")).toBeNull();
+  });
+
+  it("leads an empty list with deploying an app, then connecting a machine; Clone and Open say they need one", () => {
+    state.setup = "connect-machine";
+    state.catalog = emptyCatalog();
+    render(<ProjectsBody />);
+    const empty = screen.getByTestId("projects-empty");
+    expect(empty).toHaveAttribute("data-machine", "none");
+    const deploy = within(empty).getByTestId("projects-deploy-first-app");
+    const noProjects = within(empty).getByRole("heading", { name: "No projects yet" });
+    // What works without a machine comes first.
+    expect(deploy.compareDocumentPosition(noProjects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(empty).getByRole("link", { name: "Connect a machine" })).toHaveAttribute("href", "/settings/machines");
+    const clone = within(empty).getByRole("button", { name: "Clone a repository" });
+    expect(clone).toHaveAccessibleDescription("Cloning a repository or opening a folder needs a connected machine.");
+    expect(within(empty).getByRole("button", { name: "Open a folder" })).toHaveAccessibleDescription(/needs a connected machine/);
+    fireEvent.click(clone);
+    expect(state.openAddProject).toHaveBeenCalledWith("clone");
+    // Needs no machine: a project that lives in Reliant only.
+    fireEvent.click(within(empty).getByRole("button", { name: "Start without a repo" }));
+    expect(state.openAddProject).toHaveBeenLastCalledWith("new");
+  });
+
+  it("shows the empty list as before to a person with a machine", () => {
+    state.catalog = emptyCatalog();
+    render(<ProjectsBody />);
+    const empty = screen.getByTestId("projects-empty");
+    expect(empty).not.toHaveAttribute("data-machine");
+    expect(within(empty).queryByTestId("projects-deploy-first-app")).toBeNull();
+    expect(within(empty).queryByRole("link", { name: "Connect a machine" })).toBeNull();
   });
 });
 

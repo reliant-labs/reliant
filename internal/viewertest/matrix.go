@@ -76,12 +76,14 @@ var Matrix = map[string]Viewer{
 	// (GetToolResult), the run's live inputs
 	// (GetThreadWorkflowInputs), its updates feed (GetChatUpdates), its
 	// approvals, branches and machine, and every write.
+	"reliant.v1.SecretExecService/RequestSecretExec":        AsOutsider,
 	"reliant.v1.ApprovalService/ListApprovalsByChat":        AsOutsider,
 	"reliant.v1.BackgroundService/ListProcesses":            AsOutsider,
 	"reliant.v1.ChatService/AdoptChat":                      AsOutsider,
 	"reliant.v1.ChatService/BranchChat":                     AsOutsider,
 	"reliant.v1.ChatService/CancelQueuedAgentMessage":       AsOutsider,
 	"reliant.v1.ChatService/CompactChat":                    AsOutsider,
+	"reliant.v1.ChatService/ContinueChatInProject":          AsOutsider,
 	"reliant.v1.ChatService/DeleteChat":                     AsOutsider,
 	"reliant.v1.ChatService/DismissChat":                    AsOutsider,
 	"reliant.v1.ChatService/GetChatUpdates":                 AsOutsider,
@@ -116,6 +118,10 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.FileSystemService/BeginFileUpload":          AsOutsider,
 	"reliant.v1.FileSystemService/CommitFileUpload":         AsOutsider,
 	"reliant.v1.FileSystemService/GetFileUploadStatus":      AsOutsider,
+	"reliant.v1.FileSystemService/GetFolderArchiveStatus":   AsOutsider,
+	"reliant.v1.FileSystemService/PrepareFolderArchive":     AsOutsider,
+	"reliant.v1.FileSystemService/ReadFileRange":            AsOutsider,
+	"reliant.v1.FileSystemService/ReleaseFolderArchive":     AsOutsider,
 	"reliant.v1.FileSystemService/UploadFileChunk":          AsOutsider,
 	"reliant.v1.FileSystemService/CopyFile":                 AsOutsider,
 	"reliant.v1.FileSystemService/CreateFileOrFolder":       AsOutsider,

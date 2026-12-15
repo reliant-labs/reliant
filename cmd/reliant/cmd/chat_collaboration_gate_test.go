@@ -15,8 +15,8 @@ import (
 
 // TestChatCollaborationGateReachesTheSharingHandler pins the rollout gate for
 // granting people access to a chat (control-plane
-// docs/design/chat-collaboration.md §12) on the path production takes. dev
-// and demo, as this repo renders them, ship it off. An env's KCL
+// docs/design/chat-collaboration.md §12) on the path production takes. dev,
+// as this repo renders it, ships it off. An env's KCL
 // (config_gen.workloadEnvMap for the api root) projects
 // RELIANT_CHAT_COLLABORATION_ENABLED, `server api` loads its ApiServerConfig
 // from it, and newSharing hands its chat_collaboration block to the sharing
@@ -38,7 +38,6 @@ func TestChatCollaborationGateReachesTheSharingHandler(t *testing.T) {
 	}{
 		{"gate_default", "false", false},
 		{"dev_api", "false", false},
-		{"demo_api", "false", false},
 		{"gate_on", "true", true},
 	} {
 		t.Run(tc.selector, func(t *testing.T) {

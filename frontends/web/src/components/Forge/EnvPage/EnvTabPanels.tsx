@@ -35,6 +35,7 @@ import { FrontendList, FrontendsEmpty, FrontendsLoading } from "../Frontends/Fro
 import { INK_LINK } from "../Releases/releaseParts";
 import { formatTimestamp } from "../Overview/EnvironmentList";
 import { RegisterEnvPanel } from "../Preview/RegisterEnvPanel";
+import { environmentAsleep } from "../runStateVocabulary";
 import { DevStackPanel } from "../Status/DevStackPanel";
 import { CheckoutMissing } from "./CheckoutMissing";
 import { DaemonNeeded } from "./DaemonNeeded";
@@ -87,6 +88,8 @@ export interface OverviewTabProps {
   /** forge's own ledger row for this env, when the daemon answered. */
   forgeEnv: ForgeTopologyEnv | null;
   daemon: DaemonSide;
+  /** Why the daemon side failed, when it did: a machine's own failure is shown as that. */
+  daemonError?: unknown;
   projectId: string | null;
   forgeProject: string | null;
   /** The org's domains; this tab shows the ones bound here. */
@@ -156,6 +159,7 @@ export function OverviewTab(props: OverviewTabProps) {
             <DaemonNeeded
               what={`the shape forge renders for ${envName}, which registering records`}
               forgeDisabled={props.daemon === "disabled"}
+              error={props.daemonError}
             />
           )}
         </Panel>
@@ -191,7 +195,7 @@ export function OverviewTab(props: OverviewTabProps) {
           </p>
         ) : (
           <div className="space-y-3">
-            <LiveState env={live} />
+            <LiveState env={live} asleep={environmentAsleep(props.cloudStatus?.workloads ?? [])} />
             {/* THE PROVENANCE LINE (§2.1): images from the release's source,
                 config from the render's. Descriptive, not approving. */}
             {live.provenance !== "" && (
@@ -402,6 +406,7 @@ export function RunningTab({
       <DaemonNeeded
         what={`what forge env up is running for ${envName} on your machine`}
         detail={envStatusError?.message}
+        error={envStatusError}
         onRetry={onRetry}
         retrying={retrying}
         forgeDisabled={daemon === "disabled" || isForgeAPIDisabled(envStatusError)}

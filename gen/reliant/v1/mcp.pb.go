@@ -87,11 +87,17 @@ type MCPServerConfig struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Command string                 `protobuf:"bytes,1,opt,name=command,proto3" json:"command,omitempty"`
 	Args    []string               `protobuf:"bytes,2,rep,name=args,proto3" json:"args,omitempty"`
-	// KEY=VALUE pairs as the user wrote them: a value may be a literal API key.
+	// KEY=VALUE pairs. Values are write-only: a response carries each value
+	// masked (at most its last four characters after a run of bullets; a value
+	// that is only a ${VAR} reference is shown as written). Sending a masked value
+	// back for the same key in InstallServer or UpdateServerConfig keeps the
+	// stored value; a masked value with nothing stored to stand for it is
+	// rejected.
 	Env  []string `protobuf:"bytes,3,rep,name=env,proto3" json:"env,omitempty"`
 	Type string   `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
 	Url  *string  `protobuf:"bytes,5,opt,name=url,proto3,oneof" json:"url,omitempty"`
-	// As the user wrote them: a value may be a literal bearer token.
+	// Header values are write-only, masked in responses and kept when sent back
+	// masked, exactly as env values are.
 	Headers       map[string]string `protobuf:"bytes,6,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

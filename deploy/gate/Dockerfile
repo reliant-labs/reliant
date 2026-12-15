@@ -50,11 +50,11 @@
 #   - GOFLAGS=-trimpath, as the agents, the Taskfiles and the runners set it:
 #     -trimpath changes every action ID. A repository's gate.env that sets
 #     GOFLAGS replaces this one, so it must keep -trimpath.
-#   - The same go (1.27.4), GOAMD64=v1 (the default), CGO_ENABLED=1 and an
+#   - The same go (1.27.5), GOAMD64=v1 (the default), CGO_ENABLED=1 and an
 #     empty GOEXPERIMENT. GOROOT's location does not matter.
 #
 # The tool versions are the ones the three repos pin. A bump here is a rebuild:
-#   go 1.27.4         go.mod `toolchain` (all three repos); go.dev's official
+#   go 1.27.5         go.mod `toolchain` (all three repos); go.dev's official
 #                     linux-amd64 tarball, checked against its sha256
 #   gcc               noble's stock gcc (see above), plus g++, libc6-dev and
 #                     pkg-config (cgo, which -race needs)
@@ -98,11 +98,11 @@
 # dedicated gate machine with sysbox (a nested engine per gate) closes this gap
 # and the isolation gap together.
 
-FROM golang:1.27.4-bookworm AS gotools
+FROM golang:1.27.5-bookworm AS gotools
 # golangci-lint built with the gate's go (see the version table above).
 RUN GOBIN=/out GOFLAGS=-trimpath go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
 
-FROM golang:1.27.4-bookworm AS forgebuild
+FROM golang:1.27.5-bookworm AS forgebuild
 # FORGE_VERSION must be a forge with `forge cache prog` (forge#3076 and later).
 # Every go command in the gate runs through it (GOCACHEPROG, below), so a
 # forge without it fails every Go build.
@@ -113,8 +113,8 @@ FROM node:24-bookworm-slim AS node
 
 FROM ubuntu:24.04
 
-ARG GO_VERSION=1.27.4
-ARG GO_SHA256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+ARG GO_VERSION=1.27.5
+ARG GO_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
 ARG TASK_VERSION=3.54.0
 ARG BUF_VERSION=1.57.0
 ARG KCL_VERSION=0.13.2

@@ -1,0 +1,18 @@
+# The shared Google grant: auth and no actions (rule 10). google_drive and
+# google_docs connect through it with connection.use.
+id: google
+version: 1
+display_name: Google
+connection:
+  base_url: https://openidconnect.googleapis.com
+  auth:
+    - oauth2:
+        authorize_url: https://accounts.google.com/o/oauth2/v2/auth
+        token_url: https://oauth2.googleapis.com/token
+        scopes: [openid, email]
+        pkce: S256
+        authorize_params: { access_type: offline, prompt: consent, include_granted_scopes: "true" }
+  probe:
+    path: /v1/userinfo
+    external_id: response.sub
+    label: response.email

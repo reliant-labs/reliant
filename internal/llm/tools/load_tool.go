@@ -2,8 +2,8 @@
 package tools
 
 import (
-	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -31,15 +31,23 @@ type loadToolTool struct {
 	deferredTools []string
 }
 
-const loadToolDescription = `Dynamically load a tool by name or search for available tools.
+const loadToolDescription = `Load a tool that isn't loaded yet, or search for one. Loaded tools are available on your next turn.
+- {"name": "sourcegraph"}: one tool by exact name
+- {"name": "tag:workflow"}: every tool carrying a tag (each still checked against what this agent may load)
+- {"query": "workflow"}: search tool names and tags by keyword`
 
-Use this when you need a tool that isn't currently loaded. You can:
-- Load a specific tool by name: {"name": "sourcegraph"}
-- Load every tool carrying a tag in one call: {"name": "tag:workflow"}
-  (each tool is still individually checked against what this agent may load)
-- Search for tools by keyword or tag name: {"query": "workflow"}
+// deferredFamilyMin is the size from which load_tool's description collapses
+// a family of deferred tools (github__*, mcp__<server>__*, tag:gtm) to its
+// count and a few examples. Listing every name cost ~4 KB of every request,
+// mostly integration and MCP families an agent finds with one query anyway.
+const deferredFamilyMin = 4
 
-Loaded tools become available immediately on the next turn.`
+// deferredFamilyExamples is how many of a collapsed family's names are shown.
+const deferredFamilyExamples = 3
+
+// collapsedTags are the tags whose deferred tools the description summarizes
+// as one family, loadable whole with tag:<tag>.
+var collapsedTags = []ToolTag{TagGTM}
 
 func NewLoadToolTool() Tool {
 	return NewToolWrapper[LoadToolParams, ToolResponse](&loadToolTool{})
@@ -49,20 +57,95 @@ func (t *loadToolTool) Name() string {
 	return ToolLoadTool
 }
 
+// Description advertises the deferred tools: a family of related tools as its
+// count and first few names, every other tool by name. The deferred list is
+// sorted (Capabilities.Deferred), so the text is stable turn to turn and the
+// prompt cache holds.
 func (t *loadToolTool) Description() string {
 	if len(t.deferredTools) == 0 {
 		return loadToolDescription
 	}
-	namesJSON, err := json.Marshal(t.deferredTools)
-	if err != nil {
-		return loadToolDescription
+	families, plain := groupDeferredTools(t.deferredTools)
+
+	var sb strings.Builder
+	sb.WriteString(loadToolDescription)
+	fmt.Fprintf(&sb, "\n\nNot loaded yet (%d):\n", len(t.deferredTools))
+	for _, f := range families {
+		examples := f.names
+		if len(examples) > deferredFamilyExamples {
+			examples = examples[:deferredFamilyExamples]
+		}
+		fmt.Fprintf(&sb, "- %s (%d): %s, …\n", f.key, len(f.names), strings.Join(examples, ", "))
 	}
-	return loadToolDescription + fmt.Sprintf(`
+	if len(plain) > 0 {
+		fmt.Fprintf(&sb, "- %s\n", strings.Join(plain, ", "))
+	}
+	sb.WriteString(`List a family with load_tool(query="<prefix or tag>"); load a whole tag with load_tool(name="tag:<tag>").`)
+	return sb.String()
+}
 
-Additional tools available (use load_tool to enable):
-%s
+// deferredFamily is a group of deferred tools load_tool's description shows
+// as one line.
+type deferredFamily struct {
+	key   string
+	names []string
+}
 
-Use load_tool(name="tool_name") to load a specific tool, or load_tool(query="keyword") to search.`, string(namesJSON))
+// groupDeferredTools splits names into families of at least deferredFamilyMin
+// (sorted by key, names in input order) and the rest. A tool's family is a
+// collapsed tag it carries, else its MCP server (mcp__<server>__*), else its
+// namespace prefix (github__*).
+func groupDeferredTools(names []string) ([]deferredFamily, []string) {
+	index := registryIndex()
+	byKey := map[string][]string{}
+	var keys []string
+	keyOf := make([]string, len(names))
+	for i, name := range names {
+		key := deferredFamilyKey(index, name)
+		keyOf[i] = key
+		if key == "" {
+			continue
+		}
+		if _, seen := byKey[key]; !seen {
+			keys = append(keys, key)
+		}
+		byKey[key] = append(byKey[key], name)
+	}
+	sort.Strings(keys)
+
+	var families []deferredFamily
+	for _, key := range keys {
+		if len(byKey[key]) >= deferredFamilyMin {
+			families = append(families, deferredFamily{key: key, names: byKey[key]})
+		}
+	}
+	var plain []string
+	for i, name := range names {
+		if keyOf[i] == "" || len(byKey[keyOf[i]]) < deferredFamilyMin {
+			plain = append(plain, name)
+		}
+	}
+	return families, plain
+}
+
+func deferredFamilyKey(index map[string]ToolDefinition, name string) string {
+	if def, ok := index[name]; ok {
+		for _, tag := range collapsedTags {
+			if slices.Contains(def.Tags, tag) {
+				return "tag:" + string(tag)
+			}
+		}
+	}
+	if rest, ok := strings.CutPrefix(name, MCPToolPrefix); ok {
+		if server, _, found := strings.Cut(rest, "__"); found {
+			return MCPToolPrefix + server + "__*"
+		}
+		return ""
+	}
+	if prefix, _, found := strings.Cut(name, "__"); found && prefix != "" {
+		return prefix + "__*"
+	}
+	return ""
 }
 
 func (t *loadToolTool) RequiresPermission(params LoadToolParams) (bool, error) {
@@ -100,20 +183,19 @@ func capabilitiesFor(rctx *rctx.ToolContext) *Capabilities {
 // loadTool, so loadable_tools and the permission ladder apply per tool. A
 // feature-gated tool the run's owner is not entitled to is dropped before the
 // list is built, so it is neither loaded nor named among the refusals: to
-// this caller it does not exist.
+// this caller it does not exist. So is a deprecated tool (DeprecatedTool): a
+// tag is a group, and no group reaches one; load_tool(name=...) still loads
+// it where the declaration names it.
 func (t *loadToolTool) loadTag(rctx *rctx.ToolContext, caps *Capabilities, tag string) ToolResponse {
-	if _, known := TagDescriptions[ToolTag(tag)]; !known {
-		known := make([]string, 0, len(TagDescriptions))
-		for k := range TagDescriptions {
-			known = append(known, string(k))
-		}
-		sort.Strings(known)
-		return NewTextErrorResponse(fmt.Sprintf("Unknown tag '%s'. Known tags: %s.", tag, strings.Join(known, ", ")))
+	// A tag whose every tool is hidden from this caller (tag:gtm, not
+	// entitled) is unknown to it, and absent from the tags it is told of.
+	if _, known := TagDescriptions[ToolTag(tag)]; !known || caps.HidesTag(ToolTag(tag)) {
+		return NewTextErrorResponse(fmt.Sprintf("Unknown tag '%s'. Known tags: %s.", tag, strings.Join(caps.KnownTags(), ", ")))
 	}
 
 	var loaded, already, refused, names []string
 	for _, def := range GetToolRegistry() {
-		if caps.notEntitled(def.Name) {
+		if caps.notEntitled(def.Name) || DeprecatedTool(def.Name) != "" {
 			continue
 		}
 		for _, dt := range def.Tags {
@@ -235,7 +317,8 @@ func (t *loadToolTool) searchTools(rctx *rctx.ToolContext, caps *Capabilities, q
 // Discovery must agree with enforcement (Capabilities.Searchable): a tool the
 // set could never grant — outside loadable_tools, needing a machine on a
 // no-machine run, an integration the owner has not connected, request_machine
-// anywhere, a feature-gated tool the owner is not entitled to — is left out,
+// anywhere, a feature-gated tool the owner is not entitled to, a deprecated
+// tool the declaration does not name — is left out,
 // because advertising what loading will refuse teaches the model to retry
 // something that cannot work. A tool above the tier stays
 // listed with that status, so the agent can tell the user why it cannot have it.

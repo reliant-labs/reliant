@@ -236,6 +236,7 @@ Send a prompt to a language model and get a response
 | `skills` | array | No | - | Skills to preload into this call, by path, so the model starts with their instructions |
 | `exclude_ambient_memory` | boolean | No | - | Exclude automatic saved memories (default false); not full context isolation |
 | `exclude_skill_catalog` | boolean | No | - | Exclude configured skills for this call (default false); rejects skill preloads, does not redact history or restrict other tools |
+| `connections` | map | No | - | Per-integration connection ids this agent's integration tools authenticate with (for example an organization's GitHub connection). Never shown to the model; never falls back. |
 
 ### Outputs
 
@@ -374,6 +375,7 @@ Execute a sub-workflow in a loop with conditions
 | `key` | string | No | - | For parallel loops, each iteration's key in _results. Defaults to the iteration's index |
 | `on_failure` | string | No | - | Failure policy for parallel iterations (enum: continue\|fail_fast\|fail_all) |
 | `passthrough` | string | No | - | Inputs of this workflow to hand to the loop body under the same name |
+| `propagate_outcome` | boolean | No | - | Fail the iteration when its body declares outcome: failure. Unset, the loop goes on and the run's outcome is failure_handled |
 
 ### Outputs
 

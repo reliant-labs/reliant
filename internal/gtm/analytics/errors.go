@@ -42,7 +42,15 @@ var (
 	// with no environment resolver (or no token for it).
 	errEnvFilterUnavailable = unavailableError{detail: "filtering by environment is not configured"}
 
-	errInsecureControlPlaneURL = clientError("analytics: the control-plane URL must be https (http only to a loopback host)")
+	// The analytics credential (credentials.go).
+	errNoUser             = invalidError{field: "user", reason: "no user to read product analytics as"}
+	errNoCredential       = unavailableError{detail: "no analytics credential is configured"}
+	errMintUnavailable    = unavailableError{detail: "no control-plane token minter is configured"}
+	errMintRefused        = failedError{detail: "the control plane would not issue an analytics credential for the caller in this org"}
+	errMintFailed         = failedError{detail: "the analytics credential could not be issued; try again"}
+	errCallerLacksObsRead = failedError{detail: "the caller does not hold obs:read in this org"}
+
+	errInsecureControlPlaneURL = clientError("analytics: the control-plane URL must be https (http only to a loopback host or an in-cluster service)")
 	errUnsafeRedirect          = clientError("analytics: refused a control-plane redirect off https or to another host")
 )
 
@@ -118,8 +126,31 @@ func ErrEnvLookupFailed() error { return errEnvLookupFailed }
 // configured (gtm.ErrAnalyticsUnavailable).
 func ErrEnvFilterUnavailable() error { return errEnvFilterUnavailable }
 
+// ErrNoUser is a query with no user to mint the analytics credential for.
+func ErrNoUser() error { return errNoUser }
+
+// ErrNoCredential is a StaticToken (the deprecated GTM_ANALYTICS_TOKEN)
+// that is blank (gtm.ErrAnalyticsUnavailable).
+func ErrNoCredential() error { return errNoCredential }
+
+// ErrMintUnavailable is a MintedTokens with no Minter
+// (gtm.ErrAnalyticsUnavailable).
+func ErrMintUnavailable() error { return errMintUnavailable }
+
+// ErrMintRefused is control-plane refusing to mint the caller's analytics
+// credential: the user is not a live member of the org, or may not hold it.
+func ErrMintRefused() error { return errMintRefused }
+
+// ErrMintFailed is any other failure to mint the analytics credential.
+func ErrMintFailed() error { return errMintFailed }
+
+// ErrCallerLacksObsRead is a minted credential control-plane clipped to
+// nothing the read can use: the caller does not hold obs:read in the org.
+func ErrCallerLacksObsRead() error { return errCallerLacksObsRead }
+
 // ErrInsecureControlPlaneURL is a control-plane URL the analytics token
-// would cross in the clear: anything but https, or http to a loopback host.
+// would cross in the clear: anything but https, or http to a loopback host or
+// an in-cluster service.
 func ErrInsecureControlPlaneURL() error { return errInsecureControlPlaneURL }
 
 // ErrUnsafeRedirect is a control-plane redirect the client refuses to follow.

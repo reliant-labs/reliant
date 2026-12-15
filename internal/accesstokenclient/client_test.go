@@ -12,6 +12,8 @@ import (
 	"time"
 
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
+
+	"github.com/reliant-labs/reliant/internal/auth"
 )
 
 var liveToken = fat.Prefix + strings.Repeat("A1b2", 8)
@@ -294,6 +296,11 @@ type countingIntrospector struct {
 func (c *countingIntrospector) Introspect(context.Context, string) (*fat.Principal, error) {
 	c.calls++
 	return c.p, c.err
+}
+
+func (c *countingIntrospector) IntrospectAccount(ctx context.Context, token string) (auth.AccessTokenAccount, error) {
+	p, err := c.Introspect(ctx, token)
+	return auth.AccessTokenAccount{Principal: p}, err
 }
 
 func TestCachedIntrospector_ServesWithinTTLAndRefreshesAfter(t *testing.T) {

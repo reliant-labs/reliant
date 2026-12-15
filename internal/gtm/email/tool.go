@@ -17,18 +17,24 @@ import (
 // Errors are returned as Prepare and Execute return them, unwrapped: the
 // tool wraps them (tools.RefuseActivation in PrepareAutomation).
 
-// PrepareSend is Prepare for item itemID at expectedRevision: the card's
-// title and hash, for the tool's ActivationPreview{Title, Hash}. The hash is
-// opaque (CardHash); the runtime hands it back as the approved hash.
-func (a *Approver) PrepareSend(ctx context.Context, actor gtm.Actor, itemID string, expectedRevision int32, unattended bool) (title, hash string, err error) {
-	card, err := a.Prepare(ctx, actor, SendRequest{ItemID: itemID, ExpectedRevision: expectedRevision}, unattended)
+// PrepareSend is PrepareFor for item itemID at expectedRevision in run's
+// call: the title and hash for the tool's ActivationPreview{Title, Hash},
+// and whether the owner's card is needed (false when an auto-send rule
+// covers it). The hash is opaque (CardHash); the runtime hands a card's back
+// as the approved hash, and an auto-send's is bound server-side.
+func (a *Approver) PrepareSend(ctx context.Context, actor gtm.Actor, itemID string, expectedRevision int32, unattended bool, run gtm.EmailRun) (title, hash string, needsApproval bool, err error) {
+	card, err := a.PrepareFor(ctx, actor, SendRequest{ItemID: itemID, ExpectedRevision: expectedRevision}, unattended, run)
 	if err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
-	return card.Title, card.Hash, nil
+	if card.Auto != nil {
+		return card.Auto.Text + ". " + card.Title, card.Hash, false, nil
+	}
+	return card.Title, card.Hash, true, nil
 }
 
-// SendApproved is Execute for item itemID at expectedRevision, from run.
-func (a *Approver) SendApproved(ctx context.Context, actor gtm.Actor, itemID string, expectedRevision int32, run gtm.EmailRun) (gtm.Item, error) {
-	return a.Execute(ctx, actor, SendRequest{ItemID: itemID, ExpectedRevision: expectedRevision}, run)
+// SendApproved is ExecuteText for item itemID at expectedRevision, from run:
+// the sent item and, for an auto-send, the approver-of-record line.
+func (a *Approver) SendApproved(ctx context.Context, actor gtm.Actor, itemID string, expectedRevision int32, run gtm.EmailRun) (gtm.Item, string, error) {
+	return a.ExecuteText(ctx, actor, SendRequest{ItemID: itemID, ExpectedRevision: expectedRevision}, run)
 }

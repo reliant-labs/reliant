@@ -7,10 +7,22 @@
  * (`attachment.url` is vestigial), so the only way to get pixels is
  * `fetchAttachmentBlob` (GetAttachment), and a second copy of this effect would
  * be a second place for the revoke/cancel bookkeeping to drift.
+ *
+ * The bytes live in the page-wide attachmentBlobCache, not in this hook's
+ * state: a transcript row remounts every time it scrolls back into the
+ * virtualizer's window, and a remount must render the image it already had on
+ * its first frame — not a placeholder that changes the row's height under the
+ * reader (see attachmentBlobCache.ts).
  */
 
 import { useEffect, useRef, useState } from "react";
-import { fetchAttachmentBlob } from "../../hooks/attachment-queries";
+import { currentSessionOwner, isCurrentSessionOwner } from "../../lib/auth/sessionOwner";
+import {
+  peekAttachmentBlob,
+  releaseAttachmentBlob,
+  retainAttachmentBlob,
+  type CachedAttachmentBlob,
+} from "./attachmentBlobCache";
 
 /** Attachment fields this hook needs — narrower than the full Attachment. */
 interface LoadableAttachment {
@@ -31,17 +43,26 @@ export function isImageMimeType(mimeType: string | undefined): boolean {
   return Boolean(mimeType?.startsWith("image/"));
 }
 
+interface Loaded {
+  blobUrls: Map<string, string>;
+  blobs: Map<string, Blob>;
+}
+
+function withEntries(prev: Loaded, loaded: ReadonlyArray<[string, CachedAttachmentBlob]>): Loaded {
+  const fresh = loaded.filter(([id, entry]) => prev.blobUrls.get(id) !== entry.url);
+  if (fresh.length === 0) return prev;
+  const blobUrls = new Map(prev.blobUrls);
+  const blobs = new Map(prev.blobs);
+  for (const [id, entry] of fresh) {
+    blobUrls.set(id, entry.url);
+    blobs.set(id, entry.blob);
+  }
+  return { blobUrls, blobs };
+}
+
 export function useAttachmentBlobUrls(
   attachments: readonly LoadableAttachment[] | undefined,
 ): AttachmentBlobUrls {
-  const [{ blobUrls, blobs }, setLoaded] = useState({
-    blobUrls: new Map<string, string>(),
-    blobs: new Map<string, Blob>(),
-  });
-  const [failedIds, setFailedIds] = useState<Set<string>>(new Set());
-  const blobUrlsRef = useRef<Map<string, string>>(blobUrls);
-  blobUrlsRef.current = blobUrls;
-
   // Both callers build their array during render — `.filter()` in
   // MessageGeneratedImages, `.flatMap()` inside a `segments.map()` callback in
   // ChatMessage — so the reference changes every render and neither can hoist
@@ -53,68 +74,69 @@ export function useAttachmentBlobUrls(
     .map((attachment) => attachment.id)
     .join(",");
 
-  // Read through a ref so the array itself is not a dependency.
-  const attachmentsRef = useRef(attachments);
-  attachmentsRef.current = attachments;
+  // Seeded from the cache, so a remounted row paints its image at once.
+  const [loaded, setLoaded] = useState<Loaded>(() => {
+    const cached = imageIdsKey
+      .split(",")
+      .flatMap((id): [string, CachedAttachmentBlob][] => {
+        const entry = id ? peekAttachmentBlob(id) : undefined;
+        return entry ? [[id, entry]] : [];
+      });
+    return withEntries({ blobUrls: new Map(), blobs: new Map() }, cached);
+  });
+  const [failedIds, setFailedIds] = useState<Set<string>>(new Set());
+  const loadedRef = useRef(loaded);
+  loadedRef.current = loaded;
 
   useEffect(() => {
+    const ids = imageIdsKey ? imageIdsKey.split(",") : [];
+    if (ids.length === 0) return;
     let cancelled = false;
+    const owner = currentSessionOwner();
+    // Every id this run holds in the cache; released when the ids change or
+    // the component unmounts, never while the <img> still shows the URL.
+    const retained: string[] = [];
 
-    const loadImages = async () => {
-      const loadedUrls = new Map<string, string>();
-      const loadedBlobs = new Map<string, Blob>();
+    const load = async () => {
+      const results = await Promise.allSettled(
+        ids.map(async (id): Promise<[string, CachedAttachmentBlob]> => {
+          const entry = await retainAttachmentBlob(id);
+          if (cancelled) {
+            releaseAttachmentBlob(id, owner);
+          } else {
+            retained.push(id);
+          }
+          return [id, entry];
+        }),
+      );
+      if (cancelled || !isCurrentSessionOwner(owner)) return;
 
-      for (const attachment of attachmentsRef.current || []) {
-        if (cancelled) break;
-        if (!isImageMimeType(attachment.mimeType)) continue;
-        if (blobUrlsRef.current.has(attachment.id)) continue;
-
-        try {
-          const blob = await fetchAttachmentBlob(attachment.id);
-          // Check before creating the URL: one we create after unmount has no
-          // owner left to revoke it.
-          if (cancelled) break;
-          loadedUrls.set(attachment.id, URL.createObjectURL(blob));
-          loadedBlobs.set(attachment.id, blob);
-        } catch (error) {
-          if (cancelled) break;
-          console.error("Error loading image:", { id: attachment.id, error });
-          setFailedIds((prev) => new Set(prev).add(attachment.id));
+      const ok: [string, CachedAttachmentBlob][] = [];
+      const failed: string[] = [];
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") {
+          ok.push(result.value);
+        } else {
+          console.error("Error loading image:", { id: ids[index], error: result.reason });
+          failed.push(ids[index]);
         }
+      });
+      // Skip the re-render when the seeded state already had every URL.
+      if (withEntries(loadedRef.current, ok) !== loadedRef.current) {
+        setLoaded((prev) => withEntries(prev, ok));
       }
-
-      if (cancelled) {
-        loadedUrls.forEach((url) => URL.revokeObjectURL(url));
-        return;
-      }
-      if (loadedUrls.size > 0) {
-        setLoaded((prev) => ({
-          blobUrls: new Map([...prev.blobUrls, ...loadedUrls]),
-          blobs: new Map([...prev.blobs, ...loadedBlobs]),
-        }));
+      if (failed.length > 0) {
+        setFailedIds((prev) => new Set([...prev, ...failed]));
       }
     };
 
-    void loadImages();
+    void load();
 
-    // Only the in-flight load is cancelled here. Revoking on every effect run
-    // destroyed URLs that the <img> tags were still displaying, and clearing
-    // blobUrlsRef defeated the "already loaded" guard above, so each run
-    // refetched everything it had just fetched.
     return () => {
       cancelled = true;
+      retained.forEach((id) => releaseAttachmentBlob(id, owner));
     };
   }, [imageIdsKey]);
 
-  // The blob URLs are owned for the component's lifetime, so they are released
-  // on unmount — not when the effect happens to re-run.
-  useEffect(() => {
-    const urls = blobUrlsRef;
-    return () => {
-      urls.current.forEach((url) => URL.revokeObjectURL(url));
-      urls.current = new Map();
-    };
-  }, []);
-
-  return { blobUrls, blobs, failedIds };
+  return { blobUrls: loaded.blobUrls, blobs: loaded.blobs, failedIds };
 }

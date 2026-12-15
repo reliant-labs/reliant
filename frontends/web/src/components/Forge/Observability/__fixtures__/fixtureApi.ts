@@ -52,10 +52,12 @@ import type {
   TraceSummary,
 } from "@/services/controlPlane/observability/types";
 import { NO_CLIENT } from "@/services/controlPlane/observability/client";
+import { FIXTURE_APP } from "@/components/Forge/Sample/sampleApp";
 import { FIXTURE_CLIENTS } from "./fixtureSessions";
 
 export const FIXTURE_ORG = "org-fixture";
-export const FIXTURE_PROJECT = "shop";
+/** The fixture world's app (Forge/Sample/sampleApp.ts FIXTURE_APP): the demo host's tour walks it. */
+export const FIXTURE_PROJECT = FIXTURE_APP;
 export const FIXTURE_ENVS = [
   { id: "env-dev", name: "dev" },
   { id: "env-staging", name: "staging" },
@@ -1291,6 +1293,8 @@ export function createFixtureApi(options: FixtureOptions = {}): ObservabilityApi
     getWorkload: (req) => call("GetWorkload", req, () => fixtureWorkloadDetail(req, req.workload, req.container, req.window)),
     queryDatabasePanel: (req) => call("QueryDatabasePanel", req, () => fixtureDatabasePanel(req)),
     listDashboardDatabases: (environmentId) => call("ListDashboardDatabases", { environmentId }, () => (options.empty ? [] : FIXTURE_DATABASES)),
+    // No fixture content: the demo shows the honest "not captured" state.
+    getGenAIContent: (req) => call("GetGenAIContent", req, () => ({ state: "capture-off" as const, items: [], truncated: false })),
   };
 }
 

@@ -174,7 +174,7 @@ describe('BillingSection', () => {
       'Overview',
       'Change plan',
       'Usage & invoices',
-      'App hosting',
+      'Reliant Cloud',
       'Reliant AI',
     ])
   })

@@ -16,7 +16,7 @@ params:
   # agent skipped that check. It is not in tag:coding:default because it puts
   # old code on disk for one test run — see the registry entry.
   tools:
-    - tag:coding:default
+    - tag:coding:core
     - prove_test
   spawn_presets:
     - researcher

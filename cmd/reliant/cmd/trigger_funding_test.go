@@ -151,7 +151,7 @@ func TestTriggerFunding_UpdateOrgAccountsOnly(t *testing.T) {
 		update, _, err := root.Find([]string{"update"})
 		require.NoError(t, err)
 		require.NoError(t, update.ParseFlags([]string{"--org-accounts-only", "--daemon-session"}))
-		assert.True(t, onlyFundingChanged(update), "--daemon-session chooses how to connect, not what to write")
+		assert.True(t, onlyPatchFlagsChanged(update), "--daemon-session chooses how to connect, not what to write")
 	})
 
 	t.Run("with other flags it rides on the replacement", func(t *testing.T) {
@@ -174,4 +174,44 @@ func TestTriggerFunding_UpdateOrgAccountsOnly(t *testing.T) {
 		require.ErrorIs(t, err, errLoosenInApp)
 		assert.False(t, fromFlags)
 	})
+}
+
+// `trigger update <activation> --max-running N` alone changes only the caps:
+// the stored definition goes back with the cap flags passed as a patch, for
+// an activation of a declared trigger too. Beside a definition flag the caps
+// ride on the full replacement.
+func TestTriggerUpdateConcurrencyAlone(t *testing.T) {
+	run := func(t *testing.T, existing *reliantv1.Trigger, args ...string) (*reliantv1.TriggerDefinition, bool) {
+		t.Helper()
+		cmd := newTriggerUpdateCmd()
+		require.NoError(t, cmd.ParseFlags(args))
+		fromFlagsCalled := false
+		def, err := updateDefinition(cmd, false, existing, func() (*reliantv1.TriggerDefinition, error) {
+			fromFlagsCalled = true
+			return &reliantv1.TriggerDefinition{Name: "from flags"}, nil
+		})
+		require.NoError(t, err)
+		return def, fromFlagsCalled
+	}
+
+	existing := orgTrigger(reliantv1.UnattendedFunding_UNATTENDED_FUNDING_ANY)
+	declared := "pr-forge"
+	existing.WorkflowTrigger = &declared
+	def, fromFlags := run(t, existing, "--max-running", "4", "--max-running-per-key", "0")
+	assert.False(t, fromFlags, "the stored definition, not a replacement from flags")
+	assert.Equal(t, "pr-forge", def.GetWorkflowTrigger())
+	assert.Equal(t, "nightly", def.GetName())
+	assert.Equal(t, uint32(4), def.GetConcurrency().GetMaxRunning())
+	require.NotNil(t, def.GetConcurrency().MaxRunningPerKey)
+	assert.Zero(t, def.GetConcurrency().GetMaxRunningPerKey(), "0 is sent: back to the workflow's")
+	assert.Nil(t, def.GetConcurrency().PerMember, "a flag not passed keeps the stored cap")
+	assert.Equal(t, reliantv1.UnattendedFunding_UNATTENDED_FUNDING_UNSPECIFIED, def.GetUnattendedFunding(), "the stamp is kept")
+
+	def, fromFlags = run(t, existing, "--per-member", "2", "--message", "x")
+	assert.True(t, fromFlags)
+	assert.Equal(t, uint32(2), def.GetConcurrency().GetPerMember())
+
+	def, _ = run(t, existing, "--placement-priority", "5")
+	assert.Equal(t, int32(5), def.GetPlacementPriority())
+	assert.Nil(t, def.Concurrency, "no cap flag: the stored caps are kept")
 }

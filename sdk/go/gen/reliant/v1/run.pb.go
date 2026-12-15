@@ -548,9 +548,26 @@ type StartRunRequest struct {
 	Presets map[string]string `protobuf:"bytes,5,rep,name=presets,proto3" json:"presets,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Mode is the execution mode ("auto", "manual", "plan"). Convenience for what
 	// is otherwise an entry in inputs.
-	Mode          string `protobuf:"bytes,6,opt,name=mode,proto3" json:"mode,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Mode string `protobuf:"bytes,6,opt,name=mode,proto3" json:"mode,omitempty"`
+	// IdempotencyKey makes the start safe to retry. It is unique per caller for
+	// 24 hours from its first use:
+	//
+	//   - The same key with the same request returns the run the first call
+	//     started: the same run id, in its state as it is now, not as it was
+	//     when it started. Nothing is started again.
+	//   - The same key with a different request is refused with ALREADY_EXISTS
+	//     (reason idempotency_key_reused); the original run's id rides the
+	//     X-Reliant-Original-Run-Id error metadata, when it has one.
+	//   - The same key while the first call is still starting its run is
+	//     refused with ABORTED (reason idempotency_key_in_flight); retry it.
+	//   - A key whose first call failed before starting a run is not bound to
+	//     anything: a retry starts the run.
+	//
+	// After 24 hours the key may be reused for a new run. Unset makes no
+	// promise: every call starts a run.
+	IdempotencyKey *string `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3,oneof" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *StartRunRequest) Reset() {
@@ -621,6 +638,13 @@ func (x *StartRunRequest) GetPresets() map[string]string {
 func (x *StartRunRequest) GetMode() string {
 	if x != nil {
 		return x.Mode
+	}
+	return ""
+}
+
+func (x *StartRunRequest) GetIdempotencyKey() string {
+	if x != nil && x.IdempotencyKey != nil {
+		return *x.IdempotencyKey
 	}
 	return ""
 }
@@ -2102,7 +2126,7 @@ const file_reliant_v1_run_proto_rawDesc = "" +
 	"\vrun_outcome\x18\x19 \x01(\x0e2\x16.reliant.v1.RunOutcomeR\n" +
 	"runOutcomeB\x11\n" +
 	"\x0f_parent_chat_idB\x14\n" +
-	"\x12_parent_chat_title\"\xaa\x03\n" +
+	"\x12_parent_chat_title\"\xf8\x03\n" +
 	"\x0fStartRunRequest\x12\x1a\n" +
 	"\bworkflow\x18\x01 \x01(\tR\bworkflow\x12?\n" +
 	"\x06inputs\x18\x02 \x03(\v2'.reliant.v1.StartRunRequest.InputsEntryR\x06inputs\x12\x1d\n" +
@@ -2110,13 +2134,16 @@ const file_reliant_v1_run_proto_rawDesc = "" +
 	"session_id\x18\x03 \x01(\tR\tsessionId\x124\n" +
 	"\bmessages\x18\x04 \x03(\v2\x18.reliant.v1.InputMessageR\bmessages\x12B\n" +
 	"\apresets\x18\x05 \x03(\v2(.reliant.v1.StartRunRequest.PresetsEntryR\apresets\x12\x12\n" +
-	"\x04mode\x18\x06 \x01(\tR\x04mode\x1aQ\n" +
+	"\x04mode\x18\x06 \x01(\tR\x04mode\x128\n" +
+	"\x0fidempotency_key\x18\a \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xff\x01H\x00R\x0eidempotencyKey\x88\x01\x01\x1aQ\n" +
 	"\vInputsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01\x1a:\n" +
 	"\fPresetsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"5\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x12\n" +
+	"\x10_idempotency_key\"5\n" +
 	"\x10StartRunResponse\x12!\n" +
 	"\x03run\x18\x01 \x01(\v2\x0f.reliant.v1.RunR\x03run\"w\n" +
 	"\x10SignalRunRequest\x12\x15\n" +
@@ -2398,6 +2425,7 @@ func file_reliant_v1_run_proto_init() {
 	}
 	file_reliant_v1_chat_proto_init()
 	file_reliant_v1_run_proto_msgTypes[0].OneofWrappers = []any{}
+	file_reliant_v1_run_proto_msgTypes[1].OneofWrappers = []any{}
 	file_reliant_v1_run_proto_msgTypes[7].OneofWrappers = []any{}
 	file_reliant_v1_run_proto_msgTypes[8].OneofWrappers = []any{}
 	file_reliant_v1_run_proto_msgTypes[11].OneofWrappers = []any{}

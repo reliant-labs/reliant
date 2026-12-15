@@ -27,6 +27,7 @@ import { useProjectGroups } from "@/hooks/project-group-queries";
 import {
   defaultChatScope,
   groupCheckoutLabel,
+  groupMemberCheckout,
   groupMembers,
   listOfNames,
   memberCheckout,
@@ -97,7 +98,7 @@ import { trackEvent } from "../../lib/analytics";
 import { PendingFirstMessage } from "./PendingFirstMessage";
 import { useCurrentWorktree, useCachedWorktrees, getCachedWorktree } from "../../hooks/worktree-queries";
 import { useNewChatMachineStore } from "../../store/newChatMachineStore";
-import { patchNewChatUrl } from "../../lib/chatRoute";
+import { navigateToNewChatUrl, patchNewChatUrl } from "../../lib/chatRoute";
 import { openNewChat } from "../../store/openChat";
 import { newChatAppFor, useNewChatAppStore } from "../../store/newChatAppStore";
 import { NewChatAppTag } from "../Projects/ChatAppTag";
@@ -116,6 +117,37 @@ const MEMBER_SETUP_TIMEOUT_MS = 15 * 60_000;
 // Its ids count up from here, so they can never equal a host's prefill id
 // (hosts count up from 0) and be skipped as one already applied.
 const RESTORED_PREFILL_BASE_ID = 1_000_000;
+
+/**
+ * Why a start failed on a project not checked out on the chat's machine,
+ * once nothing more could be done from here (a group start clones what can
+ * be cloned first, and starts again).
+ */
+function missingMemberMessage(options: {
+  name: string;
+  machine: string;
+  state: ProjectCheckoutState | undefined;
+  installError?: string;
+  /** It is a repository, so it can be cloned. */
+  canClone: boolean;
+  /** Another machine of the user's that has it. */
+  switchTo?: string;
+  inGroup: boolean;
+}): string {
+  const { name, machine, state, canClone, switchTo, inGroup } = options;
+  if (state === ProjectCheckoutState.CLONING) return `${name} is still being cloned onto ${machine}. Send again once it lands.`;
+  if (state === ProjectCheckoutState.CLONE_FAILED) {
+    const why = options.installError?.trim();
+    return `Cloning ${name} onto ${machine} failed${why ? `: ${why}` : ""}. Send again to try once more.`;
+  }
+  if (!canClone) {
+    const out = inGroup ? ` or take ${name} out of the group` : "";
+    return switchTo
+      ? `${name} is a folder on ${switchTo} with no repository to clone, so it can't be put on ${machine}. Start the chat on ${switchTo}${out}.`
+      : `${name} is a folder on another machine with no repository to clone, so it can't be put on ${machine}. Connect the machine that holds it${out}.`;
+  }
+  return `${name} isn't set up on ${machine} yet. Send again once it is.`;
+}
 
 interface NewChatViewProps {
   tabId: string;
@@ -282,10 +314,14 @@ export function NewChatView({
   // machines — including when the first read failed (a tab waking with a dead
   // connection). An empty list then is not "no machine", and No machine is a
   // one-way choice.
+  // A project with no checkout lives in Reliant only: its chats run with no
+  // machine, and the server refuses any other.
+  const projectNoCheckout = !onGroup && Boolean(currentProject?.no_checkout);
   const defaultMachine = defaultChatMachine({
     daemons,
     loading: !daemonsAnswered,
     awaitingBundledDaemon,
+    noCheckout: projectNoCheckout,
   });
   // A different project is a different set of checkouts: its new chat starts
   // from the default machine again, unless the user picked a machine first
@@ -312,7 +348,7 @@ export function NewChatView({
   const selectedWorkspace = selectedWorkspaceId
     ? (worktrees.find((w) => w.id === selectedWorkspaceId) ?? getCachedWorktree(selectedWorkspaceId))
     : undefined;
-  const effectiveChoice = canPickMachine ? machineChoice : null;
+  const effectiveChoice = projectNoCheckout ? NO_MACHINE : canPickMachine ? machineChoice : null;
   const resolvedMachine = resolveChatMachine({
     choice: effectiveChoice,
     fallback: defaultMachine ?? DEFAULT_MACHINE,
@@ -348,7 +384,7 @@ export function NewChatView({
   // there before the chat starts. One that cannot be (a plain folder
   // elsewhere), or no machine at all, holds the composer.
   const groupMembersOnMachine: ScopeMember[] = onGroup
-    ? groupProjects.map((p) => ({ ...p, checkout: memberCheckout(installRows, p, runsOnDaemonId) }))
+    ? groupProjects.map((p) => ({ ...p, checkout: groupMemberCheckout(installRows, p, runsOnDaemonId) }))
     : [];
   const groupLabel = onGroup ? groupCheckoutLabel(groupMembersOnMachine) : null;
   const groupBlock = onGroup
@@ -472,14 +508,18 @@ export function NewChatView({
   // With several machines and none chosen, each workspace says where it is.
   const showWorkspaceMachines = daemons.length > 1 && !workspaceMachineId;
 
-  // Auto-focus input when new chat view is shown
+  // Focus the composer on entry, but don't pull focus out of a control the
+  // person reached while it was mounting (that would dismiss the switcher).
   useEffect(() => {
-    if (isFocused) {
-      const timer = setTimeout(() => {
-        chatInputRef.current?.focus();
-      }, 100);
-      return () => clearTimeout(timer);
-    }
+    if (!isFocused) return;
+    const initialFocus = document.activeElement;
+    const timer = setTimeout(() => {
+      const active = document.activeElement;
+      if (active !== document.body && active !== initialFocus) return;
+      if (active?.closest('[role="dialog"]')) return;
+      chatInputRef.current?.focus();
+    }, 100);
+    return () => clearTimeout(timer);
   }, [isFocused]);
 
   // NOTE: We intentionally do NOT clear tempNewChatParams on mount.
@@ -546,9 +586,11 @@ export function NewChatView({
   // the start waits for every one to land (AttachProjectToChat's rule: each
   // project must be checked out on the chat's machine). A clone that fails,
   // or that has not landed in MEMBER_SETUP_TIMEOUT_MS, fails the start with
-  // the message handed back.
-  const setUpGroupMembers = async (daemonId: string) => {
-    const pending = groupMembersOnMachine.filter((m) => m.checkout === "will_clone" || m.checkout === "cloning");
+  // the message handed back. `members` defaults to the ones the picker found
+  // missing; a start the server refused for one it thought was there sets
+  // that one up the same way (memberToSetUp).
+  const setUpGroupMembers = async (daemonId: string, members: ReadonlyArray<ScopeMember> = groupMembersOnMachine) => {
+    const pending = members.filter((m) => m.checkout === "will_clone" || m.checkout === "cloning");
     if (pending.length === 0) return;
     setSettingUpMembers(pending.map((m) => m.name));
     const target = machineName(daemonId);
@@ -582,6 +624,31 @@ export function NewChatView({
       }
       await new Promise((resolve) => setTimeout(resolve, MEMBER_SETUP_POLL_MS));
     }
+  };
+
+  // A group start the server refused because a member is not checked out on
+  // the chat's machine, when the picker's record said otherwise (stale, or
+  // the project missing from it): the member to set up there before the
+  // start is sent again. Null when there is nothing to set up: a plain
+  // folder (no repository to clone), a refusal about anything else, or a
+  // member set up once already in this start (`tried`), so a start never
+  // loops. The primary's refusal (daemonchoice: "project is not installed on
+  // that daemon") names no project; it is the group's first member, as the
+  // server picks it.
+  const memberToSetUp = (
+    error: unknown,
+    daemonId: string,
+    tried: ReadonlySet<string>,
+  ): { daemonId: string; member: ScopeMember } | null => {
+    const missing = projectCheckoutMissing(error);
+    const projectId = missing?.projectId ?? (isProjectNotOnChosenMachine(error) ? groupProjects[0]?.id : undefined);
+    const project = projectId ? groupProjects.find((p) => p.id === projectId) : undefined;
+    if (!project || tried.has(project.id)) return null;
+    const target = missing?.daemonId || daemonId;
+    if (missing?.state === ProjectCheckoutState.CLONING) return { daemonId: target, member: { ...project, checkout: "cloning" } };
+    const remote = project.remote_url || missing?.remoteUrl;
+    if (!remote) return null;
+    return { daemonId: target, member: { ...project, remote_url: remote, checkout: "will_clone" } };
   };
 
   // The scope chip's picks. A group is the draft's until the shell moves. A
@@ -659,12 +726,34 @@ export function NewChatView({
         throw new Error(error);
       }
 
-      const chat = await useChatStore
-        .getState()
-        .startChat(chatWorktreeId, content, attachmentIds, workflowParams, workflow, undefined, {
-          daemonId,
-          noMachine: startNoMachine,
-        }, { appName, ...(scopeGroupId ? { projectGroupId: scopeGroupId } : {}) });
+      const start = () =>
+        useChatStore
+          .getState()
+          .startChat(chatWorktreeId, content, attachmentIds, workflowParams, workflow, undefined, {
+            daemonId,
+            noMachine: startNoMachine,
+          }, { appName, ...(scopeGroupId ? { projectGroupId: scopeGroupId } : {}) });
+      // A group start is one step: a member the server found missing from
+      // the chat's machine is cloned there, and the start sent again (under
+      // the same message id: a refused start made nothing), never bounced.
+      const setUpDuringStart = new Set<string>();
+      let chat: Awaited<ReturnType<typeof start>>;
+      for (;;) {
+        try {
+          chat = await start();
+          break;
+        } catch (error) {
+          const next = onGroup && daemonId ? memberToSetUp(error, daemonId, setUpDuringStart) : null;
+          if (!next) throw error;
+          logger.info("[NewChatView] Group member missing from the chat's machine; setting it up, then starting again", {
+            projectId: next.member.id,
+            daemonId: next.daemonId,
+            checkout: next.member.checkout,
+          });
+          setUpDuringStart.add(next.member.id);
+          await setUpGroupMembers(next.daemonId, [next.member]);
+        }
+      }
       // The tag was for this chat; the next new chat is about no app.
       if (appName) useNewChatAppStore.getState().clear();
       // The group went with this chat; the next new chat starts from the shell's scope.
@@ -707,8 +796,23 @@ export function NewChatView({
         missing && (onGroup || missing.projectId !== currentProject?.id)
           ? getCachedProjects().find((p) => p.id === missing.projectId)
           : undefined;
+      // A group member the start could not set up (memberToSetUp): what
+      // stands in the way, and a machine of the user's that has it, to start
+      // the chat there instead.
+      const switchTo =
+        missingAttached && onGroup
+          ? missing?.availableDaemonIds.find((id) => id !== missing.daemonId && daemons.some((d) => d.daemonId === id))
+          : undefined;
       const errorMessage = missingAttached
-        ? `${missingAttached.name} isn't set up on ${machineName(missing?.daemonId ?? "")} yet. Send again once it is.`
+        ? missingMemberMessage({
+            name: missingAttached.name,
+            machine: machineName(missing?.daemonId ?? ""),
+            state: missing?.state,
+            installError: missing?.installError,
+            canClone: Boolean(missingAttached.remote_url || missing?.remoteUrl),
+            switchTo: switchTo ? machineName(switchTo) : undefined,
+            inGroup: onGroup,
+          })
         : primaryMissing && currentProject
           ? `${currentProject.name} isn't on ${missingOn ? machineName(missingOn) : "that machine"}.`
           : error instanceof Error
@@ -725,7 +829,9 @@ export function NewChatView({
         description: attachmentIds?.length
           ? `${errorMessage} Your message is back in the box; attach your files again before sending.`
           : `${errorMessage} Your message is back in the box.`,
-        ...(canAddOn && addProjectTo
+        ...(switchTo
+          ? { action: { label: `Switch to ${machineName(switchTo)}`, onClick: () => handleMachineChange(switchTo) } }
+          : canAddOn && addProjectTo
           ? {
               action: {
                 label: `Add to ${machineName(canAddOn)}`,
@@ -941,7 +1047,7 @@ export function NewChatView({
                     }} />
                 )}
 
-                {canPickMachine && (
+                {canPickMachine && !projectNoCheckout && (
                   <MachinePicker
                     value={machine}
                     onChange={handleMachineChange}
@@ -1145,6 +1251,9 @@ export function NewChatView({
                 </div>
               )}
 
+              <button type="button" onClick={() => navigateToNewChatUrl({ general: "1" })} disabled={isCreating} className="rounded-md px-3 py-2 text-ui text-primary-ink hover:bg-foreground/5 disabled:opacity-60">
+                Chat without a project
+              </button>
               {!emptyState && welcomePanel && <div className="w-full pt-3">{welcomePanel}</div>}
             </div>
           </div>

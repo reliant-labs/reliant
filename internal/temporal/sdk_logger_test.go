@@ -4,6 +4,7 @@ package temporal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -119,5 +120,34 @@ func TestSDKLogger_ActivityFailureOnlyTheSDKReportedStaysAnError(t *testing.T) {
 		lines := &recordingHandler{}
 		NewSDKLogger(slog.New(lines)).Error(sdkActivityFailureMessage, "ActivityType", activityType, "Error", appErr)
 		assert.Equal(t, slog.LevelError.String(), lines.withMessage(t, sdkActivityFailureMessage).Level.String())
+	})
+}
+
+// A failure the activity recorded as its owner's verdict (a trigger whose
+// inputs cannot be read from the event, written as the event's failed
+// outcome) is a user or configuration error the owner sees and fixes; the
+// SDK's line about it must not page, from an activity registered outside the
+// wrapper too (prod obs 66161f2d, a trigger's `inputs.pr_number`). Another
+// type from the same activity still does.
+func TestSDKLogger_RecordedFailureTypeIsAWarning(t *testing.T) {
+	recordedType := "SDKLoggerTest_Recorded_" + strings.ReplaceAll(t.Name(), "/", "_")
+	DeclareRecordedFailureType(recordedType)
+
+	t.Run("the declared type", func(t *testing.T) {
+		err := temporal.NewNonRetryableApplicationError("inputs.pr_number: no such key", recordedType, nil)
+		line := sdkActivityFailureLine(t, activityTypeFor(t), func(context.Context) error { return err })
+		assert.Equal(t, slog.LevelWarn.String(), line.Level.String(), "the line is kept, but does not page")
+	})
+
+	t.Run("wrapped by the activity", func(t *testing.T) {
+		err := fmt.Errorf("fire: %w", temporal.NewNonRetryableApplicationError("workflow gone", recordedType, nil))
+		line := sdkActivityFailureLine(t, activityTypeFor(t), func(context.Context) error { return err })
+		assert.Equal(t, slog.LevelWarn.String(), line.Level.String())
+	})
+
+	t.Run("another type stays an error", func(t *testing.T) {
+		err := temporal.NewNonRetryableApplicationError("malformed fire", recordedType+"_Other", nil)
+		line := sdkActivityFailureLine(t, activityTypeFor(t), func(context.Context) error { return err })
+		assert.Equal(t, slog.LevelError.String(), line.Level.String())
 	})
 }

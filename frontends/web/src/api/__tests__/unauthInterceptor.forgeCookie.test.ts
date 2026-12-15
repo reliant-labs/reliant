@@ -38,7 +38,8 @@ async function loadUnauthInterceptor(): Promise<LooseInterceptor> {
   const { buildInterceptors, resetAuthRecoveryForTests } = await import('../transport')
   resetAuthRecoveryForTests()
   const chain = buildInterceptors({ withAuth: true })
-  return chain[chain.length - 3] as unknown as LooseInterceptor
+  // Inside unauth: write-owner, request-sent and sensitive-secret error sanitizer.
+  return chain[chain.length - 4] as unknown as LooseInterceptor
 }
 
 function buildRequest() {

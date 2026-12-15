@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
+
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
@@ -13,7 +16,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // The reconciler's ReapOrphanedThreads runs every pass, on its own
@@ -30,6 +32,7 @@ import (
 // reconciler would — and keeps whatever that pass reaped.
 type reapingRepo struct {
 	*db.Repo
+	rowreads.Reads
 	t      *testing.T
 	reaped []db.ReapedThread
 }
@@ -123,22 +126,22 @@ func TestWorkflowStatus_StartedNeverExposesARevivedThreadUnderATerminalWorkflow(
 	}
 
 	// Turn 1 runs and completes; both halves end terminal.
-	plain := NewWorkflowStatusActivity(workflowStatusDeps(h.Repo()))
+	plain := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(h.Repo())))
 	var output WorkflowStatusOutput
 	require.NoError(t, h.ExecuteActivity(plain.Execute, turn("started"), &output))
 	require.NoError(t, h.ExecuteActivity(plain.Execute, turn("completed"), &output))
-	thread, err := h.Repo().GetThread(ctx, chatID)
+	thread, err := store.GetThread(ctx, h.Repo().ORM(), chatID)
 	require.NoError(t, err)
 	require.Equal(t, db.ThreadStatusCompleted, thread.Status, "precondition: turn 1 closed the thread")
 
 	// Turn 2 starts with a reconciler pass between every write.
-	repo := &reapingRepo{Repo: h.Repo(), t: t}
+	repo := &reapingRepo{Repo: h.Repo(), Reads: rowreads.Of(h.Repo()), t: t}
 	interleaved := NewWorkflowStatusActivity(repo.deps())
 	require.NoError(t, h.ExecuteActivity(interleaved.Execute, turn("started"), &output))
 
 	assert.Empty(t, repo.reapedIn(chatID),
 		"no pass may ever see the starting run's thread running under the previous turn's terminal workflow")
-	thread, err = h.Repo().GetThread(ctx, chatID)
+	thread, err = store.GetThread(ctx, h.Repo().ORM(), chatID)
 	require.NoError(t, err)
 	assert.Equal(t, db.ThreadStatusRunning, thread.Status,
 		"the thread of a run that is starting must read running, not the status a reap stamped on it")
@@ -180,7 +183,7 @@ func TestWorkflowStatus_TerminalArmsCascadeInTheStatusCommit(t *testing.T) {
 				ChatID: chatID, WorkflowID: chatID, WorkflowName: "builtin://chat",
 				Status: "started", Thread: chatID,
 			}
-			plain := NewWorkflowStatusActivity(workflowStatusDeps(h.Repo()))
+			plain := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(h.Repo())))
 			var output WorkflowStatusOutput
 			require.NoError(t, h.ExecuteActivity(plain.Execute, input, &output))
 
@@ -199,7 +202,7 @@ func TestWorkflowStatus_TerminalArmsCascadeInTheStatusCommit(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			repo := &reapingRepo{Repo: h.Repo(), t: t}
+			repo := &reapingRepo{Repo: h.Repo(), Reads: rowreads.Of(h.Repo()), t: t}
 			interleaved := NewWorkflowStatusActivity(repo.deps())
 			input.Status = tc.status
 			require.NoError(t, h.ExecuteActivity(interleaved.Execute, input, &output))
@@ -207,7 +210,7 @@ func TestWorkflowStatus_TerminalArmsCascadeInTheStatusCommit(t *testing.T) {
 			assert.Empty(t, repo.reapedIn(chatID),
 				"a pass between the status write and the cascade must find nothing to reap")
 			for _, threadID := range []string{chatID, childWorkflowID} {
-				thread, err := h.Repo().GetThread(ctx, threadID)
+				thread, err := store.GetThread(ctx, h.Repo().ORM(), threadID)
 				require.NoError(t, err)
 				assert.Equal(t, tc.wantThread, thread.Status, "thread %s ends with its run", threadID)
 			}

@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -300,12 +301,14 @@ func TestFireInboundTriggerGoesThroughIntake(t *testing.T) {
 	env, intake := setupInboundTriggerTest(t)
 	created := env.create(t, webhookDefinition(env, nil))
 
-	resp, err := env.svc.FireTrigger(env.ctx, connect.NewRequest(&reliantv1.FireTriggerRequest{Id: created.GetId()}))
+	resp, err := env.svc.FireTrigger(env.ctx, connect.NewRequest(&reliantv1.FireTriggerRequest{Id: created.GetId(), PlacementPriority: proto.Int32(7)}))
 	require.NoError(t, err)
 	intake.mu.Lock()
 	defer intake.mu.Unlock()
 	require.Len(t, intake.accepted, 1)
 	ev := intake.accepted[0]
+	require.NotNil(t, ev.PlacementPriority, "the request's placement priority is recorded on the event")
+	assert.Equal(t, int32(7), *ev.PlacementPriority)
 	assert.Equal(t, core.TriggerEventKindWebhook, ev.Kind)
 	assert.True(t, strings.HasPrefix(ev.DedupeKey, created.GetId()+":manual-"))
 	assert.Equal(t, true, ev.Payload["manual"])

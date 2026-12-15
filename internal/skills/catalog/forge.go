@@ -31,8 +31,10 @@ const forgeStartHerePath = "forge"
 // signal left was the emit:both skills (db, adapter, service-layer, proto-*),
 // and agents concluded forge is a backend framework with nothing for a static
 // site. Every claim here is one forge ships: a static export or Vite SPA on
-// hosted static hosting, Expo, and services with an API.
-const forgePurpose = "Build & ship anything deployed — static sites, SPAs, landing pages, web/mobile apps, APIs; no backend required."
+// hosted static hosting, Expo, and services with an API. It is one sentence
+// inside the announcement's description budget (tools.SkillAnnouncementBudget),
+// so the announcement shows it whole.
+const forgePurpose = "Build & ship anything — static sites, SPAs, landing pages, apps, APIs; no backend needed."
 
 // forgeParentDescription describes the synthesized namespace map in a forge
 // project, pointing at the start-here skill under it.
@@ -115,8 +117,18 @@ func forgeSkillsForInput(input DiscoverInput) []Definition {
 	}
 	// The shipped skills are the pinned forge's in a project that pins
 	// another one (shippedSkillsFor, forge_pinned.go).
-	out = append(out, discoverForgeSkillsFiltered(sharedDir, "", input.LoadFullDefinitions, sharedForge, false,
-		func(s forgeskills.Skill) bool { return s.Scope != projectSkillScope })...)
+	shared := discoverForgeSkillsFiltered(sharedDir, "", input.LoadFullDefinitions, sharedForge, false,
+		func(s forgeskills.Skill) bool { return s.Scope != projectSkillScope })
+	// The shared pass keeps Source "" (one copy for the whole project) even
+	// when the forge project it rendered for is a nested repo, so that fact
+	// is recorded where a consumer can read it: the preload of forge's
+	// start-here is for a project whose ROOT is a forge project.
+	if repo, err := filepath.Rel(input.ProjectPath, sharedDir); sharedForge && err == nil && repo != "." {
+		for i := range shared {
+			shared[i].Metadata = withMetadata(shared[i].Metadata, skillscore.ForgeProjectRepoMetadataKey, filepath.ToSlash(repo))
+		}
+	}
+	out = append(out, shared...)
 
 	seen := map[string]struct{}{}
 	for _, src := range candidates {
@@ -145,6 +157,17 @@ func forgeSkillsForInput(input DiscoverInput) []Definition {
 // projectSkillScope is forge's scope value for skills read from
 // <baseDir>/.forge/skills.
 const projectSkillScope = "project"
+
+// withMetadata returns m with key set to value, never mutating a map the
+// caller may share.
+func withMetadata(m map[string]string, key, value string) map[string]string {
+	out := make(map[string]string, len(m)+1)
+	for k, v := range m {
+		out[k] = v
+	}
+	out[key] = value
+	return out
+}
 
 // discoverForgeSkills enumerates skills surfaced from a sibling forge
 // module rooted at baseDir. The result is partitioned by each skill's

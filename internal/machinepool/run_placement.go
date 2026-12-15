@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
@@ -65,6 +68,18 @@ func (p *RunPlacer) WithWaker(w Waker) *RunPlacer {
 	return p
 }
 
+// WithQueue places runs by the pools' waiting queues (Placer.WithQueue).
+func (p *RunPlacer) WithQueue(q WaiterStore) *RunPlacer {
+	p.Placer.WithQueue(q)
+	return p
+}
+
+// WithClock sets the clock aging and waiter freshness are judged by.
+func (p *RunPlacer) WithClock(now func() time.Time) *RunPlacer {
+	p.Placer.WithClock(now)
+	return p
+}
+
 // RunRequest is one placement to make: the activity's input plus what it
 // read about the run's chat.
 type RunRequest struct {
@@ -79,6 +94,15 @@ type RunRequest struct {
 	// pool keeps the run on that member: its checkout is there.
 	ChatPoolID   string
 	ChatDaemonID string
+	// Priority is the run's placement priority (PlaceRunActivity resolves
+	// it): the order it waits in the pool's queue, and whether it may use
+	// the pool's reserved slots.
+	Priority int
+}
+
+// ask is the request's ask in its pool's queue.
+func (r RunRequest) ask() Ask {
+	return RunAsk(r.WorkflowID, r.Scope, r.Priority)
 }
 
 // runPlaceAttempts bounds re-placing after a concurrent placement took the
@@ -193,18 +217,25 @@ func (p *RunPlacer) placeOnPool(ctx context.Context, req RunRequest, from string
 			// runs count chats), so there is no slot to take.
 			return p.record(ctx, req, pool, m, nil, from)
 		}
-		d := Decide(pool, members)
+		turn, err := p.turn(ctx, pool, req.ask())
+		if err != nil {
+			return PlaceRunOutput{}, err
+		}
+		d := DecideTurn(pool, members, turn)
 		if d.Kind != Run {
-			return p.wait(ctx, pool, d), nil
+			return p.wait(ctx, req, pool, d), nil
 		}
 		out, err := p.record(ctx, req, pool, d.Member, p.chatSlotGuard(pool, d.Member, req), from)
 		if errors.Is(err, errMemberBusy) {
 			continue
 		}
+		var gated gatedError
+		if errors.As(err, &gated) {
+			return p.waitWith(ctx, req, pool, gated.reason), nil
+		}
 		return out, err
 	}
-	return PlaceRunOutput{PoolID: pool.ID, PoolName: pool.Name, Waiting: true,
-		Reason: WaitingPrefix + pool.Name + " (every free member was taken by a concurrent placement)"}, nil
+	return p.waitWith(ctx, req, pool, WaitingPrefix+pool.Name+" (every free member was taken by a concurrent placement)"), nil
 }
 
 // heldMembers is the set of pool's members on which the run's chat already
@@ -279,16 +310,16 @@ func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func
 			return "", err
 		}
 		if held[member.DaemonID] {
-			return "", nil
+			return "", p.Dequeue(ctx, pool.ID, req.ask())
 		}
 		n, err := p.pools.CountMachinePoolMemberLiveRuns(ctx, pool.ID, member.DaemonID)
 		if err != nil {
 			return "", err
 		}
-		if n >= pool.MaxRunsPerMember {
+		if n >= pool.Cap(req.Priority) {
 			return MemberBusy, nil
 		}
-		return "", nil
+		return p.takeTurn(ctx, pool, req.ProjectID, req.ask())
 	}
 }
 
@@ -310,6 +341,12 @@ func stickyMember(req RunRequest, pool Pool, members []Member) (Member, bool) {
 // errMemberBusy is guard's MemberBusy decline, inside record.
 var errMemberBusy = errors.New(MemberBusy)
 
+// gatedError is guard's queue decline, inside record: the runs ahead are
+// owed the slot (takeTurn). The run waits, with reason.
+type gatedError struct{ reason string }
+
+func (e gatedError) Error() string { return e.reason }
+
 // record takes m's slot (guard, nil for none) and records the placement in
 // one transaction — or, when from names the excluded member it is recorded
 // on, moves it from there to m. READ COMMITTED: the pool's row lock, which
@@ -327,8 +364,17 @@ func (p *RunPlacer) record(ctx context.Context, req RunRequest, pool Pool, m Mem
 				return err
 			case reason == MemberBusy:
 				return errMemberBusy
+			case strings.HasPrefix(reason, WaitingPrefix):
+				return gatedError{reason: reason}
 			case reason != "":
 				return fmt.Errorf("place on %s of pool %s: %s", m.label(), pool.Name, reason)
+			}
+		}
+		if guard == nil {
+			// No slot taken (the chat's run is already on m): still out of
+			// the queue, in the transaction that places it.
+			if err := p.Dequeue(ctx, pool.ID, req.ask()); err != nil {
+				return err
 			}
 		}
 		placement := &core.RunMachinePlacement{
@@ -344,7 +390,8 @@ func (p *RunPlacer) record(ctx context.Context, req RunRequest, pool Pool, m Mem
 		return err
 	})
 	if err != nil {
-		if errors.Is(err, errMemberBusy) {
+		var gated gatedError
+		if errors.Is(err, errMemberBusy) || errors.As(err, &gated) {
 			return PlaceRunOutput{}, err
 		}
 		return PlaceRunOutput{}, fmt.Errorf("record placement of %s/%q: %w", req.WorkflowID, req.Scope, err)
@@ -359,14 +406,27 @@ func (p *RunPlacer) record(ctx context.Context, req RunRequest, pool Pool, m Mem
 // wait answers a Queue or Wake decision: no member can take the run now.
 // Wake asks for the member to wake first (wake, then place); a wake that
 // fails waits too, saying why, and the next ask tries again.
-func (p *RunPlacer) wait(ctx context.Context, pool Pool, d Decision) PlaceRunOutput {
-	out := named(PlaceRunOutput{Waiting: true, Reason: d.Reason(pool.Name)}, pool)
+func (p *RunPlacer) wait(ctx context.Context, req RunRequest, pool Pool, d Decision) PlaceRunOutput {
+	reason := d.Reason(pool.Name)
 	if d.Kind == Wake {
 		if err := p.Wake(ctx, pool.UserID, d.Member.DaemonID); err != nil {
-			out.Reason = fmt.Sprintf("%s%s (could not wake %s: %v)", WaitingPrefix, pool.Name, d.Member.label(), err)
+			reason = fmt.Sprintf("%s%s (could not wake %s: %v)", WaitingPrefix, pool.Name, d.Member.label(), err)
 		}
 	}
-	return out
+	return p.waitWith(ctx, req, pool, reason)
+}
+
+// waitWith is a wait for reason, with the run kept in the pool's queue
+// (Enroll): it holds its place while it waits, and is asked again by the
+// runtime (at most placeRunWaitMax apart, internal/workflow/runtime). An
+// enrollment that fails is logged and the run waits outside the queue, as
+// before the queue existed.
+func (p *RunPlacer) waitWith(ctx context.Context, req RunRequest, pool Pool, reason string) PlaceRunOutput {
+	if err := p.Enroll(ctx, pool, req.ProjectID, req.ask()); err != nil {
+		slog.WarnContext(ctx, "machine pool: could not enroll a waiting run in the pool's queue; it waits outside it",
+			"pool", pool.Name, "workflow_id", req.WorkflowID, "scope", req.Scope, "error", err)
+	}
+	return named(PlaceRunOutput{Waiting: true, Reason: reason}, pool)
 }
 
 // named sets out's pool, for a named pool (a labels placement names none).

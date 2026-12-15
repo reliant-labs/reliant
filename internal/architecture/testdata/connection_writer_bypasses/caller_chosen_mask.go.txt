@@ -1,0 +1,8 @@
+package fixture
+
+import "context"
+
+// The third: the generated masked update with a mask the caller supplies.
+func update(ctx context.Context, db DB, row *Connection, mask []string) error {
+	return UpdateConnectionMasked(ctx, db, row, mask)
+}

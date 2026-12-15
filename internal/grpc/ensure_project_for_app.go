@@ -17,9 +17,20 @@ import (
 // project in its org" (control-plane's app-project link intents drainer).
 const EnsureProjectForAppPath = "/internal/projects/ensure-for-app"
 
-// ensureProjectFieldMax bounds every request field; ids, names, a
-// host/owner/repo and a subpath all fit well inside it.
+// ensureProjectFieldMax bounds every request field but the subpath; ids,
+// names and a host/owner/repo all fit well inside it.
 const ensureProjectFieldMax = 512
+
+// appSubpathMax bounds an app's subpath (its forge.yaml directory in the
+// repo). It matches control-plane's sender (deploy.validSubpath in
+// control-plane/internal/deploy/code_source.go), which records subpaths up to
+// 1024 bytes: a narrower bound here refuses valid data, which control-plane
+// retries forever. Widen it with the sender; never narrow it (v1).
+const appSubpathMax = 1024
+
+// ensureProjectBodyMax bounds a request body: every field at its maximum,
+// with the JSON around it, fits.
+const ensureProjectBodyMax = 8192
 
 // EnsureProjectForAppStore finds or creates the org's project for an app.
 // store.ProjectAppEnsureExtStore is one.
@@ -74,7 +85,7 @@ func NewEnsureProjectForAppHandler(store EnsureProjectForAppStore, members OrgMe
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 4096)
+		r.Body = http.MaxBytesReader(w, r.Body, ensureProjectBodyMax)
 		decoder := json.NewDecoder(r.Body)
 		decoder.DisallowUnknownFields()
 		var req ensureProjectForAppRequest
@@ -111,14 +122,18 @@ func NewEnsureProjectForAppHandler(store EnsureProjectForAppStore, members OrgMe
 	})
 }
 
-// validEnsureProjectRequest requires every field but subpath, bounds them,
-// and requires remote to be already canonical ("host/owner/repo"), as
+// validEnsureProjectRequest requires every field but subpath, bounds them
+// (subpath at appSubpathMax, the rest at ensureProjectFieldMax), and requires
+// remote to be already canonical ("host/owner/repo"), as
 // control-plane records a deploy's code source.
 func validEnsureProjectRequest(req ensureProjectForAppRequest) bool {
-	for _, f := range []string{req.OrgID, req.UserID, req.AppName, req.Remote, req.Subpath} {
-		if len(f) > ensureProjectFieldMax || !utf8.ValidString(f) || strings.ContainsAny(f, "\x00\r\n") {
+	for _, f := range []string{req.OrgID, req.UserID, req.AppName, req.Remote} {
+		if !validEnsureProjectField(f, ensureProjectFieldMax) {
 			return false
 		}
+	}
+	if !validEnsureProjectField(req.Subpath, appSubpathMax) {
+		return false
 	}
 	// The ids must be present and exactly as sent: no surrounding space.
 	for _, id := range []string{req.OrgID, req.UserID} {
@@ -134,4 +149,10 @@ func validEnsureProjectRequest(req ensureProjectForAppRequest) bool {
 	}
 	sub := gitremote.NormalizeSubpath(req.Subpath)
 	return sub != ".." && !strings.HasPrefix(sub, "../") && !strings.Contains(sub, "/../")
+}
+
+// validEnsureProjectField is at most limit bytes of valid UTF-8 with no NUL,
+// CR or LF.
+func validEnsureProjectField(f string, limit int) bool {
+	return len(f) <= limit && utf8.ValidString(f) && !strings.ContainsAny(f, "\x00\r\n")
 }

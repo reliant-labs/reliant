@@ -36,7 +36,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { AlertTriangle, CalendarX, CheckCircle2, ChevronDown, FolderX, HardDrive, HelpCircle, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
+import { AlertTriangle, Bell, CalendarX, CheckCircle2, ChevronDown, Cpu, FolderX, HardDrive, HelpCircle, KeyRound, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -69,6 +69,7 @@ import { ApprovalBatchConfirm } from "../Chat/ApprovalBatchConfirm";
 import { ApprovalCardView } from "../Chat/ApprovalCardView";
 import { parseApprovalCard, planApprovalBatch, type ApprovalBatchPlan } from "@/lib/approvalCard";
 import { LinkifiedText } from "../Chat/LinkifiedText";
+import { SecretRequestCard } from "../Chat/SecretRequestCard";
 import { QuestionPrompt, type QuestionAnswer } from "../Chat/QuestionPrompt";
 import { askUserQuestionItems, isTaskAskUserMetadata } from "../Chat/askUserUtils";
 import { TaskPrompt } from "../Chat/TaskPrompt";
@@ -79,6 +80,8 @@ import { isUnownedStorage, keepEverythingNote, StorageAction, totalHeldBytes } f
 import { reclaimDetail, WorktreeReclaimAction } from "./WorktreeReclaimAction";
 import { MarkedWorktreeAction, markedDetail, markedTitle } from "./MarkedWorktreeAction";
 import { RecoveryAction } from "./RecoveryAction";
+import { NoticeBody } from "./NoticeBody";
+import { MlRemediationAction, mlRemediationDetail, mlRemediationSubject } from "./MlRemediationAction";
 import { mobileChatPath, runPath, settingsPath } from "@/lib/paths";
 
 /** How long "Already handled" shows before the row leaves. */
@@ -173,7 +176,7 @@ export function InboxItem({ item, showProject, onDismiss, nested, apartReason }:
   const [handled, setHandled] = useState<string | null>(null);
   // An approval opens with its whole card showing: what it grants is read
   // before Approve is reachable, and Approve sits under it.
-  const [expanded, setExpanded] = useState(item.payload.case === "approval");
+  const [expanded, setExpanded] = useState(item.payload.case === "approval" || item.payload.case === "secretRequest");
   const queryClient = useQueryClient();
 
   // "Already handled": show it, then take the row out (§8.3).
@@ -259,6 +262,11 @@ export function InboxItem({ item, showProject, onDismiss, nested, apartReason }:
       {item.payload.case === "recovery" && !handled && (
         <div className="mt-2 pl-7 max-sm:pl-0">
           <RecoveryAction key={item.payload.value.recoveryId} recovery={item.payload.value} />
+        </div>
+      )}
+      {item.payload.case === "mlRemediation" && !handled && (
+        <div className="mt-2 pl-7 max-sm:pl-0">
+          <MlRemediationAction key={item.itemId} itemId={item.itemId} proposal={item.payload.value} />
         </div>
       )}
       {expanded && !handled && (
@@ -365,7 +373,7 @@ export function InboxApprovalBatch({ items, showProject, onDismissRow, onDismiss
     setBusy(true);
     try {
       const requestIds = members.map((m) => m.id);
-      if (verb === "approve") await decide.approveMany(requestIds);
+      if (verb === "approve") await decide.approveMany(requestIds, { chatId: first.chatId });
       else await decide.denyMany(requestIds);
       removeInboxItems(
         members.map((m) => m.itemId),
@@ -468,6 +476,8 @@ function KindIcon({ kind, task = false }: { kind: InboxItemKind; task?: boolean 
   switch (kind) {
     case InboxItemKind.APPROVAL:
       return <Shield className={className} aria-label="Approval" />;
+    case InboxItemKind.SECRET_REQUEST:
+      return <KeyRound className={className} aria-label="Secret request" />;
     case InboxItemKind.QUESTION:
       return task ? (
         <ListTodo className={className} aria-label="To-do" />
@@ -502,6 +512,10 @@ function KindIcon({ kind, task = false }: { kind: InboxItemKind; task?: boolean 
       return <PauseCircle className={cn(className, "text-warning-ink")} aria-label="Automation paused: no organization AI account" />;
     case InboxItemKind.AUTOMATIONS_ON_PERSONAL_ACCOUNTS:
       return <HelpCircle className={className} aria-label="Automations on your own AI accounts" />;
+    case InboxItemKind.NOTICE:
+      return <Bell className={className} aria-label="Notice" />;
+    case InboxItemKind.ML_REMEDIATION:
+      return <Cpu className={cn(className, "text-warning-ink")} aria-label="ML remediation proposal" />;
     default:
       return <CheckCircle2 className={className} aria-hidden="true" />;
   }
@@ -524,6 +538,8 @@ export function subjectName(item: InboxItemData): string {
   if (item.payload.case === "worktreeMarked") return item.payload.value.name || "Worktree";
   if (item.payload.case === "orgProviderKeyRejected") return item.payload.value.label || "Organization AI key";
   if (item.payload.case === "automationsOnPersonalAccounts") return "Automations on your own AI accounts";
+  if (item.payload.case === "notice") return item.payload.value.title || "Notice";
+  if (item.payload.case === "mlRemediation") return mlRemediationSubject(item.payload.value) || "ML remediation";
   const incidentKey = item.payload.case === "automationFailing" ? item.payload.value.incidentKey : "";
   return item.chatTitle || item.triggerName || incidentKey || "Untitled run";
 }
@@ -648,6 +664,12 @@ export function automationFailureDetail(failure: InboxAutomationFailing): string
 function rowDetail(item: InboxItemData): { node: ReactNode; title: string } | null {
   const { payload } = item;
   switch (payload.case) {
+    case "secretRequest": {
+      const card = payload.value.card;
+      if (!card) return null;
+      const text = `${card.secretName} · sent to ${card.hosts.join(", ") || "no hosts"}`;
+      return { node: text, title: text };
+    }
     case "approval": {
       // The lead sentence; the rest of the card is the expansion.
       const lead = parseApprovalCard(payload.value.title).lead;
@@ -740,6 +762,15 @@ function rowDetail(item: InboxItemData): { node: ReactNode; title: string } | nu
       const n = payload.value.count;
       const text = `${n} ${n === 1 ? "automation still runs" : "automations still run"} on your own AI accounts; new automations here run on the organization's`;
       return { node: text, title: `${text}. Switch each to the organization's accounts in its settings.` };
+    }
+    case "notice": {
+      // Who sent it: the run, or its workflow once the run is gone.
+      const from = item.chatTitle || item.workflowName;
+      return from ? { node: `from ${from}`, title: `Sent by ${from}` } : null;
+    }
+    case "mlRemediation": {
+      const text = mlRemediationDetail(payload.value);
+      return text ? { node: text, title: payload.value.reason ? `${text}. ${payload.value.reason}` : text } : null;
     }
     case "automationRunPaused": {
       // Why it paused; while it waits it holds its automation's slot.
@@ -836,7 +867,8 @@ export function processesDetail(storage: InboxStorageData): string {
  * answer form, or an approval (which is decided under its full card).
  */
 function hasExpansion(item: InboxItemData): boolean {
-  if (item.payload.case === "approval") return true;
+  if (item.payload.case === "approval" || item.payload.case === "secretRequest") return true;
+  if (item.payload.case === "notice") return item.payload.value.bodyMd !== "" || item.payload.value.link !== "";
   return item.payload.case === "question" && askUserQuestionItems(item.payload.value.metadata) !== null;
 }
 
@@ -862,6 +894,7 @@ function InlineAction({ item, expanded, onToggle }: InlineActionProps) {
   }
   switch (payload.case) {
     case "approval":
+    case "secretRequest":
       // Approve and Deny are in the expansion, under what is approved.
       return onToggle ? (
         <button type="button" className={actionButtonClass} aria-expanded={expanded} onClick={onToggle}>
@@ -926,6 +959,7 @@ function InlineAction({ item, expanded, onToggle }: InlineActionProps) {
         </a>
       );
     case "recovery":
+    case "mlRemediation":
       // The full-width action lives below the row, not inside its nonwrapping controls.
       return null;
     case "storage":
@@ -963,6 +997,14 @@ function InlineAction({ item, expanded, onToggle }: InlineActionProps) {
         </a>
       ) : null;
     }
+    case "notice":
+      // Read-only: the body opens below; the person dismisses it when done.
+      return onToggle ? (
+        <button type="button" className={actionButtonClass} aria-expanded={expanded} onClick={onToggle}>
+          {expanded ? "Hide" : "Read"}
+          <ChevronDown className={cn("h-3 w-3 transition-transform", expanded && "rotate-180")} aria-hidden="true" />
+        </button>
+      ) : null;
     case "automationRunPaused":
       return item.chatId ? (
         <RunLink chatId={item.chatId} className={actionButtonClass}>
@@ -1005,10 +1047,34 @@ function Expansion({
           <ApprovalRowAction
             approvalId={item.payload.value.approvalId}
             itemId={item.itemId}
+            chatId={item.chatId}
             subject={subject}
             onFailure={onRaceOrError}
           />
         )}
+      </CardInset>
+    );
+  }
+  if (item.payload.case === "secretRequest") {
+    const { card, approvalId } = item.payload.value;
+    if (!card) return null;
+    return (
+      <CardInset padding="sm">
+        <SecretRequestCard
+          card={card}
+          approvalId={approvalId}
+          // The card says what happened; the row leaves after a moment.
+          onDecided={() => window.setTimeout(() => removeInboxItems([item.itemId]), ALREADY_HANDLED_MS)}
+        />
+      </CardInset>
+    );
+  }
+  if (item.payload.case === "notice") {
+    const { bodyMd, link } = item.payload.value;
+    return (
+      <CardInset padding="sm" className="space-y-3">
+        {bodyMd && <NoticeBody body={bodyMd} />}
+        {link && <NoticeLink link={link} />}
       </CardInset>
     );
   }
@@ -1024,14 +1090,40 @@ function Expansion({
   );
 }
 
+/**
+ * A notice's link: an https URL opens in a new tab with no opener; a path in
+ * the app ("/gtm/…") opens here. The server accepts nothing else, and anything
+ * else is not rendered as a link.
+ */
+function NoticeLink({ link }: { link: string }) {
+  if (/^https:\/\//.test(link)) {
+    return (
+      <a href={link} target="_blank" rel="noopener noreferrer nofollow" className={actionButtonClass}>
+        Open link
+      </a>
+    );
+  }
+  if (/^\/[^/\\]/.test(link)) {
+    return (
+      <a href={link} className={actionButtonClass}>
+        Open
+      </a>
+    );
+  }
+  return null;
+}
+
 function ApprovalRowAction({
   approvalId,
   itemId,
+  chatId,
   subject,
   onFailure,
 }: {
   approvalId: string;
   itemId: string;
+  /** The approval's chat: where a Forge Change card's grant is read from. */
+  chatId: string;
   subject: string;
   onFailure: (verb: string) => (error: unknown) => void;
 }) {
@@ -1041,7 +1133,7 @@ function ApprovalRowAction({
   const act = async (verb: "approve" | "deny") => {
     setBusy(true);
     try {
-      if (verb === "approve") await decide.approve(approvalId);
+      if (verb === "approve") await decide.approve(approvalId, { chatId });
       else await decide.deny(approvalId);
       removeInboxItems([itemId], queryClient);
     } catch (error) {

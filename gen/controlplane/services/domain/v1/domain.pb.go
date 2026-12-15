@@ -16,6 +16,7 @@ import (
 	v1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -27,6 +28,73 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+// SendingDomainState is where a sending domain is in acquisition.
+type SendingDomainState int32
+
+const (
+	SendingDomainState_SENDING_DOMAIN_STATE_UNSPECIFIED SendingDomainState = 0
+	// Recorded; the ownership TXT token is not published yet.
+	SendingDomainState_SENDING_DOMAIN_STATE_PENDING_DNS SendingDomainState = 1
+	// Ownership proven and the hostname claimed for this org. Waiting on the
+	// DKIM, return-path and DMARC records.
+	SendingDomainState_SENDING_DOMAIN_STATE_VERIFYING SendingDomainState = 2
+	// Every required record is published: mail may be sent From this domain.
+	SendingDomainState_SENDING_DOMAIN_STATE_ACTIVE SendingDomainState = 3
+	// Was active, and a daily re-check found the DKIM or return-path record
+	// missing. App mail From it is refused and identity mail falls back to the
+	// platform domain until the record is back, when it returns to ACTIVE.
+	SendingDomainState_SENDING_DOMAIN_STATE_DEGRADED SendingDomainState = 4
+	// Another org verified this hostname first. Waiting does not fix it.
+	SendingDomainState_SENDING_DOMAIN_STATE_CONFLICT SendingDomainState = 5
+)
+
+// Enum value maps for SendingDomainState.
+var (
+	SendingDomainState_name = map[int32]string{
+		0: "SENDING_DOMAIN_STATE_UNSPECIFIED",
+		1: "SENDING_DOMAIN_STATE_PENDING_DNS",
+		2: "SENDING_DOMAIN_STATE_VERIFYING",
+		3: "SENDING_DOMAIN_STATE_ACTIVE",
+		4: "SENDING_DOMAIN_STATE_DEGRADED",
+		5: "SENDING_DOMAIN_STATE_CONFLICT",
+	}
+	SendingDomainState_value = map[string]int32{
+		"SENDING_DOMAIN_STATE_UNSPECIFIED": 0,
+		"SENDING_DOMAIN_STATE_PENDING_DNS": 1,
+		"SENDING_DOMAIN_STATE_VERIFYING":   2,
+		"SENDING_DOMAIN_STATE_ACTIVE":      3,
+		"SENDING_DOMAIN_STATE_DEGRADED":    4,
+		"SENDING_DOMAIN_STATE_CONFLICT":    5,
+	}
+)
+
+func (x SendingDomainState) Enum() *SendingDomainState {
+	p := new(SendingDomainState)
+	*p = x
+	return p
+}
+
+func (x SendingDomainState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SendingDomainState) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_domain_v1_domain_proto_enumTypes[0].Descriptor()
+}
+
+func (SendingDomainState) Type() protoreflect.EnumType {
+	return &file_services_domain_v1_domain_proto_enumTypes[0]
+}
+
+func (x SendingDomainState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SendingDomainState.Descriptor instead.
+func (SendingDomainState) EnumDescriptor() ([]byte, []int) {
+	return file_services_domain_v1_domain_proto_rawDescGZIP(), []int{0}
+}
 
 type CreateDomainRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -883,11 +951,629 @@ func (x *ListDomainBindingsResponse) GetBindings() []*v1.DomainBinding {
 	return nil
 }
 
+// SendingDomain is a hostname managed email may send From.
+type SendingDomain struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The hostname, lowercased. Immutable.
+	Hostname string             `protobuf:"bytes,2,opt,name=hostname,proto3" json:"hostname,omitempty"`
+	State    SendingDomainState `protobuf:"varint,3,opt,name=state,proto3,enum=controlplane.v1.SendingDomainState" json:"state,omitempty"`
+	// Every record the tenant must publish, each with its purpose and what
+	// the last check concluded about it: the ownership TXT, then (once
+	// ownership is proven) the mail provider's records (Amazon SES: three DKIM
+	// CNAMEs, and the MAIL FROM domain's MX and SPF TXT), and a DMARC TXT. The DMARC value shown is a recommendation; any DMARC record for the
+	// domain satisfies it.
+	RequiredRecords []*v1.DeployDnsRecord `protobuf:"bytes,4,rep,name=required_records,json=requiredRecords,proto3" json:"required_records,omitempty"`
+	// Why the domain is not active, in terms a tenant can act on.
+	LastError string `protobuf:"bytes,5,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	// When ownership was proven.
+	VerifiedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=verified_at,json=verifiedAt,proto3" json:"verified_at,omitempty"`
+	// When the domain FIRST became active. Never cleared by a degradation.
+	ActiveSince *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=active_since,json=activeSince,proto3" json:"active_since,omitempty"`
+	// When the records were last checked.
+	LastCheckedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=last_checked_at,json=lastCheckedAt,proto3" json:"last_checked_at,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendingDomain) Reset() {
+	*x = SendingDomain{}
+	mi := &file_services_domain_v1_domain_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendingDomain) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendingDomain) ProtoMessage() {}
+
+func (x *SendingDomain) ProtoReflect() protoreflect.Message {
+	mi := &file_services_domain_v1_domain_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendingDomain.ProtoReflect.Descriptor instead.
+func (*SendingDomain) Descriptor() ([]byte, []int) {
+	return file_services_domain_v1_domain_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *SendingDomain) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SendingDomain) GetHostname() string {
+	if x != nil {
+		return x.Hostname
+	}
+	return ""
+}
+
+func (x *SendingDomain) GetState() SendingDomainState {
+	if x != nil {
+		return x.State
+	}
+	return SendingDomainState_SENDING_DOMAIN_STATE_UNSPECIFIED
+}
+
+func (x *SendingDomain) GetRequiredRecords() []*v1.DeployDnsRecord {
+	if x != nil {
+		return x.RequiredRecords
+	}
+	return nil
+}
+
+func (x *SendingDomain) GetLastError() string {
+	if x != nil {
+		return x.LastError
+	}
+	return ""
+}
+
+func (x *SendingDomain) GetVerifiedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.VerifiedAt
+	}
+	return nil
+}
+
+func (x *SendingDomain) GetActiveSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ActiveSince
+	}
+	return nil
+}
+
+func (x *SendingDomain) GetLastCheckedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastCheckedAt
+	}
+	return nil
+}
+
+func (x *SendingDomain) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *SendingDomain) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+type CreateSendingDomainRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The From domain: 'mail.acme.com'. Lowercased and trimmed of a trailing
+	// dot server-side.
+	Hostname string `protobuf:"bytes,1,opt,name=hostname,proto3" json:"hostname,omitempty"`
+	// The org this request acts in (docs/orgs.md). Unset: the caller's default
+	// org. A person must be a member of it; a machine credential may name only
+	// its own org.
+	OrgId         *string `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateSendingDomainRequest) Reset() {
+	*x = CreateSendingDomainRequest{}
+	mi := &file_services_domain_v1_domain_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateSendingDomainRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateSendingDomainRequest) ProtoMessage() {}
+
+func (x *CreateSendingDomainRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_domain_v1_domain_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateSendingDomainRequest.ProtoReflect.Descriptor instead.
+func (*CreateSendingDomainRequest) Descriptor() ([]byte, []int) {
+	return file_services_domain_v1_domain_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *CreateSendingDomainRequest) GetHostname() string {
+	if x != nil {
+		return x.Hostname
+	}
+	return ""
+}
+
+func (x *CreateSendingDomainRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
+	}
+	return ""
+}
+
+type CreateSendingDomainResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SendingDomain *SendingDomain         `protobuf:"bytes,1,opt,name=sending_domain,json=sendingDomain,proto3" json:"sending_domain,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateSendingDomainResponse) Reset() {
+	*x = CreateSendingDomainResponse{}
+	mi := &file_services_domain_v1_domain_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateSendingDomainResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateSendingDomainResponse) ProtoMessage() {}
+
+func (x *CreateSendingDomainResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_domain_v1_domain_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateSendingDomainResponse.ProtoReflect.Descriptor instead.
+func (*CreateSendingDomainResponse) Descriptor() ([]byte, []int) {
+	return file_services_domain_v1_domain_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *CreateSendingDomainResponse) GetSendingDomain() *SendingDomain {
+	if x != nil {
+		return x.SendingDomain
+	}
+	return nil
+}
+
+type GetSendingDomainRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Exactly one of the two.
+	SendingDomainId string `protobuf:"bytes,1,opt,name=sending_domain_id,json=sendingDomainId,proto3" json:"sending_domain_id,omitempty"`
+	Hostname        string `protobuf:"bytes,2,opt,name=hostname,proto3" json:"hostname,omitempty"`
+	// The org this request acts in (docs/orgs.md). Unset: the caller's default
+	// org. A person must be a member of it; a machine credential may name only
+	// its own org.
+	OrgId         *string `protobuf:"bytes,3,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSendingDomainRequest) Reset() {
+	*x = GetSendingDomainRequest{}
+	mi := &file_services_domain_v1_domain_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSendingDomainRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSendingDomainRequest) ProtoMessage() {}
+
+func (x *GetSendingDomainRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_domain_v1_domain_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSendingDomainRequest.ProtoReflect.Descriptor instead.
+func (*GetSendingDomainRequest) Descriptor() ([]byte, []int) {
+	return file_services_domain_v1_domain_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *GetSendingDomainRequest) GetSendingDomainId() string {
+	if x != nil {
+		return x.SendingDomainId
+	}
+	return ""
+}
+
+func (x *GetSendingDomainRequest) GetHostname() string {
+	if x != nil {
+		return x.Hostname
+	}
+	return ""
+}
+
+func (x *GetSendingDomainRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
+	}
+	return ""
+}
+
+type GetSendingDomainResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SendingDomain *SendingDomain         `protobuf:"bytes,1,opt,name=sending_domain,json=sendingDomain,proto3" json:"sending_domain,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSendingDomainResponse) Reset() {
+	*x = GetSendingDomainResponse{}
+	mi := &file_services_domain_v1_domain_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSendingDomainResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSendingDomainResponse) ProtoMessage() {}
+
+func (x *GetSendingDomainResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_domain_v1_domain_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSendingDomainResponse.ProtoReflect.Descriptor instead.
+func (*GetSendingDomainResponse) Descriptor() ([]byte, []int) {
+	return file_services_domain_v1_domain_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *GetSendingDomainResponse) GetSendingDomain() *SendingDomain {
+	if x != nil {
+		return x.SendingDomain
+	}
+	return nil
+}
+
+type ListSendingDomainsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The org this request acts in (docs/orgs.md). Unset: the caller's default
+	// org. A person must be a member of it; a machine credential may name only
+	// its own org.
+	OrgId         *string `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSendingDomainsRequest) Reset() {
+	*x = ListSendingDomainsRequest{}
+	mi := &file_services_domain_v1_domain_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSendingDomainsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSendingDomainsRequest) ProtoMessage() {}
+
+func (x *ListSendingDomainsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_domain_v1_domain_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSendingDomainsRequest.ProtoReflect.Descriptor instead.
+func (*ListSendingDomainsRequest) Descriptor() ([]byte, []int) {
+	return file_services_domain_v1_domain_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ListSendingDomainsRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
+	}
+	return ""
+}
+
+type ListSendingDomainsResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SendingDomains []*SendingDomain       `protobuf:"bytes,1,rep,name=sending_domains,json=sendingDomains,proto3" json:"sending_domains,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ListSendingDomainsResponse) Reset() {
+	*x = ListSendingDomainsResponse{}
+	mi := &file_services_domain_v1_domain_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSendingDomainsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSendingDomainsResponse) ProtoMessage() {}
+
+func (x *ListSendingDomainsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_domain_v1_domain_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSendingDomainsResponse.ProtoReflect.Descriptor instead.
+func (*ListSendingDomainsResponse) Descriptor() ([]byte, []int) {
+	return file_services_domain_v1_domain_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ListSendingDomainsResponse) GetSendingDomains() []*SendingDomain {
+	if x != nil {
+		return x.SendingDomains
+	}
+	return nil
+}
+
+type VerifySendingDomainRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	SendingDomainId string                 `protobuf:"bytes,1,opt,name=sending_domain_id,json=sendingDomainId,proto3" json:"sending_domain_id,omitempty"`
+	// The org this request acts in (docs/orgs.md). Unset: the caller's default
+	// org. A person must be a member of it; a machine credential may name only
+	// its own org.
+	OrgId         *string `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VerifySendingDomainRequest) Reset() {
+	*x = VerifySendingDomainRequest{}
+	mi := &file_services_domain_v1_domain_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerifySendingDomainRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerifySendingDomainRequest) ProtoMessage() {}
+
+func (x *VerifySendingDomainRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_domain_v1_domain_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerifySendingDomainRequest.ProtoReflect.Descriptor instead.
+func (*VerifySendingDomainRequest) Descriptor() ([]byte, []int) {
+	return file_services_domain_v1_domain_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *VerifySendingDomainRequest) GetSendingDomainId() string {
+	if x != nil {
+		return x.SendingDomainId
+	}
+	return ""
+}
+
+func (x *VerifySendingDomainRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
+	}
+	return ""
+}
+
+type VerifySendingDomainResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The domain as the check left it.
+	SendingDomain *SendingDomain `protobuf:"bytes,1,opt,name=sending_domain,json=sendingDomain,proto3" json:"sending_domain,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VerifySendingDomainResponse) Reset() {
+	*x = VerifySendingDomainResponse{}
+	mi := &file_services_domain_v1_domain_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerifySendingDomainResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerifySendingDomainResponse) ProtoMessage() {}
+
+func (x *VerifySendingDomainResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_domain_v1_domain_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerifySendingDomainResponse.ProtoReflect.Descriptor instead.
+func (*VerifySendingDomainResponse) Descriptor() ([]byte, []int) {
+	return file_services_domain_v1_domain_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *VerifySendingDomainResponse) GetSendingDomain() *SendingDomain {
+	if x != nil {
+		return x.SendingDomain
+	}
+	return nil
+}
+
+type DeleteSendingDomainRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	SendingDomainId string                 `protobuf:"bytes,1,opt,name=sending_domain_id,json=sendingDomainId,proto3" json:"sending_domain_id,omitempty"`
+	// The org this request acts in (docs/orgs.md). Unset: the caller's default
+	// org. A person must be a member of it; a machine credential may name only
+	// its own org.
+	OrgId         *string `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteSendingDomainRequest) Reset() {
+	*x = DeleteSendingDomainRequest{}
+	mi := &file_services_domain_v1_domain_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteSendingDomainRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteSendingDomainRequest) ProtoMessage() {}
+
+func (x *DeleteSendingDomainRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_domain_v1_domain_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteSendingDomainRequest.ProtoReflect.Descriptor instead.
+func (*DeleteSendingDomainRequest) Descriptor() ([]byte, []int) {
+	return file_services_domain_v1_domain_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *DeleteSendingDomainRequest) GetSendingDomainId() string {
+	if x != nil {
+		return x.SendingDomainId
+	}
+	return ""
+}
+
+func (x *DeleteSendingDomainRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
+	}
+	return ""
+}
+
+type DeleteSendingDomainResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteSendingDomainResponse) Reset() {
+	*x = DeleteSendingDomainResponse{}
+	mi := &file_services_domain_v1_domain_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteSendingDomainResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteSendingDomainResponse) ProtoMessage() {}
+
+func (x *DeleteSendingDomainResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_domain_v1_domain_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteSendingDomainResponse.ProtoReflect.Descriptor instead.
+func (*DeleteSendingDomainResponse) Descriptor() ([]byte, []int) {
+	return file_services_domain_v1_domain_proto_rawDescGZIP(), []int{26}
+}
+
 var File_services_domain_v1_domain_proto protoreflect.FileDescriptor
 
 const file_services_domain_v1_domain_proto_rawDesc = "" +
 	"\n" +
-	"\x1fservices/domain/v1/domain.proto\x12\x0fcontrolplane.v1\x1a\x1ccontrolplane/v1/deploy.proto\"X\n" +
+	"\x1fservices/domain/v1/domain.proto\x12\x0fcontrolplane.v1\x1a\x1ccontrolplane/v1/deploy.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"X\n" +
 	"\x13CreateDomainRequest\x12\x1a\n" +
 	"\bhostname\x18\x01 \x01(\tR\bhostname\x12\x1a\n" +
 	"\x06org_id\x18\x02 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
@@ -943,7 +1629,60 @@ const file_services_domain_v1_domain_proto_rawDesc = "" +
 	"\x0f_environment_idB\t\n" +
 	"\a_org_id\"X\n" +
 	"\x1aListDomainBindingsResponse\x12:\n" +
-	"\bbindings\x18\x01 \x03(\v2\x1e.controlplane.v1.DomainBindingR\bbindings2\xb6\x06\n" +
+	"\bbindings\x18\x01 \x03(\v2\x1e.controlplane.v1.DomainBindingR\bbindings\"\x98\x04\n" +
+	"\rSendingDomain\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
+	"\bhostname\x18\x02 \x01(\tR\bhostname\x129\n" +
+	"\x05state\x18\x03 \x01(\x0e2#.controlplane.v1.SendingDomainStateR\x05state\x12K\n" +
+	"\x10required_records\x18\x04 \x03(\v2 .controlplane.v1.DeployDnsRecordR\x0frequiredRecords\x12\x1d\n" +
+	"\n" +
+	"last_error\x18\x05 \x01(\tR\tlastError\x12;\n" +
+	"\vverified_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"verifiedAt\x12=\n" +
+	"\factive_since\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\vactiveSince\x12B\n" +
+	"\x0flast_checked_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\rlastCheckedAt\x129\n" +
+	"\n" +
+	"created_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"updated_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"_\n" +
+	"\x1aCreateSendingDomainRequest\x12\x1a\n" +
+	"\bhostname\x18\x01 \x01(\tR\bhostname\x12\x1a\n" +
+	"\x06org_id\x18\x02 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
+	"\a_org_id\"d\n" +
+	"\x1bCreateSendingDomainResponse\x12E\n" +
+	"\x0esending_domain\x18\x01 \x01(\v2\x1e.controlplane.v1.SendingDomainR\rsendingDomain\"\x88\x01\n" +
+	"\x17GetSendingDomainRequest\x12*\n" +
+	"\x11sending_domain_id\x18\x01 \x01(\tR\x0fsendingDomainId\x12\x1a\n" +
+	"\bhostname\x18\x02 \x01(\tR\bhostname\x12\x1a\n" +
+	"\x06org_id\x18\x03 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
+	"\a_org_id\"a\n" +
+	"\x18GetSendingDomainResponse\x12E\n" +
+	"\x0esending_domain\x18\x01 \x01(\v2\x1e.controlplane.v1.SendingDomainR\rsendingDomain\"B\n" +
+	"\x19ListSendingDomainsRequest\x12\x1a\n" +
+	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
+	"\a_org_id\"e\n" +
+	"\x1aListSendingDomainsResponse\x12G\n" +
+	"\x0fsending_domains\x18\x01 \x03(\v2\x1e.controlplane.v1.SendingDomainR\x0esendingDomains\"o\n" +
+	"\x1aVerifySendingDomainRequest\x12*\n" +
+	"\x11sending_domain_id\x18\x01 \x01(\tR\x0fsendingDomainId\x12\x1a\n" +
+	"\x06org_id\x18\x02 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
+	"\a_org_id\"d\n" +
+	"\x1bVerifySendingDomainResponse\x12E\n" +
+	"\x0esending_domain\x18\x01 \x01(\v2\x1e.controlplane.v1.SendingDomainR\rsendingDomain\"o\n" +
+	"\x1aDeleteSendingDomainRequest\x12*\n" +
+	"\x11sending_domain_id\x18\x01 \x01(\tR\x0fsendingDomainId\x12\x1a\n" +
+	"\x06org_id\x18\x02 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
+	"\a_org_id\"\x1d\n" +
+	"\x1bDeleteSendingDomainResponse*\xeb\x01\n" +
+	"\x12SendingDomainState\x12$\n" +
+	" SENDING_DOMAIN_STATE_UNSPECIFIED\x10\x00\x12$\n" +
+	" SENDING_DOMAIN_STATE_PENDING_DNS\x10\x01\x12\"\n" +
+	"\x1eSENDING_DOMAIN_STATE_VERIFYING\x10\x02\x12\x1f\n" +
+	"\x1bSENDING_DOMAIN_STATE_ACTIVE\x10\x03\x12!\n" +
+	"\x1dSENDING_DOMAIN_STATE_DEGRADED\x10\x04\x12!\n" +
+	"\x1dSENDING_DOMAIN_STATE_CONFLICT\x10\x052\xee\n" +
+	"\n" +
 	"\rDomainService\x12[\n" +
 	"\fCreateDomain\x12$.controlplane.v1.CreateDomainRequest\x1a%.controlplane.v1.CreateDomainResponse\x12W\n" +
 	"\tGetDomain\x12!.controlplane.v1.GetDomainRequest\x1a\".controlplane.v1.GetDomainResponse\"\x03\x90\x02\x01\x12]\n" +
@@ -952,7 +1691,12 @@ const file_services_domain_v1_domain_proto_rawDesc = "" +
 	"\fVerifyDomain\x12$.controlplane.v1.VerifyDomainRequest\x1a%.controlplane.v1.VerifyDomainResponse\x12p\n" +
 	"\x13CreateDomainBinding\x12+.controlplane.v1.CreateDomainBindingRequest\x1a,.controlplane.v1.CreateDomainBindingResponse\x12p\n" +
 	"\x13DeleteDomainBinding\x12+.controlplane.v1.DeleteDomainBindingRequest\x1a,.controlplane.v1.DeleteDomainBindingResponse\x12r\n" +
-	"\x12ListDomainBindings\x12*.controlplane.v1.ListDomainBindingsRequest\x1a+.controlplane.v1.ListDomainBindingsResponse\"\x03\x90\x02\x01B\xd3\x01\n" +
+	"\x12ListDomainBindings\x12*.controlplane.v1.ListDomainBindingsRequest\x1a+.controlplane.v1.ListDomainBindingsResponse\"\x03\x90\x02\x01\x12p\n" +
+	"\x13CreateSendingDomain\x12+.controlplane.v1.CreateSendingDomainRequest\x1a,.controlplane.v1.CreateSendingDomainResponse\x12l\n" +
+	"\x10GetSendingDomain\x12(.controlplane.v1.GetSendingDomainRequest\x1a).controlplane.v1.GetSendingDomainResponse\"\x03\x90\x02\x01\x12r\n" +
+	"\x12ListSendingDomains\x12*.controlplane.v1.ListSendingDomainsRequest\x1a+.controlplane.v1.ListSendingDomainsResponse\"\x03\x90\x02\x01\x12p\n" +
+	"\x13VerifySendingDomain\x12+.controlplane.v1.VerifySendingDomainRequest\x1a,.controlplane.v1.VerifySendingDomainResponse\x12p\n" +
+	"\x13DeleteSendingDomain\x12+.controlplane.v1.DeleteSendingDomainRequest\x1a,.controlplane.v1.DeleteSendingDomainResponseB\xd3\x01\n" +
 	"\x13com.controlplane.v1B\vDomainProtoP\x01ZRgithub.com/reliant-labs/reliant/gen/controlplane/services/domain/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -967,55 +1711,91 @@ func file_services_domain_v1_domain_proto_rawDescGZIP() []byte {
 	return file_services_domain_v1_domain_proto_rawDescData
 }
 
-var file_services_domain_v1_domain_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_services_domain_v1_domain_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_services_domain_v1_domain_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_services_domain_v1_domain_proto_goTypes = []any{
-	(*CreateDomainRequest)(nil),         // 0: controlplane.v1.CreateDomainRequest
-	(*CreateDomainResponse)(nil),        // 1: controlplane.v1.CreateDomainResponse
-	(*GetDomainRequest)(nil),            // 2: controlplane.v1.GetDomainRequest
-	(*GetDomainResponse)(nil),           // 3: controlplane.v1.GetDomainResponse
-	(*ListDomainsRequest)(nil),          // 4: controlplane.v1.ListDomainsRequest
-	(*ListDomainsResponse)(nil),         // 5: controlplane.v1.ListDomainsResponse
-	(*DeleteDomainRequest)(nil),         // 6: controlplane.v1.DeleteDomainRequest
-	(*DeleteDomainResponse)(nil),        // 7: controlplane.v1.DeleteDomainResponse
-	(*VerifyDomainRequest)(nil),         // 8: controlplane.v1.VerifyDomainRequest
-	(*VerifyDomainResponse)(nil),        // 9: controlplane.v1.VerifyDomainResponse
-	(*CreateDomainBindingRequest)(nil),  // 10: controlplane.v1.CreateDomainBindingRequest
-	(*CreateDomainBindingResponse)(nil), // 11: controlplane.v1.CreateDomainBindingResponse
-	(*DeleteDomainBindingRequest)(nil),  // 12: controlplane.v1.DeleteDomainBindingRequest
-	(*DeleteDomainBindingResponse)(nil), // 13: controlplane.v1.DeleteDomainBindingResponse
-	(*ListDomainBindingsRequest)(nil),   // 14: controlplane.v1.ListDomainBindingsRequest
-	(*ListDomainBindingsResponse)(nil),  // 15: controlplane.v1.ListDomainBindingsResponse
-	(*v1.Domain)(nil),                   // 16: controlplane.v1.Domain
-	(*v1.DomainBinding)(nil),            // 17: controlplane.v1.DomainBinding
+	(SendingDomainState)(0),             // 0: controlplane.v1.SendingDomainState
+	(*CreateDomainRequest)(nil),         // 1: controlplane.v1.CreateDomainRequest
+	(*CreateDomainResponse)(nil),        // 2: controlplane.v1.CreateDomainResponse
+	(*GetDomainRequest)(nil),            // 3: controlplane.v1.GetDomainRequest
+	(*GetDomainResponse)(nil),           // 4: controlplane.v1.GetDomainResponse
+	(*ListDomainsRequest)(nil),          // 5: controlplane.v1.ListDomainsRequest
+	(*ListDomainsResponse)(nil),         // 6: controlplane.v1.ListDomainsResponse
+	(*DeleteDomainRequest)(nil),         // 7: controlplane.v1.DeleteDomainRequest
+	(*DeleteDomainResponse)(nil),        // 8: controlplane.v1.DeleteDomainResponse
+	(*VerifyDomainRequest)(nil),         // 9: controlplane.v1.VerifyDomainRequest
+	(*VerifyDomainResponse)(nil),        // 10: controlplane.v1.VerifyDomainResponse
+	(*CreateDomainBindingRequest)(nil),  // 11: controlplane.v1.CreateDomainBindingRequest
+	(*CreateDomainBindingResponse)(nil), // 12: controlplane.v1.CreateDomainBindingResponse
+	(*DeleteDomainBindingRequest)(nil),  // 13: controlplane.v1.DeleteDomainBindingRequest
+	(*DeleteDomainBindingResponse)(nil), // 14: controlplane.v1.DeleteDomainBindingResponse
+	(*ListDomainBindingsRequest)(nil),   // 15: controlplane.v1.ListDomainBindingsRequest
+	(*ListDomainBindingsResponse)(nil),  // 16: controlplane.v1.ListDomainBindingsResponse
+	(*SendingDomain)(nil),               // 17: controlplane.v1.SendingDomain
+	(*CreateSendingDomainRequest)(nil),  // 18: controlplane.v1.CreateSendingDomainRequest
+	(*CreateSendingDomainResponse)(nil), // 19: controlplane.v1.CreateSendingDomainResponse
+	(*GetSendingDomainRequest)(nil),     // 20: controlplane.v1.GetSendingDomainRequest
+	(*GetSendingDomainResponse)(nil),    // 21: controlplane.v1.GetSendingDomainResponse
+	(*ListSendingDomainsRequest)(nil),   // 22: controlplane.v1.ListSendingDomainsRequest
+	(*ListSendingDomainsResponse)(nil),  // 23: controlplane.v1.ListSendingDomainsResponse
+	(*VerifySendingDomainRequest)(nil),  // 24: controlplane.v1.VerifySendingDomainRequest
+	(*VerifySendingDomainResponse)(nil), // 25: controlplane.v1.VerifySendingDomainResponse
+	(*DeleteSendingDomainRequest)(nil),  // 26: controlplane.v1.DeleteSendingDomainRequest
+	(*DeleteSendingDomainResponse)(nil), // 27: controlplane.v1.DeleteSendingDomainResponse
+	(*v1.Domain)(nil),                   // 28: controlplane.v1.Domain
+	(*v1.DomainBinding)(nil),            // 29: controlplane.v1.DomainBinding
+	(*v1.DeployDnsRecord)(nil),          // 30: controlplane.v1.DeployDnsRecord
+	(*timestamppb.Timestamp)(nil),       // 31: google.protobuf.Timestamp
 }
 var file_services_domain_v1_domain_proto_depIdxs = []int32{
-	16, // 0: controlplane.v1.CreateDomainResponse.domain:type_name -> controlplane.v1.Domain
-	16, // 1: controlplane.v1.GetDomainResponse.domain:type_name -> controlplane.v1.Domain
-	16, // 2: controlplane.v1.ListDomainsResponse.domains:type_name -> controlplane.v1.Domain
-	16, // 3: controlplane.v1.VerifyDomainResponse.domain:type_name -> controlplane.v1.Domain
-	17, // 4: controlplane.v1.CreateDomainBindingResponse.binding:type_name -> controlplane.v1.DomainBinding
-	17, // 5: controlplane.v1.ListDomainBindingsResponse.bindings:type_name -> controlplane.v1.DomainBinding
-	0,  // 6: controlplane.v1.DomainService.CreateDomain:input_type -> controlplane.v1.CreateDomainRequest
-	2,  // 7: controlplane.v1.DomainService.GetDomain:input_type -> controlplane.v1.GetDomainRequest
-	4,  // 8: controlplane.v1.DomainService.ListDomains:input_type -> controlplane.v1.ListDomainsRequest
-	6,  // 9: controlplane.v1.DomainService.DeleteDomain:input_type -> controlplane.v1.DeleteDomainRequest
-	8,  // 10: controlplane.v1.DomainService.VerifyDomain:input_type -> controlplane.v1.VerifyDomainRequest
-	10, // 11: controlplane.v1.DomainService.CreateDomainBinding:input_type -> controlplane.v1.CreateDomainBindingRequest
-	12, // 12: controlplane.v1.DomainService.DeleteDomainBinding:input_type -> controlplane.v1.DeleteDomainBindingRequest
-	14, // 13: controlplane.v1.DomainService.ListDomainBindings:input_type -> controlplane.v1.ListDomainBindingsRequest
-	1,  // 14: controlplane.v1.DomainService.CreateDomain:output_type -> controlplane.v1.CreateDomainResponse
-	3,  // 15: controlplane.v1.DomainService.GetDomain:output_type -> controlplane.v1.GetDomainResponse
-	5,  // 16: controlplane.v1.DomainService.ListDomains:output_type -> controlplane.v1.ListDomainsResponse
-	7,  // 17: controlplane.v1.DomainService.DeleteDomain:output_type -> controlplane.v1.DeleteDomainResponse
-	9,  // 18: controlplane.v1.DomainService.VerifyDomain:output_type -> controlplane.v1.VerifyDomainResponse
-	11, // 19: controlplane.v1.DomainService.CreateDomainBinding:output_type -> controlplane.v1.CreateDomainBindingResponse
-	13, // 20: controlplane.v1.DomainService.DeleteDomainBinding:output_type -> controlplane.v1.DeleteDomainBindingResponse
-	15, // 21: controlplane.v1.DomainService.ListDomainBindings:output_type -> controlplane.v1.ListDomainBindingsResponse
-	14, // [14:22] is the sub-list for method output_type
-	6,  // [6:14] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	28, // 0: controlplane.v1.CreateDomainResponse.domain:type_name -> controlplane.v1.Domain
+	28, // 1: controlplane.v1.GetDomainResponse.domain:type_name -> controlplane.v1.Domain
+	28, // 2: controlplane.v1.ListDomainsResponse.domains:type_name -> controlplane.v1.Domain
+	28, // 3: controlplane.v1.VerifyDomainResponse.domain:type_name -> controlplane.v1.Domain
+	29, // 4: controlplane.v1.CreateDomainBindingResponse.binding:type_name -> controlplane.v1.DomainBinding
+	29, // 5: controlplane.v1.ListDomainBindingsResponse.bindings:type_name -> controlplane.v1.DomainBinding
+	0,  // 6: controlplane.v1.SendingDomain.state:type_name -> controlplane.v1.SendingDomainState
+	30, // 7: controlplane.v1.SendingDomain.required_records:type_name -> controlplane.v1.DeployDnsRecord
+	31, // 8: controlplane.v1.SendingDomain.verified_at:type_name -> google.protobuf.Timestamp
+	31, // 9: controlplane.v1.SendingDomain.active_since:type_name -> google.protobuf.Timestamp
+	31, // 10: controlplane.v1.SendingDomain.last_checked_at:type_name -> google.protobuf.Timestamp
+	31, // 11: controlplane.v1.SendingDomain.created_at:type_name -> google.protobuf.Timestamp
+	31, // 12: controlplane.v1.SendingDomain.updated_at:type_name -> google.protobuf.Timestamp
+	17, // 13: controlplane.v1.CreateSendingDomainResponse.sending_domain:type_name -> controlplane.v1.SendingDomain
+	17, // 14: controlplane.v1.GetSendingDomainResponse.sending_domain:type_name -> controlplane.v1.SendingDomain
+	17, // 15: controlplane.v1.ListSendingDomainsResponse.sending_domains:type_name -> controlplane.v1.SendingDomain
+	17, // 16: controlplane.v1.VerifySendingDomainResponse.sending_domain:type_name -> controlplane.v1.SendingDomain
+	1,  // 17: controlplane.v1.DomainService.CreateDomain:input_type -> controlplane.v1.CreateDomainRequest
+	3,  // 18: controlplane.v1.DomainService.GetDomain:input_type -> controlplane.v1.GetDomainRequest
+	5,  // 19: controlplane.v1.DomainService.ListDomains:input_type -> controlplane.v1.ListDomainsRequest
+	7,  // 20: controlplane.v1.DomainService.DeleteDomain:input_type -> controlplane.v1.DeleteDomainRequest
+	9,  // 21: controlplane.v1.DomainService.VerifyDomain:input_type -> controlplane.v1.VerifyDomainRequest
+	11, // 22: controlplane.v1.DomainService.CreateDomainBinding:input_type -> controlplane.v1.CreateDomainBindingRequest
+	13, // 23: controlplane.v1.DomainService.DeleteDomainBinding:input_type -> controlplane.v1.DeleteDomainBindingRequest
+	15, // 24: controlplane.v1.DomainService.ListDomainBindings:input_type -> controlplane.v1.ListDomainBindingsRequest
+	18, // 25: controlplane.v1.DomainService.CreateSendingDomain:input_type -> controlplane.v1.CreateSendingDomainRequest
+	20, // 26: controlplane.v1.DomainService.GetSendingDomain:input_type -> controlplane.v1.GetSendingDomainRequest
+	22, // 27: controlplane.v1.DomainService.ListSendingDomains:input_type -> controlplane.v1.ListSendingDomainsRequest
+	24, // 28: controlplane.v1.DomainService.VerifySendingDomain:input_type -> controlplane.v1.VerifySendingDomainRequest
+	26, // 29: controlplane.v1.DomainService.DeleteSendingDomain:input_type -> controlplane.v1.DeleteSendingDomainRequest
+	2,  // 30: controlplane.v1.DomainService.CreateDomain:output_type -> controlplane.v1.CreateDomainResponse
+	4,  // 31: controlplane.v1.DomainService.GetDomain:output_type -> controlplane.v1.GetDomainResponse
+	6,  // 32: controlplane.v1.DomainService.ListDomains:output_type -> controlplane.v1.ListDomainsResponse
+	8,  // 33: controlplane.v1.DomainService.DeleteDomain:output_type -> controlplane.v1.DeleteDomainResponse
+	10, // 34: controlplane.v1.DomainService.VerifyDomain:output_type -> controlplane.v1.VerifyDomainResponse
+	12, // 35: controlplane.v1.DomainService.CreateDomainBinding:output_type -> controlplane.v1.CreateDomainBindingResponse
+	14, // 36: controlplane.v1.DomainService.DeleteDomainBinding:output_type -> controlplane.v1.DeleteDomainBindingResponse
+	16, // 37: controlplane.v1.DomainService.ListDomainBindings:output_type -> controlplane.v1.ListDomainBindingsResponse
+	19, // 38: controlplane.v1.DomainService.CreateSendingDomain:output_type -> controlplane.v1.CreateSendingDomainResponse
+	21, // 39: controlplane.v1.DomainService.GetSendingDomain:output_type -> controlplane.v1.GetSendingDomainResponse
+	23, // 40: controlplane.v1.DomainService.ListSendingDomains:output_type -> controlplane.v1.ListSendingDomainsResponse
+	25, // 41: controlplane.v1.DomainService.VerifySendingDomain:output_type -> controlplane.v1.VerifySendingDomainResponse
+	27, // 42: controlplane.v1.DomainService.DeleteSendingDomain:output_type -> controlplane.v1.DeleteSendingDomainResponse
+	30, // [30:43] is the sub-list for method output_type
+	17, // [17:30] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_services_domain_v1_domain_proto_init() }
@@ -1031,18 +1811,24 @@ func file_services_domain_v1_domain_proto_init() {
 	file_services_domain_v1_domain_proto_msgTypes[10].OneofWrappers = []any{}
 	file_services_domain_v1_domain_proto_msgTypes[12].OneofWrappers = []any{}
 	file_services_domain_v1_domain_proto_msgTypes[14].OneofWrappers = []any{}
+	file_services_domain_v1_domain_proto_msgTypes[17].OneofWrappers = []any{}
+	file_services_domain_v1_domain_proto_msgTypes[19].OneofWrappers = []any{}
+	file_services_domain_v1_domain_proto_msgTypes[21].OneofWrappers = []any{}
+	file_services_domain_v1_domain_proto_msgTypes[23].OneofWrappers = []any{}
+	file_services_domain_v1_domain_proto_msgTypes[25].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_domain_v1_domain_proto_rawDesc), len(file_services_domain_v1_domain_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   16,
+			NumEnums:      1,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_services_domain_v1_domain_proto_goTypes,
 		DependencyIndexes: file_services_domain_v1_domain_proto_depIdxs,
+		EnumInfos:         file_services_domain_v1_domain_proto_enumTypes,
 		MessageInfos:      file_services_domain_v1_domain_proto_msgTypes,
 	}.Build()
 	File_services_domain_v1_domain_proto = out.File

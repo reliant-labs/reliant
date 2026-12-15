@@ -32,6 +32,10 @@ describe("storageUsageModel", () => {
     expect(basisBadge(product({ billingBasis: StorageBillingBasis.TRACKED, countsTowardPool: false })).label).toBe("Not counted");
   });
 
+  it("labels database backups", () => {
+    expect(storageRow(product({ product: StorageProduct.DATABASE_BACKUPS })).label).toBe("Database backups");
+  });
+
   it("shows an unmeasured product as Not measured yet, never 0", () => {
     expect(storageRow(product({ bytesNow: undefined })).amount).toBe("Not measured yet");
     expect(storageRow(product({ bytesNow: 0n })).amount).toBe("0 GiB");

@@ -17,9 +17,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setTransport } from "@/lib/connect";
 import { mockTransport, type MockHandlers } from "@/lib/test-utils";
 
-import { gtmPath, inboxPath, machineSettingsPath, newChatPath, projectChatsPath, runsPath, sandboxesPath, settingsPath } from "@/lib/paths";
+import { gtmApprovalsPath, gtmLibraryPath, gtmPath, inboxPath, machineSettingsPath, newChatPath, projectChatsPath, runsPath, sandboxesPath, settingsPath } from "@/lib/paths";
 
-import { getVisibleSettingsSectionIds, SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME } from "../../../Settings/SettingsNavigation";
+import { getReachableSettingsSectionIds, SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME } from "../../../Settings/SettingsNavigation";
 
 import { registerConsoleNavEntry } from "../../../Forge/Console/consoleNavRegistry";
 import { consolePageOf, consolePath, obsOverviewPath, orgPageOf, orgPath } from "../../../Forge/Console/paths";
@@ -30,6 +30,8 @@ import type { ShellProject } from "../shellProject";
 
 const changesUI = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/changesFeature", () => ({ changesUIEnabled: () => changesUI.on }));
+const runbooksUI = vi.hoisted(() => ({ on: false }));
+vi.mock("@/lib/runbooksFeature", () => ({ runbooksUIEnabled: () => runbooksUI.on }));
 
 // The tab's org, as GetGtmAccess names it.
 vi.mock("@/lib/orgScope", async (importOriginal) => ({
@@ -64,6 +66,7 @@ describe("the hybrid nav's shape", () => {
       "agents",
       "dashboards",
       "observability",
+      "ml",
       "analytics",
       "deployments",
       "tests",
@@ -85,7 +88,7 @@ describe("the hybrid nav's shape", () => {
     expect(flattenIds(hybridNav.items, ctx)).not.toContain("security");
     const unregister = registerConsoleNavEntry({ id: "advisories", label: "Advisories", segment: "advisories", after: "more-tools", group: "security" });
     try {
-      expect(topIds(ctx)).toEqual(["overview", "slot-inbox", "agents", "dashboards", "observability", "analytics", "deployments", "tests", "data", "storage", "auth", "security", "configure"]);
+      expect(topIds(ctx)).toEqual(["overview", "slot-inbox", "agents", "dashboards", "observability", "ml", "analytics", "deployments", "tests", "data", "storage", "auth", "security", "configure"]);
       expect(flattenIds(hybridNav.items, ctx)).toContain("registered-advisories");
       // Not in Analytics: a Security row joins Security alone.
       const analytics = hybridNav.items.find((item) => item.id === "analytics")!;
@@ -100,8 +103,8 @@ describe("the hybrid nav's shape", () => {
     expect(hybridNav.footer.find((item) => item.id === "settings")?.kind).toBe("row");
   });
 
-  it("drills in only for Agents, Observability and GTM", () => {
-    expect(drillInIds(hybridNav)).toEqual(["agents", "observability", "gtm"]);
+  it("drills in only for Agents, Observability, ML and GTM", () => {
+    expect(drillInIds(hybridNav)).toEqual(["agents", "observability", "ml", "gtm"]);
   });
 
   it("lists Dashboards once, and Inbox once at the top level and once in Agents", () => {
@@ -158,6 +161,7 @@ describe("the hybrid nav's shape", () => {
       "obs-errors",
       "obs-alerts",
       "obs-traces",
+      "obs-ai",
       "site-insights",
       "obs-sessions",
     ]);
@@ -197,12 +201,33 @@ describe("the hybrid nav's shape", () => {
       ]);
       const row = childrenOf(analytics, ctx).find((item) => item.id === "experiments")!;
       expect(hrefOf(row, ctx)).toBe(experiments);
-      // Forge Changes is Beta wherever it is surfaced (owner decision); Analytics itself carries nothing.
-      expect(row.kind === "row" && row.badge?.(ctx)).toEqual({ type: "label", text: "Beta" });
+      // Forge Changes is out of beta: neither the row nor Analytics carries a badge.
+      expect(row.kind === "row" && row.badge?.(ctx)).toBeFalsy();
       expect(analytics.kind === "group" && analytics.badge).toBeFalsy();
       expect(isCurrent(row, ctxAt(consolePath("shopfront", { kind: "experiment", changeId: "c-1" })))).toBe(true);
     } finally {
       changesUI.on = false;
+    }
+  });
+
+  it("lists Runbooks under Performance & issues behind RUNBOOKS_UI, and always on its own pages", () => {
+    const observability = hybridNav.items.find((item) => item.id === "observability")!;
+    const runbooks = consolePath("shopfront", { kind: "runbooks" });
+    expect(flattenIds([observability], ctxAt(inboxPath()))).not.toContain("obs-runbooks");
+    // Opened by an alert's runbook_url with the flag off, it is still where you are, inside Observability.
+    const onPage = ctxAt(`${runbooks}?alert=error-rate&env=prod`);
+    expect(flattenIds([observability], onPage)).toContain("obs-runbooks");
+    expect(activeArea(hybridNav, onPage)?.id).toBe("observability");
+    runbooksUI.on = true;
+    try {
+      const ctx = ctxAt(inboxPath());
+      const ids = flattenIds([observability], ctx);
+      expect(ids.slice(ids.indexOf("obs-alerts"), ids.indexOf("obs-alerts") + 2)).toEqual(["obs-alerts", "obs-runbooks"]);
+      const row = childrenOf(observability, ctx).find((item) => item.id === "obs-runbooks")!;
+      expect(hrefOf(row, ctx)).toBe(runbooks);
+      expect(isCurrent(row, ctxAt(consolePath("shopfront", { kind: "runbook", name: "alerts/error-rate" })))).toBe(true);
+    } finally {
+      runbooksUI.on = false;
     }
   });
 
@@ -279,6 +304,7 @@ describe("drill-in is derived from the route", () => {
     // The old name still names the page.
     [consolePath("shopfront", { kind: "speed-insights" }), "observability"],
     [orgPath({ kind: "obs-view", view: "traces" }), "observability"],
+    [orgPath({ kind: "ml", view: "runs" }), "ml"],
     [consolePath("shopfront", { kind: "analytics" }), null],
     [consolePath("shopfront", { kind: "obs-view", view: "dashboards" }), null],
     [inboxPath(), null],
@@ -351,7 +377,7 @@ describe("Settings", () => {
   // reopen (SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME). A section moved under
   // another area without being listed there fails here: that is how bare
   // /settings came to open Agents › Sandboxes with no way back to Settings.
-  it.each(getVisibleSettingsSectionIds())("%s's page is Settings', or listed as another area's", (section) => {
+  it.each(getReachableSettingsSectionIds())("%s's page is Settings', or listed as another area's", (section) => {
     const area = activeArea(hybridNav, ctxAt(settingsPath(section)))?.id ?? null;
     if (SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME.includes(section)) expect(area).not.toBe("settings");
     else expect(area).toBe("settings");
@@ -434,7 +460,7 @@ describe("GTM ›, gated per org", () => {
     expect(topIds(ctxAt(inboxPath(), { features: { gtm: false } }))).not.toContain("gtm");
   });
 
-  it("sits below Security, right before Configure, when shown, and drills into its six pages", () => {
+  it("sits below Security, right before Configure, when shown, and drills into its pages", () => {
     const ctx = ctxAt(inboxPath(), on);
     const ids = topIds(ctx);
     expect(ids.indexOf("gtm")).toBeGreaterThan(ids.indexOf("auth"));
@@ -442,8 +468,25 @@ describe("GTM ›, gated per org", () => {
     const order = hybridNav.items.map((item) => item.id);
     expect(order.indexOf("gtm")).toBe(order.indexOf("security") + 1);
     const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
-    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-strategy", "gtm-ideas", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning"]);
-    expect(hrefOf(gtm, ctx)).toBe(gtmPath("ideas"));
+    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-overview", "gtm-inbox", "gtm-strategy", "gtm-library", "gtm-campaigns", "gtm-calendar", "gtm-events", "gtm-channels", "gtm-positioning", "gtm-signals", "gtm-settings"]);
+    const labelOf = (id: string) => {
+      const row = childrenOf(gtm, ctx).find((item) => item.id === id);
+      return row?.kind === "row" && row.label;
+    };
+    expect(["gtm-overview", "gtm-inbox", "gtm-strategy", "gtm-library", "gtm-settings"].map(labelOf)).toEqual(["Overview", "Needs response", "Strategies", "Strategy library", "Settings"]);
+    expect(hrefOf(gtm, ctx)).toBe(gtmPath());
+    expect(hrefOf(childrenOf(gtm, ctx).find((item) => item.id === "gtm-library")!, ctx)).toBe(gtmLibraryPath());
+  });
+
+  it("lights one row: Overview only on /gtm itself, and the library rather than Strategies on its view", () => {
+    const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
+    const lit = (href: string) => childrenOf(gtm, ctxAt(href, on)).filter((item) => isCurrent(item, ctxAt(href, on))).map((item) => item.id);
+    expect(lit(gtmPath())).toEqual(["gtm-overview"]);
+    expect(lit(gtmPath("strategy"))).toEqual(["gtm-strategy"]);
+    expect(lit(gtmLibraryPath())).toEqual(["gtm-library"]);
+    expect(lit(gtmPath("settings"))).toEqual(["gtm-settings"]);
+    // Approvals lives under Settings, so Settings stays lit there.
+    expect(lit(gtmApprovalsPath())).toEqual(["gtm-settings"]);
   });
 
   it("is the area on its pages", () => {

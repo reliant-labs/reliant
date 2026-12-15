@@ -98,6 +98,7 @@ the Reliant cloud platform via a bidirectional gRPC stream.`,
 	cmd.AddCommand(newDaemonStartCmd())
 	cmd.AddCommand(newDaemonStatusCmd())
 	cmd.AddCommand(newDaemonStopCmd())
+	cmd.AddCommand(newDaemonRestartCmd())
 	cmd.AddCommand(newDaemonLogsCmd())
 	cmd.AddCommand(newDaemonLsCmd())
 
@@ -1013,6 +1014,11 @@ keeps running.
 			go watchShutdownSignals(sigCh, cmd.ErrOrStderr(), cancel, daemonShutdownGrace, os.Exit, func(sig os.Signal) string {
 				return stopcause.Capture(sig, "/proc", os.Getpid(), started, time.Now()).String()
 			})
+			// Its owner's `reliant daemon restart` (daemon_restart.go), and
+			// what starts the daemon again after it exits for one.
+			restartRequests, stopRestartRequests := restartRequestSignals()
+			defer stopRestartRequests()
+			supervisor := restartSupervisor()
 
 			// The instance account is the account this daemon's credential
 			// belongs to, and it has to be settled before the data directory
@@ -1136,6 +1142,8 @@ keeps running.
 						Guards:             daemonGuards(dcfg),
 						OAuthHelperOrigins: webOrigins,
 						SelfUpdate:         selfUpdate,
+						RestartRequests:    restartRequests,
+						Supervisor:         supervisor,
 					})
 				}, selfExec, handOffBackgroundForSwap)
 				if errors.Is(err, daemonruntime.ErrUpgradeExit) {
@@ -1210,6 +1218,8 @@ keeps running.
 						Guards:             daemonGuards(dcfg),
 						OAuthHelperOrigins: webOrigins,
 						SelfUpdate:         selfUpdate,
+						RestartRequests:    restartRequests,
+						Supervisor:         supervisor,
 					})
 				}, selfExec, handOffBackgroundForSwap)
 			}

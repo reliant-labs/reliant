@@ -20,11 +20,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/gtm/assetrelay"
 	"github.com/reliant-labs/reliant/internal/handlers/attachment"
 	"github.com/reliant-labs/reliant/internal/handlers/terminal"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/mcpserver"
+	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/transport"
 )
@@ -95,6 +97,9 @@ type APIHTTPRoutesDeps struct {
 	// HostedHTTPRedeem is the internally authenticated controller ticket route.
 	// Optional on deployments without hosted execution; no public auth fallback.
 	HostedHTTPRedeem http.Handler
+	// SecretExecRedeem is the internally authenticated run_with_secrets
+	// ticket route (secretexec.RedeemPath). Optional; no public auth fallback.
+	SecretExecRedeem http.Handler
 	// OrgKeyUsage is control-plane's internally authenticated read of an
 	// org's org-key usage (OrgKeyUsagePath). Optional; no public auth
 	// fallback.
@@ -103,6 +108,14 @@ type APIHTTPRoutesDeps struct {
 	// find-or-create of a deployed app's project (EnsureProjectForAppPath).
 	// Optional; no public auth fallback.
 	EnsureProjectForApp http.Handler
+	// LinkAppToProject is control-plane's internally authenticated link of a
+	// hosted app to its owning project (LinkAppToProjectPath).
+	LinkAppToProject http.Handler
+	// GtmAssetRelay is the worker's internally authenticated write and
+	// delete of GTM asset objects through this process's bucket
+	// (internal/gtm/assetrelay, mounted at assetrelay.PathPrefix). Optional;
+	// no public auth fallback.
+	GtmAssetRelay http.Handler
 }
 
 // TerminalPlacement is what the terminal websocket reads, besides the chat, to
@@ -156,11 +169,20 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	if deps.HostedHTTPRedeem != nil {
 		handle("/internal/hosted-http/redeem", deps.HostedHTTPRedeem)
 	}
+	if deps.SecretExecRedeem != nil {
+		handle(secretexec.RedeemPath, deps.SecretExecRedeem)
+	}
 	if deps.OrgKeyUsage != nil {
 		handle(OrgKeyUsagePath, deps.OrgKeyUsage)
 	}
 	if deps.EnsureProjectForApp != nil {
 		handle(EnsureProjectForAppPath, deps.EnsureProjectForApp)
+	}
+	if deps.LinkAppToProject != nil {
+		handle(LinkAppToProjectPath, deps.LinkAppToProject)
+	}
+	if deps.GtmAssetRelay != nil {
+		handle(assetrelay.PathPrefix, deps.GtmAssetRelay)
 	}
 
 	// Connector MCP endpoint: third-party MCP clients (ChatGPT, Claude, and
@@ -286,6 +308,10 @@ var corsExposedHeaders = []string{
 	// names (errorReasons.ts errorSubAgentChatId), so Archive links to where
 	// the user stops it (#3967).
 	"X-Reliant-Sub-Agent-Chat-Id",
+	// The run an idempotency_key_reused refusal of StartRun names
+	// (errreason.OriginalRunIDHeader), for a browser client of the public
+	// run API.
+	"X-Reliant-Original-Run-Id",
 }
 
 // newCORSHandler builds the CORS middleware that wraps the entire mux. An

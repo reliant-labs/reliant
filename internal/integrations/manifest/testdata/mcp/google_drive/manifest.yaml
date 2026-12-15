@@ -1,0 +1,17 @@
+# §2.2's Drive manifest. mcp_tools.yaml is not checked in here: the test
+# overlays the real catalog snapshot (catalog/google_drive/mcp_tools.yaml).
+id: google_drive
+version: 1
+display_name: Google Drive
+connection:
+  base_url: https://drivemcp.googleapis.com
+  use:
+    integration: google
+    scopes: [https://www.googleapis.com/auth/drive]
+mcp:
+  url: https://drivemcp.googleapis.com/mcp/v1
+  elicitation: form
+  include: ["*"]
+  tools:
+    download_file_content: { mutates: false }
+  snapshot: { $ref: mcp_tools.yaml }

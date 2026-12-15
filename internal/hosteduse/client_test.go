@@ -26,6 +26,20 @@ import (
 type memoryStore struct {
 	mu      sync.Mutex
 	tickets []core.HostedHTTPActionTicket
+	// provenance is what the run's root recorded; nil is a recorded account
+	// workflow with no same-named twin.
+	provenance    *core.RunDefinitionProvenance
+	provenanceErr error
+}
+
+func (s *memoryStore) GetRunDefinitionProvenance(context.Context, string) (*core.RunDefinitionProvenance, error) {
+	if s.provenanceErr != nil {
+		return nil, s.provenanceErr
+	}
+	if s.provenance != nil {
+		return s.provenance, nil
+	}
+	return &core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: "user", ShadowKnown: true}, nil
 }
 
 func (s *memoryStore) CreateHostedHTTPActionTicket(_ context.Context, t core.HostedHTTPActionTicket) (bool, error) {

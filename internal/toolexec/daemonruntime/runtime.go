@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -57,7 +56,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/toolexec/bootstrap"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
 	"github.com/reliant-labs/reliant/internal/toolexec/transport"
-	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
+	"github.com/reliant-labs/reliant/internal/workflow/definitionindex"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
@@ -306,6 +305,13 @@ type StartOptions struct {
 	// `reliant update` made and names the update command. Nil: neither. A
 	// managed machine ignores it.
 	SelfUpdate SelfUpdate
+	// RestartRequests delivers daemonstate.RestartSignal: its owner's
+	// `reliant daemon restart` (upgrade_owner.go). Nil: the daemon takes no
+	// restart requests, and its runtime record says so.
+	RestartRequests <-chan os.Signal
+	// Supervisor is what starts the daemon again when it exits for a
+	// restart, as the runtime record names it (daemonstate.State.Supervisor).
+	Supervisor string
 }
 
 // Guards is the daemon's policy for heavy commands (internal/heavyjob), a
@@ -330,6 +336,10 @@ type Guards struct {
 	// CommandThreads is each command's thread limit; zero derives it from
 	// the machine (proctree.Size).
 	CommandThreads int
+	// GoTreeCache is DaemonConfig go_tree_cache: "on" gives each agent
+	// worktree and scratch tree its own Go build cache overlay (proctree,
+	// gotreecache.go); "" or "off" keeps every command on the shared cache.
+	GoTreeCache string
 	// BackgroundIdleReap is how long a background process an agent started
 	// may sit idle, once its chat has no run in progress, before the daemon
 	// stops it. Zero is shell.DefaultIdleReap; negative turns it off.
@@ -452,6 +462,10 @@ func Start(ctx context.Context, opts StartOptions) error {
 		TLSMode:    string(opts.BootstrapConfig.TLSMode),
 		ServerMode: opts.BootstrapConfig.ServerMode,
 		Managed:    opts.Host.Managed(),
+		Supervisor: opts.Supervisor,
+		// Only once the daemon is listening for them: the CLI signals no
+		// daemon whose record lacks this.
+		RestartRequests: opts.RestartRequests != nil && opts.BootstrapConfig.DataDir != "",
 	}); stateErr != nil {
 		logging.WarnContext(ctx, logPrefix+" Failed to write daemon runtime state", "error", stateErr)
 	}
@@ -475,6 +489,10 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// local/mac daemons. Runs for the daemon's whole lifetime, across
 	// reconnects, in both server and client modes.
 	go client.memWatcher.Run(ctx)
+	// Its owner's `reliant daemon restart` (upgrade_owner.go).
+	if opts.RestartRequests != nil && opts.BootstrapConfig.DataDir != "" {
+		go client.watchRestartRequests(ctx, opts.RestartRequests, opts.BootstrapConfig.DataDir)
+	}
 	// Same lifetime for disk telemetry: statfs of a handful of paths every
 	// 10s, plus a bounded "what is using it" scan only while a volume is
 	// under pressure.
@@ -767,7 +785,18 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	// CPU count), and all of them together leave the daemon a reserve of the
 	// user's limit, so one runaway command fails alone instead of exhausting
 	// it for every agent and the daemon (2026-10-30). See internal/proctree.
-	limiter := proctree.New(proctree.Config{CommandThreads: guards.CommandThreads})
+	//
+	// A command inside an agent worktree or a chat's scratch tree also
+	// builds into its tree's own Go cache overlay, when the machine's
+	// GOCACHEPROG is forge's cache prog, so transient trees' compiles stop
+	// filling the shared cache; the disk watcher removes each overlay with
+	// its tree (diskwatch, gotreecache.go; registered in registerOwnCaches).
+	limiter := proctree.New(proctree.Config{
+		CommandThreads: guards.CommandThreads,
+		GoTreeCache:    guards.GoTreeCache,
+		WorktreeRoots:  goTreeRoots(worktreereclaim.DefaultRoot),
+		ScratchRoots:   goTreeRoots(idlereclaim.DefaultScratchRoot),
+	})
 	proctree.SetDefault(limiter)
 	logging.Info(logPrefix + " " + limiter.String())
 
@@ -805,6 +834,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	if daemonName == "" {
 		daemonName = instanceid.Label()
 	}
+	SetDaemonDisplayName(daemonName)
 
 	// Seed the process-wide identity from persisted creds so exec.bg_list can
 	// stamp ProcessInfo.DaemonID even before the RegistrationAck re-asserts it.
@@ -1533,6 +1563,9 @@ func (d *daemonClient) receiveSession(
 func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySession, msg *reliantv1.ServerMessage) error {
 	if isActivity(msg) {
 		d.upgrade.markActivity() // an auto-update waits for a quiet moment
+		if isTerminalActivity(msg) {
+			d.upgrade.markTerminalActivity() // and even an overdue one for idle terminals
+		}
 	}
 	switch m := msg.Message.(type) {
 	case *reliantv1.ServerMessage_ToolRequest:
@@ -1730,7 +1763,7 @@ func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySessio
 		// process-output subscribe case below). The PTY buffered its initial
 		// shell prompt until now, so the prompt is delivered once the pump reads.
 		if sid := m.TerminalOutputSubscribe.GetSessionId(); sid != "" {
-			d.startTerminalOutputPump(sid)
+			d.startTerminalOutputPump(streamContext(m.TerminalOutputSubscribe.GetTraceContext()), sid)
 		}
 		return nil
 
@@ -1848,10 +1881,11 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 		}
 		if sendErr := d.reply(s, &reliantv1.DaemonMessage{
 			Message: &reliantv1.DaemonMessage_DaemonCommandResponse{DaemonCommandResponse: &reliantv1.DaemonCommandResponse{
-				RequestId:   req.RequestId,
-				CommandType: req.CommandType,
-				Success:     true,
-				Payload:     payload,
+				RequestId:    req.RequestId,
+				CommandType:  req.CommandType,
+				Success:      true,
+				Payload:      payload,
+				TraceContext: echoTraceContext(req.GetTraceContext()),
 			}},
 		}); sendErr != nil {
 			logSendFailure(logPrefix+" Failed to send tool status", sendErr, "request_id", req.RequestId)
@@ -1921,6 +1955,7 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 				// The gateway's span splits the round trip with it: the
 				// daemon exports no spans of its own.
 				HandlerElapsedMs: time.Since(start).Milliseconds(),
+				TraceContext:     echoTraceContext(req.GetTraceContext()),
 			},
 		},
 	}
@@ -2076,6 +2111,7 @@ func (d *daemonClient) sendCommandFailure(s *gatewaySession, req *reliantv1.Daem
 				CommandType:  req.CommandType,
 				Success:      false,
 				ErrorMessage: cause.Error(),
+				TraceContext: echoTraceContext(req.GetTraceContext()),
 			},
 		},
 	}
@@ -2232,6 +2268,30 @@ func commandDispatchContext(req *reliantv1.DaemonCommandRequest) context.Context
 	return otel.GetTextMapPropagator().Extract(context.Background(), propagation.MapCarrier(req.GetTraceContext()))
 }
 
+// streamContext is dispatchContext for a streamed message — terminal input,
+// resize, an output subscribe — whose trace_context the gateway sets from the
+// span that forwarded it: log lines written for it carry that trace_id. Empty
+// from a gateway that predates the field: a bare background context.
+func streamContext(traceContext map[string]string) context.Context {
+	if len(traceContext) == 0 {
+		return context.Background()
+	}
+	return otel.GetTextMapPropagator().Extract(context.Background(), propagation.MapCarrier(traceContext))
+}
+
+// echoTraceContext is what a response to a request carrying traceContext
+// echoes back to the gateway: its traceparent alone. The daemon originates no
+// trace context and sends nothing it was not handed; tracestate and baggage
+// are not repeated, since the gateway reads ids only (it does not trust a
+// daemon's context further). Nil when the request carried none.
+func echoTraceContext(traceContext map[string]string) map[string]string {
+	tp := traceContext["traceparent"]
+	if tp == "" {
+		return nil
+	}
+	return map[string]string{"traceparent": tp}
+}
+
 func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest) {
 	if req == nil {
 		return
@@ -2285,7 +2345,7 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 		if err := d.results.markRunStep(req.RequestId, time.Duration(req.TimeoutMs)*time.Millisecond); err != nil {
 			logging.Warn(logPrefix+" Not running a run step: its tombstone could not be persisted",
 				"request_id", req.RequestId, "error", err)
-			d.sendToolResult(s, req.RequestId, failClosedRunStep(req.RequestId, err))
+			d.sendToolResultFor(s, req, failClosedRunStep(req.RequestId, err))
 			return
 		}
 	}
@@ -2307,7 +2367,7 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	// that worktree, and a worktree being retired refuses it.
 	releaseRecovery, admissionErr := beginRecoveryWorkIn(workspaceRoot)
 	if admissionErr != nil {
-		d.sendToolResult(s, req.RequestId, &toolexec.ExecutionResult{
+		d.sendToolResultFor(s, req, &toolexec.ExecutionResult{
 			Success: false, IsError: true, Content: admissionErr.Error(),
 			ErrorMessage: admissionErr.Error(), ErrorCode: toolexec.ErrorCodeRecoveryFinalizing,
 		})
@@ -2315,7 +2375,7 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	}
 	defer releaseRecovery()
 	if refused := d.guard.preflight(workspaceRoot); refused != nil {
-		d.sendToolResult(s, req.RequestId, refused)
+		d.sendToolResultFor(s, req, refused)
 		return
 	}
 
@@ -2385,7 +2445,7 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	}
 
 	logToolFinished(req.ToolName, result, time.Since(toolStart))
-	d.sendToolResult(s, req.RequestId, result)
+	d.sendToolResultFor(s, req, result)
 }
 
 // toolResponse is the wire reply to a tool request.
@@ -2828,17 +2888,20 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 	globalMemory, _ := readOptionalFile(globalMemoryPath)
 	projectMemory := readProjectMemory(projectPath)
 
-	workflowSources, err := readWorkflowSources(ctx, projectPath)
+	definitions, err := readProjectDefinitions(ctx, projectPath)
 	if err != nil {
 		return nil, err
 	}
-	workflows, workflowBytes := indexWorkflows(workflowSources)
-	presets, presetBytes := indexPresets(projectPath, workflowSources)
-	scenarios, scenarioBytes := indexScenarios(workflowSources)
+	workflows, workflowBytes := indexWorkflows(definitions)
+	presets, presetBytes := indexPresets(definitions)
+	scenarios, scenarioBytes := indexScenarios(definitions)
 	skills, skillBytes := indexSkills(projectPath)
 	repoMemories, repoMemoriesBytes := collectRepoMemories(projectPath)
-	heads := readRepoHeads(projectPath, discoverRepoSources(ctx, projectPath))
+	nestedRepos, nestedComplete := discoverRepoSourcesScan(ctx, projectPath)
+	heads := readRepoHeads(projectPath, nestedRepos)
 	states := repoStates(ctx, projectPath, heads)
+	forgeName, forgeApps, forgeVersion := snapshotForgeFacts(ctx, projectPath)
+	isGitRepo := checkoutIsGitRepo(projectPath, nestedRepos, nestedComplete)
 
 	version := hashBytes(
 		userConfigYAML,
@@ -2856,9 +2919,11 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		repoMemoriesBytes,
 		headsVersion(heads),
 		statesVersion(states),
+		forgeVersion,
+		gitRepoVersion(isGitRepo),
 	)
 
-	return &reliantv1.ProjectConfigSnapshot{
+	snapshot := &reliantv1.ProjectConfigSnapshot{
 		ProjectPath:           projectPath,
 		ConfigVersion:         version,
 		DaemonTimestampUnixMs: time.Now().UTC().UnixMilli(),
@@ -2878,7 +2943,10 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		ProjectMemoryMd: projectMemory,
 		RepoMemoriesMd:  repoMemories,
 		RepoStates:      states,
-	}, nil
+		IsGitRepo:       isGitRepo,
+	}
+	setSnapshotForgeFacts(snapshot, forgeName, forgeApps)
+	return snapshot, nil
 }
 
 // localMemoryFile is the personal, uncommitted companion of a reliant.md. It
@@ -2955,7 +3023,7 @@ func collectRepoMemories(projectPath string) (map[string][]byte, []byte) {
 				case carried:
 					md = prependMemory([]byte(fmt.Sprintf("This repo is also a Forge project: the Forge framework guide included with the `%s` repo's memory applies here too.", carrier)), md)
 				default:
-					md = prependMemory(framework, md)
+					md = prependMemory(markForgeGuide(framework), md)
 					carriers[forge] = rel
 				}
 			}
@@ -3149,53 +3217,15 @@ func buildSkillsIndex(projectPath string) ([]*reliantv1.IndexedSkill, []byte) {
 	return results, []byte(acc.String())
 }
 
-// workflowSource is one workflows directory a project syncs: the project
-// root's .reliant/workflows, or one nested repo's.
-type workflowSource struct {
-	// repo is the nested repo's slash-separated path relative to the project
-	// root, "" for the project root itself.
-	repo    string
-	layout  *workflowref.Layout
-	baseDir string
-}
-
-// readWorkflowSources reads the project's workflows directories — the project
-// root's .reliant/workflows, then each nested repo's (the same repos
-// reliant.md and skills are discovered in) — with the one locator the CLI
-// uses too (workflowref.ReadLayout), so the server indexes exactly the
-// workflows and scenarios `reliant workflow` sees on disk. The project root's
-// source is always first; nested repos follow in path order. Which of them a
-// bare name resolves to is the server's to decide (workflowref.Index).
-func readWorkflowSources(ctx context.Context, projectPath string) ([]workflowSource, error) {
-	root, err := readWorkflowSource(ctx, projectPath, "")
-	if err != nil {
-		return nil, err
-	}
-	sources := []workflowSource{root}
-	repos := append([]string(nil), discoverRepoSources(ctx, projectPath)...)
-	sort.Strings(repos)
-	for _, rel := range repos {
-		rel = filepath.ToSlash(filepath.Clean(rel))
-		if rel == "" || rel == "." {
-			continue
-		}
-		source, err := readWorkflowSource(ctx, projectPath, rel)
-		if err != nil {
-			return nil, err
-		}
-		sources = append(sources, source)
-	}
-	return sources, nil
-}
-
-func readWorkflowSource(ctx context.Context, projectPath, repo string) (workflowSource, error) {
-	sourceDir := filepath.Join(projectPath, filepath.FromSlash(repo))
-	baseDir := filepath.Join(sourceDir, filepath.FromSlash(workflowref.Dir))
-	layout, err := workflowref.ReadSourceLayout(ctx, sourceDir)
-	if err != nil {
-		return workflowSource{}, fmt.Errorf("read workflows in %s: %w", sourceDir, err)
-	}
-	return workflowSource{repo: repo, layout: layout, baseDir: baseDir}, nil
+// readProjectDefinitions indexes the project's workflows, presets and
+// scenarios: the project root's .reliant, then each nested repo's (the same
+// repos reliant.md and skills are discovered in), by the one rule the server
+// shares (definitionindex) and with the one locator the CLI uses
+// (workflowref), so the server indexes exactly the workflows and scenarios
+// `reliant workflow` sees on disk. Which of them a bare name resolves to is
+// the server's to decide (workflowref.Index).
+func readProjectDefinitions(ctx context.Context, projectPath string) (*definitionindex.Catalog, error) {
+	return definitionindex.ReadDir(ctx, projectPath, discoverRepoSources(ctx, projectPath))
 }
 
 // indexWorkflows syncs every project workflow file of every source with its
@@ -3203,136 +3233,69 @@ func readWorkflowSource(ctx context.Context, projectPath, repo string) (workflow
 // share, a name two repos share) are not resolved here: the server indexes the
 // files with workflowref, as the CLI does, and reports them where a ref or the
 // workflow list meets them.
-func indexWorkflows(sources []workflowSource) ([]*reliantv1.IndexedWorkflow, []byte) {
+func indexWorkflows(catalog *definitionindex.Catalog) ([]*reliantv1.IndexedWorkflow, []byte) {
 	var results []*reliantv1.IndexedWorkflow
 	acc := strings.Builder{}
-
-	for _, src := range sources {
-		for _, e := range src.layout.Workflows.Entries() {
-			rel := workflowref.RelativePath(src.repo, e.Path)
-			st, err := os.Stat(filepath.Join(src.baseDir, filepath.FromSlash(e.Path)))
-			if err != nil {
-				continue
-			}
-			h := hashBytes(e.Content)
-			results = append(results, &reliantv1.IndexedWorkflow{
-				Slug:         e.Slug,
-				Name:         e.Name,
-				RelativePath: rel,
-				ContentHash:  h,
-				MtimeUnixMs:  st.ModTime().UTC().UnixMilli(),
-				YamlContent:  e.Content,
-			})
-			acc.WriteString(rel)
-			acc.WriteString(":")
-			acc.WriteString(h)
-			acc.WriteString(";")
-		}
+	for _, w := range catalog.Workflows {
+		results = append(results, &reliantv1.IndexedWorkflow{
+			Slug:         w.Slug,
+			Name:         w.Name,
+			RelativePath: w.RelativePath,
+			ContentHash:  w.ContentHash,
+			MtimeUnixMs:  w.ModTime.UTC().UnixMilli(),
+			YamlContent:  w.Content,
+		})
+		writeVersionEntry(&acc, w.RelativePath, w.ContentHash)
 	}
 	return results, []byte(acc.String())
 }
 
 // indexPresets syncs the presets of the project root's .reliant/presets and of
-// every nested repository's, as workflows are (readWorkflowSources), each with
-// its project-relative path. A name two repos share is not resolved here: the
-// server addresses a nested preset as "<repo>/<name>" and lets the root shadow
-// the repos (config.FindStoredPresetByName).
-func indexPresets(projectPath string, sources []workflowSource) ([]*reliantv1.IndexedPreset, []byte) {
+// every nested repository's, as workflows are, each with its project-relative
+// path. A name two repos share is not resolved here: the server addresses a
+// nested preset as "<repo>/<name>" and lets the root shadow the repos
+// (config.FindStoredPresetByName).
+func indexPresets(catalog *definitionindex.Catalog) ([]*reliantv1.IndexedPreset, []byte) {
 	var results []*reliantv1.IndexedPreset
 	acc := strings.Builder{}
-
-	repos := []string{""}
-	for _, src := range sources {
-		if src.repo != "" {
-			repos = append(repos, src.repo)
-		}
+	for _, p := range catalog.Presets {
+		results = append(results, &reliantv1.IndexedPreset{
+			Name:         p.Name,
+			RelativePath: p.RelativePath,
+			ContentHash:  p.ContentHash,
+			MtimeUnixMs:  p.ModTime.UTC().UnixMilli(),
+			YamlContent:  p.Content,
+		})
+		writeVersionEntry(&acc, p.RelativePath, p.ContentHash)
 	}
-	for _, repo := range repos {
-		baseDir := filepath.Join(projectPath, filepath.FromSlash(repo), ".reliant", "presets")
-		for _, path := range listYAMLFiles(baseDir) {
-			rel, err := filepath.Rel(projectPath, path)
-			if err != nil {
-				continue
-			}
-			st, err := os.Stat(path)
-			if err != nil {
-				continue
-			}
-			blob, _ := os.ReadFile(path)
-			name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-			h := hashBytes(blob)
-			results = append(results, &reliantv1.IndexedPreset{
-				Name:         name,
-				RelativePath: filepath.ToSlash(rel),
-				ContentHash:  h,
-				MtimeUnixMs:  st.ModTime().UTC().UnixMilli(),
-				YamlContent:  blob,
-			})
-			acc.WriteString(filepath.ToSlash(rel))
-			acc.WriteString(":")
-			acc.WriteString(h)
-			acc.WriteString(";")
-		}
-	}
-
 	return results, []byte(acc.String())
 }
 
 // indexScenarios syncs scenarios under the same address as their workflow.
 // A cross-repo collision must not attach one repo's scenarios to another's.
-func indexScenarios(sources []workflowSource) ([]*reliantv1.IndexedScenario, []byte) {
-	root := sources[0]
-	repos := map[string]*workflowref.Layout{}
-	for _, src := range sources[1:] {
-		repos[src.repo] = src.layout
-	}
-	layout := workflowref.MergeLayouts(root.layout, repos)
-	baseDir := root.baseDir
-	results := make([]*reliantv1.IndexedScenario, 0, len(layout.Scenarios))
+func indexScenarios(catalog *definitionindex.Catalog) ([]*reliantv1.IndexedScenario, []byte) {
+	results := make([]*reliantv1.IndexedScenario, 0, len(catalog.Scenarios))
 	acc := strings.Builder{}
-
-	for _, sc := range layout.Scenarios {
-		rel := workflowref.RelativePath(sc.Repo, sc.Path)
-		st, err := os.Stat(filepath.Join(baseDir, filepath.FromSlash(workflowref.FilePath(sc.Repo, sc.Path))))
-		if err != nil {
-			continue
-		}
-		h := hashBytes(sc.Content)
+	for _, sc := range catalog.Scenarios {
 		results = append(results, &reliantv1.IndexedScenario{
 			WorkflowSlug: sc.WorkflowSlug,
 			Name:         sc.Name,
-			RelativePath: rel,
-			ContentHash:  h,
-			MtimeUnixMs:  st.ModTime().UTC().UnixMilli(),
+			RelativePath: sc.RelativePath,
+			ContentHash:  sc.ContentHash,
+			MtimeUnixMs:  sc.ModTime.UTC().UnixMilli(),
 			YamlContent:  sc.Content,
 		})
-		acc.WriteString(rel)
-		acc.WriteString(":")
-		acc.WriteString(h)
-		acc.WriteString(";")
+		writeVersionEntry(&acc, sc.RelativePath, sc.ContentHash)
 	}
-
 	return results, []byte(acc.String())
 }
 
-func listYAMLFiles(root string) []string {
-	var files []string
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			return nil
-		}
-		ext := strings.ToLower(filepath.Ext(path))
-		if ext != ".yaml" && ext != ".yml" {
-			return nil
-		}
-		files = append(files, path)
-		return nil
-	})
-	sort.Strings(files)
-	return files
+// writeVersionEntry adds one file to a snapshot version's input.
+func writeVersionEntry(acc *strings.Builder, rel, hash string) {
+	acc.WriteString(rel)
+	acc.WriteString(":")
+	acc.WriteString(hash)
+	acc.WriteString(";")
 }
 
 func readOptionalFile(path string) ([]byte, error) {

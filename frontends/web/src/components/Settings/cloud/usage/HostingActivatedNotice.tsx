@@ -58,7 +58,7 @@ export function HostingActivatedNotice({ orgId, onDismiss }: { orgId: string; on
       <div className="flex items-start gap-2">
         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success-ink" aria-hidden="true" />
         <div className="space-y-1">
-          <p className="text-ui font-medium text-foreground">App hosting billing is active</p>
+          <p className="text-ui font-medium text-foreground">Reliant Cloud billing is active</p>
           {queued.length > 0 ? (
             <>
               <p className="text-ui text-muted-foreground">These deploys were waiting on billing and now go out on their own. Nothing needs to be re-run:</p>

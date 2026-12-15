@@ -23,12 +23,14 @@ import { AlertTriangle, CheckCircle2, CircleDashed, RefreshCw, XCircle } from "l
 
 import Button from "@/components/forge-ui/button";
 import Card from "@/components/forge-ui/card";
+import Link from "@/components/forge-ui/link";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { useChangeReadout } from "@/hooks/changes-queries";
 import type { Change, ChangeReadout, ChangeReadoutArm, ChangeReadoutVerdict } from "@/services/controlPlane/changes/changesTypes";
 import { describeChangeError, readoutErrorKind, type ReadoutErrorKind } from "@/services/controlPlane/changes/errors";
 
 import { tokenColor } from "../Observability/charts/chartPalette";
+import { rateScale } from "./changeModel";
 
 const VERDICTS: Record<ChangeReadoutVerdict, { label: string; icon: typeof CheckCircle2; iconClass: string; textClass: string }> = {
   treatment_better: { label: "The new version is better", icon: CheckCircle2, iconClass: "text-success", textClass: "text-success-ink" },
@@ -65,7 +67,7 @@ const pct = (rate: number) => `${(rate * 100).toFixed(1)}%`;
 const points = (v: number) => `${v >= 0 ? "+" : "\u2212"}${Math.abs(v * 100).toFixed(1)}`;
 const when = (d: Date | null) => (d ? d.toLocaleString() : "the start of the run");
 
-export function ChangeResults({ change }: { change: Change }) {
+export function ChangeResults({ change, eventsHref }: { change: Change; eventsHref?: string }) {
   const id = useId();
   const readout = useChangeReadout(change);
 
@@ -75,12 +77,12 @@ export function ChangeResults({ change }: { change: Change }) {
   } else if (readout.error) {
     const kind = readoutErrorKind(readout.error);
     body = (
-      <p className="text-sm text-ink-muted" data-testid={`results-${kind}`}>
+      <p className="text-ui text-ink-muted" data-testid={`results-${kind}`}>
         {kind === "other" ? describeChangeError(readout.error) : REFUSALS[kind]}
       </p>
     );
   } else if (readout.data) {
-    body = <ReadoutView readout={readout.data} />;
+    body = <ReadoutView readout={readout.data} eventsHref={eventsHref} />;
   }
 
   return (
@@ -100,12 +102,12 @@ export function ChangeResults({ change }: { change: Change }) {
   );
 }
 
-function ReadoutView({ readout }: { readout: ChangeReadout }) {
+function ReadoutView({ readout, eventsHref }: { readout: ChangeReadout; eventsHref?: string }) {
   const verdict = VERDICTS[readout.verdict];
   const Icon = verdict.icon;
   const srmFailed = readout.verdict === "srm_failed";
   const metric = readout.metric;
-  const scaleMax = Math.max(0.01, ...readout.arms.map((arm) => arm.ciHigh)) * 1.1;
+  const scale = rateScale(readout.arms);
 
   return (
     <div className="space-y-4">
@@ -116,22 +118,28 @@ function ReadoutView({ readout }: { readout: ChangeReadout }) {
           {readout.verdict === "treatment_better" && readout.bestVariant && <span className="font-mono">({readout.bestVariant})</span>}
         </p>
         {srmFailed && (
-          <p className="text-sm text-ink">
+          <p className="text-ui text-ink">
             The number of people in each version doesn't match the planned split, so assignment or its recording is broken. Don't act on any difference below until that is fixed.
             {readout.srm.unplannedVariants.length > 0 && ` People were assigned versions the split doesn't have: ${readout.srm.unplannedVariants.join(", ")}.`}
           </p>
         )}
-        {readout.verdict === "inconclusive" && readout.reason && <p className="text-sm text-ink-muted">{REASONS[readout.reason]}</p>}
-        <p className="text-meta text-ink-muted" data-testid="results-window">
+        {readout.verdict === "inconclusive" && readout.reason && <p className="text-ui text-ink-muted">{REASONS[readout.reason]}</p>}
+        <p className="text-ui text-ink-muted" data-testid="results-window">
           {`Counting from ${when(readout.readoutStart)} to ${END_REASONS[readout.readoutEndReason] ?? "now"}`}
           {readout.readoutEndReason && readout.readoutEndReason !== "now" && readout.readoutEnd ? ` (${readout.readoutEnd.toLocaleString()})` : ""}
           {". "}
           <span className="font-medium text-ink">{readout.final ? "Final." : "Still collecting."}</span>
         </p>
         {metric && (
-          <p className="text-meta text-ink-muted">
+          <p className="text-ui text-ink-muted">
             {`Success: `}
-            <span className="font-mono">{metric.event}</span>
+            {eventsHref ? (
+              <Link href={eventsHref} className="font-mono text-ink underline decoration-ink-subtle underline-offset-2 hover:decoration-ink" title="See this event on Events & metrics">
+                {metric.event}
+              </Link>
+            ) : (
+              <span className="font-mono text-ink">{metric.event}</span>
+            )}
             {metric.prop ? ` where ${metric.prop} = ${metric.propValue}` : ""}
             {` within ${metric.windowHours} hours, at least ${metric.minSamplePerArm.toLocaleString()} people per version, ${Math.round((1 - readout.alpha) * 100)}% confidence.`}
           </p>
@@ -139,7 +147,7 @@ function ReadoutView({ readout }: { readout: ChangeReadout }) {
       </div>
 
       <table className="w-full text-left text-ui" aria-label="Results by version">
-        <thead className="text-meta text-ink-muted">
+        <thead className="text-ui text-ink-muted">
           <tr className="border-b border-border">
             <th scope="col" className="py-1.5 pr-4 font-medium">Version</th>
             <th scope="col" className="py-1.5 pr-4 font-medium">Assigned</th>
@@ -154,13 +162,13 @@ function ReadoutView({ readout }: { readout: ChangeReadout }) {
             <tr key={arm.variant} className="border-b border-border-subtle last:border-0" data-testid={`results-arm-${arm.variant}`}>
               <td className="py-1.5 pr-4">
                 <span className="font-mono text-ink">{arm.variant}</span>
-                {arm.weightBp > 0 && <span className="ml-1.5 text-meta text-ink-muted">{`${arm.weightBp / 100}% planned`}</span>}
+                {arm.weightBp > 0 && <span className="ml-1.5 text-ink-muted">{`${arm.weightBp / 100}% planned`}</span>}
               </td>
               <td className="py-1.5 pr-4 text-ink">{arm.assigned.toLocaleString()}</td>
               <td className="py-1.5 pr-4 text-ink">{arm.windowComplete.toLocaleString()}</td>
               <td className="py-1.5 pr-4 text-ink">{arm.conversions.toLocaleString()}</td>
               <td className="py-1.5 pr-4">
-                <RateCell arm={arm} scaleMax={scaleMax} />
+                <RateCell arm={arm} scale={scale} />
               </td>
               <td className="py-1.5 text-ink-muted">{arm.pending.toLocaleString()}</td>
             </tr>
@@ -183,7 +191,7 @@ function ReadoutView({ readout }: { readout: ChangeReadout }) {
         </ul>
       )}
 
-      <div className="space-y-1 text-meta text-ink-muted">
+      <div className="space-y-1 text-ui text-ink-muted">
         {readout.srm.skipped && !srmFailed && <p>The split check hasn't run yet: too few people so far.</p>}
         {readout.conflicted > 0 && (
           <p data-testid="results-conflicted">{`${readout.conflicted.toLocaleString()} ${readout.conflicted === 1 ? "person was" : "people were"} shown more than one version and aren't counted in any.`}</p>
@@ -199,23 +207,23 @@ function ReadoutView({ readout }: { readout: ChangeReadout }) {
 }
 
 /** The rate, and its interval as a bar on a scale the versions share. */
-function RateCell({ arm, scaleMax }: { arm: ChangeReadoutArm; scaleMax: number }) {
-  const at = (v: number) => `${Math.min(100, Math.max(0, (v / scaleMax) * 100))}%`;
+function RateCell({ arm, scale }: { arm: ChangeReadoutArm; scale: { lo: number; hi: number } }) {
+  const at = (v: number) => `${Math.min(100, Math.max(0, ((v - scale.lo) / (scale.hi - scale.lo)) * 100))}%`;
   const none = arm.windowComplete === 0;
   return (
     <div className="flex items-center gap-2">
       <span className="w-12 text-ink">{none ? "\u2014" : pct(arm.rate)}</span>
       {!none && (
         <span
-          className="relative h-1.5 w-24 rounded-full bg-surface-sunken"
+          className="relative h-2 w-32 rounded-full bg-surface-sunken"
           role="img"
           aria-label={`${pct(arm.rate)}, likely between ${pct(arm.ciLow)} and ${pct(arm.ciHigh)}`}
         >
           <span className="absolute inset-y-0 rounded-full" style={{ left: at(arm.ciLow), width: `calc(${at(arm.ciHigh)} - ${at(arm.ciLow)})`, background: tokenColor("--chart-1", 0.45) }} />
-          <span className="absolute top-1/2 h-2.5 w-0.5 -translate-y-1/2 rounded-full" style={{ left: at(arm.rate), background: tokenColor("--chart-1") }} />
+          <span className="absolute top-1/2 h-3.5 w-0.5 -translate-y-1/2 rounded-full" style={{ left: at(arm.rate), background: tokenColor("--chart-1") }} />
         </span>
       )}
-      {!none && <span className="text-meta text-ink-muted">{`${pct(arm.ciLow)}\u2013${pct(arm.ciHigh)}`}</span>}
+      {!none && <span className="text-meta tabular-nums text-ink-muted">{`${pct(arm.ciLow)}\u2013${pct(arm.ciHigh)}`}</span>}
     </div>
   );
 }

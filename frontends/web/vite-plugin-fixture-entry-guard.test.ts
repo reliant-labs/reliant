@@ -28,6 +28,18 @@ describe("fixtureEntryReport", () => {
     expect(fixtureEntryReport(bundle, ROOT, ["index"]).entries[0].fixtureModules).toEqual(["src/fixtures/shop/shopStory.ts"]);
   });
 
+  it("holds the public demo's layer (src/demoLayer) to the same rule", () => {
+    const bundle = {
+      "index-a.js": chunk("index-a.js", { isEntry: true, name: "index", imports: ["shared-b.js"], dynamicImports: ["layer-c.js"], moduleIds: [`${ROOT}/src/lib/demoLayer.ts`] }),
+      "shared-b.js": chunk("shared-b.js", { moduleIds: [`${ROOT}/src/components/Home.tsx`, `${ROOT}/src/demoLayer/Welcome.tsx`] }),
+      "layer-c.js": chunk("layer-c.js", { moduleIds: [`${ROOT}/src/demoLayer/install.ts`, `${ROOT}/src/demoLayer/nav.ts`] }),
+    };
+    const report = fixtureEntryReport(bundle, ROOT, ["index"]);
+    // lib/demoLayer.ts is the entry-safe switch, not the layer.
+    expect(report.entries[0].fixtureModules).toEqual(["src/demoLayer/Welcome.tsx"]);
+    expect(report.lazyFixtureChunks).toEqual([{ fileName: "layer-c.js", bytes: 10, fixtureModules: 2 }]);
+  });
+
   it("checks only the named entries (the demo's own entry is a fixture shell)", () => {
     const bundle = { "demo-a.js": chunk("demo-a.js", { isEntry: true, name: "demo", moduleIds: [`${ROOT}/src/fixtures/shop/index.ts`] }) };
     expect(fixtureEntryReport(bundle, ROOT, ["index", "findBar"]).entries).toEqual([]);

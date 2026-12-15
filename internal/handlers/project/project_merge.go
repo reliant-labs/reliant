@@ -43,6 +43,9 @@ func (s *Service) mergeableProjects(ctx context.Context, userID, sourceID, targe
 	if orgKey(source.OrgID) != orgKey(target.OrgID) {
 		return nil, nil, core.ErrProjectMergeOtherOrg
 	}
+	if source.NoCheckout != target.NoCheckout {
+		return nil, nil, core.ErrProjectMergeCheckoutMode
+	}
 	return source, target, nil
 }
 
@@ -56,7 +59,7 @@ func (s *Service) ownWritableProject(ctx context.Context, userID, id string) (*d
 		}
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to load the project"))
 	}
-	if !authz.CanAccessPersonal(userID, p.UserID) {
+	if !authz.CanAccessPersonal(ctx, userID, p.UserID) {
 		return nil, core.ErrProjectNotFound
 	}
 	if err := authz.WriteProjectDenial(ctx, userID, p); err != nil {
@@ -64,6 +67,9 @@ func (s *Service) ownWritableProject(ctx context.Context, userID, id string) (*d
 			return nil, svcerr.WithCause(svcerr.Unavailable("could not verify organization membership; try again"), err)
 		}
 		return nil, svcerr.WithCause(core.ErrProjectNotFound, err)
+	}
+	if p.SystemGeneralChat {
+		return nil, svcerr.FailedPrecondition("regular chats are not a project")
 	}
 	return p, nil
 }

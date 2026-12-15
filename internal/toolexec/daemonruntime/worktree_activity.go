@@ -514,6 +514,25 @@ func selfAdmittedCommand(name string) bool {
 	}
 }
 
+// processRegistryReadCommand names the commands that only read the daemon's
+// in-memory background-process registry: its list, each process's status and
+// its captured output. They open no file and start nothing, so no worktree
+// finalization can conflict with them, and they need no admission. Admitted
+// with unknown scope like any unscoped command, they were refused while ANY
+// worktree on the machine finalized a recovery: 256 of 370 exec.bg_list
+// commands in prod over three days (2026-11-28 to 12-01), so the web's
+// process panel (BackgroundService/ListProcesses) mostly failed to load on a
+// machine whose reclaim sweep was busy. bg_kill and bg_touch act on
+// processes and stay admitted.
+func processRegistryReadCommand(name string) bool {
+	switch name {
+	case "exec.bg_list", "exec.bg_status", "exec.bg_output":
+		return true
+	default:
+		return false
+	}
+}
+
 // settlesOwnWorkspaceCommand names the commands whose handler, while admitted,
 // takes recovery leases of its own over the workspace it puts back:
 // worktree.ensure and worktree.recreate settle what an interrupted reclaim
@@ -545,7 +564,7 @@ func beginRecoveryCommand(ctx context.Context, name string, payload []byte) (con
 	if usesPathsCommand(name) {
 		noteWorktreeUse(string(payload))
 	}
-	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) {
+	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) || processRegistryReadCommand(name) {
 		return ctx, func() {}, nil
 	}
 	id, release, err := recoveryAdmissions.beginID(recoveryCommandPaths(name, payload))
@@ -575,6 +594,34 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 			paths = []string{req.Path}
 		}
 		return paths
+	}
+	if name == "worktree.create" {
+		// It writes the new checkout (worktreeCreatePath, under its
+		// workspace's root) and the repository it is added from: a fetch,
+		// a seed commit, the branch and the linked worktree's registration,
+		// all in that repository's checkout and git directories
+		// (gitCheckoutScope). Unscoped, creating a workspace was refused for
+		// as long as the reclaim sweep finalized ANY worktree on the
+		// machine, and on a busy machine gave up after minutes (obs
+		// 2144bc07: "busy finalizing another workspace's removal for over
+		// 2m30s"). A payload whose paths cannot be told stays unknown.
+		var req struct {
+			ProjectPath string `json:"project_path"`
+			WorkspaceID string `json:"workspace_id"`
+			SubPath     string `json:"sub_path"`
+		}
+		if json.Unmarshal(payload, &req) != nil || req.WorkspaceID == "" {
+			return nil
+		}
+		dest, err := worktreeCreatePath(req.WorkspaceID, req.SubPath)
+		if err != nil {
+			return nil
+		}
+		repo := gitCheckoutScope(req.ProjectPath)
+		if repo == nil {
+			return nil
+		}
+		return append([]string{dest}, repo...)
 	}
 	if field, ok := singleCheckoutCommandField[name]; ok {
 		// It runs git (or gh) in the one checkout it names and writes there
@@ -611,15 +658,21 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		if json.Unmarshal(payload, &req) == nil {
 			switch name {
 			case "fs.read_file", "fs.read_binary_file", "fs.pdf_page_count", "fs.read_pdf_pages", "fs.write_file", "fs.write_binary_file", "fs.create_binary_file", "fs.patch_file", "fs.stat", "fs.list_dir", fsListMachineDirCommand, "fs.mkdir", "fs.delete", "fs.get_tree",
-				daemon.UploadBeginCommand:
+				daemon.UploadBeginCommand, daemon.ReadRangeCommand, daemon.ArchivePrepareCommand:
 				if req.Path != "" {
 					paths = []string{req.Path}
 				}
-			case daemon.UploadChunkCommand, daemon.UploadCommitCommand, daemon.UploadAbortCommand, daemon.UploadStatusCommand:
+			case daemon.UploadChunkCommand, daemon.UploadCommitCommand, daemon.UploadAbortCommand, daemon.UploadStatusCommand,
+				daemon.ArchiveStatusCommand, daemon.ArchiveReadCommand, daemon.ArchiveReleaseCommand,
+				daemon.UserUploadBeginCommand:
 				// A session is bound to the workspace root it was begun
 				// for (its handlers refuse any other), and the only place
 				// it writes outside the staging directory is the commit's
-				// destination, inside that root.
+				// destination, inside that root. A folder archive is bound
+				// to its root the same way, and its commands touch only
+				// the archive directory. A user upload's session is also
+				// bound to its root; its file goes to the uploads folder,
+				// which no worktree recovery touches.
 				if req.Root != "" {
 					paths = []string{req.Root}
 				}

@@ -28,8 +28,8 @@
 #
 # Red also covers a run that succeeded while the update feeds clients poll
 # (latest-mac.yml, latest.yml, latest-linux.yml) still serve an older version.
-# release.yml's Finalize already fails when a manifest is MISSING, but it never
-# reads one, and it only warns when the CDN purge is refused.
+# Publishing already fails when a manifest is MISSING, but nothing else reads
+# one.
 #
 # Passed over: workflow_dispatch runs of release.yml (dry runs and rebuilds,
 # not releases) and cancelled runs (no verdict; the previous one stands). A
@@ -101,8 +101,8 @@ jobs:
       # --with-run: the run that fired this counts even if `gh run list` has not
       # caught up with its completion yet.
       #
-      # --feed-wait 600: this starts seconds after Finalize purged the CDN, so a
-      # green run re-reads the feeds for up to 10 minutes before calling them
+      # --feed-wait 600: this starts seconds after the feeds were uploaded, and
+      # the edge keeps a feed for its max-age (60s), so a green run re-reads the feeds for up to 10 minutes before calling them
       # stale. A run that is red anyway does not wait. Applies to every event,
       # so a scheduled audit that lands just after a release cannot flap the
       # issue open.

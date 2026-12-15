@@ -4,8 +4,10 @@ package memtemp
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
+	"time"
 )
 
 // deadPID is above Linux's pid_max ceiling (2^22), so no process has it.
@@ -41,7 +43,9 @@ func TestDirIsRemovedWithItsTest(t *testing.T) {
 }
 
 // Reap removes what a dead test process left and nothing else: not a live
-// process's directory, not one whose name is not Dir's, not a file.
+// process's directory, not one whose name is not Dir's, not a file, and not a
+// fresh one from another pid namespace (whose pids read as dead from here) or
+// one named before Dir recorded the namespace.
 func TestReapRemovesOnlyDeadProcessesDirectories(t *testing.T) {
 	if alive(deadPID) {
 		t.Skip("this platform cannot tell a dead pid from a live one; Dir never reaps here")
@@ -54,19 +58,36 @@ func TestReapRemovesOnlyDeadProcessesDirectories(t *testing.T) {
 		}
 		return p
 	}
-	dead := mk(prefix + strconv.Itoa(deadPID) + "-abc")
-	live := mk(prefix + strconv.Itoa(os.Getpid()) + "-abc")
-	foreign := mk("someone-elses-" + strconv.Itoa(deadPID) + "-abc")
-	noPID := mk(prefix + "notapid-abc")
-	file := filepath.Join(base, prefix+strconv.Itoa(deadPID)+"-file")
+	stale := func(p string) string {
+		old := time.Now().Add(-staleAfter - time.Hour)
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	here := prefix + "ns" + pidNamespace() + "-"
+	other := prefix + "ns" + pidNamespace() + "1-"
+	dead := mk(here + strconv.Itoa(deadPID) + "-abc")
+	live := mk(here + strconv.Itoa(os.Getpid()) + "-abc")
+	otherNS := mk(other + strconv.Itoa(deadPID) + "-abc")
+	staleOtherNS := stale(mk(other + strconv.Itoa(deadPID) + "-def"))
+	legacy := mk(prefix + strconv.Itoa(deadPID) + "-abc")
+	staleLegacy := stale(mk(prefix + strconv.Itoa(deadPID) + "-def"))
+	foreign := stale(mk("someone-elses-" + strconv.Itoa(deadPID) + "-abc"))
+	noPID := stale(mk(prefix + "notapid-abc"))
+	file := filepath.Join(base, here+strconv.Itoa(deadPID)+"-file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	if got := Reap(base); len(got) != 1 || got[0] != dead {
-		t.Errorf("Reap removed %v, want only %s", got, dead)
+	got := Reap(base)
+	slices.Sort(got)
+	want := []string{dead, staleOtherNS, staleLegacy}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("Reap removed %v, want only %v", got, want)
 	}
-	for _, p := range []string{live, foreign, noPID, file} {
+	for _, p := range []string{live, otherNS, legacy, foreign, noPID, file} {
 		if _, err := os.Stat(p); err != nil {
 			t.Errorf("%s was removed: %v", filepath.Base(p), err)
 		}

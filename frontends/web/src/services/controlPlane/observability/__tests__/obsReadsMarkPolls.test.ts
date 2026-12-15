@@ -83,7 +83,7 @@ const READS: Record<string, Read> = {
 };
 
 /** Server-side reads the console does not make yet (readSlots.ts says so of each). */
-const NOT_CALLED = new Set(["getDashboards", "getUserActivity", "exportPGOProfile", "getManagedDatabaseMetrics"]);
+const NOT_CALLED = new Set(["getDashboards", "getUserActivity", "exportPGOProfile", "getManagedDatabaseMetrics", "listAISessions"]);
 
 function controlPlane() {
   const arrivals = new Map<string, string | null>();

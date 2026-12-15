@@ -17,7 +17,7 @@
  * (handlers/defaults.ts); these say what shop's console is ABOUT.
  *
  * Read-only by construction: every handler here is a read (the transport
- * refuses the rest first, demoTransport.ts), and secrets are NAMES only. No
+ * refuses the rest first, SHOP_SERVE), and secrets are NAMES only. No
  * value, digest of a value, or anything like one is in this file.
  *
  * Times are relative to the page load, so the data never looks stale.
@@ -748,6 +748,9 @@ export function consoleScenarioHandlers({ app }: PackScope = DEMO_SCOPE): MockHa
           };
         },
         listGates: () => ({ gates: [] }),
+        // shop is live and staying: no deletion is scheduled. (forge's generated default fills every field, which
+        // reads as a deletion whose purge has started: the Overview's "shop is being purged" banner.)
+        getAppDeletion: () => ({}),
       }),
     ),
     ...completed(

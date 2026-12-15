@@ -5,11 +5,8 @@
  * the app they are mounted in: the Reliant project that declares the forge app,
  * and the signed-in user shown in the rail.
  *
- * One module so the forge demo's bundle can replace it whole: its twin,
- * consoleHost.demo.ts, has no Reliant projects and no sign-in, and the demo
- * build substitutes it (vite-plugin-demo-bundle.ts, "demo twins"), which keeps
- * the auth store, Supabase and the project and chat stores out of that bundle.
- * Keep the two files' exports the same.
+ * One module, so the layouts reach the auth store, Supabase and the project
+ * and chat stores only through it.
  */
 
 import { useEffect, useMemo } from "react";
@@ -60,8 +57,7 @@ export interface ConsoleReliantProject {
  * found when `select` (the page on screen is this app's console). `listed`
  * once the project list has answered (or failed): until then a forge name
  * matches nothing only because nothing is loaded yet. Both app hosts have
- * projects (the forge host mounts the one route tree, U6); the demo's build
- * has none and replaces this module (consoleHost.demo.ts).
+ * projects (the forge host mounts the one route tree, U6).
  *
  * `select` is false for the shell's nav, which draws an app's sections on
  * every page: a chat's page among them. There the URL's chat decides the

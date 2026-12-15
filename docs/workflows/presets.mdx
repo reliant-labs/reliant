@@ -78,14 +78,14 @@ See [LLM Guide](/reference/llm-guide) for complete details on model selection an
 
 ## Built-in Presets
 
-Reliant includes fifteen built-in presets. They are available immediately without configuration. Models are chosen by tag, so each resolves to whatever your providers offer: `flagship` is the best available, `moderate` is a balance of quality and cost, and `fast` is the quickest. Tools named `tag:...` are groups; `tag:coding:default` is the standard coding set (files, shell, search, web, planning).
+Reliant includes fifteen built-in presets. They are available immediately without configuration. Models are chosen by tag, so each resolves to whatever your providers offer: `flagship` is the best available, `moderate` is a balance of quality and cost, and `fast` is the quickest. Tools named `tag:...` are groups; `tag:coding:default` is the standard coding set (files, shell, search, web, planning), and `tag:coding:core` is the part of it a coding agent uses on most turns (files, shell, `code_context`, `skill`, `ask_user`). The presets that list `tag:coding:core` start with it and load the rest of `tag:coding:default` on demand with `load_tool`.
 
 | Preset | Model | Key tools | Purpose |
 |--------|-------|-----------|---------|
-| `general` | flagship | `tag:coding:default` | Versatile coding assistant with a discovery-first approach. Can spawn most of the other presets. |
+| `general` | flagship | `tag:coding:core` | Versatile coding assistant with a discovery-first approach. Can spawn most of the other presets. |
 | `researcher` | flagship | `tag:shell`, `tag:web`, `view`, `code_context` | Codebase investigation and analysis. For understanding, not changing. |
 | `planner` | flagship | `view`, `tag:shell`, `code_context`, `create_plan` | Turns research into step-by-step implementation plans. Produces plans, not code. |
-| `implementer` | moderate | `tag:coding:default`, `prove_test` | Implements well-specified changes by following detailed instructions. |
+| `implementer` | moderate | `tag:coding:core`, `prove_test` | Implements well-specified changes by following detailed instructions. |
 | `code_reviewer` | flagship | `tag:shell`, `tag:web`, `view`, `code_context` | Code review orchestrator. Spawns reviewers and produces a unified report; does not modify code. |
 | `tester` | moderate | `view`, `write`, `save_attachment`, `edit`, `tag:shell`, `code_context`, `prove_test` | Builds test harnesses and writes unit, integration and end-to-end tests. |
 | `debug` | flagship | `view`, `tag:shell`, `code_context` | Debugging orchestrator. Coordinates research and testing to isolate a bug without fixing it. |
@@ -93,9 +93,9 @@ Reliant includes fifteen built-in presets. They are available immediately withou
 | `git` | fast | `tag:shell`, `view` | Commits, branching and version control. Loads the conflict-resolver skill for hard merges. |
 | `documentation` | moderate | `view`, `write`, `save_attachment`, `edit`, `tag:shell`, `fetch` | Narrative-driven technical writing. |
 | `ux` | flagship | `fetch`, `view`, `write`, `save_attachment`, `edit`, `tag:shell`, planning tools, `component_library`, browser tools | UI design and implementation, with a browser to check the result. |
-| `forge` | flagship | `tag:coding:default`, `ask_user`, `tag:web`, browser tools | General-purpose agent for Forge app generation, able to spawn all the others. |
-| `forge_implementer` | moderate | `tag:coding:default`, `component_library`, `prove_test` | Implements one seam of a Forge app, with the component library preloaded. Has no browser, by design. |
-| `migrate` | flagship | `tag:coding:default` | Guides the move from Claude Code, Cursor, Codex or Windsurf. Used by [Import](/guides/import). |
+| `forge` | flagship | `tag:coding:core`, `ask_user`, `tag:web`, browser tools | General-purpose agent for Forge app generation, able to spawn all the others. |
+| `forge_implementer` | moderate | `tag:coding:core`, `component_library`, `prove_test` | Implements one seam of a Forge app, with the component library preloaded. Has no browser, by design. |
+| `migrate` | flagship | `tag:coding:core` | Guides the move from Claude Code, Cursor, Codex or Windsurf. Used by [Import](/guides/import). |
 | `workflow_builder` | flagship | `tag:workflow`, `tag:shell`, `tag:web`, `skill`, `view` | Builds and edits workflows, with the `workflow-builder` skill loaded. Used by [Create a Workflow](/guides/create-a-workflow). |
 
 The table summarizes the preset files that ship in the Reliant source (`internal/workflow/builtin/presets/`). For a preset's complete tool list, spawn list and system prompt, open **Settings → Presets** and choose **View** on it.

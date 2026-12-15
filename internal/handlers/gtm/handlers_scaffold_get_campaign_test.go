@@ -32,7 +32,6 @@ func TestGetCampaign_Generated(t *testing.T) {
 					assert.Equal(t, "c1", in.ID)
 					return gtmsvc.CampaignDetail{
 						Campaign:  gtmsvc.Campaign{ID: "c1"},
-						Ideas:     []gtmsvc.Idea{{ID: "i1"}},
 						Items:     []gtmsvc.Item{{ID: "it1", Format: gtmsvc.FormatShortPost}},
 						Truncated: true,
 						Coverage: []gtmsvc.CoverageRow{{
@@ -43,7 +42,7 @@ func TestGetCampaign_Generated(t *testing.T) {
 				}
 			},
 			Check: func(t *testing.T, resp *connect.Response[pb.GetCampaignResponse]) {
-				assert.Equal(t, "i1", resp.Msg.GetIdeas()[0].GetId())
+				assert.Empty(t, resp.Msg.GetIdeas(), "deprecated: never set")
 				assert.Equal(t, pb.GtmItemFormat_GTM_ITEM_FORMAT_SHORT_POST, resp.Msg.GetItems()[0].GetFormat())
 				assert.True(t, resp.Msg.GetTruncated())
 				row := resp.Msg.GetCoverage()[0]

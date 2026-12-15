@@ -262,8 +262,29 @@ type DaemonConfig struct {
 	// security or emergency RestartRequested is not held. 0 installs at the
 	// first quiet moment.
 	AutoUpdateSoak *durationpb.Duration `protobuf:"bytes,38,opt,name=auto_update_soak,json=autoUpdateSoak,proto3" json:"auto_update_soak,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Per-tree Go build cache overlays (internal/proctree, gotreecache_linux.go).
+	// A command the daemon runs inside an agent worktree
+	// (~/.reliant/worktrees/<project>/<name>) or a chat's scratch tree
+	// (~/.reliant/scratch/<chat>/<agent>) builds into a GOCACHE of that tree's
+	// own, <the shared GOCACHE's parent>/go-build-trees/<tree>, when the
+	// machine's GOCACHEPROG is forge's `cache prog`: it still reads the shared
+	// trusted tier, and writes only the tree's overlay, which the daemon
+	// removes once the tree is gone or idle for a day. "on" turns it on; unset
+	// or "off" (the default since 2026-12-10) leaves every command on the
+	// shared GOCACHE, which forge's trim holds to its budget.
+	GoTreeCache string `protobuf:"bytes,39,opt,name=go_tree_cache,json=goTreeCache,proto3" json:"go_tree_cache,omitempty"`
+	// How long an auto-updating daemon waits for a quiet moment to install a
+	// staged release, counted from when the release may install (staged, and
+	// past its soak). After it, the daemon installs even while busy: it stops
+	// taking new tool calls (they are sent again after the restart), lets the
+	// running ones finish, and restarts in place; background processes survive
+	// the restart. It never cuts work off: if a call is still running at the
+	// drain's end, or a background process the restart would stop is running,
+	// it serves again and tries later. 0 waits for a quiet moment however long
+	// that takes.
+	AutoUpdateWithin *durationpb.Duration `protobuf:"bytes,40,opt,name=auto_update_within,json=autoUpdateWithin,proto3" json:"auto_update_within,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *DaemonConfig) Reset() {
@@ -548,6 +569,20 @@ func (x *DaemonConfig) GetAutoUpdateSoak() *durationpb.Duration {
 	return nil
 }
 
+func (x *DaemonConfig) GetGoTreeCache() string {
+	if x != nil {
+		return x.GoTreeCache
+	}
+	return ""
+}
+
+func (x *DaemonConfig) GetAutoUpdateWithin() *durationpb.Duration {
+	if x != nil {
+		return x.AutoUpdateWithin
+	}
+	return nil
+}
+
 // DaemonStatusConfig is `reliant daemon status`'s config.
 type DaemonStatusConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -638,6 +673,51 @@ func (x *DaemonStopConfig) GetInstance() *DaemonInstanceConfig {
 	return nil
 }
 
+// DaemonRestartConfig is `reliant daemon restart`'s config.
+type DaemonRestartConfig struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Instance      *DaemonInstanceConfig  `protobuf:"bytes,1,opt,name=instance,proto3" json:"instance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DaemonRestartConfig) Reset() {
+	*x = DaemonRestartConfig{}
+	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DaemonRestartConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DaemonRestartConfig) ProtoMessage() {}
+
+func (x *DaemonRestartConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DaemonRestartConfig.ProtoReflect.Descriptor instead.
+func (*DaemonRestartConfig) Descriptor() ([]byte, []int) {
+	return file_reliant_config_v1_daemon_config_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *DaemonRestartConfig) GetInstance() *DaemonInstanceConfig {
+	if x != nil {
+		return x.Instance
+	}
+	return nil
+}
+
 // DaemonLogsConfig is `reliant daemon logs`'s config.
 type DaemonLogsConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -648,7 +728,7 @@ type DaemonLogsConfig struct {
 
 func (x *DaemonLogsConfig) Reset() {
 	*x = DaemonLogsConfig{}
-	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[4]
+	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -660,7 +740,7 @@ func (x *DaemonLogsConfig) String() string {
 func (*DaemonLogsConfig) ProtoMessage() {}
 
 func (x *DaemonLogsConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[4]
+	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -673,7 +753,7 @@ func (x *DaemonLogsConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonLogsConfig.ProtoReflect.Descriptor instead.
 func (*DaemonLogsConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_daemon_config_proto_rawDescGZIP(), []int{4}
+	return file_reliant_config_v1_daemon_config_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *DaemonLogsConfig) GetInstance() *DaemonInstanceConfig {
@@ -694,7 +774,7 @@ type DaemonRegisterConfig struct {
 
 func (x *DaemonRegisterConfig) Reset() {
 	*x = DaemonRegisterConfig{}
-	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[5]
+	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -706,7 +786,7 @@ func (x *DaemonRegisterConfig) String() string {
 func (*DaemonRegisterConfig) ProtoMessage() {}
 
 func (x *DaemonRegisterConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[5]
+	mi := &file_reliant_config_v1_daemon_config_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -719,7 +799,7 @@ func (x *DaemonRegisterConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonRegisterConfig.ProtoReflect.Descriptor instead.
 func (*DaemonRegisterConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_daemon_config_proto_rawDescGZIP(), []int{5}
+	return file_reliant_config_v1_daemon_config_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *DaemonRegisterConfig) GetAccount() string {
@@ -740,7 +820,7 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\aaccount\x18\x02 \x01(\tB|\x82\xce\x18x\n" +
 	"\x18RELIANT_INSTANCE_ACCOUNT\x12\aaccount*SAccount (user id) this daemon runs as; selects among several accounts on one serverR\aaccount\x12\xa6\x01\n" +
 	"\tworkspace\x18\x03 \x01(\tB\x87\x01\x82\xce\x18\x82\x01\n" +
-	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xc61\n" +
+	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xc35\n" +
 	"\fDaemonConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance\x12\x9a\x01\n" +
 	"\vgateway_url\x18\x02 \x01(\tBy\x82\xce\x18u\n" +
@@ -822,14 +902,21 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\x15gate_trusted_go_cache\x18% \x01(\tB\xc0\x01\x82\xce\x18\xbb\x01\n" +
 	"$RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE*\x92\x01Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)R\x12gateTrustedGoCache\x12\x87\x02\n" +
 	"\x10auto_update_soak\x18& \x01(\v2\x19.google.protobuf.DurationB\xc1\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xb4\x01\n" +
-	"\x1fRELIANT_DAEMON_AUTO_UPDATE_SOAK\x1a\x024h*\x8c\x01Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)R\x0eautoUpdateSoak:\x1c\xca\xc1\x18\x18\n" +
+	"\x1fRELIANT_DAEMON_AUTO_UPDATE_SOAK\x1a\x024h*\x8c\x01Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)R\x0eautoUpdateSoak\x12\xcd\x01\n" +
+	"\rgo_tree_cache\x18' \x01(\tB\xa8\x01\x82\xce\x18\xa3\x01\n" +
+	"\x15RELIANT_GO_TREE_CACHE*\x89\x01Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on, or off (default)R\vgoTreeCache\x12\xaa\x02\n" +
+	"\x12auto_update_within\x18( \x01(\v2\x19.google.protobuf.DurationB\xe0\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xd3\x01\n" +
+	"!RELIANT_DAEMON_AUTO_UPDATE_WITHIN\x1a\x0330m*\xa8\x01How long an auto-updating daemon waits for a quiet moment before it installs a staged release while busy, letting running tool calls finish (0: wait for a quiet moment)R\x10autoUpdateWithin:\x1c\xca\xc1\x18\x18\n" +
 	"\areliant\x12\x06daemon\x12\x05start\"x\n" +
 	"\x12DaemonStatusConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1d\xca\xc1\x18\x19\n" +
 	"\areliant\x12\x06daemon\x12\x06status\"t\n" +
 	"\x10DaemonStopConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1b\xca\xc1\x18\x17\n" +
-	"\areliant\x12\x06daemon\x12\x04stop\"t\n" +
+	"\areliant\x12\x06daemon\x12\x04stop\"z\n" +
+	"\x13DaemonRestartConfig\x12C\n" +
+	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1e\xca\xc1\x18\x1a\n" +
+	"\areliant\x12\x06daemon\x12\arestart\"t\n" +
 	"\x10DaemonLogsConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1b\xca\xc1\x18\x17\n" +
 	"\areliant\x12\x06daemon\x12\x04logs\"\xd6\x01\n" +
@@ -850,28 +937,31 @@ func file_reliant_config_v1_daemon_config_proto_rawDescGZIP() []byte {
 	return file_reliant_config_v1_daemon_config_proto_rawDescData
 }
 
-var file_reliant_config_v1_daemon_config_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_reliant_config_v1_daemon_config_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_reliant_config_v1_daemon_config_proto_goTypes = []any{
 	(*DaemonInstanceConfig)(nil), // 0: reliant.config.v1.DaemonInstanceConfig
 	(*DaemonConfig)(nil),         // 1: reliant.config.v1.DaemonConfig
 	(*DaemonStatusConfig)(nil),   // 2: reliant.config.v1.DaemonStatusConfig
 	(*DaemonStopConfig)(nil),     // 3: reliant.config.v1.DaemonStopConfig
-	(*DaemonLogsConfig)(nil),     // 4: reliant.config.v1.DaemonLogsConfig
-	(*DaemonRegisterConfig)(nil), // 5: reliant.config.v1.DaemonRegisterConfig
-	(*durationpb.Duration)(nil),  // 6: google.protobuf.Duration
+	(*DaemonRestartConfig)(nil),  // 4: reliant.config.v1.DaemonRestartConfig
+	(*DaemonLogsConfig)(nil),     // 5: reliant.config.v1.DaemonLogsConfig
+	(*DaemonRegisterConfig)(nil), // 6: reliant.config.v1.DaemonRegisterConfig
+	(*durationpb.Duration)(nil),  // 7: google.protobuf.Duration
 }
 var file_reliant_config_v1_daemon_config_proto_depIdxs = []int32{
 	0, // 0: reliant.config.v1.DaemonConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	6, // 1: reliant.config.v1.DaemonConfig.background_idle_reap:type_name -> google.protobuf.Duration
-	6, // 2: reliant.config.v1.DaemonConfig.auto_update_soak:type_name -> google.protobuf.Duration
-	0, // 3: reliant.config.v1.DaemonStatusConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	0, // 4: reliant.config.v1.DaemonStopConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	0, // 5: reliant.config.v1.DaemonLogsConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	7, // 1: reliant.config.v1.DaemonConfig.background_idle_reap:type_name -> google.protobuf.Duration
+	7, // 2: reliant.config.v1.DaemonConfig.auto_update_soak:type_name -> google.protobuf.Duration
+	7, // 3: reliant.config.v1.DaemonConfig.auto_update_within:type_name -> google.protobuf.Duration
+	0, // 4: reliant.config.v1.DaemonStatusConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	0, // 5: reliant.config.v1.DaemonStopConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	0, // 6: reliant.config.v1.DaemonRestartConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	0, // 7: reliant.config.v1.DaemonLogsConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_reliant_config_v1_daemon_config_proto_init() }
@@ -885,7 +975,7 @@ func file_reliant_config_v1_daemon_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_config_v1_daemon_config_proto_rawDesc), len(file_reliant_config_v1_daemon_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

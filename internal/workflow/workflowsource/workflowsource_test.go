@@ -9,6 +9,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 	"github.com/stretchr/testify/assert"
@@ -275,4 +276,21 @@ func TestResolve_ProjectFirstReportsAnUnfinishedAccountDraft(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, workflowref.SourceProject, r.Source)
 	assert.Equal(t, `your account workflow "flow"`, r.Shadowed)
+}
+
+func TestChatOptionsAreTheRulesARunLoadsBy(t *testing.T) {
+	daemon, wf := "d1", "my-draft"
+	base := &core.Chat{UserID: "u", ProjectID: "p"}
+	assert.Equal(t, Options{UserID: "u", ProjectID: "p"}, ChatOptions(base))
+
+	auto := &core.Chat{UserID: "u", ProjectID: "p", Origin: core.ChatOriginAutomation, ActiveDaemonID: &daemon}
+	assert.Equal(t, Options{UserID: "u", ProjectID: "p", ProjectFirst: true, DaemonID: "d1"}, ChatOptions(auto))
+
+	noMachine := &core.Chat{UserID: "u", ProjectID: "p", ActiveDaemonID: &daemon, NoMachine: true}
+	assert.Empty(t, ChatOptions(noMachine).DaemonID)
+
+	test := &core.Chat{UserID: "u", ProjectID: "p", LaunchKind: string(core.TriggerEventKindBuilderTest), WorkflowName: &wf}
+	assert.Equal(t, "my-draft", ChatOptions(test).DraftRoot)
+	other := &core.Chat{UserID: "u", ProjectID: "p", WorkflowName: &wf}
+	assert.Empty(t, ChatOptions(other).DraftRoot, "only a builder test run loads a draft root")
 }

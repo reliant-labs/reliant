@@ -245,7 +245,7 @@ The [Gmail integration](/integrations/gmail) delivers each new inbox message as 
     `reliant workflow lint` reports `0 lint error(s), 0 warning(s)` once every ending has a scenario.
   </Step>
   <Step title="Enable it with no machine">
-    Commit the workflow, set `notify_to` to your address, and enable it. In the app: **Workflows → Library → email-triage → Enable**, with **Runs on** set to **No machine**. From a terminal:
+    Commit the workflow, or save it as one of your own in the builder (mark it complete). Saved as one of your own, it needs nothing synced from a machine. Set `notify_to` to your address and enable it. In the app: **Workflows → Library → email-triage → Enable**, with **Runs on** set to **No machine**. From a terminal:
 
     ```bash terminal
     reliant trigger activate --workflow email-triage --no-machine \

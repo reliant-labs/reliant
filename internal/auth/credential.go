@@ -230,6 +230,27 @@ func MachineCredentialRefusal() error {
 		ReasonMachineCredentialCannotDecide)
 }
 
+// RequireNotMachineBound refuses a machine-bound access token (MachineBound)
+// the decision action names, with the refusal approvals use
+// (ReasonMachineCredentialCannotDecide): a run executes with such a
+// credential, so it must never decide what its run is waiting on a person
+// for. Every other credential passes, a person's own access token included:
+// this is the gate for a decision a person may delegate to software they
+// hold (answering a question through the CLI or the SDK), not
+// RequireApprovalDecider's person-only rule.
+func RequireNotMachineBound(ctx context.Context, action string) error {
+	if CredentialFromContext(ctx) != CredentialAccessToken {
+		return nil
+	}
+	if p, ok := MachineTokenFromContext(ctx); ok && MachineBound(p) {
+		return svcerr.WithReason(svcerr.PermissionDenied(
+			"This credential belongs to a machine (a daemon), and a machine may never "+action+", "+
+				"whatever scopes it holds. Do it in the Reliant app or with a token you minted for yourself."),
+			ReasonMachineCredentialCannotDecide)
+	}
+	return nil
+}
+
 // MachineBound reports whether p is a credential a machine holds: bound to a
 // resource (a daemon, a port, a connector, an environment), holding every scope
 // (a daemon credential's wildcard), or carrying a daemon scope. A run executes
@@ -283,4 +304,32 @@ func RequireApprovalDecider(ctx context.Context, action string) error {
 			"(an API token or the CLI login included, whatever its scopes): open it in the Reliant app, "+
 			"on the web or desktop, to decide it."),
 		ReasonPersonRequired)
+}
+
+// ReasonEndUserSessionRequired is the error reason of a Reliant Engine
+// decision (EngineApprovalService Decide, Answer) made with anything but an
+// end-user session token (RequireEndUserDecider).
+const ReasonEndUserSessionRequired = "end_user_session_required"
+
+// RequireEndUserDecider is the one gate on deciding an approval or answering
+// a question through Reliant Engine (dev-docs/design/reliant-engine.md §4.4,
+// D4). In Engine, an end user's session is the analogue of a person's
+// browser session: it admits ONLY an end-user session token, a service
+// account's access token bound to one end user (EndUserID). Which end user's
+// rows it reaches is authz's (END USERS), per row.
+//
+// Everything else is refused, ReasonEndUserSessionRequired: the app key (the
+// same service account, unbound: an automated credential never approves its
+// own run), a person's session or access token (a person decides in the
+// Reliant app, RequireApprovalDecider), and every other credential.
+// reliant.v1's rule is untouched: RequireApprovalDecider still refuses
+// every access token, an end-user session included.
+func RequireEndUserDecider(ctx context.Context, action string) error {
+	if _, bound := EndUserID(ctx); bound && IsServiceAccount(ctx) && CredentialFromContext(ctx) == CredentialAccessToken {
+		return nil
+	}
+	return svcerr.WithReason(svcerr.PermissionDenied(
+		"Only the end user, with an end-user session token, can "+action+" through Reliant Engine. The app key never "+
+			"can, and a person decides in the Reliant app."),
+		ReasonEndUserSessionRequired)
 }

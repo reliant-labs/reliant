@@ -3,10 +3,10 @@
 /**
  * One sign-in session for every host under AUTH_COOKIE_DOMAIN.
  *
- * app.reliantlabs.io and forge.reliantlabs.io serve the same bundle and sign in
- * against the same GoTrue project, but supabase-js keeps its session in
- * localStorage, which is per ORIGIN: signing in on one host left the other
- * signed out (owner decision 2026-11-06: share it through a cookie on the
+ * Every host serving this bundle under the domain (app.reliantlabs.io, and a
+ * second host when one is configured: FORGE_APP_HOST) signs in against the
+ * same GoTrue project, but supabase-js keeps its session in localStorage,
+ * which is per ORIGIN: signing in on one host left the other signed out (owner decision 2026-11-06: share it through a cookie on the
  * parent domain instead of a one-time handoff).
  *
  * WHAT THIS MODULE PROVIDES, all of it wired by lib/supabase.ts:
@@ -126,8 +126,8 @@ export interface AuthStorageInputs {
   cookieDomain: string
   hostname: string
   protocol: string
-  /** True when this page load mounts the demo shell (the demo's own build, or ?shell=demo). */
-  demoShell: boolean
+  /** True when this page load is the public demo (lib/demoLayer.ts: fixture mode with DEMO_LAYER). */
+  publicDemo: boolean
 }
 
 /**
@@ -137,7 +137,7 @@ export interface AuthStorageInputs {
  * app://bundle origin has its own file storage; not a dev server), https (the
  * cookie is Secure), a configured domain the page is inside (so localhost and
  * preview hosts such as *.workspaces.reliantapi.com keep localStorage), and a
- * shell that is not the demo. The demo must never read or write the session:
+ * page that is not the public demo. The demo must never read or write the session:
  * it has no sign-in, and it is the one public page meant for anonymous
  * visitors.
  */
@@ -148,7 +148,7 @@ export function resolveAuthStorageMode(i: AuthStorageInputs): AuthStorageMode {
   if (!domain) return 'local'
   if (i.protocol !== 'https:') return 'local'
   const host = i.hostname.trim().toLowerCase()
-  if (i.demoShell) return 'local'
+  if (i.publicDemo) return 'local'
   return hostInCookieDomain(host, domain) ? 'shared-cookie' : 'local'
 }
 

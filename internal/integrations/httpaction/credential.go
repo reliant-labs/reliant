@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -24,6 +25,30 @@ type Credential interface {
 	// runner renders them into base_url and request templates as
 	// connection.params.<name>.
 	Params() map[string]string
+}
+
+// HostPolicy is an optional capability of a Credential: it says whether a
+// request to a URL may carry the credential, before any request exists. The
+// runner asks it of every redirect hop and pagination link, because Go copies
+// a request's headers (an X-Api-Key, say) onto a redirect without calling
+// Apply again. nil allows. A credential without it relies on Apply and the
+// runner's start-host pin.
+type HostPolicy interface {
+	AllowsURL(u *url.URL) error
+}
+
+// HostListBound is a HostPolicy whose AllowsURL is an explicit list of hosts
+// the credential may go to (a connection saved with allowed hosts), not merely
+// "https". The runner then lets that list, rather than the host the call
+// started at, decide where a redirect or pagination link may go. It embeds
+// HostPolicy because the list is only enforced through AllowsURL: a credential
+// that reports bound but has no policy would drop the start-host pin and put
+// nothing in its place, so the runner treats it as not bound. A credential that
+// does not say so, and a stacked one (whose step credential is held to the
+// start host), keeps the start-host pin.
+type HostListBound interface {
+	HostPolicy
+	HostListBound() bool
 }
 
 // RejectableCredential is a Credential that can be replaced when the provider
@@ -152,6 +177,11 @@ type CallSite struct {
 	// enforces) it is applied after the connection's. Either way the call is
 	// held to https and to the host it started at, as with a connection.
 	StepCredential Credential
+	// Attachments is the chat attachments the call may read and store, bound
+	// to the user the call acts for and the chat it runs in. Nil where the
+	// caller has none (a call outside any chat): an executor that needs it
+	// answers with a tool error saying so.
+	Attachments Attachments
 }
 
 // ConnectionParam is the action parameter that names a saved connection.
@@ -180,6 +210,7 @@ func (r *Runner) RunAuthenticated(ctx context.Context, m *reliantv1.IntegrationM
 }
 
 func (r *Runner) runAuthenticated(ctx context.Context, m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, params map[string]any, src CredentialSource, site CallSite) (*Result, error) {
+	ctx = withCallSite(ctx, site)
 	// The run's org may not allow this integration at all: refused before
 	// any credential is chosen, so no way of authenticating gets around it.
 	if gate, ok := src.(IntegrationGate); ok && site.RunID != "" {
@@ -194,7 +225,9 @@ func (r *Runner) runAuthenticated(ctx context.Context, m *reliantv1.IntegrationM
 	}
 	ref, _ := params[ConnectionParam].(string)
 	conn := m.GetConnection()
-	needs := len(conn.GetAuth()) > 0
+	// A `use` consumer (google_docs) declares no auth of its own: it is
+	// authenticated through the owning integration's connection.
+	needs := len(conn.GetAuth()) > 0 || conn.GetUse() != nil
 	switch {
 	case !needs && ref != "":
 		return nil, &CredentialError{Code: CodeInvalidArgument, Message: fmt.Sprintf("%s/%s does not accept a connection", m.GetId(), a.GetId())}
@@ -251,11 +284,49 @@ type stackedCredential struct{ conn, step Credential }
 func (c stackedCredential) ConnectionID() string      { return c.conn.ConnectionID() }
 func (c stackedCredential) Params() map[string]string { return c.conn.Params() }
 func (c stackedCredential) Scrub(s string) string     { return c.step.Scrub(c.conn.Scrub(s)) }
+
+// AllowsURL asks each credential that has a host policy; both must allow.
+func (c stackedCredential) AllowsURL(u *url.URL) error {
+	for _, cred := range []Credential{c.conn, c.step} {
+		if hp, ok := cred.(HostPolicy); ok {
+			if err := hp.AllowsURL(u); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (c stackedCredential) Apply(req *http.Request) error {
 	if err := c.conn.Apply(req); err != nil {
 		return err
 	}
 	return c.step.Apply(req)
+}
+
+// redirectAuditor is a Credential that audits each redirect hop it rides: the
+// client has followed a redirect with the credential's headers (and, for a 307
+// or 308, its body) without Apply running again. AuditRedirect records the
+// hop before the client sends it, and an error refuses the hop.
+type redirectAuditor interface {
+	AuditRedirect(next *http.Request) error
+}
+
+// AuditRedirect passes a redirect hop to the connection's credential, when it
+// audits them.
+func (c stackedCredential) AuditRedirect(next *http.Request) error {
+	if a, ok := c.conn.(redirectAuditor); ok {
+		return a.AuditRedirect(next)
+	}
+	return nil
+}
+
+// Observe tells the connection's credential how the request went, when it
+// wants to know (an audited connection records the response status).
+func (c stackedCredential) Observe(resp *http.Response, err error) {
+	if o, ok := c.conn.(interface{ Observe(*http.Response, error) }); ok {
+		o.Observe(resp, err)
+	}
 }
 
 // connectionVars is the `connection` template variable: the credential's
@@ -291,7 +362,11 @@ func scrubResult(cred Credential, res *Result) {
 	res.ConnectionID = cred.ConnectionID()
 	res.Content = cred.Scrub(res.Content)
 	if res.Data != nil {
-		if raw, err := json.Marshal(res.Data); err == nil {
+		data := res.Data
+		// Fail closed: scrubbing an encoded value in a JSON number can make
+		// the JSON invalid. Never retain the original, unscrubbed data.
+		res.Data = nil
+		if raw, err := json.Marshal(data); err == nil {
 			var clean map[string]any
 			if json.Unmarshal([]byte(cred.Scrub(string(raw))), &clean) == nil {
 				res.Data = clean
@@ -299,6 +374,35 @@ func scrubResult(cred Credential, res *Result) {
 		}
 	}
 }
+
+// scrubError removes the credential from err's text. A *CredentialError in
+// err's chain survives as a scrubbed copy (Code and Reason kept, Message and
+// cause scrubbed), so a caller can still branch on needs_reauth or
+// missing_scopes; nothing of the original, unscrubbed error is kept.
+func scrubError(cred Credential, err error) error {
+	var ce *CredentialError
+	if !errors.As(err, &ce) {
+		return errors.New(cred.Scrub(err.Error()))
+	}
+	clean := &CredentialError{Code: ce.Code, Reason: ce.Reason, Message: cred.Scrub(ce.Message)}
+	if ce.Err != nil {
+		// The cause's text only: it decides ErrorClass by being present.
+		clean.Err = errors.New(cred.Scrub(ce.Err.Error()))
+	}
+	if err == error(ce) {
+		return clean
+	}
+	return &scrubbedError{msg: cred.Scrub(err.Error()), credErr: clean}
+}
+
+// scrubbedError is an error wrapping a CredentialError, with both scrubbed.
+type scrubbedError struct {
+	msg     string
+	credErr *CredentialError
+}
+
+func (e *scrubbedError) Error() string { return e.msg }
+func (e *scrubbedError) Unwrap() error { return e.credErr }
 
 // Attributing is a Credential that speaks as someone other than the person
 // whose automation this is, and so must say whose it is: what the GitHub App's

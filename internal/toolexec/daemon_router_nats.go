@@ -920,14 +920,25 @@ type LocalConnectionChecker interface {
 	HasConnectedDaemonsForUser(userID string) bool
 }
 
-// IsDaemonOnline answers "is a daemon connected". With a nil selector that is
-// any of the user's daemons (daemonliveness.ReachableByUser); with a selector
-// it is the daemon(s) the selector names, per daemonliveness.Reachable.
+// IsDaemonOnline answers "is a daemon connected". A nil selector asks about
+// the machine a nil-selector send goes to (defaultSelector): the user's
+// default machine when they have one, else any of their daemons
+// (daemonliveness.ReachableByUser). With a selector it is the daemon(s) the
+// selector names, per daemonliveness.Reachable.
+//
+// Reading a nil selector as "any daemon" while sends go to the default
+// (reliant#2812) let run preflight and queued delivery report a run's machine
+// up because a different machine was, so the default was never woken and the
+// run's first command failed. MachineState reads the selector the same way.
 //
 // When no DB is configured (OSS single-replica) the router falls back to the
 // legacy NATS request-reply path, which enumerates and asks; otherwise the
 // daemonliveness package owns the answer.
 func (r *NATSDaemonRouter) IsDaemonOnline(ctx context.Context, userID string, selector *DaemonSelector) (bool, error) {
+	selector, err := r.defaultSelector(ctx, userID, selector)
+	if err != nil {
+		return false, err
+	}
 	if selector != nil {
 		return r.isSelectedDaemonOnline(ctx, userID, selector)
 	}
@@ -1847,7 +1858,16 @@ func (r *NATSDaemonRouter) SubscribeTerminalOutput(ctx context.Context, userID s
 	// after terminalOutputSendTimeout ends the session (TerminalOutputQueue);
 	// so does a subscription that NATS itself had to drop messages from as a
 	// slow consumer, the one loss the queue cannot see.
+	//
+	// opened is set once the first message carrying the gateway's trace
+	// context is recorded (recordStreamOpened): one span per session, linked
+	// to the gateway's forwarder, never one per chunk. The callback runs on
+	// this subscription's one goroutine, so it needs no lock.
+	opened := false
 	sub, err := r.nc.Subscribe(subject, func(msg *nats.Msg) {
+		if !opened {
+			opened = recordStreamOpened(ctx, msg, "nats.receive daemon.terminal.output")
+		}
 		if dropped, _ := msg.Sub.Dropped(); dropped > 0 {
 			r.terminalOutputOverflowed(ctx, msg.Sub, "nats", userID, sessionID, "dropped", dropped)
 			queue.Fail()
@@ -1935,7 +1955,13 @@ func (r *NATSDaemonRouter) SubscribeProcessOutput(ctx context.Context, userID st
 	ch := make(chan *ProcessOutputEvent, 128)
 	subject = processOutputSubject + "." + userID + "." + processID
 
+	// One span per subscription, on its first traced message, as for
+	// terminal output.
+	opened := false
 	sub, err := r.nc.Subscribe(subject, func(msg *nats.Msg) {
+		if !opened {
+			opened = recordStreamOpened(ctx, msg, "nats.receive daemon.process.output")
+		}
 		var evt ProcessOutputEvent
 		if err := json.Unmarshal(msg.Data, &evt); err != nil {
 			return
@@ -2027,7 +2053,14 @@ func (r *NATSDaemonRouter) EnqueueDaemonCommand(ctx context.Context, userID, com
 		// control-plane's natsio.SanitizeSubject. A raw daemonID with a '.',
 		// '>', '*' or ' ' would publish to a subject the consumer never matches.
 		subject := pendingSubjectPrefix + sanitizePendingSubjectToken(d.ID)
-		if _, pubErr := js.Publish(ctx, subject, envelope); pubErr != nil {
+		// The enqueuer's trace context rides the message headers, which
+		// JetStream stores with it, so the delivery — maybe much later, on
+		// another gateway — links back to this enqueue. Headers rather than
+		// an envelope field: an older gateway ignores them, and the
+		// envelope's JSON stays the contract control-plane also writes.
+		msg := &nats.Msg{Subject: subject, Data: envelope}
+		injectTraceHeaders(ctx, msg)
+		if _, pubErr := js.PublishMsg(ctx, msg); pubErr != nil {
 			logging.WarnContext(ctx, "EnqueueDaemonCommand: JetStream publish failed",
 				"userID", userID, "daemonID", d.ID, "subject", subject,
 				"commandType", commandType, "error", pubErr)

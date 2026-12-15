@@ -12,10 +12,8 @@ import (
 )
 
 // testdata/codex_models.json is the model catalog bundled with codex-tui
-// 0.169.0 — openai/codex codex-rs/models-manager/models.json at tag
-// rust-v0.169.0 (d32063f96c, fetched 2026-11-17; gpt-6.1-terra arrived in
-// 126a0ee9 on 2026-10-26; gpt-6.2-sol is served by the backend at 0.169.0 but
-// is in no bundled catalog yet, see its note in models.yaml) —
+// 0.177.4 — openai/codex codex-rs/models-manager/models.json at tag
+// rust-v0.177.4 (public release catalog; no account request) —
 // projected onto the fields this package and its tests read, plus the
 // release's client_version. Codex CLI deserializes that file and GET
 // /codex/models into the same type (codex_protocol::openai_models::
@@ -124,6 +122,21 @@ func TestParseCodexModels_ChatCatalogDoesNotDisableSeparateImageEndpoint(t *test
 	hidden, err := parseCodexModels([]byte(`{"models":[{"slug":"gpt-image-2.5-flare","visibility":"hide"}]}`))
 	require.NoError(t, err)
 	assert.True(t, hidden.For("gpt-image-2.5-flare").Disabled, "an explicit upstream refusal still wins")
+}
+
+func TestGPT63AstraAccountEntitlement(t *testing.T) {
+	report := recordedReport(t)
+	assert.False(t, report.For("gpt-6.3-astra").Disabled)
+	assert.Equal(t, []string{"low", "medium", "high", "xhigh", "max"}, report.For("gpt-6.3-astra").ThinkingLevels)
+	assert.Equal(t, 872000, report.For("gpt-6.3-astra").ContextWindow)
+
+	withoutEntitlement, err := parseCodexModels([]byte(`{"models":[{"slug":"gpt-6.2-astra","visibility":"list"}]}`))
+	require.NoError(t, err)
+	assert.True(t, withoutEntitlement.Authoritative)
+	assert.True(t, withoutEntitlement.For("gpt-6.3-astra").Disabled)
+	avail := registry.BuildAvailabilityFunc(models.MustGetRegistry(), map[string]registry.ProviderAvailability{"codex": withoutEntitlement})
+	_, err = models.MustGetRegistry().WithAvailability(avail).Resolve(models.ModelSelector{ID: "gpt-6.3-astra@codex"}, []string{"codex"})
+	assert.Error(t, err)
 }
 
 func TestParseCodexModels_HideDisablesACatalogModel(t *testing.T) {

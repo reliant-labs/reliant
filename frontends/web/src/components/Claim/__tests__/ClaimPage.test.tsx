@@ -127,10 +127,13 @@ beforeEach(() => {
   auth.loading = false
   auth.signOut.mockResolvedValue(undefined)
   auth.adoptSession.mockResolvedValue({ id: 'anon-1', is_anonymous: true })
+  // A /claim entry is the forge journey (lib/forgeJourney.ts); these blocks are Reliant's, the forge block below pins its own.
+  resetShellForTests('reliant')
   openLink()
 })
 
 afterEach(() => {
+  resetShellForTests()
   setTransport(null)
   window.history.replaceState(null, '', '/')
 })
@@ -817,7 +820,7 @@ describe('the control plane cannot be reached', () => {
   })
 })
 
-describe('in the forge shell (forge.reliantlabs.io)', () => {
+describe('in the forge shell (the forge journey)', () => {
   beforeEach(() => {
     resetShellForTests('forge')
     updatePendingClaim({ anonUserId: 'anon-1', project: 'storefront' })

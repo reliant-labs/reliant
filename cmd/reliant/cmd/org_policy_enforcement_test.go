@@ -69,7 +69,7 @@ func every(want orgpolicy.Enforcement) map[orgpolicy.Point]orgpolicy.Enforcement
 // RELIANT_ORGS_POLICY_ENFORCEMENT_<POINT>, the role loads its
 // ServerProcessConfig from it, and app.NewOrgPolicyResolver installs it as the
 // switch the point's enforcement reads. At the schema default, and in this
-// repo's dev and demo envs, each is audit (count, never refuse or change);
+// repo's dev env, each is audit (count, never refuse or change);
 // flipped in KCL, it is enforce or off.
 func TestOrgPolicyEnforcementSwitchReachesTheProcess(t *testing.T) {
 	testkit.Slow(t, "evaluates deploy/kcl through `forge env kcl eval`",
@@ -85,8 +85,6 @@ func TestOrgPolicyEnforcementSwitchReachesTheProcess(t *testing.T) {
 		{"worker_default", "worker", orgpolicy.EnforcementAudit},
 		{"dev_api", "api", orgpolicy.EnforcementAudit},
 		{"dev_worker", "worker", orgpolicy.EnforcementAudit},
-		{"demo_api", "api", orgpolicy.EnforcementAudit},
-		{"demo_worker", "worker", orgpolicy.EnforcementAudit},
 		{"api_enforce", "api", orgpolicy.EnforcementEnforce},
 		{"worker_enforce", "worker", orgpolicy.EnforcementEnforce},
 		{"api_off", "api", orgpolicy.EnforcementOff},

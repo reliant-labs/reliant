@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
+	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -52,11 +53,20 @@ type Deps struct {
 	// Projects resolves the project a machine reports by its path or remote
 	// (ProjectLookups, deps.go).
 	Projects ProjectLookups
+	// Access reads a project only when the machine's owner may write it: owner
+	// and org decided together (projectaccess).
+	Access projectaccess.Service
 	// Installs is the machine's checkout rows (ProjectDaemons, deps.go).
 	Installs ProjectDaemons
 	// Checkouts is the machine's checkout lock and detachments
 	// (store.ProjectDaemonDetachmentExtStore).
 	Checkouts MachineCheckouts
+	// Dismissals is the folders of the projects the user deleted
+	// (ProjectPathDismissals, deps.go): a machine's report of one creates no
+	// project. Without it a deleted project's folder is re-created as a
+	// project once its purge ran.
+	// forge:optional-dep
+	Dismissals ProjectPathDismissals
 	// Pools holds the machine pools and the durable labels a daemon declares.
 	Pools MachinePools
 	// UserUpdateHub forwards daemon heartbeats, list changes and local-model
@@ -84,6 +94,12 @@ type Deps struct {
 	// daemons to its daemon floor (version_floor.go). nil is no floor.
 	// forge:optional-dep
 	ClientVersions *configv1.ClientVersionPolicy
+	// Releases is the latest reliant release, which each attached daemon's
+	// build is held against: reliant_daemon_fleet_lag and the warning for a
+	// daemon far behind it (daemon_lag.go). Nil compares nothing: every
+	// daemon counts as unknown.
+	// forge:optional-dep
+	Releases LatestReleases
 }
 
 // ToolResultPublisher publishes a tool result to the worker waiting for it.
@@ -111,12 +127,14 @@ type UserUpdatePublisher interface {
 // LifecyclePublisher emits a daemon's daemon.v1.state.* lifecycle events.
 // *daemonstate.Publisher implements it.
 type LifecyclePublisher interface {
-	Connected(daemonID, userID, daemonType string, build daemonwire.Build)
-	Disconnected(daemonID, userID, daemonType string)
-	Activity(daemonID, userID, daemonType, reason string)
+	// Each carries ctx's trace context on the event, for a consumer to link
+	// to (daemonstate.Publisher.publish).
+	Connected(ctx context.Context, daemonID, userID, daemonType string, build daemonwire.Build)
+	Disconnected(ctx context.Context, daemonID, userID, daemonType string)
+	Activity(ctx context.Context, daemonID, userID, daemonType, reason string)
 	// UpgradeChanged publishes the upgrade state the daemon changed to, as
 	// an upgrade event (upgrade.go).
-	UpgradeChanged(daemonID, userID, daemonType string, upgrade daemonwire.Upgrade)
+	UpgradeChanged(ctx context.Context, daemonID, userID, daemonType string, upgrade daemonwire.Upgrade)
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -139,6 +157,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Projects == nil {
 		return fmt.Errorf("tools_daemon: Deps.Projects is required")
+	}
+	if d.Access == nil {
+		return fmt.Errorf("tools_daemon: Deps.Access is required")
 	}
 	if d.Installs == nil {
 		return fmt.Errorf("tools_daemon: Deps.Installs is required")
@@ -179,11 +200,17 @@ type Service struct {
 	// logMachineStats writes one machine health or machine volume line;
 	// logging.InfoContext, which tests replace to capture the lines.
 	logMachineStats func(ctx context.Context, msg string, args ...any)
+	// logFarBehind writes the warning for a daemon far behind the latest
+	// release (warnIfFarBehind); logging.WarnContext, which tests replace.
+	logFarBehind func(ctx context.Context, msg string, args ...any)
 
 	// nestedPasses is the nested-clone pass running for each connection and
 	// checkout on this gateway (cloneNestedReposAsync), under nestedMu.
 	nestedPasses map[nestedPassKey]*nestedPassState
 	nestedMu     sync.Mutex
+
+	// forgeFactsWait overrides the legacy poller's interval wait in tests.
+	forgeFactsWait func(context.Context, time.Duration) bool
 }
 
 // New creates a new tools_daemon service instance with the supplied Deps.
@@ -197,6 +224,7 @@ func New(deps Deps) (*Service, error) {
 	}
 	svc := newService(deps)
 	observability.SetDaemonFleetSource(svc.fleetBuilds)
+	observability.SetDaemonFleetLagSource(svc.fleetLag)
 	return svc, nil
 }
 
@@ -211,6 +239,7 @@ func newService(deps Deps) *Service {
 		now:         func() time.Time { return time.Now().UTC() },
 
 		logMachineStats: logging.InfoContext,
+		logFarBehind:    logging.WarnContext,
 	}
 }
 

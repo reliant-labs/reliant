@@ -16,11 +16,36 @@
  * the shop fixture pack, told for this name, every id it mints prefixed with
  * SAMPLE_ID_PREFIX. Every consumer reads the name from this module.
  *
- * This module imports nothing, so anything may read it (lib/sampleGuard.ts,
- * the live transport's backstop, included) without pulling in the pack.
+ * In FIXTURE MODE (lib/fixturesConfig.ts: the hosted preview, the visual
+ * harness) there is no person's data to keep apart: the whole world is the
+ * shop pack, and its app is FIXTURE_APP. The tour walks that app there
+ * (tourSampleApp), so it is on the console it is actually showing, and no
+ * scoped `sample_shop` is minted beside it.
+ *
+ * This module imports only lib/fixturesConfig.ts, which imports nothing, so
+ * anything may read it (lib/sampleGuard.ts, the live transport's backstop,
+ * included) without pulling in the pack.
  */
 
+import { isFixtureMode } from "@/lib/fixturesConfig";
+
 export const SAMPLE_APP = "sample_shop";
+
+/**
+ * The fixture world's own app: the project the shop pack tells its story for
+ * by default (fixtures/shop/handlers/scope.ts DEMO_PROJECT), in fixture mode
+ * and on the public demo host. The pack and the tour read it from here.
+ */
+export const FIXTURE_APP = "shop";
+
+/**
+ * The app the forge tour walks in the signed-in shell: the fixture world's own
+ * (FIXTURE_APP) in fixture mode, where every app is sample data, else the
+ * scoped sample (SAMPLE_APP), kept apart from the person's own apps.
+ */
+export function tourSampleApp(): string {
+  return isFixtureMode() ? FIXTURE_APP : SAMPLE_APP;
+}
 
 /** What the shell calls it where it names an app (the switcher, a breadcrumb). */
 export const SAMPLE_APP_LABEL = "shop (sample)";

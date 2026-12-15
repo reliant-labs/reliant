@@ -2,8 +2,11 @@
 package tools
 
 import (
+	"maps"
 	"regexp"
 	"strings"
+	"sync/atomic"
+	"testing"
 )
 
 // Tool name constants
@@ -280,12 +283,24 @@ const (
 	TagMCP       ToolTag = "mcp"       // All MCP tools
 	TagMedia     ToolTag = "media"     // Media generation (images, and later audio/video)
 	TagRuns      ToolTag = "runs"      // Start and manage other top-level runs the user owns
+	// TagGTM marks every GTM tool (feature_gated.go). Like its tools it is
+	// feature-gated: to a caller not entitled to GTM it is not a tag at all
+	// (Capabilities.HidesTag), so it is never listed among the known tags.
+	TagGTM ToolTag = "gtm"
 	// TagIntegration (integration_tools.go) marks tools generated from integration manifests.
 
 	// Curated — a product's editorial bundles. Namespaced so no bundle can
 	// masquerade as a universal default. Named explicitly or not granted.
 	TagCodingDefault ToolTag = "coding:default" // The coding agent's starting bundle
 	TagCodingPlan    ToolTag = "coding:plan"    // Safe for the coding agent's plan mode
+	// TagCodingCore is the part of coding:default a coding agent uses on most
+	// turns, for a node that can load the rest on demand (loadable_tools
+	// "*", as the builtin agent declares). Every tool in it is also in
+	// coding:default, which is unchanged: a workflow that names
+	// coding:default and nothing loadable still gets every tool it always
+	// had. The rest of coding:default costs ~45KB of tool schema in every
+	// turn while most turns never call it — see the comment on each tool.
+	TagCodingCore ToolTag = "coding:core"
 )
 
 // TagDescriptions is what a tag means, for anything that presents the tag
@@ -310,10 +325,12 @@ var TagDescriptions = map[ToolTag]string{
 	TagMCP:         "Every tool from the chat's connected MCP servers",
 	TagMedia:       "Media generation (images, and later audio/video)",
 	TagRuns:        "Start, inspect, control and message other top-level runs the user owns",
+	TagGTM:         "The go-to-market workspace: ideas, strategies, campaigns, calendar, channels, positioning, claims, analytics and email",
 	TagIntegration: "Actions from integration manifests, exposed as agent tools",
 
 	TagCodingDefault: "The coding agent's starting bundle — one product's editorial grouping, granted only when named",
 	TagCodingPlan:    "Tools the coding agent's plan mode starts with",
+	TagCodingCore:    "The part of coding:default a coding agent uses on most turns; for a node that loads the rest on demand",
 }
 
 // ToolDefinition defines a tool's factory function and metadata
@@ -334,6 +351,50 @@ type ToolDefinition struct {
 	// things stand — "still running, call again" — not an error. execute_tools
 	// does the rest; see armPreemption there.
 	Preemptable bool
+}
+
+// DeprecatedTool is a registry tool's deprecation: the text that names what
+// replaces it ("Use gmail__send_message."), or "" when it is not deprecated.
+// An integration manifest sets it per action (ToolSpec.deprecated).
+//
+// A DEPRECATED TOOL LEAVES EVERY GROUP AND KEEPS EVERY NAME. A tag, a glob or
+// "*" in a tools or loadable_tools list does not reach it (ExpandToolFilter,
+// ResolveToolAccess), and neither do load_tool's advertised list
+// (Capabilities.Deferred), its search (SearchTools) or load_tool(name="tag:X").
+// A list that names it exactly still gets it — preloaded, or loadable by that
+// name — so a workflow written before the deprecation keeps the tool it chose
+// (semver v1), while an agent that reaches tools by group is shown only the
+// replacement. It is a lookup rather than a ToolDefinition field because the
+// registry's rows are positional.
+func DeprecatedTool(name string) string {
+	return deprecatedTools()[name]
+}
+
+// deprecatedOverride replaces the catalog's deprecated tools for the length
+// of a test (DeprecateToolForTest); nil uses the catalog's.
+var deprecatedOverride atomic.Pointer[map[string]string]
+
+func deprecatedTools() map[string]string {
+	if m := deprecatedOverride.Load(); m != nil {
+		return *m
+	}
+	return deprecatedIntegrationTools()
+}
+
+// DeprecateToolForTest deprecates the registry tool name with text for the
+// length of a test, so the deprecation rules can be tested on a tool the test
+// picks before any manifest deprecates one. It swaps process-wide state, so
+// the test that calls it must not run in parallel.
+func DeprecateToolForTest(tb testing.TB, name, text string) {
+	tb.Helper()
+	next := maps.Clone(deprecatedTools())
+	if next == nil {
+		next = map[string]string{}
+	}
+	next[name] = text
+	prev := deprecatedOverride.Load()
+	deprecatedOverride.Store(&next)
+	tb.Cleanup(func() { deprecatedOverride.Store(prev) })
 }
 
 // SpawnFilterConfig represents a spawn tool configuration parsed from tool_filter.
@@ -463,6 +524,9 @@ func parseSpawnFilter(spec string) *SpawnFilterConfig {
 //   - !name - Excludes a specific tool (must come after inclusions)
 //   - plain names - Direct tool names (e.g., "shell", "view")
 //
+// A tag or glob does not include a deprecated tool (DeprecatedTool); its
+// plain name does.
+//
 // Examples:
 //   - ["tag:coding:default"] -> All default tools
 //   - ["tag:file", "tag:shell"] -> File tools + shell (platform-specific)
@@ -477,16 +541,25 @@ func ExpandToolFilter(filter []string, mcpToolNames []string) []string {
 
 	registry := GetToolRegistry()
 
-	// Build tag index
+	// Build tag indexes. A tag or glob that INCLUDES never reaches a
+	// deprecated tool (DeprecatedTool); only its exact name does. An
+	// exclusion still removes it — `!tag:integration` beside its name drops
+	// it, as it did before the deprecation — so excludeIndex keeps every tool.
 	tagIndex := make(map[ToolTag][]string)
+	excludeIndex := make(map[ToolTag][]string)
 	for _, def := range registry {
+		deprecated := DeprecatedTool(def.Name) != ""
 		for _, tag := range def.Tags {
-			tagIndex[tag] = append(tagIndex[tag], def.Name)
+			excludeIndex[tag] = append(excludeIndex[tag], def.Name)
+			if !deprecated {
+				tagIndex[tag] = append(tagIndex[tag], def.Name)
+			}
 		}
 	}
 
 	// Special handling for tag:mcp - use actual MCP tool names
 	tagIndex[TagMCP] = mcpToolNames
+	excludeIndex[TagMCP] = mcpToolNames
 
 	included := make(map[string]bool)
 	excluded := make(map[string]bool)
@@ -504,7 +577,7 @@ func ExpandToolFilter(filter []string, mcpToolNames []string) []string {
 			// Handle !tag:X syntax - expand tag to tool names
 			if len(excludeName) > 4 && excludeName[:4] == "tag:" {
 				tagName := ToolTag(excludeName[4:])
-				if tools, ok := tagIndex[tagName]; ok {
+				if tools, ok := excludeIndex[tagName]; ok {
 					for _, name := range tools {
 						excluded[name] = true
 					}
@@ -528,9 +601,9 @@ func ExpandToolFilter(filter []string, mcpToolNames []string) []string {
 
 		// Handle glob patterns
 		if containsGlobChars(spec) {
-			// Match against registry tools
+			// Match against registry tools, but for deprecated ones
 			for _, def := range registry {
-				if matchGlob(spec, def.Name) {
+				if matchGlob(spec, def.Name) && DeprecatedTool(def.Name) == "" {
 					included[def.Name] = true
 				}
 			}
@@ -605,7 +678,7 @@ func GetToolRegistry() []ToolDefinition {
 	// Columns: name, factory, tags, placement, preemptable.
 	tools := []ToolDefinition{
 		// File tools
-		{ToolView, (*ToolsFactory).View, []ToolTag{TagFile, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementAny, false},
+		{ToolView, (*ToolsFactory).View, []ToolTag{TagFile, TagReadOnly, TagCodingPlan, TagCodingDefault, TagCodingCore}, PlacementAny, false},
 		{ToolReadAttachment, (*ToolsFactory).ReadAttachment, []ToolTag{TagFile, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
 		// TagCodingDefault, unlike generate_image. The argument that keeps
 		// generate_image out of every workflow is cost: it spends real money
@@ -617,13 +690,17 @@ func GetToolRegistry() []ToolDefinition {
 		// are in the database; the file still reaches the user's disk through
 		// the daemon client on the tool context.
 		{ToolSaveAttachment, (*ToolsFactory).SaveAttachment, []ToolTag{TagFile, TagCodingDefault}, PlacementServer, false},
+		// Neither attachment tool, nor present_image, is in coding:core: they
+		// serve the turns that involve an attachment or a screenshot, and a
+		// coding:core agent loads them then.
+		//
 		// Shows a file from the machine to the USER. Server-located because
 		// the image becomes an attachment row; the bytes are read from the
 		// user's disk through the daemon client, as view reads them. Read-only
 		// and in plan mode: it changes nothing on the machine.
 		{ToolPresentImage, (*ToolsFactory).PresentImage, []ToolTag{TagFile, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
-		{ToolWrite, (*ToolsFactory).Write, []ToolTag{TagFile, TagCodingDefault}, PlacementAny, false},
-		{ToolEdit, (*ToolsFactory).Edit, []ToolTag{TagFile, TagCodingDefault}, PlacementAny, false},
+		{ToolWrite, (*ToolsFactory).Write, []ToolTag{TagFile, TagCodingDefault, TagCodingCore}, PlacementAny, false},
+		{ToolEdit, (*ToolsFactory).Edit, []ToolTag{TagFile, TagCodingDefault, TagCodingCore}, PlacementAny, false},
 		// Not TagCodingDefault: ~4KB of schema for something edit plus a shell
 		// sed already cover at turn 1. Still in tag:file, and loadable via
 		// load_tool; the refactor preset names it directly.
@@ -657,19 +734,20 @@ func GetToolRegistry() []ToolDefinition {
 		// whole is what stops the next prompt from drifting the same way — and
 		// `!tag:shell` correspondingly removes the family, which is what an author
 		// excluding the shell means.
-		{ShellToolName, (*ToolsFactory).Shell, []ToolTag{TagExecution, TagShell, TagSearch, TagCodingDefault}, PlacementDaemon, false},
-		{ToolShellList, (*ToolsFactory).ShellList, []ToolTag{TagExecution, TagShell, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementDaemon, false},
-		{ToolShellOutput, (*ToolsFactory).ShellOutput, []ToolTag{TagExecution, TagShell, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementDaemon, false},
+		{ShellToolName, (*ToolsFactory).Shell, []ToolTag{TagExecution, TagShell, TagSearch, TagCodingDefault, TagCodingCore}, PlacementDaemon, false},
+		{ToolShellList, (*ToolsFactory).ShellList, []ToolTag{TagExecution, TagShell, TagReadOnly, TagCodingPlan, TagCodingDefault, TagCodingCore}, PlacementDaemon, false},
+		{ToolShellOutput, (*ToolsFactory).ShellOutput, []ToolTag{TagExecution, TagShell, TagReadOnly, TagCodingPlan, TagCodingDefault, TagCodingCore}, PlacementDaemon, false},
 		// Preemptable: a wait is exactly the call a new message should cut
 		// short, and ending it early stops nothing — the process keeps running.
-		{ToolShellWait, (*ToolsFactory).ShellWait, []ToolTag{TagExecution, TagShell, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementDaemon, true},
+		{ToolShellWait, (*ToolsFactory).ShellWait, []ToolTag{TagExecution, TagShell, TagReadOnly, TagCodingPlan, TagCodingDefault, TagCodingCore}, PlacementDaemon, true},
 		// wait_for_machine is server-placed: it reads the registry and the
 		// transport, not the machine. Preemptable for the same reason as
 		// shell_wait — a new message should cut a wait short, and ending it
 		// early changes nothing. It is preloaded into every run whose machine
 		// is remote (call_llm's withWaitForMachine) rather than loaded on
 		// demand: it is needed exactly when a machine tool has just failed, and
-		// a model that must first discover it ends its turn instead.
+		// a model that must first discover it ends its turn instead. That
+		// preload is why coding:core leaves it out.
 		{ToolWaitForMachine, (*ToolsFactory).WaitForMachine, []ToolTag{TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, true},
 		// The user's own machines, through the control plane as the user
 		// (machine_tools.go). Loaded on demand; manage_machine's start and
@@ -686,34 +764,94 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolGetChange, (*ToolsFactory).GetChange, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolManageChange, (*ToolsFactory).ManageChange, nil, PlacementServer, false},
 		{ToolChangeResults, (*ToolsFactory).ChangeResults, []ToolTag{TagReadOnly}, PlacementServer, false},
+		// The hosted secrets the user may use, by name, never by value,
+		// through the control plane's ListUsableSecrets as the user
+		// (list_secrets.go). Loaded on demand; orchestrator tier; offered
+		// only where there is a control plane (NeedsControlPlane).
+		{ToolListSecrets, (*ToolsFactory).ListSecrets, []ToolTag{TagReadOnly}, PlacementServer, false},
 		// GTM: an org's go-to-market workspace through internal/gtm, as an
 		// agent for the chat's user (gtm_tools.go). Every one is
 		// feature-gated (feature_gated.go): to a caller not entitled to GTM
 		// it does not exist. Server-placed, so they work in no-machine runs.
-		// No GTM tag: the reads carry TagReadOnly only, and the saves write
-		// drafts that never leave Reliant. send_gtm_email needs the owner's
-		// card for every send and is withheld unattended (unattended.go).
-		{ToolListGtmIdeas, (*ToolsFactory).ListGtmIdeas, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolSaveGtmIdea, (*ToolsFactory).SaveGtmIdea, nil, PlacementServer, false},
-		{ToolListGtmStrategies, (*ToolsFactory).ListGtmStrategies, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolSaveGtmStrategy, (*ToolsFactory).SaveGtmStrategy, nil, PlacementServer, false},
-		{ToolListGtmStrategyLibrary, (*ToolsFactory).ListGtmStrategyLibrary, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolListGtmCampaigns, (*ToolsFactory).ListGtmCampaigns, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolSaveGtmCampaign, (*ToolsFactory).SaveGtmCampaign, nil, PlacementServer, false},
-		{ToolListGtmCalendar, (*ToolsFactory).ListGtmCalendar, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolSaveGtmItem, (*ToolsFactory).SaveGtmItem, nil, PlacementServer, false},
-		{ToolListGtmChannels, (*ToolsFactory).ListGtmChannels, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolSaveGtmChannel, (*ToolsFactory).SaveGtmChannel, nil, PlacementServer, false},
-		{ToolGetGtmPositioning, (*ToolsFactory).GetGtmPositioning, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolCheckGtmClaims, (*ToolsFactory).CheckGtmClaims, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolReadProductAnalytics, (*ToolsFactory).ReadProductAnalytics, []ToolTag{TagReadOnly}, PlacementServer, false},
-		{ToolAttachGtmAsset, (*ToolsFactory).AttachGtmAsset, nil, PlacementServer, false},
-		{ToolSendGtmEmail, (*ToolsFactory).SendGtmEmail, nil, PlacementServer, false},
+		// Each carries TagGTM (tag:gtm loads them all, for an entitled caller
+		// only); the reads also carry TagReadOnly. send_gtm_email needs the
+		// owner's card for every send and is withheld unattended
+		// (unattended.go).
+		{ToolListGtmStrategies, (*ToolsFactory).ListGtmStrategies, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmStrategy, (*ToolsFactory).SaveGtmStrategy, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmStrategyLibrary, (*ToolsFactory).ListGtmStrategyLibrary, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolListGtmCampaigns, (*ToolsFactory).ListGtmCampaigns, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmCampaign, (*ToolsFactory).SaveGtmCampaign, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmCalendar, (*ToolsFactory).ListGtmCalendar, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmItem, (*ToolsFactory).SaveGtmItem, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmChannels, (*ToolsFactory).ListGtmChannels, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmChannel, (*ToolsFactory).SaveGtmChannel, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolGetGtmPositioning, (*ToolsFactory).GetGtmPositioning, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolCheckGtmClaims, (*ToolsFactory).CheckGtmClaims, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmPositioning, (*ToolsFactory).SaveGtmPositioning, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmFacts, (*ToolsFactory).ListGtmFacts, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmFact, (*ToolsFactory).SaveGtmFact, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolSaveGtmFirstPartySources, (*ToolsFactory).SaveGtmFirstPartySources, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmMetrics, (*ToolsFactory).ListGtmMetrics, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmMetric, (*ToolsFactory).SaveGtmMetric, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolReadProductAnalytics, (*ToolsFactory).ReadProductAnalytics, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolAttachGtmAsset, (*ToolsFactory).AttachGtmAsset, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolSendGtmEmail, (*ToolsFactory).SendGtmEmail, []ToolTag{TagGTM}, PlacementServer, false},
+		// Linked workflows (gtm_workflow_tools.go): a link enables nothing.
+		{ToolLinkGtmWorkflow, (*ToolsFactory).LinkGtmWorkflow, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolGetGtmWorkflowTemplate, (*ToolsFactory).GetGtmWorkflowTemplate, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		// A campaign's steps (gtm_outreach_tools.go): read, and DOING / DONE.
+		{ToolListGtmCampaignSteps, (*ToolsFactory).ListGtmCampaignSteps, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolUpdateGtmCampaignStep, (*ToolsFactory).UpdateGtmCampaignStep, []ToolTag{TagGTM}, PlacementServer, false},
+		// Prospects (gtm_outreach_tools.go): record, read, and set a
+		// contact RESEARCHED / NOT_A_FIT in a campaign.
+		{ToolSaveGtmProspect, (*ToolsFactory).SaveGtmProspect, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmProspects, (*ToolsFactory).ListGtmProspects, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSetGtmProspectStatus, (*ToolsFactory).SetGtmProspectStatus, []ToolTag{TagGTM}, PlacementServer, false},
+		// The briefs every draft starts from, and the org's angles
+		// (gtm_voice_tools.go).
+		{ToolGetGtmDraftingBrief, (*ToolsFactory).GetGtmDraftingBrief, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolGetGtmCampaignBrief, (*ToolsFactory).GetGtmCampaignBrief, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolListGtmAngles, (*ToolsFactory).ListGtmAngles, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmAngle, (*ToolsFactory).SaveGtmAngle, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolGetGtmThread, (*ToolsFactory).GetGtmThread, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		// The CRM sync (gtm_crm_tools.go): the outbox rendered to CRM calls,
+		// and its acknowledgement.
+		{ToolListGtmCrmOutbox, (*ToolsFactory).ListGtmCrmOutbox, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolAckGtmCrmSync, (*ToolsFactory).AckGtmCrmSync, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolPlanGtmCrmSetup, (*ToolsFactory).PlanGtmCrmSetup, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolResolveGtmCrmStage, (*ToolsFactory).ResolveGtmCrmStage, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolRecordGtmReply, (*ToolsFactory).RecordGtmReply, []ToolTag{TagGTM}, PlacementServer, false},
+		// A DRAFT share link for a person to activate (gtm_share_tools.go).
+		{ToolCreateGtmShareLink, (*ToolsFactory).CreateGtmShareLink, []ToolTag{TagGTM}, PlacementServer, false},
+		// Signals (gtm_signal_tools.go): an agent saves signals and PAUSED
+		// monitors; turning a monitor on, replying and dismissing are a
+		// person's.
+		{ToolListGtmSignalMonitors, (*ToolsFactory).ListGtmSignalMonitors, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolFilterNewGtmSignals, (*ToolsFactory).FilterNewGtmSignals, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmSignals, (*ToolsFactory).SaveGtmSignals, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmSignals, (*ToolsFactory).ListGtmSignals, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmSignalMonitor, (*ToolsFactory).SaveGtmSignalMonitor, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolMarkGtmSignalsDigested, (*ToolsFactory).MarkGtmSignalsDigested, []ToolTag{TagGTM}, PlacementServer, false},
+		// Events (gtm_event_tools.go): an agent records SUGGESTED events and
+		// people met; every status past that is a person's.
+		{ToolListGtmEvents, (*ToolsFactory).ListGtmEvents, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmEvent, (*ToolsFactory).SaveGtmEvent, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolLinkGtmEventContact, (*ToolsFactory).LinkGtmEventContact, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolGetGtmEventFinderConfig, (*ToolsFactory).GetGtmEventFinderConfig, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmEvents, (*ToolsFactory).SaveGtmEvents, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolRunGtmBlogPublisher, (*ToolsFactory).RunGtmBlogPublisher, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolParseGtmEventFeed, (*ToolsFactory).ParseGtmEventFeed, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.
 		{ToolProposeConnection, (*ToolsFactory).ProposeConnection, nil, PlacementServer, false},
-		{ToolShellKill, (*ToolsFactory).ShellKill, []ToolTag{TagExecution, TagShell, TagCodingDefault}, PlacementDaemon, false},
+		{ToolRequestCredential, (*ToolsFactory).RequestCredential, nil, PlacementServer, false},
+		// One command with stored secrets in its environment, after the
+		// person approves that exact use on its card (run_with_secrets.go).
+		// Loaded on demand; orchestrator tier; refused unattended.
+		{ToolRunWithSecrets, (*ToolsFactory).RunWithSecrets, nil, PlacementServer, false},
+		{ToolShellKill, (*ToolsFactory).ShellKill, []ToolTag{TagExecution, TagShell, TagCodingDefault, TagCodingCore}, PlacementDaemon, false},
 
 		// prove_test reverts the fix, runs a test expecting failure, restores,
 		// and runs it again expecting success. Daemon-located because the
@@ -729,7 +867,9 @@ func GetToolRegistry() []ToolDefinition {
 		// tester) name it directly; everyone else can load it.
 		{ToolProveTest, (*ToolsFactory).ProveTest, []ToolTag{TagExecution, TagFile}, PlacementDaemon, false},
 
-		// Network tools. Both are pure net/http plus HTML parsing — no filesystem,
+		// Network tools. In coding:default, not coding:core (~7KB together):
+		// a coding:core agent loads them when it needs the web, and a preset
+		// whose job is research names tag:web. Both are pure net/http plus HTML parsing — no filesystem,
 		// no subprocess — so they carry no daemon requirement. They were daemon-routed
 		// so outbound requests would originate from the user's machine; that is now
 		// paid for elsewhere, because RequiresDaemon treats a daemon-located tool in a
@@ -753,7 +893,9 @@ func GetToolRegistry() []ToolDefinition {
 		// minutes and must write its job record before polling.
 		{ToolGenerateVideo, (*ToolsFactory).GenerateVideo, []ToolTag{TagMedia}, PlacementServer, false},
 
-		// Planning tools
+		// Planning tools. In coding:default, not coding:core: most turns of
+		// most agents never plan, and the four together are ~12KB of schema.
+		// A coding:core agent loads them when it plans (load_tool lists them).
 		{ToolCreatePlan, (*ToolsFactory).CreatePlan, []ToolTag{TagPlanning, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
 		{ToolUpdatePlan, (*ToolsFactory).UpdatePlan, []ToolTag{TagPlanning, TagCodingPlan}, PlacementServer, false},
 		{ToolGetPlan, (*ToolsFactory).GetPlan, []ToolTag{TagPlanning, TagReadOnly, TagCodingPlan}, PlacementServer, false},
@@ -802,7 +944,7 @@ func GetToolRegistry() []ToolDefinition {
 		// It is TagCodingDefault because its value is in replacing a multi-turn grep
 		// walk, and a tool an agent must first discover does not get used.
 		// Daemon-located: it needs the real checkout and a language server.
-		{ToolCodeContext, (*ToolsFactory).CodeContext, []ToolTag{TagAnalysis, TagSearch, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementDaemon, false},
+		{ToolCodeContext, (*ToolsFactory).CodeContext, []ToolTag{TagAnalysis, TagSearch, TagReadOnly, TagCodingPlan, TagCodingDefault, TagCodingCore}, PlacementDaemon, false},
 
 		// State tools
 		// Note: StateTransition is registered dynamically with flow context
@@ -810,13 +952,18 @@ func GetToolRegistry() []ToolDefinition {
 		// Metadata tools
 		{ToolMetadataWriter, (*ToolsFactory).MetadataWriter, []ToolTag{}, PlacementDaemon, false},
 
-		// Defect reporting. In the coding bundles, like skill and load_tool,
-		// because an agent reaches for it at the moment something breaks —
-		// a tool it must first discover is one it does not use. Every other
-		// agent can load it (call_llm's report_bug note says so). Server-
-		// placed: it needs no filesystem, and the worker is where the Sentry
-		// DSN is.
+		// Defect reporting. In the coding bundles because an agent reaches for
+		// it at the moment something breaks — a tool it must first discover is
+		// one it does not use. Not in coding:core: an agent that may load it
+		// but was not handed it gets call_llm's report_bug note, one sentence
+		// naming it, instead of its schema in every turn. Server-placed: it
+		// needs no filesystem, and the worker is where the Sentry DSN is.
 		{ToolReportBug, (*ToolsFactory).ReportBug, []ToolTag{TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
+
+		// Inbox notices. In no bundle: a workflow names it (an invoke_tool
+		// node, or an agent's tools: list). Server-placed: it writes one row
+		// for the run's owner.
+		{ToolNotify, (*ToolsFactory).Notify, []ToolTag{}, PlacementServer, false},
 
 		// Component tools
 		{ToolComponentLibrary, (*ToolsFactory).ComponentLibrary, []ToolTag{TagReadOnly, TagCodingPlan}, PlacementAny, false},
@@ -825,10 +972,10 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolWorktree, (*ToolsFactory).Worktree, []ToolTag{}, PlacementAny, false},
 
 		// Skill tools
-		{ToolSkill, (*ToolsFactory).Skill, []ToolTag{TagCodingDefault, TagReadOnly, TagCodingPlan}, PlacementAny, false},
+		{ToolSkill, (*ToolsFactory).Skill, []ToolTag{TagCodingDefault, TagCodingCore, TagReadOnly, TagCodingPlan}, PlacementAny, false},
 
 		// Load tool (dynamic tool loading)
-		{ToolLoadTool, (*ToolsFactory).LoadTool, []ToolTag{TagCodingDefault, TagReadOnly, TagCodingPlan}, PlacementAny, false},
+		{ToolLoadTool, (*ToolsFactory).LoadTool, []ToolTag{TagCodingDefault, TagCodingCore, TagReadOnly, TagCodingPlan}, PlacementAny, false},
 
 		// Code manipulation tools
 		{ToolMoveCode, (*ToolsFactory).MoveCode, []ToolTag{TagFile}, PlacementAny, false},
@@ -873,7 +1020,7 @@ func GetToolRegistry() []ToolDefinition {
 		// Preloaded for the coding agent (and its plan mode): asking is async by
 		// default, so an agent that can ask without stopping should never have to
 		// load_tool first to do it. Its companions follow it in (below).
-		{ToolAskUser, (*ToolsFactory).AskUser, []ToolTag{TagCodingDefault, TagCodingPlan}, PlacementServer, false},
+		{ToolAskUser, (*ToolsFactory).AskUser, []ToolTag{TagCodingDefault, TagCodingCore, TagCodingPlan}, PlacementServer, false},
 		// ask_user's companions: what you (and your sub-agents) still wait
 		// on, and retracting an async question its default made moot. No
 		// tags: they are handed to any agent that can ask, or that has

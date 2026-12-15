@@ -25,7 +25,15 @@ import (
 // errAgentCannotEnable is what create, update, enable and activate say when an
 // agent's shell runs them. Enabling an automation is the user's act: in the
 // app, or by approving an agent's create_trigger_activation request in chat.
-var errAgentCannotEnable = fmt.Errorf("an agent cannot create or enable automations from its shell: request it with the create_trigger_activation tool (the user approves it in chat), or ask the user to turn it on in the app (Workflows, open the workflow, Enable)")
+//
+// It names every approval-backed tool, not only create: `trigger update` and
+// `enable` are refused too. Those tools sit at the orchestrator permission
+// tier (tools.MinimumPermissionForTool), so a sub-agent or a preset below it cannot load
+// them; the message says so, or an agent searches for a tool it can never get.
+var errAgentCannotEnable = fmt.Errorf("an agent cannot create, update or enable automations from its shell: " +
+	"request it with the create_trigger_activation, update_trigger_activation or enable_trigger tool (load_tool loads them; the user approves the change in chat). " +
+	"Those tools need the orchestrator permission tier, so a sub-agent or a preset below it cannot load them: hand the request to your parent agent, " +
+	"or ask the user to turn it on in the app (Workflows, open the workflow, Enable)")
 
 // refuseFromAgentShell is the PreRunE of the commands that start something
 // running on its own. See daemonpolicy.AgentShellEnv for why this is a
@@ -99,6 +107,8 @@ type triggerDefinitionFlags struct {
 	presets       []string
 	params        []string
 	disabled      bool
+	// placementPriority is --placement-priority, sent only when passed.
+	placementPriority int32
 }
 
 func (f *triggerDefinitionFlags) bind(cmd *cobra.Command) {
@@ -117,6 +127,8 @@ func (f *triggerDefinitionFlags) bind(cmd *cobra.Command) {
 	fl.StringVar(&f.catchupWindow, "catchup-window", "", "How late a fire missed during an outage may still run (default: 10m)")
 	fl.StringArrayVar(&f.presets, "preset", nil, "Preset assignment as group=name, or just name for the top level; repeatable")
 	fl.StringArrayVar(&f.params, "param", nil, "Workflow input as key=value; repeatable. Values parse as JSON, else as a string")
+	fl.Int32Var(&f.placementPriority, "placement-priority", 0, "Placement priority of the runs on a machine pool, over the workflow's placement.priority (default: unchanged on update)")
+	bindConcurrencyFlags(fl)
 }
 
 // definition builds the wire definition. forUpdate selects the enabled
@@ -200,6 +212,11 @@ func (f *triggerDefinitionFlags) definition(
 	}
 	if f.worktreeID != "" {
 		def.WorktreeId = &f.worktreeID
+	}
+	// --placement-priority and the concurrency caps: unset keeps the stored
+	// value on update (and none on create).
+	if err := applyActivationPatches(cmd.Flags(), def); err != nil {
+		return nil, err
 	}
 
 	// Leave enabled UNSET unless the user said something. The server reads nil
@@ -306,9 +323,20 @@ trigger's name and project, which are kept unless you pass --name or
 --project-id / --project.
 
 --org-accounts-only makes the trigger's runs spend only its organization's AI
-accounts, never your own. Given alone, it changes only that and keeps the rest
-of the stored definition. The CLI only tightens: letting an automation spend
-your own accounts is done in the app.`,
+accounts, never your own. The CLI only tightens: letting an automation spend
+your own accounts is done in the app.
+
+--max-running, --max-running-per-key and --per-member give the trigger its own
+concurrency caps over its workflow's concurrency block, and its own capacity
+pool, separate from the one the workflow's other activations share. Each is
+sent only when passed: 0 clears that cap back to the workflow's, and an
+omitted one keeps its value. Its queued firings move to the new pool in order.
+
+Given alone, --org-accounts-only, --placement-priority and the concurrency
+flags change only what they name and keep the rest of the stored definition,
+for an activation of a workflow's declared trigger too:
+
+  reliant trigger update pr-forge --max-running 4`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			conn, err := resolveConnection(cmd)
@@ -872,6 +900,9 @@ func printTriggerDetailWith(out io.Writer, t *reliantv1.Trigger, connection stri
 	}
 	fmt.Fprintf(w, "Daemon:\t%s\n", orDash(t.GetDaemonId()))
 	fmt.Fprintf(w, "Workflow:\t%s\n", orDash(t.GetWorkflow()))
+	if c := concurrencyLabel(t.GetConcurrency()); c != "" {
+		fmt.Fprintf(w, "Concurrency:\t%s\n", c)
+	}
 	fmt.Fprintf(w, "Acting as:\t%s\n", actingIdentityLabel(t.GetActingIdentity()))
 	if connection != "" {
 		fmt.Fprintf(w, "Connection:\t%s\n", connection)

@@ -33,6 +33,7 @@ import { partialMatchKey, useQuery, useQueryClient, type QueryClient } from "@ta
 import {
   GetProjectPromptsResponseSchema,
   ProjectService,
+  ProjectAppDeletionStatus,
   ProjectInstallState,
   type FileChange as ProtoFileChange,
   type GetProjectGitInfoResponse,
@@ -52,7 +53,6 @@ import { nestedRepoInstalls, type NestedRepoInstall } from "../lib/projectPlacem
 import { queryClient } from "../lib/query-client";
 import { toast } from "../lib/toast-manager";
 import { getOrgScope, orgQueryEnabled, orgRequest, useOrgScope, whenOrgScopeReady, withOrgFailure } from "../lib/orgScope";
-import { useAuthStore } from "../store/authStore";
 import {
   projectServiceKeys,
   projectServiceQueries,
@@ -61,6 +61,7 @@ import {
   useListProjectDaemons,
   useSaveProjectPrompts as useSaveProjectPromptsRpc,
 } from "./project-service-hooks_gen";
+import { useHasAuthSession } from "./useHasAuthSession";
 
 export { ProjectInstallState };
 
@@ -105,6 +106,8 @@ export interface Project {
   shared_at?: string;
   /** The project's tags, `key:value` (Project.tags): what a group's tag rule and a `?tag=` scope match. */
   tags?: string[];
+  /** The project lives in Reliant only: no machine, folder or repository, and its chats run with no machine (Project.no_checkout). */
+  no_checkout?: boolean;
 }
 
 // ProjectDaemonInfo mirrors the proto ProjectDaemon row — one record per
@@ -174,6 +177,7 @@ export function projectFromProto(proto: ProtoProject): Project {
     visibility: proto.visibility === ResourceVisibility.ORG ? "org" : undefined,
     shared_at: proto.visibility === ResourceVisibility.ORG ? proto.sharedAt || undefined : undefined,
     tags: proto.tags?.length ? [...proto.tags] : undefined,
+    no_checkout: proto.noCheckout || undefined,
   };
 }
 
@@ -246,9 +250,7 @@ export function sameProject(a: Project, b: Project): boolean {
  * shell's pickers render before a session lands) wait for the session rather
  * than going out without a credential and coming back 401.
  */
-export function useHasSession(): boolean {
-  return useAuthStore((state) => !!state.session);
-}
+export const useHasSession = useHasAuthSession;
 
 // ── The project list ────────────────────────────────────────────────────────
 
@@ -284,7 +286,9 @@ export function projectsOf(response: ListProjectsResponse | undefined): Project[
   if (!response) return EMPTY_PROJECTS;
   let projects = projectsByResponse.get(response);
   if (!projects) {
-    projects = response.projects.map(projectFromProto);
+    // General chat storage is not a project a person can pick or work in.
+    // Keep the wire cache intact for legacy/deep-link lookups by id.
+    projects = response.projects.filter((row) => !row.systemGeneralChat).map(projectFromProto);
     projectsByResponse.set(response, projects);
   }
   return projects;
@@ -466,6 +470,11 @@ export interface CreateProjectInput {
    * project instead of creating a second one (`attached`).
    */
   daemon_id?: string;
+  /**
+   * A project with no checkout: it lives in Reliant only. The server picks
+   * the path and contacts no machine, so path and daemon_id are not sent.
+   */
+  no_checkout?: boolean;
 }
 
 export interface CreateProjectResult {
@@ -496,10 +505,11 @@ export async function createProjectWithResult(input: CreateProjectInput): Promis
   try {
     const response = await client.createProject({
       name: input.name,
-      path: input.path,
+      path: input.no_checkout ? "" : input.path,
       description: input.description,
       defaultBranch: input.default_branch,
-      daemonId: input.daemon_id || undefined,
+      daemonId: input.no_checkout ? undefined : input.daemon_id || undefined,
+      noCheckout: input.no_checkout || undefined,
     });
     if (!response.project) throw new Error("No project in response");
     const created = response.project;
@@ -519,7 +529,7 @@ export async function createProjectWithResult(input: CreateProjectInput): Promis
     // A server that knows daemon_id always answers with the checkout on that
     // machine. An older one ignores the field and registers the folder on the
     // user's default machine: refuse rather than open it on the chosen one.
-    if (input.daemon_id && projectDaemon?.daemon_id !== input.daemon_id) {
+    if (input.daemon_id && !input.no_checkout && projectDaemon?.daemon_id !== input.daemon_id) {
       throw new Error(
         `The server registered ${project.name} without the machine you chose; it does not support adding a folder from another machine yet`,
       );
@@ -566,14 +576,55 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
   return projectFromProto(updated);
 }
 
-export async function deleteProject(projectId: string): Promise<void> {
-  await client.deleteProject({ projectId });
+/**
+ * What a delete says about the hosted apps it took along: nothing when every
+ * one was scheduled for deletion with the project; otherwise which were kept,
+ * and why (DeleteProjectResponse.app_deletions).
+ */
+export function keptAppsNotice(deletions: readonly { app: string; status: ProjectAppDeletionStatus; message: string }[]): string | null {
+  const kept = deletions.filter(
+    (d) =>
+      d.status !== ProjectAppDeletionStatus.SCHEDULED &&
+      d.status !== ProjectAppDeletionStatus.ALREADY_SCHEDULED &&
+      d.status !== ProjectAppDeletionStatus.PURGING,
+  );
+  if (kept.length === 0) return null;
+  const line = (d: { app: string; status: ProjectAppDeletionStatus; message: string }) => {
+    switch (d.status) {
+      case ProjectAppDeletionStatus.PENDING:
+        return `${d.app} will be deleted once the control plane answers`;
+      case ProjectAppDeletionStatus.NEEDS_ADMIN:
+        return `${d.app} was kept: deleting an app needs an org owner or admin`;
+      case ProjectAppDeletionStatus.NEEDS_STEP_UP:
+        return `${d.app} was kept: it has a protected environment, delete it from its page`;
+      case ProjectAppDeletionStatus.HELD_BY_ANOTHER_PROJECT:
+        return `${d.app} was kept: another project holds it`;
+      default:
+        return `${d.app} was kept${d.message ? `: ${d.message}` : ""}`;
+    }
+  };
+  return kept.map(line).join(". ") + ".";
+}
+
+export interface DeleteProjectOptions {
+  /**
+   * One of a batch (the Projects page's bulk delete): no toast and no
+   * refetch here; the batch reports and invalidates once, at its end.
+   */
+  quiet?: boolean;
+}
+
+export async function deleteProject(projectId: string, options: DeleteProjectOptions = {}): Promise<void> {
+  const response = await client.deleteProject({ projectId });
+  const notice = keptAppsNotice(response.appDeletions ?? []);
+  if (notice && !options.quiet) toast.info(notice);
   // From whichever org's list holds it, not only the tab's current one.
   queryClient.setQueriesData<ListProjectsResponse>({ queryKey: projectServiceKeys.listProjects.all }, (prev) =>
     prev && prev.projects.some((row) => row.id === projectId)
       ? { ...prev, projects: prev.projects.filter((row) => row.id !== projectId), total: Math.max(0, prev.total - 1) }
       : prev,
   );
+  if (options.quiet) return;
   await invalidateProjects();
   toast.success("Project deleted successfully");
 }

@@ -1,10 +1,12 @@
 package daemonruntime
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/reliant-labs/reliant/internal/gitpublish"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -350,6 +352,39 @@ func TestOtherGitCommandsStayUnknownScope(t *testing.T) {
 	for _, name := range []string{"git.reclone", "git.remove", "git.teardown_status", "project.init_git_repo", "worktree.copy_paths"} {
 		if got := recoveryCommandPaths(name, payload); got != nil {
 			t.Fatalf("%s scope = %v, want unknown", name, got)
+		}
+	}
+}
+
+// Reading the background-process registry (the web's process list, a
+// process's status, its output) touches no file, so a worktree finalizing
+// anywhere on the machine does not refuse it. Admitted as unknown scope, 256
+// of 370 exec.bg_list commands in prod were refused over three days
+// (2026-11-28 to 12-01). Starting, stopping or touching a process still is
+// admitted, and so refused during a lease.
+func TestProcessRegistryReadsAreAnsweredDuringARecoveryFinalization(t *testing.T) {
+	// The machine-wide gate's lease, without the in-use check the real
+	// finalization makes first (it reads every process on the host).
+	lease, err := recoveryAdmissions.acquireFor([]string{t.TempDir()}, time.Time{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+
+	for _, name := range []string{"exec.bg_list", "exec.bg_status", "exec.bg_output"} {
+		_, release, err := beginRecoveryCommand(context.Background(), name, []byte(`{"process_id":"p-1"}`))
+		if err != nil {
+			t.Fatalf("%s was refused during a recovery finalization: %v", name, err)
+		}
+		release()
+	}
+	for _, name := range []string{"exec.bg_kill", "exec.bg_touch"} {
+		_, release, err := beginRecoveryCommand(context.Background(), name, []byte(`{"process_id":"p-1"}`))
+		if err == nil {
+			release()
+		}
+		if !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
+			t.Fatalf("%s during a recovery finalization = %v, want the recovery refusal", name, err)
 		}
 	}
 }

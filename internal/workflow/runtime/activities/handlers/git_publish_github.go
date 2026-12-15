@@ -88,6 +88,12 @@ func (g *githubReader) PullRequest(ctx context.Context, r gitpublish.Repo, numbe
 // a credential never hands out its token any other way. The token is for ONE
 // push and goes into one daemon command payload.
 func tokenOf(cred httpaction.Credential) (string, error) {
+	// A grants-mode credential is used only through its audited request path;
+	// copying its plaintext out into a command payload would leave that path.
+	if a, ok := cred.(interface{ Audited() bool }); ok && a.Audited() {
+		return "", &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
+			Message: "a host-pinned connection cannot be used to push over git: its secret is only sent through audited requests"}
+	}
 	req, err := http.NewRequest(http.MethodGet, "https://api.github.com/user", nil)
 	if err != nil {
 		return "", err

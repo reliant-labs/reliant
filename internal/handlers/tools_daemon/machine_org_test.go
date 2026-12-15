@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -112,7 +114,7 @@ func (f *orgMachinesFixture) cleanups(t *testing.T, projectID string) []string {
 func TestReconcile_MachineOfOneOrgNeverRecordsAnotherOrgsProject(t *testing.T) {
 	f := newOrgMachinesFixture(t)
 
-	missing, added, err := reconcileProjectDaemons(f.ctx, reconcileStore{f.repo, store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.globexMachine, f.userID, f.scope(t, "globex"), "globex", f.everythingHere)
+	missing, added, err := reconcileProjectDaemons(f.ctx, reconcileStore{rowreads.WithRepo(f.repo), store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.globexMachine, f.userID, f.scope(t, "globex"), "globex", f.everythingHere)
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{f.path}, added)
@@ -130,7 +132,7 @@ func TestReconcile_MachineWithNoKnownOrgHoldsOnlyTheDefaultOrg(t *testing.T) {
 	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: unknown, UserID: f.userID}))
 	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.globex.ID, unknown, f.path, nil)) // an old cross-org record
 
-	_, _, err := reconcileProjectDaemons(f.ctx, reconcileStore{f.repo, store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, unknown, f.userID, f.scope(t, ""), "", f.everythingHere)
+	_, _, err := reconcileProjectDaemons(f.ctx, reconcileStore{rowreads.WithRepo(f.repo), store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, unknown, f.userID, f.scope(t, ""), "", f.everythingHere)
 	require.NoError(t, err)
 	assert.Contains(t, f.machinesOf(t, f.acme.ID), unknown, "the default org's project is recorded")
 	assert.Contains(t, f.machinesOf(t, f.globex.ID), unknown,
@@ -150,13 +152,13 @@ func TestReconcile_DetachesAnotherOrgsCheckoutIdempotentlyAndRecordsIt(t *testin
 	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.acme.ID, f.globexMachine, f.path, nil))
 
 	for pass := range 2 {
-		_, _, err := reconcileProjectDaemons(f.ctx, reconcileStore{f.repo, store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.globexMachine, f.userID, f.scope(t, "globex"), "globex", f.everythingHere)
+		_, _, err := reconcileProjectDaemons(f.ctx, reconcileStore{rowreads.WithRepo(f.repo), store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.globexMachine, f.userID, f.scope(t, "globex"), "globex", f.everythingHere)
 		require.NoError(t, err, "pass %d", pass)
 		assert.Equal(t, []string{acmeMachine}, f.machinesOf(t, f.acme.ID), "pass %d: only the cross-org record goes", pass)
 		assert.Equal(t, []string{f.globexMachine}, f.machinesOf(t, f.globex.ID), "pass %d", pass)
 		assert.Equal(t, []string{f.path}, f.cleanups(t, f.acme.ID), "pass %d: recorded once, restorable", pass)
 	}
-	p, err := f.repo.GetProject(f.ctx, f.acme.ID)
+	p, err := store.GetProject(f.ctx, f.repo.ORM(), f.acme.ID)
 	require.NoError(t, err, "the project itself is never deleted")
 	assert.Equal(t, f.path, p.Path)
 	detachments, err := store.ListProjectDaemonDetachmentsForDaemon(f.ctx, f.repo.ORM(), f.globexMachine)
@@ -174,7 +176,7 @@ func TestReconcileAndWatch_KillSwitchStopsTheCleanup(t *testing.T) {
 		t.Run("cleanup="+tc.setting, func(t *testing.T) {
 			f := newOrgMachinesFixture(t)
 			require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.acme.ID, f.globexMachine, f.path, nil))
-			svc := newTestService(f.repo)
+			svc := newTestService(rowreads.WithRepo(f.repo))
 			svc.deps.Config = &configv1.ReliantConfig{MachineOrg: &configv1.MachineOrgConfig{CrossOrgCleanup: tc.setting}}
 			conn := newTestConn(f.userID, f.globexMachine, nil)
 			conn.orgID = "globex"
@@ -193,7 +195,7 @@ func TestReconcileAndWatch_KillSwitchStopsTheCleanup(t *testing.T) {
 func TestUnresolvedMachineOrg_RunsNothingOrgSensitive(t *testing.T) {
 	f := newOrgMachinesFixture(t)
 	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.acme.ID, f.globexMachine, f.path, nil))
-	svc := newTestService(f.repo)
+	svc := newTestService(rowreads.WithRepo(f.repo))
 	conn := newTestConn(f.userID, f.globexMachine, nil)
 	conn.orgUnresolved = true
 
@@ -211,7 +213,7 @@ func TestUnresolvedMachineOrg_RunsNothingOrgSensitive(t *testing.T) {
 func TestEnsureOwnedProjectForPath_ResolvesOnlyTheMachinesOrg(t *testing.T) {
 	f := newOrgMachinesFixture(t)
 	require.NoError(t, f.repo.DeleteProject(f.ctx, f.globex.ID, f.userID))
-	svc := newTestService(f.repo)
+	svc := newTestService(rowreads.WithRepo(f.repo))
 	conn := newTestConn(f.userID, f.globexMachine, nil)
 	conn.orgID = "globex"
 
@@ -221,6 +223,13 @@ func TestEnsureOwnedProjectForPath_ResolvesOnlyTheMachinesOrg(t *testing.T) {
 	require.NotNil(t, got.OrgID)
 	assert.Equal(t, "globex", *got.OrgID, "the project the machine reported is its org's")
 	assert.Empty(t, f.machinesOf(t, f.acme.ID))
+
+	// A discovered project has its main worktree from birth: ListWorktrees,
+	// a read, no longer creates it.
+	mains, err := f.repo.ListWorktrees(f.ctx, db.WorktreeFilters{ProjectID: &got.ID, MainOnly: true})
+	require.NoError(t, err)
+	require.Len(t, mains, 1)
+	assert.Equal(t, f.path, mains[0].Path)
 }
 
 // Review B2: the first OUTBOUND connect of an org-B managed machine (the
@@ -230,13 +239,13 @@ func TestEnsureOwnedProjectForPath_ResolvesOnlyTheMachinesOrg(t *testing.T) {
 func TestRegisterOutboundConnection_RecordsTheSnapshotsMachineOrg(t *testing.T) {
 	f := newOrgMachinesFixture(t)
 	pod := "pod-machine-" + uuid.NewString()
-	svc := newTestService(f.repo)
+	svc := newTestService(rowreads.WithRepo(f.repo))
 
 	t.Cleanup(svc.Close)
 	out := dialInPodOfOrg(t, svc, f.userID, pod, MachineOrg{ID: "globex"})
 	t.Cleanup(out.Disconnect)
 
-	d, err := f.repo.GetDaemon(f.ctx, pod)
+	d, err := store.GetDaemon(f.ctx, f.repo.ORM(), pod)
 	require.NoError(t, err)
 	require.NotNil(t, d.OrgID)
 	assert.Equal(t, "globex", *d.OrgID, "the machine's org is recorded on its first connect")
@@ -253,7 +262,7 @@ func TestRegisterOutboundConnection_RecordsTheSnapshotsMachineOrg(t *testing.T) 
 // org. An unreadable answer is unresolved, never "none".
 func TestMachineOrgAtConnect(t *testing.T) {
 	f := newOrgMachinesFixture(t)
-	svc := newTestService(f.repo)
+	svc := newTestService(rowreads.WithRepo(f.repo))
 	at := func(daemonID string, named MachineOrg) (string, bool) {
 		return svc.machineOrgAtConnect(f.ctx, f.userID, daemonID, named)
 	}
@@ -296,7 +305,7 @@ func TestReconcile_ProjectMovedOutOfTheMachinesOrgDuringTheProbeIsNotRecorded(t 
 		return projectPathState{Exists: true}, nil
 	}
 
-	missing, added, err := reconcileProjectDaemons(f.ctx, reconcileStore{f.repo, store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.globexMachine, f.userID, f.scope(t, "globex"), "globex", moveOutDuringProbe)
+	missing, added, err := reconcileProjectDaemons(f.ctx, reconcileStore{rowreads.WithRepo(f.repo), store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.globexMachine, f.userID, f.scope(t, "globex"), "globex", moveOutDuringProbe)
 	require.NoError(t, err)
 	assert.Empty(t, added, "a watcher would start for a checkout of another org's project")
 	assert.Empty(t, missing)
@@ -343,7 +352,7 @@ func TestReconcile_LostCloneOfAProjectMovedOutDuringTheProbeIsNotSettled(t *test
 				return projectPathState{Exists: tc.landed}, nil
 			}
 
-			_, added, err := reconcileProjectDaemons(f.ctx, reconcileStore{f.repo, store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.globexMachine, f.userID, f.scope(t, "globex"), "globex", probe)
+			_, added, err := reconcileProjectDaemons(f.ctx, reconcileStore{rowreads.WithRepo(f.repo), store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.globexMachine, f.userID, f.scope(t, "globex"), "globex", probe)
 			require.NoError(t, err)
 			if tc.wantAdded {
 				assert.Equal(t, []string{f.path}, added)
@@ -378,7 +387,7 @@ func TestMachineOfAnOrgItsOwnerLeft_CreatesAndResolvesNothing(t *testing.T) {
 	f := newOrgMachinesFixture(t)
 	membership := &leavingMembership{defaultOrgMembership: defaultOrgMembership{def: "acme"}, org: "globex"}
 	ctx := authz.WithMembership(context.Background(), membership)
-	svc := newTestService(f.repo)
+	svc := newTestService(rowreads.WithRepo(f.repo))
 	conn := newTestConn(f.userID, f.globexMachine, nil)
 	conn.orgID = "globex"
 
@@ -432,7 +441,7 @@ func TestDiscoveredExistingProject_RecordsTheCheckoutAndStoresTheSnapshot(t *tes
 	}
 	t.Run("discovered after the reconcile", func(t *testing.T) {
 		f := newOrgMachinesFixture(t)
-		svc := newTestService(f.repo)
+		svc := newTestService(rowreads.WithRepo(f.repo))
 		conn := newTestConn(f.userID, f.globexMachine, nil)
 		conn.orgID = "globex"
 		nothingHere := func(context.Context, string) (projectPathState, error) { return projectPathState{}, nil }
@@ -451,7 +460,7 @@ func TestDiscoveredExistingProject_RecordsTheCheckoutAndStoresTheSnapshot(t *tes
 	})
 	t.Run("detached by the user", func(t *testing.T) {
 		f := newOrgMachinesFixture(t)
-		svc := newTestService(f.repo)
+		svc := newTestService(rowreads.WithRepo(f.repo))
 		conn := newTestConn(f.userID, f.globexMachine, nil)
 		conn.orgID = "globex"
 		require.NoError(t, store.DetachProjectFromDaemon(f.ctx, f.repo.ORM(), f.globex.ID, f.globexMachine, f.path, nil))

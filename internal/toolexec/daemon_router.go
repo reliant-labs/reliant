@@ -360,9 +360,10 @@ type ToolExecutionResponse struct {
 //   - NATSDaemonRouter: routes via NATS request-reply to the api-server holding the connection
 type DaemonRouter interface {
 	// IsDaemonOnline checks if a daemon is connected for the given user. A nil
-	// selector asks about ANY of the user's daemons; a non-nil one asks about
-	// the daemon(s) it selects, so a run pinned to a suspended daemon is not
-	// reported online because a different one is up.
+	// selector asks about the machine a nil-selector send goes to: the user's
+	// default machine when they have one, else ANY of their daemons. A non-nil
+	// one asks about the daemon(s) it selects, so a run pinned to a suspended
+	// daemon is not reported online because a different one is up.
 	// Returns (online, nil) for definitive results, or (false, err) for infrastructure failures.
 	IsDaemonOnline(ctx context.Context, userID string, selector *DaemonSelector) (bool, error)
 
@@ -512,4 +513,17 @@ type DaemonConnectionManager interface {
 	SendTerminalResize(userID, daemonID string, sessionID string, cols, rows uint32) error
 	SubscribeTerminalOutput(userID, daemonID string, sessionID string) (<-chan *TerminalOutputEvent, func(), error)
 	SubscribeProcessOutput(userID, daemonID string, processID string, newOnly bool) (<-chan *ProcessOutputEvent, func(), error)
+}
+
+// DaemonStreamTraceSender is implemented by a DaemonConnectionManager that
+// carries the caller's trace context to the daemon with streamed terminal and
+// process traffic (the trace_context fields of TerminalInputMessage,
+// TerminalResizeMessage, TerminalOutputSubscribeMessage and
+// ProcessOutputSubscribeMessage). The bridge prefers it; a manager without it
+// is sent the same messages untraced, through DaemonConnectionManager.
+type DaemonStreamTraceSender interface {
+	SendTerminalInputContext(ctx context.Context, userID, daemonID, sessionID string, data []byte) error
+	SendTerminalResizeContext(ctx context.Context, userID, daemonID, sessionID string, cols, rows uint32) error
+	SubscribeTerminalOutputContext(ctx context.Context, userID, daemonID, sessionID string) (<-chan *TerminalOutputEvent, func(), error)
+	SubscribeProcessOutputContext(ctx context.Context, userID, daemonID, processID string, newOnly bool) (<-chan *ProcessOutputEvent, func(), error)
 }

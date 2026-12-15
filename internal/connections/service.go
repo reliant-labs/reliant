@@ -5,8 +5,10 @@ package connections
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -32,6 +34,7 @@ const maxSecretLen = 8 << 10
 // serviceStore is what Service needs from persistence.
 type serviceStore interface {
 	tokenStore
+	auditSink
 	brokerStore
 	GetConnection(ctx context.Context, userID, id string) (*core.Connection, error)
 	ListConnections(ctx context.Context, userID, integrationID string) ([]*core.Connection, error)
@@ -40,11 +43,10 @@ type serviceStore interface {
 	SetDefaultOwnedConnection(ctx context.Context, owner core.ConnectionOwner, id string, ev core.ConnectionEvent) error
 	SoftDeleteOwnedConnection(ctx context.Context, owner core.ConnectionOwner, id string, ev core.ConnectionEvent) error
 	RecordOwnedTestResult(ctx context.Context, owner core.ConnectionOwner, id, accountLabel, senderID string) error
-	ListAllConnectionEvents(ctx context.Context, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error)
+	QueryConnectionEvents(ctx context.Context, f core.ConnectionEventFilter) ([]core.ConnectionEvent, error)
 	RenameConnection(ctx context.Context, userID, id, name string, ev core.ConnectionEvent) error
 	SetDefaultConnection(ctx context.Context, userID, id string, ev core.ConnectionEvent) error
 	DeleteConnection(ctx context.Context, userID, id string, ev core.ConnectionEvent) error
-	ListConnectionEvents(ctx context.Context, userID, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error)
 }
 
 // Service is the business logic behind ConnectionService. Every method takes
@@ -61,6 +63,13 @@ type Service struct {
 	// orgConnections lets an org's owners and admins create and reconnect
 	// org-owned connections (WithOrgConnections, org.go).
 	orgConnections bool
+	// testGate decides whether Test may read a connection's secret at all.
+	// Nil is refuseTest. Only tests in this package set it.
+	testGate func(*core.Connection) error
+	// now and unpinnedAfter judge a create without allowed hosts by the same
+	// deadline the resolver judges a legacy connection's use by.
+	now           func() time.Time
+	unpinnedAfter string
 }
 
 // NewService wires the service.
@@ -68,7 +77,7 @@ func NewService(store serviceStore, v Sealer, providers *Registry, tokens *Token
 	if doer == nil {
 		doer = NewHTTPClient()
 	}
-	return &Service{store: store, vault: v, providers: providers, tokens: tokens, broker: broker, doer: doer}
+	return &Service{store: store, vault: v, providers: providers, tokens: tokens, broker: broker, doer: doer, now: time.Now, unpinnedAfter: UnpinnedRefuseAfter}
 }
 
 // WithDelegated tells the service which delegated brokers this deployment
@@ -87,19 +96,42 @@ type Integration struct {
 	Methods []MethodStatus
 	// Params are the non-secret settings a new connection asks for.
 	Params []*reliantv1.ConnectionParam
+	// ConnectsThrough is the integration whose connection this one uses
+	// (connection.use: "google" for google_drive); "" for one with
+	// connections of its own. Such an integration has no Methods: it is
+	// connected by connecting, or adding scopes to, ConnectsThrough.
+	ConnectsThrough string
+	// RequiredScopes are the scopes it needs on ConnectsThrough's grant.
+	RequiredScopes []string
+	// RequiresAllowedHosts is true when a pasted-credential connection must
+	// name the hosts its credential may be sent to (CreateAPIKeyParams.AllowedHosts).
+	RequiresAllowedHosts bool
 }
 
 // ListIntegrations returns every integration that declares auth, with each
-// method's availability. An unconfigured method is listed, with an operator
-// reason, rather than hidden.
+// method's availability, then every integration that connects through
+// another's grant (connection.use), with the integration it uses and the
+// scopes it needs. An unconfigured method is listed, with an operator reason,
+// rather than hidden.
 func (s *Service) ListIntegrations() []Integration {
 	var out []Integration
 	for _, p := range s.providers.List() {
-		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams()}
+		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams(), RequiresAllowedHosts: p.RequiresAllowedHosts()}
 		for _, a := range p.spec.GetAuth() {
 			in.Methods = append(in.Methods, p.methodStatus(manifest.AuthKind(a), s.delegated))
 		}
 		out = append(out, in)
+	}
+	for _, c := range s.providers.Consumers() {
+		if _, ok := s.providers.Get(c.Owner); !ok {
+			// Nothing to connect through: listing it would offer a
+			// connection that cannot be made.
+			continue
+		}
+		out = append(out, Integration{
+			ID: c.ID, DisplayName: c.DisplayName, ConnectsThrough: c.Owner,
+			RequiredScopes: append([]string(nil), c.Scopes...),
+		})
 	}
 	return out
 }
@@ -185,6 +217,39 @@ type CreateAPIKeyParams struct {
 	// OrgID, when set, makes it a connection of that organization, which
 	// UserID must be an owner or admin of (org.go); "" is UserID's own.
 	OrgID string
+	// AllowedHosts are the hosts the credential may be sent to, normalized
+	// (see hostlist), for an integration that requires them, and refused for
+	// any other. Leaving them out for an integration that requires them is
+	// the deprecated shape of clients older than allowed_hosts: it creates a
+	// legacy unpinned connection (judgeUnpinnedCreate).
+	AllowedHosts []string
+}
+
+// judgeUnpinnedCreate handles a create without allowed hosts for an
+// integration that requires them, the request older clients still send
+// (semver v1: it keeps working). The connection is the legacy kind, held to
+// the host its call starts at and judged by UnpinnedRefuseAfter on each use;
+// once that deadline has passed such a connection could not be used, so the
+// create is refused with the same reason.
+func (s *Service) judgeUnpinnedCreate(ctx context.Context, prov *Provider) error {
+	now := time.Now
+	if s.now != nil {
+		now = s.now
+	}
+	refuse, scheduled := unpinnedRefusal(s.unpinnedAfter, now())
+	if refuse {
+		return &Error{
+			Code: CodeInvalidArgument, Reason: ReasonUnpinnedExpired,
+			Message: prov.DisplayName + " needs allowed_hosts: the hosts this credential may be sent to",
+		}
+	}
+	when := "no refusal date is set yet"
+	if scheduled {
+		when = "its uses are refused after " + s.unpinnedAfter
+	}
+	slog.WarnContext(ctx, "deprecated: connection created without allowed hosts; "+when,
+		"integration_id", prov.ID)
+	return nil
 }
 
 // CreateAPIKey saves an api_key or basic connection for a catalog integration
@@ -202,11 +267,24 @@ func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core
 	if err != nil {
 		return nil, err
 	}
+	hosts, err := prov.checkAllowedHosts(p.AllowedHosts)
+	if err != nil {
+		return nil, err
+	}
+	if hosts == nil && prov.RequiresAllowedHosts() {
+		if err := s.judgeUnpinnedCreate(ctx, prov); err != nil {
+			return nil, err
+		}
+	}
 
 	id := uuidConnID()
 	conn := &core.Connection{
 		ID: id, OwnerKind: core.ConnectionOwnerUser, UserID: p.UserID, IntegrationID: p.IntegrationID,
 		Name: name, Status: core.ConnectionStatusActive, Scopes: []string{}, Params: params,
+		AccessMode: core.ConnectionAccessOwner,
+	}
+	if hosts != nil {
+		conn.AllowedHosts, conn.AccessMode = hosts, core.ConnectionAccessGrants
 	}
 	if p.OrgID != "" {
 		if !s.orgConnections {
@@ -295,9 +373,15 @@ func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core
 		}
 	}
 
+	// Only a pasted credential is ever grants-mode: an OAuth connection's
+	// refreshes are not audited. CreateAPIKey is the one place that sets it.
+	if conn.AccessMode == core.ConnectionAccessGrants && conn.AuthKind != core.ConnectionAuthAPIKey && conn.AuthKind != core.ConnectionAuthBasic {
+		return nil, &Error{Code: CodeInternal, Message: "grants access is for api_key and basic connections only"}
+	}
+
 	secrets := make([]core.ConnectionSecret, 0, len(plain))
 	for _, f := range plain {
-		ct, err := s.vault.Seal(ctx, tenantOf(conn), []byte(f.value), SecretAAD(id, f.field))
+		ct, err := s.vault.Seal(ctx, tenantOf(conn), []byte(f.value), PinnedSecretAAD(id, f.field, conn.AllowedHosts))
 		if err != nil {
 			return nil, &Error{Code: CodeInternal, Message: "sealing credential", Err: err}
 		}
@@ -342,7 +426,7 @@ func (s *Service) Delete(ctx context.Context, userID, id string) error {
 	}
 	if prov, ok := s.providers.Get(conn.IntegrationID); ok && conn.AuthKind == core.ConnectionAuthOAuth2 {
 		if tok, err := s.tokens.Token(ctx, conn.UserID, conn.ID); err == nil {
-			prov.revoke(ctx, s.doer, conn.Params, tok)
+			prov.revokeConnection(ctx, s.doer, conn, tok)
 		}
 	}
 	if err := s.store.DeleteConnection(ctx, userID, id, userEvent(core.ConnectionEventDeleted, userID)); err != nil {
@@ -364,14 +448,33 @@ type TestResult struct {
 // be) credential and records the account label. An integration that declares
 // no probe can only prove that the stored secret opens.
 func (s *Service) Test(ctx context.Context, userID, id string) (*TestResult, error) {
-	return s.test(ctx, core.UserConnectionOwner(userID), id)
+	return s.test(ctx, userID, core.UserConnectionOwner(userID), id)
 }
 
-// test is Test for owner's connection.
-func (s *Service) test(ctx context.Context, owner core.ConnectionOwner, id string) (*TestResult, error) {
+// test is Test for owner's connection, run by userID. A connection that is
+// audited fail-closed is audited here too: its "used" row is written before
+// the secret is read, and its probe request writes a "sent" row before the
+// credential is applied, exactly as a run's use of it does.
+func (s *Service) test(ctx context.Context, userID string, owner core.ConnectionOwner, id string) (*TestResult, error) {
 	conn, err := s.store.GetOwnedConnection(ctx, owner, id)
 	if err != nil {
 		return nil, mapStoreErr(err)
+	}
+	// First, before the audit and before the secret is read: a grants-mode or
+	// host-pinned connection is not tested until the grant check exists.
+	gate := refuseTest
+	if s.testGate != nil {
+		gate = s.testGate
+	}
+	if err := gate(conn); err != nil {
+		return nil, err
+	}
+	if err := auditPreflight(conn); err != nil {
+		return nil, err
+	}
+	probeUse := core.ConnectionEvent{UserID: userID, Actor: ActorUser(userID)}
+	if err := auditUseBeforeToken(ctx, s.store, conn, probeUse); err != nil {
+		return nil, err
 	}
 	secret, _, err := s.tokens.token(ctx, owner, id)
 	if err != nil {
@@ -391,9 +494,21 @@ func (s *Service) test(ctx context.Context, owner core.ConnectionOwner, id strin
 	if err != nil {
 		return nil, err
 	}
-	who, perr := prov.identify(ctx, s.doer, conn.Params, func(r *http.Request) error {
-		return auth.Apply(r, secret, NewRedactor())
+	audit := newResolvedAudit(s.store, conn, probeUse)
+	var auditErr error
+	who, perr := prov.identify(ctx, statusRecordingDoer{s.doer}, conn.Params, func(r *http.Request) error {
+		if auditErr = audit.sent(r); auditErr != nil {
+			return auditErr
+		}
+		if err := auth.Apply(r, secret, NewRedactor()); err != nil {
+			audit.sendFailed(r)
+			return err
+		}
+		return nil
 	})
+	if auditErr != nil {
+		return nil, auditErr
+	}
 	if perr != nil {
 		var pe *probeError
 		class := "unreachable"
@@ -406,14 +521,6 @@ func (s *Service) test(ctx context.Context, owner core.ConnectionOwner, id strin
 		return nil, mapStoreErr(err)
 	}
 	return &TestResult{OK: true, Probed: true, AccountLabel: who.AccountLabel}, nil
-}
-
-func (s *Service) Events(ctx context.Context, userID, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error) {
-	if _, err := s.store.GetConnection(ctx, userID, id); err != nil {
-		return nil, mapStoreErr(err)
-	}
-	evs, err := s.store.ListConnectionEvents(ctx, userID, id, limit, beforeID)
-	return evs, mapStoreErr(err)
 }
 
 // identifyPasted runs the integration's identity probe with a credential that

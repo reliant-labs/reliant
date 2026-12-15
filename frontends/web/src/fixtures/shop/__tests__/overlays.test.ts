@@ -9,9 +9,9 @@
 import { Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DeployHoldKind, DeployRolloutPhase } from "@/gen/controlplane/controlplane/v1/deploy_pb";
+import { DeployHoldKind, DeployRolloutPhase, DeployTier } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import { AppDatabaseService, DataAccessPolicy } from "@/gen/controlplane/services/app_database/v1/app_database_pb";
-import { DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
+import { DeployService, ManagedKeyValueStoreMode, ManagedKeyValueStorePhase } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { ObservabilityService, ReleaseVerdict, WorkloadHealth } from "@/gen/controlplane/services/observability/v1/observability_pb";
 import { DashboardService } from "@/gen/controlplane/services/dashboard/v1/dashboard_pb";
 import { StorageAccessPolicy, StorageBrowserService } from "@/gen/controlplane/services/storage_browser/v1/storage_browser_pb";
@@ -113,6 +113,20 @@ describe("the shop overlays", () => {
   it("judges prod's release otherwise than the story, when asked to", async () => {
     const pass = await createClient(ObservabilityService, serve(observabilityOverlays.health["not-evaluated"])).getReleaseHealth({ scope: { envIds: ["env-prod"] }, subject: { case: "promotionId", value: promotionId("env-prod", "v1.8.3") } });
     expect([pass.verdict, pass.findings, pass.notEvaluated]).toEqual([ReleaseVerdict.PASS, [], ["alert_firing", "new_issue", "regressed_issue"]]);
+  });
+
+  it("lists shop's key-value stores beside its database, and reports each, or not from an older control plane", async () => {
+    const deploy = createClient(DeployService, serve(consoleOverlays["key-value-stores"]));
+    const prod = (await deploy.getStatus({ environmentId: "env-prod" })).deployments.map((d) => [d.deployment?.name, d.deployment?.tier]);
+    expect(prod).toEqual(expect.arrayContaining([["shop", DeployTier.DATABASE], ["queue", DeployTier.KEY_VALUE_STORE], ["cache", DeployTier.KEY_VALUE_STORE]]));
+    const queue = (await deploy.getManagedKeyValueStore({ project: "shop", environment: "prod", keyValueStore: "queue" })).keyValueStore!;
+    expect([queue.phase, queue.mode, queue.memoryMib, queue.storageGib, queue.backedUp]).toEqual([ManagedKeyValueStorePhase.READY, ManagedKeyValueStoreMode.DURABLE, 256, 1, false]);
+    const dev = (await deploy.getManagedKeyValueStore({ project: "shop", environment: "dev", keyValueStore: "queue" })).keyValueStore!;
+    expect(dev.phase).toBe(ManagedKeyValueStorePhase.SUSPENDED);
+    const degraded = createClient(DeployService, serve(consoleOverlays["key-value-stores-degraded"]));
+    expect((await degraded.getManagedKeyValueStore({ project: "shop", environment: "prod", keyValueStore: "queue" })).keyValueStore?.phase).toBe(ManagedKeyValueStorePhase.DEGRADED);
+    const older = createClient(DeployService, serve(consoleOverlays["key-value-stores-older-cp"]));
+    expect(await codeOf(older.getManagedKeyValueStore({ project: "shop", environment: "prod", keyValueStore: "queue" }))).toBe(Code.Unimplemented);
   });
 
   it("answers the graph's catalog once, then refuses it, per mount", async () => {

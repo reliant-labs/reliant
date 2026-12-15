@@ -8,6 +8,18 @@ package types
 // function by reflection, and must already be its parameter type. handlers
 // re-exports each as an alias.
 
+// WorkflowSourceStaleErrType is the Temporal error type of a "started" status
+// the run's workflow source could not be recorded on, while its row may still
+// hold a closure digest of other definitions. The run must not go on: the
+// digest on its row is what a grant was approved against.
+const WorkflowSourceStaleErrType = "WorkflowSourceDigestStale"
+
+// WorkflowStatusAfterSourceErrType is the Temporal error type of a "started"
+// status that failed after the run's workflow source was recorded on its row
+// (or with nothing to record). It is retried like any status write, but it
+// says nothing about the digest on the row, so the run is never ended for it.
+const WorkflowStatusAfterSourceErrType = "WorkflowStatusAfterSource"
+
 // LoadWorkflowInput contains the input for loading a workflow
 type LoadWorkflowInput struct {
 	ChatID       string `json:"chat_id" reliant:"-"` // Chat ID to resolve project path
@@ -18,6 +30,16 @@ type LoadWorkflowInput struct {
 	// presets from it, so one run executes one definition tree. Empty pins
 	// the catalog as it is now: a root load, or a run recorded before pins.
 	CatalogPin string `json:"catalog_pin,omitempty" reliant:"-"`
+	// Root marks a run's root load, which also describes where the run's
+	// definitions come from (LoadWorkflowOutput.WorkflowSource) for the run
+	// to record. False for every other load (a child, a loop body, a router
+	// target), and from a workflow that predates it.
+	Root bool `json:"root,omitempty" reliant:"-"`
+	// WorkflowID is the run this load is for, on every load after the root's
+	// (a ref child, a loop body, a router target). A project definition such a
+	// load picks over a same-named account workflow is recorded on the run
+	// before any of its steps can resolve a secret.
+	WorkflowID string `json:"workflow_id,omitempty" reliant:"-"`
 }
 
 // LoadPresetParamsInput is the input for loading preset params

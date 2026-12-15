@@ -356,6 +356,17 @@ describe("journey engine (OnboardingWizard)", () => {
       );
     });
 
+    it("opens with the journey its link selects, over the landing page's, as an in-app pick", async () => {
+      holdLandingJourney("?journey=workflows");
+      const router = renderAt("/?tour=pick:menu:forge");
+      expect(await screen.findByTestId("journey-card-forge")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByTestId("journey-card-workflows")).toHaveAttribute("aria-pressed", "false");
+
+      await userEvent.click(screen.getByRole("button", { name: /start tour/i }));
+      await waitFor(() => expect(tourParam(router)).toBe("forge:fg-intro"));
+      expect(trackEvent).toHaveBeenCalledWith("journey_selected", expect.objectContaining({ journey: "forge", source: "menu" }));
+    });
+
     it("offers Resume when a tour was ended mid-way", async () => {
       tourStoreState.state = { ...tourStoreState.state, resumeStep: "workflows:wf-inputs" };
       const router = renderAt("/?tour=pick:menu");

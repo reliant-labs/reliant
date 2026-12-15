@@ -53,6 +53,17 @@ export interface InboxBadgeState {
 }
 
 /**
+ * What the badge says to a screen reader. The dot stands for every item that
+ * blocks nothing: automation problems, and ML remediation proposals waiting
+ * for a decision, named when there is one.
+ */
+export function badgeAnnouncement(count: number, informational: boolean, mlRemediation: boolean): string {
+  if (count > 0) return `${count} ${count === 1 ? "item needs" : "items need"} you`;
+  if (!informational) return "";
+  return mlRemediation ? "ML remediation proposals or other items waiting" : "Automation problems";
+}
+
+/**
  * The badge rule above, shared by every Inbox entry point: the desktop
  * sidebar row, the mobile drawer row and the mobile menu button.
  */
@@ -74,8 +85,7 @@ export function useInboxBadge(): InboxBadgeState {
   const count = degraded ? knownAwaiting : (counts.data?.blockingCount ?? 0);
   const informational = !degraded && !!counts.data?.hasInformational;
 
-  const announcement =
-    count > 0 ? `${count} ${count === 1 ? "item needs" : "items need"} you` : informational ? "Automation problems" : "";
+  const announcement = badgeAnnouncement(count, informational, informational && !!counts.data?.hasMlRemediation);
 
   return { count, informational, degraded, announcement };
 }

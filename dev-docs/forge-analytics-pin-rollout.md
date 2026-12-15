@@ -10,8 +10,8 @@ changes two things only a live environment shows:
   spec and bundle at the release cut. `internal/dashspeccontract` proves their
   SQL against ClickHouse before merge; whether every column they read exists in
   prod's tenant tables is only shown by prod.
-- **Demo telemetry.** The demo shell (`forge-demo`, shipped with prod from
-  control-plane `deploy/kcl/lib/reliant_web.k`) runs web-runtime 0.13.11's
+- **Demo telemetry.** The public demo (then the `forge-demo` bundle; since
+  2026-12-01 the production build under the demo layer) runs web-runtime 0.13.11's
   `full` analytics tier: `buildTelemetryConfig` sets `analytics: "full"` when
   `DEMO_TELEMETRY` is not `off`, and `start()` calls `grantAnalyticsConsent()`
   before the SDK starts (`frontends/web/src/lib/telemetry.ts`). A browser that

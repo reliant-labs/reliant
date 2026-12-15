@@ -66,7 +66,7 @@ import (
 // agentMessageColumns is the column list the passthrough reads scan, in
 // scanAgentMessage's order.
 const agentMessageColumns = `id, chat_id, from_thread_id, to_thread_id, kind, body, tool_call_id,
-    status, created_at, delivered_at, delivered_message_id, attachments, synthesized, subject, display_style, author_user_id`
+    status, created_at, delivered_at, delivered_message_id, attachments, synthesized, subject, display_style, author_user_id, accepting_workflow_id`
 
 // insertAgentMessageSQL is the insert every enqueue shares; each appends its
 // own conflict clause. attachments is NULL for none (see
@@ -76,8 +76,8 @@ const agentMessageColumns = `id, chat_id, from_thread_id, to_thread_id, kind, bo
 const insertAgentMessageSQL = `
 INSERT INTO agent_messages (
     id, chat_id, from_thread_id, to_thread_id, kind, body, tool_call_id,
-    status, created_at, attachments, synthesized, subject, display_style, author_user_id
-) VALUES (?0, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9::jsonb, ?10, ?11, ?12, ?13)`
+    status, created_at, attachments, synthesized, subject, display_style, author_user_id, accepting_workflow_id
+) VALUES (?0, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9::jsonb, ?10, ?11, ?12, ?13, ?14)`
 
 func agentMessageInsertArgs(msg *core.AgentMessage) ([]any, error) {
 	attachments, err := agentMessageAttachments(msg.Attachments)
@@ -85,7 +85,7 @@ func agentMessageInsertArgs(msg *core.AgentMessage) ([]any, error) {
 		return nil, err
 	}
 	return []any{msg.ID, msg.ChatID, msg.FromThreadID, msg.ToThreadID, msg.Kind, msg.Body, msg.ToolCallID,
-		msg.Status, msg.CreatedAt, attachments, msg.Synthesized, msg.Subject, msg.DisplayStyle, msg.AuthorUserID}, nil
+		msg.Status, msg.CreatedAt, attachments, msg.Synthesized, msg.Subject, msg.DisplayStyle, msg.AuthorUserID, msg.AcceptingWorkflowID}, nil
 }
 
 // EnqueueAgentMessage queues msg.
@@ -540,7 +540,7 @@ func scanAgentMessage(rows *sql.Rows) (*core.AgentMessage, error) {
 	)
 	if err := rows.Scan(&msg.ID, &msg.ChatID, &msg.FromThreadID, &msg.ToThreadID, &msg.Kind, &msg.Body, &msg.ToolCallID,
 		&msg.Status, &msg.CreatedAt, &msg.DeliveredAt, &msg.DeliveredMessageID, &attachments, &msg.Synthesized,
-		&msg.Subject, &msg.DisplayStyle, &msg.AuthorUserID); err != nil {
+		&msg.Subject, &msg.DisplayStyle, &msg.AuthorUserID, &msg.AcceptingWorkflowID); err != nil {
 		return nil, err
 	}
 	msg.Attachments = agentMessageAttachmentIDs(attachments)
@@ -549,22 +549,23 @@ func scanAgentMessage(rows *sql.Rows) (*core.AgentMessage, error) {
 
 func agentMessageFromRow(row *AgentMessage) *core.AgentMessage {
 	return &core.AgentMessage{
-		ID:                 row.ID,
-		ChatID:             row.ChatID,
-		FromThreadID:       row.FromThreadID,
-		ToThreadID:         row.ToThreadID,
-		Kind:               row.Kind,
-		Body:               row.Body,
-		Attachments:        agentMessageAttachmentIDs(row.Attachments),
-		ToolCallID:         row.ToolCallID,
-		Status:             row.Status,
-		CreatedAt:          row.CreatedAt,
-		DeliveredAt:        row.DeliveredAt,
-		DeliveredMessageID: row.DeliveredMessageID,
-		Synthesized:        row.Synthesized,
-		Subject:            row.Subject,
-		DisplayStyle:       row.DisplayStyle,
-		AuthorUserID:       row.AuthorUserID,
+		ID:                  row.ID,
+		ChatID:              row.ChatID,
+		FromThreadID:        row.FromThreadID,
+		ToThreadID:          row.ToThreadID,
+		Kind:                row.Kind,
+		Body:                row.Body,
+		Attachments:         agentMessageAttachmentIDs(row.Attachments),
+		ToolCallID:          row.ToolCallID,
+		Status:              row.Status,
+		CreatedAt:           row.CreatedAt,
+		DeliveredAt:         row.DeliveredAt,
+		DeliveredMessageID:  row.DeliveredMessageID,
+		Synthesized:         row.Synthesized,
+		Subject:             row.Subject,
+		DisplayStyle:        row.DisplayStyle,
+		AuthorUserID:        row.AuthorUserID,
+		AcceptingWorkflowID: row.AcceptingWorkflowID,
 	}
 }
 

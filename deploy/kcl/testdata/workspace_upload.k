@@ -17,5 +17,6 @@ cases = {
     default = config_gen.workloadEnvMap(_process(config_gen.ApiServerConfig {}), workloads.api_server)
     configured = config_gen.workloadEnvMap(_process(config_gen.ApiServerConfig {
         max_workspace_upload_size = 3145728
+        max_folder_archive_size = 4194304
     }), workloads.api_server)
 }

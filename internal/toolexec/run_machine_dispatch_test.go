@@ -48,7 +48,7 @@ func answerDispatch(t *testing.T, nc *nats.Conn, userID, daemonID string) {
 
 // reliant#2812: wait_for_machine said "connected" and the very next shell call
 // failed with "no daemon connected for user". The user's default machine was
-// away while another of their machines was up: liveness with no selector asks
+// away while another of their machines was up: liveness with no selector asked
 // about ANY daemon, a command with no selector goes to the default one.
 // Connected now means the default machine answers.
 func TestRunMachineStatus_NoSelectorAsksAboutTheMachineCommandsGoTo(t *testing.T) {
@@ -63,13 +63,13 @@ func TestRunMachineStatus_NoSelectorAsksAboutTheMachineCommandsGoTo(t *testing.T
 
 	online, err := router.IsDaemonOnline(context.Background(), "u", nil)
 	require.NoError(t, err)
-	require.True(t, online, "precondition: liveness with no selector is any daemon")
+	assert.False(t, online, "liveness with no selector asks about the default machine, which is away")
 
 	got, err := NewRunMachine(router).MachineStatus(context.Background(), "u")
 	require.NoError(t, err)
 	assert.False(t, got.Connected, "a command would go to the default machine, which is away")
-	assert.Equal(t, notAnsweringMessage, got.StatusMessage)
 
+	answerLiveness(t, nc, "u", "laptop")
 	answerDispatch(t, nc, "u", "laptop")
 	got, err = NewRunMachine(router).MachineStatus(context.Background(), "u")
 	require.NoError(t, err)

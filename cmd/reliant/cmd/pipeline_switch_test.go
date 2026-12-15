@@ -154,7 +154,7 @@ func assertWorkerServerActions(t *testing.T, process *config.ServerProcessConfig
 // ServerProcessConfig from it, and app.NewTemporalWorker hands the pipeline
 // block to workersetup, whose dispatcher the Action activity runs every
 // `uses: reliant/...` through. At the schema default, and in this repo's dev
-// and demo envs, the switch is off and a server action is refused before its
+// env, the switch is off and a server action is refused before its
 // resolver or handler runs; set, it is dispatched. The dispatcher's own tests
 // set Enabled directly, so without this a flipped default, a dropped env-map
 // entry or a lost handoff would go unseen.
@@ -171,7 +171,6 @@ func TestPipelineSwitchReachesTheWorkerDispatcher(t *testing.T) {
 	}{
 		{"switch_default", "false", false},
 		{"dev_worker", "false", false},
-		{"demo_worker", "false", false},
 		{"switch_on", "true", true},
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
@@ -230,7 +229,7 @@ func assertAPIPipelineService(t *testing.T, process *config.ServerProcessConfig,
 	store := &pipelineSwitchStore{}
 	svc, err := pipeline.New(pipeline.Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Pipeline: process.GetPipeline(), Store: store,
+		Pipeline: process.GetPipeline(), Store: store, Queue: &pipeline.MockPipelineQueueExtStore{},
 	})
 	require.NoError(t, err)
 	_, err = svc.GetPipelineState(context.Background(), connect.NewRequest(&reliantv1.GetPipelineStateRequest{RepoId: "r-1"}))
@@ -281,7 +280,6 @@ func TestPipelineSwitchReachesTheAPIServer(t *testing.T) {
 	}{
 		{"switch_default_api", "false", false},
 		{"dev_api", "false", false},
-		{"demo_api", "false", false},
 		{"switch_on_api", "true", true},
 	} {
 		t.Run(tc.selector, func(t *testing.T) {

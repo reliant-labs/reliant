@@ -24,6 +24,9 @@ func (s *Service) UpdateProjectMetadata(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get project"))
 	}
+	if project.SystemGeneralChat {
+		return nil, svcerr.FailedPrecondition("regular chats are not a project")
+	}
 
 	// Update fields
 	if req.Msg.Description != nil {

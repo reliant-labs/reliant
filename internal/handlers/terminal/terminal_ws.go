@@ -1087,9 +1087,18 @@ const terminalMachineStateLogWindow = 5 * time.Minute
 
 var terminalMachineStateLog = logging.NewThrottle(terminalMachineStateLogWindow, time.Now)
 
-// terminalMachineNotAnswering is the machine state of a daemon that is
-// connected but did not answer terminal.create before its deadline.
-const terminalMachineNotAnswering = "not_answering"
+// Machine states (terminal.machine_state) named in more than one place.
+const (
+	// terminalMachineNotAnswering is the machine state of a daemon that is
+	// connected but did not answer terminal.create before its deadline.
+	terminalMachineNotAnswering = "not_answering"
+	// terminalMachineReconnecting is a machine back online whose fresh
+	// stream has not answered yet.
+	terminalMachineReconnecting = "reconnecting"
+	// terminalMachineRecoveringWorktree is a daemon finalizing the recovery
+	// of the worktree the terminal would start in.
+	terminalMachineRecoveringWorktree = "recovering_worktree"
+)
 
 // terminalMachineState names why a terminal could not be created when the
 // reason is the machine's state rather than the command itself — the
@@ -1101,10 +1110,22 @@ const terminalMachineNotAnswering = "not_answering"
 //   - not_connected also covers a connection that closed while terminal.create
 //     was in flight (toolexec.ErrDaemonConnectionInterrupted): the machine
 //     dropped and is redialling, and the browser retries.
+//   - reconnecting: the machine is back online but its fresh stream has not
+//     answered yet (toolexec.ErrDaemonReconnecting), so the gateway released
+//     terminal.create unsent — a laptop waking from sleep. Nothing ran; the
+//     browser waits and retries.
+//   - recovering_worktree: the daemon refused to start a shell in a worktree
+//     whose recovery it is finalizing (toolexec.ErrRecoveryFinalizing), for a
+//     moment. Nothing ran; the browser waits and retries.
 //   - not_answering: the machine is connected — NATS delivered the request to
 //     its live subscription — but did not answer in time
 //     (toolexec.ErrDaemonTimeout): a saturated or stuck daemon. It is a WARN
 //     (see logTerminalMachineState).
+//
+// Unrecognised, the two retryable refusals were create_failed: an ERROR
+// span, and a red "Error:" line written into the user's terminal, for a
+// machine that answered as designed (prod, 2026-11-29: "your machine is
+// reconnecting", recorded as terminal.session create_failed).
 func terminalMachineState(err error) (state string, ok bool) {
 	switch {
 	case toolexec.IsNoDaemon(err):
@@ -1113,6 +1134,10 @@ func terminalMachineState(err error) (state string, ok bool) {
 		return "starting_or_asleep", true
 	case daemonerr.Unreachable(err), errors.Is(err, toolexec.ErrDaemonConnectionInterrupted):
 		return "not_connected", true
+	case toolexec.IsDaemonReconnecting(err):
+		return terminalMachineReconnecting, true
+	case toolexec.IsRecoveryFinalizing(err):
+		return terminalMachineRecoveringWorktree, true
 	case toolexec.IsDaemonTimeout(err), errors.Is(err, context.DeadlineExceeded):
 		// The second: terminalCreateTimeout ended the wait somewhere the
 		// router does not wrap as its own timeout.
@@ -1128,7 +1153,7 @@ func terminalMachineStateCode(state string) string {
 	switch state {
 	case "no_machine":
 		return wsErrorNoMachine
-	case "starting_or_asleep", "not_connected":
+	case "starting_or_asleep", "not_connected", terminalMachineReconnecting, terminalMachineRecoveringWorktree:
 		return wsErrorDaemonUnavailable
 	case terminalMachineNotAnswering:
 		return wsErrorMachineNotAnswering

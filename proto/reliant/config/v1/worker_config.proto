@@ -185,7 +185,7 @@ message WorkerConfig {
     (buf.validate.field).int32 = {gte: 1}
   ];
 
-  // Ledger retention (internal/db/ledger_retention.go): every replica's
+  // Ledger retention (internal/retention): every replica's
   // hourly pass. A chat's updates older than chat_update_retention are
   // compacted to what a snapshot reads (each entity's newest update), and a
   // client reconnecting from before that gets a fresh snapshot instead of a
@@ -230,5 +230,37 @@ message WorkerConfig {
     env_var: "RELIANT_WORKER_NODE_OBSERVATION_RETENTION"
     default_value: "0s"
     description: "Age past which a finished run's recorded node observations (observe: attributes and events) are deleted (0: never)"
+  }];
+  // Run retention (internal/retention): every replica's hourly
+  // pass over Reliant Engine's run tables. A root run's event log
+  // (run_event_log) is deleted once the run stopped for good (completed,
+  // failed or cancelled; never paused or running) more than
+  // run_event_log_retention ago and its log has had no event since. Its
+  // run_event_log_counters row is kept, so a run reactivated later (a chat's
+  // follow-up reuses its root run id) carries its seq on instead of
+  // restarting at 1. ON by default: the log is a projection of the chat
+  // ledger, not the record, and 90 days is the retention of a pinned
+  // workflow catalog (store.CatalogSnapshotRetention), the definitions a run
+  // is replayed against. 0 turns it off. The same pass always prunes
+  // run_start_idempotency_keys past their 24-hour window (runstart.TTL),
+  // which a claim already treats as dead.
+  google.protobuf.Duration run_event_log_retention = 36 [(forge.v1.config) = {
+    env_var: "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION"
+    default_value: "2160h"
+    description: "Age past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)"
+  }];
+  // Where the worker stores GTM assets when it must not hold the bucket's
+  // identity itself: the API server's base URL as the worker reaches it
+  // (an in-cluster http://reliant-api-server...:9090). Set, the worker's GTM
+  // domain writes and deletes asset objects through the API server's
+  // internal-service relay (internal/gtm/assetrelay, authenticated with
+  // INTERNAL_SERVICE_SECRET and checked against the asset's org and row) and
+  // never opens GTM_ASSETS_BUCKET, so the process that runs model-chosen
+  // fetch and HTTP requests holds no bucket credential. Unset (the default):
+  // the worker opens the GTM_ASSETS_* bucket itself, as before.
+  string gtm_assets_api_url = 37 [(forge.v1.config) = {
+    env_var: "RELIANT_WORKER_GTM_ASSETS_API_URL"
+    optional: true
+    description: "API server base URL the worker stores GTM assets through (the internal asset relay) instead of opening GTM_ASSETS_BUCKET itself; needs INTERNAL_SERVICE_SECRET (unset: the worker opens the bucket)"
   }];
 }

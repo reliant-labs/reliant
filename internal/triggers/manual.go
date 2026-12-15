@@ -12,6 +12,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
 
+// ManualFireOptions are a "run now"'s own choices (FireTriggerRequest).
+type ManualFireOptions struct {
+	// PlacementPriority is this run's placement priority on a machine pool,
+	// over the trigger's and its workflow's; nil uses theirs. It is recorded
+	// on the firing's event row.
+	PlacementPriority *int32
+}
+
 // StartManualFire runs a trigger now, bypassing its enabled flag and overlap
 // policy. It returns the fire workflow id, which is also the dedupe key of the
 // event the fire will record.
@@ -21,7 +29,9 @@ import (
 // policies and would produce a fire the server labels as scheduled, so a
 // "run now" on a paused schedule — the case people actually want, because they
 // are testing a trigger before enabling it — would be declined.
-func StartManualFire(ctx context.Context, starter WorkflowStarter, triggerID, taskQueue string) (string, error) {
+//
+// opts are the person's choices for this one run.
+func StartManualFire(ctx context.Context, starter WorkflowStarter, triggerID, taskQueue string, opts ManualFireOptions) (string, error) {
 	if taskQueue == "" {
 		taskQueue = defaultTaskQueue
 	}
@@ -35,7 +45,7 @@ func StartManualFire(ctx context.Context, starter WorkflowStarter, triggerID, ta
 		// restarting the workflow would change nothing and would duplicate the
 		// backoff.
 		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 1},
-	}, FireWorkflowName, FireInput{TriggerID: triggerID, Manual: true})
+	}, FireWorkflowName, FireInput{TriggerID: triggerID, Manual: true, PlacementPriority: opts.PlacementPriority})
 	if err != nil {
 		return "", fmt.Errorf("start manual fire for trigger %s: %w", triggerID, err)
 	}

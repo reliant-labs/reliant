@@ -126,7 +126,7 @@ func TestManualFireReachesTheLauncher(t *testing.T) {
 	}
 	defer w.Stop()
 
-	fireID, err := StartManualFire(ctx, c, trigger.ID, taskQueue)
+	fireID, err := StartManualFire(ctx, c, trigger.ID, taskQueue, ManualFireOptions{})
 	if err != nil {
 		t.Fatalf("StartManualFire: %v", err)
 	}

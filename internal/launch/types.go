@@ -63,6 +63,10 @@ type Event struct {
 	// Definition is which workflow definition the firing resolved, recorded
 	// on its event row. nil for a start that records none.
 	Definition *core.TriggerEventDefinition
+	// PlacementPriority is a FireTrigger request's own placement priority,
+	// recorded on the event row (core.TriggerEvent.PlacementPriority). nil
+	// for every other start.
+	PlacementPriority *int32
 }
 
 // SeedMessage is one message written to the root thread before the run starts.
@@ -74,6 +78,7 @@ type SeedMessage struct {
 
 // Spec is what to launch.
 type Spec struct {
+	GeneralChat bool
 	OwnerUserID string
 	ProjectID   string
 	WorktreeID  *string // nil → the project's main worktree
@@ -98,6 +103,14 @@ type Spec struct {
 	// the group's members into ProjectID and OnChatCreated. Ignored for an
 	// existing chat.
 	ProjectGroupID *string
+
+	// EndUserID attributes a new chat, and every run in it, to a Reliant
+	// Engine end user (core.Chat.EndUserID; engine_end_users.id): the id
+	// endusers.Resolver.Resolve returned for the caller's org, never one a
+	// request named unchecked. An end-user session token then reaches the
+	// chat and its runs (internal/authz, END USERS). nil attributes nothing.
+	// Ignored for an existing chat, whose end user was fixed at creation.
+	EndUserID *string
 
 	// ChatID names an existing PENDING chat to start (a branched chat's first
 	// send). Empty creates a new chat.

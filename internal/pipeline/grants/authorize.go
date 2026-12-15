@@ -148,13 +148,13 @@ func (s *Service) Authorize(ctx context.Context, run Run, capability Capability)
 		case !facts.TriggerFound:
 			last = deny(ReasonNoActivation, "the run's activation no longer exists")
 			continue
-		case !facts.PoolFound || !authz.CanAccessPersonal(g.UserID, facts.PoolUserID) || !authz.CanAccessPersonal(g.UserID, facts.TriggerUserID):
+		case !facts.PoolFound || !authz.CanAccessPersonal(ctx, g.UserID, facts.PoolUserID) || !authz.CanAccessPersonal(ctx, g.UserID, facts.TriggerUserID):
 			last = deny(ReasonOwnerMismatch, "the grant's owner no longer owns both the activation and the pool")
 			continue
-		case run.UserID != "" && !authz.CanAccessPersonal(run.UserID, g.UserID):
+		case run.UserID != "" && !authz.CanAccessPersonal(ctx, run.UserID, g.UserID):
 			last = deny(ReasonOwnerMismatch, "the run acts for another user than the grant's owner")
 			continue
-		case !daemon.Found || !authz.CanAccessPersonal(g.UserID, daemon.UserID) || !machinepool.Matches(daemon.Labels, facts.PoolSelector):
+		case !daemon.Found || !authz.CanAccessPersonal(ctx, g.UserID, daemon.UserID) || !machinepool.Matches(daemon.Labels, facts.PoolSelector):
 			last = deny(ReasonNotPoolMember, "the run's machine is not a member of the granted pool %q by the labels its owner set", facts.PoolName)
 			continue
 		}

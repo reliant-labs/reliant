@@ -24,16 +24,22 @@ func (s *Service) CreateItem(
 		return nil, s.invalid(ctx, a, err)
 	}
 	item, err := s.deps.Service.CreateItem(ctx, a, gtmsvc.CreateItemInput{
-		Status:       enumIn[gtmsvc.ItemStatus](m.GetStatus()),
-		Format:       enumIn[gtmsvc.ItemFormat](m.GetFormat()),
-		Title:        m.GetTitle(),
-		BodyMD:       m.GetBodyMd(),
-		ChannelID:    m.GetChannelId(),
-		CampaignID:   m.GetCampaignId(),
-		IdeaID:       m.GetIdeaId(),
-		ScheduledAt:  scheduled,
-		EmailTo:      m.GetEmailTo(),
-		EmailSubject: m.GetEmailSubject(),
+		Status:            enumIn[gtmsvc.ItemStatus](m.GetStatus()),
+		Format:            enumIn[gtmsvc.ItemFormat](m.GetFormat()),
+		Title:             m.GetTitle(),
+		BodyMD:            m.GetBodyMd(),
+		ChannelID:         m.GetChannelId(),
+		CampaignID:        m.GetCampaignId(),
+		ScheduledAt:       scheduled,
+		EmailTo:           m.GetEmailTo(),
+		EmailSubject:      m.GetEmailSubject(),
+		ContactID:         m.GetContactId(),
+		EventID:           m.GetEventId(),
+		FollowUpOfItemID:  m.GetFollowUpOfItemId(),
+		FollowUpAfterDays: m.GetFollowUpAfterDays(),
+		InThread:          m.InThread,
+		PublishPRURL:      m.GetPublishPrUrl(),
+		UTMTagging:        enumIn[gtmsvc.UTMTagging](m.GetUtmTagging()),
 	})
 	if err != nil {
 		return nil, wireErr(err)

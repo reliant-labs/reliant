@@ -118,7 +118,7 @@ type historyRuler interface {
 }
 
 // forRequest is the history a request sends: its images fit within the
-// provider's many-image limits (imagefit.ForRequest), then repaired into a
+// provider's per-image size and pixel limits (imagefit.ForRequest), then repaired into a
 // history the provider accepts (historyrepair.ForRequest) — orphaned and
 // missing tool results, blank text, an opening assistant turn, and the
 // client's own rules. Both work on a copy, so the stored history is never

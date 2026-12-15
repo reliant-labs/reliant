@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/forge/pkg/mcpkit"
 	"github.com/reliant-labs/forge/pkg/mountkit"
 	"github.com/reliant-labs/forge/pkg/serverkit"
 
@@ -172,6 +174,43 @@ func TestAPIHTTPRoutesAreMounted(t *testing.T) {
 			_ = resp.Body.Close()
 			require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 		})
+	}
+}
+
+// The scaffolded RPC registry must not replace the connector's /mcp route
+// or publish forge's synthetic credential-check procedure on this listener.
+func TestAPIKeepsConnectorMCPWithoutGeneratedRPCTools(t *testing.T) {
+	_, baseURL := startTestServer(t, testHTTPRoutes(t, testUserAuth(t)))
+	client := h2cClient()
+	for _, bearer := range []string{"", drainTestAPIKey} {
+		for _, body := range []string{
+			`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`,
+			`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"reliant.v1.ForgeService.GetTopology","arguments":{}}}`,
+		} {
+			req, err := http.NewRequest(http.MethodPost, baseURL+mcpserver.MountPath, strings.NewReader(body))
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "application/json, text/event-stream")
+			if bearer != "" {
+				req.Header.Set("Authorization", "Bearer "+bearer)
+			}
+			resp, err := client.Do(req)
+			require.NoError(t, err)
+			_ = resp.Body.Close()
+			require.Equal(t, http.StatusUnauthorized, resp.StatusCode,
+				"/mcp must still require a connector credential, not accept RPC API keys or expose generated tools")
+		}
+
+		req, err := http.NewRequest(http.MethodPost, baseURL+mcpkit.AuthCheckProcedure, strings.NewReader(`{}`))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		resp, err := client.Do(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		require.Equal(t, http.StatusNotFound, resp.StatusCode, "generated MCP credential-check route must not be mounted")
 	}
 }
 

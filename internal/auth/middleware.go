@@ -201,6 +201,21 @@ func (m *Middleware) requireAuth(next http.Handler, tokens AccessTokenIntrospect
 			http.Error(w, `{"error": "unauthorized", "message": "Invalid or expired token"}`, http.StatusUnauthorized)
 			return
 		}
+		// A service account reaches only the Connect procedures allowlisted
+		// for it (interceptors.serviceAccountProcedures); no route here is
+		// one, so it is refused, deny-by-default.
+		// An end-user session token is a service account's too, and is
+		// refused the same way, with its own reason.
+		if _, endUser := verified.EndUserID(); endUser {
+			logging.WarnContext(r.Context(), "End-user session refused", "path", r.URL.Path, "method", r.Method)
+			http.Error(w, `{"error": "`+ReasonEndUserSessionNotAllowed+`", "message": "an end-user session token cannot call this endpoint"}`, http.StatusForbidden)
+			return
+		}
+		if verified.IsServiceAccount() {
+			logging.WarnContext(r.Context(), "Service account refused", "path", r.URL.Path, "method", r.Method)
+			http.Error(w, `{"error": "`+ReasonPersonRequired+`", "message": "only a person can call this endpoint; a service account cannot"}`, http.StatusForbidden)
+			return
+		}
 
 		ctx := verified.Bind(r.Context())
 		next.ServeHTTP(w, r.WithContext(ctx))

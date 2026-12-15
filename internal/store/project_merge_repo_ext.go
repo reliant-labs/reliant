@@ -143,6 +143,13 @@ var projectMergeColumns = []projectMergeColumn{
 		},
 	},
 	{
+		table: "project_hosted_apps", column: "project_id", policy: projectMergeMove,
+		why: "The apps the source owns are the target's: a link is one per app (org, name), so none collides, " +
+			"and the merged projects share their org.",
+		steps: []string{`UPDATE project_hosted_apps SET project_id = ?1, updated_at = NOW() WHERE project_id = ?0`},
+		other: true,
+	},
+	{
 		table: "worktrees", column: "project_id", policy: projectMergeMove,
 		why: "Branch worktrees move, archived ones included, so every chat keeps its worktree row. A live " +
 			"name the target already uses is renamed with a suffix (the path and branch on disk are " +
@@ -210,6 +217,12 @@ var projectMergeColumns = []projectMergeColumn{
 			"project_merged change. A name the target already uses (unique per user and project) is " +
 			"renamed with a suffix. Their schedules are converged after the commit.",
 		run: mergeProjectTriggers,
+	},
+	{
+		table: "machine_pool_waiters", column: "project_id", policy: projectMergeMove,
+		why: "A waiter is a firing of a trigger, or a run of a chat, that moved: it keeps its place in its " +
+			"pool's queue (the pool is the owner's, not the project's) and is placed for the target.",
+		steps: []string{projectMergeMoveStep("machine_pool_waiters")}, other: true,
 	},
 	{
 		table: "workflow_catalog_snapshots", column: "project_id", policy: projectMergeMove,
@@ -309,12 +322,23 @@ var projectMergeColumns = []projectMergeColumn{
 		why:   "The target's project settings win, as project_configs does.",
 		steps: projectMergeDedupeSteps("pipeline_project_settings"), other: true,
 	},
+	{table: "connection_grants", column: "project_id", policy: projectMergeLeave,
+		why: "A grant is approval of one project workflow of the source; after a merge it stops matching and the target's workflow needs its own approval. It is never carried over."},
+	{table: "connection_grant_requests", column: "project_id", policy: projectMergeLeave,
+		why: "A request names one project workflow of the source; the target's workflow files its own."},
+	{table: "connection_grant_requests", column: "context_project_id", policy: projectMergeLeave,
+		why: "The project catalog a request's digest was computed in; the request is for the source's workflow, and is not carried over."},
 	{table: "pipeline_setting_changes", column: "project_id", policy: projectMergeLeave,
 		why: "Append-only audit of the settings and project that authorized a decision."},
+	{table: "project_app_deletions", column: "project_id", policy: projectMergeLeave,
+		why: "The outbox of a project delete's calls to the control plane, keyed by that delete's request key: a merge deletes no app (its repos, and so its apps, move to the target), and a row already there belongs to the source's own delete."},
 	{table: "pipeline_decisions", column: "project_id", policy: projectMergeLeave,
 		why: "Append-only decision ledger records the authority in force at the time."},
 	{table: "pipeline_attempts", column: "project_id", policy: projectMergeMove,
 		why: "Attempts follow their pipeline repository.", steps: []string{projectMergeMoveStep("pipeline_attempts")}, other: true},
+	{table: "inbox_notices", column: "project_id", policy: projectMergeMove,
+		why:   "A notice names the project of the run that sent it, so it opens that run: the run's chat moved.",
+		steps: []string{projectMergeMoveStep("inbox_notices")}, other: true},
 	{table: "pr_pipeline", column: "project_id", policy: projectMergeMove,
 		why: "Active PR state follows its enrolled repository.", steps: []string{projectMergeMoveStep("pr_pipeline")}, other: true},
 	{table: "queue_batches", column: "project_id", policy: projectMergeMove,
@@ -446,8 +470,9 @@ func (m *projectMergeTx) exec(ctx context.Context, query string, args ...any) er
 
 // projectMergeSide is one project of a merge, as the blockers name it.
 type projectMergeSide struct {
-	ID   string `bun:"id"`
-	Name string `bun:"name"`
+	ID         string `bun:"id"`
+	Name       string `bun:"name"`
+	NoCheckout bool   `bun:"no_checkout"`
 }
 
 // PreviewProjectMerge reads what merging sourceID into targetID would move
@@ -523,13 +548,14 @@ func mergeProjects(ctx context.Context, db orm.Context, m core.ProjectMerge) (*c
 	// FOR UPDATE, not FOR NO KEY UPDATE: it must conflict with the key share
 	// each write that adds to a project holds (project_schedule.go).
 	var locked []struct {
-		ID        string  `bun:"id"`
-		Name      string  `bun:"name"`
-		UserID    string  `bun:"user_id"`
-		OrgID     *string `bun:"org_id"`
-		Scheduled bool    `bun:"scheduled"`
+		ID         string  `bun:"id"`
+		Name       string  `bun:"name"`
+		UserID     string  `bun:"user_id"`
+		OrgID      *string `bun:"org_id"`
+		Scheduled  bool    `bun:"scheduled"`
+		NoCheckout bool    `bun:"no_checkout"`
 	}
-	if err := db.Bun().NewRaw(`SELECT id, name, user_id, org_id, delete_after IS NOT NULL AS scheduled
+	if err := db.Bun().NewRaw(`SELECT id, name, user_id, org_id, no_checkout, delete_after IS NOT NULL AS scheduled
 		FROM projects WHERE id IN (?0, ?1) ORDER BY id FOR UPDATE`, m.SourceID, m.TargetID).
 		Scan(ctx, &locked); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("lock the projects: %w", err)
@@ -550,6 +576,9 @@ func mergeProjects(ctx context.Context, db orm.Context, m core.ProjectMerge) (*c
 	}
 	if !sameOrg(locked[0].OrgID, locked[1].OrgID) {
 		return nil, core.ErrProjectMergeOtherOrg
+	}
+	if locked[0].NoCheckout != locked[1].NoCheckout {
+		return nil, core.ErrProjectMergeCheckoutMode
 	}
 
 	// Every chat of both, in id order: the lock a run's admission takes
@@ -624,7 +653,7 @@ func mergeProjects(ctx context.Context, db orm.Context, m core.ProjectMerge) (*c
 // sentences. A missing project is core.ErrProjectNotFound.
 func readProjectMergeSides(ctx context.Context, db orm.Context, sourceID, targetID string) (source, target projectMergeSide, err error) {
 	var rows []projectMergeSide
-	if err := db.Bun().NewRaw(`SELECT id, name FROM projects WHERE id IN (?0, ?1)`, sourceID, targetID).
+	if err := db.Bun().NewRaw(`SELECT id, name, no_checkout FROM projects WHERE id IN (?0, ?1)`, sourceID, targetID).
 		Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return source, target, fmt.Errorf("read the projects: %w", err)
 	}
@@ -637,6 +666,9 @@ func readProjectMergeSides(ctx context.Context, db orm.Context, sourceID, target
 	}
 	if source.ID == "" || target.ID == "" {
 		return source, target, core.ErrProjectNotFound
+	}
+	if source.NoCheckout != target.NoCheckout {
+		return source, target, core.ErrProjectMergeCheckoutMode
 	}
 	return source, target, nil
 }

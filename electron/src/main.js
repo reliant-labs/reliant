@@ -2813,12 +2813,22 @@ function startPeriodicUpdateChecks() {
   periodicUpdateCheckTimer.unref?.();
 }
 
-// The app menu's "Check for Updates…" (update-check.js).
+// The app menu's "Check for Updates…" (update-check.js). `reveal` resolves
+// whether a window took the dialog, so the menu answers natively only when
+// none did.
 const checkForUpdatesFromMenu = createMenuUpdateCheck({
   getStatus: () => lastUpdateStatus,
   isDownloading: () => downloadRunner.isInFlight(),
+  isActive: () => autoUpdater.isUpdaterActive(),
   check: () => autoUpdater.checkForUpdates(),
-  reveal: (status) => sendToSurfacedWindow("update-reveal", status),
+  reveal: (status) =>
+    appWindowSurfacer.surfaceAndSend("update-reveal", status).then(
+      (window) => Boolean(window),
+      (error) => {
+        log.error("[Window] Failed to deliver event to a surfaced window:", { channel: "update-reveal", error });
+        return false;
+      },
+    ),
   showMessage: (options) => dialog.showMessageBox({ ...options, buttons: ["OK"] }),
   currentVersion: () => app.getVersion(),
 });

@@ -46,6 +46,11 @@
       "source": "config"
     },
     {
+      "name": "CANONICAL_APP_HOST",
+      "type": "string",
+      "source": "config"
+    },
+    {
       "name": "CHANGES_UI",
       "type": "string",
       "source": "config"
@@ -78,6 +83,16 @@
     },
     {
       "name": "DEMO_DATA_URL",
+      "type": "string",
+      "source": "config"
+    },
+    {
+      "name": "DEMO_LAYER",
+      "type": "string",
+      "source": "config"
+    },
+    {
+      "name": "DEMO_SIGNUP_URL",
       "type": "string",
       "source": "config"
     },
@@ -180,6 +195,11 @@
       "name": "RPC_FORENSICS",
       "type": "string",
       "source": "runtime"
+    },
+    {
+      "name": "RUNBOOKS_UI",
+      "type": "string",
+      "source": "config"
     },
     {
       "name": "STRIPE_PUBLISHABLE_KEY",

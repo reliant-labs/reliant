@@ -31,7 +31,7 @@
 
 import { useEffect, useState } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { AlertTriangle, Database, Loader2 } from "lucide-react";
+import { AlertTriangle, Database, KeyRound, Loader2 } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
 import Card, { CardHeader } from "@/components/forge-ui/card";
@@ -147,10 +147,15 @@ export function RetainedDatabases({ project }: { project: string }) {
           const kept = keptOn(row.retainedAt);
           return (
             <li key={row.id} className="flex items-center gap-3 px-4 py-2.5" data-testid={`retained-database-${row.id}`}>
-              <Database className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+              {row.kind === "key_value_store" ? (
+                <KeyRound className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+              ) : (
+                <Database className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+              )}
               <div className="min-w-0">
                 <p className="truncate font-mono text-sm font-medium text-ink">{row.databaseName}</p>
                 <p className="text-xs text-ink-muted">
+                  {row.kind === "key_value_store" && <>Key-value store · </>}
                   From <span className="font-mono">{row.environmentName || row.environmentId}</span>
                   {row.storageGib > 0 && <> · {row.storageGib} GiB</>}
                   {kept && <> · kept {kept}</>}
@@ -285,7 +290,8 @@ export function PurgeRetainedDatabaseDialog({
     <Modal open={database !== null} onClose={close} size="sm" title={`Purge ${name}?`}>
       <div className="space-y-4 text-sm text-ink" data-testid="purge-retained-database-dialog">
         <p>
-          This destroys <span className="font-mono">{name}</span>&apos;s database cluster and volumes, data included. It
+          This destroys <span className="font-mono">{name}</span>&apos;s{" "}
+          {database?.kind === "key_value_store" ? "key-value store volume and credential" : "database cluster and volumes"}, data included. It
           cannot be undone. It stays listed until its volumes are gone, then its storage stops billing.
         </p>
         <FormField className="forge-ui">

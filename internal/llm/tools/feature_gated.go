@@ -2,6 +2,7 @@
 package tools
 
 import (
+	"slices"
 	"sort"
 	"sync/atomic"
 	"testing"
@@ -25,22 +26,65 @@ import (
 // which cannot import this package.
 var featureGatedTools = map[string]featuregate.Feature{
 	// GTM (gtm_tools.go): every GTM tool, reads and send alike.
-	ToolListGtmIdeas:           featuregate.GTM,
-	ToolSaveGtmIdea:            featuregate.GTM,
-	ToolListGtmStrategies:      featuregate.GTM,
-	ToolSaveGtmStrategy:        featuregate.GTM,
-	ToolListGtmStrategyLibrary: featuregate.GTM,
-	ToolListGtmCampaigns:       featuregate.GTM,
-	ToolSaveGtmCampaign:        featuregate.GTM,
-	ToolListGtmCalendar:        featuregate.GTM,
-	ToolSaveGtmItem:            featuregate.GTM,
-	ToolListGtmChannels:        featuregate.GTM,
-	ToolSaveGtmChannel:         featuregate.GTM,
-	ToolGetGtmPositioning:      featuregate.GTM,
-	ToolCheckGtmClaims:         featuregate.GTM,
-	ToolReadProductAnalytics:   featuregate.GTM,
-	ToolAttachGtmAsset:         featuregate.GTM,
-	ToolSendGtmEmail:           featuregate.GTM,
+	ToolListGtmStrategies:        featuregate.GTM,
+	ToolSaveGtmStrategy:          featuregate.GTM,
+	ToolListGtmStrategyLibrary:   featuregate.GTM,
+	ToolListGtmCampaigns:         featuregate.GTM,
+	ToolSaveGtmCampaign:          featuregate.GTM,
+	ToolListGtmCalendar:          featuregate.GTM,
+	ToolSaveGtmItem:              featuregate.GTM,
+	ToolListGtmChannels:          featuregate.GTM,
+	ToolSaveGtmChannel:           featuregate.GTM,
+	ToolGetGtmPositioning:        featuregate.GTM,
+	ToolCheckGtmClaims:           featuregate.GTM,
+	ToolReadProductAnalytics:     featuregate.GTM,
+	ToolAttachGtmAsset:           featuregate.GTM,
+	ToolSendGtmEmail:             featuregate.GTM,
+	ToolSaveGtmPositioning:       featuregate.GTM,
+	ToolListGtmFacts:             featuregate.GTM,
+	ToolSaveGtmFact:              featuregate.GTM,
+	ToolSaveGtmFirstPartySources: featuregate.GTM,
+	ToolListGtmMetrics:           featuregate.GTM,
+	ToolSaveGtmMetric:            featuregate.GTM,
+	ToolLinkGtmWorkflow:          featuregate.GTM,
+	ToolGetGtmWorkflowTemplate:   featuregate.GTM,
+	// GTM outreach (gtm_outreach_tools.go).
+	ToolListGtmCampaignSteps:  featuregate.GTM,
+	ToolUpdateGtmCampaignStep: featuregate.GTM,
+	ToolSaveGtmProspect:       featuregate.GTM,
+	ToolListGtmProspects:      featuregate.GTM,
+	ToolSetGtmProspectStatus:  featuregate.GTM,
+	// GTM voice (gtm_voice_tools.go).
+	ToolGetGtmDraftingBrief: featuregate.GTM,
+	ToolGetGtmCampaignBrief: featuregate.GTM,
+	ToolListGtmAngles:       featuregate.GTM,
+	ToolSaveGtmAngle:        featuregate.GTM,
+	// A sent email's stored thread (gtm_thread_tools.go).
+	ToolGetGtmThread: featuregate.GTM,
+	// The CRM sync (gtm_crm_tools.go).
+	ToolListGtmCrmOutbox:   featuregate.GTM,
+	ToolAckGtmCrmSync:      featuregate.GTM,
+	ToolPlanGtmCrmSetup:    featuregate.GTM,
+	ToolResolveGtmCrmStage: featuregate.GTM,
+	// The reply watcher's step (gtm_reply_tools.go).
+	ToolCreateGtmShareLink: featuregate.GTM,
+	ToolRecordGtmReply:     featuregate.GTM,
+	// Signals (gtm_signal_tools.go).
+	ToolListGtmSignalMonitors:  featuregate.GTM,
+	ToolFilterNewGtmSignals:    featuregate.GTM,
+	ToolSaveGtmSignals:         featuregate.GTM,
+	ToolListGtmSignals:         featuregate.GTM,
+	ToolSaveGtmSignalMonitor:   featuregate.GTM,
+	ToolMarkGtmSignalsDigested: featuregate.GTM,
+	// Events (gtm_event_tools.go).
+	ToolListGtmEvents:           featuregate.GTM,
+	ToolSaveGtmEvent:            featuregate.GTM,
+	ToolLinkGtmEventContact:     featuregate.GTM,
+	ToolGetGtmEventFinderConfig: featuregate.GTM,
+	ToolSaveGtmEvents:           featuregate.GTM,
+	ToolParseGtmEventFeed:       featuregate.GTM,
+	// The hosted blog publisher's step (gtm_blog_tools.go).
+	ToolRunGtmBlogPublisher: featuregate.GTM,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test
@@ -122,6 +166,54 @@ func (c *Capabilities) notEntitled(name string) bool {
 // that predates capability sets, or a path that carries none) entitles
 // nothing, so it hides every gated tool.
 func (c *Capabilities) HidesTool(name string) bool { return c.notEntitled(name) }
+
+// HidesTag reports whether tag is, for this set's caller, not a tag at all:
+// some registry tool carries it and every one that does is a feature-gated
+// tool the set does not entitle (HidesTool). Such a tag is answered as an
+// unknown tag and never listed among the known ones, so a tag made of gated
+// tools (tag:gtm) is exactly as absent as the tools are. A tag with no
+// registry carrier (tag:mcp) or with any tool the caller has is never
+// hidden. A nil set entitles nothing: HidesTag on it is the caller-blind
+// answer the public docs and workflow validation use.
+func (c *Capabilities) HidesTag(tag ToolTag) bool {
+	carried := false
+	for _, def := range GetToolRegistry() {
+		if !slices.Contains(def.Tags, tag) {
+			continue
+		}
+		if !c.HidesTool(def.Name) {
+			return false
+		}
+		carried = true
+	}
+	return carried
+}
+
+// KnownTags is the tag vocabulary as this set's caller may see it: every
+// TagDescriptions tag the set does not hide (HidesTag), sorted.
+func (c *Capabilities) KnownTags() []string {
+	known := make([]string, 0, len(TagDescriptions))
+	for tag := range TagDescriptions {
+		if !c.HidesTag(tag) {
+			known = append(known, string(tag))
+		}
+	}
+	sort.Strings(known)
+	return known
+}
+
+// FeatureGatedTags lists, sorted, the tags every carrier of which is
+// feature-gated: the tags a caller entitled to nothing never sees.
+func FeatureGatedTags() []string {
+	var gated []string
+	for tag := range TagDescriptions {
+		if (*Capabilities)(nil).HidesTag(tag) {
+			gated = append(gated, string(tag))
+		}
+	}
+	sort.Strings(gated)
+	return gated
+}
 
 // entitledFeatureNames is the sorted names of the features in, true only.
 func entitledFeatureNames(in map[string]bool) []string {

@@ -13,7 +13,10 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
+	"github.com/reliant-labs/reliant/internal/featuregate"
+	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
 	forgeauth "github.com/reliant-labs/forge/pkg/auth"
@@ -325,8 +328,13 @@ type HTTPRoutesDeps struct {
 	OAuthScopes  []string
 	ControlPlane *configv1.ControlPlaneConfig
 	// Membership checks the user control-plane names on an internal
-	// ensure-for-app call; nil on a deployment with no orgs.
+	// ensure-for-app or link-app call; nil on a deployment with no orgs.
 	Membership *orgs.Resolver
+	// GtmAssets is this process's GTM assets bucket, which the worker's
+	// asset relay writes through (nil or no bucket: the relay answers 503).
+	GtmAssets *GtmAssets
+	// Gate is the GTM entitlement a relayed write's uploader must hold.
+	Gate featuregate.Gate
 }
 
 // NewHTTPRoutes is the API's plain-HTTP routes (grpcserver.APIHTTPRoutes):
@@ -354,8 +362,37 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		AuthorizationServer: d.Settings.AuthorizationServer,
 		ControlPlaneURL:     cp.URL,
 		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		EnsureProjectForApp: grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		LinkAppToProject:    grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		GtmAssetRelay:       gtmAssetRelayHandler(d, cp.InternalServiceSecret),
+	})
+}
+
+// gtmAssetRelayHandler is the API server's half of the worker's GTM asset
+// relay (grpcserver.NewGtmAssetRelayHandler, internal/gtm/assetrelay): writes
+// and deletes of asset objects through this process's bucket, for a worker
+// that holds no bucket identity (RELIANT_WORKER_GTM_ASSETS_API_URL).
+// Internal-service authenticated, and each call checked against the asset's
+// row in its org. With no gate it is not mounted; with no bucket it answers
+// 503.
+func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
+	if d.Gate == nil || d.DB == nil {
+		return nil
+	}
+	var objects grpcserver.GtmAssetObjects
+	if s := d.GtmAssets.store(); s != nil {
+		objects = s
+	}
+	return grpcserver.NewGtmAssetRelayHandler(grpcserver.GtmAssetRelayDeps{
+		Assets: objects,
+		Rows:   gtmsvc.NewStore(d.DB.ORM()),
+		Mutate: func(ctx context.Context, orgID, id string, fn func(context.Context, *store.GtmAsset) error) error {
+			return gtmsvc.WithAssetMutation(ctx, d.DB.ORM(), orgID, id, fn)
+		},
+		Gate:   d.Gate,
+		Secret: secret,
 	})
 }
 
@@ -615,9 +652,14 @@ type APIConnectionsDeps struct {
 //
 //forge:root-only api
 func NewAPIConnections(d APIConnectionsDeps) (*APIConnections, error) {
-	providers, err := connections.ProvidersFromCatalog(catalog.MustBuiltin().Manifests(), d.Integrations.Webhooks.OAuthClients)
+	return buildAPIConnections(d, catalog.MustBuiltin().Manifests())
+}
+
+// buildAPIConnections is NewAPIConnections over the catalog ms.
+func buildAPIConnections(d APIConnectionsDeps, ms []*reliantv1.IntegrationManifest) (*APIConnections, error) {
+	providers, err := newConnectionRegistry(ms, d.DB, d.Vault, d.Integrations.Webhooks.OAuthClients)
 	if err != nil {
-		return nil, fmt.Errorf("connections: %w", err)
+		return nil, err
 	}
 	store := d.ConnectionVault
 	tokens := connections.NewTokenSource(store, d.Vault, providers, nil)
@@ -1337,7 +1379,10 @@ type TriggerRedriverDeps struct {
 //
 //forge:root-only api
 func NewTriggerRedriver(d TriggerRedriverDeps) (*TriggerRedriver, error) {
-	return &TriggerRedriver{triggers.NewRedriver(triggers.NewStores(d.DB), d.Temporal.Client, v2workflow.SharedTaskQueue)}, nil
+	// The pool wake fires the firings a freed machine-pool slot is owed to,
+	// in the pool's queue order (internal/machinepool queue.go).
+	pools := machinepool.NewPlacer(store.NewMachinePoolExtStore(d.DB.ORM())).WithQueue(store.NewMachinePoolWaiterExtStore(d.DB.ORM()))
+	return &TriggerRedriver{triggers.NewRedriver(triggers.NewStores(d.DB), d.Temporal.Client, v2workflow.SharedTaskQueue).WithPoolWake(pools)}, nil
 }
 
 // Run redrives until ctx ends.
@@ -1453,7 +1498,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		terminator = d.Runs
 	}
 	r := reconciliation.New(reconciliation.Deps{
-		Store:            d.DB,
+		Store:            rowreads.WithRepo(d.DB),
 		Messages:         d.Messages,
 		Chats:            store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		PendingApprovals: store.NewApprovalExtStore(d.DB.ORM()),

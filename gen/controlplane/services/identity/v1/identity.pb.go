@@ -147,9 +147,21 @@ type GetIdentityStatusResponse struct {
 	OwnersPending []string `protobuf:"bytes,27,rep,name=owners_pending,json=ownersPending,proto3" json:"owners_pending,omitempty"`
 	// The ManagedIdentity.name this answer is for: the request's identity, or
 	// the name "" resolved to. Empty when there is no instance to name.
-	Identity      string `protobuf:"bytes,28,opt,name=identity,proto3" json:"identity,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Identity string `protobuf:"bytes,28,opt,name=identity,proto3" json:"identity,omitempty"`
+	// The organization's own sending domain the platform relay sends the
+	// identity's mail From: the domain of the forge.Email that
+	// forge.ManagedIdentity email.sender names, while it is an active sending
+	// domain of the organization. Empty means the platform's domain. Set only
+	// when mail_delivery is PLATFORM or SANDBOX.
+	MailSendingDomain string `protobuf:"bytes,29,opt,name=mail_sending_domain,json=mailSendingDomain,proto3" json:"mail_sending_domain,omitempty"`
+	// Why the mail goes out from the platform's domain although the identity
+	// names a sender (its domain is not a sending domain of the organization,
+	// not verified yet, degraded, or verified by another organization), as one
+	// sentence a console or CLI can show as it stands. Empty when the identity
+	// names no sender, or mail_sending_domain is in use.
+	MailSendingNote string `protobuf:"bytes,30,opt,name=mail_sending_note,json=mailSendingNote,proto3" json:"mail_sending_note,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *GetIdentityStatusResponse) Reset() {
@@ -374,6 +386,20 @@ func (x *GetIdentityStatusResponse) GetOwnersPending() []string {
 func (x *GetIdentityStatusResponse) GetIdentity() string {
 	if x != nil {
 		return x.Identity
+	}
+	return ""
+}
+
+func (x *GetIdentityStatusResponse) GetMailSendingDomain() string {
+	if x != nil {
+		return x.MailSendingDomain
+	}
+	return ""
+}
+
+func (x *GetIdentityStatusResponse) GetMailSendingNote() string {
+	if x != nil {
+		return x.MailSendingNote
 	}
 	return ""
 }
@@ -2165,7 +2191,7 @@ const file_services_identity_v1_identity_proto_rawDesc = "" +
 	"\x18GetIdentityStatusRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12%\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12\x1a\n" +
-	"\bidentity\x18\x03 \x01(\tR\bidentity\"\x89\v\n" +
+	"\bidentity\x18\x03 \x01(\tR\bidentity\"\xe5\v\n" +
 	"\x19GetIdentityStatusResponse\x12!\n" +
 	"\fhas_instance\x18\x01 \x01(\bR\vhasInstance\x124\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1e.controlplane.v1.IdentityStateR\x05state\x12\x16\n" +
@@ -2199,7 +2225,9 @@ const file_services_identity_v1_identity_proto_rawDesc = "" +
 	"\x13social_callback_url\x18\x19 \x01(\tR\x11socialCallbackUrl\x12=\n" +
 	"\x06social\x18\x1a \x03(\v2%.controlplane.v1.IdentitySocialStatusR\x06social\x12%\n" +
 	"\x0eowners_pending\x18\x1b \x03(\tR\rownersPending\x12\x1a\n" +
-	"\bidentity\x18\x1c \x01(\tR\bidentity\"\x9e\x02\n" +
+	"\bidentity\x18\x1c \x01(\tR\bidentity\x12.\n" +
+	"\x13mail_sending_domain\x18\x1d \x01(\tR\x11mailSendingDomain\x12*\n" +
+	"\x11mail_sending_note\x18\x1e \x01(\tR\x0fmailSendingNote\"\x9e\x02\n" +
 	"\x18ListIdentityUsersRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12%\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12\x19\n" +

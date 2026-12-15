@@ -25,3 +25,23 @@ func TestRunMachineCrossesInTheToolContext(t *testing.T) {
 	_, present := (&ToolRequest{UserID: "u", ChatID: "c"}).toolContextMap()[RunMachineContextKey]
 	assert.False(t, present, "no selector: the chat's default machine, nothing to carry")
 }
+
+// The run's CPU weight crosses to the executing tool in the request's
+// server-built context, in process (a server-placed tool) and as JSON (the
+// daemon wire), so the daemon can weigh the commands it starts.
+func TestRunCPUWeightCrossesInTheToolContext(t *testing.T) {
+	inProcess := (&ToolRequest{UserID: "u", ChatID: "c", CPUWeight: 600}).toolContextMap()
+	wire, err := json.Marshal(inProcess)
+	require.NoError(t, err)
+	var overJSON map[string]interface{}
+	require.NoError(t, json.Unmarshal(wire, &overJSON))
+	for name, m := range map[string]map[string]interface{}{"in process": inProcess, "over JSON": overJSON} {
+		assert.Equal(t, 600, cpuWeightFromContext(m), name)
+	}
+
+	m := (&ToolRequest{UserID: "u", ChatID: "c"}).toolContextMap()
+	_, present := m[RunCPUWeightContextKey]
+	assert.False(t, present, "no weight declared: nothing to carry")
+	assert.Zero(t, cpuWeightFromContext(m))
+	assert.Zero(t, cpuWeightFromContext(map[string]interface{}{RunCPUWeightContextKey: 1.5}), "not a whole number")
+}

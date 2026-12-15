@@ -1,0 +1,130 @@
+package catalog
+
+import (
+	"errors"
+	"strconv"
+	"testing"
+	"testing/fstest"
+
+	"github.com/reliant-labs/reliant/internal/integrations/manifest"
+)
+
+// agentOnlyManifest is a Drive-style mcp manifest: search_files is derived
+// from the snapshot (agent-only); files.read is a hand-written go:mcp action,
+// which a workflow step may use.
+const agentOnlyManifest = `
+id: drive_fixture
+version: 1
+display_name: Drive Fixture
+connection:
+  base_url: https://mcp.example.com
+  auth:
+    - mcp_oauth:
+        authorization_server: https://auth.example.com
+        scopes: [openid]
+  probe: { mcp_tool: read_file, external_id: response.id }
+actions:
+  - id: files.read
+    display_name: Read a file
+    summary: Read a file.
+    placement: server
+    executor: go:mcp
+    mcp_tool: read_file
+    params: { type: object, properties: { id: { type: string } } }
+mcp:
+  url: https://mcp.example.com/mcp
+  include: [search_files]
+  snapshot: { $ref: mcp_tools.yaml }
+`
+
+const agentOnlySnapshot = `
+- name: search_files
+  title: Search files
+  description: Search the files.
+  input_schema: { type: object, properties: { query: { type: string } } }
+  annotations: { read_only_hint: true }
+- name: read_file
+  title: Read file
+  description: Read a file.
+  input_schema: { type: object, properties: { id: { type: string } } }
+  annotations: { read_only_hint: true }
+`
+
+func agentOnlyCatalog(t *testing.T) *Catalog {
+	t.Helper()
+	ms, err := manifest.LoadFS(fstest.MapFS{
+		"drive_fixture/manifest.yaml":  {Data: []byte(agentOnlyManifest)},
+		"drive_fixture/mcp_tools.yaml": {Data: []byte(agentOnlySnapshot)},
+	}, manifest.TrustCurated)
+	if err != nil {
+		t.Fatalf("LoadFS: %v", err)
+	}
+	return New(ms)
+}
+
+func TestResolveStepRefusesAgentOnlyAction(t *testing.T) {
+	c := agentOnlyCatalog(t)
+
+	// Resolve still finds it: the agent tool layer and the executor need it.
+	if _, err := c.Resolve("drive_fixture/search_files@1"); err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	_, err := c.ResolveStep("drive_fixture/search_files@1")
+	var agentOnly *AgentOnlyError
+	if !errors.As(err, &agentOnly) {
+		t.Fatalf("ResolveStep error = %v, want *AgentOnlyError", err)
+	}
+	want := "drive_fixture/search_files@1 is an agent tool from Drive Fixture's MCP server and can't be used as a workflow step; give an agent node the drive_fixture__search_files tool instead"
+	if err.Error() != want {
+		t.Errorf("message:\n got %q\nwant %q", err.Error(), want)
+	}
+
+	// A hand-written go:mcp action is a step like any other.
+	if _, err := c.ResolveStep("drive_fixture/files.read@1"); err != nil {
+		t.Errorf("hand-written action refused: %v", err)
+	}
+	// Ordinary resolution errors pass through unchanged.
+	if _, err := c.ResolveStep("drive_fixture/nope@1"); err == nil || errors.As(err, &agentOnly) {
+		t.Errorf("unknown action: err = %v", err)
+	}
+}
+
+func TestAgentOnlyToolByName(t *testing.T) {
+	c := agentOnlyCatalog(t)
+
+	refusal, ok := c.AgentOnlyTool("drive_fixture__search_files")
+	if !ok {
+		t.Fatal("drive_fixture__search_files not reported agent-only")
+	}
+	want := "drive_fixture__search_files is an agent tool from Drive Fixture's MCP server and can't be used as a workflow step; give it to an agent node's tools instead"
+	if refusal.Error() != want {
+		t.Errorf("message:\n got %q\nwant %q", refusal.Error(), want)
+	}
+	for _, name := range []string{"drive_fixture__files_read", "generate_image"} {
+		if _, ok := c.AgentOnlyTool(name); ok {
+			t.Errorf("%s reported agent-only", name)
+		}
+	}
+}
+
+// No embedded workflow-usable action becomes agent-only by accident: every
+// agent-only action in the builtin catalog is MCP-derived by definition, and
+// ResolveStep accepts every other one.
+func TestBuiltinResolveStepAcceptsNonAgentOnly(t *testing.T) {
+	c := MustBuiltin()
+	for _, m := range c.Manifests() {
+		for _, a := range m.GetActions() {
+			uses := m.GetId() + "/" + a.GetId() + "@" + strconv.Itoa(int(m.GetVersion()))
+			_, err := c.ResolveStep(uses)
+			if manifest.AgentOnly(m, a) {
+				if err == nil {
+					t.Errorf("%s: agent-only action accepted as a step", uses)
+				}
+				continue
+			}
+			if err != nil {
+				t.Errorf("%s: %v", uses, err)
+			}
+		}
+	}
+}

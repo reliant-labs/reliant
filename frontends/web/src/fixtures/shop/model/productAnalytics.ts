@@ -979,9 +979,52 @@ function envsOf(req: QueryPanelRequest): DemoEnvKey[] {
   return envs;
 }
 
-/** Whether `req` reads a built-in product analytics panel this module answers. */
+// ── The console's own product_events reads ──────────────────────────────────
+//
+// Panels the console writes itself, on no dashboard, so they are answered by
+// panel id alone (`console/<id>`): the Overview's Analytics box
+// (Workloads/landing/overviewAnalyticsModel.ts) and Events & metrics
+// (Analytics/EventsMetricsPage.tsx EVENTS_PANEL). The ids are repeated rather
+// than imported, so the console's pages stay out of the pack; a test pins
+// them to the console's. Each is a definition the dashboards above already
+// answer, over the same audience, so the box agrees with Users and Product:
+//
+//   totals    active users (Users' Active users) and the events they sent
+//             (their sessions' events: the Most active users table's sum)
+//   daily     active users per UTC day (Users' Active users trend)
+//   catalog   every event by name (Product's Events by name), its persons as
+//             users, last seen in epoch seconds. Names are as product_events
+//             stores them: `product.` dropped (control-plane obstenant).
+
+/** The console panel ids answered here, by `console/<id>`. */
+export const CONSOLE_ANALYTICS_PANELS = ["overview-analytics-totals", "overview-analytics-daily", "product-events-catalog"] as const;
+
+const CONSOLE_ANSWERS: Record<`console/${(typeof CONSOLE_ANALYTICS_PANELS)[number]}`, (q: Q) => Answer> = {
+  "console/overview-analytics-totals": (q) => {
+    const us = usersOf(q);
+    const events = us.reduce((n, u) => n + u.sessions.filter((s) => within(s, q.from, q.to)).reduce((a, s) => a + s.events, 0), 0);
+    return figures(["users", active(us, q.from, q.to)], ["events", events]);
+  },
+  "console/overview-analytics-daily": (q) => {
+    const us = usersOf(q);
+    return perDay(q, "users", (from, to) => active(us, from, to));
+  },
+  "console/product-events-catalog": (q) => ({
+    columns: ["events", "users", "last_seen"],
+    rows: eventsByName(q).map((r) => ({ group: { event: r.name }, values: [r.events, r.persons, sec(Math.min(r.at || q.from, q.to - 1))] })),
+  }),
+};
+
+/** The answer key `req` reads: a built-in dashboard's `<dashboard>/<panel>`, or a console panel's `console/<panel>`; null for neither. */
+function answerKey(req: Pick<QueryPanelRequest, "dashboardId" | "panel">): string | null {
+  if (req.panel.kind !== "sql") return null;
+  if (req.dashboardId) return PRODUCT_ANALYTICS_DASHBOARDS.has(req.dashboardId) && `${req.dashboardId}/${req.panel.id}` in ANSWERS ? `${req.dashboardId}/${req.panel.id}` : null;
+  return `console/${req.panel.id}` in CONSOLE_ANSWERS ? `console/${req.panel.id}` : null;
+}
+
+/** Whether `req` reads a built-in product analytics panel, or one of the console's own, this module answers. */
 export function isProductAnalyticsPanel(req: Pick<QueryPanelRequest, "dashboardId" | "panel">): boolean {
-  return req.panel.kind === "sql" && !!req.dashboardId && PRODUCT_ANALYTICS_DASHBOARDS.has(req.dashboardId) && `${req.dashboardId}/${req.panel.id}` in ANSWERS;
+  return answerKey(req) !== null;
 }
 
 const BLANK: Omit<PanelResult, "kind" | "unit"> = {
@@ -990,10 +1033,11 @@ const BLANK: Omit<PanelResult, "kind" | "unit"> = {
 
 /** A built-in product analytics panel's answer, or null when `req` is not one. */
 export function productAnalyticsPanel(req: QueryPanelRequest, now: number): PanelResult | null {
-  if (!isProductAnalyticsPanel(req)) return null;
+  const key = answerKey(req);
+  if (!key) return null;
   const to = Math.min(req.window.endMs, now);
   const q: Q = { envs: envsOf(req), from: Math.min(req.window.startMs, to), to, now, stepSeconds: req.stepSeconds };
-  const answer = ANSWERS[`${req.dashboardId}/${req.panel.id}`](q);
+  const answer = (ANSWERS[key] ?? CONSOLE_ANSWERS[key as keyof typeof CONSOLE_ANSWERS])(q);
   return {
     ...BLANK,
     kind: "sql",

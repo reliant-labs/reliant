@@ -46,9 +46,10 @@ import {
   useUnbindDomain,
   useVerifyDomain,
 } from "@/hooks/forge-domain-queries";
-import { useCloudEnvStatuses, useForgeEnvironments } from "@/hooks/forge-queries";
+import { useCloudEnvStatuses } from "@/hooks/forge-queries";
 import { cn } from "@/lib/utils";
 import { cloudRunIdOf } from "@/services/forge/environments";
+import type { RosterEnv } from "@/services/forge/roster";
 import { hostedWorkloadsOf } from "@/services/forge/topology";
 import {
   DOMAIN_AVAILABILITY_EXPLANATIONS,
@@ -58,8 +59,8 @@ import {
   type ForgeDomain,
 } from "@/services/forge/domains";
 
-import { useForgeConsole } from "../Console/consoleContext";
-import { AddDomainDialog, type DomainTargetEnv } from "./AddDomainDialog";
+import { rosterReadFailed, useForgeConsole } from "../Console/consoleContext";
+import { AddDomainDialog, type DomainEnvsState, type DomainTargetEnv } from "./AddDomainDialog";
 import { DomainDetail } from "./DomainDetail";
 import { DomainStateBadge } from "./DomainStateBadge";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
@@ -68,16 +69,33 @@ import { learnUrl } from "@/lib/learnLinks";
 /** Where the tenant-facing explanation of all this lives. */
 export const CUSTOM_DOMAINS_DOCS_URL = learnUrl("domains");
 
+/**
+ * The control-plane id a domain is bound against, for a roster entry, or null
+ * when the platform runs nothing there. The roster's `live` row IS the control
+ * plane's record of the env, so it stands in for cloudRunIdOf's `cloud` side.
+ */
+function environmentIdOf(env: RosterEnv): string | null {
+  return cloudRunIdOf({ cloud: env.live, forge: env.forge });
+}
+
 export function ForgeDomainsPage() {
   // Domains are the ORGANIZATION's, so the top-bar environment scope does not
   // narrow this list: filing a domain under the env it is bound to would hide
   // every claimed-but-unbound domain, the exact state a tenant is stuck in
   // when they need this page. The project only decides which environments a
-  // domain can be bound into.
-  const { projectId } = useForgeConsole();
+  // domain can be bound into, and those come from the console's roster: the
+  // control plane read by the URL's forge project, which needs no daemon and
+  // no Reliant project (consoleContext.ts). The daemon's topology only ever
+  // adds to it.
+  const { roster } = useForgeConsole();
+  const envs = roster.envs;
+  const envsState: DomainEnvsState = rosterReadFailed(roster)
+    ? "failed"
+    : roster.isLoading || roster.resolvingName
+      ? "loading"
+      : "ready";
 
   const { data, isLoading } = useForgeDomains();
-  const { envs } = useForgeEnvironments(projectId);
 
   const [expanded, setExpanded] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -93,7 +111,7 @@ export function ForgeDomainsPage() {
   const verify = useVerifyDomain();
 
   const cloudRunIds = useMemo(
-    () => envs.map(cloudRunIdOf).filter((id): id is string => !!id),
+    () => envs.map(environmentIdOf).filter((id): id is string => !!id),
     [envs]
   );
   const statuses = useCloudEnvStatuses(cloudRunIds);
@@ -110,7 +128,7 @@ export function ForgeDomainsPage() {
    * render, and the dialog does not reset on a new list.
    */
   const targetEnvs: DomainTargetEnv[] = envs.flatMap((env) => {
-    const environmentId = cloudRunIdOf(env);
+    const environmentId = environmentIdOf(env);
     if (!environmentId) return [];
     const status = statuses.get(environmentId);
     const targets = domainTargetsOf(status?.data?.workloads ?? hostedWorkloadsOf(env.forge));
@@ -302,6 +320,7 @@ export function ForgeDomainsPage() {
         open={addOpen}
         onClose={() => setAddOpen(false)}
         envs={targetEnvs}
+        envsState={envsState}
         takenHostnames={domains.map((domain) => domain.hostname)}
         onSubmit={onAdd}
         isSubmitting={add.isPending}
@@ -316,6 +335,7 @@ export function ForgeDomainsPage() {
           open
           onClose={() => setRebinding(null)}
           envs={targetEnvs}
+          envsState={envsState}
           takenHostnames={[]}
           hostname={rebinding.hostname}
           current={rebinding.binding}

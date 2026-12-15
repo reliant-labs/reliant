@@ -19,6 +19,8 @@ const BY_KIND: Partial<Record<string, LearnSection>> = {
   release: "releases",
   activity: "releases",
   "obs-view": "observability",
+  runbooks: "observability",
+  runbook: "observability",
   dashboard: "dashboards",
   dashboards: "dashboards",
   storage: "storage",
@@ -40,6 +42,8 @@ const BY_KIND: Partial<Record<string, LearnSection>> = {
   events: "analytics",
   analytics: "analytics",
   "site-insights": "site-insights",
+  experiments: "experiments",
+  experiment: "experiments",
 };
 
 /** The Learn section of a console page, or undefined when it has none. */

@@ -1256,6 +1256,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// everything the run does from now on derives from the context it
 	// cancels.
 	ctx, timeout = armRunTimeout(ctx, wfWithPlaceholders, input.Resume, parentWorkflowID == "")
+	// The run's CPU weight (placement.cpu_weight, run_cpu_weight.go): every
+	// command it starts on a machine runs at it.
+	ctx = withRunCPUWeight(ctx, wfWithPlaceholders, execCtx, parentWorkflowID == "")
 
 	// STEP 5.5: Validate and apply defaults from workflow input schemas
 	// This ensures all inputs with defaults are available for CEL evaluation
@@ -1417,6 +1420,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 
 	// STEP 6: Initialize simplified state machine
 	stateMachine := NewSimplifiedStateMachine(workflowID, wf).WithExecContext(execCtx)
+
+	// The workflow's placement.priority orders its pool placements against
+	// every other run waiting for the same pool (run_placement.go).
+	runPlacementsFrom(ctx).setPlacementPriority(wf.GetPlacement().GetPriority())
 
 	// STEP 6.06: Evaluate workflow-level daemon selector
 	// This sets the default daemon for all tool execution in this workflow.
@@ -1638,8 +1645,40 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 			LoopIteration:   loopIter,
 		}
 	}
-	if statusErr := notifyWorkflowStatus(ctx, input.ChatID, workflowID, input.WorkflowName, "started", parentWorkflowID, thread, statusOpts); statusErr != nil && attention.policy != nil {
+	// The run records where its definitions come from (db.RunWorkflowSource)
+	// on the row "started" creates or revives.
+	if len(loadedWf.WorkflowSource) > 0 {
+		if statusOpts == nil {
+			statusOpts = &workflowStatusOpts{}
+		}
+		statusOpts.WorkflowSource = loadedWf.WorkflowSource
+	}
+	statusErr := notifyWorkflowStatus(ctx, input.ChatID, workflowID, input.WorkflowName, "started", parentWorkflowID, thread, statusOpts)
+	sourceFailureHandling := statusErr != nil && startedSourceFailureHandling(ctx)
+	if sourceFailureHandling && (isWorkflowSourceStale(statusErr) || (len(loadedWf.WorkflowSource) > 0 && statusRanOutOfBudget(statusErr))) {
+		// The row may still hold a digest of other definitions than this run
+		// executes (nothing could replace or clear it, or the database did
+		// not answer for the whole retry budget): a grant approved against
+		// that digest must not apply here. The only status failures that
+		// end a run they would not otherwise.
+		//
+		// The run's handlers are disarmed: on_failure and finally are the
+		// workflow's own nodes, and running them is running the workflow's
+		// definitions over that digest.
+		onFailureHandler, finallyHandler = nil, nil
+		return nil, &TerminalError{Message: "could not record the workflow's definition digest; the run did not start", Cause: statusErr}
+	}
+	if statusErr != nil && attention.policy != nil {
 		// Do not let a repair run suppress attention without durable ownership.
+		if sourceFailureHandling && len(loadedWf.WorkflowSource) > 0 && !isStatusAfterSource(statusErr) {
+			// This "started" carried the run's workflow source, and it failed
+			// for good without the source being known to have landed: the
+			// row may still hold the digest of other definitions, so the
+			// run's own nodes (on_failure, finally) must not run over it, as
+			// on the ending above. A failure after the source was recorded
+			// leaves nothing stale, and the run ends as it always did.
+			onFailureHandler, finallyHandler = nil, nil
+		}
 		return nil, fmt.Errorf("record attention owner: %w", statusErr)
 	}
 
@@ -3640,6 +3679,10 @@ type LoadedWorkflow struct {
 	// OrgID is the org of the run's chat, for the run's own span
 	// (nameRunOrg); empty from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
+	// WorkflowSource is where the run's definitions come from (the
+	// db.RunWorkflowSource JSON), from a root load: the run records it with
+	// its "started" status. Empty from a worker that predates it.
+	WorkflowSource json.RawMessage `json:"workflow_source,omitempty"`
 }
 
 // loadWorkflowDefinition loads the workflow YAML definition and returns both raw YAML
@@ -3665,6 +3708,9 @@ func loadWorkflowDefinition(ctx workflow.Context, input WorkflowInput) (*LoadedW
 		// A continue-as-new successor of a pinned run, or a restart from
 		// its checkpoint, loads its root from the pin too.
 		CatalogPin: rootCatalogPin(input),
+		// The root load describes where the run's definitions come from,
+		// which the run records with its "started" status.
+		Root: true,
 	}
 	var result LoadedWorkflow
 	if err := executeBookkeeping(ctx, activityOpts, "ActivityLoadWorkflow", loadInput).Get(ctx, &result); err != nil {
@@ -4237,6 +4283,8 @@ func prepareSpawnInline(
 		ExcludeAmbientMemory: excludesAmbientMemory(childInputs),
 		// A sub-agent is a run of its own on the parent's trace (run_telemetry.go).
 		Telemetry: spawnRunTelemetry(ctx, config.childWorkflowID, parentWorkflowID, targetWorkflow, config.presetName),
+		// A sub-agent's commands are its run's work: they run at its weight.
+		CPUWeight: runCPUWeightFrom(ctx),
 		Parent: &ParentContext{
 			WorkflowID: parentWorkflowID,
 			StepPath:   "spawn_tool",
@@ -4864,6 +4912,7 @@ func relaunchCarriedSpawns(
 		}
 		prep := prepareSpawnRelaunch(config, handoff, chatID, projectPath, workflowInputs, makeThreadPauseCtrl)
 		prep.childExecContext.Telemetry = spawnRunTelemetry(ctx, config.childWorkflowID, handoff.ParentWorkflowID, prep.targetWorkflow, config.presetName)
+		prep.childExecContext.CPUWeight = runCPUWeightFrom(ctx)
 
 		rec := &detachedSpawnRecord{
 			ToolCallID:   handoff.ToolCallID,
@@ -5099,7 +5148,10 @@ func executeToolsWithSpawnSupport(
 			"loop_iteration", rtx.LoopIteration,
 		)
 
-		regularToolsFuture = executeWithActivationApprovals(ctx, activityCtx, rtx, regularNode, IsUnattended(workflowInputs))
+		// Activation cards first, then the cards of calls that paused for a
+		// person's input, each paused call replayed with its decision
+		// (mcp_input_flow.go).
+		regularToolsFuture = executeWithInputRequired(ctx, activityCtx, rtx, regularNode, IsUnattended(workflowInputs))
 	}
 
 	// OPTIMIZATION: If only regular tools, return directly to avoid goroutine wrapper
@@ -5656,6 +5708,9 @@ func waitForAnyCompletion(
 
 // workflowStatusOpts contains optional parameters for workflow status notifications
 type workflowStatusOpts struct {
+	// WorkflowSource is the run's db.RunWorkflowSource JSON, on "started"
+	// (LoadedWorkflow.WorkflowSource).
+	WorkflowSource      json.RawMessage
 	Title               string
 	ThreadTitle         string // Human-readable title for the thread (stored in threads table)
 	SpawnedByToolCallID string
@@ -5780,6 +5835,83 @@ func workflowStatusActivityOptions(status string) workflow.ActivityOptions {
 	}
 }
 
+// Delivery budget of a "started" status that carries the run's workflow
+// source (statusActivityOptions). Variables so a test can shrink them.
+var (
+	// startedSourceAttemptTimeout bounds one attempt: long enough for the
+	// activity wrapper to hold the attempt through a database outage
+	// (ActivityWrapper.awaitDatabase) and still return its retryable error.
+	startedSourceAttemptTimeout = 2 * time.Minute
+	// startedSourceDeadline bounds every attempt together. Past it the run
+	// fails before any node runs (see DynamicWorkflow): it waits for the
+	// database, and gives up only after this long.
+	startedSourceDeadline = 10 * time.Minute
+)
+
+// statusActivityOptions is workflowStatusActivityOptions, with the one
+// in-flight status that must not be lost to a short outage: the "started"
+// that records the run's workflow source. It is the write that replaces the
+// closure digest on the run's row, so the run waits for it, retried until it
+// lands within startedSourceDeadline, instead of the three short attempts
+// every other started status gets. No node runs meanwhile.
+func statusActivityOptions(status string, opts *workflowStatusOpts) workflow.ActivityOptions {
+	if status == "started" && opts != nil && len(opts.WorkflowSource) > 0 {
+		return workflow.ActivityOptions{
+			StartToCloseTimeout:    startedSourceAttemptTimeout,
+			ScheduleToCloseTimeout: startedSourceDeadline,
+			RetryPolicy: &temporal.RetryPolicy{
+				InitialInterval:    time.Second,
+				BackoffCoefficient: 2.0,
+				MaximumInterval:    30 * time.Second,
+				// Unlimited: ScheduleToCloseTimeout is the bound.
+				MaximumAttempts: 0,
+			},
+		}
+	}
+	return workflowStatusActivityOptions(status)
+}
+
+// statusRanOutOfBudget reports whether a "started" status that carries the
+// run's workflow source failed because its retries ran out, not because the
+// write was refused for good. It is retried without a count, so the only way
+// it stops is its deadline: the failure is then the last attempt's retryable
+// error (the server's retry state is TIMEOUT), or a timeout of its own. A
+// non-retryable failure, which is a verdict and not a lack of time, and a
+// cancellation are not this: they keep what they always did.
+func statusRanOutOfBudget(err error) bool {
+	var activityErr *temporal.ActivityError
+	if !errors.As(err, &activityErr) {
+		return false
+	}
+	switch cause := errors.Unwrap(activityErr).(type) {
+	case *temporal.ApplicationError:
+		// A failure after the source was recorded says nothing about the
+		// digest on the row, whatever its retry state.
+		if isStatusAfterSource(cause) {
+			return false
+		}
+		return !cause.NonRetryable()
+	case *temporal.TimeoutError:
+		return true
+	}
+	return false
+}
+
+// isStatusAfterSource reports whether err is a "started" status that failed
+// after the run's workflow source was recorded (or with nothing to record it
+// on), which says nothing about the digest on the row.
+func isStatusAfterSource(err error) bool {
+	var app *temporal.ApplicationError
+	return errors.As(err, &app) && app.Type() == types.WorkflowStatusAfterSourceErrType
+}
+
+// isWorkflowSourceStale reports whether err is the status activity's refusal
+// to let a run start over a closure digest it could not replace or clear.
+func isWorkflowSourceStale(err error) bool {
+	var app *temporal.ApplicationError
+	return errors.As(err, &app) && app.Type() == types.WorkflowSourceStaleErrType
+}
+
 // notifyWorkflowStatus sends workflow status updates to chat_updates for UI notifications
 // and tracks workflow hierarchy in the database.
 // This is a fire-and-forget notification - errors are logged but don't fail the workflow;
@@ -5800,7 +5932,7 @@ func notifyWorkflowStatus(ctx workflow.Context, chatID, workflowID, workflowName
 			"workflowID", workflowID)
 	}
 
-	activityCtx := workflow.WithActivityOptions(baseCtx, workflowStatusActivityOptions(status))
+	activityCtx := workflow.WithActivityOptions(baseCtx, statusActivityOptions(status, opts))
 
 	// Use map with correct JSON field names (snake_case) to avoid import cycle
 	input := map[string]interface{}{
@@ -5816,6 +5948,9 @@ func notifyWorkflowStatus(ctx workflow.Context, chatID, workflowID, workflowName
 	if opts != nil {
 		if opts.Title != "" {
 			input["title"] = opts.Title
+		}
+		if len(opts.WorkflowSource) > 0 {
+			input["workflow_source"] = opts.WorkflowSource
 		}
 		if opts.ThreadTitle != "" {
 			input["thread_title"] = opts.ThreadTitle

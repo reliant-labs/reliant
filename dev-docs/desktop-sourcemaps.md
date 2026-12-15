@@ -47,7 +47,7 @@ The credential is an **organization** token whose only scope is `sourcemaps:writ
 
 It must be minted in the web app: control-plane refuses token administration to a CLI login.
 
-1. Sign in to <https://forge.reliantlabs.io/settings/tokens> as an admin of tenant zero's organization
+1. Sign in to <https://app.reliantlabs.io/settings/tokens> as an admin of tenant zero's organization
    (`55949942-3ee9-4cfc-bb7c-817bdba75186`, control-plane `deploy/kcl/prod/config.k`
    `observability.tenant_zero_org_id`). Switch to that org if it is not the active one.
 2. Create a token:

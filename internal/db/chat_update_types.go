@@ -95,6 +95,11 @@ type ToolCallUpdate struct {
 	// whole run, while a reload (which joins the durable row) shows the
 	// transcript.
 	ChildWorkflowID string `json:"child_workflow_id,omitempty"`
+	// ConnectionID is the saved connection an integration tool call names
+	// (its `connection` parameter, bound by the node's
+	// `connections` argument or set by the model), on the "executing"
+	// status. An id, never a credential; empty when the call names none.
+	ConnectionID string `json:"connection_id,omitempty"`
 }
 
 func (u ToolCallUpdate) Type() UpdateType { return UpdateTypeToolCall }

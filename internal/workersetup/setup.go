@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/config"
@@ -34,6 +36,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/telemetry"
+	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -74,6 +77,12 @@ type Config struct {
 	// Required dependencies
 	TemporalClient client.Client
 	Database       *db.Repo
+	// TransitionMessages writes workflow transition notes; nil skips the note.
+	TransitionMessages handlers.TransitionMessageWriter
+	// GreenfieldMessages writes hidden greenfield guidance.
+	GreenfieldMessages handlers.GreenfieldMessageWriter
+	// FailureMessages writes automation failure messages; nil skips the message.
+	FailureMessages handlers.AutomationFailureMessageWriter
 	// Checks records what a workflow's `check:` fire and run activities
 	// report (workflowcheck), never writing GitHub; nil builds the
 	// record-only one over Database.
@@ -153,6 +162,9 @@ type Config struct {
 	// SecretResolver resolves declared secrets for the step activities (a
 	// command, a request); nil refuses every step that uses one.
 	SecretResolver handlers.SecretResolver
+	// SecretRequests files a request to use a refused secret (a
+	// control-plane credential request). nil files none.
+	SecretRequests handlers.SecretRequestFiler
 
 	// ServerActions is the Reliant server actions (uses: reliant/...) this
 	// worker runs: Enabled is ServerProcessConfig.pipeline.enabled, Handlers
@@ -181,6 +193,11 @@ type Config struct {
 	// one of the org's own API keys (OrgKeyRejectedNoticeWorkflow). Optional:
 	// nil sends no email (the inbox item is the only notice).
 	OrgAdmins OrgAdminNotifier
+
+	// MemberNudges asks control-plane to email a member, at most daily,
+	// how many notices wait unread in their Inbox (member_nudge.go).
+	// Optional: nil sends no nudge (the Inbox is the only notice).
+	MemberNudges MemberNudger
 
 	// StopNudges tells running activities that a stop was just requested
 	// for their workflow, so they ask the server for the cancel at once
@@ -289,7 +306,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	}
 
 	// Create threads service
-	threadsService := threads.New(threads.Deps{Repo: cfg.Database, Chats: chataccess.NewFromORM(cfg.Database.ORM()), Messages: store.NewMessageExtStore(cfg.Database.ORM()), Senders: store.NewThreadExtStore(cfg.Database.ORM())})
+	threadsService := threads.New(threads.Deps{Repo: rowreads.WithRepo(cfg.Database), Chats: chataccess.NewFromORM(cfg.Database.ORM()), Messages: store.NewMessageExtStore(cfg.Database.ORM()), Senders: store.NewThreadExtStore(cfg.Database.ORM())})
 
 	// Create activity dependencies
 	activityDeps := v2activities.NewActivities(
@@ -304,6 +321,10 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		cfg.ConfigProvider,
 	)
 
+	activityDeps.TransitionMessages = cfg.TransitionMessages
+	activityDeps.GreenfieldMessages = cfg.GreenfieldMessages
+	activityDeps.FailureMessages = cfg.FailureMessages
+
 	// Apply overrides for testing
 	if cfg.RunExecutorOverride != nil {
 		activityDeps.RunExecutor = cfg.RunExecutorOverride
@@ -315,6 +336,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.Connections = cfg.IntegrationCredentials
 	activityDeps.HostedActions = cfg.HostedActions
 	activityDeps.SecretResolver = cfg.SecretResolver
+	activityDeps.SecretRequests = cfg.SecretRequests
 	serverActions := cfg.ServerActions
 	if serverActions.Resolver == nil && cfg.Database != nil {
 		serverActions.Resolver = handlers.NewServerActionResolver(cfg.Database, store.NewWorkflowExtStore(cfg.Database.ORM()))
@@ -406,7 +428,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		// no launcher.
 		poolStore := store.NewMachinePoolExtStore(cfg.Database.ORM())
 		placements := store.NewRunMachinePlacementExtStore(cfg.Database.ORM())
-		runs := machinepool.NewRunPlacer(poolStore, placements, cfg.Database)
+		runs := machinepool.NewRunPlacer(poolStore, placements, cfg.Database).WithQueue(store.NewMachinePoolWaiterExtStore(cfg.Database.ORM()))
 		if w, ok := cfg.DaemonRouter.(toolexec.RunWaker); ok {
 			runs = runs.WithWaker(poolMemberWaker{w: w})
 		}
@@ -427,11 +449,15 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	if cfg.TriggerLauncher != nil && cfg.Database != nil {
 		// Places pool-bound triggers' runs on a member (internal/machinepool).
 		poolStore := store.NewMachinePoolExtStore(cfg.Database.ORM())
-		pools := machinepool.NewPlacer(poolStore)
+		pools := machinepool.NewPlacer(poolStore).WithQueue(store.NewMachinePoolWaiterExtStore(cfg.Database.ORM()))
 		if w, ok := cfg.DaemonRouter.(toolexec.RunWaker); ok {
 			pools = pools.WithWaker(poolMemberWaker{w: w})
 		}
 		pause := triggerAutoPause(cfg)
+		// A fire that records why its event cannot launch (the trigger's
+		// inputs, its workflow, its daemon) is the owner's to fix and shows
+		// in their run log: the SDK's line about it must not page.
+		rtemporal.DeclareRecordedFailureType(triggers.FireRefusedErrorType)
 		w.RegisterActivityWithOptions(
 			triggers.NewFirer(triggers.NewStores(cfg.Database), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithRunCanceller(cfg.TriggerRunCanceller).Fire,
 			activity.RegisterOptions{Name: triggers.FireActivityName},
@@ -509,6 +535,14 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	if sweeps := noticeSweeps(cfg, orgKeyNoticeQueueFor(cfg)); len(sweeps) > 0 {
 		out.background = append(out.background, func(ctx context.Context) {
 			runNoticeSweeps(ctx, OrgKeyNoticeSweepInterval, sweeps...)
+		})
+	}
+	// Members with notices that arrived unread are nudged by email, at most
+	// daily (decision D8): needs the database and a control plane.
+	if cfg.Database != nil && cfg.MemberNudges != nil {
+		ledger, nudger := store.NewInboxNoticeNudgeExtStore(cfg.Database.ORM()), cfg.MemberNudges
+		out.background = append(out.background, func(ctx context.Context) {
+			runMemberNudges(ctx, MemberNudgeSweepInterval, ledger, nudger)
 		})
 	}
 	return out, registry, nil

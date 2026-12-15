@@ -2,8 +2,10 @@
 
 /**
  * BillingService and ObservabilityBillingService for the signed-in app: Alex
- * is on Compute M (62 of 160 machine hours used this period, with a cloud
- * machine running), observability at 6.4 of 10 GB, three paid invoices, and
+ * is on Compute M, a Pro plan (62 of 160 machine hours used this period, with
+ * a cloud machine running), $41.60 of AI credit kept topped up, app hosting
+ * authorized with a $100 budget, observability at 6.4 of 10 GB under a $50
+ * cap, three paid invoices, and
  * the org's month: shop (a ~$61 forecast, over prod,
  * staging and dev) plus ledger, a small backend and its database, so Usage &
  * billing lists two projects. LLMGatewayService's spend is the Reliant AI
@@ -30,6 +32,8 @@ const NANOS = 1_000_000_000;
 const ts = (ms: number) => timestampFromMs(ms);
 const tsAhead = (ahead: number) => ts(demoNow() + ahead);
 const nanos = (dollars: number) => BigInt(Math.round(dollars * NANOS));
+/** Acme's AI credit: $41.60, well above the low-balance line. */
+const WALLET_BALANCE_CENTS = 4_160n;
 /** The pack clock's calendar month, `offset` months on. */
 const monthStart = (offset = 0) => {
   const now = new Date(demoNow());
@@ -40,15 +44,29 @@ const period = () => ({ start: demoNow() - 12 * DAY, end: demoNow() + 18 * DAY }
 
 // ── Plans and the subscription ───────────────────────────────────────────────
 
-// The plan catalog of control-plane's pricing.yaml (machine-pooled-v1): size, monthly cents, disk GiB.
-const SIZES: [string, number, number][] = [
-  ["s1", 2500, 30], ["s2", 3000, 30], ["m", 3900, 50], ["l", 6900, 80], ["xl", 14900, 120], ["2xl", 24900, 200], ["3xl", 48900, 300],
+// The plan catalog of control-plane's pricing.yaml (machine-pooled-v1, pricing v2): size, monthly cents, disk GiB,
+// hourly cents (overage equals it), tier. The tier is the plan's there (S: starter, M and L: pro, XL and up:
+// enterprise); the org menu's plan badge names it (Orgs/orgPlan.ts), so Acme on Compute M reads "Pro".
+const SIZES: [string, number, number, string, PlanTier][] = [
+  ["s1", 1700, 30, "10", PlanTier.STARTER], ["s2", 2148, 30, "10.05", PlanTier.STARTER], ["m", 3236, 50, "14.6", PlanTier.PRO],
+  ["l", 6112, 80, "29.2", PlanTier.PRO], ["xl", 11504, 120, "58.4", PlanTier.ENTERPRISE], ["2xl", 21560, 200, "112.25", PlanTier.ENTERPRISE],
+  ["3xl", 41320, 300, "224.5", PlanTier.ENTERPRISE],
 ];
+/** Compute M's monthly price, in cents: Acme's plan. */
+const PLAN_M_CENTS = SIZES.find(([size]) => size === "m")![1];
+/** The storage rate past a plan's disk, cents per GiB-month (pricing.yaml: $0.18). */
+const STORAGE_CENTS_PER_GIB_MONTH = "18";
+
+/** ListPlans' price list: each size's hourly price and disk, as the plan picker and the overage control read it. */
+const daemonPricing = () => ({
+  sizes: SIZES.map(([size, , disk, hourly]) => ({ size, hourlyPriceCents: hourly, exactHourlyPriceCents: hourly, storageGib: BigInt(disk) })),
+  placeholder: false, storageCentsPerGibMonth: STORAGE_CENTS_PER_GIB_MONTH, pricingVersion: "machine-pooled-v1", activationReady: true,
+});
 
 type PlanInit = MessageInitShape<typeof PlanSchema>;
 const plans = (): PlanInit[] =>
-  SIZES.map(([size, cents, disk], i) => ({
-    id: `plan_compute_${size}`, productId: "prod_compute", name: `Compute ${size.toUpperCase()}`, tier: PlanTier.STARTER,
+  SIZES.map(([size, cents, disk, , tier], i) => ({
+    id: `plan_compute_${size}`, productId: "prod_compute", name: `Compute ${size.toUpperCase()}`, tier,
     stripePriceId: `price_shop_${size}`, createdAt: tsAgo(30 * DAY), priceCents: BigInt(cents), displayOrder: i + 1,
     structuredLimits: {
       maxSeats: 1, maxWorkspaces: 5, maxLlmKeys: 1, maxLlmSpendMonthly: 25,
@@ -141,7 +159,8 @@ const USAGE_SHAPE: [string, "list" | "actual", number, [string, string, number][
   ["databases", "list", 0.42, [["infra_storage", "gib_hours", 240]]],
   ["static_hosting", "list", 0.07, [["egress_kib", "kib", 3_400_000]]],
   ["observability", "list", 0.11, [["stored_bytes", "bytes", 220_000_000]]],
-  ["managed_llm", "actual", 3.6, [["llm_requests", "count", 1_450]]],
+  // Reliant AI: about the $18.40 and 412 requests over 30 days the overview and GetLLMSpend report.
+  ["managed_llm", "actual", 0.64, [["llm_requests", "count", 14]]],
   ["machines", "list", 1.3, [["running_seconds", "seconds", 5.2 * 3600]]],
 ];
 
@@ -203,17 +222,20 @@ function storageUsage() {
     product, countsTowardPool, billingBasis,
     ...(bytes === undefined ? {} : { bytesNow: gib(bytes), measuredAt, gibHoursPeriodToDate: BigInt(Math.round(bytes * 24 * 20)) }),
   });
+  // The pool's used bytes are the counted rows' sum, inside the 60 GiB the org has (10 free + Compute M's 50).
+  const products = [
+    row(StorageProduct.MACHINE_DISKS, 50, StorageBillingBasis.BILLED),
+    row(StorageProduct.APP_VOLUMES, 3, StorageBillingBasis.BILLED),
+    row(StorageProduct.CONTAINER_IMAGES, 2.4, StorageBillingBasis.TRACKED),
+    row(StorageProduct.STATIC_SITES, 0.3, StorageBillingBasis.TRACKED),
+    row(StorageProduct.BUCKETS, 0.8, StorageBillingBasis.TRACKED),
+    row(StorageProduct.TEST_REPORTS, undefined, StorageBillingBasis.TRACKED),
+    row(StorageProduct.SBOM_COPIES, 0.3, StorageBillingBasis.NOT_COUNTED, false),
+  ];
+  const usedBytes = products.reduce((sum, p) => sum + (p.countsTowardPool ? (p.bytesNow ?? 0n) : 0n), 0n);
   return {
-    pool: { freeGib: 10n, planIncludedGib: 50n, includedGib: 60n, usedBytes: gib(50 + 8 + 3.6 + 0.4 + 1.2), periodStart: ts(monthStart()), periodEnd: ts(monthStart(1)), billingActive: false },
-    products: [
-      row(StorageProduct.MACHINE_DISKS, 50, StorageBillingBasis.BILLED),
-      row(StorageProduct.APP_VOLUMES, 8, StorageBillingBasis.BILLED),
-      row(StorageProduct.CONTAINER_IMAGES, 3.6, StorageBillingBasis.TRACKED),
-      row(StorageProduct.STATIC_SITES, 0.4, StorageBillingBasis.TRACKED),
-      row(StorageProduct.BUCKETS, 1.2, StorageBillingBasis.TRACKED),
-      row(StorageProduct.TEST_REPORTS, undefined, StorageBillingBasis.TRACKED),
-      row(StorageProduct.SBOM_COPIES, 0.3, StorageBillingBasis.NOT_COUNTED, false),
-    ],
+    pool: { freeGib: 10n, planIncludedGib: 50n, includedGib: 60n, usedBytes, periodStart: ts(monthStart()), periodEnd: ts(monthStart(1)), billingActive: false },
+    products,
   };
 }
 
@@ -230,7 +252,7 @@ const invoices = () =>
 export function billingScenarioHandlers() {
   return {
     ...serve(BillingService, {
-      listPlans: () => ({ plans: plans() }),
+      listPlans: () => ({ plans: plans(), daemonPricing: daemonPricing() }),
       getCurrentUserComputeEligibility: () => ({
         eligible: true, reason: ComputeIneligibleReason.UNSPECIFIED, hasActiveSubscription: true,
         grantedSmallDaemonSecondsRemaining: 0n, planName: "Compute M", allowedDaemonSizes: ["s1", "s2", "m"],
@@ -240,7 +262,26 @@ export function billingScenarioHandlers() {
       getCurrentUserReliantOverview: () => ({
         overview: { currentPeriodSpendCents: 1840n, remainingSpendCents: 8160n, spendCapReached: false, spendCapUnlimited: false, requestRateUnlimited: true, currentPeriodRequestCount: 412n },
       }),
-      getCurrentUserWalletOverview: () => ({ overview: { ledgerEntries: [], topups: [], ledgerPage: 1, ledgerPageSize: 20, totalLedgerEntries: 0 } }),
+      // AI credit: a healthy balance, kept topped up automatically (below), so no "add credits" warning.
+      getCurrentUserWalletOverview: () => ({
+        overview: {
+          wallet: {
+            id: "shop-wallet-0001", orgId: DEMO_ORG, currency: "usd", balanceCents: WALLET_BALANCE_CENTS,
+            balanceUsdMicros: WALLET_BALANCE_CENTS * 10_000n, balanceUsdNanos: WALLET_BALANCE_CENTS * 10_000_000n,
+            welcomeCreditGranted: false, createdAt: tsAgo(40 * DAY), updatedAt: tsAgo(2 * HOUR),
+          },
+          ledgerEntries: [], topups: [], ledgerPage: 1, ledgerPageSize: 20, totalLedgerEntries: 0,
+        },
+      }),
+      getCurrentUserWalletAutoRecharge: () => ({
+        autoRecharge: { enabled: true, thresholdCents: 1000n, amountCents: 2500n, maxPerMonthCents: 10_000n, failureState: "", lastError: "", lastErrorAtMs: 0n, spentThisMonthCents: 2500n },
+        paymentMethod: { brand: "visa", last4: "4242", expMonth: 8n, expYear: 2029n },
+      }),
+      // App hosting: authorized, with a $100 monthly budget (shop and ledger are hosted).
+      getCurrentUserUsageBilling: () => ({
+        enabled: true, policyVersion: "hosted-usage-v1", planDisplayName: "App hosting",
+        agreement: { id: "shop-hosting-0001", status: "active", infraBudgetCents: 10_000n, consentedInfraBudgetCents: 10_000n, policyVersion: "hosted-usage-v1", billingStartAt: tsAgo(40 * DAY), budgetVersion: 1n },
+      }),
       getCurrentUserBillingEmail: () => ({ billingEmail: APP_USER.email, fallbackEmail: APP_USER.email }),
       getCurrentUserComputeUsage: () => {
         const { start, end } = period();
@@ -257,8 +298,8 @@ export function billingScenarioHandlers() {
             size: "m", exactRunningSeconds: String(62 * 3600), costWeight: "258481117/167327404",
             includedWeightedSeconds: "14423246328600/41831851", exactOverageSeconds: "0", overageCostCents: "0", pricingVersion: "machine-pooled-v1",
           }],
-          storage: { provisionedGib: 50n, includedGib: 50n, extraGib: 0n, exactExtraGibSeconds: "0", costCents: "0", projectedCostCents: "0", centsPerGibMonth: "25" },
-          projectedPeriodTotalCents: "3900", planPriceCents: 3900n, estimatedOverageCostCents: 0,
+          storage: { provisionedGib: 50n, includedGib: 50n, extraGib: 0n, exactExtraGibSeconds: "0", costCents: "0", projectedCostCents: "0", centsPerGibMonth: STORAGE_CENTS_PER_GIB_MONTH },
+          projectedPeriodTotalCents: String(PLAN_M_CENTS), planPriceCents: BigInt(PLAN_M_CENTS), estimatedOverageCostCents: 0,
         };
       },
       // Answers the project asked about: shop and ledger are hosted, nothing else is.
@@ -290,6 +331,8 @@ export function billingScenarioHandlers() {
         browserBilledBytes: BigInt(Math.round(0.9 * GIB)), browserCapBytes: BigInt(2 * GIB), bySignal: [], byService: [],
         operatorBytes: 0n, metadataBytes: BigInt(Math.round(0.2 * GIB)), chargedCents: 0n, unchargedBytes: 0n,
       }),
+      // The monitoring cap GetObservabilityUsage reports ($50), with the default alerts.
+      getObservabilityLimits: () => ({ spendCapCents: 5000n, alertThresholdsPercent: [50, 80, 100], alertOnCap: true, version: 3n, updatedAt: tsAgo(20 * DAY), updatedByEmail: APP_USER.email, canUpdate: true }),
     }),
   };
 }

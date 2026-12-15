@@ -25,6 +25,10 @@ type Deps struct {
 	Repo Repository
 	// Pools reads and writes machine labels and pools.
 	Pools Pools
+	// Queues reads the runs waiting for each pool, which ListMachinePools
+	// shows in queue order. Nil shows no queue.
+	// forge:optional-dep
+	Queues PoolQueues
 	// Mirror writes a renamed machine's name onto its registry row.
 	Mirror Mirror
 	// Router reaches the caller's attached daemons. ListDaemons nudges it
@@ -42,6 +46,11 @@ type Deps struct {
 	// nothing to rename them in.
 	// forge:optional-dep
 	Names MachineNames
+	// Releases is the latest reliant release, which ListDaemons and
+	// GetDaemon hold each attached machine's build against (latest_version,
+	// update_available). Nil claims nothing about any machine's build.
+	// forge:optional-dep
+	Releases LatestReleases
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

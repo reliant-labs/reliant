@@ -88,7 +88,7 @@ func TestSendRefusesBadParamsBeforeCallingGmail(t *testing.T) {
 		"reply without thread":   {"to": []any{"a@x.com"}, "subject": "s", "text": "t", "in_reply_to": "<a@b>"},
 		"no body":                {"to": []any{"a@x.com"}, "subject": "s"},
 		"no recipient (schema)":  {"to": []any{}, "subject": "s", "text": "t"},
-		"unknown param (schema)": {"to": []any{"a@x.com"}, "subject": "s", "text": "t", "from": "boss@x.com"},
+		"unknown param (schema)": {"to": []any{"a@x.com"}, "subject": "s", "text": "t", "sender": "boss@x.com"},
 		"bad thread id (schema)": {"to": []any{"a@x.com"}, "subject": "s", "text": "t", "thread_id": "../labels"},
 		"not an address":         {"to": []any{"definitely not an address"}, "subject": "s", "text": "t"},
 	} {
@@ -231,7 +231,7 @@ func TestDraftCreateRefusesBadParamsBeforeCallingGmail(t *testing.T) {
 		"reply without thread":   {"subject": "s", "text": "t", "in_reply_to": "<a@b>"},
 		"no body":                {"to": []any{"a@x.com"}, "subject": "s"},
 		"no subject (schema)":    {"to": []any{"a@x.com"}, "text": "t"},
-		"unknown param (schema)": {"subject": "s", "text": "t", "from": "boss@x.com"},
+		"unknown param (schema)": {"subject": "s", "text": "t", "sender": "boss@x.com"},
 		"bad thread id (schema)": {"subject": "s", "text": "t", "thread_id": "../labels"},
 		"not an address":         {"to": []any{"definitely not an address"}, "subject": "s", "text": "t"},
 	} {
@@ -388,7 +388,7 @@ func TestErrorsAreClassified(t *testing.T) {
 		{"backend", 503, "backendError", true, ""},
 	}
 	for _, tc := range cases {
-		for _, action := range []string{"message.list", "label.list", "message.get", "message.send", "draft.create"} {
+		for _, action := range []string{"message.list", "label.list", "sendas.list", "message.get", "thread.get", "message.send", "draft.create"} {
 			t.Run(tc.name+"/"+action, func(t *testing.T) {
 				f := newFakeGmail(t)
 				f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -396,7 +396,7 @@ func TestErrorsAreClassified(t *testing.T) {
 				})
 				params := map[string]any{}
 				switch action {
-				case "message.get":
+				case "message.get", "thread.get":
 					params["id"] = "abc123"
 				case "message.send", "draft.create":
 					params = map[string]any{"to": []any{"a@x.com"}, "subject": "s", "text": "t"}
@@ -415,7 +415,7 @@ func TestErrorsAreClassified(t *testing.T) {
 }
 
 func TestUnauthorizedSaysReconnect(t *testing.T) {
-	for _, action := range []string{"message.list", "message.get", "message.send", "draft.create"} {
+	for _, action := range []string{"message.list", "sendas.list", "message.get", "thread.get", "message.send", "draft.create"} {
 		t.Run(action, func(t *testing.T) {
 			f := newFakeGmail(t)
 			f.unauthorized = true
@@ -423,7 +423,7 @@ func TestUnauthorizedSaysReconnect(t *testing.T) {
 			switch action {
 			case "message.send", "draft.create":
 				params = map[string]any{"to": []any{"a@x.com"}, "subject": "s", "text": "t"}
-			case "message.list":
+			case "message.list", "sendas.list":
 				params = map[string]any{}
 			default:
 				params = map[string]any{"id": "abc123"}

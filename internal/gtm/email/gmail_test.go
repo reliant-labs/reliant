@@ -170,7 +170,7 @@ func TestGmailSend_SendsAsTheRunsOwner(t *testing.T) {
 
 	id, err := g.Send(context.Background(), agent, testRun, testMessage)
 	require.NoError(t, err)
-	assert.Equal(t, "gmail-msg-1", id)
+	assert.Equal(t, gtm.SendResult{MessageID: "gmail-msg-1", ThreadID: "thread-1"}, id, "the message and the thread it went out in")
 
 	require.Len(t, src.reqs, 1)
 	req := src.reqs[0]
@@ -189,8 +189,12 @@ func TestGmailSend_SendsAsTheRunsOwner(t *testing.T) {
 	assert.Equal(t, "conn-default", call.Credential.ConnectionID())
 	assert.Equal(t, []any{"ann@example.com", "bo@example.com"}, call.Params["to"])
 	assert.Equal(t, "Launch week", call.Params["subject"])
-	assert.Equal(t, testMessage.BodyMD, call.Params["text"], "the body goes out byte for byte as the card showed it")
-	assert.NotContains(t, call.Params, "html")
+	want, err := email.RenderBody(testMessage.BodyMD)
+	require.NoError(t, err)
+	assert.Equal(t, "Hi,\n\nWe shipped it.", call.Params["text"], "the text part is the rendering the card showed")
+	assert.Equal(t, "<p>Hi,</p>\n<p>We <strong>shipped</strong> it.</p>", call.Params["html"])
+	assert.Equal(t, want.Text, call.Params["text"])
+	assert.Equal(t, want.HTML, call.Params["html"])
 	assert.NotContains(t, call.Params, "cc")
 	assert.NotContains(t, call.Params, "bcc")
 }

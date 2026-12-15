@@ -112,7 +112,7 @@ func TestPKCEVerifierIsSealedAtRest(t *testing.T) {
 func TestNoSecretInEventsOrMetadata(t *testing.T) {
 	e := newEnv(t)
 	conn := e.connect("alice", "w")
-	evs, err := e.store.ListConnectionEvents(context.Background(), "alice", conn.ID, 50, 0)
+	evs, err := e.store.QueryConnectionEvents(context.Background(), core.ConnectionEventFilter{ConnectionID: conn.ID, UserID: "alice", Limit: 50})
 	require.NoError(t, err)
 	require.NotEmpty(t, evs)
 	for _, ev := range evs {

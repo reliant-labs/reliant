@@ -21,6 +21,7 @@ import (
 // forge.deploy_status runs no forge at all: the daemon answers it from its
 // in-memory registry of started deploys (handleForgeDeployStatus).
 var readOnlyForgeCommands = map[string]string{
+	"forge.topology":      "env status --json [--verify]: --verify reads each environment's live cluster",
 	"forge.promote_plan":  "env deploy <env> <release> --plan",
 	"forge.deploy_plan":   "env deploy <env> --dry-run",
 	"forge.deploy_status": "no forge command: a snapshot of the daemon's deploy registry",
@@ -37,6 +38,12 @@ var readOnlyForgeCommands = map[string]string{
 // reads are proven.
 func TestForgeService_NoSideEffectsRPCsOnlyRead(t *testing.T) {
 	calls := map[string]func(*Service) error{
+		"GetTopology": func(s *Service) error {
+			_, err := s.GetTopology(authedCtx(), connect.NewRequest(&reliantv1.GetForgeTopologyRequest{
+				ProjectId: "p", Verify: true,
+			}))
+			return err
+		},
 		"PlanPromote": func(s *Service) error {
 			_, err := s.PlanPromote(authedCtx(), connect.NewRequest(&reliantv1.PlanForgePromoteRequest{
 				ProjectId: "p", Env: "staging", Release: "v1.5.15",
@@ -84,9 +91,9 @@ func TestForgeService_NoSideEffectsRPCsOnlyRead(t *testing.T) {
 					return daemonID, nil
 				},
 			}
-			// SetProjectForgeNameFunc is left unset on purpose: the mock
-			// answers an unset method with an error, and the recorder below
-			// fails the row if anything tried.
+			// Repository declares no write method (deps.go), so the
+			// compiler already keeps these rpcs off the row; what is left
+			// to prove is which daemon commands they reach.
 			installs := forgeTestProjects("/daemon/workspace/control-plane")
 			repo := projectaccesstest.Bound(&MockRepository{
 				ListProjectDaemonsForProjectFunc: installs.ListProjectDaemonsForProjectFunc,
@@ -99,9 +106,6 @@ func TestForgeService_NoSideEffectsRPCsOnlyRead(t *testing.T) {
 				t.Fatalf("%s: %v", name, err)
 			}
 
-			if n := repo.CallCount("SetProjectForgeName"); n != 0 {
-				t.Errorf("%s wrote the project row %d time(s); a NO_SIDE_EFFECTS rpc may only read it", name, n)
-			}
 			dispatched := router.Calls("SendDaemonCommandToDaemon")
 			if len(dispatched) == 0 {
 				t.Fatalf("%s dispatched no daemon command; the row no longer exercises its read", name)

@@ -147,17 +147,17 @@ export function inboxPath(ctx?: PathContext): string {
   return withOrg("/inbox", ctx);
 }
 
-/** A GTM page (components/Gtm): Strategy, Ideas, Campaigns, Calendar, Channels, Positioning & facts. */
-export type GtmPage = "strategy" | "ideas" | "campaigns" | "calendar" | "channels" | "positioning";
+/** A GTM page (components/Gtm): Needs response, Strategies (with the strategy library), Campaigns, Calendar, Events, Channels, Positioning & facts, Signals, Settings. */
+export type GtmPage = "inbox" | "strategy" | "campaigns" | "calendar" | "events" | "channels" | "positioning" | "signals" | "settings";
 
-/** The GTM area (`/gtm` opens Ideas); `page` one of its pages. Gated per org (components/Gtm/shared/access.ts). */
+/** The GTM area (`/gtm` is its Overview); `page` one of its pages. Gated per org (components/Gtm/shared/access.ts). */
 export function gtmPath(page?: GtmPage, ctx?: PathContext): string {
   return withOrg(page ? `/gtm/${page}` : "/gtm", ctx);
 }
 
-/** One GTM idea's page: its rationale, evidence and draft. */
-export function gtmIdeaPath(ideaId: string, ctx?: PathContext): string {
-  return withOrg(`/gtm/ideas/${seg(ideaId)}`, ctx);
+/** GTM › Settings › Approvals: the org's auto-approve rules, kill switch, suppression list and what the rules did. */
+export function gtmApprovalsPath(ctx?: PathContext): string {
+  return `${gtmPath("settings", ctx)}/approvals`;
 }
 
 /** The strategy library (Strategy › Library), open on one entry when `entryKey` is given (`?entry=`). */
@@ -283,6 +283,17 @@ export function machineSettingsPath(machineId: string): string {
 /** Setting up chats (a machine, a model). `/o/<org>/setup` in the design (R11); not moved by U3. */
 export function onboardingPath(): string {
   return "/onboarding";
+}
+
+// ── The public demo (lib/demoLayer.ts) ─────────────────────────────────────
+
+/**
+ * How it was built: the recorded forge run that made the public demo's sample
+ * app, a page of the shell that only the demo layer serves. Org-less: the demo
+ * is one sample org.
+ */
+export function demoBuiltPath(): string {
+  return "/how-it-was-built";
 }
 
 // ── Signing in, and links into the app from outside it ─────────────────────

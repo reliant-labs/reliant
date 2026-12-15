@@ -49,8 +49,11 @@ type ExecuteRunStepInput struct {
 	// and run_id). Without the fields, decoding the workflow's input map into
 	// this struct dropped both, so every run node inside a loop or a child
 	// workflow was recorded under its bare id ("run") and with no run id.
-	NodePath       string                        `json:"node_path,omitempty" reliant:"-"`
-	Telemetry      *activitytypes.RunTelemetry   `json:"telemetry,omitempty" reliant:"-"`
+	NodePath  string                      `json:"node_path,omitempty" reliant:"-"`
+	Telemetry *activitytypes.RunTelemetry `json:"telemetry,omitempty" reliant:"-"`
+	// CPUWeight is the run's cpu.weight (placement.cpu_weight), for the
+	// command's cgroup on the daemon; 0 for none.
+	CPUWeight      int                           `json:"cpu_weight,omitempty" reliant:"-"`
 	DaemonSelector *activitytypes.DaemonSelector `json:"daemon_selector,omitempty"` // Target daemon for execution
 	LogFile        string                        `json:"log_file,omitempty"`        // Redirect stdout+stderr to this file (daemon-side)
 	// Credentials is the node's `credentials` setting: "none" runs the command
@@ -302,6 +305,7 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 			Duration: time.Since(startTime).Milliseconds()}, nil
 	}
 	execCtx.Credentials = credentials
+	execCtx.CPUWeight = input.CPUWeight
 	execCtx.WritableCheckouts = input.WritableCheckouts
 
 	// The command's machine is final: its checkout is the working directory.

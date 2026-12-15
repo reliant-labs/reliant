@@ -17,7 +17,9 @@ import (
 //
 //   - Actor is the user the request authenticated as. A machine credential
 //     acting for a user (an `rlat_` access token) resolves to that user,
-//     because the auth interceptor installs the acting user's id.
+//     because the auth interceptor installs the acting user's id. A Reliant
+//     Engine end-user session token is "end_user:<id>", named "end user <id>
+//     via app <app>".
 //   - Scope is that user's id. reliant has no orgs, and every record an rpc
 //     touches belongs to one user; projects are the natural sub-scope later.
 //
@@ -37,6 +39,12 @@ func (Principal) Actor(ctx context.Context) activity.Actor {
 	name, _ := auth.GetUserEmailFromContext(ctx)
 	if name == "" {
 		name = id
+	}
+	// A Reliant Engine end user's session token acts for the app's service
+	// account, which owns the run: the event is the end user's, via the app
+	// (dev-docs/design/reliant-engine.md §4.4, "end user U via app A").
+	if endUserID, ok := auth.EndUserID(ctx); ok {
+		return activity.User("end_user:"+endUserID, "end user "+endUserID+" via app "+name)
 	}
 	return activity.User(id, name)
 }

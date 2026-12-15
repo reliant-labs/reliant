@@ -111,6 +111,7 @@ func daemonHost(cfg *config.DaemonConfig) daemonruntime.Host {
 		GateVulnDBDir:      cfg.GetGateVulnDbDir(),
 		GateTrustedGoCache: cfg.GetGateTrustedGoCache(),
 		AutoUpdateSoak:     cfg.GetAutoUpdateSoak().AsDuration(),
+		AutoUpdateWithin:   cfg.GetAutoUpdateWithin().AsDuration(),
 	}
 }
 
@@ -149,6 +150,7 @@ func daemonGuards(cfg *config.DaemonConfig) daemonruntime.Guards {
 		HeavyCPUWeight:     int(cfg.GetHeavyCpuWeight()),
 		HeavyMemoryHigh:    memoryHigh,
 		CommandThreads:     int(cfg.GetCommandThreads()),
+		GoTreeCache:        cfg.GetGoTreeCache(),
 		BackgroundIdleReap: idleReap,
 	}
 }

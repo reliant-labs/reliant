@@ -54,6 +54,9 @@ type fakeGmail struct {
 	// without the gmail.compose scope.
 	lacksCompose bool
 	labels       []map[string]any
+	// sendAs is users.settings.sendAs.list's sendAs: the mailbox's primary
+	// address and its aliases.
+	sendAs []map[string]any
 }
 
 type historyRecord struct {
@@ -125,6 +128,14 @@ func (f *fakeGmail) serve(w http.ResponseWriter, r *http.Request) {
 			"id": fmt.Sprintf("draftmsg%04d", n), "threadId": orString(msg["threadId"], "thr-draft"), "labelIds": []string{"DRAFT"}}})
 	case r.Method == "GET" && path == "/labels":
 		writeJSON(w, map[string]any{"labels": f.labels})
+	case r.Method == "GET" && path == "/settings/sendAs":
+		resp := map[string]any{}
+		if len(f.sendAs) > 0 { // Gmail omits an empty list
+			resp["sendAs"] = f.sendAs
+		}
+		writeJSON(w, resp)
+	case r.Method == "GET" && strings.HasPrefix(path, "/threads/"):
+		f.thread(w, strings.TrimPrefix(path, "/threads/"), r.URL.Query())
 	default:
 		googleErr(w, 404, "NOT_FOUND", "notFound", "no route "+r.Method+" "+r.URL.Path)
 	}
@@ -177,6 +188,27 @@ func (f *fakeGmail) historyList(w http.ResponseWriter, q url.Values) {
 		resp["nextPageToken"] = "page-" + strconv.Itoa(end)
 	}
 	writeJSON(w, resp)
+}
+
+// thread answers threads.get: the stored messages with that threadId, in id
+// order (oldest first, as Gmail returns them), each rendered as format asks.
+func (f *fakeGmail) thread(w http.ResponseWriter, id string, q url.Values) {
+	var ids []string
+	for mid, m := range f.messages {
+		if m["threadId"] == id {
+			ids = append(ids, mid)
+		}
+	}
+	if len(ids) == 0 {
+		googleErr(w, 404, "NOT_FOUND", "notFound", "Requested entity was not found.")
+		return
+	}
+	sort.Strings(ids)
+	msgs := make([]any, 0, len(ids))
+	for _, mid := range ids {
+		msgs = append(msgs, f.render(f.messages[mid], q))
+	}
+	writeJSON(w, map[string]any{"id": id, "historyId": strconv.FormatUint(f.history, 10), "messages": msgs})
 }
 
 func (f *fakeGmail) list(w http.ResponseWriter, q url.Values) {

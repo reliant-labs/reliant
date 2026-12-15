@@ -97,6 +97,14 @@ var chatKeyedTables = []chatKeyedTable{
 				VALUES ($1 || '-tc', $1, $2, 'gemini', 'veo', 'veo-3', 'job-1', 'done', $3, $3)`, user, chat, chatTablesNow)
 		},
 	},
+	{
+		// Keyed by the caller alone: nothing about the chat cascades it.
+		table: "run_start_idempotency_keys",
+		seed: func(t *testing.T, d *sql.DB, user, _, chat, _ string) {
+			mustExec(t, d, `INSERT INTO run_start_idempotency_keys (user_id, idempotency_key, request_hash, generation, run_id, created_at)
+				VALUES ($1, 'nightly-1', 'hash', 'gen', $2 || '-run', $3)`, user, chat, chatTablesNow)
+		},
+	},
 }
 
 // seedChatOwner writes a user with one project and one chat, and returns
