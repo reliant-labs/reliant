@@ -19,7 +19,7 @@ import (
 )
 
 const webhookDeliveryColumns = `id, endpoint_id, org_id, run_id, seq, event_type, status, attempts,
-	last_status_code, last_error, last_latency_ms, last_attempt_at, created_at, completed_at, dispatch_generation`
+	last_status_code, last_error, last_latency_ms, last_attempt_at, created_at, completed_at, dispatch_generation, dispatch_pending`
 
 func scanWebhookDelivery(row interface{ Scan(...any) error }) (*core.WebhookDelivery, error) {
 	var (
@@ -29,7 +29,7 @@ func scanWebhookDelivery(row interface{ Scan(...any) error }) (*core.WebhookDeli
 		lastErr      sql.NullString
 	)
 	if err := row.Scan(&d.ID, &d.EndpointID, &d.OrgID, &d.RunID, &d.Seq, &typ, &status, &d.Attempts,
-		&code, &lastErr, &millis, &d.LastAttemptAt, &d.CreatedAt, &d.CompletedAt, &d.DispatchGeneration); err != nil {
+		&code, &lastErr, &millis, &d.LastAttemptAt, &d.CreatedAt, &d.CompletedAt, &d.DispatchGeneration, &d.DispatchPending); err != nil {
 		return nil, err
 	}
 	d.EventType, d.Status, d.LastError = core.RunLogEventType(typ), core.WebhookDeliveryStatus(status), lastErr.String
@@ -171,12 +171,16 @@ func UnreopenWebhookDelivery(ctx context.Context, db orm.Context, id string, sta
 // ListWebhookDispatches returns durable redelivery intents not yet acknowledged.
 func ListWebhookDispatches(ctx context.Context, db orm.Context, limit int) ([]*core.WebhookDelivery, error) {
 	rows, err := db.Query(ctx, `SELECT `+webhookDeliveryColumns+` FROM webhook_deliveries WHERE dispatch_pending ORDER BY id LIMIT $1`, limit)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
 	var out []*core.WebhookDelivery
 	for rows.Next() {
 		d, err := scanWebhookDelivery(rows)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, d)
 	}
 	return out, rows.Err()

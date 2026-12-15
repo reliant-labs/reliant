@@ -48,7 +48,7 @@ func ListRunLogEvents(ctx context.Context, db orm.Context, runID string, afterSe
 	return events, nil
 }
 
-// Retention of run_event_log (internal/db/run_retention.go). A run's log is
+// Retention of run_event_log (internal/retention). A run's log is
 // deleted once the run stopped for good before the cutoff and its log has had
 // no event since; its run_event_log_counters row is kept.
 //

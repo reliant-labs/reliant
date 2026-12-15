@@ -81,29 +81,30 @@ const (
 // log's row. Its ID is WebhookDeliveryID(endpoint, run, seq), which is also
 // its Temporal workflow id.
 type WebhookDelivery struct {
-	ID             string
-	EndpointID     string
-	OrgID          string
-	RunID          string
-	Seq            int64
-	EventType      RunLogEventType
-	Status         WebhookDeliveryStatus
-	Attempts       int
-	LastStatusCode *int
-	LastError      string
-	LastLatencyMs  *int
-	LastAttemptAt  *time.Time
-	CreatedAt      time.Time
-	CompletedAt    *time.Time
+	ID                 string
+	EndpointID         string
+	OrgID              string
+	RunID              string
+	Seq                int64
+	EventType          RunLogEventType
+	Status             WebhookDeliveryStatus
+	Attempts           int
+	LastStatusCode     *int
+	LastError          string
+	LastLatencyMs      *int
+	LastAttemptAt      *time.Time
+	CreatedAt          time.Time
+	CompletedAt        *time.Time
+	DispatchPending    bool
 	DispatchGeneration int64
 }
 
 // WebhookDeliveryAttempt is one HTTP attempt of a delivery.
 type WebhookDeliveryAttempt struct {
-	DeliveryID  string
+	DeliveryID         string
 	DispatchGeneration int64
-	Attempt     int
-	AttemptedAt time.Time
+	Attempt            int
+	AttemptedAt        time.Time
 	// StatusCode is the response's; nil when no response came (a refused or
 	// failed connection, a timeout).
 	StatusCode *int

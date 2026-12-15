@@ -26,7 +26,6 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/webhookout/delivery"
@@ -461,6 +460,8 @@ func (s *service) Redeliver(ctx context.Context, c Caller, deliveryID string) (*
 	// Reopening atomically records a durable generation. The relay starts it
 	// and acknowledges only that generation, including after an ambiguous start.
 	d.Status, d.CompletedAt = core.WebhookDeliveryPending, nil
+	d.DispatchGeneration++
+	d.DispatchPending = true
 	return d, nil
 }
 

@@ -310,7 +310,7 @@ func TestRedeliver(t *testing.T) {
 	pending := seedDelivery(t, f, ep, "run-1", 2, core.WebhookDeliveryPending)
 
 	d, err := f.svc.Redeliver(ctx, adminA, failed)
-	if err != nil || d.Status != core.WebhookDeliveryPending || len(f.starts.ids) != 1 || f.starts.ids[0] != failed {
+	if err != nil || d.Status != core.WebhookDeliveryPending || len(f.starts.ids) != 0 || d.DispatchGeneration != 1 || !d.DispatchPending {
 		t.Fatalf("Redeliver = %+v, %v; started %v", d, err, f.starts.ids)
 	}
 	if row, _ := store.LoadWebhookDelivery(context.Background(), f.env.ORM, failed); row.Status != core.WebhookDeliveryPending || row.Attempts != 1 {
@@ -319,26 +319,33 @@ func TestRedeliver(t *testing.T) {
 	_, err = f.svc.Redeliver(ctx, adminA, pending)
 	wantCode(t, "a pending delivery", err, connect.CodeFailedPrecondition)
 
-	_ = store.FailWebhookDelivery(context.Background(), f.env.ORM, failed, "", time.Now())
-	f.starts.busy = true
-	_, err = f.svc.Redeliver(ctx, adminA, failed)
-	wantCode(t, "a delivery whose workflow still runs", err, connect.CodeFailedPrecondition)
-	f.starts.busy = false
-
-	// A workflow that cannot start leaves the delivery as it was, so the
-	// retry the error asks for is not refused as in flight.
-	_ = store.FailWebhookDelivery(context.Background(), f.env.ORM, failed, "", time.Now())
+	bg := context.Background()
+	intents, err := store.ListWebhookDispatches(bg, f.env.ORM, 10)
+	if err != nil || len(intents) != 1 || intents[0].ID != failed {
+		t.Fatalf("dispatch intents = %+v, %v", intents, err)
+	}
+	if err := store.AckWebhookDispatch(bg, f.env.ORM, failed, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FailWebhookDeliveryGeneration(bg, f.env.ORM, failed, 1, "exhausted", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	// Starter availability is irrelevant to accepting the next durable intent.
 	f.starts.down = true
-	_, err = f.svc.Redeliver(ctx, adminA, failed)
-	wantCode(t, "a redelivery whose workflow did not start", err, connect.CodeUnavailable)
-	if row, _ := store.LoadWebhookDelivery(context.Background(), f.env.ORM, failed); row.Status != core.WebhookDeliveryFailed || row.CompletedAt == nil {
-		t.Fatalf("row after a failed start = %+v, want it failed and completed as before", row)
+	d, err = f.svc.Redeliver(ctx, adminA, failed)
+	if err != nil || d.DispatchGeneration != 2 || !d.DispatchPending || len(f.starts.ids) != 0 {
+		t.Fatalf("second durable redelivery = %+v, %v", d, err)
 	}
-	f.starts.down = false
-	if _, err := f.svc.Redeliver(ctx, adminA, failed); err != nil {
-		t.Fatalf("retrying a redelivery whose start failed: %v", err)
+	if err := store.AckWebhookDispatch(bg, f.env.ORM, failed, 1); err != nil {
+		t.Fatal(err)
 	}
-	_ = store.FailWebhookDelivery(context.Background(), f.env.ORM, failed, "", time.Now())
+	if err := store.FailWebhookDeliveryGeneration(bg, f.env.ORM, failed, 1, "stale", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	row, err := store.LoadWebhookDelivery(bg, f.env.ORM, failed)
+	if err != nil || row.Status != core.WebhookDeliveryPending || !row.DispatchPending || row.DispatchGeneration != 2 {
+		t.Fatalf("stale writes changed new generation: %+v, %v", row, err)
+	}
 
 	off := false
 	if _, err := f.svc.UpdateEndpoint(ctx, adminA, ep.ID, webhookout.EndpointPatch{Enabled: &off}); err != nil {
