@@ -71,8 +71,8 @@ beforeEach(() => {
   setTransport(
     mockTransport({
       "ChatService.SearchChats": async (request: unknown) => {
-        const { projectId, query } = request as SearchChatsRequest;
-        return { chats: (await search(projectId, query)) ?? [] };
+        const { projectId, query, limit } = request as SearchChatsRequest;
+        return { chats: (await search(projectId, query, limit)) ?? [] };
       },
     }),
   );
@@ -87,12 +87,12 @@ describe("MobileChatSearchTab", () => {
     expect(screen.getByText("Fix login bug")).toBeInTheDocument();
   });
 
-  it("calls the server-side search for a non-empty query", async () => {
+  it("calls the server-side search for a non-empty query, asking for only the hits it shows", async () => {
     search.mockResolvedValue([
       { id: "c1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" },
     ]);
     renderTab("login");
-    await waitFor(() => expect(search).toHaveBeenCalledWith("proj-1", "login"));
+    await waitFor(() => expect(search).toHaveBeenCalledWith("proj-1", "login", 15));
     expect(await screen.findByText("Fix login bug")).toBeInTheDocument();
   });
 
