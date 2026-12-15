@@ -58,7 +58,7 @@ We set up another region or cloud when a customer needs one: **an EU region, ano
 Until then, two things work today:
 
 - **Run one environment on your own cluster**, in any cloud and region, and keep the rest hosted. `forge env new <env> --from prod --bind api=cluster` moves the API; see [Escape hatches](/forge/deploy/escape-hatches).
-- **Keep your own database** where your data must live, and point the app at it: see [bring your own database](/forge/deploy/escape-hatches#bring-your-own-database-identity-provider-or-telemetry-backend).
+- **Keep your own database** where your data must live, with the workloads that use it on a cluster you run there. A hosted workload's outbound traffic is limited to ports 80 and 443, so it cannot reach an outside Postgres on 5432: see [bring your own database](/forge/deploy/escape-hatches#bring-your-own-database-identity-provider-or-telemetry-backend).
 
 ## Backups and retention
 
