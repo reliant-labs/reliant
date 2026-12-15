@@ -30,7 +30,13 @@ import { mobileChatPath, mobileNewChatPath } from "@/lib/paths";
 export function MobileChatSearchTab({ query }: { query: string }) {
   // The chat list's scope: the URL's one project (`?projects=`), or every project.
   const scope = useMobileChatScope();
-  const { results, isLoading } = useChatSearch(scope, query);
+  const { results, isLoading, titleOnly } = useChatSearch(scope, query);
+  // The server search failed or timed out: these are title matches alone.
+  const titleOnlyNotice = titleOnly && (
+    <p role="status" className="px-4 pt-3 text-meta text-muted-foreground">
+      Showing title matches only; full search didn't respond.
+    </p>
+  );
 
   if (isLoading && results.length === 0) {
     return (
@@ -42,11 +48,14 @@ export function MobileChatSearchTab({ query }: { query: string }) {
 
   if (results.length === 0) {
     return query.trim() ? (
-      <MobileEmptyState
-        icon={SearchX}
-        title="No chats found"
-        description={`Nothing matches "${query.trim()}". Try a shorter or different term.`}
-      />
+      <>
+        {titleOnlyNotice}
+        <MobileEmptyState
+          icon={SearchX}
+          title="No chats found"
+          description={`Nothing matches "${query.trim()}". Try a shorter or different term.`}
+        />
+      </>
     ) : (
       <MobileEmptyState
         icon={MessageSquare}
@@ -63,6 +72,7 @@ export function MobileChatSearchTab({ query }: { query: string }) {
 
   return (
     <MobileScreenBody>
+      {titleOnlyNotice}
       {/* Labelled even in the search case: with the query box scrolled under
           the thumb, the label is what tells you whether you are looking at
           matches or at the recents fallback. */}
