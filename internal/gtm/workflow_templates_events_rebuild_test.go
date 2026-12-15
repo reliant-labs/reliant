@@ -1,0 +1,454 @@
+// Copyright (c) 2026 Reliant Labs
+
+package gtm_test
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
+
+	"github.com/reliant-labs/reliant/internal/gtm"
+	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
+)
+
+// field reads k of a map CEL returned, whatever its key type.
+func field(v any, k string) any {
+	switch m := v.(type) {
+	case map[string]any:
+		return m[k]
+	case map[any]any:
+		return m[k]
+	}
+	return nil
+}
+
+// allNodes walks a seed's nodes, inline bodies included.
+func allNodes(t *testing.T, def string) []map[string]any {
+	t.Helper()
+	var doc map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(def), &doc))
+	var out []map[string]any
+	var visit func(nodes []any)
+	visit = func(nodes []any) {
+		for _, n := range nodes {
+			node := n.(map[string]any)
+			out = append(out, node)
+			if inline, ok := node["inline"].(map[string]any); ok {
+				visit(inline["nodes"].([]any))
+			}
+		}
+	}
+	visit(doc["nodes"].([]any))
+	return out
+}
+
+// Rebuild outreach: a machine run whose only requests to anything of the
+// prospect's are reads of its public repository; the clone and the static
+// build run with no credentials, the docker build without forge's sign-in or
+// GitHub's tokens; the observing step has only fetch and never the brief;
+// notes are saved into no campaign, emails only as COLD_OUTREACH in REVIEW.
+func TestRebuildOutreachTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "rebuild-outreach")
+	assert.True(t, seed.NeedsMachine, "it clones and builds on a machine")
+	assert.False(t, seed.NeedsMCP)
+	assert.Equal(t, gtm.WorkflowDrafter, seed.Purpose)
+	for _, s := range []string{"I deployed your repo", "72 hours", "never uses their secrets or data", "never load-tests", "never requests their site", "Nothing is sent"} {
+		assert.Contains(t, seed.DescriptionMD, s)
+	}
+	assert.Contains(t, seed.Definition, "default: 2", "max_prospects: high touch, low volume")
+
+	assert.Equal(t, []string{"get_gtm_campaign_brief", "list_gtm_prospects", "list_gtm_calendar"}, agentTools(t, nodes["pick"]))
+	assert.Equal(t, []string{"fetch"}, agentTools(t, nodes["observe"]))
+	observe := nodes["observe"]["thread"].(map[string]any)
+	assert.Equal(t, "new", observe["mode"], "the observing step starts from nothing")
+	prompt := observe["inject"].(map[string]any)["content"].(string)
+	assert.NotContains(t, prompt, "brief", "the observing step never sees the private brief")
+	assert.Contains(t, prompt, "never their website, app, API or anything they run")
+	assert.Equal(t, []string{"list_gtm_prospects", "save_gtm_prospect"}, agentTools(t, nodes["record"]))
+	assert.Equal(t, map[string]any{"campaign_id": ""}, boundParams(nodes["record"], "save_gtm_prospect"))
+	for _, id := range []string{"draft", "redraft"} {
+		for _, tool := range agentTools(t, nodes[id]) {
+			assert.False(t, strings.HasPrefix(tool, "save_") || strings.HasPrefix(tool, "attach_") || strings.HasPrefix(tool, "send_"), "%s may not write: %s", id, tool)
+		}
+	}
+	assert.Equal(t, []string{"save_gtm_item", "attach_gtm_asset"}, agentTools(t, nodes["save"]))
+	assert.Equal(t, map[string]any{"id": "", "status": "REVIEW", "format": "COLD_OUTREACH"}, boundParams(nodes["save"], "save_gtm_item"))
+
+	runs := map[string]map[string]any{}
+	for _, n := range allNodes(t, seed.Definition) {
+		switch n["type"] {
+		case "action":
+			// GitHub's public API, read with no credential, is the only
+			// request the workflow makes itself.
+			with := n["with"].(map[string]any)
+			assert.Equal(t, "http/request@1", n["uses"], n["id"])
+			assert.Equal(t, "GET", with["method"], n["id"])
+			assert.Equal(t, false, with["follow_redirects"], n["id"])
+			assert.True(t, strings.HasPrefix(with["url"].(string), "{{ 'https://api.github.com/repos/' + iter.item.repo"), n["id"])
+			assert.NotContains(t, with["headers"], "Authorization")
+		case "run":
+			runs[n["id"].(string)] = n
+		}
+	}
+	require.Len(t, runs, 5, "clone, two deploys, inspect, clean")
+	creds := func(id string) string { return runs[id]["args"].(map[string]any)["credentials"].(string) }
+	cmd := func(id string) string { return runs[id]["args"].(map[string]any)["command"].(string) }
+	for _, id := range []string{"clone", "deploy_static", "inspect", "clean"} {
+		assert.Equal(t, "none", creds(id), id)
+	}
+	assert.Equal(t, "inherit", creds("deploy_image"), "docker builds need the container engine")
+	assert.Contains(t, cmd("deploy_image"), "env -u FORGE_CREDENTIAL_HELPER -u GH_TOKEN -u GITHUB_TOKEN npx -y @reliantlabs/forge@latest env deploy prod --claimable")
+	assert.Contains(t, cmd("deploy_static"), "npx -y @reliantlabs/forge@latest env deploy prod --claimable")
+	assert.Contains(t, cmd("clone"), "-name '.env*' ! -name '*.example'", "committed env files are deleted before anything runs")
+	assert.Contains(t, cmd("clone"), "origin '{{ iter.item.sha }}'", "the pinned commit")
+	assert.Contains(t, cmd("inspect"), "obs check prod")
+	assert.Equal(t, 1, strings.Count(cmd("inspect"), "curl "), "three GETs of the deploy itself, in one loop")
+	assert.Contains(t, cmd("inspect"), `for i in 1 2 3; do curl -sS -o /dev/null --max-time 30`)
+	assert.Contains(t, cmd("inspect"), `"$url"`)
+	for id, n := range runs {
+		assert.NotEmpty(t, n["timeout"], id)
+	}
+}
+
+// The workflow keeps a sound repository, one per company, and skips a
+// repository it may not deploy, each with its reason.
+func TestRebuildTargetsAndEligibility(t *testing.T) {
+	_, nodes := seedNodes(t, "rebuild-outreach")
+	pick := []any{
+		map[string]any{"contact_id": "C0", "account": "Example", "repo": "https://github.com/Example/app.git", "context": "Makes apps."},
+		map[string]any{"contact_id": "C1", "account": "Example", "repo": "example/other"},
+		map[string]any{"contact_id": "C2", "account": "Bad", "repo": "acme/../etc"},
+		map[string]any{"contact_id": "C3", "account": "GPL Co", "repo": "gpl/app"},
+		map[string]any{"contact_id": "C4", "account": "Over", "repo": "over/cap"},
+	}
+	ctx := &wfcel.NodeResolutionContext{
+		Inputs: map[string]any{"max_prospects": 2, "licenses": "MIT, Apache-2.0", "max_repo_mb": 200},
+		Nodes:  map[string]any{"pick": map[string]any{"completed": true, "response": map[string]any{"targets": pick}}},
+	}
+	targets := teardownEval(t, output(nodes["targets"], "targets"), ctx).([]any)
+	require.Len(t, targets, 2)
+	assert.Equal(t, "Example/app", targets[0].(map[string]any)["repo"])
+	assert.Equal(t, "C3", targets[1].(map[string]any)["contact_id"], "C1 is the same company, C2 has no sound repository")
+
+	sha := strings.Repeat("a", 40)
+	ctx.Nodes["targets"] = map[string]any{"targets": targets}
+	ctx.Nodes["lookup"] = map[string]any{"_results": map[string]any{
+		"C0": map[string]any{"contact_id": "C0", "facts": map[string]any{"read": true, "status": 200, "license": "MIT", "private": false, "archived": false, "fork": false, "disabled": false, "size_kb": 1200, "branch": "main", "sha": sha}},
+		"C3": map[string]any{"contact_id": "C3", "facts": map[string]any{"read": true, "status": 200, "license": "GPL-3.0", "private": false, "archived": false, "fork": false, "disabled": false, "size_kb": 10, "branch": "main", "sha": sha}},
+	}}
+	got := teardownEval(t, output(nodes["eligible"], "targets"), ctx).([]any)
+	require.Len(t, got, 2)
+	ok, gpl := got[0].(map[string]any), got[1].(map[string]any)
+	assert.Equal(t, "", ok["skip"])
+	assert.Equal(t, "example-app-aaaaaaa", ok["slug"])
+	assert.Equal(t, sha, ok["sha"])
+	assert.Equal(t, "its license (GPL-3.0) is not one of: MIT, Apache-2.0", gpl["skip"])
+
+	for _, tc := range []struct {
+		facts map[string]any
+		why   string
+	}{
+		{map[string]any{"read": false, "status": 404}, "its GitHub page could not be read (HTTP 404)"},
+		{map[string]any{"read": true, "status": 200, "license": "MIT", "private": false, "archived": true, "fork": false, "disabled": false, "size_kb": 1, "sha": sha}, "it is archived"},
+		{map[string]any{"read": true, "status": 200, "license": "MIT", "private": false, "archived": false, "fork": true, "disabled": false, "size_kb": 1, "sha": sha}, "it is a fork"},
+		{map[string]any{"read": true, "status": 200, "license": "NOASSERTION", "private": false, "archived": false, "fork": false, "disabled": false, "size_kb": 1, "sha": sha}, "GitHub detects no license in it"},
+		{map[string]any{"read": true, "status": 200, "license": "mit", "private": false, "archived": false, "fork": false, "disabled": false, "size_kb": 300 * 1024, "sha": sha}, "it is larger than 200 MB"},
+		{map[string]any{"read": true, "status": 200, "license": "Apache-2.0", "private": false, "archived": false, "fork": false, "disabled": false, "size_kb": 1, "sha": ""}, "its current commit could not be read"},
+	} {
+		ctx.Nodes["lookup"] = map[string]any{"_results": map[string]any{"C0": map[string]any{"contact_id": "C0", "facts": tc.facts}}}
+		got := teardownEval(t, output(nodes["eligible"], "targets"), ctx).([]any)
+		assert.Equal(t, tc.why, got[0].(map[string]any)["skip"])
+	}
+}
+
+// The evidence: a failure the workflow can tell is ours is decided without
+// a model, and the claim link never reaches the evidence; the observations
+// kept are those that quote the evidence word for word; the notes and the
+// evidence file never carry the claim link; and the emails are checked.
+func TestRebuildEvidenceFindingsAndEmailChecks(t *testing.T) {
+	_, nodes := seedNodes(t, "rebuild-outreach")
+	sha := strings.Repeat("c", 40)
+	claim := "https://forge.example/claim/abc123"
+	base := map[string]any{"account": "Example", "context": "", "license": "MIT", "sha": sha, "skip": "", "slug": "x"}
+	eligible := []any{
+		merge(base, map[string]any{"contact_id": "C0", "repo": "example/app"}),
+		merge(base, map[string]any{"contact_id": "C1", "repo": "busy/app"}),
+		merge(base, map[string]any{"contact_id": "C2", "repo": "broken/app"}),
+		merge(base, map[string]any{"contact_id": "C3", "repo": "gpl/app", "skip": "its license (GPL-3.0) is not one of: MIT"}),
+	}
+	build := map[string]any{
+		"C0": map[string]any{"contact_id": "C0", "clone_exit": 0, "kind": "dockerfile", "removed": 1, "deploy_exit": 0,
+			"deploy_log": "Step 4/9 : RUN npm ci\nclaim it at " + claim + "\nRESULT: ok env=prod url=https://example-app.forge.example release=r1",
+			"inspect": map[string]any{"published": true, "url": "https://example-app.forge.example", "claim_url": claim, "expires_at": "2027-01-04T09:00:00Z",
+				"probes": []any{"200 1.912s text/html", "200 0.081s text/html"}, "obs_exit": 2, "obs_verdict": "", "obs_reason": "", "obs_summary": "", "obs_err": "forge obs needs you signed in"}},
+		"C1": map[string]any{"contact_id": "C1", "clone_exit": 0, "kind": "dockerfile", "removed": 0, "deploy_exit": 4,
+			"deploy_log": "RESULT: failed stage=claim reason=\"claimable_throttled\"", "inspect": map[string]any{}},
+		"C2": map[string]any{"contact_id": "C2", "clone_exit": 0, "kind": "dockerfile", "removed": 0, "deploy_exit": 1,
+			"deploy_log": "ERROR: failed to solve: lstat /src/web/dist: no such file or directory\nRESULT: failed stage=build env=prod reason=\"docker build: exit status 1\"",
+			"inspect":    map[string]any{"published": false, "last_attempt_error": "build failed"}},
+	}
+	ctx := &wfcel.NodeResolutionContext{
+		Inputs: map[string]any{"max_chars": 1200},
+		Nodes: map[string]any{
+			"eligible": map[string]any{"targets": eligible},
+			"build":    map[string]any{"_results": build},
+		},
+	}
+	ev := teardownEval(t, output(nodes["evidence"], "targets"), ctx).([]any)
+	require.Len(t, ev, 3, "the skipped repository was never built")
+	c0, c1, c2 := ev[0].(map[string]any), ev[1].(map[string]any), ev[2].(map[string]any)
+	assert.Equal(t, false, c0["ours"])
+	assert.Equal(t, true, c0["published"])
+	assert.Equal(t, claim, c0["claim_url"])
+	assert.NotContains(t, c0["text"], claim, "the claim link is never evidence")
+	assert.Contains(t, c0["text"], "[claim link]")
+	assert.Contains(t, c0["text"], "1 committed .env file(s) were deleted before the build.")
+	assert.Contains(t, c0["text"], "GETs of the deploy: 200 1.912s text/html; 200 0.081s text/html")
+	assert.Equal(t, true, c1["ours"], "a refused or throttled deploy is ours, decided by the workflow")
+	assert.Equal(t, false, c2["ours"])
+	assert.Equal(t, `RESULT: failed stage=build env=prod reason="docker build: exit status 1"`, c2["result"])
+
+	ctx.Nodes["evidence"] = map[string]any{"targets": ev}
+	ctx.Nodes["observe"] = map[string]any{"completed": true, "response": map[string]any{"prospects": []any{
+		map[string]any{"contact_id": "C0", "side": "none", "observations": []any{
+			map[string]any{"kind": "deployed", "statement": "It came up as it is; the first request took 1.9 s.", "excerpt": "200 1.912s text/html"},
+			map[string]any{"kind": "observed", "statement": "Invented.", "excerpt": "p95 latency 40ms on /api"},
+		}},
+		map[string]any{"contact_id": "C1", "side": "theirs", "observations": []any{map[string]any{"kind": "broke", "statement": "x", "excerpt": "claimable_throttled"}}},
+		map[string]any{"contact_id": "C2", "side": "theirs", "side_reason": "Their Dockerfile copies a build output it never builds.", "observations": []any{
+			map[string]any{"kind": "broke", "statement": "The Docker build copies web/dist, which the build never makes.", "excerpt": "lstat /src/web/dist: no such file or directory", "fix": "Run npm run build in the builder stage before the COPY."},
+		}},
+	}}}
+	targets := teardownEval(t, output(nodes["findings"], "targets"), ctx).([]any)
+	skipped := teardownEval(t, output(nodes["findings"], "skipped"), ctx).([]any)
+	require.Len(t, targets, 3)
+	f0, f1, f2 := targets[0].(map[string]any), targets[1].(map[string]any), targets[2].(map[string]any)
+	assert.Equal(t, "ready", f0["status"])
+	require.Len(t, f0["observations"], 1, "an observation whose excerpt is not in the evidence is dropped")
+	assert.Equal(t, "o1", field(f0["observations"].([]any)[0], "id"))
+	assert.Equal(t, "2027-01-04", f0["expires_on"])
+	for _, field := range []string{"notes_section", "evidence_md"} {
+		assert.NotContains(t, f0[field], claim, field)
+	}
+	assert.True(t, strings.HasPrefix(f0["notes_section"].(string), "## Rebuild "))
+	assert.Equal(t, "ours", f1["status"], "the model cannot overrule a failure the workflow decided is ours")
+	assert.Contains(t, f1["notes_section"], "failed on our side")
+	assert.Equal(t, "ready", f2["status"], "a failure of theirs with its fix is worth an email")
+	assert.Equal(t, false, f2["published"])
+	require.Len(t, skipped, 1)
+	assert.Contains(t, skipped[0].(map[string]any)["notes_section"], "was not deployed because its license (GPL-3.0)")
+
+	ctx.Nodes["findings"] = map[string]any{"targets": targets, "skipped": skipped}
+	split := map[string]any{}
+	for _, name := range []string{"ready", "ours", "none", "notes"} {
+		split[name] = teardownEval(t, output(nodes["split"], name), ctx)
+	}
+	require.Len(t, split["ready"], 2)
+	require.Len(t, split["ours"], 1)
+	require.Len(t, split["notes"], 4, "every target's section, the skipped one's too")
+	ctx.Nodes["split"] = split
+
+	good := map[string]any{"contact_id": "C0", "channel_id": "ch-email", "lead_observation_id": "o1", "angle_key": "deploys",
+		"email_subject": "your app, running", "claims_checked": true,
+		"body_md": "Hi Ada,\n\nI deployed your repo example/app as it is and it came up; the first request took 1.9 s. It is live for 72 hours: " + claim + " (claiming it is free).\n\nSean"}
+	broke := map[string]any{"contact_id": "C2", "channel_id": "ch-email", "lead_observation_id": "o1", "angle_key": "deploys",
+		"email_subject": "web/dist in your Dockerfile", "claims_checked": true,
+		"body_md": "Hi Bo,\n\nI deployed your repo broken/app and the Docker build stopped: it copies web/dist, which it never builds. Running npm run build in the builder stage fixes it.\n\nSean"}
+	checks := teardownEval(t, output(nodes["check"], "results"), withSelect(ctx, []any{
+		good,
+		broke,
+		merge(good, map[string]any{"body_md": "Hi Ada,\n\nWe are the best deploy tool \u2014 try us at " + claim + "."}),
+		merge(broke, map[string]any{"body_md": "Hi Bo,\n\nI deployed your repo broken/app. Claim it here."}),
+		merge(good, map[string]any{"contact_id": "C1"}),
+	})).([]any)
+	require.Len(t, checks, 5)
+	assert.Empty(t, checks[0].(map[string]any)["violations"])
+	assert.Empty(t, checks[1].(map[string]any)["violations"])
+	bad := strings.Join(toStrings(checks[2].(map[string]any)["violations"]), "; ")
+	for _, s := range []string{`does not open with "I deployed your repo"`, "does not name the repository", "does not say the deploy expires", "an em dash", "a superlative"} {
+		assert.Contains(t, bad, s)
+	}
+	assert.Contains(t, toStrings(checks[3].(map[string]any)["violations"]), "a claim link or offer for a deploy that is not live")
+	assert.Contains(t, toStrings(checks[4].(map[string]any)["violations"]), "a contact_id that is not one of the prospects given", "no email when the failure was ours")
+}
+
+// Event finder v2: the digest goes to the Inbox by default, each new event
+// with its add-to-calendar links, and each call for papers closing within
+// cfp_todo_days is its own to-do, keyed so it is asked once.
+func TestEventFinderInboxDigest(t *testing.T) {
+	seed, nodes := seedNodes(t, "event-finder")
+	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 (Slack only) is refreshed")
+	assert.Contains(t, seed.Definition, "default: inbox")
+	notify := nodes["notify"]
+	assert.Equal(t, "notify", notify["tool"])
+	assert.Contains(t, notify["condition"], "inputs.deliver != 'slack'")
+	assert.Contains(t, notify["params"].(map[string]any)["dedupe_key"], "gtm-event-finder:", "a retried run sends one notice")
+	assert.Contains(t, nodes["post"]["condition"], "inputs.deliver != 'inbox'")
+	todo := inlineNode(t, nodes["cfp_todos"], "todo")
+	assert.Equal(t, "ask_question", todo["type"])
+	args := todo["args"].(map[string]any)
+	assert.Equal(t, true, args["async"])
+	assert.Equal(t, "gtm-cfp:{{ iter.item.id }}:{{ iter.item.cfp_deadline }}", args["key"])
+
+	today := time.Now().UTC().Format(time.DateOnly)
+	soon := time.Now().UTC().AddDate(0, 0, 10).Format(time.DateOnly)
+	ctx := &wfcel.NodeResolutionContext{
+		Inputs: map[string]any{"cfp_todo_days": 30},
+		Nodes: map[string]any{"cfps": map[string]any{"is_error": false, "data": map[string]any{"events": []any{
+			map[string]any{"id": "E1", "name": "KCD [Florida]", "cfp_deadline": soon, "cfp_url": "https://kcd.example/cfp", "status": "SUGGESTED"},
+			map[string]any{"id": "E2", "name": "Closed", "cfp_deadline": "2000-01-01", "status": "CONSIDERING"},
+			map[string]any{"id": "E3", "name": "Odd link", "cfp_deadline": today, "cfp_url": "javascript:alert(1)", "status": "REGISTERED"},
+		}}}},
+	}
+	cfps := teardownEval(t, output(nodes["due"], "cfps"), ctx).([]any)
+	require.Len(t, cfps, 2, "a deadline already past is no to-do")
+	assert.Equal(t, "KCD (Florida)", cfps[0].(map[string]any)["name"], "no Markdown link syntax from a feed")
+	assert.Equal(t, "", cfps[1].(map[string]any)["cfp_url"], "only an http(s) link")
+
+	calURL := gtm.GoogleCalendarURL(gtm.EventFields{Name: "KCD Florida", StartsOn: time.Date(2027, 1, 14, 0, 0, 0, 0, time.UTC)})
+	ctx.Nodes["due"] = map[string]any{"cfps": cfps}
+	ctx.Nodes["summary"] = map[string]any{"created": []any{
+		map[string]any{"event_id": "E1", "name": "KCD Florida", "starts_on": "2027-01-14", "city": "Miami", "placement": "HOME", "calendar_url": calURL},
+	}}
+	digest := teardownEval(t, output(nodes["inbox"], "digest"), ctx).(string)
+	assert.Contains(t, digest, "- **KCD Florida**, 2027-01-14, Miami. [Add to Google Calendar]("+calURL+") · [Download .ics](/gtm/events?event=E1)")
+	assert.Contains(t, digest, "### Calls for papers closing within 30 days")
+	assert.Contains(t, digest, "- **KCD (Florida)**: closes "+soon+" ([call for papers](https://kcd.example/cfp))")
+	assert.Contains(t, digest, "Nothing was registered, paid or submitted.")
+}
+
+// Event calendar: no model; it writes only to a calendar the enabling
+// person's account owns, invites nobody, never deletes, and finds what an
+// earlier run made by the GTM event's notes or the calendar event's marker.
+func TestEventCalendarTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "event-calendar")
+	assert.False(t, seed.NeedsMachine)
+	assert.NotContains(t, seed.Definition, "campaign_id")
+	assert.NotContains(t, seed.Definition, "autopilot-agent", "no model")
+	assert.Contains(t, seed.DescriptionMD, "no campaign to set")
+	uses := map[string]bool{}
+	for _, n := range allNodes(t, seed.Definition) {
+		if n["type"] != "action" {
+			continue
+		}
+		uses[n["uses"].(string)] = true
+		with := n["with"].(map[string]any)
+		assert.NotContains(t, with, "attendees", n["id"])
+		assert.NotContains(t, with, "connection", "the enabling person's own connection")
+		if n["uses"] == "google_calendar/event.create@1" || n["uses"] == "google_calendar/event.update@1" {
+			assert.Equal(t, "none", with["send_updates"], "Google emails no one")
+			assert.Equal(t, "{{ iter.item.calendar }}", with["calendar_id"])
+		}
+	}
+	assert.Equal(t, map[string]bool{"google_calendar/calendar.list@1": true, "google_calendar/event.get@1": true, "google_calendar/event.list@1": true,
+		"google_calendar/event.create@1": true, "google_calendar/event.update@1": true}, uses, "it never deletes")
+	assert.Equal(t, map[string]any{"min_access_role": "owner"}, nodes["whoami"]["with"])
+	assert.Equal(t, []any{"CONSIDERING", "REGISTERED"}, nodes["events"]["params"].(map[string]any)["statuses"])
+
+	owned := []any{
+		map[string]any{"id": "ada@example.com", "primary": true},
+		map[string]any{"id": "team123@group.calendar.google.com", "primary": false},
+	}
+	events := []any{
+		map[string]any{"id": "E1", "name": "KCD Florida", "status": "REGISTERED", "starts_on": "2027-01-14", "ends_on": "2027-01-15", "city": "Miami", "country": "US",
+			"url": "https://kcd.example", "cfp_url": "https://kcd.example/cfp", "cfp_deadline": "2026-12-20", "revision": 3},
+		map[string]any{"id": "E2", "name": "Online thing", "status": "CONSIDERING", "starts_on": "2027-02-01", "online": true},
+		map[string]any{"id": "bad id!", "name": "x", "starts_on": "2027-02-01"},
+	}
+	ctx := &wfcel.NodeResolutionContext{
+		Inputs: map[string]any{"calendar_id": "primary"},
+		Nodes: map[string]any{
+			"whoami": map[string]any{"is_error": false, "data": map[string]any{"items": owned}},
+			"events": map[string]any{"is_error": false, "data": map[string]any{"events": events}},
+		},
+	}
+	assert.Equal(t, "ada@example.com", teardownEval(t, output(nodes["plan"], "calendar"), ctx))
+	ctx.Inputs["calendar_id"] = "team123@group.calendar.google.com"
+	assert.Equal(t, "team123@group.calendar.google.com", teardownEval(t, output(nodes["plan"], "calendar"), ctx))
+	ctx.Inputs["calendar_id"] = "someone-else@example.com"
+	assert.Equal(t, "", teardownEval(t, output(nodes["plan"], "calendar"), ctx), "only a calendar the account owns")
+
+	planned := teardownEval(t, output(nodes["plan"], "events"), ctx).([]any)
+	require.Len(t, planned, 2)
+	e1, e2 := planned[0].(map[string]any), planned[1].(map[string]any)
+	assert.Equal(t, "KCD Florida", e1["summary"])
+	assert.Equal(t, "2027-01-14", e1["start"])
+	assert.Equal(t, "2027-01-16", e1["end"], "an all-day event ends the day after its last day")
+	assert.Equal(t, "Miami, US", e1["location"])
+	assert.True(t, strings.HasSuffix(e1["description"].(string), "Reliant GTM event E1"))
+	assert.Equal(t, "Online thing (considering)", e2["summary"])
+	assert.Equal(t, "2027-02-02", e2["end"])
+	assert.Equal(t, "Online", e2["location"])
+
+	// The loop body, for E1 on ada's calendar.
+	sync := nodes["sync"]
+	item := merge(e1, map[string]any{"calendar": "ada@example.com"})
+	body := &wfcel.NodeResolutionContext{Inputs: map[string]any{"item": item}, Nodes: map[string]any{}}
+	eval := func(node, out string) any { return teardownEval(t, output(inlineNode(t, sync, node), out), body) }
+	prefix := "Google Calendar ada@example.com: event "
+	body.Nodes["known"] = map[string]any{"notes": "Booth 4.\n\n" + prefix + "abc123xyz (put there by the event calendar workflow, 2026-12-01)", "revision": 3, "prefix": prefix}
+	assert.Equal(t, "abc123xyz", eval("recorded", "event_id"))
+	body.Nodes["known"] = map[string]any{"notes": "Google Calendar bo@example.com: event zzz999zzz", "revision": 3, "prefix": prefix}
+	assert.Equal(t, "", eval("recorded", "event_id"), "another person's calendar is not ours")
+
+	same := map[string]any{"id": "abc123xyz", "status": "confirmed", "summary": e1["summary"], "start": map[string]any{"date": "2027-01-14"}, "end": map[string]any{"date": "2027-01-16"},
+		"location": "Miami, US", "description": e1["description"]}
+	for _, tc := range []struct {
+		name     string
+		recorded string
+		nodes    map[string]any
+		mode     string
+	}{
+		{"recorded and unchanged", "abc123xyz", map[string]any{"get": map[string]any{"is_error": false, "data": same}}, "up to date"},
+		{"recorded and renamed in GTM", "abc123xyz", map[string]any{"get": map[string]any{"is_error": false, "data": merge(same, map[string]any{"summary": "KCD Florida (considering)"})}}, "update"},
+		{"recorded, deleted by the person", "abc123xyz", map[string]any{"get": map[string]any{"is_error": true, "status_code": 410}}, "deleted on the calendar, left alone"},
+		{"recorded, cancelled", "abc123xyz", map[string]any{"get": map[string]any{"is_error": false, "data": merge(same, map[string]any{"status": "cancelled"})}}, "deleted on the calendar, left alone"},
+		{"not recorded, found by its marker", "", map[string]any{"find": map[string]any{"is_error": false, "data": map[string]any{"items": []any{same}}}}, "up to date"},
+		{"not recorded, a look-alike is not ours", "", map[string]any{"find": map[string]any{"is_error": false, "data": map[string]any{"items": []any{merge(same, map[string]any{"description": "Reliant GTM event E10"})}}}}, "create"},
+		{"not recorded, nothing there", "", map[string]any{"find": map[string]any{"is_error": false, "data": map[string]any{"items": []any{}}}}, "create"},
+		{"search failed", "", map[string]any{"find": map[string]any{"is_error": true}}, "failed to search"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body.Nodes = map[string]any{"recorded": map[string]any{"event_id": tc.recorded}}
+			for k, v := range tc.nodes {
+				body.Nodes[k] = v
+			}
+			body.Nodes["decide"] = map[string]any{"current": eval("decide", "current"), "problem": eval("decide", "problem")}
+			assert.Equal(t, tc.mode, eval("act", "mode"))
+		})
+	}
+	note := inlineNode(t, sync, "note")
+	assert.Equal(t, "save_gtm_event", note["tool"])
+	params := note["params"].(map[string]any)
+	assert.Equal(t, "{{ nodes.known.revision }}", params["expected_revision"], "at the revision read")
+	assert.NotContains(t, params, "status", "it never moves an event's status")
+}
+
+// The Google Calendar link a digest carries matches the Events page's.
+func TestGoogleCalendarURL(t *testing.T) {
+	ends := time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)
+	cfp := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	u, err := url.Parse(gtm.GoogleCalendarURL(gtm.EventFields{
+		Name: "KCD Florida & friends", StartsOn: time.Date(2027, 1, 14, 0, 0, 0, 0, time.UTC), EndsOn: &ends,
+		City: "Miami", Country: "US", URL: "https://kcd.example", CFPURL: "https://kcd.example/cfp", CFPDeadline: &cfp,
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "calendar.google.com", u.Host)
+	q := u.Query()
+	assert.Equal(t, "TEMPLATE", q.Get("action"))
+	assert.Equal(t, "KCD Florida & friends", q.Get("text"))
+	assert.Equal(t, "20270114/20270116", q.Get("dates"), "all-day, the end exclusive")
+	assert.Equal(t, "Miami, US", q.Get("location"))
+	assert.Equal(t, "Event: https://kcd.example\nCall for papers: https://kcd.example/cfp\nCFP closes 2026-12-20\nAdded from Reliant GTM.", q.Get("details"))
+
+	start, end := time.Date(2027, 3, 5, 14, 0, 0, 0, time.UTC), time.Date(2027, 3, 5, 16, 30, 0, 0, time.UTC)
+	u, err = url.Parse(gtm.GoogleCalendarURL(gtm.EventFields{Name: "Meetup", StartsOn: start, StartsAt: &start, EndsAt: &end, Online: true}))
+	require.NoError(t, err)
+	assert.Equal(t, "20270305T140000Z/20270305T163000Z", u.Query().Get("dates"))
+	assert.Equal(t, "Online", u.Query().Get("location"))
+}

@@ -868,7 +868,11 @@ func RequiredTools(definition string) []string {
 				}
 			}
 		}
-		for _, c := range n.Content {
+		for i, c := range n.Content {
+			// A workflow's requires.tools are machine commands, not tools.
+			if n.Kind == yaml.MappingNode && i%2 == 1 && n.Content[i-1].Value == "requires" {
+				continue
+			}
 			walk(c)
 		}
 	}

@@ -502,6 +502,12 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 				}
 				text = regexp.MustCompile(`(?i)attio`).ReplaceAllString(text, "")
 			}
+			if d.Key == "rebuild-outreach" {
+				// The rebuild outreach deploys with forge's own public CLI,
+				// published to npm for anyone: a tool it runs, not org data.
+				require.Contains(t, text, "@reliantlabs/forge@latest")
+				text = strings.ReplaceAll(text, "@reliantlabs/forge@latest", "")
+			}
 			// An action node's uses names its integration action at a
 			// major version (slack/message.post@1): the "@" there is the
 			// reference's syntax, not an address.
