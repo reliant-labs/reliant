@@ -22,6 +22,7 @@ vi.mock("@/hooks/useOnboardingQueries", () => ({
 vi.mock("@/hooks/project-queries", () => ({
   useProjects: () => ({ projects: state.projects, isLoading: state.projectsLoading, error: state.projectsError }),
 }));
+vi.mock("@/hooks/chat-queries", () => ({ useChat: () => ({ data: undefined, isLoading: false }) }));
 vi.mock("@/lib/shell", () => ({ isForgeShell: () => false }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn() } }));
 

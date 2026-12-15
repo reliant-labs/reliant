@@ -3,7 +3,7 @@
 /**
  * GTM › Needs response over GtmService (a mock transport): the sent emails
  * whose thread needs a response, across campaigns and every page of the
- * list, newest reply first (filtered here until ListItems has the filter);
+ * server-filtered list, newest reply first;
  * a row opens the item's dialog; and the empty and error states.
  */
 
@@ -17,7 +17,7 @@ import { GtmCampaignSchema, GtmItemFormat, GtmItemSchema, GtmItemStatus, type Gt
 
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
 import { NeedsResponseView } from "../InboxPage";
-import { INBOX_MAX_PAGES, NEEDS_RESPONSE_PAGE_SIZE, needsResponseItems } from "../needsResponse";
+import { NEEDS_RESPONSE_PAGE_SIZE, needsResponseItems } from "../needsResponse";
 
 vi.mock("@/lib/toast-manager", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
@@ -77,33 +77,32 @@ describe("NeedsResponseView", () => {
     expect(items[1]).toHaveTextContent("Email older");
     expect(items[1]).toHaveTextContent("Launch");
     expect(screen.queryByText("Email quiet")).not.toBeInTheDocument();
-    // Only sent items are asked for (TODO(N8): the needs_response filter).
-    expect(list.mock.calls.every(([req]) => (req as ListItemsRequest).status === GtmItemStatus.SENT)).toBe(true);
+    expect(list.mock.calls.every(([req]) => {
+      const r = req as ListItemsRequest;
+      return r.status === GtmItemStatus.SENT && r.needsResponse === true;
+    })).toBe(true);
   });
 
-  it("reads at most INBOX_MAX_PAGES pages of 200 sent items, and says when it stopped short", async () => {
-    let n = 0;
+  it("includes actionable replies beyond the old five-page scan boundary", async () => {
+    const matching = Array.from({ length: NEEDS_RESPONSE_PAGE_SIZE * 5 }, (_, n) => sent(`reply-${n}`, { needsResponse: true }));
+    matching.push(newer);
+    const unrelated = Array.from({ length: NEEDS_RESPONSE_PAGE_SIZE * 5 }, (_, n) => sent(`quiet-${n}`));
     const list = vi.fn((req: unknown) => {
-      void req;
-      n++;
-      return { items: n === 2 ? [newer] : [quiet], nextPageToken: `p${n + 1}` };
+      const r = req as ListItemsRequest;
+      const source = r.needsResponse ? matching : [...unrelated, ...matching];
+      const offset = Number(r.pageToken || 0);
+      const end = offset + r.pageSize;
+      return { items: source.slice(offset, end), nextPageToken: end < source.length ? String(end) : "" };
     });
     renderGtm(<NeedsResponseView />, { ...reads, "GtmService.ListItems": list }, { path: "/gtm/inbox" });
-    expect(await screen.findByTestId("gtm-inbox-incomplete")).toHaveTextContent("Only the newest 1000 sent emails were read");
-    expect(within(screen.getByRole("list", { name: "Emails that need a response" })).getAllByRole("listitem")).toHaveLength(1);
-    // Give a runaway walk the chance to show itself.
-    await new Promise((r) => setTimeout(r, 50));
-    expect(list).toHaveBeenCalledTimes(INBOX_MAX_PAGES);
-    expect(list.mock.calls.every(([req]) => (req as ListItemsRequest).pageSize === NEEDS_RESPONSE_PAGE_SIZE)).toBe(true);
-  });
-
-  it("says the list may be incomplete in the empty state too, when the cap is hit and nothing matched", async () => {
-    let n = 0;
-    const list = vi.fn(() => ({ items: [quiet], nextPageToken: `p${++n + 1}` }));
-    renderGtm(<NeedsResponseView />, { ...reads, "GtmService.ListItems": list }, { path: "/gtm/inbox" });
-    const empty = await screen.findByTestId("gtm-inbox-empty");
-    expect(empty).toHaveTextContent("No replies waiting");
-    expect(within(empty).getByTestId("gtm-inbox-incomplete")).toBeInTheDocument();
+    const rows = await screen.findByRole("list", { name: "Emails that need a response" });
+    expect(within(rows).getAllByRole("listitem")).toHaveLength(matching.length);
+    expect(within(rows).getAllByRole("listitem")[0]).toHaveTextContent("Email newer");
+    expect(list).toHaveBeenCalledTimes(6);
+    expect(list.mock.calls.every(([req]) => {
+      const r = req as ListItemsRequest;
+      return r.needsResponse === true && r.status === GtmItemStatus.SENT && r.pageSize === NEEDS_RESPONSE_PAGE_SIZE;
+    })).toBe(true);
   });
 
   it("opens a row's item in its dialog", async () => {

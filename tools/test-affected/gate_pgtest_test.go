@@ -89,6 +89,10 @@ exit 0
 `)
 			fake("git", "exit 0\n") // a clean tree: generators run in scratch checkouts
 			fake("jq", "exit 0\n")
+			// forge: the projectlint phase every case launches. The real one waits
+			// for a heavy slot on a loaded host (up to 5m) and then lints the whole
+			// repository from this temp directory: the check's 600s package timeout.
+			fake("forge", "exit 0\n")
 			if err := os.WriteFile(filepath.Join(dir, "plan.json"), []byte(`{"go":{"packages":[],"build":[]}}`), 0o644); err != nil {
 				t.Fatal(err)
 			}

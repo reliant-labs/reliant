@@ -140,18 +140,18 @@ describe("OverviewView", () => {
     expect(within(decisions).queryByRole("button", { name: "Old invite" })).not.toBeInTheDocument();
   });
 
-  it("reads only the first page of sent items for the count, and says N+ when there are more", async () => {
+  it("reads only the first page of matching items for the count, and says N+ when there are more", async () => {
     const replied = create(GtmItemSchema, { ...item("e1", GtmItemStatus.SENT), format: GtmItemFormat.EMAIL, title: "Beta invite", needsResponse: true, lastInboundAt: at(-1) });
     const base = reads();
-    const sentReads: { pageSize: number; pageToken: string }[] = [];
+    const sentReads: { pageSize: number; pageToken: string; needsResponse?: boolean }[] = [];
     renderGtm(
       <OverviewView />,
       {
         ...base,
         "GtmService.ListItems": (req: unknown) => {
-          const r = req as { status?: GtmItemStatus; pageSize: number; pageToken: string };
+          const r = req as { status?: GtmItemStatus; pageSize: number; pageToken: string; needsResponse?: boolean };
           if (r.status !== GtmItemStatus.SENT) return base["GtmService.ListItems"](req);
-          sentReads.push({ pageSize: r.pageSize, pageToken: r.pageToken });
+          sentReads.push({ pageSize: r.pageSize, pageToken: r.pageToken, needsResponse: r.needsResponse });
           return { items: [replied], nextPageToken: "more" };
         },
       },
@@ -160,7 +160,7 @@ describe("OverviewView", () => {
     const counts = await screen.findByTestId("gtm-overview-counts");
     expect(await within(counts).findByRole("link", { name: "Needs response: 1+" })).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 50));
-    expect(sentReads).toEqual([{ pageSize: 200, pageToken: "" }]);
+    expect(sentReads).toEqual([{ pageSize: 200, pageToken: "", needsResponse: true }]);
     expect(within(screen.getByTestId("gtm-overview-decisions")).getByRole("button", { name: "Beta invite" })).toBeInTheDocument();
   });
 

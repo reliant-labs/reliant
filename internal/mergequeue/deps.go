@@ -13,8 +13,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/pipeline/config"
 )
 
-// Store is the queue's state: every method is *db.Repo's of the same name
-// (internal/db/pipeline_*.go), whose docs say what each locks and returns.
+// Store is the queue's state: every method is pipelinestore.Repo's of the
+// same name (internal/db/pipeline_*.go, internal/store/pipeline_*_repo_ext.go),
+// whose docs say what each locks and returns.
 type Store interface {
 	GetPipelineRepo(ctx context.Context, id string) (*core.PipelineRepo, error)
 	SetPipelineRepoQueueState(ctx context.Context, id string, version int64, state core.PipelineQueueState, pausedBy string) (*core.PipelineRepo, error)

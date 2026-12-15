@@ -11,7 +11,9 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { ChevronDown, Plus, GitBranch, Layers } from "lucide-react";
+import { GitBranch, Layers } from "lucide-react";
+import { ComposerFrame, ComposerGrid } from "./ComposerFrame";
+import { ComposerModelButton } from "./ComposerModelButton";
 import { useCapability, useSurface } from "../../lib/surfaceContext";
 import { ComposerOptions, type AttachKind, type ComposerOptionsPage } from "./ComposerOptions";
 import { ChatScopeStrip } from "./ChatScopeStrip";
@@ -52,8 +54,6 @@ import { useChatInputState } from "./useChatInputState";
 import { useDragAndDrop } from "../../hooks/useDragAndDrop";
 import { DragDropOverlay } from "./DragDropOverlay";
 import type { ConnectionStatus } from "../../types/streaming";
-import { cn } from "../../lib/utils";
-import Tooltip from "../forge-ui/tooltip";
 import { getAcceptedMimeTypes } from "../../lib/filetypes";
 import { type WorkflowInputs } from "../workflow/WorkflowParamsPanel";
 import { ChatSettingsPopover } from "./settings";
@@ -99,7 +99,6 @@ import {
 import { askUserQuestionItems, isTaskAskUserMetadata } from "./askUserUtils";
 import { QuestionPrompt } from "./QuestionPrompt";
 import { TaskPrompt } from "./TaskPrompt";
-import { COMPOSER_CONTROL, COMPOSER_ROUND_BUTTON } from "./composerControl";
 import { useQueuedAgentMessages } from "../../hooks/queued-agent-messages";
 import { fetchThreadWorkflowInputs } from "../../hooks/chat-pull-queries";
 import { fetchDefaultPresets, useDefaultPresets, usePresetsForWorkflow, type Preset } from "../../hooks/preset-queries";
@@ -126,6 +125,7 @@ import {
 } from "../../lib/pendingSends";
 import { initEventBus } from "../../lib/events";
 import * as chatActions from "../../hooks/chat-actions";
+import { GeneralConversationInput, type GeneralConversationInputProps } from "./GeneralConversationInput";
 
 /** Extract WorkflowInputs schema from a proto Workflow's inputs.
  *  Returns { inputs, groupTags, groupUIs } for use with WorkflowParamsPanel. */
@@ -181,7 +181,7 @@ export interface ComposerPrefill {
   id: number;
 }
 
-interface ChatInputProps {
+export interface ChatInputProps {
   onSend: (
     message: string,
     attachmentIds?: string[],
@@ -1918,18 +1918,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
         : currentModelId
           ? findPinnedModel(currentModelId, availableModels)
           : null;
-      const provider = resolvedModel?.driverId || (modelValue?.driver_id as string) || undefined;
-      return { name: resolvedModel?.name, pinnedId: currentModelId, provider };
+      return { name: resolvedModel?.name, pinnedId: currentModelId };
     })();
-    const providerDotColor = (driverId?: string): string => {
-      switch (driverId) {
-        case 'anthropic': case 'claude': return 'bg-orange-400';
-        case 'openai': case 'codex': return 'bg-green-500';
-        case 'gemini': case 'vertexai': return 'bg-blue-400';
-        default: return 'bg-gray-400';
-      }
-    };
-
     const handleWorkflowChange = (wf: string | null) => {
       // Mark the workflow user explicitly changed to - skip loading defaults for it
       // We need to compute the effective workflow name (wf or userDefaultWorkflow)
@@ -2025,41 +2015,16 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     };
 
     return (
-      <div
-        className={`layout-stable ${
-          effectiveStreaming ? "chat-streaming" : ""
-        }`}
-        style={{ minHeight: 0, position: "relative", zIndex: 20 }}
-      >
-        {/* The conversation column: the composer is as wide as the
-            transcript it writes into, with the same gutter. */}
-        <div className="px-[var(--chat-gutter)]">
-          <div className="mx-auto max-w-[var(--chat-column)]">
-            {/* px, not rem, for the card's inset and the band around it: the
-                one-line card is 44px controls + 1px border + 3px padding = 52
-                (design §5.3), and the band adds 7px + its hairline, at every
-                Appearance step. */}
-            <div ref={containerRef} className="composer-root mb-[4px] mt-[3px]">
-              <div
-                className={cn(
-                  // The page surface, one firm edge that turns blue while
-                  // you write, and room inside.
-                  "relative rounded-2xl border bg-background p-2 chat-input-container cursor-text transition-[border-color,box-shadow] duration-200",
-                  hasPendingQuestion
-                    ? "border-warning/70"
-                    : "border-border focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
-                  isDragging && "bg-[var(--chat-drag-bg,var(--transparent-button-hover))]",
-                )}
-                data-onboarding="chat-input"
-                onClick={handleInputContainerClick}
-                {...handlers}
-              >
-                {/* Drag overlay indicator */}
-                <DragDropOverlay
-                  isDragging={isDragging}
-                  isValid={isValidDrag}
-                />
-                <div className="flex flex-col gap-1 relative z-[1001]">
+      <>
+        <ComposerFrame
+          containerRef={containerRef}
+          streaming={effectiveStreaming}
+          pendingQuestion={hasPendingQuestion}
+          dragging={isDragging}
+          onClick={handleInputContainerClick}
+          dragHandlers={handlers}
+          overlay={<DragDropOverlay isDragging={isDragging} isValid={isValidDrag} />}
+        >
                   {/* What the chat works in (Chat/ChatScopeStrip), read-only. */}
                   {!showAskOnly && scopeLine}
                   {/* Question prompt - replaces normal input when ask_user question is pending */}
@@ -2117,13 +2082,10 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
 
                   {/* Normal input UI - hidden when question prompt is shown */}
                   {!showAskOnly && (
-                  <div className="composer-grid">
-                    {/* Armed state, only when there is some: what this send
-                        carries beyond its text. No chips, no row. */}
-                    {hasChips && (
-                    <div className="composer-chips mb-1 flex min-w-0 flex-col gap-1 px-1 pt-1">
-                    {hasChips && (
-                      <div className="flex gap-1.5 overflow-x-auto" data-testid="composer-chips">
+                  <ComposerGrid
+                    onOpenOptions={() => openOptions()}
+                    showRequiredDot={canConfigure && hasUnsetParams}
+                    chips={hasChips && (<>
                         {contexts.map((context) => (
                           <CodeContextChip
                             key={context.id}
@@ -2173,29 +2135,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                             removeLabel={`Clear ${target.name || "the"} preset`}
                           />
                         ))}
-                      </div>
-                    )}
-                    </div>
-                    )}
-
-                    <div className="composer-plus" data-onboarding="chat-controls">
-                      <Tooltip content="Chat options" side="top" delay={300} triggerClassName="inline-flex">
-                        <button
-                          type="button"
-                          aria-label="Chat options"
-                          aria-haspopup="dialog"
-                          onClick={() => openOptions()}
-                          className={cn(COMPOSER_ROUND_BUTTON, "text-muted-foreground hover:bg-foreground/5 hover:text-foreground")}
-                        >
-                          <Plus className="h-5 w-5" aria-hidden />
-                          {canConfigure && hasUnsetParams && (
-                            <span data-testid="options-required-dot" className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive" aria-hidden />
-                          )}
-                        </button>
-                      </Tooltip>
-                    </div>
-
-                    <div className="composer-text">
+                    </>)}
+                    editor={
                       <ChatTextArea
                         ref={textareaRef}
                         value={input}
@@ -2209,10 +2150,9 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                         placeholder={placeholder}
                         slashCommands={slashCommandList}
                       />
-                    </div>
-
-                    {/* Priority+ row: wide containers only (chat-composer.css). */}
-                    <div ref={toolsRef} className="composer-tools" data-testid="composer-tools">
+                    }
+                    toolsRef={toolsRef}
+                    tools={<>
                       {isPendingChat && (
                         <div {...toolProps("workflow")}>
                           <WorkflowSelector
@@ -2234,26 +2174,12 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                               open: settingsPage === 'model',
                               onOpen: () => setSettingsPage('model'),
                               trigger: (triggerProps) => (
-                                <Tooltip content="Model settings" side="top" delay={300} triggerClassName="inline-flex">
-                                  <button
-                                    {...triggerProps}
-                                    type="button"
-                                    // The toolbar params' pill (InlineParamInput): same shape, fill and open state.
-                                    className={cn(
-                                      "flex items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors",
-                                      COMPOSER_CONTROL,
-                                      settingsPage === 'model'
-                                        ? "bg-primary/20 text-primary-ink"
-                                        : "bg-[var(--chat-button-bg)] text-[var(--chat-button-text)] hover:bg-[var(--chat-button-hover)]"
-                                    )}
-                                    disabled={disabled || !isMessagingAllowed}
-                                    aria-label="Model settings"
-                                  >
-                                    <span className={cn("w-1.5 h-1.5 rounded-full", providerDotColor(composerModel.provider))} />
-                                    <ComposerModelName name={composerModel.name} pinnedId={composerModel.pinnedId} />
-                                    <ChevronDown className="size-3.5 opacity-60" />
-                                  </button>
-                                </Tooltip>
+                                <ComposerModelButton
+                                  {...composerModel}
+                                  triggerProps={triggerProps}
+                                  open={settingsPage === 'model'}
+                                  disabled={disabled || !isMessagingAllowed}
+                                />
                               ),
                             },
                           })}
@@ -2282,9 +2208,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                         <FundingBadge chatId={chatId} />
                         <AccountUsageChip chatId={chatId} />
                       </div>
-                    </div>
-
-                    <div className="composer-action">
+                    </>}
+                    action={
                       <ComposerActionSlot
                         onSend={handleSend}
                         onStop={handleStop}
@@ -2295,8 +2220,8 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                         disabled={sendDisabled}
                         sendKeyHint={sendKeyHint}
                       />
-                    </div>
-                  </div>
+                    }
+                  />
                   )}
 
                   {/* Hidden file inputs: Files, Photos, and Camera (capture
@@ -2344,11 +2269,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                       window.dispatchEvent(new CustomEvent("focus-chat-input"));
                     }}
                   />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        </ComposerFrame>
 
         {optionsPage && (
           <ComposerOptions
@@ -2408,9 +2329,16 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
             }}
           />
         )}
-      </div>
+      </>
     );
   }
 );
 
-export const ChatInput = memo(ChatInputComponent);
+const ScopedChatInput = forwardRef<HTMLTextAreaElement, (ChatInputProps & { scope?: "project" }) | (GeneralConversationInputProps & { scope: "general" })>(
+  function ScopedChatInput(props, ref) {
+    if (props.scope === "general") return <GeneralConversationInput {...props} textareaRef={ref} />;
+    return <ChatInputComponent {...props} ref={ref} />;
+  },
+);
+
+export const ChatInput = memo(ScopedChatInput);

@@ -7,18 +7,9 @@
  * newest reply first. The Needs response page lists them; the Overview
  * counts them.
  *
- * ListItems has no needs_response filter yet, so both read SENT items and
- * filter here, each with a bound on what it reads: every GTM write
- * invalidates every GtmService read, and an unbounded walk of the sent
- * items would be repeated on each one.
- *   - The Overview reads one page (useNeedsResponseFirstPage): a count of
- *     "N+" when there are more sent items than that page holds.
- *   - The Needs response page reads at most INBOX_MAX_PAGES pages
- *     (useNeedsResponse), and says when it stopped short.
- *
- * TODO(N8): N8 adds a needs_response filter to ListItems. Once it lands, ask
- * for `needsResponse: true` in both reads instead of every sent item, and
- * drop the client-side filter and the caps.
+ * Both reads use ListItems' needs_response filter. The Overview reads only
+ * the first page, showing "N+" when more matching items exist. The Needs
+ * response page fetches every page of matching items.
  */
 
 import { useEffect, useMemo } from "react";
@@ -36,47 +27,42 @@ export function needsResponseItems(items: readonly GtmItem[]): GtmItem[] {
     .sort((a, b) => tsMs(b.lastInboundAt) - tsMs(a.lastInboundAt) || tsMs(b.sentAt) - tsMs(a.sentAt));
 }
 
-/** Sent items per page, for both reads. */
+/** Matching items per page, for both reads. */
 export const NEEDS_RESPONSE_PAGE_SIZE = 200;
-/** How many pages of sent items the Needs response page reads before it says the list may be incomplete. */
-export const INBOX_MAX_PAGES = 5;
 
 export interface NeedsResponse {
   items: GtmItem[];
   loading: boolean;
   failed: boolean;
-  /** More sent items exist than were read: the list may be missing some. */
+  /** More matching items exist than were read. */
   incomplete: boolean;
   refetch: () => void;
 }
 
-/** The Overview's read: the first page of sent items only. */
+/** The Overview's read: the first page of matching items only. */
 export function useNeedsResponseFirstPage(): NeedsResponse {
   const orgId = useGtmOrgId();
-  const q = useListItems({ orgId, status: GtmItemStatus.SENT, pageSize: NEEDS_RESPONSE_PAGE_SIZE }, { enabled: !!orgId });
+  const q = useListItems({ orgId, status: GtmItemStatus.SENT, needsResponse: true, pageSize: NEEDS_RESPONSE_PAGE_SIZE }, { enabled: !!orgId });
   const page = q.data?.items;
   const items = useMemo(() => needsResponseItems(page ?? []), [page]);
   return { items, loading: q.isPending, failed: q.isError, incomplete: !!q.data?.nextPageToken, refetch: () => void q.refetch() };
 }
 
-/** The Needs response page's read: up to INBOX_MAX_PAGES pages of sent items, fetched one after another. */
+/** The Needs response page's read: every matching page, fetched one after another. */
 export function useNeedsResponse(): NeedsResponse {
   const orgId = useGtmOrgId();
-  // maxPages bounds what an invalidation refetches as well as what is kept.
-  const q = useListItemsInfinite({ orgId, status: GtmItemStatus.SENT, pageSize: NEEDS_RESPONSE_PAGE_SIZE }, { enabled: !!orgId, maxPages: INBOX_MAX_PAGES });
+  const q = useListItemsInfinite({ orgId, status: GtmItemStatus.SENT, needsResponse: true, pageSize: NEEDS_RESPONSE_PAGE_SIZE }, { enabled: !!orgId });
   const pages = q.data?.pages;
-  const read = pages?.length ?? 0;
   const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = q;
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage && !isError && read < INBOX_MAX_PAGES) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, isError, read, fetchNextPage]);
+    if (hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, isError, fetchNextPage, pages]);
   const items = useMemo(() => needsResponseItems((pages ?? []).flatMap((p) => p.items)), [pages]);
   return {
     items,
-    // Still reading the pages under the cap: the list is not settled yet.
-    loading: q.isPending || (!!hasNextPage && read < INBOX_MAX_PAGES && !isError),
+    loading: q.isPending || (!!hasNextPage && !isError),
     failed: q.isError,
-    incomplete: !!hasNextPage && read >= INBOX_MAX_PAGES,
+    incomplete: !!hasNextPage,
     refetch: () => void q.refetch(),
   };
 }
