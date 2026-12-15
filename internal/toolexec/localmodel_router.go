@@ -108,6 +108,11 @@ func (s *LocalModelHTTPStream) Next() (*reliantv1.LocalModelHTTPChunk, error) {
 		return nil, fmt.Errorf("local model relay via daemon %s: chunk out of order (got %d, want %d)",
 			s.daemonID, chunk.GetSequence(), s.nextSeq)
 	}
+	if s.nextSeq == 0 {
+		// The head chunk carries the gateway relay's trace context: one
+		// span for the stream, linked to it, never one per chunk.
+		recordStreamOpened(s.ctx, msg, "nats.receive daemon.localmodel.chunk")
+	}
 	s.nextSeq++
 	if chunk.GetDone() {
 		s.finished.Store(true)

@@ -153,6 +153,9 @@ func (s *Service) deletableProject(ctx context.Context, userID, projectID, actio
 	if err != nil {
 		return nil, authz.ProjectDeleteNone, projectDeleteRefusal(ctx, err, action)
 	}
+	if project.SystemGeneralChat {
+		return nil, authz.ProjectDeleteNone, svcerr.FailedPrecondition("regular chats are not a project; delete individual chats instead")
+	}
 	return project, authority, nil
 }
 

@@ -229,7 +229,7 @@ func assertAPIPipelineService(t *testing.T, process *config.ServerProcessConfig,
 	store := &pipelineSwitchStore{}
 	svc, err := pipeline.New(pipeline.Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Pipeline: process.GetPipeline(), Store: store,
+		Pipeline: process.GetPipeline(), Store: store, Queue: &pipeline.MockPipelineQueueExtStore{},
 	})
 	require.NoError(t, err)
 	_, err = svc.GetPipelineState(context.Background(), connect.NewRequest(&reliantv1.GetPipelineStateRequest{RepoId: "r-1"}))

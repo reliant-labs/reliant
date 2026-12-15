@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants/grantstest"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -38,7 +39,7 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	env := storetest.New(t)
 	h := &harness{t: t, ctx: context.Background(), env: env, now: time.Now().UTC().Truncate(time.Second)}
-	svc, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(env.ORM), Cards: env.Repo, Now: func() time.Time { return h.now }})
+	svc, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(env.ORM), Cards: pipelinestore.WithRepo(env.Repo), Now: func() time.Time { return h.now }})
 	require.NoError(t, err)
 	h.svc = svc
 	h.f = grantstest.Seed(t, env.Repo, storetest.SeedUserID, testOrg, storetest.SeedProjectID)
@@ -72,7 +73,7 @@ func (h *harness) run() grants.Run {
 
 func (h *harness) repo(name string) string {
 	h.t.Helper()
-	r, err := h.env.Repo.UpsertPipelineRepo(h.ctx, core.PipelineRepoEnrolment{
+	r, err := store.UpsertPipelineRepo(h.ctx, h.env.ORM, core.PipelineRepoEnrolment{
 		OrgID: testOrg, ProjectID: storetest.SeedProjectID, Provider: "github", AccountKey: "inst-1",
 		RepositoryID: "rid-" + name, Repository: "acme/" + name, CreatedByUserID: storetest.SeedUserID,
 	})

@@ -185,6 +185,23 @@ jobs:
               task ci:migration-order BASE="${base}" ;;
           esac
 
+  # ── main's go.mod builds against this tree's Go SDK (every event) ─────────
+  # `replace github.com/reliant-labs/reliant/sdk/go => ./sdk/go`: without it a
+  # PR that changes a public proto plus the app code using it fails forge
+  # generate. Only a release commit drops it (scripts/sdk-release-pin.sh, on an
+  # RC branch, which this workflow never runs on); release-lane fixes carried
+  # that drop to main three times (#4463, #4474, #4485). Like migration-order
+  # it runs on every event, an unlabelled PR included, and a push to main
+  # without the line fails main's CI result and so its release record.
+  sdk-replace:
+    name: Go SDK replace
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: go.mod replaces the Go SDK with ./sdk/go
+        run: scripts/check-sdk-replace.sh
+
   # ── The merge tier on a ci:run pull request (the queue: merge-queue.yml) ──
   merge-gate:
     name: Merge gate
@@ -557,7 +574,7 @@ jobs:
   # name `Release gate`, the verdict gate-health and main-health key on.
   release-record:
     name: Release gate
-    needs: [lanes, release-gate, playwright, electron-package]
+    needs: [lanes, release-gate, playwright, electron-package, sdk-replace]
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -577,13 +594,16 @@ jobs:
       # The path lanes are release blockers (the merge queue does not run
       # them): no record for a commit whose Playwright or electron smoke did
       # not pass, so release:tag refuses it. The release build is the gate's
-      # own webbuild step, which the record carries.
+      # own webbuild step, which the record carries. So is the Go SDK replace
+      # (sdk-replace): a main whose go.mod lost it gets no record either. Each
+      # must be present AND success: a missing key is a broken `needs:`, never
+      # a pass.
       - name: The path lanes passed
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           set -euo pipefail
-          bad=$(jq -r 'to_entries[] | select(.key == "playwright" or .key == "electron-package") | select(.value.result != "success") | "\(.key): \(.value.result)"' <<< "${RESULTS}")
+          bad=$(jq -r '. as $n | ["playwright", "electron-package", "sdk-replace"][] | select(($n[.].result // "missing") != "success") | "\(.): \($n[.].result // "missing")"' <<< "${RESULTS}")
           if [ -n "${bad}" ]; then echo "::error::release blockers that did not pass (no record is written):"; echo "${bad}"; exit 1; fi
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -942,7 +962,7 @@ jobs:
   # succeeded.
   ci-result:
     name: CI result
-    needs: [lanes, migration-order, merge-gate, golangci, release-gate, release-record, go-cache, cp-contract, web-bundle, playwright, electron-package]
+    needs: [lanes, migration-order, sdk-replace, merge-gate, golangci, release-gate, release-record, go-cache, cp-contract, web-bundle, playwright, electron-package]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

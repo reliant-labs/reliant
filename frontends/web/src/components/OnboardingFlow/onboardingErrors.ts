@@ -1,4 +1,36 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { userMessage } from "@reliantlabs/forge-web-runtime";
+
 import { trackEvent } from "@/lib/analytics";
+
+/**
+ * The sentence a failed onboarding call shows, never the transport's framing.
+ *
+ * `ConnectError.message` is `[code] text`, so `err.message` put
+ * "[unavailable] upstream connect error…" or "[resource_exhausted] …" in the
+ * one screen every new user sees. The server's own sentence (`rawMessage`) is
+ * already user-facing for a refusal ("your plan does not include daemon size
+ * xl"), so that is kept. What is not a sentence for the user — the server was
+ * unreachable, timed out, or redacted an internal failure, or the browser's
+ * bare "Failed to fetch" — gets the caller's fallback instead.
+ */
+export function describeOnboardingFailure(err: unknown, fallback: string): string {
+  if (err instanceof ConnectError) {
+    if (
+      err.code === Code.Unavailable ||
+      err.code === Code.DeadlineExceeded ||
+      err.code === Code.Internal ||
+      err.code === Code.Unknown
+    ) {
+      return fallback;
+    }
+    return userMessage(err, fallback);
+  }
+  // fetch() rejects with a TypeError ("Failed to fetch", "Load failed") when
+  // the network is down: true, and useless to read.
+  if (err instanceof TypeError) return fallback;
+  return userMessage(err, fallback);
+}
 
 /**
  * Onboarding failures as an opaque CODE plus the sentence the user reads.

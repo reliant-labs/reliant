@@ -49,7 +49,7 @@ func TestShadowCleanBatchRecordsWouldLand(t *testing.T) {
 	if e := f.entry(a); e.State != core.QueueEntryBatched || e.BatchID != batch.ID {
 		t.Fatalf("entry a: %+v", e)
 	}
-	h, err := f.db.LatestMainHealth(f.ctx, f.repo.ID)
+	h, err := f.qstore.LatestMainHealth(f.ctx, f.repo.ID)
 	if err != nil || h == nil || h.SHA != batch.CandidateSHA || h.Source != core.MainHealthGate || h.Verdict != core.MainHealthPass || h.BatchID != batch.ID {
 		t.Fatalf("main health: %+v %v", h, err)
 	}
@@ -134,7 +134,7 @@ func TestConflictEjectsAndWakesThePR(t *testing.T) {
 	c := f.open("c", 50, map[string]string{"shared.txt": "from c\n"})
 	// c conflicts with main itself.
 	f.r.Commit("main", "moved", map[string]string{"shared.txt": "main moved\n"})
-	e, _, err := f.db.EnqueueQueueEntry(f.ctx, core.QueueEntryNew{OrgID: testOrg, ProjectID: testProject, RepoID: f.repo.ID, RecordID: c.recordID, HeadSHA: c.head, Priority: 50})
+	e, _, err := f.qstore.EnqueueQueueEntry(f.ctx, core.QueueEntryNew{OrgID: testOrg, ProjectID: testProject, RepoID: f.repo.ID, RecordID: c.recordID, HeadSHA: c.head, Priority: 50})
 	if err != nil {
 		t.Fatal(err)
 	}

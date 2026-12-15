@@ -859,7 +859,7 @@ func (m *MockTriggerReads) GetTriggerEventByChatIDCalls() []MockTriggerReadsGetT
 var _ TriggerReads = (*MockTriggerReads)(nil)
 
 // forge:section MockRepository
-// forge:hash=d0a4461cfa04f0e7d0d4f243552605edb2943be0983833cd84d5c517f0420392
+// forge:hash=ca3e7cc66cbc89fe2e26dd35a1b3243c9273dfe31d6330a96d740ecbb5eba68f
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -870,6 +870,7 @@ var _ TriggerReads = (*MockTriggerReads)(nil)
 // canonical "MockRepository.<Method>Func not set" error.
 type MockRepository struct {
 	contractkit.Recorder
+	EnsureGeneralChatProjectFunc                             func(context.Context, string, string) (string, error)
 	AssignUnassignedOrgFunc                                  func(context.Context, string, string) error
 	DeleteChatFunc                                           func(context.Context, string) error
 	UpdateChatStateFunc                                      func(context.Context, string, db.ChatState, string) error
@@ -983,6 +984,15 @@ type MockRepository struct {
 	GetWorktreeFunc                                          func(context.Context, string) (*db.Worktree, error)
 	PinChatDaemonIfUnsetFunc                                 func(context.Context, string, string) (string, error)
 	ListToolCallsByIDsFunc                                   func(context.Context, []string) ([]*db.ToolCall, error)
+}
+
+// EnsureGeneralChatProject records the call and delegates to EnsureGeneralChatProjectFunc when set.
+func (m *MockRepository) EnsureGeneralChatProject(ctx context.Context, userID string, orgID string) (string, error) {
+	m.Recorder.Record("EnsureGeneralChatProject", ctx, userID, orgID)
+	if m.EnsureGeneralChatProjectFunc != nil {
+		return m.EnsureGeneralChatProjectFunc(ctx, userID, orgID)
+	}
+	return "", contractkit.MockNotSet("MockRepository", "EnsureGeneralChatProject")
 }
 
 // AssignUnassignedOrg records the call and delegates to AssignUnassignedOrgFunc when set.
@@ -2000,6 +2010,28 @@ func (m *MockRepository) ListToolCallsByIDs(ctx context.Context, toolCallIDs []s
 		return m.ListToolCallsByIDsFunc(ctx, toolCallIDs)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "ListToolCallsByIDs")
+}
+
+// MockRepositoryEnsureGeneralChatProjectCall is one recorded call of MockRepository.EnsureGeneralChatProject, one
+// field per parameter.
+type MockRepositoryEnsureGeneralChatProjectCall struct {
+	Ctx    context.Context
+	UserID string
+	OrgID  string
+}
+
+// EnsureGeneralChatProjectCalls returns every recorded EnsureGeneralChatProject call, oldest first, with
+// its arguments typed. It reads the same log as Calls("EnsureGeneralChatProject").
+func (m *MockRepository) EnsureGeneralChatProjectCalls() []MockRepositoryEnsureGeneralChatProjectCall {
+	var out []MockRepositoryEnsureGeneralChatProjectCall
+	for _, c := range m.Recorder.Calls("EnsureGeneralChatProject") {
+		var r MockRepositoryEnsureGeneralChatProjectCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockRepositoryAssignUnassignedOrgCall is one recorded call of MockRepository.AssignUnassignedOrg, one
