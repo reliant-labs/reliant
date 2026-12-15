@@ -84,7 +84,7 @@ func seedWorkspaceProject(t *testing.T, repo *db.Repo, userID string) (*db.Proje
 	for _, rel := range []string{"control-plane", "forge", "reliant"} {
 		r := &core.Repo{ID: uuid.NewString(), ProjectID: project.ID, Name: rel, RelativePath: rel,
 			CreatedAt: fixedNow, UpdatedAt: fixedNow}
-		require.NoError(t, repo.CreateRepo(ctx, r))
+		require.NoError(t, rowreads.Of(repo).CreateRepo(ctx, r))
 		repos[rel] = r
 	}
 	return project, repos
@@ -103,7 +103,7 @@ func appsByRepoPath(t *testing.T, repo *db.Repo, projectID string) (map[string][
 		pathOf[r.ID] = r.RelativePath
 		stamps[r.RelativePath] = r.ForgeAppsScannedAt
 	}
-	apps, err := repo.ListRepoForgeAppsByProject(ctx, projectID)
+	apps, err := rowreads.Of(repo).ListRepoForgeAppsByProject(ctx, projectID)
 	require.NoError(t, err)
 	got := map[string][]string{}
 	for _, app := range apps {

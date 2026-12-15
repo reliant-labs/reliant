@@ -89,21 +89,22 @@ func TestChildEnv_FirstPartyOmitsDaemonIdentity(t *testing.T) {
 // The host's rollout/rollback policy must not become the policy of a daemon
 // an agent starts. An explicit child setting is still allowed.
 func TestChildEnv_OmitsHostAutoUpdateSoak(t *testing.T) {
-	const name = "RELIANT_DAEMON_AUTO_UPDATE_SOAK"
-	for _, value := range []string{"4h", "0"} {
-		t.Run(value, func(t *testing.T) {
-			t.Setenv(name, value)
-			env := ChildEnv(context.Background(), nil, CredentialsInherit)
-			if slices.ContainsFunc(env, func(kv string) bool {
-				return len(kv) > len(name) && kv[:len(name)+1] == name+"="
-			}) {
-				t.Fatal("host auto-update soak leaked into an agent-started child")
-			}
-			env = ChildEnv(context.Background(), map[string]string{name: "30m"}, CredentialsInherit)
-			if !slices.Contains(env, name+"=30m") {
-				t.Fatal("explicit child auto-update soak must still apply")
-			}
-		})
+	for _, name := range []string{"RELIANT_DAEMON_AUTO_UPDATE_SOAK", "RELIANT_DAEMON_AUTO_UPDATE_WITHIN"} {
+		for _, value := range []string{"4h", "0"} {
+			t.Run(name+"="+value, func(t *testing.T) {
+				t.Setenv(name, value)
+				env := ChildEnv(context.Background(), nil, CredentialsInherit)
+				if slices.ContainsFunc(env, func(kv string) bool {
+					return len(kv) > len(name) && kv[:len(name)+1] == name+"="
+				}) {
+					t.Fatalf("host %s leaked into an agent-started child", name)
+				}
+				env = ChildEnv(context.Background(), map[string]string{name: "30m"}, CredentialsInherit)
+				if !slices.Contains(env, name+"=30m") {
+					t.Fatalf("explicit child %s must still apply", name)
+				}
+			})
+		}
 	}
 }
 

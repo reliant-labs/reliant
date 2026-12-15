@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -207,5 +208,41 @@ func TestExpandURL(t *testing.T) {
 	}
 	if _, err := ExpandURL("https://{{ connection.params.tenant }}.acme.example/", nil); err == nil {
 		t.Error("a missing value must be an error, not an empty label")
+	}
+}
+
+func TestRequiresAllowedHostsShape(t *testing.T) {
+	const doc = `
+id: web
+version: 1
+display_name: Web
+connection: { allow_any_public_host: true, %s auth_optional: true, auth: [%s] }
+actions:
+  - id: request
+    placement: server
+    mutates: true
+    params: { type: object, properties: { url: { type: string } } }
+    request: { method: GET, url: "{{ params.url }}" }
+`
+	build := func(flag, auth string) string { return fmt.Sprintf(doc, flag, auth) }
+	m, err := Parse([]byte(build("requires_allowed_hosts: true,", "{ api_key: {} }, { basic: {} }")), TrustCurated)
+	if err != nil {
+		t.Fatalf("flag with allow_any_public_host and a pasted credential should load: %v", err)
+	}
+	if !m.GetConnection().GetRequiresAllowedHosts() {
+		t.Error("the flag was not loaded")
+	}
+	m, err = Parse([]byte(build("", "{ api_key: {} }")), TrustCurated)
+	if err != nil || m.GetConnection().GetRequiresAllowedHosts() {
+		t.Errorf("unset flag: err=%v", err)
+	}
+
+	for name, tc := range map[string]struct{ doc, want string }{
+		"without any-host": {strings.Replace(authManifest, "connection:\n", "connection:\n  requires_allowed_hosts: true\n", 1), "requires_allowed_hosts is only valid with allow_any_public_host"},
+		"no pasted method": {build("requires_allowed_hosts: true,", ""), "requires_allowed_hosts needs an api_key or basic"},
+	} {
+		if _, err := Parse([]byte(tc.doc), TrustCurated); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want error containing %q, got %v", name, tc.want, err)
+		}
 	}
 }

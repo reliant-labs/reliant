@@ -211,7 +211,8 @@ func serveMCP(t *testing.T, srv *mcptest.Server) {
 	runner := httpaction.NewRunner(guard).WithRootCAs(pool)
 	base := runner.Client().Transport.(*http.Transport)
 	base.TLSClientConfig.ServerName = "example.com"
-	runner.Client().Transport = hostRewrite{base: base, host: u.Host}
+	// Runner.Client returns a copy: the rewrite is installed on the runner.
+	runner = runner.WithTransport(hostRewrite{base: base, host: u.Host})
 	t.Cleanup(tools.UseIntegrationRunner(runner))
 }
 

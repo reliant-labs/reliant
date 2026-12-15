@@ -154,6 +154,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ChatServiceBranchChatProcedure:                fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceCancelQueuedAgentMessageProcedure:  fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceCompactChatProcedure:               fat.ScopeReliantAPI,
+	reliantv1connect.ChatServiceContinueChatInProjectProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceDeleteChatProcedure:                fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceDetachProjectFromChatProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceDismissChatProcedure:               fat.ScopeReliantAPI,

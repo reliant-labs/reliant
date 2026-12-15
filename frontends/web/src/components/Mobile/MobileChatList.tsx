@@ -119,6 +119,7 @@ interface ChatGroup {
   chats: Chat[];
   hasActivity: boolean;
   lastActivityAt: number;
+  general?: boolean;
 }
 
 const chatNeedsAttention = (chat: Chat) =>
@@ -128,8 +129,10 @@ const chatNeedsAttention = (chat: Chat) =>
 // list carries each project's main one, so no worktree list is involved.
 //
 // `scope` is the list's project filter (null: every project). Across projects
-// a group's name carries its project ("app · main"), and a project's empty
-// main workspace is not listed — that would be one empty group per project.
+// a group's name carries its project ("app · main"), unless the workspace is
+// already named for it (a main checkout is: "shop", not "shop · shop"), and a
+// project's empty main workspace is not listed — that would be one empty
+// group per project.
 export function buildGroups(
   chats: Chat[],
   mainWorktrees: readonly WorktreeSummary[] | undefined,
@@ -139,11 +142,12 @@ export function buildGroups(
   const groupsById = new Map<string, ChatGroup>();
   const named = (projectId: string, name: string) => {
     const projectName = scope === null ? projectNames?.get(projectId) : undefined;
-    return projectName ? `${projectName} · ${name}` : name;
+    return projectName && projectName !== name ? `${projectName} · ${name}` : name;
   };
 
+  const general = sortChats(chats.filter((chat) => chat.generalChat && chat.state !== ChatState.ARCHIVED), sortOrder, chatNeedsAttention);
   for (const chat of chats) {
-    if (chat.state === ChatState.ARCHIVED) continue;
+    if (chat.generalChat || chat.state === ChatState.ARCHIVED) continue;
     const worktree = workspaceOfChat(chat, mainWorktrees);
     // A chat whose worktree was deleted out from under it (rather than
     // archived through the normal flow) still needs somewhere to render —
@@ -206,6 +210,11 @@ export function buildGroups(
     return compareChatGroups(a.chats, b.chats, sortOrder, chatNeedsAttention);
   });
 
+  if (general.length) groups.unshift({
+    worktreeId: "general-chats", projectId: "", worktreeName: "", worktreeBranch: "",
+    isMain: false, hasWorktree: false, chats: general, hasActivity: general.some(chatNeedsAttention),
+    lastActivityAt: 0, general: true,
+  });
   return groups;
 }
 
@@ -449,6 +458,7 @@ export function MobileChatList() {
   const { projects } = useProjects();
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
   const { data: chatList, isLoading } = useChatListWithWorkspaces(scope);
+  const { data: allChatList } = useChatListWithWorkspaces(null);
   const sortOrder = useSortOrder();
   const queryClient = useQueryClient();
 
@@ -461,7 +471,11 @@ export function MobileChatList() {
 
   // The chat list's rule, applied to whatever reached the cache: a run lists
   // only once adopted (lib/sidebarChatList).
-  const chats = useMemo(() => (chatList?.chats ? chatListRows(chatList.chats) : undefined), [chatList?.chats]);
+  const chats = useMemo(() => {
+    const scoped = chatList?.chats ?? [];
+    const ids = new Set(scoped.map((chat) => chat.id));
+    return chatListRows([...scoped, ...(allChatList?.chats ?? []).filter((chat) => chat.generalChat && !ids.has(chat.id))]);
+  }, [chatList?.chats, allChatList?.chats]);
   const groups = useMemo(
     () => buildGroups(chats ?? [], chatList?.mainWorktrees, sortOrder, { scope, projectNames }),
     [chats, chatList?.mainWorktrees, sortOrder, scope, projectNames],
@@ -586,7 +600,7 @@ export function MobileChatList() {
           computeItemKey={(index) => flatChats[index]?.id ?? index}
           groupContent={(groupIndex) => {
             const group = groups[groupIndex];
-            if (!group) return null;
+            if (!group || group.general) return null;
             return (
               <GroupHeader
                 group={group}

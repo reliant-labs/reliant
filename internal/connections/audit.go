@@ -22,6 +22,15 @@ import (
 //     is filled in afterwards, best-effort, by Observe;
 //   - "denied" when a use is refused (a host the credential may not reach).
 //
+// What a "denied" row means: the CONNECTION'S OWN policy refused the use or the
+// request (its host list, its grants). A refusal by anything outside the
+// connection is not audited: the runner's start-host pin (a redirect or
+// pagination link to a second host), checkURL (a scheme or a host outside the
+// integration's own list), and netguard's address check all refuse a request
+// before it reaches the credential, so the audit has no row for them. A host
+// the list refuses on a redirect hop is both: the host policy refuses it
+// first, and that refusal is the "denied" row.
+//
 // "One row per request" means one per request attempt the caller makes: a
 // redirect hop is a request of its own (AuditRedirect writes its row before
 // the client follows it), while the HTTP transport's transparent replay of an
@@ -141,6 +150,10 @@ func auditHost(h string) string {
 // resolvedAudit is what a Resolved needs to audit its own requests: where
 // rows go, who they are attributed to, and whether the connection is strict.
 // A nil *resolvedAudit audits nothing.
+//
+// Its "denied" rows are the connection's own refusals only (host list, grants);
+// a refusal by the start-host pin, checkURL or netguard happens before the
+// credential is asked and writes nothing.
 type resolvedAudit struct {
 	sink   auditSink
 	base   core.ConnectionEvent
@@ -158,7 +171,9 @@ func newResolvedAudit(sink auditSink, conn *core.Connection, use core.Connection
 	}
 }
 
-// denied records that a request to host was refused for reason, best-effort.
+// denied records that the connection's own policy refused a request to host,
+// for reason (see the note at the top of this file on what that covers),
+// best-effort.
 // Only a strict connection writes it: any other keeps the refusal it has
 // always had, with no new row.
 func (a *resolvedAudit) denied(ctx context.Context, host, reason string) {

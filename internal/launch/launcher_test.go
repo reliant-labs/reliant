@@ -941,6 +941,23 @@ func TestLaunchPinsSpecDaemonOnPendingChat(t *testing.T) {
 	assert.Equal(t, "daemon-pinned", input.Inputs["session_daemon_id"])
 }
 
+func TestLaunchUsesExistingPinOnPendingChat(t *testing.T) {
+	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
+	starter := &fakeStarter{}
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	chatID := pendingBranch(t, repo, ctx, projectID, mainWorktreeID)
+	chosen := "daemon-pinned"
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), chatID, &chosen))
+
+	_, err := launcher.Launch(ctx, Event{Kind: core.TriggerEventKindChatStart, DedupeKey: chatID}, Spec{
+		OwnerUserID: launchTestUserID, ChatID: chatID, Workflow: "builtin://agent",
+		Params: mockModelParams(t), Messages: userSeed("go"),
+	})
+	require.NoError(t, err)
+	_, input := starter.rootRun(t)
+	assert.Equal(t, chosen, input.Inputs["session_daemon_id"])
+}
+
 // M4: the event row is inserted before the chat, so for two concurrent
 // launches of the same (kind, dedupe_key) the unique constraint — not the
 // chats primary key — decides the winner. Exactly one creates the chat; the

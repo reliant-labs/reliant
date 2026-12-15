@@ -79,6 +79,9 @@ import { navDrawerHeld } from "../Layout/sidebar/navDrawerHold";
 import { onboardingPath } from "@/lib/paths";
 import { isForgeShell } from "@/lib/shell";
 import { homeTarget, routeRequiresOnboarding } from "@/components/OnboardingFlow/onboardingGatePolicy";
+import { orgFreePath } from "@/lib/paths/org";
+import { generalChatIntentInHref, mobileChatRouteOf } from "@/lib/chatRoute";
+import { useChat } from "@/hooks/chat-queries";
 
 export function MobileShell() {
   const navigate = useNavigate();
@@ -88,7 +91,15 @@ export function MobileShell() {
   const { projects } = useProjects();
 
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const href = useRouterState({ select: (s) => s.location.href });
+  const path = orgFreePath(pathname).replace(/\/+$/, "");
+  const generalNew = path === "/m/new" && generalChatIntentInHref(href);
+  const chatRoute = mobileChatRouteOf(pathname);
+  const chatDetail = useChat(chatRoute?.kind === "chat" ? chatRoute.chatId : undefined);
+  const checkingChat = chatRoute?.kind === "chat" && chatDetail.isLoading;
   const needsOnboarding =
+    path !== "/m" && path !== "/m/chats" && !generalNew && !checkingChat &&
+    !chatDetail.data?.generalChat && !chatDetail.data?.sourceGeneralChatId &&
     !isUserLoading &&
     (!currentUser || !currentUser.onboardingCompleted) &&
     routeRequiresOnboarding(pathname);
@@ -158,7 +169,7 @@ export function MobileShell() {
     if (navDrawerHeld()) useMobileDrawerStore.getState().open();
   }, []);
 
-  if (isUserLoading || needsOnboarding) {
+  if (isUserLoading || needsOnboarding || checkingChat) {
     return (
       <MobileLayout>
         <div className="flex flex-1 items-center justify-center">

@@ -631,6 +631,7 @@ const idParam = z.preprocess((value) => (typeof value === "number" ? String(valu
  *   app      the app it is about (Chat.app_name), when started from one
  */
 export const newChatSearchSchema = z.object({
+  general: idParam,
   project: idParam,
   machine: idParam,
   ws: idParam,
@@ -659,6 +660,7 @@ export type NewChatSearch = z.infer<typeof newChatSearchSchema>;
  *   worktreeId  the workspace; absent: the project's main checkout
  */
 export const mobileNewChatSearchSchema = z.object({
+  general: idParam,
   project: idParam,
   machine: idParam,
   worktreeId: z.string().optional(),
@@ -713,6 +715,14 @@ const envScopeParam = z.string().optional().catch(undefined);
 /** Every console page without page state of its own. */
 export const forgeConsoleSearchSchema = z.object({
   env: envScopeParam,
+});
+
+/**
+ * Usage: the scope, and `period` (this month by default): the aggregate Usage
+ * page's window across several projects (Usage/usageAggregateModel.ts).
+ */
+export const forgeConsoleUsageSearchSchema = forgeConsoleSearchSchema.extend({
+  period: z.enum(["month", "last-month", "30d", "90d"]).optional().catch(undefined),
 });
 
 /** Environments: the scope, and `show=previews` (Deployments › Previews, U6e) for the preview environments alone. */
