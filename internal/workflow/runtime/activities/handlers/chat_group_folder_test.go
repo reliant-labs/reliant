@@ -91,7 +91,7 @@ func groupChat(t *testing.T) (*multiProjectChat, *groupFolderRouter) {
 func (f *multiProjectChat) callWith(t *testing.T, router toolexec.DaemonRouter, name, input string) (*message.ToolResult, *toolexec.ToolRequest) {
 	t.Helper()
 	executor := &daemonLikeExecutor{}
-	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(f.h.Repo()).WithDaemonRouter(router)
+	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(router)
 	call := message.ToolCall{ID: "toolu_" + uuid.NewString(), Name: name, Input: input}
 	var output ExecuteToolsOutput
 	require.NoError(t, f.h.ExecuteActivity(act.Execute, ExecuteToolsInput{
@@ -145,7 +145,7 @@ func TestGroupFolder_AdvertisedFolderCannotSilentlyFallBack(t *testing.T) {
 		return nil, errors.New("batch ensure failed")
 	}
 	executor := &daemonLikeExecutor{}
-	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(f.h.Repo()).WithDaemonRouter(router)
+	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(router)
 	input := (ExecuteToolsInput{ChatID: f.chat, Thread: f.chat, ProjectPath: f.primaryDir, ToolCalls: []message.ToolCall{{ID: "toolu_" + uuid.NewString(), Name: tools.ShellToolName, Input: `{"command":"echo changed > api/file"}`}}}).V3()
 	input.Node.GetExecuteTools().ResolvedToolCalls[0].AdvertisedGroupFolder = folder.path
 	var output ExecuteToolsOutput
@@ -248,7 +248,7 @@ func TestChatProjectsNote_DescribesTheGroupFolder(t *testing.T) {
 	require.NoError(t, err)
 	primary, err := store.GetProject(ctx, f.h.Repo().ORM(), f.project)
 	require.NoError(t, err)
-	projects := chatProjects(ctx, f.h.Repo(), rowreads.WithRepo(f.h.Repo()), chat, primary)
+	projects := chatProjects(ctx, store.NewChatProjectExtStore(f.h.Repo().ORM()), rowreads.WithRepo(f.h.Repo()), chat, primary)
 	require.Len(t, projects, 3)
 	checkouts := []callCheckout{
 		{main: projectcheckout.Target{Path: f.primaryDir}},
@@ -326,7 +326,7 @@ func TestCallLLM_AGroupChatsPromptWorksFromItsFolder(t *testing.T) {
 	api := &db.Project{ID: uuid.NewString(), UserID: user, Name: "api", Path: apiDir}
 	require.NoError(t, h.Repo().CreateProject(ctx, api))
 	installTestCheckout(t, h.Repo(), api.ID, user, apiDir)
-	require.NoError(t, h.Repo().AttachChatProject(ctx, &core.ChatProject{ChatID: chat.ID, ProjectID: api.ID, DaemonID: &machine, CreatedAt: time.Now()}))
+	require.NoError(t, store.AttachChatProject(ctx, h.Repo().ORM(), &core.ChatProject{ChatID: chat.ID, ProjectID: api.ID, DaemonID: &machine, CreatedAt: time.Now()}))
 	_, err := h.DB().ExecContext(ctx, `UPDATE chats SET project_group_id = $1 WHERE id = $2`, uuid.NewString(), chat.ID)
 	require.NoError(t, err)
 
