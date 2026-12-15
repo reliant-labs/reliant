@@ -235,7 +235,7 @@ export function PairMachinePanel({ onConnected, onApproved, mode = "add", initia
         // This sheet waits for a machine to connect. A CLI sign-in's code is
         // approved on the page its terminal linked, which says what it is.
         setApproval({ kind: "enter" });
-        setError("That code signs in the Reliant CLI, not a sandbox. Open the link your terminal printed to approve it.");
+        setError("That code signs in the Reliant CLI, not a machine. Open the link your terminal printed to approve it.");
         return;
       }
       setApproval({ kind: "confirm", machine });
@@ -274,7 +274,7 @@ export function PairMachinePanel({ onConnected, onApproved, mode = "add", initia
       : isElectron
         ? "You are running the Reliant desktop app, so it is already installed here."
         : daemons.length > 0
-          ? "You already have a sandbox connected. To set up another computer, install Reliant on it first."
+          ? "You already have a machine connected. To set up another computer, install Reliant on it first."
           : undefined;
   const terminal = describeTerminal(detectedOS);
 

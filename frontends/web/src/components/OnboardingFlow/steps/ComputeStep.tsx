@@ -433,22 +433,22 @@ export function ComputeStep({
         <div className="space-y-1">
           <h2 className="text-sm font-medium text-foreground">
             {awaitingBundledDaemon
-              ? "Getting your sandbox ready…"
+              ? "Getting your machine ready…"
               : "Checking your setup…"}
           </h2>
           <p className="text-xs text-muted-foreground">
             {awaitingBundledDaemon
               ? "The desktop app brings its own. Almost done."
-              : "Looking for a sandbox you already connected."}
+              : "Looking for a machine you already connected."}
           </p>
         </div>
         <div className="mx-auto max-w-[420px] text-left">
           <ConnectWait
-            label={awaitingBundledDaemon ? "Waiting for the app's sandbox" : "Looking for your sandboxes"}
+            label={awaitingBundledDaemon ? "Waiting for the app's machine" : "Looking for your machines"}
             onRetry={() => refreshDaemons?.()}
             daemons={daemons}
             unreachable={registryUnreachable}
-            skip={{ label: "Choose a sandbox myself", onClick: () => setGaveUpWaiting(true) }}
+            skip={{ label: "Choose a machine myself", onClick: () => setGaveUpWaiting(true) }}
           />
         </div>
       </div>
@@ -498,7 +498,12 @@ export function ComputeStep({
     // never resizes between steps); a single column of full-width rows wants a
     // readable measure, not the full card.
     <div className="mx-auto w-full max-w-[560px] space-y-6">
-      {/* ONE heading, and it is the question. There used to be two — a large
+      {/* Naming rule (2026-11-27): a "machine" is any host, the user's own
+          computer included; a "sandbox" is a Reliant-hosted box only. So the
+          step's question and every any-host line say machine, and sandbox
+          appears only on the hosted rows (machineStepWording.test.tsx).
+
+          ONE heading, and it is the question. There used to be two — a large
           "Where should Reliant run your code?" over a small uppercase "Choose
           your sandbox" — asking the same thing twice at two sizes. It stays
           put when the free row is picked: hiding it re-flowed the whole step
@@ -508,10 +513,10 @@ export function ComputeStep({
           id="compute-step-heading"
           className="text-xl font-semibold tracking-tight text-foreground"
         >
-          Choose your agent sandbox
+          Choose your machine
         </h2>
         <p className="text-sm text-muted-foreground">
-          Where Reliant runs your code. You can add more sandboxes later.
+          Where Reliant runs your code. You can add more machines later.
         </p>
       </div>
 
@@ -764,7 +769,7 @@ export function ComputeStep({
           <Check className="mt-0.5 h-4 w-4 text-success" />
           <div>
             <h3 className="text-sm font-medium text-foreground">
-              Your sandbox is connected
+              Your machine is connected
             </h3>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Continue to finish setting up.
