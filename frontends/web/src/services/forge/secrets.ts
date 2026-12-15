@@ -59,6 +59,14 @@ export interface ForgeSecretDeclaration {
 
 export interface ForgeSecretEntry {
   name: string;
+  /**
+   * This secret's own provider, when the source says so per secret (the
+   * control plane's declared shape does; `forge env secret list` does not).
+   * Overrides the report's `provider` for this row: one environment can
+   * declare a managed-store secret beside a forge.ExternalSecret that is
+   * provisioned in the cluster.
+   */
+  provider?: string;
   /** True when the store holds a value under this key. Absent means forge did not say. */
   present?: boolean;
   /**
@@ -107,7 +115,12 @@ export interface ForgeSecretsReport {
 export type SecretProviderKind = "file" | "hosted" | "rendered" | "external" | "none" | "unknown";
 
 export function providerKind(report: ForgeSecretsReport | null | undefined): SecretProviderKind {
-  switch (report?.provider) {
+  return providerKindOf(report?.provider);
+}
+
+/** providerKind for a bare provider string: a report's, or one secret's own. */
+export function providerKindOf(provider: string | null | undefined): SecretProviderKind {
+  switch (provider) {
     case "file":
       return "file";
     case "hosted":

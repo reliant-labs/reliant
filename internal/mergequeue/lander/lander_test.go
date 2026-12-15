@@ -69,7 +69,7 @@ func TestLandsThreeInOrderCheckingEveryTree(t *testing.T) {
 	if v := f.verdict(batch); string(v["unenforced"]) != "false" || v["landing"] == nil || v["class"] == nil {
 		t.Fatalf("verdict = %s", f.reload(batch).VerdictJSON)
 	}
-	h, err := f.st.LatestMainHealth(f.ctx, f.repo.ID)
+	h, err := f.qstore.LatestMainHealth(f.ctx, f.repo.ID)
 	if err != nil || h == nil || h.SHA != main || h.Verdict != core.MainHealthPass || h.Source != core.MainHealthGate {
 		t.Fatalf("main health = %+v (%v)", h, err)
 	}
@@ -249,7 +249,7 @@ func TestPRClosedMidLandingIsEjectedAndPauses(t *testing.T) {
 	if f.queueState() != core.PipelineQueuePaused || len(f.batches(core.QueueBatchVerify)) != 1 {
 		t.Fatalf("queue %s, verify batches %d", f.queueState(), len(f.batches(core.QueueBatchVerify)))
 	}
-	row, _ := f.st.GetPRPipeline(f.ctx, b.recordID)
+	row, _ := f.pipelines.GetPRPipeline(f.ctx, b.recordID)
 	if row.NextAction != "decide" || row.NextActionAt == nil {
 		t.Fatalf("b's pipeline was not woken: %+v", row)
 	}

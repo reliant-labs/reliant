@@ -135,6 +135,16 @@ type Repository interface {
 	UpdateSetting(ctx context.Context, setting *db.Setting) error
 }
 
+// HostedAppLinks reads the hosted apps projects OWN (project_hosted_apps:
+// every hosted app belongs to one project), valid links only.
+// store.ProjectHostedAppLinkExtStore satisfies it.
+type HostedAppLinks interface {
+	ListProjectHostedAppLinks(ctx context.Context, projectIDs []string) ([]core.ProjectHostedAppLink, error)
+	// ListProjectsCreatedForApps is which of projectIDs a deploy from a
+	// local folder made: no repository, no checkout, a placeholder path.
+	ListProjectsCreatedForApps(ctx context.Context, projectIDs []string) ([]string, error)
+}
+
 // ProjectConfigs seeds a new project's config record. store.ProjectConfigExtStore
 // satisfies it.
 type ProjectConfigs interface {

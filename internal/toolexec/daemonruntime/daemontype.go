@@ -76,6 +76,11 @@ type Host struct {
 	// its installs of one release (DaemonConfig auto_update_soak); 0 installs
 	// at the first quiet moment.
 	AutoUpdateSoak time.Duration
+	// AutoUpdateWithin is how long an auto-updating daemon waits for a quiet
+	// moment before it installs a staged release while busy (DaemonConfig
+	// auto_update_within; upgrade_self.go); 0 waits for a quiet moment
+	// however long that takes.
+	AutoUpdateWithin time.Duration
 }
 
 // Managed reports whether the PLATFORM has declared this process a managed

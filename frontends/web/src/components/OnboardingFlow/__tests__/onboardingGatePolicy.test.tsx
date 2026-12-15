@@ -7,7 +7,7 @@
  * These tests drive a real memory router and assert where the user ENDS UP,
  * not that something asked to navigate.
  */
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createMemoryHistory,
@@ -104,13 +104,11 @@ afterEach(() => {
 });
 
 describe("OnboardingGate", () => {
-  it("sends a not-yet-onboarded user from a chat to onboarding, remembering the chat", async () => {
+  it("lets the chat shell determine whether a deep link is general or project-scoped", async () => {
     mockUseCurrentUser.mockReturnValue(notOnboarded);
-    const router = renderAt("/m/chats/c-1?focus=1");
-
-    await waitFor(() => expect(router.state.location.pathname).toBe("/onboarding"));
-    expect((router.state.location.search as { returnTo?: string }).returnTo).toBe("/m/chats/c-1?focus=1");
-    expect(await screen.findByTestId("wizard")).toBeInTheDocument();
+    renderAt("/m/chats/c-1?focus=1");
+    expect(await screen.findByTestId("where")).toHaveTextContent("/m/chats/c-1");
+    expect(screen.queryByTestId("wizard")).toBeNull();
   });
 
   // A forge signup, or anyone without a machine, opening their apps or an
@@ -138,7 +136,7 @@ describe("OnboardingGate", () => {
 
   it("shows nothing of a chat while it does not yet know", async () => {
     mockUseCurrentUser.mockReturnValue({ data: undefined, isLoading: true });
-    renderAt("/m/chats");
+    renderAt("/project/p-1");
 
     // The spinner, not the page: rendering it would fire its queries for a
     // user about to be sent away.
@@ -161,21 +159,19 @@ describe("OnboardingGate", () => {
     expect(await screen.findByTestId("where")).toHaveTextContent("/m/chats");
   });
 
-  it("sends a not-yet-onboarded user on the forge brand from the phone's chat list to their projects, not the wizard", async () => {
+  it("lets a not-yet-onboarded user open regular chat history on the forge brand", async () => {
     resetShellForTests("forge");
     mockUseCurrentUser.mockReturnValue(notOnboarded);
-    const router = renderAt("/m/chats");
-
-    await waitFor(() => expect(router.state.location.pathname).toBe("/projects"));
+    renderAt("/m/chats");
+    expect(await screen.findByTestId("where")).toHaveTextContent("/m/chats");
     expect(screen.queryByTestId("wizard")).toBeNull();
   });
 
-  it("still onboards a not-yet-onboarded user on the forge brand who opens a chat", async () => {
+  it("delegates forge chat deep links to the shell too", async () => {
     resetShellForTests("forge");
     mockUseCurrentUser.mockReturnValue(notOnboarded);
-    const router = renderAt("/m/chats/c-1");
-
-    await waitFor(() => expect(router.state.location.pathname).toBe("/onboarding"));
+    renderAt("/m/chats/c-1");
+    expect(await screen.findByTestId("where")).toHaveTextContent("/m/chats/c-1");
   });
 });
 

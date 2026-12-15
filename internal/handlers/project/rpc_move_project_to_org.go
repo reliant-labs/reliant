@@ -79,6 +79,9 @@ func (s *Service) MoveProjectToOrg(
 	if err != nil {
 		return nil, projectMoveRefusal(ctx, err)
 	}
+	if project.SystemGeneralChat {
+		return nil, svcerr.FailedPrecondition("regular chats stay in their organization")
+	}
 	if from != req.Msg.GetExpectedFromOrgId() {
 		return nil, svcerr.WithReason(svcerr.FailedPrecondition(
 			"the project is no longer in the organization you moved it from; reload and try again"), ReasonOrgChanged)

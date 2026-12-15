@@ -31,6 +31,15 @@
  * connections (orgs.connections_enabled) adding one is refused with
  * ORG_CONNECTIONS_DISABLED: the section then says so and stops offering it,
  * and the org's existing connections stay listed.
+ *
+ * A key for an integration that can reach any host (generic HTTP) is pinned
+ * to the hosts it may be sent to, fixed when it is made: the row lists them.
+ * One made before pinning has none and is marked "Unpinned", with the date it
+ * stops working once that is scheduled. Either can be replaced by "Duplicate with new hosts", which
+ * opens the connect dialog with its name filled in and the key to paste again.
+ * Every row's menu has "Copy id" (a workflow input names a connection by id);
+ * a pinned row also shows the id, since those are the ones workflows are
+ * granted.
  */
 
 import { useMemo, useState } from "react";
@@ -55,6 +64,7 @@ import { canAdministerMembers } from "@/services/controlPlane/members";
 import type { MyOrg } from "@/services/controlPlane/orgs";
 import { useTriggers } from "@/hooks/trigger-queries";
 import type { Trigger } from "@/hooks/trigger-model";
+import { UNPINNED_REFUSED_FROM, unpinnedNotice } from "@/lib/allowedHosts";
 import { methodsUnavailableHere } from "@/lib/integrationAvailability";
 import { productGroups } from "@/lib/integrationProducts";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
@@ -117,8 +127,22 @@ function connectTargetOf(integration: Integration): ConnectIntegrationTarget {
     integrationId: integration.id,
     displayName: integration.displayName,
     icon: integration.id,
-    connection: { methods: integration.methods, params: integration.params },
+    connection: { methods: integration.methods, params: integration.params, requiresAllowedHosts: integration.requiresAllowedHosts ?? false },
   };
+}
+
+/** "Duplicate with new hosts": a new connection to the same integration, named like the old one. */
+function duplicateTargetOf(integration: Integration, connection: Connection): ConnectIntegrationTarget {
+  return { ...connectTargetOf(integration), duplicateOf: { name: connection.name || integration.displayName } };
+}
+
+/** A pasted-credential connection to an integration that requires hosts, made before it did. */
+export function isUnpinned(connection: Connection, integration: Integration | undefined): boolean {
+  return (
+    !!integration?.requiresAllowedHosts &&
+    (connection.authKind === "api_key" || connection.authKind === "basic") &&
+    (connection.allowedHosts ?? []).length === 0
+  );
 }
 
 const STATUS: Record<Connection["status"], { label: string; variant: "neutral" | "info" | "warning" | "error" }> = {
@@ -221,6 +245,8 @@ export function IntegrationsSettings() {
                     connection={connection}
                     integrationName={nameOf(group.integrationId)}
                     automations={usedBy.get(connection.id) ?? []}
+                    integration={integrationOf(group.integrationId)}
+                    onDuplicate={(integration) => setTarget(duplicateTargetOf(integration, connection))}
                   />
                 ))}
               </ul>
@@ -325,6 +351,8 @@ export function OrgConnectionsSection({
                   automations={usedBy.get(connection.id) ?? []}
                   orgName={org.name}
                   canManage={isAdmin}
+                  integration={connectable.find((integration) => integration.id === group.integrationId)}
+                  onDuplicate={createDisabled ? undefined : (integration) => setTarget(duplicateTargetOf(integration, connection))}
                 />
               ))}
             </ul>
@@ -391,6 +419,8 @@ export function ConnectionRow({
   automations,
   orgName,
   canManage = true,
+  integration,
+  onDuplicate,
 }: {
   connection: Connection;
   integrationName: string;
@@ -399,10 +429,18 @@ export function ConnectionRow({
   orgName?: string;
   /** Whether the caller may change it: always for their own; an org's admins for an org's. */
   canManage?: boolean;
+  /** Its integration as ListIntegrations describes it, when this deployment offers it. */
+  integration?: Integration;
+  /** Opens the connect dialog for a copy with new hosts (an integration that requires hosts). */
+  onDuplicate?: (integration: Integration) => void;
 }) {
   // An org's connection is acted on as that org's, explicitly (owner_org_id).
   const ownerOrgId = connection.ownerKind === "org" ? connection.orgId : undefined;
   const defaultOf = orgName ? `${orgName}'s default` : "your default";
+  // A key pinned to hosts is used only by what is granted it, never as the
+  // integration's default: nothing here offers or describes it as one.
+  const grantsOnly = connection.accessMode === "grants";
+  const isDefault = connection.isDefault && !grantsOnly;
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(connection.name);
   const [removing, setRemoving] = useState(false);
@@ -413,6 +451,9 @@ export function ConnectionRow({
   const status = STATUS[connection.status];
   const label = connection.name || connection.accountLabel || integrationName;
   const used = usedBySentence(automations);
+  const hosts = connection.allowedHosts ?? [];
+  const unpinned = isUnpinned(connection, integration);
+  const duplicable = !!integration?.requiresAllowedHosts && !!onDuplicate && (hosts.length > 0 || unpinned);
 
   const saveName = () => {
     const name = draft.trim();
@@ -431,6 +472,12 @@ export function ConnectionRow({
       },
     );
   };
+
+  const copyId = () =>
+    void navigator.clipboard.writeText(connection.id).then(
+      () => toast.success("Connection id copied"),
+      () => toast.error("Could not copy the connection id", { description: connection.id }),
+    );
 
   const runTest = () =>
     test.mutate(
@@ -454,7 +501,7 @@ export function ConnectionRow({
           .map((a) => a.name)
           .join(", ")}${automations.length > 3 ? ", …" : ""}) and will stop working until it gets another connection.`
       : "No automation names it.",
-    connection.isDefault ? `Steps that use ${defaultOf} ${integrationName} connection will have none until you pick another.` : "",
+    isDefault ? `Steps that use ${defaultOf} ${integrationName} connection will have none until you pick another.` : "",
     `Reliant revokes it at ${integrationName} where it can, and forgets the credential.`,
   ]
     .filter(Boolean)
@@ -505,9 +552,32 @@ export function ConnectionRow({
         ) : (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="truncate text-sm font-medium text-foreground">{label}</span>
-            {connection.isDefault && <WorkflowBadge label="Default" variant="info" />}
+            {isDefault && <WorkflowBadge label="Default" variant="info" />}
             <WorkflowBadge label={status.label} variant={status.variant} />
+            {unpinned && <WorkflowBadge label="Unpinned" variant="warning" testId={`connection-unpinned-${connection.id}`} />}
           </div>
+        )}
+        {hosts.length > 0 && (
+          <p className="mt-0.5 text-xs text-muted-foreground" data-testid={`connection-hosts-${connection.id}`}>
+            Only sent to{" "}
+            {hosts.map((host, i) => (
+              <span key={host}>
+                {i > 0 && ", "}
+                <code className="break-all font-mono text-foreground">{host}</code>
+              </span>
+            ))}
+          </p>
+        )}
+        {hosts.length > 0 && (
+          <p className="mt-0.5 break-all font-mono text-xs text-muted-foreground" data-testid={`connection-id-${connection.id}`}>
+            id {connection.id}
+          </p>
+        )}
+        {unpinned && (
+          <p className="mt-0.5 text-xs text-warning-ink">
+            {unpinnedNotice(UNPINNED_REFUSED_FROM)}
+            {canManage && duplicable ? " Use “Duplicate with new hosts”." : ""}
+          </p>
         )}
         <p className="mt-0.5 text-xs text-muted-foreground">
           {[
@@ -523,7 +593,8 @@ export function ConnectionRow({
         )}
         <p className="mt-0.5 text-xs text-muted-foreground" title={automations.map((a) => a.name).join(", ") || undefined}>
           {used || "No automation names it"}.
-          {connection.isDefault && ` Steps that name only ${integrationName} use it.`}
+          {isDefault && ` Steps that name only ${integrationName} use it.`}
+          {grantsOnly && " Only workflows granted it can use it."}
         </p>
       </div>
       {!renaming && canManage && (
@@ -535,7 +606,11 @@ export function ConnectionRow({
             label={`More actions for ${label}`}
             actions={[
               { label: "Rename", onSelect: () => setRenaming(true) },
-              ...(connection.isDefault
+              { label: "Copy id", onSelect: copyId },
+              ...(duplicable && integration && onDuplicate
+                ? [{ label: "Duplicate with new hosts", onSelect: () => onDuplicate(integration) }]
+                : []),
+              ...(connection.isDefault || grantsOnly
                 ? []
                 : [
                     {
@@ -553,6 +628,12 @@ export function ConnectionRow({
               { label: "Remove…", destructive: true, onSelect: () => setRemoving(true) },
             ]}
           />
+        </div>
+      )}
+      {/* A member can't change an org's connection, but may still name it in a workflow. */}
+      {!renaming && !canManage && (
+        <div className="flex shrink-0 items-center">
+          <RowMenu label={`More actions for ${label}`} actions={[{ label: "Copy id", onSelect: copyId }]} />
         </div>
       )}
       <ConfirmationDialog

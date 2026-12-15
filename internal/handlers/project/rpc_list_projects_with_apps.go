@@ -91,6 +91,11 @@ func (s *Service) ListProjectsWithApps(
 		<-appsDone
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list the projects' forge apps"))
 	}
+	ownedByProject, err := s.ownedApps(ctx, ids)
+	if err != nil {
+		<-appsDone
+		return nil, err
+	}
 	// Where a project is checked out is its owner's to see, never a viewer's.
 	checkouts, err := s.deps.Repo.ListProjectDaemonsForProjects(ctx, ownedIDs)
 	if err != nil {
@@ -121,8 +126,19 @@ func (s *Service) ListProjectsWithApps(
 	// same NOT_HOSTED whatever the org deploys, no ProjectApp carries hosted
 	// metadata, and no app-only row is listed, so a caller without
 	// deploy:read learns nothing about the org's apps.
-	links, unlinked := linkProjectApps(refs, hosted.apps, hosted.state == pb.HostedAppsState_HOSTED_APPS_STATE_OK)
-	unlinked = withoutDeletedProjectsApps(unlinked, deleted, reposByProject, appsByRepo)
+	appsKnown := hosted.state == pb.HostedAppsState_HOSTED_APPS_STATE_OK
+	// The apps each project owns by its stored link join its forge.yamls'
+	// (withOwnedApps), so an app it owns is listed under it, not as an
+	// app without code.
+	owned := make([]map[string]bool, len(listed))
+	ownRemotes := make([]string, len(listed))
+	for i, l := range listed {
+		owned[i] = ownedByProject[l.project.ID]
+		ownRemotes[i] = ownRemote(l.project, reposByProject[l.project.ID])
+	}
+	refs = withOwnedApps(refs, owned, ownRemotes, hosted.apps, appsKnown)
+	links, unlinked := linkProjectApps(refs, hosted.apps, appsKnown)
+	unlinked = withoutDeletedProjectsApps(unlinked, deleted, reposByProject, appsByRepo, ownedByProject)
 
 	out := &pb.ListProjectsWithAppsResponse{
 		OrgId:           orgID,
@@ -150,7 +166,7 @@ func (s *Service) ListProjectsWithApps(
 			entry.Repos = append(entry.Repos, summary)
 		}
 		for j, ref := range refs[i] {
-			app := &pb.ProjectApp{Name: ref.Name, RepoId: ref.RepoID, Subpath: ref.Subpath, Link: links[i][j].Link}
+			app := &pb.ProjectApp{Name: ref.Name, RepoId: ref.RepoID, Subpath: ref.Subpath, Link: links[i][j].Link, Owns: ref.Owns}
 			if links[i][j].Hosted != nil {
 				app.Hosted = hostedAppToProto(links[i][j].Hosted)
 			}
@@ -272,13 +288,14 @@ func (s *Service) projectsWithAppsDeleted(ctx context.Context, userID string, sc
 }
 
 // withoutDeletedProjectsApps is unlinked less the apps a project scheduled
-// for deletion holds. Deleting a project takes it out of every list at once
+// for deletion holds: names in its forge.yamls, or owns by its stored link
+// (owned, by project id). Deleting a project takes it out of every list at once
 // (rpc_delete_project.go), and its apps go with it: an app it held is not
 // listed again as an app without code here, under the name the project
 // just had, while the project can still be restored. The apps themselves
 // are untouched; deleting one is its own act (control-plane
 // ScheduleAppDeletion).
-func withoutDeletedProjectsApps(unlinked []controlplane.HostedApp, deleted []*core.Project, reposByProject map[string][]*core.Repo, appsByRepo map[string][]core.RepoForgeApp) []controlplane.HostedApp {
+func withoutDeletedProjectsApps(unlinked []controlplane.HostedApp, deleted []*core.Project, reposByProject map[string][]*core.Repo, appsByRepo map[string][]core.RepoForgeApp, owned map[string]map[string]bool) []controlplane.HostedApp {
 	if len(deleted) == 0 || len(unlinked) == 0 {
 		return unlinked
 	}
@@ -286,6 +303,9 @@ func withoutDeletedProjectsApps(unlinked []controlplane.HostedApp, deleted []*co
 	for _, p := range deleted {
 		for _, ref := range projectAppRefs(p, reposByProject[p.ID], appsByRepo) {
 			held[ref.Name] = true
+		}
+		for name := range owned[p.ID] {
+			held[name] = true
 		}
 	}
 	out := unlinked[:0:0]
@@ -295,6 +315,43 @@ func withoutDeletedProjectsApps(unlinked []controlplane.HostedApp, deleted []*co
 		}
 	}
 	return out
+}
+
+// ownedApps is the names of the apps each of projectIDs owns by a valid
+// stored link (project_hosted_apps), by project id; none without AppLinks.
+func (s *Service) ownedApps(ctx context.Context, projectIDs []string) (map[string]map[string]bool, error) {
+	if s.deps.AppLinks == nil || len(projectIDs) == 0 {
+		return nil, nil
+	}
+	links, err := s.deps.AppLinks.ListProjectHostedAppLinks(ctx, projectIDs)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list the apps the projects own"))
+	}
+	out := make(map[string]map[string]bool)
+	for _, l := range links {
+		if out[l.ProjectID] == nil {
+			out[l.ProjectID] = map[string]bool{}
+		}
+		out[l.ProjectID][l.AppName] = true
+	}
+	return out, nil
+}
+
+// ownRemote is the canonical remote of the project's own repository
+// (ownRepoID), or of the project itself when it has no repository; "" when
+// neither has a shareable one.
+func ownRemote(p *core.Project, repos []*core.Repo) string {
+	if own := ownRepoID(repos); own != "" {
+		for _, r := range repos {
+			if r.ID == own {
+				return repoRemote(p, r)
+			}
+		}
+	}
+	if len(repos) == 0 && p.RemoteURL != nil {
+		return forgeRemote(*p.RemoteURL)
+	}
+	return ""
 }
 
 // hostedApps reads the org's apps as the caller. It never fails the list:

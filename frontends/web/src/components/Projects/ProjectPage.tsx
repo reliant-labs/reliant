@@ -33,6 +33,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useRouter } from "@tanstack/react-router";
 import { AlertTriangle, ExternalLink, FolderGit2, Globe, HardDrive, MessageSquare, SquarePen, Users } from "lucide-react";
 
+import { userMessage } from "@reliantlabs/forge-web-runtime";
+
 import AlertBanner from "@/components/forge-ui/alert_banner";
 import Button from "@/components/forge-ui/button";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
@@ -46,7 +48,7 @@ import { orgFreePath } from "@/lib/paths/org";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import { toast } from "@/lib/toast-manager";
 import { cn } from "@/lib/utils";
-import { linkLabel, type AppChipModel, type CatalogCheckout, type ProjectCatalogRow } from "@/services/projects/catalog";
+import { hasNoCodeYet, linkLabel, type AppChipModel, type CatalogCheckout, type ProjectCatalogRow } from "@/services/projects/catalog";
 import { openNewChat } from "@/store/openChat";
 import { useProjectStore, type Project } from "@/store/projectStore";
 
@@ -106,7 +108,7 @@ export function ProjectPageBody({ tab }: { tab: Tab }) {
       <AlertBanner
         variant="error"
         title="Couldn’t load this project"
-        message={error.message || "The server did not answer."}
+        message={userMessage(error, "The server did not answer.")}
         action={{ label: "Try again", onClick: refetch }}
       />
     );
@@ -373,7 +375,9 @@ function CodePanel({ row }: { row: ProjectCatalogRow }) {
   return (
     <Panel title="Code" testId="project-code">
       {row.repos.length === 0 ? (
-        <PanelNote>{row.shared ? "Its repositories are its owner’s." : row.project.path || "No repository found yet."}</PanelNote>
+        <PanelNote>
+          {row.shared ? "Its repositories are its owner’s." : hasNoCodeYet(row) ? "No code on a machine yet." : row.project.path || "No repository found yet."}
+        </PanelNote>
       ) : (
         <ul className="divide-y divide-border-subtle">
           {row.repos.map((repo) => {

@@ -5,12 +5,37 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
+
+func TestTestCloneResourceTimeout(t *testing.T) {
+	const diagnostic = `pgtest: clone template seed into scratch: CREATE DATABASE "scratch" TEMPLATE "seed" STRATEGY = FILE_COPY did not finish within 2m0s on the shared embedded postgres at localhost:33035 (data dir /tmp/pgtest); its backend was waiting on IO/CopyFileRead for 167s in state "active" (set FORGE_TEST_CREATE_TIMEOUT to wait longer): %w`
+	for _, tt := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"copy capacity", fmt.Errorf(diagnostic, context.Canceled), true},
+		{"wrapped", fmt.Errorf("template: %w", fmt.Errorf(diagnostic, context.Canceled)), true},
+		{"running backend", fmt.Errorf(strings.ReplaceAll(diagnostic, "IO/CopyFileRead", "nothing (running)"), context.Canceled), true},
+		{"migration cancellation", fmt.Errorf("migrate: %w", context.Canceled), false},
+		{"deadline", context.DeadlineExceeded, false},
+		{"copy error", fmt.Errorf(diagnostic, errors.New("disk error")), false},
+		{"external server", fmt.Errorf(strings.ReplaceAll(diagnostic, "the shared embedded postgres", "the FORGE_TEST_POSTGRES_URL server"), context.Canceled), false},
+		{"empty database", fmt.Errorf(strings.ReplaceAll(diagnostic, ` TEMPLATE "seed"`, ""), context.Canceled), false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := testCloneResourceTimeout(tt.err); got != tt.want {
+				t.Fatalf("testCloneResourceTimeout(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
 
 // The harness's contract: every test gets a database of its own, in every
 // tier (-short included), from pgtest's server — and DATABASE_URL, which is

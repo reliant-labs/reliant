@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
@@ -128,7 +129,7 @@ func TestListWorktrees_ArchivedRowsPreventRepair(t *testing.T) {
 // legacyListRepository keeps the daemon read on the store, including when
 // the repository facade no longer exposes it.
 type legacyListRepository struct {
-	*db.Repo
+	rowreads.Repo
 }
 
 func (r legacyListRepository) GetDaemon(ctx context.Context, id string) (*db.Daemon, error) {
@@ -154,7 +155,7 @@ func TestListWorktrees_RepairsLegacyProjectAfterMigrations(t *testing.T) {
 		ID: projectID, UserID: userID, Name: "legacy", Path: "/work/legacy",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(listWorktreeDeps(legacyListRepository{Repo: repo})))
+	svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(listWorktreeDeps(legacyListRepository{Repo: rowreads.WithRepo(repo)})))
 	resp, err := svc.ListWorktrees(ctx, connect.NewRequest(&reliantv1.ListWorktreesRequest{ProjectId: projectID}))
 	require.NoError(t, err)
 	require.Len(t, resp.Msg.Worktrees, 1)

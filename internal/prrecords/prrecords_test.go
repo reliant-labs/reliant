@@ -313,3 +313,24 @@ func TestProjectorHeadRepository(t *testing.T) {
 		}
 	}
 }
+
+// TestNewRefusesHalfThePipelineStores: the pipeline projection reads the
+// enrolment through Pipeline and writes pr_pipeline through PRPipelines, so a
+// projector given only one of them is a wiring mistake, refused when it is
+// built rather than on the first enrolled PR's event.
+func TestNewRefusesHalfThePipelineStores(t *testing.T) {
+	for name, d := range map[string]Deps{
+		"Pipeline only":    {Store: &MockStore{}, Scope: NewScope(nil), Pipeline: &MockPipelineStore{}},
+		"PRPipelines only": {Store: &MockStore{}, Scope: NewScope(nil), PRPipelines: &MockPRPipelineStore{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Fatal("New built a projector with half the pipeline stores")
+				}
+			}()
+			New(d)
+		})
+	}
+	New(Deps{Store: &MockStore{}, Scope: NewScope(nil), Pipeline: &MockPipelineStore{}, PRPipelines: &MockPRPipelineStore{}})
+}
