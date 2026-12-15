@@ -91,7 +91,7 @@ func (m *MockService) ScanCalls() []MockServiceScanCall {
 var _ Service = (*MockService)(nil)
 
 // forge:section MockStore
-// forge:hash=73121baeb98a5e3cb85de72c1c86e4db73debcc4688d14048b3d6bed2680e2b6
+// forge:hash=650e13efbdcd74d2ea0ebcc02dd62ee55cf59115873c6197bf27dcd9e9deae40
 
 // MockStore is a test mock for the Store interface.
 //
@@ -104,7 +104,6 @@ type MockStore struct {
 	contractkit.Recorder
 	WithDuePRPipelinesAfterFunc   func(context.Context, time.Time, int, *core.PRPipeline, func([]core.DuePRPipeline) error) (*core.PRPipeline, error)
 	ListEnabledTriggersOfKindFunc func(context.Context, core.TriggerKind) ([]*core.Trigger, error)
-	GetTriggerEventByDedupeFunc   func(context.Context, core.TriggerEventKind, string) (*core.TriggerEvent, error)
 }
 
 // WithDuePRPipelinesAfter records the call and delegates to WithDuePRPipelinesAfterFunc when set.
@@ -123,15 +122,6 @@ func (m *MockStore) ListEnabledTriggersOfKind(ctx context.Context, kind core.Tri
 		return m.ListEnabledTriggersOfKindFunc(ctx, kind)
 	}
 	return nil, contractkit.MockNotSet("MockStore", "ListEnabledTriggersOfKind")
-}
-
-// GetTriggerEventByDedupe records the call and delegates to GetTriggerEventByDedupeFunc when set.
-func (m *MockStore) GetTriggerEventByDedupe(ctx context.Context, kind core.TriggerEventKind, dedupeKey string) (*core.TriggerEvent, error) {
-	m.Recorder.Record("GetTriggerEventByDedupe", ctx, kind, dedupeKey)
-	if m.GetTriggerEventByDedupeFunc != nil {
-		return m.GetTriggerEventByDedupeFunc(ctx, kind, dedupeKey)
-	}
-	return nil, contractkit.MockNotSet("MockStore", "GetTriggerEventByDedupe")
 }
 
 // MockStoreWithDuePRPipelinesAfterCall is one recorded call of MockStore.WithDuePRPipelinesAfter, one
@@ -180,9 +170,36 @@ func (m *MockStore) ListEnabledTriggersOfKindCalls() []MockStoreListEnabledTrigg
 	return out
 }
 
-// MockStoreGetTriggerEventByDedupeCall is one recorded call of MockStore.GetTriggerEventByDedupe, one
+// Compile-time check.
+var _ Store = (*MockStore)(nil)
+
+// forge:section MockEventStore
+// forge:hash=23268142873f53d4fb13d78517c87b4f48db90bae3eb38c0973bf32ba4082244
+
+// MockEventStore is a test mock for the EventStore interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockEventStore.<Method>Func not set" error.
+type MockEventStore struct {
+	contractkit.Recorder
+	GetTriggerEventByDedupeFunc func(context.Context, core.TriggerEventKind, string) (*core.TriggerEvent, error)
+}
+
+// GetTriggerEventByDedupe records the call and delegates to GetTriggerEventByDedupeFunc when set.
+func (m *MockEventStore) GetTriggerEventByDedupe(ctx context.Context, kind core.TriggerEventKind, dedupeKey string) (*core.TriggerEvent, error) {
+	m.Recorder.Record("GetTriggerEventByDedupe", ctx, kind, dedupeKey)
+	if m.GetTriggerEventByDedupeFunc != nil {
+		return m.GetTriggerEventByDedupeFunc(ctx, kind, dedupeKey)
+	}
+	return nil, contractkit.MockNotSet("MockEventStore", "GetTriggerEventByDedupe")
+}
+
+// MockEventStoreGetTriggerEventByDedupeCall is one recorded call of MockEventStore.GetTriggerEventByDedupe, one
 // field per parameter.
-type MockStoreGetTriggerEventByDedupeCall struct {
+type MockEventStoreGetTriggerEventByDedupeCall struct {
 	Ctx       context.Context
 	Kind      core.TriggerEventKind
 	DedupeKey string
@@ -190,10 +207,10 @@ type MockStoreGetTriggerEventByDedupeCall struct {
 
 // GetTriggerEventByDedupeCalls returns every recorded GetTriggerEventByDedupe call, oldest first, with
 // its arguments typed. It reads the same log as Calls("GetTriggerEventByDedupe").
-func (m *MockStore) GetTriggerEventByDedupeCalls() []MockStoreGetTriggerEventByDedupeCall {
-	var out []MockStoreGetTriggerEventByDedupeCall
+func (m *MockEventStore) GetTriggerEventByDedupeCalls() []MockEventStoreGetTriggerEventByDedupeCall {
+	var out []MockEventStoreGetTriggerEventByDedupeCall
 	for _, c := range m.Recorder.Calls("GetTriggerEventByDedupe") {
-		var r MockStoreGetTriggerEventByDedupeCall
+		var r MockEventStoreGetTriggerEventByDedupeCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Kind, _ = c.Args[1].(core.TriggerEventKind)
 		r.DedupeKey, _ = c.Args[2].(string)
@@ -203,7 +220,7 @@ func (m *MockStore) GetTriggerEventByDedupeCalls() []MockStoreGetTriggerEventByD
 }
 
 // Compile-time check.
-var _ Store = (*MockStore)(nil)
+var _ EventStore = (*MockEventStore)(nil)
 
 // forge:section MockIntake
 // forge:hash=fd381b8000ddd134ae52a5347a738760230a6e5ca7cdce10be72f74b48cf87bf

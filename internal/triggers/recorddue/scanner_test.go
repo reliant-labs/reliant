@@ -12,6 +12,7 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/triggers/recorddue"
@@ -87,7 +88,9 @@ func (h *harness) activation(id, org string) {
 
 func (h *harness) scanner() recorddue.Service {
 	intake := triggers.NewIntake(triggers.NewStores(h.env.Repo), h.starter, "test-queue")
-	return recorddue.New(recorddue.Deps{Store: h.env.Repo, Intake: intake})
+	return recorddue.New(recorddue.Deps{
+		Store: store.NewRecordDueExtStore(h.env.Repo.ORM()), Events: store.NewTriggerEventExtStore(h.env.Repo.ORM()), Intake: intake,
+	})
 }
 
 func (h *harness) events() []map[string]any {
