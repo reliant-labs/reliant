@@ -127,7 +127,9 @@ const toolResultFlushTimeout = 5 * time.Second
 
 // PublishToolResult publishes resp to its request's result subject and returns
 // once the NATS server has it. A result too large even to chunk is replaced by
-// the same structured RESPONSE_TOO_LARGE error the bridge sends.
+// the same structured RESPONSE_TOO_LARGE error the bridge sends. The result
+// carries ctx's trace context, which the waiting worker links its dispatch to
+// (linkForeignReply).
 func (p *ToolResultPublisher) PublishToolResult(ctx context.Context, userID, daemonID string, resp *ToolExecutionResponse) error {
 	if p == nil || p.nc == nil {
 		return errors.New("no NATS connection to publish tool results on")
@@ -140,12 +142,12 @@ func (p *ToolResultPublisher) PublishToolResult(ctx context.Context, userID, dae
 	if err != nil {
 		return fmt.Errorf("marshal tool result: %w", err)
 	}
-	if _, err := publishReply(p.nc, subject, data); err != nil {
+	if _, err := publishReply(ctx, p.nc, subject, data); err != nil {
 		if !errors.Is(err, errReplyExceedsAbsoluteCap) {
 			return fmt.Errorf("publish tool result: %w", err)
 		}
 		tooLarge, _ := json.Marshal(oversizeToolResult(resp.RequestID, len(data)))
-		if err := p.nc.Publish(subject, tooLarge); err != nil {
+		if err := publishTraced(ctx, p.nc, subject, tooLarge); err != nil {
 			return fmt.Errorf("publish oversize-result error: %w", err)
 		}
 	}
