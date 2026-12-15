@@ -98,7 +98,10 @@ export function useOrganizationCostSummary(orgId: string | null) {
 
 /** One project's hosting cost this month (BillingService.GetProjectCost): the project shell's Usage page. */
 export function useProjectCost(orgId: string | null | undefined, projectId: string | null | undefined) {
-  return useGetProjectCost({ orgId: orgId ?? "", projectId: projectId ?? "" }, projectCostOptions(orgId, projectId));
+  return useGetProjectCost(
+    { orgId: orgId ?? "", projectId: projectId ?? "" },
+    { enabled: !!orgId && !!projectId, staleTime: 60_000, retry: false },
+  );
 }
 
 /**
@@ -110,12 +113,10 @@ export function useProjectCost(orgId: string | null | undefined, projectId: stri
 export function useProjectCosts(orgId: string | null | undefined, projectIds: readonly (string | null)[]) {
   return useQueries({
     queries: projectIds.map((projectId) =>
-      billingServiceQueries.getProjectCost({ orgId: orgId ?? "", projectId: projectId ?? "" }, projectCostOptions(orgId, projectId)),
+      billingServiceQueries.getProjectCost(
+        { orgId: orgId ?? "", projectId: projectId ?? "" },
+        { enabled: !!orgId && !!projectId, staleTime: 60_000, retry: false },
+      ),
     ),
   });
-}
-
-/** The options useProjectCost and useProjectCosts read with. */
-function projectCostOptions(orgId: string | null | undefined, projectId: string | null | undefined) {
-  return { enabled: !!orgId && !!projectId, staleTime: 60_000, retry: false } as const;
 }
