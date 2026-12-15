@@ -407,7 +407,7 @@ func TestPlaywrightFailsClosedInAggregation(t *testing.T) {
 		run := func(playwright string) bool {
 			ok, out := ciShell(t, guard.Run, map[string]string{"RESULTS": needsJSON(map[string]string{
 				"lanes": "success", "release-gate": "success", "web-bundle": "success",
-				"playwright": playwright, "electron-package": "success",
+				"playwright": playwright, "electron-package": "success", "sdk-replace": "success",
 			})})
 			if !ok && !strings.Contains(out, "playwright: "+playwright) {
 				t.Errorf("playwright=%s: guard failed without naming the lane:\n%s", playwright, out)
