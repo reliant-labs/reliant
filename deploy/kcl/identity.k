@@ -38,7 +38,7 @@ API_WORKLOAD = "reliant-api-server"
 # redirects to the broker's own oidc_redirect_uri.
 DESKTOP_HANDOFF_REDIRECTS = "http://127.0.0.1/callback"
 
-for_env = lambda env: str, runtime: forge.IdentityOnHost -> forge.ManagedIdentity {
+for_env = lambda env: str, runtime: forge.OnHosted | forge.IdentityOnHost -> forge.ManagedIdentity {
     IDENTITY | {
         runtime = runtime
         applications = [forge.IdentityApplication {name = "${env}:api", workload = API_WORKLOAD}]
