@@ -235,7 +235,7 @@ func ormOf(repo any) *orm.Client {
 func init() {
 	fixtureQuestionResolver = func(repo Repository) QuestionResolver {
 		if client := ormOf(repo); client != nil {
-			return questions.New(store.NewQuestionExtStore(client), activityOf(repo), updatesOf(repo))
+			return questions.New(store.NewQuestionExtStore(client), store.NewChatsWithActivityExtStore(client), activityOf(repo), updatesOf(repo))
 		}
 		return &MockQuestionResolver{}
 	}
@@ -256,6 +256,9 @@ func activityOf(repo any) questions.ChatActivity {
 type noUpdates struct{}
 
 func (noUpdates) EmitQuestionUpdate(context.Context, string, core.QuestionUpdate) error { return nil }
+func (noUpdates) EmitUserRefetch(context.Context, string, core.RefetchType, core.RefetchOpts) error {
+	return nil
+}
 
 // updatesOf is the repository's chat-update writer, or none.
 func updatesOf(repo any) questions.Updates {
