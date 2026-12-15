@@ -5,16 +5,18 @@ import (
 	"context"
 	"testing"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/planning"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 func newService(t *testing.T, plans *planning.MockPlans, tasks *planning.MockTasks) planning.Service {
 	t.Helper()
-	svc, err := planning.New(planning.Deps{Plans: plans, Tasks: tasks, Dependencies: &planning.MockDependencies{}})
+	svc, err := planning.New(planning.Deps{Logger: testkit.Logger(t), Config: &config.Config{}, Plans: plans, Tasks: tasks, Dependencies: &planning.MockDependencies{}})
 	require.NoError(t, err)
 	return svc
 }

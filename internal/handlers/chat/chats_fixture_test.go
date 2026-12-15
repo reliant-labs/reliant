@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // A fixture that builds a Service without naming Deps.Chats reads chats
@@ -108,6 +110,8 @@ func init() {
 		}
 		if client := ormOf(repo); client != nil {
 			svc, err := planning.New(planning.Deps{
+				Logger:       slog.New(slog.DiscardHandler),
+				Config:       &config.Config{},
 				Plans:        store.NewPlanExtStore(client),
 				Tasks:        store.NewTaskExtStore(client),
 				Dependencies: store.NewTaskDependencyExtStore(client),
