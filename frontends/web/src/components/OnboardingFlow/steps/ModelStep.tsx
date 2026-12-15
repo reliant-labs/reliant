@@ -541,7 +541,9 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          {/* One column on a phone: two 150px tiles squeezed each name onto
+              two lines and the subscription hint onto four. */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="onboarding-provider-grid">
             {orderedProviders.map((item) => {
               const needsLocalHelper =
                 isRedirectOAuthProvider(item.usesOAuth) && !localMachineConnected;
@@ -585,7 +587,7 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
                     {needsLocalHelper && (
                       <span
                         id={hintId}
-                        className="block text-2xs leading-snug text-muted-foreground"
+                        className="block text-meta leading-snug text-muted-foreground"
                       >
                         {SUBSCRIPTION_NEEDS_LOCAL_HINT}
                       </span>
