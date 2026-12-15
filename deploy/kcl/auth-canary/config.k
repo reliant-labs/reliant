@@ -73,7 +73,7 @@ preview_url_config: config_gen.PreviewURLConfig = {}
 # env, so every role takes its self-hosted path.
 server_process_config: config_gen.ServerProcessConfig = {
     temporal = {
-        host = "canary-temporal"
+        host = "127.0.0.1"
         port = 7233
         namespace = "reliant"
     }

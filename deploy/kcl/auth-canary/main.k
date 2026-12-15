@@ -13,8 +13,8 @@ Supabase project only, budget $100, torn down by 2026-12-29).
 WHAT RUNS. Sign-in only: reliant-api-server (the login broker on /auth/* and
 every RPC), its migration, and the web app with AUTH_PROVIDER=forge, served
 on one origin (/_api/@reliant). The API cannot boot without NATS and Temporal,
-which Reliant Cloud does not offer, so each runs as a small in-memory server
-built from its upstream image into the org registry (deploy/auth-canary/).
+which Reliant Cloud does not offer, so each runs in memory as a sidecar of the
+API, from its upstream image rebuilt into the org registry (deploy/auth-canary/).
 No worker, gateway, daemons or product control plane: chats do not run here.
 
 IDENTITY. deploy/kcl/identity.k on the control plane's shared identity
@@ -68,12 +68,38 @@ _migrate = wl.migrate | _hosted_only | {
     runtime = forge.OnHosted {}
 }
 
+# NATS and the Temporal dev server run as native SIDECARS of the API, on
+# 127.0.0.1: a hosted namespace denies egress between workloads (only DNS,
+# the public internet, its databases and key-value stores are allowed), so a
+# sibling workload is unreachable. The images are deploy/auth-canary/*.Dockerfile,
+# pushed to the org registry by release canary-20261215b and pinned by digest.
+_REGISTRY = "registry.reliantapi.com/55949942-3ee9-4cfc-bb7c-817bdba75186/reliant"
+
+_nats = fw.Container {
+    name = "nats"
+    image = _REGISTRY + "/canary-nats@sha256:405a07ea00a3afe84e4d3407fce5392644784dd960ce77697067814b6093aad9"
+    args = ["--jetstream", "--store_dir", "/tmp/jetstream", "--addr", "127.0.0.1", "--port", "4222"]
+    native = True
+    probes = fw.Probes {tcp = True, port = 4222}
+    resources = _size(125)
+}
+
+_temporal = fw.Container {
+    name = "temporal"
+    image = _REGISTRY + "/canary-temporal@sha256:190029862d978261e4b8838956a96125a8b8fba738af699d8b3fc3413472546d"
+    args = ["server", "start-dev", "--ip", "127.0.0.1", "--port", "7233", "--headless", "--namespace", "reliant", "--log-level", "warn"]
+    native = True
+    probes = fw.Probes {tcp = True, port = 7233, initialDelaySeconds = 5}
+    resources = _size(250)
+}
+
 _api = wl.api_server | _hosted_only | {
     image = "reliant"
     resources = _size(250)
+    sidecars = [_nats, _temporal]
     env = {
         DATABASE_URL = forge.DatabaseRef {name = _db.name}
-        NATS_URL = "nats://canary-nats:4222"
+        NATS_URL = "nats://127.0.0.1:4222"
         RELIANT_VAULT_KEY = forge.ManagedSecret {name = "RELIANT_VAULT_KEY"}
         AUTH_API_KEY = forge.ManagedSecret {name = "AUTH_API_KEY"}
         PUBLIC_URL = forge.WorkloadURL {workload = "web"}
@@ -81,30 +107,6 @@ _api = wl.api_server | _hosted_only | {
     runtime = forge.OnHosted {}
 }
 _api = _api | {env = _env(_api)}
-
-_nats = fw.Workload {
-    name = "canary-nats"
-    kind = "service"
-    image = "canary-nats"
-    build = forge.DockerBuild {dockerfile = "deploy/auth-canary/nats.Dockerfile", context = "deploy/auth-canary"}
-    ports = [fw.Port {name = "client", port = 4222}]
-    # Neither server speaks HTTP: forge's default /readyz probe would fail
-    # them forever, so they are probed by TCP connect.
-    probes = fw.Probes {tcp = True, port = 4222}
-    resources = _size(125)
-    runtime = forge.OnHosted {}
-}
-
-_temporal = fw.Workload {
-    name = "canary-temporal"
-    kind = "service"
-    image = "canary-temporal"
-    build = forge.DockerBuild {dockerfile = "deploy/auth-canary/temporal.Dockerfile", context = "deploy/auth-canary"}
-    ports = [fw.Port {name = "grpc", port = 7233}]
-    probes = fw.Probes {tcp = True, port = 7233, initialDelaySeconds = 5}
-    resources = _size(250)
-    runtime = forge.OnHosted {}
-}
 
 _web = forge.Frontend {
     name = "web"
@@ -135,7 +137,7 @@ output = forge.render(forge.Bundle {
     env = "auth-canary"
     control_plane = forge.ControlPlane {}
     databases = [_db]
-    workloads = [_migrate, _api, _nats, _temporal]
+    workloads = [_migrate, _api]
     frontends = [_web]
     identity = _identity
     secret_provider = forge.HostedSecrets {}
