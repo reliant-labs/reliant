@@ -86,7 +86,7 @@ func NewMergeQueue(d MergeQueueDeps) (*MergeQueue, error) {
 		return nil, fmt.Errorf("merge queue: %w", err)
 	}
 	land, err := lander.New(lander.Deps{
-		Store: pipelinestore.WithRepo(d.DB), Credentials: clients, Verifier: mergequeue.GateVerifier{Gate: gate}, Logger: logger,
+		Store: pipelinestore.WithRepo(d.DB), PRs: store.NewPipelinePrExtStore(d.DB.ORM()), Credentials: clients, Verifier: mergequeue.GateVerifier{Gate: gate}, Logger: logger,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("merge queue: %w", err)
@@ -100,7 +100,10 @@ func NewMergeQueue(d MergeQueueDeps) (*MergeQueue, error) {
 		return nil, fmt.Errorf("merge queue: %w", err)
 	}
 	scheduler, err := mergequeue.New(mergequeue.Deps{
-		Store: pipelinestore.WithRepo(d.DB), Leader: mergequeue.AdvisoryLeader{Locks: locks},
+		Store:      pipelinestore.WithRepo(d.DB),
+		PRs:        store.NewPipelinePrExtStore(d.DB.ORM()),
+		Decisions:  store.NewPipelineDecisionExtStore(d.DB.ORM()),
+		Leader:     mergequeue.AdvisoryLeader{Locks: locks},
 		Refs:       mergequeue.ClientRefs{Clients: queueGitHub{clients: clients}},
 		Builder:    builder,
 		Gate:       gate,

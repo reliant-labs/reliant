@@ -51,7 +51,9 @@ func refuse(code, format string, args ...any) Refusal {
 // admission decides §3.1's queue.admissible(pr, head) from DB state and the
 // repository's resolved config.
 type admission struct {
-	store Store
+	store     Store
+	prs       PRs
+	decisions Decisions
 	// auth decides the land capability in mode on; nil grants nothing.
 	auth grants.Authorizer
 	now  func() time.Time
@@ -72,7 +74,7 @@ func (a admission) admit(ctx context.Context, repo *core.PipelineRepo, cfg confi
 	case rec.HeadSHA != head:
 		return refuse(RefuseHeadMoved, "the PR's head is %s, not %s", rec.HeadSHA, head), nil
 	}
-	v, err := a.store.LatestPRHeadVerdict(ctx, rec.ID, head)
+	v, err := a.prs.LatestPRHeadVerdict(ctx, rec.ID, head)
 	if err != nil {
 		return Refusal{}, err
 	}
@@ -88,7 +90,7 @@ func (a admission) admit(ctx context.Context, repo *core.PipelineRepo, cfg confi
 		}
 	}
 	now := a.now()
-	hold, err := a.store.ActivePipelineHold(ctx, rec.ID, now)
+	hold, err := a.decisions.ActivePipelineHold(ctx, rec.ID, now)
 	if err != nil {
 		return Refusal{}, err
 	}
@@ -151,7 +153,7 @@ func (a admission) unmetDecisions(ctx context.Context, cfg config.Resolved, rec 
 	if len(required) == 0 {
 		return nil, nil
 	}
-	decisions, err := a.store.ActivePipelineDecisionsFor(ctx, core.PipelineDecisionSubjectPRHead, rec.ID, head, now)
+	decisions, err := a.decisions.ActivePipelineDecisionsFor(ctx, core.PipelineDecisionSubjectPRHead, rec.ID, head, now)
 	if err != nil {
 		return nil, err
 	}
