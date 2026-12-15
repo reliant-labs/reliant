@@ -143,6 +143,13 @@ var projectMergeColumns = []projectMergeColumn{
 		},
 	},
 	{
+		table: "project_hosted_apps", column: "project_id", policy: projectMergeMove,
+		why: "The apps the source owns are the target's: a link is one per app (org, name), so none collides, " +
+			"and the merged projects share their org.",
+		steps: []string{`UPDATE project_hosted_apps SET project_id = ?1, updated_at = NOW() WHERE project_id = ?0`},
+		other: true,
+	},
+	{
 		table: "worktrees", column: "project_id", policy: projectMergeMove,
 		why: "Branch worktrees move, archived ones included, so every chat keeps its worktree row. A live " +
 			"name the target already uses is renamed with a suffix (the path and branch on disk are " +

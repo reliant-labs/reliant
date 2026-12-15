@@ -57410,6 +57410,10 @@
               "name": "hosted",
               "kind": "message",
               "type_name": "reliant.v1.HostedApp"
+            },
+            {
+              "name": "owns",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectAppDeletion": [
@@ -91549,6 +91553,15 @@
     },
     {
       "consumer": "Project",
+      "field": "AppLinks",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.HostedAppLinks",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Project",
       "field": "Apps",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project.HostedApps",
       "methods": [],
@@ -94958,6 +94971,14 @@
       "component": "Plan.Threads",
       "source": {
         "path": "internal/handlers/plan/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Project.AppLinks",
+      "source": {
+        "path": "internal/handlers/project/service.go",
         "symbol": "New"
       }
     },

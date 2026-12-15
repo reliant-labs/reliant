@@ -15,6 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
@@ -159,6 +161,51 @@ func TestProjectDirHeal_NeverCreatesARepositoryProjectsDirectory(t *testing.T) {
 	for _, d := range router.targets {
 		require.Equal(t, "daemon-1", d, "the heal creates directories on the machine that connected, never another")
 	}
+}
+
+// A project a deploy from a local folder made for its hosted app has no code
+// on any machine: its path is a placeholder, and a folder the heal made there
+// would read as its (empty) checkout. A plain project is still healed.
+func TestProjectDirHeal_NeverCreatesADeployMadeProjectsDirectory(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	userID := "user-heal-" + uuid.NewString()
+	healTestProjects(t, repo, userID, 2)
+	projects, err := repo.ListProjects(context.Background(), db.ProjectFilters{UserID: userID})
+	require.NoError(t, err)
+	require.Len(t, projects, 2)
+	made, plain := projects[0], projects[1]
+
+	router := &mkdirRecordingRouter{}
+	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo),
+		Projects: projectaccesstest.For(repo), Router: router, AppLinks: madeForApps{made.ID}})))
+	t.Cleanup(svc.WaitForCheckoutFacts)
+	require.NoError(t, svc.ensureProjectDirsOnDaemon(userID, "daemon-1"))
+
+	router.mu.Lock()
+	defer router.mu.Unlock()
+	require.Equal(t, []string{plain.Path}, router.mkdired, "only the plain project is healed")
+}
+
+// madeForApps is HostedAppLinks answering that its projects were made by a
+// deploy (store.ListProjectsCreatedForApps, proven against a database in
+// internal/store).
+type madeForApps []string
+
+func (madeForApps) ListProjectHostedAppLinks(context.Context, []string) ([]core.ProjectHostedAppLink, error) {
+	return nil, nil
+}
+
+func (m madeForApps) ListProjectsCreatedForApps(_ context.Context, ids []string) ([]string, error) {
+	var out []string
+	for _, id := range ids {
+		for _, made := range m {
+			if id == made {
+				out = append(out, id)
+			}
+		}
+	}
+	return out, nil
 }
 
 // A connect event that names no machine heals nothing. There is no machine to

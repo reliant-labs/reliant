@@ -1605,6 +1605,12 @@ message ProjectApp {
   ProjectAppLink link = 4;
   // The org's app of this name; unset when link is NOT_HOSTED.
   HostedApp hosted = 5;
+  // This project OWNS the app: deleting it deletes the app (every hosted
+  // app belongs to one project). An app this project owns but no forge.yaml
+  // of its repos names is listed with repo_id "" and subpath "". Other
+  // projects whose forge.yaml names the app still list it, with owns false.
+  // Older servers never set it.
+  bool owns = 6;
 }
 
 enum ProjectAppLink {

@@ -78,6 +78,20 @@ describe("ProjectRowSummary", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  it("says a project made for an app has no code on a machine yet, and shows its linked app", async () => {
+    const owned: AppChipModel = { ...LIVE, name: "scratch", link: "name", repoId: "", subpath: "", owns: true };
+    inRouter(<ProjectRowSummary row={row({ repos: [], apps: [owned], project: { ...row().project, path: "/home/workspace/projects/scratch" } })} />);
+    expect((await screen.findByTestId("row-no-code")).textContent).toBe("No code on a machine yet");
+    expect(screen.queryByText("/home/workspace/projects/scratch")).toBeNull();
+    expect(screen.getAllByTestId("app-chip")).toHaveLength(1);
+  });
+
+  it("names the folder of a project with no repository that is on a machine", async () => {
+    inRouter(<ProjectRowSummary row={row({ repos: [], checkouts: [{ daemonId: "d", daemonName: "laptop", installState: ProjectInstallState.INSTALLED }], hasCheckout: true })} />);
+    expect(await screen.findByText("/src/shop")).toBeTruthy();
+    expect(screen.queryByTestId("row-no-code")).toBeNull();
+  });
+
   it("says an app-only row has no code here", async () => {
     inRouter(<ProjectRowSummary row={{ kind: "app", key: "app:solo", name: "solo", activityAt: 0, app: LIVE }} />);
     expect(await screen.findByText("App without code here")).toBeTruthy();

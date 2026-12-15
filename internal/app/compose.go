@@ -1656,6 +1656,7 @@ func (g *Graph) newProject() (*project.Service, error) {
 		Tags:         store.NewProjectExtStore(o),
 		TagCounts:    g.projectGroupResolver(),
 		Merges:       store.NewProjectMergeExtStore(o),
+		AppLinks:     store.NewProjectHostedAppLinkExtStore(o),
 		Router:       g.APIDaemonRouter().NATSDaemonRouter,
 		ControlPlane: g.CallerControlPlane().Client(),
 		// The Projects list reads the org's hosted apps as the caller; nil

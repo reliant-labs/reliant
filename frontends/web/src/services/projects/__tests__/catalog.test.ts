@@ -14,7 +14,9 @@ import {
   chipStateOf,
   compareByActivity,
   filterCounts,
+  hasNoCodeYet,
   listCatalog,
+  ownAppsOf,
   matchesQuery,
   type CatalogFilter,
   type CatalogPrefs,
@@ -343,5 +345,45 @@ describe("catalogFromProjects", () => {
     expect(c.hostedAppsState).toBe("unavailable");
     expect(c.rows).toMatchObject([{ kind: "project", key: "a", partial: true, apps: [], activityAt: Date.parse("2026-01-01T00:00:00Z") }]);
     expect(keys(listCatalog(c, NO_PREFS, { filter: "code_only" }))).toEqual(["a"]);
+  });
+});
+
+// Every hosted app belongs to a project: one a deploy made for its app has no
+// repository and no checkout, and its app is linked with no forge.yaml here.
+describe("a project made for an app", () => {
+  const made = catalogFromResponse(
+    response([
+      project({
+        id: "p-made",
+        name: "scratch",
+        path: "/home/workspace/projects/scratch",
+        apps: [{ name: "scratch", repoId: "", subpath: "", link: ProjectAppLink.NAME, hosted: hosted("scratch"), owns: true }],
+      }),
+    ]),
+  );
+  const row = made.rows[0];
+
+  it("keeps its owned app as a linked chip with no repository", () => {
+    if (row.kind !== "project") throw new Error("want a project row");
+    expect(row.apps).toHaveLength(1);
+    expect(row.apps[0]).toMatchObject({ name: "scratch", link: "name", repoId: "", subpath: "", owns: true, state: "not_deployed" });
+    expect(ownAppsOf(row).map((a) => a.name)).toEqual(["scratch"]);
+    expect(listCatalog(made, NO_PREFS, "with_apps", "").map((l) => l.row.key)).toEqual(["p-made"]);
+  });
+
+  it("has no code anywhere yet; one with a repo, a machine, or shared, has", () => {
+    if (row.kind !== "project") throw new Error("want a project row");
+    expect(hasNoCodeYet(row)).toBe(true);
+    expect(hasNoCodeYet({ ...row, repos: [{ id: "r", name: "x", relativePath: "", remote: "github.com/a/x" }] })).toBe(false);
+    expect(hasNoCodeYet({ ...row, checkouts: [{ daemonId: "d", daemonName: "box", installState: ProjectInstallState.INSTALLED }] })).toBe(false);
+    expect(hasNoCodeYet({ ...row, shared: true })).toBe(false);
+    expect(hasNoCodeYet({ ...row, project: { ...row.project, no_checkout: true } })).toBe(false);
+  });
+
+  it("reads an older server's app (no owns) as not owned", () => {
+    const old = catalogFromResponse(response([project({ id: "p", apps: [{ name: "a", repoId: "r", subpath: "", link: ProjectAppLink.NAME }] })]));
+    const r = old.rows[0];
+    if (r.kind !== "project") throw new Error("want a project row");
+    expect(r.apps[0].owns).toBeUndefined();
   });
 });

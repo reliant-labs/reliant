@@ -3,6 +3,7 @@ package project
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -22,12 +23,16 @@ import (
 // repository's app is that repository's, not the project's (the web's
 // ownAppsOf draws the same line): a parent folder holding reliant/ and
 // control-plane/ as repos is not the control-plane app, and deleting it must
-// not delete them. An app another live project of the org holds is kept
-// (projectappdelete). Whether the person may delete the org's apps is the
+// not delete them. The apps the project OWNS by its stored link
+// (project_hosted_apps: every hosted app belongs to one project) are deleted
+// with it too, named or not. An app another live project of the org holds is
+// kept (projectappdelete), and one another live project owns always is. Whether the person may delete the org's apps is the
 // control plane's decision; one who may not still deletes the project, and
 // the app is reported as needing an admin.
 
-// ownAppNames is the names of the apps the project's own repository holds.
+// ownAppNames is the names of the apps the project's own repository holds,
+// and of the apps it owns by its stored link (project_hosted_apps): an app
+// a deploy made the project for, which no forge.yaml of it may name.
 func (s *Service) ownAppNames(ctx context.Context, project *db.Project) ([]string, error) {
 	repos, err := s.deps.Repo.ListReposByProjects(ctx, []string{project.ID})
 	if err != nil {
@@ -53,11 +58,24 @@ func (s *Service) ownAppNames(ctx context.Context, project *db.Project) ([]strin
 			names = append(names, ref.Name)
 		}
 	}
-	return names, nil
+	owned, err := s.ownedApps(ctx, []string{project.ID})
+	if err != nil {
+		return nil, err
+	}
+	linked := make([]string, 0, len(owned[project.ID]))
+	for name := range owned[project.ID] {
+		if !seen[name] {
+			linked = append(linked, name)
+		}
+	}
+	sort.Strings(linked)
+	return append(names, linked...), nil
 }
 
 // ownRepoID is the project's own repository: the one at its root, else its
-// only one; "" when it has neither.
+// only one; "" when it has neither. store's ownRepoLateral is the same rule
+// in SQL (what LinkAppToProject attaches by and a delete's recorded intent
+// reads).
 func ownRepoID(repos []*core.Repo) string {
 	for _, r := range repos {
 		if normalizeSubpath(r.RelativePath) == "" {

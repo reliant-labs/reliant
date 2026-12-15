@@ -6787,7 +6787,13 @@ type ProjectApp struct {
 	Subpath string         `protobuf:"bytes,3,opt,name=subpath,proto3" json:"subpath,omitempty"`
 	Link    ProjectAppLink `protobuf:"varint,4,opt,name=link,proto3,enum=reliant.v1.ProjectAppLink" json:"link,omitempty"`
 	// The org's app of this name; unset when link is NOT_HOSTED.
-	Hosted        *HostedApp `protobuf:"bytes,5,opt,name=hosted,proto3" json:"hosted,omitempty"`
+	Hosted *HostedApp `protobuf:"bytes,5,opt,name=hosted,proto3" json:"hosted,omitempty"`
+	// This project OWNS the app: deleting it deletes the app (every hosted
+	// app belongs to one project). An app this project owns but no forge.yaml
+	// of its repos names is listed with repo_id "" and subpath "". Other
+	// projects whose forge.yaml names the app still list it, with owns false.
+	// Older servers never set it.
+	Owns          bool `protobuf:"varint,6,opt,name=owns,proto3" json:"owns,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6855,6 +6861,13 @@ func (x *ProjectApp) GetHosted() *HostedApp {
 		return x.Hosted
 	}
 	return nil
+}
+
+func (x *ProjectApp) GetOwns() bool {
+	if x != nil {
+		return x.Owns
+	}
+	return false
 }
 
 type HostedApp struct {
@@ -8172,14 +8185,15 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x1f\n" +
 	"\vdaemon_name\x18\x02 \x01(\tR\n" +
 	"daemonName\x12D\n" +
-	"\rinstall_state\x18\x03 \x01(\x0e2\x1f.reliant.v1.ProjectInstallStateR\finstallState\"\xb2\x01\n" +
+	"\rinstall_state\x18\x03 \x01(\x0e2\x1f.reliant.v1.ProjectInstallStateR\finstallState\"\xc6\x01\n" +
 	"\n" +
 	"ProjectApp\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x17\n" +
 	"\arepo_id\x18\x02 \x01(\tR\x06repoId\x12\x18\n" +
 	"\asubpath\x18\x03 \x01(\tR\asubpath\x12.\n" +
 	"\x04link\x18\x04 \x01(\x0e2\x1a.reliant.v1.ProjectAppLinkR\x04link\x12-\n" +
-	"\x06hosted\x18\x05 \x01(\v2\x15.reliant.v1.HostedAppR\x06hosted\"\x9f\x02\n" +
+	"\x06hosted\x18\x05 \x01(\v2\x15.reliant.v1.HostedAppR\x06hosted\x12\x12\n" +
+	"\x04owns\x18\x06 \x01(\bR\x04owns\"\x9f\x02\n" +
 	"\tHostedApp\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
