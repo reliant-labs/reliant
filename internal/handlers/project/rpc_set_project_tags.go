@@ -32,6 +32,9 @@ func (s *Service) SetProjectTags(
 		}
 		return nil, svcerr.NotFound("project")
 	}
+	if project.SystemGeneralChat {
+		return nil, svcerr.FailedPrecondition("regular chats are not a project")
+	}
 	tags, err := core.NormalizeProjectTags(req.Msg.GetTags())
 	if err != nil {
 		return nil, svcerr.InvalidArgument(err.Error())

@@ -601,9 +601,11 @@ type Project struct {
 	// machine (CreateProjectRequest.no_checkout). Its chats, runs and
 	// automations run with no machine (server tools only), path names no
 	// folder, and nothing ever makes one for it. Fixed at creation.
-	NoCheckout    bool `protobuf:"varint,23,opt,name=no_checkout,json=noCheckout,proto3" json:"no_checkout,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	NoCheckout bool `protobuf:"varint,23,opt,name=no_checkout,json=noCheckout,proto3" json:"no_checkout,omitempty"`
+	// Reliant's private backing project for general conversations.
+	SystemGeneralChat bool `protobuf:"varint,24,opt,name=system_general_chat,json=systemGeneralChat,proto3" json:"system_general_chat,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Project) Reset() {
@@ -793,6 +795,13 @@ func (x *Project) GetTags() []string {
 func (x *Project) GetNoCheckout() bool {
 	if x != nil {
 		return x.NoCheckout
+	}
+	return false
+}
+
+func (x *Project) GetSystemGeneralChat() bool {
+	if x != nil {
+		return x.SystemGeneralChat
 	}
 	return false
 }
@@ -7658,7 +7667,7 @@ var File_reliant_v1_project_proto protoreflect.FileDescriptor
 const file_reliant_v1_project_proto_rawDesc = "" +
 	"\n" +
 	"\x18reliant/v1/project.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x15reliant/v1/chat.proto\x1a\x17reliant/v1/common.proto\"\xd1\a\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x15reliant/v1/chat.proto\x1a\x17reliant/v1/common.proto\"\x81\b\n" +
 	"\aProject\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x12\n" +
@@ -7691,7 +7700,8 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"remote_key\x18\x15 \x01(\tH\tR\tremoteKey\x88\x01\x01\x12\x12\n" +
 	"\x04tags\x18\x16 \x03(\tR\x04tags\x12\x1f\n" +
 	"\vno_checkout\x18\x17 \x01(\bR\n" +
-	"noCheckoutB\x0e\n" +
+	"noCheckout\x12.\n" +
+	"\x13system_general_chat\x18\x18 \x01(\bR\x11systemGeneralChatB\x0e\n" +
 	"\f_descriptionB\x11\n" +
 	"\x0f_default_branchB\r\n" +
 	"\v_remote_urlB\x15\n" +

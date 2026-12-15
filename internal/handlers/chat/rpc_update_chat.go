@@ -36,6 +36,13 @@ func (s *Service) UpdateChat(
 		return nil, svcerr.NotFound("chat")
 	}
 
+	if chat.GeneralChat && (req.Msg.WorktreeId != nil || (req.Msg.WorkflowName != nil && *req.Msg.WorkflowName != "")) {
+		return nil, svcerr.FailedPrecondition("general chats cannot change workspace or workflow")
+	}
+	if req.Msg.WorkflowName != nil && *req.Msg.WorkflowName == "builtin://conversation" {
+		return nil, svcerr.FailedPrecondition("builtin://conversation is reserved for general chats")
+	}
+
 	// Update fields
 	// NOTE: model/temperature/max_tokens are workflow input params, not stored on chat
 	if req.Msg.Title != nil {

@@ -130,6 +130,9 @@ func (s *Service) MoveChatToProject(
 	if err != nil {
 		return nil, err
 	}
+	if chat.GeneralChat || target.SystemGeneralChat {
+		return nil, svcerr.FailedPrecondition("general chats cannot be moved; continue in a project instead")
+	}
 	if chat.ProjectID == projectID {
 		return connect.NewResponse(&reliantv1.MoveChatToProjectResponse{Chat: s.chatToProtoWithSelection(ctx, chat)}), nil
 	}

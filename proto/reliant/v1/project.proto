@@ -594,6 +594,8 @@ message Project {
   // automations run with no machine (server tools only), path names no
   // folder, and nothing ever makes one for it. Fixed at creation.
   bool no_checkout = 23;
+  // Reliant's private backing project for general conversations.
+  bool system_general_chat = 24;
 }
 
 // ProjectDaemon records that a daemon has a local clone of a project.

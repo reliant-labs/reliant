@@ -84,6 +84,8 @@ type Project struct {
 	// on no machine, with a Path that names no folder. Its chats and runs
 	// run with no machine; nothing makes a folder for it. Fixed at creation.
 	NoCheckout bool `json:"no_checkout,omitempty"`
+	// SystemGeneralChat identifies Reliant's private conversation backing project.
+	SystemGeneralChat bool `json:"system_general_chat,omitempty"`
 }
 
 // ProjectDeleteWindow is how long a deleted project can be restored before
