@@ -36,7 +36,7 @@ import {
 } from "../../kit";
 import { phaseId } from "../../kit/ids";
 import { scopeRange, type RunScope } from "../runScope";
-import { costSegments, isRayRun, RAY_NOT_COLLECTED, scopeCost, seriesPhase } from "../trainingModel";
+import { costSegments, isRayRun, latestLoss, RAY_NOT_COLLECTED, rayUntracked, scopeCost, seriesPhase } from "../trainingModel";
 
 const LOSS_KEYS = ["train/loss", "val/loss"];
 const THROUGHPUT_KEYS = ["throughput/tokens_per_s", "throughput/mfu"];
@@ -74,8 +74,10 @@ export function OverviewTab({ scope }: { scope: RunScope }) {
     : [];
   const tputSeries = named(tput.data?.kind === "ok" ? tput.data.data.series : []);
   const workloadAttempt = attempt ?? [...(p?.attempts ?? [])].sort((a, b) => b.n - a.n)[0] ?? null;
-  // A Ray run reports no steps, loss or throughput: its panels say so instead of drawing empty charts.
   const ray = isRayRun(run);
+  // A Ray run with no SDK inside Ray reports no steps, loss or throughput: its panels say so instead of drawing empty charts.
+  const noSdk = rayUntracked(run);
+  const lastLoss = latestLoss(run);
 
   // Two columns that stack on their own: a tall Health list never stretches the Loss chart beside it.
   return (
@@ -135,11 +137,22 @@ export function OverviewTab({ scope }: { scope: RunScope }) {
       </div>
       <div className="min-w-0 space-y-4">
         <Panel title="Loss" note={`${p?.key ?? ""} · ${stepped ? "step" : "time"} axis · markers: checkpoints, restarts, spikes`} testId="ml-run-loss">
-          {ray && !collected(lossSeries) ? <EmptyNote>Loss: {RAY_NOT_COLLECTED}.</EmptyNote> : <MlChart series={lossSeries} events={evs} bands={bands} label="Loss" height={200} syncKey={syncKey} what="Loss" testId="ml-run-loss-chart" />}
+          {noSdk && !collected(lossSeries) ? (
+            <EmptyNote>Loss: {RAY_NOT_COLLECTED}.</EmptyNote>
+          ) : (
+            <>
+              {!collected(lossSeries) && lastLoss ? (
+                <p className="mb-2 text-meta text-ink-muted" data-testid="ml-run-loss-latest">
+                  Latest loss <span className="tabular-nums text-ink">{lastLoss.value.toPrecision(4)}</span> at step <span className="tabular-nums text-ink">{fmtStep(run.step)}</span> ({lastLoss.key}, from the step log)
+                </p>
+              ) : null}
+              <MlChart series={lossSeries} events={evs} bands={bands} label="Loss" height={200} syncKey={syncKey} what="Loss" testId="ml-run-loss-chart" />
+            </>
+          )}
         </Panel>
 
         <Panel title="Throughput" note="tokens/s and MFU" testId="ml-run-throughput">
-          {ray && !collected(tputSeries) ? (
+          {noSdk && !collected(tputSeries) ? (
             <EmptyNote>Tokens/s and MFU: {RAY_NOT_COLLECTED}.</EmptyNote>
           ) : (
             <>

@@ -12,6 +12,7 @@ import {
   MlCheckpointStatus,
   MlCostCategory,
   MlPhaseState,
+  MlRunBadge,
   MlRunState,
   type GetMlRunResponse,
   type MlAttempt,
@@ -45,15 +46,40 @@ export const runOrchestrator = (run: MlRun): string => runOrchestrators(run).joi
 
 /**
  * A KubeRay run. control-plane reads the RayJob and its RayClusters, not their
- * pods, and no SDK reports from inside Ray: it has no steps, loss, ranks,
- * nodes or pod-start breakdown, and its attempts are the Ray clusters it ran on.
+ * pods: it has no nodes, ranks or pod-start breakdown, and its attempts are the
+ * Ray clusters it ran on. Its steps, loss and checkpoints come only from forge's
+ * SDK inside Ray Train (rayTracked).
  */
 export const isRayRun = (run: MlRun): boolean => runOrchestrators(run).some((o) => RAY_ORCHESTRATORS.includes(o));
+
+/**
+ * A Ray run whose Ray Train workers report through forge's SDK
+ * (reliant_forge.train.ray): control-plane puts each Ray cluster's rows on its
+ * attempt and does not badge the run UNTRACKED, so its steps, loss and
+ * checkpoints read as a TrainJob's.
+ */
+export const rayTracked = (run: MlRun): boolean => isRayRun(run) && !run.badges.includes(MlRunBadge.UNTRACKED);
+
+/** A Ray run nothing inside Ray reports for: its steps, loss and step timers are RAY_NOT_COLLECTED. */
+export const rayUntracked = (run: MlRun): boolean => isRayRun(run) && !rayTracked(run);
+
+/**
+ * The latest step's loss from the run's summary (the scalars of its newest
+ * `ml.train.step` record), under the first key control-plane's loss read takes:
+ * `ml.train.loss`, `loss`, `train/loss`. Null when it logs none.
+ */
+export function latestLoss(run: MlRun): { key: string; value: number } | null {
+  for (const key of ["ml.train.loss", "loss", "train/loss"]) {
+    const value = run.summary[key];
+    if (typeof value === "number" && Number.isFinite(value)) return { key, value };
+  }
+  return null;
+}
 
 /** What one attempt of the run is called: a Ray run's are its Ray clusters. */
 export const attemptNoun = (run: MlRun): string => (isRayRun(run) ? "Ray cluster" : "attempt");
 
-/** The words for a figure a Ray run never reports. */
+/** The words for a figure a Ray run does not report (always: nodes, ranks, pod start; with no SDK: steps, loss, step timers). */
 export const RAY_NOT_COLLECTED = "not collected for Ray runs";
 
 /** A Ray cluster's pods from its world size (control-plane counts the head and the workers): "1 head + 2 workers". */

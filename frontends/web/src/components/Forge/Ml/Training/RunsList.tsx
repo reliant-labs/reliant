@@ -42,7 +42,7 @@ import {
   type MlColumn,
 } from "../kit";
 import { CostPair, RunState } from "./parts";
-import { attemptNoun, filterRuns, isRayRun, runGoodput, groupRuns, leaderboard, listKpis, miniGantt, RAY_NOT_COLLECTED, rayVersionOf, runOrchestrator, runOrchestrators } from "./trainingModel";
+import { attemptNoun, filterRuns, isRayRun, runGoodput, groupRuns, leaderboard, listKpis, miniGantt, RAY_NOT_COLLECTED, rayUntracked, rayVersionOf, runOrchestrator, runOrchestrators } from "./trainingModel";
 
 /** A run's URL segment: its name. */
 export const runHref = (run: Pick<MlRun, "name" | "id">, search?: Parameters<typeof mlHref>[2]) => mlHref("runs", [run.name || run.id], search);
@@ -239,7 +239,7 @@ function useRunColumns(picked: readonly string[], toggle: (id: string) => void, 
               {num(r.tokensSeen) > 0 ? ` · ${fmtCompact(r.tokensSeen)} tok` : ""}
             </span>
           </div>
-        ) : isRayRun(r) ? (
+        ) : rayUntracked(r) ? (
           <span className="text-ink-muted" title={`Steps: ${RAY_NOT_COLLECTED}`}>
             not collected
           </span>

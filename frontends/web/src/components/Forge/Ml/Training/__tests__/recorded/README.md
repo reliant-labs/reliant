@@ -15,3 +15,7 @@ UNTRACKED-detail case is a synthetic variant built in the test.
 The real KubeRay recording (a RayJob retried on a new RayCluster, and a
 standalone RayCluster; control-plane#5119) is in `ray/`, rendered by
 `../ray.render.test.tsx`.
+
+The real Ray Train recording (a RayJob whose workers report through forge's
+SDK, `reliant_forge.train.ray`; control-plane `e2e/ml_ray` TestMLRayTrainSDK)
+is in `ray-sdk/`, rendered by `../raySdk.render.test.tsx`.

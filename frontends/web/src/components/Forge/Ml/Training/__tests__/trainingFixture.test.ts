@@ -33,8 +33,8 @@ import { timestampMs } from "@bufbuild/protobuf/wkt";
 
 import { queuesAnswers } from "@/fixtures/shop/model/ml/queues";
 import { recoveryGapSeconds, trainingAnswers, trainingEventsAndAlerts, V3_RECOVERIES, V3_SPECS } from "@/fixtures/shop/model/ml/training";
-import { ALERTS, attemptId, BAD_NODE, checkpointId, EXPERIMENTS, HOT_NODE, QUEUES, RAY_DISTILL, RAY_EMBED_PENDING, RAY_VERSION, RUNS, SPARE_NODE, V3_ATTEMPTS } from "@/fixtures/shop/model/ml/world";
-import { failureCards, isRayRun, scopedNumbers, unrecordedRetries } from "../trainingModel";
+import { ALERTS, attemptId, BAD_NODE, checkpointId, EXPERIMENTS, HOT_NODE, QUEUES, RAY_DISTILL, RAY_EMBED_PENDING, RAY_TRAIN, RAY_VERSION, RUNS, SPARE_NODE, V3_ATTEMPTS } from "@/fixtures/shop/model/ml/world";
+import { failureCards, isRayRun, latestLoss, rayTracked, rayUntracked, scopedNumbers, unrecordedRetries } from "../trainingModel";
 
 const NOW = Date.UTC(2026, 10, 26, 3, 0);
 const now = () => NOW;
@@ -249,6 +249,28 @@ describe("training fixture: the KubeRay runs", () => {
     expect(ms(a.queuedAt)).toBe(-pending.waitingSeconds * 1000);
   });
 
+  it("a Ray Train RayJob tracked by forge's SDK: steps, loss and checkpoints on the Ray cluster that wrote them", () => {
+    const { run, checkpoints, stepBreakdown, health } = getRun(RUNS.rayTrain.name);
+    const [a1, a2] = run!.phases[0].attempts;
+    expect(isRayRun(run!)).toBe(true);
+    expect(rayTracked(run!)).toBe(true);
+    expect(rayUntracked(run!)).toBe(false);
+    expect(run!.badges).toEqual([]);
+    expect([Number(run!.step), Number(run!.totalSteps)]).toEqual([RAY_TRAIN.totalSteps, RAY_TRAIN.totalSteps]);
+    expect(latestLoss(run!)).toEqual({ key: "loss", value: 0.2117 });
+    expect([Number(a1.startStep), Number(a1.endStep), Number(a1.stepsLost)]).toEqual([1, 1400, 400]);
+    expect([Number(a2.startStep), Number(a2.endStep), a2.resumedFromCheckpointId]).toEqual([1001, 3000, checkpointId(RUNS.rayTrain.id, "train", 1000)]);
+    expect(checkpoints.map((c) => [c.attempt, Number(c.step)])).toEqual(RAY_TRAIN.checkpoints.map(([n, step]) => [n, step]));
+    expect(stepBreakdown.map((s) => s.stage)).toEqual(["forward", "backward", "optimizer"]);
+    expect(health.map((h) => [h.key, h.status])).toEqual([["tracking", "ok"]]);
+    for (const a of run!.phases[0].attempts) {
+      expect(a.nodeIds).toEqual([]);
+      expect(a.recovery).toBeUndefined();
+    }
+    // The untracked Ray runs stay as they were.
+    for (const key of [RUNS.rayDistill, RUNS.rayEmbed, RUNS.rayDev]) expect(rayUntracked(getRun(key.name).run!)).toBe(true);
+  });
+
   it("a standalone RayCluster, running, CPU only and outside Kueue", () => {
     const { run } = getRun(RUNS.rayDev.name);
     const a = run!.phases[0].attempts[0];
@@ -263,7 +285,7 @@ describe("training fixture: the KubeRay runs", () => {
   it("lists the Ray runs after the observed reranker job, never under an experiment", () => {
     const names = list().map((r) => r.name);
     const at = names.indexOf(RUNS.reranker.name);
-    expect(names.slice(at + 1, at + 4).sort()).toEqual([RUNS.rayDev.name, RUNS.rayDistill.name, RUNS.rayEmbed.name].sort());
+    expect(names.slice(at + 1, at + 5).sort()).toEqual([RUNS.rayDev.name, RUNS.rayDistill.name, RUNS.rayEmbed.name, RUNS.rayTrain.name].sort());
     const support = trainingAnswers.listMlRuns!({ orgId: "o", experimentId: EXPERIMENTS.support.id } as ListMlRunsRequest, now)!.runs ?? [];
     expect(support.some((r) => r.id === RUNS.rayDev.id)).toBe(false);
   });

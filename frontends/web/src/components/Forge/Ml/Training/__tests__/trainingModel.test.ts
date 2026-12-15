@@ -104,10 +104,10 @@ describe("the list", () => {
   });
 
   it("filters and searches by orchestrator; a Ray run's attempts are Ray clusters", () => {
-    const ray = [RUNS.rayDistill.id, RUNS.rayEmbed.id, RUNS.rayDev.id];
+    const ray = [RUNS.rayDistill.id, RUNS.rayEmbed.id, RUNS.rayDev.id, RUNS.rayTrain.id];
     expect(filterRuns(runs, undefined, undefined, "RayCluster").map((r) => r.id)).toEqual([RUNS.rayDev.id]);
-    expect(filterRuns(runs, undefined, undefined, "RayJob").map((r) => r.id).sort()).toEqual([RUNS.rayDistill.id, RUNS.rayEmbed.id].sort());
-    expect(filterRuns(runs, undefined, "rayjob").length).toBe(2);
+    expect(filterRuns(runs, undefined, undefined, "RayJob").map((r) => r.id).sort()).toEqual([RUNS.rayDistill.id, RUNS.rayEmbed.id, RUNS.rayTrain.id].sort());
+    expect(filterRuns(runs, undefined, "rayjob").length).toBe(3);
     expect(filterRuns(runs, undefined, undefined, "PyTorchJob").map((r) => r.id).sort()).toEqual([RUNS.v1.id, RUNS.reranker.id].sort());
     expect(runs.filter(isRayRun).map((r) => r.id).sort()).toEqual([...ray].sort());
     const distill = runs.find((r) => r.id === RUNS.rayDistill.id)!;

@@ -24,7 +24,7 @@ import { EmptyNote, useMlEvents, useMlSearch, useMlSeries, xAxisOf } from "../..
 import { MetricTile, paletteOf } from "../obs/MetricTile";
 import { filterSections, METRIC_SECTIONS, redoneBands, seriesForTile, workspaceKeys, type MetricSection } from "../obs/obsModel";
 import { scopeRange, type RunScope } from "../runScope";
-import { isRayRun, RAY_NOT_COLLECTED } from "../trainingModel";
+import { RAY_NOT_COLLECTED, rayUntracked } from "../trainingModel";
 
 const SYNC = "ml-run-metrics";
 /** The events worth a marker on a training chart (checkpoints are on the Checkpoints tab: one every 1,000 steps would hide the rest). */
@@ -32,8 +32,8 @@ const MARKED: readonly MlEventKind[] = [MlEventKind.RESTART, MlEventKind.PREEMPT
 const SMOOTHING = [0, 0.6, 0.8, 0.9, 0.95] as const;
 
 export function MetricsTab({ scope }: { scope: RunScope }) {
-  // A Ray run reports no training metrics: say so rather than draw a workspace of empty tiles.
-  if (isRayRun(scope.run)) {
+  // A Ray run with no SDK inside Ray reports no training metrics: say so rather than draw a workspace of empty tiles.
+  if (rayUntracked(scope.run)) {
     return (
       <div data-testid="ml-run-metrics">
         <EmptyNote>Loss, throughput, step timers and per-rank metrics: {RAY_NOT_COLLECTED}. Reliant observes the RayJob and its Ray clusters from the cluster; nothing inside Ray reports steps.</EmptyNote>

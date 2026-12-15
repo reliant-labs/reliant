@@ -21,7 +21,7 @@ import { runScopeOf, type RunScope } from "./runScope";
 import { DemoAction, RunState } from "./parts";
 import { RunTimeline, type TimelineAxis } from "./RunTimeline";
 import { FailuresStrip } from "./FailuresStrip";
-import { attemptNoun, isRayRun, RAY_NOT_COLLECTED, rayPods, rayVersionOf, runOrchestrator, scopedNumbers } from "./trainingModel";
+import { attemptNoun, isRayRun, RAY_NOT_COLLECTED, rayPods, rayUntracked, rayVersionOf, runOrchestrator, scopedNumbers } from "./trainingModel";
 import { MetricsTab } from "./tabs/MetricsTab";
 import { SystemTab } from "./tabs/SystemTab";
 import { LogsTab } from "./tabs/LogsTab";
@@ -60,10 +60,12 @@ function RunDetailBody({ detail, phaseKey }: { detail: GetMlRunResponse; phaseKe
   const scope = runScopeOf(detail, phaseKey, search.attempt, search.rank);
   const { run } = scope;
   const ray = isRayRun(run);
+  // A Ray run reports steps only through forge's SDK inside Ray Train.
+  const noSteps = rayUntracked(run);
   const orchestrator = runOrchestrator(run);
   const noun = attemptNoun(run);
-  // One `?axis` for the page: the timeline and the charts below it read the same step-or-time. A Ray run has no steps: time only.
-  const axis: TimelineAxis = ray ? "time" : xAxisOf(search.axis);
+  // One `?axis` for the page: the timeline and the charts below it read the same step-or-time. A Ray run with no steps: time only.
+  const axis: TimelineAxis = noSteps ? "time" : xAxisOf(search.axis);
   const exp = detail.experiment;
   const par = detail.config?.parallelism;
   const scoped = scopedNumbers(run, scope.phase, scope.attempt, scope.phaseScoped, now);
@@ -156,12 +158,12 @@ function RunDetailBody({ detail, phaseKey }: { detail: GetMlRunResponse; phaseKe
                 {fmtStep(scoped.step)}
                 <span className="text-ink-muted">/{fmtStep(scoped.totalSteps)}</span>
               </span>
-            ) : ray ? (
+            ) : noSteps ? (
               "not collected"
             ) : (
               "—"
             ),
-            sub: ray && !scoped.totalSteps ? `steps ${RAY_NOT_COLLECTED}` : !scope.phaseScoped && num(run.tokensSeen) ? `${fmtCompact(run.tokensSeen)} of ${fmtCompact(run.tokensPlanned)} tokens` : scope.attempt ? `from step ${fmtStep(scope.attempt.startStep)}` : scoped.totalSteps ? "steps continue across attempts" : "no steps reported",
+            sub: noSteps && !scoped.totalSteps ? `steps ${RAY_NOT_COLLECTED}` : !scope.phaseScoped && num(run.tokensSeen) ? `${fmtCompact(run.tokensSeen)} of ${fmtCompact(run.tokensPlanned)} tokens` : scope.attempt ? `from step ${fmtStep(scope.attempt.startStep)}` : scoped.totalSteps ? "steps continue across attempts" : "no steps reported",
             hero: true,
           },
           scoped.etaSeconds !== null
@@ -183,9 +185,11 @@ function RunDetailBody({ detail, phaseKey }: { detail: GetMlRunResponse; phaseKe
 
       <Panel
         title="Timeline"
-        note={ray ? `click a Ray cluster to scope the tabs to it · time axis: steps ${RAY_NOT_COLLECTED}` : "click a phase to scope the tabs, an attempt to scope them to it"}
+        note={
+          noSteps ? `click a Ray cluster to scope the tabs to it · time axis: steps ${RAY_NOT_COLLECTED}` : ray ? "click a phase to scope the tabs, a Ray cluster to scope them to it" : "click a phase to scope the tabs, an attempt to scope them to it"
+        }
         actions={
-          ray ? undefined : (
+          noSteps ? undefined : (
             <div className="flex items-center gap-1" role="group" aria-label="Timeline axis">
               <FilterChip on={axis === "step"} onClick={() => setSearch({ axis: undefined })} testId="ml-run-axis-step">
                 Step

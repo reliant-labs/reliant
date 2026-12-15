@@ -12,7 +12,7 @@ import { MlSubjectKind, type MlRun } from "@/gen/controlplane/services/ml_early_
 
 import { Chip, EmptyNote, has, num, fmtDuration, fmtGpuHours, fmtStep, fmtUsd, MlLink, mlHref, Panel, StackedBar, SubjectLink, tail, endReasonOf } from "../kit";
 import { EndIcon } from "./parts";
-import { attemptNoun, failureCards, isRayRun, lostToFailures, RAY_NOT_COLLECTED, unrecordedRetries, type FailureCard } from "./trainingModel";
+import { attemptNoun, failureCards, isRayRun, lostToFailures, RAY_NOT_COLLECTED, rayTracked, rayUntracked, unrecordedRetries, type FailureCard } from "./trainingModel";
 
 /** Stage colours, in order: detection, then the platform's stages, then the training job's. */
 const STAGE_COLOR: Record<string, number> = { detect: 3, drain: 4, reschedule: 5, "image pull": 1, "NCCL init": 2, "checkpoint load": 0, "first step": 1 };
@@ -66,7 +66,16 @@ export function FailuresStrip({ run }: { run: MlRun }) {
                   </MlLink>
                   {ray ? " (the RayJob started a new Ray cluster)" : ""}
                 </p>
-                <p data-testid="ml-failure-recovery-not-collected">Recovery stages, steps lost and the resume point: {ray ? RAY_NOT_COLLECTED : "not collected"}</p>
+                {rayTracked(run) && num(failed.endStep) ? (
+                  <>
+                    <p data-testid="ml-failure-steps">
+                      at step <span className="tabular-nums text-ink">{fmtStep(failed.endStep)}</span> · <span className="tabular-nums text-ink">{fmtStep(failed.stepsLost)}</span> steps redone
+                    </p>
+                    <p data-testid="ml-failure-recovery-not-collected">Recovery stages: {RAY_NOT_COLLECTED}</p>
+                  </>
+                ) : (
+                  <p data-testid="ml-failure-recovery-not-collected">Recovery stages, steps lost and the resume point: {ray ? RAY_NOT_COLLECTED : "not collected"}</p>
+                )}
               </div>
             </li>
           ))}
@@ -93,7 +102,7 @@ export function FailuresStrip({ run }: { run: MlRun }) {
                     </p>
                   ) : (
                     <p className="text-meta text-ink-muted" data-testid="ml-failure-steps-not-collected">
-                      {ray ? `steps ${RAY_NOT_COLLECTED}` : "steps not collected: the job reports no training telemetry"}
+                      {rayUntracked(run) ? `steps ${RAY_NOT_COLLECTED}` : "steps not collected: the job reports no training telemetry"}
                     </p>
                   )}
                 </div>

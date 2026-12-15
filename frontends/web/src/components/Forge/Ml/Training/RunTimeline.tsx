@@ -15,7 +15,7 @@ import { MlCheckpointStatus, MlPhaseKind, MlPhaseState, MlSubjectKind, type MlCh
 import { cn } from "@/lib/utils";
 
 import { endReasonOf, fmtDuration, fmtStep, fmtTime, Gantt, GANTT_STATES, mlHref, num, phaseStateOf, subjectHref, tsMs, type GanttMark, type GanttRow, type GanttSpan, type GanttStateStyle } from "../kit";
-import { attemptEndMs, attemptGpus, attemptNoun, isFailure, isRayRun, rayPods } from "./trainingModel";
+import { attemptEndMs, attemptGpus, attemptNoun, isFailure, isRayRun, rayPods, rayTracked } from "./trainingModel";
 
 export type TimelineAxis = "time" | "step";
 
@@ -163,9 +163,14 @@ function attemptTitle(run: MlRun, p: MlPhase, n: number, now: number): string {
   const dur = start !== null ? (attemptEndMs(a, now) - start) / 1000 : Number.NaN;
   const end = endReasonOf(a.endReason);
   if (isRayRun(run)) {
-    // A Ray cluster: no steps, nodes or ranks are collected; its world size is its pods.
+    // A Ray cluster: no nodes or ranks are collected, steps only through forge's SDK; its world size is its pods.
     const gpus = attemptGpus(run, p, a);
-    return [`${p.key} Ray cluster ${n} · ${fmtDuration(dur)}`, `${end.label}${a.endDetail ? `: ${a.endDetail}` : ""}`, `${rayPods(a.worldSize)} · ${gpus ? `${gpus} GPUs` : "no GPUs"}`].join("\n");
+    return [
+      `${p.key} Ray cluster ${n} · ${fmtDuration(dur)}`,
+      ...(rayTracked(run) ? [`steps ${fmtStep(a.startStep)} → ${fmtStep(a.endStep)}${num(a.stepsLost) ? ` · ${fmtStep(a.stepsLost)} lost` : ""}`] : []),
+      `${end.label}${a.endDetail ? `: ${a.endDetail}` : ""}`,
+      `${rayPods(a.worldSize)} · ${gpus ? `${gpus} GPUs` : "no GPUs"}`,
+    ].join("\n");
   }
   return [
     `${p.key} attempt ${n} · ${fmtDuration(dur)}`,
