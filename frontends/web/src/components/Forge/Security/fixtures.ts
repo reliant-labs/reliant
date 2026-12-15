@@ -33,7 +33,7 @@ import type {
   VulnerabilityDetail,
 } from "@/services/controlPlane/vulnerabilities/types";
 
-import { byServerOrder, countsOf, passes } from "./vulnDataset";
+import { byServerOrder, countsOf, passes, portfolioAnswer, portfolioRowFrom } from "./vulnDataset";
 import type { VulnerabilityReads } from "./vulnService";
 
 /**
@@ -342,6 +342,31 @@ function envSummary(data: ScenarioData, key: "prod" | "staging" | "dev"): EnvVul
   };
 }
 
+/** Every environment's current release, merged: one row per (advisory, package), as ListVulnerabilities with no environment. */
+function mergedFindings(data: ScenarioData): Finding[] {
+  const merged = new Map<string, Finding>();
+  for (const env of [FIXTURE_ENVS.prod, FIXTURE_ENVS.staging]) {
+    for (const f of envFindings(data, env.id)) {
+      const key = `${f.advisory.id}|${f.package.purl}`;
+      const prev = merged.get(key);
+      merged.set(
+        key,
+        prev
+          ? {
+              ...prev,
+              environmentIds: [...prev.environmentIds, env.id],
+              blocking: prev.blocking || f.blocking,
+              // Exempt only when every environment containing it exempts it.
+              exemption: prev.exemption && f.exemption ? prev.exemption : null,
+              firstSeenMs: Math.min(prev.firstSeenMs ?? Infinity, f.firstSeenMs ?? Infinity),
+            }
+          : f
+      );
+    }
+  }
+  return [...merged.values()];
+}
+
 function releaseFor(version: string): { key: "prod" | "staging"; releaseId: string } | null {
   if (version === FIXTURE_ENVS.prod.release) return { key: "prod", releaseId: FIXTURE_ENVS.prod.releaseId };
   if (version === FIXTURE_ENVS.staging.release) return { key: "staging", releaseId: FIXTURE_ENVS.staging.releaseId };
@@ -350,7 +375,7 @@ function releaseFor(version: string): { key: "prod" | "staging"; releaseId: stri
 
 /** A fixture's reads, each answering asynchronously as the server does, and every call it was asked. */
 export type FixtureVulnerabilityApi = {
-  [K in keyof VulnerabilityReads]: (req: Parameters<VulnerabilityReads[K]>[0]) => Promise<Awaited<ReturnType<VulnerabilityReads[K]>>>;
+  [K in keyof VulnerabilityReads]-?: (req: Parameters<NonNullable<VulnerabilityReads[K]>>[0]) => Promise<Awaited<ReturnType<NonNullable<VulnerabilityReads[K]>>>>;
 } & { calls: { method: string; req: unknown }[] };
 
 /** An in-memory VulnerabilityService for `scenario`. Calls are recorded in `calls`, for tests. */
@@ -378,28 +403,7 @@ export function fixtureVulnerabilityApi(scenario: VulnScenario = "findings"): Fi
       } else if (filters.environmentId) {
         rows = envFindings(data, filters.environmentId);
       } else {
-        // Every environment's current release, merged: one row per (advisory, package).
-        const merged = new Map<string, Finding>();
-        for (const env of [FIXTURE_ENVS.prod, FIXTURE_ENVS.staging]) {
-          for (const f of envFindings(data, env.id)) {
-            const key = `${f.advisory.id}|${f.package.purl}`;
-            const prev = merged.get(key);
-            merged.set(
-              key,
-              prev
-                ? {
-                    ...prev,
-                    environmentIds: [...prev.environmentIds, env.id],
-                    blocking: prev.blocking || f.blocking,
-                    // Exempt only when every environment containing it exempts it.
-                    exemption: prev.exemption && f.exemption ? prev.exemption : null,
-                    firstSeenMs: Math.min(prev.firstSeenMs ?? Infinity, f.firstSeenMs ?? Infinity),
-                  }
-                : f
-            );
-          }
-        }
-        rows = [...merged.values()];
+        rows = mergedFindings(data);
       }
       const kept = rows.filter((f) => passes(f, filters)).sort(byServerOrder);
       const start = req.pageToken ? Number(req.pageToken) : 0;
@@ -479,6 +483,12 @@ export function fixtureVulnerabilityApi(scenario: VulnScenario = "findings"): Fi
         nextPageToken: findings.length > size ? String(size) : "",
         database: data.database,
       };
+    },
+    getVulnerabilityPortfolio: async (req) => {
+      calls.push({ method: "getVulnerabilityPortfolio", req });
+      await fail();
+      const summary = { environments: (["prod", "staging", "dev"] as const).map((key) => envSummary(data, key)), database: data.database };
+      return portfolioAnswer(req, FIXTURE_PROJECT, () => portfolioRowFrom(FIXTURE_PROJECT, summary, mergedFindings(data), envFindings(data, FIXTURE_ENVS.prod.id)), data.database);
     },
   };
 }

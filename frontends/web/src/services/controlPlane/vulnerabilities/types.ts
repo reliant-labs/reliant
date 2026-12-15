@@ -238,6 +238,100 @@ export interface ReleaseVulnerabilities {
   database: VulnDatabase | null;
 }
 
+/**
+ * A project's current source scan: the newest SBOM of its repository's
+ * default branch, recorded by a CI job rather than a release (control-plane's
+ * RecordSourceSBOM). Counted on its own, never merged into the project's
+ * environment figures, and judged by no environment's policy, so nothing in
+ * it is blocking or exempt.
+ */
+export interface VulnSourceScan {
+  /** The branch, as recorded: "main". */
+  ref: string;
+  /** The commit scanned; empty when the tree was not a git checkout. */
+  commitSha: string;
+  recordedMs: number | null;
+  /** The CI run that recorded it, when it said. Displayed as given. */
+  runUrl: string;
+  sbomDigest: string;
+  componentCount: number;
+  counts: SeverityCounts;
+  kev: number;
+  fixable: number;
+  /** "pending" until its first scan finishes; unknown is not clean. */
+  scanState: ScanState;
+  lastScannedMs: number | null;
+  failingSinceMs: number | null;
+  scanError: string;
+}
+
+/**
+ * One project's findings across the environments the reader may read, each
+ * (advisory, package) counted once (GetVulnerabilityPortfolio). Exempt
+ * findings count in `exempt` only.
+ */
+export interface VulnPortfolioProject {
+  project: string;
+  /** An environment the reader may read runs a release. False: every figure is zero and scanState "none". */
+  hasData: boolean;
+  /** The reader may read only some of the project's environments: the figures describe those. */
+  narrowed: boolean;
+  counts: SeverityCounts;
+  /** Of those, the findings present and not exempt in a production environment ("prod" / "production"). */
+  inProdCounts: SeverityCounts;
+  kev: number;
+  fixable: number;
+  /** Any environment's vuln_gate would block it. */
+  blocking: number;
+  exempt: number;
+  coverage: VulnCoverage;
+  /** The least trustworthy state among the environments' current releases. */
+  scanState: ScanState;
+  lastScannedMs: number | null;
+  failingSinceMs: number | null;
+  environments: number;
+  prodEnvironments: number;
+  /** The project's current source scan; null when it has none or the reader does not read source scans. */
+  source: VulnSourceScan | null;
+}
+
+/** The rows summed by the server: a finding in two projects counts in each. */
+export interface VulnPortfolioTotals {
+  projects: number;
+  projectsWithData: number;
+  projectsNarrowed: number;
+  counts: SeverityCounts;
+  inProdCounts: SeverityCounts;
+  kev: number;
+  fixable: number;
+  blocking: number;
+  exempt: number;
+  coverage: VulnCoverage;
+  scanState: ScanState;
+  environments: number;
+  prodEnvironments: number;
+  /** Rows with a source scan, and those scans' findings, summed apart from the figures above. */
+  projectsWithSource: number;
+  sourceCounts: SeverityCounts;
+  sourceKev: number;
+  sourceFixable: number;
+}
+
+export interface VulnPortfolio {
+  /** In the request's order when projects were named, else most recent SBOM first. */
+  projects: VulnPortfolioProject[];
+  totals: VulnPortfolioTotals;
+  /** No project was named and the org has more than 50 with an SBOM: only 50 are listed and totalled. */
+  truncated: boolean;
+  database: VulnDatabase | null;
+}
+
+/** The projects to read, each once; empty: the org's projects with an SBOM (at most 50). */
+export interface PortfolioRequest {
+  orgId: string | null;
+  projects: readonly string[];
+}
+
 /** Every request names its org (null: the caller's default) and the forge project. */
 export interface VulnRequestBase {
   orgId: string | null;

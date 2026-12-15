@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The shop pack's VulnerabilityService handlers: the four reads the Security
+ * The shop pack's VulnerabilityService handlers: the reads the Security
  * pages make (Vulnerabilities, SBOMs, an advisory, a release's findings, the
- * Overview's card), answered on the WIRE as control-plane would answer them.
+ * Overview's card, the several-project portfolio), answered on the WIRE as control-plane would answer them.
  * The pack composes them with the other services' handlers (../index.ts
  * shopScenario).
  *
@@ -45,6 +45,8 @@ export function securityHandlers(now: () => number = demoNow, scope: PackScope =
     listVulnerabilities: (req) => answers().listVulnerabilities(req),
     getVulnerability: (req) => answers().getVulnerability(req),
     getReleaseVulnerabilities: (req) => answers().getReleaseVulnerabilities(req),
+    // The pack's dataset is its app's; every other project named reads as one with nothing deployed.
+    getVulnerabilityPortfolio: (req) => answers().getVulnerabilityPortfolio(req, scope.app),
   };
   const handlers: MockHandlers = {
     ...vulnerabilityHandlers(reads),

@@ -14,7 +14,7 @@
  * reader may not see, or with nothing recorded, says so (ProjectRowState).
  */
 
-import type { ComponentType, ReactNode } from "react";
+import { createContext, Fragment, useContext, type ComponentType, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 
 import StatGrid from "@/components/forge-ui/stat_grid";
@@ -136,13 +136,23 @@ export interface ProjectBreakdownProps {
   accessOf?: (project: SeveralApp) => ProjectAccess;
   /** The test id of a project's row; `aggregate-row-<key>` by default. */
   rowTestId?: (project: SeveralApp) => string;
+  /**
+   * Rows of a project's own under its row, on the same columns: each a
+   * BreakdownSubRow (the Vulnerabilities page's source scan beside its
+   * environments). A component, like Cells; it renders nothing for a project
+   * with none.
+   */
+  SubRows?: ComponentType<{ project: SeveralApp }>;
 }
+
+/** The breakdown's grid template, for its sub-rows. */
+const BreakdownTemplate = createContext<string>("");
 
 const PROJECT_TRACK = "minmax(0,2fr)";
 const CHEVRON_TRACK = "2rem";
 
 /** The per-project breakdown: Project, the page's columns, a way into each project alone. */
-export function ProjectBreakdown({ projects, page, columns, Cells, accessOf, rowTestId }: ProjectBreakdownProps) {
+export function ProjectBreakdown({ projects, page, columns, Cells, accessOf, rowTestId, SubRows }: ProjectBreakdownProps) {
   const template = [PROJECT_TRACK, ...columns.map((column) => column.track ?? "minmax(0,1fr)"), CHEVRON_TRACK].join(" ");
   return (
     <div className="overflow-hidden rounded-xl border border-border" data-testid="project-breakdown">
@@ -155,17 +165,37 @@ export function ProjectBreakdown({ projects, page, columns, Cells, accessOf, row
         ))}
         <span />
       </div>
-      {projects.map((project) => (
-        <BreakdownRow
-          key={project.key}
-          project={project}
-          page={page}
-          template={template}
-          access={accessOf?.(project) ?? "ok"}
-          Cells={Cells}
-          testId={rowTestId ? rowTestId(project) : `aggregate-row-${project.key}`}
-        />
-      ))}
+      <BreakdownTemplate.Provider value={template}>
+        {projects.map((project) => (
+          <Fragment key={project.key}>
+            <BreakdownRow
+              project={project}
+              page={page}
+              template={template}
+              access={accessOf?.(project) ?? "ok"}
+              Cells={Cells}
+              testId={rowTestId ? rowTestId(project) : `aggregate-row-${project.key}`}
+            />
+            {SubRows && <SubRows project={project} />}
+          </Fragment>
+        ))}
+      </BreakdownTemplate.Provider>
+    </div>
+  );
+}
+
+/**
+ * A row under a project's row (ProjectBreakdown's SubRows): `label` in the
+ * Project column, indented, then one child per data column. It opens
+ * nothing: what it shows has no page of its own.
+ */
+export function BreakdownSubRow({ label, children, testId }: { label: ReactNode; children: ReactNode; testId?: string }) {
+  const template = useContext(BreakdownTemplate);
+  return (
+    <div className={ROW} style={{ gridTemplateColumns: template }} data-testid={testId}>
+      <span className="flex min-w-0 items-center gap-2 pl-8 text-ink-muted">{label}</span>
+      {children}
+      <span />
     </div>
   );
 }

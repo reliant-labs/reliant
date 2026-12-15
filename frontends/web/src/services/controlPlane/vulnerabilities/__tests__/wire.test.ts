@@ -19,11 +19,14 @@ import {
 import {
   EnvironmentVulnerabilitySummarySchema,
   GetReleaseVulnerabilitiesResponseSchema,
+  GetVulnerabilityPortfolioResponseSchema,
   GetVulnerabilitySummaryResponseSchema,
   ListVulnerabilitiesResponseSchema,
+  VulnerabilityPortfolioProjectSchema,
+  VulnerabilityPortfolioTotalsSchema,
 } from "@/gen/controlplane/services/vulnerability/v1/vulnerability_pb";
 
-import { findingPageOf, listRequest, releaseOf, scanStateOf, severityOf, summaryOf, summaryRequest } from "../wire";
+import { findingPageOf, listRequest, portfolioOf, portfolioRequest, releaseOf, scanStateOf, severityOf, summaryOf, summaryRequest } from "../wire";
 
 type EnvInit = Exclude<MessageInitShape<typeof EnvironmentVulnerabilitySummarySchema>, { $typeName: string }>;
 
@@ -142,5 +145,86 @@ describe("vulnerability wire mapping", () => {
       orgId: "org-1",
     });
     expect(summaryRequest({ orgId: null, project: "shop" })).toEqual({ project: "shop" });
+  });
+});
+
+describe("vulnerability portfolio wire mapping", () => {
+  const counts = { critical: 3, high: 5, medium: 8, low: 2, negligible: 1, unknown: 1 };
+
+  it("maps each row and the server's totals, with a row that has no data as nothing to judge", () => {
+    const portfolio = portfolioOf(
+      create(GetVulnerabilityPortfolioResponseSchema, {
+        projects: [
+          {
+            project: "shop",
+            hasData: true,
+            narrowed: true,
+            counts,
+            inProdCounts: { critical: 1, high: 2 },
+            kevCount: 1,
+            fixableCount: 6,
+            blockingCount: 2,
+            exemptCount: 1,
+            coverage: { artifacts: 6, withSbom: 5, scanned: 5 },
+            scanState: WireScanState.FAILED,
+            lastScannedAt: timestampFromMs(Date.UTC(2026, 10, 20)),
+            failingSince: timestampFromMs(Date.UTC(2026, 10, 19)),
+            environmentsCounted: 3,
+            prodEnvironmentsCounted: 1,
+          },
+          // A server's state beside has_data false is ignored: nothing runs, so nothing is judged.
+          { project: "blog", hasData: false, scanState: WireScanState.SCANNED },
+        ],
+        totals: { projects: 2, projectsWithData: 1, projectsNarrowed: 1, counts, kevCount: 1, fixableCount: 6, blockingCount: 2, scanState: WireScanState.FAILED, environmentsCounted: 3 },
+        truncated: true,
+        database: { scanner: "grype", scannerVersion: "v0.122.1", stale: true },
+      })
+    );
+    const [shop, blog] = portfolio.projects;
+    expect(shop).toMatchObject({
+      project: "shop",
+      hasData: true,
+      narrowed: true,
+      counts,
+      inProdCounts: { critical: 1, high: 2, medium: 0, low: 0, negligible: 0, unknown: 0 },
+      kev: 1,
+      fixable: 6,
+      blocking: 2,
+      exempt: 1,
+      coverage: { artifacts: 6, withSbom: 5, scanned: 5 },
+      scanState: "failed",
+      lastScannedMs: Date.UTC(2026, 10, 20),
+      failingSinceMs: Date.UTC(2026, 10, 19),
+      environments: 3,
+      prodEnvironments: 1,
+      source: null,
+    });
+    expect(blog).toMatchObject({ hasData: false, scanState: "none", lastScannedMs: null, source: null });
+    expect(portfolio.totals).toMatchObject({ projects: 2, projectsWithData: 1, projectsNarrowed: 1, counts, scanState: "failed", environments: 3, projectsWithSource: 0 });
+    expect(portfolio.truncated).toBe(true);
+    expect(portfolio.database).toMatchObject({ scanner: "grype", stale: true, builtAtMs: null });
+  });
+
+  it("reads an answer with no totals as zero rows judged, never as scanned", () => {
+    const portfolio = portfolioOf(create(GetVulnerabilityPortfolioResponseSchema, {}));
+    expect(portfolio.projects).toEqual([]);
+    expect(portfolio.totals).toMatchObject({ projects: 0, projectsWithData: 0, scanState: "none" });
+    expect(portfolio.database).toBeNull();
+  });
+
+  it("asks for each project once and leaves the org unset when the caller has none", () => {
+    expect(portfolioRequest({ orgId: null, projects: ["shop", "blog", "shop"] })).toEqual({ projects: ["shop", "blog"], orgId: undefined });
+    expect(portfolioRequest({ orgId: "org-1", projects: [] })).toEqual({ projects: [], orgId: "org-1" });
+  });
+
+  // The source scan (control-plane#5059, RecordSourceSBOM) is not in the
+  // contract this client is generated from yet, so wire.ts maps no row's
+  // `source`. When `task contract:controlplane:sync` brings it in, this test
+  // fails: map VulnerabilityPortfolioProject.source and the totals' source
+  // figures in wire.ts (portfolioRowOf, portfolioTotalsOf), test the mapping
+  // here, then delete this test.
+  it("has no source scan field to map yet (control-plane#5059)", () => {
+    expect(VulnerabilityPortfolioProjectSchema.fields.map((field) => field.name)).not.toContain("source");
+    expect(VulnerabilityPortfolioTotalsSchema.fields.map((field) => field.name)).not.toContain("projects_with_source");
   });
 });

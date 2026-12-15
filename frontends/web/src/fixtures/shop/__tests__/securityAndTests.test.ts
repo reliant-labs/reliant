@@ -27,8 +27,19 @@ import { VulnerabilityService } from "@/gen/controlplane/services/vulnerability/
 import { CoverageSourceService } from "@/gen/reliant/v1/coverage_source_pb";
 import { vulnerabilityServiceQueries } from "@/hooks/controlplane/vulnerability-service-hooks_gen";
 import { setTransport } from "@/lib/connect";
-import type { DetailRequest, ListRequest, ReleaseRequest, SummaryRequest as VulnerabilitySummaryRequest } from "@/services/controlPlane/vulnerabilities/types";
-import { detailOf, detailRequest, findingPageOf, listRequest, releaseOf, releaseRequest, summaryOf as vulnerabilitySummaryOf, summaryRequest as vulnerabilitySummaryRequest } from "@/services/controlPlane/vulnerabilities/wire";
+import type { DetailRequest, ListRequest, PortfolioRequest as VulnerabilityPortfolioRequest, ReleaseRequest, SummaryRequest as VulnerabilitySummaryRequest } from "@/services/controlPlane/vulnerabilities/types";
+import {
+  detailOf,
+  detailRequest,
+  findingPageOf,
+  listRequest,
+  portfolioOf as vulnerabilityPortfolioOf,
+  portfolioRequest as vulnerabilityPortfolioRequest,
+  releaseOf,
+  releaseRequest,
+  summaryOf as vulnerabilitySummaryOf,
+  summaryRequest as vulnerabilitySummaryRequest,
+} from "@/services/controlPlane/vulnerabilities/wire";
 import { testsServiceQueries } from "@/hooks/controlplane/tests-service-hooks_gen";
 import { onControlPlane } from "@/hooks/test-queries";
 import type { CoverageRequest, FileCoverageRequest, FlakyRequest, PortfolioRequest, ReleaseTestsRequest, RunRequest, RunsRequest, SummaryRequest, TestRequest } from "@/services/controlPlane/tests/types";
@@ -112,6 +123,8 @@ const vulnReads = {
   listVulnerabilities: async (r: ListRequest) => findingPageOf(await vulnQueries.fetchQuery(vulnerabilityServiceQueries.listVulnerabilities(listRequest(r)))),
   getVulnerability: async (r: DetailRequest) => detailOf(await vulnQueries.fetchQuery(vulnerabilityServiceQueries.getVulnerability(detailRequest(r)))),
   getReleaseVulnerabilities: async (r: ReleaseRequest) => releaseOf(await vulnQueries.fetchQuery(vulnerabilityServiceQueries.getReleaseVulnerabilities(releaseRequest(r)))),
+  getVulnerabilityPortfolio: async (r: VulnerabilityPortfolioRequest) =>
+    vulnerabilityPortfolioOf(await vulnQueries.fetchQuery(vulnerabilityServiceQueries.getVulnerabilityPortfolio(vulnerabilityPortfolioRequest(r)))),
 };
 
 /** The shop pack's transport, as the demo serves it; every client in this file reaches it. */
@@ -390,6 +403,33 @@ describe("the demo's Tests answers across several projects", () => {
   });
 });
 
+describe("the demo's vulnerability portfolio", () => {
+  it("answers a row per named project, shop's from its environments, and totals over them", async () => {
+    const summary = await vulnReads.getVulnerabilitySummary(req);
+    const portfolio = await vulnReads.getVulnerabilityPortfolio({ orgId: null, projects: ["docs", "shop"] });
+    expect(portfolio.projects.map((p) => [p.project, p.hasData])).toEqual([
+      ["docs", false],
+      ["shop", true],
+    ]);
+    const shop = portfolio.projects[1]!;
+    const running = summary.environments.filter((env) => env.releaseId);
+    expect(shop.environments).toBe(running.length);
+    expect(shop.prodEnvironments).toBe(running.filter((env) => /^(prod|production)$/i.test(env.environmentName)).length);
+    expect(shop.coverage.scanned).toBeGreaterThan(0);
+    expect(shop.source).toBeNull();
+    // A finding counted once per project: never more than the environments' findings summed.
+    const summed = running.reduce((total, env) => total + env.counts.critical, 0);
+    expect(shop.counts.critical).toBeLessThanOrEqual(summed);
+    expect(portfolio.totals).toMatchObject({ projects: 2, projectsWithData: 1, counts: shop.counts, kev: shop.kev, fixable: shop.fixable });
+  });
+
+  it("answers a list naming none of the demo's projects with nothing, as for any other foreign project", async () => {
+    const portfolio = await vulnReads.getVulnerabilityPortfolio({ orgId: null, projects: ["docs", "mobile-api"] });
+    expect(portfolio.projects).toEqual([]);
+    expect(portfolio.totals.projectsWithData).toBe(0);
+  });
+});
+
 describe("the demo's coverage source", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -411,6 +451,7 @@ describe("the demo transport's Security and Tests RPCs", () => {
     listVulnerabilities: () => vulnReads.listVulnerabilities({ ...req, filters: {} }),
     getVulnerability: () => vulnReads.getVulnerability({ ...req, advisoryId: SHOP_ADVISORIES[0]!.advisory.id }),
     getReleaseVulnerabilities: () => vulnReads.getReleaseVulnerabilities({ ...req, version: VERSIONS[0]! }),
+    getVulnerabilityPortfolio: () => vulnReads.getVulnerabilityPortfolio({ orgId: null, projects: ["shop", "docs"] }),
     getTestSummary: () => testsApi.getTestSummary(req),
     listTestRuns: () => testsApi.listTestRuns({ ...req, filters: {} }),
     getTestRun: async () => testsApi.getTestRun({ ...req, runId: (await testsApi.listTestRuns({ ...req, filters: {} })).runs[0]!.runId }),
@@ -425,9 +466,8 @@ describe("the demo transport's Security and Tests RPCs", () => {
 
   it("serves every read the Security and Tests pages' clients make, and nothing else of theirs", () => {
     // A read added without a handler fails here, not as a "Sample data isn't available" page:
-    // Every project Security read has one (paged variants are the same rpcs).
-    // The cross-project portfolio read is not used by these pages.
-    const generatedReads = Object.keys(vulnerabilityServiceQueries).filter((name) => !name.endsWith("Infinite") && name !== "getVulnerabilityPortfolio");
+    // Every Security read has one, the several-project portfolio included (paged variants are the same rpcs).
+    const generatedReads = Object.keys(vulnerabilityServiceQueries).filter((name) => !name.endsWith("Infinite"));
     expect(generatedReads.sort()).toEqual(Object.keys(SECURITY_RPCS).sort());
     // Every generated TestsService read is a page's, but the ingest's HasCoverageBlob (CI asks it); the paged reads are their lists'.
     const pageReads = Object.keys(testsServiceQueries).filter((method) => !method.endsWith("Infinite") && method !== "hasCoverageBlob");

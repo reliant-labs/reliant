@@ -68,11 +68,14 @@ describe("severalModeOf", () => {
     expect(severalModeOf({ kind: "tests" })).toBe("aggregate");
     expect(severalModeOf({ kind: "tests-coverage" })).toBe("aggregate");
     expect(severalModeOf({ kind: "tests-runs" })).toBe("sections");
+    // Security › Vulnerabilities across projects is the portfolio, one read; an advisory stays one project's.
+    expect(severalModeOf({ kind: "vulnerabilities" })).toBe("aggregate");
+    expect(severalModeOf({ kind: "sboms" })).toBe("sections");
     expect(severalModeOf({ kind: "release", version: "v1" })).toBe("one");
   });
 
   it("agrees with the registry", () => {
-    expect(aggregateKinds()).toEqual(["overview", "tests", "tests-coverage"]);
+    expect(aggregateKinds()).toEqual(["overview", "tests", "tests-coverage", "vulnerabilities"]);
     for (const kind of aggregateKinds()) {
       const page = { kind } as Parameters<typeof hasAggregatePage>[0];
       expect(hasAggregatePage(page)).toBe(true);

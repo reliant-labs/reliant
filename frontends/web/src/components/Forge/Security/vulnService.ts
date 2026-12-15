@@ -22,11 +22,13 @@ import { createRouterTransport, type ServiceImpl, type Transport } from "@connec
 import { VulnerabilityFixState, VulnerabilityScanState, VulnerabilitySeverity } from "@/gen/controlplane/controlplane/v1/vulnerability_pb";
 import {
   GetReleaseVulnerabilitiesResponseSchema,
+  GetVulnerabilityPortfolioResponseSchema,
   GetVulnerabilityResponseSchema,
   GetVulnerabilitySummaryResponseSchema,
   ListVulnerabilitiesResponseSchema,
   VulnerabilityService,
   type GetReleaseVulnerabilitiesRequest,
+  type GetVulnerabilityPortfolioRequest,
   type GetVulnerabilityRequest,
   type GetVulnerabilitySummaryRequest,
   type ListVulnerabilitiesRequest,
@@ -39,6 +41,7 @@ import type {
   FixState,
   ListRequest,
   MinSeverity,
+  PortfolioRequest,
   ReleaseRequest,
   ReleaseVulnerabilities,
   ScanState,
@@ -50,6 +53,8 @@ import type {
   VulnerabilityDetail,
   VulnExemption,
   VulnPackage,
+  VulnPortfolio,
+  VulnPortfolioProject,
   VulnSummary,
 } from "@/services/controlPlane/vulnerabilities/types";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
@@ -63,6 +68,11 @@ export interface VulnerabilityReads {
   listVulnerabilities(req: ListRequest): FindingPage | Promise<FindingPage>;
   getVulnerability(req: DetailRequest): VulnerabilityDetail | Promise<VulnerabilityDetail>;
   getReleaseVulnerabilities(req: ReleaseRequest): ReleaseVulnerabilities | Promise<ReleaseVulnerabilities>;
+  /**
+   * Several projects at once (the aggregate Vulnerabilities page). A source
+   * without it answers Unimplemented, as a control plane from before the read.
+   */
+  getVulnerabilityPortfolio?(req: PortfolioRequest): VulnPortfolio | Promise<VulnPortfolio>;
 }
 
 const rpc = (method: string) => `${VulnerabilityService.typeName}/${method}`;
@@ -73,6 +83,7 @@ export const VULNERABILITY_READ_RPCS = {
   listVulnerabilities: rpc("ListVulnerabilities"),
   getVulnerability: rpc("GetVulnerability"),
   getReleaseVulnerabilities: rpc("GetReleaseVulnerabilities"),
+  getVulnerabilityPortfolio: rpc("GetVulnerabilityPortfolio"),
 } as const;
 
 // ── Wire → the client's plain requests ──────────────────────────────────────
@@ -136,6 +147,29 @@ const advisory = (a: Advisory) => ({
 const pkg = (p: VulnPackage) => ({ ...p });
 
 const exemption = (x: VulnExemption) => ({ environmentId: x.environmentId, advisoryId: x.advisoryId, reason: x.reason, expiresAt: ts(x.expiresMs) });
+
+/**
+ * A portfolio row on the wire. Its source scan is not encoded: the contract
+ * this client is generated from has no field for it yet (wire.ts
+ * portfolioRowOf), so a server's would not reach the page either.
+ */
+const portfolioRow = (row: VulnPortfolioProject) => ({
+  project: row.project,
+  hasData: row.hasData,
+  narrowed: row.narrowed,
+  counts: counts(row.counts),
+  inProdCounts: counts(row.inProdCounts),
+  kevCount: row.kev,
+  fixableCount: row.fixable,
+  blockingCount: row.blocking,
+  exemptCount: row.exempt,
+  coverage: coverage(row.coverage),
+  scanState: SCAN_STATE[row.scanState],
+  lastScannedAt: ts(row.lastScannedMs),
+  failingSince: ts(row.failingSinceMs),
+  environmentsCounted: row.environments,
+  prodEnvironmentsCounted: row.prodEnvironments,
+});
 
 const finding = (f: Finding) => ({
   advisory: advisory(f.advisory),
@@ -262,6 +296,32 @@ export function vulnerabilityHandlers(reads: VulnerabilityReads): MockHandlers {
         database: database(res.database),
       });
     },
+    ...(reads.getVulnerabilityPortfolio && {
+      [VULNERABILITY_READ_RPCS.getVulnerabilityPortfolio]: async (req: GetVulnerabilityPortfolioRequest) => {
+        const res = await reads.getVulnerabilityPortfolio!({ projects: req.projects, orgId: req.orgId ?? null });
+        const t = res.totals;
+        return create(GetVulnerabilityPortfolioResponseSchema, {
+          projects: res.projects.map(portfolioRow),
+          totals: {
+            projects: t.projects,
+            projectsWithData: t.projectsWithData,
+            projectsNarrowed: t.projectsNarrowed,
+            counts: counts(t.counts),
+            inProdCounts: counts(t.inProdCounts),
+            kevCount: t.kev,
+            fixableCount: t.fixable,
+            blockingCount: t.blocking,
+            exemptCount: t.exempt,
+            coverage: coverage(t.coverage),
+            scanState: SCAN_STATE[t.scanState],
+            environmentsCounted: t.environments,
+            prodEnvironmentsCounted: t.prodEnvironments,
+          },
+          truncated: res.truncated,
+          database: database(res.database),
+        });
+      },
+    }),
   };
 }
 
