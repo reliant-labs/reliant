@@ -277,7 +277,7 @@ type fakeActivity struct {
 	events []string // daemonID|reason
 }
 
-func (f *fakeActivity) Activity(daemonID, _, _, reason string) {
+func (f *fakeActivity) Activity(_ context.Context, daemonID, _, _, reason string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.events = append(f.events, daemonID+"|"+reason)

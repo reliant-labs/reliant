@@ -268,7 +268,7 @@ func (s *Service) ConnectDaemon(
 	// Notify listeners outside the mutex.
 	s.notifyConnected(userID, daemonID)
 	if s.deps.StatePublisher != nil {
-		s.deps.StatePublisher.Connected(daemonID, userID, conn.daemonType, wireBuild(conn.build))
+		s.deps.StatePublisher.Connected(ctx, daemonID, userID, conn.daemonType, wireBuild(conn.build))
 	}
 
 	// Publish an immediate heartbeat so the frontend knows the daemon is

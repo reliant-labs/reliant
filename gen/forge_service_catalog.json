@@ -73321,6 +73321,12 @@
             {
               "name": "handler_elapsed_ms",
               "kind": "int64"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.DaemonHeartbeat": [
@@ -74237,6 +74243,12 @@
             {
               "name": "new_only",
               "kind": "bool"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.ProcessOutputUnsubscribeMessage": [
@@ -74737,6 +74749,12 @@
             {
               "name": "data",
               "kind": "bytes"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalOutputMessage": [
@@ -74753,6 +74771,12 @@
             {
               "name": "session_id",
               "kind": "string"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalResizeMessage": [
@@ -74767,6 +74791,12 @@
             {
               "name": "rows",
               "kind": "uint32"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalSessionEvent": [
@@ -74882,6 +74912,12 @@
               "kind": "message",
               "type_name": "reliant.v1.ToolResponseMedia",
               "repeated": true
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.ToolResponseMedia": [

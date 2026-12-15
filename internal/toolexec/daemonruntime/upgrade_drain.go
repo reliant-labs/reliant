@@ -550,6 +550,7 @@ func (d *daemonClient) refuseForUpgrade(s *gatewaySession, req *reliantv1.ToolRe
 		Content:      msg,
 		ErrorMessage: msg,
 		ErrorCode:    toolexec.ErrorCodeDaemonUpdating,
+		TraceContext: echoTraceContext(req.GetTraceContext()),
 	}}}
 	if err := d.reply(s, resp); err != nil {
 		logSendFailure(logPrefix+" Failed to refuse a tool request during an upgrade drain", err, "request_id", req.GetRequestId())
