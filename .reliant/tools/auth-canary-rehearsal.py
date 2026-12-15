@@ -56,6 +56,15 @@ class Client:
             urllib.request.ProxyHandler({}), NoRedirect(), urllib.request.HTTPCookieProcessor(self.jar))
 
     def call(self, path, body=None, headers=None):
+        # A rollout answers 502/503/504 for a moment: not an auth verdict.
+        for _ in range(18):
+            status, out = self._call(path, body, headers)
+            if status not in (502, 503, 504):
+                return status, out
+            time.sleep(10)
+        return status, out
+
+    def _call(self, path, body=None, headers=None):
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(self.api + path, data=data,
                                      headers={"Content-Type": "application/json", **(headers or {})})
@@ -161,14 +170,6 @@ def refresh(api, seconds):
     while time.time() < deadline:
         time.sleep(min(60, max(1, deadline - time.time())))
         n += 1
-        # A rollout of the API (steps 5 and 6 redeploy it) answers 502/503
-        # for a moment; that is not the session failing. 401 is.
-        for attempt in range(18):
-            status, s = c.call("/auth/session")
-            if status not in (502, 503, 504):
-                break
-            time.sleep(10)
-        check(status == 200 and s.get("authenticated") is True, f"refresh probe {n}: /auth/session {status}")
         signed_in(c, f"refresh probe {n}")
         print(f"  probe {n}: signed in ({int(deadline - time.time())}s left)", flush=True)
     after = c.call("/auth/session")[1]
