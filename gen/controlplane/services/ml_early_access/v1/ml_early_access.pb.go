@@ -9366,7 +9366,11 @@ type MlAttempt struct {
 	// The Kueue Workload that admitted it.
 	Workload *MlKueueWorkload `protobuf:"bytes,23,opt,name=workload,proto3" json:"workload,omitempty"`
 	// How it came back from the previous attempt's end: unset for attempt 1.
-	Recovery      *MlRecovery `protobuf:"bytes,24,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	Recovery *MlRecovery `protobuf:"bytes,24,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	// The training-run ledger's epoch of the attempt's newest process-group
+	// incarnation (MlTrainingLedgerService); 0 when the run is not tracked by
+	// the ledger.
+	Epoch         int64 `protobuf:"varint,25,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9567,6 +9571,13 @@ func (x *MlAttempt) GetRecovery() *MlRecovery {
 		return x.Recovery
 	}
 	return nil
+}
+
+func (x *MlAttempt) GetEpoch() int64 {
+	if x != nil {
+		return x.Epoch
+	}
+	return 0
 }
 
 // MlRecovery is the time from a failure to the next attempt's first step,
@@ -10203,8 +10214,15 @@ type MlCheckpoint struct {
 	SavedAt        *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=saved_at,json=savedAt,proto3" json:"saved_at,omitempty"`
 	ModelVersionId string                 `protobuf:"bytes,18,opt,name=model_version_id,json=modelVersionId,proto3" json:"model_version_id,omitempty"`
 	EvalRunIds     []string               `protobuf:"bytes,19,rep,name=eval_run_ids,json=evalRunIds,proto3" json:"eval_run_ids,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// What decided its publish, for a run the training-run ledger tracks: the
+	// ledger, or the SDK's file fence while the ledger was unreachable.
+	// UNSPECIFIED for a run the ledger does not track.
+	Fence MlCheckpointFence `protobuf:"varint,20,opt,name=fence,proto3,enum=controlplane.v1.MlCheckpointFence" json:"fence,omitempty"`
+	// The ledger epoch of the incarnation that saved it; 0 for a file-fenced
+	// claim or an untracked run.
+	Epoch         int64 `protobuf:"varint,21,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MlCheckpoint) Reset() {
@@ -10368,6 +10386,20 @@ func (x *MlCheckpoint) GetEvalRunIds() []string {
 		return x.EvalRunIds
 	}
 	return nil
+}
+
+func (x *MlCheckpoint) GetFence() MlCheckpointFence {
+	if x != nil {
+		return x.Fence
+	}
+	return MlCheckpointFence_ML_CHECKPOINT_FENCE_UNSPECIFIED
+}
+
+func (x *MlCheckpoint) GetEpoch() int64 {
+	if x != nil {
+		return x.Epoch
+	}
+	return 0
 }
 
 type MlHealthCheck struct {
@@ -18565,7 +18597,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1b\n" +
 	"\tfrom_step\x18\x02 \x01(\x03R\bfromStep\x12\x17\n" +
 	"\ato_step\x18\x03 \x01(\x03R\x06toStep\x12\x12\n" +
-	"\x04note\x18\x04 \x01(\tR\x04note\"\xb9\b\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\"\xcf\b\n" +
 	"\tMlAttempt\x12\f\n" +
 	"\x01n\x18\x01 \x01(\x05R\x01n\x123\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1d.controlplane.v1.MlPhaseStateR\x05state\x12B\n" +
@@ -18599,7 +18631,8 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\fend_event_id\x18\x16 \x01(\tR\n" +
 	"endEventId\x12<\n" +
 	"\bworkload\x18\x17 \x01(\v2 .controlplane.v1.MlKueueWorkloadR\bworkload\x127\n" +
-	"\brecovery\x18\x18 \x01(\v2\x1b.controlplane.v1.MlRecoveryR\brecovery\"\xbe\x03\n" +
+	"\brecovery\x18\x18 \x01(\v2\x1b.controlplane.v1.MlRecoveryR\brecovery\x12\x14\n" +
+	"\x05epoch\x18\x19 \x01(\x03R\x05epoch\"\xbe\x03\n" +
 	"\n" +
 	"MlRecovery\x128\n" +
 	"\x06stages\x18\x01 \x03(\v2 .controlplane.v1.MlRecoveryStageR\x06stages\x12#\n" +
@@ -18670,7 +18703,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x12memory_reserved_gb\x18\x15 \x01(\x01R\x10memoryReservedGb\x12$\n" +
 	"\x0ememory_peak_gb\x18\x16 \x01(\x01R\fmemoryPeakGb\x12\x1d\n" +
 	"\n" +
-	"world_size\x18\x17 \x01(\x05R\tworldSize\"\xb9\x06\n" +
+	"world_size\x18\x17 \x01(\x05R\tworldSize\"\x89\a\n" +
 	"\fMlCheckpoint\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x1b\n" +
@@ -18694,7 +18727,9 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\bsaved_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\asavedAt\x12(\n" +
 	"\x10model_version_id\x18\x12 \x01(\tR\x0emodelVersionId\x12 \n" +
 	"\feval_run_ids\x18\x13 \x03(\tR\n" +
-	"evalRunIds\x1a:\n" +
+	"evalRunIds\x128\n" +
+	"\x05fence\x18\x14 \x01(\x0e2\".controlplane.v1.MlCheckpointFenceR\x05fence\x12\x14\n" +
+	"\x05epoch\x18\x15 \x01(\x03R\x05epoch\x1a:\n" +
 	"\fMetricsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01\x1a=\n" +
@@ -20179,185 +20214,186 @@ var file_services_ml_early_access_v1_ml_early_access_proto_depIdxs = []int32{
 	200, // 170: controlplane.v1.MlCheckpoint.eval_scores:type_name -> controlplane.v1.MlCheckpoint.EvalScoresEntry
 	22,  // 171: controlplane.v1.MlCheckpoint.status:type_name -> controlplane.v1.MlCheckpointStatus
 	202, // 172: controlplane.v1.MlCheckpoint.saved_at:type_name -> google.protobuf.Timestamp
-	29,  // 173: controlplane.v1.MlHealthCheck.subject:type_name -> controlplane.v1.MlSubject
-	24,  // 174: controlplane.v1.MlParam.source:type_name -> controlplane.v1.MlParamSource
-	114, // 175: controlplane.v1.MlRunConfig.params:type_name -> controlplane.v1.MlParam
-	115, // 176: controlplane.v1.MlRunConfig.parallelism:type_name -> controlplane.v1.MlParallelism
-	30,  // 177: controlplane.v1.MlRunConfig.environment:type_name -> controlplane.v1.MlFact
-	30,  // 178: controlplane.v1.MlRunConfig.hardware:type_name -> controlplane.v1.MlFact
-	116, // 179: controlplane.v1.MlRunConfig.datasets:type_name -> controlplane.v1.MlDatasetRef
-	117, // 180: controlplane.v1.MlRunConfig.code:type_name -> controlplane.v1.MlCodeRef
-	3,   // 181: controlplane.v1.MlCostCell.category:type_name -> controlplane.v1.MlCostCategory
-	119, // 182: controlplane.v1.MlRunCost.cells:type_name -> controlplane.v1.MlCostCell
-	103, // 183: controlplane.v1.GetMlRunResponse.run:type_name -> controlplane.v1.MlRun
-	111, // 184: controlplane.v1.GetMlRunResponse.checkpoints:type_name -> controlplane.v1.MlCheckpoint
-	112, // 185: controlplane.v1.GetMlRunResponse.health:type_name -> controlplane.v1.MlHealthCheck
-	113, // 186: controlplane.v1.GetMlRunResponse.step_breakdown:type_name -> controlplane.v1.MlStepStage
-	118, // 187: controlplane.v1.GetMlRunResponse.config:type_name -> controlplane.v1.MlRunConfig
-	120, // 188: controlplane.v1.GetMlRunResponse.cost:type_name -> controlplane.v1.MlRunCost
-	30,  // 189: controlplane.v1.GetMlRunResponse.key_numbers:type_name -> controlplane.v1.MlFact
-	100, // 190: controlplane.v1.GetMlRunResponse.experiment:type_name -> controlplane.v1.MlExperiment
-	125, // 191: controlplane.v1.GetMlRunResponse.insights:type_name -> controlplane.v1.MlInsight
-	126, // 192: controlplane.v1.GetMlRunResponse.layer_stats:type_name -> controlplane.v1.MlLayerStat
-	127, // 193: controlplane.v1.GetMlRunResponse.tokens:type_name -> controlplane.v1.MlTokenStats
-	123, // 194: controlplane.v1.GetMlRunResponse.hooks:type_name -> controlplane.v1.MlHook
-	30,  // 195: controlplane.v1.GetMlRunResponse.spares:type_name -> controlplane.v1.MlFact
-	202, // 196: controlplane.v1.MlHook.last_emitted_at:type_name -> google.protobuf.Timestamp
-	124, // 197: controlplane.v1.MlHook.targets:type_name -> controlplane.v1.MlHookTarget
-	202, // 198: controlplane.v1.MlHookTarget.last_run_at:type_name -> google.protobuf.Timestamp
-	1,   // 199: controlplane.v1.MlInsight.severity:type_name -> controlplane.v1.MlSeverity
-	50,  // 200: controlplane.v1.MlTokenStats.by_source:type_name -> controlplane.v1.MlShare
-	29,  // 201: controlplane.v1.MlLineageNode.subject:type_name -> controlplane.v1.MlSubject
-	25,  // 202: controlplane.v1.MlLineageEdge.kind:type_name -> controlplane.v1.MlLineageEdgeKind
-	29,  // 203: controlplane.v1.GetMlLineageRequest.subject:type_name -> controlplane.v1.MlSubject
-	128, // 204: controlplane.v1.GetMlLineageResponse.nodes:type_name -> controlplane.v1.MlLineageNode
-	129, // 205: controlplane.v1.GetMlLineageResponse.edges:type_name -> controlplane.v1.MlLineageEdge
-	136, // 206: controlplane.v1.ListMlEvalSuitesResponse.suites:type_name -> controlplane.v1.MlEvalSuite
-	137, // 207: controlplane.v1.MlEvalSuite.tasks:type_name -> controlplane.v1.MlEvalTask
-	138, // 208: controlplane.v1.MlEvalSuite.gates:type_name -> controlplane.v1.MlEvalGate
-	136, // 209: controlplane.v1.GetMlEvalMatrixResponse.suite:type_name -> controlplane.v1.MlEvalSuite
-	141, // 210: controlplane.v1.GetMlEvalMatrixResponse.rows:type_name -> controlplane.v1.MlEvalRow
-	142, // 211: controlplane.v1.GetMlEvalMatrixResponse.cells:type_name -> controlplane.v1.MlEvalCell
-	29,  // 212: controlplane.v1.MlEvalRow.subject:type_name -> controlplane.v1.MlSubject
-	202, // 213: controlplane.v1.MlEvalRow.evaluated_at:type_name -> google.protobuf.Timestamp
-	145, // 214: controlplane.v1.ListMlEvalRunsResponse.eval_runs:type_name -> controlplane.v1.MlEvalRun
-	29,  // 215: controlplane.v1.MlEvalRun.subject:type_name -> controlplane.v1.MlSubject
-	202, // 216: controlplane.v1.MlEvalRun.started_at:type_name -> google.protobuf.Timestamp
-	202, // 217: controlplane.v1.MlEvalRun.ended_at:type_name -> google.protobuf.Timestamp
-	31,  // 218: controlplane.v1.MlEvalRun.cost:type_name -> controlplane.v1.MlCost
-	29,  // 219: controlplane.v1.MlEvalRun.phase:type_name -> controlplane.v1.MlSubject
-	146, // 220: controlplane.v1.MlEvalRun.results:type_name -> controlplane.v1.MlEvalResult
-	30,  // 221: controlplane.v1.MlEvalRun.config:type_name -> controlplane.v1.MlFact
-	147, // 222: controlplane.v1.MlEvalResult.slices:type_name -> controlplane.v1.MlEvalSliceResult
-	145, // 223: controlplane.v1.GetMlEvalRunResponse.eval_run:type_name -> controlplane.v1.MlEvalRun
-	152, // 224: controlplane.v1.ListMlEvalSamplesResponse.samples:type_name -> controlplane.v1.MlEvalSample
-	155, // 225: controlplane.v1.ListMlModelsResponse.models:type_name -> controlplane.v1.MlModel
-	156, // 226: controlplane.v1.MlModel.aliases:type_name -> controlplane.v1.MlAlias
-	202, // 227: controlplane.v1.MlModel.updated_at:type_name -> google.protobuf.Timestamp
-	160, // 228: controlplane.v1.MlModel.versions:type_name -> controlplane.v1.MlModelVersion
-	202, // 229: controlplane.v1.MlAlias.moved_at:type_name -> google.protobuf.Timestamp
-	202, // 230: controlplane.v1.MlAliasMove.at:type_name -> google.protobuf.Timestamp
-	155, // 231: controlplane.v1.GetMlModelResponse.model:type_name -> controlplane.v1.MlModel
-	160, // 232: controlplane.v1.GetMlModelResponse.versions:type_name -> controlplane.v1.MlModelVersion
-	157, // 233: controlplane.v1.GetMlModelResponse.alias_history:type_name -> controlplane.v1.MlAliasMove
-	164, // 234: controlplane.v1.GetMlModelResponse.promotion:type_name -> controlplane.v1.MlPromotionGate
-	202, // 235: controlplane.v1.MlModelVersion.created_at:type_name -> google.protobuf.Timestamp
-	26,  // 236: controlplane.v1.MlModelVersion.source:type_name -> controlplane.v1.MlVersionSource
-	161, // 237: controlplane.v1.MlModelVersion.card:type_name -> controlplane.v1.MlModelCard
-	162, // 238: controlplane.v1.MlModelVersion.serving:type_name -> controlplane.v1.MlServingPlacement
-	201, // 239: controlplane.v1.MlModelVersion.eval_metrics:type_name -> controlplane.v1.MlModelVersion.EvalMetricsEntry
-	29,  // 240: controlplane.v1.MlGateCheck.evidence:type_name -> controlplane.v1.MlSubject
-	163, // 241: controlplane.v1.MlPromotionGate.checks:type_name -> controlplane.v1.MlGateCheck
-	160, // 242: controlplane.v1.GetMlModelVersionResponse.version:type_name -> controlplane.v1.MlModelVersion
-	167, // 243: controlplane.v1.GetMlModelVersionResponse.files:type_name -> controlplane.v1.MlModelFile
-	163, // 244: controlplane.v1.GetMlModelVersionResponse.gate:type_name -> controlplane.v1.MlGateCheck
-	168, // 245: controlplane.v1.GetMlModelVersionResponse.perf:type_name -> controlplane.v1.MlServingPerf
-	169, // 246: controlplane.v1.GetMlModelVersionResponse.pulls:type_name -> controlplane.v1.MlPullPerf
-	157, // 247: controlplane.v1.GetMlModelVersionResponse.alias_history:type_name -> controlplane.v1.MlAliasMove
-	172, // 248: controlplane.v1.ListMlInferenceServicesResponse.services:type_name -> controlplane.v1.MlInferenceService
-	31,  // 249: controlplane.v1.MlInferenceService.cost:type_name -> controlplane.v1.MlCost
-	27,  // 250: controlplane.v1.MlInferenceService.verdict:type_name -> controlplane.v1.MlReleaseVerdict
-	33,  // 251: controlplane.v1.MlInferenceService.rps_series:type_name -> controlplane.v1.MlSeries
-	177, // 252: controlplane.v1.MlInferenceService.checks:type_name -> controlplane.v1.MlInferenceCheck
-	202, // 253: controlplane.v1.MlInferenceService.verdict_checked_at:type_name -> google.protobuf.Timestamp
-	29,  // 254: controlplane.v1.MlInferenceService.verdict_evidence:type_name -> controlplane.v1.MlSubject
-	191, // 255: controlplane.v1.MlInferenceService.cold_start:type_name -> controlplane.v1.MlPodStartBreakdown
-	27,  // 256: controlplane.v1.MlInferenceService.release_verdict:type_name -> controlplane.v1.MlReleaseVerdict
-	202, // 257: controlplane.v1.MlInferenceService.release_checked_at:type_name -> google.protobuf.Timestamp
-	172, // 258: controlplane.v1.GetMlInferenceServiceResponse.service:type_name -> controlplane.v1.MlInferenceService
-	176, // 259: controlplane.v1.GetMlInferenceServiceResponse.revisions:type_name -> controlplane.v1.MlRevision
-	178, // 260: controlplane.v1.GetMlInferenceServiceResponse.replicas:type_name -> controlplane.v1.MlReplica
-	36,  // 261: controlplane.v1.GetMlInferenceServiceResponse.cold_start:type_name -> controlplane.v1.MlPodStart
-	38,  // 262: controlplane.v1.GetMlInferenceServiceResponse.cold_start_replicas:type_name -> controlplane.v1.MlPodStartWaterfall
-	50,  // 263: controlplane.v1.GetMlInferenceServiceResponse.finish_reasons:type_name -> controlplane.v1.MlShare
-	50,  // 264: controlplane.v1.GetMlInferenceServiceResponse.adapters:type_name -> controlplane.v1.MlShare
-	179, // 265: controlplane.v1.GetMlInferenceServiceResponse.serving_cost:type_name -> controlplane.v1.MlServingCost
-	180, // 266: controlplane.v1.GetMlInferenceServiceResponse.comparison:type_name -> controlplane.v1.MlChangesComparison
-	183, // 267: controlplane.v1.GetMlInferenceServiceResponse.online_evals:type_name -> controlplane.v1.MlOnlineEval
-	30,  // 268: controlplane.v1.GetMlInferenceServiceResponse.config:type_name -> controlplane.v1.MlFact
-	30,  // 269: controlplane.v1.MlRevision.config:type_name -> controlplane.v1.MlFact
-	202, // 270: controlplane.v1.MlRevision.started_at:type_name -> google.protobuf.Timestamp
-	202, // 271: controlplane.v1.MlRevision.ended_at:type_name -> google.protobuf.Timestamp
-	27,  // 272: controlplane.v1.MlRevision.verdict:type_name -> controlplane.v1.MlReleaseVerdict
-	175, // 273: controlplane.v1.MlRevision.deltas:type_name -> controlplane.v1.MlSliDelta
-	177, // 274: controlplane.v1.MlRevision.checks:type_name -> controlplane.v1.MlInferenceCheck
-	202, // 275: controlplane.v1.MlReplica.started_at:type_name -> google.protobuf.Timestamp
-	202, // 276: controlplane.v1.MlChangesComparison.started_at:type_name -> google.protobuf.Timestamp
-	181, // 277: controlplane.v1.MlChangesComparison.arms:type_name -> controlplane.v1.MlChangesArm
-	182, // 278: controlplane.v1.MlChangesArm.metrics:type_name -> controlplane.v1.MlArmMetric
-	43,  // 279: controlplane.v1.GetMlMachinesResponse.clusters:type_name -> controlplane.v1.MlCluster
-	186, // 280: controlplane.v1.GetMlMachinesResponse.pools:type_name -> controlplane.v1.MlNodePool
-	202, // 281: controlplane.v1.GetMlMachinesResponse.observed_at:type_name -> google.protobuf.Timestamp
-	51,  // 282: controlplane.v1.MlNodePool.nodes:type_name -> controlplane.v1.MlNode
-	188, // 283: controlplane.v1.MlNodePool.utilization:type_name -> controlplane.v1.MlUtilizationPoint
-	202, // 284: controlplane.v1.MlHealthFlag.first_seen_at:type_name -> google.protobuf.Timestamp
-	202, // 285: controlplane.v1.MlHealthFlag.last_seen_at:type_name -> google.protobuf.Timestamp
-	202, // 286: controlplane.v1.MlUtilizationPoint.time:type_name -> google.protobuf.Timestamp
-	9,   // 287: controlplane.v1.MlStackComponent.state:type_name -> controlplane.v1.MlComponentState
-	192, // 288: controlplane.v1.MlPodStartBreakdown.stages:type_name -> controlplane.v1.MlStartStage
-	194, // 289: controlplane.v1.MlMetricSeries.points:type_name -> controlplane.v1.MlMetricPoint
-	202, // 290: controlplane.v1.MlMetricPoint.time:type_name -> google.protobuf.Timestamp
-	40,  // 291: controlplane.v1.MlEarlyAccessService.GetMlFleet:input_type -> controlplane.v1.GetMlFleetRequest
-	47,  // 292: controlplane.v1.MlEarlyAccessService.GetMlPool:input_type -> controlplane.v1.GetMlPoolRequest
-	56,  // 293: controlplane.v1.MlEarlyAccessService.GetMlNode:input_type -> controlplane.v1.GetMlNodeRequest
-	64,  // 294: controlplane.v1.MlEarlyAccessService.GetMlDevice:input_type -> controlplane.v1.GetMlDeviceRequest
-	184, // 295: controlplane.v1.MlEarlyAccessService.GetMlMachines:input_type -> controlplane.v1.GetMlMachinesRequest
-	67,  // 296: controlplane.v1.MlEarlyAccessService.GetMlStack:input_type -> controlplane.v1.GetMlStackRequest
-	73,  // 297: controlplane.v1.MlEarlyAccessService.GetMlQueues:input_type -> controlplane.v1.GetMlQueuesRequest
-	80,  // 298: controlplane.v1.MlEarlyAccessService.ListMlFindings:input_type -> controlplane.v1.ListMlFindingsRequest
-	82,  // 299: controlplane.v1.MlEarlyAccessService.AssignMlFinding:input_type -> controlplane.v1.AssignMlFindingRequest
-	84,  // 300: controlplane.v1.MlEarlyAccessService.SnoozeMlFinding:input_type -> controlplane.v1.SnoozeMlFindingRequest
-	86,  // 301: controlplane.v1.MlEarlyAccessService.ResolveMlFinding:input_type -> controlplane.v1.ResolveMlFindingRequest
-	88,  // 302: controlplane.v1.MlEarlyAccessService.ReopenMlFinding:input_type -> controlplane.v1.ReopenMlFindingRequest
-	90,  // 303: controlplane.v1.MlEarlyAccessService.ListMlFindingHistory:input_type -> controlplane.v1.ListMlFindingHistoryRequest
-	98,  // 304: controlplane.v1.MlEarlyAccessService.ListMlExperiments:input_type -> controlplane.v1.ListMlExperimentsRequest
-	101, // 305: controlplane.v1.MlEarlyAccessService.ListMlRuns:input_type -> controlplane.v1.ListMlRunsRequest
-	121, // 306: controlplane.v1.MlEarlyAccessService.GetMlRun:input_type -> controlplane.v1.GetMlRunRequest
-	130, // 307: controlplane.v1.MlEarlyAccessService.GetMlLineage:input_type -> controlplane.v1.GetMlLineageRequest
-	134, // 308: controlplane.v1.MlEarlyAccessService.ListMlEvalSuites:input_type -> controlplane.v1.ListMlEvalSuitesRequest
-	139, // 309: controlplane.v1.MlEarlyAccessService.GetMlEvalMatrix:input_type -> controlplane.v1.GetMlEvalMatrixRequest
-	143, // 310: controlplane.v1.MlEarlyAccessService.ListMlEvalRuns:input_type -> controlplane.v1.ListMlEvalRunsRequest
-	148, // 311: controlplane.v1.MlEarlyAccessService.GetMlEvalRun:input_type -> controlplane.v1.GetMlEvalRunRequest
-	150, // 312: controlplane.v1.MlEarlyAccessService.ListMlEvalSamples:input_type -> controlplane.v1.ListMlEvalSamplesRequest
-	132, // 313: controlplane.v1.MlEarlyAccessService.RecordMlEvalRun:input_type -> controlplane.v1.RecordMlEvalRunRequest
-	153, // 314: controlplane.v1.MlEarlyAccessService.ListMlModels:input_type -> controlplane.v1.ListMlModelsRequest
-	158, // 315: controlplane.v1.MlEarlyAccessService.GetMlModel:input_type -> controlplane.v1.GetMlModelRequest
-	165, // 316: controlplane.v1.MlEarlyAccessService.GetMlModelVersion:input_type -> controlplane.v1.GetMlModelVersionRequest
-	170, // 317: controlplane.v1.MlEarlyAccessService.ListMlInferenceServices:input_type -> controlplane.v1.ListMlInferenceServicesRequest
-	173, // 318: controlplane.v1.MlEarlyAccessService.GetMlInferenceService:input_type -> controlplane.v1.GetMlInferenceServiceRequest
-	41,  // 319: controlplane.v1.MlEarlyAccessService.GetMlFleet:output_type -> controlplane.v1.GetMlFleetResponse
-	48,  // 320: controlplane.v1.MlEarlyAccessService.GetMlPool:output_type -> controlplane.v1.GetMlPoolResponse
-	57,  // 321: controlplane.v1.MlEarlyAccessService.GetMlNode:output_type -> controlplane.v1.GetMlNodeResponse
-	65,  // 322: controlplane.v1.MlEarlyAccessService.GetMlDevice:output_type -> controlplane.v1.GetMlDeviceResponse
-	185, // 323: controlplane.v1.MlEarlyAccessService.GetMlMachines:output_type -> controlplane.v1.GetMlMachinesResponse
-	68,  // 324: controlplane.v1.MlEarlyAccessService.GetMlStack:output_type -> controlplane.v1.GetMlStackResponse
-	74,  // 325: controlplane.v1.MlEarlyAccessService.GetMlQueues:output_type -> controlplane.v1.GetMlQueuesResponse
-	81,  // 326: controlplane.v1.MlEarlyAccessService.ListMlFindings:output_type -> controlplane.v1.ListMlFindingsResponse
-	83,  // 327: controlplane.v1.MlEarlyAccessService.AssignMlFinding:output_type -> controlplane.v1.AssignMlFindingResponse
-	85,  // 328: controlplane.v1.MlEarlyAccessService.SnoozeMlFinding:output_type -> controlplane.v1.SnoozeMlFindingResponse
-	87,  // 329: controlplane.v1.MlEarlyAccessService.ResolveMlFinding:output_type -> controlplane.v1.ResolveMlFindingResponse
-	89,  // 330: controlplane.v1.MlEarlyAccessService.ReopenMlFinding:output_type -> controlplane.v1.ReopenMlFindingResponse
-	91,  // 331: controlplane.v1.MlEarlyAccessService.ListMlFindingHistory:output_type -> controlplane.v1.ListMlFindingHistoryResponse
-	99,  // 332: controlplane.v1.MlEarlyAccessService.ListMlExperiments:output_type -> controlplane.v1.ListMlExperimentsResponse
-	102, // 333: controlplane.v1.MlEarlyAccessService.ListMlRuns:output_type -> controlplane.v1.ListMlRunsResponse
-	122, // 334: controlplane.v1.MlEarlyAccessService.GetMlRun:output_type -> controlplane.v1.GetMlRunResponse
-	131, // 335: controlplane.v1.MlEarlyAccessService.GetMlLineage:output_type -> controlplane.v1.GetMlLineageResponse
-	135, // 336: controlplane.v1.MlEarlyAccessService.ListMlEvalSuites:output_type -> controlplane.v1.ListMlEvalSuitesResponse
-	140, // 337: controlplane.v1.MlEarlyAccessService.GetMlEvalMatrix:output_type -> controlplane.v1.GetMlEvalMatrixResponse
-	144, // 338: controlplane.v1.MlEarlyAccessService.ListMlEvalRuns:output_type -> controlplane.v1.ListMlEvalRunsResponse
-	149, // 339: controlplane.v1.MlEarlyAccessService.GetMlEvalRun:output_type -> controlplane.v1.GetMlEvalRunResponse
-	151, // 340: controlplane.v1.MlEarlyAccessService.ListMlEvalSamples:output_type -> controlplane.v1.ListMlEvalSamplesResponse
-	133, // 341: controlplane.v1.MlEarlyAccessService.RecordMlEvalRun:output_type -> controlplane.v1.RecordMlEvalRunResponse
-	154, // 342: controlplane.v1.MlEarlyAccessService.ListMlModels:output_type -> controlplane.v1.ListMlModelsResponse
-	159, // 343: controlplane.v1.MlEarlyAccessService.GetMlModel:output_type -> controlplane.v1.GetMlModelResponse
-	166, // 344: controlplane.v1.MlEarlyAccessService.GetMlModelVersion:output_type -> controlplane.v1.GetMlModelVersionResponse
-	171, // 345: controlplane.v1.MlEarlyAccessService.ListMlInferenceServices:output_type -> controlplane.v1.ListMlInferenceServicesResponse
-	174, // 346: controlplane.v1.MlEarlyAccessService.GetMlInferenceService:output_type -> controlplane.v1.GetMlInferenceServiceResponse
-	319, // [319:347] is the sub-list for method output_type
-	291, // [291:319] is the sub-list for method input_type
-	291, // [291:291] is the sub-list for extension type_name
-	291, // [291:291] is the sub-list for extension extendee
-	0,   // [0:291] is the sub-list for field type_name
+	23,  // 173: controlplane.v1.MlCheckpoint.fence:type_name -> controlplane.v1.MlCheckpointFence
+	29,  // 174: controlplane.v1.MlHealthCheck.subject:type_name -> controlplane.v1.MlSubject
+	24,  // 175: controlplane.v1.MlParam.source:type_name -> controlplane.v1.MlParamSource
+	114, // 176: controlplane.v1.MlRunConfig.params:type_name -> controlplane.v1.MlParam
+	115, // 177: controlplane.v1.MlRunConfig.parallelism:type_name -> controlplane.v1.MlParallelism
+	30,  // 178: controlplane.v1.MlRunConfig.environment:type_name -> controlplane.v1.MlFact
+	30,  // 179: controlplane.v1.MlRunConfig.hardware:type_name -> controlplane.v1.MlFact
+	116, // 180: controlplane.v1.MlRunConfig.datasets:type_name -> controlplane.v1.MlDatasetRef
+	117, // 181: controlplane.v1.MlRunConfig.code:type_name -> controlplane.v1.MlCodeRef
+	3,   // 182: controlplane.v1.MlCostCell.category:type_name -> controlplane.v1.MlCostCategory
+	119, // 183: controlplane.v1.MlRunCost.cells:type_name -> controlplane.v1.MlCostCell
+	103, // 184: controlplane.v1.GetMlRunResponse.run:type_name -> controlplane.v1.MlRun
+	111, // 185: controlplane.v1.GetMlRunResponse.checkpoints:type_name -> controlplane.v1.MlCheckpoint
+	112, // 186: controlplane.v1.GetMlRunResponse.health:type_name -> controlplane.v1.MlHealthCheck
+	113, // 187: controlplane.v1.GetMlRunResponse.step_breakdown:type_name -> controlplane.v1.MlStepStage
+	118, // 188: controlplane.v1.GetMlRunResponse.config:type_name -> controlplane.v1.MlRunConfig
+	120, // 189: controlplane.v1.GetMlRunResponse.cost:type_name -> controlplane.v1.MlRunCost
+	30,  // 190: controlplane.v1.GetMlRunResponse.key_numbers:type_name -> controlplane.v1.MlFact
+	100, // 191: controlplane.v1.GetMlRunResponse.experiment:type_name -> controlplane.v1.MlExperiment
+	125, // 192: controlplane.v1.GetMlRunResponse.insights:type_name -> controlplane.v1.MlInsight
+	126, // 193: controlplane.v1.GetMlRunResponse.layer_stats:type_name -> controlplane.v1.MlLayerStat
+	127, // 194: controlplane.v1.GetMlRunResponse.tokens:type_name -> controlplane.v1.MlTokenStats
+	123, // 195: controlplane.v1.GetMlRunResponse.hooks:type_name -> controlplane.v1.MlHook
+	30,  // 196: controlplane.v1.GetMlRunResponse.spares:type_name -> controlplane.v1.MlFact
+	202, // 197: controlplane.v1.MlHook.last_emitted_at:type_name -> google.protobuf.Timestamp
+	124, // 198: controlplane.v1.MlHook.targets:type_name -> controlplane.v1.MlHookTarget
+	202, // 199: controlplane.v1.MlHookTarget.last_run_at:type_name -> google.protobuf.Timestamp
+	1,   // 200: controlplane.v1.MlInsight.severity:type_name -> controlplane.v1.MlSeverity
+	50,  // 201: controlplane.v1.MlTokenStats.by_source:type_name -> controlplane.v1.MlShare
+	29,  // 202: controlplane.v1.MlLineageNode.subject:type_name -> controlplane.v1.MlSubject
+	25,  // 203: controlplane.v1.MlLineageEdge.kind:type_name -> controlplane.v1.MlLineageEdgeKind
+	29,  // 204: controlplane.v1.GetMlLineageRequest.subject:type_name -> controlplane.v1.MlSubject
+	128, // 205: controlplane.v1.GetMlLineageResponse.nodes:type_name -> controlplane.v1.MlLineageNode
+	129, // 206: controlplane.v1.GetMlLineageResponse.edges:type_name -> controlplane.v1.MlLineageEdge
+	136, // 207: controlplane.v1.ListMlEvalSuitesResponse.suites:type_name -> controlplane.v1.MlEvalSuite
+	137, // 208: controlplane.v1.MlEvalSuite.tasks:type_name -> controlplane.v1.MlEvalTask
+	138, // 209: controlplane.v1.MlEvalSuite.gates:type_name -> controlplane.v1.MlEvalGate
+	136, // 210: controlplane.v1.GetMlEvalMatrixResponse.suite:type_name -> controlplane.v1.MlEvalSuite
+	141, // 211: controlplane.v1.GetMlEvalMatrixResponse.rows:type_name -> controlplane.v1.MlEvalRow
+	142, // 212: controlplane.v1.GetMlEvalMatrixResponse.cells:type_name -> controlplane.v1.MlEvalCell
+	29,  // 213: controlplane.v1.MlEvalRow.subject:type_name -> controlplane.v1.MlSubject
+	202, // 214: controlplane.v1.MlEvalRow.evaluated_at:type_name -> google.protobuf.Timestamp
+	145, // 215: controlplane.v1.ListMlEvalRunsResponse.eval_runs:type_name -> controlplane.v1.MlEvalRun
+	29,  // 216: controlplane.v1.MlEvalRun.subject:type_name -> controlplane.v1.MlSubject
+	202, // 217: controlplane.v1.MlEvalRun.started_at:type_name -> google.protobuf.Timestamp
+	202, // 218: controlplane.v1.MlEvalRun.ended_at:type_name -> google.protobuf.Timestamp
+	31,  // 219: controlplane.v1.MlEvalRun.cost:type_name -> controlplane.v1.MlCost
+	29,  // 220: controlplane.v1.MlEvalRun.phase:type_name -> controlplane.v1.MlSubject
+	146, // 221: controlplane.v1.MlEvalRun.results:type_name -> controlplane.v1.MlEvalResult
+	30,  // 222: controlplane.v1.MlEvalRun.config:type_name -> controlplane.v1.MlFact
+	147, // 223: controlplane.v1.MlEvalResult.slices:type_name -> controlplane.v1.MlEvalSliceResult
+	145, // 224: controlplane.v1.GetMlEvalRunResponse.eval_run:type_name -> controlplane.v1.MlEvalRun
+	152, // 225: controlplane.v1.ListMlEvalSamplesResponse.samples:type_name -> controlplane.v1.MlEvalSample
+	155, // 226: controlplane.v1.ListMlModelsResponse.models:type_name -> controlplane.v1.MlModel
+	156, // 227: controlplane.v1.MlModel.aliases:type_name -> controlplane.v1.MlAlias
+	202, // 228: controlplane.v1.MlModel.updated_at:type_name -> google.protobuf.Timestamp
+	160, // 229: controlplane.v1.MlModel.versions:type_name -> controlplane.v1.MlModelVersion
+	202, // 230: controlplane.v1.MlAlias.moved_at:type_name -> google.protobuf.Timestamp
+	202, // 231: controlplane.v1.MlAliasMove.at:type_name -> google.protobuf.Timestamp
+	155, // 232: controlplane.v1.GetMlModelResponse.model:type_name -> controlplane.v1.MlModel
+	160, // 233: controlplane.v1.GetMlModelResponse.versions:type_name -> controlplane.v1.MlModelVersion
+	157, // 234: controlplane.v1.GetMlModelResponse.alias_history:type_name -> controlplane.v1.MlAliasMove
+	164, // 235: controlplane.v1.GetMlModelResponse.promotion:type_name -> controlplane.v1.MlPromotionGate
+	202, // 236: controlplane.v1.MlModelVersion.created_at:type_name -> google.protobuf.Timestamp
+	26,  // 237: controlplane.v1.MlModelVersion.source:type_name -> controlplane.v1.MlVersionSource
+	161, // 238: controlplane.v1.MlModelVersion.card:type_name -> controlplane.v1.MlModelCard
+	162, // 239: controlplane.v1.MlModelVersion.serving:type_name -> controlplane.v1.MlServingPlacement
+	201, // 240: controlplane.v1.MlModelVersion.eval_metrics:type_name -> controlplane.v1.MlModelVersion.EvalMetricsEntry
+	29,  // 241: controlplane.v1.MlGateCheck.evidence:type_name -> controlplane.v1.MlSubject
+	163, // 242: controlplane.v1.MlPromotionGate.checks:type_name -> controlplane.v1.MlGateCheck
+	160, // 243: controlplane.v1.GetMlModelVersionResponse.version:type_name -> controlplane.v1.MlModelVersion
+	167, // 244: controlplane.v1.GetMlModelVersionResponse.files:type_name -> controlplane.v1.MlModelFile
+	163, // 245: controlplane.v1.GetMlModelVersionResponse.gate:type_name -> controlplane.v1.MlGateCheck
+	168, // 246: controlplane.v1.GetMlModelVersionResponse.perf:type_name -> controlplane.v1.MlServingPerf
+	169, // 247: controlplane.v1.GetMlModelVersionResponse.pulls:type_name -> controlplane.v1.MlPullPerf
+	157, // 248: controlplane.v1.GetMlModelVersionResponse.alias_history:type_name -> controlplane.v1.MlAliasMove
+	172, // 249: controlplane.v1.ListMlInferenceServicesResponse.services:type_name -> controlplane.v1.MlInferenceService
+	31,  // 250: controlplane.v1.MlInferenceService.cost:type_name -> controlplane.v1.MlCost
+	27,  // 251: controlplane.v1.MlInferenceService.verdict:type_name -> controlplane.v1.MlReleaseVerdict
+	33,  // 252: controlplane.v1.MlInferenceService.rps_series:type_name -> controlplane.v1.MlSeries
+	177, // 253: controlplane.v1.MlInferenceService.checks:type_name -> controlplane.v1.MlInferenceCheck
+	202, // 254: controlplane.v1.MlInferenceService.verdict_checked_at:type_name -> google.protobuf.Timestamp
+	29,  // 255: controlplane.v1.MlInferenceService.verdict_evidence:type_name -> controlplane.v1.MlSubject
+	191, // 256: controlplane.v1.MlInferenceService.cold_start:type_name -> controlplane.v1.MlPodStartBreakdown
+	27,  // 257: controlplane.v1.MlInferenceService.release_verdict:type_name -> controlplane.v1.MlReleaseVerdict
+	202, // 258: controlplane.v1.MlInferenceService.release_checked_at:type_name -> google.protobuf.Timestamp
+	172, // 259: controlplane.v1.GetMlInferenceServiceResponse.service:type_name -> controlplane.v1.MlInferenceService
+	176, // 260: controlplane.v1.GetMlInferenceServiceResponse.revisions:type_name -> controlplane.v1.MlRevision
+	178, // 261: controlplane.v1.GetMlInferenceServiceResponse.replicas:type_name -> controlplane.v1.MlReplica
+	36,  // 262: controlplane.v1.GetMlInferenceServiceResponse.cold_start:type_name -> controlplane.v1.MlPodStart
+	38,  // 263: controlplane.v1.GetMlInferenceServiceResponse.cold_start_replicas:type_name -> controlplane.v1.MlPodStartWaterfall
+	50,  // 264: controlplane.v1.GetMlInferenceServiceResponse.finish_reasons:type_name -> controlplane.v1.MlShare
+	50,  // 265: controlplane.v1.GetMlInferenceServiceResponse.adapters:type_name -> controlplane.v1.MlShare
+	179, // 266: controlplane.v1.GetMlInferenceServiceResponse.serving_cost:type_name -> controlplane.v1.MlServingCost
+	180, // 267: controlplane.v1.GetMlInferenceServiceResponse.comparison:type_name -> controlplane.v1.MlChangesComparison
+	183, // 268: controlplane.v1.GetMlInferenceServiceResponse.online_evals:type_name -> controlplane.v1.MlOnlineEval
+	30,  // 269: controlplane.v1.GetMlInferenceServiceResponse.config:type_name -> controlplane.v1.MlFact
+	30,  // 270: controlplane.v1.MlRevision.config:type_name -> controlplane.v1.MlFact
+	202, // 271: controlplane.v1.MlRevision.started_at:type_name -> google.protobuf.Timestamp
+	202, // 272: controlplane.v1.MlRevision.ended_at:type_name -> google.protobuf.Timestamp
+	27,  // 273: controlplane.v1.MlRevision.verdict:type_name -> controlplane.v1.MlReleaseVerdict
+	175, // 274: controlplane.v1.MlRevision.deltas:type_name -> controlplane.v1.MlSliDelta
+	177, // 275: controlplane.v1.MlRevision.checks:type_name -> controlplane.v1.MlInferenceCheck
+	202, // 276: controlplane.v1.MlReplica.started_at:type_name -> google.protobuf.Timestamp
+	202, // 277: controlplane.v1.MlChangesComparison.started_at:type_name -> google.protobuf.Timestamp
+	181, // 278: controlplane.v1.MlChangesComparison.arms:type_name -> controlplane.v1.MlChangesArm
+	182, // 279: controlplane.v1.MlChangesArm.metrics:type_name -> controlplane.v1.MlArmMetric
+	43,  // 280: controlplane.v1.GetMlMachinesResponse.clusters:type_name -> controlplane.v1.MlCluster
+	186, // 281: controlplane.v1.GetMlMachinesResponse.pools:type_name -> controlplane.v1.MlNodePool
+	202, // 282: controlplane.v1.GetMlMachinesResponse.observed_at:type_name -> google.protobuf.Timestamp
+	51,  // 283: controlplane.v1.MlNodePool.nodes:type_name -> controlplane.v1.MlNode
+	188, // 284: controlplane.v1.MlNodePool.utilization:type_name -> controlplane.v1.MlUtilizationPoint
+	202, // 285: controlplane.v1.MlHealthFlag.first_seen_at:type_name -> google.protobuf.Timestamp
+	202, // 286: controlplane.v1.MlHealthFlag.last_seen_at:type_name -> google.protobuf.Timestamp
+	202, // 287: controlplane.v1.MlUtilizationPoint.time:type_name -> google.protobuf.Timestamp
+	9,   // 288: controlplane.v1.MlStackComponent.state:type_name -> controlplane.v1.MlComponentState
+	192, // 289: controlplane.v1.MlPodStartBreakdown.stages:type_name -> controlplane.v1.MlStartStage
+	194, // 290: controlplane.v1.MlMetricSeries.points:type_name -> controlplane.v1.MlMetricPoint
+	202, // 291: controlplane.v1.MlMetricPoint.time:type_name -> google.protobuf.Timestamp
+	40,  // 292: controlplane.v1.MlEarlyAccessService.GetMlFleet:input_type -> controlplane.v1.GetMlFleetRequest
+	47,  // 293: controlplane.v1.MlEarlyAccessService.GetMlPool:input_type -> controlplane.v1.GetMlPoolRequest
+	56,  // 294: controlplane.v1.MlEarlyAccessService.GetMlNode:input_type -> controlplane.v1.GetMlNodeRequest
+	64,  // 295: controlplane.v1.MlEarlyAccessService.GetMlDevice:input_type -> controlplane.v1.GetMlDeviceRequest
+	184, // 296: controlplane.v1.MlEarlyAccessService.GetMlMachines:input_type -> controlplane.v1.GetMlMachinesRequest
+	67,  // 297: controlplane.v1.MlEarlyAccessService.GetMlStack:input_type -> controlplane.v1.GetMlStackRequest
+	73,  // 298: controlplane.v1.MlEarlyAccessService.GetMlQueues:input_type -> controlplane.v1.GetMlQueuesRequest
+	80,  // 299: controlplane.v1.MlEarlyAccessService.ListMlFindings:input_type -> controlplane.v1.ListMlFindingsRequest
+	82,  // 300: controlplane.v1.MlEarlyAccessService.AssignMlFinding:input_type -> controlplane.v1.AssignMlFindingRequest
+	84,  // 301: controlplane.v1.MlEarlyAccessService.SnoozeMlFinding:input_type -> controlplane.v1.SnoozeMlFindingRequest
+	86,  // 302: controlplane.v1.MlEarlyAccessService.ResolveMlFinding:input_type -> controlplane.v1.ResolveMlFindingRequest
+	88,  // 303: controlplane.v1.MlEarlyAccessService.ReopenMlFinding:input_type -> controlplane.v1.ReopenMlFindingRequest
+	90,  // 304: controlplane.v1.MlEarlyAccessService.ListMlFindingHistory:input_type -> controlplane.v1.ListMlFindingHistoryRequest
+	98,  // 305: controlplane.v1.MlEarlyAccessService.ListMlExperiments:input_type -> controlplane.v1.ListMlExperimentsRequest
+	101, // 306: controlplane.v1.MlEarlyAccessService.ListMlRuns:input_type -> controlplane.v1.ListMlRunsRequest
+	121, // 307: controlplane.v1.MlEarlyAccessService.GetMlRun:input_type -> controlplane.v1.GetMlRunRequest
+	130, // 308: controlplane.v1.MlEarlyAccessService.GetMlLineage:input_type -> controlplane.v1.GetMlLineageRequest
+	134, // 309: controlplane.v1.MlEarlyAccessService.ListMlEvalSuites:input_type -> controlplane.v1.ListMlEvalSuitesRequest
+	139, // 310: controlplane.v1.MlEarlyAccessService.GetMlEvalMatrix:input_type -> controlplane.v1.GetMlEvalMatrixRequest
+	143, // 311: controlplane.v1.MlEarlyAccessService.ListMlEvalRuns:input_type -> controlplane.v1.ListMlEvalRunsRequest
+	148, // 312: controlplane.v1.MlEarlyAccessService.GetMlEvalRun:input_type -> controlplane.v1.GetMlEvalRunRequest
+	150, // 313: controlplane.v1.MlEarlyAccessService.ListMlEvalSamples:input_type -> controlplane.v1.ListMlEvalSamplesRequest
+	132, // 314: controlplane.v1.MlEarlyAccessService.RecordMlEvalRun:input_type -> controlplane.v1.RecordMlEvalRunRequest
+	153, // 315: controlplane.v1.MlEarlyAccessService.ListMlModels:input_type -> controlplane.v1.ListMlModelsRequest
+	158, // 316: controlplane.v1.MlEarlyAccessService.GetMlModel:input_type -> controlplane.v1.GetMlModelRequest
+	165, // 317: controlplane.v1.MlEarlyAccessService.GetMlModelVersion:input_type -> controlplane.v1.GetMlModelVersionRequest
+	170, // 318: controlplane.v1.MlEarlyAccessService.ListMlInferenceServices:input_type -> controlplane.v1.ListMlInferenceServicesRequest
+	173, // 319: controlplane.v1.MlEarlyAccessService.GetMlInferenceService:input_type -> controlplane.v1.GetMlInferenceServiceRequest
+	41,  // 320: controlplane.v1.MlEarlyAccessService.GetMlFleet:output_type -> controlplane.v1.GetMlFleetResponse
+	48,  // 321: controlplane.v1.MlEarlyAccessService.GetMlPool:output_type -> controlplane.v1.GetMlPoolResponse
+	57,  // 322: controlplane.v1.MlEarlyAccessService.GetMlNode:output_type -> controlplane.v1.GetMlNodeResponse
+	65,  // 323: controlplane.v1.MlEarlyAccessService.GetMlDevice:output_type -> controlplane.v1.GetMlDeviceResponse
+	185, // 324: controlplane.v1.MlEarlyAccessService.GetMlMachines:output_type -> controlplane.v1.GetMlMachinesResponse
+	68,  // 325: controlplane.v1.MlEarlyAccessService.GetMlStack:output_type -> controlplane.v1.GetMlStackResponse
+	74,  // 326: controlplane.v1.MlEarlyAccessService.GetMlQueues:output_type -> controlplane.v1.GetMlQueuesResponse
+	81,  // 327: controlplane.v1.MlEarlyAccessService.ListMlFindings:output_type -> controlplane.v1.ListMlFindingsResponse
+	83,  // 328: controlplane.v1.MlEarlyAccessService.AssignMlFinding:output_type -> controlplane.v1.AssignMlFindingResponse
+	85,  // 329: controlplane.v1.MlEarlyAccessService.SnoozeMlFinding:output_type -> controlplane.v1.SnoozeMlFindingResponse
+	87,  // 330: controlplane.v1.MlEarlyAccessService.ResolveMlFinding:output_type -> controlplane.v1.ResolveMlFindingResponse
+	89,  // 331: controlplane.v1.MlEarlyAccessService.ReopenMlFinding:output_type -> controlplane.v1.ReopenMlFindingResponse
+	91,  // 332: controlplane.v1.MlEarlyAccessService.ListMlFindingHistory:output_type -> controlplane.v1.ListMlFindingHistoryResponse
+	99,  // 333: controlplane.v1.MlEarlyAccessService.ListMlExperiments:output_type -> controlplane.v1.ListMlExperimentsResponse
+	102, // 334: controlplane.v1.MlEarlyAccessService.ListMlRuns:output_type -> controlplane.v1.ListMlRunsResponse
+	122, // 335: controlplane.v1.MlEarlyAccessService.GetMlRun:output_type -> controlplane.v1.GetMlRunResponse
+	131, // 336: controlplane.v1.MlEarlyAccessService.GetMlLineage:output_type -> controlplane.v1.GetMlLineageResponse
+	135, // 337: controlplane.v1.MlEarlyAccessService.ListMlEvalSuites:output_type -> controlplane.v1.ListMlEvalSuitesResponse
+	140, // 338: controlplane.v1.MlEarlyAccessService.GetMlEvalMatrix:output_type -> controlplane.v1.GetMlEvalMatrixResponse
+	144, // 339: controlplane.v1.MlEarlyAccessService.ListMlEvalRuns:output_type -> controlplane.v1.ListMlEvalRunsResponse
+	149, // 340: controlplane.v1.MlEarlyAccessService.GetMlEvalRun:output_type -> controlplane.v1.GetMlEvalRunResponse
+	151, // 341: controlplane.v1.MlEarlyAccessService.ListMlEvalSamples:output_type -> controlplane.v1.ListMlEvalSamplesResponse
+	133, // 342: controlplane.v1.MlEarlyAccessService.RecordMlEvalRun:output_type -> controlplane.v1.RecordMlEvalRunResponse
+	154, // 343: controlplane.v1.MlEarlyAccessService.ListMlModels:output_type -> controlplane.v1.ListMlModelsResponse
+	159, // 344: controlplane.v1.MlEarlyAccessService.GetMlModel:output_type -> controlplane.v1.GetMlModelResponse
+	166, // 345: controlplane.v1.MlEarlyAccessService.GetMlModelVersion:output_type -> controlplane.v1.GetMlModelVersionResponse
+	171, // 346: controlplane.v1.MlEarlyAccessService.ListMlInferenceServices:output_type -> controlplane.v1.ListMlInferenceServicesResponse
+	174, // 347: controlplane.v1.MlEarlyAccessService.GetMlInferenceService:output_type -> controlplane.v1.GetMlInferenceServiceResponse
+	320, // [320:348] is the sub-list for method output_type
+	292, // [292:320] is the sub-list for method input_type
+	292, // [292:292] is the sub-list for extension type_name
+	292, // [292:292] is the sub-list for extension extendee
+	0,   // [0:292] is the sub-list for field type_name
 }
 
 func init() { file_services_ml_early_access_v1_ml_early_access_proto_init() }

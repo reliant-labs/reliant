@@ -790,8 +790,35 @@ jobs:
         shell: bash
         run: jq -er '.main | to_entries[] | "\(.key)=\(.value)"' electron/release.config.json >> "$GITHUB_ENV"
 
+      # A RETRY PUBLISHES THE BYTES IT RETRIES, NEVER A REBUILD. rc-train re-runs a
+      # failed platform job (control-plane#4858: 75m, 3h, 8h after the tag), and a
+      # signed, notarized rebuild has other bytes under the same names. A
+      # versioned key is write-once (scripts/release-prebuild.sh publish: the edge
+      # keeps it a year and nothing purges it), so a rebuild after a partial
+      # upload would be refused on every retry and the platform would never ship.
+      # The build is saved as this run's artifact BEFORE "Upload to R2", so
+      # anything on R2 came from a saved build: a later attempt publishes that
+      # build, its keys already on R2 skipped as the same bytes, the rest
+      # uploaded, the feeds last. An attempt with no saved build (the first, or
+      # one whose build failed) builds.
+      - name: Reuse this run's earlier build
+        id: earlier
+        if: needs.prepare.outputs.prebuilt_run == '' && github.run_attempt != '1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=macos-builds" \
+            -q '[.artifacts[] | select(.expired | not)] | length')"
+          if [ "$n" -gt 0 ]; then
+            echo "Attempt $GITHUB_RUN_ATTEMPT publishes the build an earlier attempt saved as macos-builds: no rebuild"
+            echo "run=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+          else
+            echo "No earlier attempt saved macos-builds: building"
+          fi
+
       - name: Install pnpm
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         # The version electron/pnpm-lock.yaml was written with, read from the
         # root package.json's packageManager field (electron/package.json pins
         # the same). No `version:` here: the action fails when one is named
@@ -800,7 +827,7 @@ jobs:
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
 
       - name: Setup Node.js
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "24"
@@ -809,7 +836,7 @@ jobs:
 
       # Platform-specific Electron cache (macOS uses ~/Library/Caches)
       - name: Cache Electron binaries
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         id: electron-cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -821,28 +848,28 @@ jobs:
             ${{ runner.os }}-electron-
 
       - name: Download web build
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: web-dist
           path: frontends/web/dist
 
       - name: Download backend (darwin-amd64)
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: backend-darwin-amd64
           path: electron/resources/server/mac-x64
 
       - name: Download backend (darwin-arm64)
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: backend-darwin-arm64
           path: electron/resources/server/mac-arm64
 
       - name: Verify backend binaries (macOS)
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         run: |
           for dir in electron/resources/server/mac-*; do
             test -f "$dir/reliant-backend"
@@ -851,12 +878,12 @@ jobs:
           ls -la electron/resources/server/mac-*/
 
       - name: Install electron dependencies
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         working-directory: electron
         run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Generate runtime build config
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: ./.github/actions/generate-build-config
         with:
           supabase-url: ${{ secrets.VITE_SUPABASE_URL }}
@@ -866,7 +893,7 @@ jobs:
           reliant-gateway-url: ${{ env.RELIANT_GATEWAY_URL }}
 
       - name: Build macOS apps (Signed & Notarized)
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         working-directory: electron
         env:
           # NOTARIZATION IDENTITY — two strategies, both passed; the hook
@@ -919,13 +946,27 @@ jobs:
       # A prebuild of this version on this commit (prepare's prebuilt_run): fetch its
       # signed artifacts into electron/dist, where the build above would have put them.
       - name: Publish the prebuild
-        if: needs.prepare.outputs.prebuilt_run != ''
+        if: needs.prepare.outputs.prebuilt_run != '' || steps.earlier.outputs.run != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: macos-builds
           path: electron/dist
-          run-id: ${{ needs.prepare.outputs.prebuilt_run }}
+          run-id: ${{ needs.prepare.outputs.prebuilt_run || steps.earlier.outputs.run }}
           github-token: ${{ github.token }}
+
+      # Saved BEFORE "Upload to R2": a retry publishes exactly these bytes
+      # ("Reuse this run's earlier build"), which already saved them.
+      - name: Upload macOS artifacts
+        if: steps.earlier.outputs.run == ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-builds
+          path: |
+            electron/dist/*.dmg
+            electron/dist/*.zip
+            electron/dist/*-mac.yml
+            electron/dist/*.blockmap
+          retention-days: 90
 
       # Publish the build or the prebuild to R2, at the keys electron-builder's s3
       # provider uses (the bucket root of `downloads`): each object with its
@@ -946,17 +987,6 @@ jobs:
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: bash scripts/release-prebuild.sh publish mac "$CHANNEL" "$VERSION" electron/dist
-
-      - name: Upload macOS artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: macos-builds
-          path: |
-            electron/dist/*.dmg
-            electron/dist/*.zip
-            electron/dist/*-mac.yml
-            electron/dist/*.blockmap
-          retention-days: 90
 
       - name: macOS job timing and cache summary
         id: macos-metrics
@@ -1029,8 +1059,35 @@ jobs:
         shell: bash
         run: jq -er '.main | to_entries[] | "\(.key)=\(.value)"' electron/release.config.json >> "$GITHUB_ENV"
 
+      # A RETRY PUBLISHES THE BYTES IT RETRIES, NEVER A REBUILD. rc-train re-runs a
+      # failed platform job (control-plane#4858: 75m, 3h, 8h after the tag), and a
+      # signed, notarized rebuild has other bytes under the same names. A
+      # versioned key is write-once (scripts/release-prebuild.sh publish: the edge
+      # keeps it a year and nothing purges it), so a rebuild after a partial
+      # upload would be refused on every retry and the platform would never ship.
+      # The build is saved as this run's artifact BEFORE "Upload to R2", so
+      # anything on R2 came from a saved build: a later attempt publishes that
+      # build, its keys already on R2 skipped as the same bytes, the rest
+      # uploaded, the feeds last. An attempt with no saved build (the first, or
+      # one whose build failed) builds.
+      - name: Reuse this run's earlier build
+        id: earlier
+        if: needs.prepare.outputs.prebuilt_run == '' && github.run_attempt != '1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=linux-builds" \
+            -q '[.artifacts[] | select(.expired | not)] | length')"
+          if [ "$n" -gt 0 ]; then
+            echo "Attempt $GITHUB_RUN_ATTEMPT publishes the build an earlier attempt saved as linux-builds: no rebuild"
+            echo "run=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+          else
+            echo "No earlier attempt saved linux-builds: building"
+          fi
+
       - name: Install pnpm
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         # The version electron/pnpm-lock.yaml was written with, read from the
         # root package.json's packageManager field (electron/package.json pins
         # the same). No `version:` here: the action fails when one is named
@@ -1039,7 +1096,7 @@ jobs:
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
 
       - name: Setup Node.js
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "24"
@@ -1048,7 +1105,7 @@ jobs:
 
       # Platform-specific Electron cache (Linux uses ~/.cache)
       - name: Cache Electron binaries
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         id: electron-cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -1060,28 +1117,28 @@ jobs:
             ${{ runner.os }}-electron-
 
       - name: Download web build
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: web-dist
           path: frontends/web/dist
 
       - name: Download backend (linux-amd64)
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: backend-linux-amd64
           path: electron/resources/server/linux-amd64
 
       - name: Download backend (linux-arm64)
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: backend-linux-arm64
           path: electron/resources/server/linux-arm64
 
       - name: Verify backend binaries (Linux)
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         run: |
           for dir in electron/resources/server/linux-*; do
             test -f "$dir/reliant-backend"
@@ -1090,12 +1147,12 @@ jobs:
           ls -la electron/resources/server/linux-*/
 
       - name: Install electron dependencies
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         working-directory: electron
         run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Generate runtime build config
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: ./.github/actions/generate-build-config
         with:
           supabase-url: ${{ secrets.VITE_SUPABASE_URL }}
@@ -1105,7 +1162,7 @@ jobs:
           reliant-gateway-url: ${{ env.RELIANT_GATEWAY_URL }}
 
       - name: Build Linux apps
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         working-directory: electron
         env:
           # The s3 publish config's endpoint, which electron-builder writes into
@@ -1127,13 +1184,28 @@ jobs:
       # A prebuild of this version on this commit (prepare's prebuilt_run): fetch its
       # signed artifacts into electron/dist, where the build above would have put them.
       - name: Publish the prebuild
-        if: needs.prepare.outputs.prebuilt_run != ''
+        if: needs.prepare.outputs.prebuilt_run != '' || steps.earlier.outputs.run != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: linux-builds
           path: electron/dist
-          run-id: ${{ needs.prepare.outputs.prebuilt_run }}
+          run-id: ${{ needs.prepare.outputs.prebuilt_run || steps.earlier.outputs.run }}
           github-token: ${{ github.token }}
+
+      # Saved BEFORE "Upload to R2": a retry publishes exactly these bytes
+      # ("Reuse this run's earlier build"), which already saved them.
+      - name: Upload Linux artifacts
+        if: steps.earlier.outputs.run == ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-builds
+          path: |
+            electron/dist/*.AppImage
+            electron/dist/*.deb
+            electron/dist/*-linux.yml
+            electron/dist/*-linux-arm64.yml
+            electron/dist/*.blockmap
+          retention-days: 90
 
       # Publish the build or the prebuild to R2, at the keys electron-builder's s3
       # provider uses (the bucket root of `downloads`): each object with its
@@ -1154,18 +1226,6 @@ jobs:
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: bash scripts/release-prebuild.sh publish linux "$CHANNEL" "$VERSION" electron/dist
-
-      - name: Upload Linux artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: linux-builds
-          path: |
-            electron/dist/*.AppImage
-            electron/dist/*.deb
-            electron/dist/*-linux.yml
-            electron/dist/*-linux-arm64.yml
-            electron/dist/*.blockmap
-          retention-days: 90
 
       - name: Linux job timing and cache summary
         id: linux-metrics
@@ -1231,8 +1291,35 @@ jobs:
         shell: bash
         run: jq -er '.main | to_entries[] | "\(.key)=\(.value)"' electron/release.config.json >> "$GITHUB_ENV"
 
+      # A RETRY PUBLISHES THE BYTES IT RETRIES, NEVER A REBUILD. rc-train re-runs a
+      # failed platform job (control-plane#4858: 75m, 3h, 8h after the tag), and a
+      # signed, notarized rebuild has other bytes under the same names. A
+      # versioned key is write-once (scripts/release-prebuild.sh publish: the edge
+      # keeps it a year and nothing purges it), so a rebuild after a partial
+      # upload would be refused on every retry and the platform would never ship.
+      # The build is saved as this run's artifact BEFORE "Upload to R2", so
+      # anything on R2 came from a saved build: a later attempt publishes that
+      # build, its keys already on R2 skipped as the same bytes, the rest
+      # uploaded, the feeds last. An attempt with no saved build (the first, or
+      # one whose build failed) builds.
+      - name: Reuse this run's earlier build
+        id: earlier
+        if: needs.prepare.outputs.prebuilt_run == '' && github.run_attempt != '1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=windows-builds" \
+            -q '[.artifacts[] | select(.expired | not)] | length')"
+          if [ "$n" -gt 0 ]; then
+            echo "Attempt $GITHUB_RUN_ATTEMPT publishes the build an earlier attempt saved as windows-builds: no rebuild"
+            echo "run=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+          else
+            echo "No earlier attempt saved windows-builds: building"
+          fi
+
       - name: Install pnpm
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         # The version electron/pnpm-lock.yaml was written with, read from the
         # root package.json's packageManager field (electron/package.json pins
         # the same). No `version:` here: the action fails when one is named
@@ -1241,7 +1328,7 @@ jobs:
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
 
       - name: Setup Node.js
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "24"
@@ -1250,7 +1337,7 @@ jobs:
 
       # Platform-specific Electron cache (Windows)
       - name: Cache Electron binaries
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         id: electron-cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -1262,28 +1349,28 @@ jobs:
             ${{ runner.os }}-electron-
 
       - name: Download web build
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: web-dist
           path: frontends/web/dist
 
       - name: Download backend (windows-amd64)
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: backend-windows-amd64
           path: electron/resources/server/win32-amd64
 
       - name: Download backend (windows-arm64)
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: backend-windows-arm64
           path: electron/resources/server/win32-arm64
 
       - name: Verify backend binaries
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         shell: bash
         run: |
           test -f electron/resources/server/win32-amd64/reliant-backend.exe
@@ -1291,12 +1378,12 @@ jobs:
           ls -la electron/resources/server/win32-*/
 
       - name: Install electron dependencies
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         working-directory: electron
         run: pnpm install --frozen-lockfile --prefer-offline
 
       - name: Generate runtime build config
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         uses: ./.github/actions/generate-build-config
         with:
           supabase-url: ${{ secrets.VITE_SUPABASE_URL }}
@@ -1306,7 +1393,7 @@ jobs:
           reliant-gateway-url: ${{ env.RELIANT_GATEWAY_URL }}
 
       - name: Build Windows apps
-        if: needs.prepare.outputs.prebuilt_run == ''
+        if: needs.prepare.outputs.prebuilt_run == '' && steps.earlier.outputs.run == ''
         working-directory: electron
         env:
           # The s3 publish config's endpoint, which electron-builder writes into
@@ -1342,13 +1429,28 @@ jobs:
       # A prebuild of this version on this commit (prepare's prebuilt_run): fetch its
       # signed artifacts into electron/dist, where the build above would have put them.
       - name: Publish the prebuild
-        if: needs.prepare.outputs.prebuilt_run != ''
+        if: needs.prepare.outputs.prebuilt_run != '' || steps.earlier.outputs.run != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: windows-builds
           path: electron/dist
-          run-id: ${{ needs.prepare.outputs.prebuilt_run }}
+          run-id: ${{ needs.prepare.outputs.prebuilt_run || steps.earlier.outputs.run }}
           github-token: ${{ github.token }}
+
+      # Saved BEFORE "Upload to R2": a retry publishes exactly these bytes
+      # ("Reuse this run's earlier build"), which already saved them.
+      - name: Upload Windows artifacts
+        if: steps.earlier.outputs.run == ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-builds
+          # The Windows update feed is <channel>.yml (latest.yml), not
+          # *-win.yml: publishing a prebuild needs it (scripts/release-prebuild.sh).
+          path: |
+            electron/dist/*.exe
+            electron/dist/latest.yml
+            electron/dist/*.blockmap
+          retention-days: 90
 
       # Publish the build or the prebuild to R2, at the keys electron-builder's s3
       # provider uses (the bucket root of `downloads`): each object with its
@@ -1369,18 +1471,6 @@ jobs:
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: bash scripts/release-prebuild.sh publish win "$CHANNEL" "$VERSION" electron/dist
-
-      - name: Upload Windows artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: windows-builds
-          # The Windows update feed is <channel>.yml (latest.yml), not
-          # *-win.yml: publishing a prebuild needs it (scripts/release-prebuild.sh).
-          path: |
-            electron/dist/*.exe
-            electron/dist/latest.yml
-            electron/dist/*.blockmap
-          retention-days: 90
 
       - name: Windows job timing and cache summary
         id: windows-metrics
@@ -1600,123 +1690,6 @@ jobs:
 
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Release summary generated!"
-
-      - name: Purge Cloudflare CDN cache
-        if: github.event.inputs.dry_run != 'true'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-          CHANNEL: ${{ needs.prepare.outputs.channel }}
-          MACOS_RESULT: ${{ needs.release-macos.result }}
-          LINUX_RESULT: ${{ needs.release-linux.result }}
-          WINDOWS_RESULT: ${{ needs.release-windows.result }}
-        run: |
-          VERSION_NUM=${VERSION#v}
-          BASE_URL="https://downloads.reliantlabs.io"
-          FILES=()
-
-          # Always purge the auto-update manifests (these are what clients poll).
-          #
-          # The Windows manifest is `<channel>.yml`, NOT `<channel>-win.yml` —
-          # electron-builder names the Windows feed after the channel alone and
-          # only suffixes the other platforms. Purging `latest-win.yml` hit a
-          # 404 and left the real feed cached: after v1.7.7 published, clients
-          # were still served version 1.7.5 for ~20h (cf-cache-status HIT,
-          # age 72856 against max-age 86400) while origin was already correct.
-          #
-          # Linux arm64 has a feed of its own, `<channel>-linux-arm64.yml`. It
-          # was missing from this list through v1.8.6, so arm64 Linux clients
-          # read a cached feed for up to a day after every release.
-          # Only `latest` is published (prepare refuses a prerelease tag).
-          #
-          # Those day-long misses were the feeds' old max-age (86400). Feeds are
-          # now stored `max-age=60` (scripts/release-prebuild.sh), so a purge
-          # that fails costs clients a minute, not a day; it still runs, so the
-          # edge re-reads each feed the moment the release is out.
-          FILES+=("${BASE_URL}/latest-mac.yml" "${BASE_URL}/latest-linux.yml" "${BASE_URL}/latest-linux-arm64.yml" "${BASE_URL}/latest.yml")
-
-          # Purge versioned download URLs per platform. They are stored
-          # immutable for a year, and a key is only ever re-uploaded by a re-run
-          # of a platform job of this release (a rebuild: new signatures, same
-          # name): purging them here, after every upload, keeps the edge from
-          # serving the first upload's bytes against the feed's sha512.
-          if [[ "$MACOS_RESULT" == "success" ]]; then
-            FILES+=(
-              "${BASE_URL}/Reliant-${VERSION_NUM}-mac-arm64.dmg"
-              "${BASE_URL}/Reliant-${VERSION_NUM}-mac-arm64.zip"
-              "${BASE_URL}/Reliant-${VERSION_NUM}-mac-x64.dmg"
-              "${BASE_URL}/Reliant-${VERSION_NUM}-mac-x64.zip"
-              "${BASE_URL}/Reliant-${VERSION_NUM}-mac-arm64.dmg.blockmap"
-              "${BASE_URL}/Reliant-${VERSION_NUM}-mac-x64.dmg.blockmap"
-            )
-          fi
-          if [[ "$LINUX_RESULT" == "success" ]]; then
-            FILES+=(
-              # x86_64, not x64 — electron-builder uses the GNU arch name for
-              # Linux AppImages while using x64 for mac/win.
-              "${BASE_URL}/Reliant-${VERSION_NUM}-linux-x86_64.AppImage"
-              "${BASE_URL}/Reliant-${VERSION_NUM}-linux-arm64.AppImage"
-              "${BASE_URL}/Reliant-${VERSION_NUM}-linux-amd64.deb"
-              "${BASE_URL}/Reliant-${VERSION_NUM}-linux-arm64.deb"
-            )
-          fi
-          if [[ "$WINDOWS_RESULT" == "success" ]]; then
-            FILES+=(
-              "${BASE_URL}/Reliant-${VERSION_NUM}-win-x64.exe"
-              "${BASE_URL}/Reliant-${VERSION_NUM}-win-arm64.exe"
-              "${BASE_URL}/Reliant-${VERSION_NUM}-win-x64.exe.blockmap"
-            )
-          fi
-
-          # Purging a URL that does not exist is accepted by Cloudflare with a
-          # 200, so a misspelled name fails SILENTLY and the real object stays
-          # cached — which is precisely how latest-win.yml went unnoticed. Check
-          # that each URL resolves and fail the step if one does not, so a
-          # rename in electron-builder's output surfaces here instead of as a
-          # stale feed later.
-          missing=0
-          for url in "${FILES[@]}"; do
-            # HEAD, not GET: a GET downloads the whole ~200 MB installer, which
-            # does not fit in --max-time, and curl's exit 28 under `bash -e`
-            # killed the step before anything was purged (v1.8.6: feeds stayed
-            # cached at 1.8.5 while origin served 1.8.6). A transport error is
-            # reported as code 000 rather than aborting the step.
-            code=$(curl -sI -o /dev/null -w "%{http_code}" --max-time 30 "$url" || echo 000)
-            if [[ "$code" != "200" ]]; then
-              echo "::error::purge target does not exist (HTTP ${code}): ${url}"
-              missing=$((missing + 1))
-            fi
-          done
-          if [[ "$missing" -gt 0 ]]; then
-            echo "::error::${missing} purge target(s) do not exist — the published artifact names have changed. Fix the list in this step; a purge of a non-existent URL is a silent no-op."
-            exit 1
-          fi
-
-          echo "Purging ${#FILES[@]} URLs from Cloudflare cache..."
-
-          # Cloudflare allows up to 30 files per purge request
-          for ((i=0; i<${#FILES[@]}; i+=30)); do
-            BATCH=("${FILES[@]:i:30}")
-            JSON_ARRAY=$(printf '%s\n' "${BATCH[@]}" | jq -R . | jq -s .)
-
-            RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
-              "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/purge_cache" \
-              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-              -H "Content-Type: application/json" \
-              --data "{\"files\":${JSON_ARRAY}}")
-
-            HTTP_CODE=$(echo "$RESPONSE" | tail -1)
-            BODY=$(echo "$RESPONSE" | head -n -1)
-
-            if [[ "$HTTP_CODE" -ne 200 ]]; then
-              echo "::warning::Cache purge request returned HTTP ${HTTP_CODE}: ${BODY}"
-            else
-              echo "Cache purge batch successful (${#BATCH[@]} URLs)"
-            fi
-          done
-
-          echo "Cloudflare cache purge complete"
 
       - name: Publish the GitHub Release
         # WHY THIS EXISTS. Tagging alone leaves /releases empty — it sat frozen
@@ -2000,22 +1973,6 @@ jobs:
         # Refuses unless both stores hold this set, and never moves a channel
         # backwards.
         run: bash scripts/release-cli.sh publish-root "$VERSION" cli-dist
-
-      - name: Purge the channel manifest from the CDN
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-        run: |
-          # The one mutable URL; everything under cli/<tag>/ is immutable.
-          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
-            "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/purge_cache" \
-            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-            -H "Content-Type: application/json" \
-            --data '{"files":["https://downloads.reliantlabs.io/daemon-channels.json"]}' || true)
-          HTTP_CODE=$(echo "$RESPONSE" | tail -1)
-          if [[ "$HTTP_CODE" -ne 200 ]]; then
-            echo "::warning::Cache purge of daemon-channels.json returned HTTP ${HTTP_CODE}: $(echo "$RESPONSE" | head -n -1)"
-          fi
 
       - name: CLI summary
         env:

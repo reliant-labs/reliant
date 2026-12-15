@@ -54,6 +54,12 @@ const (
 	// MlRemediationServiceReportMlRemediationProcedure is the fully-qualified name of the
 	// MlRemediationService's ReportMlRemediation RPC.
 	MlRemediationServiceReportMlRemediationProcedure = "/controlplane.v1.MlRemediationService/ReportMlRemediation"
+	// MlRemediationServiceListMlRunCheckpointsProcedure is the fully-qualified name of the
+	// MlRemediationService's ListMlRunCheckpoints RPC.
+	MlRemediationServiceListMlRunCheckpointsProcedure = "/controlplane.v1.MlRemediationService/ListMlRunCheckpoints"
+	// MlRemediationServiceRewindMlRunProcedure is the fully-qualified name of the
+	// MlRemediationService's RewindMlRun RPC.
+	MlRemediationServiceRewindMlRunProcedure = "/controlplane.v1.MlRemediationService/RewindMlRun"
 )
 
 // MlRemediationServiceClient is a client for the controlplane.v1.MlRemediationService service.
@@ -116,6 +122,42 @@ type MlRemediationServiceClient interface {
 	//
 	// forge:custom — the executor's reports on stored actions.
 	ReportMlRemediation(context.Context, *connect.Request[v1.ReportMlRemediationRequest]) (*connect.Response[v1.ReportMlRemediationResponse], error)
+	// ListMlRunCheckpoints lists a run's published (fenced, durable)
+	// checkpoints on the training-run ledger, oldest step first: the
+	// candidates a rewind past a loss spike chooses from (forge
+	// docs/proposals/ml-remediation.md §2.5, slice 7). Only checkpoints the
+	// ledger published are listed: never a refused, orphaned or unreported
+	// one.
+	//
+	// CALLER: as PullMlRemediationWork. The run must be of the token's org;
+	// a run an attempt of which is recorded on another cluster is
+	// PermissionDenied (cluster_mismatch). A run the ledger never saw is
+	// NotFound.
+	//
+	// forge:custom — a read of the ledger scoped to an executor's cluster.
+	ListMlRunCheckpoints(context.Context, *connect.Request[v1.ListMlRunCheckpointsRequest]) (*connect.Response[v1.ListMlRunCheckpointsResponse], error)
+	// RewindMlRun records a rewind on the training-run ledger BEFORE the
+	// executor restarts the run's workers: in one transaction holding the
+	// run phase's fence it opens attempt from_attempt + 1 with
+	// rewound_to_step, the skipped data range and an initialized_from edge
+	// from the checkpoint, fences from_attempt (its ledger publishes are
+	// refused attempt_fenced from this commit on), ends it with reason
+	// rewind, and orphans the checkpoints published past the rewound step.
+	// Remediation, not rollback (reliant-for-ml.md §4.8): nothing is
+	// promoted and the lineage stays exact. Idempotent on action_id: a retry
+	// answers the first rewind.
+	//
+	// Refusals: FailedPrecondition reason attempt_superseded when an attempt
+	// after from_attempt has begun (the action is stale); FailedPrecondition
+	// reason checkpoint_not_resumable when the checkpoint is not a published
+	// one of the phase before spike_step; NotFound for a run the ledger never
+	// saw; PermissionDenied cluster_mismatch as ListMlRunCheckpoints.
+	//
+	// CALLER: as PullMlRemediationWork.
+	//
+	// forge:custom — the fence of a training run, written by its cluster's
+	// executor.
+	RewindMlRun(context.Context, *connect.Request[v1.RewindMlRunRequest]) (*connect.Response[v1.RewindMlRunResponse], error)
 }
 
 // NewMlRemediationServiceClient constructs a client for the controlplane.v1.MlRemediationService
@@ -173,6 +215,19 @@ func NewMlRemediationServiceClient(httpClient connect.HTTPClient, baseURL string
 			connect.WithSchema(mlRemediationServiceMethods.ByName("ReportMlRemediation")),
 			connect.WithClientOptions(opts...),
 		),
+		listMlRunCheckpoints: connect.NewClient[v1.ListMlRunCheckpointsRequest, v1.ListMlRunCheckpointsResponse](
+			httpClient,
+			baseURL+MlRemediationServiceListMlRunCheckpointsProcedure,
+			connect.WithSchema(mlRemediationServiceMethods.ByName("ListMlRunCheckpoints")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		rewindMlRun: connect.NewClient[v1.RewindMlRunRequest, v1.RewindMlRunResponse](
+			httpClient,
+			baseURL+MlRemediationServiceRewindMlRunProcedure,
+			connect.WithSchema(mlRemediationServiceMethods.ByName("RewindMlRun")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -185,6 +240,8 @@ type mlRemediationServiceClient struct {
 	resumeMlRemediation   *connect.Client[v1.ResumeMlRemediationRequest, v1.ResumeMlRemediationResponse]
 	pullMlRemediationWork *connect.Client[v1.PullMlRemediationWorkRequest, v1.PullMlRemediationWorkResponse]
 	reportMlRemediation   *connect.Client[v1.ReportMlRemediationRequest, v1.ReportMlRemediationResponse]
+	listMlRunCheckpoints  *connect.Client[v1.ListMlRunCheckpointsRequest, v1.ListMlRunCheckpointsResponse]
+	rewindMlRun           *connect.Client[v1.RewindMlRunRequest, v1.RewindMlRunResponse]
 }
 
 // ListMlRemediations calls controlplane.v1.MlRemediationService.ListMlRemediations.
@@ -220,6 +277,16 @@ func (c *mlRemediationServiceClient) PullMlRemediationWork(ctx context.Context, 
 // ReportMlRemediation calls controlplane.v1.MlRemediationService.ReportMlRemediation.
 func (c *mlRemediationServiceClient) ReportMlRemediation(ctx context.Context, req *connect.Request[v1.ReportMlRemediationRequest]) (*connect.Response[v1.ReportMlRemediationResponse], error) {
 	return c.reportMlRemediation.CallUnary(ctx, req)
+}
+
+// ListMlRunCheckpoints calls controlplane.v1.MlRemediationService.ListMlRunCheckpoints.
+func (c *mlRemediationServiceClient) ListMlRunCheckpoints(ctx context.Context, req *connect.Request[v1.ListMlRunCheckpointsRequest]) (*connect.Response[v1.ListMlRunCheckpointsResponse], error) {
+	return c.listMlRunCheckpoints.CallUnary(ctx, req)
+}
+
+// RewindMlRun calls controlplane.v1.MlRemediationService.RewindMlRun.
+func (c *mlRemediationServiceClient) RewindMlRun(ctx context.Context, req *connect.Request[v1.RewindMlRunRequest]) (*connect.Response[v1.RewindMlRunResponse], error) {
+	return c.rewindMlRun.CallUnary(ctx, req)
 }
 
 // MlRemediationServiceHandler is an implementation of the controlplane.v1.MlRemediationService
@@ -283,6 +350,42 @@ type MlRemediationServiceHandler interface {
 	//
 	// forge:custom — the executor's reports on stored actions.
 	ReportMlRemediation(context.Context, *connect.Request[v1.ReportMlRemediationRequest]) (*connect.Response[v1.ReportMlRemediationResponse], error)
+	// ListMlRunCheckpoints lists a run's published (fenced, durable)
+	// checkpoints on the training-run ledger, oldest step first: the
+	// candidates a rewind past a loss spike chooses from (forge
+	// docs/proposals/ml-remediation.md §2.5, slice 7). Only checkpoints the
+	// ledger published are listed: never a refused, orphaned or unreported
+	// one.
+	//
+	// CALLER: as PullMlRemediationWork. The run must be of the token's org;
+	// a run an attempt of which is recorded on another cluster is
+	// PermissionDenied (cluster_mismatch). A run the ledger never saw is
+	// NotFound.
+	//
+	// forge:custom — a read of the ledger scoped to an executor's cluster.
+	ListMlRunCheckpoints(context.Context, *connect.Request[v1.ListMlRunCheckpointsRequest]) (*connect.Response[v1.ListMlRunCheckpointsResponse], error)
+	// RewindMlRun records a rewind on the training-run ledger BEFORE the
+	// executor restarts the run's workers: in one transaction holding the
+	// run phase's fence it opens attempt from_attempt + 1 with
+	// rewound_to_step, the skipped data range and an initialized_from edge
+	// from the checkpoint, fences from_attempt (its ledger publishes are
+	// refused attempt_fenced from this commit on), ends it with reason
+	// rewind, and orphans the checkpoints published past the rewound step.
+	// Remediation, not rollback (reliant-for-ml.md §4.8): nothing is
+	// promoted and the lineage stays exact. Idempotent on action_id: a retry
+	// answers the first rewind.
+	//
+	// Refusals: FailedPrecondition reason attempt_superseded when an attempt
+	// after from_attempt has begun (the action is stale); FailedPrecondition
+	// reason checkpoint_not_resumable when the checkpoint is not a published
+	// one of the phase before spike_step; NotFound for a run the ledger never
+	// saw; PermissionDenied cluster_mismatch as ListMlRunCheckpoints.
+	//
+	// CALLER: as PullMlRemediationWork.
+	//
+	// forge:custom — the fence of a training run, written by its cluster's
+	// executor.
+	RewindMlRun(context.Context, *connect.Request[v1.RewindMlRunRequest]) (*connect.Response[v1.RewindMlRunResponse], error)
 }
 
 // NewMlRemediationServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -336,6 +439,19 @@ func NewMlRemediationServiceHandler(svc MlRemediationServiceHandler, opts ...con
 		connect.WithSchema(mlRemediationServiceMethods.ByName("ReportMlRemediation")),
 		connect.WithHandlerOptions(opts...),
 	)
+	mlRemediationServiceListMlRunCheckpointsHandler := connect.NewUnaryHandler(
+		MlRemediationServiceListMlRunCheckpointsProcedure,
+		svc.ListMlRunCheckpoints,
+		connect.WithSchema(mlRemediationServiceMethods.ByName("ListMlRunCheckpoints")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	mlRemediationServiceRewindMlRunHandler := connect.NewUnaryHandler(
+		MlRemediationServiceRewindMlRunProcedure,
+		svc.RewindMlRun,
+		connect.WithSchema(mlRemediationServiceMethods.ByName("RewindMlRun")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.MlRemediationService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MlRemediationServiceListMlRemediationsProcedure:
@@ -352,6 +468,10 @@ func NewMlRemediationServiceHandler(svc MlRemediationServiceHandler, opts ...con
 			mlRemediationServicePullMlRemediationWorkHandler.ServeHTTP(w, r)
 		case MlRemediationServiceReportMlRemediationProcedure:
 			mlRemediationServiceReportMlRemediationHandler.ServeHTTP(w, r)
+		case MlRemediationServiceListMlRunCheckpointsProcedure:
+			mlRemediationServiceListMlRunCheckpointsHandler.ServeHTTP(w, r)
+		case MlRemediationServiceRewindMlRunProcedure:
+			mlRemediationServiceRewindMlRunHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -387,4 +507,12 @@ func (UnimplementedMlRemediationServiceHandler) PullMlRemediationWork(context.Co
 
 func (UnimplementedMlRemediationServiceHandler) ReportMlRemediation(context.Context, *connect.Request[v1.ReportMlRemediationRequest]) (*connect.Response[v1.ReportMlRemediationResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlRemediationService.ReportMlRemediation is not implemented"))
+}
+
+func (UnimplementedMlRemediationServiceHandler) ListMlRunCheckpoints(context.Context, *connect.Request[v1.ListMlRunCheckpointsRequest]) (*connect.Response[v1.ListMlRunCheckpointsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlRemediationService.ListMlRunCheckpoints is not implemented"))
+}
+
+func (UnimplementedMlRemediationServiceHandler) RewindMlRun(context.Context, *connect.Request[v1.RewindMlRunRequest]) (*connect.Response[v1.RewindMlRunResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlRemediationService.RewindMlRun is not implemented"))
 }

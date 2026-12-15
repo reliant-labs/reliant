@@ -36,6 +36,10 @@ type Execution struct {
 	// approval its card was (tool call id -> approval id): the one-use
 	// secret-exec ticket is bound to it.
 	ApprovalIDs map[string]string
+	// ChangeApprovalGrants maps an approved manage_change call whose card a
+	// person approved from the Reliant app to the control plane's grant id
+	// (tool call id -> grant id).
+	ChangeApprovalGrants map[string]string
 }
 type executionKey struct{}
 

@@ -21,13 +21,12 @@
 //   - the run's conclusion is anything but success, or
 //   - with --check-feeds, the run succeeded but an update feed clients poll
 //     (<channel>-mac.yml, <channel>.yml, <channel>-linux.yml: the manifests
-//     release.yml's Finalize purges) serves a version OLDER than the tag's.
-//     Finalize already fails when a manifest is MISSING, but it never reads
-//     one, and it only warns when the CDN purge is refused, so a green run
-//     whose feed still names the old version would pass. A newer version is
-//     fine: a later tag already shipped there.
-//     --feed-wait N re-reads for up to N seconds first, because the run's
-//     completion races the CDN purge it has just issued.
+//     scripts/release-prebuild.sh publishes) serves a version OLDER than the
+//     tag's. Publishing fails when a manifest is MISSING, but nothing else
+//     reads one, so a green run whose feed still names the old version would
+//     pass. A newer version is fine: a later tag already shipped there.
+//     --feed-wait N re-reads for up to N seconds first, because the edge
+//     keeps a feed for its max-age (60s) after the upload.
 //
 // Passed over: a cancelled run (no verdict; the previous one stands) and any
 // workflow_dispatch run (a dry run, or a rebuild: not a tag release). "Newest"
@@ -115,7 +114,7 @@ export function releaseChannel(tag) {
   return PRERELEASE_TAG.test(tag) ? "alpha" : "latest";
 }
 
-/** The manifests Finalize purges: macOS, Windows (named after the channel alone), Linux x64, Linux arm64. */
+/** The manifests scripts/release-prebuild.sh publishes (feeds_for): macOS, Windows (named after the channel alone), Linux x64, Linux arm64. */
 export function feedFiles(channel) {
   return [`${channel}-mac.yml`, `${channel}.yml`, `${channel}-linux.yml`, `${channel}-linux-arm64.yml`];
 }

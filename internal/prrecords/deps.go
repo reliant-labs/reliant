@@ -15,7 +15,7 @@ type Store interface {
 
 // PipelineStore is the PR pipeline's state the projector keeps for enrolled
 // repositories: their enrolment and config, and each PR's pr_pipeline row.
-// *db.Repo satisfies it.
+// pipelinestore.Repo satisfies it.
 type PipelineStore interface {
 	GetPipelineRepoByRepository(ctx context.Context, provider, repositoryID string) (*core.PipelineRepo, error)
 	GetPipelineRepo(ctx context.Context, id string) (*core.PipelineRepo, error)

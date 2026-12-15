@@ -11,9 +11,11 @@ syntax = "proto3";
 // changes.yaml and ship in the environment's release shape (`changes` key).
 // Launching, ramping or rolling out a variant the environment's CURRENT
 // release does not declare is refused (FailedPrecondition, reason
-// "change_not_declared" / "variant_not_declared"). Drafts, previews and Stop
-// are allowed against an undeclared change, so a team can prepare a change
-// before the release that declares it ships.
+// "change_not_declared" / "variant_not_declared"), as is delivering a prompt
+// change's variant whose prompt file that release does not carry for it
+// (reason "prompt_not_carried"). Drafts, previews and Stop are allowed
+// against an undeclared change, so a team can prepare a change before the
+// release that declares it ships.
 //
 // WHO MAY DO WHAT. Every rpc names its environment or change; a caller who is
 // not a member of the environment's org, or a credential of another org,
@@ -581,6 +583,27 @@ message ChangeVariant {
   string name = 1;
   // The variant's value as JSON (true, 3, "blue", {...}).
   string value_json = 2;
+  // A prompt change's variant (changes.yaml `prompts: true`): the prompt
+  // file its value names, as the environment's CURRENT release
+  // content-addresses it. On a declaration's variants it is set for every
+  // variant of a prompt change. On a run's variants it is set only where the
+  // run's frozen value names the file the current release carries for that
+  // variant, so it is the text the arm serves now. Unset for any other
+  // change, and for a release cut before the control plane read prompts.
+  ChangePrompt prompt = 3;
+}
+
+// ChangePrompt is one variant's prompt file, content-addressed. Its text is
+// never in the release shape or the snapshot: the app reads the file the
+// delivered variant's value names.
+message ChangePrompt {
+  // The file's path in the repository, relative and slash-separated
+  // (prompts/support/v4.md).
+  string path = 1;
+  // The lowercase hex sha256 of the file's bytes.
+  string sha256 = 2;
+  // The file's size in bytes.
+  int64 bytes = 3;
 }
 
 // ChangeDeclaration is what a release declares for a key (changes.yaml).

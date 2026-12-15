@@ -1237,7 +1237,23 @@ type MlRemediationSignal struct {
 	// The node the finding is about; empty for a finding about no node.
 	Node string `protobuf:"bytes,3,opt,name=node,proto3" json:"node,omitempty"`
 	// When the finding was last seen.
-	ObservedAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	ObservedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	// For a finding about a training run (rule loss-spike): the run's JobSet
+	// uid (MlRun.id), name and namespace; empty otherwise.
+	RunUid       string `protobuf:"bytes,5,opt,name=run_uid,json=runUid,proto3" json:"run_uid,omitempty"`
+	RunName      string `protobuf:"bytes,6,opt,name=run_name,json=runName,proto3" json:"run_name,omitempty"`
+	RunNamespace string `protobuf:"bytes,7,opt,name=run_namespace,json=runNamespace,proto3" json:"run_namespace,omitempty"`
+	// For a loss-spike finding: the step the spike was seen at; 0 otherwise.
+	Step int64 `protobuf:"varint,8,opt,name=step,proto3" json:"step,omitempty"`
+	// When the condition began within the run's current attempt (run-stalled,
+	// hang-detected, straggler-rank); a new attempt starts it over. Unset for
+	// a finding with no such start.
+	Since *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=since,proto3" json:"since,omitempty"`
+	// The rank a hang-detected or straggler-rank finding is about; unset
+	// otherwise (rank 0 is a rank).
+	Rank *int32 `protobuf:"varint,10,opt,name=rank,proto3,oneof" json:"rank,omitempty"`
+	// That rank's pod name (in the run's namespace); empty when unknown.
+	Pod           string `protobuf:"bytes,11,opt,name=pod,proto3" json:"pod,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1298,6 +1314,55 @@ func (x *MlRemediationSignal) GetObservedAt() *timestamppb.Timestamp {
 		return x.ObservedAt
 	}
 	return nil
+}
+
+func (x *MlRemediationSignal) GetRunUid() string {
+	if x != nil {
+		return x.RunUid
+	}
+	return ""
+}
+
+func (x *MlRemediationSignal) GetRunName() string {
+	if x != nil {
+		return x.RunName
+	}
+	return ""
+}
+
+func (x *MlRemediationSignal) GetRunNamespace() string {
+	if x != nil {
+		return x.RunNamespace
+	}
+	return ""
+}
+
+func (x *MlRemediationSignal) GetStep() int64 {
+	if x != nil {
+		return x.Step
+	}
+	return 0
+}
+
+func (x *MlRemediationSignal) GetSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Since
+	}
+	return nil
+}
+
+func (x *MlRemediationSignal) GetRank() int32 {
+	if x != nil && x.Rank != nil {
+		return *x.Rank
+	}
+	return 0
+}
+
+func (x *MlRemediationSignal) GetPod() string {
+	if x != nil {
+		return x.Pod
+	}
+	return ""
 }
 
 type PullMlRemediationWorkResponse struct {
@@ -1614,6 +1679,451 @@ func (x *ReportMlRemediationResponse) GetAccepted() int32 {
 	return 0
 }
 
+// MlRunCheckpoint is one published checkpoint of a run on the training-run
+// ledger.
+type MlRunCheckpoint struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The ledger's id of the checkpoint: what RewindMlRun names.
+	CheckpointId string `protobuf:"bytes,1,opt,name=checkpoint_id,json=checkpointId,proto3" json:"checkpoint_id,omitempty"`
+	// The phase; "train" for a run with no declared phases.
+	PhaseKey string `protobuf:"bytes,2,opt,name=phase_key,json=phaseKey,proto3" json:"phase_key,omitempty"`
+	Step     int64  `protobuf:"varint,3,opt,name=step,proto3" json:"step,omitempty"`
+	// The attempt (1-based) that published it.
+	Attempt int32 `protobuf:"varint,4,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	// The file: URI of its manifest, inside the run's checkpoint root.
+	Uri            string `protobuf:"bytes,5,opt,name=uri,proto3" json:"uri,omitempty"`
+	ManifestDigest string `protobuf:"bytes,6,opt,name=manifest_digest,json=manifestDigest,proto3" json:"manifest_digest,omitempty"`
+	// "ledger" or "file".
+	Fence         string `protobuf:"bytes,7,opt,name=fence,proto3" json:"fence,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MlRunCheckpoint) Reset() {
+	*x = MlRunCheckpoint{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MlRunCheckpoint) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MlRunCheckpoint) ProtoMessage() {}
+
+func (x *MlRunCheckpoint) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MlRunCheckpoint.ProtoReflect.Descriptor instead.
+func (*MlRunCheckpoint) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *MlRunCheckpoint) GetCheckpointId() string {
+	if x != nil {
+		return x.CheckpointId
+	}
+	return ""
+}
+
+func (x *MlRunCheckpoint) GetPhaseKey() string {
+	if x != nil {
+		return x.PhaseKey
+	}
+	return ""
+}
+
+func (x *MlRunCheckpoint) GetStep() int64 {
+	if x != nil {
+		return x.Step
+	}
+	return 0
+}
+
+func (x *MlRunCheckpoint) GetAttempt() int32 {
+	if x != nil {
+		return x.Attempt
+	}
+	return 0
+}
+
+func (x *MlRunCheckpoint) GetUri() string {
+	if x != nil {
+		return x.Uri
+	}
+	return ""
+}
+
+func (x *MlRunCheckpoint) GetManifestDigest() string {
+	if x != nil {
+		return x.ManifestDigest
+	}
+	return ""
+}
+
+func (x *MlRunCheckpoint) GetFence() string {
+	if x != nil {
+		return x.Fence
+	}
+	return ""
+}
+
+type ListMlRunCheckpointsRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	OrgId     string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	ClusterId string                 `protobuf:"bytes,2,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
+	// The run: its JobSet uid (FORGE_RUN).
+	RunId string `protobuf:"bytes,3,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	// The executor's policy cluster, as on PullMlRemediationWork: the cluster
+	// the ledger records the run's rewound attempt under.
+	PolicyCluster string `protobuf:"bytes,4,opt,name=policy_cluster,json=policyCluster,proto3" json:"policy_cluster,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMlRunCheckpointsRequest) Reset() {
+	*x = ListMlRunCheckpointsRequest{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMlRunCheckpointsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMlRunCheckpointsRequest) ProtoMessage() {}
+
+func (x *ListMlRunCheckpointsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMlRunCheckpointsRequest.ProtoReflect.Descriptor instead.
+func (*ListMlRunCheckpointsRequest) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ListMlRunCheckpointsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ListMlRunCheckpointsRequest) GetClusterId() string {
+	if x != nil {
+		return x.ClusterId
+	}
+	return ""
+}
+
+func (x *ListMlRunCheckpointsRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *ListMlRunCheckpointsRequest) GetPolicyCluster() string {
+	if x != nil {
+		return x.PolicyCluster
+	}
+	return ""
+}
+
+type ListMlRunCheckpointsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Checkpoints   []*MlRunCheckpoint     `protobuf:"bytes,1,rep,name=checkpoints,proto3" json:"checkpoints,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMlRunCheckpointsResponse) Reset() {
+	*x = ListMlRunCheckpointsResponse{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMlRunCheckpointsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMlRunCheckpointsResponse) ProtoMessage() {}
+
+func (x *ListMlRunCheckpointsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMlRunCheckpointsResponse.ProtoReflect.Descriptor instead.
+func (*ListMlRunCheckpointsResponse) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *ListMlRunCheckpointsResponse) GetCheckpoints() []*MlRunCheckpoint {
+	if x != nil {
+		return x.Checkpoints
+	}
+	return nil
+}
+
+type RewindMlRunRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	OrgId     string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	ClusterId string                 `protobuf:"bytes,2,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
+	// The remediation action (forge pkg/mlremediate Action.id): the
+	// idempotency key.
+	ActionId string `protobuf:"bytes,3,opt,name=action_id,json=actionId,proto3" json:"action_id,omitempty"`
+	RunId    string `protobuf:"bytes,4,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	// The phase of the checkpoint; "train" for a run with no declared phases.
+	PhaseKey string `protobuf:"bytes,5,opt,name=phase_key,json=phaseKey,proto3" json:"phase_key,omitempty"`
+	// The ledger attempt (1-based) being rewound: the run's current one.
+	FromAttempt int32 `protobuf:"varint,6,opt,name=from_attempt,json=fromAttempt,proto3" json:"from_attempt,omitempty"`
+	// The published checkpoint to rewind to (MlRunCheckpoint.checkpoint_id).
+	CheckpointId string `protobuf:"bytes,7,opt,name=checkpoint_id,json=checkpointId,proto3" json:"checkpoint_id,omitempty"`
+	// The step the loss spike was seen at: the checkpoint must be before it.
+	SpikeStep int64 `protobuf:"varint,8,opt,name=spike_step,json=spikeStep,proto3" json:"spike_step,omitempty"`
+	// Skip the data of steps (checkpoint step, spike_step]: the rule's
+	// skip_data.
+	SkipData bool `protobuf:"varint,9,opt,name=skip_data,json=skipData,proto3" json:"skip_data,omitempty"`
+	// The run's namespace, for display.
+	Namespace string `protobuf:"bytes,10,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	// The executor's policy cluster, as on PullMlRemediationWork: the cluster
+	// the ledger records the run's rewound attempt under.
+	PolicyCluster string `protobuf:"bytes,11,opt,name=policy_cluster,json=policyCluster,proto3" json:"policy_cluster,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RewindMlRunRequest) Reset() {
+	*x = RewindMlRunRequest{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RewindMlRunRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RewindMlRunRequest) ProtoMessage() {}
+
+func (x *RewindMlRunRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RewindMlRunRequest.ProtoReflect.Descriptor instead.
+func (*RewindMlRunRequest) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *RewindMlRunRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *RewindMlRunRequest) GetClusterId() string {
+	if x != nil {
+		return x.ClusterId
+	}
+	return ""
+}
+
+func (x *RewindMlRunRequest) GetActionId() string {
+	if x != nil {
+		return x.ActionId
+	}
+	return ""
+}
+
+func (x *RewindMlRunRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *RewindMlRunRequest) GetPhaseKey() string {
+	if x != nil {
+		return x.PhaseKey
+	}
+	return ""
+}
+
+func (x *RewindMlRunRequest) GetFromAttempt() int32 {
+	if x != nil {
+		return x.FromAttempt
+	}
+	return 0
+}
+
+func (x *RewindMlRunRequest) GetCheckpointId() string {
+	if x != nil {
+		return x.CheckpointId
+	}
+	return ""
+}
+
+func (x *RewindMlRunRequest) GetSpikeStep() int64 {
+	if x != nil {
+		return x.SpikeStep
+	}
+	return 0
+}
+
+func (x *RewindMlRunRequest) GetSkipData() bool {
+	if x != nil {
+		return x.SkipData
+	}
+	return false
+}
+
+func (x *RewindMlRunRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *RewindMlRunRequest) GetPolicyCluster() string {
+	if x != nil {
+		return x.PolicyCluster
+	}
+	return ""
+}
+
+type RewindMlRunResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The attempt the run's workers begin when they restart: from_attempt + 1.
+	Attempt       int32 `protobuf:"varint,1,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	RewoundToStep int64 `protobuf:"varint,2,opt,name=rewound_to_step,json=rewoundToStep,proto3" json:"rewound_to_step,omitempty"`
+	// The skipped steps, (from, to]; unset when nothing is skipped.
+	SkipDataFromStep *int64           `protobuf:"varint,3,opt,name=skip_data_from_step,json=skipDataFromStep,proto3,oneof" json:"skip_data_from_step,omitempty"`
+	SkipDataToStep   *int64           `protobuf:"varint,4,opt,name=skip_data_to_step,json=skipDataToStep,proto3,oneof" json:"skip_data_to_step,omitempty"`
+	Checkpoint       *MlRunCheckpoint `protobuf:"bytes,5,opt,name=checkpoint,proto3" json:"checkpoint,omitempty"`
+	// Every attempt below this is fenced on the ledger.
+	FencedBelow int32 `protobuf:"varint,6,opt,name=fenced_below,json=fencedBelow,proto3" json:"fenced_below,omitempty"`
+	// The checkpoints published past the rewound step, now orphaned.
+	Orphaned      int32 `protobuf:"varint,7,opt,name=orphaned,proto3" json:"orphaned,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RewindMlRunResponse) Reset() {
+	*x = RewindMlRunResponse{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RewindMlRunResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RewindMlRunResponse) ProtoMessage() {}
+
+func (x *RewindMlRunResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RewindMlRunResponse.ProtoReflect.Descriptor instead.
+func (*RewindMlRunResponse) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *RewindMlRunResponse) GetAttempt() int32 {
+	if x != nil {
+		return x.Attempt
+	}
+	return 0
+}
+
+func (x *RewindMlRunResponse) GetRewoundToStep() int64 {
+	if x != nil {
+		return x.RewoundToStep
+	}
+	return 0
+}
+
+func (x *RewindMlRunResponse) GetSkipDataFromStep() int64 {
+	if x != nil && x.SkipDataFromStep != nil {
+		return *x.SkipDataFromStep
+	}
+	return 0
+}
+
+func (x *RewindMlRunResponse) GetSkipDataToStep() int64 {
+	if x != nil && x.SkipDataToStep != nil {
+		return *x.SkipDataToStep
+	}
+	return 0
+}
+
+func (x *RewindMlRunResponse) GetCheckpoint() *MlRunCheckpoint {
+	if x != nil {
+		return x.Checkpoint
+	}
+	return nil
+}
+
+func (x *RewindMlRunResponse) GetFencedBelow() int32 {
+	if x != nil {
+		return x.FencedBelow
+	}
+	return 0
+}
+
+func (x *RewindMlRunResponse) GetOrphaned() int32 {
+	if x != nil {
+		return x.Orphaned
+	}
+	return 0
+}
+
 var File_services_ml_remediation_v1_ml_remediation_proto protoreflect.FileDescriptor
 
 const file_services_ml_remediation_v1_ml_remediation_proto_rawDesc = "" +
@@ -1717,14 +2227,23 @@ const file_services_ml_remediation_v1_ml_remediation_proto_rawDesc = "" +
 	"approvedAt\x129\n" +
 	"\n" +
 	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12#\n" +
-	"\rpolicy_digest\x18\x05 \x01(\tR\fpolicyDigest\"\x9e\x01\n" +
+	"\rpolicy_digest\x18\x05 \x01(\tR\fpolicyDigest\"\xf1\x02\n" +
 	"\x13MlRemediationSignal\x12\x1d\n" +
 	"\n" +
 	"finding_id\x18\x01 \x01(\tR\tfindingId\x12\x17\n" +
 	"\arule_id\x18\x02 \x01(\tR\x06ruleId\x12\x12\n" +
 	"\x04node\x18\x03 \x01(\tR\x04node\x12;\n" +
 	"\vobserved_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"observedAt\"\xf4\x01\n" +
+	"observedAt\x12\x17\n" +
+	"\arun_uid\x18\x05 \x01(\tR\x06runUid\x12\x19\n" +
+	"\brun_name\x18\x06 \x01(\tR\arunName\x12#\n" +
+	"\rrun_namespace\x18\a \x01(\tR\frunNamespace\x12\x12\n" +
+	"\x04step\x18\b \x01(\x03R\x04step\x120\n" +
+	"\x05since\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12\x17\n" +
+	"\x04rank\x18\n" +
+	" \x01(\x05H\x00R\x04rank\x88\x01\x01\x12\x10\n" +
+	"\x03pod\x18\v \x01(\tR\x03podB\a\n" +
+	"\x05_rank\"\xf4\x01\n" +
 	"\x1dPullMlRemediationWorkResponse\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12\x16\n" +
 	"\x06halted\x18\x02 \x01(\bR\x06halted\x12\x1f\n" +
@@ -1750,7 +2269,50 @@ const file_services_ml_remediation_v1_ml_remediation_proto_rawDesc = "" +
 	"\areports\x18\x05 \x03(\v2$.controlplane.v1.MlRemediationReportR\areports\x12%\n" +
 	"\x0epolicy_cluster\x18\x06 \x01(\tR\rpolicyCluster\"9\n" +
 	"\x1bReportMlRemediationResponse\x12\x1a\n" +
-	"\baccepted\x18\x01 \x01(\x05R\baccepted*\xad\x02\n" +
+	"\baccepted\x18\x01 \x01(\x05R\baccepted\"\xd2\x01\n" +
+	"\x0fMlRunCheckpoint\x12#\n" +
+	"\rcheckpoint_id\x18\x01 \x01(\tR\fcheckpointId\x12\x1b\n" +
+	"\tphase_key\x18\x02 \x01(\tR\bphaseKey\x12\x12\n" +
+	"\x04step\x18\x03 \x01(\x03R\x04step\x12\x18\n" +
+	"\aattempt\x18\x04 \x01(\x05R\aattempt\x12\x10\n" +
+	"\x03uri\x18\x05 \x01(\tR\x03uri\x12'\n" +
+	"\x0fmanifest_digest\x18\x06 \x01(\tR\x0emanifestDigest\x12\x14\n" +
+	"\x05fence\x18\a \x01(\tR\x05fence\"\x91\x01\n" +
+	"\x1bListMlRunCheckpointsRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"cluster_id\x18\x02 \x01(\tR\tclusterId\x12\x15\n" +
+	"\x06run_id\x18\x03 \x01(\tR\x05runId\x12%\n" +
+	"\x0epolicy_cluster\x18\x04 \x01(\tR\rpolicyCluster\"b\n" +
+	"\x1cListMlRunCheckpointsResponse\x12B\n" +
+	"\vcheckpoints\x18\x01 \x03(\v2 .controlplane.v1.MlRunCheckpointR\vcheckpoints\"\xe4\x02\n" +
+	"\x12RewindMlRunRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"cluster_id\x18\x02 \x01(\tR\tclusterId\x12\x1b\n" +
+	"\taction_id\x18\x03 \x01(\tR\bactionId\x12\x15\n" +
+	"\x06run_id\x18\x04 \x01(\tR\x05runId\x12\x1b\n" +
+	"\tphase_key\x18\x05 \x01(\tR\bphaseKey\x12!\n" +
+	"\ffrom_attempt\x18\x06 \x01(\x05R\vfromAttempt\x12#\n" +
+	"\rcheckpoint_id\x18\a \x01(\tR\fcheckpointId\x12\x1d\n" +
+	"\n" +
+	"spike_step\x18\b \x01(\x03R\tspikeStep\x12\x1b\n" +
+	"\tskip_data\x18\t \x01(\bR\bskipData\x12\x1c\n" +
+	"\tnamespace\x18\n" +
+	" \x01(\tR\tnamespace\x12%\n" +
+	"\x0epolicy_cluster\x18\v \x01(\tR\rpolicyCluster\"\xea\x02\n" +
+	"\x13RewindMlRunResponse\x12\x18\n" +
+	"\aattempt\x18\x01 \x01(\x05R\aattempt\x12&\n" +
+	"\x0frewound_to_step\x18\x02 \x01(\x03R\rrewoundToStep\x122\n" +
+	"\x13skip_data_from_step\x18\x03 \x01(\x03H\x00R\x10skipDataFromStep\x88\x01\x01\x12.\n" +
+	"\x11skip_data_to_step\x18\x04 \x01(\x03H\x01R\x0eskipDataToStep\x88\x01\x01\x12@\n" +
+	"\n" +
+	"checkpoint\x18\x05 \x01(\v2 .controlplane.v1.MlRunCheckpointR\n" +
+	"checkpoint\x12!\n" +
+	"\ffenced_below\x18\x06 \x01(\x05R\vfencedBelow\x12\x1a\n" +
+	"\borphaned\x18\a \x01(\x05R\borphanedB\x16\n" +
+	"\x14_skip_data_from_stepB\x14\n" +
+	"\x12_skip_data_to_step*\xad\x02\n" +
 	"\x12MlRemediationState\x12$\n" +
 	" ML_REMEDIATION_STATE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dML_REMEDIATION_STATE_PROPOSED\x10\x01\x12!\n" +
@@ -1759,7 +2321,7 @@ const file_services_ml_remediation_v1_ml_remediation_proto_rawDesc = "" +
 	"\x1cML_REMEDIATION_STATE_EXPIRED\x10\x04\x12 \n" +
 	"\x1cML_REMEDIATION_STATE_APPLIED\x10\x05\x12\x1f\n" +
 	"\x1bML_REMEDIATION_STATE_FAILED\x10\x06\x12#\n" +
-	"\x1fML_REMEDIATION_STATE_SUPPRESSED\x10\a2\xbe\x06\n" +
+	"\x1fML_REMEDIATION_STATE_SUPPRESSED\x10\a2\x92\b\n" +
 	"\x14MlRemediationService\x12r\n" +
 	"\x12ListMlRemediations\x12*.controlplane.v1.ListMlRemediationsRequest\x1a+.controlplane.v1.ListMlRemediationsResponse\"\x03\x90\x02\x01\x12l\n" +
 	"\x10GetMlRemediation\x12(.controlplane.v1.GetMlRemediationRequest\x1a).controlplane.v1.GetMlRemediationResponse\"\x03\x90\x02\x01\x12s\n" +
@@ -1767,7 +2329,9 @@ const file_services_ml_remediation_v1_ml_remediation_proto_rawDesc = "" +
 	"\x14DeclineMlRemediation\x12,.controlplane.v1.DeclineMlRemediationRequest\x1a-.controlplane.v1.DeclineMlRemediationResponse\x12p\n" +
 	"\x13ResumeMlRemediation\x12+.controlplane.v1.ResumeMlRemediationRequest\x1a,.controlplane.v1.ResumeMlRemediationResponse\x12v\n" +
 	"\x15PullMlRemediationWork\x12-.controlplane.v1.PullMlRemediationWorkRequest\x1a..controlplane.v1.PullMlRemediationWorkResponse\x12p\n" +
-	"\x13ReportMlRemediation\x12+.controlplane.v1.ReportMlRemediationRequest\x1a,.controlplane.v1.ReportMlRemediationResponseB\xe2\x01\n" +
+	"\x13ReportMlRemediation\x12+.controlplane.v1.ReportMlRemediationRequest\x1a,.controlplane.v1.ReportMlRemediationResponse\x12x\n" +
+	"\x14ListMlRunCheckpoints\x12,.controlplane.v1.ListMlRunCheckpointsRequest\x1a-.controlplane.v1.ListMlRunCheckpointsResponse\"\x03\x90\x02\x01\x12X\n" +
+	"\vRewindMlRun\x12#.controlplane.v1.RewindMlRunRequest\x1a$.controlplane.v1.RewindMlRunResponseB\xe2\x01\n" +
 	"\x13com.controlplane.v1B\x12MlRemediationProtoP\x01ZZgithub.com/reliant-labs/reliant/gen/controlplane/services/ml_remediation/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -1783,7 +2347,7 @@ func file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP() []byte {
 }
 
 var file_services_ml_remediation_v1_ml_remediation_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_services_ml_remediation_v1_ml_remediation_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_services_ml_remediation_v1_ml_remediation_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_services_ml_remediation_v1_ml_remediation_proto_goTypes = []any{
 	(MlRemediationState)(0),               // 0: controlplane.v1.MlRemediationState
 	(*MlRemediationSubject)(nil),          // 1: controlplane.v1.MlRemediationSubject
@@ -1807,49 +2371,61 @@ var file_services_ml_remediation_v1_ml_remediation_proto_goTypes = []any{
 	(*MlRemediationReport)(nil),           // 19: controlplane.v1.MlRemediationReport
 	(*ReportMlRemediationRequest)(nil),    // 20: controlplane.v1.ReportMlRemediationRequest
 	(*ReportMlRemediationResponse)(nil),   // 21: controlplane.v1.ReportMlRemediationResponse
-	(*timestamppb.Timestamp)(nil),         // 22: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),               // 23: google.protobuf.Struct
+	(*MlRunCheckpoint)(nil),               // 22: controlplane.v1.MlRunCheckpoint
+	(*ListMlRunCheckpointsRequest)(nil),   // 23: controlplane.v1.ListMlRunCheckpointsRequest
+	(*ListMlRunCheckpointsResponse)(nil),  // 24: controlplane.v1.ListMlRunCheckpointsResponse
+	(*RewindMlRunRequest)(nil),            // 25: controlplane.v1.RewindMlRunRequest
+	(*RewindMlRunResponse)(nil),           // 26: controlplane.v1.RewindMlRunResponse
+	(*timestamppb.Timestamp)(nil),         // 27: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),               // 28: google.protobuf.Struct
 }
 var file_services_ml_remediation_v1_ml_remediation_proto_depIdxs = []int32{
 	1,  // 0: controlplane.v1.MlRemediation.subject:type_name -> controlplane.v1.MlRemediationSubject
 	2,  // 1: controlplane.v1.MlRemediation.run:type_name -> controlplane.v1.MlRemediationRun
 	0,  // 2: controlplane.v1.MlRemediation.state:type_name -> controlplane.v1.MlRemediationState
-	22, // 3: controlplane.v1.MlRemediation.created_at:type_name -> google.protobuf.Timestamp
-	22, // 4: controlplane.v1.MlRemediation.updated_at:type_name -> google.protobuf.Timestamp
-	22, // 5: controlplane.v1.MlRemediation.expires_at:type_name -> google.protobuf.Timestamp
-	22, // 6: controlplane.v1.MlRemediation.decided_at:type_name -> google.protobuf.Timestamp
+	27, // 3: controlplane.v1.MlRemediation.created_at:type_name -> google.protobuf.Timestamp
+	27, // 4: controlplane.v1.MlRemediation.updated_at:type_name -> google.protobuf.Timestamp
+	27, // 5: controlplane.v1.MlRemediation.expires_at:type_name -> google.protobuf.Timestamp
+	27, // 6: controlplane.v1.MlRemediation.decided_at:type_name -> google.protobuf.Timestamp
 	3,  // 7: controlplane.v1.ListMlRemediationsResponse.remediations:type_name -> controlplane.v1.MlRemediation
 	3,  // 8: controlplane.v1.GetMlRemediationResponse.remediation:type_name -> controlplane.v1.MlRemediation
 	3,  // 9: controlplane.v1.ApproveMlRemediationResponse.remediation:type_name -> controlplane.v1.MlRemediation
 	3,  // 10: controlplane.v1.DeclineMlRemediationResponse.remediation:type_name -> controlplane.v1.MlRemediation
 	14, // 11: controlplane.v1.PullMlRemediationWorkRequest.executor:type_name -> controlplane.v1.MlRemediationExecutor
-	22, // 12: controlplane.v1.MlRemediationApproval.approved_at:type_name -> google.protobuf.Timestamp
-	22, // 13: controlplane.v1.MlRemediationApproval.expires_at:type_name -> google.protobuf.Timestamp
-	22, // 14: controlplane.v1.MlRemediationSignal.observed_at:type_name -> google.protobuf.Timestamp
-	16, // 15: controlplane.v1.PullMlRemediationWorkResponse.approved:type_name -> controlplane.v1.MlRemediationApproval
-	17, // 16: controlplane.v1.PullMlRemediationWorkResponse.signals:type_name -> controlplane.v1.MlRemediationSignal
-	23, // 17: controlplane.v1.MlRemediationReport.action:type_name -> google.protobuf.Struct
-	22, // 18: controlplane.v1.MlRemediationReport.at:type_name -> google.protobuf.Timestamp
-	19, // 19: controlplane.v1.ReportMlRemediationRequest.reports:type_name -> controlplane.v1.MlRemediationReport
-	4,  // 20: controlplane.v1.MlRemediationService.ListMlRemediations:input_type -> controlplane.v1.ListMlRemediationsRequest
-	6,  // 21: controlplane.v1.MlRemediationService.GetMlRemediation:input_type -> controlplane.v1.GetMlRemediationRequest
-	8,  // 22: controlplane.v1.MlRemediationService.ApproveMlRemediation:input_type -> controlplane.v1.ApproveMlRemediationRequest
-	10, // 23: controlplane.v1.MlRemediationService.DeclineMlRemediation:input_type -> controlplane.v1.DeclineMlRemediationRequest
-	12, // 24: controlplane.v1.MlRemediationService.ResumeMlRemediation:input_type -> controlplane.v1.ResumeMlRemediationRequest
-	15, // 25: controlplane.v1.MlRemediationService.PullMlRemediationWork:input_type -> controlplane.v1.PullMlRemediationWorkRequest
-	20, // 26: controlplane.v1.MlRemediationService.ReportMlRemediation:input_type -> controlplane.v1.ReportMlRemediationRequest
-	5,  // 27: controlplane.v1.MlRemediationService.ListMlRemediations:output_type -> controlplane.v1.ListMlRemediationsResponse
-	7,  // 28: controlplane.v1.MlRemediationService.GetMlRemediation:output_type -> controlplane.v1.GetMlRemediationResponse
-	9,  // 29: controlplane.v1.MlRemediationService.ApproveMlRemediation:output_type -> controlplane.v1.ApproveMlRemediationResponse
-	11, // 30: controlplane.v1.MlRemediationService.DeclineMlRemediation:output_type -> controlplane.v1.DeclineMlRemediationResponse
-	13, // 31: controlplane.v1.MlRemediationService.ResumeMlRemediation:output_type -> controlplane.v1.ResumeMlRemediationResponse
-	18, // 32: controlplane.v1.MlRemediationService.PullMlRemediationWork:output_type -> controlplane.v1.PullMlRemediationWorkResponse
-	21, // 33: controlplane.v1.MlRemediationService.ReportMlRemediation:output_type -> controlplane.v1.ReportMlRemediationResponse
-	27, // [27:34] is the sub-list for method output_type
-	20, // [20:27] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	27, // 12: controlplane.v1.MlRemediationApproval.approved_at:type_name -> google.protobuf.Timestamp
+	27, // 13: controlplane.v1.MlRemediationApproval.expires_at:type_name -> google.protobuf.Timestamp
+	27, // 14: controlplane.v1.MlRemediationSignal.observed_at:type_name -> google.protobuf.Timestamp
+	27, // 15: controlplane.v1.MlRemediationSignal.since:type_name -> google.protobuf.Timestamp
+	16, // 16: controlplane.v1.PullMlRemediationWorkResponse.approved:type_name -> controlplane.v1.MlRemediationApproval
+	17, // 17: controlplane.v1.PullMlRemediationWorkResponse.signals:type_name -> controlplane.v1.MlRemediationSignal
+	28, // 18: controlplane.v1.MlRemediationReport.action:type_name -> google.protobuf.Struct
+	27, // 19: controlplane.v1.MlRemediationReport.at:type_name -> google.protobuf.Timestamp
+	19, // 20: controlplane.v1.ReportMlRemediationRequest.reports:type_name -> controlplane.v1.MlRemediationReport
+	22, // 21: controlplane.v1.ListMlRunCheckpointsResponse.checkpoints:type_name -> controlplane.v1.MlRunCheckpoint
+	22, // 22: controlplane.v1.RewindMlRunResponse.checkpoint:type_name -> controlplane.v1.MlRunCheckpoint
+	4,  // 23: controlplane.v1.MlRemediationService.ListMlRemediations:input_type -> controlplane.v1.ListMlRemediationsRequest
+	6,  // 24: controlplane.v1.MlRemediationService.GetMlRemediation:input_type -> controlplane.v1.GetMlRemediationRequest
+	8,  // 25: controlplane.v1.MlRemediationService.ApproveMlRemediation:input_type -> controlplane.v1.ApproveMlRemediationRequest
+	10, // 26: controlplane.v1.MlRemediationService.DeclineMlRemediation:input_type -> controlplane.v1.DeclineMlRemediationRequest
+	12, // 27: controlplane.v1.MlRemediationService.ResumeMlRemediation:input_type -> controlplane.v1.ResumeMlRemediationRequest
+	15, // 28: controlplane.v1.MlRemediationService.PullMlRemediationWork:input_type -> controlplane.v1.PullMlRemediationWorkRequest
+	20, // 29: controlplane.v1.MlRemediationService.ReportMlRemediation:input_type -> controlplane.v1.ReportMlRemediationRequest
+	23, // 30: controlplane.v1.MlRemediationService.ListMlRunCheckpoints:input_type -> controlplane.v1.ListMlRunCheckpointsRequest
+	25, // 31: controlplane.v1.MlRemediationService.RewindMlRun:input_type -> controlplane.v1.RewindMlRunRequest
+	5,  // 32: controlplane.v1.MlRemediationService.ListMlRemediations:output_type -> controlplane.v1.ListMlRemediationsResponse
+	7,  // 33: controlplane.v1.MlRemediationService.GetMlRemediation:output_type -> controlplane.v1.GetMlRemediationResponse
+	9,  // 34: controlplane.v1.MlRemediationService.ApproveMlRemediation:output_type -> controlplane.v1.ApproveMlRemediationResponse
+	11, // 35: controlplane.v1.MlRemediationService.DeclineMlRemediation:output_type -> controlplane.v1.DeclineMlRemediationResponse
+	13, // 36: controlplane.v1.MlRemediationService.ResumeMlRemediation:output_type -> controlplane.v1.ResumeMlRemediationResponse
+	18, // 37: controlplane.v1.MlRemediationService.PullMlRemediationWork:output_type -> controlplane.v1.PullMlRemediationWorkResponse
+	21, // 38: controlplane.v1.MlRemediationService.ReportMlRemediation:output_type -> controlplane.v1.ReportMlRemediationResponse
+	24, // 39: controlplane.v1.MlRemediationService.ListMlRunCheckpoints:output_type -> controlplane.v1.ListMlRunCheckpointsResponse
+	26, // 40: controlplane.v1.MlRemediationService.RewindMlRun:output_type -> controlplane.v1.RewindMlRunResponse
+	32, // [32:41] is the sub-list for method output_type
+	23, // [23:32] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_services_ml_remediation_v1_ml_remediation_proto_init() }
@@ -1858,13 +2434,15 @@ func file_services_ml_remediation_v1_ml_remediation_proto_init() {
 		return
 	}
 	file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[3].OneofWrappers = []any{}
+	file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[16].OneofWrappers = []any{}
+	file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[25].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_ml_remediation_v1_ml_remediation_proto_rawDesc), len(file_services_ml_remediation_v1_ml_remediation_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   21,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -87,6 +87,10 @@ type ActivationPreview struct {
 	SecretUse *core.SecretUse `json:"secret_use,omitempty"`
 	// Body is the card's markdown body, when it has one beyond its title.
 	Body string `json:"body,omitempty"`
+	// ChangeApproval is set for a manage_change card in an environment that
+	// needs a person's approval: the action the Reliant app asks the control
+	// plane to grant before it approves the card.
+	ChangeApproval *core.ChangeApprovalCard `json:"change_approval,omitempty"`
 }
 
 // ApprovalRequiredMessage is the refusal when a change needs a card and none

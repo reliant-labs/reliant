@@ -20,22 +20,22 @@ func TestMoveProjectOrg_RefusesWhileAPipelineRepoIsEnrolled(t *testing.T) {
 	ctx := context.Background()
 	f.project("p-pipe", strp(moveSrc))
 
-	enrolled, err := f.repo.ProjectPipelineEnrolled(ctx, "p-pipe")
+	enrolled, err := store.ProjectPipelineEnrolled(ctx, f.repo.ORM(), "p-pipe")
 	require.NoError(t, err)
 	assert.False(t, enrolled, "nothing enrolled")
 
-	repo, err := f.repo.UpsertPipelineRepo(ctx, core.PipelineRepoEnrolment{
+	repo, err := store.UpsertPipelineRepo(ctx, f.repo.ORM(), core.PipelineRepoEnrolment{
 		OrgID: moveSrc, ProjectID: "p-pipe", Provider: "github", AccountKey: "inst-1",
 		RepositoryID: "42", Repository: "acme/widgets", CreatedByUserID: moveOwner,
 	})
 	require.NoError(t, err)
-	enrolled, err = f.repo.ProjectPipelineEnrolled(ctx, "p-pipe")
+	enrolled, err = store.ProjectPipelineEnrolled(ctx, f.repo.ORM(), "p-pipe")
 	require.NoError(t, err)
 	assert.False(t, enrolled, "enrolled with mode off: nothing acts, the project may move")
 
-	repo, err = f.repo.SetPipelineRepoMode(ctx, repo.ID, repo.Version, core.PipelineRepoModeShadow)
+	repo, err = store.SetPipelineRepoMode(ctx, f.repo.ORM(), repo.ID, repo.Version, core.PipelineRepoModeShadow)
 	require.NoError(t, err)
-	enrolled, err = f.repo.ProjectPipelineEnrolled(ctx, "p-pipe")
+	enrolled, err = store.ProjectPipelineEnrolled(ctx, f.repo.ORM(), "p-pipe")
 	require.NoError(t, err)
 	assert.True(t, enrolled)
 
@@ -48,7 +48,7 @@ func TestMoveProjectOrg_RefusesWhileAPipelineRepoIsEnrolled(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, core.ProjectOrgMoveStatePrepared, got.State)
 
-	_, err = f.repo.SetPipelineRepoMode(ctx, repo.ID, repo.Version, core.PipelineRepoModeOff)
+	_, err = store.SetPipelineRepoMode(ctx, f.repo.ORM(), repo.ID, repo.Version, core.PipelineRepoModeOff)
 	require.NoError(t, err)
 	_, err = f.commit(ctx, core.ProjectOrgMoveCommit{MoveID: move.ID})
 	require.NoError(t, err, "unenrolled: the move commits")

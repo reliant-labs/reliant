@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/mergequeue/fakegithub"
 	"github.com/reliant-labs/reliant/internal/mergequeue/ghport"
 	"github.com/reliant-labs/reliant/internal/mergequeue/lander"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 )
 
 func TestMain(m *testing.M) {
@@ -40,7 +41,7 @@ const (
 // GetQueuePRRecord to *db.Repo; until it merges the test reads the row
 // itself).
 type store struct {
-	*db.Repo
+	pipelinestore.Repo
 	raw *sql.DB
 }
 
@@ -104,8 +105,9 @@ type testPR struct {
 func newFixture(t *testing.T, mode core.PipelineRepoMode) *fixture {
 	t.Helper()
 	ctx := t.Context()
-	repo, raw, cleanup := db.SetupTestDBWithRawDB(t)
+	facade, raw, cleanup := db.SetupTestDBWithRawDB(t)
 	t.Cleanup(cleanup)
+	repo := pipelinestore.WithRepo(facade)
 	g := fakegithub.New(t)
 	r := g.NewRepo("acme/widgets")
 	base := r.Commit("main", "base", map[string]string{"README.md": "widgets\n"})
