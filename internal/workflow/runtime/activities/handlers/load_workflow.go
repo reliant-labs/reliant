@@ -59,6 +59,10 @@ type LoadWorkflowOutput struct {
 	// cannot look up itself. Telemetry only; empty when the chat has none,
 	// or from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
+	// OwnerUserID is the user who owns the run's chat (chat.UserID): tools
+	// that act as the user act as them, so the run holds only their session
+	// (runtime.runSession). Empty when the chat could not be read.
+	OwnerUserID string `json:"owner_user_id,omitempty"`
 }
 
 // LoadWorkflowActivity loads a workflow definition from the filesystem
@@ -179,6 +183,7 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		CatalogPin:        wfCtx.catalogPin,
 		ProjectDefinition: loaded.ProjectDefinition,
 		OrgID:             telemetry.RunScopeFromContext(ctx).OrgID,
+		OwnerUserID:       wfCtx.userID, // workflowsource.ChatOptions: chat.UserID
 	}
 	if input.Root {
 		// Provenance, not resolution, which the pin already governs: a

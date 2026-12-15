@@ -139,9 +139,10 @@ func unverifiedClaims(token string) (sessionClaims, bool) {
 
 // SessionSignalKey is the key under which a signal to a run carries the chat
 // owner's session token (OwnerSession), in the map payloads of a question's
-// answer (signal.question.<id>) and an approval card's decision
-// (signal.approval.<id>). The thread-wake doorbell carries it as
-// threadwake.Signal.UserJWT. A run that predates it ignores the key.
+// answer (signal.question.<id>), an approval card's decision
+// (signal.approval.<id>) and a paused run's resume (signal.resume). The
+// thread-wake doorbell and the capacity wake carry it as their own UserJWT
+// field. A run that predates it ignores the key.
 const SessionSignalKey = "user_jwt"
 
 // OwnerSession is the session token a request may hand to a run of a chat
@@ -163,22 +164,41 @@ func OwnerSession(ctx context.Context, ownerID string) string {
 	return strings.TrimSpace(jwt)
 }
 
-// NewerJWT is the session token a run keeps when offered one while holding
-// another: offered, unless held lasts at least as long. As with OfferUserJWT,
-// tokens whose expiry cannot be read are not compared and the offer wins; a
-// blank offer never replaces anything. A token for a different subject than
-// held's never replaces it either: a run acts for one user. Pure (it reads no
-// clock), so workflow code may call it.
-func NewerJWT(held, offered string) string {
+// NewerJWT is the session token a run of a chat owned by owner keeps when
+// offered one while holding another. Tools that act as the user act as the
+// chat's owner, so the run's session is the owner's:
+//
+//   - an offer for any other subject is refused, whatever the run holds;
+//   - an owner's token replaces a held one that is not the owner's (a run a
+//     chat member started holds the member's), or that is blank;
+//   - between two of the owner's tokens, the one that lasts longer wins, and
+//     the held one on a tie.
+//
+// owner is "" for a run that does not know its owner (a history recorded
+// before it did): then the rule is the one those runs had, the newer of two
+// tokens of one subject, a token for another subject never replacing a held
+// one, and tokens whose expiry cannot be read not compared (the offer wins,
+// as with OfferUserJWT). A blank offer never replaces anything. Pure (it
+// reads no clock), so workflow code may call it.
+func NewerJWT(owner, held, offered string) string {
 	offered = strings.TrimSpace(offered)
 	if offered == "" {
 		return held
 	}
-	if strings.TrimSpace(held) == "" {
-		return offered
-	}
-	if hs, os := jwtSub(held), jwtSub(offered); hs != "" && os != "" && hs != os {
-		return held
+	if owner != "" {
+		if jwtSub(offered) != owner {
+			return held
+		}
+		if strings.TrimSpace(held) == "" || jwtSub(held) != owner {
+			return offered
+		}
+	} else {
+		if strings.TrimSpace(held) == "" {
+			return offered
+		}
+		if hs, os := jwtSub(held), jwtSub(offered); hs != "" && os != "" && hs != os {
+			return held
+		}
 	}
 	he, okh := jwtExp(held)
 	oe, oko := jwtExp(offered)

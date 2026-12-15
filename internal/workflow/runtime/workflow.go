@@ -1229,6 +1229,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		ctx = withCatalogPin(ctx, loadedWf.CatalogPin)
 	}
 	nameRunOrg(ctx, loadedWf.OrgID)
+	// Whose session the run may hold (run_session.go).
+	runSessionFrom(ctx).ownedBy(loadedWf.OwnerUserID)
 	// Publish recorded provenance only after the actual root load confirms
 	// the same pin, origin and raw bytes. Neither an old activity result
 	// nor a later unpinned chat turn can supply launch evidence.
@@ -3690,6 +3692,10 @@ type LoadedWorkflow struct {
 	// OrgID is the org of the run's chat, for the run's own span
 	// (nameRunOrg); empty from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
+	// OwnerUserID is the user who owns the run's chat: the only user whose
+	// session the run may hold (run_session.go). Empty from a worker that
+	// predates it, or when the chat could not be read.
+	OwnerUserID string `json:"owner_user_id,omitempty"`
 	// WorkflowSource is where the run's definitions come from (the
 	// db.RunWorkflowSource JSON), from a root load: the run records it with
 	// its "started" status. Empty from a worker that predates it.
