@@ -81,7 +81,9 @@ func New(cfg Config) *Limiter {
 	// controller adoption; see dev-docs/heavy-bounds-rollout.md for the
 	// daemon rollback and hierarchy recreation required for that.
 	if err := enableController(l.root, l.commands, "memory"); err != nil {
-		logging.Warn("proctree: cannot enable the memory controller for command cgroups; heavy commands run without a memory bound", "error", err)
+		logging.Warn("proctree: cannot enable the memory controller for command cgroups; heavy commands run without a memory bound, and the daemon's memory is not protected", "error", err)
+	} else {
+		l.memory = applyMemoryBounds(l.root, l.commands, ownCgroupDir(), machineMemory(), cfg.Memory)
 	}
 	return l
 }

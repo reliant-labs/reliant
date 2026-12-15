@@ -333,6 +333,10 @@ type Guards struct {
 	// cgroup is bounded by; zero derives it (heavyjob.DefaultMemoryHigh),
 	// negative sets none.
 	HeavyMemoryHigh int64
+	// Memory bounds every command's memory together and protects the
+	// daemon's own (proctree, memory.go); zero fields derive, negative sets
+	// none.
+	Memory proctree.MemoryBounds
 	// CommandThreads is each command's thread limit; zero derives it from
 	// the machine (proctree.Size).
 	CommandThreads int
@@ -794,6 +798,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	limiter := proctree.New(proctree.Config{
 		CommandThreads: guards.CommandThreads,
 		GoTreeCache:    guards.GoTreeCache,
+		Memory:         guards.Memory,
 		WorktreeRoots:  goTreeRoots(worktreereclaim.DefaultRoot),
 		ScratchRoots:   goTreeRoots(idlereclaim.DefaultScratchRoot),
 	})
