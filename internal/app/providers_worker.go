@@ -152,7 +152,9 @@ type WorkerDaemonRouterDeps struct {
 //forge:root-only worker
 func NewWorkerDaemonRouter(d WorkerDaemonRouterDeps) (*WorkerDaemonRouter, error) {
 	repo := d.DB
-	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo)}
+	// A tool call that finds its machine away waits for it from when a
+	// gateway dropped its stream, too (toolexec.WithStreamDropWatch).
+	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo), toolexec.WithStreamDropWatch()}
 	var cpService controlplane.Service
 	cpURL := ""
 	if cp := ControlPlaneEndpoint(d.ControlPlane); cp.Hosted() {
