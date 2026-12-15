@@ -1,9 +1,10 @@
 # Connection-backed MCP: vendor MCP tools behind integration connections
 
-Status: **proposal, for the owner's review.** Written 2026-11-30. Nothing here
-is built. The architecture is the owner's decision: every section that names a
-choice gives options and a recommendation, and [§11](#11-open-questions-for-the-owner)
-lists what needs a ruling.
+Status: **decided: option D (§8)**, by the owner on 2026-12-15 (decision
+c669496f). Written 2026-11-30. Nothing here is built yet; the implementation
+steps are §9's phases, tracked in one reliant issue. The questions in
+[§11](#11-open-questions-for-the-owner) other than the choice of option are
+still open: each is ruled on by the owner when its phase starts.
 
 Owner, on the direction: "if users have connected gmail… this mcp doesn't need
 to go through the machine." Owner's vendor rule, 2026-11-26: big vendors are
@@ -46,7 +47,7 @@ priority of this work:
    and no audit (§2.2). Connection-backed MCP must not inherit any of that. It
    must inherit the integration executor's guarantees instead.
 
-**Recommendation: option D (§8). Proxy vendor-hosted MCP for the big
+**Decision: option D (§8), owner, 2026-12-15. Proxy vendor-hosted MCP for the big
 vendors' agent toolsets, and keep native manifests for triggers, typed
 workflow steps, approval-bound sends and core channels.** Self-host only by
 exception. Mechanically, each vendor MCP tool becomes a **generated,
@@ -745,7 +746,7 @@ each need owner approval:
 
 ## 8. Options
 
-| | (A) Vendor-hosted MCP only | (B) Self-host OSS where no official server | (C) Native manifests only, perhaps generated from vendor API specs | **(D) Mix (recommended)** |
+| | (A) Vendor-hosted MCP only | (B) Self-host OSS where no official server | (C) Native manifests only, perhaps generated from vendor API specs | **(D) Mix (decided, owner, 2026-12-15)** |
 |---|---|---|---|---|
 | What it is | Proxy hosted servers behind connections | A + run OSS servers ourselves for gaps | Keep hand-writing (or generating) `<integration>__<action>` manifests; no vendor MCP | Hosted MCP for big vendors' agent toolsets; native for triggers, typed steps, approval-bound sends, core channels; self-host by exception |
 | Breadth for agents | Vendor's full surface | Wider | What we write | Vendor's surface plus our native contracts |
@@ -772,7 +773,8 @@ Vendors with a first-party hosted MCP server. Sources were read 2026-11-30;
 | Sentry | `mcp.sentry.dev/mcp` | OAuth only for the remote server | unverified | Live (docs.sentry.io/product/sentry-mcp) |
 | HubSpot, Salesforce, Microsoft 365 | — | **unverified** | unverified | Beta, unverified, Preview ("not for production") respectively |
 
-**Recommendation: D, with A as the default for big vendors.** Reasons:
+**Decided: D, with A as the default for big vendors** (owner, 2026-12-15,
+decision c669496f; this was the recommendation). Reasons:
 
 1. It is the owner's 2026-11-26 rule made mechanical.
 2. It is the only option that is likely compliant for Google from
