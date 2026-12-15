@@ -130,6 +130,11 @@ func (s *source) Credential(ctx context.Context, req httpaction.CredentialReques
 	if cred, handled, err := s.orgActingCredential(ctx, req); handled {
 		return cred, err
 	}
+	// A call that names the App's bot as its connection speaks as the bot,
+	// reads included, or not at all.
+	if cred, handled, err := s.namedBotCredential(ctx, req); handled {
+		return cred, err
+	}
 	// An automation that chose to act as the App's bot writes as the bot or
 	// not at all, and is asked before any saved connection: a saved GitHub
 	// connection is the OWNER's, and letting it win would put the owner's own
@@ -203,24 +208,77 @@ func (s *source) actingCredential(ctx context.Context, req httpaction.Credential
 	}
 	owner, err := s.resolver.OwnerOf(ctx, req.RunID)
 	if err != nil {
-		var ce *connections.Error
-		if errors.As(err, &ce) {
-			return nil, true, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition, Message: ce.Message, Err: err}
-		}
-		return nil, true, &httpaction.CredentialError{Code: httpaction.CodeInternal, Message: "could not resolve the run owner", Err: err}
+		return nil, true, ownerErr(err)
 	}
-	cred, err = acting.ActingCredential(ctx, owner, req)
+	cred, err = actAsBot(ctx, acting, owner, req)
+	return cred, true, err
+}
+
+// actAsBot asks broker for the bot's credential on behalf of owner. An
+// untyped failure is the delegated authority's, and no credential at all is
+// a failure too: the caller returns either as final.
+func actAsBot(ctx context.Context, broker ActingBroker, owner string, req httpaction.CredentialRequest) (httpaction.Credential, error) {
+	cred, err := broker.ActingCredential(ctx, owner, req)
 	if err == nil {
 		if cred == nil {
-			return nil, true, &httpaction.CredentialError{Code: httpaction.CodeInternal, Message: "the Reliant bot resolved to no credential"}
+			return nil, &httpaction.CredentialError{Code: httpaction.CodeInternal, Message: "the Reliant bot resolved to no credential"}
 		}
-		return cred, true, nil
+		return cred, nil
 	}
 	var ce *httpaction.CredentialError
 	if errors.As(err, &ce) {
+		return nil, err
+	}
+	return nil, &httpaction.CredentialError{Code: httpaction.CodeInternal, Message: "the delegated authority failed", Err: err}
+}
+
+// namedBotCredential resolves a call that names the App's bot itself as its
+// connection: an id a BotConnectionBroker owns. handled is false when the
+// call names none. The bot then speaks for the call whether it reads or
+// writes, which is the point of naming it: an agent whose automation acts as
+// the bot reads the repository it works on as the bot, not with its owner's
+// own access (owner decision, 2026-12-15).
+//
+// Naming the bot never makes a run act as it. The run's activation must
+// already have chosen the bot (req.ActingIdentity, the run's fact, never the
+// workflow's); otherwise the call is refused, and it is never made as the
+// owner instead. What the bot's token may reach is the broker's (GitHub's:
+// the one repository the call names, read-only for a read).
+func (s *source) namedBotCredential(ctx context.Context, req httpaction.CredentialRequest) (cred httpaction.Credential, handled bool, err error) {
+	bot, ok := s.botBroker(req.Connection, req.ConnectionID)
+	if !ok {
+		return nil, false, nil
+	}
+	if req.ActingIdentity != httpaction.IdentityApp {
+		return nil, true, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
+			Message: fmt.Sprintf("this step names the Reliant bot as its %s connection, but this run acts as its owner: set the automation to act as the Reliant bot, or remove the connection from this step", req.IntegrationID)}
+	}
+	if err := s.admitIntegration(ctx, req); err != nil {
 		return nil, true, err
 	}
-	return nil, true, &httpaction.CredentialError{Code: httpaction.CodeInternal, Message: "the delegated authority failed", Err: err}
+	owner, err := s.resolver.OwnerOf(ctx, req.RunID)
+	if err != nil {
+		return nil, true, ownerErr(err)
+	}
+	cred, err = actAsBot(ctx, bot, owner, req)
+	return cred, true, err
+}
+
+// botBroker is the delegated broker of conn when it owns connectionID as its
+// bot's connection id.
+func (s *source) botBroker(conn *reliantv1.ConnectionSpec, connectionID string) (BotConnectionBroker, bool) {
+	if connectionID == "" {
+		return nil, false
+	}
+	broker, ok := s.delegatedBroker(conn)
+	if !ok {
+		return nil, false
+	}
+	bot, ok := broker.(BotConnectionBroker)
+	if !ok || !bot.OwnsBotConnectionID(connectionID) {
+		return nil, false
+	}
+	return bot, true
 }
 
 // runOrgs reads the org a run belongs to. *connections.Resolver is one.
@@ -421,6 +479,9 @@ func (s *source) UsableConnections(ctx context.Context, runID string, named map[
 			continue
 		}
 		ok, handled, err := s.orgActingUsable(ctx, runID, integrationID, connectionID)
+		if !handled {
+			ok, handled, err = s.namedBotUsable(ctx, runID, integrationID, connectionID)
+		}
 		if handled {
 			usable[integrationID] = ok
 			if err != nil && firstErr == nil {
@@ -476,6 +537,22 @@ func (s *source) orgActingUsable(ctx context.Context, runID, integrationID, conn
 	}
 	if orgID == "" || authz.OrgMemberDenial(ctx, owner, orgID) != nil {
 		return false, true, nil
+	}
+	return true, true, nil
+}
+
+// namedBotUsable answers UsableConnections for the App's bot named as a
+// connection (namedBotCredential's case): usable when this process has the
+// broker that can be it and the run has an owner to act for. handled is
+// false for any other id. Whether the run acts as the bot, the integrations
+// policy and the mint itself are judged when a call is made, which says what
+// to fix; asking the broker here would mint a token every turn.
+func (s *source) namedBotUsable(ctx context.Context, runID, integrationID, connectionID string) (usable, handled bool, err error) {
+	if _, ok := s.botBroker(namedconn.Spec(integrationID), connectionID); !ok {
+		return false, false, nil
+	}
+	if _, err := s.resolver.OwnerOf(ctx, runID); err != nil {
+		return false, true, ownerErr(err)
 	}
 	return true, true, nil
 }
