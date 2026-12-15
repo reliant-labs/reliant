@@ -419,9 +419,17 @@ func TestListProjectsWithApps_OwnedApps(t *testing.T) {
 		controlplane.HostedApp{Name: "trash-app", CreatedAt: now},
 		controlplane.HostedApp{Name: "foreign-app", CreatedAt: now})
 	service := func(apps HostedApps) *Service {
-		return NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo),
-			Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: apps,
-			Purges: projectpurge.New(projectpurge.Deps{DB: repo.ORM()}), AppLinks: store.NewProjectHostedAppLinkExtStore(repo.ORM())})))
+		o := repo.ORM()
+		return NewTestProject(t, WithProjectDeps(Deps{
+			Logger: testkit.Logger(t), Config: &config.Config{},
+			Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo),
+			ProjectRows: store.NewProjectExtStore(o), Machines: store.NewDaemonExtStore(o), Repos: store.NewRepoExtStore(o),
+			Lookups: store.NewProjectExtStore(o), Installs: store.NewProjectDaemonExtStore(o),
+			Detachments: store.NewProjectDaemonDetachmentExtStore(o), ProjectConfigs: store.NewProjectConfigExtStore(o),
+			Ledger: store.NewProjectOrgMoveExtStore(o), Purges: projectpurge.New(projectpurge.Deps{DB: o}),
+			Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(o), Orgs: f.Membership, Apps: apps,
+			AppLinks: store.NewProjectHostedAppLinkExtStore(o),
+		}))
 	}
 	svc := service(&fakeHostedApps{apps: hosted})
 	if _, err := svc.DeleteProject(f.Viewer, connect.NewRequest(&reliantv1.DeleteProjectRequest{ProjectId: trashID})); err != nil {

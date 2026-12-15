@@ -16,7 +16,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
@@ -177,9 +176,8 @@ func TestProjectDirHeal_NeverCreatesADeployMadeProjectsDirectory(t *testing.T) {
 	made, plain := projects[0], projects[1]
 
 	router := &mkdirRecordingRouter{}
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo),
-		Projects: projectaccesstest.For(repo), Router: router, AppLinks: madeForApps{made.ID}})))
-	t.Cleanup(svc.WaitForCheckoutFacts)
+	svc := newProjectService(t, rowreads.WithRepo(repo), router)
+	svc.deps.AppLinks = madeForApps{made.ID}
 	require.NoError(t, svc.ensureProjectDirsOnDaemon(userID, "daemon-1"))
 
 	router.mu.Lock()
