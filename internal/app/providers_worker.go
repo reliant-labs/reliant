@@ -436,6 +436,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		ProjectRows:      store.NewProjectExtStore(d.DB.ORM()), TriggerEvents: store.NewTriggerEventExtStore(d.DB.ORM()),
 		Questions:         store.NewQuestionExtStore(d.DB.ORM()),
 		Spawns:            store.NewToolCallExtStore(d.DB.ORM()),
+		ChatProjects:      store.NewChatProjectExtStore(d.DB.ORM()),
 		Selections:        store.NewChatSelectionExtStore(d.DB.ORM()),
 		Messages:          store.NewMessageExtStore(d.DB.ORM()),
 		ToolBlocks:        store.NewMessageContentBlockExtStore(d.DB.ORM()),

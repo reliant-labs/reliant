@@ -262,6 +262,7 @@
             "pages": [
               "hosting/overview",
               "hosting/limits",
+              "hosting/reliability",
               "forge/deploy-without-an-account",
               "hosting/managed-postgres",
               "hosting/managed-key-value-store",

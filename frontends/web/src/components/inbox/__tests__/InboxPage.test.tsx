@@ -223,6 +223,37 @@ describe("InboxPage item kinds", () => {
     );
   });
 
+  it("a question's Markdown renders: one inline line in the row, block Markdown in the form, never raw HTML", async () => {
+    const prompt = "Merge **PR 7**?\n\n- CI is `green`\n- one review\n\n<script>alert(1)</script>";
+    const item = questionItem();
+    if (item.payload.case !== "question") throw new Error("not a question");
+    item.payload.value.prompt = prompt;
+    item.payload.value.metadata = JSON.stringify({
+      type: "ask_user",
+      questions: [{ question: prompt, options: [{ label: "**main**", description: "" }] }],
+    });
+    respond([item]);
+    renderInboxAt(<InboxPage />);
+    const row = await screen.findByTestId("inbox-item-question:q-1");
+    // The row's summary: bold and code, but one line with no list.
+    expect(within(row).getByText("PR 7").tagName).toBe("STRONG");
+    expect(within(row).getByText("green").tagName).toBe("CODE");
+    expect(row.querySelector("ul, li")).toBeNull();
+    // A tag is dropped, never an element; what it wrapped is plain text.
+    expect(row.querySelector("script")).toBeNull();
+
+    await userEvent.click(within(row).getByRole("button", { name: /Answer/ }));
+    // The form's question text is block Markdown: the list is a list, and
+    // the HTML block is dropped whole.
+    const listItem = within(row).getByText("one review");
+    expect(listItem.tagName).toBe("LI");
+    const questionText = listItem.closest("div")!;
+    expect(questionText).toHaveTextContent("Merge PR 7?");
+    expect(questionText.textContent).not.toContain("alert(1)");
+    expect(within(within(row).getByRole("radio", { name: /main/ })).getByText("main").tagName).toBe("STRONG");
+    expect(row.querySelector("script")).toBeNull();
+  });
+
   it("a to-do says so, and is marked done from its form", async () => {
     respond([taskItem()]);
     renderInboxAt(<InboxPage />);

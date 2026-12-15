@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/askuser"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // list_pending_questions and withdraw_question: an agent that asks without
@@ -113,7 +113,7 @@ func (t *listPendingQuestionsTool) Execute(rc *rctx.ToolContext, _ ListPendingQu
 		ListPendingQuestionsResponseMetadata{Questions: entries}), nil
 }
 
-func pendingQuestionEntry(row db.SubtreeQuestion, caller string, now time.Time) PendingQuestionEntry {
+func pendingQuestionEntry(row store.SubtreeQuestion, caller string, now time.Time) PendingQuestionEntry {
 	e := PendingQuestionEntry{
 		QuestionID: row.ID,
 		AgentID:    row.ThreadID,
@@ -241,9 +241,9 @@ func (t *withdrawQuestionTool) Execute(rc *rctx.ToolContext, params WithdrawQues
 		return NewTextErrorResponse(fmt.Sprintf("Failed to withdraw question %s: %v", id, err)), nil
 	}
 	switch outcome {
-	case db.QuestionWithdrawn:
+	case store.Withdrawn:
 		return NewTextResponse(fmt.Sprintf("Withdrew question %s. It has left the user's inbox, and its card shows: Withdrawn: %s", id, reason)), nil
-	case db.QuestionWithdrawBlocking:
+	case store.WithdrawBlocking:
 		return NewTextErrorResponse(fmt.Sprintf("Question %s is blocking: the agent that asked it is waiting on the user's answer, "+
 			"so it cannot be withdrawn. Only the user's answer, or that agent finishing, closes it.", id)), nil
 	default:

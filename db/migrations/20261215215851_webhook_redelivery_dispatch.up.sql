@@ -6,7 +6,7 @@
 -- Migration: webhook_redelivery_dispatch
 -- Created: 2026-12-15T13:48:25Z
 --
--- The schema is the 375 migration(s) in this directory, applied in order (newest: 20261215081824_projects_kind_check_validate.up.sql). To read it:
+-- The schema is the 375 migration(s) in this directory, applied in order (newest: 20261215215850_projects_kind_check_validate.up.sql). To read it:
 --   forge project shapes --kind table          every table, with the file:line declaring it
 --   forge db introspect --dsn "$DATABASE_URL"  the schema a database actually has
 --   forge db migration new <name> --context    a new file with the schema written into it

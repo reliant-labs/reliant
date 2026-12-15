@@ -258,6 +258,17 @@
             }
           ],
           "description": "Prefix is written before the key (\"Bearer \", \"Token \")."
+        },
+        "reliant_token": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliantTokenMint"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "ReliantToken, when set, says the key is a Reliant access token, so Reliant can fill it itself instead of the user pasting one (ConnectionService.CreateReliantTokenConnection): it mints a token acting as the signed-in person with exactly these scopes, and revokes it when the connection is deleted. Pasting a key keeps working. Curated manifests only, and only with a fixed base_url and no connection params, so a token Reliant mints is only ever sent to the one origin the manifest names."
         }
       },
       "type": "object"
@@ -2346,6 +2357,34 @@
             }
           ],
           "description": "Style is \"link_header\", \"cursor\", \"page\" or \"next_url\"."
+        }
+      },
+      "type": "object"
+    },
+    "ReliantTokenMint": {
+      "additionalProperties": false,
+      "description": "ReliantTokenMint is the access token Reliant mints for an api_key connection (ApiKeyAuth.reliant_token).",
+      "properties": {
+        "scopes": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Scopes are the forge access-token scopes the token carries (\"vuln:read\"), the least the integration needs. The control plane clips them to what the person holds and refuses a token left with none."
         }
       },
       "type": "object"

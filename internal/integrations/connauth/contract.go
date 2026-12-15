@@ -117,6 +117,16 @@ type Service interface {
 	// tell. It names the org an integration call's span is attributed to
 	// (httpaction.RunOrgSource) and decides nothing.
 	RunOrgOf(ctx context.Context, runID string) (string, error)
+
+	// ActivationRepositoryOf is the repository ("owner/name") the activation
+	// that launched runID's chat is bound to: the repository its GitHub event
+	// fired for, else its own `repository` input
+	// (connections.Resolver.ActivationRepositoryOf). "" for a run no
+	// activation launched, an activation that names none, or a process whose
+	// resolver cannot tell. A server-side repository content write is held
+	// to it (httpaction.ActivationRepositorySource; owner decision c669496f,
+	// 2026-12-15).
+	ActivationRepositoryOf(ctx context.Context, runID string) (string, error)
 }
 
 // Resolver resolves saved connections. *connections.Resolver satisfies it.

@@ -1583,6 +1583,8 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 	if e.execContext != nil && e.execContext.UserJWT != "" {
 		rtx.UserJWT = e.execContext.UserJWT
 	}
+	// Or the newer one the owner has handed the run since (run_session.go).
+	rtx.UserJWT = runSessionFrom(e.ctx).newest(rtx.UserJWT)
 
 	// Daemon selector: node-level override takes priority over workflow-level default
 	if ds := e.daemonSelector(node); ds != nil {

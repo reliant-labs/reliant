@@ -1025,7 +1025,7 @@ func (a *CallLLMActivity) cancelStreamingToolCalls(
 				"chatID", chatID, "toolCallID", call.ID, "toolName", call.Name, "error", err)
 		}
 
-		if err := a.repo.EmitToolCallUpdate(writeCtx, chatID, db.ToolCallUpdate{
+		if err := db.EmitToolCallUpdate(writeCtx, a.repo, chatID, db.ToolCallUpdate{
 			ToolCallID:  call.ID,
 			ToolName:    call.Name,
 			Status:      db.ToolCallStatus(core.ToolCallStatusCancelled),

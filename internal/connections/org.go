@@ -139,6 +139,7 @@ func (s *Service) DeleteOrg(ctx context.Context, userID, orgID, id string) error
 		return mapStoreErr(err)
 	}
 	s.tokens.Forget(id)
+	s.revokeMintedToken(ctx, conn)
 	return nil
 }
 
