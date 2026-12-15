@@ -831,31 +831,34 @@ timed_out_packages() { lane_packages 'select(.Action == "output" and ((.Output /
 # v1.57.0-rc.1's lane lost it at 02:06 and every DB-backed test still running
 # failed on it, in 51 packages, while the 38 of them rerun alone (for a
 # timeout) all passed.
-pg_lost_packages() {
-  local d
-  for d in "$@"; do
-    [ -s "$d/results.json" ] || continue
-    # Only retry when every failed test has attributable shutdown evidence.
-    # Parent failures may inherit evidence from failed descendants, but output
-    # from passing tests or the package itself cannot explain a test failure.
-    jq -srR '
-      [split("\n")[] | fromjson? | select(type == "object")]
-      | group_by(.Package)[]
-      | . as $events
-      | [ .[] | select(.Action == "fail" and (.Test // "") != "") | .Test ] | unique as $failed
-      | [$events[] | select(.Action == "output" and ((.Output // "") | test("SQLSTATE 57P0[13]|pgtest-check: FAILED")))
-         | .Test as $t | select($failed | index($t)) | $t] as $lost
-      | select(($failed | length) > 0)
-      | select(all($failed[]; . as $t | any($lost[]; . == $t or startswith($t + "/"))))
-      | $events[0].Package' "$d/results.json" 2>/dev/null
-  done | sort -u
-}
+pg_lost_packages() { attributed_failure_packages 'SQLSTATE 57P0[13]|pgtest-check: FAILED' "$@"; }
 # A package whose output says a scenario's wall-clock budget ran out with no
 # loop spinning: the host's time, not the workflow (the scenario runner's
 # HostTimeBudgetMarker, internal/workflow/scenario/runner). Rerun once, alone,
 # like a timeout: main went red on 2026-12-15 for one such failure at gate load
 # 160-230 while the 10 packages that timed out beside it passed their reruns.
-host_budget_packages() { lane_packages 'select(.Action == "output" and ((.Output // "") | contains("[host-time-budget]")))' "$@"; }
+host_budget_packages() { attributed_failure_packages '\[host-time-budget\]' "$@"; }
+# attributed_failure_packages <jq regex> <lane dir>...: the packages in which
+# EVERY failed test printed output matching the regex. A failed parent may
+# inherit the evidence of a failed descendant, but output from a passing test
+# or from the package itself explains no failure: a host signature beside an
+# unrelated failure in the same package is a mixed failure, retained unrerun.
+attributed_failure_packages() {
+  local re=$1 d; shift
+  for d in "$@"; do
+    [ -s "$d/results.json" ] || continue
+    jq -srR --arg re "$re" '
+      [split("\n")[] | fromjson? | select(type == "object")]
+      | group_by(.Package)[]
+      | . as $events
+      | [ .[] | select(.Action == "fail" and (.Test // "") != "") | .Test ] | unique as $failed
+      | [$events[] | select(.Action == "output" and ((.Output // "") | test($re)))
+         | .Test as $t | select($failed | index($t)) | $t] as $hit
+      | select(($failed | length) > 0)
+      | select(all($failed[]; . as $t | any($hit[]; . == $t or startswith($t + "/"))))
+      | $events[0].Package' "$d/results.json" 2>/dev/null
+  done | sort -u
+}
 # A package that failed (a test, its binary, its build).
 failed_packages() { lane_packages 'select(.Action == "fail" and (.Test // "") == "")' "$@"; }
 
