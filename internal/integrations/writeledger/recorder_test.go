@@ -129,6 +129,41 @@ func TestCreationLearnsItsTargetFromTheResponse(t *testing.T) {
 	assert.Equal(t, "feature/x", got.Correlation["branch"], "a fork head names the branch after the colon")
 }
 
+func TestRepositoryWritePushesAreRecordedByCommitNotBlob(t *testing.T) {
+	for _, id := range []string{"ref.create", "content.put"} {
+		t.Run(id, func(t *testing.T) {
+			repo := db.NewTestRepo(t)
+			ctx := context.Background()
+			store := ledgerOf(repo)
+			response := map[string]any{"sha": "commit-head"}
+			if id == "content.put" {
+				response = map[string]any{"sha": "file-blob", "commit_sha": "commit-head", "commit_url": "https://github.com/acme/site/commit/commit-head"}
+			}
+			inner := &fakeRunner{result: &httpaction.Result{StatusCode: 201, ConnectionID: "controlplane:github-app", Data: response}}
+			inner.onCall = func() {
+				rows, err := store.ListRecentIntegrationWrites(ctx, "github", "github:acme/site", time.Now().Add(-time.Minute), 10)
+				require.NoError(t, err)
+				require.Len(t, rows, 1)
+				c := provenance.CorrelationFromMap(rows[0].Correlation)
+				assert.Equal(t, provenance.KindBranch, c.ObjectKind)
+				assert.Equal(t, []string{"push"}, c.Events)
+				assert.Equal(t, "blog/post", c.Branch)
+			}
+			rec := writeledger.New(writeledger.Deps{Store: store})
+			_, err := rec.Wrap(inner).RunAuthenticated(ctx, githubManifest(), action(id, true),
+				map[string]any{"owner": "acme", "repo": "site", "branch": "blog/post", "sha": "old-sha"}, nil,
+				httpaction.CallSite{NodeID: "publish", ActingIdentity: httpaction.IdentityApp})
+			require.NoError(t, err)
+			row, err := store.GetIntegrationWriteByObject(ctx, "github", "github:acme/site", provenance.KindBranch, "commit-head")
+			require.NoError(t, err, "the push echo must find its exact originating write")
+			assert.Equal(t, core.IntegrationWriteDone, row.Status)
+			assert.Equal(t, core.IntegrationActorApp, row.Actor)
+			assert.Equal(t, "publish", row.NodeID)
+			assert.Equal(t, provenance.BranchTargetOf(row.Scope, "blog/post"), row.Target)
+		})
+	}
+}
+
 func TestFailedWriteLeavesAnIntentMarkedFailed(t *testing.T) {
 	cases := []struct {
 		name      string
