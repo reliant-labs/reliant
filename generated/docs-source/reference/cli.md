@@ -1232,6 +1232,13 @@ nohup — and stops nothing; stop and start that one yourself. A daemon whose
 supervisor is something else (runit, a container restart policy) can declare it
 with RELIANT_SUPERVISOR=<name> in its environment.
 
+Restart refuses, and stops nothing, while other chats have tool calls running
+on the daemon: a restart pauses each of them until it is back, up to the
+drain's limit. It lists those chats; --interrupting-chats restarts anyway. At a
+terminal it asks instead. Inside a Reliant chat it never asks, and the chat's
+own calls do not count. The daemon makes this check, so it holds however the
+request reaches it (sudo, systemd-run, a bare SIGUSR2).
+
 Like stop, restart refuses the daemon this command runs inside and a managed
 (cloud) daemon. A daemon from before this command is refused too, with nothing
 stopped. Run it as the user the daemon runs as (it writes the request into that
@@ -1254,6 +1261,7 @@ reliant daemon restart [flags]
 | `--account` | `string` | - | Account (user id) this daemon runs as; selects among several accounts on one server [env: RELIANT_INSTANCE_ACCOUNT] |
 | `--data-dir` | `string` | - | Data directory (default: this instance's directory under ~/.reliant/instances) [env: DAEMON_DATA_DIR] |
 | `--drain` | `bool` | - | Let running tool calls and commands finish first (new ones are refused and sent again after the restart) |
+| `--interrupting-chats` | `bool` | - | Restart even though other chats have tool calls running on this daemon, pausing them until it is back |
 | `--timeout` | `duration` | `0s` | With --drain, the longest to wait for running work (default and maximum 10m) |
 | `--workspace` | `string` | - | Workspace this daemon serves (defaults to the git worktree root of the current directory) [env: RELIANT_INSTANCE_WORKSPACE] |
 

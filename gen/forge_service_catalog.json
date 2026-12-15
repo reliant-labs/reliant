@@ -18102,6 +18102,11 @@
             {
               "name": "update_available",
               "kind": "bool"
+            },
+            {
+              "name": "upgrade",
+              "kind": "message",
+              "type_name": "reliant.v1.DaemonUpgradeStatus"
             }
           ],
           "reliant.v1.DaemonProcessStats": [
@@ -18158,6 +18163,33 @@
               "name": "cgroup",
               "kind": "message",
               "type_name": "reliant.v1.DaemonCgroupStats"
+            }
+          ],
+          "reliant.v1.DaemonUpgradeStatus": [
+            {
+              "name": "state",
+              "kind": "enum",
+              "type_name": "reliant.v1.DaemonUpgradeState"
+            },
+            {
+              "name": "deadline_unix_ms",
+              "kind": "int64"
+            },
+            {
+              "name": "rollout_id",
+              "kind": "string"
+            },
+            {
+              "name": "target_version",
+              "kind": "string"
+            },
+            {
+              "name": "tool_calls_running",
+              "kind": "uint32"
+            },
+            {
+              "name": "detail",
+              "kind": "string"
             }
           ],
           "reliant.v1.DeleteMachinePoolRequest": [
@@ -18941,6 +18973,7 @@
           "reliant.v1.DaemonInfo": "reliant/v1/daemon_registry.proto",
           "reliant.v1.DaemonProcessStats": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DaemonResourceStats": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.DaemonUpgradeStatus": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DeleteMachinePoolRequest": "reliant/v1/daemon_registry.proto",
           "reliant.v1.DeleteMachinePoolResponse": "reliant/v1/daemon_registry.proto",
           "reliant.v1.DiscoveredProject": "reliant/v1/tools_daemon.proto",
@@ -19002,6 +19035,15 @@
             "DAEMON_STATUS_SUSPENDED",
             "DAEMON_STATUS_FAILED"
           ],
+          "reliant.v1.DaemonUpgradeState": [
+            "DAEMON_UPGRADE_STATE_UNSPECIFIED",
+            "DAEMON_UPGRADE_STATE_CURRENT",
+            "DAEMON_UPGRADE_STATE_UPDATING",
+            "DAEMON_UPGRADE_STATE_DRAINED",
+            "DAEMON_UPGRADE_STATE_AWAITING_OWNER",
+            "DAEMON_UPGRADE_STATE_FAILED",
+            "DAEMON_UPGRADE_STATE_STAGED"
+          ],
           "reliant.v1.DiskGuardState": [
             "DISK_GUARD_STATE_UNSPECIFIED",
             "DISK_GUARD_STATE_RECLAIMING",
@@ -19032,6 +19074,15 @@
             5,
             6
           ],
+          "reliant.v1.DaemonUpgradeState": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
           "reliant.v1.DiskGuardState": [
             0,
             1,
@@ -19051,6 +19102,10 @@
           "reliant.v1.DaemonStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "DaemonStatus"
+          },
+          "reliant.v1.DaemonUpgradeState": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "DaemonUpgradeState"
           },
           "reliant.v1.DiskGuardState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
