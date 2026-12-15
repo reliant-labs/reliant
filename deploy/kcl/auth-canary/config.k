@@ -22,7 +22,7 @@ SUPABASE_PUBLISHABLE_KEY = "sb_publishable_nEGDcVXoilzxvT3uenbs9w_CIvIkphk"
 # deploys each (a deploy renders from the repo: -D is refused there).
 # The env's managed identity (cloud identity status auth-canary).
 IDENTITY_ISSUER = "https://reliant-auth-canary-21088a.reliantidentity.com"
-_mcp_issuers = IDENTITY_ISSUER
+_mcp_issuers = SUPABASE_ISSUER
 
 # The `reliant server api` process.
 api_server_config: config_gen.ApiServerConfig = {
@@ -111,7 +111,7 @@ reliant_process: config_gen.ReliantProcess = {
 
 # AUTH_PROVIDER for the web app: "forge" (the managed identity's broker), or
 # "supabase", rehearsal step 6's rollback: edit this line and deploy.
-AUTH_PROVIDER = "forge"
+AUTH_PROVIDER = "supabase"
 
 reliant_web_config: frontend_config_gen.ReliantWebConfig = {
     # Self-hosted: no product control plane here, so the web app takes its
