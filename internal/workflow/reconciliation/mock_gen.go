@@ -724,7 +724,7 @@ func (m *MockDaemonReader) GetDaemonCalls() []MockDaemonReaderGetDaemonCall {
 var _ DaemonReader = (*MockDaemonReader)(nil)
 
 // forge:section MockReconcilerStore
-// forge:hash=6f546c5fc469d7d81fae66cdeffbbe785531629bab7a1c1c57789f3965b2d183
+// forge:hash=be397bf3d93725bd324da55cdf43627a14b3871af921b3b28b1f94f04392251b
 
 // MockReconcilerStore is a test mock for the ReconcilerStore interface.
 //
@@ -749,7 +749,7 @@ type MockReconcilerStore struct {
 	ReapOrphanedThreadsFunc                  func(context.Context) ([]db.ReapedThread, error)
 	GetThreadFunc                            func(context.Context, string) (*db.Thread, error)
 	UpsertToolCallResultFunc                 func(context.Context, string, *db.ToolCallResult) error
-	EmitToolCallUpdateFunc                   func(context.Context, string, db.ToolCallUpdate) error
+	CreateChatUpdateFunc                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 	UpdateChatFunc                           func(context.Context, *db.Chat) error
 	GetPinnedProjectCatalogFunc              func(context.Context, string) (*db.PinnedCatalog, bool, error)
 	GetProjectFunc                           func(context.Context, string) (*db.Project, error)
@@ -761,7 +761,6 @@ type MockReconcilerStore struct {
 	GetWorkflowDraftBySlugFunc               func(context.Context, string, string) (*db.WorkflowDraft, error)
 	GetWorktreeFunc                          func(context.Context, string) (*db.Worktree, error)
 	PinProjectCatalogFunc                    func(context.Context, db.CatalogPinScope) (string, error)
-	CreateChatUpdateFunc                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 	GetToolCallFunc                          func(context.Context, string) (*core.ToolCall, error)
 	GetContentBlockByToolCallIDFunc          func(context.Context, string) (*db.MessageContentBlock, error)
 	GetMessageFunc                           func(context.Context, string) (*db.Message, error)
@@ -894,13 +893,13 @@ func (m *MockReconcilerStore) UpsertToolCallResult(ctx context.Context, chatID s
 	return contractkit.MockNotSet("MockReconcilerStore", "UpsertToolCallResult")
 }
 
-// EmitToolCallUpdate records the call and delegates to EmitToolCallUpdateFunc when set.
-func (m *MockReconcilerStore) EmitToolCallUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error {
-	m.Recorder.Record("EmitToolCallUpdate", ctx, chatID, update)
-	if m.EmitToolCallUpdateFunc != nil {
-		return m.EmitToolCallUpdateFunc(ctx, chatID, update)
+// CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
+func (m *MockReconcilerStore) CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error {
+	m.Recorder.Record("CreateChatUpdate", ctx, chatID, updateType, entityID, data)
+	if m.CreateChatUpdateFunc != nil {
+		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
 	}
-	return contractkit.MockNotSet("MockReconcilerStore", "EmitToolCallUpdate")
+	return contractkit.MockNotSet("MockReconcilerStore", "CreateChatUpdate")
 }
 
 // UpdateChat records the call and delegates to UpdateChatFunc when set.
@@ -1000,15 +999,6 @@ func (m *MockReconcilerStore) PinProjectCatalog(ctx context.Context, scope db.Ca
 		return m.PinProjectCatalogFunc(ctx, scope)
 	}
 	return "", contractkit.MockNotSet("MockReconcilerStore", "PinProjectCatalog")
-}
-
-// CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
-func (m *MockReconcilerStore) CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error {
-	m.Recorder.Record("CreateChatUpdate", ctx, chatID, updateType, entityID, data)
-	if m.CreateChatUpdateFunc != nil {
-		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
-	}
-	return contractkit.MockNotSet("MockReconcilerStore", "CreateChatUpdate")
 }
 
 // GetToolCall records the call and delegates to GetToolCallFunc when set.
@@ -1337,23 +1327,27 @@ func (m *MockReconcilerStore) UpsertToolCallResultCalls() []MockReconcilerStoreU
 	return out
 }
 
-// MockReconcilerStoreEmitToolCallUpdateCall is one recorded call of MockReconcilerStore.EmitToolCallUpdate, one
+// MockReconcilerStoreCreateChatUpdateCall is one recorded call of MockReconcilerStore.CreateChatUpdate, one
 // field per parameter.
-type MockReconcilerStoreEmitToolCallUpdateCall struct {
-	Ctx    context.Context
-	ChatID string
-	Update db.ToolCallUpdate
+type MockReconcilerStoreCreateChatUpdateCall struct {
+	Ctx        context.Context
+	ChatID     string
+	UpdateType reliantv1.ChatUpdateType
+	EntityID   string
+	Data       string
 }
 
-// EmitToolCallUpdateCalls returns every recorded EmitToolCallUpdate call, oldest first, with
-// its arguments typed. It reads the same log as Calls("EmitToolCallUpdate").
-func (m *MockReconcilerStore) EmitToolCallUpdateCalls() []MockReconcilerStoreEmitToolCallUpdateCall {
-	var out []MockReconcilerStoreEmitToolCallUpdateCall
-	for _, c := range m.Recorder.Calls("EmitToolCallUpdate") {
-		var r MockReconcilerStoreEmitToolCallUpdateCall
+// CreateChatUpdateCalls returns every recorded CreateChatUpdate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateChatUpdate").
+func (m *MockReconcilerStore) CreateChatUpdateCalls() []MockReconcilerStoreCreateChatUpdateCall {
+	var out []MockReconcilerStoreCreateChatUpdateCall
+	for _, c := range m.Recorder.Calls("CreateChatUpdate") {
+		var r MockReconcilerStoreCreateChatUpdateCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
-		r.Update, _ = c.Args[2].(db.ToolCallUpdate)
+		r.UpdateType, _ = c.Args[2].(reliantv1.ChatUpdateType)
+		r.EntityID, _ = c.Args[3].(string)
+		r.Data, _ = c.Args[4].(string)
 		out = append(out, r)
 	}
 	return out
@@ -1582,32 +1576,6 @@ func (m *MockReconcilerStore) PinProjectCatalogCalls() []MockReconcilerStorePinP
 		var r MockReconcilerStorePinProjectCatalogCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Scope, _ = c.Args[1].(db.CatalogPinScope)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockReconcilerStoreCreateChatUpdateCall is one recorded call of MockReconcilerStore.CreateChatUpdate, one
-// field per parameter.
-type MockReconcilerStoreCreateChatUpdateCall struct {
-	Ctx        context.Context
-	ChatID     string
-	UpdateType reliantv1.ChatUpdateType
-	EntityID   string
-	Data       string
-}
-
-// CreateChatUpdateCalls returns every recorded CreateChatUpdate call, oldest first, with
-// its arguments typed. It reads the same log as Calls("CreateChatUpdate").
-func (m *MockReconcilerStore) CreateChatUpdateCalls() []MockReconcilerStoreCreateChatUpdateCall {
-	var out []MockReconcilerStoreCreateChatUpdateCall
-	for _, c := range m.Recorder.Calls("CreateChatUpdate") {
-		var r MockReconcilerStoreCreateChatUpdateCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.UpdateType, _ = c.Args[2].(reliantv1.ChatUpdateType)
-		r.EntityID, _ = c.Args[3].(string)
-		r.Data, _ = c.Args[4].(string)
 		out = append(out, r)
 	}
 	return out

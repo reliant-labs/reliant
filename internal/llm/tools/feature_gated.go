@@ -96,6 +96,8 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolSaveGtmAdDraft:   featuregate.GTM,
 	ToolListGtmAds:       featuregate.GTM,
 	ToolSyncGtmAdResults: featuregate.GTM,
+	// The blog publisher's step (gtm_publish_pr_tools.go).
+	ToolRecordGtmPublishPR: featuregate.GTM,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test

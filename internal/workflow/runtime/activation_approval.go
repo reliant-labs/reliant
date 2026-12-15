@@ -142,6 +142,9 @@ func executeWithActivationApprovalsGated(ctx, activityCtx workflow.Context, rtx 
 		} else {
 			ask.together(gctx, calls)
 		}
+		// rtx was built before the cards: the owner who decided them may
+		// have handed the run a newer sign-in since (run_session.go).
+		rtx.UserJWT = runSessionFrom(gctx).newest(rtx.UserJWT)
 		var result map[string]interface{}
 		err := workflow.ExecuteActivity(gctx, "ExecuteTools", types.ActivityInput{Runtime: rtx, Node: node}).Get(gctx, &result)
 		set.Set(result, err)

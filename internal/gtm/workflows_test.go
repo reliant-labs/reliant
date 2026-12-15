@@ -322,12 +322,12 @@ func TestWorkflowTemplates(t *testing.T) {
 		}
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": false, "crm-sync": false,
-			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
+			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false, "blog-pr-publisher": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
 			"event-finder": false, "event-follow-up": false, "signal-watch": false, "ads-results": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
-			"prospect-finder": false, "crm-sync": false, "blog-publisher": false,
+			"prospect-finder": false, "crm-sync": false, "blog-publisher": false, "blog-pr-publisher": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
 			"event-finder": false, "event-follow-up": false, "signal-watch": false, "ads-results": false,

@@ -1,0 +1,8 @@
+package fixture
+
+import "context"
+
+func shoutSQL(ctx context.Context, db DB, id string) error {
+	_, err := db.Exec(ctx, `Update connections Set Allowed_Hosts = NULL where id = $1`, id)
+	return err
+}

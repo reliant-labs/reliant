@@ -247,6 +247,8 @@ var nodeExposedGatedTools = map[string]bool{
 	ToolRunGtmBlogPublisher: true,
 	// The ads-results workflow's step (node_exposure.go).
 	ToolSyncGtmAdResults: true,
+	// The blog publisher's step (node_exposure.go).
+	ToolRecordGtmPublishPR: true,
 }
 
 // A node-exposed gated tool runs only behind the gate check: an invoke_tool

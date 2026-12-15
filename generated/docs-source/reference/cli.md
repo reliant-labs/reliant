@@ -302,6 +302,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix connect-errors`](#reliant-forge-fix-connect-errors) | Rewrite fixed-message connect.NewError calls to pkg/svcerr, wire-identically, and list the rest |
 | [`reliant forge fix derive-contract`](#reliant-forge-fix-derive-contract) | Replace a package's hand-written Service interface with //forge:contract on its one implementation |
 | [`reliant forge fix entity-type-alias`](#reliant-forge-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
+| [`reliant forge fix forwarder-credential-owner`](#reliant-forge-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`reliant forge fix golangci-append-assign`](#reliant-forge-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
 | [`reliant forge fix harness-mocks`](#reliant-forge-fix-harness-mocks) | Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0) |
 | [`reliant forge fix internal-packages`](#reliant-forge-fix-internal-packages) | Move the generated config and middleware packages from pkg/ to internal/ (new projects get internal/ since v1.19.0) |
@@ -346,6 +347,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix connect-errors`](#reliant-forge-lint-fix-connect-errors) | Rewrite fixed-message connect.NewError calls to pkg/svcerr, wire-identically, and list the rest |
 | [`reliant forge lint fix derive-contract`](#reliant-forge-lint-fix-derive-contract) | Replace a package's hand-written Service interface with //forge:contract on its one implementation |
 | [`reliant forge lint fix entity-type-alias`](#reliant-forge-lint-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
+| [`reliant forge lint fix forwarder-credential-owner`](#reliant-forge-lint-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`reliant forge lint fix golangci-append-assign`](#reliant-forge-lint-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
 | [`reliant forge lint fix harness-mocks`](#reliant-forge-lint-fix-harness-mocks) | Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0) |
 | [`reliant forge lint fix internal-packages`](#reliant-forge-lint-fix-internal-packages) | Move the generated config and middleware packages from pkg/ to internal/ (new projects get internal/ since v1.19.0) |
@@ -406,6 +408,8 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge obs blast-radius`](#reliant-forge-obs-blast-radius) | The ops a diff can change — rpcs and component methods — with the commits that changed each and its traffic |
 | [`reliant forge obs changes`](#reliant-forge-obs-changes) | What changed? Promotions, rollbacks, failed deploys and activity, newest first |
 | [`reliant forge obs check`](#reliant-forge-obs-check) | Did the deploy work? Judge a release by the window after it against the window before |
+| [`reliant forge obs checkin`](#reliant-forge-obs-checkin) | Report that a scheduled job ran, for its forge.Heartbeat (run a command and report how it ended) |
+| [`reliant forge obs client-key`](#reliant-forge-obs-client-key) | Mint (or show) a mobile app's publishable ingest key and the OTLP endpoint to build into it |
 | [`reliant forge obs dashboards`](#reliant-forge-obs-dashboards) | Work with the dashboards a release carries |
 | [`reliant forge obs dashboards add-panel`](#reliant-forge-obs-dashboards-add-panel) | Append a panel to a dashboard you own, creating it when missing |
 | [`reliant forge obs dashboards audit`](#reliant-forge-obs-dashboards-audit) | Why is a dashboard empty? Replay each panel as the console asks and probe the empty ones |
@@ -1228,6 +1232,13 @@ nohup — and stops nothing; stop and start that one yourself. A daemon whose
 supervisor is something else (runit, a container restart policy) can declare it
 with RELIANT_SUPERVISOR=<name> in its environment.
 
+Restart refuses, and stops nothing, while other chats have tool calls running
+on the daemon: a restart pauses each of them until it is back, up to the
+drain's limit. It lists those chats; --interrupting-chats restarts anyway. At a
+terminal it asks instead. Inside a Reliant chat it never asks, and the chat's
+own calls do not count. The daemon makes this check, so it holds however the
+request reaches it (sudo, systemd-run, a bare SIGUSR2).
+
 Like stop, restart refuses the daemon this command runs inside and a managed
 (cloud) daemon. A daemon from before this command is refused too, with nothing
 stopped. Run it as the user the daemon runs as (it writes the request into that
@@ -1250,6 +1261,7 @@ reliant daemon restart [flags]
 | `--account` | `string` | - | Account (user id) this daemon runs as; selects among several accounts on one server [env: RELIANT_INSTANCE_ACCOUNT] |
 | `--data-dir` | `string` | - | Data directory (default: this instance's directory under ~/.reliant/instances) [env: DAEMON_DATA_DIR] |
 | `--drain` | `bool` | - | Let running tool calls and commands finish first (new ones are refused and sent again after the restart) |
+| `--interrupting-chats` | `bool` | - | Restart even though other chats have tool calls running on this daemon, pausing them until it is back |
 | `--timeout` | `duration` | `0s` | With --drain, the longest to wait for running work (default and maximum 10m) |
 | `--workspace` | `string` | - | Workspace this daemon serves (defaults to the git worktree root of the current directory) [env: RELIANT_INSTANCE_WORKSPACE] |
 
@@ -11756,6 +11768,7 @@ reliant forge fix [flags]
 | [`connect-errors`](#reliant-forge-fix-connect-errors) | Rewrite fixed-message connect.NewError calls to pkg/svcerr, wire-identically, and list the rest |
 | [`derive-contract`](#reliant-forge-fix-derive-contract) | Replace a package's hand-written Service interface with //forge:contract on its one implementation |
 | [`entity-type-alias`](#reliant-forge-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
+| [`forwarder-credential-owner`](#reliant-forge-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`golangci-append-assign`](#reliant-forge-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
 | [`harness-mocks`](#reliant-forge-fix-harness-mocks) | Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0) |
 | [`internal-packages`](#reliant-forge-fix-internal-packages) | Move the generated config and middleware packages from pkg/ to internal/ (new projects get internal/ since v1.19.0) |
@@ -12233,6 +12246,26 @@ are. Re-running it changes nothing.
 
 ```
 reliant forge fix entity-type-alias [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix forwarder-credential-owner
+
+Run the local forwarder as the host credential owner
+
+Give the local forwarder the host UID/GID supplied by forge so export credentials can remain private.
+
+```
+reliant forge fix forwarder-credential-owner [flags]
 ```
 
 **Flags:**
@@ -13950,6 +13983,7 @@ reliant forge lint fix [flags]
 | [`connect-errors`](#reliant-forge-lint-fix-connect-errors) | Rewrite fixed-message connect.NewError calls to pkg/svcerr, wire-identically, and list the rest |
 | [`derive-contract`](#reliant-forge-lint-fix-derive-contract) | Replace a package's hand-written Service interface with //forge:contract on its one implementation |
 | [`entity-type-alias`](#reliant-forge-lint-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
+| [`forwarder-credential-owner`](#reliant-forge-lint-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`golangci-append-assign`](#reliant-forge-lint-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
 | [`harness-mocks`](#reliant-forge-lint-fix-harness-mocks) | Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0) |
 | [`internal-packages`](#reliant-forge-lint-fix-internal-packages) | Move the generated config and middleware packages from pkg/ to internal/ (new projects get internal/ since v1.19.0) |
@@ -14427,6 +14461,26 @@ are. Re-running it changes nothing.
 
 ```
 reliant forge lint fix entity-type-alias [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix forwarder-credential-owner
+
+Run the local forwarder as the host credential owner
+
+Give the local forwarder the host UID/GID supplied by forge so export credentials can remain private.
+
+```
+reliant forge lint fix forwarder-credential-owner [flags]
 ```
 
 **Flags:**
@@ -16375,6 +16429,7 @@ Every verb reads, except these, which change state:
   obs receivers create|delete|test            where the org's alerts are sent
   obs issue resolve|ignore|unresolve|assign|comment   an issue's triage state
   obs dashboards add-panel                    writes a dashboard file in this checkout
+  obs checkin                                 sends a heartbeat's check-in on the env's telemetry
 
 What a control-plane credential needs (a person's `forge login` is elevated as
 needed; a CI or agent token must carry the scope):
@@ -16396,6 +16451,8 @@ reliant forge obs [flags]
 | [`blast-radius`](#reliant-forge-obs-blast-radius) | The ops a diff can change — rpcs and component methods — with the commits that changed each and its traffic |
 | [`changes`](#reliant-forge-obs-changes) | What changed? Promotions, rollbacks, failed deploys and activity, newest first |
 | [`check`](#reliant-forge-obs-check) | Did the deploy work? Judge a release by the window after it against the window before |
+| [`checkin`](#reliant-forge-obs-checkin) | Report that a scheduled job ran, for its forge.Heartbeat (run a command and report how it ended) |
+| [`client-key`](#reliant-forge-obs-client-key) | Mint (or show) a mobile app's publishable ingest key and the OTLP endpoint to build into it |
 | [`dashboards`](#reliant-forge-obs-dashboards) | Work with the dashboards a release carries |
 | [`digest`](#reliant-forge-obs-digest) | How did the env do? New and regressed issues, alerts, the release check, as markdown or JSON |
 | [`doctor`](#reliant-forge-obs-doctor) | How far each service's instrumentation has got (traces, issues, releases, events) and what is missing |
@@ -17033,6 +17090,98 @@ reliant forge obs check [env] [flags]
 | `--timeout` | `duration` | `30m0s` | with --wait: give up (exit 8) after this long |
 | `--wait` | `bool` | - | poll until the after window has finished |
 | `--window` | `duration` | `0s` | width of each window (default: the env's release_health.window, 15m; max 6h) |
+
+---
+
+#### reliant forge obs checkin
+
+Report that a scheduled job ran, for its forge.Heartbeat (run a command and report how it ended)
+
+Send one check-in for the heartbeat <name> of <env>: an OTLP log record with
+checkin.name=<name> and checkin.status=ok|error. A forge.Heartbeat declared on
+the env's Alerts.heartbeats raises HeartbeatMissed while its job has not checked
+in ok within every + grace, or its newest check-in is an error.
+
+  cli forge obs checkin prod nightly-recompute                  # ok
+  cli forge obs checkin prod nightly-recompute --status error --message "sync failed"
+  cli forge obs checkin prod balance-sims -- python sims.py     # runs it, reports its exit
+
+With a command, it runs the command and checks in ok when it exits 0, error
+otherwise (checkin.exit_code and checkin.duration_ms are recorded), then exits
+with the command's own status. A check-in that cannot be sent is then a
+warning on stderr, never the job's failure.
+
+The record goes where the app's OTLP goes, from the standard variables:
+OTEL_EXPORTER_OTLP_LOGS_ENDPOINT (a full URL) or OTEL_EXPORTER_OTLP_ENDPOINT
+(+ /v1/logs), and OTEL_EXPORTER_OTLP_LOGS_HEADERS or OTEL_EXPORTER_OTLP_HEADERS
+for the ingest token. `cli forge obs init <env>` prints them; no sign-in is needed.
+service.name is OTEL_SERVICE_NAME (default "checkin"); deployment.environment.name
+is <env>.
+
+Exit status (without a command): 0 sent; 1 a wrong request (a bad name or
+status); 2 not sent (no endpoint configured, unreachable, refused).
+Details and the raw record for curl or pg_cron: cli forge skill load observability/heartbeats.
+
+```
+reliant forge obs checkin <env> <name> [-- command [args...]] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--message` | `string` | - | a line saying how the run went, recorded as the record's body |
+| `--status` | `string` | `ok` | ok | error (without a command) |
+
+---
+
+#### reliant forge obs client-key
+
+Mint (or show) a mobile app's publishable ingest key and the OTLP endpoint to build into it
+
+Print the publishable ingest key of a mobile app (forge.ClientApp) on <env>,
+minting it on first use, and the OTLP endpoint the app exports to:
+
+  <endpoint>/v1/traces   <endpoint>/v1/logs   <endpoint>/v1/metrics
+
+The key goes in the app, like a Sentry DSN: it is in the endpoint's path, and
+the app sends no authorization header. It can only write telemetry into <env>,
+and the platform stamps every record it carries with service.name = <app> and
+forge.client_app = <app> (with .platform and .id), whatever the app sent. It
+never reads anything. The same app gets the same key on every run, so CI can
+run this before each build. Revoke a leaked key in the console; the next run
+mints its replacement, which ships with the next build.
+
+The app's platform and app id come from the env's declaration:
+
+  observability = forge.Observability {
+      client_apps = [forge.ClientApp {name = "corewake-ios", platform = "ios", app_id = "com.corewake.app"}]
+  }
+
+or, for an env with no declaration to read (a monitoring-only env), from
+--platform and --app-id. Minting needs an admin of the organization (or a
+machine credential with deploy:write).
+
+  cli forge obs client-key prod corewake-ios
+  cli forge obs client-key prod corewake-android --platform android --app-id com.corewake.app --json
+
+Exit status: 0 printed; 1 a wrong request (an undeclared app, a bad flag, a
+name that already holds a browser key); 2 could not mint (no sign-in, a control
+plane that does not mint app keys yet).
+
+```
+reliant forge obs client-key <env> <app> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--app-id` | `string` | - | the bundle identifier or package name (default: the env's forge.ClientApp declaration) |
+| `--json` | `bool` | - | print a forge.obs.client_key/v1 document |
+| `--platform` | `string` | - | ios | android | react-native (default: the env's forge.ClientApp declaration) |
 
 ---
 
@@ -17814,11 +17963,15 @@ code.function.name. --lang prints a bootstrap file that does all of it:
   forge obs init prod --lang go --write   register prod, print its variables, and write the Go file
   forge obs init prod --write             the same, the language read from go.mod / package.json / ...
 
-Languages: dotnet, go, node, python, ruby. Java needs no file (the OpenTelemetry Java agent does
-it); Deno has no snippet yet. A bare --lang with no env prints (or, with --write,
-writes) the file and registers nothing; with an env it registers it first. The file
-is written in the current directory (a Rails app's Ruby file goes in
-config/initializers); an existing file is never overwritten without --force. Source
+Languages: android, deno, dotnet, go, java, node, python, ruby, swift. Java's file is a launcher that
+starts the JVM under the OpenTelemetry Java agent; Deno's also serves Supabase
+Edge Functions; Swift's and Android's are for apps, which send to a relay you run
+(the ingest token never ships in an app). A bare --lang with no env prints (or,
+with --write, writes) the file and registers nothing; with an env it registers it
+first. The file is written in the current directory (a Rails app's Ruby file goes
+in config/initializers, an Android app's in app/src/main/java, Deno's in
+supabase/functions/_shared beside Supabase functions); an existing file is never
+overwritten without --force. Source
 goes to stdout, so `forge obs init --lang python > observability.py` works; notes go
 to stderr. With --json the document gains a "snippet" object.
 
@@ -17836,7 +17989,7 @@ reliant forge obs init [env…] [flags]
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--force` | `bool` | - | with --write, replace the bootstrap file if it already exists |
 | `--json` | `bool` | - | print the result as a forge.obs.init/v1 document |
-| `--lang` | `string` | - | print the OpenTelemetry bootstrap for this language (dotnet|go|node|python|ruby); with no env, registers nothing |
+| `--lang` | `string` | - | print the OpenTelemetry bootstrap for this language (android|deno|dotnet|go|java|node|python|ruby|swift); with no env, registers nothing |
 | `--no-write` | `bool` | - | write no file: no env document, no forge.yaml (name the project with --project) |
 | `--org` | `string` | - | the organization a NEW project is created in (default: your only one) |
 | `--service` | `string` | - | fill OTEL_SERVICE_NAME with this service.name (default: a placeholder to fill per deployable) |
@@ -19417,7 +19570,11 @@ an ERROR log, a WARN log the error-class policy classed a server failure
 deadline (deadline=caller), or a crash a client reports with no severity (a
 record of unspecified severity carrying exception.type, as OpenTelemetry
 Android's app.crash and Swift's MetricKit diagnostics are; locally, and on a
-hosted env once its control plane adopts it). [env] defaults to dev.
+hosted env once its control plane adopts it). Locally it is also a failed
+request's exception recorded only on its span: the innermost failed span's
+exception event, when the service's entry span failed and the service logged
+no failure in that trace (a hosted env groups these once its control plane
+adopts it). [env] defaults to dev.
 
 --source <name> lists the issues of an issue source instead: records of any
 level that carry issue.source=<name> (observe.IssueSource), such as the reports
@@ -28587,6 +28744,9 @@ its major version, with the ecosystem's own tool so lockfiles stay consistent:
          admit the fix or resolution crosses majors without --allow-major);
          Xcode pins require manual resolution with Xcode (forge refuses an
          unvalidated project requirement)
+  deno   an npm package a deno.lock pins and deno.json imports: deno add
+         npm:<pkg>@<fix>, keeping the import's ^ or ~ (a transitive or inline
+         npm: import is skipped: Deno has no override)
 
 <env> patches the findings of the release the env runs, read from this
 machine's ledger (`forge vuln list <env>` shows them); a directory (".", "./web")
@@ -28632,7 +28792,7 @@ reliant forge vuln patch <env | dir> [<advisory-id>...] [flags]
 | `--allow-major` | `bool` | - | take a fix in a new major version when no fix is in the installed one |
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--branch` | `string` | - | with --pr, the branch to commit on (default forge/vuln-patch/<date>-<commit>) |
-| `--ecosystem` | `stringSlice` | `[]` | patch only these ecosystems: go, npm, pnpm, yarn, pip, poetry, uv, docker, actions, swiftpm (repeatable, or comma-separated) |
+| `--ecosystem` | `stringSlice` | `[]` | patch only these ecosystems: go, npm, pnpm, yarn, pip, poetry, uv, docker, actions, swiftpm, deno (repeatable, or comma-separated) |
 | `--json` | `bool` | - | print the forge.dev/vuln-patch/v1 document (forge project schema vuln-patch) |
 | `--no-pr` | `bool` | - | leave the tree changed and open nothing (the default) |
 | `--pr` | `bool` | - | commit on a new branch, push, and open a pull request with gh (refuses a dirty tree) |
@@ -30489,6 +30649,13 @@ brought to them.
 them) and leaves the workflow's other activations as they are. A named
 trigger that is already activated is brought to the flags, not duplicated.
 
+Where the runs execute is exactly one of --machine (one machine, by daemon id
+or hostname), --machine-pool (a machine pool, by name or id: each run goes to
+the member with the most free room, waking a suspended one, and waits when
+none is free; 'reliant machine pool ls' lists your pools) or --no-machine.
+Activating an existing activation with another of them moves it, so
+--trigger <name> --machine-pool <pool> rebinds that one activation to the pool.
+
 --placement-priority orders the activations' runs against every other run
 waiting for the same machine pool (higher first) and lets them use a pool's
 reserved slots when it is at least the pool's --reserved-min-priority. It
@@ -30531,7 +30698,8 @@ reliant trigger activate [flags]
 | `--acting-as` | `string` | - | Who GitHub writes speak as: app (the Reliant bot) or owner (default: app for a new activation, unchanged otherwise) |
 | `--connection` | `stringArray` | `[]` | Connection an integration listens through, as integration=connection-id (default: your default connection) |
 | `--hmac-secret-file` | `stringArray` | `[]` | Signing secret of a webhook trigger that declares hmac:, as trigger=path (path - reads standard input); repeatable |
-| `--machine` | `string` | - | Machine the runs execute on, by daemon id or hostname (or --no-machine) |
+| `--machine` | `string` | - | Machine the runs execute on, by daemon id or hostname (or --machine-pool, or --no-machine) |
+| `--machine-pool` | `string` | - | Machine pool the runs execute on, by name or id: each run goes to a member with room (or --machine, or --no-machine) |
 | `--max-running` | `uint32` | `0` | This activation's own cap on its running runs, over the workflow's concurrency.max_running; gives it its own capacity pool (0: back to the workflow's; default: unchanged) |
 | `--max-running-per-key` | `uint32` | `0` | This activation's own cap on the running runs of one concurrency key, over the workflow's concurrency.max_running_per_key (needs the workflow's key; 0: back to the workflow's; default: unchanged) |
 | `--message` | `string` | - | Prompt for a declared trigger that has none (not needed when the workflow runs no agent) |
@@ -30763,11 +30931,17 @@ pool, separate from the one the workflow's other activations share. Each is
 sent only when passed: 0 clears that cap back to the workflow's, and an
 omitted one keeps its value. Its queued firings move to the new pool in order.
 
-Given alone, --org-accounts-only, --placement-priority and the concurrency
-flags change only what they name and keep the rest of the stored definition,
-for an activation of a workflow's declared trigger too:
+--machine-pool moves the trigger's runs to a machine pool, by name or id
+('reliant machine pool ls' lists yours), in place of --daemon: each run goes
+to the member with the most free room, waking a suspended one, and waits
+when none is free.
+
+Given alone, --org-accounts-only, --placement-priority, --machine-pool and
+the concurrency flags change only what they name and keep the rest of the
+stored definition, for an activation of a workflow's declared trigger too:
 
   reliant trigger update pr-forge --max-running 4
+  reliant trigger update main-push --machine-pool gate
 
 ```
 reliant trigger update <id-or-name> [flags]
@@ -30782,6 +30956,7 @@ reliant trigger update <id-or-name> [flags]
 | `--daemon` | `string` | - | Daemon the runs execute on, by id or hostname (required) |
 | `--disabled` | `bool` | - | Pause the trigger (omit to leave its current state alone) |
 | `--interval` | `string` | - | Fire every interval, as a Go duration (e.g. 30m); at least 1m |
+| `--machine-pool` | `string` | - | Machine pool the runs execute on, by name or id, in place of --daemon (alone: changes only that) |
 | `--max-running` | `uint32` | `0` | This activation's own cap on its running runs, over the workflow's concurrency.max_running; gives it its own capacity pool (0: back to the workflow's; default: unchanged) |
 | `--max-running-per-key` | `uint32` | `0` | This activation's own cap on the running runs of one concurrency key, over the workflow's concurrency.max_running_per_key (needs the workflow's key; 0: back to the workflow's; default: unchanged) |
 | `--message` | `string` | - | The prompt each run starts from (required) |

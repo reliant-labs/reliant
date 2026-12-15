@@ -28,8 +28,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/vault"
@@ -182,6 +184,16 @@ type Sealer interface {
 	OpenSecret(ctx context.Context, tenant vault.Tenant, ciphertext, aad []byte) (vault.Secret, error)
 }
 
+// TokenMinter mints and revokes the Reliant access tokens a connection's
+// credential can be: an api_key method that declares reliant_token (Reliant
+// Cloud's vuln:read token). The deployment's token authority
+// (tokenauthority.Authority, control-plane's AccessTokenInternalService)
+// satisfies it.
+type TokenMinter interface {
+	MintForUser(ctx context.Context, req accesstokenclient.MintRequest) (accesstokenclient.Minted, error)
+	RevokeForUser(ctx context.Context, userID, tokenID string) error
+}
+
 // Authenticator applies a connection's credential to an outbound request.
 // authenticatorFor picks the implementation from the integration's manifest:
 // a bearer token, an API key in a header or a query parameter, or basic auth.
@@ -196,6 +208,22 @@ type Authenticator interface {
 // another connection's row, or into another field, does not open.
 func SecretAAD(connectionID, field string) []byte {
 	return []byte("connection_secrets\x00" + connectionID + "\x00" + field)
+}
+
+// PinnedSecretAAD is SecretAAD for a connection saved with allowed hosts: it
+// also binds the host list, so the ciphertext opens only while the row still
+// names the hosts it was sealed for. A release that does not know the list
+// opens it with SecretAAD alone and is refused, and so is one that reads a row
+// whose allowed_hosts was changed or cleared by hand. access_mode is NOT bound:
+// moving a row back to owner mode by hand must keep working.
+//
+// hosts is the stored (normalized, sorted) list. A nil list is not pinned and
+// gets SecretAAD as it always did.
+func PinnedSecretAAD(connectionID, field string, hosts []string) []byte {
+	if hosts == nil {
+		return SecretAAD(connectionID, field)
+	}
+	return append(SecretAAD(connectionID, field), []byte("\x00hosts="+strings.Join(hosts, ","))...)
 }
 
 // flowAAD binds a sealed PKCE verifier to its oauth_flows row.

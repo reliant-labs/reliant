@@ -108,7 +108,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.ChatService
-  // forge:hash=14533d96882a061efe3415b6804b3d63e83a3bfb5fa4e58b1f6b765a63608552
+  // forge:hash=eb8f95e4cb269efb0ddeef0f1290c2bc3fa2e5c9dd3dc6c2598eeedfb5fff788
   & {
     "reliant.v1.ChatService/StartChat"?: (req: import("@/gen/reliant/v1/chat_pb").StartChatRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").StartChatResponseSchema>>;
     "reliant.v1.ChatService/RunNow"?: (req: import("@/gen/reliant/v1/chat_pb").RunNowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").RunNowResponseSchema>>;
@@ -148,6 +148,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.ChatService/GetThreadWorkflowInputs"?: (req: import("@/gen/reliant/v1/chat_pb").GetThreadWorkflowInputsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").GetThreadWorkflowInputsResponseSchema>>;
     "reliant.v1.ChatService/SetChatDaemon"?: (req: import("@/gen/reliant/v1/chat_pb").SetChatDaemonRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").SetChatDaemonResponseSchema>>;
     "reliant.v1.ChatService/MoveChatToProject"?: (req: import("@/gen/reliant/v1/chat_pb").MoveChatToProjectRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").MoveChatToProjectResponseSchema>>;
+    "reliant.v1.ChatService/ContinueChatInProject"?: (req: import("@/gen/reliant/v1/chat_pb").ContinueChatInProjectRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").ContinueChatInProjectResponseSchema>>;
     "reliant.v1.ChatService/ListChatProjects"?: (req: import("@/gen/reliant/v1/chat_pb").ListChatProjectsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").ListChatProjectsResponseSchema>>;
     "reliant.v1.ChatService/AttachProjectToChat"?: (req: import("@/gen/reliant/v1/chat_pb").AttachProjectToChatRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").AttachProjectToChatResponseSchema>>;
     "reliant.v1.ChatService/DetachProjectFromChat"?: (req: import("@/gen/reliant/v1/chat_pb").DetachProjectFromChatRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").DetachProjectFromChatResponseSchema>>;
@@ -160,12 +161,13 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.ConnectionService
-  // forge:hash=2e21e0767bda59655b5b7a17b0d065ed7a39b3ed9c95d6cab1b101566554eb1a
+  // forge:hash=c25d6cba0c8217fc0941bc9f017805df0f71653288d7dd67aace4caf68e9259e
   & {
     "reliant.v1.ConnectionService/ListIntegrations"?: (req: import("@/gen/reliant/v1/connection_pb").ListIntegrationsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").ListIntegrationsResponseSchema>>;
     "reliant.v1.ConnectionService/ListConnections"?: (req: import("@/gen/reliant/v1/connection_pb").ListConnectionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").ListConnectionsResponseSchema>>;
     "reliant.v1.ConnectionService/GetConnection"?: (req: import("@/gen/reliant/v1/connection_pb").GetConnectionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").GetConnectionResponseSchema>>;
     "reliant.v1.ConnectionService/CreateApiKeyConnection"?: (req: import("@/gen/reliant/v1/connection_pb").CreateApiKeyConnectionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").CreateApiKeyConnectionResponseSchema>>;
+    "reliant.v1.ConnectionService/CreateReliantTokenConnection"?: (req: import("@/gen/reliant/v1/connection_pb").CreateReliantTokenConnectionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").CreateReliantTokenConnectionResponseSchema>>;
     "reliant.v1.ConnectionService/StartOAuth"?: (req: import("@/gen/reliant/v1/connection_pb").StartOAuthRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").StartOAuthResponseSchema>>;
     "reliant.v1.ConnectionService/CompleteOAuth"?: (req: import("@/gen/reliant/v1/connection_pb").CompleteOAuthRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").CompleteOAuthResponseSchema>>;
     "reliant.v1.ConnectionService/TestConnection"?: (req: import("@/gen/reliant/v1/connection_pb").TestConnectionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").TestConnectionResponseSchema>>;

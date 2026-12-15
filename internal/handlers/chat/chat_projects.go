@@ -58,6 +58,9 @@ func (s *Service) chatProjectsMachine(ctx context.Context, userID string, chat *
 // checkAttachable refuses project for chat unless it may be attached, and
 // returns the machine its checkout was found on.
 func (s *Service) checkAttachable(ctx context.Context, userID string, chat *db.Chat, primary, project *db.Project) (string, error) {
+	if chat.GeneralChat || project.SystemGeneralChat {
+		return "", svcerr.FailedPrecondition("general conversations cannot attach projects")
+	}
 	if chat.State == db.ChatStateArchived {
 		return "", svcerr.FailedPrecondition("restore the chat before attaching a project to it")
 	}
@@ -99,7 +102,7 @@ func (s *Service) attachProject(ctx context.Context, userID string, chat *db.Cha
 	if daemonID != "" {
 		cp.DaemonID = &daemonID
 	}
-	if err := s.deps.Repo.AttachChatProject(ctx, cp); err != nil {
+	if err := s.chatProjectStore().AttachChatProject(ctx, cp); err != nil {
 		if errors.Is(err, core.ErrTooManyChatProjects) {
 			return svcerr.ResourceExhausted(err.Error())
 		}
@@ -149,7 +152,7 @@ func (s *Service) chatProjects(ctx context.Context, userID string, chat *db.Chat
 		DaemonId:  chat.ActiveDaemonID,
 		Path:      s.checkoutPath(ctx, userID, primary, chat.ActiveDaemonID),
 	}}
-	rows, err := s.deps.Repo.ListChatProjects(ctx, chat.ID)
+	rows, err := s.chatProjectStore().ListChatProjectsForChat(ctx, chat.ID)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list the chat's projects"))
 	}
@@ -191,7 +194,7 @@ func (s *Service) changeChatProjects(ctx context.Context, userID string, chat *d
 		if err := change(txCtx); err != nil {
 			return err
 		}
-		rows, err := s.deps.Repo.ListChatProjects(txCtx, chat.ID)
+		rows, err := s.chatProjectStore().ListChatProjectsForChat(txCtx, chat.ID)
 		if err != nil {
 			return err
 		}

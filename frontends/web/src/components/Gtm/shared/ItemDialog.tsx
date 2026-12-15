@@ -29,7 +29,8 @@
  *   - A HELD email (a send started, its outcome unknown) is frozen until a
  *     person resolves it: it went out (its Gmail id), or it did not (the hold
  *     is released) — ResolveItemSend.
- * A SENT item is read-only.
+ * A SENT item is read-only. A sent email shows what came of it: its thread,
+ * whether it needs a response, and "Check for replies" (Outcome.tsx).
  *
  * The dialog reads the item itself (GetItem, by id): a list row the caller
  * hands in is only a seed for the first paint. So after an edit, an approval
@@ -104,6 +105,7 @@ import {
   postsByHand,
 } from "./lifecycle";
 import { type MailtoPart, mailtoTarget } from "./mailto";
+import { ItemOutcome } from "./Outcome";
 import { EmailSendNote, PersonActionButton, PersonActionDialog, PersonOnlyTag } from "./PersonAction";
 import { SharePanel } from "./SharePanel";
 import { Fields, formatAndChannel, formatLabel, formatWhen, ITEM_FORMATS, ItemStatusBadge, OutboundLink } from "./ui";
@@ -294,6 +296,8 @@ function OpenItemDialog({
           ))}
 
         {canSendFromMailApp(item) && <MailAppSendStep item={item} sendRevision={sendRevision} setSendRevision={setSendRevision} />}
+
+        {isEmail && item.status === GtmItemStatus.SENT && <ItemOutcome item={item} />}
 
         <section aria-labelledby="gtm-item-body">
           <div className="mb-2 flex items-center justify-between gap-2">

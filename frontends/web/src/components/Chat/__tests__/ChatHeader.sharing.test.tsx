@@ -49,6 +49,7 @@ vi.mock("../../../hooks/run-queries", () => ({ useChildRuns: () => ({ data: unde
 vi.mock("../NoMachine", () => ({ NoMachinePill: () => <span>no machine</span> }));
 vi.mock("../WorkspaceRecoveryMenuItems", () => ({ WorkspaceRecoveryMenuItems: () => null }));
 vi.mock("../MoveChatToProjectDialog", () => ({ MoveChatToProjectDialog: () => null }));
+vi.mock("../ContinueInProjectDialog", () => ({ ContinueInProjectDialog: () => <div role="dialog">Choose project and sandbox</div> }));
 vi.mock("../../Sharing/ShareChatDialog", () => ({
   ShareChatDialog: ({ open }: { open: boolean }) => (open ? <div role="dialog">share dialog</div> : null),
 }));
@@ -85,6 +86,17 @@ describe("ChatHeader machine", () => {
   });
 });
 
+describe("ChatHeader continuation", () => {
+  it("offers the same continuation directly and in chat options", async () => {
+    state.chat = { ...state.chat, generalChat: true, noMachine: true };
+    const user = await openMenu();
+    expect(screen.getByRole("button", { name: "Continue in a project" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Move to project…" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Continue in a project…" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Choose project and sandbox");
+  });
+});
+
 describe("ChatHeader sharing", () => {
   it("offers the owner of an org's chat to share it", async () => {
     const user = await openMenu();
@@ -110,7 +122,7 @@ describe("ChatHeader sharing", () => {
     state.chat = { ...state.chat, visibility: ResourceVisibility.ORG, viewerAccess: true, userId: "dana", noMachine: true };
     await openMenu();
     expect(screen.getByTestId("chat-shared-chip")).toHaveTextContent("Read only");
-    for (const name of ["Edit title", "Move to project…", "Export chat", "Archive chat"]) {
+    for (const name of ["Rename", "Move to project…", "Export chat", "Archive chat", "Mark unread", "Continue in a project"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(screen.queryByTestId("chat-menu-share")).not.toBeInTheDocument();

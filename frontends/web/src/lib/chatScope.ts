@@ -13,9 +13,9 @@
  *            changes the chat.
  *
  * Every member must be checked out on the chat's machine, or be cloned there
- * first (the AttachProjectToChat rules): a repository is cloned, a plain
- * folder on another machine cannot be, and a project with no checkout
- * recorded anywhere is the server's to decide (lib/projectPlacement.ts).
+ * first (the AttachProjectToChat rules): a repository is cloned (also one
+ * with no checkout recorded anywhere: groupMemberCheckout), and a plain
+ * folder on another machine cannot be (lib/projectPlacement.ts).
  *
  * Pure: no React, no RPCs.
  */
@@ -53,6 +53,23 @@ export function memberCheckout(
   if (state === "ready") return "checked_out";
   if (state === "setting_up") return "cloning";
   return canSetUpElsewhere(project) ? "will_clone" : "folder_elsewhere";
+}
+
+/**
+ * A member of a group chat on the chat's machine. As memberCheckout, except
+ * that a repository with no checkout recorded anywhere is cloned there too:
+ * StartChat attaches each member only where it is checked out
+ * (AttachProjectToChat, projectcheckout.On), whatever is recorded elsewhere,
+ * so for a group member "the server decides" is always a refusal. Only a
+ * plain folder with no record stays unknown: nothing can put it there.
+ */
+export function groupMemberCheckout(
+  installs: ReadonlyArray<InstallRow>,
+  project: ScopeProject,
+  daemonId: string | undefined,
+): MemberCheckout {
+  const checkout = memberCheckout(installs, project, daemonId);
+  return checkout === "unknown" && daemonId && canSetUpElsewhere(project) ? "will_clone" : checkout;
 }
 
 export interface CheckoutLabel {

@@ -147,14 +147,14 @@ func (p *projector) wake(ctx context.Context, provider, repositoryID string, num
 				state = core.PRPipelineDraft
 			}
 			var created bool
-			row, created, err = p.pipeline.EnsurePRPipeline(ctx, core.PRPipelineNew{
+			row, created, err = p.prs.EnsurePRPipeline(ctx, core.PRPipelineNew{
 				RecordID: rec.ID, OrgID: repo.OrgID, ProjectID: repo.ProjectID, RepoID: repo.ID,
 				State: state, StateHeadSHA: rec.HeadSHA, NextAction: due.Action, NextActionAt: due.At,
 			})
 			if err != nil || created {
 				return err
 			}
-		} else if row, err = p.pipeline.GetPRPipeline(ctx, rec.ID); err != nil || row == nil {
+		} else if row, err = p.prs.GetPRPipeline(ctx, rec.ID); err != nil || row == nil {
 			return err
 		}
 		err = p.converge(ctx, rec, row, due)
@@ -177,11 +177,11 @@ func (p *projector) converge(ctx context.Context, rec *core.PRRecord, row *core.
 		to.State = core.PRPipelineClosed
 		to.NeedsPersonReason, to.NeedsPersonSince = "", nil
 		to.NextAction, to.NextActionAt = due.Action, due.At
-		_, err := p.pipeline.TransitionPRPipeline(ctx, row.RecordID, row.Version, to)
+		_, err := p.prs.TransitionPRPipeline(ctx, row.RecordID, row.Version, to)
 		return err
 	}
 	if row.StateHeadSHA != rec.HeadSHA || terminal {
-		reset, err := p.pipeline.ResetPRPipelineForHead(ctx, row.RecordID, row.Version, rec.HeadSHA, due)
+		reset, err := p.prs.ResetPRPipelineForHead(ctx, row.RecordID, row.Version, rec.HeadSHA, due)
 		if err != nil || !rec.Draft {
 			return err
 		}
@@ -196,7 +196,7 @@ func (p *projector) converge(ctx context.Context, rec *core.PRRecord, row *core.
 		to.State = core.PRPipelineAwaitingReview
 	}
 	to.NextAction, to.NextActionAt = due.Action, due.At
-	_, err := p.pipeline.TransitionPRPipeline(ctx, row.RecordID, row.Version, to)
+	_, err := p.prs.TransitionPRPipeline(ctx, row.RecordID, row.Version, to)
 	return err
 }
 

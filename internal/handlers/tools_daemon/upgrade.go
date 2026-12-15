@@ -2,6 +2,7 @@
 package tools_daemon
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -71,7 +72,7 @@ func (s *Service) publishUpgradeState(conn *daemonConnection, st *reliantv1.Daem
 	if !ok {
 		return
 	}
-	s.deps.StatePublisher.UpgradeChanged(conn.daemonID, conn.userID, conn.daemonType, up)
+	s.deps.StatePublisher.UpgradeChanged(context.Background(), conn.daemonID, conn.userID, conn.daemonType, up)
 }
 
 // wireUpgrade is the upgrade status as the upgrade event carries it. A

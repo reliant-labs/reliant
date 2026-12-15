@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -128,6 +129,11 @@ func Matches(list []string, u *url.URL) bool {
 	if u == nil || u.Scheme != allowedScheme || u.User != nil || u.Opaque != "" {
 		return false
 	}
+	// An IP literal (or a zone) is never a listed name, and Hostname() would
+	// strip the brackets and hide it from the checks below.
+	if strings.Contains(u.Host, "[") {
+		return false
+	}
 	if p := u.Port(); p != "" && p != allowedPort {
 		return false
 	}
@@ -140,6 +146,18 @@ func Matches(list []string, u *url.URL) bool {
 		return false
 	}
 	return slices.Contains(list, host)
+}
+
+// MatchesRequest is Matches for a request about to carry a credential: the
+// URL must match, and req.Host, which the transport sends as the Host header
+// instead of the URL's host when set, must be empty or name the same host.
+// A CDN or proxy routes on that header, so a listed address with another
+// site's Host header would deliver the credential to the other site.
+func MatchesRequest(list []string, req *http.Request) bool {
+	if req == nil || !Matches(list, req.URL) {
+		return false
+	}
+	return req.Host == "" || strings.EqualFold(req.Host, req.URL.Host)
 }
 
 func isASCII(s string) bool {

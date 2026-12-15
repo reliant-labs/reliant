@@ -33,8 +33,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/runlog"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -805,7 +807,7 @@ func (g *Graph) newProjectAppDeletions() (*ProjectAppDeletions, error) {
 
 func (g *Graph) newLedgerRetention() (*LedgerRetention, error) {
 	return NewLedgerRetention(LedgerRetentionDeps{
-		DB:                     g.Database(),
+		Retention:              g.Retention(),
 		ChatUpdateRetention:    g.WorkerConfig.GetChatUpdateRetention().AsDuration(),
 		StepExecutionRetention: g.WorkerConfig.GetStepExecutionRetention().AsDuration(),
 		ObservationRetention:   g.WorkerConfig.GetNodeObservationRetention().AsDuration(),
@@ -815,8 +817,22 @@ func (g *Graph) newLedgerRetention() (*LedgerRetention, error) {
 
 func (g *Graph) newRunRetention() (*RunRetention, error) {
 	return NewRunRetention(RunRetentionDeps{
-		DB:                   g.Database(),
+		Retention:            g.Retention(),
 		RunEventLogRetention: g.WorkerConfig.GetRunEventLogRetention().AsDuration(),
+	})
+}
+
+// newRetention constructs the ledger and run retention passes over the
+// generated stores.
+func (g *Graph) newRetention() (retention.Service, error) {
+	o := g.Database().ORM()
+	return retention.New(retention.Deps{
+		ChatUpdates:  store.NewChatUpdateExtStore(o),
+		Steps:        store.NewStepExecutionExtStore(o),
+		Observations: store.NewNodeObservationExtStore(o),
+		Cursors:      store.NewLedgerRetentionCursorExtStore(o),
+		RunLogs:      store.NewRunEventLogExtStore(o),
+		StartKeys:    store.NewRunStartKeyExtStore(o),
 	})
 }
 
@@ -944,7 +960,9 @@ func (g *Graph) newAPIConnections() (*APIConnections, error) {
 		DB:              g.Database(),
 		// Off until every replica and the rollback target read org
 		// connections (org-sharing.md §9, D13).
-		OrgConnections: APIOrgConnections(g.ApiServerConfig),
+		OrgConnections:      APIOrgConnections(g.ApiServerConfig),
+		Tokens:              g.TokenAuthority(),
+		AuthorizationServer: g.APISettings().AuthorizationServer,
 	})
 }
 
@@ -1335,6 +1353,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		ProjectRows:      store.NewProjectExtStore(g.Database().ORM()), TriggerEvents: store.NewTriggerEventExtStore(g.Database().ORM()),
 		Questions:         store.NewQuestionExtStore(g.Database().ORM()),
 		Spawns:            store.NewToolCallExtStore(g.Database().ORM()),
+		ChatProjects:      store.NewChatProjectExtStore(g.Database().ORM()),
 		Selections:        store.NewChatSelectionExtStore(g.Database().ORM()),
 		Messages:          store.NewMessageExtStore(g.Database().ORM()),
 		ToolBlocks:        store.NewMessageContentBlockExtStore(g.Database().ORM()),
@@ -1657,6 +1676,7 @@ func (g *Graph) newProject() (*project.Service, error) {
 		Tags:         store.NewProjectExtStore(o),
 		TagCounts:    g.projectGroupResolver(),
 		Merges:       store.NewProjectMergeExtStore(o),
+		AppLinks:     store.NewProjectHostedAppLinkExtStore(o),
 		Router:       g.APIDaemonRouter().NATSDaemonRouter,
 		ControlPlane: g.CallerControlPlane().Client(),
 		// The Projects list reads the org's hosted apps as the caller; nil
@@ -2158,7 +2178,7 @@ func (g *Graph) newCoverageSource() (*coverage_source.Service, error) {
 	return coverage_source.New(coverage_source.Deps{
 		Logger:   g.Log,
 		Config:   g.Cfg,
-		Projects: g.Database(),
+		Projects: rowreads.WithRepo(g.Database()),
 		Orgs:     g.OrgResolver(),
 		Reports:  g.CallerControlPlane().Client(),
 		Blobs:    blobs,
@@ -2471,7 +2491,8 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 		// (pipeline.github_queue_app_caller_secret), and the API root's
 		// config reach must not include it.
 		Pipeline: &configv1.PipelineConfig{Enabled: g.ServerProcessConfig.GetPipeline().GetEnabled()},
-		Store:    rowreads.WithRepo(g.Database()),
+		Store:    pipelinestore.WithRepo(g.Database()),
+		Queue:    store.NewPipelineQueueExtStore(g.Database().ORM()),
 		Now:      nil, // optional — no provider
 		Grants:   capabilityGrants,
 	})

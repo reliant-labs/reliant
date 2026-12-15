@@ -56,7 +56,9 @@ func TestOwnerRestartDrainsThenExits(t *testing.T) {
 	// A new tool request is refused unrun, with the code a sender re-sends on.
 	require.NoError(t, d.handleServerMessage(ctx, s, toolRequestMessage("new-1")))
 	assert.Equal(t, toolexec.ErrorCodeDaemonUpdating, sentToolResponse(t, s).GetErrorCode())
-	assert.False(t, d.upgrade.beginCommand(), "a new daemon command is refused too")
+	assert.False(t, d.upgrade.beginCommand("exec.run"), "a daemon command that starts work is refused too")
+	require.True(t, d.upgrade.beginCommand("terminal.create"), "a terminal still opens during a drain")
+	d.upgrade.endCommand()
 
 	probe.waitForPolls(t, 5)
 	assert.False(t, d.upgrade.exitRequested(), "a running call holds the restart until the deadline")
@@ -243,15 +245,20 @@ func TestWatchRestartRequestsTakesTheRequest(t *testing.T) {
 	assert.False(t, d.upgrade.exitRequested(), "a running call holds the drained restart")
 }
 
-func TestWatchRestartRequestsBareSignalDrains(t *testing.T) {
+// The deadline is the daemon's own limit from when the signal was handled,
+// which is after the send and before the drain is seen: bracketed by those two
+// instants, never compared within a wall-clock tolerance (reliant#4500).
+func TestWatchRestartRequestsBareSignalDrainsWithItsOwnLimit(t *testing.T) {
 	d, dataDir, _ := personsTestDaemon(t, time.Hour)
 	d.results.start("running-1")
 	signals := watchRestartRequests(t, d, dataDir)
 
-	start := time.Now()
+	before := time.Now().Truncate(time.Millisecond)
 	signals <- os.Interrupt
 	require.Eventually(t, d.upgrade.refusing, 5*time.Second, time.Millisecond)
+	after := time.Now()
 	deadline := time.UnixMilli(d.upgrade.heartbeatStatus(1).GetDeadlineUnixMs())
-	assert.WithinDuration(t, start.Add(time.Hour), deadline, time.Second, "the daemon's own limit")
+	assert.False(t, deadline.Before(before.Add(time.Hour)), "deadline %s is before the daemon's own limit from the send (%s)", deadline, before.Add(time.Hour))
+	assert.False(t, deadline.After(after.Add(time.Hour)), "deadline %s is after the daemon's own limit from the drain (%s)", deadline, after.Add(time.Hour))
 	assert.False(t, d.upgrade.exitRequested())
 }
