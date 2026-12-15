@@ -33,6 +33,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useRouter } from "@tanstack/react-router";
 import { AlertTriangle, ExternalLink, FolderGit2, Globe, HardDrive, MessageSquare, SquarePen, Users } from "lucide-react";
 
+import { userMessage } from "@reliantlabs/forge-web-runtime";
+
 import AlertBanner from "@/components/forge-ui/alert_banner";
 import Button from "@/components/forge-ui/button";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
@@ -106,7 +108,7 @@ export function ProjectPageBody({ tab }: { tab: Tab }) {
       <AlertBanner
         variant="error"
         title="Couldn’t load this project"
-        message={error.message || "The server did not answer."}
+        message={userMessage(error, "The server did not answer.")}
         action={{ label: "Try again", onClick: refetch }}
       />
     );
