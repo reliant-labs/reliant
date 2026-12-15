@@ -48,6 +48,29 @@ type batchWorkspace struct {
 	noteIndex int
 	// blocked refuses machine calls without failing the conversation activity.
 	blocked string
+	// recheck, set when blocked passes by itself (a clean-up the machine is
+	// finalizing), asks the machine again: "" once the batch's calls may
+	// run. wait_for_machine is let through with it (refusalFor) to wait
+	// the block out instead of being refused with it.
+	recheck tools.WorkspaceGate
+}
+
+// refusalFor is the refusal of the batch's call to the tool name: blocked,
+// except for a wait_for_machine that can wait the block out (recheck).
+func (w batchWorkspace) refusalFor(name string) string {
+	if w.recheck != nil && name == tools.ToolWaitForMachine {
+		return ""
+	}
+	return w.blocked
+}
+
+// callContext is ctx for the batch's call to the tool name: a
+// wait_for_machine let through by refusalFor waits on recheck too.
+func (w batchWorkspace) callContext(ctx context.Context, name string) context.Context {
+	if w.recheck != nil && name == tools.ToolWaitForMachine {
+		return tools.WithWorkspaceGate(ctx, w.recheck)
+	}
+	return ctx
 }
 
 // ensureBatchWorkspace checks — and, when it is gone, recovers — the directory
@@ -222,13 +245,19 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	if err != nil {
 		logging.WarnContext(ctx, "[ExecuteTools] Could not check the batch's working directory",
 			"chatID", rtx.ChatID, "path", path, "error", err)
-		if retire != "" {
-			out.blocked = "Workspace cleanup retirement could not be confirmed. Retry this operation shortly; no machine tools ran."
+	}
+	if out.blocked = retirementRefusal(path, retire, resp, err); out.blocked != "" {
+		// Asked again with no audience: a notice the machine has for the
+		// chat stays for the batch that runs the calls.
+		again := req
+		again.Audience = ""
+		out.recheck = func(ctx context.Context) string {
+			resp, err := ensureWorkspace(ctx, ensurer, project.UserID, selector, again)
+			return retirementRefusal(path, retire, resp, err)
 		}
 		return out
 	}
-	if resp.Status == toolexec.WorkspaceBlocked || (retire != "" && resp.Status != toolexec.WorkspacePresent && resp.Status != toolexec.WorkspaceRepaired) {
-		out.blocked = "Workspace cleanup is still retiring. Retry this operation shortly; no machine tools ran."
+	if err != nil {
 		return out
 	}
 	if threadBound && resp.Status == toolexec.WorkspaceFallback {
@@ -252,6 +281,34 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 			"chatID", rtx.ChatID, "status", resp.Status, "path", path, "runningIn", resp.Path, "detail", resp.Detail)
 	}
 	return out
+}
+
+// retirementRefusal is why the batch's machine calls may not run in path yet,
+// given the machine's answer to its ensure (resp, err): the machine could not
+// confirm that the clean-up fence of a revived workspace (retire) is retired,
+// or its clean-up is still retiring. "" when they may run. Each says what is
+// happening and that wait_for_machine waits it out: the old "could not be
+// confirmed. Retry this operation shortly" named neither the workspace nor
+// the cause, and agents retried into it for minutes (obs c282a641, d7206984).
+func retirementRefusal(path, retire string, resp *toolexec.WorkspaceEnsureResponse, err error) string {
+	const wait = " No machine tools ran. Call wait_for_machine, which waits until the workspace takes machine calls again. Retry once it returns."
+	switch {
+	case err != nil && retire == "":
+		return ""
+	case err != nil && toolexec.IsRecoveryFinalizing(err):
+		return fmt.Sprintf("The machine is finishing a clean-up of this workspace (%s), or of a repository it is built from, and refuses new work there until that ends: usually seconds, longer while it removes a large checkout.", path) + wait
+	case err != nil:
+		return fmt.Sprintf("The machine could not confirm that the earlier clean-up of this workspace (%s) has stopped: %v.", path, err) + wait
+	case resp == nil:
+		return ""
+	case resp.Status == toolexec.WorkspaceBlocked || (retire != "" && resp.Status != toolexec.WorkspacePresent && resp.Status != toolexec.WorkspaceRepaired):
+		text := fmt.Sprintf("The machine is still retiring the earlier clean-up of this workspace (%s).", path)
+		if detail := strings.TrimSpace(resp.Detail); detail != "" {
+			text += " It says: " + detail + "."
+		}
+		return text + wait
+	}
+	return ""
 }
 
 // reviveWorktree makes the chat's archived worktree live again when the chat

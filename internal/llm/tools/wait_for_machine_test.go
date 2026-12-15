@@ -388,3 +388,60 @@ func TestWaitForMachine_ConnectedButDegradedSaysWhy(t *testing.T) {
 	assert.True(t, md.Degraded)
 	assert.Contains(t, md.HealthReason, "process table is full")
 }
+
+// A wait handed a workspace gate (its batch's machine calls were refused while
+// the machine finalizes a clean-up of the run's workspace) ends only once the
+// gate passes on a connected machine, not the moment the machine is connected.
+func TestWaitForMachine_WaitsOutAWorkspaceGate(t *testing.T) {
+	obs := &scriptedObserver{steps: steps(MachineStatus{}, MachineStatus{Connected: true})}
+	var mu sync.Mutex
+	asked := 0
+	gate := WorkspaceGate(func(context.Context) string {
+		mu.Lock()
+		defer mu.Unlock()
+		asked++
+		if asked < 3 {
+			return "still finalizing"
+		}
+		return ""
+	})
+	ctx := WithWorkspaceGate(withUser(context.Background()), gate)
+	resp, err := fastWaitTool(obs).Execute(waitForMachineCtx(ctx), WaitForMachineParams{TimeoutSeconds: 5000})
+	require.NoError(t, err)
+	assert.False(t, resp.IsError)
+	assert.Contains(t, resp.Content, "workspace takes machine calls again")
+	assert.Equal(t, 3, asked, "asked only while connected, until it passed")
+	assert.Equal(t, 4, obs.callCount(), "one disconnected look, then three connected ones")
+	md := waitMetadata(t, resp)
+	assert.True(t, md.Connected)
+	assert.Empty(t, md.WorkspaceBlocked)
+}
+
+// A gate that never passes times out like any wait: not an error, with the
+// gate's reason, so the agent calls again.
+func TestWaitForMachine_WorkspaceGateTimesOutWithItsReason(t *testing.T) {
+	obs := &scriptedObserver{steps: steps(MachineStatus{Connected: true})}
+	ctx := WithWorkspaceGate(withUser(context.Background()), func(context.Context) string { return "still finalizing" })
+	resp, err := fastWaitTool(obs).Execute(waitForMachineCtx(ctx), WaitForMachineParams{TimeoutSeconds: 20})
+	require.NoError(t, err)
+	assert.False(t, resp.IsError)
+	assert.Contains(t, resp.Content, "still refuses machine calls")
+	assert.Contains(t, resp.Content, "still finalizing")
+	assert.Contains(t, resp.Content, "Call wait_for_machine again")
+	md := waitMetadata(t, resp)
+	assert.True(t, md.TimedOut)
+	assert.Equal(t, "still finalizing", md.WorkspaceBlocked)
+}
+
+// A degraded machine settles the wait as it always did: the gate is not
+// what is wrong.
+func TestWaitForMachine_DegradedSettlesDespiteAWorkspaceGate(t *testing.T) {
+	obs := &scriptedObserver{steps: steps(MachineStatus{Connected: true, Degraded: true, HealthReason: "process table full"})}
+	ctx := WithWorkspaceGate(withUser(context.Background()), func(context.Context) string {
+		t.Error("gate asked on a degraded machine")
+		return "x"
+	})
+	resp, err := fastWaitTool(obs).Execute(waitForMachineCtx(ctx), WaitForMachineParams{TimeoutSeconds: 5000})
+	require.NoError(t, err)
+	assert.True(t, waitMetadata(t, resp).Degraded)
+}
