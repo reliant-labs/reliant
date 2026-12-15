@@ -24,7 +24,7 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
   const href = useRouterState({ select: (s) => s.location.href });
   const navigate = useNavigate();
   const { data: currentUser, isLoading } = useCurrentUser();
-  const decision = onboardingGateDecision({ pathname, userLoading: isLoading, user: currentUser });
+  const decision = onboardingGateDecision({ pathname, href, userLoading: isLoading, user: currentUser });
 
   useEffect(() => {
     if (decision !== "onboard") return;

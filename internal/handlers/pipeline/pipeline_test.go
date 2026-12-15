@@ -21,7 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/pipeline"
 	"github.com/reliant-labs/reliant/internal/orgs"
-	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -79,7 +79,7 @@ func newEnv(t *testing.T, enabled bool) *env {
 		Logger:   testkit.DiscardLogger(),
 		Config:   &config.Config{},
 		Pipeline: &configv1.PipelineConfig{Enabled: enabled},
-		Store:    rowreads.WithRepo(repo),
+		Store:    pipelinestore.WithRepo(repo),
 		Now:      func() time.Time { return e.now },
 	}))
 	e.project("p-ada", adminID, org)
@@ -262,7 +262,7 @@ func TestSetPipelineModeIsACompareAndSet(t *testing.T) {
 
 	_, err = set("on", r.GetVersion())
 	require.Equal(t, connect.CodeAborted, svcerr.Code(err), "a stale version: %v", err)
-	got, err := e.repo.GetPipelineRepo(context.Background(), r.GetId())
+	got, err := store.GetPipelineRepo(context.Background(), e.repo.ORM(), r.GetId())
 	require.NoError(t, err)
 	assert.Equal(t, core.PipelineRepoModeShadow, got.Mode, "a lost race changes nothing")
 
@@ -288,7 +288,7 @@ func TestPipelineReadsNeedOrgMembership(t *testing.T) {
 		head_sha, snapshot_at, observed_at) VALUES ('rec-1', 'github', ?, ?, ?, 17, 'open', 'aaaa', now(), now())`,
 		install, repoGHID, repoName).Exec(ctx)
 	require.NoError(t, err)
-	_, _, err = e.repo.EnsurePRPipeline(ctx, core.PRPipelineNew{RecordID: "rec-1", OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(),
+	_, _, err = store.EnsurePRPipeline(ctx, e.repo.ORM(), core.PRPipelineNew{RecordID: "rec-1", OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(),
 		State: core.PRPipelineAwaitingReview, StateHeadSHA: "aaaa"})
 	require.NoError(t, err)
 	_, _, err = e.repo.EnqueueQueueEntry(ctx, core.QueueEntryNew{ID: "q-1", OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(),

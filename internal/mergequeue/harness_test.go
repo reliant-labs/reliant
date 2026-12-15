@@ -24,6 +24,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/mergequeue/ghport"
 	"github.com/reliant-labs/reliant/internal/mergequeue/gitport"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -40,7 +42,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-var _ mergequeue.Store = (*db.Repo)(nil)
+var _ mergequeue.Store = pipelinestore.Repo{}
 
 const (
 	testOrg     = "org-1"
@@ -55,18 +57,22 @@ const (
 // fixture is one enrolled repository on fakegithub, a real git workdir, a
 // real Postgres and a scripted gate.
 type fixture struct {
-	t    *testing.T
-	ctx  context.Context
-	db   *db.Repo
-	raw  *sql.DB
-	g    *fakegithub.GitHub
-	r    *fakegithub.Repo
-	repo *core.PipelineRepo
-	wd   localBuilder
-	gate *fakeGate
-	land *fakeLander
-	auth *fakeAuth
-	prs  map[string]*testPR
+	t   *testing.T
+	ctx context.Context
+	db  pipelinestore.Repo
+	raw *sql.DB
+	// pipelines and decisions are the generated stores of pr_pipeline
+	// (with its verdicts) and of the owner decisions, over db.
+	pipelines store.PipelinePrExtStore
+	decisions store.PipelineDecisionExtStore
+	g         *fakegithub.GitHub
+	r         *fakegithub.Repo
+	repo      *core.PipelineRepo
+	wd        localBuilder
+	gate      *fakeGate
+	land      *fakeLander
+	auth      *fakeAuth
+	prs       map[string]*testPR
 }
 
 type testPR struct {
@@ -77,8 +83,9 @@ type testPR struct {
 func newFixture(t *testing.T, mode core.PipelineRepoMode) *fixture {
 	t.Helper()
 	ctx := t.Context()
-	repo, raw, cleanup := db.SetupTestDBWithRawDB(t)
+	facade, raw, cleanup := db.SetupTestDBWithRawDB(t)
 	t.Cleanup(cleanup)
+	repo := pipelinestore.WithRepo(facade)
 	g := fakegithub.New(t)
 	r := g.NewRepo("acme/widgets")
 	r.Commit("main", "base", map[string]string{"README.md": "widgets\n", "shared.txt": "one\n"})
@@ -99,6 +106,7 @@ func newFixture(t *testing.T, mode core.PipelineRepoMode) *fixture {
 	}
 	return &fixture{
 		t: t, ctx: ctx, db: repo, raw: raw, g: g, r: r, repo: pr,
+		pipelines: store.NewPipelinePrExtStore(repo.ORM()), decisions: store.NewPipelineDecisionExtStore(repo.ORM()),
 		wd:   localBuilder{job: candidate.Job{Ports: candidate.Ports{Git: wk, Remote: r.URL(), GitHub: g}}, g: g},
 		gate: &fakeGate{g: g, r: r}, land: &fakeLander{}, auth: &fakeAuth{}, prs: map[string]*testPR{},
 	}
@@ -129,7 +137,7 @@ func (f *fixture) schedulerWith(builder mergequeue.Builder) *mergequeue.Schedule
 		f.t.Fatal(err)
 	}
 	s, err := mergequeue.New(mergequeue.Deps{
-		Store: f.db, Leader: mergequeue.AdvisoryLeader{Locks: locks},
+		Store: f.db, PRs: f.pipelines, Decisions: f.decisions, Leader: mergequeue.AdvisoryLeader{Locks: locks},
 		Refs: f.wd, Builder: builder, Gate: f.gate, Lander: f.land, Authorizer: f.auth,
 	})
 	if err != nil {
@@ -180,7 +188,7 @@ func (f *fixture) open(branch string, priority int, files map[string]string) *te
 		p.recordID, n, head, "Change "+branch); err != nil {
 		f.t.Fatalf("insert record: %v", err)
 	}
-	if _, _, err := f.db.EnsurePRPipeline(f.ctx, core.PRPipelineNew{
+	if _, _, err := f.pipelines.EnsurePRPipeline(f.ctx, core.PRPipelineNew{
 		RecordID: p.recordID, OrgID: testOrg, ProjectID: testProject, RepoID: f.repo.ID,
 		State: core.PRPipelineAwaitingReview, StateHeadSHA: head, Priority: priority, PrioritySource: core.PRPriorityDefault,
 	}); err != nil {
@@ -193,7 +201,7 @@ func (f *fixture) open(branch string, priority int, files map[string]string) *te
 
 func (f *fixture) pass(p *testPR, head string) {
 	f.t.Helper()
-	if _, err := f.db.InsertPRHeadVerdict(f.ctx, core.PRHeadVerdictRecord{
+	if _, err := f.pipelines.InsertPRHeadVerdict(f.ctx, core.PRHeadVerdictRecord{
 		OrgID: testOrg, ProjectID: testProject, RecordID: p.recordID, HeadSHA: head, Round: 1,
 		Verdict: core.PRHeadVerdictPass, Rule: core.PRVerdictRuleNoModelLowRisk, RiskTier: "low", ReviewerPrincipal: "test",
 		TriggerID: testTrigger, DaemonID: testDaemon,
@@ -248,7 +256,7 @@ func (f *fixture) entry(p *testPR) *core.QueueEntry {
 
 func (f *fixture) pipeline(p *testPR) *core.PRPipeline {
 	f.t.Helper()
-	row, err := f.db.GetPRPipeline(f.ctx, p.recordID)
+	row, err := f.pipelines.GetPRPipeline(f.ctx, p.recordID)
 	if err != nil || row == nil {
 		f.t.Fatalf("pr pipeline %s: %v %v", p.recordID, row, err)
 	}

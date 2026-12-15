@@ -33,7 +33,7 @@ import { useMatch, useRouter } from "@tanstack/react-router";
 
 import { useChatViewOverride } from "@/components/Chat/thread-views/useChatThreadMode";
 import { getChatFromCache } from "@/hooks/chat-queries";
-import { chatShellRouteOf, navigateToChatUrl, newChatAppliedShown, patchNewChatUrl, type ChatShellRoute } from "@/lib/chatRoute";
+import { chatShellRouteOf, isGeneralChatIntent, navigateToChatUrl, newChatAppliedShown, patchNewChatUrl, type ChatShellRoute } from "@/lib/chatRoute";
 import type { ChatRouteData } from "@/lib/chatRouteResolve";
 import { followActiveChat } from "@/lib/chatUrlFollow";
 import { isElectron } from "@/lib/constants";
@@ -125,7 +125,7 @@ export function useChatRoute({ ready, panelOpen, setPanelOpen, projectId, worktr
     if (!ready || !routeChat || openedFor.current === match.id) return;
     openedFor.current = match.id;
     if (useChatStore.getState().activeChatId === routeChat.id) return;
-    if (routeChat.viewerAccess) {
+    if (routeChat.viewerAccess || routeChat.generalChat) {
       selectSharedChat(routeChat);
       return;
     }
@@ -138,6 +138,7 @@ export function useChatRoute({ ready, panelOpen, setPanelOpen, projectId, worktr
   const newSearch: NewChatSearch | null =
     route?.kind === "new"
       ? {
+          general: isGeneralChatIntent(search) ? "1" : undefined,
           project: typeof search.project === "string" ? search.project : undefined,
           machine: typeof search.machine === "string" ? search.machine : undefined,
           ws: typeof search.ws === "string" ? search.ws : undefined,
@@ -160,6 +161,11 @@ export function useChatRoute({ ready, panelOpen, setPanelOpen, projectId, worktr
       return;
     }
     if (!ready || !newSearch || appliedFor.current === locationKey) return;
+    if (isGeneralChatIntent(newSearch)) {
+      appliedFor.current = locationKey;
+      useChatStore.getState().clearCurrentChat(null);
+      return;
+    }
     appliedFor.current = locationKey;
     const generation = ++application.current;
     const key = locationKey;
@@ -191,7 +197,7 @@ export function useChatRoute({ ready, panelOpen, setPanelOpen, projectId, worktr
   // shows the last one, which is not what the URL asked for. A retired
   // `?with=` (projects attached one by one) is dropped on the way.
   useEffect(() => {
-    if (!ready || route?.kind !== "new" || shownFor !== locationKey || activeChatId !== null || !projectId) return;
+    if (!ready || route?.kind !== "new" || isGeneralChatIntent(search) || shownFor !== locationKey || activeChatId !== null || !projectId) return;
     if (newSearch?.project === projectId && (newSearch.ws ?? null) === worktreeId && search.with === undefined) return;
     patchNewChatUrl({ project: projectId, ws: worktreeId ?? undefined, with: undefined });
   }, [ready, route?.kind, shownFor, locationKey, activeChatId, projectId, worktreeId, newSearch?.project, newSearch?.ws, search.with]);

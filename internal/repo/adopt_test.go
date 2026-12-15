@@ -23,6 +23,7 @@ type pinRecorder struct {
 	defaultCalls int
 	pinnedTo     []string
 	paths        []string
+	users        []string
 }
 
 func (p *pinRecorder) answer() ([]byte, error) {
@@ -32,12 +33,14 @@ func (p *pinRecorder) answer() ([]byte, error) {
 	return json.Marshal(map[string]any{"discovered": p.discovered})
 }
 
-func (p *pinRecorder) SendDaemonCommand(context.Context, string, string, []byte, int32) ([]byte, error) {
+func (p *pinRecorder) SendDaemonCommand(_ context.Context, userID, _ string, _ []byte, _ int32) ([]byte, error) {
+	p.users = append(p.users, userID)
 	p.defaultCalls++
 	return p.answer()
 }
 
-func (p *pinRecorder) SendDaemonCommandToDaemon(_ context.Context, _, daemonID, _ string, payload []byte, _ int32) ([]byte, error) {
+func (p *pinRecorder) SendDaemonCommandToDaemon(_ context.Context, userID, daemonID, _ string, payload []byte, _ int32) ([]byte, error) {
+	p.users = append(p.users, userID)
 	p.pinnedTo = append(p.pinnedTo, daemonID)
 	var req struct {
 		Path string `json:"path"`
@@ -192,6 +195,60 @@ func TestRefreshFromDaemon_TakesARowRegisteredMeanwhile(t *testing.T) {
 	require.Len(t, repos, 3)
 	assert.Same(t, meanwhile, repos[2])
 	assert.Len(t, *rows, 3)
+}
+
+func TestRefreshFromDaemon_IsolatesTenants(t *testing.T) {
+	for _, daemonID := range []string{"", "target-machine"} {
+		t.Run("daemon="+daemonID, func(t *testing.T) {
+			ctx := context.Background()
+			foreignProject := adoptProject()
+			project := &db.Project{ID: "p2", UserID: "u2", Name: "target"}
+			store, rows := memAdoptStore()
+			// Put the foreign rows first: a path-only lookup would return them.
+			foreign := []core.Repo{
+				{ID: "foreign-existing", ProjectID: foreignProject.ID, RelativePath: "existing", Name: "foreign-existing"},
+				{ID: "foreign-new", ProjectID: foreignProject.ID, RelativePath: "new", Name: "foreign-new"},
+			}
+			for i := range foreign {
+				row := foreign[i]
+				require.NoError(t, store.CreateRepo(ctx, &row))
+			}
+			registered := &core.Repo{ID: "target-known", ProjectID: project.ID, RelativePath: "known"}
+			existing := &core.Repo{ID: "target-existing", ProjectID: project.ID, RelativePath: "existing"}
+			require.NoError(t, store.CreateRepo(ctx, registered))
+			require.NoError(t, store.CreateRepo(ctx, existing))
+			lookup := store.GetRepoByProjectAndPathFunc
+			var lookedUp []string
+			store.GetRepoByProjectAndPathFunc = func(ctx context.Context, projectID, rel string) (*core.Repo, error) {
+				assert.Equal(t, project.ID, projectID, "lookup must stay in the target project")
+				lookedUp = append(lookedUp, rel)
+				return lookup(ctx, projectID, rel)
+			}
+			router := &pinRecorder{discovered: []map[string]any{
+				{"relative_path": "existing"},
+				{"relative_path": "new", "name": "target-new"},
+			}}
+
+			repos := RefreshFromDaemon(ctx, store, OnDaemon(router, daemonID), project, checkoutPath, []*core.Repo{registered})
+
+			assert.NotEqual(t, foreignProject.UserID, project.UserID)
+			assert.Equal(t, []string{project.UserID}, router.users, "discovery must use the target owner's identity")
+			assert.Equal(t, []string{"existing", "new"}, lookedUp)
+			require.Len(t, repos, 3)
+			assert.Same(t, registered, repos[0])
+			assert.Same(t, existing, repos[1], "reuse only the target project's existing row")
+			assert.Equal(t, "new", repos[2].RelativePath)
+			assert.Equal(t, "target-new", repos[2].Name)
+			for _, row := range repos {
+				assert.Equal(t, project.ID, row.ProjectID, "never return a foreign repository")
+			}
+			require.Len(t, *rows, 5, "create a target row even when a foreign row shares its path")
+			assert.Same(t, repos[2], (*rows)[4])
+			for i := range foreign {
+				assert.Equal(t, foreign[i], *(*rows)[i], "foreign repositories must remain unchanged")
+			}
+		})
+	}
 }
 
 // A project whose root is a registered repository is that repository: a

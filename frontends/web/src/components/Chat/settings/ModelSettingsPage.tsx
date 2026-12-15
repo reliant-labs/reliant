@@ -31,6 +31,8 @@ interface ModelSettingsPageProps {
   hideClose?: boolean;
   /** The chat whose provider policy the on-limit row edits; absent (a new chat, a sub-agent's params) hides the row. */
   chatId?: string;
+  /** General conversations cannot route to a machine-local model. */
+  withoutSandbox?: boolean;
 }
 
 type ModelTab = "tag" | "explicit";
@@ -116,6 +118,7 @@ export function ModelSettingsPage({
   onClose,
   hideClose = false,
   chatId,
+  withoutSandbox = false,
 }: ModelSettingsPageProps) {
   const navigate = useNavigate();
   const mobile = useSurface() === "mobile";
@@ -126,7 +129,8 @@ export function ModelSettingsPage({
   const [activeTab, setActiveTab] = useState<ModelTab>(initialTab);
   const [searchQuery, setSearchQuery] = useState("");
 
-  const { models, tiers, loading, error } = useModels();
+  const { models: allModels, tiers, loading, error } = useModels();
+  const models = useMemo(() => withoutSandbox ? allModels.filter((model) => !model.local?.daemonId) : allModels, [allModels, withoutSandbox]);
 
   // Current overrides extracted from value
   const currentThinking = parsed.thinking_level ?? "";

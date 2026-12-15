@@ -16,33 +16,58 @@ import (
 	"github.com/reliant-labs/reliant/internal/serveraction"
 )
 
-// Store is the pipeline's database as the actions use it. *db.Repo
-// satisfies it.
+// Store is the pipeline's database as the actions use it beyond the
+// generated stores below: the transaction they all join, and the
+// repositories. pipelinestore.Repo satisfies it.
 type Store interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 
-	GetPRRecordByID(ctx context.Context, id string) (*core.PRRecord, error)
-	GetPRRecord(ctx context.Context, provider, repository string, number int, repositoryIDs []string) (*core.PRRecord, error)
-	ListPRRecordsAtHead(ctx context.Context, provider, repositoryID, head, except string) ([]*core.PRRecord, error)
 	GetPipelineRepo(ctx context.Context, id string) (*core.PipelineRepo, error)
 	ListEnrolledPipelineRepos(ctx context.Context) ([]*core.PipelineRepo, error)
 	ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error)
+}
 
+// PRPipelines is each PR's pipeline state the actions write: its pr_pipeline
+// row, its head verdicts and its attempts. store.PipelinePrExtStore
+// satisfies it.
+type PRPipelines interface {
 	GetPRPipeline(ctx context.Context, recordID string) (*core.PRPipeline, error)
-	ListOpenPRPipelines(ctx context.Context, repoID string) ([]*core.PRPipeline, error)
 	ResetPRPipelineForHead(ctx context.Context, recordID string, version int64, head string, next core.PRPipelineNext) (*core.PRPipeline, error)
 	TransitionPRPipeline(ctx context.Context, recordID string, version int64, to core.PRPipeline) (*core.PRPipeline, error)
 
 	InsertPRHeadVerdict(ctx context.Context, v core.PRHeadVerdictRecord) (*core.PRHeadVerdictRecord, error)
-	ListPRHeadVerdicts(ctx context.Context, recordID string) ([]*core.PRHeadVerdictRecord, error)
 
 	NextPipelineAttempt(ctx context.Context, a core.PipelineAttempt) (*core.PipelineAttempt, error)
 	FinishPipelineAttempt(ctx context.Context, id string, outcome core.PipelineAttemptOutcome, detail json.RawMessage) (*core.PipelineAttempt, error)
-	ListPipelineAttempts(ctx context.Context, kind core.PipelineAttemptSubjectKind, subjectID string, stage core.PipelineAttemptStage) ([]*core.PipelineAttempt, error)
+}
 
+// ActionReads is the reads the actions make beyond PRPipelines' own.
+// store.PipelineActionExtStore satisfies it.
+type ActionReads interface {
+	GetPRRecordByID(ctx context.Context, id string) (*core.PRRecord, error)
+	ListPRRecordsAtHead(ctx context.Context, provider, repositoryID, head, except string) ([]*core.PRRecord, error)
+	ListPRHeadVerdicts(ctx context.Context, recordID string) ([]*core.PRHeadVerdictRecord, error)
+	ListPipelineAttempts(ctx context.Context, kind core.PipelineAttemptSubjectKind, subjectID string, stage core.PipelineAttemptStage) ([]*core.PipelineAttempt, error)
+	LatestQueueEntryForRecord(ctx context.Context, recordID string) (*core.QueueEntry, error)
+}
+
+// Decisions is the owner decisions in force. store.PipelineDecisionExtStore
+// satisfies it.
+type Decisions interface {
 	ActivePipelineHold(ctx context.Context, recordID string, now time.Time) (*core.PipelineDecision, error)
 	ActivePipelineDecisionsFor(ctx context.Context, kind core.PipelineDecisionSubjectKind, subjectID, head string, now time.Time) ([]*core.PipelineDecision, error)
-	LatestQueueEntryForRecord(ctx context.Context, recordID string) (*core.QueueEntry, error)
+}
+
+// OpenPRs is the daily sweep's input. store.PipelineSweepExtStore satisfies
+// it.
+type OpenPRs interface {
+	ListOpenPRPipelines(ctx context.Context, repoID string) ([]*core.PRPipeline, error)
+}
+
+// Records finds a PR record by its number. store.PrRecordExtStore satisfies
+// it.
+type Records interface {
+	GetPRRecord(ctx context.Context, provider, repository string, number int, repositoryIDs []string) (*core.PRRecord, error)
 }
 
 // Caller is the run and node a GitHub call is made for: the credential
@@ -127,11 +152,17 @@ type Inbox interface {
 	Page(ctx context.Context, item InboxItem) error
 }
 
-// Deps are the actions' collaborators. Store and GitHub are required; a nil
-// Inbox pages nobody (pr.needs_person still comments and records).
+// Deps are the actions' collaborators. The stores and GitHub are required; a
+// nil Inbox pages nobody (pr.needs_person still comments and records). Every
+// store joins the transaction Store.RunTx puts on the context.
 type Deps struct {
-	Store  Store
-	GitHub GitHub
+	Store     Store
+	PRs       PRPipelines
+	Reads     ActionReads
+	Decisions Decisions
+	OpenPRs   OpenPRs
+	Records   Records
+	GitHub    GitHub
 	// Files lists a head's changed files for pr.next's risk tier. Nil
 	// lists none: every head pr.next reviews is judged high risk and goes
 	// to a model ("changed files unavailable without a gate pool daemon").
@@ -160,8 +191,9 @@ type Service struct {
 
 // New returns the actions over deps.
 func New(deps Deps) (*Service, error) {
-	if deps.Store == nil || deps.GitHub == nil {
-		return nil, errors.New("practions: Store and GitHub are required")
+	if deps.Store == nil || deps.PRs == nil || deps.Reads == nil || deps.Decisions == nil ||
+		deps.OpenPRs == nil || deps.Records == nil || deps.GitHub == nil {
+		return nil, errors.New("practions: Store, PRs, Reads, Decisions, OpenPRs, Records and GitHub are required")
 	}
 	if deps.Now == nil {
 		deps.Now = time.Now
