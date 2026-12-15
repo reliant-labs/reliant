@@ -109,6 +109,13 @@ func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 					return nil, err
 				}
 			}
+			if opts.Prepare != nil {
+				prepared, workflow, err := opts.Prepare(ctx, opts)
+				if err != nil { return nil, err }
+				opts = prepared
+				msg = proto.Clone(msg).(*reliantv1.StartRunRequest)
+				msg.Workflow = workflow
+			}
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			n++

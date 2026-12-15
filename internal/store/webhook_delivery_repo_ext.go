@@ -13,12 +13,13 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 const webhookDeliveryColumns = `id, endpoint_id, org_id, run_id, seq, event_type, status, attempts,
-	last_status_code, last_error, last_latency_ms, last_attempt_at, created_at, completed_at`
+	last_status_code, last_error, last_latency_ms, last_attempt_at, created_at, completed_at, dispatch_generation`
 
 func scanWebhookDelivery(row interface{ Scan(...any) error }) (*core.WebhookDelivery, error) {
 	var (
@@ -28,7 +29,7 @@ func scanWebhookDelivery(row interface{ Scan(...any) error }) (*core.WebhookDeli
 		lastErr      sql.NullString
 	)
 	if err := row.Scan(&d.ID, &d.EndpointID, &d.OrgID, &d.RunID, &d.Seq, &typ, &status, &d.Attempts,
-		&code, &lastErr, &millis, &d.LastAttemptAt, &d.CreatedAt, &d.CompletedAt); err != nil {
+		&code, &lastErr, &millis, &d.LastAttemptAt, &d.CreatedAt, &d.CompletedAt, &d.DispatchGeneration); err != nil {
 		return nil, err
 	}
 	d.EventType, d.Status, d.LastError = core.RunLogEventType(typ), core.WebhookDeliveryStatus(status), lastErr.String
@@ -111,13 +112,13 @@ WITH d AS (
            last_attempt_at = $5,
            status = CASE WHEN $6 THEN 'succeeded' ELSE status END,
            completed_at = CASE WHEN $6 THEN $5 ELSE completed_at END
-     WHERE id = $1
+     WHERE id = $1 AND dispatch_generation = $7 AND status = 'pending'
     RETURNING attempts
 )
 INSERT INTO webhook_delivery_attempts (delivery_id, attempt, attempted_at, status_code, latency_ms, error, succeeded)
 SELECT $1, d.attempts, $5, $2, $4, $3, $6 FROM d
 RETURNING attempt`,
-		a.DeliveryID, a.StatusCode, nullString(a.Error), a.LatencyMs, a.AttemptedAt, a.Succeeded).Scan(&n)
+		a.DeliveryID, a.StatusCode, nullString(a.Error), a.LatencyMs, a.AttemptedAt, a.Succeeded, a.DispatchGeneration).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, core.ErrWebhookDeliveryNotFound
 	}
@@ -142,11 +143,17 @@ UPDATE webhook_deliveries SET status = 'failed', last_error = COALESCE($2, last_
 // ReopenWebhookDelivery puts a settled delivery back to pending, for a manual
 // redelivery. Its attempts are kept: the next is numbered after them.
 func ReopenWebhookDelivery(ctx context.Context, db orm.Context, id string) error {
-	_, err := db.Exec(ctx, `UPDATE webhook_deliveries SET status = 'pending', completed_at = NULL WHERE id = $1`, id)
+	res, err := db.Exec(ctx, `UPDATE webhook_deliveries
+SET status = 'pending', completed_at = NULL, dispatch_generation = dispatch_generation + 1, dispatch_pending = true
+WHERE id = $1 AND status <> 'pending' AND NOT dispatch_pending`, id)
 	if err != nil {
 		return fmt.Errorf("reopen webhook delivery: %w", err)
 	}
-	return nil
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return svcerr.FailedPrecondition("the delivery is still in flight")
+	}
+	return err
 }
 
 // UnreopenWebhookDelivery undoes ReopenWebhookDelivery when the redelivery's
@@ -159,6 +166,32 @@ func UnreopenWebhookDelivery(ctx context.Context, db orm.Context, id string, sta
 		return fmt.Errorf("unreopen webhook delivery: %w", err)
 	}
 	return nil
+}
+
+// ListWebhookDispatches returns durable redelivery intents not yet acknowledged.
+func ListWebhookDispatches(ctx context.Context, db orm.Context, limit int) ([]*core.WebhookDelivery, error) {
+	rows, err := db.Query(ctx, `SELECT `+webhookDeliveryColumns+` FROM webhook_deliveries WHERE dispatch_pending ORDER BY id LIMIT $1`, limit)
+	if err != nil { return nil, err }
+	defer rows.Close()
+	var out []*core.WebhookDelivery
+	for rows.Next() {
+		d, err := scanWebhookDelivery(rows)
+		if err != nil { return nil, err }
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// AckWebhookDispatch clears only the intent whose workflow was accepted.
+func AckWebhookDispatch(ctx context.Context, db orm.Context, id string, generation int64) error {
+	_, err := db.Exec(ctx, `UPDATE webhook_deliveries SET dispatch_pending = false WHERE id = $1 AND dispatch_generation = $2`, id, generation)
+	return err
+}
+
+// FailWebhookDeliveryGeneration settles only this generation, never a later redelivery.
+func FailWebhookDeliveryGeneration(ctx context.Context, db orm.Context, id string, generation int64, reason string, at time.Time) error {
+	_, err := db.Exec(ctx, `UPDATE webhook_deliveries SET status = 'failed', last_error = COALESCE($3, last_error), completed_at = $4 WHERE id = $1 AND dispatch_generation = $2 AND status = 'pending'`, id, generation, nullString(reason), at)
+	return err
 }
 
 // WebhookDeliveryExtra carries fields on WebhookDelivery that are NOT columns.

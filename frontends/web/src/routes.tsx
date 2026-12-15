@@ -249,6 +249,8 @@ const GtmSignalsPage = lazyRoute(
   () => import('./components/Gtm/Signals/SignalsPage'), 'SignalsPage')
 const GtmOverviewPage = lazyRoute(
   () => import('./components/Gtm/Overview/OverviewPage'), 'OverviewPage')
+const GtmInboxPage = lazyRoute(
+  () => import('./components/Gtm/Inbox/InboxPage'), 'InboxPage')
 const GtmSettingsPage = lazyRoute(
   () => import('./components/Gtm/Settings/SettingsPage'), 'GtmSettingsPage')
 const GtmApprovalsPage = lazyRoute(
@@ -1076,7 +1078,8 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: InboxPage,
   })
 
-  // GTM: the Overview (`/gtm`), strategies (with the strategy library,
+  // GTM: the Overview (`/gtm`), sent emails that need a response
+  // (`/gtm/inbox`), strategies (with the strategy library,
   // `?view=library`), campaigns, the calendar, channels, positioning and
   // facts, and settings (with approvals,
   // `/gtm/settings/approvals`). Each page asks the org gate itself
@@ -1087,6 +1090,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     path: '/gtm',
     component: GtmOverviewPage,
   })
+  const gtmInboxRoute = createRoute({ getParentRoute: authParent, path: '/gtm/inbox', component: GtmInboxPage })
   const gtmStrategyRoute = createRoute({ getParentRoute: authParent, path: '/gtm/strategy', component: GtmStrategyPage })
   const gtmChannelsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/channels', component: GtmChannelsPage })
   const gtmIdeasRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas', component: () => <Navigate to={gtmPath('strategy')} replace /> })
@@ -1098,7 +1102,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   const gtmSignalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/signals', component: GtmSignalsPage })
   const gtmApprovalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings/approvals', component: GtmApprovalsPage })
   const gtmSettingsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings', component: GtmSettingsPage })
-  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
+  const gtmRoutes = [gtmIndexRoute, gtmInboxRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;

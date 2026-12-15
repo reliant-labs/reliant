@@ -9,6 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
@@ -72,7 +74,8 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 
 	req := func() *pb.StartRunRequest {
 		return &pb.StartRunRequest{
-			Workflow: "builtin://agent", EndUser: "cust-1",
+			Workflow: "triage", EndUser: "cust-1",
+			Compute: &pb.Compute{Target: &pb.Compute_NoMachine{NoMachine: true}},
 			Metadata: map[string]string{"ticket": "T-9"}, IdempotencyKey: proto.String("start-T-9"),
 		}
 	}

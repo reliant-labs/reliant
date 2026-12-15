@@ -95,11 +95,13 @@ type WebhookDelivery struct {
 	LastAttemptAt  *time.Time
 	CreatedAt      time.Time
 	CompletedAt    *time.Time
+	DispatchGeneration int64
 }
 
 // WebhookDeliveryAttempt is one HTTP attempt of a delivery.
 type WebhookDeliveryAttempt struct {
 	DeliveryID  string
+	DispatchGeneration int64
 	Attempt     int
 	AttemptedAt time.Time
 	// StatusCode is the response's; nil when no response came (a refused or

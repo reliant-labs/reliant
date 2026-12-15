@@ -91462,7 +91462,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -91771,7 +91770,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Backoff",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -92285,9 +92283,7 @@
       "field": "Projects",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/coverage_source.Projects",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -93936,7 +93932,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -95118,7 +95113,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -96807,7 +96801,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -96962,7 +96955,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [

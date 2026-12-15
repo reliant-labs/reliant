@@ -31,6 +31,9 @@ type Secrets interface {
 
 // Deliveries is the delivery log.
 type Deliveries interface {
+	ListWebhookDispatches(ctx context.Context, limit int) ([]*core.WebhookDelivery, error)
+	AckWebhookDispatch(ctx context.Context, id string, generation int64) error
+	FailWebhookDeliveryGeneration(ctx context.Context, id string, generation int64, reason string, at time.Time) error
 	EnsureWebhookDelivery(ctx context.Context, d *core.WebhookDelivery) (bool, error)
 	LoadWebhookDelivery(ctx context.Context, id string) (*core.WebhookDelivery, error)
 	RecordWebhookDeliveryAttempt(ctx context.Context, a core.WebhookDeliveryAttempt) (int, error)

@@ -51,4 +51,8 @@ type Options struct {
 	// started. reliant.engine.v1's StartRun admits the run's org here
 	// (internal/engineadmission).
 	Admit func(ctx context.Context) error
+
+	// Prepare resolves mutable launch state only for a new start, after keyed
+	// replay/conflict resolution. It returns the launch options and workflow.
+	Prepare func(context.Context, Options) (Options, string, error)
 }
