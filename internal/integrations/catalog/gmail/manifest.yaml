@@ -116,7 +116,9 @@ connection:
 # Attachments by reference: the tools that send or draft mail take each
 # attachment's chat attachment_id where Google takes the base64 content, and
 # the executor reads the bytes server-side (params.from_attachment), so file
-# contents never pass through the model. Reading is attachment.get below:
+# contents never pass through the model. A file on the machine (a report the
+# agent wrote) becomes an attachment id through the attach_file tool, which
+# stores it server-side the same way. Reading is attachment.get below:
 # Google's server has no tool that downloads an attachment.
 #
 # Scopes: Google's server needs gmail.readonly, gmail.compose and

@@ -158,8 +158,8 @@ func (r *resolver) resolve(ctx context.Context, obj map[string]any, prop string,
 	switch {
 	case errors.Is(err, httpaction.ErrAttachmentNotFound):
 		return &paramRefusal{fmt.Sprintf("%s: no attachment %q is available to this call, so nothing was sent. "+
-			"Use an attachment id from this conversation: a file the user attached, or one a tool saved "+
-			"(gmail__attachment_get, generate_image…).", provider, id)}
+			"Use an attachment id from this conversation: a file the user attached, a file on the machine "+
+			"(attach_file turns one into an id), or one a tool saved (gmail__attachment_get, generate_image…).", provider, id)}
 	case errors.Is(err, httpaction.ErrAttachmentTooLarge) && capped < limit:
 		return &paramRefusal{r.overBudget(id)}
 	case errors.Is(err, httpaction.ErrAttachmentTooLarge):
