@@ -88,6 +88,9 @@ _nats = fw.Workload {
     image = "canary-nats"
     build = forge.DockerBuild {dockerfile = "deploy/auth-canary/nats.Dockerfile", context = "deploy/auth-canary"}
     ports = [fw.Port {name = "client", port = 4222}]
+    # Neither server speaks HTTP: forge's default /readyz probe would fail
+    # them forever, so they are probed by TCP connect.
+    probes = fw.Probes {tcp = True, port = 4222}
     resources = _size(125)
     runtime = forge.OnHosted {}
 }
@@ -98,6 +101,7 @@ _temporal = fw.Workload {
     image = "canary-temporal"
     build = forge.DockerBuild {dockerfile = "deploy/auth-canary/temporal.Dockerfile", context = "deploy/auth-canary"}
     ports = [fw.Port {name = "grpc", port = 7233}]
+    probes = fw.Probes {tcp = True, port = 7233, initialDelaySeconds = 5}
     resources = _size(250)
     runtime = forge.OnHosted {}
 }
