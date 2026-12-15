@@ -18,9 +18,8 @@ built from its upstream image into the org registry (deploy/auth-canary/).
 No worker, gateway, daemons or product control plane: chats do not run here.
 
 IDENTITY. deploy/kcl/identity.k on the control plane's shared identity
-deployment (forge.OnHosted), plus what only this rehearsal needs: open signup
-and Google and GitHub through throwaway OAuth clients whose ids and secrets
-are names in this env's secret store, set by a person. No pass_tokens.
+deployment (forge.OnHosted): password sign-in. Google and GitHub wait on the
+prod control plane's identity v2 switch (see _identity). No pass_tokens.
 """
 
 import forge
@@ -117,20 +116,15 @@ _web = forge.Frontend {
     runtime = forge.OnHosted {}
 }
 
-_identity = idn.for_env("auth-canary", forge.OnHosted {}) | {
-    signup = "open"
-    methods = ["password"]
-    social = [
-        forge.IdentityGoogle {
-            client_id = forge.ManagedSecret {name = "CANARY_GOOGLE_CLIENT_ID"}
-            client_secret = forge.ManagedSecret {name = "CANARY_GOOGLE_CLIENT_SECRET"}
-        }
-        forge.IdentityGitHub {
-            client_id = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_ID"}
-            client_secret = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_SECRET"}
-        }
-    ]
-}
+# Password sign-in only, for now. The prod control plane refuses social
+# sign-in (no public /idps/callback) and open signup (no identity mail) until
+# its identity v2 switch is on (control-plane deploy/kcl/prod/identity.k,
+# IDENTITY_V2_ENABLED). Rehearsal step 2 (Google, GitHub) waits on it; restore
+# then:
+#     signup = "open"
+#     social = [forge.IdentityGoogle {client_id = forge.ManagedSecret {name = "CANARY_GOOGLE_CLIENT_ID"}, client_secret = forge.ManagedSecret {name = "CANARY_GOOGLE_CLIENT_SECRET"}},
+#               forge.IdentityGitHub {client_id = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_ID"}, client_secret = forge.ManagedSecret {name = "CANARY_GITHUB_CLIENT_SECRET"}}]
+_identity = idn.for_env("auth-canary", forge.OnHosted {})
 
 output = forge.render(forge.Bundle {
     project = "reliant"

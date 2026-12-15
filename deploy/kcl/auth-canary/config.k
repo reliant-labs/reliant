@@ -35,6 +35,11 @@ api_server_config: config_gen.ApiServerConfig = {
     auth_provider_url = SUPABASE_URL
     auth_provider_key = SUPABASE_PUBLISHABLE_KEY
     mcp_oauth_issuers = _mcp_issuers
+    # Rehearsal step 1 signs synthetic people up on the broker. The identity
+    # declares no signup policy (open signup needs identity mail, which the
+    # prod control plane has not switched on), so the broker's own switch
+    # serves POST /auth/register.
+    auth_self_signup = True
     # The platform's router is the one proxy in front of the API.
     trusted_proxy_hops = 1
     handoff_redirects = idn.DESKTOP_HANDOFF_REDIRECTS
