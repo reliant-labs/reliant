@@ -102,6 +102,12 @@ export interface ChatSearch {
   results: ChatSearchHit[];
   /** A server search is in flight. */
   isLoading: boolean;
+  /**
+   * The server search failed or timed out, so `results` are the title
+   * matches over the scope's chat list alone: say so, rather than pass them
+   * off as the full search.
+   */
+  titleOnly: boolean;
 }
 
 /**
@@ -140,5 +146,5 @@ export function useChatSearch(scope: string | null, query: string, enabled = tru
     if (searchesServer && !failed) return serverHits ?? [];
     return titleMatches(chats, term);
   }, [term, chats, searchesServer, failed, serverHits]);
-  return { results, isLoading: searchesServer && search.isFetching };
+  return { results, isLoading: searchesServer && search.isFetching, titleOnly: searchesServer && failed };
 }
