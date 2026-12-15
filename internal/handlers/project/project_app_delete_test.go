@@ -399,3 +399,44 @@ func TestDeleteProject_DeletesTheAppsItOwns(t *testing.T) {
 		})
 	}
 }
+
+// An app the project owns by its stored link is kept when another live
+// project of the org still names it (one owner, any number of namers):
+// deleting the owner must not delete an app someone still deploys from code.
+func TestDeleteProject_KeepsAnOwnedAppAnotherProjectNames(t *testing.T) {
+	for _, purge := range []bool{false, true} {
+		t.Run(fmt.Sprint("purge=", purge), func(t *testing.T) {
+			f := newDeleteAuthFixture(t)
+			f.withApps()
+			ctx := context.Background()
+			org, other := deleteOrg, "other-"+f.project
+			require.NoError(t, f.repo.CreateProject(ctx, &db.Project{ID: other, UserID: f.admin, OrgID: &org, Name: "other",
+				Path: "/home/admin/" + other, CreatedAt: deleteNow, UpdatedAt: deleteNow, LastActive: deleteNow}))
+			require.NoError(t, f.repo.CreateRepo(ctx, &core.Repo{ID: "root-" + other, ProjectID: other, Name: other, CreatedAt: deleteNow, UpdatedAt: deleteNow}))
+			require.NoError(t, f.repo.SetRepoForgeApps(ctx, "root-"+other, []core.RepoForgeApp{{Subpath: "", Name: "doomed-app"}}, true))
+			_, err := f.repo.ORM().Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project) VALUES
+				(?0, 'doomed-app', ?1, 'checkout', false)`, org, f.project).Exec(ctx)
+			require.NoError(t, err)
+			cp := &appsCP{admins: map[string]bool{f.owner: true}, sched: map[string]string{}, purged: map[string]bool{}}
+			svc, m := f.appsService(cp)
+			owner := as(m, f.owner, auth.CredentialSession, "")
+			var apps []*reliantv1.ProjectAppDeletion
+			want := "doomed-app=HELD_BY_ANOTHER_PROJECT,doomed-tools=SCHEDULED"
+			if purge {
+				resp, err := svc.PurgeProjectNow(owner, connect.NewRequest(&reliantv1.PurgeProjectNowRequest{ProjectId: f.project, ConfirmName: "doomed"}))
+				require.NoError(t, err)
+				svc.WaitForPurges()
+				apps = resp.Msg.AppDeletions
+				want = "doomed-app=HELD_BY_ANOTHER_PROJECT,doomed-tools=PURGING"
+			} else {
+				resp, err := f.delete(svc, owner, false)
+				require.NoError(t, err)
+				apps = resp.AppDeletions
+			}
+			assert.Equal(t, want, appStatuses(apps))
+			for _, call := range cp.calls {
+				assert.NotContains(t, call, "doomed-app", "another live project names it")
+			}
+		})
+	}
+}
