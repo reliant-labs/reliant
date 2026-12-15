@@ -131,7 +131,8 @@ Windows), the runtime:
    exec would end its session), just as running work left at the drain's end
    does. This departs from the design's D6 ("user-owned machines are never
    blocked", forge `docs/proposals/self-upgrade.md`) for daemons whose owner
-   opted into auto-update (D7): **owner decision, 2026-12-09**, the 30-minute
+   opted into auto-update (D7): **owner decision, 2026-12-09** (re-confirmed
+   2026-12-15), the 30-minute
    default applies to every daemon started with `--auto-update`, so a busy
    one refuses new work for at most 10 minutes per attempt while running
    commands finish, then installs.
