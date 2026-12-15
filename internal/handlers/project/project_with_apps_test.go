@@ -391,3 +391,92 @@ func TestListProjectsWithApps_HostedAppsUnreadable(t *testing.T) {
 		})
 	}
 }
+
+// Every hosted app belongs to a project: an app a listed project owns by its
+// stored link is listed under it (owns), with repo_id "" when no forge.yaml
+// of it names the app, and is no longer an app without code; a deleted
+// project's owned app leaves the list with it; a link of a project in
+// another org is no link; and a caller who cannot read the org's apps
+// learns none from a link.
+func TestListProjectsWithApps_OwnedApps(t *testing.T) {
+	f, repo := newWithAppsFixture(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	org := viewertest.OrgID
+	trashID := "trash-" + f.ForkID
+	if err := repo.CreateProject(ctx, &db.Project{ID: trashID, UserID: f.ViewerID, OrgID: &org, Name: "Trash",
+		Path: "/home/" + f.ViewerID + "/trash", CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.ORM().Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project) VALUES
+		(?0, 'orphan', ?1, 'created', true), (?0, 'shop', ?2, 'remote', false), (?0, 'trash-app', ?3, 'created', true),
+		(?0, 'foreign-app', ?4, 'name', false)`, org, f.ForkID, f.ProjectID, trashID, f.ElsewhereID).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	hosted := append(append([]controlplane.HostedApp{}, f.Apps...),
+		controlplane.HostedApp{Name: "orphan", CreatedAt: now, Sources: []controlplane.HostedAppSource{
+			{Remote: "github.com/viewer/shop", Subpath: "apps/orphan", LastSeenAt: now}}},
+		controlplane.HostedApp{Name: "trash-app", CreatedAt: now},
+		controlplane.HostedApp{Name: "foreign-app", CreatedAt: now})
+	service := func(apps HostedApps) *Service {
+		o := repo.ORM()
+		return NewTestProject(t, WithProjectDeps(Deps{
+			Logger: testkit.Logger(t), Config: &config.Config{},
+			Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo),
+			ProjectRows: store.NewProjectExtStore(o), Machines: store.NewDaemonExtStore(o), Repos: store.NewRepoExtStore(o),
+			Lookups: store.NewProjectExtStore(o), Installs: store.NewProjectDaemonExtStore(o),
+			Detachments: store.NewProjectDaemonDetachmentExtStore(o), ProjectConfigs: store.NewProjectConfigExtStore(o),
+			Ledger: store.NewProjectOrgMoveExtStore(o), Purges: projectpurge.New(projectpurge.Deps{DB: o}),
+			Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(o), Orgs: f.Membership, Apps: apps,
+			AppLinks: store.NewProjectHostedAppLinkExtStore(o),
+		}))
+	}
+	svc := service(&fakeHostedApps{apps: hosted})
+	if _, err := svc.DeleteProject(f.Viewer, connect.NewRequest(&reliantv1.DeleteProjectRequest{ProjectId: trashID})); err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := listWithApps(t, svc, f.Viewer, "viewer-token", &org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := byProjectID(resp)
+	owns := func(p *reliantv1.ProjectWithApps) string {
+		var parts []string
+		for _, a := range p.GetApps() {
+			parts = append(parts, fmt.Sprintf("%s:%v:%q", a.GetName(), a.GetOwns(), a.GetRepoId()))
+		}
+		return strings.Join(parts, ",")
+	}
+	if links := appLinks(got[f.ForkID]); links != "shop@:NAME,orphan@:SOURCE" {
+		t.Fatalf("the fork's apps %s, want its owned app linked by its own remote", links)
+	}
+	if o := owns(got[f.ForkID]); o != `shop:false:"repo-`+f.ForkID+`",orphan:true:""` {
+		t.Fatalf("the fork's apps %s", o)
+	}
+	if h := got[f.ForkID].GetApps()[1].GetHosted(); h.GetName() != "orphan" {
+		t.Fatalf("the owned app's hosted %+v", h)
+	}
+	if links := appLinks(got[f.ProjectID]); links != "shop@:SOURCE,draft@tools:NOT_HOSTED,site@web:NAME" {
+		t.Fatalf("the shared project's apps %s, want no extra row for the app it names and owns", links)
+	}
+	if a := got[f.ProjectID].GetApps()[0]; a.GetName() != "shop" || !a.GetOwns() {
+		t.Fatalf("the shared project's shop %+v, want it owned", a)
+	}
+	var unlinked []string
+	for _, a := range resp.GetUnlinkedApps() {
+		unlinked = append(unlinked, a.GetName())
+	}
+	if strings.Join(unlinked, ",") != "secret-app,foreign-app" {
+		t.Fatalf("unlinked %v: want the private project's app, and the app linked to a project of another org", unlinked)
+	}
+
+	// No deploy:read: nothing is learnt from a link.
+	resp, err = listWithApps(t, service(&fakeHostedApps{err: fmt.Errorf("%w: denied", controlplane.ErrHostedAppsDenied)}), f.Viewer, "viewer-token", &org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := owns(byProjectID(resp)[f.ForkID]); o != `shop:false:"repo-`+f.ForkID+`"` {
+		t.Fatalf("the fork's apps without deploy:read %s", o)
+	}
+}

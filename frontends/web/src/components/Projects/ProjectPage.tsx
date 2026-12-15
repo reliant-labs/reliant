@@ -46,7 +46,7 @@ import { orgFreePath } from "@/lib/paths/org";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import { toast } from "@/lib/toast-manager";
 import { cn } from "@/lib/utils";
-import { linkLabel, type AppChipModel, type CatalogCheckout, type ProjectCatalogRow } from "@/services/projects/catalog";
+import { hasNoCodeYet, linkLabel, type AppChipModel, type CatalogCheckout, type ProjectCatalogRow } from "@/services/projects/catalog";
 import { openNewChat } from "@/store/openChat";
 import { useProjectStore, type Project } from "@/store/projectStore";
 
@@ -373,7 +373,9 @@ function CodePanel({ row }: { row: ProjectCatalogRow }) {
   return (
     <Panel title="Code" testId="project-code">
       {row.repos.length === 0 ? (
-        <PanelNote>{row.shared ? "Its repositories are its owner’s." : row.project.path || "No repository found yet."}</PanelNote>
+        <PanelNote>
+          {row.shared ? "Its repositories are its owner’s." : hasNoCodeYet(row) ? "No code on a machine yet." : row.project.path || "No repository found yet."}
+        </PanelNote>
       ) : (
         <ul className="divide-y divide-border-subtle">
           {row.repos.map((repo) => {
