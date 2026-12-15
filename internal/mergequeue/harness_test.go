@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/mergequeue/ghport"
 	"github.com/reliant-labs/reliant/internal/mergequeue/gitport"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -40,7 +41,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-var _ mergequeue.Store = (*db.Repo)(nil)
+var _ mergequeue.Store = pipelinestore.Repo{}
 
 const (
 	testOrg     = "org-1"
@@ -57,7 +58,7 @@ const (
 type fixture struct {
 	t    *testing.T
 	ctx  context.Context
-	db   *db.Repo
+	db   pipelinestore.Repo
 	raw  *sql.DB
 	g    *fakegithub.GitHub
 	r    *fakegithub.Repo
@@ -77,8 +78,9 @@ type testPR struct {
 func newFixture(t *testing.T, mode core.PipelineRepoMode) *fixture {
 	t.Helper()
 	ctx := t.Context()
-	repo, raw, cleanup := db.SetupTestDBWithRawDB(t)
+	facade, raw, cleanup := db.SetupTestDBWithRawDB(t)
 	t.Cleanup(cleanup)
+	repo := pipelinestore.WithRepo(facade)
 	g := fakegithub.New(t)
 	r := g.NewRepo("acme/widgets")
 	r.Commit("main", "base", map[string]string{"README.md": "widgets\n", "shared.txt": "one\n"})

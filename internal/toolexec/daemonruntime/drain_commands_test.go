@@ -42,7 +42,7 @@ func TestEveryRegisteredCommandHasADrainClass(t *testing.T) {
 func TestDrainHoldsWorkAndAdmitsTheRest(t *testing.T) {
 	var u upgradeDrain
 	u.draining = true
-	for _, held := range []string{"exec.run", "exec.bg_start", "mcp.call_tool", "git.clone", "worktree.create", "forge.deploy_start"} {
+	for _, held := range []string{"exec.prepare", "exec.run", "exec.bg_start", "mcp.call_tool", "git.clone", "worktree.create", "forge.deploy_start"} {
 		assert.False(t, u.beginCommand(held), "%s starts work: held", held)
 	}
 	for _, admitted := range []string{"terminal.create", "fs.read_file", "fs.get_tree", "worktree.git_status", "forge.project_name", "project.code_presence", "exec.bg_kill"} {

@@ -68,6 +68,17 @@ func TestDaemonAttachmentUpgrade(t *testing.T) {
 		return got.State == want.State && got.Detail == want.Detail && got.Deadline.Equal(want.Deadline)
 	}
 
+	// An old writer omits every new column: the migration's defaults must
+	// expose no restart independently of the new upsert's explicit reset.
+	_, err := rawDB.Exec(`INSERT INTO daemon_attachment (daemon_id, user_id, source)
+		VALUES ($1, $2, $3)`, daemonID, userID, DaemonAttachmentSourceInbound)
+	if err != nil {
+		t.Fatalf("old-writer insert: %v", err)
+	}
+	if got := readAll(); got != (DaemonUpgrade{}) {
+		t.Fatalf("migration defaults = %+v, want none", got)
+	}
+
 	attach()
 	if got := readFresh(); got != (DaemonUpgrade{}) {
 		t.Fatalf("upgrade of a new lease = %+v, want none", got)

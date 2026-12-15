@@ -1566,30 +1566,18 @@ func (d *daemonClient) receiveSession(
 func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySession, msg *reliantv1.ServerMessage) error {
 	if isActivity(msg) {
 		d.upgrade.markActivity() // an auto-update waits for a quiet moment
+		if isTerminalActivity(msg) {
+			d.upgrade.markTerminalActivity() // and even an overdue one for idle terminals
+		}
 	}
 	switch m := msg.Message.(type) {
 	case *reliantv1.ServerMessage_ToolRequest:
 		if m.ToolRequest == nil {
 			return nil
 		}
-		// Draining for a restart: refused unrun, before it is recorded, so
-		// the same request id runs normally once the daemon is back.
-		if d.upgrade.refusing() {
-			d.refuseForUpgrade(s, m.ToolRequest)
-			return nil
+		if run := d.prepareToolRequest(s, m.ToolRequest); run != nil {
+			go run()
 		}
-		// Recorded before the goroutine starts, so a status question that
-		// arrives right behind the request already finds it running. A
-		// request id this daemon already ran is never run again
-		// (result_once.go).
-		if known, fresh := d.results.begin(m.ToolRequest.RequestId); !fresh {
-			d.answerRepeatedRequest(s, m.ToolRequest.RequestId, known)
-			return nil
-		}
-		if s != nil && m.ToolRequest.RequestId != "" {
-			s.inFlight.Add(1) // until a gateway acknowledges the result
-		}
-		go d.executeTool(s, m.ToolRequest)
 		return nil
 
 	case *reliantv1.ServerMessage_ToolResultAck:
@@ -2265,6 +2253,37 @@ func commandDispatchContext(req *reliantv1.DaemonCommandRequest) context.Context
 	return otel.GetTextMapPropagator().Extract(context.Background(), propagation.MapCarrier(req.GetTraceContext()))
 }
 
+// prepareToolRequest registers fresh work before dispatch. The restart guard
+// and drain transition use the same lock, so neither can miss an accepted chat.
+// The returned execution owns the registration, including all early returns.
+func (d *daemonClient) prepareToolRequest(s *gatewaySession, req *reliantv1.ToolRequest) func() {
+	var chatContext struct {
+		ChatID string `json:"chat_id"`
+	}
+	_ = json.Unmarshal([]byte(req.GetContextJson()), &chatContext)
+	d.upgrade.mu.Lock()
+	if d.upgrade.draining {
+		d.upgrade.mu.Unlock()
+		d.refuseForUpgrade(s, req)
+		return nil
+	}
+	known, fresh := d.results.begin(req.RequestId)
+	if !fresh {
+		d.upgrade.mu.Unlock()
+		d.answerRepeatedRequest(s, req.RequestId, known)
+		return nil
+	}
+	end := d.chatCalls.begin(chatContext.ChatID)
+	d.upgrade.mu.Unlock()
+	if s != nil && req.RequestId != "" {
+		s.inFlight.Add(1) // until a gateway acknowledges the result
+	}
+	return func() {
+		defer end()
+		d.executeTool(s, req)
+	}
+}
+
 func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest) {
 	if req == nil {
 		return
@@ -2335,9 +2354,6 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	// while it is still working (idle_reclaim.go).
 	if chatID, ok := contextMap["chat_id"].(string); ok {
 		noteChatActivity(chatID)
-		// Counted while it runs: an owner's restart that would pause it
-		// is refused unless it says so (upgrade_owner.go).
-		defer d.chatCalls.begin(chatID)()
 	}
 	// Admitted where the call works, before it does anything: it holds only
 	// that worktree, and a worktree being retired refuses it.

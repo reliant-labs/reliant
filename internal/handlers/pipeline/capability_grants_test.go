@@ -19,7 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/pipeline"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants/grantstest"
-	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -29,11 +29,11 @@ import (
 // revokes none of them.
 func TestCapabilityGrantsListAndRevoke(t *testing.T) {
 	e := newEnv(t, true)
-	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(e.repo.ORM()), Cards: e.repo})
+	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(e.repo.ORM()), Cards: pipelinestore.WithRepo(e.repo)})
 	require.NoError(t, err)
 	svc := pipeline.NewTestPipeline(t, pipeline.WithPipelineDeps(pipeline.Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{}, Pipeline: &configv1.PipelineConfig{Enabled: true},
-		Store: rowreads.WithRepo(e.repo), Grants: g,
+		Store: pipelinestore.WithRepo(e.repo), Grants: g,
 	}))
 	f := grantstest.Seed(t, e.repo, adminID, org, "p-ada")
 	meta, _ := json.Marshal(core.CapabilityGrantRequest{Kind: core.ApprovalKindPipelineCapabilityGrant,

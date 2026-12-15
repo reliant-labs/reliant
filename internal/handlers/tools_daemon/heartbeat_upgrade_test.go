@@ -7,6 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -83,6 +87,52 @@ func TestRecordUpgrade(t *testing.T) {
 	var payload map[string]string
 	require.NoError(t, json.Unmarshal(hub.events[0].Payload.Data, &payload))
 	assert.Equal(t, map[string]string{"type": daemonListRefetchType, "daemon_id": "daemon-1"}, payload)
+}
+
+// Persisted upgrade metadata is private to its owner, including after a
+// foreign registration attempts to take over the owner's daemon ID.
+func TestUpgradeMetadataTenantIsolation(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	deadline := time.Date(2026, 12, 10, 20, 44, 51, 0, time.UTC)
+	users := []string{"upgrade-owner-a", "upgrade-owner-b"}
+	daemons := []string{"upgrade-daemon-a", "upgrade-daemon-b"}
+	for i, user := range users {
+		seedDaemon(t, repo, user, daemons[i], true)
+		require.NoError(t, store.SetDaemonAttachmentUpgrade(ctx, repo.ORM(), daemons[i], db.DaemonUpgrade{
+			State: "updating", Detail: "private to " + user, Deadline: deadline.Add(time.Duration(i) * time.Minute),
+		}))
+	}
+	registry := newDaemonRegistry(t, rowreads.WithRepo(repo), nil)
+	check := func() {
+		t.Helper()
+		for i, user := range users {
+			fresh, err := repo.ListFreshDaemonAttachmentsForUser(ctx, user, time.Minute)
+			require.NoError(t, err)
+			require.Len(t, fresh, 1)
+			assert.Equal(t, daemons[i], fresh[0].DaemonID)
+			assert.Equal(t, "private to "+user, fresh[0].Upgrade.Detail)
+			assert.True(t, fresh[0].Upgrade.Deadline.Equal(deadline.Add(time.Duration(i)*time.Minute)))
+			list, err := registry.ListDaemons(userCtx(user), connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
+			require.NoError(t, err)
+			require.Len(t, list.Msg.GetDaemons(), 1)
+			got := list.Msg.GetDaemons()[0]
+			assert.Equal(t, daemons[i], got.GetDaemonId())
+			require.NotNil(t, got.GetUpgrade())
+			assert.Equal(t, "private to "+user, got.GetUpgrade().GetDetail())
+			assert.Equal(t, deadline.Add(time.Duration(i)*time.Minute).UnixMilli(), got.GetUpgrade().GetDeadlineUnixMs())
+			assert.Equal(t, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_UPDATING, got.GetUpgrade().GetState())
+		}
+	}
+	check()
+	gateway := newTestServiceWithLeases(rowreads.WithRepo(repo), store.NewDaemonAttachmentExtStore(repo.ORM()), nil)
+	t.Cleanup(gateway.Close)
+	out, err := gateway.RegisterOutboundConnection(ctx, users[1], daemons[0], "10.0.0.1", 9190,
+		&reliantv1.DaemonRegister{Hostname: "foreign", Platform: "linux"}, nil, nil, MachineOrg{})
+	require.Nil(t, out)
+	require.Equal(t, connect.CodePermissionDenied, svcerr.Code(err))
+	check()
 }
 
 // A state this gateway has no name for is stored as none, not guessed at.

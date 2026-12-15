@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	llmtools "github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
 )
@@ -55,6 +56,26 @@ func TestOwnerRestartRefusedWhileOtherChatsRun(t *testing.T) {
 	assert.Equal(t, []daemonstate.ChatCalls{{ChatID: "chat-other", Calls: 1}}, rec.Upgrade.Chats, "the requesting chat's own call does not count")
 	assert.Contains(t, rec.Upgrade.Detail, "--interrupting-chats")
 	assert.True(t, rec.RestartGuard, "the record says this daemon guards restarts")
+}
+
+// Hold the accepted execution before dispatch, without relying on scheduling.
+func TestOwnerRestartRefusedBeforeAcceptedToolStarts(t *testing.T) {
+	d, dataDir, stopped := personsTestDaemon(t, time.Hour)
+	s := useTestSession(d, 16)
+	run := d.prepareToolRequest(s, &reliantv1.ToolRequest{
+		RequestId: "accepted", ToolName: "unknown-test-tool", ContextJson: `{"chat_id":"chat-other"}`,
+	})
+	require.NotNil(t, run)
+	assert.Equal(t, []daemonstate.ChatCalls{{ChatID: "chat-other", Calls: 1}}, d.chatCalls.others(""))
+	d.ownerRestartRequested(context.Background(), daemonstate.RestartRequest{ID: "before-dispatch", Drain: true})
+	assert.False(t, d.upgrade.refusing())
+	assert.False(t, stopped.Load())
+	rec, err := daemonstate.Read(dataDir)
+	require.NoError(t, err)
+	require.NotNil(t, rec.Upgrade)
+	assert.Equal(t, daemonstate.UpgradeRefused, rec.Upgrade.State)
+	run()
+	assert.Empty(t, d.chatCalls.others(""), "completion releases the admission")
 }
 
 // The requesting chat's own calls alone do not stop it, and a request that

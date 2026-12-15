@@ -36,6 +36,7 @@ const (
 // drainCommandClass classifies every registered daemon command type.
 var drainCommandClass = map[string]drainClass{
 	// Work: runs a process or a tool, or is long and writes as it goes.
+	"exec.prepare":              drainHolds,
 	"exec.run":                  drainHolds,
 	"exec.bg_start":             drainHolds,
 	"mcp.call_tool":             drainHolds,

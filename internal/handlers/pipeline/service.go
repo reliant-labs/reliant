@@ -21,8 +21,8 @@ import (
 )
 
 // Store is what the service reads and writes: the pipeline store layer and
-// the projects and GitHub access grants enrolment is decided from. *db.Repo
-// satisfies it.
+// the projects and GitHub access grants enrolment is decided from.
+// pipelinestore.Repo satisfies it.
 type Store interface {
 	GetProject(ctx context.Context, id string) (*core.Project, error)
 	FreshIntegrationAccessByLabel(ctx context.Context, userID, integrationID, label string, freshAfter time.Time) ([]core.IntegrationAccessGrant, error)
