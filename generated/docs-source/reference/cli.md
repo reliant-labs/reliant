@@ -30649,6 +30649,13 @@ brought to them.
 them) and leaves the workflow's other activations as they are. A named
 trigger that is already activated is brought to the flags, not duplicated.
 
+Where the runs execute is exactly one of --machine (one machine, by daemon id
+or hostname), --machine-pool (a machine pool, by name or id: each run goes to
+the member with the most free room, waking a suspended one, and waits when
+none is free; 'reliant machine pool ls' lists your pools) or --no-machine.
+Activating an existing activation with another of them moves it, so
+--trigger <name> --machine-pool <pool> rebinds that one activation to the pool.
+
 --placement-priority orders the activations' runs against every other run
 waiting for the same machine pool (higher first) and lets them use a pool's
 reserved slots when it is at least the pool's --reserved-min-priority. It
@@ -30691,7 +30698,8 @@ reliant trigger activate [flags]
 | `--acting-as` | `string` | - | Who GitHub writes speak as: app (the Reliant bot) or owner (default: app for a new activation, unchanged otherwise) |
 | `--connection` | `stringArray` | `[]` | Connection an integration listens through, as integration=connection-id (default: your default connection) |
 | `--hmac-secret-file` | `stringArray` | `[]` | Signing secret of a webhook trigger that declares hmac:, as trigger=path (path - reads standard input); repeatable |
-| `--machine` | `string` | - | Machine the runs execute on, by daemon id or hostname (or --no-machine) |
+| `--machine` | `string` | - | Machine the runs execute on, by daemon id or hostname (or --machine-pool, or --no-machine) |
+| `--machine-pool` | `string` | - | Machine pool the runs execute on, by name or id: each run goes to a member with room (or --machine, or --no-machine) |
 | `--max-running` | `uint32` | `0` | This activation's own cap on its running runs, over the workflow's concurrency.max_running; gives it its own capacity pool (0: back to the workflow's; default: unchanged) |
 | `--max-running-per-key` | `uint32` | `0` | This activation's own cap on the running runs of one concurrency key, over the workflow's concurrency.max_running_per_key (needs the workflow's key; 0: back to the workflow's; default: unchanged) |
 | `--message` | `string` | - | Prompt for a declared trigger that has none (not needed when the workflow runs no agent) |
@@ -30923,11 +30931,17 @@ pool, separate from the one the workflow's other activations share. Each is
 sent only when passed: 0 clears that cap back to the workflow's, and an
 omitted one keeps its value. Its queued firings move to the new pool in order.
 
-Given alone, --org-accounts-only, --placement-priority and the concurrency
-flags change only what they name and keep the rest of the stored definition,
-for an activation of a workflow's declared trigger too:
+--machine-pool moves the trigger's runs to a machine pool, by name or id
+('reliant machine pool ls' lists yours), in place of --daemon: each run goes
+to the member with the most free room, waking a suspended one, and waits
+when none is free.
+
+Given alone, --org-accounts-only, --placement-priority, --machine-pool and
+the concurrency flags change only what they name and keep the rest of the
+stored definition, for an activation of a workflow's declared trigger too:
 
   reliant trigger update pr-forge --max-running 4
+  reliant trigger update main-push --machine-pool gate
 
 ```
 reliant trigger update <id-or-name> [flags]
@@ -30942,6 +30956,7 @@ reliant trigger update <id-or-name> [flags]
 | `--daemon` | `string` | - | Daemon the runs execute on, by id or hostname (required) |
 | `--disabled` | `bool` | - | Pause the trigger (omit to leave its current state alone) |
 | `--interval` | `string` | - | Fire every interval, as a Go duration (e.g. 30m); at least 1m |
+| `--machine-pool` | `string` | - | Machine pool the runs execute on, by name or id, in place of --daemon (alone: changes only that) |
 | `--max-running` | `uint32` | `0` | This activation's own cap on its running runs, over the workflow's concurrency.max_running; gives it its own capacity pool (0: back to the workflow's; default: unchanged) |
 | `--max-running-per-key` | `uint32` | `0` | This activation's own cap on the running runs of one concurrency key, over the workflow's concurrency.max_running_per_key (needs the workflow's key; 0: back to the workflow's; default: unchanged) |
 | `--message` | `string` | - | The prompt each run starts from (required) |
