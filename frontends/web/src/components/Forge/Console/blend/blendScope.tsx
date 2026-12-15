@@ -62,6 +62,8 @@ export interface BlendScope {
   envNames: readonly string[];
   /** The org-wide read has not answered yet. */
   loading: boolean;
+  /** Whether the page's data comes from what is deployed (BlendOptions): false, the environment does not narrow it. */
+  needsDeploy: boolean;
 }
 
 /** The environment `?env=` names, as it is (DEFAULT_ENV when it names none). */
@@ -168,7 +170,7 @@ export function useBlendScope({ apps, mode }: Pick<BlendedPageProps, "apps" | "m
       search: (prev: Record<string, unknown>) => ({ ...prev, range: next === OVERVIEW_RANGE ? undefined : next }),
       replace: true,
     } as never);
-  return { mode, all: apps, only, setOnly, env, range, setRange, envNames, loading, ...blended };
+  return { mode, all: apps, only, setOnly, env, range, setRange, envNames, loading, needsDeploy, ...blended };
 }
 
 const names = (apps: readonly SeveralApp[]) => apps.map((candidate) => candidate.name).join(", ");
@@ -189,9 +191,11 @@ export function BlendNotes({ scope }: { scope: Pick<BlendScope, "undeployed" | "
 }
 
 /** A blended page's facts: "5 apps in prod", "One app in all environments". */
-export function blendFacts(scope: Pick<BlendScope, "shown" | "env" | "only">): string {
+export function blendFacts(scope: Pick<BlendScope, "shown" | "env" | "only"> & { needsDeploy?: boolean }): string {
   const count = scope.shown.length;
   const apps = scope.only ? "One app" : `${count} ${count === 1 ? "app" : "apps"}`;
+  // A page the environment does not narrow (Tests) names no environment.
+  if (scope.needsDeploy === false) return apps;
   return `${apps} in ${scope.env === ENV_ALL ? "all environments" : scope.env}`;
 }
 

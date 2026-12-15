@@ -155,23 +155,48 @@ Top to bottom, the one-app layout with every shown app in it:
 7. **Services**: the group's services strip (`OverviewServicesStrip` per app,
    tagged), linking to the blended Services page.
 
+## What shipped (2026-12-15)
+
+Every row of the table above is built as designed, with these differences:
+
+- **Mode name**: `severalModeOf` answers `blended` for every registered page
+  (`aggregate/registry.ts`); `sections` remains only for extension pages,
+  whose shape the console does not know. The old summary frame
+  (`AggregatePage`, `ProjectBreakdown`, `DrillDownHint`) is deleted.
+- **Tests pages ignore deployment** (`useBlendScope(props, { needsDeploy:
+  false })`): CI records runs before any release, so every app in scope is on
+  them, and an app with no runs is one muted line with the command to record
+  them.
+- **Activity** fans out per app and merges by time: the activity read's scope
+  names one project (only the delivery-insights scope takes `project_ids`).
+- **Environments and Domains** ignore the top bar's environment, as their
+  one-app pages do.
+- **Data** leaves out key-value stores and saved views (their components read
+  one app's console) and says so, pointing at each app's Data page.
+- **Secrets**: "Add secret" opens the chosen app's Secrets page in the
+  environment; the add dialog itself is local state of
+  `EnvPage/LiveSecretsSection.tsx` (a `?add=1` would open it directly).
+- **Observability** hands over to the org console carrying `?env=` (turned
+  into that environment across the group's apps) and `?only=` (the org
+  page's app filter); org Dashboards defaults to the group's apps.
+- **Preview**: `/forge-group-console-preview?case=<page>` (dev builds) renders
+  the real console for a fixture group of four apps (`fixtures/shop/
+  groupWorld.ts`, `multiApp.ts`); `e2e/group-console-shots.spec.ts` captures
+  every page (`GROUP_SHOTS=1`).
+
 ## Backend changes
 
-None is required for this work: every multi-project read it uses is already
-on the wire. Additive asks recorded for later (v1: add beside, never break):
+None was made: every multi-project read used is already on the wire. Additive
+asks recorded for later (v1: add beside, never break):
 
-- Observability: a `reliant.project` group-by key, so the per-app breakdown
-  of the requests strip is one read instead of one per app.
+- Observability: a `reliant.project` group-by key, so the Overview's per-app
+  requests breakdown is one read instead of one per app.
 - `ListDeployRuns` with `projects`, so running deploys are one read.
 - `GetProjectCost` with `projects` (or an org cost by project), so Usage is
   one read.
-- Delivery insights' activity feed: the web `DeliveryScope` type gains
-  `projectIds` (client-only; `QueryScope.project_ids` is accepted server-side
-  per cp#3957), no proto change.
-
-## Testing and preview
-
-Scoped vitest files per page family; `aggregatePages.test.tsx` and
-`severalProjectSections.test.tsx` updated for the `blended` mode. A
-multi-app fixture world (the shop pack told for several apps) renders a group
-in the `__preview__` pages, for screenshots against screenshot 2.
+- The activity feed's scope (`ActivityScope`) with `project_ids`, so Activity
+  is one read.
+- A coverage summary across projects (lowest-covered packages), so Tests ›
+  Coverage needs no per-app read.
+- `GetTestPortfolio` rows with a coverage trend, so the Overview's Tests card
+  can draw each app's sparkline.

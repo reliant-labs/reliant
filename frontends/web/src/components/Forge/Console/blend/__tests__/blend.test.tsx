@@ -94,6 +94,7 @@ describe("BlendNotes and facts", () => {
   it("states the apps and the environment", () => {
     expect(blendFacts({ shown: [{ ...app("a"), summary: undefined, envs: [] }, { ...app("b"), summary: undefined, envs: [] }], env: "prod", only: undefined })).toBe("2 apps in prod");
     expect(blendFacts({ shown: [], env: "all", only: "a" })).toBe("One app in all environments");
+    expect(blendFacts({ shown: [{ ...app("a"), summary: undefined, envs: [] }], env: "prod", only: undefined, needsDeploy: false })).toBe("1 app");
   });
 
   it("lists every app's environment names, prod first", () => {

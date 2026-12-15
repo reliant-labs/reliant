@@ -202,6 +202,8 @@ const DashboardsPreview = lazyRoute(
   () => import('./components/Forge/Observability/Dashboards/__preview__/DashboardsPreview'), 'default')
 const MetricsExplorerPreview = lazyRoute(
   () => import('./components/Forge/Observability/Metrics/__preview__/MetricsExplorerPreview'), 'default')
+const GroupConsolePreview = lazyRoute(
+  () => import('./components/Forge/Console/__preview__/GroupConsolePreview'), 'default')
 const ReleasesPreview = lazyRoute(
   () => import('./components/Forge/Releases/__preview__/ReleasesPreview'), 'default')
 const DataPreview = lazyRoute(
@@ -857,6 +859,13 @@ const consolePrimitivesPreviewRoute = createRoute({
 // The Releases list and a release, in the real console, over the shop fixture
 // pack — every state (data, empty, error, loading, a ledger that failed) in
 // every scheme, no backend.
+// The group console: several apps at once over the multi-app fixture world.
+const forgeGroupConsolePreviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/forge-group-console-preview',
+  component: () => <DevOnlyRoute><GroupConsolePreview /></DevOnlyRoute>,
+})
+
 const forgeReleasesPreviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/forge-releases-preview',
@@ -1441,6 +1450,7 @@ export const routeTree = rootRoute.addChildren([
   forgeObservabilityPreviewRoute,
   forgeTraceLatencyPreviewRoute,
   consolePrimitivesPreviewRoute,
+  forgeGroupConsolePreviewRoute,
   forgeReleasesPreviewRoute,
   forgeWorkloadsPreviewRoute,
   forgeStoragePreviewRoute,
