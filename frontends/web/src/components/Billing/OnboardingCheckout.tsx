@@ -114,6 +114,7 @@ export type LegOutcome =
   | { status: "unconfirmed" };
 
 import { MachineSaleConsent } from "./MachineSaleConsent";
+import { SandboxSaleUnavailable } from "./sandboxSaleAvailability";
 
 export interface OnboardingCheckoutProps {
   lines: CheckoutLine[];
@@ -276,6 +277,7 @@ function OnboardingCheckoutBody(props: OnboardingCheckoutProps & { omitCoupon?: 
               className="text-sm text-muted-foreground"
               data-testid="checkout-plans-unavailable"
             >
+              <SandboxSaleUnavailable />
               We couldn&apos;t load the machine plans just now — that&apos;s on
               our end, not your setup. Try again in a moment, or redeem a coupon
               code below.
