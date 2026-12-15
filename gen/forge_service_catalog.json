@@ -89727,6 +89727,15 @@
     },
     {
       "consumer": "Chat",
+      "field": "Plans",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Plans",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Chat",
       "field": "ProjectGroups",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ProjectGroupReader",
       "methods": [],
@@ -91824,9 +91833,7 @@
       "field": "Plans",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/plan.PlanStore",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -91844,9 +91851,7 @@
       "field": "Tasks",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/plan.TaskStore",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -93508,9 +93513,7 @@
       "field": "Plans",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/task.PlanStore",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -95175,6 +95178,14 @@
     {
       "code": "binding_unresolved",
       "component": "Chat.GroupMembers",
+      "source": {
+        "path": "internal/handlers/chat/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Chat.Plans",
       "source": {
         "path": "internal/handlers/chat/service.go",
         "symbol": "New"

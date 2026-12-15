@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -36,6 +37,17 @@ func TestValidateDepsRequiresChats(t *testing.T) {
 	deps.Chats = nil
 	err := deps.validateDeps()
 	require.ErrorContains(t, err, "Deps.Chats is required")
+}
+
+// Plans has no production default either: a Deps without it is refused, so
+// a root that forgets the planning service fails at startup rather than on
+// the first ListChatPlans or BranchChat.
+func TestValidateDepsRequiresPlans(t *testing.T) {
+	t.Parallel()
+	deps := newTestChatDeps(defaultTestConfig(t))
+	require.NoError(t, deps.validateDeps(), "the harness's deps are complete")
+	deps.Plans = nil
+	require.ErrorContains(t, deps.validateDeps(), "Deps.Plans is required")
 }
 
 // A fixture that names neither ChatRows nor ChatViews reads them through its
@@ -82,6 +94,33 @@ func init() {
 			return r
 		}
 		return &MockTriggerReads{}
+	}
+}
+
+// A fixture that builds a Service without naming Deps.Plans lists and copies
+// plans through its own repository: the planning service over a *db.Repo's
+// ORM. A test that needs another answer names the role (or programs the
+// harness's mock).
+func init() {
+	fixturePlans = func(repo Repository, plans Plans) Plans {
+		if mock, ok := plans.(*MockPlans); plans != nil && (!ok || mock.ListPlansByChatIDFunc != nil || mock.CopyChatPlansToThreadFunc != nil) {
+			return plans
+		}
+		if client := ormOf(repo); client != nil {
+			svc, err := planning.New(planning.Deps{
+				Plans:        store.NewPlanExtStore(client),
+				Tasks:        store.NewTaskExtStore(client),
+				Dependencies: store.NewTaskDependencyExtStore(client),
+			})
+			if err != nil {
+				panic(err)
+			}
+			return svc
+		}
+		if plans != nil {
+			return plans
+		}
+		return &MockPlans{}
 	}
 }
 

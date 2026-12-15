@@ -1335,6 +1335,10 @@ func (g *Graph) newWorktree() (*worktree.Service, error) {
 
 // newChat constructs the chat handler (internal/handlers/chat).
 func (g *Graph) newChat() (*chat.Service, error) {
+	plans, err := newToolPlanning(g.Log, g.Cfg, g.Database())
+	if err != nil {
+		return nil, fmt.Errorf("planning: %w", err)
+	}
 	return chat.New(chat.Deps{
 		Logger:           g.Log,
 		Config:           g.Cfg,
@@ -1371,6 +1375,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A chat started on a project group (StartChatRequest.project_group_id).
 		ProjectGroups: store.NewProjectGroupExtStore(g.Database().ORM()),
 		GroupMembers:  g.projectGroupResolver(),
+		Plans:         plans,
 	})
 }
 
