@@ -84,7 +84,7 @@ func TestCompactChatUpdates_KeepsEveryUpdateHead(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		res, err := env.Repo.CompactChatUpdates(ctx, retentionCutoff, 0)
+		res, err := retentionPasses(t, env).CompactChatUpdates(ctx, retentionCutoff, 0)
 		if err != nil {
 			t.Fatal(err)
 		}

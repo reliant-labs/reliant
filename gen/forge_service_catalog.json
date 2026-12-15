@@ -628,6 +628,7 @@
         "RecordOnlyChecks",
         "RemoteExecutor",
         "RepoUpdateFeed",
+        "Retention",
         "RunLauncher",
         "RunLifecycle",
         "RunRetention",
@@ -87889,6 +87890,35 @@
       "implementation_candidates": []
     },
     {
+      "id": "Retention",
+      "name": "Retention",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/retention.Service",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/retention.MockService",
+          "source": {
+            "path": "internal/retention/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/retention.service",
+          "source": {
+            "path": "internal/retention/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "Run",
       "name": "Run",
       "kind": "component",
@@ -90777,6 +90807,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "LedgerRetention",
+      "field": "Retention",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Service",
+      "methods": [],
+      "candidates": [
+        "Retention"
+      ],
+      "providers": [
+        "Retention"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Llmusage",
       "field": "Ledger",
       "interface": "github.com/reliant-labs/reliant/internal/llmusage.Ledger",
@@ -92222,6 +92265,60 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Retention",
+      "field": "ChatUpdates",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.ChatUpdates",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "Cursors",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Cursors",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "Observations",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Observations",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "RunLogs",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.RunLogs",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "StartKeys",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.StartKeys",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "Steps",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Steps",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
       "consumer": "Run",
       "field": "ChatRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/run.ChatRows",
@@ -92355,6 +92452,19 @@
       ],
       "providers": [
         "Providerbackoff"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunRetention",
+      "field": "Retention",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Service",
+      "methods": [],
+      "candidates": [
+        "Retention"
+      ],
+      "providers": [
+        "Retention"
       ],
       "resolution": "composition_expression"
     },
@@ -95102,6 +95212,54 @@
       "component": "Question.Refetch",
       "source": {
         "path": "internal/handlers/question/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.ChatUpdates",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.Cursors",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.Observations",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.RunLogs",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.StartKeys",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.Steps",
+      "source": {
+        "path": "internal/retention/service.go",
         "symbol": "New"
       }
     },

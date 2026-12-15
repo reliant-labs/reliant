@@ -80,7 +80,7 @@ type WorkerConfig struct {
 	EgressUserMaxConcurrent int32 `protobuf:"varint,27,opt,name=egress_user_max_concurrent,json=egressUserMaxConcurrent,proto3" json:"egress_user_max_concurrent,omitempty"`
 	EgressHostMaxConcurrent int32 `protobuf:"varint,28,opt,name=egress_host_max_concurrent,json=egressHostMaxConcurrent,proto3" json:"egress_host_max_concurrent,omitempty"`
 	EgressTurnMaxParallel   int32 `protobuf:"varint,29,opt,name=egress_turn_max_parallel,json=egressTurnMaxParallel,proto3" json:"egress_turn_max_parallel,omitempty"`
-	// Ledger retention (internal/db/ledger_retention.go): every replica's
+	// Ledger retention (internal/retention): every replica's
 	// hourly pass. A chat's updates older than chat_update_retention are
 	// compacted to what a snapshot reads (each entity's newest update), and a
 	// client reconnecting from before that gets a fresh snapshot instead of a
@@ -110,7 +110,7 @@ type WorkerConfig struct {
 	// longer than the internal step output it explains. OFF (0) by default, as
 	// retention deletes data.
 	NodeObservationRetention *durationpb.Duration `protobuf:"bytes,35,opt,name=node_observation_retention,json=nodeObservationRetention,proto3" json:"node_observation_retention,omitempty"`
-	// Run retention (internal/db/run_retention.go): every replica's hourly
+	// Run retention (internal/retention): every replica's hourly
 	// pass over Reliant Engine's run tables. A root run's event log
 	// (run_event_log) is deleted once the run stopped for good (completed,
 	// failed or cancelled; never paused or running) more than
