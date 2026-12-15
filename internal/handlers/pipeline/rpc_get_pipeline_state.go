@@ -43,11 +43,11 @@ func (s *Service) GetPipelineState(
 	if err != nil {
 		return nil, svcerr.Wrap(err)
 	}
-	batches, err := s.deps.Store.LatestQueueBatches(ctx, repo.ID, stateBatches)
+	batches, err := s.deps.Queue.LatestQueueBatches(ctx, repo.ID, stateBatches)
 	if err != nil {
 		return nil, svcerr.Wrap(err)
 	}
-	health, err := s.deps.Store.LatestMainHealth(ctx, repo.ID)
+	health, err := s.deps.Queue.LatestMainHealth(ctx, repo.ID)
 	if err != nil {
 		return nil, svcerr.Wrap(err)
 	}

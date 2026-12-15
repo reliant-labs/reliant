@@ -91566,6 +91566,17 @@
     },
     {
       "consumer": "Pipeline",
+      "field": "Queue",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/pipeline.PipelineQueueExtStore",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Pipeline",
       "field": "Store",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/pipeline.Store",
       "methods": [],
