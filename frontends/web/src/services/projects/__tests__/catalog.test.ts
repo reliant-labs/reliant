@@ -368,7 +368,7 @@ describe("a project made for an app", () => {
     expect(row.apps).toHaveLength(1);
     expect(row.apps[0]).toMatchObject({ name: "scratch", link: "name", repoId: "", subpath: "", owns: true, state: "not_deployed" });
     expect(ownAppsOf(row).map((a) => a.name)).toEqual(["scratch"]);
-    expect(listCatalog(made, NO_PREFS, "with_apps", "").map((l) => l.row.key)).toEqual(["p-made"]);
+    expect(listCatalog(made, NO_PREFS, { filter: "with_apps" }).map((l) => l.row.key)).toEqual(["p-made"]);
   });
 
   it("has no code anywhere yet; one with a repo, a machine, or shared, has", () => {
