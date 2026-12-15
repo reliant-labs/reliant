@@ -1195,10 +1195,10 @@ function ChatMessageComponent({
         aria-expanded={showActionsSheet}
         onClick={() => setShowActionsSheet(true)}
         className={cn(
-          "relative flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          // A 44px touch target around the 30px glyph box, without making
-          // the row itself 44px tall.
-          "before:absolute before:-inset-2 before:content-['']",
+          // The button itself is the 44px touch target (as every mobile
+          // control is, and as e2e/mobile.spec.ts measures it); the negative
+          // margins give it a 32px footprint, so the row stays 32px tall.
+          "flex size-11 -m-1.5 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         )}
       >
         <MoreHorizontal className="h-4 w-4" />
