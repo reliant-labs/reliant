@@ -90,6 +90,11 @@ type StepExecutor struct {
 	// cancelled, until that node is re-dispatched to settle its batch
 	// (noteInterruptedTurn, interrupt_settle.go).
 	interruptedTurns map[string]bool
+	// unsettledRuns maps a run node to the request ids of its dispatches that
+	// ended with no verdict, newest first, until it gets one (noteRunDispatch,
+	// run_redispatch.go): its next dispatch reattaches to the command they
+	// may have left running instead of starting a second.
+	unsettledRuns map[string][]string
 }
 
 // WithAskUserHandoff lets this executor's execute_tools batches park their
@@ -541,6 +546,13 @@ func (e *StepExecutor) HandleCompletion(running *RunningStep) *StepEvent {
 	// Whether the step's failure, if any, is the activity's own: the activity
 	// wrapper has then written the failed attempt already.
 	activityFailed := stepEvent != nil && stepEvent.Error != nil
+	var activityErr error
+	if activityFailed {
+		activityErr = stepEvent.Error
+	}
+	defer func() {
+		e.noteRunDispatch(running, activityErr, stepEvent != nil && stepEvent.Error == nil)
+	}()
 	if machine, _, _ := machineStepTools(running.Node.GetType(), nil); machine {
 		e.pauseCtrl.MachineStepDone(e.ctx, e.daemonSelector(running.Node))
 	}
@@ -1179,6 +1191,12 @@ func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node
 	// Daemon selector: node-level override takes priority over workflow-level default
 	if sel := e.runDaemonSelector(node); sel != nil {
 		runInputs["daemon_selector"] = sel
+	}
+	// A dispatch after one that ended with no verdict looks for the command
+	// that one may have left running first (run_redispatch.go).
+	delete(runInputs, types.UnsettledRequestIDsKey)
+	if ids := e.unsettledRequestIDs(node.GetId()); len(ids) > 0 {
+		runInputs[types.UnsettledRequestIDsKey] = append([]string(nil), ids...)
 	}
 
 	logging.Debug("[StepExecutor] startRun",
