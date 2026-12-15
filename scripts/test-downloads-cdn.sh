@@ -68,9 +68,7 @@ zone() { # zone: a fresh zone with a foreign rule, no Tiered Cache, no Logpush j
   put POST /zones/z1/logpush/ownership '{"success":true,"result":{"filename":"downloads/20261203/ownership-challenge-1.txt","valid":true}}'
 }
 run() { : > "$fx/calls"; bash "$src" "$@" > "$fx/out" 2>&1; }
-# The token block's purge probe (one never-served URL) is not a write of the plan.
-PROBE='POST /zones/z1/purge_cache {"files":["https://downloads.reliantlabs.io/.well-known/downloads-cdn-purge-probe"]}'
-writes() { grep -v '^GET ' "$fx/calls" | grep -vxF "$PROBE" || true; }
+writes() { grep -v '^GET ' "$fx/calls" || true; }
 DEST='gs://dl-logs/downloads/{DATE}'
 
 # 1. A plan reads and prints, and writes nothing.
@@ -84,7 +82,7 @@ for want in "CHANGE   add rule downloads_all_cacheable" "CHANGE   add rule downl
             "zone Browser Cache TTL is 14400s"; do
   grep -qF "$want" "$fx/out" || fail "the plan does not say '$want': $(cat "$fx/out")"
 done
-grep -qF 'dash_downloads "old dashboard rule"' "$fx/out" && grep -qF 'it runs before these rules, which override it' "$fx/out" ||
+grep -qF 'dash_downloads "old dashboard rule"' "$fx/out" && grep -qF 'kept: downloads_all_cacheable is not in place as planned yet' "$fx/out" ||
   fail "the other rule's warning does not place it: $(cat "$fx/out")"
 ! grep -q 'r-site\|ref.*site' "$fx/out" || fail "a rule for another host was reported: $(cat "$fx/out")"
 echo "ok: a plan writes nothing, lists every change, and names another rule on the host"
@@ -181,7 +179,7 @@ echo "ok: the versioned rule always ends up after the catch-all"
 synced "$w"
 put GET "$RS" "$(jq -c --argjson f "$FOREIGN" '.result.rules |= map(select(.ref != "dash_downloads")) + [$f]' "$fx/api/$(printf 'GET %s' "$RS" | tr '/' '_').json")"
 run || fail "plan with a rule after these: $(cat "$fx/out")"
-grep -qF 'dash_downloads "old dashboard rule"' "$fx/out" && grep -qF 'it runs AFTER these rules and overrides them' "$fx/out" ||
+grep -qF 'dash_downloads "old dashboard rule"' "$fx/out" && grep -qF 'kept: it runs after downloads_all_cacheable, so it overrides it' "$fx/out" ||
   fail "a rule that overrides these is not called out: $(cat "$fx/out")"
 echo "ok: another rule on the host that runs after these is called out as overriding them"
 rc=0; run --strict || rc=$?
@@ -193,7 +191,8 @@ put GET "$RS" "$(jq -c '(.result.rules[] | select(.ref == "dash_downloads") | .e
 run --strict || fail "--strict with only a disabled overriding rule: $(cat "$fx/out")"
 synced "$w"
 put GET "$RS" "$(jq -c --argjson f "$FOREIGN" '.result.rules |= [$f] + .' "$fx/api/$(printf 'GET %s' "$RS" | tr '/' '_').json")"
-run --strict || fail "--strict with a rule BEFORE these (which they override): $(cat "$fx/out")"
+rc=0; run --strict || rc=$?
+[ "$rc" = 3 ] || fail "--strict with a rule BEFORE these (they override it, so it is a pending delete, not a conflict): exit $rc: $(cat "$fx/out")"
 # A zone-wide rule after both, and a feed override BETWEEN the two, name no host.
 strict_with() { # strict_with <want exit> <jq placing $x in .result.rules> <rule json>
   local rc=0
@@ -256,16 +255,12 @@ rc=0; run --whoami || rc=$?
 [ "$rc" = 0 ] || fail "--whoami exited $rc: $(cat "$fx/out")"
 grep -qx 'token id=tok-abc123 status=active expires_on=2027-01-01T00:00:00Z' "$fx/out" || fail "no token line: $(cat "$fx/out")"
 for want in "GET /zones?name=reliantlabs.io → HTTP 200" "GET $RS → HTTP 403 10000 Authentication error" \
-            "GET /zones/z1/argo/tiered_caching → HTTP 200" "GET /zones/z1/cache/tiered_cache_smart_topology_enable → HTTP 200" \
-            "POST /zones/z1/purge_cache → HTTP 200"; do
+            "GET /zones/z1/argo/tiered_caching → HTTP 200" "GET /zones/z1/cache/tiered_cache_smart_topology_enable → HTTP 200"; do
   grep -qF "  probe    $want" "$fx/out" || fail "no probe line '$want': $(cat "$fx/out")"
 done
 ! grep -q 'cache rules\|logpush' "$fx/calls" "$fx/out" || fail "--whoami went on past the token block: $(cat "$fx/out")"
 [ -z "$(writes)" ] || fail "--whoami wrote: $(writes)"
-[ "$(grep -v '^GET ' "$fx/calls")" = "$PROBE" ] || fail "the purge probe is not exactly one never-served URL: $(grep -v '^GET ' "$fx/calls")"
-put POST /zones/z1/purge_cache '{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}' 403
-run --whoami || fail "--whoami with purge refused: $(cat "$fx/out")"
-grep -qF '  probe    POST /zones/z1/purge_cache → HTTP 403 10000 Authentication error' "$fx/out" || fail "a refused purge is not shown: $(cat "$fx/out")"
+! grep -q purge "$fx/calls" "$fx/out" || fail "the token block still touches Cache Purge: $(cat "$fx/calls")"
 ! grep -q "$TOKEN" "$fx/argv" "$fx/out" || fail "the token reached argv or the output"
 rc=0; run --skip logpush || rc=$?
 [ "$rc" = 1 ] && grep -q 'probe    GET /zones/z1/rulesets/.* → HTTP 403' "$fx/out" && grep -q 'GET cache ruleset: HTTP 403' "$fx/out" ||
@@ -274,4 +269,38 @@ zone
 run --whoami || fail "--whoami with no verify answer: $(cat "$fx/out")"
 grep -qx 'token id=? status=?' "$fx/out" || fail "an unverifiable token is not shown as ?: $(cat "$fx/out")"
 echo "ok: every run starts with the token's id, status and one probe line per endpoint; --whoami stops there"
+# 12. A rule left by hand that the catch-all fully overrides is deleted, and only it.
+before() { # before <rule json>: the synced zone with the rule first
+  synced "$w"
+  put GET "$RS" "$(jq -c --argjson f "$1" '.result.rules |= [$f] + .' "$fx/api/$(printf 'GET %s' "$RS" | tr '/' '_').json")"
+}
+MANIFESTS='{"id":"r-man","ref":"dl_manifests","enabled":true,"action":"set_cache_settings","description":"download manifests","expression":"(http.host eq \"downloads.reliantlabs.io\" and http.request.uri.path.extension eq \"yml\")","action_parameters":{"cache":false}}'
+before "$MANIFESTS"
+rc=0; run || rc=$?
+[ "$rc" = 3 ] && grep -qF 'CHANGE   delete rule dl_manifests "download manifests": downloads_all_cacheable fully overrides it ({"cache":false} on (http.host eq' "$fx/out" ||
+  fail "the plan does not list the overridden rule's delete (exit $rc): $(cat "$fx/out")"
+[ -z "$(writes)" ] || fail "a plan deleted: $(writes)"
+run --apply || fail "apply of a delete: $(cat "$fx/out")"
+[ "$(writes | cut -d' ' -f1-2)" = "DELETE /zones/z1/rulesets/rs1/rules/r-man" ] || fail "want exactly the overridden rule deleted: $(writes)"
+before "$FOREIGN"
+run --apply || fail "apply of a delete: $(cat "$fx/out")"
+[ "$(writes | cut -d' ' -f1-2)" = "DELETE /zones/z1/rulesets/rs1/rules/r-foreign" ] || fail "the 1-day dashboard rule is not deleted: $(writes)"
+echo "ok: a rule the catch-all fully overrides (before it, this host only, cache/TTLs only) is deleted, and nothing else"
+# kept <why> <rule json>: before the catch-all, yet not provably overridden.
+kept() {
+  before "$2"
+  run --apply || fail "apply with a kept rule: $(cat "$fx/out")"
+  [ -z "$(writes)" ] || fail "a rule that $1 was touched: $(writes)"
+  grep -qF "kept: $1" "$fx/out" || fail "the kept rule does not say '$1': $(cat "$fx/out")"
+}
+kept 'it sets serve_stale, which downloads_all_cacheable does not' "$(jq -c '.action_parameters.serve_stale = {disable_stale_while_updating: true}' <<< "$MANIFESTS")"
+kept 'its expression may match other hosts' "$(jq -c '.expression = "(http.host eq \"downloads.reliantlabs.io\") or (http.host eq \"app.reliantlabs.io\")"' <<< "$MANIFESTS")"
+kept 'its expression may match other hosts' "$(jq -c '.expression = "(http.request.uri.path contains \"downloads.reliantlabs.io\")"' <<< "$MANIFESTS")"
+kept 'its action route is not one downloads_all_cacheable overrides' "$(jq -c '.action = "route"' <<< "$MANIFESTS")"
+synced "$w"
+put GET "$RS" "$(jq -c --argjson f "$MANIFESTS" '.result.rules |= ([$f] + map(if .ref == "downloads_all_cacheable" then .enabled = false else . end))' "$fx/api/$(printf 'GET %s' "$RS" | tr '/' '_').json")"
+run --apply > /dev/null 2>&1 || true
+! writes | grep -q '^DELETE' || fail "a rule was deleted while the catch-all is disabled: $(writes)"
+grep -qF 'kept: downloads_all_cacheable is not in place as planned yet' "$fx/out" || fail "a disabled catch-all does not keep the rule: $(cat "$fx/out")"
+echo "ok: a rule with other settings, other hosts, another action, or no catch-all in place is kept, saying why"
 echo "PASS: downloads-cdn.sh"

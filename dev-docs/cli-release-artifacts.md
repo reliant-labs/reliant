@@ -199,8 +199,8 @@ contains. Someone who can push a release tag gets their release signed too.
       (`dev-docs/downloads-cdn.md`);
    7. only then uploads the root `daemon-channels.json` (`publish-root`,
       `max-age=60`), which refuses unless both stores hold this exact set, and
-      refuses to move any channel backwards;
-   8. purges `daemon-channels.json` from the CDN.
+      refuses to move any channel backwards. Nothing purges it: the edge
+      follows its `max-age=60` (`dev-docs/downloads-cdn.md`).
 5. `verify-published` reads the manifest through the CDN until it names the tag
    for its channel. It then downloads every archive and `checksums.txt` from R2
    (through the CDN) and from the GitHub Release, and requires each copy's bytes

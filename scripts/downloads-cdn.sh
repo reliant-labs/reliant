@@ -18,8 +18,14 @@
 #                      cli/v*: edge TTL a year whatever origin says (objects
 #                      published before origin carried `immutable` too);
 #                      browser TTL from origin. After the first rule, so it wins.
-#                  Every other rule in the ruleset is left exactly as it is;
-#                  a rule that also names this host is listed as a warning.
+#                  A rule left by hand that the catch-all FULLY overrides is
+#                  deleted (an apply; the plan lists it): it runs before the
+#                  catch-all, matches only this host (its expression starts
+#                  `http.host eq "downloads.reliantlabs.io"`, ANDed, with no
+#                  or/xor), and sets nothing but cache, edge_ttl and
+#                  browser_ttl, which the catch-all sets for every request of
+#                  the host. Every other rule is left exactly as it is; one
+#                  that names this host is listed as a warning saying why.
 #   tiered-cache   Tiered Cache with Smart Topology: a cold colo fills from an
 #                  upper-tier colo, not from R2.
 #   cache-reserve  ONLY with --cache-reserve: Cache Reserve on for the zone, and
@@ -35,8 +41,8 @@
 #   * It refuses a zone that is not reliantlabs.io.
 #   * The token comes from CLOUDFLARE_API_TOKEN and reaches curl through a
 #     config on stdin: never printed, never on a command line.
-#   * It never deletes anything and never replaces the cache ruleset (only
-#     creates it when the zone has none).
+#   * It deletes only a rule the catch-all fully overrides (above), and never
+#     replaces the cache ruleset (only creates it when the zone has none).
 #
 # Usage:
 #   CLOUDFLARE_API_TOKEN=... scripts/downloads-cdn.sh                      # plan
@@ -63,19 +69,16 @@
 # Every run starts with a token block, before its first read: the token's id
 # and status (GET /user/tokens/verify, which needs no permission; neither is a
 # secret), then one line per probe, `endpoint → HTTP code`, for the zone, the
-# cache ruleset and Tiered Cache, and Cache Purge (release.yml's Finalize and
-# cdn-purge.yml purge with this same secret, and a refused purge there only
-# warns). The purge probe purges ONE URL that is never served,
-# $HOST/$PURGE_PROBE_PATH: the only write a plan makes, and a no-op. A 403 there
-# names what the token lacks, and the id says WHICH token the caller holds (a CI
-# secret cannot be read back).
+# cache ruleset and Tiered Cache. A 403 there names what the token lacks, and
+# the id says WHICH token the caller holds (a CI secret cannot be read back).
+# Nothing purges this host (every un-versioned object lives at most 60s at the
+# edge, and a versioned key is write-once), so the token needs no Cache Purge.
 #
 # Exit: 0 in sync (plan) or applied · 1 an error · 2 usage · 3 plan: changes pending
 #       4 --strict: another rule overrides these (checked before 3)
 set -euo pipefail
 
 HOST="downloads.reliantlabs.io"
-PURGE_PROBE_PATH=".well-known/downloads-cdn-purge-probe"
 ZONE_NAME="reliantlabs.io"
 API="${CLOUDFLARE_API:-https://api.cloudflare.com/client/v4}"
 YEAR=31536000
@@ -101,7 +104,8 @@ STRICT=0
 WHOAMI=0
 CONFLICTS=0
 CONFLICTS_FILE="$(mktemp)"
-trap 'rm -f "$CONFLICTS_FILE"' EXIT
+LEGACY_FILE="$(mktemp)"
+trap 'rm -f "$CONFLICTS_FILE" "$LEGACY_FILE"' EXIT
 LOGPUSH_DEST=""
 SKIP=","
 while [ $# -gt 0 ]; do
@@ -164,10 +168,9 @@ SUBSET='def sub($w; $h): if ($w|type) == "object" then ($h|type) == "object" and
 # ---- token: which one, and what it can read (nothing here is secret)
 api GET /user/tokens/verify
 echo "token id=$(jq -r '.result.id // "?"' <<< "$BODY" 2> /dev/null) status=$(jq -r '.result.status // "?"' <<< "$BODY" 2> /dev/null)$(jq -r '(.result.expires_on // empty | " expires_on=\(.)"), (.result.not_before // empty | " not_before=\(.)")' <<< "$BODY" 2> /dev/null | tr -d '\n')"
-probe() { # probe <path> [POST json]: one line, the request and its HTTP code (and Cloudflare's error codes)
-  local m=GET
-  if [ -n "${2:-}" ]; then m=POST; api POST "$1" "$2"; else api GET "$1"; fi
-  printf '  probe    %s %s → HTTP %s%s\n' "$m" "$1" "$CODE" "$(jq -r 'if .success then "" else " " + ([.errors[]? | "\(.code) \(.message)"] | join("; ")) end' <<< "$BODY" 2> /dev/null)"
+probe() { # probe <path>: one line, the path and its HTTP code (and Cloudflare's error codes)
+  api GET "$1"
+  printf '  probe    GET %s → HTTP %s%s\n' "$1" "$CODE" "$(jq -r 'if .success then "" else " " + ([.errors[]? | "\(.code) \(.message)"] | join("; ")) end' <<< "$BODY" 2> /dev/null)"
 }
 probe "/user/tokens/verify"
 probe "/zones?name=$ZONE_NAME"
@@ -176,7 +179,6 @@ if [ -n "$pz" ]; then
   probe "/zones/$pz/rulesets/phases/http_request_cache_settings/entrypoint"
   probe "/zones/$pz/argo/tiered_caching"
   probe "/zones/$pz/cache/tiered_cache_smart_topology_enable"
-  probe "/zones/$pz/purge_cache" "$(jq -nc --arg u "https://$HOST/$PURGE_PROBE_PATH" '{files: [$u]}')"
 else
   echo "  probe    no zone $ZONE_NAME visible: the ruleset and Tiered Cache probes are skipped"
 fi
@@ -246,14 +248,30 @@ if ! skipped cache-rules; then
     RID="$(jq -r '.result.id' <<< "$RULESET")"
     # A later rule wins, and these are added at the end; a rule already after
     # them overrides them for what it matches.
-    jq -r --arg host "$HOST" --arg a "$RULE_ALL" --arg v "$RULE_VERSIONED" \
-      '(.result.rules // []) as $r | ([$r[].ref] | index($v)) as $iv |
+    # Every other rule naming this host: deleted when the catch-all fully
+    # overrides it (LEGACY_FILE, one rule per line), else a warning saying why
+    # it is kept. "Fully": it runs before an enabled catch-all of exactly our
+    # expression, matches only this host, and sets only what the catch-all sets.
+    jq -c --arg host "$HOST" --arg a "$RULE_ALL" --arg v "$RULE_VERSIONED" --argjson want "$rule_all" \
+      '(.result.rules // []) as $r | ([$r[].ref] | index($a)) as $ia | ([$r[].ref] | index($v)) as $iv |
+       (if $ia == null then null else $r[$ia] end) as $all |
+       ($all != null and $all.enabled and $all.expression == $want.expression) as $covering |
        $r | to_entries[] | select((.value.ref // "") != $a and (.value.ref // "") != $v) |
-       select(.value.expression | contains($host)) |
-       "another rule also matches \($host): \(.value.ref // .value.id) \"\(.value.description // "")\"\(if .value.enabled then "" else " (disabled)" end) \(.value.action_parameters | tojson); " +
-       (if $iv != null and .key > $iv then "it runs AFTER these rules and overrides them for what it matches: delete it, or move it before them"
-        else "it runs before these rules, which override it: delete it once they are applied" end)' \
-      <<< "$RULESET" | while IFS= read -r line; do warn "$line"; done
+       select(.value.expression // "" | contains($host)) |
+       (.value.expression // "" | gsub("^\\s+|\\s+$"; "")) as $e |
+       ([$e | capture("^\\(?\\s*http\\.host\\s+(eq|==)\\s+\"(?<h>[^\"]+)\"\\s*(\\)\\s*$|$|\\s+(and|&&)\\s)")] | .[0].h) as $only |
+       ((.value.action_parameters // {} | keys) - ["cache", "edge_ttl", "browser_ttl"]) as $extra |
+       (if ($covering | not) then "\($a) is not in place as planned yet, so it may not cover it (an apply adds it; the next run judges this rule again)"
+        elif .key > $ia then "it runs after \($a), so it overrides it: delete it, or move it before \($a)"
+        elif .value.action != "set_cache_settings" then "its action \(.value.action) is not one \($a) overrides"
+        elif ($extra | length) > 0 then "it sets \($extra | join(", ")), which \($a) does not"
+        elif ($only != $host or ($e | test("\\b(or|xor)\\b|\\|\\||\\^\\^"))) then "its expression may match other hosts"
+        else null end) as $why |
+       {id: .value.id, label: "\(.value.ref // .value.id) \"\(.value.description // "")\"\(if .value.enabled then "" else " (disabled)" end)",
+        params: (.value.action_parameters // {}), expression: $e, why: $why,
+        before: ($iv == null or .key < $iv)}' <<< "$RULESET" > "$LEGACY_FILE"
+    jq -r 'select(.why != null) | "another rule also matches '"$HOST"': \(.label) \(.params | tojson) on \(.expression); kept: \(.why)"' \
+      "$LEGACY_FILE" | while IFS= read -r line; do warn "$line"; done
     # For --strict: every enabled rule that runs after the catch-all (so between
     # the two, overriding the feeds, or after both) and is not PROVABLY for
     # another host. Naming this host is not required: `true`, or a path match,
@@ -295,6 +313,12 @@ if ! skipped cache-rules; then
         fi
       fi
     done
+    # Rules the catch-all fully overrides: deleted (by id; nothing else is).
+    while IFS= read -r legacy; do
+      if change "delete rule $(jq -r .label <<< "$legacy"): $RULE_ALL fully overrides it ($(jq -c .params <<< "$legacy") on $(jq -r .expression <<< "$legacy"))"; then
+        call DELETE "/zones/$ZONE/rulesets/$RID/rules/$(jq -r .id <<< "$legacy")"
+      fi
+    done < <(jq -c 'select(.why == null)' "$LEGACY_FILE")
     # Order: the versioned rule after the catch-all (a later rule wins).
     ia="$(jq -r --arg r "$RULE_ALL" '[.result.rules[]?.ref] | index($r) // empty' <<< "$RULESET")"
     iv="$(jq -r --arg r "$RULE_VERSIONED" '[.result.rules[]?.ref] | index($r) // empty' <<< "$RULESET")"
