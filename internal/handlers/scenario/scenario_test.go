@@ -42,7 +42,7 @@ func setupTestScenarioService(t *testing.T) (*Service, *db.Repo, string, string,
 		LastActive: now,
 	}))
 
-	return NewTestScenario(t, WithScenarioDeps(Deps{Repo: rowreads.WithRepo(repo), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo), ProjectConfigs: store.NewProjectConfigExtStore(repo.ORM())})), repo, userID, projectID, ctx
+	return NewTestScenario(t, WithScenarioDeps(Deps{Repo: rowreads.WithRepo(repo), Scenarios: store.NewWorkflowScenarioExtStore(repo.ORM()), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo), ProjectConfigs: store.NewProjectConfigExtStore(repo.ORM())})), repo, userID, projectID, ctx
 }
 
 func TestScenarioService_RunScenario_LoadsReferencedProjectWorkflowInternals(t *testing.T) {
