@@ -323,7 +323,21 @@ func (d *daemonClient) sessionEnded(s *gatewaySession) {
 // sends it: on the stream the request came in on while that is open, on the
 // current stream otherwise.
 func (d *daemonClient) sendToolResult(origin *gatewaySession, requestID string, result *toolexec.ExecutionResult) {
-	resp := d.toolResponse(requestID, result)
+	d.sendToolResponse(origin, requestID, d.toolResponse(requestID, result))
+}
+
+// sendToolResultFor is sendToolResult for req, with req's traceparent echoed
+// on the response (ToolResponse.trace_context). It is held with the result, so
+// a redelivery on a later stream, or after a restart, still names the
+// dispatch it answers.
+func (d *daemonClient) sendToolResultFor(origin *gatewaySession, req *reliantv1.ToolRequest, result *toolexec.ExecutionResult) {
+	resp := d.toolResponse(req.GetRequestId(), result)
+	resp.GetToolResponse().TraceContext = echoTraceContext(req.GetTraceContext())
+	d.sendToolResponse(origin, req.GetRequestId(), resp)
+}
+
+// sendToolResponse is sendToolResult with the wire response already built.
+func (d *daemonClient) sendToolResponse(origin *gatewaySession, requestID string, resp *reliantv1.DaemonMessage) {
 	if requestID == "" {
 		// Nothing could ever acknowledge it, or ask for it.
 		if err := d.reply(origin, resp); err != nil {

@@ -524,6 +524,8 @@ type ProjectFilters struct {
 	Org    *OrgScope
 	Limit  int
 	Offset int
+	// All reads every matching project in one snapshot, ignoring Limit and Offset.
+	All bool
 }
 
 // OrgScope narrows a list to one organization's rows.
