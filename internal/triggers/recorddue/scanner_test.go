@@ -12,6 +12,7 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/triggers/recorddue"
@@ -41,14 +42,14 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	env := storetest.New(t)
 	ctx := context.Background()
-	repo, err := env.Repo.UpsertPipelineRepo(ctx, core.PipelineRepoEnrolment{
+	repo, err := store.UpsertPipelineRepo(ctx, env.ORM, core.PipelineRepoEnrolment{
 		OrgID: "org-1", ProjectID: storetest.SeedProjectID, Provider: "github", AccountKey: "inst-1",
 		RepositoryID: "42", Repository: "acme/app", CreatedByUserID: storetest.SeedUserID,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if repo, err = env.Repo.SetPipelineRepoMode(ctx, repo.ID, repo.Version, core.PipelineRepoModeShadow); err != nil {
+	if repo, err = store.SetPipelineRepoMode(ctx, env.ORM, repo.ID, repo.Version, core.PipelineRepoModeShadow); err != nil {
 		t.Fatal(err)
 	}
 	return &harness{t: t, env: env, repo: repo, starter: &starter{}}
@@ -72,7 +73,7 @@ func (h *harness) pr(id string, number int, due *time.Time) {
 	if due != nil {
 		p.NextAction, p.NextActionAt = "decide", due
 	}
-	if _, _, err := h.env.Repo.EnsurePRPipeline(context.Background(), p); err != nil {
+	if _, _, err := store.EnsurePRPipeline(context.Background(), h.env.ORM, p); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -148,14 +149,14 @@ func TestScanFiresEachDueRecordOnce(t *testing.T) {
 	}
 
 	// Acted on and due again (a new due time): it fires again.
-	row, err := h.env.Repo.GetPRPipeline(context.Background(), "rec-due")
+	row, err := store.GetPRPipeline(context.Background(), h.env.ORM, "rec-due")
 	if err != nil {
 		t.Fatal(err)
 	}
 	again := past.Add(30 * time.Second)
 	to := *row
 	to.NextActionAt = &again
-	if _, err := h.env.Repo.TransitionPRPipeline(context.Background(), row.RecordID, row.Version, to); err != nil {
+	if _, err := store.TransitionPRPipeline(context.Background(), h.env.ORM, row.RecordID, row.Version, to); err != nil {
 		t.Fatal(err)
 	}
 	if fired, err := h.scanner().Scan(context.Background()); err != nil || fired != 1 {
@@ -256,7 +257,7 @@ func TestScanFiresNothingForARepositoryWithModeOff(t *testing.T) {
 	past := time.Now().UTC().Add(-time.Minute)
 	h.pr("rec-due", 7, &past)
 	h.activation("trg-pr", "org-1")
-	if _, err := h.env.Repo.SetPipelineRepoMode(context.Background(), h.repo.ID, h.repo.Version, core.PipelineRepoModeOff); err != nil {
+	if _, err := store.SetPipelineRepoMode(context.Background(), h.env.ORM, h.repo.ID, h.repo.Version, core.PipelineRepoModeOff); err != nil {
 		t.Fatal(err)
 	}
 	if fired, err := h.scanner().Scan(context.Background()); err != nil || fired != 0 || len(h.events()) != 0 {

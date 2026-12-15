@@ -540,7 +540,7 @@ func (s *Service) teardownConnection(conn *daemonConnection, reason string) {
 	if removed {
 		s.notifyDisconnected(userID, daemonID)
 		if s.deps.StatePublisher != nil {
-			s.deps.StatePublisher.Disconnected(daemonID, userID, daemonType)
+			s.deps.StatePublisher.Disconnected(context.Background(), daemonID, userID, daemonType)
 		}
 		// Only when this connection still held the slot: one superseded in
 		// this process leaves the lease to its successor, which wrote its

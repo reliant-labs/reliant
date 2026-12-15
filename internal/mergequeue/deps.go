@@ -13,20 +13,15 @@ import (
 	"github.com/reliant-labs/reliant/internal/pipeline/config"
 )
 
-// Store is the queue's state: every method is *db.Repo's of the same name
-// (internal/db/pipeline_*.go), whose docs say what each locks and returns.
+// Store is the queue's state: every method is pipelinestore.Repo's of the
+// same name (internal/db/pipeline_*.go, internal/store/pipeline_*_repo_ext.go),
+// whose docs say what each locks and returns.
 type Store interface {
 	GetPipelineRepo(ctx context.Context, id string) (*core.PipelineRepo, error)
 	SetPipelineRepoQueueState(ctx context.Context, id string, version int64, state core.PipelineQueueState, pausedBy string) (*core.PipelineRepo, error)
 
 	GetQueuePRRecord(ctx context.Context, id string) (*core.PRRecord, error)
 	ListQueueHeadChecks(ctx context.Context, recordID, head string) ([]core.PRRecordCheck, error)
-	LatestPRHeadVerdict(ctx context.Context, recordID, head string) (*core.PRHeadVerdictRecord, error)
-	InsertPRHeadVerdict(ctx context.Context, v core.PRHeadVerdictRecord) (*core.PRHeadVerdictRecord, error)
-	ActivePipelineDecisionsFor(ctx context.Context, kind core.PipelineDecisionSubjectKind, subjectID, head string, now time.Time) ([]*core.PipelineDecision, error)
-	ActivePipelineHold(ctx context.Context, recordID string, now time.Time) (*core.PipelineDecision, error)
-	GetPRPipeline(ctx context.Context, recordID string) (*core.PRPipeline, error)
-	TransitionPRPipeline(ctx context.Context, recordID string, version int64, to core.PRPipeline) (*core.PRPipeline, error)
 
 	EnqueueQueueEntry(ctx context.Context, e core.QueueEntryNew) (*core.QueueEntry, bool, error)
 	ListAdmissibleQueueEntries(ctx context.Context, repoID string, now time.Time, limit int) ([]*core.QueueEntry, error)
@@ -41,6 +36,22 @@ type Store interface {
 	AttachQueueEntries(ctx context.Context, batchID string, entryIDs []string) error
 	SetQueueBatchState(ctx context.Context, id string, from, to core.QueueBatchState, u core.QueueBatchUpdate) (*core.QueueBatch, error)
 	InsertMainHealth(ctx context.Context, h core.MainHealthRecord) (*core.MainHealthRecord, error)
+}
+
+// PRs is each PR's pipeline row and head verdicts as the queue reads and
+// writes them. store.PipelinePrExtStore satisfies it.
+type PRs interface {
+	GetPRPipeline(ctx context.Context, recordID string) (*core.PRPipeline, error)
+	TransitionPRPipeline(ctx context.Context, recordID string, version int64, to core.PRPipeline) (*core.PRPipeline, error)
+	LatestPRHeadVerdict(ctx context.Context, recordID, head string) (*core.PRHeadVerdictRecord, error)
+	InsertPRHeadVerdict(ctx context.Context, v core.PRHeadVerdictRecord) (*core.PRHeadVerdictRecord, error)
+}
+
+// Decisions is the owner decisions in force on a PR.
+// store.PipelineDecisionExtStore satisfies it.
+type Decisions interface {
+	ActivePipelineDecisionsFor(ctx context.Context, kind core.PipelineDecisionSubjectKind, subjectID, head string, now time.Time) ([]*core.PipelineDecision, error)
+	ActivePipelineHold(ctx context.Context, recordID string, now time.Time) (*core.PipelineDecision, error)
 }
 
 // Builder runs the queue's code operations. The queue holds no repository

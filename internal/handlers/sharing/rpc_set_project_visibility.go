@@ -33,6 +33,9 @@ func (s *Service) SetProjectVisibility(
 	if err != nil {
 		return nil, shareRefusal(ctx, "project", err)
 	}
+	if project.SystemGeneralChat {
+		return nil, svcerr.FailedPrecondition("regular chats are not a shareable project")
+	}
 	changed := false
 	if authz.ProjectVisibility(project) != to {
 		if changed, err = s.applyShareChange(ctx, change); err != nil {

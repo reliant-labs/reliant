@@ -17,6 +17,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/controlplane"
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
@@ -113,7 +114,8 @@ func (f *deleteAuthFixture) appsService(cp *appsCP) (*Service, *orgs.Resolver) {
 		Purges: f.purges, Orgs: m, Schedules: f.schedules, Now: clock, AppDeletions: apps,
 		ProjectRows: store.NewProjectExtStore(o), Machines: store.NewDaemonExtStore(o), Repos: store.NewRepoExtStore(o),
 		Lookups: store.NewProjectExtStore(o), Installs: store.NewProjectDaemonExtStore(o), Detachments: store.NewProjectDaemonDetachmentExtStore(o),
-		ProjectConfigs: store.NewProjectConfigExtStore(o), Ledger: store.NewProjectOrgMoveExtStore(o), Shared: store.NewShareEventExtStore(o)})), m
+		ProjectConfigs: store.NewProjectConfigExtStore(o), Ledger: store.NewProjectOrgMoveExtStore(o), Shared: store.NewShareEventExtStore(o),
+		AppLinks: store.NewProjectHostedAppLinkExtStore(o)})), m
 }
 
 func appStatuses(ds []*reliantv1.ProjectAppDeletion) string {
@@ -356,4 +358,44 @@ func TestDeleteProject_NoControlPlaneDeletesNoApps(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, f.scheduled())
 	assert.Empty(t, resp.GetAppDeletions())
+}
+
+// Every hosted app belongs to a project: the apps a project owns by its
+// stored link are deleted with it though no forge.yaml of it names them,
+// and an app another live project owns is kept though this project's
+// forge.yaml names it.
+func TestDeleteProject_DeletesTheAppsItOwns(t *testing.T) {
+	for _, purge := range []bool{false, true} {
+		t.Run(fmt.Sprint("purge=", purge), func(t *testing.T) {
+			f := newDeleteAuthFixture(t)
+			f.withApps()
+			ctx := context.Background()
+			org, other := deleteOrg, "other-"+f.project
+			require.NoError(t, f.repo.CreateProject(ctx, &db.Project{ID: other, UserID: f.admin, OrgID: &org, Name: "other",
+				Path: "/home/admin/" + other, CreatedAt: deleteNow, UpdatedAt: deleteNow, LastActive: deleteNow}))
+			_, err := f.repo.ORM().Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project) VALUES
+				(?0, 'linked-app', ?1, 'created', true), (?0, 'doomed-tools', ?2, 'name', false)`, org, f.project, other).Exec(ctx)
+			require.NoError(t, err)
+			cp := &appsCP{admins: map[string]bool{f.owner: true}, sched: map[string]string{}, purged: map[string]bool{}}
+			svc, m := f.appsService(cp)
+			owner := as(m, f.owner, auth.CredentialSession, "")
+			var apps []*reliantv1.ProjectAppDeletion
+			want := "doomed-app=SCHEDULED,doomed-tools=HELD_BY_ANOTHER_PROJECT,linked-app=SCHEDULED"
+			if purge {
+				resp, err := svc.PurgeProjectNow(owner, connect.NewRequest(&reliantv1.PurgeProjectNowRequest{ProjectId: f.project, ConfirmName: "doomed"}))
+				require.NoError(t, err)
+				svc.WaitForPurges()
+				apps = resp.Msg.AppDeletions
+				want = "doomed-app=PURGING,doomed-tools=HELD_BY_ANOTHER_PROJECT,linked-app=PURGING"
+			} else {
+				resp, err := f.delete(svc, owner, false)
+				require.NoError(t, err)
+				apps = resp.AppDeletions
+			}
+			assert.Equal(t, want, appStatuses(apps))
+			for _, call := range cp.calls {
+				assert.NotContains(t, call, "doomed-tools", "another live project owns it")
+			}
+		})
+	}
 }

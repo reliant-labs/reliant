@@ -51,6 +51,9 @@ func withStores(d Deps) Deps {
 	if d.Tags == nil {
 		d.Tags = store.NewProjectExtStore(r.ORM())
 	}
+	if d.AppLinks == nil {
+		d.AppLinks = store.NewProjectHostedAppLinkExtStore(r.ORM())
+	}
 	if d.TagCounts == nil {
 		d.TagCounts = projectgroups.Resolver{ByID: store.NewProjectExtStore(r.ORM()), Tagged: store.NewShareEventExtStore(r.ORM())}
 	}

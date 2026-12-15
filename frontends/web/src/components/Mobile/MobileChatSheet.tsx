@@ -31,6 +31,7 @@ import {
   Workflow as WorkflowIcon,
 } from "lucide-react";
 import Modal from "../forge-ui/modal";
+import { SheetCloseButton } from "../Chat/ComposerSheet";
 import { dialogOpener } from "../../lib/dialogOpener";
 import { cn } from "../../lib/utils";
 import { WorkflowState, WorkflowStopReason } from "../../gen/reliant/v1/chat_pb";
@@ -42,7 +43,7 @@ import type { ThreadInfo } from "../Chat/thread-views";
 import { setChatThreadMode, useChatThreadMode } from "../Chat/thread-views/useChatThreadMode";
 import { MOBILE_ROW, MobileCardGroup, MobileRowIcon } from "./MobileChrome";
 import { contextUsageRatio, type ContextUsage } from "./MobileChatTopBar";
-import { mobileChatWorkflowPath } from "@/lib/paths";
+import { mobileChatPath, mobileChatWorkflowPath } from "@/lib/paths";
 
 /** One word for where a workflow is, for the sheet's workflow row. */
 export function workflowStatusLabel(execution: Pick<WorkflowExecutionData, "state" | "stopReason">): string {
@@ -92,6 +93,8 @@ interface MobileChatSheetProps {
   contextUsage?: ContextUsage | null;
   /** Present when the chat has a workspace to open. */
   onOpenWorkspace?: () => void;
+  onContinueInProject?: () => void;
+  sourceGeneralChatId?: string;
 }
 
 export function MobileChatSheet({
@@ -107,6 +110,8 @@ export function MobileChatSheet({
   onSelectThread,
   contextUsage,
   onOpenWorkspace,
+  onContinueInProject,
+  sourceGeneralChatId,
 }: MobileChatSheetProps) {
   // Safari never focuses a button on tap, so Forge's Modal finds <body> focused
   // and has no opener to restore. Read the tapped control while rendering, in
@@ -156,17 +161,22 @@ export function MobileChatSheet({
       onClose={onClose}
       size="md"
       sheetOnMobile
+      // The Modal's own × is a 30px target; this one is 44px.
+      hideCloseButton
       headerActions={
-        renameDraft === null && (
-          <button
-            type="button"
-            onClick={() => setRenameDraft(title)}
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-muted-foreground active:bg-foreground/5"
-            aria-label="Rename chat"
-          >
-            <Pencil className="h-4 w-4" />
-          </button>
-        )
+        <>
+          {renameDraft === null && (
+            <button
+              type="button"
+              onClick={() => setRenameDraft(title)}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-muted-foreground active:bg-foreground/5"
+              aria-label="Rename chat"
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          )}
+          <SheetCloseButton onClose={onClose} />
+        </>
       }
     >
       <div className="min-w-0 space-y-6 pb-4">
@@ -196,6 +206,20 @@ export function MobileChatSheet({
         )}
 
         <MobileCardGroup>
+          {onContinueInProject && (
+            <button type="button" className={MOBILE_ROW} onClick={closeThen(onContinueInProject)}>
+              <MobileRowIcon icon={FolderGit2} />
+              <RowText label="Continue in a project…" />
+              {TRAILING_CHEVRON}
+            </button>
+          )}
+          {sourceGeneralChatId && (
+            <Link to={mobileChatPath(sourceGeneralChatId)} onClick={onClose} className={MOBILE_ROW}>
+              <MobileRowIcon icon={GitBranch} />
+              <RowText label="Open original chat" />
+              {TRAILING_CHEVRON}
+            </Link>
+          )}
           {workflow && workflowName && (
             <Link
               to={mobileChatWorkflowPath(chatId)}

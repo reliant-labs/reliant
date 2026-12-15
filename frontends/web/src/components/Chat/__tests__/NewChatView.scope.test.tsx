@@ -262,6 +262,7 @@ describe("NewChatView: what a new chat starts on", () => {
   it("starts on the current project when the shell is on no group", async () => {
     render(<NewChatView tabId="t1" showProjectChip />);
     expect(screen.getByTestId("new-chat-scope-chip")).toHaveAttribute("data-scope", "project");
+    expect(screen.getByRole("button", { name: "Chat without a project" })).toBeVisible();
     expect(screen.getByTestId("chat-scope-strip")).toHaveTextContent(
       "Project chat · works in reliant on laptop. Start in a group to reach more repos.",
     );

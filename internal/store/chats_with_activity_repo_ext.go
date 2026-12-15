@@ -384,6 +384,8 @@ func chatFromView(row *ChatsWithActivity) *core.Chat {
 		SharedAt:             row.SharedAt,
 		AppName:              row.AppName,
 		ProjectGroupID:       row.ProjectGroupID,
+		SourceGeneralChatID:  row.SourceGeneralChatID,
+		GeneralChat:          row.GeneralChat != nil && *row.GeneralChat,
 		EndUserID:            row.EndUserID,
 	}
 	if row.WorkingThreads != nil {

@@ -16,8 +16,10 @@ import (
 
 // Deps is what a Scheduler is built from.
 type Deps struct {
-	Store  Store
-	Leader LeaderLock
+	Store     Store
+	PRs       PRs
+	Decisions Decisions
+	Leader    LeaderLock
 	// Refs reads main's tip through the GitHub API.
 	Refs Refs
 	// Builder runs the code operations (candidate builds, changed paths)
@@ -56,8 +58,8 @@ type Scheduler struct {
 
 // New builds a Scheduler.
 func New(d Deps) (*Scheduler, error) {
-	if d.Store == nil || d.Leader == nil || d.Refs == nil || d.Builder == nil || d.Gate == nil || d.Authorizer == nil {
-		return nil, errors.New("mergequeue: Deps needs Store, Leader, Refs, Builder, Gate and Authorizer")
+	if d.Store == nil || d.PRs == nil || d.Decisions == nil || d.Leader == nil || d.Refs == nil || d.Builder == nil || d.Gate == nil || d.Authorizer == nil {
+		return nil, errors.New("mergequeue: Deps needs Store, PRs, Decisions, Leader, Refs, Builder, Gate and Authorizer")
 	}
 	sch := &Scheduler{deps: d, configs: d.Configs, lander: d.Lander, logger: d.Logger, now: d.Now}
 	if sch.configs == nil {
@@ -72,7 +74,7 @@ func New(d Deps) (*Scheduler, error) {
 	if sch.now == nil {
 		sch.now = time.Now
 	}
-	sch.adm = admission{store: d.Store, auth: d.Authorizer, now: sch.now}
+	sch.adm = admission{store: d.Store, prs: d.PRs, decisions: d.Decisions, auth: d.Authorizer, now: sch.now}
 	return sch, nil
 }
 
@@ -388,14 +390,14 @@ const wakeTries = 3
 // entry left the queue, with the evidence on the entry and its batch.
 func (s *Scheduler) wake(ctx context.Context, recordID string) error {
 	for range wakeTries {
-		p, err := s.deps.Store.GetPRPipeline(ctx, recordID)
+		p, err := s.deps.PRs.GetPRPipeline(ctx, recordID)
 		if err != nil || p == nil {
 			return err
 		}
 		now := s.now().UTC()
 		to := *p
 		to.NextAction, to.NextActionAt = "decide", &now
-		_, err = s.deps.Store.TransitionPRPipeline(ctx, recordID, p.Version, to)
+		_, err = s.deps.PRs.TransitionPRPipeline(ctx, recordID, p.Version, to)
 		if !errors.Is(err, core.ErrPipelineVersionConflict) {
 			return err
 		}

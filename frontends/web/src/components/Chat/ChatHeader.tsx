@@ -19,6 +19,7 @@ import {
   MoreHorizontal,
   Copy,
   Edit2,
+  Mail,
   Archive,
   Download,
   Terminal,
@@ -50,6 +51,8 @@ import { cn } from "../../lib/utils";
 import type { WorkflowExecution } from "./ExecutionSidebar/types";
 import { useChatActions } from "./useChatActions";
 import { MoveChatToProjectDialog } from "./MoveChatToProjectDialog";
+import { ContinueInProjectDialog } from "./ContinueInProjectDialog";
+import { chatPlacementAction } from "./chatPlacementAction";
 import { useThreadNavigation } from "./useThreadNavigation";
 import { setChatThreadMode, useChatThreadMode } from "./thread-views/useChatThreadMode";
 import { ShareChatDialog } from "../Sharing/ShareChatDialog";
@@ -62,6 +65,7 @@ import { useTitleBarChrome } from "../../hooks/useTitleBarChrome";
 import { machineDisplayName } from "@/lib/machineName";
 import { useProjectStore } from "../../store/projectStore";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { navigateToChatUrl } from "../../lib/chatRoute";
 
 interface ChatHeaderProps {
   chatId: string | null;
@@ -136,8 +140,9 @@ export function ChatHeader({
   const showPromptSlot = !!pinnedPromptSlotRef && (!inAppBar || wideBar);
   const { dragRegionStyle, noDragRegionStyle } = useTitleBarChrome();
   // The app tag only when it says something the bar's project name does not.
-  const projectName = useProjectStore((state) => state.currentProject?.name);
-  const showAppTag = !!chat?.appName && chat.appName !== projectName;
+  const currentProject = useProjectStore((state) => state.currentProject);
+  const showAppTag = !!chat?.appName && chat.appName !== currentProject?.name;
+  const placement = chatPlacementAction(chat);
   const messagesQuery = useMessages(chatId || undefined);
   const messages = messagesQuery.data?.messages ?? [];
   const actions = useChatActions(chatId, propWorktreeId);
@@ -162,6 +167,7 @@ export function ChatHeader({
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
+  const [isContinueOpen, setIsContinueOpen] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
   // A viewer reads someone else's shared chat: nothing here may change it.
   const isViewer = !!chat?.viewerAccess;
@@ -305,7 +311,7 @@ export function ChatHeader({
 
       {/* A chat with no machine says so where the user looks first, and
           the pill is the way to connect one (NO_MACHINE_CHATS.md §2.4). */}
-      {!isNewChat && chatId && chat?.noMachine && !isViewer && <NoMachinePill chatId={chatId} />}
+      {!isNewChat && chatId && chat?.noMachine && !chat.generalChat && !isViewer && <NoMachinePill chatId={chatId} />}
       {machineName && (
         <span className="max-w-40 flex-shrink-0 truncate px-1 text-meta text-muted-foreground" title={`Machine: ${machineName}`}>
           Machine: {machineName}
@@ -362,6 +368,17 @@ export function ChatHeader({
         />
       )}
 
+      {!isNewChat && placement?.kind === "continue" && (
+        <button
+          type="button"
+          onClick={() => setIsContinueOpen(true)}
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-ui text-foreground hover:bg-foreground/5"
+        >
+          <FolderInput className="size-4" aria-hidden="true" />
+          <span>Continue in a project</span>
+        </button>
+      )}
+
       {/* Secondary actions */}
       {!isNewChat && chatId && (
         <div className="relative flex-shrink-0" ref={menuRef}>
@@ -387,7 +404,7 @@ export function ChatHeader({
                   className={menuItemClass}
                 >
                   <Edit2 className="size-4 text-muted-foreground" />
-                  Edit title
+                  Rename
                 </button>
               )}
 
@@ -401,11 +418,11 @@ export function ChatHeader({
                   data-testid="chat-menu-share"
                 >
                   <Users className="size-4 text-muted-foreground" />
-                  {isShared ? "Stop sharing…" : "Share with organization…"}
+                  {isShared ? "Stop sharing…" : "Share…"}
                 </button>
               )}
 
-              {workflowExecution && onToggleWorkflowViewer && (
+              {!chat?.generalChat && workflowExecution && onToggleWorkflowViewer && (
                 <button
                   onClick={() => {
                     onToggleWorkflowViewer();
@@ -431,14 +448,14 @@ export function ChatHeader({
                 {isSimplified && <Check className="size-4 text-primary-ink" aria-hidden />}
               </button>
 
-              {!isViewer && actions.openTerminal && (
+              {!isViewer && !chat?.generalChat && actions.openTerminal && (
                 <button onClick={runAndClose(actions.openTerminal)} className={menuItemClass}>
                   <Terminal className="size-4 text-muted-foreground" />
                   Open terminal
                 </button>
               )}
 
-              {!isViewer && actions.worktree && (
+              {!isViewer && !chat?.generalChat && actions.worktree && (
                 <WorkspaceRecoveryMenuItems
                   chatId={chatId}
                   worktree={actions.worktree}
@@ -449,17 +466,22 @@ export function ChatHeader({
 
               {!isViewer && (
                 <>
-                  <button
-                    onClick={() => {
-                      setIsMoveOpen(true);
-                      setIsMenuOpen(false);
-                    }}
-                    className={menuItemClass}
-                  >
-                    <FolderInput className="size-4 text-muted-foreground" />
-                    Move to project…
-                  </button>
+                  {placement && (
+                    <button
+                      onClick={runAndClose(() => placement.kind === "continue" ? setIsContinueOpen(true) : setIsMoveOpen(true))}
+                      className={menuItemClass}
+                    >
+                      <FolderInput className="size-4 text-muted-foreground" />
+                      {placement.label}
+                    </button>
+                  )}
 
+                  {chat?.sourceGeneralChatId && (
+                    <button onClick={runAndClose(() => navigateToChatUrl(chat.sourceGeneralChatId!, { orgId: chat.orgId }))} className={menuItemClass}>
+                      <ArrowLeft className="size-4 text-muted-foreground" />
+                      Open original chat
+                    </button>
+                  )}
                   <button onClick={runAndClose(actions.exportChat)} className={menuItemClass}>
                     <Download className="size-4 text-muted-foreground" />
                     Export chat
@@ -472,6 +494,18 @@ export function ChatHeader({
                 Copy chat ID
               </button>
 
+              {!isViewer && actions.copyWorkspacePath && !chat?.generalChat && (
+                <button onClick={runAndClose(actions.copyWorkspacePath)} className={menuItemClass}>
+                  <Copy className="size-4 text-muted-foreground" />
+                  Copy workspace path
+                </button>
+              )}
+              {!isViewer && chat && !chat.unread && (
+                <button onClick={runAndClose(actions.markUnread)} className={menuItemClass}>
+                  <Mail className="size-4 text-muted-foreground" />
+                  Mark unread
+                </button>
+              )}
               {!isViewer && (
                 <>
                   <div className="my-1 border-t border-border-subtle" />
@@ -517,6 +551,9 @@ export function ChatHeader({
 
       {!isNewChat && chatId && !isViewer && (
         <MoveChatToProjectDialog chatId={chatId} open={isMoveOpen} onClose={() => setIsMoveOpen(false)} />
+      )}
+      {isContinueOpen && chatId && chat?.generalChat && !isViewer && (
+        <ContinueInProjectDialog chatId={chatId} currentProjectId={currentProject?.id} open onClose={() => setIsContinueOpen(false)} />
       )}
       {canShare && chatId && (
         <ShareChatDialog chatId={chatId} open={isShareOpen} onClose={() => setIsShareOpen(false)} />

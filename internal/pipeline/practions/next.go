@@ -150,7 +150,7 @@ func (s *Service) decide(ctx context.Context, p *prCall, pr PullRequest, comment
 		return s.idle(ctx, p, state, why)
 	}
 	if pr.HeadSHA != "" && pr.HeadSHA != p.row.StateHeadSHA {
-		row, err := s.deps.Store.ResetPRPipelineForHead(ctx, p.rec.ID, p.row.Version, pr.HeadSHA, core.PRPipelineNext{})
+		row, err := s.deps.PRs.ResetPRPipelineForHead(ctx, p.rec.ID, p.row.Version, pr.HeadSHA, core.PRPipelineNext{})
 		if err != nil {
 			return decision{}, casError(err)
 		}
@@ -163,7 +163,7 @@ func (s *Service) decide(ctx context.Context, p *prCall, pr PullRequest, comment
 	if p.row.State == core.PRPipelineDraft {
 		p.row.State = core.PRPipelineAwaitingReview // ready for review now
 	}
-	hold, err := s.deps.Store.ActivePipelineHold(ctx, p.rec.ID, p.now)
+	hold, err := s.deps.Decisions.ActivePipelineHold(ctx, p.rec.ID, p.now)
 	if err != nil {
 		return decision{}, err
 	}
@@ -174,7 +174,7 @@ func (s *Service) decide(ctx context.Context, p *prCall, pr PullRequest, comment
 		return decision{Next: NextNone, Head: head, Reason: "run " + o + " is working on this head"}, nil
 	}
 
-	entry, err := s.deps.Store.LatestQueueEntryForRecord(ctx, p.rec.ID)
+	entry, err := s.deps.Reads.LatestQueueEntryForRecord(ctx, p.rec.ID)
 	if err != nil {
 		return decision{}, err
 	}
@@ -211,7 +211,7 @@ func (s *Service) decide(ctx context.Context, p *prCall, pr PullRequest, comment
 		return d, err
 	}
 
-	verdicts, err := s.deps.Store.ListPRHeadVerdicts(ctx, p.rec.ID)
+	verdicts, err := s.deps.Reads.ListPRHeadVerdicts(ctx, p.rec.ID)
 	if err != nil {
 		return decision{}, err
 	}
@@ -307,7 +307,7 @@ func (s *Service) review(ctx context.Context, p *prCall, pr PullRequest, verdict
 		if byExecution(reviews, key) == nil {
 			detail := attemptDetail{Kind: attemptReview, ExecutionKey: key, Risk: string(risk.Tier), RiskReasons: risk.Reasons,
 				Files: files.Blobs, FilesUnknown: !known}
-			if _, err := s.deps.Store.NextPipelineAttempt(ctx, core.PipelineAttempt{
+			if _, err := s.deps.PRs.NextPipelineAttempt(ctx, core.PipelineAttempt{
 				OrgID: p.repo.OrgID, ProjectID: p.repo.ProjectID, SubjectKind: core.PipelineAttemptSubjectPR, SubjectID: p.rec.ID,
 				HeadSHA: head, Stage: core.PipelineAttemptReview, RunID: p.as.RunID, DetailJSON: detail.raw(),
 			}); err != nil {
@@ -341,7 +341,7 @@ func (s *Service) structuralVerdict(ctx context.Context, p *prCall, verdicts []*
 		return nil, err
 	}
 	inv := p.req.Invocation
-	v, err := s.deps.Store.InsertPRHeadVerdict(ctx, core.PRHeadVerdictRecord{
+	v, err := s.deps.PRs.InsertPRHeadVerdict(ctx, core.PRHeadVerdictRecord{
 		OrgID: p.repo.OrgID, ProjectID: p.repo.ProjectID, RecordID: p.rec.ID, HeadSHA: head, Round: round,
 		Verdict: core.PRHeadVerdictPass, Rule: core.PRVerdictRule(risk.Rule), RiskTier: core.PRRiskTier(risk.Tier),
 		RequiredDecisions: requiredDecisions(p.cfg, head, diffPaths(files.Diff)),
@@ -352,7 +352,7 @@ func (s *Service) structuralVerdict(ctx context.Context, p *prCall, verdicts []*
 	})
 	if errors.Is(err, core.ErrPipelineVerdictExists) {
 		// A concurrent or retried pr.next wrote this round already.
-		again, lerr := s.deps.Store.ListPRHeadVerdicts(ctx, p.rec.ID)
+		again, lerr := s.deps.Reads.ListPRHeadVerdicts(ctx, p.rec.ID)
 		if lerr != nil {
 			return nil, lerr
 		}
@@ -396,7 +396,7 @@ func (s *Service) fix(ctx context.Context, p *prCall, blockers, findings []prpol
 		}
 		if mine == nil {
 			detail := attemptDetail{Kind: attemptFix, ExecutionKey: key, Blockers: blockers, Evidence: evidence}
-			if _, err := s.deps.Store.NextPipelineAttempt(ctx, core.PipelineAttempt{
+			if _, err := s.deps.PRs.NextPipelineAttempt(ctx, core.PipelineAttempt{
 				OrgID: p.repo.OrgID, ProjectID: p.repo.ProjectID, SubjectKind: core.PipelineAttemptSubjectPR, SubjectID: p.rec.ID,
 				HeadSHA: head, Stage: core.PipelineAttemptFix, Signature: string(sig), RunID: p.as.RunID, DetailJSON: detail.raw(),
 			}); err != nil {
@@ -426,7 +426,7 @@ func (s *Service) supersede(ctx context.Context, attempts []*core.PipelineAttemp
 		if a.Outcome != "" || detailOf(a).ExecutionKey == key {
 			continue
 		}
-		if _, err := s.deps.Store.FinishPipelineAttempt(ctx, a.ID, core.PipelineAttemptSuperseded, nil); err != nil &&
+		if _, err := s.deps.PRs.FinishPipelineAttempt(ctx, a.ID, core.PipelineAttemptSuperseded, nil); err != nil &&
 			!errors.Is(err, core.ErrPipelineVersionConflict) {
 			return err
 		}
@@ -437,7 +437,7 @@ func (s *Service) supersede(ctx context.Context, attempts []*core.PipelineAttemp
 // superseded closes an open PR whose change another PR of the repository
 // already carries at the same head (prpolicy.DetectSupersession).
 func (s *Service) superseded(ctx context.Context, p *prCall, pr PullRequest) (decision, bool, error) {
-	others, err := s.deps.Store.ListPRRecordsAtHead(ctx, p.rec.Provider, p.rec.RepositoryID, p.row.StateHeadSHA, p.rec.ID)
+	others, err := s.deps.Reads.ListPRRecordsAtHead(ctx, p.rec.Provider, p.rec.RepositoryID, p.row.StateHeadSHA, p.rec.ID)
 	if err != nil || len(others) == 0 {
 		return decision{}, false, err
 	}
