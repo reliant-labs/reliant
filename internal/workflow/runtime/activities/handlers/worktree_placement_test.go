@@ -97,7 +97,7 @@ func newActivityPlacementFixture(t *testing.T) *activityPlacementFixture {
 	t.Helper()
 	f := newUnregisteredActivityPlacementFixture(t)
 	now := time.Now().UTC()
-	require.NoError(t, f.repo.CreateRepo(context.Background(), &core.Repo{
+	require.NoError(t, rowreads.Of(f.repo).CreateRepo(context.Background(), &core.Repo{
 		ID: uuid.NewString(), ProjectID: f.projectID, Name: "root", RelativePath: "",
 		CreatedAt: now, UpdatedAt: now,
 	}))

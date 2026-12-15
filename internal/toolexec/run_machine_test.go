@@ -111,7 +111,7 @@ func TestWorktreeTool_RunsGitOnTheRunsMachine(t *testing.T) {
 	t.Cleanup(cleanup)
 	// Repos reach a server-side tool through the registry: the in-process
 	// executor's context map does not carry them.
-	require.NoError(t, database.CreateRepo(context.Background(), &core.Repo{
+	require.NoError(t, rowreads.Of(database).CreateRepo(context.Background(), &core.Repo{
 		ID: "repo-1", ProjectID: "test-project", Name: "project", RelativePath: "",
 	}))
 

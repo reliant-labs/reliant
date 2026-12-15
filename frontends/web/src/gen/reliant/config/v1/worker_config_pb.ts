@@ -147,7 +147,7 @@ export type WorkerConfig = Message<"reliant.config.v1.WorkerConfig"> & {
   egressTurnMaxParallel: number;
 
   /**
-   * Ledger retention (internal/db/ledger_retention.go): every replica's
+   * Ledger retention (internal/retention): every replica's
    * hourly pass. A chat's updates older than chat_update_retention are
    * compacted to what a snapshot reads (each entity's newest update), and a
    * client reconnecting from before that gets a fresh snapshot instead of a
@@ -196,7 +196,7 @@ export type WorkerConfig = Message<"reliant.config.v1.WorkerConfig"> & {
   nodeObservationRetention?: Duration | undefined;
 
   /**
-   * Run retention (internal/db/run_retention.go): every replica's hourly
+   * Run retention (internal/retention): every replica's hourly
    * pass over Reliant Engine's run tables. A root run's event log
    * (run_event_log) is deleted once the run stopped for good (completed,
    * failed or cancelled; never paused or running) more than

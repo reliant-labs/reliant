@@ -21,6 +21,18 @@ export function stepsViewedCount(): number {
   return stepsViewed.size;
 }
 
+/**
+ * The flow ended by leaving for the app (leaveOnboarding's app-bound reasons:
+ * a finished step, the returning-user heal, an already-complete arrival). Not
+ * an abandonment: the unmount that follows must not report one. The heal ended
+ * the flow on the model step and was counted as `onboarding_flow_abandoned`
+ * beside its own `onboarding_completed`, so the funnel read people the app had
+ * just onboarded as people who gave up.
+ */
+export function markOnboardingLeftForApp(): void {
+  completedFlag = true;
+}
+
 export function markOnboardingFinalized(
   plan: Partial<LaunchPlan>,
   source: "new" | "github" | "existing",

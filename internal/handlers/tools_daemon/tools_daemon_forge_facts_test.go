@@ -52,7 +52,7 @@ func newForgeFactsFixture(t *testing.T) *forgeFactsFixture {
 	require.NoError(t, repo.CreateProject(ctx, f.project))
 	db.HoldProjectOnMachineForTest(t, repo, f.project.ID, daemonID)
 	for _, rel := range []string{"", "api"} {
-		require.NoError(t, repo.CreateRepo(ctx, &core.Repo{ID: uuid.NewString(), ProjectID: f.project.ID,
+		require.NoError(t, rowreads.Of(repo).CreateRepo(ctx, &core.Repo{ID: uuid.NewString(), ProjectID: f.project.ID,
 			Name: "r" + rel, RelativePath: rel, CreatedAt: now, UpdatedAt: now}))
 	}
 
@@ -135,7 +135,7 @@ func (f *forgeFactsFixture) forgeName(t *testing.T) string {
 
 func (f *forgeFactsFixture) appNames(t *testing.T) []string {
 	t.Helper()
-	apps, err := f.repo.ListRepoForgeAppsByProject(context.Background(), f.project.ID)
+	apps, err := rowreads.Of(f.repo).ListRepoForgeAppsByProject(context.Background(), f.project.ID)
 	require.NoError(t, err)
 	var names []string
 	for _, app := range apps {

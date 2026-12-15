@@ -1200,7 +1200,7 @@ func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node
 	// The id this dispatch's command goes under, and the commands the node's
 	// earlier dispatches may have left running, to settle first
 	// (run_redispatch.go).
-	requestID := e.runDispatchInputs(node.GetId(), runInputs)
+	requestID, activityID := e.runDispatchInputs(node.GetId(), runInputs)
 
 	logging.Debug("[StepExecutor] startRun",
 		"stepID", node.GetId(),
@@ -1229,7 +1229,13 @@ func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node
 	} else if timeout, ok := nodeTimeout(node); ok {
 		runInputs["timeout"] = int(timeout / time.Millisecond)
 	}
-	future := workflow.ExecuteActivity(e.activityOptionsWithSlack(node, types.RunStepMachineWaitBudget+types.RunStepSendOverhead), "ExecuteRunStep", runInputs)
+	actCtx := e.activityOptionsWithSlack(node, types.RunStepMachineWaitBudget+types.RunStepSendOverhead)
+	if activityID != "" {
+		opts := workflow.GetActivityOptions(actCtx)
+		opts.ActivityID = activityID
+		actCtx = workflow.WithActivityOptions(actCtx, opts)
+	}
+	future := workflow.ExecuteActivity(actCtx, "ExecuteRunStep", runInputs)
 	return future, "ExecuteRunStep", saveReq != nil, requestID
 }
 

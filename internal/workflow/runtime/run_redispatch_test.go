@@ -3,11 +3,13 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 
@@ -83,6 +85,41 @@ func (s *MachineBlipRunSuite) TestUnattended_RedispatchNamesTheCommandsItMayHave
 	s.Equal([]string{sent[0]}, unsettled[1], "the resume looks for the first dispatch's command before running it")
 	s.Equal([]string{sent[1], sent[0]}, unsettled[2], "and the next for both, newest first")
 	s.NotEqual(sent[0], sent[1], "each dispatch is its own command")
+}
+
+// An old handler ignores run_request_id. A retry on a new worker and then
+// a redispatch must both find the command that old handler actually sent.
+func (s *MachineBlipRunSuite) TestMixedVersion_RetryAndRedispatchFindOldHandlersCommand() {
+	var mu sync.Mutex
+	var oldID string
+	var sends int
+	e, calls, input := s.setupYAML("chat-mixed-version", machineBlipRunYAML, true, func(ctx context.Context, in map[string]interface{}, n int) (map[string]interface{}, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		info := activity.GetInfo(ctx)
+		derived := types.RunStepRequestID(info.WorkflowExecution.ID, info.WorkflowExecution.RunID, info.ActivityID)
+		if n == 1 {
+			// BASE's handler derives the identity and never reads the input.
+			oldID = derived
+			sends++
+			return nil, temporal.NewApplicationError("stream lost", "TransportError")
+		}
+		id, _ := in[types.RunRequestIDKey].(string)
+		s.Equal(derived, id, "new and old handlers must use identical identities")
+		if n == 2 {
+			s.Equal(oldID, id, "a retry on a new worker finds the old worker's command")
+			return nil, outcomeUnknown()
+		}
+		s.Contains(stringsOf(in[types.UnsettledRequestIDsKey]), oldID, "redispatch probes the identity actually sent")
+		s.NotEqual(oldID, id, "redispatch has a distinct identity of its own")
+		return gatePassed(), nil
+	})
+	e.env.ExecuteWorkflow(DynamicWorkflow, input)
+	s.Require().NoError(e.env.GetWorkflowError())
+	s.Equal(3, calls.count(), "old send, new retry, new redispatch")
+	mu.Lock()
+	defer mu.Unlock()
+	s.Equal(1, sends, "both new attempts reattach instead of sending another command")
 }
 
 // [B1] A person resumes a step whose machine keeps dropping more times than
@@ -164,7 +201,7 @@ func TestNoteRunDispatch_KeepsEveryCommandUntilAVerdict(t *testing.T) {
 		var out lists
 		dispatch := func(err error, routed bool) {
 			in := map[string]interface{}{}
-			id := e.runDispatchInputs("gate", in)
+			id, _ := e.runDispatchInputs("gate", in)
 			out.Unsettled = append(out.Unsettled, stringsOf(toIfaces(in[types.UnsettledRequestIDsKey])))
 			out.Stopped = append(out.Stopped, stringsOf(toIfaces(in[types.StoppedRequestIDsKey])))
 			e.noteRunDispatch(&RunningStep{StepID: "gate", ActivityName: runStepActivityName, RunRequestID: id}, err, routed)
@@ -185,7 +222,7 @@ func TestNoteRunDispatch_KeepsEveryCommandUntilAVerdict(t *testing.T) {
 	require.NoError(t, env.GetWorkflowResult(&got))
 
 	sent := func(n int) string {
-		return types.RunStepDispatchRequestID("default-test-workflow-id", "default-test-run-id", n)
+		return types.RunStepRequestID("default-test-workflow-id", "default-test-run-id", fmt.Sprintf("run-step-dispatch-%d", n))
 	}
 	require.Empty(t, got.Unsettled[0])
 	require.Equal(t, []string{sent(1)}, got.Unsettled[1])

@@ -3,6 +3,7 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -43,12 +44,11 @@ import (
 // an id whose command a later dispatch merely reattached to stays as long as
 // the ones after it. One status question per id is the whole cost.
 //
-// The id of each dispatch's command is minted here, before the activity is
-// scheduled (types.RunStepDispatchRequestID, from a counter over the run's
-// run-step dispatches), so it is known however the dispatch ends — a cancel
-// returns nothing from the activity. Histories recorded before it dispatched
-// under the activity's own id (types.RunStepRequestID), which a failure's
-// ActivityError still names and replay keeps using.
+// Each dispatch's activity id is assigned before scheduling, and its command
+// id is derived from it with types.RunStepRequestID, just as older activity
+// workers derive it. Thus the workflow knows the command id even on cancel,
+// and retries on a different worker version still find the same command.
+// Replay retains the previous identity schemes for recorded histories.
 //
 // Deterministic by construction: the counter and the lists change only at
 // dispatches and completions, in the order the history records them, and only
@@ -68,25 +68,32 @@ type runDispatchLists struct {
 	stopped   []string
 }
 
-// nextRunRequestID mints the id the node's next dispatch sends its command
-// under, or "" for a history that predates it.
-func (e *StepExecutor) nextRunRequestID() string {
-	if e.childTracker == nil ||
-		workflow.GetVersion(e.ctx, runStepDispatchIDChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
-		return ""
+// nextRunRequestID returns the command id and the explicit activity id that
+// makes even older handlers send under it. Older histories retain their ids.
+func (e *StepExecutor) nextRunRequestID() (string, string) {
+	if e.childTracker == nil {
+		return "", ""
+	}
+	version := workflow.GetVersion(e.ctx, runStepDispatchIDChangeID, workflow.DefaultVersion, 2)
+	if version == workflow.DefaultVersion {
+		return "", ""
 	}
 	e.childTracker.runStepDispatches++
 	execution := workflow.GetInfo(e.ctx).WorkflowExecution
-	return types.RunStepDispatchRequestID(execution.ID, execution.RunID, e.childTracker.runStepDispatches)
+	if version == 1 {
+		return types.RunStepDispatchRequestID(execution.ID, execution.RunID, e.childTracker.runStepDispatches), ""
+	}
+	activityID := fmt.Sprintf("run-step-dispatch-%d", e.childTracker.runStepDispatches)
+	return types.RunStepRequestID(execution.ID, execution.RunID, activityID), activityID
 }
 
 // runDispatchInputs sets on a run step's input the id its command goes under
 // and the node's earlier dispatches to settle first.
-func (e *StepExecutor) runDispatchInputs(nodeID string, runInputs map[string]interface{}) string {
+func (e *StepExecutor) runDispatchInputs(nodeID string, runInputs map[string]interface{}) (string, string) {
 	for _, key := range []string{types.RunRequestIDKey, types.UnsettledRequestIDsKey, types.StoppedRequestIDsKey} {
 		delete(runInputs, key)
 	}
-	requestID := e.nextRunRequestID()
+	requestID, activityID := e.nextRunRequestID()
 	if requestID != "" {
 		runInputs[types.RunRequestIDKey] = requestID
 	}
@@ -97,7 +104,7 @@ func (e *StepExecutor) runDispatchInputs(nodeID string, runInputs map[string]int
 	if len(lists.stopped) > 0 {
 		runInputs[types.StoppedRequestIDsKey] = append([]string(nil), lists.stopped...)
 	}
-	return requestID
+	return requestID, activityID
 }
 
 // noteRunDispatch records how a run step's dispatch ended, for the node's next

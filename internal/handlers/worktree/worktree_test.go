@@ -209,7 +209,7 @@ func TestCreateWorktreeUsesExtendedDaemonTimeout(t *testing.T) {
 	}))
 	installProject(t, repo, projectID, userID, projectPath, testMachines...)
 	// CreateWorktree requires the project to have at least one nested repo.
-	require.NoError(t, repo.CreateRepo(context.Background(), &core.Repo{
+	require.NoError(t, rowreads.Of(repo).CreateRepo(context.Background(), &core.Repo{
 		ID:           uuid.New().String(),
 		ProjectID:    projectID,
 		Name:         "root",
@@ -261,7 +261,7 @@ func TestCreateWorktreePersistsOwningDaemon(t *testing.T) {
 		LastActive: now,
 	}))
 	installProject(t, repo, projectID, userID, projectPath, testMachines...)
-	require.NoError(t, repo.CreateRepo(context.Background(), &core.Repo{
+	require.NoError(t, rowreads.Of(repo).CreateRepo(context.Background(), &core.Repo{
 		ID:           uuid.New().String(),
 		ProjectID:    projectID,
 		Name:         "root",

@@ -340,6 +340,57 @@ func TestChatListAndSearch(t *testing.T) {
 	}
 }
 
+// Search is what a person types: case does not matter, and %, _ and \ are
+// the characters themselves, not LIKE's wildcards and escape.
+func TestSearchChatsIgnoresCaseAndMatchesLiterally(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	base := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
+	titles := map[string]string{
+		"s-deploy":  "Deploy app",
+		"s-message": "plain",
+		"s-percent": "100 CPU",
+		"s-under":   "MakeXFile",
+		"s-path":    `C:\Users\me`,
+	}
+	i := 0
+	for id, title := range titles {
+		c := convChat(id, base.Add(time.Duration(i)*time.Minute))
+		c.Title = title
+		i++
+		if err := store.InsertChat(ctx, env.ORM, c); err != nil {
+			t.Fatalf("InsertChat(%s): %v", id, err)
+		}
+	}
+	if _, err := env.Repo.CreateThread(ctx, &core.Thread{ID: "thread-s", ChatID: "s-message", Origin: core.ThreadOriginMain, CreatedAt: base}); err != nil {
+		t.Fatalf("CreateThread: %v", err)
+	}
+	if _, err := env.Repo.SaveMessageToThread(ctx, "s-message", "thread-s", 1, "Fixed the 100% CPU bug in Make_File", nil, nil, nil); err != nil {
+		t.Fatalf("SaveMessageToThread: %v", err)
+	}
+
+	for query, want := range map[string][]string{
+		"deploy":     {"s-deploy"},
+		"DEPLOY APP": {"s-deploy"},
+		"cpu BUG":    {"s-message"},
+		"100%":       {"s-message"},
+		"make_file":  {"s-message"},
+		`c:\users`:   {"s-path"},
+		"no such":    {},
+	} {
+		got, err := store.SearchChats(ctx, env.ORM, core.ChatSearchFilters{UserID: storetest.SeedUserID, SearchQuery: query, Limit: 10})
+		if err != nil {
+			t.Fatalf("SearchChats(%q): %v", query, err)
+		}
+		ids := convChatIDs(got)
+		sort.Strings(ids)
+		if !reflect.DeepEqual(ids, want) {
+			t.Errorf("SearchChats(%q) = %v, want %v", query, ids, want)
+		}
+	}
+}
+
 func TestLiveBoundThreadRunUsesWorkflowBindingNotTimestamp(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
