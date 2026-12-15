@@ -14,6 +14,7 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -97,12 +98,12 @@ func TestTriggerDeliveryRelayProjectsEnrolledRepositoriesWhenPipelineEnabled(t *
 	for _, enabled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("enabled=%v", enabled), func(t *testing.T) {
 			env := storetest.New(t)
-			repo, err := env.Repo.UpsertPipelineRepo(t.Context(), core.PipelineRepoEnrolment{
+			repo, err := store.UpsertPipelineRepo(t.Context(), env.ORM, core.PipelineRepoEnrolment{
 				OrgID: "org-1", ProjectID: storetest.SeedProjectID, Provider: "github", AccountKey: "inst-1",
 				RepositoryID: "42", Repository: "acme/app", CreatedByUserID: storetest.SeedUserID,
 			})
 			require.NoError(t, err)
-			_, err = env.Repo.SetPipelineRepoMode(t.Context(), repo.ID, repo.Version, core.PipelineRepoModeShadow)
+			_, err = store.SetPipelineRepoMode(t.Context(), env.ORM, repo.ID, repo.Version, core.PipelineRepoModeShadow)
 			require.NoError(t, err)
 			relay, err := NewTriggerDeliveryRelay(TriggerDeliveryRelayDeps{
 				DB: env.Repo, Temporal: &TemporalClient{}, Integrations: &IntegrationSettings{},

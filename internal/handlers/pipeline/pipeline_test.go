@@ -21,7 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/pipeline"
 	"github.com/reliant-labs/reliant/internal/orgs"
-	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -79,7 +79,7 @@ func newEnv(t *testing.T, enabled bool) *env {
 		Logger:   testkit.DiscardLogger(),
 		Config:   &config.Config{},
 		Pipeline: &configv1.PipelineConfig{Enabled: enabled},
-		Store:    rowreads.WithRepo(repo),
+		Store:    pipelinestore.WithRepo(repo),
 		Now:      func() time.Time { return e.now },
 	}))
 	e.project("p-ada", adminID, org)
@@ -262,7 +262,7 @@ func TestSetPipelineModeIsACompareAndSet(t *testing.T) {
 
 	_, err = set("on", r.GetVersion())
 	require.Equal(t, connect.CodeAborted, svcerr.Code(err), "a stale version: %v", err)
-	got, err := e.repo.GetPipelineRepo(context.Background(), r.GetId())
+	got, err := store.GetPipelineRepo(context.Background(), e.repo.ORM(), r.GetId())
 	require.NoError(t, err)
 	assert.Equal(t, core.PipelineRepoModeShadow, got.Mode, "a lost race changes nothing")
 

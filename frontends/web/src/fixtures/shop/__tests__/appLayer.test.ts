@@ -7,6 +7,10 @@
  * aborted, and the demo pack (index.ts) never reaches it.
  */
 
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { create, equals, fromBinary, isMessage, toBinary, type DescMessage, type DescMethod, type DescMethodStreaming, type DescMethodUnary, type DescService } from "@bufbuild/protobuf";
 import { MethodOptions_IdempotencyLevel, timestampMs } from "@bufbuild/protobuf/wkt";
 import { createClient, createRouterTransport, type Transport } from "@connectrpc/connect";
@@ -336,6 +340,60 @@ describe("the app layer's data/*.json", () => {
 });
 
 describe("the packs' boundaries", () => {
+  const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const GEN = join(SRC, "gen") + "/";
+  const APP_LAYER = [/\/fixtures\/shop\/app\.ts$/, /\/fixtures\/shop\/workspace\.ts$/, /\/fixtures\/shop\/handlers\/reliant\//, /\/fixtures\/shop\/handlers\/(billing|account|serve)\.ts$/];
+  const exists = (p: string) => {
+    try {
+      return readFileSync(p) && true;
+    } catch {
+      return false;
+    }
+  };
+
+  /**
+   * Every module under src/ that `entry` reaches by a runtime static or
+   * dynamic import, mapped to the module that first imported it. Generated
+   * code (src/gen: protos, service hooks) imports only other generated code
+   * and libraries, never the app layer: it is recorded as reached but not
+   * parsed, which is most of the bytes the walk would read.
+   */
+  function reach(entry: string): Map<string, string> {
+    const seen = new Map<string, string>();
+    const visit = (file: string, from: string) => {
+      if (seen.has(file)) return;
+      seen.set(file, from);
+      if (file.startsWith(GEN)) return;
+      const text = readFileSync(file, "utf8");
+      for (const spec of runtimeImports(text, file)) {
+        if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
+        const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
+        const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);
+        if (target && /\.tsx?$/.test(target)) visit(target, file);
+      }
+    };
+    visit(entry, "");
+    return seen;
+  }
+
+  /** How `file` was reached: the import chain from the entry. */
+  const chainTo = (reached: Map<string, string>, file: string) => {
+    const chain: string[] = [];
+    for (let f = file; f; f = reached.get(f)!) chain.unshift(f.slice(SRC.length + 1));
+    return chain.join(" -> ");
+  };
+
+  // The walk parses ~400 modules: about 2s, measured with every heavy slot
+  // held. The default 5s timed out on a loaded gate when the walk transpiled
+  // each module and the generated protos with it; it parses imports only and
+  // skips src/gen now, and the limit is set for a saturated host.
+  it("the console's pack (index.ts, the forge tour's sample in the app) reaches nothing of the app layer", () => {
+    const reached = reach(join(SRC, "fixtures/shop/index.ts"));
+    expect(reached.size).toBeGreaterThan(10);
+    const appLayer = [...reached.keys()].filter((f) => APP_LAYER.some((re) => re.test(f)));
+    expect(appLayer.map((f) => chainTo(reached, f))).toEqual([]);
+  }, 30_000);
+
   function runtimeImports(text: string, file = "module.ts"): string[] {
     // Parse without emitting modules; type-only imports are erased, and
     // comments are not dependency edges.
