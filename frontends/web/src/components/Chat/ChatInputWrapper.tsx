@@ -1,12 +1,7 @@
 import { useCallback, forwardRef } from "react";
-import { ChatInput } from "./ChatInput";
-import type { ComponentProps } from "react";
+import { ChatInput, type ChatInputProps } from "./ChatInput";
 
-interface ChatInputWrapperProps
-  extends Omit<
-    ComponentProps<typeof ChatInput>,
-    never
-  > {
+interface ChatInputWrapperProps extends ChatInputProps {
   onScrollToBottom?: () => void;
 }
 

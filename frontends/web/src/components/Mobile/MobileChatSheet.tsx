@@ -42,7 +42,7 @@ import type { ThreadInfo } from "../Chat/thread-views";
 import { setChatThreadMode, useChatThreadMode } from "../Chat/thread-views/useChatThreadMode";
 import { MOBILE_ROW, MobileCardGroup, MobileRowIcon } from "./MobileChrome";
 import { contextUsageRatio, type ContextUsage } from "./MobileChatTopBar";
-import { mobileChatWorkflowPath } from "@/lib/paths";
+import { mobileChatPath, mobileChatWorkflowPath } from "@/lib/paths";
 
 /** One word for where a workflow is, for the sheet's workflow row. */
 export function workflowStatusLabel(execution: Pick<WorkflowExecutionData, "state" | "stopReason">): string {
@@ -92,6 +92,8 @@ interface MobileChatSheetProps {
   contextUsage?: ContextUsage | null;
   /** Present when the chat has a workspace to open. */
   onOpenWorkspace?: () => void;
+  onContinueInProject?: () => void;
+  sourceGeneralChatId?: string;
 }
 
 export function MobileChatSheet({
@@ -107,6 +109,8 @@ export function MobileChatSheet({
   onSelectThread,
   contextUsage,
   onOpenWorkspace,
+  onContinueInProject,
+  sourceGeneralChatId,
 }: MobileChatSheetProps) {
   // Safari never focuses a button on tap, so Forge's Modal finds <body> focused
   // and has no opener to restore. Read the tapped control while rendering, in
@@ -196,6 +200,20 @@ export function MobileChatSheet({
         )}
 
         <MobileCardGroup>
+          {onContinueInProject && (
+            <button type="button" className={MOBILE_ROW} onClick={closeThen(onContinueInProject)}>
+              <MobileRowIcon icon={FolderGit2} />
+              <RowText label="Continue in a project…" />
+              {TRAILING_CHEVRON}
+            </button>
+          )}
+          {sourceGeneralChatId && (
+            <Link to={mobileChatPath(sourceGeneralChatId)} onClick={onClose} className={MOBILE_ROW}>
+              <MobileRowIcon icon={GitBranch} />
+              <RowText label="Open original chat" />
+              {TRAILING_CHEVRON}
+            </Link>
+          )}
           {workflow && workflowName && (
             <Link
               to={mobileChatWorkflowPath(chatId)}

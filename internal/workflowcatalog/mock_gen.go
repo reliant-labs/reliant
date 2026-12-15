@@ -494,7 +494,7 @@ func (m *MockWorkflows) CountPublishedWorkflowsCalls() []MockWorkflowsCountPubli
 var _ Workflows = (*MockWorkflows)(nil)
 
 // forge:section MockVersions
-// forge:hash=211ee3e6ebaae5255bf8fe05160e2af338a696e6cac462e9e92f6cb5d9482683
+// forge:hash=a032e56c8b32541e7f42fced63e7bcf07e8f709d745052fca917cfc4433feda5
 
 // MockVersions is a test mock for the Versions interface.
 //
@@ -509,6 +509,7 @@ type MockVersions struct {
 	GetPublishedWorkflowVersionFunc                  func(context.Context, string, string, int) (*core.PublishedWorkflowVersion, error)
 	GetNewestActivePublishedWorkflowVersionFunc      func(context.Context, string, string) (*core.PublishedWorkflowVersion, error)
 	FindPublishedWorkflowVersionByIdempotencyKeyFunc func(context.Context, string, string, time.Time) (*core.PublishedWorkflowVersion, error)
+	RecordPublishedWorkflowPublishKeyFunc            func(context.Context, string, string, string, time.Time, time.Time) error
 	ListPublishedWorkflowVersionsFunc                func(context.Context, string, string, int, int) ([]*core.PublishedWorkflowVersion, error)
 	DeprecatePublishedWorkflowVersionFunc            func(context.Context, string, string, int, string, string, time.Time) (bool, error)
 }
@@ -547,6 +548,15 @@ func (m *MockVersions) FindPublishedWorkflowVersionByIdempotencyKey(ctx context.
 		return m.FindPublishedWorkflowVersionByIdempotencyKeyFunc(ctx, orgID, key, since)
 	}
 	return nil, contractkit.MockNotSet("MockVersions", "FindPublishedWorkflowVersionByIdempotencyKey")
+}
+
+// RecordPublishedWorkflowPublishKey records the call and delegates to RecordPublishedWorkflowPublishKeyFunc when set.
+func (m *MockVersions) RecordPublishedWorkflowPublishKey(ctx context.Context, orgID string, key string, versionID string, at time.Time, since time.Time) error {
+	m.Recorder.Record("RecordPublishedWorkflowPublishKey", ctx, orgID, key, versionID, at, since)
+	if m.RecordPublishedWorkflowPublishKeyFunc != nil {
+		return m.RecordPublishedWorkflowPublishKeyFunc(ctx, orgID, key, versionID, at, since)
+	}
+	return contractkit.MockNotSet("MockVersions", "RecordPublishedWorkflowPublishKey")
 }
 
 // ListPublishedWorkflowVersions records the call and delegates to ListPublishedWorkflowVersionsFunc when set.
@@ -652,6 +662,34 @@ func (m *MockVersions) FindPublishedWorkflowVersionByIdempotencyKeyCalls() []Moc
 		r.OrgID, _ = c.Args[1].(string)
 		r.Key, _ = c.Args[2].(string)
 		r.Since, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockVersionsRecordPublishedWorkflowPublishKeyCall is one recorded call of MockVersions.RecordPublishedWorkflowPublishKey, one
+// field per parameter.
+type MockVersionsRecordPublishedWorkflowPublishKeyCall struct {
+	Ctx       context.Context
+	OrgID     string
+	Key       string
+	VersionID string
+	At        time.Time
+	Since     time.Time
+}
+
+// RecordPublishedWorkflowPublishKeyCalls returns every recorded RecordPublishedWorkflowPublishKey call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordPublishedWorkflowPublishKey").
+func (m *MockVersions) RecordPublishedWorkflowPublishKeyCalls() []MockVersionsRecordPublishedWorkflowPublishKeyCall {
+	var out []MockVersionsRecordPublishedWorkflowPublishKeyCall
+	for _, c := range m.Recorder.Calls("RecordPublishedWorkflowPublishKey") {
+		var r MockVersionsRecordPublishedWorkflowPublishKeyCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Key, _ = c.Args[2].(string)
+		r.VersionID, _ = c.Args[3].(string)
+		r.At, _ = c.Args[4].(time.Time)
+		r.Since, _ = c.Args[5].(time.Time)
 		out = append(out, r)
 	}
 	return out

@@ -144,6 +144,7 @@ describe("first run — copy", () => {
   it("says what a project is, and offers exactly the two ways to add one", async () => {
     registryDaemons = [daemon("machine-c", DAEMON_STATUS_ACTIVE)];
     renderFirstRun();
+    expect(screen.getByText("Chat without a project")).toHaveAttribute("search", "[object Object]");
     expect(screen.getByText(/A project is a codebase Reliant works in/)).toBeInTheDocument();
     expect(screen.getByText(/clone a repository or open a folder/i)).toBeInTheDocument();
     expect(await screen.findByTestId("add-project-clone")).toHaveTextContent("Clone a repository");
