@@ -1,0 +1,63 @@
+#!/bin/sh
+# OpenTelemetry for Reliant on the JVM (Java, Kotlin, Scala): runs the app under
+# the OpenTelemetry Java agent with the attributes Reliant's views key on.
+#
+#   ./otel-java.sh -jar app.jar                                  instead of: java -jar app.jar
+#   ENTRYPOINT ["/app/otel-java.sh", "-jar", "/app/app.jar"]     in a Dockerfile
+#
+# The agent instruments the app with no code change: SERVER spans named by the
+# route template, and every Logback, Log4j 2 or java.util.logging record
+# exported over OTLP, in the active trace. A record logged with a Throwable
+# (log.error("charge failed for order {}", id, e)) arrives at ERROR with
+# exception.type, exception.message and exception.stacktrace, and this script
+# turns on code.function.name: that is what Reliant groups into issues. Pin a
+# group with SLF4J 2's key-value API:
+#   log.atError().setCause(e).addKeyValue("error.group", "billing.charge").log("charge failed");
+#
+# The agent jar: download opentelemetry-javaagent.jar from the
+# open-telemetry/opentelemetry-java-instrumentation GitHub releases at a pinned
+# version, into the image at build time (never at run time). It is looked for
+# next to this script; OTEL_JAVAAGENT names another path.
+#
+# The endpoint and credentials come from the standard OTEL_EXPORTER_OTLP_*
+# variables that `forge obs init <env>` prints; nothing secret belongs here.
+set -eu
+
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+agent=${OTEL_JAVAAGENT:-$here/opentelemetry-javaagent.jar}
+if [ ! -f "$agent" ]; then
+  echo "otel-java.sh: no Java agent at $agent: download opentelemetry-javaagent.jar (pinned) from https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases, or set OTEL_JAVAAGENT" >&2
+  exit 1
+fi
+
+export OTEL_SERVICE_NAME="${OTEL_SERVICE_NAME:-@@SERVICE@@}"
+attrs=""
+# What you deploy: a git SHA or release tag, set by CI. Release health and
+# "first seen in" key on it.
+version="${SERVICE_VERSION:-${GIT_SHA:-${GITHUB_SHA:-}}}"
+if [ -n "$version" ]; then attrs="service.version=$version"; fi
+# Must equal the forge env name given to `forge obs init`; when unset,
+# OTEL_RESOURCE_ATTRIBUTES (printed by `forge obs init`) supplies it.
+if [ -n "${DEPLOYMENT_ENVIRONMENT:-}" ]; then
+  attrs="${attrs:+$attrs,}deployment.environment.name=$DEPLOYMENT_ENVIRONMENT"
+fi
+# Appended last, so these win over the same keys earlier in the list.
+if [ -n "$attrs" ]; then
+  export OTEL_RESOURCE_ATTRIBUTES="${OTEL_RESOURCE_ATTRIBUTES:+$OTEL_RESOURCE_ATTRIBUTES,}$attrs"
+fi
+export OTEL_EXPORTER_OTLP_PROTOCOL="${OTEL_EXPORTER_OTLP_PROTOCOL:-http/protobuf}"
+export OTEL_LOGS_EXPORTER="${OTEL_LOGS_EXPORTER:-otlp}"
+# code.function.name on every log record (a stack walk per record, which is why
+# the agent leaves it off): issues group on it before anything else. Without
+# the `code` opt-in the agent writes the older code.namespace + code.function
+# pair, which Reliant does not read.
+export OTEL_INSTRUMENTATION_LOGBACK_APPENDER_EXPERIMENTAL_CAPTURE_CODE_ATTRIBUTES="${OTEL_INSTRUMENTATION_LOGBACK_APPENDER_EXPERIMENTAL_CAPTURE_CODE_ATTRIBUTES:-true}"
+export OTEL_INSTRUMENTATION_LOG4J_APPENDER_EXPERIMENTAL_CAPTURE_CODE_ATTRIBUTES="${OTEL_INSTRUMENTATION_LOG4J_APPENDER_EXPERIMENTAL_CAPTURE_CODE_ATTRIBUTES:-true}"
+case ",${OTEL_SEMCONV_STABILITY_OPT_IN:-}," in
+  *,code,* | *,code/dup,*) ;;
+  *) export OTEL_SEMCONV_STABILITY_OPT_IN="${OTEL_SEMCONV_STABILITY_OPT_IN:+$OTEL_SEMCONV_STABILITY_OPT_IN,}code" ;;
+esac
+# SLF4J 2 key-values (error.group, event.name, product.*) as log attributes.
+export OTEL_INSTRUMENTATION_LOGBACK_APPENDER_EXPERIMENTAL_CAPTURE_KEY_VALUE_PAIR_ATTRIBUTES="${OTEL_INSTRUMENTATION_LOGBACK_APPENDER_EXPERIMENTAL_CAPTURE_KEY_VALUE_PAIR_ATTRIBUTES:-true}"
+
+exec "${JAVA_HOME:+$JAVA_HOME/bin/}java" -javaagent:"$agent" "$@"
