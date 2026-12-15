@@ -1226,6 +1226,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// (node_metering.go): every activity carries it from here, and an Engine
 	// run reports the nodes it completes under it.
 	ctx = startRunAttribution(ctx, loadedWf, execCtx)
+	defer drainNodeExecutionReports(ctx)
 	// Publish recorded provenance only after the actual root load confirms
 	// the same pin, origin and raw bytes. Neither an old activity result
 	// nor a later unpinned chat turn can supply launch evidence.

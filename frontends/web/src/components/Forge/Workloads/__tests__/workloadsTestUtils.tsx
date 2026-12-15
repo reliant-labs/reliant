@@ -60,6 +60,7 @@ export function WorkloadsProviders({
           listVulnerabilities: (req) => vulnsRef.current.listVulnerabilities(req),
           getVulnerability: (req) => vulnsRef.current.getVulnerability(req),
           getReleaseVulnerabilities: (req) => vulnsRef.current.getReleaseVulnerabilities(req),
+          getVulnerabilityPortfolio: (req) => vulnsRef.current.getVulnerabilityPortfolio(req),
         },
         {
           unary: (method, ...rest) => pick(method).unary(method, ...rest),
