@@ -28,6 +28,7 @@ import { timestampFromDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import { GtmEmailDirection, GtmEmailIngestedVia, GtmEmailMessageSchema, type GtmEmailMessage } from "@/gen/reliant/v1/gtm_outcomes_pb";
+import type { GtmMetricSnapshot } from "@/gen/reliant/v1/gtm_metrics_pb";
 import {
   GtmAssetSchema,
   GtmBusinessModel,
@@ -192,6 +193,8 @@ export interface GtmSampleData {
   claims: GtmClaim[];
   /** The sent emails' stored threads (GetItemThread), every item's messages oldest first. */
   threads: GtmEmailMessage[];
+  /** Metric values recorded by hand (ListMetricSnapshots): none until a person records one. */
+  metrics: GtmMetricSnapshot[];
 }
 
 const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -248,7 +251,9 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
   const channel = (fields: MessageInitShape<typeof GtmChannelSchema> & Pick<GtmChannel, "id" | "key" | "name">, created: Date): GtmChannel =>
     create(GtmChannelSchema, {
       orgId: DEMO_ORG, mode: GtmChannelMode.MANUAL, status: GtmChannelStatus.ACTIVE, source: GtmChannelSource.SEED, createdBy: "",
-      revision: 1, createdAt: ts(created), updatedAt: ts(created), ...fields,
+      revision: 1, createdAt: ts(created), updatedAt: ts(created),
+      composeNetwork: ["linkedin", "x", "bluesky", "reddit", "hacker-news"].includes(fields.key) ? fields.key : "",
+      ...fields,
     });
   const channels: GtmChannel[] = [
     channel({
@@ -773,5 +778,5 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     orgId: DEMO_ORG, domains: ["example.com"], repos: ["github.com/example/"], productNames: ["Sample Roasters"], revision: 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: positioning.updatedAt,
   });
 
-  return { strategies: [...strategies, ...categorized], channels, campaigns, items: threaded, assets, library, positioning, positioningRevisions, firstPartySources, claims, threads };
+  return { strategies: [...strategies, ...categorized], channels, campaigns, items: threaded, assets, library, positioning, positioningRevisions, firstPartySources, claims, threads, metrics: [] };
 }

@@ -1,0 +1,33 @@
+name: no_runbook_page_bound_says_so
+description: >-
+  No runbook page is bound to the alert: nothing is shown, the investigator is told none is bound, and the
+  investigation and the published issue go on as before.
+inputs: {"service_repos": {"orders": "acme/app"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "2222222222222222", "labels": {"alertname": "ServiceErrorRateHigh", "service": "orders", "env": "prod", "severity": "critical"}, "annotations": {"summary": "orders error rate over 5%"}, "startsAt": "2026-12-09T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
+events:
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: file.labels
+    black_box: true
+    output: {}
+  - node: file.created
+    output: {"is_error": false, "data": {"number": 920}}
+  - node: file.lease
+    black_box: true
+    output: {"status": "acquired", "lease_id": 80, "started_at": "2026-12-09T20:01:00Z", "expires": "x", "takeover_from": "", "holder": "", "detail": "ACQUIRE"}
+  - node: file.dir
+    output: {"exit_code": 0, "stdout": "/r/app"}
+  - node: file.runbooks
+    output: {"exit_code": 0, "stdout": "{\n  \"query\": {\n    \"alert\": \"ServiceErrorRateHigh\",\n    \"service\": \"orders\",\n    \"env\": \"prod\"\n  },\n  \"matches\": [],\n  \"problems\": [],\n  \"hosted\": {\n    \"included\": true\n  }\n}"}
+  - node: file.agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "a route regressed", "evidence": "e", "suspected_cause": "c", "proposed_fix": "f", "confidence": "medium", "runbooks": []}, "model": "m"}
+  - node: file.publish
+    output: {"is_error": false, "data": {"number": 920}}
+  - node: file.release
+    black_box: true
+    output: {"recheck_found": 0, "other_live_lease": false}
+expect:
+  outcome: completed
+  completed: ["file.runbooks", "file.runbook_matches", "file.runbook_pages", "file.runbook_brief", "file.agent", "file.publish"]
+  not_reached: ["file.runbook_show"]
+  node_outputs: {"file.runbook_pages": {"status": "none", "found": 0}, "file.runbook_brief": {"names": ""}}

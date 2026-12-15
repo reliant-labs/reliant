@@ -1376,6 +1376,7 @@ function fleetAnswer(clusterId: string | undefined, now: () => number) {
         provider: c.provider,
         location: c.location,
         kubernetesVersion: c.kubernetesVersion,
+        env: c.env,
         lastSeenAt: at(-40_000, now),
         nodeCount: cn.length,
         gpuCount: cn.reduce((a, n) => a + n.devices.length, 0),

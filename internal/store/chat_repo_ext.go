@@ -750,6 +750,7 @@ func GetChatRow(ctx context.Context, db orm.Context, id string) (*core.ChatRow, 
 		LastActive:     row.LastActive,
 		Visibility:     visibilityOf(row.Visibility),
 		SharedAt:       row.SharedAt,
+		EndUserID:      row.EndUserID,
 	}
 	if row.State != nil {
 		out.State = *row.State
@@ -815,6 +816,10 @@ func chatToRow(chat *core.Chat) *Chat {
 		AppName: chat.AppName,
 		// Insert only, like app_name: the group a chat was started on.
 		ProjectGroupID: chat.ProjectGroupID,
+		// Insert only, like app_name: the Engine end user the chat was
+		// started for (internal/endusers). An end-user session reaches only
+		// its own end user's chats (internal/authz).
+		EndUserID: chat.EndUserID,
 	}
 	return row
 }

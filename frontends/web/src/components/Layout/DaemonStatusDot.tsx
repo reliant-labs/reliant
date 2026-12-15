@@ -1,11 +1,13 @@
 import { type CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { ArrowUpCircle } from "lucide-react";
 
 import { useDaemonStatus } from "../../hooks/useDaemonStatus";
 import { cn } from "../../lib/utils";
 import { useGlobalUpdatesStore } from "../../store/globalUpdatesStore";
 import Tooltip from "../forge-ui/tooltip";
 import { machineDisplayName } from "@/lib/machineName";
+import { machineUpdateNotice } from "@/lib/machineUpdate";
 import { machineSettingsPath, settingsPath } from "@/lib/paths";
 
 const RECENT_HEARTBEAT_SECONDS = 60;
@@ -66,6 +68,10 @@ export function DaemonStatusDot() {
 
   const name = activeDaemon ? machineDisplayName(activeDaemon) : undefined;
   const meta = getStatusMeta(status, name, heartbeatAgeSeconds);
+  // An outdated machine says so here too: the top bar is the one place every
+  // screen shows it. The machine's page has the update command.
+  const update = activeDaemon ? machineUpdateNotice(activeDaemon) : null;
+  const label = update ? `${meta.label}. ${update.summary}` : meta.label;
   const open = () => {
     if (activeDaemon) {
       void navigate({ to: machineSettingsPath(activeDaemon.daemonId) });
@@ -75,17 +81,24 @@ export function DaemonStatusDot() {
   };
 
   return (
-    <Tooltip content={meta.label} side="bottom" delay={300} triggerClassName="block">
+    <Tooltip content={label} side="bottom" delay={300} triggerClassName="block">
       <button
         type="button"
         data-testid="header-machine-chip"
         className="inline-flex h-7 min-w-7 max-w-[12rem] items-center justify-center gap-2 rounded-md px-2 text-meta text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={`${meta.label}. Open machine settings`}
+        aria-label={`${label}. Open machine settings`}
         onClick={open}
         style={{ WebkitAppRegion: "no-drag" } as CSSProperties}
       >
         <span className={cn("size-2 shrink-0 rounded-full", meta.dotClassName)} aria-hidden="true" />
         <span className="hidden truncate xl:inline">{name ?? (status === "loading" ? "Checking…" : "No machine")}</span>
+        {update && (
+          <ArrowUpCircle
+            className="size-3.5 shrink-0 text-warning-ink"
+            aria-hidden="true"
+            data-testid="header-machine-update"
+          />
+        )}
       </button>
     </Tooltip>
   );

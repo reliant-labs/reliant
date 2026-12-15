@@ -18,6 +18,11 @@
  * workflow that only runs on a schedule can still get the connection its steps
  * need.
  *
+ * A product that uses another integration's connection (Google Drive and
+ * Google Docs use the one Google connection) has none of its own: it is listed
+ * under that connection, with whether its grant covers the product and the
+ * fix when it does not (IntegrationProducts).
+ *
  * Below the caller's own: the active organization's connections (its Slack
  * bot, its API key), which any live member may use in that org's runs
  * (org-sharing.md §7). Members see them read-only; the org's admins and
@@ -51,12 +56,14 @@ import type { MyOrg } from "@/services/controlPlane/orgs";
 import { useTriggers } from "@/hooks/trigger-queries";
 import type { Trigger } from "@/hooks/trigger-model";
 import { methodsUnavailableHere } from "@/lib/integrationAvailability";
+import { productGroups } from "@/lib/integrationProducts";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import Button from "../forge-ui/button";
 import Card from "../forge-ui/card";
 import ConfirmationDialog from "../forge-ui/confirmation_dialog";
 import Modal from "../forge-ui/modal";
 import { IntegrationLogoTile } from "../icons/IntegrationLogo";
+import { IntegrationProducts } from "./IntegrationProducts";
 import { ConnectIntegrationDialog, type ConnectIntegrationTarget } from "../workflow/connections/ConnectIntegrationDialog";
 import { integrationDisplayName } from "../workflow/inputs/inputTypeNouns";
 import { RowMenu } from "../workflows/RowMenu";
@@ -141,6 +148,11 @@ export function IntegrationsSettings() {
   const groups = useMemo(() => groupConnections(split.mine), [split.mine]);
   const nameOf = (id: string) => names.get(id) || integrationDisplayName(id);
   const integrationOf = (id: string) => connectable.find((integration) => integration.id === id);
+  // Products of another integration's connection (Google Drive through
+  // Google) sit under that connection's group, or on their own until it is made.
+  const products = useMemo(() => productGroups(integrations.data ?? []), [integrations.data]);
+  const productsOf = (id: string) => products.find((group) => group.owner.id === id);
+  const unconnectedProducts = products.filter((group) => !groups.some((g) => g.integrationId === group.owner.id));
 
   return (
     <div className="space-y-6">
@@ -213,9 +225,13 @@ export function IntegrationsSettings() {
                 ))}
               </ul>
             </Card>
+            {productsOf(group.integrationId) && <IntegrationProducts group={productsOf(group.integrationId)!} connections={split.mine} />}
           </section>
         ))
       )}
+      {!connections.isLoading &&
+        !connections.isError &&
+        unconnectedProducts.map((group) => <IntegrationProducts key={group.owner.id} group={group} connections={split.mine} showHeading />)}
       {org && !connections.isLoading && !connections.isError && (
         <OrgConnectionsSection
           org={org}

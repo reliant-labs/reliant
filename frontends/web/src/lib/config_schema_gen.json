@@ -46,6 +46,11 @@
       "source": "config"
     },
     {
+      "name": "CANONICAL_APP_HOST",
+      "type": "string",
+      "source": "config"
+    },
+    {
       "name": "CHANGES_UI",
       "type": "string",
       "source": "config"
@@ -190,6 +195,11 @@
       "name": "RPC_FORENSICS",
       "type": "string",
       "source": "runtime"
+    },
+    {
+      "name": "RUNBOOKS_UI",
+      "type": "string",
+      "source": "config"
     },
     {
       "name": "STRIPE_PUBLISHABLE_KEY",

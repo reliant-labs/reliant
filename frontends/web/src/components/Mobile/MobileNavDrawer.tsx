@@ -84,17 +84,16 @@ export function MobileNavDrawer({ isOpen, onClose }: MobileNavDrawerProps) {
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.key !== "Escape" && e.key !== "Tab") || e.defaultPrevented || !panel) return;
+      // A layer over the drawer (the project switcher, Add project) owns its
+      // own focus and Escape. It is portalled outside the drawer.
+      const layer = document.activeElement?.closest('[role="menu"], [role="listbox"], [role="dialog"]');
+      if (layer && layer !== panel && !panel.contains(layer)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
         return;
       }
-      if (e.key !== "Tab" || e.defaultPrevented || !panel) return;
-      // A layer the column opened over the drawer (the org menu, the project
-      // switcher) keeps its own Tab order: it is portalled outside the panel.
-      const active = document.activeElement as HTMLElement | null;
-      const layer = active?.closest?.('[role="menu"], [role="listbox"], [role="dialog"]');
-      if (layer && layer !== panel && !panel.contains(layer)) return;
 
       // The trap moves focus itself on every Tab rather than only wrapping at
       // the ends: Safari's default Tab order skips links, so letting the

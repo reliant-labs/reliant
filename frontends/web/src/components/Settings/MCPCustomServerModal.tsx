@@ -7,6 +7,7 @@ import Label from "../forge-ui/label";
 import Textarea from "../forge-ui/textarea";
 import Button from "@/components/forge-ui/button";
 import { ConfigScopeSelector } from "./ConfigScopeSelector";
+import { MCPSecretInput } from "./MCPSecretInput";
 import { ConfigScope } from "../../hooks/mcp-queries";
 import { toast } from "sonner";
 
@@ -558,12 +559,11 @@ export function MCPCustomServerModal({
                     }
                     className="forge-ui flex-1 font-mono"
                   />
-                  <Input
+                  <MCPSecretInput
                     placeholder={index === 0 ? "your_key" : "value"}
+                    aria-label={`Environment variable ${index + 1} value`}
                     value={envVar.value}
-                    onChange={(e) =>
-                      updateEnvVar(envVar.id, "value", e.target.value)
-                    }
+                    onChange={(value) => updateEnvVar(envVar.id, "value", value)}
                     className="forge-ui flex-1 font-mono"
                   />
                   <Button
@@ -649,12 +649,11 @@ export function MCPCustomServerModal({
                 onChange={(e) => updateHeader(header.id, "key", e.target.value)}
                 className="forge-ui flex-1 font-mono"
               />
-              <Input
+              <MCPSecretInput
                 placeholder={index === 0 ? "Bearer ${TOKEN}" : "value"}
+                aria-label={`Header ${index + 1} value`}
                 value={header.value}
-                onChange={(e) =>
-                  updateHeader(header.id, "value", e.target.value)
-                }
+                onChange={(value) => updateHeader(header.id, "value", value)}
                 className="forge-ui flex-1 font-mono"
               />
               <Button

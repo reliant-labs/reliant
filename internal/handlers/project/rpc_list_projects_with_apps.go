@@ -68,13 +68,18 @@ func (s *Service) ListProjectsWithApps(
 		<-appsDone
 		return nil, err
 	}
-	ids := make([]string, len(listed))
+	deleted := s.projectsWithAppsDeleted(ctx, userID, scope, orgID)
+	ids := make([]string, len(listed), len(listed)+len(deleted))
 	var ownedIDs []string
 	for i, l := range listed {
 		ids[i] = l.project.ID
 		if !l.viewer {
 			ownedIDs = append(ownedIDs, l.project.ID)
 		}
+	}
+	// A deleted project's repos are read only for the names of its apps.
+	for _, p := range deleted {
+		ids = append(ids, p.ID)
 	}
 	repos, err := s.deps.Repo.ListReposByProjects(ctx, ids)
 	if err != nil {
@@ -117,6 +122,7 @@ func (s *Service) ListProjectsWithApps(
 	// metadata, and no app-only row is listed, so a caller without
 	// deploy:read learns nothing about the org's apps.
 	links, unlinked := linkProjectApps(refs, hosted.apps, hosted.state == pb.HostedAppsState_HOSTED_APPS_STATE_OK)
+	unlinked = withoutDeletedProjectsApps(unlinked, deleted, reposByProject, appsByRepo)
 
 	out := &pb.ListProjectsWithAppsResponse{
 		OrgId:           orgID,
@@ -245,6 +251,50 @@ func (s *Service) projectsWithAppsListed(ctx context.Context, userID string, sco
 		return a.ID < b.ID
 	})
 	return listed, nil
+}
+
+// projectsWithAppsDeleted is the caller's projects in the org that are
+// scheduled for deletion (what ListDeletedProjects reads: their own, and the
+// ones they deleted as an org admin), for the apps they hold. With no org
+// there are no apps to hold. A failed read is logged and lists none: the
+// list never fails on it, it only shows those apps as app-only rows.
+func (s *Service) projectsWithAppsDeleted(ctx context.Context, userID string, scope *core.OrgScope, orgID string) []*core.Project {
+	if s.deps.Purges == nil || orgID == "" {
+		return nil
+	}
+	deleted, err := s.deps.Purges.ListDeletedProjects(ctx, userID, scope, true)
+	if err != nil {
+		logging.WarnContext(ctx, "could not read the caller's deleted projects; their apps list as apps without code",
+			"error", err, "org_id", orgID)
+		return nil
+	}
+	return deleted
+}
+
+// withoutDeletedProjectsApps is unlinked less the apps a project scheduled
+// for deletion holds. Deleting a project takes it out of every list at once
+// (rpc_delete_project.go), and its apps go with it: an app it held is not
+// listed again as an app without code here, under the name the project
+// just had, while the project can still be restored. The apps themselves
+// are untouched; deleting one is its own act (control-plane
+// ScheduleAppDeletion).
+func withoutDeletedProjectsApps(unlinked []controlplane.HostedApp, deleted []*core.Project, reposByProject map[string][]*core.Repo, appsByRepo map[string][]core.RepoForgeApp) []controlplane.HostedApp {
+	if len(deleted) == 0 || len(unlinked) == 0 {
+		return unlinked
+	}
+	held := make(map[string]bool)
+	for _, p := range deleted {
+		for _, ref := range projectAppRefs(p, reposByProject[p.ID], appsByRepo) {
+			held[ref.Name] = true
+		}
+	}
+	out := unlinked[:0:0]
+	for _, app := range unlinked {
+		if !held[app.Name] {
+			out = append(out, app)
+		}
+	}
+	return out
 }
 
 // hostedApps reads the org's apps as the caller. It never fails the list:

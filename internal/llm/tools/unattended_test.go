@@ -39,7 +39,9 @@ func mutatingActionTools(t *testing.T) (mutating, readOnly []string) {
 	require.NoError(t, err)
 	for _, m := range cat.Manifests() {
 		for _, a := range m.GetActions() {
-			if !a.GetTool().GetExpose() {
+			// A deprecated tool is reached by name only, never through
+			// tag:integration or "*" (deprecated_tools_test.go).
+			if !a.GetTool().GetExpose() || a.GetTool().GetDeprecated() != "" {
 				continue
 			}
 			if a.GetMutates() {
@@ -60,16 +62,17 @@ func TestUnattendedWithholding_Categories(t *testing.T) {
 	t.Parallel()
 
 	withheld := map[string]string{
-		ToolCreateWorkflow: "workflows",
-		ToolEditWorkflow:   "workflows",
-		ToolWriteWorkflow:  "workflows",
-		ToolWriteScenario:  "workflows",
-		ToolEditScenario:   "workflows",
-		ToolDeleteScenario: "workflows",
-		ToolStartRun:       "other runs",
-		ToolSendToRun:      "other runs",
-		ToolControlRun:     "other runs",
-		ToolSendGtmEmail:   "GTM emails",
+		ToolCreateWorkflow:  "workflows",
+		ToolEditWorkflow:    "workflows",
+		ToolWriteWorkflow:   "workflows",
+		ToolWriteScenario:   "workflows",
+		ToolEditScenario:    "workflows",
+		ToolDeleteScenario:  "workflows",
+		ToolStartRun:        "other runs",
+		ToolSendToRun:       "other runs",
+		ToolControlRun:      "other runs",
+		ToolSendGtmEmail:    "GTM emails",
+		ToolPlanGtmCrmSetup: "GTM CRM sync", ToolAckGtmCrmSync: "GTM CRM sync", ToolResolveGtmCrmStage: "GTM CRM sync",
 	}
 	for name, reason := range withheld {
 		assert.Contains(t, UnattendedWithholding(name), reason, name)

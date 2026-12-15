@@ -12,9 +12,9 @@
  * hover tint (src/index.css). `forge-console` raises the control edge to 3:1
  * so filters and toggles read as controls beside the charts.
  *
- * It is the console's only frame: the app, the public demo
- * (demoShellRoutes.tsx) and the dev previews (Forge/__preview__/
- * PreviewShellFrame.tsx) all draw the console inside the shell.
+ * It is the console's only frame: the app (the public demo included) and the
+ * dev previews (Forge/__preview__/PreviewShellFrame.tsx) all draw the console
+ * inside the shell.
  */
 
 import type { ReactNode } from "react";

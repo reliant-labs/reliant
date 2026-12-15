@@ -143,6 +143,124 @@
       ]
     },
     {
+      "id": "ai-error-rate",
+      "alert": "AIErrorRateHigh",
+      "title": "A service's model and tool calls fail more than 10% of the time",
+      "severity": "warning",
+      "for": "10m",
+      "interval": "5m",
+      "signal": "traces",
+      "requires": "traces",
+      "params": [
+        {
+          "name": "threshold",
+          "default": 0.1,
+          "doc": "failed share (0..1) of model and tool calls that fires; a cancelled call is no failure"
+        },
+        {
+          "name": "window_minutes",
+          "default": 15,
+          "doc": "minutes the share is computed over"
+        },
+        {
+          "name": "min_calls",
+          "default": 50,
+          "doc": "fewer model and tool calls than this in the window never fire"
+        }
+      ]
+    },
+    {
+      "id": "ai-tool-errors",
+      "alert": "AIToolErrorRateHigh",
+      "title": "One of an agent's tools fails more than a quarter of its calls",
+      "severity": "warning",
+      "for": "10m",
+      "interval": "5m",
+      "signal": "traces",
+      "requires": "traces",
+      "params": [
+        {
+          "name": "threshold",
+          "default": 0.25,
+          "doc": "failed share (0..1) of one tool's calls that fires"
+        },
+        {
+          "name": "window_minutes",
+          "default": 30,
+          "doc": "minutes the share is computed over: longer than ai-error-rate's, as one tool's calls are fewer"
+        },
+        {
+          "name": "min_calls",
+          "default": 20,
+          "doc": "fewer calls of the tool than this in the window never fire"
+        }
+      ]
+    },
+    {
+      "id": "ai-latency",
+      "alert": "AILatencyRegressed",
+      "title": "A service's model calls got twice as slow as in the 2 hours before",
+      "severity": "warning",
+      "for": "10m",
+      "interval": "5m",
+      "signal": "traces",
+      "requires": "traces",
+      "params": [
+        {
+          "name": "ratio",
+          "default": 2,
+          "doc": "times the baseline p95 that fires"
+        },
+        {
+          "name": "window_minutes",
+          "default": 15,
+          "doc": "minutes of the current p95"
+        },
+        {
+          "name": "baseline_minutes",
+          "default": 120,
+          "doc": "minutes before the window that set the baseline p95"
+        },
+        {
+          "name": "min_calls",
+          "default": 50,
+          "doc": "fewer model calls than this in the window, or in the baseline, never fire"
+        }
+      ]
+    },
+    {
+      "id": "ai-cost-spike",
+      "alert": "AICostSpike",
+      "title": "A service's model calls spent over 3 times their usual tokens in the last hour",
+      "severity": "warning",
+      "for": "0s",
+      "interval": "15m",
+      "signal": "traces",
+      "requires": "traces",
+      "params": [
+        {
+          "name": "spike_factor",
+          "default": 3,
+          "doc": "times the baseline's mean spend per window that fires"
+        },
+        {
+          "name": "window_minutes",
+          "default": 60,
+          "doc": "minutes of current spend"
+        },
+        {
+          "name": "baseline_hours",
+          "default": 24,
+          "doc": "hours before the window whose mean spend per window is the baseline"
+        },
+        {
+          "name": "min_tokens",
+          "default": 200000,
+          "doc": "fewer tokens than this in the window never fire"
+        }
+      ]
+    },
+    {
       "id": "new-issue",
       "alert": "NewIssue",
       "title": "A new issue appeared",

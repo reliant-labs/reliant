@@ -31,6 +31,23 @@ func NewOAuthHTTP(broker *Broker) *OAuthHTTP {
 // Register mounts the route with handle (a ServeMux-compatible registrar).
 func (h *OAuthHTTP) Register(handle func(pattern string, handler http.Handler)) {
 	handle("GET /integrations/oauth/{provider}/callback", http.HandlerFunc(h.callback))
+	handle("GET "+CIMDPath, http.HandlerFunc(h.clientMetadata))
+}
+
+// clientMetadata serves Reliant's OAuth client ID metadata document
+// (design §7.4): public and cacheable, built from config. Its client_id is
+// its own URL, and it lists the callback of every mcp_oauth integration.
+// Without an https PUBLIC_URL, or with no mcp_oauth integration, there is
+// no document.
+func (h *OAuthHTTP) clientMetadata(w http.ResponseWriter, r *http.Request) {
+	doc, err := h.broker.clientMetadata()
+	if err != nil || doc == nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write(doc)
 }
 
 func (h *OAuthHTTP) callback(w http.ResponseWriter, r *http.Request) {

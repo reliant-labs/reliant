@@ -37,6 +37,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { projectCheckoutMissing } from "@/lib/daemon-errors";
+import { daemonCommandFailure } from "@/lib/daemonFailure";
 import { useNavigate } from "@tanstack/react-router";
 
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
@@ -44,6 +45,7 @@ import { useForgeTopology } from "@/hooks/forge-queries";
 import { useProjectStore, type Project } from "@/store/projectStore";
 import { fetchProjects, useProject } from "@/hooks/project-queries";
 
+import { DaemonCommandFailurePanel } from "../DaemonCommandFailure";
 import { ForgeProjectPicker } from "../ForgeProjectPicker";
 import { isForgeShell } from "@/lib/shell";
 import { projectsHref, withMoreSearch } from "@/lib/paths";
@@ -151,9 +153,13 @@ function ResolveName({
   // person's projects can declare one app name (consoleHost.ts).
   if (name) return <Redirect href={withMoreSearch(target(name), { project: projectId })} />;
   if (topology.isLoading) return <Resolving />;
+  // The machine answered and forge failed there (an old forge, a render
+  // error): its own reason, not "its daemon could not be asked".
+  const failure = daemonCommandFailure(topology.error);
   return (
     <PickerScreen
       onPicked={onPicked}
+      failure={failure ? <DaemonCommandFailurePanel failure={failure} what="this project's forge.yaml" /> : undefined}
       note={
         <>
           <span className="font-medium text-ink">{row?.name ?? "This project"}</span> has no forge project Reliant
@@ -162,9 +168,11 @@ function ResolveName({
             ? ": there is no forge.yaml in it."
             : projectCheckoutMissing(topology.error)
               ? ", and it isn't checked out on any of your machines that could read its forge.yaml."
-              : topology.error
-                ? ", and its daemon could not be asked."
-                : "."}{" "}
+              : failure
+                ? ": forge failed on the machine that holds it (below)."
+                : topology.error
+                  ? ", and its daemon could not be asked."
+                  : "."}{" "}
           Choose another, or deploy this one with forge to see it here.
         </>
       }
@@ -190,7 +198,16 @@ function Resolving() {
   );
 }
 
-function PickerScreen({ onPicked, note }: { onPicked: (project: Project) => void; note?: React.ReactNode }) {
+function PickerScreen({
+  onPicked,
+  note,
+  failure,
+}: {
+  onPicked: (project: Project) => void;
+  note?: React.ReactNode;
+  /** Why the project's machine could not say, in its own words. */
+  failure?: React.ReactNode;
+}) {
   return (
     <div className="forge-ui flex h-screen w-full flex-col items-center gap-4 overflow-y-auto bg-surface-muted px-8 pt-24">
       {note && (
@@ -198,6 +215,7 @@ function PickerScreen({ onPicked, note }: { onPicked: (project: Project) => void
           {note}
         </p>
       )}
+      {failure && <div className="w-full max-w-md">{failure}</div>}
       <ForgeProjectPicker onSelected={onPicked} />
     </div>
   );

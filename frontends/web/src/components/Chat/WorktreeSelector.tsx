@@ -83,7 +83,8 @@ export function WorktreeSelector({
     }
   }, [isOpen]);
 
-  if (!currentProject) {
+  // A project with no checkout has no workspaces to pick or create.
+  if (!currentProject || currentProject.no_checkout) {
     return null;
   }
 

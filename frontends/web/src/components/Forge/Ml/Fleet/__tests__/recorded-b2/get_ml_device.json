@@ -1,0 +1,437 @@
+{
+  "device": {
+    "uuid": "GPU-00000000-0000-0000-0000-000000000000",
+    "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+    "product": "NVIDIA-A100-SXM4-80GB",
+    "health": "ML_HEALTH_HEALTHY",
+    "busyRatio": 0.68,
+    "smActive": "NaN",
+    "memoryUsedGb": 80,
+    "memoryTotalGb": 80,
+    "powerW": "NaN",
+    "powerLimitW": "NaN",
+    "temperatureC": "NaN",
+    "memoryTemperatureC": "NaN",
+    "allocatedTo": {
+      "kind": "ML_SUBJECT_KIND_POD",
+      "id": "default/gpu-train",
+      "label": "gpu-train"
+    },
+    "fields": [
+      {
+        "key": "gpu.util",
+        "label": "GPU utilisation",
+        "group": "ML_FIELD_GROUP_UTILIZATION",
+        "value": 61,
+        "unit": "percent",
+        "sourceField": "DCGM_FI_DEV_GPU_UTIL",
+        "collection": "ML_COLLECTION_COLLECTED"
+      },
+      {
+        "key": "gpu.gr_engine_active",
+        "label": "Graphics engine active",
+        "group": "ML_FIELD_GROUP_PROFILING",
+        "value": "NaN",
+        "unit": "ratio",
+        "sourceField": "DCGM_FI_PROF_GR_ENGINE_ACTIVE",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_PROF_GR_ENGINE_ACTIVE or DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO"
+      },
+      {
+        "key": "gpu.sm_active",
+        "label": "SM active",
+        "group": "ML_FIELD_GROUP_PROFILING",
+        "value": "NaN",
+        "unit": "ratio",
+        "sourceField": "DCGM_FI_PROF_SM_ACTIVE",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_PROF_SM_ACTIVE or DCGM_FI_PROF_SM_UTIL_RATIO"
+      },
+      {
+        "key": "gpu.sm_occupancy",
+        "label": "SM occupancy",
+        "group": "ML_FIELD_GROUP_PROFILING",
+        "value": "NaN",
+        "unit": "ratio",
+        "sourceField": "DCGM_FI_PROF_SM_OCCUPANCY",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_PROF_SM_OCCUPANCY or DCGM_FI_PROF_SM_OCCUPANCY_RATIO"
+      },
+      {
+        "key": "gpu.tensor_active",
+        "label": "Tensor pipe active",
+        "group": "ML_FIELD_GROUP_PROFILING",
+        "value": "NaN",
+        "unit": "ratio",
+        "sourceField": "DCGM_FI_PROF_PIPE_TENSOR_ACTIVE",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_PROF_PIPE_TENSOR_ACTIVE or DCGM_FI_PROF_TENSOR_UTIL_RATIO"
+      },
+      {
+        "key": "gpu.dram_active",
+        "label": "Memory bandwidth active",
+        "group": "ML_FIELD_GROUP_PROFILING",
+        "value": "NaN",
+        "unit": "ratio",
+        "sourceField": "DCGM_FI_PROF_DRAM_ACTIVE",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_PROF_DRAM_ACTIVE or DCGM_FI_PROF_DRAM_UTIL_RATIO"
+      },
+      {
+        "key": "gpu.memory.used",
+        "label": "Framebuffer used",
+        "group": "ML_FIELD_GROUP_MEMORY",
+        "value": 81920,
+        "unit": "MiB",
+        "sourceField": "DCGM_FI_DEV_FB_USED",
+        "collection": "ML_COLLECTION_COLLECTED"
+      },
+      {
+        "key": "gpu.memory.free",
+        "label": "Framebuffer free",
+        "group": "ML_FIELD_GROUP_MEMORY",
+        "unit": "MiB",
+        "sourceField": "DCGM_FI_DEV_FB_FREE",
+        "collection": "ML_COLLECTION_COLLECTED"
+      },
+      {
+        "key": "gpu.memory.total",
+        "label": "Framebuffer total",
+        "group": "ML_FIELD_GROUP_MEMORY",
+        "value": "NaN",
+        "unit": "MiB",
+        "sourceField": "DCGM_FI_DEV_FB_TOTAL",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_FB_TOTAL or DCGM_FI_DEV_FB_CAPACITY_BYTES"
+      },
+      {
+        "key": "gpu.power",
+        "label": "Power draw",
+        "group": "ML_FIELD_GROUP_POWER",
+        "value": "NaN",
+        "unit": "W",
+        "sourceField": "DCGM_FI_DEV_POWER_USAGE",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_POWER_USAGE or DCGM_FI_DEV_BOARD_POWER_WATTS"
+      },
+      {
+        "key": "gpu.power.limit",
+        "label": "Power limit",
+        "group": "ML_FIELD_GROUP_POWER",
+        "value": "NaN",
+        "unit": "W",
+        "sourceField": "DCGM_FI_DEV_POWER_MGMT_LIMIT",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_POWER_MGMT_LIMIT or DCGM_FI_DEV_ENFORCED_POWER_LIMIT or DCGM_FI_DEV_BOARD_POWER_LIMIT_REQUESTED_WATTS or DCGM_FI_DEV_BOARD_POWER_LIMIT_ENFORCED_WATTS"
+      },
+      {
+        "key": "gpu.energy",
+        "label": "Energy consumed",
+        "group": "ML_FIELD_GROUP_POWER",
+        "value": "NaN",
+        "unit": "J",
+        "sourceField": "DCGM_FI_DEV_TOTAL_ENERGY_CONSUMPTION",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_TOTAL_ENERGY_CONSUMPTION or DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL"
+      },
+      {
+        "key": "gpu.temperature",
+        "label": "GPU temperature",
+        "group": "ML_FIELD_GROUP_THERMAL",
+        "value": "NaN",
+        "unit": "C",
+        "sourceField": "DCGM_FI_DEV_GPU_TEMP",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_GPU_TEMP or DCGM_FI_DEV_GPU_TEMP_CELSIUS"
+      },
+      {
+        "key": "gpu.memory_temperature",
+        "label": "Memory temperature",
+        "group": "ML_FIELD_GROUP_THERMAL",
+        "value": "NaN",
+        "unit": "C",
+        "sourceField": "DCGM_FI_DEV_MEMORY_TEMP",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_MEMORY_TEMP or DCGM_FI_DEV_MEMORY_TEMP_CELSIUS"
+      },
+      {
+        "key": "gpu.clock.sm",
+        "label": "SM clock",
+        "group": "ML_FIELD_GROUP_CLOCKS",
+        "value": "NaN",
+        "unit": "MHz",
+        "sourceField": "DCGM_FI_DEV_SM_CLOCK",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_SM_CLOCK or DCGM_FI_DEV_SM_CLOCK_HERTZ"
+      },
+      {
+        "key": "gpu.clock.memory",
+        "label": "Memory clock",
+        "group": "ML_FIELD_GROUP_CLOCKS",
+        "value": "NaN",
+        "unit": "MHz",
+        "sourceField": "DCGM_FI_DEV_MEM_CLOCK",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_MEM_CLOCK or DCGM_FI_DEV_MEMORY_CLOCK_HERTZ"
+      },
+      {
+        "key": "gpu.clock.event_reasons",
+        "label": "Clock-event reasons",
+        "group": "ML_FIELD_GROUP_CLOCKS",
+        "value": "NaN",
+        "sourceField": "DCGM_FI_DEV_CLOCK_THROTTLE_REASONS",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_CLOCK_THROTTLE_REASONS or DCGM_FI_DEV_CLOCKS_EVENT_REASONS"
+      },
+      {
+        "key": "gpu.throttle.power",
+        "label": "Power-cap throttle time",
+        "group": "ML_FIELD_GROUP_CLOCKS",
+        "value": "NaN",
+        "unit": "s",
+        "sourceField": "DCGM_FI_DEV_POWER_VIOLATION",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_POWER_VIOLATION or DCGM_FI_DEV_GPU_POWER_THROTTLE_SECONDS_TOTAL"
+      },
+      {
+        "key": "gpu.throttle.thermal",
+        "label": "Thermal throttle time",
+        "group": "ML_FIELD_GROUP_CLOCKS",
+        "value": "NaN",
+        "unit": "s",
+        "sourceField": "DCGM_FI_DEV_THERMAL_VIOLATION",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_THERMAL_VIOLATION or DCGM_FI_DEV_GPU_THERMAL_THROTTLE_SECONDS_TOTAL"
+      },
+      {
+        "key": "gpu.throttle.sync_boost",
+        "label": "Sync-boost throttle time",
+        "group": "ML_FIELD_GROUP_CLOCKS",
+        "value": "NaN",
+        "unit": "s",
+        "sourceField": "DCGM_FI_DEV_SYNC_BOOST_VIOLATION",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_SYNC_BOOST_VIOLATION or DCGM_FI_DEV_GPU_SYNC_BOOST_THROTTLE_SECONDS_TOTAL"
+      },
+      {
+        "key": "gpu.throttle.board_limit",
+        "label": "Board-limit throttle time",
+        "group": "ML_FIELD_GROUP_CLOCKS",
+        "value": "NaN",
+        "unit": "s",
+        "sourceField": "DCGM_FI_DEV_BOARD_LIMIT_VIOLATION",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_BOARD_LIMIT_VIOLATION or DCGM_FI_DEV_GPU_LIMIT_THROTTLE_SECONDS_TOTAL or DCGM_FI_DEV_GPU_BOARD_LIMIT_THROTTLE_SECONDS_TOTAL"
+      },
+      {
+        "key": "gpu.throttle.low_util",
+        "label": "Low-utilisation throttle time",
+        "group": "ML_FIELD_GROUP_CLOCKS",
+        "value": "NaN",
+        "unit": "s",
+        "sourceField": "DCGM_FI_DEV_LOW_UTIL_VIOLATION",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_LOW_UTIL_VIOLATION or DCGM_FI_DEV_GPU_LOW_UTIL_THROTTLE_SECONDS_TOTAL"
+      },
+      {
+        "key": "gpu.throttle.reliability",
+        "label": "Reliability throttle time",
+        "group": "ML_FIELD_GROUP_CLOCKS",
+        "value": "NaN",
+        "unit": "s",
+        "sourceField": "DCGM_FI_DEV_RELIABILITY_VIOLATION",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_RELIABILITY_VIOLATION or DCGM_FI_DEV_GPU_RELIABILITY_THROTTLE_SECONDS_TOTAL"
+      },
+      {
+        "key": "gpu.xid.last",
+        "label": "Last Xid",
+        "group": "ML_FIELD_GROUP_XID",
+        "value": "NaN",
+        "sourceField": "DCGM_FI_DEV_XID_ERRORS",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_XID_ERRORS or DCGM_FI_DEV_XID_ERROR"
+      },
+      {
+        "key": "gpu.ecc.sbe_volatile",
+        "label": "ECC single-bit (volatile)",
+        "group": "ML_FIELD_GROUP_ECC",
+        "value": "NaN",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_ECC_SBE_VOL_TOTAL",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_ECC_SBE_VOL_TOTAL"
+      },
+      {
+        "key": "gpu.ecc.dbe_volatile",
+        "label": "ECC double-bit (volatile)",
+        "group": "ML_FIELD_GROUP_ECC",
+        "value": "NaN",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_ECC_DBE_VOL_TOTAL",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_ECC_DBE_VOL_TOTAL"
+      },
+      {
+        "key": "gpu.ecc.sbe_aggregate",
+        "label": "ECC single-bit (aggregate)",
+        "group": "ML_FIELD_GROUP_ECC",
+        "value": "NaN",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_ECC_SBE_AGG_TOTAL",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_ECC_SBE_AGG_TOTAL"
+      },
+      {
+        "key": "gpu.ecc.dbe_aggregate",
+        "label": "ECC double-bit (aggregate)",
+        "group": "ML_FIELD_GROUP_ECC",
+        "value": "NaN",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_ECC_DBE_AGG_TOTAL",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_ECC_DBE_AGG_TOTAL"
+      },
+      {
+        "key": "gpu.retired.sbe",
+        "label": "Retired pages (single-bit)",
+        "group": "ML_FIELD_GROUP_ROW_REMAP",
+        "value": "NaN",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_RETIRED_SBE",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_RETIRED_SBE or DCGM_FI_DEV_PAGE_RETIRED_SBE_TOTAL"
+      },
+      {
+        "key": "gpu.retired.dbe",
+        "label": "Retired pages (double-bit)",
+        "group": "ML_FIELD_GROUP_ROW_REMAP",
+        "value": "NaN",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_RETIRED_DBE",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_RETIRED_DBE or DCGM_FI_DEV_PAGE_RETIRED_DBE_TOTAL"
+      },
+      {
+        "key": "gpu.retired.pending",
+        "label": "Page retirement pending",
+        "group": "ML_FIELD_GROUP_ROW_REMAP",
+        "value": "NaN",
+        "sourceField": "DCGM_FI_DEV_RETIRED_PENDING",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_RETIRED_PENDING or DCGM_FI_DEV_PAGE_RETIRED_PENDING or DCGM_FI_DEV_PAGE_RETIRED_PENDING_TOTAL"
+      },
+      {
+        "key": "gpu.row_remap.correctable",
+        "label": "Remapped rows (correctable)",
+        "group": "ML_FIELD_GROUP_ROW_REMAP",
+        "value": "NaN",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_CORRECTABLE_REMAPPED_ROWS",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_CORRECTABLE_REMAPPED_ROWS or DCGM_FI_DEV_ROW_REMAP_CORRECTABLE_TOTAL"
+      },
+      {
+        "key": "gpu.row_remap.uncorrectable",
+        "label": "Remapped rows (uncorrectable)",
+        "group": "ML_FIELD_GROUP_ROW_REMAP",
+        "value": "NaN",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_UNCORRECTABLE_REMAPPED_ROWS",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_UNCORRECTABLE_REMAPPED_ROWS or DCGM_FI_DEV_ROW_REMAP_UNCORRECTABLE_TOTAL"
+      },
+      {
+        "key": "gpu.row_remap.pending",
+        "label": "Row remap pending",
+        "group": "ML_FIELD_GROUP_ROW_REMAP",
+        "value": "NaN",
+        "sourceField": "DCGM_FI_DEV_ROW_REMAP_PENDING",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_ROW_REMAP_PENDING"
+      },
+      {
+        "key": "gpu.row_remap.failure",
+        "label": "Row remap failure",
+        "group": "ML_FIELD_GROUP_ROW_REMAP",
+        "value": "NaN",
+        "sourceField": "DCGM_FI_DEV_ROW_REMAP_FAILURE",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_ROW_REMAP_FAILURE or DCGM_FI_DEV_ROW_REMAP_FAILED"
+      },
+      {
+        "key": "gpu.pcie.replay",
+        "label": "PCIe replays",
+        "group": "ML_FIELD_GROUP_PCIE",
+        "value": "NaN",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_PCIE_REPLAY_COUNTER",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_PCIE_REPLAY_COUNTER or DCGM_FI_DEV_PCIE_REPLAY_TOTAL"
+      },
+      {
+        "key": "gpu.pcie.tx",
+        "label": "PCIe transmit",
+        "group": "ML_FIELD_GROUP_PCIE",
+        "value": "NaN",
+        "unit": "B/s",
+        "sourceField": "DCGM_FI_PROF_PCIE_TX_BYTES",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_PROF_PCIE_TX_BYTES or DCGM_FI_DEV_PCIE_TX_THROUGHPUT"
+      },
+      {
+        "key": "gpu.pcie.rx",
+        "label": "PCIe receive",
+        "group": "ML_FIELD_GROUP_PCIE",
+        "value": "NaN",
+        "unit": "B/s",
+        "sourceField": "DCGM_FI_PROF_PCIE_RX_BYTES",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_PROF_PCIE_RX_BYTES or DCGM_FI_DEV_PCIE_RX_THROUGHPUT"
+      },
+      {
+        "key": "gpu.pcie.link_gen",
+        "label": "PCIe link generation",
+        "group": "ML_FIELD_GROUP_PCIE",
+        "value": "NaN",
+        "sourceField": "DCGM_FI_DEV_PCIE_LINK_GEN",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_PCIE_LINK_GEN"
+      },
+      {
+        "key": "gpu.pcie.link_width",
+        "label": "PCIe link width",
+        "group": "ML_FIELD_GROUP_PCIE",
+        "value": "NaN",
+        "unit": "lanes",
+        "sourceField": "DCGM_FI_DEV_PCIE_LINK_WIDTH",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_PCIE_LINK_WIDTH"
+      },
+      {
+        "key": "gpu.nvlink.bandwidth",
+        "label": "NVLink bandwidth",
+        "group": "ML_FIELD_GROUP_NVLINK",
+        "value": "NaN",
+        "sourceField": "DCGM_FI_DEV_NVLINK_BANDWIDTH_TOTAL",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_NVLINK_BANDWIDTH_TOTAL or DCGM_FI_DEV_NVLINK_THROUGHPUT_BYTES_PER_SECOND"
+      },
+      {
+        "key": "gpu.nvlink.errors",
+        "label": "NVLink errors",
+        "group": "ML_FIELD_GROUP_NVLINK",
+        "value": "NaN",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_NVLINK_CRC_FLIT_ERROR_COUNT_TOTAL",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_NVLINK_CRC_FLIT_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_CRC_DATA_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_REPLAY_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_RECOVERY_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_CRC_ERROR_TOTAL or DCGM_FI_DEV_NVLINK_REPLAY_TOTAL or DCGM_FI_DEV_NVLINK_RECOVERY_TOTAL"
+      }
+    ]
+  },
+  "placements": [
+    {
+      "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1"
+    }
+  ]
+}

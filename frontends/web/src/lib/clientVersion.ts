@@ -160,20 +160,31 @@ function decodeErrorInfo(bytes: Uint8Array): { reason: string; metadata: Record<
  * the forced upgrade still opens, it just cannot name the minimum.
  */
 export function upgradeRequiredInfo(err: unknown): UpgradeRequiredInfo {
-  if (!(err instanceof ConnectError)) return {};
+  const metadata = errorInfoMetadata(err, UPGRADE_REQUIRED_INFO_REASON);
+  if (!metadata) return {};
+  return {
+    minVersion: metadata.min_version || undefined,
+    upgradeUrl: metadata.upgrade_url || undefined,
+    upgradeCommand: metadata.upgrade_command || undefined,
+  };
+}
+
+/**
+ * The metadata of the error's google.rpc.ErrorInfo detail whose reason is
+ * `infoReason` (the detail's own reason, e.g. "UPGRADE_REQUIRED", not the
+ * x-forge-error-reason). Null when the error carries no such detail, or only
+ * one that does not decode.
+ */
+export function errorInfoMetadata(err: unknown, infoReason: string): Record<string, string> | null {
+  if (!(err instanceof ConnectError)) return null;
   for (const detail of err.details) {
     if (!("type" in detail) || detail.type !== ERROR_INFO_TYPE) continue;
     try {
       const { reason, metadata } = decodeErrorInfo(detail.value);
-      if (reason !== UPGRADE_REQUIRED_INFO_REASON) continue;
-      return {
-        minVersion: metadata.min_version || undefined,
-        upgradeUrl: metadata.upgrade_url || undefined,
-        upgradeCommand: metadata.upgrade_command || undefined,
-      };
+      if (reason === infoReason) return metadata;
     } catch {
-      // A malformed detail names nothing; the refusal itself still counts.
+      // A malformed detail names nothing; the error itself still counts.
     }
   }
-  return {};
+  return null;
 }

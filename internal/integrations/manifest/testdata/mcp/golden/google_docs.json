@@ -1,0 +1,44 @@
+[
+  {
+    "id": "read_doc",
+    "tool_name": "google_docs__read_doc",
+    "mcp_tool": "read_doc",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "Reads a document",
+    "summary": "This tool retrieves a JSON representation of the Google Doc given its document ID.",
+    "param_order": [
+      "commentsIncluded",
+      "documentId",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "update_doc",
+    "tool_name": "google_docs__update_doc",
+    "mcp_tool": "update_doc",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "never",
+    "display_name": "Update document",
+    "summary": "Updates a document using batch update requests.",
+    "keywords": [
+      "edit",
+      "write"
+    ],
+    "tags": [
+      "write"
+    ],
+    "param_order": [
+      "documentId",
+      "requests",
+      "writeControl",
+      "connection"
+    ],
+    "agent_only": true
+  }
+]

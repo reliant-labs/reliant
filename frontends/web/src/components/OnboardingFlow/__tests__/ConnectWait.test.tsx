@@ -97,4 +97,38 @@ describe("connectionFacts", () => {
     });
     expect(facts.join("\n")).toMatch(/2 \(connected, asleep\)/);
   });
+
+  // 2026-12-04: a person pairing their own computer was told to quit and
+  // reopen Reliant, which does nothing for the machine being paired.
+  it("names the approved machine and does not send a pairing person to restart the app", () => {
+    const facts = connectionFacts({
+      machines: [],
+      unreachable: false,
+      desktop: true,
+      bundledDaemonConnected: false,
+      pairedHost: "build-box.local",
+    }).join("\n");
+    expect(facts).toMatch(/build-box\.local: approved, not connected yet/);
+    expect(facts).toMatch(/still running and printed that it registered/);
+    expect(facts).toMatch(/built-in machine: not connected/);
+    expect(facts).not.toMatch(/Quit and reopen/);
+  });
+
+  it("still offers the restart for the built-in machine when nothing is being paired", () => {
+    const facts = connectionFacts({ machines: [], unreachable: false, desktop: true, bundledDaemonConnected: false });
+    expect(facts.join("\n")).toMatch(/Quit and reopen Reliant/);
+  });
+});
+
+describe("ConnectWait thresholds", () => {
+  it("waits as long as it is told before calling the wait slow, and says what it is told", async () => {
+    render(
+      <ConnectWait label="Waiting" onRetry={vi.fn()} daemons={[]} slowAfterMs={120_000} slowMessage="Still nothing." />,
+    );
+    await tick(CONNECT_WAIT_SLOW_MS);
+    expect(screen.queryByTestId("connect-wait-slow")).toBeNull();
+    await tick(120_000 - CONNECT_WAIT_SLOW_MS);
+    expect(screen.getByTestId("connect-wait-slow")).toHaveTextContent("Still nothing.");
+    expect(screen.queryByText(/taking longer than usual/i)).toBeNull();
+  });
 });

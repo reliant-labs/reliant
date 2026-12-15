@@ -54,6 +54,18 @@ type AccessTokenAccount struct {
 	// reaches only the procedures the API allowlists for it
 	// (interceptors.serviceAccountProcedures).
 	ServiceAccount bool
+	// EndUserID is set for a Reliant Engine END-USER SESSION TOKEN: the
+	// reliant engine_end_users.id it is bound to (dev-docs/design/
+	// reliant-engine.md §4.2, D3), named by control-plane's
+	// IntrospectResponse.end_user_id (field 15). Such a token always acts as
+	// the app's service account too (ServiceAccount): one claiming a binding
+	// without it is refused as invalid (ClaimsForAccessToken). It reaches only
+	// the procedures the API allowlists for end users
+	// (interceptors.endUserProcedures), and only that end user's rows
+	// (authz.WithEndUser). "" for every other token, from a self-hosted
+	// authority and from a control plane that predates the field, which
+	// cannot have minted one.
+	EndUserID string
 }
 
 // AccessTokenAccountIntrospector resolves a presented access token like
@@ -114,6 +126,37 @@ func IsServiceAccount(ctx context.Context) bool {
 	return sa
 }
 
+// endUserKey marks a request authenticated by an end-user session token,
+// with the end user it is bound to.
+type endUserKey struct{}
+
+// withEndUser records that ctx's access token is bound to endUserID, for
+// EndUserID and for every authz decision (authz.WithEndUser). Only
+// Verified.Bind sets it, beside withServiceAccount.
+func withEndUser(ctx context.Context, endUserID string) context.Context {
+	ctx = context.WithValue(ctx, endUserKey{}, endUserID)
+	return authz.WithEndUser(ctx, endUserID)
+}
+
+// EndUserID is the Reliant Engine end user ctx's credential is bound to: an
+// end-user session token (AccessTokenAccount.EndUserID), which is also a
+// service account's credential (IsServiceAccount). ok is false for every
+// other credential, the app key (the same service account, unbound)
+// included.
+func EndUserID(ctx context.Context) (string, bool) {
+	id, _ := ctx.Value(endUserKey{}).(string)
+	return id, id != ""
+}
+
+// ReasonEndUserSessionNotAllowed is the error reason of a procedure an
+// end-user session token may not call (interceptors.endUserProcedures).
+const ReasonEndUserSessionNotAllowed = "end_user_session_not_allowed"
+
+// ErrEndUserWithoutServiceAccount is an access token the authority says is
+// bound to an end user but does not act as a service account: a shape no
+// control plane mints, refused as invalid rather than trusted either way.
+var ErrEndUserWithoutServiceAccount = fmt.Errorf("%w: an end-user binding on a token that is not a service account's", ErrInvalidToken)
+
 // ErrAccessTokenNotAPI reports an access token that is live but does not
 // carry reliant:api (or a runs/triggers slice of it) — a daemon credential, an LLM key or a connector
 // credential presented to the API. A credential rejection: the caller must use
@@ -147,8 +190,9 @@ func ClaimsForAPIToken(ctx context.Context, introspector AccessTokenIntrospector
 // scopes (fat.RunsAndTriggersScopes, fat.InboxScopes). Which rpcs the token may reach is the
 // caller's job (interceptors.RequireProcedureScope); this only admits it.
 //
-// The claims' ServiceAccount is the authority's word on whether the token
-// acts as a service account, read when introspector also names the account
+// The claims' ServiceAccount and EndUserID are the authority's word on
+// whether the token acts as a service account and is bound to an end user,
+// read when introspector also names the account
 // (AccessTokenAccountIntrospector, which every production introspector is).
 func ClaimsForAccessToken(ctx context.Context, introspector AccessTokenIntrospector, token string) (*JWTClaims, *fat.Principal, error) {
 	account, err := introspectAccount(ctx, introspector, token)
@@ -162,8 +206,14 @@ func ClaimsForAccessToken(ctx context.Context, introspector AccessTokenIntrospec
 	if p == nil || p.ActingUserID == "" || !holdsAPIScope(p.Scopes) {
 		return nil, nil, ErrAccessTokenNotAPI
 	}
+	// An end-user session token is a service account's token narrowed to
+	// one end user. A binding on anything else is a shape no authority
+	// mints: fail closed.
+	if account.EndUserID != "" && !account.ServiceAccount {
+		return nil, nil, ErrEndUserWithoutServiceAccount
+	}
 	return &JWTClaims{Sub: p.ActingUserID, Role: "authenticated", Credential: CredentialAccessToken,
-		ServiceAccount: account.ServiceAccount}, p, nil
+		ServiceAccount: account.ServiceAccount, EndUserID: account.EndUserID}, p, nil
 }
 
 // introspectAccount is introspector's account for token: IntrospectAccount

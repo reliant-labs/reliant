@@ -118,6 +118,8 @@ import { useMachineHousekeepingItems } from "@/hooks/inbox-queries";
 import { MachineResourcesCard } from "./MachineResourcesCard";
 import { RenameMachineButton, RenameMachineField } from "./RenameMachine";
 import { machineBuildLabel } from "@/lib/machineBuild";
+import { machineUpdateNotice } from "@/lib/machineUpdate";
+import { MachineUpdateNotice } from "@/components/Machines/MachineUpdateNotice";
 import { machineCrashSummary } from "@/lib/machineMemory";
 import { degradedReason } from "@/lib/machineHealth";
 import { DiskGrowNotice, GrowDiskModal, type GrowStage } from "./GrowDiskModal";
@@ -864,7 +866,10 @@ function MakeDefaultButton({ daemon }: { daemon: Daemon }) {
  * button content (the whole row opens the machine), so spans throughout.
  */
 function MachineName({ daemon, appCount }: { daemon: Daemon; appCount: number }) {
-  const build = machineBuildLabel(daemon);
+  // An outdated machine's build line says so ("Outdated: v1.9.0, latest
+  // v1.52.2"); its page has the update command.
+  const update = machineUpdateNotice(daemon);
+  const build = update?.summary ?? machineBuildLabel(daemon);
   const machineOrgs = useMachineOrgs();
   const org = machineOrgs.multiOrg ? machineOrgs.orgOf(daemon.daemonId) : undefined;
   const housekeeping = useMachineHousekeepingItems(daemon.daemonId).length > 0;
@@ -876,6 +881,7 @@ function MachineName({ daemon, appCount }: { daemon: Daemon; appCount: number })
         <span className="font-medium text-foreground">{daemonDisplayName(daemon)}</span>
         {daemon.isDefault && <Badge label="Default" variant="neutral" size="sm" className="ml-2" />}
         {org && <Badge label={org.name} variant="neutral" size="sm" className="ml-2" />}
+        {update && <Badge label="Update available" variant="warning" size="sm" className="ml-2" />}
         <AppAccessIndicator count={appCount} />
         {/* Its housekeeping waits on its page, not in the Inbox. */}
         {housekeeping && (
@@ -884,7 +890,11 @@ function MachineName({ daemon, appCount }: { daemon: Daemon; appCount: number })
           </span>
         )}
       </span>
-      {build && <span className="mt-0.5 block text-xs text-muted-foreground">{build}</span>}
+      {build && (
+        <span className="mt-0.5 block text-xs text-muted-foreground" data-testid={update ? "machine-outdated" : undefined}>
+          {build}
+        </span>
+      )}
     </span>
   );
 }
@@ -1760,6 +1770,7 @@ function EnvironmentDetail({
             ))}
           {/* Connected, but it cannot start processes: every command fails. */}
           {degradedReason(daemon) && <ErrorNote message={degradedReason(daemon) ?? undefined} />}
+          <MachineUpdateNotice daemon={daemon} />
           {lifecyclePlan(daemon, null).recoveryHint && (
             <p className="mb-4 text-sm text-muted-foreground" data-testid="machine-recovery-hint">
               {lifecyclePlan(daemon, null).recoveryHint}

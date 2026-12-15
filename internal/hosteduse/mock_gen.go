@@ -141,7 +141,7 @@ func (m *MockService) ResolveSecretsCalls() []MockServiceResolveSecretsCall {
 var _ Service = (*MockService)(nil)
 
 // forge:section MockStore
-// forge:hash=4b8b1eb4893d1ad830a2587768de2931956c414212d9a3024c58eb9db3a8d724
+// forge:hash=42dbce2c13a5ab06848c0f375d8fbbe8dcd99a06830dbbd842ca72bec98dbaa1
 
 // MockStore is a test mock for the Store interface.
 //
@@ -154,6 +154,7 @@ type MockStore struct {
 	contractkit.Recorder
 	CreateHostedHTTPActionTicketFunc func(context.Context, core.HostedHTTPActionTicket) (bool, error)
 	RedeemHostedHTTPActionTicketFunc func(context.Context, string, string, string) (*core.HostedHTTPActionTicket, error)
+	GetRunDefinitionProvenanceFunc   func(context.Context, string) (*core.RunDefinitionProvenance, error)
 }
 
 // CreateHostedHTTPActionTicket records the call and delegates to CreateHostedHTTPActionTicketFunc when set.
@@ -172,6 +173,15 @@ func (m *MockStore) RedeemHostedHTTPActionTicket(p0 context.Context, p1 string, 
 		return m.RedeemHostedHTTPActionTicketFunc(p0, p1, p2, p3)
 	}
 	return nil, contractkit.MockNotSet("MockStore", "RedeemHostedHTTPActionTicket")
+}
+
+// GetRunDefinitionProvenance records the call and delegates to GetRunDefinitionProvenanceFunc when set.
+func (m *MockStore) GetRunDefinitionProvenance(ctx context.Context, runID string) (*core.RunDefinitionProvenance, error) {
+	m.Recorder.Record("GetRunDefinitionProvenance", ctx, runID)
+	if m.GetRunDefinitionProvenanceFunc != nil {
+		return m.GetRunDefinitionProvenanceFunc(ctx, runID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetRunDefinitionProvenance")
 }
 
 // MockStoreCreateHostedHTTPActionTicketCall is one recorded call of MockStore.CreateHostedHTTPActionTicket, one
@@ -213,6 +223,26 @@ func (m *MockStore) RedeemHostedHTTPActionTicketCalls() []MockStoreRedeemHostedH
 		r.P1, _ = c.Args[1].(string)
 		r.P2, _ = c.Args[2].(string)
 		r.P3, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetRunDefinitionProvenanceCall is one recorded call of MockStore.GetRunDefinitionProvenance, one
+// field per parameter.
+type MockStoreGetRunDefinitionProvenanceCall struct {
+	Ctx   context.Context
+	RunID string
+}
+
+// GetRunDefinitionProvenanceCalls returns every recorded GetRunDefinitionProvenance call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetRunDefinitionProvenance").
+func (m *MockStore) GetRunDefinitionProvenanceCalls() []MockStoreGetRunDefinitionProvenanceCall {
+	var out []MockStoreGetRunDefinitionProvenanceCall
+	for _, c := range m.Recorder.Calls("GetRunDefinitionProvenance") {
+		var r MockStoreGetRunDefinitionProvenanceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.RunID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

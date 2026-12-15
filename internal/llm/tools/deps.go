@@ -564,6 +564,22 @@ type Refetcher interface {
 	EmitUserRefetch(ctx context.Context, userID string, refetchType core.RefetchType, opts core.RefetchOpts) error
 }
 
+// emitUserRefetch announces a user refetch through r, nil-safe, like
+// emitChatRefetch.
+func emitUserRefetch(r Refetcher, ctx context.Context, userID string, t core.RefetchType, opts core.RefetchOpts) error {
+	if r == nil {
+		return nil
+	}
+	return r.EmitUserRefetch(ctx, userID, t, opts)
+}
+
+// InboxNoticeWriter stores the notices notify sends and counts a run's.
+// store.InboxNoticeExtStore satisfies it.
+type InboxNoticeWriter interface {
+	InsertInboxNotice(ctx context.Context, n *core.InboxNotice) (id string, created bool, err error)
+	CountRunInboxNotices(ctx context.Context, runID string) (int, error)
+}
+
 // emitChatRefetch announces a chat refetch through r, nil-safe: the tools run
 // without a Refetcher in the daemon runtime and in tests.
 func emitChatRefetch(r Refetcher, ctx context.Context, chatID string, t core.RefetchType) error {

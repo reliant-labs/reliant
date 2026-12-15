@@ -223,6 +223,13 @@ func TestEnsureOwnedProjectForPath_ResolvesOnlyTheMachinesOrg(t *testing.T) {
 	require.NotNil(t, got.OrgID)
 	assert.Equal(t, "globex", *got.OrgID, "the project the machine reported is its org's")
 	assert.Empty(t, f.machinesOf(t, f.acme.ID))
+
+	// A discovered project has its main worktree from birth: ListWorktrees,
+	// a read, no longer creates it.
+	mains, err := f.repo.ListWorktrees(f.ctx, db.WorktreeFilters{ProjectID: &got.ID, MainOnly: true})
+	require.NoError(t, err)
+	require.Len(t, mains, 1)
+	assert.Equal(t, f.path, mains[0].Path)
 }
 
 // Review B2: the first OUTBOUND connect of an org-B managed machine (the

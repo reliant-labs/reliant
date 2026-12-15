@@ -87,11 +87,15 @@ export function groupFields(fields: readonly MlFieldValue[]): FieldGroup[] {
     }));
 }
 
+const isClockEventsKey = (f: { key?: string }) => f.key === "gpu.clock.event_reasons" || f.key === "gpu.clock_event_reasons";
+
 /** A field's value as written: text fields as text, integers without decimals; null when not collected. */
-export function fmtField(f: Pick<MlFieldValue, "value" | "text" | "unit" | "collection">): string | null {
+export function fmtField(f: Pick<MlFieldValue, "value" | "text" | "unit" | "collection"> & { key?: string }): string | null {
   if (f.collection === MlCollection.NOT_COLLECTED || f.collection === MlCollection.NOT_APPLICABLE) return null;
   if (f.text) return f.text;
   if (!has(f.value)) return null;
+  // A collected clock-event bitmask of 0 (proto3 drops it, so no text either) is no reason, not "0".
+  if (isClockEventsKey(f) && f.value === 0) return "none";
   if (f.unit === "" || f.unit === "count") return Number.isInteger(f.value) ? f.value.toLocaleString("en-US") : f.unit === "count" ? fmtCompact(f.value) : f.value.toFixed(2);
   if (f.unit === "ms") return `${f.value.toFixed(2)} ms`;
   if (f.unit === "kWh") return `${fmtCompact(f.value)} kWh`;
@@ -112,7 +116,40 @@ const FIELD_ALIASES: Record<string, readonly string[]> = {
   "gpu.sm_clock": ["gpu.clock.sm"],
   "gpu.mem_clock": ["gpu.clock.memory"],
   "gpu.clock_event_reasons": ["gpu.clock.event_reasons"],
+  "gpu.power_limit": ["gpu.power.limit"],
+  "gpu.fb_total": ["gpu.memory.total"],
 };
+
+// ── Health (01a §2 and "Derived metrics") ─────────────────────────────────────
+
+/** Xid codes that mean the board is bad (ml-workloads §5 `bad-accelerator`, plus 01a's drain range 144–150). */
+const FATAL_XIDS = new Set([48, 64, 74, 79, 94, 95, 119, 120, 140, 144, 145, 146, 147, 148, 149, 150]);
+
+export const isFatalXid = (code: number): boolean => FATAL_XIDS.has(code);
+
+/**
+ * A device's health score: control-plane's when it sends one, else the sum of
+ * its score inputs (capped at 100); null when neither answers, so the page
+ * never draws "NaN".
+ */
+export function deviceScore(d: Pick<MlDevice, "healthScore" | "scoreInputs">): number | null {
+  if (has(d.healthScore)) return Math.round(d.healthScore);
+  if (!d.scoreInputs.length) return null;
+  return Math.min(100, d.scoreInputs.reduce((a, i) => a + (has(i.points) ? i.points : 0), 0));
+}
+
+/** A health score as written: whole, or "not scored" when the wire leaves it NaN. */
+export const fmtScore = (score: number): string => (has(score) ? `${Math.round(score)}` : "not scored");
+
+/** A clock-event reason that means the hardware slowed itself (HW slowdown, HW thermal, HW power brake). */
+export const isHwClockReason = (reason: string): boolean => reason.startsWith("HW");
+
+/** A node condition's source as a person reads it: the kubelet's own, node-problem-detector, or a cloud's. */
+export function conditionSource(source: string): string {
+  if (source === "npd" || source === "node-problem-detector") return "NPD";
+  if (source === "" || source === "kubelet") return "kubelet";
+  return source;
+}
 
 export const fieldOf = (fields: readonly MlFieldValue[], key: string) => {
   const keys = [key, ...(FIELD_ALIASES[key] ?? [])];

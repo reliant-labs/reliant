@@ -49,9 +49,15 @@ const (
 	// A Kueue Workload (one phase attempt's, or an inference job's).
 	MlSubjectKind_ML_SUBJECT_KIND_WORKLOAD MlSubjectKind = 20
 	// A pod that is none of the above (a notebook, a batch job).
-	MlSubjectKind_ML_SUBJECT_KIND_POD     MlSubjectKind = 21
+	MlSubjectKind_ML_SUBJECT_KIND_POD MlSubjectKind = 21
+	// An app's release (its code at a digest). As an eval run's subject (an
+	// LLM app's offline eval, forge docs/proposals/llm-agent-observability.md
+	// §6.4) its id is the release version.
 	MlSubjectKind_ML_SUBJECT_KIND_RELEASE MlSubjectKind = 22
 	MlSubjectKind_ML_SUBJECT_KIND_FINDING MlSubjectKind = 23
+	// One variant of a Change (a prompt), as an eval run's subject. The id is
+	// "<change key>=<variant>".
+	MlSubjectKind_ML_SUBJECT_KIND_CHANGE_VARIANT MlSubjectKind = 24
 )
 
 // Enum value maps for MlSubjectKind.
@@ -81,6 +87,7 @@ var (
 		21: "ML_SUBJECT_KIND_POD",
 		22: "ML_SUBJECT_KIND_RELEASE",
 		23: "ML_SUBJECT_KIND_FINDING",
+		24: "ML_SUBJECT_KIND_CHANGE_VARIANT",
 	}
 	MlSubjectKind_value = map[string]int32{
 		"ML_SUBJECT_KIND_UNSPECIFIED":       0,
@@ -107,6 +114,7 @@ var (
 		"ML_SUBJECT_KIND_POD":               21,
 		"ML_SUBJECT_KIND_RELEASE":           22,
 		"ML_SUBJECT_KIND_FINDING":           23,
+		"ML_SUBJECT_KIND_CHANGE_VARIANT":    24,
 	}
 )
 
@@ -841,6 +849,90 @@ func (MlPendingReason) EnumDescriptor() ([]byte, []int) {
 	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{10}
 }
 
+// MlFindingEventKind is what happened to a stored finding.
+type MlFindingEventKind int32
+
+const (
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_UNSPECIFIED MlFindingEventKind = 0
+	// The evaluator saw the finding for the first time.
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_OPENED MlFindingEventKind = 1
+	// The evaluator no longer sees it: resolved with reason "cleared" (FIXED),
+	// or, already resolved by hand, noted as cleared.
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_CLEARED MlFindingEventKind = 2
+	// The evaluator sees it again after it cleared: reopened.
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_RECURRED   MlFindingEventKind = 3
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_ASSIGNED   MlFindingEventKind = 4
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_UNASSIGNED MlFindingEventKind = 5
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_SNOOZED    MlFindingEventKind = 6
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_RESOLVED   MlFindingEventKind = 7
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_REOPENED   MlFindingEventKind = 8
+	// A snooze ended and the finding reads as open again.
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_SNOOZE_ENDED MlFindingEventKind = 9
+	// A remediation was proposed for it (MlRemediationService): FIX_PROPOSED.
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_FIX_PROPOSED MlFindingEventKind = 10
+	// Its remediation was declined: back to OPEN, or ASSIGNED with an assignee.
+	MlFindingEventKind_ML_FINDING_EVENT_KIND_FIX_WITHDRAWN MlFindingEventKind = 11
+)
+
+// Enum value maps for MlFindingEventKind.
+var (
+	MlFindingEventKind_name = map[int32]string{
+		0:  "ML_FINDING_EVENT_KIND_UNSPECIFIED",
+		1:  "ML_FINDING_EVENT_KIND_OPENED",
+		2:  "ML_FINDING_EVENT_KIND_CLEARED",
+		3:  "ML_FINDING_EVENT_KIND_RECURRED",
+		4:  "ML_FINDING_EVENT_KIND_ASSIGNED",
+		5:  "ML_FINDING_EVENT_KIND_UNASSIGNED",
+		6:  "ML_FINDING_EVENT_KIND_SNOOZED",
+		7:  "ML_FINDING_EVENT_KIND_RESOLVED",
+		8:  "ML_FINDING_EVENT_KIND_REOPENED",
+		9:  "ML_FINDING_EVENT_KIND_SNOOZE_ENDED",
+		10: "ML_FINDING_EVENT_KIND_FIX_PROPOSED",
+		11: "ML_FINDING_EVENT_KIND_FIX_WITHDRAWN",
+	}
+	MlFindingEventKind_value = map[string]int32{
+		"ML_FINDING_EVENT_KIND_UNSPECIFIED":   0,
+		"ML_FINDING_EVENT_KIND_OPENED":        1,
+		"ML_FINDING_EVENT_KIND_CLEARED":       2,
+		"ML_FINDING_EVENT_KIND_RECURRED":      3,
+		"ML_FINDING_EVENT_KIND_ASSIGNED":      4,
+		"ML_FINDING_EVENT_KIND_UNASSIGNED":    5,
+		"ML_FINDING_EVENT_KIND_SNOOZED":       6,
+		"ML_FINDING_EVENT_KIND_RESOLVED":      7,
+		"ML_FINDING_EVENT_KIND_REOPENED":      8,
+		"ML_FINDING_EVENT_KIND_SNOOZE_ENDED":  9,
+		"ML_FINDING_EVENT_KIND_FIX_PROPOSED":  10,
+		"ML_FINDING_EVENT_KIND_FIX_WITHDRAWN": 11,
+	}
+)
+
+func (x MlFindingEventKind) Enum() *MlFindingEventKind {
+	p := new(MlFindingEventKind)
+	*p = x
+	return p
+}
+
+func (x MlFindingEventKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MlFindingEventKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[11].Descriptor()
+}
+
+func (MlFindingEventKind) Type() protoreflect.EnumType {
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[11]
+}
+
+func (x MlFindingEventKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MlFindingEventKind.Descriptor instead.
+func (MlFindingEventKind) EnumDescriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{11}
+}
+
 type MlFindingCategory int32
 
 const (
@@ -893,11 +985,11 @@ func (x MlFindingCategory) String() string {
 }
 
 func (MlFindingCategory) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[11].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[12].Descriptor()
 }
 
 func (MlFindingCategory) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[11]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[12]
 }
 
 func (x MlFindingCategory) Number() protoreflect.EnumNumber {
@@ -906,7 +998,7 @@ func (x MlFindingCategory) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlFindingCategory.Descriptor instead.
 func (MlFindingCategory) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{11}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{12}
 }
 
 type MlImpactUnit int32
@@ -952,11 +1044,11 @@ func (x MlImpactUnit) String() string {
 }
 
 func (MlImpactUnit) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[12].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[13].Descriptor()
 }
 
 func (MlImpactUnit) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[12]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[13]
 }
 
 func (x MlImpactUnit) Number() protoreflect.EnumNumber {
@@ -965,7 +1057,7 @@ func (x MlImpactUnit) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlImpactUnit.Descriptor instead.
 func (MlImpactUnit) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{12}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{13}
 }
 
 type MlFixKind int32
@@ -978,6 +1070,9 @@ const (
 	MlFixKind_ML_FIX_KIND_COMMAND MlFixKind = 2
 	// An explanation; the agent drafts the rest.
 	MlFixKind_ML_FIX_KIND_EXPLAIN MlFixKind = 3
+	// A remediation action (MlRemediationService), named by
+	// MlFinding.remediation_id.
+	MlFixKind_ML_FIX_KIND_REMEDIATION MlFixKind = 4
 )
 
 // Enum value maps for MlFixKind.
@@ -987,12 +1082,14 @@ var (
 		1: "ML_FIX_KIND_KCL_PR",
 		2: "ML_FIX_KIND_COMMAND",
 		3: "ML_FIX_KIND_EXPLAIN",
+		4: "ML_FIX_KIND_REMEDIATION",
 	}
 	MlFixKind_value = map[string]int32{
 		"ML_FIX_KIND_UNSPECIFIED": 0,
 		"ML_FIX_KIND_KCL_PR":      1,
 		"ML_FIX_KIND_COMMAND":     2,
 		"ML_FIX_KIND_EXPLAIN":     3,
+		"ML_FIX_KIND_REMEDIATION": 4,
 	}
 )
 
@@ -1007,11 +1104,11 @@ func (x MlFixKind) String() string {
 }
 
 func (MlFixKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[13].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[14].Descriptor()
 }
 
 func (MlFixKind) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[13]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[14]
 }
 
 func (x MlFixKind) Number() protoreflect.EnumNumber {
@@ -1020,7 +1117,7 @@ func (x MlFixKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlFixKind.Descriptor instead.
 func (MlFixKind) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{13}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{14}
 }
 
 type MlFindingState int32
@@ -1034,6 +1131,9 @@ const (
 	MlFindingState_ML_FINDING_STATE_FIXED     MlFindingState = 4
 	MlFindingState_ML_FINDING_STATE_DISMISSED MlFindingState = 5
 	MlFindingState_ML_FINDING_STATE_SNOOZED   MlFindingState = 6
+	// A person resolved it (ResolveMlFinding), with resolve_reason. FIXED is
+	// the evaluator's resolution: the rule cleared.
+	MlFindingState_ML_FINDING_STATE_RESOLVED MlFindingState = 7
 )
 
 // Enum value maps for MlFindingState.
@@ -1046,6 +1146,7 @@ var (
 		4: "ML_FINDING_STATE_FIXED",
 		5: "ML_FINDING_STATE_DISMISSED",
 		6: "ML_FINDING_STATE_SNOOZED",
+		7: "ML_FINDING_STATE_RESOLVED",
 	}
 	MlFindingState_value = map[string]int32{
 		"ML_FINDING_STATE_UNSPECIFIED":  0,
@@ -1055,6 +1156,7 @@ var (
 		"ML_FINDING_STATE_FIXED":        4,
 		"ML_FINDING_STATE_DISMISSED":    5,
 		"ML_FINDING_STATE_SNOOZED":      6,
+		"ML_FINDING_STATE_RESOLVED":     7,
 	}
 )
 
@@ -1069,11 +1171,11 @@ func (x MlFindingState) String() string {
 }
 
 func (MlFindingState) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[14].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[15].Descriptor()
 }
 
 func (MlFindingState) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[14]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[15]
 }
 
 func (x MlFindingState) Number() protoreflect.EnumNumber {
@@ -1082,7 +1184,7 @@ func (x MlFindingState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlFindingState.Descriptor instead.
 func (MlFindingState) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{14}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{15}
 }
 
 // MlFindingSeverity is how bad a finding is. (It predates MlSeverity, with
@@ -1123,11 +1225,11 @@ func (x MlFindingSeverity) String() string {
 }
 
 func (MlFindingSeverity) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[15].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[16].Descriptor()
 }
 
 func (MlFindingSeverity) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[15]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[16]
 }
 
 func (x MlFindingSeverity) Number() protoreflect.EnumNumber {
@@ -1136,7 +1238,7 @@ func (x MlFindingSeverity) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlFindingSeverity.Descriptor instead.
 func (MlFindingSeverity) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{15}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{16}
 }
 
 type MlRunState int32
@@ -1191,11 +1293,11 @@ func (x MlRunState) String() string {
 }
 
 func (MlRunState) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[16].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[17].Descriptor()
 }
 
 func (MlRunState) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[16]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[17]
 }
 
 func (x MlRunState) Number() protoreflect.EnumNumber {
@@ -1204,7 +1306,7 @@ func (x MlRunState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlRunState.Descriptor instead.
 func (MlRunState) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{16}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{17}
 }
 
 type MlRunBadge int32
@@ -1256,11 +1358,11 @@ func (x MlRunBadge) String() string {
 }
 
 func (MlRunBadge) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[17].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[18].Descriptor()
 }
 
 func (MlRunBadge) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[17]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[18]
 }
 
 func (x MlRunBadge) Number() protoreflect.EnumNumber {
@@ -1269,7 +1371,7 @@ func (x MlRunBadge) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlRunBadge.Descriptor instead.
 func (MlRunBadge) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{17}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{18}
 }
 
 type MlPhaseKind int32
@@ -1326,11 +1428,11 @@ func (x MlPhaseKind) String() string {
 }
 
 func (MlPhaseKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[18].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[19].Descriptor()
 }
 
 func (MlPhaseKind) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[18]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[19]
 }
 
 func (x MlPhaseKind) Number() protoreflect.EnumNumber {
@@ -1339,7 +1441,7 @@ func (x MlPhaseKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlPhaseKind.Descriptor instead.
 func (MlPhaseKind) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{18}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{19}
 }
 
 type MlPhaseState int32
@@ -1400,11 +1502,11 @@ func (x MlPhaseState) String() string {
 }
 
 func (MlPhaseState) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[19].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[20].Descriptor()
 }
 
 func (MlPhaseState) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[19]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[20]
 }
 
 func (x MlPhaseState) Number() protoreflect.EnumNumber {
@@ -1413,7 +1515,7 @@ func (x MlPhaseState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlPhaseState.Descriptor instead.
 func (MlPhaseState) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{19}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{20}
 }
 
 type MlAttemptEndReason int32
@@ -1491,11 +1593,11 @@ func (x MlAttemptEndReason) String() string {
 }
 
 func (MlAttemptEndReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[20].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[21].Descriptor()
 }
 
 func (MlAttemptEndReason) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[20]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[21]
 }
 
 func (x MlAttemptEndReason) Number() protoreflect.EnumNumber {
@@ -1504,7 +1606,7 @@ func (x MlAttemptEndReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlAttemptEndReason.Descriptor instead.
 func (MlAttemptEndReason) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{20}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{21}
 }
 
 type MlCheckpointStatus int32
@@ -1515,6 +1617,11 @@ const (
 	MlCheckpointStatus_ML_CHECKPOINT_STATUS_UPLOADING   MlCheckpointStatus = 2
 	MlCheckpointStatus_ML_CHECKPOINT_STATUS_PARTIAL     MlCheckpointStatus = 3
 	MlCheckpointStatus_ML_CHECKPOINT_STATUS_DELETED     MlCheckpointStatus = 4
+	// A file-fenced claim the training-run ledger recorded from an attempt that
+	// was already superseded: never resumed from.
+	MlCheckpointStatus_ML_CHECKPOINT_STATUS_ORPHANED MlCheckpointStatus = 5
+	// A publish the training-run ledger refused (a stale incarnation's).
+	MlCheckpointStatus_ML_CHECKPOINT_STATUS_REFUSED MlCheckpointStatus = 6
 )
 
 // Enum value maps for MlCheckpointStatus.
@@ -1525,6 +1632,8 @@ var (
 		2: "ML_CHECKPOINT_STATUS_UPLOADING",
 		3: "ML_CHECKPOINT_STATUS_PARTIAL",
 		4: "ML_CHECKPOINT_STATUS_DELETED",
+		5: "ML_CHECKPOINT_STATUS_ORPHANED",
+		6: "ML_CHECKPOINT_STATUS_REFUSED",
 	}
 	MlCheckpointStatus_value = map[string]int32{
 		"ML_CHECKPOINT_STATUS_UNSPECIFIED": 0,
@@ -1532,6 +1641,8 @@ var (
 		"ML_CHECKPOINT_STATUS_UPLOADING":   2,
 		"ML_CHECKPOINT_STATUS_PARTIAL":     3,
 		"ML_CHECKPOINT_STATUS_DELETED":     4,
+		"ML_CHECKPOINT_STATUS_ORPHANED":    5,
+		"ML_CHECKPOINT_STATUS_REFUSED":     6,
 	}
 )
 
@@ -1546,11 +1657,11 @@ func (x MlCheckpointStatus) String() string {
 }
 
 func (MlCheckpointStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[21].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[22].Descriptor()
 }
 
 func (MlCheckpointStatus) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[21]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[22]
 }
 
 func (x MlCheckpointStatus) Number() protoreflect.EnumNumber {
@@ -1559,7 +1670,59 @@ func (x MlCheckpointStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlCheckpointStatus.Descriptor instead.
 func (MlCheckpointStatus) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{21}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{22}
+}
+
+// MlCheckpointFence is what decided a checkpoint's publish
+// (MlTrainingLedgerService): the ledger, or the SDK's file fence while the
+// ledger was unreachable.
+type MlCheckpointFence int32
+
+const (
+	MlCheckpointFence_ML_CHECKPOINT_FENCE_UNSPECIFIED MlCheckpointFence = 0
+	MlCheckpointFence_ML_CHECKPOINT_FENCE_LEDGER      MlCheckpointFence = 1
+	MlCheckpointFence_ML_CHECKPOINT_FENCE_FILE        MlCheckpointFence = 2
+)
+
+// Enum value maps for MlCheckpointFence.
+var (
+	MlCheckpointFence_name = map[int32]string{
+		0: "ML_CHECKPOINT_FENCE_UNSPECIFIED",
+		1: "ML_CHECKPOINT_FENCE_LEDGER",
+		2: "ML_CHECKPOINT_FENCE_FILE",
+	}
+	MlCheckpointFence_value = map[string]int32{
+		"ML_CHECKPOINT_FENCE_UNSPECIFIED": 0,
+		"ML_CHECKPOINT_FENCE_LEDGER":      1,
+		"ML_CHECKPOINT_FENCE_FILE":        2,
+	}
+)
+
+func (x MlCheckpointFence) Enum() *MlCheckpointFence {
+	p := new(MlCheckpointFence)
+	*p = x
+	return p
+}
+
+func (x MlCheckpointFence) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MlCheckpointFence) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[23].Descriptor()
+}
+
+func (MlCheckpointFence) Type() protoreflect.EnumType {
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[23]
+}
+
+func (x MlCheckpointFence) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MlCheckpointFence.Descriptor instead.
+func (MlCheckpointFence) EnumDescriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{23}
 }
 
 type MlParamSource int32
@@ -1598,11 +1761,11 @@ func (x MlParamSource) String() string {
 }
 
 func (MlParamSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[22].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[24].Descriptor()
 }
 
 func (MlParamSource) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[22]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[24]
 }
 
 func (x MlParamSource) Number() protoreflect.EnumNumber {
@@ -1611,7 +1774,7 @@ func (x MlParamSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlParamSource.Descriptor instead.
 func (MlParamSource) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{22}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{24}
 }
 
 type MlLineageEdgeKind int32
@@ -1671,11 +1834,11 @@ func (x MlLineageEdgeKind) String() string {
 }
 
 func (MlLineageEdgeKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[23].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[25].Descriptor()
 }
 
 func (MlLineageEdgeKind) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[23]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[25]
 }
 
 func (x MlLineageEdgeKind) Number() protoreflect.EnumNumber {
@@ -1684,7 +1847,7 @@ func (x MlLineageEdgeKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlLineageEdgeKind.Descriptor instead.
 func (MlLineageEdgeKind) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{23}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{25}
 }
 
 type MlVersionSource int32
@@ -1723,11 +1886,11 @@ func (x MlVersionSource) String() string {
 }
 
 func (MlVersionSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[24].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[26].Descriptor()
 }
 
 func (MlVersionSource) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[24]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[26]
 }
 
 func (x MlVersionSource) Number() protoreflect.EnumNumber {
@@ -1736,7 +1899,7 @@ func (x MlVersionSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlVersionSource.Descriptor instead.
 func (MlVersionSource) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{24}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{26}
 }
 
 type MlReleaseVerdict int32
@@ -1788,11 +1951,11 @@ func (x MlReleaseVerdict) String() string {
 }
 
 func (MlReleaseVerdict) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[25].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[27].Descriptor()
 }
 
 func (MlReleaseVerdict) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[25]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[27]
 }
 
 func (x MlReleaseVerdict) Number() protoreflect.EnumNumber {
@@ -1801,7 +1964,7 @@ func (x MlReleaseVerdict) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlReleaseVerdict.Descriptor instead.
 func (MlReleaseVerdict) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{25}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{27}
 }
 
 // Deprecated: not part of the reshaped contract; kept for wire compatibility.
@@ -1846,11 +2009,11 @@ func (x MlNodeHealth) String() string {
 }
 
 func (MlNodeHealth) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[26].Descriptor()
+	return file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[28].Descriptor()
 }
 
 func (MlNodeHealth) Type() protoreflect.EnumType {
-	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[26]
+	return &file_services_ml_early_access_v1_ml_early_access_proto_enumTypes[28]
 }
 
 func (x MlNodeHealth) Number() protoreflect.EnumNumber {
@@ -1859,7 +2022,7 @@ func (x MlNodeHealth) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MlNodeHealth.Descriptor instead.
 func (MlNodeHealth) EnumDescriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{26}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{28}
 }
 
 // MlSubject names any entity: its kind and its stable id (the service
@@ -3052,6 +3215,10 @@ type MlCluster struct {
 	NodeCount         int32                  `protobuf:"varint,8,opt,name=node_count,json=nodeCount,proto3" json:"node_count,omitempty"`
 	GpuCount          int32                  `protobuf:"varint,9,opt,name=gpu_count,json=gpuCount,proto3" json:"gpu_count,omitempty"`
 	Health            MlHealth               `protobuf:"varint,10,opt,name=health,proto3,enum=controlplane.v1.MlHealth" json:"health,omitempty"`
+	// The deploy env (reliant.env.id) the cluster's collector reports under:
+	// the one env its inventory rows carried over the last 10 minutes of its
+	// reporting. Empty when they carry none, or more than one.
+	Env string `protobuf:"bytes,11,opt,name=env,proto3" json:"env,omitempty"`
 	// Deprecated: fields of the first early-access shape, kept for wire compatibility.
 	//
 	// Deprecated: Marked as deprecated in services/ml_early_access/v1/ml_early_access.proto.
@@ -3151,6 +3318,13 @@ func (x *MlCluster) GetHealth() MlHealth {
 		return x.Health
 	}
 	return MlHealth_ML_HEALTH_UNSPECIFIED
+}
+
+func (x *MlCluster) GetEnv() string {
+	if x != nil {
+		return x.Env
+	}
+	return ""
 }
 
 // Deprecated: Marked as deprecated in services/ml_early_access/v1/ml_early_access.proto.
@@ -3830,6 +4004,9 @@ type MlNode struct {
 	// "none", "mig", "time-slicing", "mps".
 	Sharing      string `protobuf:"bytes,8,opt,name=sharing,proto3" json:"sharing,omitempty"`
 	NvlinkDomain string `protobuf:"bytes,32,opt,name=nvlink_domain,json=nvlinkDomain,proto3" json:"nvlink_domain,omitempty"`
+	// A declared hot spare holds GPUs on it (MlDevice.spare): its cost is
+	// insurance, not idle allocation.
+	Spare bool `protobuf:"varint,33,opt,name=spare,proto3" json:"spare,omitempty"`
 	// Deprecated: fields of the first early-access shape, kept for wire compatibility.
 	//
 	// Deprecated: Marked as deprecated in services/ml_early_access/v1/ml_early_access.proto.
@@ -4055,6 +4232,13 @@ func (x *MlNode) GetNvlinkDomain() string {
 	return ""
 }
 
+func (x *MlNode) GetSpare() bool {
+	if x != nil {
+		return x.Spare
+	}
+	return false
+}
+
 // Deprecated: Marked as deprecated in services/ml_early_access/v1/ml_early_access.proto.
 func (x *MlNode) GetAcceleratorCount() int32 {
 	if x != nil {
@@ -4123,7 +4307,9 @@ type MlNodeCondition struct {
 	Reason  string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
 	Message string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
 	Since   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=since,proto3" json:"since,omitempty"`
-	// "kubelet", "npd".
+	// "kubelet", "npd", or "other": a condition another agent sets, such as a
+	// device plugin's or the cloud's readiness (bad only when False), or one
+	// whose polarity is unknown (never bad).
 	Source        string `protobuf:"bytes,7,opt,name=source,proto3" json:"source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4368,8 +4554,12 @@ type MlDevice struct {
 	// What holds it now; unset when unallocated.
 	AllocatedTo *MlSubject `protobuf:"bytes,23,opt,name=allocated_to,json=allocatedTo,proto3" json:"allocated_to,omitempty"`
 	// Every collected field (GetMlNode, GetMlDevice only).
-	Fields        []*MlFieldValue       `protobuf:"bytes,24,rep,name=fields,proto3" json:"fields,omitempty"`
-	ScoreInputs   []*MlHealthScoreInput `protobuf:"bytes,25,rep,name=score_inputs,json=scoreInputs,proto3" json:"score_inputs,omitempty"`
+	Fields      []*MlFieldValue       `protobuf:"bytes,24,rep,name=fields,proto3" json:"fields,omitempty"`
+	ScoreInputs []*MlHealthScoreInput `protobuf:"bytes,25,rep,name=score_inputs,json=scoreInputs,proto3" json:"score_inputs,omitempty"`
+	// Held by a declared hot spare (a pod labelled forge.dev/spare=true):
+	// idle on purpose, so never counted as idle allocation; its cost is
+	// insurance.
+	Spare         bool `protobuf:"varint,26,opt,name=spare,proto3" json:"spare,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4577,6 +4767,13 @@ func (x *MlDevice) GetScoreInputs() []*MlHealthScoreInput {
 		return x.ScoreInputs
 	}
 	return nil
+}
+
+func (x *MlDevice) GetSpare() bool {
+	if x != nil {
+		return x.Spare
+	}
+	return false
 }
 
 type MlHealthScoreInput struct {
@@ -6189,18 +6386,20 @@ func (x *MlQueuesSummary) GetGpuHoursLost_24H() float64 {
 }
 
 type MlClusterQueue struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name           string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	ClusterId      string                 `protobuf:"bytes,3,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
-	Cohort         string                 `protobuf:"bytes,4,opt,name=cohort,proto3" json:"cohort,omitempty"`
-	Flavors        []*MlFlavorQuota       `protobuf:"bytes,5,rep,name=flavors,proto3" json:"flavors,omitempty"`
-	Pending        int32                  `protobuf:"varint,6,opt,name=pending,proto3" json:"pending,omitempty"`
-	Admitted       int32                  `protobuf:"varint,7,opt,name=admitted,proto3" json:"admitted,omitempty"`
-	WaitP50Seconds float64                `protobuf:"fixed64,8,opt,name=wait_p50_seconds,json=waitP50Seconds,proto3" json:"wait_p50_seconds,omitempty"`
-	WaitP95Seconds float64                `protobuf:"fixed64,9,opt,name=wait_p95_seconds,json=waitP95Seconds,proto3" json:"wait_p95_seconds,omitempty"`
-	FairShare      float64                `protobuf:"fixed64,10,opt,name=fair_share,json=fairShare,proto3" json:"fair_share,omitempty"`
-	LocalQueues    []string               `protobuf:"bytes,11,rep,name=local_queues,json=localQueues,proto3" json:"local_queues,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "<cluster>/<ClusterQueue name>": what MlPendingWorkload.queue_id and
+	// MlPreemption.queue_id name.
+	Id             string           `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name           string           `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	ClusterId      string           `protobuf:"bytes,3,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
+	Cohort         string           `protobuf:"bytes,4,opt,name=cohort,proto3" json:"cohort,omitempty"`
+	Flavors        []*MlFlavorQuota `protobuf:"bytes,5,rep,name=flavors,proto3" json:"flavors,omitempty"`
+	Pending        int32            `protobuf:"varint,6,opt,name=pending,proto3" json:"pending,omitempty"`
+	Admitted       int32            `protobuf:"varint,7,opt,name=admitted,proto3" json:"admitted,omitempty"`
+	WaitP50Seconds float64          `protobuf:"fixed64,8,opt,name=wait_p50_seconds,json=waitP50Seconds,proto3" json:"wait_p50_seconds,omitempty"`
+	WaitP95Seconds float64          `protobuf:"fixed64,9,opt,name=wait_p95_seconds,json=waitP95Seconds,proto3" json:"wait_p95_seconds,omitempty"`
+	FairShare      float64          `protobuf:"fixed64,10,opt,name=fair_share,json=fairShare,proto3" json:"fair_share,omitempty"`
+	LocalQueues    []string         `protobuf:"bytes,11,rep,name=local_queues,json=localQueues,proto3" json:"local_queues,omitempty"`
 	// "BestEffortFIFO", "StrictFIFO".
 	QueueingStrategy string `protobuf:"bytes,12,opt,name=queueing_strategy,json=queueingStrategy,proto3" json:"queueing_strategy,omitempty"`
 	// "Never", "LowerPriority", "Any".
@@ -6339,8 +6538,15 @@ type MlFlavorQuota struct {
 	Borrowed       float64                `protobuf:"fixed64,5,opt,name=borrowed,proto3" json:"borrowed,omitempty"`
 	Lendable       float64                `protobuf:"fixed64,6,opt,name=lendable,proto3" json:"lendable,omitempty"`
 	BorrowingLimit float64                `protobuf:"fixed64,7,opt,name=borrowing_limit,json=borrowingLimit,proto3" json:"borrowing_limit,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Whether nominal, borrowing_limit and lendable (and borrowed, which
+	// needs nominal) are collected: they come from the ClusterQueue's
+	// spec.resourceGroups. used is collected either way, from the queue's
+	// admitted Workloads when its status is not shipped.
+	QuotaCollection MlCollection `protobuf:"varint,8,opt,name=quota_collection,json=quotaCollection,proto3,enum=controlplane.v1.MlCollection" json:"quota_collection,omitempty"`
+	// What would report the quota when it is not collected.
+	MissingSource string `protobuf:"bytes,9,opt,name=missing_source,json=missingSource,proto3" json:"missing_source,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MlFlavorQuota) Reset() {
@@ -6422,9 +6628,25 @@ func (x *MlFlavorQuota) GetBorrowingLimit() float64 {
 	return 0
 }
 
+func (x *MlFlavorQuota) GetQuotaCollection() MlCollection {
+	if x != nil {
+		return x.QuotaCollection
+	}
+	return MlCollection_ML_COLLECTION_UNSPECIFIED
+}
+
+func (x *MlFlavorQuota) GetMissingSource() string {
+	if x != nil {
+		return x.MissingSource
+	}
+	return ""
+}
+
 type MlPendingWorkload struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Name           string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The MlClusterQueue id; the LocalQueue name while its ClusterQueue is
+	// not known.
 	QueueId        string                 `protobuf:"bytes,2,opt,name=queue_id,json=queueId,proto3" json:"queue_id,omitempty"`
 	LocalQueue     string                 `protobuf:"bytes,3,opt,name=local_queue,json=localQueue,proto3" json:"local_queue,omitempty"`
 	Priority       int32                  `protobuf:"varint,4,opt,name=priority,proto3" json:"priority,omitempty"`
@@ -6659,7 +6881,8 @@ type ListMlFindingsRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	OrgId     string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	ClusterId *string                `protobuf:"bytes,2,opt,name=cluster_id,json=clusterId,proto3,oneof" json:"cluster_id,omitempty"`
-	// Also return fixed and dismissed findings.
+	// Also return closed findings: FIXED, RESOLVED and DISMISSED. Without it
+	// the list holds OPEN, ASSIGNED, FIX_PROPOSED and SNOOZED findings.
 	IncludeClosed *bool `protobuf:"varint,3,opt,name=include_closed,json=includeClosed,proto3,oneof" json:"include_closed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6721,6 +6944,13 @@ type ListMlFindingsResponse struct {
 	Findings []*MlFinding           `protobuf:"bytes,1,rep,name=findings,proto3" json:"findings,omitempty"`
 	// Telemetry coverage across clusters, 0-1 (the Coverage category rolled up).
 	CoverageRatio float64 `protobuf:"fixed64,2,opt,name=coverage_ratio,json=coverageRatio,proto3" json:"coverage_ratio,omitempty"`
+	// True when the findings come from the findings store and can be triaged.
+	// False when they were computed on read because the evaluator has not
+	// recorded this org's findings: every one OPEN, and the triage rpcs
+	// answer NotFound.
+	Stored bool `protobuf:"varint,3,opt,name=stored,proto3" json:"stored,omitempty"`
+	// When the evaluator last evaluated this org's findings (stored = true).
+	EvaluatedAt   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=evaluated_at,json=evaluatedAt,proto3" json:"evaluated_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6769,6 +6999,681 @@ func (x *ListMlFindingsResponse) GetCoverageRatio() float64 {
 	return 0
 }
 
+func (x *ListMlFindingsResponse) GetStored() bool {
+	if x != nil {
+		return x.Stored
+	}
+	return false
+}
+
+func (x *ListMlFindingsResponse) GetEvaluatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EvaluatedAt
+	}
+	return nil
+}
+
+type AssignMlFindingRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// MlFinding.id.
+	FindingId string `protobuf:"bytes,2,opt,name=finding_id,json=findingId,proto3" json:"finding_id,omitempty"`
+	// The org member's user id; empty unassigns.
+	Assignee      string `protobuf:"bytes,3,opt,name=assignee,proto3" json:"assignee,omitempty"`
+	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssignMlFindingRequest) Reset() {
+	*x = AssignMlFindingRequest{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssignMlFindingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssignMlFindingRequest) ProtoMessage() {}
+
+func (x *AssignMlFindingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssignMlFindingRequest.ProtoReflect.Descriptor instead.
+func (*AssignMlFindingRequest) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *AssignMlFindingRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *AssignMlFindingRequest) GetFindingId() string {
+	if x != nil {
+		return x.FindingId
+	}
+	return ""
+}
+
+func (x *AssignMlFindingRequest) GetAssignee() string {
+	if x != nil {
+		return x.Assignee
+	}
+	return ""
+}
+
+func (x *AssignMlFindingRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type AssignMlFindingResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Finding       *MlFinding             `protobuf:"bytes,1,opt,name=finding,proto3" json:"finding,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssignMlFindingResponse) Reset() {
+	*x = AssignMlFindingResponse{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[54]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssignMlFindingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssignMlFindingResponse) ProtoMessage() {}
+
+func (x *AssignMlFindingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[54]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssignMlFindingResponse.ProtoReflect.Descriptor instead.
+func (*AssignMlFindingResponse) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{54}
+}
+
+func (x *AssignMlFindingResponse) GetFinding() *MlFinding {
+	if x != nil {
+		return x.Finding
+	}
+	return nil
+}
+
+type SnoozeMlFindingRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	OrgId     string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	FindingId string                 `protobuf:"bytes,2,opt,name=finding_id,json=findingId,proto3" json:"finding_id,omitempty"`
+	// When the snooze ends; must be in the future.
+	Until         *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=until,proto3" json:"until,omitempty"`
+	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnoozeMlFindingRequest) Reset() {
+	*x = SnoozeMlFindingRequest{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[55]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnoozeMlFindingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnoozeMlFindingRequest) ProtoMessage() {}
+
+func (x *SnoozeMlFindingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[55]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnoozeMlFindingRequest.ProtoReflect.Descriptor instead.
+func (*SnoozeMlFindingRequest) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{55}
+}
+
+func (x *SnoozeMlFindingRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *SnoozeMlFindingRequest) GetFindingId() string {
+	if x != nil {
+		return x.FindingId
+	}
+	return ""
+}
+
+func (x *SnoozeMlFindingRequest) GetUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Until
+	}
+	return nil
+}
+
+func (x *SnoozeMlFindingRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type SnoozeMlFindingResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Finding       *MlFinding             `protobuf:"bytes,1,opt,name=finding,proto3" json:"finding,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SnoozeMlFindingResponse) Reset() {
+	*x = SnoozeMlFindingResponse{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[56]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SnoozeMlFindingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SnoozeMlFindingResponse) ProtoMessage() {}
+
+func (x *SnoozeMlFindingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[56]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SnoozeMlFindingResponse.ProtoReflect.Descriptor instead.
+func (*SnoozeMlFindingResponse) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{56}
+}
+
+func (x *SnoozeMlFindingResponse) GetFinding() *MlFinding {
+	if x != nil {
+		return x.Finding
+	}
+	return nil
+}
+
+type ResolveMlFindingRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	FindingId     string                 `protobuf:"bytes,2,opt,name=finding_id,json=findingId,proto3" json:"finding_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveMlFindingRequest) Reset() {
+	*x = ResolveMlFindingRequest{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[57]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveMlFindingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveMlFindingRequest) ProtoMessage() {}
+
+func (x *ResolveMlFindingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[57]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveMlFindingRequest.ProtoReflect.Descriptor instead.
+func (*ResolveMlFindingRequest) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{57}
+}
+
+func (x *ResolveMlFindingRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ResolveMlFindingRequest) GetFindingId() string {
+	if x != nil {
+		return x.FindingId
+	}
+	return ""
+}
+
+func (x *ResolveMlFindingRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type ResolveMlFindingResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Finding       *MlFinding             `protobuf:"bytes,1,opt,name=finding,proto3" json:"finding,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveMlFindingResponse) Reset() {
+	*x = ResolveMlFindingResponse{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[58]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveMlFindingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveMlFindingResponse) ProtoMessage() {}
+
+func (x *ResolveMlFindingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[58]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveMlFindingResponse.ProtoReflect.Descriptor instead.
+func (*ResolveMlFindingResponse) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{58}
+}
+
+func (x *ResolveMlFindingResponse) GetFinding() *MlFinding {
+	if x != nil {
+		return x.Finding
+	}
+	return nil
+}
+
+type ReopenMlFindingRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	FindingId     string                 `protobuf:"bytes,2,opt,name=finding_id,json=findingId,proto3" json:"finding_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReopenMlFindingRequest) Reset() {
+	*x = ReopenMlFindingRequest{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[59]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReopenMlFindingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReopenMlFindingRequest) ProtoMessage() {}
+
+func (x *ReopenMlFindingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[59]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReopenMlFindingRequest.ProtoReflect.Descriptor instead.
+func (*ReopenMlFindingRequest) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{59}
+}
+
+func (x *ReopenMlFindingRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ReopenMlFindingRequest) GetFindingId() string {
+	if x != nil {
+		return x.FindingId
+	}
+	return ""
+}
+
+func (x *ReopenMlFindingRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type ReopenMlFindingResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Finding       *MlFinding             `protobuf:"bytes,1,opt,name=finding,proto3" json:"finding,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReopenMlFindingResponse) Reset() {
+	*x = ReopenMlFindingResponse{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[60]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReopenMlFindingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReopenMlFindingResponse) ProtoMessage() {}
+
+func (x *ReopenMlFindingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[60]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReopenMlFindingResponse.ProtoReflect.Descriptor instead.
+func (*ReopenMlFindingResponse) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{60}
+}
+
+func (x *ReopenMlFindingResponse) GetFinding() *MlFinding {
+	if x != nil {
+		return x.Finding
+	}
+	return nil
+}
+
+type ListMlFindingHistoryRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	OrgId     string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	FindingId string                 `protobuf:"bytes,2,opt,name=finding_id,json=findingId,proto3" json:"finding_id,omitempty"`
+	// At most this many events (default 100, at most 500).
+	Limit         *int32 `protobuf:"varint,3,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMlFindingHistoryRequest) Reset() {
+	*x = ListMlFindingHistoryRequest{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[61]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMlFindingHistoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMlFindingHistoryRequest) ProtoMessage() {}
+
+func (x *ListMlFindingHistoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[61]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMlFindingHistoryRequest.ProtoReflect.Descriptor instead.
+func (*ListMlFindingHistoryRequest) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *ListMlFindingHistoryRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ListMlFindingHistoryRequest) GetFindingId() string {
+	if x != nil {
+		return x.FindingId
+	}
+	return ""
+}
+
+func (x *ListMlFindingHistoryRequest) GetLimit() int32 {
+	if x != nil && x.Limit != nil {
+		return *x.Limit
+	}
+	return 0
+}
+
+type ListMlFindingHistoryResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Events        []*MlFindingEvent      `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMlFindingHistoryResponse) Reset() {
+	*x = ListMlFindingHistoryResponse{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[62]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMlFindingHistoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMlFindingHistoryResponse) ProtoMessage() {}
+
+func (x *ListMlFindingHistoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[62]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMlFindingHistoryResponse.ProtoReflect.Descriptor instead.
+func (*ListMlFindingHistoryResponse) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{62}
+}
+
+func (x *ListMlFindingHistoryResponse) GetEvents() []*MlFindingEvent {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+// MlFindingEvent is one entry of a finding's history.
+type MlFindingEvent struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	OccurredAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	Kind       MlFindingEventKind     `protobuf:"varint,3,opt,name=kind,proto3,enum=controlplane.v1.MlFindingEventKind" json:"kind,omitempty"`
+	// A user id, or "system" for the evaluator.
+	ActorId string `protobuf:"bytes,4,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	// The actor as a person reads it: an email, or "Reliant" for the evaluator.
+	ActorName string         `protobuf:"bytes,5,opt,name=actor_name,json=actorName,proto3" json:"actor_name,omitempty"`
+	Reason    string         `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`
+	FromState MlFindingState `protobuf:"varint,7,opt,name=from_state,json=fromState,proto3,enum=controlplane.v1.MlFindingState" json:"from_state,omitempty"`
+	ToState   MlFindingState `protobuf:"varint,8,opt,name=to_state,json=toState,proto3,enum=controlplane.v1.MlFindingState" json:"to_state,omitempty"`
+	// The assignee after the event (ASSIGNED).
+	Assignee string `protobuf:"bytes,9,opt,name=assignee,proto3" json:"assignee,omitempty"`
+	// The snooze's end (SNOOZED).
+	SnoozedUntil  *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=snoozed_until,json=snoozedUntil,proto3" json:"snoozed_until,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MlFindingEvent) Reset() {
+	*x = MlFindingEvent{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[63]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MlFindingEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MlFindingEvent) ProtoMessage() {}
+
+func (x *MlFindingEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[63]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MlFindingEvent.ProtoReflect.Descriptor instead.
+func (*MlFindingEvent) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{63}
+}
+
+func (x *MlFindingEvent) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *MlFindingEvent) GetOccurredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OccurredAt
+	}
+	return nil
+}
+
+func (x *MlFindingEvent) GetKind() MlFindingEventKind {
+	if x != nil {
+		return x.Kind
+	}
+	return MlFindingEventKind_ML_FINDING_EVENT_KIND_UNSPECIFIED
+}
+
+func (x *MlFindingEvent) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *MlFindingEvent) GetActorName() string {
+	if x != nil {
+		return x.ActorName
+	}
+	return ""
+}
+
+func (x *MlFindingEvent) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *MlFindingEvent) GetFromState() MlFindingState {
+	if x != nil {
+		return x.FromState
+	}
+	return MlFindingState_ML_FINDING_STATE_UNSPECIFIED
+}
+
+func (x *MlFindingEvent) GetToState() MlFindingState {
+	if x != nil {
+		return x.ToState
+	}
+	return MlFindingState_ML_FINDING_STATE_UNSPECIFIED
+}
+
+func (x *MlFindingEvent) GetAssignee() string {
+	if x != nil {
+		return x.Assignee
+	}
+	return ""
+}
+
+func (x *MlFindingEvent) GetSnoozedUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SnoozedUntil
+	}
+	return nil
+}
+
 type MlImpact struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The unit the finding is sorted by.
@@ -6785,7 +7690,7 @@ type MlImpact struct {
 
 func (x *MlImpact) Reset() {
 	*x = MlImpact{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[53]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6797,7 +7702,7 @@ func (x *MlImpact) String() string {
 func (*MlImpact) ProtoMessage() {}
 
 func (x *MlImpact) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[53]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6810,7 +7715,7 @@ func (x *MlImpact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlImpact.ProtoReflect.Descriptor instead.
 func (*MlImpact) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{53}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *MlImpact) GetUnit() MlImpactUnit {
@@ -6865,7 +7770,7 @@ type MlFix struct {
 
 func (x *MlFix) Reset() {
 	*x = MlFix{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[54]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6877,7 +7782,7 @@ func (x *MlFix) String() string {
 func (*MlFix) ProtoMessage() {}
 
 func (x *MlFix) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[54]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6890,7 +7795,7 @@ func (x *MlFix) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlFix.ProtoReflect.Descriptor instead.
 func (*MlFix) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{54}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *MlFix) GetKind() MlFixKind {
@@ -6953,7 +7858,7 @@ type MlEvidenceTable struct {
 
 func (x *MlEvidenceTable) Reset() {
 	*x = MlEvidenceTable{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[55]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6965,7 +7870,7 @@ func (x *MlEvidenceTable) String() string {
 func (*MlEvidenceTable) ProtoMessage() {}
 
 func (x *MlEvidenceTable) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[55]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6978,7 +7883,7 @@ func (x *MlEvidenceTable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlEvidenceTable.ProtoReflect.Descriptor instead.
 func (*MlEvidenceTable) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{55}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *MlEvidenceTable) GetColumns() []string {
@@ -7005,7 +7910,7 @@ type MlEvidenceRow struct {
 
 func (x *MlEvidenceRow) Reset() {
 	*x = MlEvidenceRow{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[56]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7017,7 +7922,7 @@ func (x *MlEvidenceRow) String() string {
 func (*MlEvidenceRow) ProtoMessage() {}
 
 func (x *MlEvidenceRow) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[56]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7030,7 +7935,7 @@ func (x *MlEvidenceRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlEvidenceRow.ProtoReflect.Descriptor instead.
 func (*MlEvidenceRow) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{56}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *MlEvidenceRow) GetCells() []string {
@@ -7077,6 +7982,19 @@ type MlFinding struct {
 	DismissReason  string                 `protobuf:"bytes,29,opt,name=dismiss_reason,json=dismissReason,proto3" json:"dismiss_reason,omitempty"`
 	SnoozedUntil   *timestamppb.Timestamp `protobuf:"bytes,30,opt,name=snoozed_until,json=snoozedUntil,proto3" json:"snoozed_until,omitempty"`
 	StartBreakdown *MlPodStart            `protobuf:"bytes,31,opt,name=start_breakdown,json=startBreakdown,proto3" json:"start_breakdown,omitempty"`
+	// Why it was resolved: "cleared" when the evaluator saw its rule clear
+	// (FIXED), else the reason a person gave (RESOLVED).
+	ResolveReason string                 `protobuf:"bytes,32,opt,name=resolve_reason,json=resolveReason,proto3" json:"resolve_reason,omitempty"`
+	ResolvedAt    *timestamppb.Timestamp `protobuf:"bytes,33,opt,name=resolved_at,json=resolvedAt,proto3" json:"resolved_at,omitempty"`
+	// Who resolved it: a user id, or "system" for the evaluator.
+	ResolvedBy string `protobuf:"bytes,34,opt,name=resolved_by,json=resolvedBy,proto3" json:"resolved_by,omitempty"`
+	// The deploy env of the finding's cluster (MlCluster.env) when it was
+	// last seen; empty when the cluster reports no single env.
+	Env string `protobuf:"bytes,35,opt,name=env,proto3" json:"env,omitempty"`
+	// The id of the open remediation proposed for this finding
+	// (MlRemediationService), when one is: PROPOSED or APPROVED and not
+	// expired. Empty otherwise.
+	RemediationId string `protobuf:"bytes,36,opt,name=remediation_id,json=remediationId,proto3" json:"remediation_id,omitempty"`
 	// Deprecated: fields of the first early-access shape, kept for wire compatibility.
 	//
 	// Deprecated: Marked as deprecated in services/ml_early_access/v1/ml_early_access.proto.
@@ -7097,7 +8015,7 @@ type MlFinding struct {
 
 func (x *MlFinding) Reset() {
 	*x = MlFinding{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[57]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7109,7 +8027,7 @@ func (x *MlFinding) String() string {
 func (*MlFinding) ProtoMessage() {}
 
 func (x *MlFinding) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[57]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7122,7 +8040,7 @@ func (x *MlFinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlFinding.ProtoReflect.Descriptor instead.
 func (*MlFinding) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{57}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *MlFinding) GetId() string {
@@ -7300,6 +8218,41 @@ func (x *MlFinding) GetStartBreakdown() *MlPodStart {
 	return nil
 }
 
+func (x *MlFinding) GetResolveReason() string {
+	if x != nil {
+		return x.ResolveReason
+	}
+	return ""
+}
+
+func (x *MlFinding) GetResolvedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ResolvedAt
+	}
+	return nil
+}
+
+func (x *MlFinding) GetResolvedBy() string {
+	if x != nil {
+		return x.ResolvedBy
+	}
+	return ""
+}
+
+func (x *MlFinding) GetEnv() string {
+	if x != nil {
+		return x.Env
+	}
+	return ""
+}
+
+func (x *MlFinding) GetRemediationId() string {
+	if x != nil {
+		return x.RemediationId
+	}
+	return ""
+}
+
 // Deprecated: Marked as deprecated in services/ml_early_access/v1/ml_early_access.proto.
 func (x *MlFinding) GetClusterId() string {
 	if x != nil {
@@ -7358,7 +8311,7 @@ type ListMlExperimentsRequest struct {
 
 func (x *ListMlExperimentsRequest) Reset() {
 	*x = ListMlExperimentsRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[58]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7370,7 +8323,7 @@ func (x *ListMlExperimentsRequest) String() string {
 func (*ListMlExperimentsRequest) ProtoMessage() {}
 
 func (x *ListMlExperimentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[58]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7383,7 +8336,7 @@ func (x *ListMlExperimentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlExperimentsRequest.ProtoReflect.Descriptor instead.
 func (*ListMlExperimentsRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{58}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *ListMlExperimentsRequest) GetOrgId() string {
@@ -7409,7 +8362,7 @@ type ListMlExperimentsResponse struct {
 
 func (x *ListMlExperimentsResponse) Reset() {
 	*x = ListMlExperimentsResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[59]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7421,7 +8374,7 @@ func (x *ListMlExperimentsResponse) String() string {
 func (*ListMlExperimentsResponse) ProtoMessage() {}
 
 func (x *ListMlExperimentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[59]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7434,7 +8387,7 @@ func (x *ListMlExperimentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlExperimentsResponse.ProtoReflect.Descriptor instead.
 func (*ListMlExperimentsResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{59}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *ListMlExperimentsResponse) GetExperiments() []*MlExperiment {
@@ -7466,7 +8419,7 @@ type MlExperiment struct {
 
 func (x *MlExperiment) Reset() {
 	*x = MlExperiment{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[60]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7478,7 +8431,7 @@ func (x *MlExperiment) String() string {
 func (*MlExperiment) ProtoMessage() {}
 
 func (x *MlExperiment) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[60]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7491,7 +8444,7 @@ func (x *MlExperiment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlExperiment.ProtoReflect.Descriptor instead.
 func (*MlExperiment) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{60}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *MlExperiment) GetId() string {
@@ -7596,7 +8549,7 @@ type ListMlRunsRequest struct {
 
 func (x *ListMlRunsRequest) Reset() {
 	*x = ListMlRunsRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[61]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7608,7 +8561,7 @@ func (x *ListMlRunsRequest) String() string {
 func (*ListMlRunsRequest) ProtoMessage() {}
 
 func (x *ListMlRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[61]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7621,7 +8574,7 @@ func (x *ListMlRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListMlRunsRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{61}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *ListMlRunsRequest) GetOrgId() string {
@@ -7654,7 +8607,7 @@ type ListMlRunsResponse struct {
 
 func (x *ListMlRunsResponse) Reset() {
 	*x = ListMlRunsResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[62]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7666,7 +8619,7 @@ func (x *ListMlRunsResponse) String() string {
 func (*ListMlRunsResponse) ProtoMessage() {}
 
 func (x *ListMlRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[62]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7679,7 +8632,7 @@ func (x *ListMlRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListMlRunsResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{62}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ListMlRunsResponse) GetRuns() []*MlRun {
@@ -7755,7 +8708,7 @@ type MlRun struct {
 
 func (x *MlRun) Reset() {
 	*x = MlRun{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[63]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7767,7 +8720,7 @@ func (x *MlRun) String() string {
 func (*MlRun) ProtoMessage() {}
 
 func (x *MlRun) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[63]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7780,7 +8733,7 @@ func (x *MlRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlRun.ProtoReflect.Descriptor instead.
 func (*MlRun) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{63}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *MlRun) GetId() string {
@@ -8120,7 +9073,7 @@ type MlPhase struct {
 
 func (x *MlPhase) Reset() {
 	*x = MlPhase{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[64]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8132,7 +9085,7 @@ func (x *MlPhase) String() string {
 func (*MlPhase) ProtoMessage() {}
 
 func (x *MlPhase) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[64]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8145,7 +9098,7 @@ func (x *MlPhase) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlPhase.ProtoReflect.Descriptor instead.
 func (*MlPhase) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{64}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *MlPhase) GetKey() string {
@@ -8323,7 +9276,7 @@ type MlSegment struct {
 
 func (x *MlSegment) Reset() {
 	*x = MlSegment{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[65]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8335,7 +9288,7 @@ func (x *MlSegment) String() string {
 func (*MlSegment) ProtoMessage() {}
 
 func (x *MlSegment) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[65]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8348,7 +9301,7 @@ func (x *MlSegment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlSegment.ProtoReflect.Descriptor instead.
 func (*MlSegment) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{65}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *MlSegment) GetName() string {
@@ -8413,14 +9366,18 @@ type MlAttempt struct {
 	// The Kueue Workload that admitted it.
 	Workload *MlKueueWorkload `protobuf:"bytes,23,opt,name=workload,proto3" json:"workload,omitempty"`
 	// How it came back from the previous attempt's end: unset for attempt 1.
-	Recovery      *MlRecovery `protobuf:"bytes,24,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	Recovery *MlRecovery `protobuf:"bytes,24,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	// The training-run ledger's epoch of the attempt's newest process-group
+	// incarnation (MlTrainingLedgerService); 0 when the run is not tracked by
+	// the ledger.
+	Epoch         int64 `protobuf:"varint,25,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MlAttempt) Reset() {
 	*x = MlAttempt{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[66]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8432,7 +9389,7 @@ func (x *MlAttempt) String() string {
 func (*MlAttempt) ProtoMessage() {}
 
 func (x *MlAttempt) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[66]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8445,7 +9402,7 @@ func (x *MlAttempt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlAttempt.ProtoReflect.Descriptor instead.
 func (*MlAttempt) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{66}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *MlAttempt) GetN() int32 {
@@ -8616,6 +9573,13 @@ func (x *MlAttempt) GetRecovery() *MlRecovery {
 	return nil
 }
 
+func (x *MlAttempt) GetEpoch() int64 {
+	if x != nil {
+		return x.Epoch
+	}
+	return 0
+}
+
 // MlRecovery is the time from a failure to the next attempt's first step,
 // stage by stage, and what the platform did about it.
 type MlRecovery struct {
@@ -8646,7 +9610,7 @@ type MlRecovery struct {
 
 func (x *MlRecovery) Reset() {
 	*x = MlRecovery{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[67]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8658,7 +9622,7 @@ func (x *MlRecovery) String() string {
 func (*MlRecovery) ProtoMessage() {}
 
 func (x *MlRecovery) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[67]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8671,7 +9635,7 @@ func (x *MlRecovery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlRecovery.ProtoReflect.Descriptor instead.
 func (*MlRecovery) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{67}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *MlRecovery) GetStages() []*MlRecoveryStage {
@@ -8762,7 +9726,7 @@ type MlRecoveryStage struct {
 
 func (x *MlRecoveryStage) Reset() {
 	*x = MlRecoveryStage{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[68]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8774,7 +9738,7 @@ func (x *MlRecoveryStage) String() string {
 func (*MlRecoveryStage) ProtoMessage() {}
 
 func (x *MlRecoveryStage) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[68]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8787,7 +9751,7 @@ func (x *MlRecoveryStage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlRecoveryStage.ProtoReflect.Descriptor instead.
 func (*MlRecoveryStage) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{68}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *MlRecoveryStage) GetStage() string {
@@ -8843,7 +9807,7 @@ type MlKueueWorkload struct {
 
 func (x *MlKueueWorkload) Reset() {
 	*x = MlKueueWorkload{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[69]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8855,7 +9819,7 @@ func (x *MlKueueWorkload) String() string {
 func (*MlKueueWorkload) ProtoMessage() {}
 
 func (x *MlKueueWorkload) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[69]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8868,7 +9832,7 @@ func (x *MlKueueWorkload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlKueueWorkload.ProtoReflect.Descriptor instead.
 func (*MlKueueWorkload) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{69}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *MlKueueWorkload) GetName() string {
@@ -9036,7 +10000,7 @@ type MlRank struct {
 
 func (x *MlRank) Reset() {
 	*x = MlRank{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[70]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9048,7 +10012,7 @@ func (x *MlRank) String() string {
 func (*MlRank) ProtoMessage() {}
 
 func (x *MlRank) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[70]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9061,7 +10025,7 @@ func (x *MlRank) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlRank.ProtoReflect.Descriptor instead.
 func (*MlRank) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{70}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *MlRank) GetRank() int32 {
@@ -9250,13 +10214,20 @@ type MlCheckpoint struct {
 	SavedAt        *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=saved_at,json=savedAt,proto3" json:"saved_at,omitempty"`
 	ModelVersionId string                 `protobuf:"bytes,18,opt,name=model_version_id,json=modelVersionId,proto3" json:"model_version_id,omitempty"`
 	EvalRunIds     []string               `protobuf:"bytes,19,rep,name=eval_run_ids,json=evalRunIds,proto3" json:"eval_run_ids,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// What decided its publish, for a run the training-run ledger tracks: the
+	// ledger, or the SDK's file fence while the ledger was unreachable.
+	// UNSPECIFIED for a run the ledger does not track.
+	Fence MlCheckpointFence `protobuf:"varint,20,opt,name=fence,proto3,enum=controlplane.v1.MlCheckpointFence" json:"fence,omitempty"`
+	// The ledger epoch of the incarnation that saved it; 0 for a file-fenced
+	// claim or an untracked run.
+	Epoch         int64 `protobuf:"varint,21,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MlCheckpoint) Reset() {
 	*x = MlCheckpoint{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[71]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9268,7 +10239,7 @@ func (x *MlCheckpoint) String() string {
 func (*MlCheckpoint) ProtoMessage() {}
 
 func (x *MlCheckpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[71]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9281,7 +10252,7 @@ func (x *MlCheckpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlCheckpoint.ProtoReflect.Descriptor instead.
 func (*MlCheckpoint) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{71}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *MlCheckpoint) GetId() string {
@@ -9417,6 +10388,20 @@ func (x *MlCheckpoint) GetEvalRunIds() []string {
 	return nil
 }
 
+func (x *MlCheckpoint) GetFence() MlCheckpointFence {
+	if x != nil {
+		return x.Fence
+	}
+	return MlCheckpointFence_ML_CHECKPOINT_FENCE_UNSPECIFIED
+}
+
+func (x *MlCheckpoint) GetEpoch() int64 {
+	if x != nil {
+		return x.Epoch
+	}
+	return 0
+}
+
 type MlHealthCheck struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Key   string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
@@ -9432,7 +10417,7 @@ type MlHealthCheck struct {
 
 func (x *MlHealthCheck) Reset() {
 	*x = MlHealthCheck{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[72]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9444,7 +10429,7 @@ func (x *MlHealthCheck) String() string {
 func (*MlHealthCheck) ProtoMessage() {}
 
 func (x *MlHealthCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[72]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9457,7 +10442,7 @@ func (x *MlHealthCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlHealthCheck.ProtoReflect.Descriptor instead.
 func (*MlHealthCheck) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{72}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *MlHealthCheck) GetKey() string {
@@ -9515,7 +10500,7 @@ type MlStepStage struct {
 
 func (x *MlStepStage) Reset() {
 	*x = MlStepStage{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[73]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9527,7 +10512,7 @@ func (x *MlStepStage) String() string {
 func (*MlStepStage) ProtoMessage() {}
 
 func (x *MlStepStage) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[73]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9540,7 +10525,7 @@ func (x *MlStepStage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlStepStage.ProtoReflect.Descriptor instead.
 func (*MlStepStage) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{73}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *MlStepStage) GetStage() string {
@@ -9577,7 +10562,7 @@ type MlParam struct {
 
 func (x *MlParam) Reset() {
 	*x = MlParam{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[74]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9589,7 +10574,7 @@ func (x *MlParam) String() string {
 func (*MlParam) ProtoMessage() {}
 
 func (x *MlParam) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[74]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9602,7 +10587,7 @@ func (x *MlParam) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlParam.ProtoReflect.Descriptor instead.
 func (*MlParam) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{74}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *MlParam) GetKey() string {
@@ -9655,7 +10640,7 @@ type MlParallelism struct {
 
 func (x *MlParallelism) Reset() {
 	*x = MlParallelism{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[75]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9667,7 +10652,7 @@ func (x *MlParallelism) String() string {
 func (*MlParallelism) ProtoMessage() {}
 
 func (x *MlParallelism) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[75]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9680,7 +10665,7 @@ func (x *MlParallelism) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlParallelism.ProtoReflect.Descriptor instead.
 func (*MlParallelism) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{75}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *MlParallelism) GetData() int32 {
@@ -9789,7 +10774,7 @@ type MlDatasetRef struct {
 
 func (x *MlDatasetRef) Reset() {
 	*x = MlDatasetRef{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[76]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9801,7 +10786,7 @@ func (x *MlDatasetRef) String() string {
 func (*MlDatasetRef) ProtoMessage() {}
 
 func (x *MlDatasetRef) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[76]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9814,7 +10799,7 @@ func (x *MlDatasetRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlDatasetRef.ProtoReflect.Descriptor instead.
 func (*MlDatasetRef) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{76}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *MlDatasetRef) GetId() string {
@@ -9882,7 +10867,7 @@ type MlCodeRef struct {
 
 func (x *MlCodeRef) Reset() {
 	*x = MlCodeRef{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[77]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9894,7 +10879,7 @@ func (x *MlCodeRef) String() string {
 func (*MlCodeRef) ProtoMessage() {}
 
 func (x *MlCodeRef) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[77]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9907,7 +10892,7 @@ func (x *MlCodeRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlCodeRef.ProtoReflect.Descriptor instead.
 func (*MlCodeRef) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{77}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *MlCodeRef) GetRepository() string {
@@ -9974,7 +10959,7 @@ type MlRunConfig struct {
 
 func (x *MlRunConfig) Reset() {
 	*x = MlRunConfig{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[78]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9986,7 +10971,7 @@ func (x *MlRunConfig) String() string {
 func (*MlRunConfig) ProtoMessage() {}
 
 func (x *MlRunConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[78]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9999,7 +10984,7 @@ func (x *MlRunConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlRunConfig.ProtoReflect.Descriptor instead.
 func (*MlRunConfig) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{78}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *MlRunConfig) GetParams() []*MlParam {
@@ -10057,7 +11042,7 @@ type MlCostCell struct {
 
 func (x *MlCostCell) Reset() {
 	*x = MlCostCell{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[79]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10069,7 +11054,7 @@ func (x *MlCostCell) String() string {
 func (*MlCostCell) ProtoMessage() {}
 
 func (x *MlCostCell) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[79]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10082,7 +11067,7 @@ func (x *MlCostCell) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlCostCell.ProtoReflect.Descriptor instead.
 func (*MlCostCell) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{79}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *MlCostCell) GetPhaseKey() string {
@@ -10132,7 +11117,7 @@ type MlRunCost struct {
 
 func (x *MlRunCost) Reset() {
 	*x = MlRunCost{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[80]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10144,7 +11129,7 @@ func (x *MlRunCost) String() string {
 func (*MlRunCost) ProtoMessage() {}
 
 func (x *MlRunCost) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[80]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10157,7 +11142,7 @@ func (x *MlRunCost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlRunCost.ProtoReflect.Descriptor instead.
 func (*MlRunCost) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{80}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *MlRunCost) GetCells() []*MlCostCell {
@@ -10199,7 +11184,7 @@ type GetMlRunRequest struct {
 
 func (x *GetMlRunRequest) Reset() {
 	*x = GetMlRunRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[81]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10211,7 +11196,7 @@ func (x *GetMlRunRequest) String() string {
 func (*GetMlRunRequest) ProtoMessage() {}
 
 func (x *GetMlRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[81]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10224,7 +11209,7 @@ func (x *GetMlRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlRunRequest.ProtoReflect.Descriptor instead.
 func (*GetMlRunRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{81}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *GetMlRunRequest) GetOrgId() string {
@@ -10274,7 +11259,7 @@ type GetMlRunResponse struct {
 
 func (x *GetMlRunResponse) Reset() {
 	*x = GetMlRunResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[82]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10286,7 +11271,7 @@ func (x *GetMlRunResponse) String() string {
 func (*GetMlRunResponse) ProtoMessage() {}
 
 func (x *GetMlRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[82]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10299,7 +11284,7 @@ func (x *GetMlRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlRunResponse.ProtoReflect.Descriptor instead.
 func (*GetMlRunResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{82}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *GetMlRunResponse) GetRun() *MlRun {
@@ -10425,7 +11410,7 @@ type MlHook struct {
 
 func (x *MlHook) Reset() {
 	*x = MlHook{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[83]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10437,7 +11422,7 @@ func (x *MlHook) String() string {
 func (*MlHook) ProtoMessage() {}
 
 func (x *MlHook) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[83]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10450,7 +11435,7 @@ func (x *MlHook) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlHook.ProtoReflect.Descriptor instead.
 func (*MlHook) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{83}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *MlHook) GetEventType() string {
@@ -10511,7 +11496,7 @@ type MlHookTarget struct {
 
 func (x *MlHookTarget) Reset() {
 	*x = MlHookTarget{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[84]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10523,7 +11508,7 @@ func (x *MlHookTarget) String() string {
 func (*MlHookTarget) ProtoMessage() {}
 
 func (x *MlHookTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[84]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10536,7 +11521,7 @@ func (x *MlHookTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlHookTarget.ProtoReflect.Descriptor instead.
 func (*MlHookTarget) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{84}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *MlHookTarget) GetKind() string {
@@ -10594,7 +11579,7 @@ type MlInsight struct {
 
 func (x *MlInsight) Reset() {
 	*x = MlInsight{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[85]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10606,7 +11591,7 @@ func (x *MlInsight) String() string {
 func (*MlInsight) ProtoMessage() {}
 
 func (x *MlInsight) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[85]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10619,7 +11604,7 @@ func (x *MlInsight) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlInsight.ProtoReflect.Descriptor instead.
 func (*MlInsight) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{85}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *MlInsight) GetId() string {
@@ -10711,7 +11696,7 @@ type MlLayerStat struct {
 
 func (x *MlLayerStat) Reset() {
 	*x = MlLayerStat{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[86]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10723,7 +11708,7 @@ func (x *MlLayerStat) String() string {
 func (*MlLayerStat) ProtoMessage() {}
 
 func (x *MlLayerStat) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[86]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10736,7 +11721,7 @@ func (x *MlLayerStat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlLayerStat.ProtoReflect.Descriptor instead.
 func (*MlLayerStat) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{86}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *MlLayerStat) GetLayer() string {
@@ -10812,7 +11797,7 @@ type MlTokenStats struct {
 
 func (x *MlTokenStats) Reset() {
 	*x = MlTokenStats{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[87]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10824,7 +11809,7 @@ func (x *MlTokenStats) String() string {
 func (*MlTokenStats) ProtoMessage() {}
 
 func (x *MlTokenStats) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[87]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10837,7 +11822,7 @@ func (x *MlTokenStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlTokenStats.ProtoReflect.Descriptor instead.
 func (*MlTokenStats) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{87}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *MlTokenStats) GetTokensSeen() int64 {
@@ -10905,7 +11890,7 @@ type MlLineageNode struct {
 
 func (x *MlLineageNode) Reset() {
 	*x = MlLineageNode{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[88]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10917,7 +11902,7 @@ func (x *MlLineageNode) String() string {
 func (*MlLineageNode) ProtoMessage() {}
 
 func (x *MlLineageNode) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[88]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10930,7 +11915,7 @@ func (x *MlLineageNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlLineageNode.ProtoReflect.Descriptor instead.
 func (*MlLineageNode) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{88}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *MlLineageNode) GetSubject() *MlSubject {
@@ -10981,7 +11966,7 @@ type MlLineageEdge struct {
 
 func (x *MlLineageEdge) Reset() {
 	*x = MlLineageEdge{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[89]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10993,7 +11978,7 @@ func (x *MlLineageEdge) String() string {
 func (*MlLineageEdge) ProtoMessage() {}
 
 func (x *MlLineageEdge) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[89]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11006,7 +11991,7 @@ func (x *MlLineageEdge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlLineageEdge.ProtoReflect.Descriptor instead.
 func (*MlLineageEdge) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{89}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *MlLineageEdge) GetFrom() string {
@@ -11047,7 +12032,7 @@ type GetMlLineageRequest struct {
 
 func (x *GetMlLineageRequest) Reset() {
 	*x = GetMlLineageRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[90]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11059,7 +12044,7 @@ func (x *GetMlLineageRequest) String() string {
 func (*GetMlLineageRequest) ProtoMessage() {}
 
 func (x *GetMlLineageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[90]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11072,7 +12057,7 @@ func (x *GetMlLineageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlLineageRequest.ProtoReflect.Descriptor instead.
 func (*GetMlLineageRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{90}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *GetMlLineageRequest) GetOrgId() string {
@@ -11099,7 +12084,7 @@ type GetMlLineageResponse struct {
 
 func (x *GetMlLineageResponse) Reset() {
 	*x = GetMlLineageResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[91]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11111,7 +12096,7 @@ func (x *GetMlLineageResponse) String() string {
 func (*GetMlLineageResponse) ProtoMessage() {}
 
 func (x *GetMlLineageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[91]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11124,7 +12109,7 @@ func (x *GetMlLineageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlLineageResponse.ProtoReflect.Descriptor instead.
 func (*GetMlLineageResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{91}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *GetMlLineageResponse) GetNodes() []*MlLineageNode {
@@ -11141,6 +12126,124 @@ func (x *GetMlLineageResponse) GetEdges() []*MlLineageEdge {
 	return nil
 }
 
+type RecordMlEvalRunRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The org to record into. Optional: a machine credential's org is its own,
+	// and a CLI request naming a hosted project (Forge-Project-ID) records into
+	// that project's org.
+	OrgId *string `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	// The env the suite is declared on.
+	Env string `protobuf:"bytes,2,opt,name=env,proto3" json:"env,omitempty"`
+	// The forge.eval-verdict/v1 document, as written.
+	VerdictJson string `protobuf:"bytes,3,opt,name=verdict_json,json=verdictJson,proto3" json:"verdict_json,omitempty"`
+	// Where the run's per-item samples live (the customer's bucket).
+	SamplesUri    string `protobuf:"bytes,4,opt,name=samples_uri,json=samplesUri,proto3" json:"samples_uri,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordMlEvalRunRequest) Reset() {
+	*x = RecordMlEvalRunRequest{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[103]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordMlEvalRunRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordMlEvalRunRequest) ProtoMessage() {}
+
+func (x *RecordMlEvalRunRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[103]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordMlEvalRunRequest.ProtoReflect.Descriptor instead.
+func (*RecordMlEvalRunRequest) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{103}
+}
+
+func (x *RecordMlEvalRunRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
+	}
+	return ""
+}
+
+func (x *RecordMlEvalRunRequest) GetEnv() string {
+	if x != nil {
+		return x.Env
+	}
+	return ""
+}
+
+func (x *RecordMlEvalRunRequest) GetVerdictJson() string {
+	if x != nil {
+		return x.VerdictJson
+	}
+	return ""
+}
+
+func (x *RecordMlEvalRunRequest) GetSamplesUri() string {
+	if x != nil {
+		return x.SamplesUri
+	}
+	return ""
+}
+
+type RecordMlEvalRunResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EvalRunId     string                 `protobuf:"bytes,1,opt,name=eval_run_id,json=evalRunId,proto3" json:"eval_run_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordMlEvalRunResponse) Reset() {
+	*x = RecordMlEvalRunResponse{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[104]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordMlEvalRunResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordMlEvalRunResponse) ProtoMessage() {}
+
+func (x *RecordMlEvalRunResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[104]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordMlEvalRunResponse.ProtoReflect.Descriptor instead.
+func (*RecordMlEvalRunResponse) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{104}
+}
+
+func (x *RecordMlEvalRunResponse) GetEvalRunId() string {
+	if x != nil {
+		return x.EvalRunId
+	}
+	return ""
+}
+
 type ListMlEvalSuitesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -11151,7 +12254,7 @@ type ListMlEvalSuitesRequest struct {
 
 func (x *ListMlEvalSuitesRequest) Reset() {
 	*x = ListMlEvalSuitesRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[92]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11163,7 +12266,7 @@ func (x *ListMlEvalSuitesRequest) String() string {
 func (*ListMlEvalSuitesRequest) ProtoMessage() {}
 
 func (x *ListMlEvalSuitesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[92]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11176,7 +12279,7 @@ func (x *ListMlEvalSuitesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlEvalSuitesRequest.ProtoReflect.Descriptor instead.
 func (*ListMlEvalSuitesRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{92}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *ListMlEvalSuitesRequest) GetOrgId() string {
@@ -11202,7 +12305,7 @@ type ListMlEvalSuitesResponse struct {
 
 func (x *ListMlEvalSuitesResponse) Reset() {
 	*x = ListMlEvalSuitesResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[93]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11214,7 +12317,7 @@ func (x *ListMlEvalSuitesResponse) String() string {
 func (*ListMlEvalSuitesResponse) ProtoMessage() {}
 
 func (x *ListMlEvalSuitesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[93]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11227,7 +12330,7 @@ func (x *ListMlEvalSuitesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlEvalSuitesResponse.ProtoReflect.Descriptor instead.
 func (*ListMlEvalSuitesResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{93}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *ListMlEvalSuitesResponse) GetSuites() []*MlEvalSuite {
@@ -11252,7 +12355,7 @@ type MlEvalSuite struct {
 
 func (x *MlEvalSuite) Reset() {
 	*x = MlEvalSuite{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[94]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11264,7 +12367,7 @@ func (x *MlEvalSuite) String() string {
 func (*MlEvalSuite) ProtoMessage() {}
 
 func (x *MlEvalSuite) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[94]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11277,7 +12380,7 @@ func (x *MlEvalSuite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlEvalSuite.ProtoReflect.Descriptor instead.
 func (*MlEvalSuite) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{94}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *MlEvalSuite) GetId() string {
@@ -11351,7 +12454,7 @@ type MlEvalTask struct {
 
 func (x *MlEvalTask) Reset() {
 	*x = MlEvalTask{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[95]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11363,7 +12466,7 @@ func (x *MlEvalTask) String() string {
 func (*MlEvalTask) ProtoMessage() {}
 
 func (x *MlEvalTask) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[95]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11376,7 +12479,7 @@ func (x *MlEvalTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlEvalTask.ProtoReflect.Descriptor instead.
 func (*MlEvalTask) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{95}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *MlEvalTask) GetKey() string {
@@ -11455,7 +12558,7 @@ type MlEvalGate struct {
 
 func (x *MlEvalGate) Reset() {
 	*x = MlEvalGate{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[96]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11467,7 +12570,7 @@ func (x *MlEvalGate) String() string {
 func (*MlEvalGate) ProtoMessage() {}
 
 func (x *MlEvalGate) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[96]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11480,7 +12583,7 @@ func (x *MlEvalGate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlEvalGate.ProtoReflect.Descriptor instead.
 func (*MlEvalGate) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{96}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *MlEvalGate) GetId() string {
@@ -11524,7 +12627,7 @@ type GetMlEvalMatrixRequest struct {
 
 func (x *GetMlEvalMatrixRequest) Reset() {
 	*x = GetMlEvalMatrixRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[97]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11536,7 +12639,7 @@ func (x *GetMlEvalMatrixRequest) String() string {
 func (*GetMlEvalMatrixRequest) ProtoMessage() {}
 
 func (x *GetMlEvalMatrixRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[97]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11549,7 +12652,7 @@ func (x *GetMlEvalMatrixRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlEvalMatrixRequest.ProtoReflect.Descriptor instead.
 func (*GetMlEvalMatrixRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{97}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *GetMlEvalMatrixRequest) GetOrgId() string {
@@ -11592,7 +12695,7 @@ type GetMlEvalMatrixResponse struct {
 
 func (x *GetMlEvalMatrixResponse) Reset() {
 	*x = GetMlEvalMatrixResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[98]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11604,7 +12707,7 @@ func (x *GetMlEvalMatrixResponse) String() string {
 func (*GetMlEvalMatrixResponse) ProtoMessage() {}
 
 func (x *GetMlEvalMatrixResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[98]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11617,7 +12720,7 @@ func (x *GetMlEvalMatrixResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlEvalMatrixResponse.ProtoReflect.Descriptor instead.
 func (*GetMlEvalMatrixResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{98}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *GetMlEvalMatrixResponse) GetSuite() *MlEvalSuite {
@@ -11670,7 +12773,7 @@ type MlEvalRow struct {
 
 func (x *MlEvalRow) Reset() {
 	*x = MlEvalRow{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[99]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11682,7 +12785,7 @@ func (x *MlEvalRow) String() string {
 func (*MlEvalRow) ProtoMessage() {}
 
 func (x *MlEvalRow) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[99]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11695,7 +12798,7 @@ func (x *MlEvalRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlEvalRow.ProtoReflect.Descriptor instead.
 func (*MlEvalRow) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{99}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *MlEvalRow) GetId() string {
@@ -11787,7 +12890,7 @@ type MlEvalCell struct {
 
 func (x *MlEvalCell) Reset() {
 	*x = MlEvalCell{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[100]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11799,7 +12902,7 @@ func (x *MlEvalCell) String() string {
 func (*MlEvalCell) ProtoMessage() {}
 
 func (x *MlEvalCell) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[100]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11812,7 +12915,7 @@ func (x *MlEvalCell) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlEvalCell.ProtoReflect.Descriptor instead.
 func (*MlEvalCell) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{100}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *MlEvalCell) GetRowId() string {
@@ -11889,7 +12992,7 @@ type ListMlEvalRunsRequest struct {
 
 func (x *ListMlEvalRunsRequest) Reset() {
 	*x = ListMlEvalRunsRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[101]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11901,7 +13004,7 @@ func (x *ListMlEvalRunsRequest) String() string {
 func (*ListMlEvalRunsRequest) ProtoMessage() {}
 
 func (x *ListMlEvalRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[101]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11914,7 +13017,7 @@ func (x *ListMlEvalRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlEvalRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListMlEvalRunsRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{101}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *ListMlEvalRunsRequest) GetOrgId() string {
@@ -11947,7 +13050,7 @@ type ListMlEvalRunsResponse struct {
 
 func (x *ListMlEvalRunsResponse) Reset() {
 	*x = ListMlEvalRunsResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[102]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11959,7 +13062,7 @@ func (x *ListMlEvalRunsResponse) String() string {
 func (*ListMlEvalRunsResponse) ProtoMessage() {}
 
 func (x *ListMlEvalRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[102]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11972,7 +13075,7 @@ func (x *ListMlEvalRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlEvalRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListMlEvalRunsResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{102}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *ListMlEvalRunsResponse) GetEvalRuns() []*MlEvalRun {
@@ -12014,7 +13117,7 @@ type MlEvalRun struct {
 
 func (x *MlEvalRun) Reset() {
 	*x = MlEvalRun{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[103]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12026,7 +13129,7 @@ func (x *MlEvalRun) String() string {
 func (*MlEvalRun) ProtoMessage() {}
 
 func (x *MlEvalRun) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[103]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12039,7 +13142,7 @@ func (x *MlEvalRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlEvalRun.ProtoReflect.Descriptor instead.
 func (*MlEvalRun) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{103}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *MlEvalRun) GetId() string {
@@ -12203,7 +13306,7 @@ type MlEvalResult struct {
 
 func (x *MlEvalResult) Reset() {
 	*x = MlEvalResult{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[104]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12215,7 +13318,7 @@ func (x *MlEvalResult) String() string {
 func (*MlEvalResult) ProtoMessage() {}
 
 func (x *MlEvalResult) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[104]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12228,7 +13331,7 @@ func (x *MlEvalResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlEvalResult.ProtoReflect.Descriptor instead.
 func (*MlEvalResult) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{104}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *MlEvalResult) GetTaskKey() string {
@@ -12284,7 +13387,7 @@ type MlEvalSliceResult struct {
 
 func (x *MlEvalSliceResult) Reset() {
 	*x = MlEvalSliceResult{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[105]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12296,7 +13399,7 @@ func (x *MlEvalSliceResult) String() string {
 func (*MlEvalSliceResult) ProtoMessage() {}
 
 func (x *MlEvalSliceResult) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[105]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12309,7 +13412,7 @@ func (x *MlEvalSliceResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlEvalSliceResult.ProtoReflect.Descriptor instead.
 func (*MlEvalSliceResult) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{105}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *MlEvalSliceResult) GetSlice() string {
@@ -12343,7 +13446,7 @@ type GetMlEvalRunRequest struct {
 
 func (x *GetMlEvalRunRequest) Reset() {
 	*x = GetMlEvalRunRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[106]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12355,7 +13458,7 @@ func (x *GetMlEvalRunRequest) String() string {
 func (*GetMlEvalRunRequest) ProtoMessage() {}
 
 func (x *GetMlEvalRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[106]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12368,7 +13471,7 @@ func (x *GetMlEvalRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlEvalRunRequest.ProtoReflect.Descriptor instead.
 func (*GetMlEvalRunRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{106}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *GetMlEvalRunRequest) GetOrgId() string {
@@ -12394,7 +13497,7 @@ type GetMlEvalRunResponse struct {
 
 func (x *GetMlEvalRunResponse) Reset() {
 	*x = GetMlEvalRunResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[107]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12406,7 +13509,7 @@ func (x *GetMlEvalRunResponse) String() string {
 func (*GetMlEvalRunResponse) ProtoMessage() {}
 
 func (x *GetMlEvalRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[107]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12419,7 +13522,7 @@ func (x *GetMlEvalRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlEvalRunResponse.ProtoReflect.Descriptor instead.
 func (*GetMlEvalRunResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{107}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *GetMlEvalRunResponse) GetEvalRun() *MlEvalRun {
@@ -12445,7 +13548,7 @@ type ListMlEvalSamplesRequest struct {
 
 func (x *ListMlEvalSamplesRequest) Reset() {
 	*x = ListMlEvalSamplesRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[108]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12457,7 +13560,7 @@ func (x *ListMlEvalSamplesRequest) String() string {
 func (*ListMlEvalSamplesRequest) ProtoMessage() {}
 
 func (x *ListMlEvalSamplesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[108]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12470,7 +13573,7 @@ func (x *ListMlEvalSamplesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlEvalSamplesRequest.ProtoReflect.Descriptor instead.
 func (*ListMlEvalSamplesRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{108}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *ListMlEvalSamplesRequest) GetOrgId() string {
@@ -12536,7 +13639,7 @@ type ListMlEvalSamplesResponse struct {
 
 func (x *ListMlEvalSamplesResponse) Reset() {
 	*x = ListMlEvalSamplesResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[109]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12548,7 +13651,7 @@ func (x *ListMlEvalSamplesResponse) String() string {
 func (*ListMlEvalSamplesResponse) ProtoMessage() {}
 
 func (x *ListMlEvalSamplesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[109]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12561,7 +13664,7 @@ func (x *ListMlEvalSamplesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlEvalSamplesResponse.ProtoReflect.Descriptor instead.
 func (*ListMlEvalSamplesResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{109}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *ListMlEvalSamplesResponse) GetSamples() []*MlEvalSample {
@@ -12628,7 +13731,7 @@ type MlEvalSample struct {
 
 func (x *MlEvalSample) Reset() {
 	*x = MlEvalSample{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[110]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12640,7 +13743,7 @@ func (x *MlEvalSample) String() string {
 func (*MlEvalSample) ProtoMessage() {}
 
 func (x *MlEvalSample) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[110]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12653,7 +13756,7 @@ func (x *MlEvalSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlEvalSample.ProtoReflect.Descriptor instead.
 func (*MlEvalSample) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{110}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *MlEvalSample) GetId() string {
@@ -12757,7 +13860,7 @@ type ListMlModelsRequest struct {
 
 func (x *ListMlModelsRequest) Reset() {
 	*x = ListMlModelsRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[111]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12769,7 +13872,7 @@ func (x *ListMlModelsRequest) String() string {
 func (*ListMlModelsRequest) ProtoMessage() {}
 
 func (x *ListMlModelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[111]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12782,7 +13885,7 @@ func (x *ListMlModelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlModelsRequest.ProtoReflect.Descriptor instead.
 func (*ListMlModelsRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{111}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *ListMlModelsRequest) GetOrgId() string {
@@ -12808,7 +13911,7 @@ type ListMlModelsResponse struct {
 
 func (x *ListMlModelsResponse) Reset() {
 	*x = ListMlModelsResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[112]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12820,7 +13923,7 @@ func (x *ListMlModelsResponse) String() string {
 func (*ListMlModelsResponse) ProtoMessage() {}
 
 func (x *ListMlModelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[112]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12833,7 +13936,7 @@ func (x *ListMlModelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlModelsResponse.ProtoReflect.Descriptor instead.
 func (*ListMlModelsResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{112}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *ListMlModelsResponse) GetModels() []*MlModel {
@@ -12870,7 +13973,7 @@ type MlModel struct {
 
 func (x *MlModel) Reset() {
 	*x = MlModel{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[113]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12882,7 +13985,7 @@ func (x *MlModel) String() string {
 func (*MlModel) ProtoMessage() {}
 
 func (x *MlModel) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[113]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12895,7 +13998,7 @@ func (x *MlModel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlModel.ProtoReflect.Descriptor instead.
 func (*MlModel) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{113}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *MlModel) GetId() string {
@@ -13012,7 +14115,7 @@ type MlAlias struct {
 
 func (x *MlAlias) Reset() {
 	*x = MlAlias{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[114]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13024,7 +14127,7 @@ func (x *MlAlias) String() string {
 func (*MlAlias) ProtoMessage() {}
 
 func (x *MlAlias) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[114]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13037,7 +14140,7 @@ func (x *MlAlias) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlAlias.ProtoReflect.Descriptor instead.
 func (*MlAlias) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{114}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *MlAlias) GetName() string {
@@ -13090,7 +14193,7 @@ type MlAliasMove struct {
 
 func (x *MlAliasMove) Reset() {
 	*x = MlAliasMove{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[115]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13102,7 +14205,7 @@ func (x *MlAliasMove) String() string {
 func (*MlAliasMove) ProtoMessage() {}
 
 func (x *MlAliasMove) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[115]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13115,7 +14218,7 @@ func (x *MlAliasMove) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlAliasMove.ProtoReflect.Descriptor instead.
 func (*MlAliasMove) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{115}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *MlAliasMove) GetAlias() string {
@@ -13177,7 +14280,7 @@ type GetMlModelRequest struct {
 
 func (x *GetMlModelRequest) Reset() {
 	*x = GetMlModelRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[116]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13189,7 +14292,7 @@ func (x *GetMlModelRequest) String() string {
 func (*GetMlModelRequest) ProtoMessage() {}
 
 func (x *GetMlModelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[116]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13202,7 +14305,7 @@ func (x *GetMlModelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlModelRequest.ProtoReflect.Descriptor instead.
 func (*GetMlModelRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{116}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *GetMlModelRequest) GetOrgId() string {
@@ -13231,7 +14334,7 @@ type GetMlModelResponse struct {
 
 func (x *GetMlModelResponse) Reset() {
 	*x = GetMlModelResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[117]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13243,7 +14346,7 @@ func (x *GetMlModelResponse) String() string {
 func (*GetMlModelResponse) ProtoMessage() {}
 
 func (x *GetMlModelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[117]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13256,7 +14359,7 @@ func (x *GetMlModelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlModelResponse.ProtoReflect.Descriptor instead.
 func (*GetMlModelResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{117}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *GetMlModelResponse) GetModel() *MlModel {
@@ -13326,7 +14429,7 @@ type MlModelVersion struct {
 
 func (x *MlModelVersion) Reset() {
 	*x = MlModelVersion{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[118]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13338,7 +14441,7 @@ func (x *MlModelVersion) String() string {
 func (*MlModelVersion) ProtoMessage() {}
 
 func (x *MlModelVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[118]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13351,7 +14454,7 @@ func (x *MlModelVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlModelVersion.ProtoReflect.Descriptor instead.
 func (*MlModelVersion) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{118}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *MlModelVersion) GetId() string {
@@ -13536,7 +14639,7 @@ type MlModelCard struct {
 
 func (x *MlModelCard) Reset() {
 	*x = MlModelCard{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[119]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13548,7 +14651,7 @@ func (x *MlModelCard) String() string {
 func (*MlModelCard) ProtoMessage() {}
 
 func (x *MlModelCard) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[119]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13561,7 +14664,7 @@ func (x *MlModelCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlModelCard.ProtoReflect.Descriptor instead.
 func (*MlModelCard) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{119}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *MlModelCard) GetArchitecture() string {
@@ -13681,7 +14784,7 @@ type MlServingPlacement struct {
 
 func (x *MlServingPlacement) Reset() {
 	*x = MlServingPlacement{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[120]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13693,7 +14796,7 @@ func (x *MlServingPlacement) String() string {
 func (*MlServingPlacement) ProtoMessage() {}
 
 func (x *MlServingPlacement) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[120]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13706,7 +14809,7 @@ func (x *MlServingPlacement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlServingPlacement.ProtoReflect.Descriptor instead.
 func (*MlServingPlacement) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{120}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *MlServingPlacement) GetServiceId() string {
@@ -13751,7 +14854,7 @@ type MlGateCheck struct {
 
 func (x *MlGateCheck) Reset() {
 	*x = MlGateCheck{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[121]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13763,7 +14866,7 @@ func (x *MlGateCheck) String() string {
 func (*MlGateCheck) ProtoMessage() {}
 
 func (x *MlGateCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[121]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13776,7 +14879,7 @@ func (x *MlGateCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlGateCheck.ProtoReflect.Descriptor instead.
 func (*MlGateCheck) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{121}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *MlGateCheck) GetName() string {
@@ -13821,7 +14924,7 @@ type MlPromotionGate struct {
 
 func (x *MlPromotionGate) Reset() {
 	*x = MlPromotionGate{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[122]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13833,7 +14936,7 @@ func (x *MlPromotionGate) String() string {
 func (*MlPromotionGate) ProtoMessage() {}
 
 func (x *MlPromotionGate) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[122]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13846,7 +14949,7 @@ func (x *MlPromotionGate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlPromotionGate.ProtoReflect.Descriptor instead.
 func (*MlPromotionGate) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{122}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *MlPromotionGate) GetEnv() string {
@@ -13894,7 +14997,7 @@ type GetMlModelVersionRequest struct {
 
 func (x *GetMlModelVersionRequest) Reset() {
 	*x = GetMlModelVersionRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[123]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13906,7 +15009,7 @@ func (x *GetMlModelVersionRequest) String() string {
 func (*GetMlModelVersionRequest) ProtoMessage() {}
 
 func (x *GetMlModelVersionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[123]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13919,7 +15022,7 @@ func (x *GetMlModelVersionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlModelVersionRequest.ProtoReflect.Descriptor instead.
 func (*GetMlModelVersionRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{123}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *GetMlModelVersionRequest) GetOrgId() string {
@@ -13950,7 +15053,7 @@ type GetMlModelVersionResponse struct {
 
 func (x *GetMlModelVersionResponse) Reset() {
 	*x = GetMlModelVersionResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[124]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13962,7 +15065,7 @@ func (x *GetMlModelVersionResponse) String() string {
 func (*GetMlModelVersionResponse) ProtoMessage() {}
 
 func (x *GetMlModelVersionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[124]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13975,7 +15078,7 @@ func (x *GetMlModelVersionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlModelVersionResponse.ProtoReflect.Descriptor instead.
 func (*GetMlModelVersionResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{124}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *GetMlModelVersionResponse) GetVersion() *MlModelVersion {
@@ -14032,7 +15135,7 @@ type MlModelFile struct {
 
 func (x *MlModelFile) Reset() {
 	*x = MlModelFile{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[125]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14044,7 +15147,7 @@ func (x *MlModelFile) String() string {
 func (*MlModelFile) ProtoMessage() {}
 
 func (x *MlModelFile) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[125]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14057,7 +15160,7 @@ func (x *MlModelFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlModelFile.ProtoReflect.Descriptor instead.
 func (*MlModelFile) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{125}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *MlModelFile) GetPath() string {
@@ -14103,7 +15206,7 @@ type MlServingPerf struct {
 
 func (x *MlServingPerf) Reset() {
 	*x = MlServingPerf{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[126]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14115,7 +15218,7 @@ func (x *MlServingPerf) String() string {
 func (*MlServingPerf) ProtoMessage() {}
 
 func (x *MlServingPerf) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[126]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14128,7 +15231,7 @@ func (x *MlServingPerf) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlServingPerf.ProtoReflect.Descriptor instead.
 func (*MlServingPerf) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{126}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *MlServingPerf) GetHardware() string {
@@ -14193,7 +15296,7 @@ type MlPullPerf struct {
 
 func (x *MlPullPerf) Reset() {
 	*x = MlPullPerf{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[127]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14205,7 +15308,7 @@ func (x *MlPullPerf) String() string {
 func (*MlPullPerf) ProtoMessage() {}
 
 func (x *MlPullPerf) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[127]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14218,7 +15321,7 @@ func (x *MlPullPerf) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlPullPerf.ProtoReflect.Descriptor instead.
 func (*MlPullPerf) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{127}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *MlPullPerf) GetClusterId() string {
@@ -14259,7 +15362,7 @@ type ListMlInferenceServicesRequest struct {
 
 func (x *ListMlInferenceServicesRequest) Reset() {
 	*x = ListMlInferenceServicesRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[128]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14271,7 +15374,7 @@ func (x *ListMlInferenceServicesRequest) String() string {
 func (*ListMlInferenceServicesRequest) ProtoMessage() {}
 
 func (x *ListMlInferenceServicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[128]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14284,7 +15387,7 @@ func (x *ListMlInferenceServicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlInferenceServicesRequest.ProtoReflect.Descriptor instead.
 func (*ListMlInferenceServicesRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{128}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *ListMlInferenceServicesRequest) GetOrgId() string {
@@ -14310,7 +15413,7 @@ type ListMlInferenceServicesResponse struct {
 
 func (x *ListMlInferenceServicesResponse) Reset() {
 	*x = ListMlInferenceServicesResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[129]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14322,7 +15425,7 @@ func (x *ListMlInferenceServicesResponse) String() string {
 func (*ListMlInferenceServicesResponse) ProtoMessage() {}
 
 func (x *ListMlInferenceServicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[129]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14335,7 +15438,7 @@ func (x *ListMlInferenceServicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMlInferenceServicesResponse.ProtoReflect.Descriptor instead.
 func (*ListMlInferenceServicesResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{129}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *ListMlInferenceServicesResponse) GetServices() []*MlInferenceService {
@@ -14383,6 +15486,21 @@ type MlInferenceService struct {
 	RpsSeries *MlSeries `protobuf:"bytes,39,opt,name=rps_series,json=rpsSeries,proto3" json:"rps_series,omitempty"`
 	// A Changes comparison is running on it.
 	Comparing bool `protobuf:"varint,40,opt,name=comparing,proto3" json:"comparing,omitempty"`
+	// The inference checks of the current revision's promotion, as judged for
+	// this service: one per inference finding code, in forge's order. Empty when
+	// no judgement covers the promotion yet.
+	Checks []*MlInferenceCheck `protobuf:"bytes,41,rep,name=checks,proto3" json:"checks,omitempty"`
+	// Why verdict is what it is, and what judged it: the control plane's
+	// release-health judgement of this service, or (before one exists) the
+	// environment's recorded `forge obs check`, which judges the whole
+	// environment. Empty when verdict is unset.
+	VerdictDetail string `protobuf:"bytes,42,opt,name=verdict_detail,json=verdictDetail,proto3" json:"verdict_detail,omitempty"`
+	// When the verdict was reached. Unset when verdict is unset or the evidence
+	// records no time.
+	VerdictCheckedAt *timestamppb.Timestamp `protobuf:"bytes,43,opt,name=verdict_checked_at,json=verdictCheckedAt,proto3" json:"verdict_checked_at,omitempty"`
+	// What the verdict judged: the current revision (the env's promotion of
+	// the release).
+	VerdictEvidence *MlSubject `protobuf:"bytes,44,opt,name=verdict_evidence,json=verdictEvidence,proto3" json:"verdict_evidence,omitempty"`
 	// Deprecated: fields of the first early-access shape, kept for wire compatibility.
 	//
 	// Deprecated: Marked as deprecated in services/ml_early_access/v1/ml_early_access.proto.
@@ -14409,7 +15527,7 @@ type MlInferenceService struct {
 
 func (x *MlInferenceService) Reset() {
 	*x = MlInferenceService{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[130]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14421,7 +15539,7 @@ func (x *MlInferenceService) String() string {
 func (*MlInferenceService) ProtoMessage() {}
 
 func (x *MlInferenceService) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[130]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14434,7 +15552,7 @@ func (x *MlInferenceService) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlInferenceService.ProtoReflect.Descriptor instead.
 func (*MlInferenceService) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{130}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *MlInferenceService) GetId() string {
@@ -14654,6 +15772,34 @@ func (x *MlInferenceService) GetComparing() bool {
 	return false
 }
 
+func (x *MlInferenceService) GetChecks() []*MlInferenceCheck {
+	if x != nil {
+		return x.Checks
+	}
+	return nil
+}
+
+func (x *MlInferenceService) GetVerdictDetail() string {
+	if x != nil {
+		return x.VerdictDetail
+	}
+	return ""
+}
+
+func (x *MlInferenceService) GetVerdictCheckedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.VerdictCheckedAt
+	}
+	return nil
+}
+
+func (x *MlInferenceService) GetVerdictEvidence() *MlSubject {
+	if x != nil {
+		return x.VerdictEvidence
+	}
+	return nil
+}
+
 // Deprecated: Marked as deprecated in services/ml_early_access/v1/ml_early_access.proto.
 func (x *MlInferenceService) GetEnvironment() string {
 	if x != nil {
@@ -14736,7 +15882,7 @@ type GetMlInferenceServiceRequest struct {
 
 func (x *GetMlInferenceServiceRequest) Reset() {
 	*x = GetMlInferenceServiceRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[131]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14748,7 +15894,7 @@ func (x *GetMlInferenceServiceRequest) String() string {
 func (*GetMlInferenceServiceRequest) ProtoMessage() {}
 
 func (x *GetMlInferenceServiceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[131]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14761,7 +15907,7 @@ func (x *GetMlInferenceServiceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlInferenceServiceRequest.ProtoReflect.Descriptor instead.
 func (*GetMlInferenceServiceRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{131}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *GetMlInferenceServiceRequest) GetOrgId() string {
@@ -14800,7 +15946,7 @@ type GetMlInferenceServiceResponse struct {
 
 func (x *GetMlInferenceServiceResponse) Reset() {
 	*x = GetMlInferenceServiceResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[132]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14812,7 +15958,7 @@ func (x *GetMlInferenceServiceResponse) String() string {
 func (*GetMlInferenceServiceResponse) ProtoMessage() {}
 
 func (x *GetMlInferenceServiceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[132]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14825,7 +15971,7 @@ func (x *GetMlInferenceServiceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlInferenceServiceResponse.ProtoReflect.Descriptor instead.
 func (*GetMlInferenceServiceResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{132}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *GetMlInferenceServiceResponse) GetService() *MlInferenceService {
@@ -14927,7 +16073,7 @@ type MlSliDelta struct {
 
 func (x *MlSliDelta) Reset() {
 	*x = MlSliDelta{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[133]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14939,7 +16085,7 @@ func (x *MlSliDelta) String() string {
 func (*MlSliDelta) ProtoMessage() {}
 
 func (x *MlSliDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[133]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14952,7 +16098,7 @@ func (x *MlSliDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlSliDelta.ProtoReflect.Descriptor instead.
 func (*MlSliDelta) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{133}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *MlSliDelta) GetKey() string {
@@ -15019,13 +16165,15 @@ type MlRevision struct {
 	VerdictDetail  string                 `protobuf:"bytes,10,opt,name=verdict_detail,json=verdictDetail,proto3" json:"verdict_detail,omitempty"`
 	Deltas         []*MlSliDelta          `protobuf:"bytes,11,rep,name=deltas,proto3" json:"deltas,omitempty"`
 	Commit         string                 `protobuf:"bytes,12,opt,name=commit,proto3" json:"commit,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The revision's inference checks (MlInferenceService.checks).
+	Checks        []*MlInferenceCheck `protobuf:"bytes,13,rep,name=checks,proto3" json:"checks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MlRevision) Reset() {
 	*x = MlRevision{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[134]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15037,7 +16185,7 @@ func (x *MlRevision) String() string {
 func (*MlRevision) ProtoMessage() {}
 
 func (x *MlRevision) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[134]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15050,7 +16198,7 @@ func (x *MlRevision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlRevision.ProtoReflect.Descriptor instead.
 func (*MlRevision) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{134}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *MlRevision) GetId() string {
@@ -15137,6 +16285,139 @@ func (x *MlRevision) GetCommit() string {
 	return ""
 }
 
+func (x *MlRevision) GetChecks() []*MlInferenceCheck {
+	if x != nil {
+		return x.Checks
+	}
+	return nil
+}
+
+// One inference SLI check of a service's promotion (forge pkg/releasehealth
+// inference.go): the window after the promotion against the window before
+// it, in the same environment.
+type MlInferenceCheck struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The forge finding code: "inference_ttft", "inference_itl",
+	// "inference_e2e_latency", "inference_error_rate", "inference_throughput",
+	// "inference_kv_cache".
+	Code string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	// "TTFT p95", "Inter-token latency p95", ...
+	Label string `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	// "pass", "warn", "fail" or "not_evaluated". A check whose metrics were
+	// missing, thin (below inference_min_requests) or unreadable is
+	// not_evaluated, never pass.
+	Status string `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`
+	// The figure before and after the promotion; NaN when not collected.
+	Before float64 `protobuf:"fixed64,4,opt,name=before,proto3" json:"before,omitempty"`
+	After  float64 `protobuf:"fixed64,5,opt,name=after,proto3" json:"after,omitempty"`
+	// The limit the after figure is held to, in unit: at most this for
+	// latency, error ratio and KV-cache usage, at least this for throughput.
+	// NaN when it depends on a before figure that was not collected.
+	Threshold float64 `protobuf:"fixed64,6,opt,name=threshold,proto3" json:"threshold,omitempty"`
+	// "ms", "ratio" or "tokens/s".
+	Unit string `protobuf:"bytes,7,opt,name=unit,proto3" json:"unit,omitempty"`
+	// The env's fail_on gates it for this service: only a gating check can
+	// fail the verdict, and a gating check not evaluated leaves it not proven.
+	Gating bool `protobuf:"varint,8,opt,name=gating,proto3" json:"gating,omitempty"`
+	// The finding's message, the comparison made, or why it was not evaluated.
+	Detail        string `protobuf:"bytes,9,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MlInferenceCheck) Reset() {
+	*x = MlInferenceCheck{}
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[148]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MlInferenceCheck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MlInferenceCheck) ProtoMessage() {}
+
+func (x *MlInferenceCheck) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[148]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MlInferenceCheck.ProtoReflect.Descriptor instead.
+func (*MlInferenceCheck) Descriptor() ([]byte, []int) {
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{148}
+}
+
+func (x *MlInferenceCheck) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *MlInferenceCheck) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *MlInferenceCheck) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *MlInferenceCheck) GetBefore() float64 {
+	if x != nil {
+		return x.Before
+	}
+	return 0
+}
+
+func (x *MlInferenceCheck) GetAfter() float64 {
+	if x != nil {
+		return x.After
+	}
+	return 0
+}
+
+func (x *MlInferenceCheck) GetThreshold() float64 {
+	if x != nil {
+		return x.Threshold
+	}
+	return 0
+}
+
+func (x *MlInferenceCheck) GetUnit() string {
+	if x != nil {
+		return x.Unit
+	}
+	return ""
+}
+
+func (x *MlInferenceCheck) GetGating() bool {
+	if x != nil {
+		return x.Gating
+	}
+	return false
+}
+
+func (x *MlInferenceCheck) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
 type MlReplica struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// "<service_id>/<pod>".
@@ -15161,7 +16442,7 @@ type MlReplica struct {
 
 func (x *MlReplica) Reset() {
 	*x = MlReplica{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[135]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15173,7 +16454,7 @@ func (x *MlReplica) String() string {
 func (*MlReplica) ProtoMessage() {}
 
 func (x *MlReplica) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[135]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15186,7 +16467,7 @@ func (x *MlReplica) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlReplica.ProtoReflect.Descriptor instead.
 func (*MlReplica) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{135}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *MlReplica) GetId() string {
@@ -15301,7 +16582,7 @@ type MlServingCost struct {
 
 func (x *MlServingCost) Reset() {
 	*x = MlServingCost{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[136]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15313,7 +16594,7 @@ func (x *MlServingCost) String() string {
 func (*MlServingCost) ProtoMessage() {}
 
 func (x *MlServingCost) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[136]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15326,7 +16607,7 @@ func (x *MlServingCost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlServingCost.ProtoReflect.Descriptor instead.
 func (*MlServingCost) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{136}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *MlServingCost) GetGpuHours_24H() float64 {
@@ -15388,7 +16669,7 @@ type MlChangesComparison struct {
 
 func (x *MlChangesComparison) Reset() {
 	*x = MlChangesComparison{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[137]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15400,7 +16681,7 @@ func (x *MlChangesComparison) String() string {
 func (*MlChangesComparison) ProtoMessage() {}
 
 func (x *MlChangesComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[137]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15413,7 +16694,7 @@ func (x *MlChangesComparison) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlChangesComparison.ProtoReflect.Descriptor instead.
 func (*MlChangesComparison) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{137}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *MlChangesComparison) GetId() string {
@@ -15479,7 +16760,7 @@ type MlChangesArm struct {
 
 func (x *MlChangesArm) Reset() {
 	*x = MlChangesArm{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[138]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15491,7 +16772,7 @@ func (x *MlChangesArm) String() string {
 func (*MlChangesArm) ProtoMessage() {}
 
 func (x *MlChangesArm) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[138]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15504,7 +16785,7 @@ func (x *MlChangesArm) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlChangesArm.ProtoReflect.Descriptor instead.
 func (*MlChangesArm) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{138}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *MlChangesArm) GetArm() string {
@@ -15568,7 +16849,7 @@ type MlArmMetric struct {
 
 func (x *MlArmMetric) Reset() {
 	*x = MlArmMetric{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[139]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15580,7 +16861,7 @@ func (x *MlArmMetric) String() string {
 func (*MlArmMetric) ProtoMessage() {}
 
 func (x *MlArmMetric) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[139]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15593,7 +16874,7 @@ func (x *MlArmMetric) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlArmMetric.ProtoReflect.Descriptor instead.
 func (*MlArmMetric) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{139}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *MlArmMetric) GetKey() string {
@@ -15674,7 +16955,7 @@ type MlOnlineEval struct {
 
 func (x *MlOnlineEval) Reset() {
 	*x = MlOnlineEval{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[140]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15686,7 +16967,7 @@ func (x *MlOnlineEval) String() string {
 func (*MlOnlineEval) ProtoMessage() {}
 
 func (x *MlOnlineEval) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[140]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15699,7 +16980,7 @@ func (x *MlOnlineEval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlOnlineEval.ProtoReflect.Descriptor instead.
 func (*MlOnlineEval) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{140}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *MlOnlineEval) GetRevisionId() string {
@@ -15765,7 +17046,7 @@ type GetMlMachinesRequest struct {
 
 func (x *GetMlMachinesRequest) Reset() {
 	*x = GetMlMachinesRequest{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[141]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15777,7 +17058,7 @@ func (x *GetMlMachinesRequest) String() string {
 func (*GetMlMachinesRequest) ProtoMessage() {}
 
 func (x *GetMlMachinesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[141]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15790,7 +17071,7 @@ func (x *GetMlMachinesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlMachinesRequest.ProtoReflect.Descriptor instead.
 func (*GetMlMachinesRequest) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{141}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *GetMlMachinesRequest) GetOrgId() string {
@@ -15822,7 +17103,7 @@ type GetMlMachinesResponse struct {
 
 func (x *GetMlMachinesResponse) Reset() {
 	*x = GetMlMachinesResponse{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[142]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15834,7 +17115,7 @@ func (x *GetMlMachinesResponse) String() string {
 func (*GetMlMachinesResponse) ProtoMessage() {}
 
 func (x *GetMlMachinesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[142]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15847,7 +17128,7 @@ func (x *GetMlMachinesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMlMachinesResponse.ProtoReflect.Descriptor instead.
 func (*GetMlMachinesResponse) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{142}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *GetMlMachinesResponse) GetClusters() []*MlCluster {
@@ -15895,7 +17176,7 @@ type MlNodePool struct {
 
 func (x *MlNodePool) Reset() {
 	*x = MlNodePool{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[143]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15907,7 +17188,7 @@ func (x *MlNodePool) String() string {
 func (*MlNodePool) ProtoMessage() {}
 
 func (x *MlNodePool) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[143]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15920,7 +17201,7 @@ func (x *MlNodePool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlNodePool.ProtoReflect.Descriptor instead.
 func (*MlNodePool) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{143}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *MlNodePool) GetClusterId() string {
@@ -16007,7 +17288,7 @@ type MlHealthFlag struct {
 
 func (x *MlHealthFlag) Reset() {
 	*x = MlHealthFlag{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[144]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16019,7 +17300,7 @@ func (x *MlHealthFlag) String() string {
 func (*MlHealthFlag) ProtoMessage() {}
 
 func (x *MlHealthFlag) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[144]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16032,7 +17313,7 @@ func (x *MlHealthFlag) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlHealthFlag.ProtoReflect.Descriptor instead.
 func (*MlHealthFlag) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{144}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *MlHealthFlag) GetKind() string {
@@ -16093,7 +17374,7 @@ type MlUtilizationPoint struct {
 
 func (x *MlUtilizationPoint) Reset() {
 	*x = MlUtilizationPoint{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[145]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16105,7 +17386,7 @@ func (x *MlUtilizationPoint) String() string {
 func (*MlUtilizationPoint) ProtoMessage() {}
 
 func (x *MlUtilizationPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[145]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16118,7 +17399,7 @@ func (x *MlUtilizationPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlUtilizationPoint.ProtoReflect.Descriptor instead.
 func (*MlUtilizationPoint) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{145}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *MlUtilizationPoint) GetTime() *timestamppb.Timestamp {
@@ -16167,7 +17448,7 @@ type MlStackComponent struct {
 
 func (x *MlStackComponent) Reset() {
 	*x = MlStackComponent{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[146]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16179,7 +17460,7 @@ func (x *MlStackComponent) String() string {
 func (*MlStackComponent) ProtoMessage() {}
 
 func (x *MlStackComponent) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[146]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16192,7 +17473,7 @@ func (x *MlStackComponent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlStackComponent.ProtoReflect.Descriptor instead.
 func (*MlStackComponent) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{146}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *MlStackComponent) GetClusterId() string {
@@ -16271,7 +17552,7 @@ type MlEvidence struct {
 
 func (x *MlEvidence) Reset() {
 	*x = MlEvidence{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[147]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16283,7 +17564,7 @@ func (x *MlEvidence) String() string {
 func (*MlEvidence) ProtoMessage() {}
 
 func (x *MlEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[147]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16296,7 +17577,7 @@ func (x *MlEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlEvidence.ProtoReflect.Descriptor instead.
 func (*MlEvidence) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{147}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *MlEvidence) GetLabel() string {
@@ -16329,7 +17610,7 @@ type MlPodStartBreakdown struct {
 
 func (x *MlPodStartBreakdown) Reset() {
 	*x = MlPodStartBreakdown{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[148]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16341,7 +17622,7 @@ func (x *MlPodStartBreakdown) String() string {
 func (*MlPodStartBreakdown) ProtoMessage() {}
 
 func (x *MlPodStartBreakdown) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[148]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16354,7 +17635,7 @@ func (x *MlPodStartBreakdown) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlPodStartBreakdown.ProtoReflect.Descriptor instead.
 func (*MlPodStartBreakdown) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{148}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *MlPodStartBreakdown) GetWorkload() string {
@@ -16392,7 +17673,7 @@ type MlStartStage struct {
 
 func (x *MlStartStage) Reset() {
 	*x = MlStartStage{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[149]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16404,7 +17685,7 @@ func (x *MlStartStage) String() string {
 func (*MlStartStage) ProtoMessage() {}
 
 func (x *MlStartStage) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[149]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16417,7 +17698,7 @@ func (x *MlStartStage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlStartStage.ProtoReflect.Descriptor instead.
 func (*MlStartStage) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{149}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *MlStartStage) GetName() string {
@@ -16456,7 +17737,7 @@ type MlMetricSeries struct {
 
 func (x *MlMetricSeries) Reset() {
 	*x = MlMetricSeries{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[150]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16468,7 +17749,7 @@ func (x *MlMetricSeries) String() string {
 func (*MlMetricSeries) ProtoMessage() {}
 
 func (x *MlMetricSeries) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[150]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16481,7 +17762,7 @@ func (x *MlMetricSeries) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlMetricSeries.ProtoReflect.Descriptor instead.
 func (*MlMetricSeries) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{150}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *MlMetricSeries) GetName() string {
@@ -16519,7 +17800,7 @@ type MlMetricPoint struct {
 
 func (x *MlMetricPoint) Reset() {
 	*x = MlMetricPoint{}
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[151]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16531,7 +17812,7 @@ func (x *MlMetricPoint) String() string {
 func (*MlMetricPoint) ProtoMessage() {}
 
 func (x *MlMetricPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[151]
+	mi := &file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16544,7 +17825,7 @@ func (x *MlMetricPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlMetricPoint.ProtoReflect.Descriptor instead.
 func (*MlMetricPoint) Descriptor() ([]byte, []int) {
-	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{151}
+	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *MlMetricPoint) GetStep() int64 {
@@ -16690,7 +17971,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x10idle_usd_per_day\x18\t \x01(\x01R\ridleUsdPerDay\x122\n" +
 	"\bcost_24h\x18\n" +
 	" \x01(\v2\x17.controlplane.v1.MlCostR\acost24h\x12)\n" +
-	"\x10training_goodput\x18\v \x01(\x01R\x0ftrainingGoodput\"\xe6\x02\n" +
+	"\x10training_goodput\x18\v \x01(\x01R\x0ftrainingGoodput\"\xf8\x02\n" +
 	"\tMlCluster\x12\x0e\n" +
 	"\x02id\x18\x06 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -16703,7 +17984,8 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"node_count\x18\b \x01(\x05R\tnodeCount\x12\x1b\n" +
 	"\tgpu_count\x18\t \x01(\x05R\bgpuCount\x121\n" +
 	"\x06health\x18\n" +
-	" \x01(\x0e2\x19.controlplane.v1.MlHealthR\x06health\x12!\n" +
+	" \x01(\x0e2\x19.controlplane.v1.MlHealthR\x06health\x12\x10\n" +
+	"\x03env\x18\v \x01(\tR\x03env\x12!\n" +
 	"\n" +
 	"cluster_id\x18\x01 \x01(\tB\x02\x18\x01R\tclusterId\"\xe5\x04\n" +
 	"\x06MlPool\x12\x0e\n" +
@@ -16768,7 +18050,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\aMlShare\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value\x12\x14\n" +
-	"\x05share\x18\x03 \x01(\x01R\x05share\"\x8a\n" +
+	"\x05share\x18\x03 \x01(\x01R\x05share\"\xa0\n" +
 	"\n" +
 	"\x06MlNode\x12\x0e\n" +
 	"\x02id\x18\f \x01(\tR\x02id\x12\x12\n" +
@@ -16800,7 +18082,8 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"conditions\x18\x1f \x03(\v2 .controlplane.v1.MlNodeConditionR\n" +
 	"conditions\x12\x18\n" +
 	"\asharing\x18\b \x01(\tR\asharing\x12#\n" +
-	"\rnvlink_domain\x18  \x01(\tR\fnvlinkDomain\x12/\n" +
+	"\rnvlink_domain\x18  \x01(\tR\fnvlinkDomain\x12\x14\n" +
+	"\x05spare\x18! \x01(\bR\x05spare\x12/\n" +
 	"\x11accelerator_count\x18\x02 \x01(\x05B\x02\x18\x01R\x10acceleratorCount\x12=\n" +
 	"\x18accelerators_allocatable\x18\x03 \x01(\x05B\x02\x18\x01R\x17acceleratorsAllocatable\x129\n" +
 	"\x16accelerators_allocated\x18\x04 \x01(\x05B\x02\x18\x01R\x15acceleratorsAllocated\x123\n" +
@@ -16831,7 +18114,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x0emissing_source\x18\t \x01(\tR\rmissingSource\x12$\n" +
 	"\x0efix_finding_id\x18\n" +
 	" \x01(\tR\ffixFindingId\x12\x14\n" +
-	"\x05alarm\x18\v \x01(\bR\x05alarm\"\x8b\a\n" +
+	"\x05alarm\x18\v \x01(\bR\x05alarm\"\xa1\a\n" +
 	"\bMlDevice\x12\x12\n" +
 	"\x04uuid\x18\x01 \x01(\tR\x04uuid\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x14\n" +
@@ -16860,7 +18143,8 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\bxids_24h\x18\x16 \x01(\x05R\axids24h\x12=\n" +
 	"\fallocated_to\x18\x17 \x01(\v2\x1a.controlplane.v1.MlSubjectR\vallocatedTo\x125\n" +
 	"\x06fields\x18\x18 \x03(\v2\x1d.controlplane.v1.MlFieldValueR\x06fields\x12F\n" +
-	"\fscore_inputs\x18\x19 \x03(\v2#.controlplane.v1.MlHealthScoreInputR\vscoreInputs\"X\n" +
+	"\fscore_inputs\x18\x19 \x03(\v2#.controlplane.v1.MlHealthScoreInputR\vscoreInputs\x12\x14\n" +
+	"\x05spare\x18\x1a \x01(\bR\x05spare\"X\n" +
 	"\x12MlHealthScoreInput\x12\x14\n" +
 	"\x05input\x18\x01 \x01(\tR\x05input\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x16\n" +
@@ -17019,7 +18303,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	" \x01(\x01R\tfairShare\x12!\n" +
 	"\flocal_queues\x18\v \x03(\tR\vlocalQueues\x12+\n" +
 	"\x11queueing_strategy\x18\f \x01(\tR\x10queueingStrategy\x12+\n" +
-	"\x11preemption_policy\x18\r \x01(\tR\x10preemptionPolicy\"\xd2\x01\n" +
+	"\x11preemption_policy\x18\r \x01(\tR\x10preemptionPolicy\"\xc3\x02\n" +
 	"\rMlFlavorQuota\x12\x16\n" +
 	"\x06flavor\x18\x01 \x01(\tR\x06flavor\x12\x1a\n" +
 	"\bresource\x18\x02 \x01(\tR\bresource\x12\x18\n" +
@@ -17027,7 +18311,9 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x04used\x18\x04 \x01(\x01R\x04used\x12\x1a\n" +
 	"\bborrowed\x18\x05 \x01(\x01R\bborrowed\x12\x1a\n" +
 	"\blendable\x18\x06 \x01(\x01R\blendable\x12'\n" +
-	"\x0fborrowing_limit\x18\a \x01(\x01R\x0eborrowingLimit\"\xff\x03\n" +
+	"\x0fborrowing_limit\x18\a \x01(\x01R\x0eborrowingLimit\x12H\n" +
+	"\x10quota_collection\x18\b \x01(\x0e2\x1d.controlplane.v1.MlCollectionR\x0fquotaCollection\x12%\n" +
+	"\x0emissing_source\x18\t \x01(\tR\rmissingSource\"\xff\x03\n" +
 	"\x11MlPendingWorkload\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x19\n" +
 	"\bqueue_id\x18\x02 \x01(\tR\aqueueId\x12\x1f\n" +
@@ -17059,10 +18345,65 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"cluster_id\x18\x02 \x01(\tH\x00R\tclusterId\x88\x01\x01\x12*\n" +
 	"\x0einclude_closed\x18\x03 \x01(\bH\x01R\rincludeClosed\x88\x01\x01B\r\n" +
 	"\v_cluster_idB\x11\n" +
-	"\x0f_include_closed\"w\n" +
+	"\x0f_include_closed\"\xce\x01\n" +
 	"\x16ListMlFindingsResponse\x126\n" +
 	"\bfindings\x18\x01 \x03(\v2\x1a.controlplane.v1.MlFindingR\bfindings\x12%\n" +
-	"\x0ecoverage_ratio\x18\x02 \x01(\x01R\rcoverageRatio\"\xb2\x01\n" +
+	"\x0ecoverage_ratio\x18\x02 \x01(\x01R\rcoverageRatio\x12\x16\n" +
+	"\x06stored\x18\x03 \x01(\bR\x06stored\x12=\n" +
+	"\fevaluated_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\vevaluatedAt\"\x82\x01\n" +
+	"\x16AssignMlFindingRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"finding_id\x18\x02 \x01(\tR\tfindingId\x12\x1a\n" +
+	"\bassignee\x18\x03 \x01(\tR\bassignee\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"O\n" +
+	"\x17AssignMlFindingResponse\x124\n" +
+	"\afinding\x18\x01 \x01(\v2\x1a.controlplane.v1.MlFindingR\afinding\"\x98\x01\n" +
+	"\x16SnoozeMlFindingRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"finding_id\x18\x02 \x01(\tR\tfindingId\x120\n" +
+	"\x05until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"O\n" +
+	"\x17SnoozeMlFindingResponse\x124\n" +
+	"\afinding\x18\x01 \x01(\v2\x1a.controlplane.v1.MlFindingR\afinding\"g\n" +
+	"\x17ResolveMlFindingRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"finding_id\x18\x02 \x01(\tR\tfindingId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"P\n" +
+	"\x18ResolveMlFindingResponse\x124\n" +
+	"\afinding\x18\x01 \x01(\v2\x1a.controlplane.v1.MlFindingR\afinding\"f\n" +
+	"\x16ReopenMlFindingRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"finding_id\x18\x02 \x01(\tR\tfindingId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"O\n" +
+	"\x17ReopenMlFindingResponse\x124\n" +
+	"\afinding\x18\x01 \x01(\v2\x1a.controlplane.v1.MlFindingR\afinding\"x\n" +
+	"\x1bListMlFindingHistoryRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"finding_id\x18\x02 \x01(\tR\tfindingId\x12\x19\n" +
+	"\x05limit\x18\x03 \x01(\x05H\x00R\x05limit\x88\x01\x01B\b\n" +
+	"\x06_limit\"W\n" +
+	"\x1cListMlFindingHistoryResponse\x127\n" +
+	"\x06events\x18\x01 \x03(\v2\x1f.controlplane.v1.MlFindingEventR\x06events\"\xc1\x03\n" +
+	"\x0eMlFindingEvent\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12;\n" +
+	"\voccurred_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"occurredAt\x127\n" +
+	"\x04kind\x18\x03 \x01(\x0e2#.controlplane.v1.MlFindingEventKindR\x04kind\x12\x19\n" +
+	"\bactor_id\x18\x04 \x01(\tR\aactorId\x12\x1d\n" +
+	"\n" +
+	"actor_name\x18\x05 \x01(\tR\tactorName\x12\x16\n" +
+	"\x06reason\x18\x06 \x01(\tR\x06reason\x12>\n" +
+	"\n" +
+	"from_state\x18\a \x01(\x0e2\x1f.controlplane.v1.MlFindingStateR\tfromState\x12:\n" +
+	"\bto_state\x18\b \x01(\x0e2\x1f.controlplane.v1.MlFindingStateR\atoState\x12\x1a\n" +
+	"\bassignee\x18\t \x01(\tR\bassignee\x12?\n" +
+	"\rsnoozed_until\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\fsnoozedUntil\"\xb2\x01\n" +
 	"\bMlImpact\x121\n" +
 	"\x04unit\x18\x01 \x01(\x0e2\x1d.controlplane.v1.MlImpactUnitR\x04unit\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value\x12\x1e\n" +
@@ -17082,7 +18423,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x04rows\x18\x02 \x03(\v2\x1e.controlplane.v1.MlEvidenceRowR\x04rows\"[\n" +
 	"\rMlEvidenceRow\x12\x14\n" +
 	"\x05cells\x18\x01 \x03(\tR\x05cells\x124\n" +
-	"\asubject\x18\x02 \x01(\v2\x1a.controlplane.v1.MlSubjectR\asubject\"\x85\v\n" +
+	"\asubject\x18\x02 \x01(\v2\x1a.controlplane.v1.MlSubjectR\asubject\"\xc3\f\n" +
 	"\tMlFinding\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\arule_id\x18\x02 \x01(\tR\x06ruleId\x12>\n" +
@@ -17110,7 +18451,14 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x06verify\x18\x1c \x01(\tR\x06verify\x12%\n" +
 	"\x0edismiss_reason\x18\x1d \x01(\tR\rdismissReason\x12?\n" +
 	"\rsnoozed_until\x18\x1e \x01(\v2\x1a.google.protobuf.TimestampR\fsnoozedUntil\x12D\n" +
-	"\x0fstart_breakdown\x18\x1f \x01(\v2\x1b.controlplane.v1.MlPodStartR\x0estartBreakdown\x12!\n" +
+	"\x0fstart_breakdown\x18\x1f \x01(\v2\x1b.controlplane.v1.MlPodStartR\x0estartBreakdown\x12%\n" +
+	"\x0eresolve_reason\x18  \x01(\tR\rresolveReason\x12;\n" +
+	"\vresolved_at\x18! \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"resolvedAt\x12\x1f\n" +
+	"\vresolved_by\x18\" \x01(\tR\n" +
+	"resolvedBy\x12\x10\n" +
+	"\x03env\x18# \x01(\tR\x03env\x12%\n" +
+	"\x0eremediation_id\x18$ \x01(\tR\rremediationId\x12!\n" +
 	"\n" +
 	"cluster_id\x18\x06 \x01(\tB\x02\x18\x01R\tclusterId\x12\x1c\n" +
 	"\asubject\x18\a \x01(\tB\x02\x18\x01R\asubject\x12;\n" +
@@ -17249,7 +18597,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1b\n" +
 	"\tfrom_step\x18\x02 \x01(\x03R\bfromStep\x12\x17\n" +
 	"\ato_step\x18\x03 \x01(\x03R\x06toStep\x12\x12\n" +
-	"\x04note\x18\x04 \x01(\tR\x04note\"\xb9\b\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\"\xcf\b\n" +
 	"\tMlAttempt\x12\f\n" +
 	"\x01n\x18\x01 \x01(\x05R\x01n\x123\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1d.controlplane.v1.MlPhaseStateR\x05state\x12B\n" +
@@ -17283,7 +18631,8 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\fend_event_id\x18\x16 \x01(\tR\n" +
 	"endEventId\x12<\n" +
 	"\bworkload\x18\x17 \x01(\v2 .controlplane.v1.MlKueueWorkloadR\bworkload\x127\n" +
-	"\brecovery\x18\x18 \x01(\v2\x1b.controlplane.v1.MlRecoveryR\brecovery\"\xbe\x03\n" +
+	"\brecovery\x18\x18 \x01(\v2\x1b.controlplane.v1.MlRecoveryR\brecovery\x12\x14\n" +
+	"\x05epoch\x18\x19 \x01(\x03R\x05epoch\"\xbe\x03\n" +
 	"\n" +
 	"MlRecovery\x128\n" +
 	"\x06stages\x18\x01 \x03(\v2 .controlplane.v1.MlRecoveryStageR\x06stages\x12#\n" +
@@ -17354,7 +18703,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x12memory_reserved_gb\x18\x15 \x01(\x01R\x10memoryReservedGb\x12$\n" +
 	"\x0ememory_peak_gb\x18\x16 \x01(\x01R\fmemoryPeakGb\x12\x1d\n" +
 	"\n" +
-	"world_size\x18\x17 \x01(\x05R\tworldSize\"\xb9\x06\n" +
+	"world_size\x18\x17 \x01(\x05R\tworldSize\"\x89\a\n" +
 	"\fMlCheckpoint\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x1b\n" +
@@ -17378,7 +18727,9 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\bsaved_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\asavedAt\x12(\n" +
 	"\x10model_version_id\x18\x12 \x01(\tR\x0emodelVersionId\x12 \n" +
 	"\feval_run_ids\x18\x13 \x03(\tR\n" +
-	"evalRunIds\x1a:\n" +
+	"evalRunIds\x128\n" +
+	"\x05fence\x18\x14 \x01(\x0e2\".controlplane.v1.MlCheckpointFenceR\x05fence\x12\x14\n" +
+	"\x05epoch\x18\x15 \x01(\x03R\x05epoch\x1a:\n" +
 	"\fMetricsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01\x1a=\n" +
@@ -17551,7 +18902,16 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\asubject\x18\x02 \x01(\v2\x1a.controlplane.v1.MlSubjectR\asubject\"\x82\x01\n" +
 	"\x14GetMlLineageResponse\x124\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x1e.controlplane.v1.MlLineageNodeR\x05nodes\x124\n" +
-	"\x05edges\x18\x02 \x03(\v2\x1e.controlplane.v1.MlLineageEdgeR\x05edges\"[\n" +
+	"\x05edges\x18\x02 \x03(\v2\x1e.controlplane.v1.MlLineageEdgeR\x05edges\"\x95\x01\n" +
+	"\x16RecordMlEvalRunRequest\x12\x1a\n" +
+	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01\x12\x10\n" +
+	"\x03env\x18\x02 \x01(\tR\x03env\x12!\n" +
+	"\fverdict_json\x18\x03 \x01(\tR\vverdictJson\x12\x1f\n" +
+	"\vsamples_uri\x18\x04 \x01(\tR\n" +
+	"samplesUriB\t\n" +
+	"\a_org_id\"9\n" +
+	"\x17RecordMlEvalRunResponse\x12\x1e\n" +
+	"\veval_run_id\x18\x01 \x01(\tR\tevalRunId\"[\n" +
 	"\x17ListMlEvalSuitesRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
 	"\aproject\x18\x02 \x01(\tH\x00R\aproject\x88\x01\x01B\n" +
@@ -17875,7 +19235,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\n" +
 	"\b_project\"b\n" +
 	"\x1fListMlInferenceServicesResponse\x12?\n" +
-	"\bservices\x18\x01 \x03(\v2#.controlplane.v1.MlInferenceServiceR\bservices\"\xd5\f\n" +
+	"\bservices\x18\x01 \x03(\v2#.controlplane.v1.MlInferenceServiceR\bservices\"\xc8\x0e\n" +
 	"\x12MlInferenceService\x12\x0e\n" +
 	"\x02id\x18\x12 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
@@ -17916,7 +19276,11 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\averdict\x18& \x01(\x0e2!.controlplane.v1.MlReleaseVerdictR\averdict\x128\n" +
 	"\n" +
 	"rps_series\x18' \x01(\v2\x19.controlplane.v1.MlSeriesR\trpsSeries\x12\x1c\n" +
-	"\tcomparing\x18( \x01(\bR\tcomparing\x12$\n" +
+	"\tcomparing\x18( \x01(\bR\tcomparing\x129\n" +
+	"\x06checks\x18) \x03(\v2!.controlplane.v1.MlInferenceCheckR\x06checks\x12%\n" +
+	"\x0everdict_detail\x18* \x01(\tR\rverdictDetail\x12H\n" +
+	"\x12verdict_checked_at\x18+ \x01(\v2\x1a.google.protobuf.TimestampR\x10verdictCheckedAt\x12E\n" +
+	"\x10verdict_evidence\x18, \x01(\v2\x1a.controlplane.v1.MlSubjectR\x0fverdictEvidence\x12$\n" +
 	"\venvironment\x18\x03 \x01(\tB\x02\x18\x01R\venvironment\x12%\n" +
 	"\fmodel_digest\x18\a \x01(\tB\x02\x18\x01R\vmodelDigest\x12-\n" +
 	"\x11queue_wait_p95_ms\x18\n" +
@@ -17960,7 +19324,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\vsignificant\x18\x06 \x01(\bR\vsignificant\x12\x1e\n" +
 	"\n" +
 	"regression\x18\a \x01(\bR\n" +
-	"regression\"\xf3\x03\n" +
+	"regression\"\xae\x04\n" +
 	"\n" +
 	"MlRevision\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
@@ -17976,7 +19340,18 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x0everdict_detail\x18\n" +
 	" \x01(\tR\rverdictDetail\x123\n" +
 	"\x06deltas\x18\v \x03(\v2\x1b.controlplane.v1.MlSliDeltaR\x06deltas\x12\x16\n" +
-	"\x06commit\x18\f \x01(\tR\x06commit\"\xa2\x03\n" +
+	"\x06commit\x18\f \x01(\tR\x06commit\x129\n" +
+	"\x06checks\x18\r \x03(\v2!.controlplane.v1.MlInferenceCheckR\x06checks\"\xe4\x01\n" +
+	"\x10MlInferenceCheck\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x16\n" +
+	"\x06before\x18\x04 \x01(\x01R\x06before\x12\x14\n" +
+	"\x05after\x18\x05 \x01(\x01R\x05after\x12\x1c\n" +
+	"\tthreshold\x18\x06 \x01(\x01R\tthreshold\x12\x12\n" +
+	"\x04unit\x18\a \x01(\tR\x04unit\x12\x16\n" +
+	"\x06gating\x18\b \x01(\bR\x06gating\x12\x16\n" +
+	"\x06detail\x18\t \x01(\tR\x06detail\"\xa2\x03\n" +
 	"\tMlReplica\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03pod\x18\x02 \x01(\tR\x03pod\x12\x17\n" +
@@ -18109,7 +19484,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\rMlMetricPoint\x12\x12\n" +
 	"\x04step\x18\x01 \x01(\x03R\x04step\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x14\n" +
-	"\x05value\x18\x03 \x01(\x01R\x05value:\x02\x18\x01*\xc8\x05\n" +
+	"\x05value\x18\x03 \x01(\x01R\x05value:\x02\x18\x01*\xec\x05\n" +
 	"\rMlSubjectKind\x12\x1f\n" +
 	"\x1bML_SUBJECT_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ML_SUBJECT_KIND_ORG\x10\x01\x12\x1b\n" +
@@ -18135,7 +19510,8 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x18ML_SUBJECT_KIND_WORKLOAD\x10\x14\x12\x17\n" +
 	"\x13ML_SUBJECT_KIND_POD\x10\x15\x12\x1b\n" +
 	"\x17ML_SUBJECT_KIND_RELEASE\x10\x16\x12\x1b\n" +
-	"\x17ML_SUBJECT_KIND_FINDING\x10\x17*r\n" +
+	"\x17ML_SUBJECT_KIND_FINDING\x10\x17\x12\"\n" +
+	"\x1eML_SUBJECT_KIND_CHANGE_VARIANT\x10\x18*r\n" +
 	"\n" +
 	"MlSeverity\x12\x1b\n" +
 	"\x17ML_SEVERITY_UNSPECIFIED\x10\x00\x12\x18\n" +
@@ -18246,7 +19622,21 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"#ML_PENDING_REASON_UNTOLERATED_TAINT\x10\x05\x12'\n" +
 	"#ML_PENDING_REASON_NODE_PROVISIONING\x10\x06\x12\x1e\n" +
 	"\x1aML_PENDING_REASON_TOPOLOGY\x10\a\x12$\n" +
-	" ML_PENDING_REASON_INACTIVE_QUEUE\x10\b*\xd3\x02\n" +
+	" ML_PENDING_REASON_INACTIVE_QUEUE\x10\b*\xd2\x03\n" +
+	"\x12MlFindingEventKind\x12%\n" +
+	"!ML_FINDING_EVENT_KIND_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cML_FINDING_EVENT_KIND_OPENED\x10\x01\x12!\n" +
+	"\x1dML_FINDING_EVENT_KIND_CLEARED\x10\x02\x12\"\n" +
+	"\x1eML_FINDING_EVENT_KIND_RECURRED\x10\x03\x12\"\n" +
+	"\x1eML_FINDING_EVENT_KIND_ASSIGNED\x10\x04\x12$\n" +
+	" ML_FINDING_EVENT_KIND_UNASSIGNED\x10\x05\x12!\n" +
+	"\x1dML_FINDING_EVENT_KIND_SNOOZED\x10\x06\x12\"\n" +
+	"\x1eML_FINDING_EVENT_KIND_RESOLVED\x10\a\x12\"\n" +
+	"\x1eML_FINDING_EVENT_KIND_REOPENED\x10\b\x12&\n" +
+	"\"ML_FINDING_EVENT_KIND_SNOOZE_ENDED\x10\t\x12&\n" +
+	"\"ML_FINDING_EVENT_KIND_FIX_PROPOSED\x10\n" +
+	"\x12'\n" +
+	"#ML_FINDING_EVENT_KIND_FIX_WITHDRAWN\x10\v*\xd3\x02\n" +
 	"\x11MlFindingCategory\x12#\n" +
 	"\x1fML_FINDING_CATEGORY_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aML_FINDING_CATEGORY_HEALTH\x10\x01\x12\x1d\n" +
@@ -18263,12 +19653,13 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	" ML_IMPACT_UNIT_GPU_HOURS_PER_DAY\x10\x02\x12$\n" +
 	" ML_IMPACT_UNIT_RUN_HOURS_AT_RISK\x10\x03\x12\x1d\n" +
 	"\x19ML_IMPACT_UNIT_LATENCY_MS\x10\x04\x12\x1d\n" +
-	"\x19ML_IMPACT_UNIT_BLIND_SPOT\x10\x05*r\n" +
+	"\x19ML_IMPACT_UNIT_BLIND_SPOT\x10\x05*\x8f\x01\n" +
 	"\tMlFixKind\x12\x1b\n" +
 	"\x17ML_FIX_KIND_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12ML_FIX_KIND_KCL_PR\x10\x01\x12\x17\n" +
 	"\x13ML_FIX_KIND_COMMAND\x10\x02\x12\x17\n" +
-	"\x13ML_FIX_KIND_EXPLAIN\x10\x03*\xe9\x01\n" +
+	"\x13ML_FIX_KIND_EXPLAIN\x10\x03\x12\x1b\n" +
+	"\x17ML_FIX_KIND_REMEDIATION\x10\x04*\x88\x02\n" +
 	"\x0eMlFindingState\x12 \n" +
 	"\x1cML_FINDING_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15ML_FINDING_STATE_OPEN\x10\x01\x12\x1d\n" +
@@ -18276,7 +19667,8 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x1dML_FINDING_STATE_FIX_PROPOSED\x10\x03\x12\x1a\n" +
 	"\x16ML_FINDING_STATE_FIXED\x10\x04\x12\x1e\n" +
 	"\x1aML_FINDING_STATE_DISMISSED\x10\x05\x12\x1c\n" +
-	"\x18ML_FINDING_STATE_SNOOZED\x10\x06*\x99\x01\n" +
+	"\x18ML_FINDING_STATE_SNOOZED\x10\x06\x12\x1d\n" +
+	"\x19ML_FINDING_STATE_RESOLVED\x10\a*\x99\x01\n" +
 	"\x11MlFindingSeverity\x12#\n" +
 	"\x1fML_FINDING_SEVERITY_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cML_FINDING_SEVERITY_CRITICAL\x10\x01\x12\x1f\n" +
@@ -18345,13 +19737,19 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x1cML_ATTEMPT_END_REASON_REWIND\x10\r\x12(\n" +
 	"$ML_ATTEMPT_END_REASON_ELASTIC_RESIZE\x10\x0e\x12#\n" +
 	"\x1fML_ATTEMPT_END_REASON_CANCELLED\x10\x0f\x12!\n" +
-	"\x1dML_ATTEMPT_END_REASON_UNKNOWN\x10\x10*\xc4\x01\n" +
+	"\x1dML_ATTEMPT_END_REASON_UNKNOWN\x10\x10*\x89\x02\n" +
 	"\x12MlCheckpointStatus\x12$\n" +
 	" ML_CHECKPOINT_STATUS_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cML_CHECKPOINT_STATUS_DURABLE\x10\x01\x12\"\n" +
 	"\x1eML_CHECKPOINT_STATUS_UPLOADING\x10\x02\x12 \n" +
 	"\x1cML_CHECKPOINT_STATUS_PARTIAL\x10\x03\x12 \n" +
-	"\x1cML_CHECKPOINT_STATUS_DELETED\x10\x04*\x85\x01\n" +
+	"\x1cML_CHECKPOINT_STATUS_DELETED\x10\x04\x12!\n" +
+	"\x1dML_CHECKPOINT_STATUS_ORPHANED\x10\x05\x12 \n" +
+	"\x1cML_CHECKPOINT_STATUS_REFUSED\x10\x06*v\n" +
+	"\x11MlCheckpointFence\x12#\n" +
+	"\x1fML_CHECKPOINT_FENCE_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aML_CHECKPOINT_FENCE_LEDGER\x10\x01\x12\x1c\n" +
+	"\x18ML_CHECKPOINT_FENCE_FILE\x10\x02*\x85\x01\n" +
 	"\rMlParamSource\x12\x1f\n" +
 	"\x1bML_PARAM_SOURCE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18ML_PARAM_SOURCE_TEMPLATE\x10\x01\x12\x1a\n" +
@@ -18387,7 +19785,7 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x1aML_NODE_HEALTH_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16ML_NODE_HEALTH_HEALTHY\x10\x01\x12\x1b\n" +
 	"\x17ML_NODE_HEALTH_DEGRADED\x10\x02\x12\x16\n" +
-	"\x12ML_NODE_HEALTH_BAD\x10\x03\x1a\x02\x18\x012\xd7\x11\n" +
+	"\x12ML_NODE_HEALTH_BAD\x10\x03\x1a\x02\x18\x012\xd2\x16\n" +
 	"\x14MlEarlyAccessService\x12Z\n" +
 	"\n" +
 	"GetMlFleet\x12\".controlplane.v1.GetMlFleetRequest\x1a#.controlplane.v1.GetMlFleetResponse\"\x03\x90\x02\x01\x12W\n" +
@@ -18398,7 +19796,12 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\n" +
 	"GetMlStack\x12\".controlplane.v1.GetMlStackRequest\x1a#.controlplane.v1.GetMlStackResponse\"\x03\x90\x02\x01\x12]\n" +
 	"\vGetMlQueues\x12#.controlplane.v1.GetMlQueuesRequest\x1a$.controlplane.v1.GetMlQueuesResponse\"\x03\x90\x02\x01\x12f\n" +
-	"\x0eListMlFindings\x12&.controlplane.v1.ListMlFindingsRequest\x1a'.controlplane.v1.ListMlFindingsResponse\"\x03\x90\x02\x01\x12o\n" +
+	"\x0eListMlFindings\x12&.controlplane.v1.ListMlFindingsRequest\x1a'.controlplane.v1.ListMlFindingsResponse\"\x03\x90\x02\x01\x12d\n" +
+	"\x0fAssignMlFinding\x12'.controlplane.v1.AssignMlFindingRequest\x1a(.controlplane.v1.AssignMlFindingResponse\x12d\n" +
+	"\x0fSnoozeMlFinding\x12'.controlplane.v1.SnoozeMlFindingRequest\x1a(.controlplane.v1.SnoozeMlFindingResponse\x12g\n" +
+	"\x10ResolveMlFinding\x12(.controlplane.v1.ResolveMlFindingRequest\x1a).controlplane.v1.ResolveMlFindingResponse\x12d\n" +
+	"\x0fReopenMlFinding\x12'.controlplane.v1.ReopenMlFindingRequest\x1a(.controlplane.v1.ReopenMlFindingResponse\x12x\n" +
+	"\x14ListMlFindingHistory\x12,.controlplane.v1.ListMlFindingHistoryRequest\x1a-.controlplane.v1.ListMlFindingHistoryResponse\"\x03\x90\x02\x01\x12o\n" +
 	"\x11ListMlExperiments\x12).controlplane.v1.ListMlExperimentsRequest\x1a*.controlplane.v1.ListMlExperimentsResponse\"\x03\x90\x02\x01\x12Z\n" +
 	"\n" +
 	"ListMlRuns\x12\".controlplane.v1.ListMlRunsRequest\x1a#.controlplane.v1.ListMlRunsResponse\"\x03\x90\x02\x01\x12T\n" +
@@ -18408,7 +19811,8 @@ const file_services_ml_early_access_v1_ml_early_access_proto_rawDesc = "" +
 	"\x0fGetMlEvalMatrix\x12'.controlplane.v1.GetMlEvalMatrixRequest\x1a(.controlplane.v1.GetMlEvalMatrixResponse\"\x03\x90\x02\x01\x12f\n" +
 	"\x0eListMlEvalRuns\x12&.controlplane.v1.ListMlEvalRunsRequest\x1a'.controlplane.v1.ListMlEvalRunsResponse\"\x03\x90\x02\x01\x12`\n" +
 	"\fGetMlEvalRun\x12$.controlplane.v1.GetMlEvalRunRequest\x1a%.controlplane.v1.GetMlEvalRunResponse\"\x03\x90\x02\x01\x12o\n" +
-	"\x11ListMlEvalSamples\x12).controlplane.v1.ListMlEvalSamplesRequest\x1a*.controlplane.v1.ListMlEvalSamplesResponse\"\x03\x90\x02\x01\x12`\n" +
+	"\x11ListMlEvalSamples\x12).controlplane.v1.ListMlEvalSamplesRequest\x1a*.controlplane.v1.ListMlEvalSamplesResponse\"\x03\x90\x02\x01\x12d\n" +
+	"\x0fRecordMlEvalRun\x12'.controlplane.v1.RecordMlEvalRunRequest\x1a(.controlplane.v1.RecordMlEvalRunResponse\x12`\n" +
 	"\fListMlModels\x12$.controlplane.v1.ListMlModelsRequest\x1a%.controlplane.v1.ListMlModelsResponse\"\x03\x90\x02\x01\x12Z\n" +
 	"\n" +
 	"GetMlModel\x12\".controlplane.v1.GetMlModelRequest\x1a#.controlplane.v1.GetMlModelResponse\"\x03\x90\x02\x01\x12o\n" +
@@ -18429,8 +19833,8 @@ func file_services_ml_early_access_v1_ml_early_access_proto_rawDescGZIP() []byte
 	return file_services_ml_early_access_v1_ml_early_access_proto_rawDescData
 }
 
-var file_services_ml_early_access_v1_ml_early_access_proto_enumTypes = make([]protoimpl.EnumInfo, 27)
-var file_services_ml_early_access_v1_ml_early_access_proto_msgTypes = make([]protoimpl.MessageInfo, 159)
+var file_services_ml_early_access_v1_ml_early_access_proto_enumTypes = make([]protoimpl.EnumInfo, 29)
+var file_services_ml_early_access_v1_ml_early_access_proto_msgTypes = make([]protoimpl.MessageInfo, 173)
 var file_services_ml_early_access_v1_ml_early_access_proto_goTypes = []any{
 	(MlSubjectKind)(0),                      // 0: controlplane.v1.MlSubjectKind
 	(MlSeverity)(0),                         // 1: controlplane.v1.MlSeverity
@@ -18443,506 +19847,553 @@ var file_services_ml_early_access_v1_ml_early_access_proto_goTypes = []any{
 	(MlFieldGroup)(0),                       // 8: controlplane.v1.MlFieldGroup
 	(MlComponentState)(0),                   // 9: controlplane.v1.MlComponentState
 	(MlPendingReason)(0),                    // 10: controlplane.v1.MlPendingReason
-	(MlFindingCategory)(0),                  // 11: controlplane.v1.MlFindingCategory
-	(MlImpactUnit)(0),                       // 12: controlplane.v1.MlImpactUnit
-	(MlFixKind)(0),                          // 13: controlplane.v1.MlFixKind
-	(MlFindingState)(0),                     // 14: controlplane.v1.MlFindingState
-	(MlFindingSeverity)(0),                  // 15: controlplane.v1.MlFindingSeverity
-	(MlRunState)(0),                         // 16: controlplane.v1.MlRunState
-	(MlRunBadge)(0),                         // 17: controlplane.v1.MlRunBadge
-	(MlPhaseKind)(0),                        // 18: controlplane.v1.MlPhaseKind
-	(MlPhaseState)(0),                       // 19: controlplane.v1.MlPhaseState
-	(MlAttemptEndReason)(0),                 // 20: controlplane.v1.MlAttemptEndReason
-	(MlCheckpointStatus)(0),                 // 21: controlplane.v1.MlCheckpointStatus
-	(MlParamSource)(0),                      // 22: controlplane.v1.MlParamSource
-	(MlLineageEdgeKind)(0),                  // 23: controlplane.v1.MlLineageEdgeKind
-	(MlVersionSource)(0),                    // 24: controlplane.v1.MlVersionSource
-	(MlReleaseVerdict)(0),                   // 25: controlplane.v1.MlReleaseVerdict
-	(MlNodeHealth)(0),                       // 26: controlplane.v1.MlNodeHealth
-	(*MlSubject)(nil),                       // 27: controlplane.v1.MlSubject
-	(*MlFact)(nil),                          // 28: controlplane.v1.MlFact
-	(*MlCost)(nil),                          // 29: controlplane.v1.MlCost
-	(*MlCostSlice)(nil),                     // 30: controlplane.v1.MlCostSlice
-	(*MlSeries)(nil),                        // 31: controlplane.v1.MlSeries
-	(*MlEvent)(nil),                         // 32: controlplane.v1.MlEvent
-	(*MlTimeSpan)(nil),                      // 33: controlplane.v1.MlTimeSpan
-	(*MlPodStart)(nil),                      // 34: controlplane.v1.MlPodStart
-	(*MlPodStartStage)(nil),                 // 35: controlplane.v1.MlPodStartStage
-	(*MlPodStartWaterfall)(nil),             // 36: controlplane.v1.MlPodStartWaterfall
-	(*MlWaterfallStage)(nil),                // 37: controlplane.v1.MlWaterfallStage
-	(*GetMlFleetRequest)(nil),               // 38: controlplane.v1.GetMlFleetRequest
-	(*GetMlFleetResponse)(nil),              // 39: controlplane.v1.GetMlFleetResponse
-	(*MlFleetSummary)(nil),                  // 40: controlplane.v1.MlFleetSummary
-	(*MlCluster)(nil),                       // 41: controlplane.v1.MlCluster
-	(*MlPool)(nil),                          // 42: controlplane.v1.MlPool
-	(*MlIdleAllocation)(nil),                // 43: controlplane.v1.MlIdleAllocation
-	(*MlHealthItem)(nil),                    // 44: controlplane.v1.MlHealthItem
-	(*GetMlPoolRequest)(nil),                // 45: controlplane.v1.GetMlPoolRequest
-	(*GetMlPoolResponse)(nil),               // 46: controlplane.v1.GetMlPoolResponse
-	(*MlVersionSkew)(nil),                   // 47: controlplane.v1.MlVersionSkew
-	(*MlShare)(nil),                         // 48: controlplane.v1.MlShare
-	(*MlNode)(nil),                          // 49: controlplane.v1.MlNode
-	(*MlNodeCondition)(nil),                 // 50: controlplane.v1.MlNodeCondition
-	(*MlFieldValue)(nil),                    // 51: controlplane.v1.MlFieldValue
-	(*MlDevice)(nil),                        // 52: controlplane.v1.MlDevice
-	(*MlHealthScoreInput)(nil),              // 53: controlplane.v1.MlHealthScoreInput
-	(*GetMlNodeRequest)(nil),                // 54: controlplane.v1.GetMlNodeRequest
-	(*GetMlNodeResponse)(nil),               // 55: controlplane.v1.GetMlNodeResponse
-	(*MlNodeWorkload)(nil),                  // 56: controlplane.v1.MlNodeWorkload
-	(*MlNvlinkPair)(nil),                    // 57: controlplane.v1.MlNvlinkPair
-	(*MlIbPort)(nil),                        // 58: controlplane.v1.MlIbPort
-	(*MlHostResources)(nil),                 // 59: controlplane.v1.MlHostResources
-	(*MlDiagResult)(nil),                    // 60: controlplane.v1.MlDiagResult
-	(*MlIncarnation)(nil),                   // 61: controlplane.v1.MlIncarnation
-	(*GetMlDeviceRequest)(nil),              // 62: controlplane.v1.GetMlDeviceRequest
-	(*GetMlDeviceResponse)(nil),             // 63: controlplane.v1.GetMlDeviceResponse
-	(*MlDevicePlacement)(nil),               // 64: controlplane.v1.MlDevicePlacement
-	(*GetMlStackRequest)(nil),               // 65: controlplane.v1.GetMlStackRequest
-	(*GetMlStackResponse)(nil),              // 66: controlplane.v1.GetMlStackResponse
-	(*MlClusterSetup)(nil),                  // 67: controlplane.v1.MlClusterSetup
-	(*MlCoverageItem)(nil),                  // 68: controlplane.v1.MlCoverageItem
-	(*MlInventory)(nil),                     // 69: controlplane.v1.MlInventory
-	(*MlCrd)(nil),                           // 70: controlplane.v1.MlCrd
-	(*GetMlQueuesRequest)(nil),              // 71: controlplane.v1.GetMlQueuesRequest
-	(*GetMlQueuesResponse)(nil),             // 72: controlplane.v1.GetMlQueuesResponse
-	(*MlQueuesSummary)(nil),                 // 73: controlplane.v1.MlQueuesSummary
-	(*MlClusterQueue)(nil),                  // 74: controlplane.v1.MlClusterQueue
-	(*MlFlavorQuota)(nil),                   // 75: controlplane.v1.MlFlavorQuota
-	(*MlPendingWorkload)(nil),               // 76: controlplane.v1.MlPendingWorkload
-	(*MlPreemption)(nil),                    // 77: controlplane.v1.MlPreemption
-	(*ListMlFindingsRequest)(nil),           // 78: controlplane.v1.ListMlFindingsRequest
-	(*ListMlFindingsResponse)(nil),          // 79: controlplane.v1.ListMlFindingsResponse
-	(*MlImpact)(nil),                        // 80: controlplane.v1.MlImpact
-	(*MlFix)(nil),                           // 81: controlplane.v1.MlFix
-	(*MlEvidenceTable)(nil),                 // 82: controlplane.v1.MlEvidenceTable
-	(*MlEvidenceRow)(nil),                   // 83: controlplane.v1.MlEvidenceRow
-	(*MlFinding)(nil),                       // 84: controlplane.v1.MlFinding
-	(*ListMlExperimentsRequest)(nil),        // 85: controlplane.v1.ListMlExperimentsRequest
-	(*ListMlExperimentsResponse)(nil),       // 86: controlplane.v1.ListMlExperimentsResponse
-	(*MlExperiment)(nil),                    // 87: controlplane.v1.MlExperiment
-	(*ListMlRunsRequest)(nil),               // 88: controlplane.v1.ListMlRunsRequest
-	(*ListMlRunsResponse)(nil),              // 89: controlplane.v1.ListMlRunsResponse
-	(*MlRun)(nil),                           // 90: controlplane.v1.MlRun
-	(*MlPhase)(nil),                         // 91: controlplane.v1.MlPhase
-	(*MlSegment)(nil),                       // 92: controlplane.v1.MlSegment
-	(*MlAttempt)(nil),                       // 93: controlplane.v1.MlAttempt
-	(*MlRecovery)(nil),                      // 94: controlplane.v1.MlRecovery
-	(*MlRecoveryStage)(nil),                 // 95: controlplane.v1.MlRecoveryStage
-	(*MlKueueWorkload)(nil),                 // 96: controlplane.v1.MlKueueWorkload
-	(*MlRank)(nil),                          // 97: controlplane.v1.MlRank
-	(*MlCheckpoint)(nil),                    // 98: controlplane.v1.MlCheckpoint
-	(*MlHealthCheck)(nil),                   // 99: controlplane.v1.MlHealthCheck
-	(*MlStepStage)(nil),                     // 100: controlplane.v1.MlStepStage
-	(*MlParam)(nil),                         // 101: controlplane.v1.MlParam
-	(*MlParallelism)(nil),                   // 102: controlplane.v1.MlParallelism
-	(*MlDatasetRef)(nil),                    // 103: controlplane.v1.MlDatasetRef
-	(*MlCodeRef)(nil),                       // 104: controlplane.v1.MlCodeRef
-	(*MlRunConfig)(nil),                     // 105: controlplane.v1.MlRunConfig
-	(*MlCostCell)(nil),                      // 106: controlplane.v1.MlCostCell
-	(*MlRunCost)(nil),                       // 107: controlplane.v1.MlRunCost
-	(*GetMlRunRequest)(nil),                 // 108: controlplane.v1.GetMlRunRequest
-	(*GetMlRunResponse)(nil),                // 109: controlplane.v1.GetMlRunResponse
-	(*MlHook)(nil),                          // 110: controlplane.v1.MlHook
-	(*MlHookTarget)(nil),                    // 111: controlplane.v1.MlHookTarget
-	(*MlInsight)(nil),                       // 112: controlplane.v1.MlInsight
-	(*MlLayerStat)(nil),                     // 113: controlplane.v1.MlLayerStat
-	(*MlTokenStats)(nil),                    // 114: controlplane.v1.MlTokenStats
-	(*MlLineageNode)(nil),                   // 115: controlplane.v1.MlLineageNode
-	(*MlLineageEdge)(nil),                   // 116: controlplane.v1.MlLineageEdge
-	(*GetMlLineageRequest)(nil),             // 117: controlplane.v1.GetMlLineageRequest
-	(*GetMlLineageResponse)(nil),            // 118: controlplane.v1.GetMlLineageResponse
-	(*ListMlEvalSuitesRequest)(nil),         // 119: controlplane.v1.ListMlEvalSuitesRequest
-	(*ListMlEvalSuitesResponse)(nil),        // 120: controlplane.v1.ListMlEvalSuitesResponse
-	(*MlEvalSuite)(nil),                     // 121: controlplane.v1.MlEvalSuite
-	(*MlEvalTask)(nil),                      // 122: controlplane.v1.MlEvalTask
-	(*MlEvalGate)(nil),                      // 123: controlplane.v1.MlEvalGate
-	(*GetMlEvalMatrixRequest)(nil),          // 124: controlplane.v1.GetMlEvalMatrixRequest
-	(*GetMlEvalMatrixResponse)(nil),         // 125: controlplane.v1.GetMlEvalMatrixResponse
-	(*MlEvalRow)(nil),                       // 126: controlplane.v1.MlEvalRow
-	(*MlEvalCell)(nil),                      // 127: controlplane.v1.MlEvalCell
-	(*ListMlEvalRunsRequest)(nil),           // 128: controlplane.v1.ListMlEvalRunsRequest
-	(*ListMlEvalRunsResponse)(nil),          // 129: controlplane.v1.ListMlEvalRunsResponse
-	(*MlEvalRun)(nil),                       // 130: controlplane.v1.MlEvalRun
-	(*MlEvalResult)(nil),                    // 131: controlplane.v1.MlEvalResult
-	(*MlEvalSliceResult)(nil),               // 132: controlplane.v1.MlEvalSliceResult
-	(*GetMlEvalRunRequest)(nil),             // 133: controlplane.v1.GetMlEvalRunRequest
-	(*GetMlEvalRunResponse)(nil),            // 134: controlplane.v1.GetMlEvalRunResponse
-	(*ListMlEvalSamplesRequest)(nil),        // 135: controlplane.v1.ListMlEvalSamplesRequest
-	(*ListMlEvalSamplesResponse)(nil),       // 136: controlplane.v1.ListMlEvalSamplesResponse
-	(*MlEvalSample)(nil),                    // 137: controlplane.v1.MlEvalSample
-	(*ListMlModelsRequest)(nil),             // 138: controlplane.v1.ListMlModelsRequest
-	(*ListMlModelsResponse)(nil),            // 139: controlplane.v1.ListMlModelsResponse
-	(*MlModel)(nil),                         // 140: controlplane.v1.MlModel
-	(*MlAlias)(nil),                         // 141: controlplane.v1.MlAlias
-	(*MlAliasMove)(nil),                     // 142: controlplane.v1.MlAliasMove
-	(*GetMlModelRequest)(nil),               // 143: controlplane.v1.GetMlModelRequest
-	(*GetMlModelResponse)(nil),              // 144: controlplane.v1.GetMlModelResponse
-	(*MlModelVersion)(nil),                  // 145: controlplane.v1.MlModelVersion
-	(*MlModelCard)(nil),                     // 146: controlplane.v1.MlModelCard
-	(*MlServingPlacement)(nil),              // 147: controlplane.v1.MlServingPlacement
-	(*MlGateCheck)(nil),                     // 148: controlplane.v1.MlGateCheck
-	(*MlPromotionGate)(nil),                 // 149: controlplane.v1.MlPromotionGate
-	(*GetMlModelVersionRequest)(nil),        // 150: controlplane.v1.GetMlModelVersionRequest
-	(*GetMlModelVersionResponse)(nil),       // 151: controlplane.v1.GetMlModelVersionResponse
-	(*MlModelFile)(nil),                     // 152: controlplane.v1.MlModelFile
-	(*MlServingPerf)(nil),                   // 153: controlplane.v1.MlServingPerf
-	(*MlPullPerf)(nil),                      // 154: controlplane.v1.MlPullPerf
-	(*ListMlInferenceServicesRequest)(nil),  // 155: controlplane.v1.ListMlInferenceServicesRequest
-	(*ListMlInferenceServicesResponse)(nil), // 156: controlplane.v1.ListMlInferenceServicesResponse
-	(*MlInferenceService)(nil),              // 157: controlplane.v1.MlInferenceService
-	(*GetMlInferenceServiceRequest)(nil),    // 158: controlplane.v1.GetMlInferenceServiceRequest
-	(*GetMlInferenceServiceResponse)(nil),   // 159: controlplane.v1.GetMlInferenceServiceResponse
-	(*MlSliDelta)(nil),                      // 160: controlplane.v1.MlSliDelta
-	(*MlRevision)(nil),                      // 161: controlplane.v1.MlRevision
-	(*MlReplica)(nil),                       // 162: controlplane.v1.MlReplica
-	(*MlServingCost)(nil),                   // 163: controlplane.v1.MlServingCost
-	(*MlChangesComparison)(nil),             // 164: controlplane.v1.MlChangesComparison
-	(*MlChangesArm)(nil),                    // 165: controlplane.v1.MlChangesArm
-	(*MlArmMetric)(nil),                     // 166: controlplane.v1.MlArmMetric
-	(*MlOnlineEval)(nil),                    // 167: controlplane.v1.MlOnlineEval
-	(*GetMlMachinesRequest)(nil),            // 168: controlplane.v1.GetMlMachinesRequest
-	(*GetMlMachinesResponse)(nil),           // 169: controlplane.v1.GetMlMachinesResponse
-	(*MlNodePool)(nil),                      // 170: controlplane.v1.MlNodePool
-	(*MlHealthFlag)(nil),                    // 171: controlplane.v1.MlHealthFlag
-	(*MlUtilizationPoint)(nil),              // 172: controlplane.v1.MlUtilizationPoint
-	(*MlStackComponent)(nil),                // 173: controlplane.v1.MlStackComponent
-	(*MlEvidence)(nil),                      // 174: controlplane.v1.MlEvidence
-	(*MlPodStartBreakdown)(nil),             // 175: controlplane.v1.MlPodStartBreakdown
-	(*MlStartStage)(nil),                    // 176: controlplane.v1.MlStartStage
-	(*MlMetricSeries)(nil),                  // 177: controlplane.v1.MlMetricSeries
-	(*MlMetricPoint)(nil),                   // 178: controlplane.v1.MlMetricPoint
-	nil,                                     // 179: controlplane.v1.MlEvent.AttributesEntry
-	nil,                                     // 180: controlplane.v1.MlRun.SummaryEntry
-	nil,                                     // 181: controlplane.v1.MlRun.ParamsEntry
-	nil,                                     // 182: controlplane.v1.MlPhase.SummaryEntry
-	nil,                                     // 183: controlplane.v1.MlCheckpoint.MetricsEntry
-	nil,                                     // 184: controlplane.v1.MlCheckpoint.EvalScoresEntry
-	nil,                                     // 185: controlplane.v1.MlModelVersion.EvalMetricsEntry
-	(*timestamppb.Timestamp)(nil),           // 186: google.protobuf.Timestamp
+	(MlFindingEventKind)(0),                 // 11: controlplane.v1.MlFindingEventKind
+	(MlFindingCategory)(0),                  // 12: controlplane.v1.MlFindingCategory
+	(MlImpactUnit)(0),                       // 13: controlplane.v1.MlImpactUnit
+	(MlFixKind)(0),                          // 14: controlplane.v1.MlFixKind
+	(MlFindingState)(0),                     // 15: controlplane.v1.MlFindingState
+	(MlFindingSeverity)(0),                  // 16: controlplane.v1.MlFindingSeverity
+	(MlRunState)(0),                         // 17: controlplane.v1.MlRunState
+	(MlRunBadge)(0),                         // 18: controlplane.v1.MlRunBadge
+	(MlPhaseKind)(0),                        // 19: controlplane.v1.MlPhaseKind
+	(MlPhaseState)(0),                       // 20: controlplane.v1.MlPhaseState
+	(MlAttemptEndReason)(0),                 // 21: controlplane.v1.MlAttemptEndReason
+	(MlCheckpointStatus)(0),                 // 22: controlplane.v1.MlCheckpointStatus
+	(MlCheckpointFence)(0),                  // 23: controlplane.v1.MlCheckpointFence
+	(MlParamSource)(0),                      // 24: controlplane.v1.MlParamSource
+	(MlLineageEdgeKind)(0),                  // 25: controlplane.v1.MlLineageEdgeKind
+	(MlVersionSource)(0),                    // 26: controlplane.v1.MlVersionSource
+	(MlReleaseVerdict)(0),                   // 27: controlplane.v1.MlReleaseVerdict
+	(MlNodeHealth)(0),                       // 28: controlplane.v1.MlNodeHealth
+	(*MlSubject)(nil),                       // 29: controlplane.v1.MlSubject
+	(*MlFact)(nil),                          // 30: controlplane.v1.MlFact
+	(*MlCost)(nil),                          // 31: controlplane.v1.MlCost
+	(*MlCostSlice)(nil),                     // 32: controlplane.v1.MlCostSlice
+	(*MlSeries)(nil),                        // 33: controlplane.v1.MlSeries
+	(*MlEvent)(nil),                         // 34: controlplane.v1.MlEvent
+	(*MlTimeSpan)(nil),                      // 35: controlplane.v1.MlTimeSpan
+	(*MlPodStart)(nil),                      // 36: controlplane.v1.MlPodStart
+	(*MlPodStartStage)(nil),                 // 37: controlplane.v1.MlPodStartStage
+	(*MlPodStartWaterfall)(nil),             // 38: controlplane.v1.MlPodStartWaterfall
+	(*MlWaterfallStage)(nil),                // 39: controlplane.v1.MlWaterfallStage
+	(*GetMlFleetRequest)(nil),               // 40: controlplane.v1.GetMlFleetRequest
+	(*GetMlFleetResponse)(nil),              // 41: controlplane.v1.GetMlFleetResponse
+	(*MlFleetSummary)(nil),                  // 42: controlplane.v1.MlFleetSummary
+	(*MlCluster)(nil),                       // 43: controlplane.v1.MlCluster
+	(*MlPool)(nil),                          // 44: controlplane.v1.MlPool
+	(*MlIdleAllocation)(nil),                // 45: controlplane.v1.MlIdleAllocation
+	(*MlHealthItem)(nil),                    // 46: controlplane.v1.MlHealthItem
+	(*GetMlPoolRequest)(nil),                // 47: controlplane.v1.GetMlPoolRequest
+	(*GetMlPoolResponse)(nil),               // 48: controlplane.v1.GetMlPoolResponse
+	(*MlVersionSkew)(nil),                   // 49: controlplane.v1.MlVersionSkew
+	(*MlShare)(nil),                         // 50: controlplane.v1.MlShare
+	(*MlNode)(nil),                          // 51: controlplane.v1.MlNode
+	(*MlNodeCondition)(nil),                 // 52: controlplane.v1.MlNodeCondition
+	(*MlFieldValue)(nil),                    // 53: controlplane.v1.MlFieldValue
+	(*MlDevice)(nil),                        // 54: controlplane.v1.MlDevice
+	(*MlHealthScoreInput)(nil),              // 55: controlplane.v1.MlHealthScoreInput
+	(*GetMlNodeRequest)(nil),                // 56: controlplane.v1.GetMlNodeRequest
+	(*GetMlNodeResponse)(nil),               // 57: controlplane.v1.GetMlNodeResponse
+	(*MlNodeWorkload)(nil),                  // 58: controlplane.v1.MlNodeWorkload
+	(*MlNvlinkPair)(nil),                    // 59: controlplane.v1.MlNvlinkPair
+	(*MlIbPort)(nil),                        // 60: controlplane.v1.MlIbPort
+	(*MlHostResources)(nil),                 // 61: controlplane.v1.MlHostResources
+	(*MlDiagResult)(nil),                    // 62: controlplane.v1.MlDiagResult
+	(*MlIncarnation)(nil),                   // 63: controlplane.v1.MlIncarnation
+	(*GetMlDeviceRequest)(nil),              // 64: controlplane.v1.GetMlDeviceRequest
+	(*GetMlDeviceResponse)(nil),             // 65: controlplane.v1.GetMlDeviceResponse
+	(*MlDevicePlacement)(nil),               // 66: controlplane.v1.MlDevicePlacement
+	(*GetMlStackRequest)(nil),               // 67: controlplane.v1.GetMlStackRequest
+	(*GetMlStackResponse)(nil),              // 68: controlplane.v1.GetMlStackResponse
+	(*MlClusterSetup)(nil),                  // 69: controlplane.v1.MlClusterSetup
+	(*MlCoverageItem)(nil),                  // 70: controlplane.v1.MlCoverageItem
+	(*MlInventory)(nil),                     // 71: controlplane.v1.MlInventory
+	(*MlCrd)(nil),                           // 72: controlplane.v1.MlCrd
+	(*GetMlQueuesRequest)(nil),              // 73: controlplane.v1.GetMlQueuesRequest
+	(*GetMlQueuesResponse)(nil),             // 74: controlplane.v1.GetMlQueuesResponse
+	(*MlQueuesSummary)(nil),                 // 75: controlplane.v1.MlQueuesSummary
+	(*MlClusterQueue)(nil),                  // 76: controlplane.v1.MlClusterQueue
+	(*MlFlavorQuota)(nil),                   // 77: controlplane.v1.MlFlavorQuota
+	(*MlPendingWorkload)(nil),               // 78: controlplane.v1.MlPendingWorkload
+	(*MlPreemption)(nil),                    // 79: controlplane.v1.MlPreemption
+	(*ListMlFindingsRequest)(nil),           // 80: controlplane.v1.ListMlFindingsRequest
+	(*ListMlFindingsResponse)(nil),          // 81: controlplane.v1.ListMlFindingsResponse
+	(*AssignMlFindingRequest)(nil),          // 82: controlplane.v1.AssignMlFindingRequest
+	(*AssignMlFindingResponse)(nil),         // 83: controlplane.v1.AssignMlFindingResponse
+	(*SnoozeMlFindingRequest)(nil),          // 84: controlplane.v1.SnoozeMlFindingRequest
+	(*SnoozeMlFindingResponse)(nil),         // 85: controlplane.v1.SnoozeMlFindingResponse
+	(*ResolveMlFindingRequest)(nil),         // 86: controlplane.v1.ResolveMlFindingRequest
+	(*ResolveMlFindingResponse)(nil),        // 87: controlplane.v1.ResolveMlFindingResponse
+	(*ReopenMlFindingRequest)(nil),          // 88: controlplane.v1.ReopenMlFindingRequest
+	(*ReopenMlFindingResponse)(nil),         // 89: controlplane.v1.ReopenMlFindingResponse
+	(*ListMlFindingHistoryRequest)(nil),     // 90: controlplane.v1.ListMlFindingHistoryRequest
+	(*ListMlFindingHistoryResponse)(nil),    // 91: controlplane.v1.ListMlFindingHistoryResponse
+	(*MlFindingEvent)(nil),                  // 92: controlplane.v1.MlFindingEvent
+	(*MlImpact)(nil),                        // 93: controlplane.v1.MlImpact
+	(*MlFix)(nil),                           // 94: controlplane.v1.MlFix
+	(*MlEvidenceTable)(nil),                 // 95: controlplane.v1.MlEvidenceTable
+	(*MlEvidenceRow)(nil),                   // 96: controlplane.v1.MlEvidenceRow
+	(*MlFinding)(nil),                       // 97: controlplane.v1.MlFinding
+	(*ListMlExperimentsRequest)(nil),        // 98: controlplane.v1.ListMlExperimentsRequest
+	(*ListMlExperimentsResponse)(nil),       // 99: controlplane.v1.ListMlExperimentsResponse
+	(*MlExperiment)(nil),                    // 100: controlplane.v1.MlExperiment
+	(*ListMlRunsRequest)(nil),               // 101: controlplane.v1.ListMlRunsRequest
+	(*ListMlRunsResponse)(nil),              // 102: controlplane.v1.ListMlRunsResponse
+	(*MlRun)(nil),                           // 103: controlplane.v1.MlRun
+	(*MlPhase)(nil),                         // 104: controlplane.v1.MlPhase
+	(*MlSegment)(nil),                       // 105: controlplane.v1.MlSegment
+	(*MlAttempt)(nil),                       // 106: controlplane.v1.MlAttempt
+	(*MlRecovery)(nil),                      // 107: controlplane.v1.MlRecovery
+	(*MlRecoveryStage)(nil),                 // 108: controlplane.v1.MlRecoveryStage
+	(*MlKueueWorkload)(nil),                 // 109: controlplane.v1.MlKueueWorkload
+	(*MlRank)(nil),                          // 110: controlplane.v1.MlRank
+	(*MlCheckpoint)(nil),                    // 111: controlplane.v1.MlCheckpoint
+	(*MlHealthCheck)(nil),                   // 112: controlplane.v1.MlHealthCheck
+	(*MlStepStage)(nil),                     // 113: controlplane.v1.MlStepStage
+	(*MlParam)(nil),                         // 114: controlplane.v1.MlParam
+	(*MlParallelism)(nil),                   // 115: controlplane.v1.MlParallelism
+	(*MlDatasetRef)(nil),                    // 116: controlplane.v1.MlDatasetRef
+	(*MlCodeRef)(nil),                       // 117: controlplane.v1.MlCodeRef
+	(*MlRunConfig)(nil),                     // 118: controlplane.v1.MlRunConfig
+	(*MlCostCell)(nil),                      // 119: controlplane.v1.MlCostCell
+	(*MlRunCost)(nil),                       // 120: controlplane.v1.MlRunCost
+	(*GetMlRunRequest)(nil),                 // 121: controlplane.v1.GetMlRunRequest
+	(*GetMlRunResponse)(nil),                // 122: controlplane.v1.GetMlRunResponse
+	(*MlHook)(nil),                          // 123: controlplane.v1.MlHook
+	(*MlHookTarget)(nil),                    // 124: controlplane.v1.MlHookTarget
+	(*MlInsight)(nil),                       // 125: controlplane.v1.MlInsight
+	(*MlLayerStat)(nil),                     // 126: controlplane.v1.MlLayerStat
+	(*MlTokenStats)(nil),                    // 127: controlplane.v1.MlTokenStats
+	(*MlLineageNode)(nil),                   // 128: controlplane.v1.MlLineageNode
+	(*MlLineageEdge)(nil),                   // 129: controlplane.v1.MlLineageEdge
+	(*GetMlLineageRequest)(nil),             // 130: controlplane.v1.GetMlLineageRequest
+	(*GetMlLineageResponse)(nil),            // 131: controlplane.v1.GetMlLineageResponse
+	(*RecordMlEvalRunRequest)(nil),          // 132: controlplane.v1.RecordMlEvalRunRequest
+	(*RecordMlEvalRunResponse)(nil),         // 133: controlplane.v1.RecordMlEvalRunResponse
+	(*ListMlEvalSuitesRequest)(nil),         // 134: controlplane.v1.ListMlEvalSuitesRequest
+	(*ListMlEvalSuitesResponse)(nil),        // 135: controlplane.v1.ListMlEvalSuitesResponse
+	(*MlEvalSuite)(nil),                     // 136: controlplane.v1.MlEvalSuite
+	(*MlEvalTask)(nil),                      // 137: controlplane.v1.MlEvalTask
+	(*MlEvalGate)(nil),                      // 138: controlplane.v1.MlEvalGate
+	(*GetMlEvalMatrixRequest)(nil),          // 139: controlplane.v1.GetMlEvalMatrixRequest
+	(*GetMlEvalMatrixResponse)(nil),         // 140: controlplane.v1.GetMlEvalMatrixResponse
+	(*MlEvalRow)(nil),                       // 141: controlplane.v1.MlEvalRow
+	(*MlEvalCell)(nil),                      // 142: controlplane.v1.MlEvalCell
+	(*ListMlEvalRunsRequest)(nil),           // 143: controlplane.v1.ListMlEvalRunsRequest
+	(*ListMlEvalRunsResponse)(nil),          // 144: controlplane.v1.ListMlEvalRunsResponse
+	(*MlEvalRun)(nil),                       // 145: controlplane.v1.MlEvalRun
+	(*MlEvalResult)(nil),                    // 146: controlplane.v1.MlEvalResult
+	(*MlEvalSliceResult)(nil),               // 147: controlplane.v1.MlEvalSliceResult
+	(*GetMlEvalRunRequest)(nil),             // 148: controlplane.v1.GetMlEvalRunRequest
+	(*GetMlEvalRunResponse)(nil),            // 149: controlplane.v1.GetMlEvalRunResponse
+	(*ListMlEvalSamplesRequest)(nil),        // 150: controlplane.v1.ListMlEvalSamplesRequest
+	(*ListMlEvalSamplesResponse)(nil),       // 151: controlplane.v1.ListMlEvalSamplesResponse
+	(*MlEvalSample)(nil),                    // 152: controlplane.v1.MlEvalSample
+	(*ListMlModelsRequest)(nil),             // 153: controlplane.v1.ListMlModelsRequest
+	(*ListMlModelsResponse)(nil),            // 154: controlplane.v1.ListMlModelsResponse
+	(*MlModel)(nil),                         // 155: controlplane.v1.MlModel
+	(*MlAlias)(nil),                         // 156: controlplane.v1.MlAlias
+	(*MlAliasMove)(nil),                     // 157: controlplane.v1.MlAliasMove
+	(*GetMlModelRequest)(nil),               // 158: controlplane.v1.GetMlModelRequest
+	(*GetMlModelResponse)(nil),              // 159: controlplane.v1.GetMlModelResponse
+	(*MlModelVersion)(nil),                  // 160: controlplane.v1.MlModelVersion
+	(*MlModelCard)(nil),                     // 161: controlplane.v1.MlModelCard
+	(*MlServingPlacement)(nil),              // 162: controlplane.v1.MlServingPlacement
+	(*MlGateCheck)(nil),                     // 163: controlplane.v1.MlGateCheck
+	(*MlPromotionGate)(nil),                 // 164: controlplane.v1.MlPromotionGate
+	(*GetMlModelVersionRequest)(nil),        // 165: controlplane.v1.GetMlModelVersionRequest
+	(*GetMlModelVersionResponse)(nil),       // 166: controlplane.v1.GetMlModelVersionResponse
+	(*MlModelFile)(nil),                     // 167: controlplane.v1.MlModelFile
+	(*MlServingPerf)(nil),                   // 168: controlplane.v1.MlServingPerf
+	(*MlPullPerf)(nil),                      // 169: controlplane.v1.MlPullPerf
+	(*ListMlInferenceServicesRequest)(nil),  // 170: controlplane.v1.ListMlInferenceServicesRequest
+	(*ListMlInferenceServicesResponse)(nil), // 171: controlplane.v1.ListMlInferenceServicesResponse
+	(*MlInferenceService)(nil),              // 172: controlplane.v1.MlInferenceService
+	(*GetMlInferenceServiceRequest)(nil),    // 173: controlplane.v1.GetMlInferenceServiceRequest
+	(*GetMlInferenceServiceResponse)(nil),   // 174: controlplane.v1.GetMlInferenceServiceResponse
+	(*MlSliDelta)(nil),                      // 175: controlplane.v1.MlSliDelta
+	(*MlRevision)(nil),                      // 176: controlplane.v1.MlRevision
+	(*MlInferenceCheck)(nil),                // 177: controlplane.v1.MlInferenceCheck
+	(*MlReplica)(nil),                       // 178: controlplane.v1.MlReplica
+	(*MlServingCost)(nil),                   // 179: controlplane.v1.MlServingCost
+	(*MlChangesComparison)(nil),             // 180: controlplane.v1.MlChangesComparison
+	(*MlChangesArm)(nil),                    // 181: controlplane.v1.MlChangesArm
+	(*MlArmMetric)(nil),                     // 182: controlplane.v1.MlArmMetric
+	(*MlOnlineEval)(nil),                    // 183: controlplane.v1.MlOnlineEval
+	(*GetMlMachinesRequest)(nil),            // 184: controlplane.v1.GetMlMachinesRequest
+	(*GetMlMachinesResponse)(nil),           // 185: controlplane.v1.GetMlMachinesResponse
+	(*MlNodePool)(nil),                      // 186: controlplane.v1.MlNodePool
+	(*MlHealthFlag)(nil),                    // 187: controlplane.v1.MlHealthFlag
+	(*MlUtilizationPoint)(nil),              // 188: controlplane.v1.MlUtilizationPoint
+	(*MlStackComponent)(nil),                // 189: controlplane.v1.MlStackComponent
+	(*MlEvidence)(nil),                      // 190: controlplane.v1.MlEvidence
+	(*MlPodStartBreakdown)(nil),             // 191: controlplane.v1.MlPodStartBreakdown
+	(*MlStartStage)(nil),                    // 192: controlplane.v1.MlStartStage
+	(*MlMetricSeries)(nil),                  // 193: controlplane.v1.MlMetricSeries
+	(*MlMetricPoint)(nil),                   // 194: controlplane.v1.MlMetricPoint
+	nil,                                     // 195: controlplane.v1.MlEvent.AttributesEntry
+	nil,                                     // 196: controlplane.v1.MlRun.SummaryEntry
+	nil,                                     // 197: controlplane.v1.MlRun.ParamsEntry
+	nil,                                     // 198: controlplane.v1.MlPhase.SummaryEntry
+	nil,                                     // 199: controlplane.v1.MlCheckpoint.MetricsEntry
+	nil,                                     // 200: controlplane.v1.MlCheckpoint.EvalScoresEntry
+	nil,                                     // 201: controlplane.v1.MlModelVersion.EvalMetricsEntry
+	(*timestamppb.Timestamp)(nil),           // 202: google.protobuf.Timestamp
 }
 var file_services_ml_early_access_v1_ml_early_access_proto_depIdxs = []int32{
 	0,   // 0: controlplane.v1.MlSubject.kind:type_name -> controlplane.v1.MlSubjectKind
-	30,  // 1: controlplane.v1.MlCost.by_category:type_name -> controlplane.v1.MlCostSlice
+	32,  // 1: controlplane.v1.MlCost.by_category:type_name -> controlplane.v1.MlCostSlice
 	3,   // 2: controlplane.v1.MlCostSlice.category:type_name -> controlplane.v1.MlCostCategory
 	4,   // 3: controlplane.v1.MlSeries.axis:type_name -> controlplane.v1.MlAxis
 	5,   // 4: controlplane.v1.MlSeries.collection:type_name -> controlplane.v1.MlCollection
-	27,  // 5: controlplane.v1.MlSeries.subject:type_name -> controlplane.v1.MlSubject
-	186, // 6: controlplane.v1.MlEvent.at:type_name -> google.protobuf.Timestamp
-	186, // 7: controlplane.v1.MlEvent.end_at:type_name -> google.protobuf.Timestamp
+	29,  // 5: controlplane.v1.MlSeries.subject:type_name -> controlplane.v1.MlSubject
+	202, // 6: controlplane.v1.MlEvent.at:type_name -> google.protobuf.Timestamp
+	202, // 7: controlplane.v1.MlEvent.end_at:type_name -> google.protobuf.Timestamp
 	6,   // 8: controlplane.v1.MlEvent.kind:type_name -> controlplane.v1.MlEventKind
 	1,   // 9: controlplane.v1.MlEvent.severity:type_name -> controlplane.v1.MlSeverity
-	27,  // 10: controlplane.v1.MlEvent.subject:type_name -> controlplane.v1.MlSubject
-	27,  // 11: controlplane.v1.MlEvent.related:type_name -> controlplane.v1.MlSubject
-	179, // 12: controlplane.v1.MlEvent.attributes:type_name -> controlplane.v1.MlEvent.AttributesEntry
-	186, // 13: controlplane.v1.MlTimeSpan.start:type_name -> google.protobuf.Timestamp
-	186, // 14: controlplane.v1.MlTimeSpan.end:type_name -> google.protobuf.Timestamp
-	35,  // 15: controlplane.v1.MlPodStart.stages:type_name -> controlplane.v1.MlPodStartStage
-	27,  // 16: controlplane.v1.MlPodStartWaterfall.workload:type_name -> controlplane.v1.MlSubject
-	186, // 17: controlplane.v1.MlPodStartWaterfall.created_at:type_name -> google.protobuf.Timestamp
-	37,  // 18: controlplane.v1.MlPodStartWaterfall.stages:type_name -> controlplane.v1.MlWaterfallStage
-	40,  // 19: controlplane.v1.GetMlFleetResponse.summary:type_name -> controlplane.v1.MlFleetSummary
-	41,  // 20: controlplane.v1.GetMlFleetResponse.clusters:type_name -> controlplane.v1.MlCluster
-	42,  // 21: controlplane.v1.GetMlFleetResponse.pools:type_name -> controlplane.v1.MlPool
-	43,  // 22: controlplane.v1.GetMlFleetResponse.top_idle:type_name -> controlplane.v1.MlIdleAllocation
-	44,  // 23: controlplane.v1.GetMlFleetResponse.unhealthy:type_name -> controlplane.v1.MlHealthItem
-	186, // 24: controlplane.v1.GetMlFleetResponse.observed_at:type_name -> google.protobuf.Timestamp
-	29,  // 25: controlplane.v1.MlFleetSummary.cost_24h:type_name -> controlplane.v1.MlCost
-	186, // 26: controlplane.v1.MlCluster.last_seen_at:type_name -> google.protobuf.Timestamp
+	29,  // 10: controlplane.v1.MlEvent.subject:type_name -> controlplane.v1.MlSubject
+	29,  // 11: controlplane.v1.MlEvent.related:type_name -> controlplane.v1.MlSubject
+	195, // 12: controlplane.v1.MlEvent.attributes:type_name -> controlplane.v1.MlEvent.AttributesEntry
+	202, // 13: controlplane.v1.MlTimeSpan.start:type_name -> google.protobuf.Timestamp
+	202, // 14: controlplane.v1.MlTimeSpan.end:type_name -> google.protobuf.Timestamp
+	37,  // 15: controlplane.v1.MlPodStart.stages:type_name -> controlplane.v1.MlPodStartStage
+	29,  // 16: controlplane.v1.MlPodStartWaterfall.workload:type_name -> controlplane.v1.MlSubject
+	202, // 17: controlplane.v1.MlPodStartWaterfall.created_at:type_name -> google.protobuf.Timestamp
+	39,  // 18: controlplane.v1.MlPodStartWaterfall.stages:type_name -> controlplane.v1.MlWaterfallStage
+	42,  // 19: controlplane.v1.GetMlFleetResponse.summary:type_name -> controlplane.v1.MlFleetSummary
+	43,  // 20: controlplane.v1.GetMlFleetResponse.clusters:type_name -> controlplane.v1.MlCluster
+	44,  // 21: controlplane.v1.GetMlFleetResponse.pools:type_name -> controlplane.v1.MlPool
+	45,  // 22: controlplane.v1.GetMlFleetResponse.top_idle:type_name -> controlplane.v1.MlIdleAllocation
+	46,  // 23: controlplane.v1.GetMlFleetResponse.unhealthy:type_name -> controlplane.v1.MlHealthItem
+	202, // 24: controlplane.v1.GetMlFleetResponse.observed_at:type_name -> google.protobuf.Timestamp
+	31,  // 25: controlplane.v1.MlFleetSummary.cost_24h:type_name -> controlplane.v1.MlCost
+	202, // 26: controlplane.v1.MlCluster.last_seen_at:type_name -> google.protobuf.Timestamp
 	2,   // 27: controlplane.v1.MlCluster.health:type_name -> controlplane.v1.MlHealth
 	7,   // 28: controlplane.v1.MlPool.capacity_type:type_name -> controlplane.v1.MlCapacityType
-	27,  // 29: controlplane.v1.MlIdleAllocation.workload:type_name -> controlplane.v1.MlSubject
-	186, // 30: controlplane.v1.MlIdleAllocation.last_active_at:type_name -> google.protobuf.Timestamp
-	27,  // 31: controlplane.v1.MlHealthItem.subject:type_name -> controlplane.v1.MlSubject
+	29,  // 29: controlplane.v1.MlIdleAllocation.workload:type_name -> controlplane.v1.MlSubject
+	202, // 30: controlplane.v1.MlIdleAllocation.last_active_at:type_name -> google.protobuf.Timestamp
+	29,  // 31: controlplane.v1.MlHealthItem.subject:type_name -> controlplane.v1.MlSubject
 	2,   // 32: controlplane.v1.MlHealthItem.health:type_name -> controlplane.v1.MlHealth
-	42,  // 33: controlplane.v1.GetMlPoolResponse.pool:type_name -> controlplane.v1.MlPool
-	49,  // 34: controlplane.v1.GetMlPoolResponse.nodes:type_name -> controlplane.v1.MlNode
-	47,  // 35: controlplane.v1.GetMlPoolResponse.skew:type_name -> controlplane.v1.MlVersionSkew
-	48,  // 36: controlplane.v1.GetMlPoolResponse.throttle_reasons:type_name -> controlplane.v1.MlShare
-	48,  // 37: controlplane.v1.GetMlPoolResponse.allocation_by_namespace:type_name -> controlplane.v1.MlShare
+	44,  // 33: controlplane.v1.GetMlPoolResponse.pool:type_name -> controlplane.v1.MlPool
+	51,  // 34: controlplane.v1.GetMlPoolResponse.nodes:type_name -> controlplane.v1.MlNode
+	49,  // 35: controlplane.v1.GetMlPoolResponse.skew:type_name -> controlplane.v1.MlVersionSkew
+	50,  // 36: controlplane.v1.GetMlPoolResponse.throttle_reasons:type_name -> controlplane.v1.MlShare
+	50,  // 37: controlplane.v1.GetMlPoolResponse.allocation_by_namespace:type_name -> controlplane.v1.MlShare
 	2,   // 38: controlplane.v1.MlNode.health_state:type_name -> controlplane.v1.MlHealth
-	186, // 39: controlplane.v1.MlNode.booted_at:type_name -> google.protobuf.Timestamp
-	52,  // 40: controlplane.v1.MlNode.devices:type_name -> controlplane.v1.MlDevice
-	50,  // 41: controlplane.v1.MlNode.conditions:type_name -> controlplane.v1.MlNodeCondition
-	26,  // 42: controlplane.v1.MlNode.health:type_name -> controlplane.v1.MlNodeHealth
-	171, // 43: controlplane.v1.MlNode.flags:type_name -> controlplane.v1.MlHealthFlag
-	186, // 44: controlplane.v1.MlNodeCondition.since:type_name -> google.protobuf.Timestamp
+	202, // 39: controlplane.v1.MlNode.booted_at:type_name -> google.protobuf.Timestamp
+	54,  // 40: controlplane.v1.MlNode.devices:type_name -> controlplane.v1.MlDevice
+	52,  // 41: controlplane.v1.MlNode.conditions:type_name -> controlplane.v1.MlNodeCondition
+	28,  // 42: controlplane.v1.MlNode.health:type_name -> controlplane.v1.MlNodeHealth
+	187, // 43: controlplane.v1.MlNode.flags:type_name -> controlplane.v1.MlHealthFlag
+	202, // 44: controlplane.v1.MlNodeCondition.since:type_name -> google.protobuf.Timestamp
 	8,   // 45: controlplane.v1.MlFieldValue.group:type_name -> controlplane.v1.MlFieldGroup
 	5,   // 46: controlplane.v1.MlFieldValue.collection:type_name -> controlplane.v1.MlCollection
 	2,   // 47: controlplane.v1.MlDevice.health:type_name -> controlplane.v1.MlHealth
-	27,  // 48: controlplane.v1.MlDevice.allocated_to:type_name -> controlplane.v1.MlSubject
-	51,  // 49: controlplane.v1.MlDevice.fields:type_name -> controlplane.v1.MlFieldValue
-	53,  // 50: controlplane.v1.MlDevice.score_inputs:type_name -> controlplane.v1.MlHealthScoreInput
-	49,  // 51: controlplane.v1.GetMlNodeResponse.node:type_name -> controlplane.v1.MlNode
-	56,  // 52: controlplane.v1.GetMlNodeResponse.workloads:type_name -> controlplane.v1.MlNodeWorkload
-	57,  // 53: controlplane.v1.GetMlNodeResponse.nvlink:type_name -> controlplane.v1.MlNvlinkPair
-	58,  // 54: controlplane.v1.GetMlNodeResponse.ib_ports:type_name -> controlplane.v1.MlIbPort
-	59,  // 55: controlplane.v1.GetMlNodeResponse.host:type_name -> controlplane.v1.MlHostResources
-	60,  // 56: controlplane.v1.GetMlNodeResponse.diagnostics:type_name -> controlplane.v1.MlDiagResult
-	61,  // 57: controlplane.v1.GetMlNodeResponse.incarnations:type_name -> controlplane.v1.MlIncarnation
-	27,  // 58: controlplane.v1.MlNodeWorkload.subject:type_name -> controlplane.v1.MlSubject
-	186, // 59: controlplane.v1.MlNodeWorkload.start:type_name -> google.protobuf.Timestamp
-	186, // 60: controlplane.v1.MlNodeWorkload.end:type_name -> google.protobuf.Timestamp
-	51,  // 61: controlplane.v1.MlHostResources.fields:type_name -> controlplane.v1.MlFieldValue
-	186, // 62: controlplane.v1.MlDiagResult.at:type_name -> google.protobuf.Timestamp
-	186, // 63: controlplane.v1.MlIncarnation.from:type_name -> google.protobuf.Timestamp
-	186, // 64: controlplane.v1.MlIncarnation.to:type_name -> google.protobuf.Timestamp
-	52,  // 65: controlplane.v1.GetMlDeviceResponse.device:type_name -> controlplane.v1.MlDevice
-	56,  // 66: controlplane.v1.GetMlDeviceResponse.workloads:type_name -> controlplane.v1.MlNodeWorkload
-	64,  // 67: controlplane.v1.GetMlDeviceResponse.placements:type_name -> controlplane.v1.MlDevicePlacement
-	186, // 68: controlplane.v1.MlDevicePlacement.from:type_name -> google.protobuf.Timestamp
-	186, // 69: controlplane.v1.MlDevicePlacement.to:type_name -> google.protobuf.Timestamp
-	67,  // 70: controlplane.v1.GetMlStackResponse.clusters:type_name -> controlplane.v1.MlClusterSetup
-	173, // 71: controlplane.v1.GetMlStackResponse.components:type_name -> controlplane.v1.MlStackComponent
-	41,  // 72: controlplane.v1.MlClusterSetup.cluster:type_name -> controlplane.v1.MlCluster
-	68,  // 73: controlplane.v1.MlClusterSetup.coverage:type_name -> controlplane.v1.MlCoverageItem
-	69,  // 74: controlplane.v1.MlClusterSetup.inventory:type_name -> controlplane.v1.MlInventory
-	186, // 75: controlplane.v1.MlClusterSetup.discovered_at:type_name -> google.protobuf.Timestamp
+	29,  // 48: controlplane.v1.MlDevice.allocated_to:type_name -> controlplane.v1.MlSubject
+	53,  // 49: controlplane.v1.MlDevice.fields:type_name -> controlplane.v1.MlFieldValue
+	55,  // 50: controlplane.v1.MlDevice.score_inputs:type_name -> controlplane.v1.MlHealthScoreInput
+	51,  // 51: controlplane.v1.GetMlNodeResponse.node:type_name -> controlplane.v1.MlNode
+	58,  // 52: controlplane.v1.GetMlNodeResponse.workloads:type_name -> controlplane.v1.MlNodeWorkload
+	59,  // 53: controlplane.v1.GetMlNodeResponse.nvlink:type_name -> controlplane.v1.MlNvlinkPair
+	60,  // 54: controlplane.v1.GetMlNodeResponse.ib_ports:type_name -> controlplane.v1.MlIbPort
+	61,  // 55: controlplane.v1.GetMlNodeResponse.host:type_name -> controlplane.v1.MlHostResources
+	62,  // 56: controlplane.v1.GetMlNodeResponse.diagnostics:type_name -> controlplane.v1.MlDiagResult
+	63,  // 57: controlplane.v1.GetMlNodeResponse.incarnations:type_name -> controlplane.v1.MlIncarnation
+	29,  // 58: controlplane.v1.MlNodeWorkload.subject:type_name -> controlplane.v1.MlSubject
+	202, // 59: controlplane.v1.MlNodeWorkload.start:type_name -> google.protobuf.Timestamp
+	202, // 60: controlplane.v1.MlNodeWorkload.end:type_name -> google.protobuf.Timestamp
+	53,  // 61: controlplane.v1.MlHostResources.fields:type_name -> controlplane.v1.MlFieldValue
+	202, // 62: controlplane.v1.MlDiagResult.at:type_name -> google.protobuf.Timestamp
+	202, // 63: controlplane.v1.MlIncarnation.from:type_name -> google.protobuf.Timestamp
+	202, // 64: controlplane.v1.MlIncarnation.to:type_name -> google.protobuf.Timestamp
+	54,  // 65: controlplane.v1.GetMlDeviceResponse.device:type_name -> controlplane.v1.MlDevice
+	58,  // 66: controlplane.v1.GetMlDeviceResponse.workloads:type_name -> controlplane.v1.MlNodeWorkload
+	66,  // 67: controlplane.v1.GetMlDeviceResponse.placements:type_name -> controlplane.v1.MlDevicePlacement
+	202, // 68: controlplane.v1.MlDevicePlacement.from:type_name -> google.protobuf.Timestamp
+	202, // 69: controlplane.v1.MlDevicePlacement.to:type_name -> google.protobuf.Timestamp
+	69,  // 70: controlplane.v1.GetMlStackResponse.clusters:type_name -> controlplane.v1.MlClusterSetup
+	189, // 71: controlplane.v1.GetMlStackResponse.components:type_name -> controlplane.v1.MlStackComponent
+	43,  // 72: controlplane.v1.MlClusterSetup.cluster:type_name -> controlplane.v1.MlCluster
+	70,  // 73: controlplane.v1.MlClusterSetup.coverage:type_name -> controlplane.v1.MlCoverageItem
+	71,  // 74: controlplane.v1.MlClusterSetup.inventory:type_name -> controlplane.v1.MlInventory
+	202, // 75: controlplane.v1.MlClusterSetup.discovered_at:type_name -> google.protobuf.Timestamp
 	9,   // 76: controlplane.v1.MlCoverageItem.state:type_name -> controlplane.v1.MlComponentState
-	48,  // 77: controlplane.v1.MlInventory.products:type_name -> controlplane.v1.MlShare
-	70,  // 78: controlplane.v1.MlInventory.crds:type_name -> controlplane.v1.MlCrd
-	73,  // 79: controlplane.v1.GetMlQueuesResponse.summary:type_name -> controlplane.v1.MlQueuesSummary
-	74,  // 80: controlplane.v1.GetMlQueuesResponse.queues:type_name -> controlplane.v1.MlClusterQueue
-	76,  // 81: controlplane.v1.GetMlQueuesResponse.pending:type_name -> controlplane.v1.MlPendingWorkload
-	77,  // 82: controlplane.v1.GetMlQueuesResponse.preemptions:type_name -> controlplane.v1.MlPreemption
-	34,  // 83: controlplane.v1.GetMlQueuesResponse.pod_start:type_name -> controlplane.v1.MlPodStart
-	36,  // 84: controlplane.v1.GetMlQueuesResponse.pod_start_examples:type_name -> controlplane.v1.MlPodStartWaterfall
-	75,  // 85: controlplane.v1.MlClusterQueue.flavors:type_name -> controlplane.v1.MlFlavorQuota
-	186, // 86: controlplane.v1.MlPendingWorkload.created_at:type_name -> google.protobuf.Timestamp
-	10,  // 87: controlplane.v1.MlPendingWorkload.reason:type_name -> controlplane.v1.MlPendingReason
-	27,  // 88: controlplane.v1.MlPendingWorkload.subject:type_name -> controlplane.v1.MlSubject
-	186, // 89: controlplane.v1.MlPreemption.at:type_name -> google.protobuf.Timestamp
-	27,  // 90: controlplane.v1.MlPreemption.preemptor:type_name -> controlplane.v1.MlSubject
-	27,  // 91: controlplane.v1.MlPreemption.preempted:type_name -> controlplane.v1.MlSubject
-	84,  // 92: controlplane.v1.ListMlFindingsResponse.findings:type_name -> controlplane.v1.MlFinding
-	12,  // 93: controlplane.v1.MlImpact.unit:type_name -> controlplane.v1.MlImpactUnit
-	13,  // 94: controlplane.v1.MlFix.kind:type_name -> controlplane.v1.MlFixKind
-	83,  // 95: controlplane.v1.MlEvidenceTable.rows:type_name -> controlplane.v1.MlEvidenceRow
-	27,  // 96: controlplane.v1.MlEvidenceRow.subject:type_name -> controlplane.v1.MlSubject
-	11,  // 97: controlplane.v1.MlFinding.category:type_name -> controlplane.v1.MlFindingCategory
-	15,  // 98: controlplane.v1.MlFinding.severity:type_name -> controlplane.v1.MlFindingSeverity
-	80,  // 99: controlplane.v1.MlFinding.impact:type_name -> controlplane.v1.MlImpact
-	27,  // 100: controlplane.v1.MlFinding.subjects:type_name -> controlplane.v1.MlSubject
-	14,  // 101: controlplane.v1.MlFinding.state:type_name -> controlplane.v1.MlFindingState
-	186, // 102: controlplane.v1.MlFinding.first_seen_at:type_name -> google.protobuf.Timestamp
-	186, // 103: controlplane.v1.MlFinding.last_seen_at:type_name -> google.protobuf.Timestamp
-	31,  // 104: controlplane.v1.MlFinding.evidence_series:type_name -> controlplane.v1.MlSeries
-	82,  // 105: controlplane.v1.MlFinding.evidence_table:type_name -> controlplane.v1.MlEvidenceTable
-	28,  // 106: controlplane.v1.MlFinding.evidence_facts:type_name -> controlplane.v1.MlFact
-	32,  // 107: controlplane.v1.MlFinding.evidence_events:type_name -> controlplane.v1.MlEvent
-	81,  // 108: controlplane.v1.MlFinding.fix:type_name -> controlplane.v1.MlFix
-	186, // 109: controlplane.v1.MlFinding.snoozed_until:type_name -> google.protobuf.Timestamp
-	34,  // 110: controlplane.v1.MlFinding.start_breakdown:type_name -> controlplane.v1.MlPodStart
-	174, // 111: controlplane.v1.MlFinding.evidence:type_name -> controlplane.v1.MlEvidence
-	175, // 112: controlplane.v1.MlFinding.pod_start:type_name -> controlplane.v1.MlPodStartBreakdown
-	87,  // 113: controlplane.v1.ListMlExperimentsResponse.experiments:type_name -> controlplane.v1.MlExperiment
-	186, // 114: controlplane.v1.MlExperiment.last_activity_at:type_name -> google.protobuf.Timestamp
-	29,  // 115: controlplane.v1.MlExperiment.cost:type_name -> controlplane.v1.MlCost
-	90,  // 116: controlplane.v1.ListMlRunsResponse.runs:type_name -> controlplane.v1.MlRun
-	16,  // 117: controlplane.v1.MlRun.state:type_name -> controlplane.v1.MlRunState
-	17,  // 118: controlplane.v1.MlRun.badges:type_name -> controlplane.v1.MlRunBadge
-	186, // 119: controlplane.v1.MlRun.created_at:type_name -> google.protobuf.Timestamp
-	186, // 120: controlplane.v1.MlRun.started_at:type_name -> google.protobuf.Timestamp
-	186, // 121: controlplane.v1.MlRun.ended_at:type_name -> google.protobuf.Timestamp
-	29,  // 122: controlplane.v1.MlRun.cost:type_name -> controlplane.v1.MlCost
-	180, // 123: controlplane.v1.MlRun.summary:type_name -> controlplane.v1.MlRun.SummaryEntry
-	181, // 124: controlplane.v1.MlRun.params:type_name -> controlplane.v1.MlRun.ParamsEntry
-	31,  // 125: controlplane.v1.MlRun.objective:type_name -> controlplane.v1.MlSeries
-	91,  // 126: controlplane.v1.MlRun.phases:type_name -> controlplane.v1.MlPhase
-	186, // 127: controlplane.v1.MlRun.finished_at:type_name -> google.protobuf.Timestamp
-	177, // 128: controlplane.v1.MlRun.metrics:type_name -> controlplane.v1.MlMetricSeries
-	18,  // 129: controlplane.v1.MlPhase.kind:type_name -> controlplane.v1.MlPhaseKind
-	19,  // 130: controlplane.v1.MlPhase.state:type_name -> controlplane.v1.MlPhaseState
-	186, // 131: controlplane.v1.MlPhase.started_at:type_name -> google.protobuf.Timestamp
-	186, // 132: controlplane.v1.MlPhase.ended_at:type_name -> google.protobuf.Timestamp
-	27,  // 133: controlplane.v1.MlPhase.input:type_name -> controlplane.v1.MlSubject
-	93,  // 134: controlplane.v1.MlPhase.attempts:type_name -> controlplane.v1.MlAttempt
-	92,  // 135: controlplane.v1.MlPhase.segments:type_name -> controlplane.v1.MlSegment
-	29,  // 136: controlplane.v1.MlPhase.cost:type_name -> controlplane.v1.MlCost
-	182, // 137: controlplane.v1.MlPhase.summary:type_name -> controlplane.v1.MlPhase.SummaryEntry
-	19,  // 138: controlplane.v1.MlAttempt.state:type_name -> controlplane.v1.MlPhaseState
-	20,  // 139: controlplane.v1.MlAttempt.end_reason:type_name -> controlplane.v1.MlAttemptEndReason
-	186, // 140: controlplane.v1.MlAttempt.queued_at:type_name -> google.protobuf.Timestamp
-	186, // 141: controlplane.v1.MlAttempt.admitted_at:type_name -> google.protobuf.Timestamp
-	186, // 142: controlplane.v1.MlAttempt.running_at:type_name -> google.protobuf.Timestamp
-	186, // 143: controlplane.v1.MlAttempt.ended_at:type_name -> google.protobuf.Timestamp
-	33,  // 144: controlplane.v1.MlAttempt.spans:type_name -> controlplane.v1.MlTimeSpan
-	34,  // 145: controlplane.v1.MlAttempt.pod_start:type_name -> controlplane.v1.MlPodStart
-	29,  // 146: controlplane.v1.MlAttempt.cost:type_name -> controlplane.v1.MlCost
-	97,  // 147: controlplane.v1.MlAttempt.ranks:type_name -> controlplane.v1.MlRank
-	96,  // 148: controlplane.v1.MlAttempt.workload:type_name -> controlplane.v1.MlKueueWorkload
-	94,  // 149: controlplane.v1.MlAttempt.recovery:type_name -> controlplane.v1.MlRecovery
-	95,  // 150: controlplane.v1.MlRecovery.stages:type_name -> controlplane.v1.MlRecoveryStage
-	186, // 151: controlplane.v1.MlKueueWorkload.created_at:type_name -> google.protobuf.Timestamp
-	186, // 152: controlplane.v1.MlKueueWorkload.quota_reserved_at:type_name -> google.protobuf.Timestamp
-	186, // 153: controlplane.v1.MlKueueWorkload.admitted_at:type_name -> google.protobuf.Timestamp
-	186, // 154: controlplane.v1.MlKueueWorkload.evicted_at:type_name -> google.protobuf.Timestamp
-	183, // 155: controlplane.v1.MlCheckpoint.metrics:type_name -> controlplane.v1.MlCheckpoint.MetricsEntry
-	184, // 156: controlplane.v1.MlCheckpoint.eval_scores:type_name -> controlplane.v1.MlCheckpoint.EvalScoresEntry
-	21,  // 157: controlplane.v1.MlCheckpoint.status:type_name -> controlplane.v1.MlCheckpointStatus
-	186, // 158: controlplane.v1.MlCheckpoint.saved_at:type_name -> google.protobuf.Timestamp
-	27,  // 159: controlplane.v1.MlHealthCheck.subject:type_name -> controlplane.v1.MlSubject
-	22,  // 160: controlplane.v1.MlParam.source:type_name -> controlplane.v1.MlParamSource
-	101, // 161: controlplane.v1.MlRunConfig.params:type_name -> controlplane.v1.MlParam
-	102, // 162: controlplane.v1.MlRunConfig.parallelism:type_name -> controlplane.v1.MlParallelism
-	28,  // 163: controlplane.v1.MlRunConfig.environment:type_name -> controlplane.v1.MlFact
-	28,  // 164: controlplane.v1.MlRunConfig.hardware:type_name -> controlplane.v1.MlFact
-	103, // 165: controlplane.v1.MlRunConfig.datasets:type_name -> controlplane.v1.MlDatasetRef
-	104, // 166: controlplane.v1.MlRunConfig.code:type_name -> controlplane.v1.MlCodeRef
-	3,   // 167: controlplane.v1.MlCostCell.category:type_name -> controlplane.v1.MlCostCategory
-	106, // 168: controlplane.v1.MlRunCost.cells:type_name -> controlplane.v1.MlCostCell
-	90,  // 169: controlplane.v1.GetMlRunResponse.run:type_name -> controlplane.v1.MlRun
-	98,  // 170: controlplane.v1.GetMlRunResponse.checkpoints:type_name -> controlplane.v1.MlCheckpoint
-	99,  // 171: controlplane.v1.GetMlRunResponse.health:type_name -> controlplane.v1.MlHealthCheck
-	100, // 172: controlplane.v1.GetMlRunResponse.step_breakdown:type_name -> controlplane.v1.MlStepStage
-	105, // 173: controlplane.v1.GetMlRunResponse.config:type_name -> controlplane.v1.MlRunConfig
-	107, // 174: controlplane.v1.GetMlRunResponse.cost:type_name -> controlplane.v1.MlRunCost
-	28,  // 175: controlplane.v1.GetMlRunResponse.key_numbers:type_name -> controlplane.v1.MlFact
-	87,  // 176: controlplane.v1.GetMlRunResponse.experiment:type_name -> controlplane.v1.MlExperiment
-	112, // 177: controlplane.v1.GetMlRunResponse.insights:type_name -> controlplane.v1.MlInsight
-	113, // 178: controlplane.v1.GetMlRunResponse.layer_stats:type_name -> controlplane.v1.MlLayerStat
-	114, // 179: controlplane.v1.GetMlRunResponse.tokens:type_name -> controlplane.v1.MlTokenStats
-	110, // 180: controlplane.v1.GetMlRunResponse.hooks:type_name -> controlplane.v1.MlHook
-	28,  // 181: controlplane.v1.GetMlRunResponse.spares:type_name -> controlplane.v1.MlFact
-	186, // 182: controlplane.v1.MlHook.last_emitted_at:type_name -> google.protobuf.Timestamp
-	111, // 183: controlplane.v1.MlHook.targets:type_name -> controlplane.v1.MlHookTarget
-	186, // 184: controlplane.v1.MlHookTarget.last_run_at:type_name -> google.protobuf.Timestamp
-	1,   // 185: controlplane.v1.MlInsight.severity:type_name -> controlplane.v1.MlSeverity
-	48,  // 186: controlplane.v1.MlTokenStats.by_source:type_name -> controlplane.v1.MlShare
-	27,  // 187: controlplane.v1.MlLineageNode.subject:type_name -> controlplane.v1.MlSubject
-	23,  // 188: controlplane.v1.MlLineageEdge.kind:type_name -> controlplane.v1.MlLineageEdgeKind
-	27,  // 189: controlplane.v1.GetMlLineageRequest.subject:type_name -> controlplane.v1.MlSubject
-	115, // 190: controlplane.v1.GetMlLineageResponse.nodes:type_name -> controlplane.v1.MlLineageNode
-	116, // 191: controlplane.v1.GetMlLineageResponse.edges:type_name -> controlplane.v1.MlLineageEdge
-	121, // 192: controlplane.v1.ListMlEvalSuitesResponse.suites:type_name -> controlplane.v1.MlEvalSuite
-	122, // 193: controlplane.v1.MlEvalSuite.tasks:type_name -> controlplane.v1.MlEvalTask
-	123, // 194: controlplane.v1.MlEvalSuite.gates:type_name -> controlplane.v1.MlEvalGate
-	121, // 195: controlplane.v1.GetMlEvalMatrixResponse.suite:type_name -> controlplane.v1.MlEvalSuite
-	126, // 196: controlplane.v1.GetMlEvalMatrixResponse.rows:type_name -> controlplane.v1.MlEvalRow
-	127, // 197: controlplane.v1.GetMlEvalMatrixResponse.cells:type_name -> controlplane.v1.MlEvalCell
-	27,  // 198: controlplane.v1.MlEvalRow.subject:type_name -> controlplane.v1.MlSubject
-	186, // 199: controlplane.v1.MlEvalRow.evaluated_at:type_name -> google.protobuf.Timestamp
-	130, // 200: controlplane.v1.ListMlEvalRunsResponse.eval_runs:type_name -> controlplane.v1.MlEvalRun
-	27,  // 201: controlplane.v1.MlEvalRun.subject:type_name -> controlplane.v1.MlSubject
-	186, // 202: controlplane.v1.MlEvalRun.started_at:type_name -> google.protobuf.Timestamp
-	186, // 203: controlplane.v1.MlEvalRun.ended_at:type_name -> google.protobuf.Timestamp
-	29,  // 204: controlplane.v1.MlEvalRun.cost:type_name -> controlplane.v1.MlCost
-	27,  // 205: controlplane.v1.MlEvalRun.phase:type_name -> controlplane.v1.MlSubject
-	131, // 206: controlplane.v1.MlEvalRun.results:type_name -> controlplane.v1.MlEvalResult
-	28,  // 207: controlplane.v1.MlEvalRun.config:type_name -> controlplane.v1.MlFact
-	132, // 208: controlplane.v1.MlEvalResult.slices:type_name -> controlplane.v1.MlEvalSliceResult
-	130, // 209: controlplane.v1.GetMlEvalRunResponse.eval_run:type_name -> controlplane.v1.MlEvalRun
-	137, // 210: controlplane.v1.ListMlEvalSamplesResponse.samples:type_name -> controlplane.v1.MlEvalSample
-	140, // 211: controlplane.v1.ListMlModelsResponse.models:type_name -> controlplane.v1.MlModel
-	141, // 212: controlplane.v1.MlModel.aliases:type_name -> controlplane.v1.MlAlias
-	186, // 213: controlplane.v1.MlModel.updated_at:type_name -> google.protobuf.Timestamp
-	145, // 214: controlplane.v1.MlModel.versions:type_name -> controlplane.v1.MlModelVersion
-	186, // 215: controlplane.v1.MlAlias.moved_at:type_name -> google.protobuf.Timestamp
-	186, // 216: controlplane.v1.MlAliasMove.at:type_name -> google.protobuf.Timestamp
-	140, // 217: controlplane.v1.GetMlModelResponse.model:type_name -> controlplane.v1.MlModel
-	145, // 218: controlplane.v1.GetMlModelResponse.versions:type_name -> controlplane.v1.MlModelVersion
-	142, // 219: controlplane.v1.GetMlModelResponse.alias_history:type_name -> controlplane.v1.MlAliasMove
-	149, // 220: controlplane.v1.GetMlModelResponse.promotion:type_name -> controlplane.v1.MlPromotionGate
-	186, // 221: controlplane.v1.MlModelVersion.created_at:type_name -> google.protobuf.Timestamp
-	24,  // 222: controlplane.v1.MlModelVersion.source:type_name -> controlplane.v1.MlVersionSource
-	146, // 223: controlplane.v1.MlModelVersion.card:type_name -> controlplane.v1.MlModelCard
-	147, // 224: controlplane.v1.MlModelVersion.serving:type_name -> controlplane.v1.MlServingPlacement
-	185, // 225: controlplane.v1.MlModelVersion.eval_metrics:type_name -> controlplane.v1.MlModelVersion.EvalMetricsEntry
-	27,  // 226: controlplane.v1.MlGateCheck.evidence:type_name -> controlplane.v1.MlSubject
-	148, // 227: controlplane.v1.MlPromotionGate.checks:type_name -> controlplane.v1.MlGateCheck
-	145, // 228: controlplane.v1.GetMlModelVersionResponse.version:type_name -> controlplane.v1.MlModelVersion
-	152, // 229: controlplane.v1.GetMlModelVersionResponse.files:type_name -> controlplane.v1.MlModelFile
-	148, // 230: controlplane.v1.GetMlModelVersionResponse.gate:type_name -> controlplane.v1.MlGateCheck
-	153, // 231: controlplane.v1.GetMlModelVersionResponse.perf:type_name -> controlplane.v1.MlServingPerf
-	154, // 232: controlplane.v1.GetMlModelVersionResponse.pulls:type_name -> controlplane.v1.MlPullPerf
-	142, // 233: controlplane.v1.GetMlModelVersionResponse.alias_history:type_name -> controlplane.v1.MlAliasMove
-	157, // 234: controlplane.v1.ListMlInferenceServicesResponse.services:type_name -> controlplane.v1.MlInferenceService
-	29,  // 235: controlplane.v1.MlInferenceService.cost:type_name -> controlplane.v1.MlCost
-	25,  // 236: controlplane.v1.MlInferenceService.verdict:type_name -> controlplane.v1.MlReleaseVerdict
-	31,  // 237: controlplane.v1.MlInferenceService.rps_series:type_name -> controlplane.v1.MlSeries
-	175, // 238: controlplane.v1.MlInferenceService.cold_start:type_name -> controlplane.v1.MlPodStartBreakdown
-	25,  // 239: controlplane.v1.MlInferenceService.release_verdict:type_name -> controlplane.v1.MlReleaseVerdict
-	186, // 240: controlplane.v1.MlInferenceService.release_checked_at:type_name -> google.protobuf.Timestamp
-	157, // 241: controlplane.v1.GetMlInferenceServiceResponse.service:type_name -> controlplane.v1.MlInferenceService
-	161, // 242: controlplane.v1.GetMlInferenceServiceResponse.revisions:type_name -> controlplane.v1.MlRevision
-	162, // 243: controlplane.v1.GetMlInferenceServiceResponse.replicas:type_name -> controlplane.v1.MlReplica
-	34,  // 244: controlplane.v1.GetMlInferenceServiceResponse.cold_start:type_name -> controlplane.v1.MlPodStart
-	36,  // 245: controlplane.v1.GetMlInferenceServiceResponse.cold_start_replicas:type_name -> controlplane.v1.MlPodStartWaterfall
-	48,  // 246: controlplane.v1.GetMlInferenceServiceResponse.finish_reasons:type_name -> controlplane.v1.MlShare
-	48,  // 247: controlplane.v1.GetMlInferenceServiceResponse.adapters:type_name -> controlplane.v1.MlShare
-	163, // 248: controlplane.v1.GetMlInferenceServiceResponse.serving_cost:type_name -> controlplane.v1.MlServingCost
-	164, // 249: controlplane.v1.GetMlInferenceServiceResponse.comparison:type_name -> controlplane.v1.MlChangesComparison
-	167, // 250: controlplane.v1.GetMlInferenceServiceResponse.online_evals:type_name -> controlplane.v1.MlOnlineEval
-	28,  // 251: controlplane.v1.GetMlInferenceServiceResponse.config:type_name -> controlplane.v1.MlFact
-	28,  // 252: controlplane.v1.MlRevision.config:type_name -> controlplane.v1.MlFact
-	186, // 253: controlplane.v1.MlRevision.started_at:type_name -> google.protobuf.Timestamp
-	186, // 254: controlplane.v1.MlRevision.ended_at:type_name -> google.protobuf.Timestamp
-	25,  // 255: controlplane.v1.MlRevision.verdict:type_name -> controlplane.v1.MlReleaseVerdict
-	160, // 256: controlplane.v1.MlRevision.deltas:type_name -> controlplane.v1.MlSliDelta
-	186, // 257: controlplane.v1.MlReplica.started_at:type_name -> google.protobuf.Timestamp
-	186, // 258: controlplane.v1.MlChangesComparison.started_at:type_name -> google.protobuf.Timestamp
-	165, // 259: controlplane.v1.MlChangesComparison.arms:type_name -> controlplane.v1.MlChangesArm
-	166, // 260: controlplane.v1.MlChangesArm.metrics:type_name -> controlplane.v1.MlArmMetric
-	41,  // 261: controlplane.v1.GetMlMachinesResponse.clusters:type_name -> controlplane.v1.MlCluster
-	170, // 262: controlplane.v1.GetMlMachinesResponse.pools:type_name -> controlplane.v1.MlNodePool
-	186, // 263: controlplane.v1.GetMlMachinesResponse.observed_at:type_name -> google.protobuf.Timestamp
-	49,  // 264: controlplane.v1.MlNodePool.nodes:type_name -> controlplane.v1.MlNode
-	172, // 265: controlplane.v1.MlNodePool.utilization:type_name -> controlplane.v1.MlUtilizationPoint
-	186, // 266: controlplane.v1.MlHealthFlag.first_seen_at:type_name -> google.protobuf.Timestamp
-	186, // 267: controlplane.v1.MlHealthFlag.last_seen_at:type_name -> google.protobuf.Timestamp
-	186, // 268: controlplane.v1.MlUtilizationPoint.time:type_name -> google.protobuf.Timestamp
-	9,   // 269: controlplane.v1.MlStackComponent.state:type_name -> controlplane.v1.MlComponentState
-	176, // 270: controlplane.v1.MlPodStartBreakdown.stages:type_name -> controlplane.v1.MlStartStage
-	178, // 271: controlplane.v1.MlMetricSeries.points:type_name -> controlplane.v1.MlMetricPoint
-	186, // 272: controlplane.v1.MlMetricPoint.time:type_name -> google.protobuf.Timestamp
-	38,  // 273: controlplane.v1.MlEarlyAccessService.GetMlFleet:input_type -> controlplane.v1.GetMlFleetRequest
-	45,  // 274: controlplane.v1.MlEarlyAccessService.GetMlPool:input_type -> controlplane.v1.GetMlPoolRequest
-	54,  // 275: controlplane.v1.MlEarlyAccessService.GetMlNode:input_type -> controlplane.v1.GetMlNodeRequest
-	62,  // 276: controlplane.v1.MlEarlyAccessService.GetMlDevice:input_type -> controlplane.v1.GetMlDeviceRequest
-	168, // 277: controlplane.v1.MlEarlyAccessService.GetMlMachines:input_type -> controlplane.v1.GetMlMachinesRequest
-	65,  // 278: controlplane.v1.MlEarlyAccessService.GetMlStack:input_type -> controlplane.v1.GetMlStackRequest
-	71,  // 279: controlplane.v1.MlEarlyAccessService.GetMlQueues:input_type -> controlplane.v1.GetMlQueuesRequest
-	78,  // 280: controlplane.v1.MlEarlyAccessService.ListMlFindings:input_type -> controlplane.v1.ListMlFindingsRequest
-	85,  // 281: controlplane.v1.MlEarlyAccessService.ListMlExperiments:input_type -> controlplane.v1.ListMlExperimentsRequest
-	88,  // 282: controlplane.v1.MlEarlyAccessService.ListMlRuns:input_type -> controlplane.v1.ListMlRunsRequest
-	108, // 283: controlplane.v1.MlEarlyAccessService.GetMlRun:input_type -> controlplane.v1.GetMlRunRequest
-	117, // 284: controlplane.v1.MlEarlyAccessService.GetMlLineage:input_type -> controlplane.v1.GetMlLineageRequest
-	119, // 285: controlplane.v1.MlEarlyAccessService.ListMlEvalSuites:input_type -> controlplane.v1.ListMlEvalSuitesRequest
-	124, // 286: controlplane.v1.MlEarlyAccessService.GetMlEvalMatrix:input_type -> controlplane.v1.GetMlEvalMatrixRequest
-	128, // 287: controlplane.v1.MlEarlyAccessService.ListMlEvalRuns:input_type -> controlplane.v1.ListMlEvalRunsRequest
-	133, // 288: controlplane.v1.MlEarlyAccessService.GetMlEvalRun:input_type -> controlplane.v1.GetMlEvalRunRequest
-	135, // 289: controlplane.v1.MlEarlyAccessService.ListMlEvalSamples:input_type -> controlplane.v1.ListMlEvalSamplesRequest
-	138, // 290: controlplane.v1.MlEarlyAccessService.ListMlModels:input_type -> controlplane.v1.ListMlModelsRequest
-	143, // 291: controlplane.v1.MlEarlyAccessService.GetMlModel:input_type -> controlplane.v1.GetMlModelRequest
-	150, // 292: controlplane.v1.MlEarlyAccessService.GetMlModelVersion:input_type -> controlplane.v1.GetMlModelVersionRequest
-	155, // 293: controlplane.v1.MlEarlyAccessService.ListMlInferenceServices:input_type -> controlplane.v1.ListMlInferenceServicesRequest
-	158, // 294: controlplane.v1.MlEarlyAccessService.GetMlInferenceService:input_type -> controlplane.v1.GetMlInferenceServiceRequest
-	39,  // 295: controlplane.v1.MlEarlyAccessService.GetMlFleet:output_type -> controlplane.v1.GetMlFleetResponse
-	46,  // 296: controlplane.v1.MlEarlyAccessService.GetMlPool:output_type -> controlplane.v1.GetMlPoolResponse
-	55,  // 297: controlplane.v1.MlEarlyAccessService.GetMlNode:output_type -> controlplane.v1.GetMlNodeResponse
-	63,  // 298: controlplane.v1.MlEarlyAccessService.GetMlDevice:output_type -> controlplane.v1.GetMlDeviceResponse
-	169, // 299: controlplane.v1.MlEarlyAccessService.GetMlMachines:output_type -> controlplane.v1.GetMlMachinesResponse
-	66,  // 300: controlplane.v1.MlEarlyAccessService.GetMlStack:output_type -> controlplane.v1.GetMlStackResponse
-	72,  // 301: controlplane.v1.MlEarlyAccessService.GetMlQueues:output_type -> controlplane.v1.GetMlQueuesResponse
-	79,  // 302: controlplane.v1.MlEarlyAccessService.ListMlFindings:output_type -> controlplane.v1.ListMlFindingsResponse
-	86,  // 303: controlplane.v1.MlEarlyAccessService.ListMlExperiments:output_type -> controlplane.v1.ListMlExperimentsResponse
-	89,  // 304: controlplane.v1.MlEarlyAccessService.ListMlRuns:output_type -> controlplane.v1.ListMlRunsResponse
-	109, // 305: controlplane.v1.MlEarlyAccessService.GetMlRun:output_type -> controlplane.v1.GetMlRunResponse
-	118, // 306: controlplane.v1.MlEarlyAccessService.GetMlLineage:output_type -> controlplane.v1.GetMlLineageResponse
-	120, // 307: controlplane.v1.MlEarlyAccessService.ListMlEvalSuites:output_type -> controlplane.v1.ListMlEvalSuitesResponse
-	125, // 308: controlplane.v1.MlEarlyAccessService.GetMlEvalMatrix:output_type -> controlplane.v1.GetMlEvalMatrixResponse
-	129, // 309: controlplane.v1.MlEarlyAccessService.ListMlEvalRuns:output_type -> controlplane.v1.ListMlEvalRunsResponse
-	134, // 310: controlplane.v1.MlEarlyAccessService.GetMlEvalRun:output_type -> controlplane.v1.GetMlEvalRunResponse
-	136, // 311: controlplane.v1.MlEarlyAccessService.ListMlEvalSamples:output_type -> controlplane.v1.ListMlEvalSamplesResponse
-	139, // 312: controlplane.v1.MlEarlyAccessService.ListMlModels:output_type -> controlplane.v1.ListMlModelsResponse
-	144, // 313: controlplane.v1.MlEarlyAccessService.GetMlModel:output_type -> controlplane.v1.GetMlModelResponse
-	151, // 314: controlplane.v1.MlEarlyAccessService.GetMlModelVersion:output_type -> controlplane.v1.GetMlModelVersionResponse
-	156, // 315: controlplane.v1.MlEarlyAccessService.ListMlInferenceServices:output_type -> controlplane.v1.ListMlInferenceServicesResponse
-	159, // 316: controlplane.v1.MlEarlyAccessService.GetMlInferenceService:output_type -> controlplane.v1.GetMlInferenceServiceResponse
-	295, // [295:317] is the sub-list for method output_type
-	273, // [273:295] is the sub-list for method input_type
-	273, // [273:273] is the sub-list for extension type_name
-	273, // [273:273] is the sub-list for extension extendee
-	0,   // [0:273] is the sub-list for field type_name
+	50,  // 77: controlplane.v1.MlInventory.products:type_name -> controlplane.v1.MlShare
+	72,  // 78: controlplane.v1.MlInventory.crds:type_name -> controlplane.v1.MlCrd
+	75,  // 79: controlplane.v1.GetMlQueuesResponse.summary:type_name -> controlplane.v1.MlQueuesSummary
+	76,  // 80: controlplane.v1.GetMlQueuesResponse.queues:type_name -> controlplane.v1.MlClusterQueue
+	78,  // 81: controlplane.v1.GetMlQueuesResponse.pending:type_name -> controlplane.v1.MlPendingWorkload
+	79,  // 82: controlplane.v1.GetMlQueuesResponse.preemptions:type_name -> controlplane.v1.MlPreemption
+	36,  // 83: controlplane.v1.GetMlQueuesResponse.pod_start:type_name -> controlplane.v1.MlPodStart
+	38,  // 84: controlplane.v1.GetMlQueuesResponse.pod_start_examples:type_name -> controlplane.v1.MlPodStartWaterfall
+	77,  // 85: controlplane.v1.MlClusterQueue.flavors:type_name -> controlplane.v1.MlFlavorQuota
+	5,   // 86: controlplane.v1.MlFlavorQuota.quota_collection:type_name -> controlplane.v1.MlCollection
+	202, // 87: controlplane.v1.MlPendingWorkload.created_at:type_name -> google.protobuf.Timestamp
+	10,  // 88: controlplane.v1.MlPendingWorkload.reason:type_name -> controlplane.v1.MlPendingReason
+	29,  // 89: controlplane.v1.MlPendingWorkload.subject:type_name -> controlplane.v1.MlSubject
+	202, // 90: controlplane.v1.MlPreemption.at:type_name -> google.protobuf.Timestamp
+	29,  // 91: controlplane.v1.MlPreemption.preemptor:type_name -> controlplane.v1.MlSubject
+	29,  // 92: controlplane.v1.MlPreemption.preempted:type_name -> controlplane.v1.MlSubject
+	97,  // 93: controlplane.v1.ListMlFindingsResponse.findings:type_name -> controlplane.v1.MlFinding
+	202, // 94: controlplane.v1.ListMlFindingsResponse.evaluated_at:type_name -> google.protobuf.Timestamp
+	97,  // 95: controlplane.v1.AssignMlFindingResponse.finding:type_name -> controlplane.v1.MlFinding
+	202, // 96: controlplane.v1.SnoozeMlFindingRequest.until:type_name -> google.protobuf.Timestamp
+	97,  // 97: controlplane.v1.SnoozeMlFindingResponse.finding:type_name -> controlplane.v1.MlFinding
+	97,  // 98: controlplane.v1.ResolveMlFindingResponse.finding:type_name -> controlplane.v1.MlFinding
+	97,  // 99: controlplane.v1.ReopenMlFindingResponse.finding:type_name -> controlplane.v1.MlFinding
+	92,  // 100: controlplane.v1.ListMlFindingHistoryResponse.events:type_name -> controlplane.v1.MlFindingEvent
+	202, // 101: controlplane.v1.MlFindingEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	11,  // 102: controlplane.v1.MlFindingEvent.kind:type_name -> controlplane.v1.MlFindingEventKind
+	15,  // 103: controlplane.v1.MlFindingEvent.from_state:type_name -> controlplane.v1.MlFindingState
+	15,  // 104: controlplane.v1.MlFindingEvent.to_state:type_name -> controlplane.v1.MlFindingState
+	202, // 105: controlplane.v1.MlFindingEvent.snoozed_until:type_name -> google.protobuf.Timestamp
+	13,  // 106: controlplane.v1.MlImpact.unit:type_name -> controlplane.v1.MlImpactUnit
+	14,  // 107: controlplane.v1.MlFix.kind:type_name -> controlplane.v1.MlFixKind
+	96,  // 108: controlplane.v1.MlEvidenceTable.rows:type_name -> controlplane.v1.MlEvidenceRow
+	29,  // 109: controlplane.v1.MlEvidenceRow.subject:type_name -> controlplane.v1.MlSubject
+	12,  // 110: controlplane.v1.MlFinding.category:type_name -> controlplane.v1.MlFindingCategory
+	16,  // 111: controlplane.v1.MlFinding.severity:type_name -> controlplane.v1.MlFindingSeverity
+	93,  // 112: controlplane.v1.MlFinding.impact:type_name -> controlplane.v1.MlImpact
+	29,  // 113: controlplane.v1.MlFinding.subjects:type_name -> controlplane.v1.MlSubject
+	15,  // 114: controlplane.v1.MlFinding.state:type_name -> controlplane.v1.MlFindingState
+	202, // 115: controlplane.v1.MlFinding.first_seen_at:type_name -> google.protobuf.Timestamp
+	202, // 116: controlplane.v1.MlFinding.last_seen_at:type_name -> google.protobuf.Timestamp
+	33,  // 117: controlplane.v1.MlFinding.evidence_series:type_name -> controlplane.v1.MlSeries
+	95,  // 118: controlplane.v1.MlFinding.evidence_table:type_name -> controlplane.v1.MlEvidenceTable
+	30,  // 119: controlplane.v1.MlFinding.evidence_facts:type_name -> controlplane.v1.MlFact
+	34,  // 120: controlplane.v1.MlFinding.evidence_events:type_name -> controlplane.v1.MlEvent
+	94,  // 121: controlplane.v1.MlFinding.fix:type_name -> controlplane.v1.MlFix
+	202, // 122: controlplane.v1.MlFinding.snoozed_until:type_name -> google.protobuf.Timestamp
+	36,  // 123: controlplane.v1.MlFinding.start_breakdown:type_name -> controlplane.v1.MlPodStart
+	202, // 124: controlplane.v1.MlFinding.resolved_at:type_name -> google.protobuf.Timestamp
+	190, // 125: controlplane.v1.MlFinding.evidence:type_name -> controlplane.v1.MlEvidence
+	191, // 126: controlplane.v1.MlFinding.pod_start:type_name -> controlplane.v1.MlPodStartBreakdown
+	100, // 127: controlplane.v1.ListMlExperimentsResponse.experiments:type_name -> controlplane.v1.MlExperiment
+	202, // 128: controlplane.v1.MlExperiment.last_activity_at:type_name -> google.protobuf.Timestamp
+	31,  // 129: controlplane.v1.MlExperiment.cost:type_name -> controlplane.v1.MlCost
+	103, // 130: controlplane.v1.ListMlRunsResponse.runs:type_name -> controlplane.v1.MlRun
+	17,  // 131: controlplane.v1.MlRun.state:type_name -> controlplane.v1.MlRunState
+	18,  // 132: controlplane.v1.MlRun.badges:type_name -> controlplane.v1.MlRunBadge
+	202, // 133: controlplane.v1.MlRun.created_at:type_name -> google.protobuf.Timestamp
+	202, // 134: controlplane.v1.MlRun.started_at:type_name -> google.protobuf.Timestamp
+	202, // 135: controlplane.v1.MlRun.ended_at:type_name -> google.protobuf.Timestamp
+	31,  // 136: controlplane.v1.MlRun.cost:type_name -> controlplane.v1.MlCost
+	196, // 137: controlplane.v1.MlRun.summary:type_name -> controlplane.v1.MlRun.SummaryEntry
+	197, // 138: controlplane.v1.MlRun.params:type_name -> controlplane.v1.MlRun.ParamsEntry
+	33,  // 139: controlplane.v1.MlRun.objective:type_name -> controlplane.v1.MlSeries
+	104, // 140: controlplane.v1.MlRun.phases:type_name -> controlplane.v1.MlPhase
+	202, // 141: controlplane.v1.MlRun.finished_at:type_name -> google.protobuf.Timestamp
+	193, // 142: controlplane.v1.MlRun.metrics:type_name -> controlplane.v1.MlMetricSeries
+	19,  // 143: controlplane.v1.MlPhase.kind:type_name -> controlplane.v1.MlPhaseKind
+	20,  // 144: controlplane.v1.MlPhase.state:type_name -> controlplane.v1.MlPhaseState
+	202, // 145: controlplane.v1.MlPhase.started_at:type_name -> google.protobuf.Timestamp
+	202, // 146: controlplane.v1.MlPhase.ended_at:type_name -> google.protobuf.Timestamp
+	29,  // 147: controlplane.v1.MlPhase.input:type_name -> controlplane.v1.MlSubject
+	106, // 148: controlplane.v1.MlPhase.attempts:type_name -> controlplane.v1.MlAttempt
+	105, // 149: controlplane.v1.MlPhase.segments:type_name -> controlplane.v1.MlSegment
+	31,  // 150: controlplane.v1.MlPhase.cost:type_name -> controlplane.v1.MlCost
+	198, // 151: controlplane.v1.MlPhase.summary:type_name -> controlplane.v1.MlPhase.SummaryEntry
+	20,  // 152: controlplane.v1.MlAttempt.state:type_name -> controlplane.v1.MlPhaseState
+	21,  // 153: controlplane.v1.MlAttempt.end_reason:type_name -> controlplane.v1.MlAttemptEndReason
+	202, // 154: controlplane.v1.MlAttempt.queued_at:type_name -> google.protobuf.Timestamp
+	202, // 155: controlplane.v1.MlAttempt.admitted_at:type_name -> google.protobuf.Timestamp
+	202, // 156: controlplane.v1.MlAttempt.running_at:type_name -> google.protobuf.Timestamp
+	202, // 157: controlplane.v1.MlAttempt.ended_at:type_name -> google.protobuf.Timestamp
+	35,  // 158: controlplane.v1.MlAttempt.spans:type_name -> controlplane.v1.MlTimeSpan
+	36,  // 159: controlplane.v1.MlAttempt.pod_start:type_name -> controlplane.v1.MlPodStart
+	31,  // 160: controlplane.v1.MlAttempt.cost:type_name -> controlplane.v1.MlCost
+	110, // 161: controlplane.v1.MlAttempt.ranks:type_name -> controlplane.v1.MlRank
+	109, // 162: controlplane.v1.MlAttempt.workload:type_name -> controlplane.v1.MlKueueWorkload
+	107, // 163: controlplane.v1.MlAttempt.recovery:type_name -> controlplane.v1.MlRecovery
+	108, // 164: controlplane.v1.MlRecovery.stages:type_name -> controlplane.v1.MlRecoveryStage
+	202, // 165: controlplane.v1.MlKueueWorkload.created_at:type_name -> google.protobuf.Timestamp
+	202, // 166: controlplane.v1.MlKueueWorkload.quota_reserved_at:type_name -> google.protobuf.Timestamp
+	202, // 167: controlplane.v1.MlKueueWorkload.admitted_at:type_name -> google.protobuf.Timestamp
+	202, // 168: controlplane.v1.MlKueueWorkload.evicted_at:type_name -> google.protobuf.Timestamp
+	199, // 169: controlplane.v1.MlCheckpoint.metrics:type_name -> controlplane.v1.MlCheckpoint.MetricsEntry
+	200, // 170: controlplane.v1.MlCheckpoint.eval_scores:type_name -> controlplane.v1.MlCheckpoint.EvalScoresEntry
+	22,  // 171: controlplane.v1.MlCheckpoint.status:type_name -> controlplane.v1.MlCheckpointStatus
+	202, // 172: controlplane.v1.MlCheckpoint.saved_at:type_name -> google.protobuf.Timestamp
+	23,  // 173: controlplane.v1.MlCheckpoint.fence:type_name -> controlplane.v1.MlCheckpointFence
+	29,  // 174: controlplane.v1.MlHealthCheck.subject:type_name -> controlplane.v1.MlSubject
+	24,  // 175: controlplane.v1.MlParam.source:type_name -> controlplane.v1.MlParamSource
+	114, // 176: controlplane.v1.MlRunConfig.params:type_name -> controlplane.v1.MlParam
+	115, // 177: controlplane.v1.MlRunConfig.parallelism:type_name -> controlplane.v1.MlParallelism
+	30,  // 178: controlplane.v1.MlRunConfig.environment:type_name -> controlplane.v1.MlFact
+	30,  // 179: controlplane.v1.MlRunConfig.hardware:type_name -> controlplane.v1.MlFact
+	116, // 180: controlplane.v1.MlRunConfig.datasets:type_name -> controlplane.v1.MlDatasetRef
+	117, // 181: controlplane.v1.MlRunConfig.code:type_name -> controlplane.v1.MlCodeRef
+	3,   // 182: controlplane.v1.MlCostCell.category:type_name -> controlplane.v1.MlCostCategory
+	119, // 183: controlplane.v1.MlRunCost.cells:type_name -> controlplane.v1.MlCostCell
+	103, // 184: controlplane.v1.GetMlRunResponse.run:type_name -> controlplane.v1.MlRun
+	111, // 185: controlplane.v1.GetMlRunResponse.checkpoints:type_name -> controlplane.v1.MlCheckpoint
+	112, // 186: controlplane.v1.GetMlRunResponse.health:type_name -> controlplane.v1.MlHealthCheck
+	113, // 187: controlplane.v1.GetMlRunResponse.step_breakdown:type_name -> controlplane.v1.MlStepStage
+	118, // 188: controlplane.v1.GetMlRunResponse.config:type_name -> controlplane.v1.MlRunConfig
+	120, // 189: controlplane.v1.GetMlRunResponse.cost:type_name -> controlplane.v1.MlRunCost
+	30,  // 190: controlplane.v1.GetMlRunResponse.key_numbers:type_name -> controlplane.v1.MlFact
+	100, // 191: controlplane.v1.GetMlRunResponse.experiment:type_name -> controlplane.v1.MlExperiment
+	125, // 192: controlplane.v1.GetMlRunResponse.insights:type_name -> controlplane.v1.MlInsight
+	126, // 193: controlplane.v1.GetMlRunResponse.layer_stats:type_name -> controlplane.v1.MlLayerStat
+	127, // 194: controlplane.v1.GetMlRunResponse.tokens:type_name -> controlplane.v1.MlTokenStats
+	123, // 195: controlplane.v1.GetMlRunResponse.hooks:type_name -> controlplane.v1.MlHook
+	30,  // 196: controlplane.v1.GetMlRunResponse.spares:type_name -> controlplane.v1.MlFact
+	202, // 197: controlplane.v1.MlHook.last_emitted_at:type_name -> google.protobuf.Timestamp
+	124, // 198: controlplane.v1.MlHook.targets:type_name -> controlplane.v1.MlHookTarget
+	202, // 199: controlplane.v1.MlHookTarget.last_run_at:type_name -> google.protobuf.Timestamp
+	1,   // 200: controlplane.v1.MlInsight.severity:type_name -> controlplane.v1.MlSeverity
+	50,  // 201: controlplane.v1.MlTokenStats.by_source:type_name -> controlplane.v1.MlShare
+	29,  // 202: controlplane.v1.MlLineageNode.subject:type_name -> controlplane.v1.MlSubject
+	25,  // 203: controlplane.v1.MlLineageEdge.kind:type_name -> controlplane.v1.MlLineageEdgeKind
+	29,  // 204: controlplane.v1.GetMlLineageRequest.subject:type_name -> controlplane.v1.MlSubject
+	128, // 205: controlplane.v1.GetMlLineageResponse.nodes:type_name -> controlplane.v1.MlLineageNode
+	129, // 206: controlplane.v1.GetMlLineageResponse.edges:type_name -> controlplane.v1.MlLineageEdge
+	136, // 207: controlplane.v1.ListMlEvalSuitesResponse.suites:type_name -> controlplane.v1.MlEvalSuite
+	137, // 208: controlplane.v1.MlEvalSuite.tasks:type_name -> controlplane.v1.MlEvalTask
+	138, // 209: controlplane.v1.MlEvalSuite.gates:type_name -> controlplane.v1.MlEvalGate
+	136, // 210: controlplane.v1.GetMlEvalMatrixResponse.suite:type_name -> controlplane.v1.MlEvalSuite
+	141, // 211: controlplane.v1.GetMlEvalMatrixResponse.rows:type_name -> controlplane.v1.MlEvalRow
+	142, // 212: controlplane.v1.GetMlEvalMatrixResponse.cells:type_name -> controlplane.v1.MlEvalCell
+	29,  // 213: controlplane.v1.MlEvalRow.subject:type_name -> controlplane.v1.MlSubject
+	202, // 214: controlplane.v1.MlEvalRow.evaluated_at:type_name -> google.protobuf.Timestamp
+	145, // 215: controlplane.v1.ListMlEvalRunsResponse.eval_runs:type_name -> controlplane.v1.MlEvalRun
+	29,  // 216: controlplane.v1.MlEvalRun.subject:type_name -> controlplane.v1.MlSubject
+	202, // 217: controlplane.v1.MlEvalRun.started_at:type_name -> google.protobuf.Timestamp
+	202, // 218: controlplane.v1.MlEvalRun.ended_at:type_name -> google.protobuf.Timestamp
+	31,  // 219: controlplane.v1.MlEvalRun.cost:type_name -> controlplane.v1.MlCost
+	29,  // 220: controlplane.v1.MlEvalRun.phase:type_name -> controlplane.v1.MlSubject
+	146, // 221: controlplane.v1.MlEvalRun.results:type_name -> controlplane.v1.MlEvalResult
+	30,  // 222: controlplane.v1.MlEvalRun.config:type_name -> controlplane.v1.MlFact
+	147, // 223: controlplane.v1.MlEvalResult.slices:type_name -> controlplane.v1.MlEvalSliceResult
+	145, // 224: controlplane.v1.GetMlEvalRunResponse.eval_run:type_name -> controlplane.v1.MlEvalRun
+	152, // 225: controlplane.v1.ListMlEvalSamplesResponse.samples:type_name -> controlplane.v1.MlEvalSample
+	155, // 226: controlplane.v1.ListMlModelsResponse.models:type_name -> controlplane.v1.MlModel
+	156, // 227: controlplane.v1.MlModel.aliases:type_name -> controlplane.v1.MlAlias
+	202, // 228: controlplane.v1.MlModel.updated_at:type_name -> google.protobuf.Timestamp
+	160, // 229: controlplane.v1.MlModel.versions:type_name -> controlplane.v1.MlModelVersion
+	202, // 230: controlplane.v1.MlAlias.moved_at:type_name -> google.protobuf.Timestamp
+	202, // 231: controlplane.v1.MlAliasMove.at:type_name -> google.protobuf.Timestamp
+	155, // 232: controlplane.v1.GetMlModelResponse.model:type_name -> controlplane.v1.MlModel
+	160, // 233: controlplane.v1.GetMlModelResponse.versions:type_name -> controlplane.v1.MlModelVersion
+	157, // 234: controlplane.v1.GetMlModelResponse.alias_history:type_name -> controlplane.v1.MlAliasMove
+	164, // 235: controlplane.v1.GetMlModelResponse.promotion:type_name -> controlplane.v1.MlPromotionGate
+	202, // 236: controlplane.v1.MlModelVersion.created_at:type_name -> google.protobuf.Timestamp
+	26,  // 237: controlplane.v1.MlModelVersion.source:type_name -> controlplane.v1.MlVersionSource
+	161, // 238: controlplane.v1.MlModelVersion.card:type_name -> controlplane.v1.MlModelCard
+	162, // 239: controlplane.v1.MlModelVersion.serving:type_name -> controlplane.v1.MlServingPlacement
+	201, // 240: controlplane.v1.MlModelVersion.eval_metrics:type_name -> controlplane.v1.MlModelVersion.EvalMetricsEntry
+	29,  // 241: controlplane.v1.MlGateCheck.evidence:type_name -> controlplane.v1.MlSubject
+	163, // 242: controlplane.v1.MlPromotionGate.checks:type_name -> controlplane.v1.MlGateCheck
+	160, // 243: controlplane.v1.GetMlModelVersionResponse.version:type_name -> controlplane.v1.MlModelVersion
+	167, // 244: controlplane.v1.GetMlModelVersionResponse.files:type_name -> controlplane.v1.MlModelFile
+	163, // 245: controlplane.v1.GetMlModelVersionResponse.gate:type_name -> controlplane.v1.MlGateCheck
+	168, // 246: controlplane.v1.GetMlModelVersionResponse.perf:type_name -> controlplane.v1.MlServingPerf
+	169, // 247: controlplane.v1.GetMlModelVersionResponse.pulls:type_name -> controlplane.v1.MlPullPerf
+	157, // 248: controlplane.v1.GetMlModelVersionResponse.alias_history:type_name -> controlplane.v1.MlAliasMove
+	172, // 249: controlplane.v1.ListMlInferenceServicesResponse.services:type_name -> controlplane.v1.MlInferenceService
+	31,  // 250: controlplane.v1.MlInferenceService.cost:type_name -> controlplane.v1.MlCost
+	27,  // 251: controlplane.v1.MlInferenceService.verdict:type_name -> controlplane.v1.MlReleaseVerdict
+	33,  // 252: controlplane.v1.MlInferenceService.rps_series:type_name -> controlplane.v1.MlSeries
+	177, // 253: controlplane.v1.MlInferenceService.checks:type_name -> controlplane.v1.MlInferenceCheck
+	202, // 254: controlplane.v1.MlInferenceService.verdict_checked_at:type_name -> google.protobuf.Timestamp
+	29,  // 255: controlplane.v1.MlInferenceService.verdict_evidence:type_name -> controlplane.v1.MlSubject
+	191, // 256: controlplane.v1.MlInferenceService.cold_start:type_name -> controlplane.v1.MlPodStartBreakdown
+	27,  // 257: controlplane.v1.MlInferenceService.release_verdict:type_name -> controlplane.v1.MlReleaseVerdict
+	202, // 258: controlplane.v1.MlInferenceService.release_checked_at:type_name -> google.protobuf.Timestamp
+	172, // 259: controlplane.v1.GetMlInferenceServiceResponse.service:type_name -> controlplane.v1.MlInferenceService
+	176, // 260: controlplane.v1.GetMlInferenceServiceResponse.revisions:type_name -> controlplane.v1.MlRevision
+	178, // 261: controlplane.v1.GetMlInferenceServiceResponse.replicas:type_name -> controlplane.v1.MlReplica
+	36,  // 262: controlplane.v1.GetMlInferenceServiceResponse.cold_start:type_name -> controlplane.v1.MlPodStart
+	38,  // 263: controlplane.v1.GetMlInferenceServiceResponse.cold_start_replicas:type_name -> controlplane.v1.MlPodStartWaterfall
+	50,  // 264: controlplane.v1.GetMlInferenceServiceResponse.finish_reasons:type_name -> controlplane.v1.MlShare
+	50,  // 265: controlplane.v1.GetMlInferenceServiceResponse.adapters:type_name -> controlplane.v1.MlShare
+	179, // 266: controlplane.v1.GetMlInferenceServiceResponse.serving_cost:type_name -> controlplane.v1.MlServingCost
+	180, // 267: controlplane.v1.GetMlInferenceServiceResponse.comparison:type_name -> controlplane.v1.MlChangesComparison
+	183, // 268: controlplane.v1.GetMlInferenceServiceResponse.online_evals:type_name -> controlplane.v1.MlOnlineEval
+	30,  // 269: controlplane.v1.GetMlInferenceServiceResponse.config:type_name -> controlplane.v1.MlFact
+	30,  // 270: controlplane.v1.MlRevision.config:type_name -> controlplane.v1.MlFact
+	202, // 271: controlplane.v1.MlRevision.started_at:type_name -> google.protobuf.Timestamp
+	202, // 272: controlplane.v1.MlRevision.ended_at:type_name -> google.protobuf.Timestamp
+	27,  // 273: controlplane.v1.MlRevision.verdict:type_name -> controlplane.v1.MlReleaseVerdict
+	175, // 274: controlplane.v1.MlRevision.deltas:type_name -> controlplane.v1.MlSliDelta
+	177, // 275: controlplane.v1.MlRevision.checks:type_name -> controlplane.v1.MlInferenceCheck
+	202, // 276: controlplane.v1.MlReplica.started_at:type_name -> google.protobuf.Timestamp
+	202, // 277: controlplane.v1.MlChangesComparison.started_at:type_name -> google.protobuf.Timestamp
+	181, // 278: controlplane.v1.MlChangesComparison.arms:type_name -> controlplane.v1.MlChangesArm
+	182, // 279: controlplane.v1.MlChangesArm.metrics:type_name -> controlplane.v1.MlArmMetric
+	43,  // 280: controlplane.v1.GetMlMachinesResponse.clusters:type_name -> controlplane.v1.MlCluster
+	186, // 281: controlplane.v1.GetMlMachinesResponse.pools:type_name -> controlplane.v1.MlNodePool
+	202, // 282: controlplane.v1.GetMlMachinesResponse.observed_at:type_name -> google.protobuf.Timestamp
+	51,  // 283: controlplane.v1.MlNodePool.nodes:type_name -> controlplane.v1.MlNode
+	188, // 284: controlplane.v1.MlNodePool.utilization:type_name -> controlplane.v1.MlUtilizationPoint
+	202, // 285: controlplane.v1.MlHealthFlag.first_seen_at:type_name -> google.protobuf.Timestamp
+	202, // 286: controlplane.v1.MlHealthFlag.last_seen_at:type_name -> google.protobuf.Timestamp
+	202, // 287: controlplane.v1.MlUtilizationPoint.time:type_name -> google.protobuf.Timestamp
+	9,   // 288: controlplane.v1.MlStackComponent.state:type_name -> controlplane.v1.MlComponentState
+	192, // 289: controlplane.v1.MlPodStartBreakdown.stages:type_name -> controlplane.v1.MlStartStage
+	194, // 290: controlplane.v1.MlMetricSeries.points:type_name -> controlplane.v1.MlMetricPoint
+	202, // 291: controlplane.v1.MlMetricPoint.time:type_name -> google.protobuf.Timestamp
+	40,  // 292: controlplane.v1.MlEarlyAccessService.GetMlFleet:input_type -> controlplane.v1.GetMlFleetRequest
+	47,  // 293: controlplane.v1.MlEarlyAccessService.GetMlPool:input_type -> controlplane.v1.GetMlPoolRequest
+	56,  // 294: controlplane.v1.MlEarlyAccessService.GetMlNode:input_type -> controlplane.v1.GetMlNodeRequest
+	64,  // 295: controlplane.v1.MlEarlyAccessService.GetMlDevice:input_type -> controlplane.v1.GetMlDeviceRequest
+	184, // 296: controlplane.v1.MlEarlyAccessService.GetMlMachines:input_type -> controlplane.v1.GetMlMachinesRequest
+	67,  // 297: controlplane.v1.MlEarlyAccessService.GetMlStack:input_type -> controlplane.v1.GetMlStackRequest
+	73,  // 298: controlplane.v1.MlEarlyAccessService.GetMlQueues:input_type -> controlplane.v1.GetMlQueuesRequest
+	80,  // 299: controlplane.v1.MlEarlyAccessService.ListMlFindings:input_type -> controlplane.v1.ListMlFindingsRequest
+	82,  // 300: controlplane.v1.MlEarlyAccessService.AssignMlFinding:input_type -> controlplane.v1.AssignMlFindingRequest
+	84,  // 301: controlplane.v1.MlEarlyAccessService.SnoozeMlFinding:input_type -> controlplane.v1.SnoozeMlFindingRequest
+	86,  // 302: controlplane.v1.MlEarlyAccessService.ResolveMlFinding:input_type -> controlplane.v1.ResolveMlFindingRequest
+	88,  // 303: controlplane.v1.MlEarlyAccessService.ReopenMlFinding:input_type -> controlplane.v1.ReopenMlFindingRequest
+	90,  // 304: controlplane.v1.MlEarlyAccessService.ListMlFindingHistory:input_type -> controlplane.v1.ListMlFindingHistoryRequest
+	98,  // 305: controlplane.v1.MlEarlyAccessService.ListMlExperiments:input_type -> controlplane.v1.ListMlExperimentsRequest
+	101, // 306: controlplane.v1.MlEarlyAccessService.ListMlRuns:input_type -> controlplane.v1.ListMlRunsRequest
+	121, // 307: controlplane.v1.MlEarlyAccessService.GetMlRun:input_type -> controlplane.v1.GetMlRunRequest
+	130, // 308: controlplane.v1.MlEarlyAccessService.GetMlLineage:input_type -> controlplane.v1.GetMlLineageRequest
+	134, // 309: controlplane.v1.MlEarlyAccessService.ListMlEvalSuites:input_type -> controlplane.v1.ListMlEvalSuitesRequest
+	139, // 310: controlplane.v1.MlEarlyAccessService.GetMlEvalMatrix:input_type -> controlplane.v1.GetMlEvalMatrixRequest
+	143, // 311: controlplane.v1.MlEarlyAccessService.ListMlEvalRuns:input_type -> controlplane.v1.ListMlEvalRunsRequest
+	148, // 312: controlplane.v1.MlEarlyAccessService.GetMlEvalRun:input_type -> controlplane.v1.GetMlEvalRunRequest
+	150, // 313: controlplane.v1.MlEarlyAccessService.ListMlEvalSamples:input_type -> controlplane.v1.ListMlEvalSamplesRequest
+	132, // 314: controlplane.v1.MlEarlyAccessService.RecordMlEvalRun:input_type -> controlplane.v1.RecordMlEvalRunRequest
+	153, // 315: controlplane.v1.MlEarlyAccessService.ListMlModels:input_type -> controlplane.v1.ListMlModelsRequest
+	158, // 316: controlplane.v1.MlEarlyAccessService.GetMlModel:input_type -> controlplane.v1.GetMlModelRequest
+	165, // 317: controlplane.v1.MlEarlyAccessService.GetMlModelVersion:input_type -> controlplane.v1.GetMlModelVersionRequest
+	170, // 318: controlplane.v1.MlEarlyAccessService.ListMlInferenceServices:input_type -> controlplane.v1.ListMlInferenceServicesRequest
+	173, // 319: controlplane.v1.MlEarlyAccessService.GetMlInferenceService:input_type -> controlplane.v1.GetMlInferenceServiceRequest
+	41,  // 320: controlplane.v1.MlEarlyAccessService.GetMlFleet:output_type -> controlplane.v1.GetMlFleetResponse
+	48,  // 321: controlplane.v1.MlEarlyAccessService.GetMlPool:output_type -> controlplane.v1.GetMlPoolResponse
+	57,  // 322: controlplane.v1.MlEarlyAccessService.GetMlNode:output_type -> controlplane.v1.GetMlNodeResponse
+	65,  // 323: controlplane.v1.MlEarlyAccessService.GetMlDevice:output_type -> controlplane.v1.GetMlDeviceResponse
+	185, // 324: controlplane.v1.MlEarlyAccessService.GetMlMachines:output_type -> controlplane.v1.GetMlMachinesResponse
+	68,  // 325: controlplane.v1.MlEarlyAccessService.GetMlStack:output_type -> controlplane.v1.GetMlStackResponse
+	74,  // 326: controlplane.v1.MlEarlyAccessService.GetMlQueues:output_type -> controlplane.v1.GetMlQueuesResponse
+	81,  // 327: controlplane.v1.MlEarlyAccessService.ListMlFindings:output_type -> controlplane.v1.ListMlFindingsResponse
+	83,  // 328: controlplane.v1.MlEarlyAccessService.AssignMlFinding:output_type -> controlplane.v1.AssignMlFindingResponse
+	85,  // 329: controlplane.v1.MlEarlyAccessService.SnoozeMlFinding:output_type -> controlplane.v1.SnoozeMlFindingResponse
+	87,  // 330: controlplane.v1.MlEarlyAccessService.ResolveMlFinding:output_type -> controlplane.v1.ResolveMlFindingResponse
+	89,  // 331: controlplane.v1.MlEarlyAccessService.ReopenMlFinding:output_type -> controlplane.v1.ReopenMlFindingResponse
+	91,  // 332: controlplane.v1.MlEarlyAccessService.ListMlFindingHistory:output_type -> controlplane.v1.ListMlFindingHistoryResponse
+	99,  // 333: controlplane.v1.MlEarlyAccessService.ListMlExperiments:output_type -> controlplane.v1.ListMlExperimentsResponse
+	102, // 334: controlplane.v1.MlEarlyAccessService.ListMlRuns:output_type -> controlplane.v1.ListMlRunsResponse
+	122, // 335: controlplane.v1.MlEarlyAccessService.GetMlRun:output_type -> controlplane.v1.GetMlRunResponse
+	131, // 336: controlplane.v1.MlEarlyAccessService.GetMlLineage:output_type -> controlplane.v1.GetMlLineageResponse
+	135, // 337: controlplane.v1.MlEarlyAccessService.ListMlEvalSuites:output_type -> controlplane.v1.ListMlEvalSuitesResponse
+	140, // 338: controlplane.v1.MlEarlyAccessService.GetMlEvalMatrix:output_type -> controlplane.v1.GetMlEvalMatrixResponse
+	144, // 339: controlplane.v1.MlEarlyAccessService.ListMlEvalRuns:output_type -> controlplane.v1.ListMlEvalRunsResponse
+	149, // 340: controlplane.v1.MlEarlyAccessService.GetMlEvalRun:output_type -> controlplane.v1.GetMlEvalRunResponse
+	151, // 341: controlplane.v1.MlEarlyAccessService.ListMlEvalSamples:output_type -> controlplane.v1.ListMlEvalSamplesResponse
+	133, // 342: controlplane.v1.MlEarlyAccessService.RecordMlEvalRun:output_type -> controlplane.v1.RecordMlEvalRunResponse
+	154, // 343: controlplane.v1.MlEarlyAccessService.ListMlModels:output_type -> controlplane.v1.ListMlModelsResponse
+	159, // 344: controlplane.v1.MlEarlyAccessService.GetMlModel:output_type -> controlplane.v1.GetMlModelResponse
+	166, // 345: controlplane.v1.MlEarlyAccessService.GetMlModelVersion:output_type -> controlplane.v1.GetMlModelVersionResponse
+	171, // 346: controlplane.v1.MlEarlyAccessService.ListMlInferenceServices:output_type -> controlplane.v1.ListMlInferenceServicesResponse
+	174, // 347: controlplane.v1.MlEarlyAccessService.GetMlInferenceService:output_type -> controlplane.v1.GetMlInferenceServiceResponse
+	320, // [320:348] is the sub-list for method output_type
+	292, // [292:320] is the sub-list for method input_type
+	292, // [292:292] is the sub-list for extension type_name
+	292, // [292:292] is the sub-list for extension extendee
+	0,   // [0:292] is the sub-list for field type_name
 }
 
 func init() { file_services_ml_early_access_v1_ml_early_access_proto_init() }
@@ -18954,23 +20405,25 @@ func file_services_ml_early_access_v1_ml_early_access_proto_init() {
 	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[38].OneofWrappers = []any{}
 	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[44].OneofWrappers = []any{}
 	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[51].OneofWrappers = []any{}
-	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[58].OneofWrappers = []any{}
 	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[61].OneofWrappers = []any{}
-	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[63].OneofWrappers = []any{}
-	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[92].OneofWrappers = []any{}
-	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[97].OneofWrappers = []any{}
-	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[101].OneofWrappers = []any{}
-	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[108].OneofWrappers = []any{}
-	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[111].OneofWrappers = []any{}
-	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[128].OneofWrappers = []any{}
+	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[69].OneofWrappers = []any{}
+	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[72].OneofWrappers = []any{}
+	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[74].OneofWrappers = []any{}
+	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[103].OneofWrappers = []any{}
+	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[105].OneofWrappers = []any{}
+	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[110].OneofWrappers = []any{}
+	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[114].OneofWrappers = []any{}
+	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[121].OneofWrappers = []any{}
+	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[124].OneofWrappers = []any{}
 	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[141].OneofWrappers = []any{}
+	file_services_ml_early_access_v1_ml_early_access_proto_msgTypes[155].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_ml_early_access_v1_ml_early_access_proto_rawDesc), len(file_services_ml_early_access_v1_ml_early_access_proto_rawDesc)),
-			NumEnums:      27,
-			NumMessages:   159,
+			NumEnums:      29,
+			NumMessages:   173,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

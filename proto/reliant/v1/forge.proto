@@ -27,8 +27,9 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 service ForgeService {
   // GetTopology returns the whole release/environment topology. Set verify to
   // reconcile each environment against its live cluster.
-  // forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: rememberForgeProjectName stores the project's forge name (SetProjectForgeName) and refreshForgeApps runs in the background
-  rpc GetTopology(GetForgeTopologyRequest) returns (GetForgeTopologyResponse) {}
+  rpc GetTopology(GetForgeTopologyRequest) returns (GetForgeTopologyResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 
   // VerifyEnv reconciles one environment against its live cluster.
   rpc VerifyEnv(VerifyForgeEnvRequest) returns (VerifyForgeEnvResponse) {

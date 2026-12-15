@@ -247,7 +247,9 @@ func prospectStore() *gtm.MockStore {
 		return nil, gtm.ErrNotFound
 	}
 	return &gtm.MockStore{
-		InTxFunc: func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
+		// The CRM outbox each save writes (crm.go): none read back here.
+		CreateCRMOutboxFunc: func(context.Context, *store.GtmCrmOutbox) error { return nil },
+		InTxFunc:            func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
 		GetCampaignFunc: func(_ context.Context, org, id string) (*store.GtmCampaign, error) {
 			if org != gtmTestOrg || id != "camp-1" {
 				return nil, gtm.ErrNotFound

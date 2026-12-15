@@ -19,7 +19,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/planning"
-	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
@@ -962,10 +961,6 @@ func (r *Repo) GetProjectByRemoteURLAndUser(ctx context.Context, remoteURL, user
 	return store.GetProjectByRemoteURLAndUser(ctx, r.ORM(), remoteURL, userID)
 }
 
-func (r *Repo) GetProjectWithUserCheck(ctx context.Context, id string, userID string) (*Project, error) {
-	return projectaccess.NewFromORM(r.ORM()).GetProjectWithUserCheck(ctx, id, userID)
-}
-
 // AssignUnassignedOrg gives userID's projects and chats that have no org yet
 // orgID (their default org), in bounded batches, each its own transaction:
 // the lazy backfill of rows written before orgs (internal/orgs ListScope).
@@ -1652,6 +1647,16 @@ func (r *Repo) projectConfigColumn(ctx context.Context, column, projectID string
 		return nil, store.MissingProjectConfig()
 	}
 	return value, nil
+}
+
+// EnsureMainWorktree gives the project its main worktree when it has none
+// (store.EnsureMainWorktree). Every path that creates a project calls it.
+func (r *Repo) EnsureMainWorktree(ctx context.Context, projectID string) error {
+	if projectID == "" {
+		return fmt.Errorf("project ID cannot be empty")
+	}
+	_, err := store.EnsureMainWorktree(ctx, r.ORM(), projectID, time.Now().UTC())
+	return err
 }
 
 func (r *Repo) CreateWorktree(ctx context.Context, worktree *Worktree) error {

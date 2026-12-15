@@ -268,10 +268,11 @@ func reconcileProjectDaemons(
 		if project == nil || strings.TrimSpace(project.ID) == "" || strings.TrimSpace(project.Path) == "" {
 			continue
 		}
-		if detached[project.ID] || !scope.Includes(project.OrgID) {
+		if detached[project.ID] || !scope.Includes(project.OrgID) || project.NoCheckout {
 			// Neither recorded nor missing: a missing project is restored
 			// onto a pool member (restoreCheckoutsOnConnect). Another org's
-			// project is not this machine's to hold, folder or no folder.
+			// project is not this machine's to hold, folder or no folder,
+			// and a project with no checkout is no machine's.
 			skipped++
 			continue
 		}

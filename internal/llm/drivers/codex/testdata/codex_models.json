@@ -1,13 +1,137 @@
 {
- "client_version": "0.169.0",
- "source": "openai/codex rust-v0.169.0 (d32063f96c) codex-rs/models-manager/models.json, fetched 2026-11-17",
+ "client_version": "0.177.4",
+ "source": "openai/codex rust-v0.177.4 codex-rs/models-manager/models.json",
  "models": [
+  {
+   "slug": "gpt-6.3-astra",
+   "display_name": "GPT-6.3-Astra",
+   "description": "Our most capable and intuitive model.",
+   "visibility": "list",
+   "priority": 1,
+   "context_window": 272000,
+   "max_context_window": 872000,
+   "default_reasoning_level": "low",
+   "supported_reasoning_levels": [
+    {
+     "effort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "effort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "effort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "effort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "effort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    },
+    {
+     "effort": "ultra",
+     "description": "Maximum reasoning with automatic task delegation"
+    },
+    {
+     "effort": "persistent",
+     "description": "Keep working on long-running tasks"
+    }
+   ],
+   "supported_in_api": true,
+   "tool_mode": "code_mode_only",
+   "use_responses_lite": true,
+   "default_service_tier": null
+  },
+  {
+   "slug": "gpt-6.2-sol",
+   "display_name": "GPT-6.2-Sol",
+   "description": "Fast, go-to model for coding and everyday work.",
+   "visibility": "list",
+   "priority": 2,
+   "context_window": 500000,
+   "max_context_window": 872000,
+   "default_reasoning_level": "low",
+   "supported_reasoning_levels": [
+    {
+     "effort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "effort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "effort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "effort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "effort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    },
+    {
+     "effort": "ultra",
+     "description": "Maximum reasoning with automatic task delegation"
+    }
+   ],
+   "supported_in_api": true,
+   "tool_mode": "code_mode_only",
+   "use_responses_lite": true,
+   "default_service_tier": null
+  },
+  {
+   "slug": "gpt-6.2-astra",
+   "display_name": "GPT-6.2-Astra",
+   "description": "Previous generation model for complex coding and professional work.",
+   "visibility": "list",
+   "priority": 3,
+   "context_window": 272000,
+   "max_context_window": 872000,
+   "default_reasoning_level": "low",
+   "supported_reasoning_levels": [
+    {
+     "effort": "low",
+     "description": "Fast responses with lighter reasoning"
+    },
+    {
+     "effort": "medium",
+     "description": "Balances speed and reasoning depth for everyday tasks"
+    },
+    {
+     "effort": "high",
+     "description": "Greater reasoning depth for complex problems"
+    },
+    {
+     "effort": "xhigh",
+     "description": "Extra high reasoning depth for complex problems"
+    },
+    {
+     "effort": "max",
+     "description": "Maximum reasoning depth for the hardest problems"
+    },
+    {
+     "effort": "ultra",
+     "description": "Maximum reasoning with automatic task delegation"
+    }
+   ],
+   "supported_in_api": true,
+   "tool_mode": "code_mode_only",
+   "use_responses_lite": true,
+   "default_service_tier": null
+  },
   {
    "slug": "gpt-6-astra",
    "display_name": "GPT-6-Astra",
-   "description": "Frontier intelligence for the most demanding work.",
+   "description": "Previous generation model for complex coding and professional work.",
    "visibility": "list",
-   "priority": 2,
+   "priority": 6,
    "context_window": 272000,
    "max_context_window": 872000,
    "default_reasoning_level": "low",
@@ -45,10 +169,10 @@
   {
    "slug": "gpt-6.1-sol",
    "display_name": "GPT-6.1-Sol",
-   "description": "Latest workhorse model for coding and everyday work.",
+   "description": "Previous generation model for coding and everyday work.",
    "visibility": "list",
-   "priority": 1,
-   "context_window": 272000,
+   "priority": 5,
+   "context_window": 500000,
    "max_context_window": 872000,
    "default_reasoning_level": "low",
    "supported_reasoning_levels": [
@@ -85,9 +209,9 @@
   {
    "slug": "gpt-6.1-terra",
    "display_name": "GPT-6.1 Terra",
-   "description": "GPT-6.1 Terra Codex model.",
+   "description": "Efficient model that excels at visual understanding and computer use.",
    "visibility": "list",
-   "priority": 7,
+   "priority": 4,
    "context_window": 500000,
    "max_context_window": 872000,
    "default_reasoning_level": "low",
@@ -125,9 +249,9 @@
   {
    "slug": "gpt-6-sol",
    "display_name": "GPT-6-Sol",
-   "description": "Previous generation workhorse model.",
+   "description": "Legacy model for coding and everyday work.",
    "visibility": "list",
-   "priority": 3,
+   "priority": 7,
    "context_window": 272000,
    "max_context_window": 872000,
    "default_reasoning_level": "medium",
@@ -167,7 +291,7 @@
    "display_name": "GPT-6-Luna",
    "description": "Fast and affordable model for easier tasks.",
    "visibility": "list",
-   "priority": 4,
+   "priority": 8,
    "context_window": 272000,
    "max_context_window": 872000,
    "default_reasoning_level": "medium",
@@ -201,9 +325,9 @@
   {
    "slug": "gpt-5.6-sol",
    "display_name": "GPT-5.6-Sol",
-   "description": "Older generation workhorse model.",
+   "description": "Legacy model for coding and everyday work.",
    "visibility": "list",
-   "priority": 5,
+   "priority": 9,
    "context_window": 272000,
    "max_context_window": 872000,
    "default_reasoning_level": "low",
@@ -241,9 +365,9 @@
   {
    "slug": "gpt-5.6-terra",
    "display_name": "GPT-5.6-Terra",
-   "description": "Older balanced model for straightforward work.",
+   "description": "Legacy balanced model for agentic coding.",
    "visibility": "list",
-   "priority": 8,
+   "priority": 10,
    "context_window": 272000,
    "max_context_window": 872000,
    "default_reasoning_level": "medium",
@@ -281,9 +405,9 @@
   {
    "slug": "gpt-5.6-luna",
    "display_name": "GPT-5.6-Luna",
-   "description": "Older fast and efficient model.",
+   "description": "Legacy fast model for simpler tasks.",
    "visibility": "list",
-   "priority": 9,
+   "priority": 11,
    "context_window": 272000,
    "max_context_window": 872000,
    "default_reasoning_level": "medium",
@@ -319,7 +443,7 @@
    "display_name": "Daybreak Blue",
    "description": "Latest frontier agentic coding model for broad defensive cybersecurity work.",
    "visibility": "hide",
-   "priority": 11,
+   "priority": 12,
    "context_window": 272000,
    "max_context_window": 872000,
    "default_reasoning_level": "low",
@@ -359,7 +483,7 @@
    "display_name": "Daybreak Red",
    "description": "Cyber-permissive variant of our latest frontier agentic coding model for advanced, authorized cybersecurity research.",
    "visibility": "hide",
-   "priority": 12,
+   "priority": 13,
    "context_window": 372000,
    "max_context_window": 372000,
    "default_reasoning_level": "medium",
@@ -399,7 +523,7 @@
    "display_name": "GPT-5.5",
    "description": "Legacy coding model.",
    "visibility": "list",
-   "priority": 13,
+   "priority": 14,
    "context_window": 272000,
    "max_context_window": 272000,
    "default_reasoning_level": "medium",

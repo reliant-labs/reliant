@@ -54,6 +54,17 @@ type Questions interface {
 	ListPendingQuestionsByChat(ctx context.Context, chatID string) ([]*db.Question, error)
 }
 
+// MessageWriter saves messages to an already authorized chat thread: system
+// notices, and a send's user message. Both join a transaction ctx already
+// carries. messagewrite.Service satisfies it.
+type MessageWriter interface {
+	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*core.Message, error)
+	// SaveMessageToThreadOnce saves under a caller-chosen id at most once:
+	// when a row already holds messageID it writes nothing and returns
+	// created=false with a nil message.
+	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*core.Message, bool, error)
+}
+
 // Messages reads one message by id and a thread's newest turn: the send's
 // idempotency check asks whether a client message id is already taken and
 // whether anything answered it. store.MessageExtStore satisfies it.
@@ -199,9 +210,6 @@ type Repository interface {
 	launch.Store
 	// GetChat is the chat read launch.Store and runs.Repository no longer
 	// carry; the handlers read it through ChatViews.
-	// GetProjectWithUserCheck is the org-aware project read the handlers and the
-	// launcher share; db.Repo delegates it to projectaccess.
-	GetProjectWithUserCheck(ctx context.Context, id string, userID string) (*db.Project, error)
 	// GetProject reads a project the handler already authorized (the
 	// workspace-machine and move-to-project paths).
 	GetProject(ctx context.Context, id string) (*db.Project, error)

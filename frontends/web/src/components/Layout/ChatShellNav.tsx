@@ -160,7 +160,7 @@ export interface ChatShellNavProps {
   /** Open the Runs tab with filters; the Workflows row's pill passes "live". */
   onOpenRuns?: (search?: RunsSearch) => void;
   onOpenChatSearch?: () => void;
-  /** The nav to draw: the app's `hybridNav` (Layout/Sidebar.tsx), or a host's own (Forge/Demo/demoNavConfig.ts). */
+  /** The nav to draw: the app's `hybridNav` (Layout/Sidebar.tsx), or a host's own (the dev previews' PREVIEW_NAV). */
   config: NavConfig;
   /**
    * The host's own slots, beside the chat slots this draws (new-chat,

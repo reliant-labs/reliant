@@ -69,7 +69,7 @@ func ProjectGroupEditDenial(ctx context.Context, userID string, g *core.ProjectG
 // it (OrgMemberDenial), or, with no org (a deployment without orgs), anyone.
 // An org group with no org is ErrDenied.
 func ProjectGroupCreateDenial(ctx context.Context, userID, orgID string, visibility core.ProjectGroupVisibility) error {
-	if userID == "" {
+	if userID == "" || endUserBound(ctx) {
 		return ErrDenied
 	}
 	if visibility == core.ProjectGroupOrg {

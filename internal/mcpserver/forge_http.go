@@ -85,8 +85,8 @@ type ForgeHTTPDeps struct {
 	// ControlPlaneURL is the control plane's platform API the tools call.
 	ControlPlaneURL string
 
-	// ConsoleURL is the dashboard base the tools link to; "" is forge's
-	// default (https://forge.reliantlabs.io).
+	// ConsoleURL is the dashboard base the tools link to; "" defaults to
+	// https://app.reliantlabs.io.
 	ConsoleURL string
 
 	// ConsentBaseURL is where the consent screen lives.
@@ -383,7 +383,7 @@ func resolveForgeForUser(
 	if bound == nil {
 		return nil, consent
 	}
-	if g, err := store.GetGrantByID(ctx, bound.GrantID); err == nil && isForgeGrantOf(g, userID) && g.IsLive(time.Now()) == nil {
+	if g, err := store.GetGrantByID(ctx, bound.GrantID); err == nil && isForgeGrantOf(ctx, g, userID) && g.IsLive(time.Now()) == nil {
 		return forgeSessionForGrant(g), nil
 	}
 	return nil, consent
@@ -395,8 +395,8 @@ func forgeBindingOf(ctx context.Context, bindings ForgeBindingStore, userID, cli
 	return bindingFor(ctx, bindings, userID, connectorgrant.BindingClientID(connectorgrant.KindForge, clientID))
 }
 
-func isForgeGrantOf(g *connectorgrant.Grant, userID string) bool {
-	return g != nil && g.KindOrDefault() == connectorgrant.KindForge && authz.CanAccessPersonal(userID, g.UserID)
+func isForgeGrantOf(ctx context.Context, g *connectorgrant.Grant, userID string) bool {
+	return g != nil && g.KindOrDefault() == connectorgrant.KindForge && authz.CanAccessPersonal(ctx, userID, g.UserID)
 }
 
 func forgeSessionForGrant(g *connectorgrant.Grant) *ForgeSession {
@@ -451,9 +451,13 @@ func NewForgeServer(sess *ForgeSession, deps ForgeServerDeps) (*mcp.Server, erro
 		&mcp.ServerOptions{Instructions: forgecli.HostedInstructions()})
 	srv.AddReceivingMiddleware(forgeCallMiddleware(sess, deps))
 
+	consoleURL := deps.ConsoleURL
+	if consoleURL == "" {
+		consoleURL = "https://app.reliantlabs.io"
+	}
 	err := forgecli.AddHostedTools(srv, forgecli.AccountToolsOptions{
 		ControlPlaneURL: deps.ControlPlaneURL,
-		ConsoleURL:      deps.ConsoleURL,
+		ConsoleURL:      consoleURL,
 		HTTPClient:      deps.HTTPClient,
 		// An empty list grants nothing (fail closed), never everything.
 		Tools: append([]string{}, sess.ToolNames...),

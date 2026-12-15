@@ -27,6 +27,7 @@ const (
 	GPT54      ModelID = "gpt-5.4"
 	GPT54Pro   ModelID = "gpt-5.4-pro"
 	GPT55      ModelID = "gpt-5.5"
+	GPT63Astra ModelID = "gpt-6.3-astra"
 	GPT62Astra ModelID = "gpt-6.2-astra"
 	GPT62Sol   ModelID = "gpt-6.2-sol"
 	GPT61Astra ModelID = "gpt-6.1-astra"

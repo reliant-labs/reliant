@@ -107,6 +107,7 @@ import {
 } from "@/services/controlPlane/observability/issuesApi";
 import { metricCatalogRequest, metricExemplarsRequest, metricRequest, toMetricCatalog, toMetricDetail, toMetricExemplars } from "@/services/controlPlane/observability/metricsApi";
 import { obsCall } from "@/services/controlPlane/observability/obsInterceptors";
+import type { GenAIContent, GenAIContentRequest } from "@/services/controlPlane/observability/genaiContentApi";
 import { alertHistoryOf, alertsOf, listAlertHistoryRequest, listAlertsRequest, listNotificationsRequest, listSilencesRequest, notificationsOf, receiversOf, silencesOf } from "@/services/controlPlane/observability/alertingApi";
 import { alertingServiceKeys, useListAlertHistory, useListAlerts, useListNotifications, useListReceivers, useListSilences } from "@/hooks/controlplane/alerting-service-hooks_gen";
 import { useObservabilityApi, type ObservabilityContextApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
@@ -1548,5 +1549,27 @@ export function useActivity(scope: DeliveryScope | null, target: { kind?: string
     enabled: !!scope && (options.enabled ?? true),
     staleTime: 30_000,
     retry: obsRetry, retryDelay: obsRetryDelay,
+  });
+}
+
+// ── Captured GenAI content ───────────────────────────────────────────────────
+
+/**
+ * One trace's captured GenAI content in one environment (GetGenAIContent).
+ * Every read is audited server-side, so it runs only once a caller passes a
+ * request (an AI step is selected), is cached for the page's life (one read
+ * per trace, whichever of its steps is selected) and never retries on its own.
+ */
+export function useGenAIContent(req: GenAIContentRequest | null) {
+  const api = useObservabilityApi();
+  return useQuery<GenAIContent>({
+    queryKey: ["observability", "genai-content", req?.orgId ?? "", req?.envId ?? "", req?.traceId ?? ""] as const,
+    queryFn: ({ signal }) => api.getGenAIContent(req!, { signal }),
+    enabled: !!req,
+    staleTime: Infinity,
+    gcTime: 30 * 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }

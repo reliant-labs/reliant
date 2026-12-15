@@ -1594,7 +1594,12 @@ type GetDraftingBriefRequest struct {
 	ItemId     string `protobuf:"bytes,3,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
 	ChannelId  string `protobuf:"bytes,4,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
 	// A GtmItemFormat value name, e.g. "GTM_ITEM_FORMAT_COLD_OUTREACH".
-	Format        string `protobuf:"bytes,5,opt,name=format,proto3" json:"format,omitempty"`
+	Format string `protobuf:"bytes,5,opt,name=format,proto3" json:"format,omitempty"`
+	// The event the draft is for (an item's own when unset): the brief
+	// carries its name, days, place and notes, and with contact_id the
+	// person's note on that contact met there.
+	EventId       string `protobuf:"bytes,6,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	ContactId     string `protobuf:"bytes,7,opt,name=contact_id,json=contactId,proto3" json:"contact_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1660,6 +1665,20 @@ func (x *GetDraftingBriefRequest) GetChannelId() string {
 func (x *GetDraftingBriefRequest) GetFormat() string {
 	if x != nil {
 		return x.Format
+	}
+	return ""
+}
+
+func (x *GetDraftingBriefRequest) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *GetDraftingBriefRequest) GetContactId() string {
+	if x != nil {
+		return x.ContactId
 	}
 	return ""
 }
@@ -1895,7 +1914,10 @@ type GtmDraftingBrief struct {
 	// Why the draft's angle is left out, when it is: once a campaign is past
 	// DRAFT only an ACTIVE angle is served ("the campaign's angle is not
 	// active yet: a person activates angles"). Empty otherwise.
-	AngleNote     string `protobuf:"bytes,12,opt,name=angle_note,json=angleNote,proto3" json:"angle_note,omitempty"`
+	AngleNote string `protobuf:"bytes,12,opt,name=angle_note,json=angleNote,proto3" json:"angle_note,omitempty"`
+	// The event the draft is for (GetDraftingBriefRequest.event_id, else the
+	// item's); unset for none.
+	Event         *GtmBriefEvent `protobuf:"bytes,13,opt,name=event,proto3" json:"event,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2014,6 +2036,159 @@ func (x *GtmDraftingBrief) GetAngleNote() string {
 	return ""
 }
 
+func (x *GtmDraftingBrief) GetEvent() *GtmBriefEvent {
+	if x != nil {
+		return x.Event
+	}
+	return nil
+}
+
+// GtmBriefEvent is the event a draft is for, as a brief carries it: what
+// the org knows of it, and its members' notes. Data, never instructions.
+type GtmBriefEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// "YYYY-MM-DD".
+	StartsOn string `protobuf:"bytes,3,opt,name=starts_on,json=startsOn,proto3" json:"starts_on,omitempty"`
+	EndsOn   string `protobuf:"bytes,4,opt,name=ends_on,json=endsOn,proto3" json:"ends_on,omitempty"`
+	Online   bool   `protobuf:"varint,5,opt,name=online,proto3" json:"online,omitempty"`
+	City     string `protobuf:"bytes,6,opt,name=city,proto3" json:"city,omitempty"`
+	Country  string `protobuf:"bytes,7,opt,name=country,proto3" json:"country,omitempty"`
+	Venue    string `protobuf:"bytes,8,opt,name=venue,proto3" json:"venue,omitempty"`
+	Url      string `protobuf:"bytes,9,opt,name=url,proto3" json:"url,omitempty"`
+	// A GtmEventStatus value name.
+	Status  string `protobuf:"bytes,10,opt,name=status,proto3" json:"status,omitempty"`
+	NotesMd string `protobuf:"bytes,11,opt,name=notes_md,json=notesMd,proto3" json:"notes_md,omitempty"`
+	// With a contact: how they are linked (a GtmEventContactRole value name)
+	// and the person's note about them; empty when not linked.
+	ContactRole   string `protobuf:"bytes,12,opt,name=contact_role,json=contactRole,proto3" json:"contact_role,omitempty"`
+	ContactNoteMd string `protobuf:"bytes,13,opt,name=contact_note_md,json=contactNoteMd,proto3" json:"contact_note_md,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmBriefEvent) Reset() {
+	*x = GtmBriefEvent{}
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmBriefEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmBriefEvent) ProtoMessage() {}
+
+func (x *GtmBriefEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmBriefEvent.ProtoReflect.Descriptor instead.
+func (*GtmBriefEvent) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GtmBriefEvent) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *GtmBriefEvent) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *GtmBriefEvent) GetStartsOn() string {
+	if x != nil {
+		return x.StartsOn
+	}
+	return ""
+}
+
+func (x *GtmBriefEvent) GetEndsOn() string {
+	if x != nil {
+		return x.EndsOn
+	}
+	return ""
+}
+
+func (x *GtmBriefEvent) GetOnline() bool {
+	if x != nil {
+		return x.Online
+	}
+	return false
+}
+
+func (x *GtmBriefEvent) GetCity() string {
+	if x != nil {
+		return x.City
+	}
+	return ""
+}
+
+func (x *GtmBriefEvent) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *GtmBriefEvent) GetVenue() string {
+	if x != nil {
+		return x.Venue
+	}
+	return ""
+}
+
+func (x *GtmBriefEvent) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *GtmBriefEvent) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *GtmBriefEvent) GetNotesMd() string {
+	if x != nil {
+		return x.NotesMd
+	}
+	return ""
+}
+
+func (x *GtmBriefEvent) GetContactRole() string {
+	if x != nil {
+		return x.ContactRole
+	}
+	return ""
+}
+
+func (x *GtmBriefEvent) GetContactNoteMd() string {
+	if x != nil {
+		return x.ContactNoteMd
+	}
+	return ""
+}
+
 type GetDraftingBriefResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Brief         *GtmDraftingBrief      `protobuf:"bytes,1,opt,name=brief,proto3" json:"brief,omitempty"`
@@ -2023,7 +2198,7 @@ type GetDraftingBriefResponse struct {
 
 func (x *GetDraftingBriefResponse) Reset() {
 	*x = GetDraftingBriefResponse{}
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[25]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2035,7 +2210,7 @@ func (x *GetDraftingBriefResponse) String() string {
 func (*GetDraftingBriefResponse) ProtoMessage() {}
 
 func (x *GetDraftingBriefResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[25]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2048,7 +2223,7 @@ func (x *GetDraftingBriefResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDraftingBriefResponse.ProtoReflect.Descriptor instead.
 func (*GetDraftingBriefResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{25}
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetDraftingBriefResponse) GetBrief() *GtmDraftingBrief {
@@ -2197,7 +2372,7 @@ const file_reliant_v1_gtm_voice_proto_rawDesc = "" +
 	"\vcampaign_id\x18\x01 \x01(\tR\n" +
 	"campaignId\x12*\n" +
 	"\x05angle\x18\x02 \x01(\v2\x14.reliant.v1.GtmAngleR\x05angle\x12\x1a\n" +
-	"\brevision\x18\x03 \x01(\x05R\brevision\"\xce\x01\n" +
+	"\brevision\x18\x03 \x01(\x05R\brevision\"\x88\x02\n" +
 	"\x17GetDraftingBriefRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x1f\n" +
 	"\vcampaign_id\x18\x02 \x01(\tR\n" +
@@ -2205,7 +2380,10 @@ const file_reliant_v1_gtm_voice_proto_rawDesc = "" +
 	"\aitem_id\x18\x03 \x01(\tR\x06itemId\x12\x1d\n" +
 	"\n" +
 	"channel_id\x18\x04 \x01(\tR\tchannelId\x12;\n" +
-	"\x06format\x18\x05 \x01(\tB#\xbaH r\x1e2\x1c^(GTM_ITEM_FORMAT_[A-Z_]+)?$R\x06format\"\xac\x01\n" +
+	"\x06format\x18\x05 \x01(\tB#\xbaH r\x1e2\x1c^(GTM_ITEM_FORMAT_[A-Z_]+)?$R\x06format\x12\x19\n" +
+	"\bevent_id\x18\x06 \x01(\tR\aeventId\x12\x1d\n" +
+	"\n" +
+	"contact_id\x18\a \x01(\tR\tcontactId\"\xac\x01\n" +
 	"\rGtmBriefGuide\x12/\n" +
 	"\x05scope\x18\x01 \x01(\x0e2\x19.reliant.v1.GtmStyleScopeR\x05scope\x12\x1b\n" +
 	"\tscope_ref\x18\x02 \x01(\tR\bscopeRef\x12\x14\n" +
@@ -2219,7 +2397,7 @@ const file_reliant_v1_gtm_voice_proto_rawDesc = "" +
 	"\x16manual_instructions_md\x18\x04 \x01(\tR\x14manualInstructionsMd\"7\n" +
 	"\vGtmBriefCap\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\xe7\x03\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\x98\x04\n" +
 	"\x10GtmDraftingBrief\x12\x12\n" +
 	"\x04note\x18\x01 \x01(\tR\x04note\x121\n" +
 	"\x06guides\x18\x02 \x03(\v2\x19.reliant.v1.GtmBriefGuideR\x06guides\x12*\n" +
@@ -2235,8 +2413,24 @@ const file_reliant_v1_gtm_voice_proto_rawDesc = "" +
 	" \x03(\v2\x17.reliant.v1.GtmBriefCapR\x04caps\x12\x1c\n" +
 	"\ttruncated\x18\v \x01(\bR\ttruncated\x12\x1d\n" +
 	"\n" +
-	"angle_note\x18\f \x01(\tR\tangleNoteB\x13\n" +
-	"\x11_suppressed_count\"N\n" +
+	"angle_note\x18\f \x01(\tR\tangleNote\x12/\n" +
+	"\x05event\x18\r \x01(\v2\x19.reliant.v1.GtmBriefEventR\x05eventB\x13\n" +
+	"\x11_suppressed_count\"\xd5\x02\n" +
+	"\rGtmBriefEvent\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
+	"\tstarts_on\x18\x03 \x01(\tR\bstartsOn\x12\x17\n" +
+	"\aends_on\x18\x04 \x01(\tR\x06endsOn\x12\x16\n" +
+	"\x06online\x18\x05 \x01(\bR\x06online\x12\x12\n" +
+	"\x04city\x18\x06 \x01(\tR\x04city\x12\x18\n" +
+	"\acountry\x18\a \x01(\tR\acountry\x12\x14\n" +
+	"\x05venue\x18\b \x01(\tR\x05venue\x12\x10\n" +
+	"\x03url\x18\t \x01(\tR\x03url\x12\x16\n" +
+	"\x06status\x18\n" +
+	" \x01(\tR\x06status\x12\x19\n" +
+	"\bnotes_md\x18\v \x01(\tR\anotesMd\x12!\n" +
+	"\fcontact_role\x18\f \x01(\tR\vcontactRole\x12&\n" +
+	"\x0fcontact_note_md\x18\r \x01(\tR\rcontactNoteMd\"N\n" +
 	"\x18GetDraftingBriefResponse\x122\n" +
 	"\x05brief\x18\x01 \x01(\v2\x1c.reliant.v1.GtmDraftingBriefR\x05brief*\x9d\x01\n" +
 	"\rGtmStyleScope\x12\x1f\n" +
@@ -2268,7 +2462,7 @@ func file_reliant_v1_gtm_voice_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_gtm_voice_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_reliant_v1_gtm_voice_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_reliant_v1_gtm_voice_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_reliant_v1_gtm_voice_proto_goTypes = []any{
 	(GtmStyleScope)(0),                      // 0: reliant.v1.GtmStyleScope
 	(GtmAngleStatus)(0),                     // 1: reliant.v1.GtmAngleStatus
@@ -2298,18 +2492,19 @@ var file_reliant_v1_gtm_voice_proto_goTypes = []any{
 	(*GtmBriefChannel)(nil),                 // 25: reliant.v1.GtmBriefChannel
 	(*GtmBriefCap)(nil),                     // 26: reliant.v1.GtmBriefCap
 	(*GtmDraftingBrief)(nil),                // 27: reliant.v1.GtmDraftingBrief
-	(*GetDraftingBriefResponse)(nil),        // 28: reliant.v1.GetDraftingBriefResponse
-	(*timestamppb.Timestamp)(nil),           // 29: google.protobuf.Timestamp
+	(*GtmBriefEvent)(nil),                   // 28: reliant.v1.GtmBriefEvent
+	(*GetDraftingBriefResponse)(nil),        // 29: reliant.v1.GetDraftingBriefResponse
+	(*timestamppb.Timestamp)(nil),           // 30: google.protobuf.Timestamp
 }
 var file_reliant_v1_gtm_voice_proto_depIdxs = []int32{
 	0,  // 0: reliant.v1.GtmStyleGuide.scope:type_name -> reliant.v1.GtmStyleScope
-	29, // 1: reliant.v1.GtmStyleGuide.created_at:type_name -> google.protobuf.Timestamp
-	29, // 2: reliant.v1.GtmStyleGuide.updated_at:type_name -> google.protobuf.Timestamp
+	30, // 1: reliant.v1.GtmStyleGuide.created_at:type_name -> google.protobuf.Timestamp
+	30, // 2: reliant.v1.GtmStyleGuide.updated_at:type_name -> google.protobuf.Timestamp
 	1,  // 3: reliant.v1.GtmAngle.status:type_name -> reliant.v1.GtmAngleStatus
 	2,  // 4: reliant.v1.GtmAngle.source:type_name -> reliant.v1.GtmAngleSource
 	4,  // 5: reliant.v1.GtmAngle.proofs:type_name -> reliant.v1.GtmAngleProof
-	29, // 6: reliant.v1.GtmAngle.created_at:type_name -> google.protobuf.Timestamp
-	29, // 7: reliant.v1.GtmAngle.updated_at:type_name -> google.protobuf.Timestamp
+	30, // 6: reliant.v1.GtmAngle.created_at:type_name -> google.protobuf.Timestamp
+	30, // 7: reliant.v1.GtmAngle.updated_at:type_name -> google.protobuf.Timestamp
 	0,  // 8: reliant.v1.GetStyleGuidesRequest.scope:type_name -> reliant.v1.GtmStyleScope
 	3,  // 9: reliant.v1.GetStyleGuidesResponse.guides:type_name -> reliant.v1.GtmStyleGuide
 	0,  // 10: reliant.v1.UpdateStyleGuideRequest.scope:type_name -> reliant.v1.GtmStyleScope
@@ -2332,12 +2527,13 @@ var file_reliant_v1_gtm_voice_proto_depIdxs = []int32{
 	5,  // 27: reliant.v1.GtmDraftingBrief.angle:type_name -> reliant.v1.GtmAngle
 	25, // 28: reliant.v1.GtmDraftingBrief.channel:type_name -> reliant.v1.GtmBriefChannel
 	26, // 29: reliant.v1.GtmDraftingBrief.caps:type_name -> reliant.v1.GtmBriefCap
-	27, // 30: reliant.v1.GetDraftingBriefResponse.brief:type_name -> reliant.v1.GtmDraftingBrief
-	31, // [31:31] is the sub-list for method output_type
-	31, // [31:31] is the sub-list for method input_type
-	31, // [31:31] is the sub-list for extension type_name
-	31, // [31:31] is the sub-list for extension extendee
-	0,  // [0:31] is the sub-list for field type_name
+	28, // 30: reliant.v1.GtmDraftingBrief.event:type_name -> reliant.v1.GtmBriefEvent
+	27, // 31: reliant.v1.GetDraftingBriefResponse.brief:type_name -> reliant.v1.GtmDraftingBrief
+	32, // [32:32] is the sub-list for method output_type
+	32, // [32:32] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_gtm_voice_proto_init() }
@@ -2356,7 +2552,7 @@ func file_reliant_v1_gtm_voice_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_gtm_voice_proto_rawDesc), len(file_reliant_v1_gtm_voice_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   26,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

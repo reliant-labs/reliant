@@ -146,34 +146,37 @@ type getExecutor struct {
 
 func (e *getExecutor) get(_ context.Context, call httpaction.ExecutorCall) (*httpaction.Result, error) {
 	e.params = call.Params
-	return &httpaction.Result{StatusCode: 200, Data: map[string]any{"id": "gmail-msg-1", "from": e.from}}, nil
+	return &httpaction.Result{StatusCode: 200, Data: map[string]any{"id": "gmail-msg-1", "from": e.from, "message_id": " <sent@mail.gmail.com> "}}, nil
 }
 
-func TestGmailSentFrom(t *testing.T) {
+func TestGmailSentHeaders(t *testing.T) {
 	get := &getExecutor{from: "Founder <Founder@Example.com>"}
 	reg := httpaction.NewExecutorRegistry()
 	reg.MustRegister(gmail.GetExecutor, get.get)
 	g, err := email.NewGmail(email.Deps{Runner: httpaction.NewRunner(netguard.New()).WithExecutors(reg), Credentials: &fakeSource{}, Runs: ownRuns()})
 	require.NoError(t, err)
-	reader, ok := g.(gtm.SentFromReader)
-	require.True(t, ok, "Gmail reads a sent message's From back")
+	reader, ok := g.(gtm.SentHeadersReader)
+	require.True(t, ok, "Gmail reads a sent message's headers back")
 
 	run := testRun
 	run.ConnectionID = "conn-work"
-	from, err := reader.SentFrom(context.Background(), agent, run, "18c2f4a1b9e3d7f0")
+	h, err := reader.SentHeaders(context.Background(), agent, run, "18c2f4a1b9e3d7f0")
 	require.NoError(t, err)
-	assert.Equal(t, "founder@example.com", from)
+	assert.Equal(t, gtm.SentHeaders{From: "founder@example.com", MessageID: "<sent@mail.gmail.com>"}, h)
 	assert.Equal(t, "metadata", get.params["format"])
 	assert.Equal(t, "conn-work", get.params["connection"])
 
 	other := agent
 	other.UserID = "user-2"
-	_, err = reader.SentFrom(context.Background(), other, run, "18c2f4a1b9e3d7f0")
+	_, err = reader.SentHeaders(context.Background(), other, run, "18c2f4a1b9e3d7f0")
 	require.ErrorIs(t, err, email.ErrNotRunOwner)
 
+	// A From that is not one address is an error, and the Message-ID still
+	// comes back: a send with no alias keeps it.
 	get.from = "a@example.com, b@example.com"
-	_, err = reader.SentFrom(context.Background(), agent, run, "18c2f4a1b9e3d7f0")
+	h, err = reader.SentHeaders(context.Background(), agent, run, "18c2f4a1b9e3d7f0")
 	require.Error(t, err)
+	assert.Equal(t, gtm.SentHeaders{MessageID: "<sent@mail.gmail.com>"}, h)
 }
 
 // fakeRunner records an action call and answers with res.

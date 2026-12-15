@@ -1542,6 +1542,30 @@ message EnableWorkflowResponse {
 
   // One entry per declared trigger, in declaration order.
   repeated WorkflowTriggerResult results = 2;
+
+  // The secrets the workflow declares with mint: or request: that it does
+  // not have yet, each filed as a request to the organization's owners and
+  // admins once the workflow is enabled; in secret-name order. A secret the
+  // workflow already has is listed as satisfied. Empty when nothing was
+  // asked, or the enable did not succeed.
+  repeated WorkflowSecretRequest secret_requests = 3;
+}
+
+// WorkflowSecretRequest is what enabling a workflow did about one secret it
+// asks for (secrets: NAME: {mint: ...} or {request: ...}).
+message WorkflowSecretRequest {
+  string secret_name = 1;
+  // Environment is where the secret lives, as the workflow names it.
+  string environment = 2;
+  // Kind is "grant", "provide" or "mint".
+  string kind = 3;
+  // Status is "pending" (filed, or an identical request was already
+  // waiting), "satisfied" (the workflow already has what it asks for) or
+  // "failed" (message says why; the workflow is enabled all the same).
+  string status = 4;
+  // RequestId is control-plane's request id when pending.
+  string request_id = 5;
+  string message = 6;
 }
 
 // DisableWorkflowRequest is the request for DisableWorkflow.

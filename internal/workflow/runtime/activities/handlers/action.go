@@ -9,10 +9,12 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/temporal"
 	structpb "google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -20,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
+	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
 	"github.com/reliant-labs/reliant/pkg/hostedhttp"
 )
@@ -43,9 +46,25 @@ type ActionActivity struct {
 	credentials httpaction.CredentialSource
 	hosted      HostedActionExecutor
 	secrets     SecretResolver
+	// requests files a credential request when control-plane refuses a
+	// step's secret because the workflow is not on its access list; nil
+	// files none.
+	requests SecretRequestFiler
 	// server runs the reliant/ server actions (action_server.go); nil
 	// refuses them as switched off.
 	server *serveraction.Dispatcher
+	// attachments is the store a run's chat attachments are read from and
+	// saved to (CallSite.Attachments); nil leaves every call without them.
+	attachments chatattach.Store
+}
+
+// WithAttachments lets the actions a run in a chat makes read and store that
+// chat's attachments, as its owner (chatattach.ForChat). A nil store, or a
+// run with no chat, leaves the call without attachments.
+func (a *ActionActivity) WithAttachments(store chatattach.Store) *ActionActivity {
+	clone := *a
+	clone.attachments = store
+	return &clone
 }
 
 // WithSecretResolver lets an action's credential slots (an http/request header,
@@ -54,6 +73,14 @@ type ActionActivity struct {
 func (a *ActionActivity) WithSecretResolver(r SecretResolver) *ActionActivity {
 	clone := *a
 	clone.secrets = r
+	return &clone
+}
+
+// WithSecretRequests files a request to use a refused secret
+// (step_secret_requests.go). A nil filer files none.
+func (a *ActionActivity) WithSecretRequests(f SecretRequestFiler) *ActionActivity {
+	clone := *a
+	clone.requests = f
 	return &clone
 }
 
@@ -122,8 +149,16 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	if serveraction.IsRef(uses) {
 		return a.executeServer(ctx, input, uses)
 	}
-	resolved, err := a.catalog.Resolve(uses)
+	resolved, err := a.catalog.ResolveStep(uses)
 	if err != nil {
+		// An agent-only (MCP-derived) action is refused at validation; this
+		// is the backstop for a workflow saved before its integration moved
+		// to MCP. The refusal is the definition's, so it is final, as
+		// invoke_tool's unexposed-tool refusal is.
+		var agentOnly *catalog.AgentOnlyError
+		if errors.As(err, &agentOnly) {
+			return nil, stepConfigFailed(fmt.Sprintf("action node %s: %v", rtx.StepID, err))
+		}
 		return nil, fmt.Errorf("action node %s: %w", rtx.StepID, err)
 	}
 	if p := resolved.Spec.GetPlacement(); p != manifest.PlacementServer && p != manifest.PlacementAny {
@@ -178,9 +213,10 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	site := httpaction.CallSite{
 		RunID: rtx.WorkflowID, NodeID: rtx.StepID, ToolCallID: invokeToolCallID(rtx.WorkflowID, rtx.StepID, rtx.LoopNodeID, rtx.LoopIteration),
 		ActingIdentity: rtx.ActingIdentity, Automation: rtx.Automation,
+		Attachments: chatattach.ForChat(a.attachments, rtx.ChatID),
 	}
 	if len(slots) > 0 {
-		cred, failure := a.secretHeaderCredential(ctx, input, uses, slots)
+		cred, failure := a.secretHeaderCredential(ctx, input, uses, slots, stepHost(params))
 		if failure != nil {
 			return failure, nil
 		}
@@ -225,7 +261,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 
 // secretHeaderCredential resolves the secrets the step's header slots name and
 // returns the credential that writes them into the request.
-func (a *ActionActivity) secretHeaderCredential(ctx context.Context, input ActivityInput, uses string, slots []secretHeader) (httpaction.Credential, *reliantv1.ActionOutput) {
+func (a *ActionActivity) secretHeaderCredential(ctx context.Context, input ActivityInput, uses string, slots []secretHeader, host string) (httpaction.Credential, *reliantv1.ActionOutput) {
 	rtx := input.Runtime
 	fail := func(code, message string) *reliantv1.ActionOutput { return failedAction(uses, code, message) }
 	names := make([]string, 0, len(slots))
@@ -245,6 +281,7 @@ func (a *ActionActivity) secretHeaderCredential(ctx context.Context, input Activ
 		code := "failed_precondition"
 		if denied {
 			code = "permission_denied"
+			message += a.requestRefusedSecret(ctx, rtx.WorkflowID, err, host)
 		}
 		return nil, fail(code, message)
 	}
@@ -253,6 +290,14 @@ func (a *ActionActivity) secretHeaderCredential(ctx context.Context, input Activ
 		return nil, fail("invalid_argument", err.Error())
 	}
 	return cred, nil
+}
+
+// stepConfigFailed is a refusal the workflow's definition causes: no retry can
+// fix it, so it ends the run instead of pausing it, and Benign keeps a user's
+// workflow out of the ERROR log.
+func stepConfigFailed(message string) error {
+	return temporal.NewApplicationErrorWithOptions(message, activitytypes.StepConfigFailedErrType,
+		temporal.ApplicationErrorOptions{NonRetryable: true, Category: temporal.ApplicationErrorCategoryBenign})
 }
 
 func failedAction(uses, code, message string) *reliantv1.ActionOutput {

@@ -199,7 +199,7 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
           aria-invalid={percentBp === null}
           data-testid="who-percent"
         />
-        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-sm text-ink-muted">%</span>
+        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ui text-ink-muted">%</span>
       </span>
     </label>
   );
@@ -231,13 +231,13 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
                 role="radio"
                 aria-checked={who === option.value}
                 onClick={() => setWho(option.value)}
-                className={`rounded-md px-3 py-1 text-sm ${segmentTone(who === option.value)}`}
+                className={`rounded-md px-3 py-1 text-ui ${segmentTone(who === option.value)}`}
               >
                 {option.label}
               </button>
             ))}
           </div>
-          <p className="text-meta text-ink-muted">{WHO_GETS_IT.find((option) => option.value === who)?.hint}</p>
+          <p className="text-ui text-ink-muted">{WHO_GETS_IT.find((option) => option.value === who)?.hint}</p>
         </div>
 
         {who !== "everyone" && (
@@ -253,7 +253,7 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
                   </option>
                 ))}
               </select>
-              <p className="text-meta text-ink-muted">{UNIT_LABELS[draft.unit].hint}</p>
+              <p className="text-ui text-ink-muted">{UNIT_LABELS[draft.unit].hint}</p>
             </div>
             <div className="space-y-1.5">
               <label htmlFor={`${id}-eligible`} className="block text-ui font-medium text-ink">
@@ -277,7 +277,7 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
                     aria-label="Attribute"
                     className={`${FIELD} w-28 font-mono`}
                   />
-                  <span className="text-sm text-ink-muted">is one of</span>
+                  <span className="text-ui text-ink-muted">is one of</span>
                   <input
                     value={draft.values}
                     onChange={(event) => set({ values: event.target.value })}
@@ -309,11 +309,11 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
                       aria-label={`${arm.variant} share, percent`}
                       className={`${FIELD} w-16 tabular-nums`}
                     />
-                    <span className="text-sm text-ink-muted">%</span>
+                    <span className="text-ui text-ink-muted">%</span>
                   </label>
                 ))}
               </div>
-              {splitInvalid && <p className="text-meta text-danger-ink">The split adds up to {formatBp(splitTotal(draft.split))}%, not 100%.</p>}
+              {splitInvalid && <p className="text-ui text-danger-ink">The split adds up to {formatBp(splitTotal(draft.split))}%, not 100%.</p>}
             </div>
             <MetricPicker draft={draft} set={set} variants={draft.split.map((a) => a.variant)} defaultVariant={defaultVariant} />
           </div>
@@ -324,7 +324,7 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
             <Button variant="outline" size="sm" onClick={() => void saveDraft()} disabled={isBusy || audienceInvalid || splitInvalid} loading={busy === "Save draft"}>
               Save draft
             </Button>
-            <span className="text-meta text-ink-muted">
+            <span className="text-ui text-ink-muted">
               {running ? "The running version keeps its settings until you relaunch." : "Unsaved changes. Launching saves them first."}
             </span>
           </div>
@@ -375,11 +375,11 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
           </>
         )}
         {lock.readOnly ? (
-          <span className="text-meta text-ink-muted" data-testid="who-read-only">{lock.reason}</span>
+          <span className="text-ui text-ink-muted" data-testid="who-read-only">{lock.reason}</span>
         ) : (
-          actionReason && <span className="text-meta text-ink-muted">{actionReason}</span>
+          actionReason && <span className="text-ui text-ink-muted">{actionReason}</span>
         )}
-        {change.approvalRequired && !actionReason && !lock.readOnly && <span className="text-meta text-ink-muted">This environment needs a person's approval to give this to more people.</span>}
+        {change.approvalRequired && !actionReason && !lock.readOnly && <span className="text-ui text-ink-muted">This environment needs a person's approval to give this to more people.</span>}
       </div>
     </Card>
   );
@@ -390,7 +390,7 @@ function MetricPicker({ draft, set, variants, defaultVariant }: { draft: Draft; 
   return (
     <fieldset className="space-y-2">
       <legend className="text-ui font-medium text-ink">Success metric</legend>
-      <p className="text-meta text-ink-muted">The share of people in each version who do this within the window. Use an event your app already tracks.</p>
+      <p className="text-ui text-ink-muted">The share of people in each version who do this within the window. Use an event your app already tracks.</p>
       <div className="flex flex-wrap items-center gap-2">
         <input
           value={draft.metricEvent}
@@ -400,9 +400,9 @@ function MetricPicker({ draft, set, variants, defaultVariant }: { draft: Draft; 
           className={`${FIELD} w-56 font-mono`}
           data-testid="metric-event"
         />
-        <span className="text-sm text-ink-muted">where</span>
+        <span className="text-ui text-ink-muted">where</span>
         <input value={draft.metricProp} onChange={(event) => set({ metricProp: event.target.value })} placeholder="property" aria-label="Property (optional)" className={`${FIELD} w-28 font-mono`} />
-        <span className="text-sm text-ink-muted">=</span>
+        <span className="text-ui text-ink-muted">=</span>
         <input value={draft.metricPropValue} onChange={(event) => set({ metricPropValue: event.target.value })} placeholder="value" aria-label="Property value (optional)" className={`${FIELD} w-28`} />
       </div>
       <div className="flex flex-wrap items-center gap-4">

@@ -22,12 +22,38 @@ const base = {
 };
 
 describe("OAuthHelperPanel — why it is unavailable", () => {
-  it("no machine on the account: says the desktop app or CLI is needed", () => {
+  // A real user ran `reliant auth serve` from this panel believing it would
+  // connect their machine, and waited for a machine that never appeared.
+  it("no machine on the account: says the helper does NOT connect one, and links to where one is connected", () => {
     render(<OAuthHelperPanel {...base} problem="no_machine" />);
 
-    expect(screen.getByTestId("oauth-helper-problem")).toHaveTextContent(
-      /no machine is connected to your account yet.*desktop app or CLI on your computer/i,
-    );
+    const problem = screen.getByTestId("oauth-helper-problem");
+    expect(problem).toHaveTextContent(/no machine is connected to your account/i);
+    expect(problem).toHaveTextContent(/handles only the sign-in, and does not connect a machine/i);
+    const link = screen.getByTestId("oauth-helper-connect-machine");
+    expect(link).toHaveTextContent(/connect a machine/i);
+    expect(link).toHaveAttribute("href", "/settings/machines");
+  });
+
+  it("the command step says what the helper is for, whatever the problem", () => {
+    render(<OAuthHelperPanel {...base} />);
+
+    expect(screen.getByText(/handles the Claude subscription sign-in only\. It does not connect a machine/i)).toBeInTheDocument();
+  });
+
+  it("names the browser blocking localhost as a cause when the probe fails", () => {
+    const { rerender } = render(<OAuthHelperPanel {...base} problem="not_running" />);
+    expect(screen.getByTestId("oauth-helper-browser-hint")).toHaveTextContent(/browser may be blocking localhost/i);
+
+    // A machine that is not answering is not the browser's doing.
+    rerender(<OAuthHelperPanel {...base} problem="machine_offline" />);
+    expect(screen.queryByTestId("oauth-helper-browser-hint")).toBeNull();
+  });
+
+  it("only offers 'Connect a machine' when the account has none", () => {
+    render(<OAuthHelperPanel {...base} problem="not_colocated" />);
+
+    expect(screen.queryByTestId("oauth-helper-connect-machine")).toBeNull();
   });
 
   it("machine offline: says to check that it is still running", () => {
@@ -42,11 +68,13 @@ describe("OAuthHelperPanel — why it is unavailable", () => {
     expect(screen.getByTestId("oauth-helper-problem")).toHaveTextContent(/not this computer/i);
   });
 
-  it("when polling stopped, says so and points at Retry — which still works", () => {
+  it("when the server stopped being asked, says the page still watches for the helper — and Retry still works", () => {
     const onRetry = vi.fn();
     render(<OAuthHelperPanel {...base} onRetry={onRetry} problem="no_machine" stopped />);
 
-    expect(screen.getByTestId("oauth-helper-problem")).toHaveTextContent(/stopped checking automatically/i);
+    const problem = screen.getByTestId("oauth-helper-problem");
+    expect(problem).toHaveTextContent(/keeps watching for the helper/i);
+    expect(problem).not.toHaveTextContent(/stopped checking/i);
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });

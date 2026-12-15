@@ -11,7 +11,6 @@ import { speedscopeStatic } from "./vite-plugin-speedscope";
 import { preloadGeistLatin } from "./vite-plugin-preload-fonts";
 import { securityTxt } from "./vite-plugin-security-txt";
 import { otelProxy } from "./vite-plugin-otel-proxy";
-import { demoBundleGuard, demoSubstitutes } from "./vite-plugin-demo-bundle";
 import { fixtureEntryGuard } from "./vite-plugin-fixture-entry-guard";
 import { timeoutLoadFactor } from "./vitest-load";
 
@@ -98,8 +97,6 @@ const asyncUtilTimeout = intEnv("VITEST_ASYNC_UTIL_TIMEOUT_MS") ?? Math.round(te
 // deterministically (`TypeError: Cannot redefine property: location`), and the
 // fix is one line here.
 const FORKS_POOL_FILES = [
-  // Vite/esbuild requires TextEncoder and Uint8Array to share a real realm.
-  "vite-demo-target.test.ts",
   // A real node:http server and Buffers, which need the real realm too.
   "vite-plugin-otel-proxy.test.ts",
   "src/__tests__/staleChunkUnloadLoop.test.tsx",
@@ -230,10 +227,6 @@ const appConfig: ViteUserConfig = {
   // Define global constants available in the app
   define: {
     __WORKTREE_NAME__: JSON.stringify(getWorktreeName()),
-    // Which build this is: the app, or the forge demo (demoConfig below).
-    // lib/shell.ts reads it, so the demo bundle is the demo shell whatever
-    // host serves it, and the app's build drops the check entirely.
-    __WEB_TARGET__: JSON.stringify("app"),
   },
   resolve: {
     // @reliantlabs/sdk is a workspace member, built from source here: the app
@@ -520,72 +513,6 @@ const appConfig: ViteUserConfig = {
   },
 };
 
-// ── The forge demo: a second build of this package ──────────────────────────
-//
-// demo.reliantlabs.io serves the forge demo and nothing else: entry demo.html
-// → src/demoBundle/main.tsx, which mounts the demo shell's routes (demoShellRoutes.tsx).
-// It builds to dist-demo/, with demo.html published as its index.html, and
-// vite-plugin-demo-bundle.ts fails the build if a sign-in or account module
-// (DEMO_FORBIDDEN: Supabase, lib/auth, billing, Settings' account sections,
-// the app's route tree, onboarding's sign-up) reaches it. Modules with a
-// `.demo.ts` twin (lib/connect.demo.ts: every RPC to the demo's transport) are
-// replaced by it there ("DEMO TWINS" in vite-plugin-demo-bundle.ts).
-//
-//   npm run build:demo        typecheck, then this build
-//   npm run dev:demo          the dev server, every page load the demo document
-//
-// Selected by `--mode demo` or by WEB_BUILD_TARGET=demo. The variable is how
-// forge builds it: a forge frontend's build is always `npm run build` in its
-// directory, with its `env_vars` as the build's environment, so the
-// `forge-demo` frontend (control-plane deploy/kcl/lib/reliant_web.k) is this
-// package with WEB_BUILD_TARGET=demo set.
-const DEMO_HTML = "demo.html";
-
-export function isDemoBuild(mode: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  return mode === "demo" || env.WEB_BUILD_TARGET === "demo";
-}
-
-/** demo.html is the demo site's index.html: in the build's output, and for every page the dev server serves. */
-function demoDocument(): Plugin {
-  return {
-    name: "reliant:demo-document",
-    enforce: "post",
-    generateBundle(_options, bundle) {
-      const doc = bundle[DEMO_HTML];
-      if (doc) doc.fileName = "index.html";
-    },
-    configureServer(server) {
-      server.middlewares.use((req, _res, next) => {
-        const [pathname, query] = (req.url ?? "/").split("?");
-        if (req.headers.accept?.includes("text/html") && !path.extname(pathname)) {
-          req.url = `/${DEMO_HTML}${query ? `?${query}` : ""}`;
-        }
-        next();
-      });
-    },
-  };
-}
-
-function demoConfig(app: ViteUserConfig): ViteUserConfig {
-  // Not the editor's chunk: the demo has no editor.
-  const output = app.build?.rolldownOptions?.output as { codeSplitting: { groups: { name: string }[] } };
-  const groups = output.codeSplitting.groups.filter((group) => group.name !== "vendor-monaco");
-  return {
-    ...app,
-    plugins: [demoSubstitutes(), ...(app.plugins ?? []), demoDocument(), demoBundleGuard()],
-    define: { ...app.define, __WEB_TARGET__: JSON.stringify("demo") },
-    build: {
-      ...app.build,
-      outDir: "dist-demo",
-      rolldownOptions: {
-        ...app.build?.rolldownOptions,
-        input: { demo: path.resolve(__dirname, DEMO_HTML) },
-        output: { ...output, codeSplitting: { ...output.codeSplitting, groups } },
-      },
-    },
-  };
-}
-
 // ── Named same-origin APIs (forge#2669), for forge sign-in ─────────────
 //
 // /_api/@reliant → reliant-api and /_api/@cp → the control plane's
@@ -644,4 +571,4 @@ function namedApiRoutes() {
   return routes;
 }
 
-export default defineConfig(({ mode }) => (isDemoBuild(mode) ? demoConfig(appConfig) : appConfig));
+export default defineConfig(appConfig);

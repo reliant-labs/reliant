@@ -3,8 +3,7 @@
 /**
  * Whether the viewer may manage the active org's Engine apps: the nav's
  * Settings › Engine apps row (ShellNavBody → `NavCtx.features.engineApps`,
- * SettingsViewerTab) and the page itself ask this one hook. The forge
- * demo's bundle swaps it for useEngineAppsAccess.demo.ts (no sign-in there).
+ * SettingsViewerTab) and the page itself ask this one hook.
  *
  * Three things must hold, and it fails closed on each (loading, an error, no
  * org): this build has a client for ServiceAccountService (the API's

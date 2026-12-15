@@ -59,6 +59,17 @@ func (s *Service) StartChat(
 	return s.startChat(ctx, userID, msg, eventKind, nil)
 }
 
+// StartWorkflow is the in-process workflow-start seam used by RunService.
+// Unlike StartChat it admits an explicit workflow without a user turn. It is
+// not an RPC: clients cannot opt an interactive chat out of seed validation.
+func (s *Service) StartWorkflow(ctx context.Context, req *connect.Request[reliantv1.StartChatRequest]) (*connect.Response[reliantv1.StartChatResponse], error) {
+	msg := req.Msg
+	if msg.Workflow == "" || msg.GetChatId() != "" || msg.GetBuilderTest() || msg.GetCliRun() {
+		return nil, svcerr.InvalidArgument("workflow start requires a workflow and a new session")
+	}
+	return s.startChat(ctx, auth.MustGetUserID(ctx), msg, core.TriggerEventKindAgentStartRun, nil)
+}
+
 // firstUserContent is the text of the first user message, or "".
 func firstUserContent(messages []*reliantv1.InputMessage) string {
 	for _, m := range messages {

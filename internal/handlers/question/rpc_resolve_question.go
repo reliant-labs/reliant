@@ -64,24 +64,37 @@ func (s *Service) ResolveQuestion(
 	if question.Status != db.QuestionStatusPending {
 		return nil, svcerr.FailedPrecondition("question already resolved")
 	}
+	return s.resolvePending(ctx, chat, question, userID, req.Msg.Action, req.Msg.GetResponseData())
+}
 
+// resolvePending answers question, which is pending, in chat, as userID may:
+// recorded for an async ask_question node, messaged to its thread for any
+// other async question, else resolved and signalled to the run waiting on
+// it. It is ResolveQuestion's resolution and Reliant Engine's
+// (AnswerAsEndUser): the run resumes the same way whoever answered.
+func (s *Service) resolvePending(
+	ctx context.Context,
+	chat *db.Chat,
+	question *db.Question,
+	userID, action, response string,
+) (*connect.Response[reliantv1.ResolveQuestionResponse], error) {
 	// An async ask_question node's question: the node reads the answer from
 	// the row on a later run, so it is recorded and messaged to nobody — a
 	// message would restart the automation's finished chat run.
 	if question.Async && question.RecordAnswerOnly {
-		return s.recordAsyncAnswer(ctx, chat, question, userID, req.Msg.GetResponseData())
+		return s.recordAsyncAnswer(ctx, chat, question, userID, response)
 	}
 
 	// Nothing waits on an async question: its answer is a message to the
 	// thread that asked.
 	if question.Async {
-		return s.resolveAsyncQuestion(ctx, chat, question, req.Msg.GetResponseData())
+		return s.resolveAsyncQuestion(ctx, chat, question, response)
 	}
 
 	// Resolve the question in the database
 	var responseData *string
-	if req.Msg.ResponseData != nil && *req.Msg.ResponseData != "" {
-		responseData = req.Msg.ResponseData
+	if response != "" {
+		responseData = &response
 	}
 
 	if err := s.deps.Resolver.ResolveQuestion(ctx, question.ID, responseData); err != nil {
@@ -89,7 +102,7 @@ func (s *Service) ResolveQuestion(
 	}
 
 	// For "reply" action with response_data and ask_user metadata: save user message to thread
-	if req.Msg.Action == "reply" && responseData != nil && question.Metadata != nil {
+	if action == "reply" && responseData != nil && question.Metadata != nil {
 		if isAskUserQuestion(question.Metadata) {
 			if err := s.saveUserReplyMessage(ctx, question, *responseData); err != nil {
 				logging.WarnContext(ctx, "[Question] Failed to save user reply message", "error", err, "questionID", question.ID)

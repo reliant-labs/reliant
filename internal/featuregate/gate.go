@@ -106,14 +106,14 @@ const EntitledCacheTTL = 30 * time.Second
 // comes with it is "no".
 var ErrEntitlementsUnavailable = errors.New("featuregate: org entitlements unavailable")
 
-// member is authz.OrgMemberDenial over the gate's membership, bounded by
+// member is authz.OrgMembershipDenial over the gate's membership, bounded by
 // checkTimeout: so a credential bound to another org is refused here exactly
 // as it is at every org resource. err is set only for an outage (or a check
 // that ran out of time); any other refusal is (false, nil).
 func (g *gate) member(ctx context.Context, userID, orgID string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	switch err := authz.OrgMemberDenial(authz.WithMembership(ctx, g.membership), userID, orgID); {
+	switch err := authz.OrgMembershipDenial(authz.WithMembership(ctx, g.membership), userID, orgID); {
 	case err == nil:
 		return true, nil
 	case errors.Is(err, authz.ErrMembershipUnavailable):

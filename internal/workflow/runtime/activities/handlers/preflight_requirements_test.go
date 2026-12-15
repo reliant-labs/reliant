@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/temporal"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
@@ -142,4 +143,13 @@ func TestPreflightRequirementsConnectionCheck(t *testing.T) {
 	check := connectionCheck{src: conns}
 	require.ErrorContains(t, check.Check(context.Background(), "not-an-integration"), "not an integration")
 	require.ErrorContains(t, check.Check(context.Background(), "github"), "github is not connected")
+}
+
+// A `use` consumer declares no auth of its own but resolves its owner's
+// connection, so it needs a credential like an integration with auth.
+func TestPreflightNeedsCredential(t *testing.T) {
+	assert.False(t, needsCredential(nil))
+	assert.False(t, needsCredential(&reliantv1.ConnectionSpec{}))
+	assert.True(t, needsCredential(&reliantv1.ConnectionSpec{Auth: []*reliantv1.AuthMethod{{}}}))
+	assert.True(t, needsCredential(&reliantv1.ConnectionSpec{Use: &reliantv1.ConnectionUse{Integration: "google"}}))
 }

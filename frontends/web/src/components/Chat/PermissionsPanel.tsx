@@ -3,7 +3,9 @@ import { Shield } from 'lucide-react';
 import { ApprovalActions } from './ApprovalActions';
 import { ApprovalBatchConfirm } from './ApprovalBatchConfirm';
 import { ApprovalCardView } from './ApprovalCardView';
+import { ApprovalOptionActions } from './ApprovalOptionActions';
 import { ConnectionProposalCard } from './ConnectionProposalCard';
+import { SecretRequestCard } from './SecretRequestCard';
 import { asConnectionProposal, proposalDenial } from '../../lib/connectionProposal';
 import { useActiveChatId } from '../../store/chatStoreHooks';
 import {
@@ -14,7 +16,14 @@ import {
   useBatchDenyInChat,
   type Approval,
 } from '../../hooks/approval-queries';
-import { parseApprovalCard, planApprovalBatch, type ApprovalBatchPlan } from '../../lib/approvalCard';
+import {
+  groupApprovalChoices,
+  hasOptions,
+  parseApprovalCard,
+  planApprovalBatch,
+  type ApprovalBatchPlan,
+  type ApprovalChoice,
+} from '../../lib/approvalCard';
 import { cn } from '../../lib/utils';
 import { useSurface } from '../../lib/surfaceContext';
 
@@ -31,6 +40,12 @@ interface PermissionsPanelProps {
  * card's grant summary (ApprovalBatchConfirm). An activation approval in the
  * old plain-text form has no such summary, so it stays out of the batch and
  * says why (planApprovalBatch).
+ *
+ * An integration tool's approval carries options in place of Approve / Deny
+ * (Google's "Allow once" / "Always allow" / "Don't allow", Reliant's own
+ * confirmation): its card offers them (ApprovalOptionActions) and answers
+ * with the chosen value. Approve all takes such approvals only when they share
+ * one allow choice, and answers them with it.
  */
 export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps = {}) {
   const activeChatId = useActiveChatId();
@@ -61,9 +76,17 @@ export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps 
      window.navigator.userAgent.toUpperCase().includes('MAC'));
   const shortcutKey = isMac ? '⌘' : 'Ctrl';
 
+  // The approvals with options are answered with the batch's common allow
+  // value; the rest exactly as before, with no value.
   const approveTogether = useCallback((shown: ApprovalBatchPlan<Approval>) => {
-    if (chatId && shown.together.length > 0) {
-      batchApproveMutation.mutate({ requestIds: shown.together.map((a) => a.id) });
+    if (!chatId || shown.together.length === 0) return;
+    const withOptions = shown.together.filter(hasOptions);
+    const plain = shown.together.filter((a) => !hasOptions(a));
+    if (plain.length > 0) {
+      batchApproveMutation.mutate({ requestIds: plain.map((a) => a.id) });
+    }
+    if (withOptions.length > 0) {
+      batchApproveMutation.mutate({ requestIds: withOptions.map((a) => a.id), actionTaken: shown.allowValue });
     }
   }, [chatId, batchApproveMutation]);
 
@@ -101,6 +124,15 @@ export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps 
         {pendingApprovals.map((approval) => {
           // An agent's connection proposal is approved by making the
           // connection from its card (ConnectionProposalCard).
+          // A secret request is decided at control-plane by the person
+          // (SecretRequestCard), never by Approve all.
+          if (approval.secretRequest) {
+            return (
+              <li key={approval.id} className="p-4" data-testid={`approval-${approval.id}`}>
+                <SecretRequestCard card={approval.secretRequest} approvalId={approval.id} />
+              </li>
+            );
+          }
           const proposal = asConnectionProposal(approval);
           if (proposal) {
             return (
@@ -119,8 +151,12 @@ export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps 
               approval={approval}
               apartReason={apartReason.get(approval.id)}
               shortcutKey={!batch && plan.together[0]?.id === approval.id ? shortcutKey : undefined}
-              onApprove={() => approveOne.mutate({ requestId: approval.id })}
-              onDeny={() => denyOne.mutate({ requestId: approval.id })}
+              onApprove={(option) =>
+                approveOne.mutate(option ? { requestId: approval.id, actionTaken: option.value } : { requestId: approval.id })
+              }
+              onDeny={(option) =>
+                denyOne.mutate(option ? { requestId: approval.id, actionTaken: option.value } : { requestId: approval.id })
+              }
             />
           );
         })}
@@ -177,28 +213,42 @@ function ApprovalItem({
   /** Why this approval is not in Approve all, when it is not. */
   apartReason?: string;
   shortcutKey?: string;
-  onApprove: () => void;
-  onDeny: () => void;
+  /** Approve, with the chosen option when the approval has options. */
+  onApprove: (option?: ApprovalChoice) => void;
+  /** Deny, with the chosen option when the approval has options and one was chosen. */
+  onDeny: (option?: ApprovalChoice) => void;
 }) {
   const surface = useSurface();
   const card = parseApprovalCard(approval.title);
   const subject = card.lead || "this request";
+  const choices = groupApprovalChoices(approval.options);
   return (
     <li className="space-y-3 p-4" data-testid={`approval-${approval.id}`}>
       {card.grantsPower && (
         <p className="text-ui font-medium text-warning-ink">Grants an automation standing power: read it before you approve.</p>
       )}
       {apartReason && <p className="text-ui text-warning-ink">{apartReason}</p>}
-      <ApprovalCardView title={approval.title} />
+      <ApprovalCardView title={approval.title} bodyMarkdown={approval.bodyMarkdown} />
       <div className={cn("flex", surface === "desktop" ? "justify-end" : "w-full")}>
-        <ApprovalActions
-          compact={surface === "desktop"}
-          onApprove={onApprove}
-          onDeny={onDeny}
-          shortcutKey={shortcutKey}
-          approveName={`Approve: ${subject}`}
-          denyName={`Deny: ${subject}`}
-        />
+        {choices ? (
+          <ApprovalOptionActions
+            groups={choices}
+            compact={surface === "desktop"}
+            onAllow={onApprove}
+            onDeny={onDeny}
+            shortcutKey={shortcutKey}
+            subject={subject}
+          />
+        ) : (
+          <ApprovalActions
+            compact={surface === "desktop"}
+            onApprove={() => onApprove()}
+            onDeny={() => onDeny()}
+            shortcutKey={shortcutKey}
+            approveName={`Approve: ${subject}`}
+            denyName={`Deny: ${subject}`}
+          />
+        )}
       </div>
     </li>
   );

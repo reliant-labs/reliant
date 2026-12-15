@@ -18,7 +18,7 @@ import { DASHBOARD_GROUPS } from "./components/Forge/Observability/Dashboards/da
 import { COMPARE_MODES, REFRESH_INTERVALS } from "./components/Forge/Observability/Dashboards/dashboardModel";
 import { RELEASE_TABS, STATUS_FILTERS } from "./components/Forge/Releases/releaseModel";
 import { OVERVIEW_KIND_FILTERS, OVERVIEW_STATUS_FILTERS, WORKLOAD_TABS } from "./components/Forge/Workloads/workloadModel";
-import { ALERTS_TABS, OBS_VIEWS, type ObsSearch } from "./components/Forge/Observability/obsSearch";
+import { AI_GROUPINGS, ALERTS_TABS, OBS_VIEWS, type ObsSearch } from "./components/Forge/Observability/obsSearch";
 import { isBucketName, isSendableKey, MAX_TOKEN_LENGTH, type StorageSearch } from "./components/Forge/Storage/storageUrl-model";
 import { DATA_PAGE_SIZES, MAX_OFFSET, type DataSearch } from "./components/Forge/Data/dataUrl-model";
 import type { VulnSearch } from "./components/Forge/Security/vulnModel";
@@ -28,6 +28,8 @@ import { FLAKY_STATE_FILTERS, type FlakySearch } from "./components/Forge/Tests/
 import { HEALTH_WINDOWS } from "./services/controlPlane/observability/deliveryTypes";
 import { ISSUE_PLATFORMS, ISSUE_SORTS } from "./services/controlPlane/observability/issuesTypes";
 import { RANGE_PRESETS } from "./services/controlPlane/observability/window";
+import { RUNBOOK_KINDS, RUNBOOK_TRUSTS } from "./services/controlPlane/observability/runbooksTypes";
+import type { RunbooksSearch } from "./components/Forge/Observability/Runbooks/runbookModel";
 
 // The onboarding journey's active step lives in the URL as
 // `?tour=<journey>:<step>` (grammar: components/Onboarding/tourParam.ts) —
@@ -410,6 +412,11 @@ export const SETTINGS_SECTION_IDS = [
   // for an admin or owner of an org holding the `service_accounts` entitlement
   // (hooks/useEngineAppsAccess.ts). Route: /settings/engine-apps.
   "engine-apps",
+  // The features the active org's owners and admins turn on themselves
+  // (GTM, on a deployment with GTM_ALL_ORGS: GtmService.SetGtmOrgEnabled).
+  // Cloud-only, beside Members, and listed only where the deployment offers
+  // a switch (Gtm/shared/orgEnablement.ts). Route: /settings/org-features.
+  "org-features",
   // The GitHub App installations linked to the active org (control-plane
   // OrganizationService's GitHub App rpcs, docs/design/org-sharing.md §7.1):
   // what lets the org's automations act as the App's bot and its
@@ -966,6 +973,7 @@ export const obsSearchShape = {
   be: z.string().max(256).optional().catch(undefined),
   build: z.string().max(256).optional().catch(undefined),
   cursor: z.array(z.string()).optional().catch(undefined),
+  aiBy: z.enum(AI_GROUPINGS).optional().catch(undefined),
 };
 
 /** Every ObsSearch key has a schema entry and vice versa (the launchPlan drift guard, for the same reason). */
@@ -1063,6 +1071,31 @@ export const forgeConsoleDashboardsSearchSchema = z.object({
   owner: z.string().optional().catch(undefined),
   // Several projects in the shell (U6c): which apps' dashboards the org-wide list shows.
   apps: z.array(z.string()).optional().catch(undefined),
+});
+
+/**
+ * Observability › Runbooks (Observability/Runbooks/runbookModel.ts
+ * RunbooksSearch): the index's text, kind and trust filters, or one binding
+ * (`alert`, `service`, `issue`) whose pages it lists. An alert's runbook_url
+ * is `…/observability/runbooks?alert=<rule id>&env=<env>`; `env` is the scope.
+ */
+export const forgeConsoleRunbooksSearchSchema = z.object({
+  env: envScopeParam,
+  q: z.string().optional().catch(undefined),
+  kind: z.enum(RUNBOOK_KINDS).optional().catch(undefined),
+  trust: z.enum(RUNBOOK_TRUSTS).optional().catch(undefined),
+  alert: z.string().optional().catch(undefined),
+  service: z.string().optional().catch(undefined),
+  issue: z.string().optional().catch(undefined),
+});
+
+export type _RunbooksSchemaCoversSearch = AssertNoDrift<Exclude<keyof RunbooksSearch, keyof z.output<typeof forgeConsoleRunbooksSearchSchema>>>;
+export type _RunbooksSearchCoversSchema = AssertNoDrift<Exclude<Exclude<keyof z.output<typeof forgeConsoleRunbooksSearchSchema>, "env">, keyof RunbooksSearch>>;
+
+/** One runbook page: an earlier revision to read (`rev`). */
+export const forgeConsoleRunbookSearchSchema = z.object({
+  env: envScopeParam,
+  rev: z.string().optional().catch(undefined),
 });
 
 /**

@@ -22,6 +22,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 )
@@ -112,6 +113,28 @@ type Options struct {
 	// of one run reads one definition tree. A pin that is no longer stored
 	// fails closed.
 	CatalogPin string
+}
+
+// ChatOptions is the part of a run's Options its chat decides: whose
+// workflows, in which project, on which machine, and with which precedence. It
+// is the one place those rules live: the runtime's workflow load and the
+// connection grants' digest both resolve through it, so a digest computed
+// for a run is of the definitions that run loads. CatalogPin is the caller's.
+func ChatOptions(chat *core.Chat) Options {
+	o := Options{
+		UserID:    chat.UserID,
+		ProjectID: chat.ProjectID,
+		// The chat's origin, not its trigger id: deleting the trigger clears
+		// the id, and must not switch a running automation to account-first.
+		ProjectFirst: chat.Origin == core.ChatOriginAutomation,
+	}
+	if chat.LaunchKind == string(core.TriggerEventKindBuilderTest) && chat.WorkflowName != nil {
+		o.DraftRoot = *chat.WorkflowName
+	}
+	if !chat.NoMachine && chat.ActiveDaemonID != nil {
+		o.DaemonID = *chat.ActiveDaemonID
+	}
+	return o
 }
 
 // PinnedStore reads the catalog a run pinned at its start. found is false

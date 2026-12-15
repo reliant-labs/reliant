@@ -78,6 +78,10 @@ func TestMapChatUpdateToRunEvent(t *testing.T) {
 			want: core.RunLogApprovalDecided, payloads: map[string]any{"status": "approved", "approval_type": float64(1)}},
 		{name: "approval expired", typ: appr, data: `{"id":"ap","status":"expired"}`, want: core.RunLogApprovalDecided},
 		{name: "approval denied", typ: appr, data: `{"id":"ap","status":"denied"}`, want: core.RunLogApprovalDecided},
+		{name: "approval decided by an Engine end user", typ: appr,
+			data: `{"id":"ap","status":"approved","decided_by":{"kind":"end_user","end_user_id":"eu-1","via_app_user_id":"svc-1"}}`,
+			want: core.RunLogApprovalDecided, payloads: map[string]any{"decided_by": map[string]any{
+				"kind": "end_user", "end_user_id": "eu-1", "via_app_user_id": "svc-1"}}},
 
 		{name: "question pending", typ: q, data: `{"question_id":"q1","workflow_id":"wf","thread_id":"th","step_id":"ask","status":"pending"}`,
 			want: core.RunLogQuestionAsked, wf: "wf", payloads: map[string]any{"question_id": "q1", "node_id": "ask"}},
@@ -88,6 +92,8 @@ func TestMapChatUpdateToRunEvent(t *testing.T) {
 
 		{name: "tool executing", typ: tool, data: `{"update_type":4,"tool_call_id":"toolu_1","tool_name":"shell","status":"executing"}`,
 			want: core.RunLogToolCalled, payloads: map[string]any{"tool_call_id": "toolu_1", "tool_name": "shell"}},
+		{name: "integration tool executing names its connection", typ: tool, data: `{"update_type":4,"tool_call_id":"toolu_2","tool_name":"github__user_get","status":"executing","connection_id":"conn_org_1"}`,
+			want: core.RunLogToolCalled, payloads: map[string]any{"tool_call_id": "toolu_2", "connection_id": "conn_org_1"}},
 		{name: "tool completed is no event", typ: tool, data: `{"tool_call_id":"toolu_1","tool_name":"shell","status":"completed"}`},
 		{name: "tool pending is no event", typ: tool, data: `{"tool_call_id":"toolu_1","tool_name":"shell","status":"pending"}`},
 

@@ -2,9 +2,14 @@
 package db
 
 import (
+	"context"
+	"database/sql/driver"
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // The harness's contract: every test gets a database of its own, in every
@@ -103,3 +108,45 @@ func TestTestDBSupplyHandsOutOwnDatabasesAndLeavesNoneBehind(t *testing.T) {
 		}
 	}
 }
+
+// A test database's pool waits out a server that is out of connection slots
+// (SQLSTATE 53300) and fails at once on any other connect error.
+func TestTestPoolWaitsOutTooManyClients(t *testing.T) {
+	t.Parallel()
+	full := &pgconn.PgError{Code: "53300", Message: "sorry, too many clients already"}
+
+	c := &scriptedConnector{errs: []error{full, full}}
+	if _, err := (tooManyClientsConnector{Connector: c}).Connect(context.Background()); err != nil {
+		t.Fatalf("Connect after two refusals: %v, want a connection", err)
+	}
+	if c.calls != 3 {
+		t.Fatalf("Connect dialed %d times, want 3", c.calls)
+	}
+
+	other := &pgconn.PgError{Code: "28P01", Message: "password authentication failed"}
+	c = &scriptedConnector{errs: []error{other}}
+	if _, err := (tooManyClientsConnector{Connector: c}).Connect(context.Background()); !errors.Is(err, other) {
+		t.Fatalf("Connect error = %v, want %v unretried", err, other)
+	}
+	if c.calls != 1 {
+		t.Fatalf("Connect dialed %d times, want 1", c.calls)
+	}
+}
+
+// scriptedConnector fails each Connect with the next of errs, then succeeds.
+type scriptedConnector struct {
+	errs  []error
+	calls int
+}
+
+func (c *scriptedConnector) Connect(context.Context) (driver.Conn, error) {
+	c.calls++
+	if len(c.errs) > 0 {
+		err := c.errs[0]
+		c.errs = c.errs[1:]
+		return nil, err
+	}
+	return nil, nil
+}
+
+func (c *scriptedConnector) Driver() driver.Driver { return nil }

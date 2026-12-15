@@ -100,7 +100,7 @@ func (a *ExecuteToolsActivity) persistToolMedia(ctx context.Context, tec *toolEx
 	shown := make(map[string]string, len(attachmentIDs)+len(parts))
 	for _, id := range attachmentIDs {
 		att, err := a.repo.GetAttachment(ctx, id)
-		if err != nil || att == nil || !authz.CanAccessPersonal(userID, att.UserID) {
+		if err != nil || att == nil || !authz.CanAccessPersonal(ctx, userID, att.UserID) {
 			logging.WarnContext(ctx, "[ExecuteTools] Dropping a tool-reported attachment id the chat's user does not own",
 				"chat_id", tec.getChatID(), "tool", tec.toolName, "tool_call_id", tec.toolCallID,
 				"attachment_id", id, "error", err)

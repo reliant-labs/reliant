@@ -170,8 +170,18 @@ func (s *canProbeServer) history(id, runID string) *historypb.History {
 	return h
 }
 
+// replayCANProbe replays h with deadlock detection off, as replaytest does.
+// The replayer's fixed 1s timeout is no bound for 10k SideEffects replayed
+// under -race on a loaded box: it trips, the replay returns while the
+// abandoned workflow goroutine keeps running, and the SDK's cleanup of that
+// run races it (a DATA RACE in the release gate). It would also satisfy the
+// require.Error on the unversioned replay for the wrong reason. `go test`'s
+// own timeout still bounds a genuine hang.
 func replayCANProbe(h *historypb.History, pressure canPressureFunc) error {
-	r := worker.NewWorkflowReplayer()
+	r, err := worker.NewWorkflowReplayerWithOptions(worker.WorkflowReplayerOptions{DisableDeadlockDetection: true})
+	if err != nil {
+		return err
+	}
 	r.RegisterWorkflowWithOptions(canProbe(pressure), workflow.RegisterOptions{Name: canProbeWorkflowName})
 	return r.ReplayWorkflowHistory(tlog.NewStructuredLogger(slog.New(slog.NewTextHandler(io.Discard, nil))), h)
 }

@@ -35,11 +35,13 @@ func TestGetGtmThread_RendersTheStoredThreadAsUntrustedText(t *testing.T) {
 			c := *item
 			return &c, nil
 		},
-		ListEmailMessagesFunc: func(_ context.Context, org, id string, _ int) ([]*store.GtmEmailMessage, error) {
+		ListThreadMessagesFunc: func(_ context.Context, org, threadID string, _ int) ([]*store.GtmEmailMessage, error) {
+			require.Equal(t, gtmTestOrg, org)
+			require.Equal(t, item.GmailThreadID, threadID)
 			return []*store.GtmEmailMessage{
-				{ID: "m1", OrgID: org, ItemID: id, GmailMessageID: "g1", Direction: string(gtm.EmailOutbound), FromAddr: "me@acme.dev",
+				{ID: "m1", OrgID: org, ItemID: item.ID, GmailMessageID: "g1", Direction: string(gtm.EmailOutbound), FromAddr: "me@acme.dev",
 					ToAddrs: []string{"ann@example.com"}, Subject: "News", BodyText: &body, SentAt: sentAt, IngestedVia: string(gtm.IngestedViaSend)},
-				{ID: "m2", OrgID: org, ItemID: id, GmailMessageID: "g2", Direction: string(gtm.EmailInbound), FromAddr: "Ann `x` <ann@example.com>",
+				{ID: "m2", OrgID: org, ItemID: item.ID, GmailMessageID: "g2", Direction: string(gtm.EmailInbound), FromAddr: "Ann `x` <ann@example.com>",
 					Subject: "Re: News\nBcc: all", Snippet: "Thanks!", BodyText: &reply, SentAt: sentAt.Add(time.Hour), IngestedVia: string(gtm.IngestedViaFetch)},
 			}, nil
 		},

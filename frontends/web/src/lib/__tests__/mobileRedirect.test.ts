@@ -189,7 +189,7 @@ describe('mobilePathFor', () => {
   })
 
   it('opens billing on the App hosting card for a hosting link, with the org it was for', () => {
-    // "Set up hosting billing" after creating an org, a deploy queued on billing.
+    // "Set up Reliant Cloud billing" after creating an org, a deploy queued on billing.
     expect(mobilePathFor('/settings/billing', 'tab=hosting&org=org-b')).toBe(
       '/m/settings?section=billing&tab=hosting&org=org-b',
     )

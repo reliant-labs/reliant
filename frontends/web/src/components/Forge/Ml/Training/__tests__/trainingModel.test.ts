@@ -13,6 +13,7 @@ import {
   MlCostCategory,
   MlEventKind,
   MlEventSchema,
+  MlRunSchema,
   MlSubjectKind,
   type GetMlRunRequest,
   type ListMlExperimentsRequest,
@@ -58,6 +59,34 @@ describe("the list", () => {
     // 24h: v3 sft a3 ran the whole day on 64 H100s; the sweep and eval-periodic add a little.
     expect(k.gpuHours24h).toBeGreaterThan(24 * 64);
     expect(k.usd24h).toBeGreaterThan(24 * 64 * 2.85);
+  });
+
+  it.each([
+    { name: "mixed pricing in the window", old: false, firstPriced: true, secondPriced: false, expectedHours: 2, expectedUsd: Number.NaN },
+    { name: "only an old attempt priced", old: true, firstPriced: true, secondPriced: false, expectedHours: 1, expectedUsd: Number.NaN },
+    { name: "an unpriced attempt outside the window", old: true, firstPriced: false, secondPriced: true, expectedHours: 1, expectedUsd: 3 },
+    { name: "all contributing attempts priced", old: false, firstPriced: true, secondPriced: true, expectedHours: 2, expectedUsd: 6 },
+  ])("requires pricing for every contributing attempt: $name", ({ old, firstPriced, secondPriced, expectedHours, expectedUsd }) => {
+    const hour = 3600_000;
+    const inventory = create(MlRunSchema, {
+      phases: [{
+        attempts: [
+          {
+            worldSize: 1,
+            cost: { priced: firstPriced, gpuHours: 1, usd: firstPriced ? 3 : 0 },
+            spans: [{ state: "running", start: timestampFromMs(NOW - (old ? 26 : 2) * hour), end: timestampFromMs(NOW - (old ? 25 : 1) * hour) }],
+          },
+          {
+            worldSize: 1,
+            cost: { priced: secondPriced, gpuHours: 1, usd: secondPriced ? 3 : 0 },
+            spans: [{ state: "running", start: timestampFromMs(NOW - hour) }],
+          },
+        ],
+      }],
+    });
+    const k = listKpis([inventory], NOW);
+    expect(k.gpuHours24h).toBe(expectedHours);
+    expect(k.usd24h).toBe(expectedUsd);
   });
 
   it("filters by experiment and searches names, tags and params", () => {
