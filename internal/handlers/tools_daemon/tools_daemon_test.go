@@ -34,7 +34,7 @@ import (
 // repo exercises the in-memory routing alone.
 func newTestService(repo Repository, checkouts ...MachineCheckouts) *Service {
 	var co MachineCheckouts = &MockMachineCheckouts{}
-	deps := Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo, Access: projectaccesstest.For(repo)}
+	deps := Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo, Access: projectaccesstest.For(repo), Catalogs: &MockMachineCatalogs{}}
 	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
 		// A real repository also gets the stores over its database, as the
 		// composition root wires them; a fake gets none, so the writes it
@@ -61,9 +61,8 @@ func newTestService(repo Repository, checkouts ...MachineCheckouts) *Service {
 		if deps.Installs == nil {
 			deps.Installs = noInstalls()
 		}
-		deps.Catalogs, _ = repo.(MachineCatalogs)
-		if deps.Catalogs == nil {
-			deps.Catalogs = &MockMachineCatalogs{}
+		if c, ok := repo.(MachineCatalogs); ok {
+			deps.Catalogs = c
 		}
 		if deps.Refetch == nil {
 			deps.Refetch = &MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }}
