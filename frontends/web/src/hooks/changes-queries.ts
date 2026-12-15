@@ -192,3 +192,38 @@ export function useRememberChange() {
   const queryClient = useQueryClient();
   return (change: ChangeMessage | undefined) => rememberChange(queryClient, change);
 }
+
+/** ListChanges names at most this many projects in one list. */
+export const CHANGES_MAX_PROJECTS = 50;
+
+/**
+ * Several apps' changes as ONE list (the blended Experiments page): every
+ * page of ListChanges over `projects` (ListChangesRequest.projects,
+ * control-plane#4015), as useChanges reads one app's, each change naming its
+ * app (Change.project). Sent sorted, at most CHANGES_MAX_PROJECTS (`tooMany`
+ * past it, and nothing is fetched). A server from before #4015 ignores
+ * `projects` and lists the org's changes with no project on any: the answer
+ * is held to the named apps here, so that server shows none rather than
+ * another app's. `orgId` null or no project: nothing is fetched.
+ */
+export function useChangesAcross(orgId: string | null, projects: readonly string[]) {
+  const named = [...new Set(projects)].sort();
+  const tooMany = named.length > CHANGES_MAX_PROJECTS;
+  const req = listChangesRequest({ orgId: orgId ?? "", projects: named });
+  const keep = named.join("\u0000");
+  const select = useMemo(() => {
+    const allowed = new Set(keep ? keep.split("\u0000") : []);
+    return (resp: ListChangesResponse) => {
+      const every = everyChange(resp);
+      return { ...every, changes: every.changes.filter((change) => allowed.has(change.project ?? "")) };
+    };
+  }, [keep]);
+  const query = useQuery({
+    queryKey: changesServiceKeys.listChanges(req),
+    queryFn: ({ signal }) => readEveryPage(req, signal),
+    enabled: !!orgId && !tooMany && named.length > 0,
+    staleTime: 15_000,
+    select,
+  });
+  return { ...query, tooMany };
+}

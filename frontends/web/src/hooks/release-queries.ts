@@ -18,14 +18,16 @@
  */
 
 import type { QueryClient, QueryFunction } from "@tanstack/react-query";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { DeployAttemptState } from "@/gen/controlplane/controlplane/v1/deploy_pb";
-import { GetDeployReleaseResponseSchema, type GetDeployReleaseResponse } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
+import { DeployService, GetDeployReleaseResponseSchema, type GetDeployReleaseResponse } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { deployServiceKeys, deployServiceQueries } from "@/hooks/controlplane/deploy-service-hooks_gen";
+import { connectClient } from "@/lib/connect";
 import { orgQueryEnabled, orgRequest, requestOrgOfKey, useOrgScope, withOrgFailure } from "@/lib/orgScope";
+import { useClient } from "@/lib/transportScope";
 import { DEPLOY_RUN_LIST_LIMIT, toDeployRunDetail, toDeployRuns } from "@/services/forge/deployAttempts";
 import {
   PROMOTIONS_PAGE,
@@ -36,7 +38,9 @@ import {
   toProjectReleases,
   toReleaseComparison,
   toReleasePromotions,
+  toReleaseRecord,
   type ReleasePromotion,
+  type ReleaseRecord,
   type ReleaseRollout,
 } from "@/services/forge/releases";
 
@@ -254,4 +258,57 @@ export function usePromotionBundle(environmentId: string | null, bundleId: strin
       org,
     ),
   );
+}
+
+/** ListReleases names at most this many projects in one timeline. */
+export const RELEASES_MAX_PROJECTS = 50;
+
+/** One page of the timeline across projects: its releases, and the cursor of the next (empty: the last page). */
+export interface ReleasesAcrossPage {
+  releases: ReleaseRecord[];
+  next: string;
+}
+
+/**
+ * Several projects' releases as ONE newest-first timeline (the blended
+ * Releases page), paged by the server's keyset cursor (ListReleases.projects
+ * + before_release_id, control-plane#4015). `projects` is sorted and sent
+ * once each, so the same set is one cache entry whatever the shell's order.
+ *
+ * Only the named projects' releases are kept: the pre-project releases the
+ * server lists once (project "") belong to no app, and a server from before
+ * #4015 ignores `projects` and answers every project's releases with no
+ * cursor (one page), which the same filter holds to the named ones. More than
+ * one read names is `tooMany`, and nothing is fetched. Keyed under
+ * listReleases' generated scope (plus a `pages` segment: this entry holds
+ * pages), so a promote's invalidation (invalidateReleaseReadsInOrg) refetches
+ * it too.
+ */
+export function useReleasesAcross(projects: readonly string[]) {
+  const org = useOrgScope();
+  // The nearest TransportScope's client (a fixture pack, a test), else the app's: what the generated hooks read too.
+  const client = useClient(DeployService, connectClient(DeployService));
+  const named = [...new Set(projects)].sort();
+  const tooMany = named.length > RELEASES_MAX_PROJECTS;
+  const req = orgRequest({ limit: RELEASE_LIST_LIMIT, projects: named }, org.orgId);
+  const query = useInfiniteQuery(
+    withOrgFailure(
+      {
+        queryKey: [...deployServiceKeys.listReleases(req), "pages"],
+        queryFn: async ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }): Promise<ReleasesAcrossPage> => {
+          const res = await client.listReleases(pageParam ? { ...req, beforeReleaseId: pageParam } : req, { signal });
+          const keep = new Set(named);
+          const releases = (res.releases ?? []).map(toReleaseRecord).filter((release) => release.version !== "" && keep.has(release.project));
+          return { releases, next: res.nextBeforeReleaseId ?? "" };
+        },
+        initialPageParam: "",
+        getNextPageParam: (last: ReleasesAcrossPage) => last.next || undefined,
+        enabled: named.length > 0 && !tooMany && orgQueryEnabled(org),
+        staleTime: 15_000,
+        retry: forgeRetry,
+      },
+      org,
+    ),
+  );
+  return { ...query, tooMany };
 }

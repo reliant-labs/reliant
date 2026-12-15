@@ -18,7 +18,7 @@
  *          (OrgDashboards).
  */
 
-import { lazy, Suspense, useCallback, useMemo } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo } from "react";
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import { Activity } from "lucide-react";
 
@@ -30,8 +30,9 @@ import { useOrgEnvironments } from "@/hooks/apps-queries";
 import { isChunkLoadError, staleChunkModule } from "@/lib/lazyRoute";
 
 import { carriedOrgSearch, OBS_NAV_LABELS, orgPageOf, orgPath, withSearch, type OrgPage } from "../Console/paths";
+import { ENV_ALL } from "../Console/envScope";
 import { useSeveralApps } from "../Console/severalProjects";
-import { orgPlaceOf } from "../Observability/obsPlace";
+import { orgEnvName, orgPlaceOf } from "../Observability/obsPlace";
 import type { ObsNavigate, ObsSearch } from "../Observability/obsSearch";
 import { CloudNotice } from "../SourceNotices";
 import { OrgDashboards } from "./OrgDashboards";
@@ -75,6 +76,20 @@ export function OrgObservabilityPage() {
     return orgPlaceOf(chosen ? envs.filter((env) => chosen.has(env.project)) : envs);
   }, [data, chosenKey]);
   const place = useMemo(() => ({ kind: "org" as const, environments, apps }), [environments, apps]);
+
+  // An app console's environment scope, carried here by its hand-over (Console/severalProjects.tsx
+  // ToOrgObservability): the environment of that name in every app on the page, as the panel's own
+  // `envs` filter, which an explicit `envs` wins over. `all` is no filter. The key then leaves the URL.
+  const carriedEnv = typeof search.env === "string" ? search.env : undefined;
+  useEffect(() => {
+    if (carriedEnv === undefined || orgEnvs.isLoading) return;
+    const named = carriedEnv === ENV_ALL ? [] : environments.filter((env) => env.name === orgEnvName(env.project ?? "", carriedEnv)).map((env) => env.name);
+    void navigate({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({ ...prev, env: undefined, envs: prev.envs ?? (named.length ? named : undefined) }),
+      replace: true,
+    } as never);
+  }, [carriedEnv, orgEnvs.isLoading, environments, navigate]);
 
   const obsSearch = useMemo<ObsSearch>(
     () => ({ ...(carriedOrgSearch(search) as ObsSearch), view: view ?? undefined }),
@@ -132,7 +147,7 @@ export function OrgObservabilityPage() {
       </div>
     );
   } else if (page.kind === "obs-view" && page.view === "dashboards") {
-    body = <OrgDashboards environments={environments} />;
+    body = <OrgDashboards environments={environments} apps={chosenKey === null ? undefined : (several?.apps ?? [])} />;
   } else if (page.kind === "obs-view" && page.view === "metrics") {
     body = (
       <Suspense fallback={loading}>

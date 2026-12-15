@@ -56,7 +56,7 @@ function Frame({ children }: { children: ReactNode }) {
 
 export function StoragePage() {
   const several = useSeveralApps();
-  if (several) return <StorageAcrossProjects apps={several.apps} />;
+  if (several) return <StorageAcrossProjects apps={several.apps} mode={several.mode} />;
   return <ProjectStoragePage />;
 }
 
@@ -102,7 +102,7 @@ function ProjectStoragePage() {
               <ProjectEmptyCtaRow deploy={<DeployWithAgentButton env={null} />} learn="storage" testId="storage-empty-cta" />
             </>
           ) : (
-            <BucketTable showProject={false}>
+            <BucketTable showApp={false}>
               {recorded.map((candidate) => (
                 <EnvBucketRows key={candidate.name} envId={candidate.live!.id} envName={candidate.name} href={(bucket) => href({ kind: "storage" }, { env: candidate.name, bucket })} />
               ))}
