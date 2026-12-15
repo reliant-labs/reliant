@@ -1,7 +1,7 @@
 -- forge:backward-compatible — new tables only; older releases never read them
 
 -- Migration: gtm_ads
--- Created: 2026-12-15T05:16:22Z
+-- Created: 2026-12-15T22:49:43Z
 --
 -- GTM ads (research/gtm/phase4/design-mcp-approval-and-ads.md §3): an ad is
 -- an AD item (gtm_items, format GTM_ITEM_FORMAT_AD) plus the platform spec
