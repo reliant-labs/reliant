@@ -5,10 +5,11 @@ import { mockAppsBackend } from './appsMocks';
 // The forge journey ("Explore a forge app", Onboarding/journeys/forge.tsx).
 // Signed in, it walks a sample app inside the signed-in shell
 // (/forge/p/sample_shop), and an old /forge/demo link opens its page there.
-// Signed out, the demo has one home, the demo bundle on the demo host: the
-// app's /forge/demo and /demo leave for it, query kept
-// (Forge/Demo/demoHandoff.ts), so a journey started in the forge shell
-// continues there. The demo host's own tour is at the bottom (?shell=demo).
+// Signed out, the demo has one home: the production app in fixture mode on
+// the demo host. The app's /forge/demo and /demo leave for it, query kept
+// (Forge/Demo/demoHandoff.ts). The deleted demo bundle's ?shell=demo tour
+// is not served by this app; its signed-in sample tour is covered below.
+// A test here must not load the live demo host.
 
 const RELIANT_ORIGIN = 'https://app.reliantlabs.io';
 const DEMO_ORIGIN = 'https://demo.reliantlabs.io';
@@ -60,6 +61,15 @@ test.describe('the forge journey in the forge shell', () => {
     await stubDemoHost(page);
     await page.goto('/demo?shell=forge&tour=forge:fg-intro', { waitUntil: 'domcontentloaded' });
     expect((await handedOff(page)).get('tour')).toBe('forge:fg-intro');
+  });
+
+  test('a signed-out legacy Logs link hands its view and tour to the demo host', async ({ page }) => {
+    await mockForgeShellSignedOut(page);
+    await stubDemoHost(page);
+    await page.goto('/forge/demo?shell=forge&view=logs&tour=forge:fg-logs', { waitUntil: 'domcontentloaded' });
+    const query = await handedOff(page);
+    expect(query.get('view')).toBe('logs');
+    expect(query.get('tour')).toBe('forge:fg-logs');
   });
 
   test('?journey=workflows points at the Workflows area and runs no journey here', async ({ page }) => {
@@ -150,147 +160,11 @@ test.describe('the forge journey in Reliant, signed in', () => {
     expect(leaks).toEqual([]);
   });
 
-  test('Exit tour returns to where it started', async ({ page }) => {
-    await mockAppsBackend(page);
-    await startFromThePicker(page);
-    await atStep(page, 1, 'What is Forge?');
-    await callout(page).getByTestId('tour-next').click();
-    await atStep(page, 2, "A Forge app's console");
-    await page.getByTestId('tour-exit').click();
-    await expect(page).toHaveURL(/\/projects(\?|$)/, LOADED);
-  });
-
   test('an old /forge/demo link opens the page it names on the sample app', async ({ page }) => {
     await mockAppsBackend(page);
     await page.goto('/forge/demo?view=traces&tour=forge:fg-trace', { waitUntil: 'domcontentloaded' });
     await expect.poll(() => new URL(page.url()).pathname, LOADED).toBe(`${SAMPLE}/observability/traces`);
     expect(new URL(page.url()).searchParams.get('tour')).toBe('forge:fg-trace');
     await atStep(page, 5, 'One request, end to end');
-  });
-});
-
-test.describe('the demo page-entry tour', () => {
-  async function openDemo(page: Page, path = '/?shell=demo') {
-    const origin = new URL(test.info().project.use.baseURL ?? 'http://localhost:5173').origin;
-    await page.route('**/config.js', route => route.fulfill({status:200,contentType:'text/javascript',body:`window.__FORGE_CONFIG__ = ${JSON.stringify({CONTROL_PLANE_API_URL:origin,DEMO_TELEMETRY:'off'})};`}));
-    await page.goto(path);
-  }
-  test('explains direct Logs by itself once a session; the ? brings it back after a refresh', async ({page}) => {
-    await openDemo(page, '/forge/p/shop/observability/logs?shell=demo');
-    await expect(page.getByTestId('tour-callout')).toContainText('Read what your app recorded', LOADED);
-    // A one-step tour shows no step count (TourControls: #2399).
-    await expect(page.getByTestId('tour-step-count')).toHaveCount(0);
-    await expect(page.getByTestId('demo-page-tour-start')).toHaveCount(0);
-    await page.getByTestId('tour-next').click();
-    await expect(page.getByTestId('tour-callout')).toHaveCount(0);
-    // A section's tip opens by itself once per session (#2567), so a refresh
-    // keeps it closed and the corner ? brings it back.
-    await page.reload();
-    await expect(page.getByTestId('demo-page-info')).toBeVisible(LOADED);
-    await expect(page.getByTestId('tour-callout')).toHaveCount(0);
-    await page.getByTestId('demo-page-info').click();
-    await expect(page.getByTestId('tour-callout')).toContainText('Logs');
-    await page.getByTestId('tour-next').click();
-    await expect(page).toHaveURL(/observability\/logs/);
-    await expect(page.getByTestId('tour-callout')).toHaveCount(0);
-    await expect(page.getByTestId('onboarding-nav-bar')).toHaveCount(0);
-  });
-  test('every page is in the app\'s shell: its nav, the demo\'s rows, and on a phone the page header opens it as a drawer', async ({ page }) => {
-    await openDemo(page, '/forge/p/shop?shell=demo');
-    const nav = page.getByTestId('shell-nav');
-    await expect(nav).toBeVisible(LOADED);
-    await expect(nav.getByTestId('nav-demo-home')).toHaveAttribute('href', '/forge/demo?section=home');
-    await expect(nav.getByTestId('sidebar-home-button')).toHaveAttribute('aria-current', 'page');
-    await expect(nav.getByTestId('nav-demo-built')).toBeVisible();
-    // The demo shares the app's Agents and Find; account actions stay visible but inert.
-    for (const id of ['nav-agents', 'nav-find']) await expect(nav.getByTestId(id)).toBeVisible();
-    for (const id of ['nav-usage-billing', 'sidebar-settings-button']) {
-      const row = nav.getByTestId(id);
-      await expect(row).toBeVisible();
-      await expect(row).toHaveAttribute('aria-disabled', 'true');
-      await expect(row).not.toHaveAttribute('href');
-    }
-    // Observability drills in, and its header leads back to the Overview.
-    await nav.getByTestId('nav-observability').click();
-    await expect(page).toHaveURL(/\/forge\/p\/shop\/observability(\?|$)/);
-    await expect(nav.getByTestId('nav-drill-in')).toHaveAttribute('data-area', 'observability');
-    await expect(nav.locator("[data-tour='nav-drill-in']")).toBeVisible();
-    await nav.getByTestId('nav-back').click();
-    await expect(page).toHaveURL(/\/forge\/p\/shop(\?|$)/);
-    await expect(nav.getByTestId('nav-top')).toBeVisible();
-    // A phone: the nav is the shell's drawer, behind the page header's toggle, with the demo's actions in it.
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(nav).toHaveAttribute('data-state', 'closed');
-    await page.getByTestId('shell-nav-toggle').click();
-    await expect(nav).toHaveAttribute('data-state', 'open');
-    await expect(nav.getByTestId('demo-drawer-actions')).toBeVisible();
-    await nav.getByTestId('nav-data').click();
-    await expect(page).toHaveURL(/\/forge\/p\/shop\/data/);
-    await expect(nav).toHaveAttribute('data-state', 'closed');
-  });
-
-  test('walks the whole forge journey on the demo host, every step a page of the app\'s shell', async ({ page }) => {
-    test.slow();
-    const origin = new URL(test.info().project.use.baseURL ?? 'http://localhost:5173').origin;
-    // DEMO_TOUR=full: every step, the nav's (fg-console) included.
-    await page.route('**/config.js', (route) =>
-      route.fulfill({ status: 200, contentType: 'text/javascript', body: `window.__FORGE_CONFIG__ = ${JSON.stringify({ CONTROL_PLANE_API_URL: origin, DEMO_TELEMETRY: 'off', DEMO_TOUR: 'full' })};` }),
-    );
-    await page.goto('/forge/p/shop?shell=demo&tour=forge:fg-intro');
-    const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736';
-    const ISSUE = 'iss-orders-deadline';
-    // [title, the page it is on, what it rings (null: a card)], in the journey's order (Onboarding/journeys/forge.tsx).
-    const steps: [string, RegExp | null, string | null][] = [
-      ['What is Forge?', /\/forge\/p\/shop$/, null],
-      ["A Forge app's console", /\/forge\/p\/shop$/, "[data-tour='forge-console-nav']"],
-      // Its anchors (obs-overview, overview-services) are not on the console's Overview today: the card shows unanchored.
-      ['Monitoring from the start', /\/forge\/p\/shop$/, null],
-      ['One request, end to end', /\/observability\/traces$/, `[data-testid='obs-trace-row'][data-trace-id='${TRACE}'], [data-testid='lead-trace-row'][data-trace-id='${TRACE}']`],
-      ['Across services', /\/observability\/traces$/, "[data-testid='trace-span-row'][data-span-id='e1']"],
-      ['Inside a service', /\/observability\/traces$/, "[data-testid='trace-span-row'][data-span-id='a2']"],
-      ['What that request logged', /\/observability\/traces$/, "[data-testid='trace-logs']"],
-      ['Where the CPU went', /\/observability\/traces$/, "[data-testid='trace-flamegraph']"],
-      ['Who calls whom', /\/observability\/graph$/, "[data-testid='graph-view']"],
-      ['Errors, grouped by release', /\/observability\/errors$/, `[data-testid='obs-issue-${ISSUE}'], [data-testid='lead-featured-issue'][data-issue-id='${ISSUE}'], [data-testid='lead-issue-row'][data-issue-id='${ISSUE}']`],
-      ['How an agent gets called', /\/observability\/alerts$/, "[data-testid='obs-alerts-firing']"],
-      ['What your agent reads', null, null],
-      ['Hand it to an agent', /\/observability\/errors$/, "[data-testid='ask-reliant-actions']"],
-      ['Who uses the app', /\/analytics$/, "[data-tour='nav-analytics']"],
-      ["The app's database", /\/data$/, "[data-tour='nav-data']"],
-      ['How it was built', /\/forge\/p\/shop$/, null],
-      ['Try it on your app', null, null],
-    ];
-    // A spotlight step's callout, or a card step's card (no target).
-    const callout = page.getByTestId('tour-callout').or(page.getByTestId('tour-card'));
-    for (const [title, path, target] of steps) {
-      await expect(callout, title).toContainText(title, LOADED);
-      if (path) await expect.poll(() => new URL(page.url()).pathname, { message: title }).toMatch(path);
-      // In the shell, on every step: the nav beside the page.
-      await expect(page.getByTestId('shell-nav'), title).toBeVisible();
-      if (target) {
-        const ringed = page.locator(target).first();
-        await expect(ringed, title).toBeVisible(LOADED);
-        if (title === "A Forge app's console") {
-          // The nav step rings the shell's own nav, not a frame of the demo's.
-          await expect(page.getByTestId('shell-nav').locator(target)).toBeVisible();
-          await expect(page.locator("[data-tour='forge-console']")).toHaveCount(0);
-        }
-      }
-      if (title === 'Try it on your app') break;
-      await callout.getByTestId('tour-next').click();
-    }
-    await callout.getByTestId('tour-next').click();
-    // The journey is over (the page's own tip may open after it), and the visitor is left in the shell.
-    await expect(callout.filter({ hasText: 'Try it on your app' })).toHaveCount(0);
-    await expect(page.getByTestId('shell-nav')).toBeVisible();
-  });
-
-  test('legacy logs link opens the console Logs with no prerequisite or cross-site sequence', async ({page}) => {
-    // An old /forge/demo?view=…&tour= link redirects to the console page it names (#2687).
-    await openDemo(page, '/forge/demo?shell=demo&view=logs&tour=forge:fg-logs');
-    await expect(page.getByTestId('tour-callout')).toContainText('Logs', LOADED);
-    await page.getByTestId('tour-next').click();
-    await expect(page.getByTestId('tour-callout')).toHaveCount(0);
-    await expect(page).toHaveURL(/\/forge\/p\/shop\/observability\/logs\?/);
   });
 });

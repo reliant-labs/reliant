@@ -37,6 +37,7 @@ const stepApproval: Approval = {
   title: "Deploy to production?",
   status: ApprovalStatus.PENDING,
   createdAt: now,
+  options: [],
 };
 
 // A row the removed integration action approval prompt recorded: its run may
@@ -51,6 +52,7 @@ const retiredToolApproval: Approval = {
   title: "Post message in #general?",
   status: ApprovalStatus.PENDING,
   createdAt: now,
+  options: [],
 };
 
 // An agent asking to turn on an automation (activation_card.go's layout).
@@ -70,6 +72,7 @@ const activationApproval: Approval = {
   ].join("\n"),
   status: ApprovalStatus.PENDING,
   createdAt: now,
+  options: [],
 };
 
 // The plain-text form servers wrote before the card: no plain-words summary

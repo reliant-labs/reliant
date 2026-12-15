@@ -57,7 +57,7 @@ var branchTestTime = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 func newBranchTestService(repo *db.Repo, role Repository) *Service {
 	return &Service{
 		deps: Deps{
-			Repo: role, Chats: chataccesstest.For(repo),
+			Writer: testMessageWriter(repo), Repo: role, Chats: chataccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),

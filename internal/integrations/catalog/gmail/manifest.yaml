@@ -24,6 +24,8 @@
 #                                 messages.send; only drafts.create is used)
 #   gmail.readonly   RESTRICTED   messages.list/get, threads.get, history.list,
 #                                 labels.list, settings.sendAs.list
+#   gmail.modify     RESTRICTED   the Gmail MCP server's label, trash and spam
+#                                 tools (see the mcp block)
 # Reading is unavoidably restricted: beyond 100 test users it needs Google's
 # verification plus a CASA security assessment (an operator step; see
 # research/INTEGRATIONS_V1_PROVIDERS.md §3). gmail.readonly already makes the
@@ -64,6 +66,8 @@ keywords: [email, mail, google, inbox, send, draft, messages]
 
 connection:
   base_url: https://gmail.googleapis.com/gmail/v1/users/me
+  # The Gmail MCP server's host: the connection's token is sent there too.
+  allowed_hosts: [gmailmcp.googleapis.com]
   default_headers:
     Accept: application/json
   auth:
@@ -75,6 +79,7 @@ connection:
           - https://www.googleapis.com/auth/gmail.send
           - https://www.googleapis.com/auth/gmail.compose
           - https://www.googleapis.com/auth/gmail.readonly
+          - https://www.googleapis.com/auth/gmail.modify
         authorize_params:
           access_type: offline
           prompt: consent
@@ -91,6 +96,59 @@ connection:
     # The mailbox's own address: what a message from its owner carries as
     # trigger.sender.id.
     sender_id: response.emailAddress
+
+# Agents' Gmail tools are Google's hosted Gmail MCP server's
+# (gmail__send_message, gmail__search_threads, …): every tool of
+# mcp_tools.yaml, the checked-in snapshot of its tools/list, but three, run on
+# the server by the go:mcp executor as this connection. They are agent tools
+# only; a workflow action node uses the REST actions below, which also serve
+# the trigger and GTM. Those actions' tools are deprecated (tool.deprecated):
+# a workflow that names one exactly still gets it, and nothing hands it out
+# by tag, glob or load_tool any more, so an agent sees one Gmail tool set.
+#
+# Left out:
+#   create_filter                 needs gmail.settings.basic, which nothing
+#                                 else asks for; filters stay out of reach
+#                                 rather than widening consent for them.
+#   apply_sensitive_*_label       Google's own descriptions say to prefer
+#                                 trash_* and mark_*_spam, which are exposed.
+#
+# Attachments by reference: the tools that send or draft mail take each
+# attachment's chat attachment_id where Google takes the base64 content, and
+# the executor reads the bytes server-side (params.from_attachment), so file
+# contents never pass through the model. Reading is attachment.get below:
+# Google's server has no tool that downloads an attachment.
+#
+# Scopes: Google's server needs gmail.readonly, gmail.compose and
+# gmail.modify. A connection made before gmail.modify was requested lacks
+# it; Google refuses the tools that need it with 403 insufficient scope,
+# which go:mcp reports as "Reconnect Gmail and allow access", and the user
+# reconnects once (the gmail.compose precedent above). The REST actions keep
+# working on such a connection meanwhile.
+#
+# Refresh the snapshot with `task integrations:mcp-snapshot ID=gmail` (tools/list
+# is served anonymously); a refresh is a reviewed PR.
+# Production OAuth setup, authenticated post-deploy smoke check and REST-default
+# rollback: dev-docs/gmail-mcp-cutover.md.
+mcp:
+  url: https://gmailmcp.googleapis.com/mcp/v1
+  elicitation: form
+  include: ["*"]
+  exclude: [create_filter, apply_sensitive_message_label, apply_sensitive_thread_label]
+  snapshot: { $ref: mcp_tools.yaml }
+  tools:
+    send_message:
+      params: &attachment_params
+        attachments[].content:
+          from_attachment: { param: attachment_id, filename: filename, mime_type: mimeType }
+    create_draft:
+      params: *attachment_params
+    update_draft:
+      params: *attachment_params
+    reply:
+      params: *attachment_params
+    forward:
+      params: *attachment_params
 
 actions:
   - id: message.send
@@ -114,6 +172,7 @@ actions:
     executor: go:gmail.message_send
     tool:
       expose: true
+      deprecated: "Use gmail__send_message (gmail__reply to answer a message); name this tool only to send as an alias."
     params:
       type: object
       additionalProperties: false
@@ -223,6 +282,7 @@ actions:
     executor: go:gmail.draft_create
     tool:
       expose: true
+      deprecated: "Use gmail__create_draft."
     params:
       type: object
       additionalProperties: false
@@ -275,6 +335,7 @@ actions:
     mutates: false
     tool:
       expose: true
+      deprecated: "Use gmail__search_threads."
     params:
       type: object
       additionalProperties: false
@@ -384,6 +445,7 @@ actions:
     executor: go:gmail.message_get
     tool:
       expose: true
+      deprecated: "Use gmail__get_message."
     params:
       type: object
       additionalProperties: false
@@ -437,6 +499,8 @@ actions:
                 filename: { type: string }
                 mime_type: { type: string }
                 size: { type: integer }
+                part_id: { type: string, description: "The attachment's MIME part id, e.g. \"1\" or \"0.1\": what Download attachment's part_id takes." }
+                attachment_id: { type: string, description: "Gmail's id for the attachment's bytes; empty when they are inline in the message. Gmail changes it on every read, so prefer part_id." }
 
   - id: thread.get
     display_name: Get email thread
@@ -464,6 +528,7 @@ actions:
     executor: go:gmail.thread_get
     tool:
       expose: true
+      deprecated: "Use gmail__get_thread."
     params:
       type: object
       additionalProperties: false
@@ -542,6 +607,7 @@ actions:
     mutates: false
     tool:
       expose: true
+      deprecated: "Use gmail__list_labels."
     params:
       type: object
       additionalProperties: false
@@ -582,6 +648,7 @@ actions:
     mutates: false
     tool:
       expose: true
+      deprecated: "Gmail MCP sends from the primary address only; name gmail__sendas_list with gmail__message_send to send as an alias."
     params:
       type: object
       additionalProperties: false
@@ -616,6 +683,82 @@ actions:
                 is_default: { type: boolean, description: Whether Gmail uses it as the From by default. }
                 verification_status: { type: string, description: "accepted when it can be sent as; pending while its owner has not confirmed it." }
                 reply_to: { type: string, description: The Reply-To Gmail sets for it, if any. }
+
+  - id: attachment.get
+    display_name: Download attachment
+    summary: Download one attachment of an email into the chat, as a chat attachment.
+    description: >-
+      Download an attachment of a message and save it as a chat attachment;
+      its bytes never pass through the conversation. Name the message by
+      message_id and the attachment by part_id (attachments[].partId from
+      gmail__get_message, part_id from Get email), or by attachment_id
+      (attachments[].id, or Get email's attachment_id); prefer part_id, since
+      Gmail changes attachment ids on every read. Returns the chat
+      attachment_id with the filename, mime_type and size. Pass that
+      attachment_id to read_attachment to read the file, to save_attachment
+      to write it to disk, or as attachments[].attachment_id of
+      gmail__send_message, gmail__create_draft, gmail__update_draft,
+      gmail__reply or gmail__forward to attach it to an email. Use it
+      whenever the content of an attachment is needed: listing a message's
+      attachments returns only their names. Runs only in a chat, and only
+      for attachments up to 25 MiB (Gmail's own limit).
+    keywords: [email, attachment, attachments, download, file, pdf, document, image, save]
+    placement: server
+    # It reads Gmail; the chat attachment it creates is the user's own,
+    # as present_image's is, not a change to the mailbox.
+    mutates: false
+    executor: go:gmail.attachment_get
+    tool:
+      expose: true
+    params:
+      type: object
+      additionalProperties: false
+      required: [message_id]
+      anyOf:
+        - required: [part_id]
+        - required: [attachment_id]
+      properties:
+        message_id:
+          type: string
+          pattern: "^[0-9a-f]{1,32}$"
+          title: Message ID
+          description: The Gmail id of the message the attachment is in (not its Message-ID header), from Get email, Search email or gmail__get_message.
+          examples: ["18c2f4a1b9e3d7f0"]
+        part_id:
+          type: string
+          pattern: "^[0-9]+(\\.[0-9]+)*$"
+          maxLength: 64
+          title: Part ID
+          description: >-
+            The attachment's MIME part id, e.g. "1" or "0.1": attachments[].partId
+            from gmail__get_message, or part_id from Get email. Give this or
+            attachment_id; this one is stable across reads.
+          examples: ["1"]
+        attachment_id:
+          type: string
+          pattern: "^[A-Za-z0-9_-]+$"
+          maxLength: 4096
+          title: Attachment ID
+          description: Gmail's id for the attachment, attachments[].id from gmail__get_message or attachment_id from Get email. Give this or part_id; Gmail changes it on every read, so part_id is the surer of the two.
+          examples: ["ANGjdJ8wq3Xk5bV0yZ"]
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 255
+          title: File name
+          description: Save the file under this name instead of the attachment's own. Without it an attachment the message no longer names is saved as "attachment".
+          examples: ["invoice-october.pdf"]
+        connection: *connection
+    output:
+      schema:
+        type: object
+        properties:
+          attachment_id: { type: string, description: "The chat attachment's id: what read_attachment, save_attachment and an email's attachments[].attachment_id take." }
+          filename: { type: string, description: The name the file was saved under. }
+          mime_type: { type: string, description: "The file's media type, e.g. application/pdf." }
+          size: { type: integer, description: The file's size in bytes. }
+          message_id: { type: string, description: The Gmail message it came from. }
+          part_id: { type: string, description: "The MIME part it came from; empty when only an attachment_id that no part carries any more named it." }
 
 triggers:
   - id: message.received

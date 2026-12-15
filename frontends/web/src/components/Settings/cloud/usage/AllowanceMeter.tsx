@@ -72,7 +72,7 @@ export function AllowanceMeter({
     <div className="rounded-md border border-border/60 bg-background p-4">
       <h4 className="text-sm font-semibold text-foreground">{reading.label}</h4>
       <p className="mt-1 text-sm tabular-nums">{usageMeasured ? `${formatQuantity(reading.consumed)} ${reading.unitLabel} used` : "Current usage unavailable"}</p>
-      <p className="mt-2 text-xs text-muted-foreground">Pay as you go · no included app hosting allowance</p>
+      <p className="mt-2 text-xs text-muted-foreground">Pay as you go · no included Reliant Cloud allowance</p>
     </div>
   );
 

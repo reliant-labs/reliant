@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -18,8 +19,8 @@ import (
 )
 
 // Exercise the production constructor, not a handler with an injected gate.
-// Until composition supplies the per-org entitlement, even valid app keys
-// must be refused (and no end-user row may be written).
+// Composition supplies the per-org entitlement (EngineGate): a valid app key
+// of an org without Reliant Engine is refused (and no end-user row is written).
 func TestProductionEndUsersFailClosedWithoutEngineEntitlement(t *testing.T) {
 	env := storetest.New(t)
 	g := &Graph{
@@ -37,5 +38,6 @@ func TestProductionEndUsersFailClosedWithoutEngineEntitlement(t *testing.T) {
 	ctx := auth.VerifiedAccessToken(claims, p, authn.ChannelAuthorization).Bind(context.Background())
 	_, err = svc.UpsertEndUser(ctx, connect.NewRequest(&pb.UpsertEndUserRequest{ExternalId: "customer"}))
 	require.Equal(t, connect.CodePermissionDenied, svcerr.Code(err))
-	require.Contains(t, err.Error(), "entitlement")
+	reason, _ := svcerr.ReasonOf(err)
+	require.Equal(t, errreason.EngineNotEnabled, reason, "%v", err)
 }

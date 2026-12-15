@@ -15,6 +15,8 @@ import { useChangeEvents } from "@/hooks/changes-queries";
 import type { ChangeEvent } from "@/services/controlPlane/changes/changesTypes";
 import { describeChangeError } from "@/services/controlPlane/changes/errors";
 
+import { diffValueText } from "./changeModel";
+
 const ACTIONS: Record<string, string> = {
   create: "created it",
   update_draft: "edited the draft",
@@ -30,10 +32,24 @@ const ACTORS: Record<string, string> = { person: "", agent: " (an agent acting f
 
 const APPROVALS: Record<string, string> = { console_session: "approved in the console", step_up: "approved with an emailed code" };
 
-function render(value: unknown): string {
-  if (value === undefined || value === null || value === "") return "none";
-  return typeof value === "string" ? value : JSON.stringify(value);
-}
+/**
+ * The audit diff's fields, in the page's words; an unknown field shows as
+ * sent. The keys are control-plane's (handlers/changes/mutation.go diffFields).
+ */
+const FIELDS: Record<string, string> = {
+  mode: "Mode",
+  percent: "Share",
+  percent_bp: "Share",
+  unit: "What stays together",
+  audience: "Who can be included",
+  split: "Split",
+  metric: "Success metric",
+  preview: "Preview list",
+  everyone_variant: "Everyone gets",
+  rollout_variant: "Rolling out",
+  current_run_id: "Run",
+  description: "Description",
+};
 
 function describe(event: ChangeEvent): string {
   const who = `${event.actorId || "Someone"}${ACTORS[event.actorKind] ?? ""}`;
@@ -53,25 +69,25 @@ export function ChangeHistory({ changeId }: { changeId: string }) {
       {events.isLoading ? (
         <SkeletonLoader variant="text" count={3} />
       ) : events.error ? (
-        <p className="text-sm text-ink-muted">{describeChangeError(events.error)}</p>
+        <p className="text-ui text-ink-muted">{describeChangeError(events.error)}</p>
       ) : (events.data?.events.length ?? 0) === 0 ? (
-        <p className="text-sm text-ink-muted">Nothing has happened to this change yet.</p>
+        <p className="text-ui text-ink-muted">Nothing has happened to this change yet.</p>
       ) : (
-        <ol className="space-y-2" aria-label="History" data-testid="change-history">
+        <ol className="space-y-3" aria-label="History" data-testid="change-history">
           {events.data!.events.map((event) => (
             <li key={event.id || `${event.revision}-${event.action}`} className="text-ui">
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <span className="text-ink">{describe(event)}</span>
                 <span className="text-meta text-ink-muted tabular-nums">
-                  r{event.revision}
+                  {`Revision ${event.revision}`}
                   {event.createdAt ? ` · ${event.createdAt.toLocaleString()}` : ""}
                 </span>
               </div>
               {event.diff && Object.keys(event.diff).length > 0 && (
-                <ul className="mt-0.5 text-meta text-ink-muted">
+                <ul className="mt-0.5 text-ui text-ink-muted">
                   {Object.entries(event.diff).map(([field, change]) => (
                     <li key={field}>
-                      <span className="font-mono">{field}</span>: {render(change?.from)} → {render(change?.to)}
+                      {FIELDS[field] ?? <span className="font-mono">{field}</span>}: <span className="text-ink">{diffValueText(field, change?.from)}</span> → <span className="text-ink">{diffValueText(field, change?.to)}</span>
                     </li>
                   ))}
                 </ul>

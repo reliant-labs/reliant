@@ -24,6 +24,8 @@ func (s *Service) GetDraftingBrief(
 		CampaignID: m.GetCampaignId(),
 		ItemID:     m.GetItemId(),
 		ChannelID:  m.GetChannelId(),
+		EventID:    m.GetEventId(),
+		ContactID:  m.GetContactId(),
 		Format:     gtmsvc.ItemFormat(m.GetFormat()),
 	})
 	if err != nil {

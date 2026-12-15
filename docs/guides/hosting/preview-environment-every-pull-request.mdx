@@ -11,7 +11,7 @@ A preview is an ordinary forge environment with an expiry marker, so `env deploy
 
 ## Before you begin
 
-- A forge project with an environment bound to [Reliant hosting](/hosting/overview), for example a `prod` you already deploy.
+- A forge project with an environment bound to [Reliant Cloud](/hosting/overview), for example a `prod` you already deploy.
 - Forge v1.5.0 or later in the project. Check it with `reliant forge --version` inside the project.
 - Billing for app hosting if a preview runs a backend or database. A frontend-only preview is a static site, free in your free hosting organization (one per person, any number of sites), within its shared 10 GiB of storage and traffic ([Billing](/hosting/overview#billing)).
 - Admin access to the GitHub repository, to add a secret and a workflow.
@@ -189,7 +189,7 @@ A preview is an ordinary forge environment with an expiry marker, so `env deploy
   </Step>
 
   <Step title="Collect previews that expired">
-    On Reliant hosting the platform deletes an expired preview by itself: one deployed with `--ttl 8m` was gone within 15 minutes of its expiry. `env gc` is the backstop, and it also removes copies left in a checkout. List first, then delete:
+    On Reliant Cloud the platform deletes an expired preview by itself: one deployed with `--ttl 8m` was gone within 15 minutes of its expiry. `env gc` is the backstop, and it also removes copies left in a checkout. List first, then delete:
 
     ```bash terminal
     reliant forge env gc --dry-run

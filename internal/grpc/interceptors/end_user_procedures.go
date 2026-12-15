@@ -6,6 +6,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
 )
 
@@ -22,23 +23,54 @@ import (
 // once its handler reads only that end user's rows (internal/authz decides
 // each row against the binding; END USERS in its package doc).
 //
-// It is empty today. No reliant.v1 procedure belongs here, ever: an end
-// user never reaches Reliant's product API. No EngineEndUserService
-// procedure either: managing end users and minting session tokens is the app
-// key's alone (app_key_required). Engine's run reads (stream 1) and
-// Decide/Answer (stream 6) join as they land, one line each, e.g.
-// `enginev1connect.EngineRunServiceGetRunProcedure: true, // one run of the
-// bound end user`.
+// No reliant.v1 procedure belongs here, ever: an end user never reaches
+// Reliant's product API. No EngineEndUserService procedure either: managing
+// end users and minting session tokens is the app key's alone
+// (app_key_required). Never EngineRunService's StartRun or CancelRun (D4):
+// only the app starts or stops a run.
 //
 // TestEndUserSessionReachesOnlyItsAllowlist drives every rpc through the
 // interceptor with an end-user session token.
-var endUserProcedures = map[string]bool{}
+var endUserProcedures = map[string]bool{
+	// Engine's run reads, narrowed to the bound end user's runs: GetRun and
+	// StreamRunEvents through the run's chat (authz, runlog), ListRuns by
+	// pinning its filter (engine_run).
+	enginev1connect.EngineRunServiceGetRunProcedure:          true,
+	enginev1connect.EngineRunServiceListRunsProcedure:        true,
+	enginev1connect.EngineRunServiceStreamRunEventsProcedure: true,
+	// What the end user's runs wait on, and the end user's answers
+	// (engine_approval): pinned to the bound end user, and decided through
+	// the run's chat.
+	enginev1connect.EngineApprovalServiceListPendingProcedure: true,
+	enginev1connect.EngineApprovalServiceDecideProcedure:      true,
+	enginev1connect.EngineApprovalServiceAnswerProcedure:      true,
+}
+
+// endUserOnlyProcedures are the procedures ONLY an end-user session token may
+// call: deciding an approval and answering a question through Engine (D4).
+// The app key (the same service account, unbound) is refused here, before
+// its handler refuses it again (auth.RequireEndUserDecider): an automated
+// credential never approves its own run. So is every other access token.
+var endUserOnlyProcedures = map[string]bool{
+	enginev1connect.EngineApprovalServiceDecideProcedure: true,
+	enginev1connect.EngineApprovalServiceAnswerProcedure: true,
+}
 
 // requireEndUserProcedure refuses an end-user session token a procedure
 // outside endUserProcedures: PermissionDenied with reason
 // end_user_session_not_allowed. Every other caller passes.
+//
+// It also refuses every other access token a procedure in
+// endUserOnlyProcedures: PermissionDenied with reason
+// end_user_session_required.
 func requireEndUserProcedure(procedure string, verified *auth.Verified) error {
-	if _, bound := verified.EndUserID(); !bound || endUserProcedures[procedure] {
+	_, bound := verified.EndUserID()
+	if !bound && endUserOnlyProcedures[procedure] {
+		return svcerr.WithReason(svcerr.PermissionDenied(
+			"only an end-user session token can call "+strings.TrimPrefix(procedure, "/")+"; the app key never can"),
+			auth.ReasonEndUserSessionRequired)
+	}
+	if !bound || endUserProcedures[procedure] {
 		return nil
 	}
 	return svcerr.WithReason(svcerr.PermissionDenied(

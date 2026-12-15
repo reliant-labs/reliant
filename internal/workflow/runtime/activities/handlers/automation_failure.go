@@ -78,10 +78,13 @@ func (a *WorkflowStatusActivity) ensureAutomationFailureMessage(ctx context.Cont
 			}
 		}
 	}
+	if a.failureMessages == nil {
+		return
+	}
 	key := fmt.Sprintf("automation-failure:%s:%s", input.WorkflowID, temporalRunID(ctx))
 	id := uuid.NewSHA1(uuid.NameSpaceOID, []byte(key)).String()
 	style := int32(pb.DisplayStyle_DISPLAY_STYLE_WARNING)
-	_, _, err = a.repo.SaveMessageToThreadOnce(ctx, input.ChatID, thread,
+	_, _, err = a.failureMessages.SaveMessageToThreadOnce(ctx, input.ChatID, thread,
 		int32(pb.MessageRole_MESSAGE_ROLE_ASSISTANT), detail, &input.WorkflowID, nil, &style, id)
 	if err != nil {
 		logging.WarnContext(ctx, "Could not save automation failure message", "chat_id", input.ChatID, "error", err)

@@ -160,8 +160,8 @@ type Gmail struct {
 }
 
 var (
-	_ gtm.Email          = (*Gmail)(nil)
-	_ gtm.SentFromReader = (*Gmail)(nil)
+	_ gtm.Email             = (*Gmail)(nil)
+	_ gtm.SentHeadersReader = (*Gmail)(nil)
 )
 
 // NewGmail builds the sender. A missing runner, credential source or run
@@ -306,6 +306,16 @@ func (g *Gmail) deliver(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, 
 		// before anything is posted (from_not_sendable).
 		params["from"] = msg.From
 	}
+	if msg.ThreadID != "" {
+		// A follow-up in thread: Gmail threads it when the id and the
+		// reply headers match (checkMessage made sure the subject already
+		// opens with "Re:", so the executor sends it unchanged).
+		params["thread_id"] = msg.ThreadID
+		params["in_reply_to"] = msg.InReplyTo
+		if msg.References != "" {
+			params["references"] = msg.References
+		}
+	}
 	if run.ConnectionID != "" {
 		params[httpaction.ConnectionParam] = run.ConnectionID
 	}
@@ -389,23 +399,25 @@ func fromNotSendable(text string) bool { return strings.Contains(text, fromNotSe
 // GetAction is the catalog action SentFrom reads a sent message back with.
 const GetAction = "gmail/message.get@1"
 
-// SentFrom implements gtm.SentFromReader: the From message messageID went
-// out with, as the actor's mailbox recorded it (message.get, metadata only),
-// a bare lower-cased address. It reads through run's connection, under the
-// same run-owner check as Send.
-func (g *Gmail) SentFrom(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, messageID string) (string, error) {
+// SentHeaders implements gtm.SentHeadersReader: the From messageID went out
+// with, as the actor's mailbox recorded it (a bare lower-cased address), and
+// its Message-ID header ("" when Gmail's copy has none), in one message.get
+// (metadata only). It reads through run's connection, under the same
+// run-owner check as Send. A From that is not one address is an error that
+// still carries the Message-ID.
+func (g *Gmail) SentHeaders(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, messageID string) (gtm.SentHeaders, error) {
 	if g == nil || g.runner == nil || g.creds == nil || g.runs == nil || g.catalog == nil {
-		return "", ErrNotConfigured
+		return gtm.SentHeaders{}, ErrNotConfigured
 	}
 	if strings.TrimSpace(run.RunID) == "" || strings.TrimSpace(messageID) == "" {
-		return "", svcerr.InvalidArgument("a sent message is read back from its run, by its id")
+		return gtm.SentHeaders{}, svcerr.InvalidArgument("a sent message is read back from its run, by its id")
 	}
 	if err := g.checkRunOwner(ctx, actor.UserID, actor.OrgID, run.RunID); err != nil {
-		return "", err
+		return gtm.SentHeaders{}, err
 	}
 	action, err := g.catalog.Resolve(GetAction)
 	if err != nil {
-		return "", svcerr.WithCause(svcerr.Internal("the Gmail get action is missing from the catalog"), err)
+		return gtm.SentHeaders{}, svcerr.WithCause(svcerr.Internal("the Gmail get action is missing from the catalog"), err)
 	}
 	params := map[string]any{"id": messageID, "format": "metadata"}
 	if run.ConnectionID != "" {
@@ -415,21 +427,23 @@ func (g *Gmail) SentFrom(ctx context.Context, actor gtm.Actor, run gtm.EmailRun,
 		RunID: run.RunID, NodeID: run.NodeID, ToolCallID: run.ToolCallID,
 	})
 	if err != nil {
-		return "", fmt.Errorf("gmail message.get: %w", err)
+		return gtm.SentHeaders{}, fmt.Errorf("gmail message.get: %w", err)
 	}
 	if res == nil || res.IsError {
 		content := ""
 		if res != nil {
 			content = clip(res.Content, maxErrorContent)
 		}
-		return "", fmt.Errorf("gmail message.get failed: %s", content)
+		return gtm.SentHeaders{}, fmt.Errorf("gmail message.get failed: %s", content)
 	}
+	h := gtm.SentHeaders{MessageID: strings.TrimSpace(str(res.Data["message_id"]))}
 	raw, _ := res.Data["from"].(string)
 	addr, err := mail.ParseAddress(raw)
 	if err != nil {
-		return "", fmt.Errorf("gmail message.get: the From header %q is not one address: %w", clip(raw, 100), err)
+		return h, fmt.Errorf("gmail message.get: the From header %q is not one address: %w", clip(raw, 100), err)
 	}
-	return strings.ToLower(addr.Address), nil
+	h.From = strings.ToLower(addr.Address)
+	return h, nil
 }
 
 // notSent marks err as certain that nothing left: it is gtm.ErrEmailNotSent
@@ -485,7 +499,21 @@ func checkMessage(msg gtm.EmailMessage) error {
 	if err != nil {
 		return svcerr.WithCause(svcerr.InvalidArgument(err.Error()), err)
 	}
-	if _, err := gmail.Build(gmail.Message{From: msg.From, To: msg.To, Subject: msg.Subject, Text: rendered.Text, HTML: rendered.HTML}); err != nil {
+	// A reply in thread: the executor would prefix a subject that does not
+	// open with "Re:" (so it would go out other than as approved), and
+	// refuses reply headers without the thread.
+	if msg.ThreadID != "" || msg.InReplyTo != "" || msg.References != "" {
+		switch {
+		case msg.ThreadID == "" || msg.InReplyTo == "":
+			return svcerr.InvalidArgument("a reply in thread needs both the thread and the message it replies to")
+		case !strings.HasPrefix(strings.ToLower(msg.Subject), "re:"):
+			return svcerr.InvalidArgument("a reply in thread has a subject that opens with \"Re:\"")
+		}
+	}
+	if _, err := gmail.Build(gmail.Message{
+		From: msg.From, To: msg.To, Subject: msg.Subject, Text: rendered.Text, HTML: rendered.HTML,
+		InReplyTo: msg.InReplyTo, References: msg.References,
+	}); err != nil {
 		return svcerr.WithCause(svcerr.InvalidArgument("Gmail would refuse this message: "+err.Error()), err)
 	}
 	return nil

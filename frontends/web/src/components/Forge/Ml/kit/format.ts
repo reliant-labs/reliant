@@ -27,6 +27,15 @@ export const has = (value: number | undefined | null): value is number => typeof
 
 const DASH = "—";
 
+/** What a headline figure nothing measured reads as, in a cell or a KPI. */
+export const NOT_COLLECTED = "not collected";
+
+/** A figure, or "not collected" when it is NaN. */
+export const orNotCollected = (value: number | undefined | null, format: (v: number) => string): string => (has(value) ? format(value) : NOT_COLLECTED);
+
+/** Requests per second: 12.4 → "12", 0.17 → "0.2"; NaN → "not collected". */
+export const fmtRps = (value: number | undefined | null): string => orNotCollected(value, (v) => (v >= 10 ? `${Math.round(v)}` : v.toFixed(1)));
+
 export function fmtInt(value: number | bigint | undefined | null): string {
   if (value === undefined || value === null) return DASH;
   const n = Number(value);

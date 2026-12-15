@@ -53,6 +53,7 @@ tags:
     # reliant, vertexai) and any account not yet on 5.2 still resolves to Fable.
     - {model: claude-5.2-fable, thinking_level: xhigh}
     - {model: claude-5.1-fable, thinking_level: xhigh}
+    - {model: gpt-6.3-astra, thinking_level: xhigh}
     - {model: gpt-6.2-astra, thinking_level: xhigh}
     - {model: gpt-6.1-astra, thinking_level: xhigh}
     - {model: gpt-6-astra, thinking_level: xhigh}
@@ -233,6 +234,7 @@ tags:
     - {model: gpt-6.2-sol, thinking_level: high}
     - {model: gpt-6.1-sol, thinking_level: high}
     - {model: gpt-5.5, thinking_level: xhigh}
+    - {model: gpt-6.3-astra, thinking_level: high}
     - {model: gpt-6.2-astra, thinking_level: high}
     - {model: gpt-6.1-astra, thinking_level: high}
     - {model: gpt-6-astra, thinking_level: xhigh}
@@ -739,8 +741,42 @@ models:
       temperature_mode: omit
       use_max_completion_tokens: true
 
-  # GPT-6.2 Astra (2026-11-17) is OpenAI's frontier model, the GPT `powerful`
-  # pick ahead of gpt-6.1-astra. Figures from
+  # GPT-6.3 Astra (2026-12-11) is the GPT `powerful` pick. The OpenAI Responses
+  # API documents 922,000 input + 128,000 output tokens and fixed effort through
+  # `max`. OpenRouter lists the same model as openai/gpt-6.3-astra.
+  # https://developers.openai.com/api/docs/models/gpt-6.3-astra
+  #
+  # Codex 0.177.4 lists it with the same Responses Lite flags and advertised
+  # 872,000 prompt ceiling as 6.2 Astra. Availability is per ChatGPT account.
+  # Ultra and Persistent are Codex client modes, not fixed wire efforts.
+  - id: gpt-6.3-astra
+    name: GPT-6.3 Astra
+    visibility: user
+    capabilities:
+      can_reason: true
+      supports_tools: true
+      supports_attachments: true
+      supports_streaming: true
+      supports_caching: true
+      max_context_window: 1050000
+      max_output_tokens: 128000
+      thinking_levels: [low, medium, high, xhigh, max]
+      # Native audio/video inputs are outside the text/image Responses path.
+      supported_file_types: [image, text]
+    providers:
+      - driver: codex
+        api_model: gpt-6.3-astra
+        max_context_window: 1000000 # 872,000 prompt + 128,000 output
+      - driver: openai
+        api_model: gpt-6.3-astra
+      - driver: openrouter
+        api_model: openai/gpt-6.3-astra
+    driver_settings:
+      preferred_endpoint: responses
+      temperature_mode: omit
+      use_max_completion_tokens: true
+
+  # GPT-6.2 Astra (2026-11-17) is the previous GPT `powerful` pick. Figures from
   # developers.openai.com/api/docs/models/gpt-6.2-astra (checked 2026-11-17):
   # 1,050,000 window, 922,000 max input, 128,000 max output, text + image in;
   # the API rejects reasoning effort `none`. Same Responses API contract as

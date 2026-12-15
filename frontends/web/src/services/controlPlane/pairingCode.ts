@@ -1,8 +1,6 @@
 /**
  * The import-free half of device pairing (pairing.ts): a pairing code's shape
- * and the error a lookup or an answer throws. Its own module so the public
- * demo's twin of pairing.ts (pairing.demo.ts), which has no session to pair
- * with, formats codes and reports errors exactly as the app does.
+ * and the error a lookup or an answer throws, with no imports.
  */
 
 export class PairingError extends Error {

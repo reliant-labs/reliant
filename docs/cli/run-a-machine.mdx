@@ -135,6 +135,27 @@ $ reliant daemon stop
 Error: refusing to stop daemon PID 241: it is a managed daemon (record /home/workspace/.reliant-data/daemon-state.json). Reliant runs this machine's daemon and restarts it; stopping it takes the machine offline. Restart the machine from its page under Settings → Machines in the Reliant app instead
 ```
 
+### Restart it without interrupting commands
+
+```bash
+reliant daemon restart --drain
+```
+
+`restart` asks the running daemon to restart and waits until the new one has started. With `--drain` the daemon first stops taking new tool calls (Reliant sends them again once it is back) and lets the tool calls and commands already running finish, for at most 10 minutes; `--timeout 2m` waits less. Without `--drain` it restarts at once, interrupting them as `stop` would. Background processes end with the daemon either way.
+
+```text
+$ reliant daemon restart --drain
+Asked daemon PID 5120 to restart once its running tool calls and commands finish (at most 10m0s)...
+  Draining: 2 tool call(s) or command(s) running, restarting by 14:32:10 at the latest; new ones are refused and sent again after the restart
+  Drained: drained: nothing is running; exiting so the supervisor restarts the daemon
+Daemon PID 5120 exited to be restarted (status 75)
+Daemon restarted: PID 5120 → 5187 (systemd:reliant-daemon.service)
+```
+
+The daemon exits with status 75, and whatever started it starts it again, on the binary installed by then: a systemd service with `Restart=on-failure` (as in step 3) or `Restart=always`, or the desktop app. So `restart` refuses, and stops nothing, when nothing would start the daemon again: one run in a terminal, `tmux` or `nohup`. Stop and start that one yourself. If another supervisor (runit, a container restart policy) restarts the daemon when it exits non-zero, declare it with `RELIANT_SUPERVISOR=<name>` in the daemon's environment. Run `restart` as the user the daemon runs as. Like `stop`, it refuses the daemon it runs under and a cloud machine's daemon, and a daemon older than the command is refused with nothing stopped: restart that one with `systemctl --user restart reliant-daemon`, which interrupts running commands.
+
+`restart` exits 0 once the new daemon is running, 1 when it refused or failed without stopping anything, 3 when the daemon exited but nothing started a new one within a minute (check `systemctl --user status reliant-daemon`), and 4 when the daemon did not exit by its drain deadline.
+
 ## 7. Keep it up to date
 
 How a daemon is updated depends on who installed its `reliant`. The desktop app updates the `reliant` it ships, Homebrew and your system's package manager update theirs, and Reliant updates its cloud machines. A `reliant` you unpacked from a [release archive](/getting-started/installation#cli-only-headless-linux-ci-runners) into a directory you can write updates itself:
@@ -150,8 +171,10 @@ Update reliant v1.25.0 to 1.26.0 (channel latest)? [y/N] y
 Downloading reliant 1.26.0 and checking its signature...
 Signature verified. Replacing /home/me/.local/bin/reliant...
 Updated reliant v1.25.0 to v1.26.0.
-A daemon that is already running keeps its version until it restarts (reliant daemon stop, then reliant daemon start).
+A daemon that is already running keeps its version until it restarts: `reliant daemon restart --drain` restarts one run by systemd or the desktop app once its running commands finish; otherwise reliant daemon stop, then reliant daemon start.
 ```
+
+A daemon run by systemd moves onto the new binary with [`reliant daemon restart --drain`](#restart-it-without-interrupting-commands), which lets the commands agents are running finish first.
 
 `reliant update` installs only a release that `release.yml` signed for its own tag (the [Sigstore signature](https://github.com/reliant-labs/reliant/blob/main/dev-docs/cli-release-artifacts.md#signing) every release carries), and it checks the new binary runs before replacing anything. The previous binary is kept under `~/.reliant/upgrade/previous`, and a new binary that fails to start is put back. `--yes` skips the question, `--json` prints the report for a script, and `--channel alpha` follows release candidates, as a release candidate's build does already.
 

@@ -53,9 +53,15 @@ import {
 
 import { formatTimestamp } from "../Overview/EnvironmentList";
 
-export function LiveState({ env }: { env: LiveEnv }) {
+/**
+ * `asleep`: every compute workload of the environment is scaled to zero
+ * (runStateVocabulary's environmentAsleep). The converged reading then says the
+ * release rolled out and is asleep now, never "Confirmed running" under a
+ * header that says "Asleep". A run state, not a kind: no branch on kind.
+ */
+export function LiveState({ env, asleep = false }: { env: LiveEnv; asleep?: boolean }) {
   const intent = intentLine(env);
-  const observed = observedLine(env.observed);
+  const observed = observedLine(env.observed, { asleep });
   const drift = driftLine(env.drift);
   const failed = observedIsFailure(env.observed);
 

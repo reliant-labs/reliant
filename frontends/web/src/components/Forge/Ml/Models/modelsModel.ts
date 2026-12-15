@@ -57,8 +57,15 @@ export const SOURCE_LABEL: Record<number, string> = {
   [MlVersionSource.IMPORTED]: "imported",
 };
 
-/** An alias of a model by name. */
-export const aliasOf = (model: Pick<MlModel, "aliases">, name: string): MlAlias | undefined => model.aliases.find((a) => a.name === name);
+/** Environment names that mean the same alias: a ledger names an alias after its env ("prod"). */
+const ALIAS_ENVS: Record<string, readonly string[]> = { production: ["production", "prod"], staging: ["staging", "stage"] };
+
+/** An alias of a model by name, else the alias of the env that name stands for ("production" → env "prod"). */
+export const aliasOf = (model: Pick<MlModel, "aliases">, name: string): MlAlias | undefined =>
+  model.aliases.find((a) => a.name === name) ?? model.aliases.find((a) => (ALIAS_ENVS[name] ?? [name]).includes(a.env));
+
+/** " by <who>", or nothing when the ledger recorded no one. */
+export const byWho = (who: string) => (who ? ` by ${who}` : "");
 
 /** The matrix row a model's candidate is (aliased "candidate"), newest first. */
 export function candidateRow(matrix: GetMlEvalMatrixResponse | undefined): MlEvalRow | undefined {

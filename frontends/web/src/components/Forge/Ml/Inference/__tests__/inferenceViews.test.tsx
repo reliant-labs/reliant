@@ -78,6 +78,50 @@ describe("the Inference pages", () => {
     expect(screen.getByTestId(`ml-inference-revisions-row-${REVISIONS.prodCurrent}`)).toHaveAttribute("aria-selected", "true");
   });
 
+  it("shows each service's release-health verdict with its inference checks", async () => {
+    show("inference", [SERVICES.prod.id]);
+    const health = await screen.findByTestId("ml-inference-release-health");
+    expect(health).toHaveTextContent("Pass");
+    expect(health).toHaveTextContent("judged 25m ago");
+    expect(health).toHaveTextContent(`prod promotion of`);
+    const checks = within(health).getByTestId("ml-inference-checks");
+    expect(within(checks).getByTestId("ml-inference-checks-row-inference_ttft")).toHaveTextContent(/TTFT p95gating.*Pass395 ms411 ms≤ 593 ms/);
+    expect(within(checks).getByTestId("ml-inference-checks-row-inference_kv_cache")).toHaveTextContent(/Warn84%93%≤ 90%/);
+    expect(health).toHaveTextContent("warn-only");
+  });
+
+  it("shows a check that was not evaluated as not evaluated, never as a pass", async () => {
+    show("inference", [SERVICES.staging.id]);
+    const health = await screen.findByTestId("ml-inference-release-health");
+    expect(health).toHaveTextContent("Not proven");
+    const rows = within(within(health).getByTestId("ml-inference-checks")).getAllByTestId(/^ml-inference-checks-row-/);
+    expect(rows).toHaveLength(6);
+    for (const row of rows) {
+      expect(row).toHaveTextContent("Not evaluated");
+      expect(row).not.toHaveTextContent("Pass");
+    }
+    expect(within(health).getByTestId("ml-inference-checks-row-inference_kv_cache")).toHaveTextContent("not collected");
+  });
+
+  it("puts a revision's checks on its detail, and none on a revision judged without them", async () => {
+    show("inference", [SERVICES.prod.id], { tab: "revisions" });
+    const detail = await screen.findByTestId("ml-inference-revision-detail");
+    expect(within(detail).getByTestId("ml-inference-revision-checks")).toHaveTextContent("KV-cache usage");
+    cleanup();
+    show("inference", [SERVICES.prod.id], { tab: "revisions", sel: REVISIONS.prodPrev });
+    const prev = await screen.findByTestId("ml-inference-revision-detail");
+    expect(prev).toHaveTextContent("obs check passed 2 days ago");
+    expect(within(prev).queryByTestId("ml-inference-revision-checks")).toBeNull();
+  });
+
+  it("explains each verdict in the list on hover: the checks' tally and when it was judged", async () => {
+    show("inference");
+    const table = await screen.findByTestId("ml-inference-services-table");
+    // The hint's text is always in the DOM (a hidden copy that describes the trigger).
+    expect(within(table).getByTestId(`ml-inference-services-table-row-${SERVICES.prod.id}`)).toHaveTextContent("Inference checks: 1 warn · 5 pass");
+    expect(within(table).getByTestId(`ml-inference-services-table-row-${SERVICES.staging.id}`)).toHaveTextContent("6 not evaluated (1 gating)");
+  });
+
   it("lists a service's request traces in Observability's explorer and opens one", async () => {
     show("inference", [SERVICES.prod.id], { tab: "traces" });
     expect(await screen.findByTestId("obs-trace-table")).toBeInTheDocument();

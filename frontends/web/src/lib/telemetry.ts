@@ -44,9 +44,9 @@ import { reportError } from "./errorReporting";
 import { isRpcFailureDecided } from "./handledRpcFailures";
 import { clickstackEnabled } from "./telemetryEndpoint";
 import { SERVICE_NAME } from "./otel_gen";
-import { getShell, type AppShell } from "./shell";
 import { demoTelemetry, type DemoTelemetry } from "./demoTelemetry";
 import { demoLayerRequested } from "./demoLayer";
+import { getShell, type AppShell } from "./shell";
 
 const PRERELEASE_REGEX = /-rc\.|rc[0-9]+|-beta\.|beta[0-9]+|-alpha\.|alpha[0-9]+/i;
 
@@ -139,19 +139,16 @@ export interface TelemetryConfigInput {
   buildVersion: string;
   /** True in the Electron renderer (window.electronAPI is present). */
   desktop?: boolean;
-  /** The app shell this page mounts (lib/shell.ts). Default "reliant". */
+  /** This page load's app shell (lib/shell.ts). */
   shell?: AppShell;
   /**
-   * The page's visitors are the public demo's anonymous ones: the demo shell,
-   * or the production build under the demo layer (lib/demoLayer.ts). They are
-   * recorded as the demo's (service reliant-forge-demo, DEMO_TELEMETRY), never
-   * as the app's. Default: shell === "demo".
+   * The page's visitors are the public demo's anonymous ones: the production
+   * build under the demo layer (lib/demoLayer.ts). They are recorded as the
+   * demo's (service reliant-forge-demo, DEMO_TELEMETRY), never as the app's.
    */
   demoVisitors?: boolean;
-  /** In the demo shell: what it records (demoTelemetry.ts). Replay follows this, not OTEL_REPLAY. */
+  /** For the demo's visitors: what it records (demoTelemetry.ts). Replay follows this, not OTEL_REPLAY. */
   demoTelemetry?: DemoTelemetry;
-  /** This bundle is the forge demo's own build (demo.html, `__WEB_TARGET__`), the `forge-demo` frontend. */
-  demoBuild?: boolean;
   replayRate: number;
   extraApiOrigins?: Array<string | undefined>;
 }
@@ -174,21 +171,16 @@ export const WEB_FRONTEND = "reliant-web";
 // unions both names for the cutover window.
 
 /**
- * The service.name the public demo reports (lib/shell.ts `demo`): its
- * anonymous visitors must not move forge-web's error rate or funnels, and
+ * The service.name the public demo reports (demoVisitors()): its anonymous
+ * visitors must not move reliant-web's error rate or funnels, and
  * `product_events` is keyed by ServiceName, so no new column is needed.
- * It began as forge's derivation for reliant's `forge-demo` frontend
- * (`<project>-<frontend>`); control-plane's prod `forge-demo` states it as its
- * `telemetry.service_name` (deploy/kcl/lib/reliant_web.k), the name its
- * generated dashboard and alert defaults filter on (deploy/observability/).
+ * It began as forge's derivation for reliant's old `forge-demo` frontend
+ * (`<project>-<frontend>`), the separate demo bundle, and stayed the demo's
+ * name when the demo moved onto this build: the name its dashboards and alert
+ * defaults filter on. Its source maps are reliant-web's (the frontend is
+ * WEB_FRONTEND).
  */
 export const DEMO_SHELL_SERVICE_NAME = "reliant-forge-demo";
-
-/**
- * The forge demo's own build (demo.html) is the `forge-demo` frontend: its
- * source maps are filed under that name, not reliant-web's.
- */
-export const DEMO_FRONTEND = "forge-demo";
 export const DESKTOP_FRONTEND = "desktop";
 
 /** The runtime config for this build. Pure; the privacy-relevant options are fixed here. */
@@ -196,14 +188,14 @@ export function buildTelemetryConfig(
   input: TelemetryConfigInput,
 ): BrowserTelemetryConfig {
   const { config } = input;
-  const demo = input.demoVisitors ?? input.shell === "demo";
+  const demo = input.demoVisitors ?? false;
   return {
     // forge's derivation for this frontend ("<project>-<frontend>"), the
     // service.name the generated dashboards and alert defaults filter on
     // (deploy/observability/). A literal here drifted from it once, and every
     // web alert matched nothing.
     serviceName: demo ? DEMO_SHELL_SERVICE_NAME : SERVICE_NAME,
-    frontend: input.desktop ? DESKTOP_FRONTEND : input.demoBuild ? DEMO_FRONTEND : WEB_FRONTEND,
+    frontend: input.desktop ? DESKTOP_FRONTEND : WEB_FRONTEND,
     serviceVersion: input.appVersion || input.buildVersion,
     environment: input.prerelease ? "prerelease" : "prod",
     endpoint: config.OTEL_ENDPOINT || undefined,
@@ -288,12 +280,12 @@ function onConsentChange(consent: { crashReportingEnabled: boolean }): void {
 }
 
 /**
- * Whether this page's visitors are the public demo's anonymous ones: the demo
- * shell (lib/shell.ts), or the production build under the demo layer
- * (lib/demoLayer.ts, DEMO_LAYER in fixture mode).
+ * Whether this page's visitors are the public demo's anonymous ones: the
+ * production build under the demo layer (lib/demoLayer.ts, DEMO_LAYER in
+ * fixture mode).
  */
 export function demoVisitors(): boolean {
-  return getShell() === "demo" || demoLayerRequested();
+  return demoLayerRequested();
 }
 
 /**
@@ -301,7 +293,7 @@ export function demoVisitors(): boolean {
  * settings (crash reporting). The demo's anonymous visitors have none: on the
  * demo layer the settings are the sample user's, so they consent by the
  * demo's visible notice and their browser (demoTelemetry.ts: DNT and GPC
- * record nothing), as on the demo shell, which never loads settings.
+ * record nothing).
  */
 function consented(): boolean {
   return demoLayerRequested() || privacyConsent().crashReportingEnabled;
@@ -351,7 +343,6 @@ async function start(): Promise<boolean> {
   if (!consented()) return false;
 
   const buildVersion = appBuild()?.version ?? "unknown";
-  const shell = getShell();
   const demo = demoVisitors();
   const config = buildTelemetryConfig({
     config: runtime,
@@ -364,9 +355,8 @@ async function start(): Promise<boolean> {
     prerelease,
     buildVersion,
     desktop,
-    shell,
+    shell: getShell(),
     demoVisitors: demo,
-    demoBuild: __WEB_TARGET__ === "demo",
     demoTelemetry: demo ? demoTelemetry() : undefined,
     // The demo records every visit (a numeric override still wins); its
     // visitors have no sessions to count toward the new-user policy.

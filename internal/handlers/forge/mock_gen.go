@@ -141,7 +141,7 @@ func (m *MockRouter) PlacementDaemonIDCalls() []MockRouterPlacementDaemonIDCall 
 var _ Router = (*MockRouter)(nil)
 
 // forge:section MockRepository
-// forge:hash=7b360130188836893a250ec93177c4f6c0cf80717774d67c820201086a76bb52
+// forge:hash=d4ba970f07ed1cd501c61ebf1bd5a0e4ab0318817f94044bdfdbf8a7e6050267
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -152,21 +152,9 @@ var _ Router = (*MockRouter)(nil)
 // canonical "MockRepository.<Method>Func not set" error.
 type MockRepository struct {
 	contractkit.Recorder
-	SetProjectForgeNameFunc          func(context.Context, string, string, string) (bool, error)
 	ListProjectsFunc                 func(context.Context, db.ProjectFilters) ([]*db.Project, error)
-	ListReposByProjectFunc           func(context.Context, string) ([]*core.Repo, error)
-	SetRepoForgeAppsFunc             func(context.Context, string, []core.RepoForgeApp, bool) error
 	GetDaemonFunc                    func(context.Context, string) (*db.Daemon, error)
 	ListProjectDaemonsForProjectFunc func(context.Context, string) ([]*core.ProjectDaemon, error)
-}
-
-// SetProjectForgeName records the call and delegates to SetProjectForgeNameFunc when set.
-func (m *MockRepository) SetProjectForgeName(ctx context.Context, id string, userID string, forgeProjectName string) (bool, error) {
-	m.Recorder.Record("SetProjectForgeName", ctx, id, userID, forgeProjectName)
-	if m.SetProjectForgeNameFunc != nil {
-		return m.SetProjectForgeNameFunc(ctx, id, userID, forgeProjectName)
-	}
-	return false, contractkit.MockNotSet("MockRepository", "SetProjectForgeName")
 }
 
 // ListProjects records the call and delegates to ListProjectsFunc when set.
@@ -176,24 +164,6 @@ func (m *MockRepository) ListProjects(ctx context.Context, filters db.ProjectFil
 		return m.ListProjectsFunc(ctx, filters)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "ListProjects")
-}
-
-// ListReposByProject records the call and delegates to ListReposByProjectFunc when set.
-func (m *MockRepository) ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error) {
-	m.Recorder.Record("ListReposByProject", ctx, projectID)
-	if m.ListReposByProjectFunc != nil {
-		return m.ListReposByProjectFunc(ctx, projectID)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "ListReposByProject")
-}
-
-// SetRepoForgeApps records the call and delegates to SetRepoForgeAppsFunc when set.
-func (m *MockRepository) SetRepoForgeApps(ctx context.Context, repoID string, apps []core.RepoForgeApp, complete bool) error {
-	m.Recorder.Record("SetRepoForgeApps", ctx, repoID, apps, complete)
-	if m.SetRepoForgeAppsFunc != nil {
-		return m.SetRepoForgeAppsFunc(ctx, repoID, apps, complete)
-	}
-	return contractkit.MockNotSet("MockRepository", "SetRepoForgeApps")
 }
 
 // GetDaemon records the call and delegates to GetDaemonFunc when set.
@@ -214,30 +184,6 @@ func (m *MockRepository) ListProjectDaemonsForProject(ctx context.Context, proje
 	return nil, contractkit.MockNotSet("MockRepository", "ListProjectDaemonsForProject")
 }
 
-// MockRepositorySetProjectForgeNameCall is one recorded call of MockRepository.SetProjectForgeName, one
-// field per parameter.
-type MockRepositorySetProjectForgeNameCall struct {
-	Ctx              context.Context
-	ID               string
-	UserID           string
-	ForgeProjectName string
-}
-
-// SetProjectForgeNameCalls returns every recorded SetProjectForgeName call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SetProjectForgeName").
-func (m *MockRepository) SetProjectForgeNameCalls() []MockRepositorySetProjectForgeNameCall {
-	var out []MockRepositorySetProjectForgeNameCall
-	for _, c := range m.Recorder.Calls("SetProjectForgeName") {
-		var r MockRepositorySetProjectForgeNameCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.UserID, _ = c.Args[2].(string)
-		r.ForgeProjectName, _ = c.Args[3].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockRepositoryListProjectsCall is one recorded call of MockRepository.ListProjects, one
 // field per parameter.
 type MockRepositoryListProjectsCall struct {
@@ -253,50 +199,6 @@ func (m *MockRepository) ListProjectsCalls() []MockRepositoryListProjectsCall {
 		var r MockRepositoryListProjectsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Filters, _ = c.Args[1].(db.ProjectFilters)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryListReposByProjectCall is one recorded call of MockRepository.ListReposByProject, one
-// field per parameter.
-type MockRepositoryListReposByProjectCall struct {
-	Ctx       context.Context
-	ProjectID string
-}
-
-// ListReposByProjectCalls returns every recorded ListReposByProject call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ListReposByProject").
-func (m *MockRepository) ListReposByProjectCalls() []MockRepositoryListReposByProjectCall {
-	var out []MockRepositoryListReposByProjectCall
-	for _, c := range m.Recorder.Calls("ListReposByProject") {
-		var r MockRepositoryListReposByProjectCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ProjectID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositorySetRepoForgeAppsCall is one recorded call of MockRepository.SetRepoForgeApps, one
-// field per parameter.
-type MockRepositorySetRepoForgeAppsCall struct {
-	Ctx      context.Context
-	RepoID   string
-	Apps     []core.RepoForgeApp
-	Complete bool
-}
-
-// SetRepoForgeAppsCalls returns every recorded SetRepoForgeApps call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SetRepoForgeApps").
-func (m *MockRepository) SetRepoForgeAppsCalls() []MockRepositorySetRepoForgeAppsCall {
-	var out []MockRepositorySetRepoForgeAppsCall
-	for _, c := range m.Recorder.Calls("SetRepoForgeApps") {
-		var r MockRepositorySetRepoForgeAppsCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.RepoID, _ = c.Args[1].(string)
-		r.Apps, _ = c.Args[2].([]core.RepoForgeApp)
-		r.Complete, _ = c.Args[3].(bool)
 		out = append(out, r)
 	}
 	return out

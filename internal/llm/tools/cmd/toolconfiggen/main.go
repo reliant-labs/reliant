@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 )
 
@@ -166,6 +167,9 @@ func featureGatedNames() []string {
 // are sufficient — and if that ever stops being true, the tool returns a nil
 // schema here and this fails rather than emitting a short catalog.
 func collect() ([]toolEntry, error) {
+	if _, err := catalog.Builtin(); err != nil {
+		return nil, fmt.Errorf("load integration catalog: %w", err)
+	}
 	factory := tools.NewToolsFactory(nil)
 	registry := tools.GetToolRegistry()
 	if len(registry) == 0 {

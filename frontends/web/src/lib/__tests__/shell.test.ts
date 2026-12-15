@@ -7,10 +7,10 @@ import {
   DEFAULT_DEMO_APP_HOST,
   SHELL_OVERRIDE_KEY,
   demoAppOrigin,
+  DEFAULT_APP_ORIGIN,
+  appOrigin,
   forgeAppHost,
-  forgeAppOrigin,
   normalizeHost,
-  isDemoShell,
   isForgeShell,
   resetShellForTests,
   resolveShell,
@@ -20,9 +20,9 @@ import {
 } from "@/lib/shell";
 
 /**
- * One bundle, three shells: the visitor's JOURNEY picks Reliant or the forge
- * brand (never the hostname), with a remembered `?shell=` override for looking
- * at the others (the public demo included).
+ * One bundle, two shells: the visitor's JOURNEY picks Reliant or the forge
+ * brand (never the hostname), with a remembered `?shell=` override.
+ * The public demo uses the demo layer, not a separate shell.
  */
 
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -145,23 +145,22 @@ describe("resolveShell", () => {
     expect(resolveShell(base({ search: "?journey=forge", pathname: "/claim", heldJourney: "forge", electron: true }))).toBe("reliant");
   });
 
-  it("?shell=demo picks the demo anywhere and remembers it, like ?shell=forge", () => {
+  it("ignores ?shell=demo and a remembered demo: the separate demo bundle's shell is gone", () => {
     const storage = memoryStorage();
-    expect(resolveShell(base({ search: "?shell=demo", storage }))).toBe("demo");
-    expect(storage.data.get(SHELL_OVERRIDE_KEY)).toBe("demo");
-    expect(resolveShell(base({ storage }))).toBe("demo");
-    expect(resolveShell(base({ search: "?shell=reliant", storage }))).toBe("reliant");
+    expect(resolveShell(base({ search: "?shell=demo", storage }))).toBe("reliant");
+    expect(storage.data.has(SHELL_OVERRIDE_KEY)).toBe(false);
+    storage.setItem(SHELL_OVERRIDE_KEY, "demo");
+    expect(resolveShell(base({ storage }))).toBe("reliant");
+    expect(resolveShell(base({ search: "?shell=demo&journey=forge", storage }))).toBe("forge");
   });
 });
 
 describe("shell predicates", () => {
-  it("isForgeShell covers the forge shell and the demo; isDemoShell only the demo", () => {
+  it("isForgeShell is the forge shell", () => {
     resetShellForTests("reliant");
-    expect([isForgeShell(), isDemoShell()]).toEqual([false, false]);
+    expect(isForgeShell()).toBe(false);
     resetShellForTests("forge");
-    expect([isForgeShell(), isDemoShell()]).toEqual([true, false]);
-    resetShellForTests("demo");
-    expect([isForgeShell(), isDemoShell()]).toEqual([true, true]);
+    expect(isForgeShell()).toBe(true);
   });
 });
 
@@ -172,12 +171,28 @@ describe("hosts", () => {
     expect(normalizeHost("")).toBe("");
   });
 
-  it("reads FORGE_APP_HOST from the runtime config, defaulting to forge.reliantlabs.io", () => {
+  it("reads FORGE_APP_HOST from the runtime config, retaining the existing default", () => {
     setRuntimeConfig({});
     expect(forgeAppHost()).toBe("forge.reliantlabs.io");
-    expect(forgeAppOrigin()).toBe("https://forge.reliantlabs.io");
     setRuntimeConfig({ FORGE_APP_HOST: "https://forge.staging.test" });
     expect(forgeAppHost()).toBe("forge.staging.test");
+  });
+
+  it("can explicitly disable the second host", () => {
+    setRuntimeConfig({ FORGE_APP_HOST: "" });
+    expect(onForgeHost()).toBe(false);
+    // jsdom's document is on localhost, which is not the default either.
+    expect(forgeAppHost()).not.toBe(normalizeHost(window.location.hostname));
+  });
+
+  it("links into the app at app.reliantlabs.io, or APP_URL's origin", () => {
+    setRuntimeConfig({});
+    expect(DEFAULT_APP_ORIGIN).toBe("https://app.reliantlabs.io");
+    expect(appOrigin()).toBe("https://app.reliantlabs.io");
+    setRuntimeConfig({ APP_URL: "https://app.staging.test/" });
+    expect(appOrigin()).toBe("https://app.staging.test");
+    setRuntimeConfig({ APP_URL: "not a url" });
+    expect(appOrigin()).toBe("https://app.reliantlabs.io");
   });
 
   it("links to the public demo on its own host", () => {

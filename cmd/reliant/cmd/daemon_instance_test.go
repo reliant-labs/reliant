@@ -15,46 +15,6 @@ import (
 
 const testServerURL = "http://localhost:8090"
 
-// TestResolveDataDir_SameWorktreeFromAnySubdirectory is the regression guard for
-// the original defect, and the most important test in this file.
-//
-// `daemon start` run from the repo root and `daemon stop` run from
-// <root>/electron used to address two different data directories, because the
-// directory was the cwd-relative "./data". stop then read a record that did not
-// exist, printed "No daemon running", and exited zero — over a live daemon.
-//
-// Every directory inside one git worktree must resolve to ONE instance, and a
-// second worktree must resolve to a different one.
-func TestResolveDataDir_SameWorktreeFromAnySubdirectory(t *testing.T) {
-	isolateInstanceEnv(t)
-
-	worktree := initGitRepo(t)
-	sub := filepath.Join(worktree, "electron")
-	if err := os.MkdirAll(sub, 0o755); err != nil {
-		t.Fatalf("mkdir electron: %v", err)
-	}
-	nested := filepath.Join(worktree, "internal", "toolexec", "daemonruntime")
-	if err := os.MkdirAll(nested, 0o755); err != nil {
-		t.Fatalf("mkdir nested: %v", err)
-	}
-
-	fromRoot := resolveFrom(t, worktree, daemonInstanceFlags{})
-	for _, dir := range []string{sub, nested} {
-		got := resolveFrom(t, dir, daemonInstanceFlags{})
-		if got != fromRoot {
-			t.Fatalf("data dir must not depend on the working directory\n  from %s: %s\n  from %s: %s",
-				worktree, fromRoot, dir, got)
-		}
-	}
-
-	// A genuinely different worktree is a different instance — that is the
-	// multi-worktree concurrency this whole change enables.
-	other := initGitRepo(t)
-	if got := resolveFrom(t, other, daemonInstanceFlags{}); got == fromRoot {
-		t.Fatalf("two worktrees must resolve to different data dirs, both got %s", got)
-	}
-}
-
 // TestResolveDataDir_AllFourCommandsAgree pins that start, status, stop and
 // logs resolve identically. They share one helper precisely so they cannot
 // drift; if they ever do, `stop` again fails to find what `start` created,

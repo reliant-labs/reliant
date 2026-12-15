@@ -72,6 +72,10 @@ describe("ReliantDownloadOptions — Homebrew is gated to macOS", () => {
         screen.getByText(`Download for ${expectedLabel}`),
       ).toBeInTheDocument();
     });
+    // One primary path: the cask is the alternative, folded with the other
+    // builds rather than shown beside the download.
+    expect(screen.queryByText(HOMEBREW_CASK_INSTALL)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Other platforms or Homebrew" }));
     expect(screen.getByText(HOMEBREW_CASK_INSTALL)).toBeInTheDocument();
     expect(screen.getByText(/Or use Homebrew/i)).toBeInTheDocument();
   });

@@ -4,6 +4,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -56,6 +57,7 @@ func runAuthServe(cmd *cobra.Command, port int) error {
 		Port:         port,
 		Source:       "auth-serve",
 		ExtraOrigins: origins,
+		Logger:       authServeLogger(cmd),
 	})
 	if err != nil {
 		return err
@@ -64,6 +66,7 @@ func runAuthServe(cmd *cobra.Command, port int) error {
 	fmt.Fprintf(cmd.OutOrStdout(), "OAuth helper server listening on http://%s\n", srv.Addr())
 	fmt.Fprintln(cmd.OutOrStdout(), "Waiting for the Reliant web app to start a Claude or Codex connection.")
 	fmt.Fprintln(cmd.OutOrStdout(), "To sign in to the Reliant CLI instead, stop this helper and run 'reliant auth login'.")
+	fmt.Fprintln(cmd.OutOrStdout(), "Every request the browser makes is logged below; paste them into a bug report if the web app cannot reach this helper.")
 	fmt.Fprintln(cmd.OutOrStdout(), "Press Ctrl+C to stop")
 
 	sigCh := make(chan os.Signal, 1)
@@ -75,4 +78,12 @@ func runAuthServe(cmd *cobra.Command, port int) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// authServeLogger writes the helper's lines (startup, one per request, one
+// per sign-in flow) to this terminal at INFO. The foreground helper has no log
+// file, and the CLI installs no process logger, so without this the lines
+// that say what the browser did would go nowhere a user can copy them from.
+func authServeLogger(cmd *cobra.Command) *slog.Logger {
+	return slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), &slog.HandlerOptions{Level: slog.LevelInfo}))
 }

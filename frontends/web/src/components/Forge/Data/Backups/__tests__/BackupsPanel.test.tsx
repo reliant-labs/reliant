@@ -16,7 +16,9 @@ import { useManagedDatabase, type ManagedDatabaseTarget } from "../../useManaged
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-const ago = (ms: number) => timestampFromMs(Date.now() - ms);
+// Share one clock reading so the first backup is exactly on the window boundary.
+const NOW = Date.now();
+const ago = (ms: number) => timestampFromMs(NOW - ms);
 
 const backup = (msAgo: number, status = ManagedDatabaseBackupStatus.COMPLETED, kind = ManagedDatabaseBackupKind.SCHEDULED, error = "") => ({
   at: ago(msAgo),
@@ -112,6 +114,21 @@ describe("a database card's backups", () => {
       expect.stringMatching(/ScheduledFailed.*AccessDenied.*—$/),
       expect.stringContaining("FirstCompleted50 MB"),
     ]);
+  });
+
+  it("shows what the backups occupy, as Usage lists it", async () => {
+    renderCard(() => ({ database: { ...HEALTHY.database, backupBytes: 52_428_800n, backupBytesMeasuredAt: ago(3 * HOUR) } }));
+    fireEvent.click(await screen.findByRole("button", { name: "Backup details" }));
+    const storage = screen.getByTestId("backup-storage");
+    expect(storage).toHaveTextContent("50 MB");
+    expect(storage).toHaveTextContent("Database backups in Usage");
+    expect(storage.getAttribute("title")).toMatch(/^Measured 3 hours ago/);
+  });
+
+  it("says backup storage is not measured yet when the control plane reports no size", async () => {
+    renderCard(() => HEALTHY);
+    fireEvent.click(await screen.findByRole("button", { name: "Backup details" }));
+    expect(screen.getByTestId("backups-panel-body")).toHaveTextContent("Backup storageNot measured yet");
   });
 
   it("names broken archiving loudly", async () => {

@@ -19,6 +19,7 @@ import {
   fmtAgo,
   fmtCompact,
   fmtInt,
+  has,
   fmtPct,
   fmtTime,
   fmtUnit,
@@ -36,6 +37,7 @@ import {
 } from "../kit";
 import { armDeltaLabel, armMetricRows, armVerdict, byKey, ciScaleX, daysSince, deltaTone, fmtDelta, orderRevisions, relDelta, type ArmMetricRow } from "./inferenceModel";
 import { SeriesTile, useServingSeries } from "./parts";
+import { ChecksTable } from "./VerdictChecks";
 
 export function RevisionsTab({ d, events }: { d: GetMlInferenceServiceResponse; events: readonly MlEvent[] }) {
   const [search, setSearch] = useMlSearch();
@@ -124,6 +126,12 @@ function RevisionDetail({ rev, findingIds }: { rev: MlRevision; findingIds: read
               </tbody>
             </table>
           )}
+          {(rev.checks?.length ?? 0) > 0 && (
+            <div className="space-y-1">
+              <h3 className="text-ui font-medium text-ink">Inference checks</h3>
+              <ChecksTable checks={rev.checks} testId="ml-inference-revision-checks" />
+            </div>
+          )}
         </div>
       </Panel>
       <Panel title="Serving config" note={rev.commit ? `commit ${rev.commit}` : undefined}>
@@ -188,7 +196,7 @@ function ChangesPanel({ c, evals, serviceId, events }: { c: MlChangesComparison;
                 { key: "fb", header: "Thumbs up", numeric: true, render: (e: MlOnlineEval) => fmtPct(e.feedbackPositiveRatio, 1) },
                 { key: "ok", header: "Task success", numeric: true, render: (e: MlOnlineEval) => fmtPct(e.taskSuccessRatio, 1) },
                 { key: "guard", header: "Guardrail triggers", numeric: true, render: (e: MlOnlineEval) => fmtPct(e.guardrailRatio, 1) },
-                { key: "judge", header: "Judge (1–5)", numeric: true, render: (e: MlOnlineEval) => e.judgeScore.toFixed(2) },
+                { key: "judge", header: "Judge (1–5)", numeric: true, render: (e: MlOnlineEval) => (has(e.judgeScore) ? e.judgeScore.toFixed(2) : "—") },
                 { key: "n", header: "Samples", numeric: true, render: (e: MlOnlineEval) => fmtInt(e.samples) },
               ]}
               rows={evals}

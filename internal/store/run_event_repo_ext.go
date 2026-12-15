@@ -156,11 +156,12 @@ func LockChatForRunEvent(ctx context.Context, db orm.Context, chatID string) err
 
 // otherPendingBlockersSQL counts the chat's pending approvals and blocking
 // questions other than the one being created. Zero means that one is what
-// blocks the run. An async question blocks nothing.
+// blocks the run. An async question blocks nothing, and neither does an
+// informational card (InformationalApprovalSQL).
 const otherPendingBlockersSQL = `
 SELECT (
     (SELECT count(*) FROM approvals a
-     WHERE a.chat_id = ?0 AND a.status = 1 AND a.id <> ?1)
+     WHERE a.chat_id = ?0 AND a.status = 1 AND a.id <> ?1 AND NOT ` + InformationalApprovalSQL + `)
   + (SELECT count(*) FROM questions q
      WHERE q.chat_id = ?0 AND q.status = 1 AND NOT q.async AND q.id <> ?1)
 )::integer AS pending`

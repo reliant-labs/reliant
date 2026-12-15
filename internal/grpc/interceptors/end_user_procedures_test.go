@@ -196,16 +196,15 @@ func TestEndUserAllowlistHygiene(t *testing.T) {
 }
 
 // THE SLICE-1 EXIT CRITERION through the real interceptor: end user A's
-// session cannot read end user B's run. Today no run read is allowlisted, so
-// A is refused every one outright (reliant.v1 RunService.GetRun included,
-// though the app key reaches it). The day a run read is allowlisted, the
-// binding the interceptor installs is what its handler's authz decision
-// reads: with Engine's GetRun allowlisted here for the test, A reads A's run
-// and is NotFound on B's, and B the reverse.
+// session cannot read end user B's run. reliant.v1's run reads are refused it
+// outright (though the app key reaches them); Engine's GetRun is allowlisted,
+// and the binding the interceptor installs is what its handler's authz
+// decision reads: A reads A's run and is NotFound on B's, and B the reverse.
+// (internal/handlers/engine_run's TestEndUserSessionSeesOnlyItsOwnRuns drives
+// the real handler, its list, its stream and its SSE route.)
 func TestEndUserACannotReadEndUserBsRunThroughTheAPI(t *testing.T) {
 	h := newEndUserHarness(t, reliantRPCs(t))
-	for _, procedure := range []string{"/reliant.v1.RunService/GetRun", "/reliant.v1.RunService/ListRuns",
-		enginev1connect.EngineRunServiceGetRunProcedure, enginev1connect.EngineRunServiceListRunsProcedure} {
+	for _, procedure := range []string{"/reliant.v1.RunService/GetRun", "/reliant.v1.RunService/ListRuns"} {
 		res := h.call(t, rpc{procedure: procedure}, h.endUserA)
 		require.False(t, res.reached, procedure)
 		require.Equal(t, auth.ReasonEndUserSessionNotAllowed, res.reason, procedure)
@@ -214,17 +213,7 @@ func TestEndUserACannotReadEndUserBsRunThroughTheAPI(t *testing.T) {
 		"the app key reads its runs")
 
 	procedure := enginev1connect.EngineRunServiceGetRunProcedure
-	// As stream 1 will list it: allowlisted for end users and service
-	// accounts, under runs:read.
-	endUserProcedures[procedure] = true
-	serviceAccountProcedures[procedure] = true
-	procedureScopes[procedure] = fat.ScopeRunsRead
-	t.Cleanup(func() {
-		delete(endUserProcedures, procedure)
-		delete(serviceAccountProcedures, procedure)
-		delete(procedureScopes, procedure)
-	})
-
+	require.True(t, endUserProcedures[procedure])
 	runs := map[string]*core.Chat{ // a run is decided through its chat
 		"run-a": {ID: "chat-a", UserID: "svc-user-1", OrgID: strPtr("org-acme"), EndUserID: strPtr("eu-a")},
 		"run-b": {ID: "chat-b", UserID: "svc-user-1", OrgID: strPtr("org-acme"), EndUserID: strPtr("eu-b")},
@@ -265,6 +254,49 @@ func TestEndUserACannotReadEndUserBsRunThroughTheAPI(t *testing.T) {
 	require.Equal(t, connect.CodeNotFound, read(h.endUserA, "run-b"), "A is NotFound on B's run")
 	require.Equal(t, connect.Code(0), read(h.endUserB, "run-b"), "B reads B's run")
 	require.Equal(t, connect.CodeNotFound, read(h.endUserB, "run-a"), "B is NotFound on A's run")
+}
+
+// D4 through the real interceptor: only an end-user session token reaches
+// Engine's Decide and Answer. The app key (the same service account,
+// unbound), whatever its scopes, and a person's access token are refused
+// end_user_session_required before any handler runs; the handler refuses
+// them again (auth.RequireEndUserDecider). Never StartRun or CancelRun for
+// an end user.
+func TestOnlyAnEndUserSessionDecidesThroughEngine(t *testing.T) {
+	h := newEndUserHarness(t, reliantRPCs(t))
+	sa := newSAHarness(t, reliantRPCs(t))
+	for _, procedure := range []string{enginev1connect.EngineApprovalServiceDecideProcedure, enginev1connect.EngineApprovalServiceAnswerProcedure} {
+		for name, call := range map[string]func() outcome{
+			"app key":        func() outcome { return h.call(t, rpc{procedure: procedure}, h.appKey) },
+			"app key + api":  func() outcome { return sa.call(t, rpc{procedure: procedure}, sa.saWithAPI) },
+			"person's token": func() outcome { return sa.call(t, rpc{procedure: procedure}, sa.person) },
+		} {
+			res := call()
+			require.False(t, res.reached, "%s reached %s", name, procedure)
+			require.Equal(t, connect.CodePermissionDenied, res.code, "%s: %+v", name, res)
+			require.Equal(t, auth.ReasonEndUserSessionRequired, res.reason, "%s: %+v", name, res)
+		}
+		res := h.call(t, rpc{procedure: procedure}, h.endUserA)
+		require.True(t, res.reached, "%+v", res)
+		require.Equal(t, reached{user: "svc-user-1", serviceAccount: true, endUser: "eu-a"}, res.saw)
+	}
+	for _, procedure := range []string{enginev1connect.EngineRunServiceStartRunProcedure, enginev1connect.EngineRunServiceCancelRunProcedure} {
+		require.False(t, endUserProcedures[procedure], "%s is never an end user's", procedure)
+		res := h.call(t, rpc{procedure: procedure}, h.allScopes)
+		require.False(t, res.reached, procedure)
+		require.Equal(t, auth.ReasonEndUserSessionNotAllowed, res.reason, procedure)
+	}
+}
+
+// An expired end-user session token never decides: Unauthenticated, and no
+// handler runs.
+func TestExpiredEndUserSessionCannotDecide(t *testing.T) {
+	h := newEndUserHarness(t, reliantRPCs(t))
+	for _, procedure := range []string{enginev1connect.EngineApprovalServiceDecideProcedure, enginev1connect.EngineApprovalServiceAnswerProcedure} {
+		res := h.call(t, rpc{procedure: procedure}, h.expired)
+		require.False(t, res.reached, procedure)
+		require.Equal(t, connect.CodeUnauthenticated, res.code, "%+v", res)
+	}
 }
 
 // orgMember: every caller is a live member of every org.

@@ -4,11 +4,12 @@
  * The canonical app host: one sign-in host for every visitor.
  *
  * Runtime config CANONICAL_APP_HOST names it (app.reliantlabs.io). While it
- * is unset (the default) nothing here does anything. Set, a page load on the
- * forge host (FORGE_APP_HOST) is sent to the same path, query and fragment on
- * the canonical host before the app boots (canonicalHostBoot.ts), so every
- * link already issued for the forge host (claim links, CLI sign-ins, alert
- * emails, bookmarks) keeps working. Rollback is unsetting the key.
+ * or FORGE_APP_HOST is unset (the default; the forge host this was built for
+ * was retired on 2026-12-03) nothing here does anything. Set, a page load on
+ * the second host (FORGE_APP_HOST) is sent to the same path, query and
+ * fragment on the canonical host before the app boots (canonicalHostBoot.ts),
+ * so every link already issued for that host keeps working. Rollback is
+ * unsetting the key.
  *
  * Pure: every input is passed in, so each decision is unit-testable.
  */
@@ -97,12 +98,12 @@ export interface CanonicalInputs {
 
 /**
  * The canonical host to send this document to, or "" when the shim is off for
- * it: nothing configured (or unusable), the desktop app, the demo's build, any
+ * it: nothing configured (or unusable), no forge host configured, the desktop app, the demo's build, any
  * host but the forge host, or the forge host being the canonical one.
  */
 export function canonicalTargetHost({ canonicalHost, forgeHost, hostname, electron, demoBuild }: CanonicalInputs): string {
   const canonical = normalizeHost(canonicalHost);
-  if (!canonical || electron || demoBuild) return "";
+  if (!canonical || !forgeHost || electron || demoBuild) return "";
   if (normalizeHost(hostname) !== forgeHost || forgeHost === canonical) return "";
   return canonical;
 }

@@ -18,7 +18,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=7f59f353c13fd13cff0bafb72fce2f4af565f059ad1f971c1b07a6226a4bb753
+// forge:hash=34dab6f223eb085e45a449d7cb96620633940ee7f951fafa4a634dc8a8ec2cba
 
 // MockService is a test mock for the Service interface.
 //
@@ -31,6 +31,7 @@ type MockService struct {
 	contractkit.Recorder
 	CredentialFunc         func(context.Context, httpaction.CredentialRequest) (httpaction.Credential, error)
 	UsableIntegrationsFunc func(context.Context, string, map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
+	UsableConnectionsFunc  func(context.Context, string, map[string]string) (map[string]bool, error)
 	ForTriggerFunc         func(context.Context, string) (httpaction.Credential, error)
 	BrokerFunc             func(string) (DelegatedBroker, bool)
 	ForUserFunc            func(string) httpaction.CredentialSource
@@ -54,6 +55,15 @@ func (m *MockService) UsableIntegrations(ctx context.Context, runID string, inte
 		return m.UsableIntegrationsFunc(ctx, runID, integrations)
 	}
 	return nil, contractkit.MockNotSet("MockService", "UsableIntegrations")
+}
+
+// UsableConnections records the call and delegates to UsableConnectionsFunc when set.
+func (m *MockService) UsableConnections(ctx context.Context, runID string, named map[string]string) (map[string]bool, error) {
+	m.Recorder.Record("UsableConnections", ctx, runID, named)
+	if m.UsableConnectionsFunc != nil {
+		return m.UsableConnectionsFunc(ctx, runID, named)
+	}
+	return nil, contractkit.MockNotSet("MockService", "UsableConnections")
 }
 
 // ForTrigger records the call and delegates to ForTriggerFunc when set.
@@ -138,6 +148,28 @@ func (m *MockService) UsableIntegrationsCalls() []MockServiceUsableIntegrationsC
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.RunID, _ = c.Args[1].(string)
 		r.Integrations, _ = c.Args[2].(map[string]*reliantv1.ConnectionSpec)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUsableConnectionsCall is one recorded call of MockService.UsableConnections, one
+// field per parameter.
+type MockServiceUsableConnectionsCall struct {
+	Ctx   context.Context
+	RunID string
+	Named map[string]string
+}
+
+// UsableConnectionsCalls returns every recorded UsableConnections call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UsableConnections").
+func (m *MockService) UsableConnectionsCalls() []MockServiceUsableConnectionsCall {
+	var out []MockServiceUsableConnectionsCall
+	for _, c := range m.Recorder.Calls("UsableConnections") {
+		var r MockServiceUsableConnectionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.RunID, _ = c.Args[1].(string)
+		r.Named, _ = c.Args[2].(map[string]string)
 		out = append(out, r)
 	}
 	return out

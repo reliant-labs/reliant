@@ -56,8 +56,16 @@ func (s *Service) InstallServer(
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read MCP configuration"))
 	}
 
+	// A masked env or header value stands for the one already stored for this
+	// server in the scope; resolve it before anything reads the config.
+	previousCfg, hadPreviousCfg := mcpConfig.MCPServers[name]
+	restoredConfig, err := restoreMaskedConfig(req.Msg.Config, previousCfg)
+	if err != nil {
+		return nil, err
+	}
+
 	// Convert proto config to internal format
-	internalConfig := protoConfigToInternal(req.Msg.Config)
+	internalConfig := protoConfigToInternal(restoredConfig)
 
 	// Load recommended catalog entry for optional bundled skills installation.
 	var recommendedEntry *config.RecommendedMCP
@@ -88,7 +96,6 @@ func (s *Service) InstallServer(
 	}
 
 	// Add server to config file
-	previousCfg, hadPreviousCfg := mcpConfig.MCPServers[name]
 	mcpConfig.MCPServers[name] = convertToMCPServerConfig(internalConfig)
 
 	// Write updated config via daemon

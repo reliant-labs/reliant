@@ -23,8 +23,9 @@ import (
 //
 // The writers are the moments a daemon is already holding the checkout:
 // project creation (its repo.discover asks for them), a clone or attach
-// landing, a forge topology answer, and the machine connect's reconcile
-// probe. Every one is best effort: a project is usable whether or not its
+// landing, the machine connect's reconcile probe, and the daemon's project
+// config sync (ProjectConfigSnapshot.forge_apps, or for a daemon older than
+// that field a rate-limited refresh the sync triggers). Every one is best effort: a project is usable whether or not its
 // apps are known, and the next of them backfills.
 //
 // An older daemon ignores the request field and answers without
@@ -72,20 +73,40 @@ func ParseForgeApps(payload []byte) (ForgeAppsScan, bool) {
 	}
 	scan := make(ForgeAppsScan, len(resp.Discovered))
 	for _, d := range resp.Discovered {
-		entry := RepoForgeApps{Complete: !d.ForgeAppsTruncated}
-		seen := map[string]bool{}
-		for _, app := range d.ForgeApps {
-			name := strings.TrimSpace(app.Name)
-			subpath := normalizeRelPath(app.Subpath)
-			if name == "" || seen[subpath] {
-				continue
-			}
-			seen[subpath] = true
-			entry.Apps = append(entry.Apps, core.RepoForgeApp{Subpath: subpath, Name: name})
+		apps := make([]ReportedForgeApp, len(d.ForgeApps))
+		for i, app := range d.ForgeApps {
+			apps[i] = ReportedForgeApp{Subpath: app.Subpath, Name: app.Name}
 		}
-		scan[normalizeRelPath(d.RelativePath)] = entry
+		scan.AddRepo(d.RelativePath, apps, d.ForgeAppsTruncated)
 	}
 	return scan, true
+}
+
+// ReportedForgeApp is one forge app as a daemon reported it: forge.yaml's
+// directory relative to its repo, and the `name` it declares.
+type ReportedForgeApp struct {
+	Subpath string
+	Name    string
+}
+
+// AddRepo records what a daemon reported for the repo at relativePath (a
+// path relative to the project root, "" for the root): its apps, and whether
+// the walk that found them stopped early. An app with no name is not one, and
+// a second app at one subpath is dropped. It is the one reading of a report
+// whichever wire carried it (repo.discover's JSON, or the config snapshot).
+func (s ForgeAppsScan) AddRepo(relativePath string, apps []ReportedForgeApp, truncated bool) {
+	entry := RepoForgeApps{Complete: !truncated}
+	seen := map[string]bool{}
+	for _, app := range apps {
+		name := strings.TrimSpace(app.Name)
+		subpath := normalizeRelPath(app.Subpath)
+		if name == "" || seen[subpath] {
+			continue
+		}
+		seen[subpath] = true
+		entry.Apps = append(entry.Apps, core.RepoForgeApp{Subpath: subpath, Name: name})
+	}
+	s[normalizeRelPath(relativePath)] = entry
 }
 
 // normalizeRelPath is a path relative to a project or repo root in one
@@ -152,7 +173,8 @@ const forgeAppsReadTimeoutMs = 30_000
 // RefreshForgeApps asks the daemon holding a checkout for the forge apps of
 // every repo in it, and records them (RecordForgeApps). staleAfter > 0 skips
 // the round trip when every registered repo had a complete scan within it,
-// so a caller on a hot path (a forge topology read) asks at most that often.
+// so a caller on a hot path (an old daemon's config sync) asks at most that
+// often.
 //
 // path is the checkout's path ON THAT MACHINE. Best effort: nothing here
 // fails its caller, and an older daemon's answer writes nothing.

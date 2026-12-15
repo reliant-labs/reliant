@@ -23,13 +23,16 @@ const aliasAddr = "alias@reliant.test"
 // (GTM_SEND_AS_ALIAS_ENABLED).
 var aliasesOn = &configv1.GtmConfig{SendAsAliasEnabled: true}
 
-// readBackEmail is an Email that also reads a sent message's From back
-// (SentFromReader), as internal/gtm/email's Gmail does.
+// readBackEmail is an Email that also reads a sent message's headers back
+// (SentHeadersReader), as internal/gtm/email's Gmail does: the path every
+// production send takes.
 type readBackEmail struct {
 	*MockEmail
-	from  string
-	err   error
-	reads int
+	from string
+	// messageID is the Message-ID the read returns, with err too.
+	messageID string
+	err       error
+	reads     int
 	// onRead, when set, runs first in every read (as the item is when the
 	// read-back starts).
 	onRead func()
@@ -37,16 +40,16 @@ type readBackEmail struct {
 	hang bool
 }
 
-func (e *readBackEmail) SentFrom(ctx context.Context, _ Actor, _ EmailRun, _ string) (string, error) {
+func (e *readBackEmail) SentHeaders(ctx context.Context, _ Actor, _ EmailRun, _ string) (SentHeaders, error) {
 	e.reads++
 	if e.onRead != nil {
 		e.onRead()
 	}
 	if e.hang {
 		<-ctx.Done()
-		return "", ctx.Err()
+		return SentHeaders{}, ctx.Err()
 	}
-	return e.from, e.err
+	return SentHeaders{From: e.from, MessageID: e.messageID}, e.err
 }
 
 // withReadBack rebuilds f's service over an Email that reads back from.
@@ -301,16 +304,54 @@ func TestSendItemEmail_Alias(t *testing.T) {
 		assert.Empty(t, got.ApprovalHash, "released: nothing was sent")
 	})
 
-	t.Run("no alias: the mailbox's own address, with no read-back", func(t *testing.T) {
+	t.Run("no alias: the mailbox's own address; the read-back keeps only the Message-ID", func(t *testing.T) {
 		f := newFixture(t)
 		rb := f.withReadBack("other@reliant.test")
+		rb.messageID = "<sent@mail.gmail.com>"
 		it := f.mail(t, FormatEmail, ItemApproved, "")
 		sent, err := f.svc.SendItemEmail(ctx(), person, SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it),
 			Run: EmailRun{RunID: "run-1", SenderAddress: "Me@Reliant.test"}})
 		require.NoError(t, err)
-		assert.Zero(t, rb.reads, "nothing to verify without an alias")
-		assert.Equal(t, "me@reliant.test", sent.SentFrom)
+		assert.Equal(t, 1, rb.reads, "one read, for the Message-ID")
+		assert.Equal(t, "me@reliant.test", sent.SentFrom, "no alias to verify: the From read back is not applied")
 		assert.Empty(t, sent.SentNote)
+		assert.Equal(t, "<sent@mail.gmail.com>", f.storedMessageID(t, sent.GmailMessageID))
+	})
+
+	t.Run("a From that cannot be told: the Message-ID is still stored, nothing else", func(t *testing.T) {
+		for name, from := range map[string]string{"alias": aliasAddr, "no alias": ""} {
+			t.Run(name, func(t *testing.T) {
+				f := newFixture(t)
+				rb := f.withReadBack("")
+				rb.messageID, rb.err = "<sent@mail.gmail.com>", errors.New("the From header is not one address")
+				in := SendItemEmailInput{Run: EmailRun{RunID: "run-1", From: from, SenderAddress: autoSender}}
+				var it Item
+				if from != "" {
+					it = f.channelMail(t, f.aliasChannel(t, "", aliasAddr).ID)
+				} else {
+					it = f.mail(t, FormatEmail, ItemApproved, "")
+				}
+				in.ItemID, in.ExpectedRevision, in.ApprovalHash = it.ID, it.Revision, ApprovalHash(it)
+				sent, err := f.svc.SendItemEmail(ctx(), person, in)
+				require.NoError(t, err)
+				assert.Equal(t, ItemSent, sent.Status)
+				assert.Empty(t, sent.SentNote, "no From, no note")
+				if from != "" {
+					assert.Empty(t, sent.SentFrom, "an alias send's From is not recorded")
+				}
+				assert.Equal(t, "<sent@mail.gmail.com>", f.storedMessageID(t, sent.GmailMessageID))
+			})
+		}
+	})
+
+	t.Run("a malformed Message-ID read back is never stored", func(t *testing.T) {
+		f := newFixture(t)
+		rb := f.withReadBack("")
+		rb.messageID = "<a@b>\r\nBcc: x@evil.example"
+		it := f.mail(t, FormatEmail, ItemApproved, "")
+		sent, err := f.svc.SendItemEmail(ctx(), person, SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it), Run: EmailRun{RunID: "run-1"}})
+		require.NoError(t, err)
+		assert.Empty(t, f.storedMessageID(t, sent.GmailMessageID))
 	})
 
 	t.Run("an alias send's From is read back after SENT is recorded", func(t *testing.T) {
@@ -556,4 +597,13 @@ func TestAutoSend_Alias(t *testing.T) {
 		}})
 		require.ErrorIs(t, err, ErrInvalidArgument)
 	})
+}
+
+// storedMessageID is the Message-ID stored on the thread row of the sent
+// message gmailID ("" for none).
+func (f *fixture) storedMessageID(t *testing.T, gmailID string) string {
+	t.Helper()
+	m, ok := f.store.threads().messages[orgA][gmailID]
+	require.True(t, ok, "the send stored its thread row")
+	return m.Rfc822MessageID
 }

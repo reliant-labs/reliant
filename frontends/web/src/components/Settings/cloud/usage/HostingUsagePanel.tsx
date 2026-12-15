@@ -78,7 +78,7 @@ export function HostingUsageView({ summary, loading, error, onRetry }: HostingUs
     [summary?.apps],
   );
 
-  const heading = <h3 className="text-section text-foreground">App hosting this month</h3>;
+  const heading = <h3 className="text-section text-foreground">Reliant Cloud this month</h3>;
 
   if (loading) {
     return (

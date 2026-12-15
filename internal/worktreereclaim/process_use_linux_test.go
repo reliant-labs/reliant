@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func procUseFixture(t *testing.T) (string, string) {
@@ -109,6 +110,8 @@ func TestRecoveryProcessUseUnreadableProcHolds(t *testing.T) {
 // links read ENOENT while it is still listed. That is proof only for a
 // single-threaded task flagged PF_EXITING; anything short of it holds.
 func TestRecoveryProcessUseExitingProcessIsNotUse(t *testing.T) {
+	exitingGroupWait, exitingGroupPoll = 30*time.Millisecond, 5*time.Millisecond
+	t.Cleanup(func() { exitingGroupWait, exitingGroupPoll = 500*time.Millisecond, 25*time.Millisecond })
 	for _, tc := range []struct {
 		name, flags, threads string
 		holds                bool
@@ -132,6 +135,51 @@ func TestRecoveryProcessUseExitingProcessIsNotUse(t *testing.T) {
 			}
 			if !tc.holds && err != nil {
 				t.Fatalf("an exiting process cannot use the workspace: %v", err)
+			}
+		})
+	}
+	// exit_group flags every thread of a multi-threaded tool (a Go compile,
+	// vet or link) as it dies, and the leader is often a zombie before the
+	// rest: once each listed thread carries PF_EXITING the group is inside
+	// exit. One unflagged thread (a leader that exited alone) still holds,
+	// after the bounded wait for exit_group to reach it.
+	for _, tc := range []struct {
+		name    string
+		threads map[string]string // tid -> flags; "" for a thread gone since the listing
+		holds   bool
+	}{
+		{"every thread of the group exiting", map[string]string{"123": "4194564", "124": "4194564"}, false},
+		{"a remaining thread with missing stat", map[string]string{"123": "4194564", "124": ""}, true},
+		{"a thread not exiting", map[string]string{"123": "4194564", "124": "4194560"}, true},
+		{"no task directory", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			proc, base := procUseFixture(t)
+			stat := func(flags string) []byte {
+				return fmt.Appendf(nil, "123 (compile) R 1 1 1 0 -1 %s 0 0 0 0 0 0 0 0 20 0 2 0\n", flags)
+			}
+			if err := os.WriteFile(filepath.Join(base, "stat"), stat("4194564"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for tid, flags := range tc.threads {
+				dir := filepath.Join(base, "task", tid)
+				if err := os.MkdirAll(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if flags == "" {
+					continue
+				}
+				if err := os.WriteFile(filepath.Join(dir, "stat"), stat(flags), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			os.Remove(filepath.Join(base, "exe"))
+			err := checkProcessUseAt(context.Background(), proc, os.Geteuid(), []string{t.TempDir()})
+			if tc.holds && err == nil {
+				t.Fatal("a group not proven inside exit must hold")
+			}
+			if !tc.holds && err != nil {
+				t.Fatalf("a thread group inside exit cannot use the workspace: %v", err)
 			}
 		})
 	}
@@ -212,6 +260,57 @@ func TestRecoveryProcessUseExitingProcessIsNotUse(t *testing.T) {
 		}
 	})
 }
+func TestGroupExitingRechecksTaskListing(t *testing.T) {
+	for _, change := range []string{"new thread", "gone thread", "unreadable task directory"} {
+		t.Run(change, func(t *testing.T) {
+			base := t.TempDir()
+			taskDir := filepath.Join(base, "task")
+			dir := filepath.Join(taskDir, "123")
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			stat := []byte("123 (compile) R 1 1 1 0 -1 4194564 0 0 0 0 0 0 0 0 20 0 2 0\n")
+			if err := os.WriteFile(filepath.Join(dir, "stat"), stat, 0600); err != nil {
+				t.Fatal(err)
+			}
+			reads := 0
+			exiting := groupExitingWithTaskReader(base, func(path string) (bool, string, bool) {
+				reads++
+				// The initial listing is complete, but its thread's flags have
+				// not yet been read. Model it spawning a live thread then exiting.
+				switch change {
+				case "new thread":
+					newDir := filepath.Join(taskDir, "124")
+					if err := os.Mkdir(newDir, 0700); err != nil {
+						t.Fatal(err)
+					}
+					live := strings.Replace(string(stat), "4194564", "4194560", 1)
+					if err := os.WriteFile(filepath.Join(newDir, "stat"), []byte(live), 0600); err != nil {
+						t.Fatal(err)
+					}
+				case "gone thread":
+					if err := os.RemoveAll(dir); err != nil {
+						t.Fatal(err)
+					}
+				case "unreadable task directory":
+					defer func() {
+						if err := os.RemoveAll(taskDir); err != nil {
+							t.Fatal(err)
+						}
+					}()
+				}
+				return taskExiting(path)
+			})
+			if reads != 1 {
+				t.Fatalf("expected exactly one initially listed thread, read %d", reads)
+			}
+			if exiting != (change == "gone thread") {
+				t.Fatalf("group exiting = %v after %s", exiting, change)
+			}
+		})
+	}
+}
+
 func TestRecoveryInspectionExemptsOnlyExactLiveOwnDescriptors(t *testing.T) {
 	proc, base := procUseFixture(t)
 	own := filepath.Join(proc, fmt.Sprint(os.Getpid()))

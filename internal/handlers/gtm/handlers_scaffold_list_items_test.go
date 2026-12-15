@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/reliant-labs/forge/pkg/tdd"
@@ -48,6 +49,32 @@ func TestListItems_Generated(t *testing.T) {
 				it := resp.Msg.GetItems()[0]
 				assert.True(t, from.Equal(it.GetScheduledAt().AsTime()))
 				assert.Equal(t, []string{"a@b.c"}, it.GetEmailTo())
+			},
+		},
+		{
+			Name: "the follow-up filters reach the service, and an item's follow-up fields come back",
+			Req: connect.NewRequest(&pb.ListItemsRequest{
+				OrgId: testOrg, DueBefore: timestamppb.New(to), FollowUpOf: proto.String("it0"),
+				NeedsResponse: proto.Bool(true), ContactId: proto.String("ct1"),
+			}),
+			Ctx: gtm.AuthedContext(t),
+			Setup: func(t *testing.T) {
+				m.ListItemsFunc = func(_ context.Context, _ gtmsvc.Actor, in gtmsvc.ListItemsInput) (gtmsvc.ListItemsResult, error) {
+					assert.True(t, to.Equal(*in.DueBefore))
+					assert.Equal(t, "it0", *in.FollowUpOf)
+					assert.True(t, *in.NeedsResponse)
+					assert.Equal(t, "ct1", *in.ContactID)
+					return gtmsvc.ListItemsResult{Items: []gtmsvc.Item{{
+						ID: "it1", FollowUpOfItemID: "it0", FollowUpAfterDays: 3, InThread: true, PublishPRURL: "https://github.com/a/b/pull/1",
+					}}}, nil
+				}
+			},
+			Check: func(t *testing.T, resp *connect.Response[pb.ListItemsResponse]) {
+				it := resp.Msg.GetItems()[0]
+				assert.Equal(t, "it0", it.GetFollowUpOfItemId())
+				assert.EqualValues(t, 3, it.GetFollowUpAfterDays())
+				assert.True(t, it.GetInThread())
+				assert.Equal(t, "https://github.com/a/b/pull/1", it.GetPublishPrUrl())
 			},
 		},
 		{

@@ -31,7 +31,7 @@ import {
   useMlEvents,
   useMlSeries,
 } from "../kit";
-import { fieldOf, fmtField, groupFields, groupUncollected } from "./fleetModel";
+import { collected, deviceScore, devicePower, fieldOf, fmtField, groupFields, groupUncollected, isFatalXid, isHwClockReason } from "./fleetModel";
 import { dataOf, FieldTable, WorkloadGantt } from "./parts";
 
 const SYNC = "ml-gpu";
@@ -74,13 +74,21 @@ function DeviceBody({ data }: { data: GetMlDeviceResponse }) {
     return f ? (fmtField(f) ?? "not collected") : "not reported";
   };
   const groups = groupFields(d.fields);
-  const total = d.scoreInputs.reduce((a, i) => a + i.points, 0);
+  const score = deviceScore(d);
+  const scoreText = score === null ? "not scored" : `${score}`;
+  const { power, limit } = devicePower(d);
+  const powerSub = collected(limit)
+    ? `limit ${value("gpu.power_limit")}${collected(power) && limit.value > 0 ? ` · ${fmtPct(power.value / limit.value)} of limit` : ""}`
+    : `limit ${value("gpu.power_limit")}`;
+  const clockReasons = d.clockEventReasons.filter((r) => r !== "GPU idle");
+  // A uint field the wire leaves NaN or unset is no Xid, never "NaN".
+  const xidLast = has(d.xidLast) ? d.xidLast : 0;
   return (
     <MlFrame
       view="fleet"
       title={`${nodeName} · GPU ${d.index}`}
       crumbs={[{ label: nodeName, href: mlHref("fleet", [cluster, nodeName]) }, { label: `GPU ${d.index}` }]}
-      meta={<StatusDot tone={h.tone} label={`${h.label} · score ${Math.round(d.healthScore)}`} />}
+      meta={<StatusDot tone={h.tone} label={`${h.label} · score ${scoreText}`} />}
       subtitle={
         <span>
           {d.healthReason && <span className="text-ink">{d.healthReason} · </span>}
@@ -92,16 +100,23 @@ function DeviceBody({ data }: { data: GetMlDeviceResponse }) {
         <KpiStrip
           testId="ml-gpu-kpis"
           items={[
-            { label: "Health score", value: Math.round(d.healthScore), tone: h.tone === "success" ? undefined : h.tone, sub: h.label, hero: true },
+            { label: "Health score", value: scoreText, tone: h.tone === "success" ? undefined : h.tone, sub: h.label, hero: true },
             { label: "Utilisation", value: value("gpu.util"), sub: `SM active ${value("gpu.sm_active")}` },
-            { label: "Power / limit", value: `${value("gpu.power")}`, sub: `limit ${value("gpu.power_limit")}` },
-            { label: "Temperature", value: value("gpu.temp"), sub: `HBM ${value("gpu.memory_temp")}`, tone: fieldOf(d.fields, "gpu.temp")?.alarm ? "warning" : undefined },
+            { label: "Power / limit", value: `${value("gpu.power")}`, sub: powerSub },
+            {
+              label: "Temperature",
+              value: value("gpu.temp"),
+              sub: `HBM ${value("gpu.memory_temp")}`,
+              tone: fieldOf(d.fields, "gpu.temp")?.alarm || fieldOf(d.fields, "gpu.memory_temp")?.alarm ? "warning" : undefined,
+            },
             {
               label: "Clock events",
-              value: d.clockEventReasons.filter((r) => r !== "GPU idle").join(", ") || (groupUncollected(d.fields, MlFieldGroup.CLOCKS) ? "not collected" : "none"), tone: d.clockEventReasons.some((r) => r.startsWith("HW")) ? "danger" : undefined },
+              value: clockReasons.join(", ") || (groupUncollected(d.fields, MlFieldGroup.CLOCKS) ? "not collected" : "none"),
+              tone: clockReasons.some(isHwClockReason) ? "danger" : clockReasons.length ? "warning" : undefined,
+            },
             groupUncollected(d.fields, MlFieldGroup.XID)
               ? { label: "Last Xid", value: "not collected", sub: "DCGM_FI_DEV_XID_ERRORS not reported" }
-              : { label: "Last Xid", value: d.xidLast || "none", tone: d.xidLast === 79 ? "danger" : undefined, sub: `${d.xids24h} in 24h` },
+              : { label: "Last Xid", value: xidLast || "none", tone: isFatalXid(xidLast) ? "danger" : xidLast ? "warning" : undefined, sub: `${d.xids24h} in 24h` },
           ]}
         />
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -134,7 +149,9 @@ function DeviceBody({ data }: { data: GetMlDeviceResponse }) {
             />
             <div className="flex justify-between border-t border-border px-4 py-2 text-ui">
               <span className="text-ink-muted">Score</span>
-              <span className="font-medium tabular-nums text-ink">{Math.min(100, total)}</span>
+              <span className="font-medium tabular-nums text-ink" data-testid="ml-gpu-score-total">
+                {scoreText}
+              </span>
             </div>
           </Panel>
           <Panel title="Placements" note="the nodes this board has been in" flush testId="ml-gpu-placements">

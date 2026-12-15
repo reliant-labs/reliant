@@ -9,7 +9,8 @@ import (
 
 // AutoRuleKind is what an auto rule lets happen without a person. There is
 // no kind for claims (facts) or strategies, and the domain admits no other:
-// only a person verifies a claim or moves a strategy.
+// a claim is verified by a person, or by an agent only on evidence the
+// server checks, never by a rule; only a person moves a strategy.
 type AutoRuleKind string
 
 // AutoRuleKind values.

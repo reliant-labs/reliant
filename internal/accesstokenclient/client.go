@@ -407,6 +407,13 @@ type OrgMembership struct {
 	// fallback, never as an email or an id (docs/design/chat-collaboration.md
 	// §6.2 there).
 	DisplayName string
+	// DepartedAt is when the user's MOST RECENT departure from OrgID began
+	// (they left, or were removed; a rejoin clears it), on a negative about a
+	// named org only. Zero when Member is true, when they never left, and
+	// from a control plane that predates the field (control-plane#4547): a
+	// caller then decides
+	// from membership alone, as before.
+	DepartedAt time.Time
 }
 
 // OrgScopeSet is a set of org-administration scopes, held as their names
@@ -449,6 +456,7 @@ func (c *Client) ResolveOrgMembership(ctx context.Context, userID, orgID string)
 		OrgLiveMembers *int32     `json:"orgLiveMembers"`
 		OrgScopes      []string   `json:"orgScopes"`
 		DisplayName    string     `json:"displayName"`
+		DepartedAt     *time.Time `json:"departedAt"`
 	}
 	body := map[string]any{"userId": userID}
 	if orgID != "" {
@@ -473,6 +481,9 @@ func (c *Client) ResolveOrgMembership(ctx context.Context, userID, orgID string)
 		}
 		m.OrgScopes = NewOrgScopeSet(out.OrgScopes...)
 		m.DisplayName = strings.TrimSpace(out.DisplayName)
+	} else if out.DepartedAt != nil && orgID != "" {
+		// A departure is only ever a non-member's, about the org asked for.
+		m.DepartedAt = out.DepartedAt.UTC()
 	}
 	return m, nil
 }
@@ -534,6 +545,38 @@ func (c *Client) ResolveGoneOrgs(ctx context.Context, orgIDs []string) ([]GoneOr
 	return gone, nil
 }
 
+// ErrUnknownFeature reports a control plane that does not know the feature
+// ResolveEntitledOrgs asked about (it predates the feature). A caller reads it
+// as "no org holds it here", the fail-closed answer.
+var ErrUnknownFeature = errors.New("accesstokenclient: the control plane does not know this feature")
+
+// ResolveEntitledOrgs asks control-plane which orgs hold feature now.
+func (c *Client) ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error) {
+	if feature == "" {
+		return nil, errors.New("accesstokenclient: ResolveEntitledOrgs: feature is required")
+	}
+	var out struct {
+		OrgIDs []string `json:"orgIds"`
+	}
+	if err := c.call(ctx, "ResolveEntitledOrgs", map[string]any{"feature": feature}, &out); err != nil {
+		if isUnsupported(err) {
+			return nil, fmt.Errorf("%w: ResolveEntitledOrgs: %w", ErrUnsupported, err)
+		}
+		var rpc *RPCError
+		if errors.As(err, &rpc) && rpc.Code == "invalid_argument" {
+			return nil, fmt.Errorf("%w: %q: %w", ErrUnknownFeature, feature, err)
+		}
+		return nil, err
+	}
+	orgs := make([]string, 0, len(out.OrgIDs))
+	for _, id := range out.OrgIDs {
+		if id = strings.TrimSpace(id); id != "" {
+			orgs = append(orgs, id)
+		}
+	}
+	return orgs, nil
+}
+
 // OrgPolicy is one version of an org's admin policy document
 // (control-plane docs/design/org-policies.md).
 type OrgPolicy struct {
@@ -574,30 +617,6 @@ func (c *Client) ResolveOrgPolicy(ctx context.Context, orgID string) (OrgPolicy,
 		}
 	}
 	return p, nil
-}
-
-// ResolveEntitledOrgs asks control-plane which orgs hold feature, an org
-// entitlement Reliant staff grant (DeployAdminService.GrantOrgEntitlement
-// there). It says nothing about membership. A control plane that predates the
-// rpc, or has no entitlement store, answers ErrUnsupported.
-func (c *Client) ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error) {
-	var out struct {
-		// protojson omits an empty list: no key is no org.
-		OrgIDs []string `json:"orgIds"`
-	}
-	if err := c.call(ctx, "ResolveEntitledOrgs", map[string]any{"feature": feature}, &out); err != nil {
-		if isUnsupported(err) {
-			return nil, fmt.Errorf("%w: ResolveEntitledOrgs: %w", ErrUnsupported, err)
-		}
-		return nil, err
-	}
-	orgs := make([]string, 0, len(out.OrgIDs))
-	for _, id := range out.OrgIDs {
-		if id = strings.TrimSpace(id); id != "" {
-			orgs = append(orgs, id)
-		}
-	}
-	return orgs, nil
 }
 
 // IsNotFound reports whether err is control-plane's not_found.

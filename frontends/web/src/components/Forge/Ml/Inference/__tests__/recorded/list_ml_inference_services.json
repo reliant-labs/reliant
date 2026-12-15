@@ -1,0 +1,118 @@
+{
+  "services": [
+    {
+      "id": "shop.prod.support-assistant",
+      "name": "support-assistant",
+      "project": "shop",
+      "env": "prod",
+      "modelId": "shop.support-assistant",
+      "modelVersionId": "shop.support-assistant/v1",
+      "revisionId": "shop.prod.support-assistant/v2",
+      "release": "v2",
+      "rps": 0.16666666666666666,
+      "ttftP95Ms": 195,
+      "itlP95Ms": 24.25,
+      "e2eP95Ms": 975,
+      "queueP95Ms": "NaN",
+      "errorRatio": 0.02,
+      "sloAttainment": "NaN",
+      "sloTarget": "NaN",
+      "kvCacheRatio": 0.25,
+      "busyRatio": "NaN",
+      "tokensPerSecond": 8.333333333333334,
+      "usdPerMillionTokens": "NaN",
+      "verdict": "ML_RELEASE_VERDICT_NOT_PROVEN",
+      "checks": [
+        {
+          "code": "inference_ttft",
+          "label": "TTFT p95",
+          "status": "pass",
+          "before": 195,
+          "after": 195,
+          "threshold": 292.5,
+          "unit": "ms",
+          "detail": "195ms -> 195ms (1.00x, limit 1.5x: 292ms)"
+        },
+        {
+          "code": "inference_itl",
+          "label": "Inter-token latency p95",
+          "status": "pass",
+          "before": 24.25,
+          "after": 24.25,
+          "threshold": 36.375,
+          "unit": "ms",
+          "detail": "24ms -> 24ms (1.00x, limit 1.5x: 36ms)"
+        },
+        {
+          "code": "inference_e2e_latency",
+          "label": "End-to-end latency p95",
+          "status": "pass",
+          "before": 975,
+          "after": 975,
+          "threshold": 1462.5,
+          "unit": "ms",
+          "detail": "975ms -> 975ms (1.00x, limit 1.5x: 1462ms)"
+        },
+        {
+          "code": "inference_error_rate",
+          "label": "Error rate",
+          "status": "pass",
+          "before": 0.02,
+          "after": 0.02,
+          "threshold": 0.07,
+          "unit": "ratio",
+          "detail": "2.0% -> 2.0% (limit +5.0%, with at least 5 errors; 8 of 400 requests finished in error)"
+        },
+        {
+          "code": "inference_throughput",
+          "label": "Throughput",
+          "status": "pass",
+          "before": 62.5,
+          "after": 62.5,
+          "threshold": 43.75,
+          "unit": "tokens/s",
+          "detail": "62.5 -> 62.5 tokens/s per request (limit -30.0%: 43.8)"
+        },
+        {
+          "code": "inference_kv_cache",
+          "label": "KV-cache usage",
+          "status": "pass",
+          "before": 0.25,
+          "after": 0.25,
+          "threshold": 0.9,
+          "unit": "ratio",
+          "detail": "average 25.0% -> 25.0% (limit 90.0%)"
+        }
+      ],
+      "verdictDetail": "Not proven by the control plane's release health of prod's promotion of v2, judged for support-assistant: the environment's promotion of v2 was not proven good (no request telemetry: no service sent a single server span in either window and no page sent browser telemetry, so error rate and latency could not be judged)",
+      "verdictCheckedAt": "2026-12-01T12:00:00Z",
+      "verdictEvidence": {
+        "kind": "ML_SUBJECT_KIND_REVISION",
+        "id": "shop.prod.support-assistant/v2",
+        "label": "prod promotion of v2"
+      }
+    },
+    {
+      "id": "shop.staging.support-assistant",
+      "name": "support-assistant",
+      "project": "shop",
+      "env": "staging",
+      "modelId": "shop.support-assistant",
+      "modelVersionId": "shop.support-assistant/v3",
+      "revisionId": "shop.staging.support-assistant/v3",
+      "release": "v3",
+      "rps": "NaN",
+      "ttftP95Ms": "NaN",
+      "itlP95Ms": "NaN",
+      "e2eP95Ms": "NaN",
+      "queueP95Ms": "NaN",
+      "errorRatio": "NaN",
+      "sloAttainment": "NaN",
+      "sloTarget": "NaN",
+      "kvCacheRatio": "NaN",
+      "busyRatio": "NaN",
+      "tokensPerSecond": "NaN",
+      "usdPerMillionTokens": "NaN"
+    }
+  ]
+}

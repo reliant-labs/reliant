@@ -66,6 +66,14 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ApprovalServiceBatchApproveProcedure: fat.ScopeApprovalsDecide,
 	reliantv1connect.ApprovalServiceBatchDenyProcedure:    fat.ScopeApprovalsDecide,
 
+	// Reliant Engine (reliant.engine.v1) runs need the same scopes as
+	// reliant.v1's: an app's key holds runs:start, runs:read, runs:control.
+	enginev1connect.EngineRunServiceStartRunProcedure:        fat.ScopeRunsStart,
+	enginev1connect.EngineRunServiceGetRunProcedure:          fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceListRunsProcedure:        fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceStreamRunEventsProcedure: fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceCancelRunProcedure:       fat.ScopeRunsControl,
+
 	// Reliant Engine's end users (reliant.engine.v1 EngineEndUserService):
 	// managing them and minting their session tokens is starting runs for
 	// them; reading them is reading runs. No new scope (engine design §4.2).
@@ -74,6 +82,13 @@ var procedureScopes = map[string]fat.Scope{
 	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: fat.ScopeRunsStart,
 	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         fat.ScopeRunsRead,
 	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
+
+	// Reliant Engine's human in the loop: listing what runs wait on is
+	// reading runs; an end user's session token holds approvals:decide and
+	// questions:answer, granted explicitly (explicitScopeProcedures).
+	enginev1connect.EngineApprovalServiceListPendingProcedure: fat.ScopeRunsRead,
+	enginev1connect.EngineApprovalServiceDecideProcedure:      fat.ScopeApprovalsDecide,
+	enginev1connect.EngineApprovalServiceAnswerProcedure:      fat.ScopeQuestionsAnswer,
 }
 
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the
@@ -84,6 +99,8 @@ var explicitScopeProcedures = map[string]bool{
 	reliantv1connect.ApprovalServiceDenyProcedure:         true,
 	reliantv1connect.ApprovalServiceBatchApproveProcedure: true,
 	reliantv1connect.ApprovalServiceBatchDenyProcedure:    true,
+	enginev1connect.EngineApprovalServiceDecideProcedure:  true,
+	enginev1connect.EngineApprovalServiceAnswerProcedure:  true,
 }
 
 // ScopeForProcedure is the scope a machine credential needs for procedure:

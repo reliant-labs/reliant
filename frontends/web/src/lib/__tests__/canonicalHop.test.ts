@@ -1,4 +1,6 @@
-// @vitest-environment-options {"url":"https://forge.reliantlabs.io/auth/callback"}
+// @vitest-environment-options {"url":"https://second.reliantlabs.io/auth/callback"}
+// second.reliantlabs.io stands for a second host serving the bundle (FORGE_APP_HOST): the
+// shim this tests is off by default since the forge host was retired (2026-12-03).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@supabase/supabase-js";
 import { setRuntimeConfig } from "@/test/runtimeConfig";
@@ -21,7 +23,7 @@ beforeEach(() => {
   vi.resetModules();
   window.history.replaceState(null, "", "/auth/callback");
   setRuntimeConfig({
-    CANONICAL_APP_HOST: "app.reliantlabs.io",
+    CANONICAL_APP_HOST: "app.reliantlabs.io", FORGE_APP_HOST: "second.reliantlabs.io",
     AUTH_COOKIE_DOMAIN: "reliantlabs.io",
     AUTH_MODE: "cloud",
     API_URL: "https://api.example.test",
@@ -53,6 +55,14 @@ describe("canonicalHop with the actual selected storage", () => {
     expect(canonicalHop("/projects")).toBeNull();
   });
 
+  it("hops nowhere while FORGE_APP_HOST is unset (the default since the forge host was retired)", async () => {
+    const { canonicalHop } = await signedIn();
+    setRuntimeConfig({ CANONICAL_APP_HOST: "app.reliantlabs.io", AUTH_COOKIE_DOMAIN: "reliantlabs.io", AUTH_MODE: "cloud", API_URL: "https://api.example.test", CONTROL_PLANE_API_URL: "https://cp.example.test", SUPABASE_URL: "https://auth.example.test", SUPABASE_ANON_KEY: "test-key" });
+    const { resetConfigForTests } = await import("@/lib/config_gen");
+    resetConfigForTests();
+    expect(canonicalHop("/projects")).toBeNull();
+  });
+
   it.each(["refused cookies", "failed migration"])("keeps sign-in on its origin after %s", async (failure) => {
     cookie.writable = failure !== "refused cookies";
     cookie.migration = failure === "failed migration" ? "failed" : "none";
@@ -65,7 +75,7 @@ describe("canonicalHop with the actual selected storage", () => {
 
   it("never hops native host-only sessions, even with a leftover shared Supabase cookie", async () => {
     const { canonicalHop } = await signedIn();
-    setRuntimeConfig({ CANONICAL_APP_HOST: "app.reliantlabs.io", AUTH_COOKIE_DOMAIN: "reliantlabs.io", AUTH_PROVIDER: "forge" });
+    setRuntimeConfig({ CANONICAL_APP_HOST: "app.reliantlabs.io", FORGE_APP_HOST: "second.reliantlabs.io", AUTH_COOKIE_DOMAIN: "reliantlabs.io", AUTH_PROVIDER: "forge" });
     const { resetConfigForTests } = await import("@/lib/config_gen");
     resetConfigForTests();
     for (const pathname of ["/auth/social/callback", "/auth/magic", "/auth/reset"]) {
@@ -79,7 +89,7 @@ describe("canonicalHop with the actual selected storage", () => {
     cookie.migration = mode === "failed migration" ? "failed" : "none";
     await signedIn();
     if (mode === "native") {
-      setRuntimeConfig({ CANONICAL_APP_HOST: "app.reliantlabs.io", AUTH_COOKIE_DOMAIN: "reliantlabs.io", AUTH_PROVIDER: "forge" });
+      setRuntimeConfig({ CANONICAL_APP_HOST: "app.reliantlabs.io", FORGE_APP_HOST: "second.reliantlabs.io", AUTH_COOKIE_DOMAIN: "reliantlabs.io", AUTH_PROVIDER: "forge" });
       const { resetConfigForTests } = await import("@/lib/config_gen");
       resetConfigForTests();
     }
@@ -113,7 +123,7 @@ describe("canonicalHop with the actual selected storage", () => {
     expect(canonicalHop("/upgrade")).toBeNull();
     const { bootCanonicalHost } = await import("@/lib/canonicalHostBoot");
     const replace = vi.fn();
-    bootCanonicalHost({ hostname: "forge.reliantlabs.io", pathname: "/claim", search: "", hash: "", replace });
+    bootCanonicalHost({ hostname: "second.reliantlabs.io", pathname: "/claim", search: "", hash: "", replace });
     expect(replace).not.toHaveBeenCalled();
     expect(readPendingClaim()?.anonUserId).toBe("claim-user");
     clearPendingClaim();

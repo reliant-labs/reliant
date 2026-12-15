@@ -16,6 +16,9 @@ vi.mock("../../../store/chatStoreHooks", () => ({
   useStreamingMessages: () => [],
   useToolCallStates: () => new Map(),
 }));
+vi.mock("../../../hooks/useOrgs", () => ({
+  useActiveOrg: () => ({ active: undefined }),
+}));
 vi.mock("../../../hooks/approval-queries", () => ({
   useApproveToolRequest: () => ({ mutate: vi.fn() }),
   useDenyToolRequest: () => ({ mutate: vi.fn() }),

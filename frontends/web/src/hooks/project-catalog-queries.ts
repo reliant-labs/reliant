@@ -63,8 +63,7 @@ export function useProjectCatalog(orgId?: string | null): ProjectCatalogView {
   const explicit = orgId !== undefined;
   const org = explicit ? orgId : scope.orgId;
   // On both brands, like useProjects: the forge host mounts the one route
-  // tree (U6), projects included. The public demo's fixed visitor asks its
-  // transport (useHasAuthSession.demo.ts), which answers the sample projects.
+  // tree (U6), projects included.
   const wanted = hasSession;
   const enabled = wanted && (explicit || orgQueryEnabled(scope));
   const options = projectServiceQueries.listProjectsWithApps(projectCatalogRequest(org), {

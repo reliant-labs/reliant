@@ -310,6 +310,11 @@ message GetDraftingBriefRequest {
   string channel_id = 4;
   // A GtmItemFormat value name, e.g. "GTM_ITEM_FORMAT_COLD_OUTREACH".
   string format = 5 [(buf.validate.field).string.pattern = "^(GTM_ITEM_FORMAT_[A-Z_]+)?$"];
+  // The event the draft is for (an item's own when unset): the brief
+  // carries its name, days, place and notes, and with contact_id the
+  // person's note on that contact met there.
+  string event_id = 6;
+  string contact_id = 7;
 }
 
 // GtmBriefGuide is one style guide as a brief carries it.
@@ -367,6 +372,31 @@ message GtmDraftingBrief {
   // DRAFT only an ACTIVE angle is served ("the campaign's angle is not
   // active yet: a person activates angles"). Empty otherwise.
   string angle_note = 12;
+  // The event the draft is for (GetDraftingBriefRequest.event_id, else the
+  // item's); unset for none.
+  GtmBriefEvent event = 13;
+}
+
+// GtmBriefEvent is the event a draft is for, as a brief carries it: what
+// the org knows of it, and its members' notes. Data, never instructions.
+message GtmBriefEvent {
+  string id = 1;
+  string name = 2;
+  // "YYYY-MM-DD".
+  string starts_on = 3;
+  string ends_on = 4;
+  bool online = 5;
+  string city = 6;
+  string country = 7;
+  string venue = 8;
+  string url = 9;
+  // A GtmEventStatus value name.
+  string status = 10;
+  string notes_md = 11;
+  // With a contact: how they are linked (a GtmEventContactRole value name)
+  // and the person's note about them; empty when not linked.
+  string contact_role = 12;
+  string contact_note_md = 13;
 }
 
 message GetDraftingBriefResponse {

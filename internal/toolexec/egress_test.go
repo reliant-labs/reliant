@@ -19,16 +19,21 @@ import (
 
 // egressExecutor is an executor whose server side runs the real fetch tool
 // (AllowPrivateEgress, so an httptest loopback server is reachable)
-// behind a real limiter.
+// behind a real limiter. The limiter's clock is stopped, so no token refills
+// between calls however slowly a loaded host runs them.
 func egressExecutor(t *testing.T, l egresslimit.Limits) *RemoteExecutor {
 	t.Helper()
-	limiter, err := egresslimit.New(egresslimit.Deps{Limits: l})
+	limiter, err := egresslimit.New(egresslimit.Deps{Limits: l, Clock: stoppedClock{time.Unix(1_700_000_000, 0)}})
 	require.NoError(t, err)
 	e := NewRemoteExecutor(&routerStub{})
 	e.SetServerExecutor(NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{AllowPrivateEgress: true})))
 	e.SetEgressLimiter(limiter)
 	return e
 }
+
+type stoppedClock struct{ t time.Time }
+
+func (c stoppedClock) Now() time.Time { return c.t }
 
 func fetchReq(user, target string) *ToolRequest {
 	return &ToolRequest{

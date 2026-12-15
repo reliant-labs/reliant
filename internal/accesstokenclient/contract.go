@@ -90,10 +90,12 @@ type Service interface {
 	// endUserID in orgID. Idempotent. A control plane that predates the rpc
 	// answers ErrEndUserTokensUnsupported.
 	RevokeEndUserTokens(ctx context.Context, orgID, endUserID string) (int64, error)
-	// ResolveEntitledOrgs lists the orgs control-plane has granted feature
-	// (an org entitlement, e.g. "gtm"), ordered by id; none is an empty
-	// list. An error is never "none". A control plane that predates the rpc
-	// answers ErrUnsupported.
+	// ResolveEntitledOrgs lists the orgs granted feature now, ordered by id
+	// (controlplane.org_entitlements): Reliant grants such features by
+	// request, one org at a time. It says nothing about membership. A
+	// control plane that predates the rpc answers ErrUnsupported; one that
+	// does not know the feature answers ErrUnknownFeature. Neither is an
+	// empty list, and an error is never "no org".
 	ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error)
 }
 

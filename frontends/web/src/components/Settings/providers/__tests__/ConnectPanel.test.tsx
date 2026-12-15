@@ -28,7 +28,17 @@ vi.mock("../../../../hooks", () => ({
     phase: "idle", isActive: false, userCode: null, verificationUri: null,
     message: null, lastResult: null, start: vi.fn(), cancel: vi.fn(), reset: vi.fn(),
   }),
-  useOAuthAvailability: () => ({ available: true, loading: false, recheck: vi.fn() }),
+  useOAuthAvailability: () => availability.current,
+}));
+
+const availability = vi.hoisted(() => ({
+  current: { available: true, loading: false, recheck: () => {}, problem: null, stopped: false } as {
+    available: boolean;
+    loading: boolean;
+    recheck: () => void;
+    problem: string | null;
+    stopped: boolean;
+  },
 }));
 
 import { ConnectPanel, connectHeading } from "../ConnectPanel";
@@ -54,6 +64,7 @@ function renderPanel(provider: string, another = false) {
 
 beforeEach(() => {
   for (const m of Object.values(mocks)) m.mockReset();
+  availability.current = { available: true, loading: false, recheck: () => {}, problem: null, stopped: false };
 });
 
 describe("connectHeading", () => {
@@ -70,6 +81,19 @@ describe("ConnectPanel", () => {
   it("warns about the browser's signed-in account before an add-another sign-in", () => {
     renderPanel("codex", true);
     expect(screen.getByText(/Still signed in to chatgpt\.com as your other account\?/)).toBeInTheDocument();
+  });
+
+  // Settings used to drop the hook's reason, so a browser user with no machine
+  // saw only "start the helper" and took the helper for the missing machine.
+  it("with no machine, says the sign-in helper does not connect one and links to Machines", () => {
+    availability.current = { available: false, loading: false, recheck: () => {}, problem: "no_machine", stopped: true };
+    renderPanel("claude");
+
+    const problem = screen.getByTestId("oauth-helper-problem");
+    expect(problem).toHaveTextContent(/no machine is connected to your account/i);
+    expect(problem).toHaveTextContent(/does not connect a machine/i);
+    expect(problem).toHaveTextContent(/keeps watching for the helper/i);
+    expect(screen.getByTestId("oauth-helper-connect-machine")).toHaveAttribute("href", "/settings/machines");
   });
 
   it("says nothing about other accounts on a first sign-in", () => {

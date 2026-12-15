@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	gojsonschema "github.com/google/jsonschema-go/jsonschema"
+
+	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 )
 
 // reservedParams are params the editor never renders as a field: a node's
@@ -28,6 +30,12 @@ func TestEveryActionParamIsDocumented(t *testing.T) {
 	var problems []string
 	for _, m := range MustBuiltin().Manifests() {
 		for _, a := range m.GetActions() {
+			if manifest.AgentOnly(m, a) {
+				// An action derived from a vendor's MCP snapshot is an agent
+				// tool only (design §4.3): no form renders it, and its schema
+				// is the vendor's, refreshed by snapshot, not authored here.
+				continue
+			}
 			params := a.GetParams().AsMap()
 			props, _ := params["properties"].(map[string]any)
 			names := make([]string, 0, len(props))

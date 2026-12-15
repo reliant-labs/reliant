@@ -2,7 +2,7 @@ module github.com/reliant-labs/reliant
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2
@@ -22,7 +22,7 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-chi/cors v1.2.2
 	github.com/go-git/go-git/v5 v5.19.3
-	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/go-cmp v0.7.0
 	github.com/google/jsonschema-go v0.4.3
 	github.com/google/uuid v1.6.0
@@ -32,7 +32,7 @@ require (
 	github.com/klauspost/compress v1.20.4
 	github.com/lib/pq v1.12.3
 	github.com/minio/minio-go/v7 v7.4.1
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/nats-io/nats-server/v2 v2.15.3
 	github.com/nats-io/nats.go v1.56.0
 	github.com/oklog/ulid/v2 v2.1.2
@@ -42,8 +42,8 @@ require (
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
-	github.com/reliant-labs/forge v1.21.1-0.20261201213741-d93d4ae0b5eb
-	github.com/reliant-labs/reliant/sdk/go v0.0.0-20261118022545-a03a070e8d9f
+	github.com/reliant-labs/forge v1.33.1-0.20261212052245-80c01b6c9b59
+	github.com/reliant-labs/reliant/sdk/go v0.0.0-20261214062320-64668b8efb38
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
@@ -60,39 +60,25 @@ require (
 	go.temporal.io/api v1.64.3
 	go.temporal.io/sdk v1.52.0
 	go.temporal.io/sdk/contrib/opentelemetry v0.9.0
+	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.48.0
 	golang.org/x/mod v0.43.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.65.0
 	golang.org/x/sync v0.25.0
-	golang.org/x/sys v0.50.0
-	golang.org/x/term v0.48.0
-	golang.org/x/text v0.44.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
+	golang.org/x/text v0.45.0
 	golang.org/x/time v0.16.0
 	golang.org/x/tools v0.53.0
 	google.golang.org/genai v1.77.0
-	google.golang.org/genproto/googleapis/api v0.0.0-20261116203732-fd2c7689a808
+	google.golang.org/genproto/googleapis/api v0.0.0-20261118221215-c8830f628b3f
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261118221215-c8830f628b3f
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1
 	gopkg.in/yaml.v3 v3.0.1
-	mvdan.cc/sh/v3 v3.14.1
+	mvdan.cc/sh/v3 v3.15.0
 )
-
-// The Go SDK (sdk/go) is its own module, published from this repository. The
-// app builds against THIS tree's copy, so a change to a public proto lands in
-// one PR: no pin bump after it, and no re-pin after its squash merge
-// (reliant#2824). A replace binds only this module: a program that requires
-// the SDK, or requires this module, never sees it and resolves the SDK by the
-// require line above.
-//
-// `go install github.com/reliant-labs/reliant/cmd/reliant@<version>` refuses a
-// module whose go.mod has a replace, so a release commit carries none: the RC
-// train's reliant pin commit runs scripts/sdk-release-pin.sh, which drops this
-// line and requires the SDK at the commit the release was cut from (whose
-// sdk/go is byte-identical). internal/buildmode's TestSDKModuleIsSelfContained
-// holds both halves.
-replace github.com/reliant-labs/reliant/sdk/go => ./sdk/go
 
 require (
 	buf.build/gen/go/bufbuild/bufplugin/protocolbuffers/go v1.36.8-20250718181942-e35f9b667443.1 // indirect
@@ -111,7 +97,7 @@ require (
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	cloud.google.com/go/iam v1.15.1 // indirect
 	cloud.google.com/go/monitoring v1.32.1 // indirect
-	cloud.google.com/go/storage v1.71.0 // indirect
+	cloud.google.com/go/storage v1.71.1 // indirect
 	connectrpc.com/connect/v2 v2.0.2 // indirect
 	connectrpc.com/vanguard v0.5.0 // indirect
 	filippo.io/edwards25519 v1.2.0 // indirect
@@ -137,9 +123,8 @@ require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/chai2010/jsonv v1.1.3 // indirect
-	github.com/chromedp/cdproto v0.160.10 // indirect
-	github.com/chromedp/chromedp v0.24.0 // indirect
-	github.com/cilium/ebpf v0.22.0 // indirect
+	github.com/chromedp/cdproto v0.160.13 // indirect
+	github.com/chromedp/chromedp v0.24.2 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/cncf/xds/go v0.0.0-20260202195803-dba9d589def2 // indirect
 	github.com/containerd/errdefs v1.0.0 // indirect
@@ -169,7 +154,6 @@ require (
 	github.com/fergusstrange/embedded-postgres v1.34.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.10.0 // indirect
 	github.com/go-chi/chi/v5 v5.5.0 // indirect
-	github.com/go-delve/delve v1.27.2 // indirect
 	github.com/go-git/gcfg v1.5.1-0.20230307220236-3a3c6141e376 // indirect
 	github.com/go-git/go-billy/v5 v5.9.2 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
@@ -342,8 +326,6 @@ require (
 	go.uber.org/zap v1.28.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/arch v0.33.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/exp v0.0.0-20261117202309-7a49493bfd90 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261116191925-e77a43154acb // indirect
@@ -355,9 +337,10 @@ require (
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 	gotest.tools/v3 v3.5.2 // indirect
 	k8s.io/api v0.37.3 // indirect
-	k8s.io/apiextensions-apiserver v0.37.2 // indirect
+	k8s.io/apiextensions-apiserver v0.37.3 // indirect
 	k8s.io/apimachinery v0.37.3 // indirect
 	k8s.io/client-go v0.37.3 // indirect
+	k8s.io/component-helpers v0.37.3 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098 // indirect
 	k8s.io/streaming v0.37.3 // indirect
@@ -373,8 +356,24 @@ require (
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
+// The Go SDK (sdk/go) is its own module, published from this repository. The
+// app builds against THIS tree's copy, so a change to a public proto lands in
+// one PR: no pin bump after it, and no re-pin after its squash merge
+// (reliant#2824). A replace binds only this module: a program that requires
+// the SDK, or requires this module, never sees it and resolves the SDK by the
+// require line above.
+//
+// `go install github.com/reliant-labs/reliant/cmd/reliant@<version>` refuses a
+// module whose go.mod has a replace, so a release commit carries none: the RC
+// train's reliant pin commit runs scripts/sdk-release-pin.sh, which drops this
+// line and requires the SDK at the commit the release was cut from (whose
+// sdk/go is byte-identical). internal/buildmode's TestSDKModuleIsSelfContained
+// holds both halves.
+replace github.com/reliant-labs/reliant/sdk/go => ./sdk/go
+
 tool (
 	connectrpc.com/connect/cmd/protoc-gen-connect-go
 	github.com/bufbuild/buf/cmd/buf
+	golang.org/x/tools/cmd/goimports
 	google.golang.org/protobuf/cmd/protoc-gen-go
 )

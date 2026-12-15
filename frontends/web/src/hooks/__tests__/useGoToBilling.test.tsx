@@ -110,7 +110,7 @@ describe("useGoToBilling", () => {
   });
 
   it("sends a queued deploy to the hosting tab's agreement card, for the env's org", () => {
-    // A deploy queued on billing is waiting on app hosting billing, which is
+    // A deploy queued on billing is waiting on Reliant Cloud billing, which is
     // the org's: the link names the org the environment was read in, so
     // billing asks before acting in any other (BillingOrgGate).
     window.history.pushState({}, "", "/forge/p/shop/environments/prod");

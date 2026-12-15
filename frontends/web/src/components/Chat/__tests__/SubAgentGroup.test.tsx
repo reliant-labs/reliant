@@ -28,6 +28,9 @@ vi.mock("../../../store/threadActivityStore", () => ({
 vi.mock("../../../hooks/useWorkflowExecutions", () => ({
   useWorkflowExecutions: () => ({ allWorkflows: mockAllWorkflows }),
 }));
+vi.mock("../../../hooks/useOrgs", () => ({
+  useActiveOrg: () => ({ active: undefined }),
+}));
 
 afterEach(() => {
   cleanup();

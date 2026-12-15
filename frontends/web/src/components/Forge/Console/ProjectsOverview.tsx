@@ -8,7 +8,7 @@
  * and the Home at the top of the Projects page (ProjectsOverview).
  */
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import Status from "@/components/forge-ui/status";
 import { useApps } from "@/hooks/apps-queries";
@@ -36,11 +36,16 @@ const VERDICT_LABEL: Partial<Record<HostedVerdict, string>> = {
 
 const OVERVIEW_PAGE = { kind: "overview" } as const;
 
+interface OverviewHeaderProps {
+  headerActions?: ReactNode;
+  headerNavigation?: ReactNode;
+}
+
 /** The Overview of the projects the shell shows, outside the console (the Projects page's Home). */
-export function ProjectsOverview() {
+export function ProjectsOverview(header: OverviewHeaderProps) {
   const several = useSeveralApps();
   if (!several) return null;
-  return <ProjectsOverviewPage page={OVERVIEW_PAGE} apps={several.apps} mode={several.mode} />;
+  return <ProjectsOverviewPage page={OVERVIEW_PAGE} apps={several.apps} mode={several.mode} {...header} />;
 }
 
 const COLUMNS: readonly BreakdownColumn[] = [
@@ -133,7 +138,7 @@ function useOverviewTotals(apps: readonly SeveralApp[], mode: "many" | "all"): r
 }
 
 /** The Overview's aggregate page: a row per project in scope. */
-export function ProjectsOverviewPage({ page, apps, mode }: AggregatePageProps) {
+export function ProjectsOverviewPage({ page, apps, mode, headerActions, headerNavigation }: AggregatePageProps & OverviewHeaderProps) {
   const totals = useOverviewTotals(apps, mode);
   return (
     <AggregatePage
@@ -142,6 +147,8 @@ export function ProjectsOverviewPage({ page, apps, mode }: AggregatePageProps) {
       count={apps.length}
       coverage="in prod over the last 24 hours; tests on each default branch; cost is this month to date"
       totals={totals}
+      headerActions={headerActions}
+      headerNavigation={headerNavigation}
       hint={<DrillDownHint purpose="see its workloads, what needs attention and its recent releases" projects={apps} page={page} />}
       testId="projects-overview"
     >

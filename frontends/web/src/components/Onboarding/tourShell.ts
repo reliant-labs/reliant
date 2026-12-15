@@ -144,9 +144,10 @@ export function getReliantTourHooks(): ReliantTourHooks | null {
 }
 
 /**
- * The public demo's side of the same seam, installed once by its boot
- * (Forge/Demo/demoShellBoot.ts) and by nothing else: the tour runs on the
- * demo's own sample app, for a visitor with no account. A journey reads it to
+ * A demo host's side of the same seam: the tour runs on the demo's own
+ * sample app, for a visitor with no account. The separate demo bundle's boot
+ * installed it; since that bundle was deleted nothing does (the public demo,
+ * the production build under the demo layer, runs demoLayer/tour.tsx). A journey reads it to
  * walk that app's pages, and to end on a call to action rather than on the
  * person's own apps (journeys/forge.tsx). Unset everywhere but the demo.
  */

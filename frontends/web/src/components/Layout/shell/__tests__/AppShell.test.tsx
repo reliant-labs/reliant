@@ -318,11 +318,11 @@ describe("the shell's main landmark", () => {
   });
 
   // A <main> rendered by a page inside the shell would be a second landmark.
-  // The ones allowed: forge-ui's SidebarLayout (the public demo's console frame,
-  // outside the shell), the demo's 404, and the dev previews.
+  // The ones allowed: forge-ui's SidebarLayout (outside the shell) and the dev
+  // previews.
   it("no shell page renders a <main> of its own", () => {
     const src = join(__dirname, "../../../..");
-    const allowed = new Set(["components/forge-ui/sidebar_layout.tsx", "demoShellRoutes.tsx"]);
+    const allowed = new Set(["components/forge-ui/sidebar_layout.tsx"]);
     const offenders: string[] = [];
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir)) {

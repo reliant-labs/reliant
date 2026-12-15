@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import type { EnableWorkflowResult, WorkflowTriggerResult } from "@/hooks/trigger-model";
 import type { DeclaredTrigger } from "@/lib/declaredTriggers";
-import { planEnable, refusalHeadline, summarizeEnable, triggersNeedingPrompt, workflowEnableState } from "../enableWorkflow";
+import { planEnable, refusalHeadline, secretRequestNotices, summarizeEnable, triggersNeedingPrompt, workflowEnableState } from "../enableWorkflow";
 
 const trigger = (name: string, source: unknown, extra: Record<string, unknown> = {}) =>
   ({ name, filter: "", inputs: {}, source, ...extra }) as unknown as DeclaredTrigger;
@@ -96,5 +96,24 @@ describe("workflowEnableState", () => {
   });
   it("is paused when activations exist and none run", () => {
     expect(workflowEnableState(names, [{ workflowTrigger: "nightly", enabled: false }])).toBe("paused");
+  });
+});
+
+describe("secretRequestNotices", () => {
+  it("names pending requests, passes failures through and skips satisfied ones", () => {
+    const base = { kind: "mint", requestId: "", message: "" };
+    const notices = secretRequestNotices({
+      enabled: true,
+      results: [],
+      secretRequests: [
+        { ...base, secretName: "CP_TOKEN", environment: "prod", status: "pending" },
+        { ...base, secretName: "OLD", environment: "prod", status: "satisfied" },
+        { ...base, secretName: "BAD", environment: "prod", status: "failed", message: "no such environment" },
+      ],
+    } as EnableWorkflowResult);
+    expect(notices).toEqual([
+      { tone: "info", text: "Asked your organization's admins for CP_TOKEN (prod)" },
+      { tone: "error", text: "no such environment" },
+    ]);
   });
 });

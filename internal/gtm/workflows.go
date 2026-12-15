@@ -40,12 +40,20 @@ const (
 	WorkflowCRMSync        WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_CRM_SYNC"
 	WorkflowBlogPublisher  WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER"
 	WorkflowOther          WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_OTHER"
+	// These workflows are org-wide: their templates declare no campaign_id.
+	WorkflowSignalWatch   WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_SIGNAL_WATCH"
+	WorkflowEventFinder   WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_EVENT_FINDER"
+	WorkflowEventFollowUp WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP"
 )
 
 var workflowPurposes = []WorkflowPurpose{
 	WorkflowProspectFinder, WorkflowDrafter, WorkflowReplyWatcher, WorkflowFollowUpSender,
-	WorkflowCRMSync, WorkflowBlogPublisher, WorkflowOther,
+	WorkflowCRMSync, WorkflowBlogPublisher, WorkflowOther, WorkflowSignalWatch, WorkflowEventFinder, WorkflowEventFollowUp,
 }
+
+// orgWidePurposes are the purposes whose templates work for no one
+// campaign, so declare no inputs.campaign_id.
+var orgWidePurposes = []WorkflowPurpose{WorkflowReplyWatcher, WorkflowSignalWatch, WorkflowEventFinder, WorkflowEventFollowUp}
 
 // WorkflowTemplateSource is who wrote a workflow template.
 type WorkflowTemplateSource string
@@ -600,8 +608,14 @@ func (s *service) UpsertWorkflowTemplate(ctx context.Context, actor Actor, in Up
 	if in.DescriptionMD != nil {
 		checks = append(checks, checkLen("description_md", *in.DescriptionMD, 0, MaxShortTextLen))
 	}
-	if in.Definition != nil {
-		checks = append(checks, CheckWorkflowTemplateDefinition(*in.Definition))
+	// A definition is checked for its purpose: the one given, or on a change
+	// that gives none the stored one (checked in the change, below).
+	if in.Definition != nil && (in.ID == "" || in.Purpose != nil) {
+		var purpose WorkflowPurpose
+		if in.Purpose != nil {
+			purpose = *in.Purpose
+		}
+		checks = append(checks, CheckWorkflowTemplateDefinition(purpose, *in.Definition))
 	}
 	if in.DefaultMachinePoolID != nil {
 		checks = append(checks, checkMachinePoolID(*in.DefaultMachinePoolID))
@@ -643,6 +657,13 @@ func (s *service) UpsertWorkflowTemplate(ctx context.Context, actor Actor, in Up
 		}
 		set(&row.DescriptionMd, in.DescriptionMD)
 		set(&row.Definition, in.Definition)
+		// The definition as changed, for the purpose as changed: a reply
+		// watcher's (no campaign_id) may not become another purpose's.
+		if in.Definition != nil || in.Purpose != nil {
+			if err := CheckWorkflowTemplateDefinition(WorkflowPurpose(row.Purpose), row.Definition); err != nil {
+				return err
+			}
+		}
 		if in.NeedsMCP != nil && *in.NeedsMCP != row.NeedsMCP {
 			row.NeedsMCP, content = *in.NeedsMCP, true
 		}
@@ -775,12 +796,15 @@ func checkMachinePoolID(id string) error {
 	return nil
 }
 
-// CheckWorkflowTemplateDefinition is a template definition's rule: workflow
-// YAML (a mapping) with a name, that declares inputs.campaign_id and never
+// CheckWorkflowTemplateDefinition is a template definition's rule, for a
+// template of purpose: workflow YAML (a mapping) with a name, that declares
+// inputs.campaign_id (but an org-wide one's, orgWidePurposes: one reply
+// watcher per mailbox covers every campaign its owner sends for, and the
+// signal watcher and event workflows work for the org, so none works for one campaign) and never
 // says enabled, at its top level or on a trigger: a person enables the
 // workflow made from it. It does not run the workflow validator, which the
 // workflow's own save does.
-func CheckWorkflowTemplateDefinition(def string) error {
+func CheckWorkflowTemplateDefinition(purpose WorkflowPurpose, def string) error {
 	if len(def) > MaxWorkflowTemplateBytes {
 		return invalid("definition", fmt.Sprintf("at most %d bytes", MaxWorkflowTemplateBytes))
 	}
@@ -796,12 +820,10 @@ func CheckWorkflowTemplateDefinition(def string) error {
 	switch {
 	case doc.Name == "":
 		return invalid("definition", "a workflow name (name:)")
-	case doc.Inputs == nil:
-		return invalid("definition", "inputs.campaign_id: the campaign the workflow works for")
 	case doc.Enabled != nil:
 		return invalid("definition", "no enabled: a person enables the workflow")
 	}
-	if _, ok := doc.Inputs["campaign_id"]; !ok {
+	if _, ok := doc.Inputs["campaign_id"]; !ok && !slices.Contains(orgWidePurposes, purpose) {
 		return invalid("definition", "inputs.campaign_id: the campaign the workflow works for")
 	}
 	for _, t := range doc.Triggers {
@@ -813,7 +835,8 @@ func CheckWorkflowTemplateDefinition(def string) error {
 }
 
 // RequiredTools is the agent tools a workflow definition names in its nodes'
-// tools lists (args.tools), sorted and once each: every literal name but an
+// tools lists (args.tools) and as its invoke_tool nodes' tool, sorted and
+// once each: every literal name but an
 // MCP tool (mcp__…, the run's machine supplies it), a tag (tag:…), a glob, an
 // exclusion (!…) or an expression ({{…}}). Undecodable YAML names none: its
 // own checks refuse it.
@@ -826,8 +849,16 @@ func RequiredTools(definition string) []string {
 	var walk func(n *yaml.Node)
 	walk = func(n *yaml.Node) {
 		if n.Kind == yaml.MappingNode {
+			invoke := false
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				invoke = invoke || (n.Content[i].Value == "type" && n.Content[i+1].Value == "invoke_tool")
+			}
 			for i := 0; i+1 < len(n.Content); i += 2 {
 				key, val := n.Content[i], n.Content[i+1]
+				// An invoke_tool node's tool, with no model.
+				if invoke && key.Value == "tool" && val.Kind == yaml.ScalarNode && literalTool(val.Value) {
+					seen[val.Value] = true
+				}
 				if key.Value == "tools" && val.Kind == yaml.SequenceNode {
 					for _, item := range val.Content {
 						if item.Kind == yaml.ScalarNode && literalTool(item.Value) {

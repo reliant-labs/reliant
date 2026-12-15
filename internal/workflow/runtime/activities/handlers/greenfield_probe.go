@@ -47,7 +47,7 @@ import (
 // framework with a static-site exception and handed landing pages to other
 // hosts with no environments or deploy story. Deploy targets named
 // here must be ones forge has today: forge.External (Fly, Cloud Run, ECS,
-// Lambda) was removed and is tracked in forge#400. Reliant hosting refuses
+// Lambda) was removed and is tracked in forge#400. Reliant Cloud refuses
 // cron-kind workloads and operators, and the guidance says so.
 //
 // Three deliberate properties:
@@ -139,9 +139,13 @@ type codePresenceResult struct {
 	Error       string   `json:"error"`
 }
 
-// greenfieldStore is the slice of the repository the probe touches.
+// greenfieldStore reads the existing guidance message.
 type greenfieldStore interface {
 	GetMessage(ctx context.Context, id string) (*db.Message, error)
+}
+
+// GreenfieldMessageWriter writes the hidden guidance under its deterministic ID.
+type GreenfieldMessageWriter interface {
 	SaveMessageToThreadWithID(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, error)
 }
 
@@ -175,8 +179,9 @@ type GreenfieldProbeOutput struct {
 // GreenfieldProbeActivity asks the daemon whether the run's working directory
 // holds code and, when it does not, seeds the hidden guidance message.
 type GreenfieldProbeActivity struct {
-	repo   greenfieldStore
-	prober greenfieldProber
+	repo     greenfieldStore
+	messages GreenfieldMessageWriter
+	prober   greenfieldProber
 	// probeTimeout bounds the daemon round trip; zero means
 	// greenfieldProbeTimeout. Only tests set it.
 	probeTimeout time.Duration
@@ -184,8 +189,8 @@ type GreenfieldProbeActivity struct {
 
 // NewGreenfieldProbeActivity builds the probe. prober may be nil (a worker
 // with no daemon router), which skips the probe.
-func NewGreenfieldProbeActivity(repo greenfieldStore, prober greenfieldProber) *GreenfieldProbeActivity {
-	return &GreenfieldProbeActivity{repo: repo, prober: prober}
+func NewGreenfieldProbeActivity(repo greenfieldStore, prober greenfieldProber, messages GreenfieldMessageWriter) *GreenfieldProbeActivity {
+	return &GreenfieldProbeActivity{repo: repo, prober: prober, messages: messages}
 }
 
 func (a *GreenfieldProbeActivity) Name() string { return "GreenfieldProbe" }
@@ -264,9 +269,12 @@ func (a *GreenfieldProbeActivity) run(ctx context.Context, input GreenfieldProbe
 		return GreenfieldOutcomeHasCode, probeDuration, nil
 	}
 
+	if a.messages == nil {
+		return GreenfieldOutcomeSaveFailed, probeDuration, errors.New("save guidance: message writer unavailable")
+	}
 	hidden := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
 	workflowID := input.WorkflowID
-	if _, err := a.repo.SaveMessageToThreadWithID(ctx, input.ChatID, input.Thread,
+	if _, err := a.messages.SaveMessageToThreadWithID(ctx, input.ChatID, input.Thread,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), BuildGreenfieldGuidance(presence.ConfigFiles),
 		&workflowID, nil, &hidden, messageID); err != nil {
 		return GreenfieldOutcomeSaveFailed, probeDuration, fmt.Errorf("save guidance: %w", err)
@@ -382,12 +390,12 @@ func BuildGreenfieldGuidance(configFiles []string) string {
 	b.WriteString("turn, and every sub-agent, forge's framework memory and its start-here skill — and ")
 	b.WriteString("--in-place keeps files already here rather than overwriting them.\n\n")
 
-	b.WriteString("Publishing defaults to Reliant hosting: a new forge project's staging and prod are ")
+	b.WriteString("Publishing defaults to Reliant Cloud: a new forge project's staging and prod are ")
 	b.WriteString("already bound to it, and `reliant forge env deploy <env>` ships it. A static site alone ")
 	b.WriteString("has a free tier (one site per org, and each environment's site counts — prod alone is free, ")
 	b.WriteString("staging too needs billing); hosted services and the managed database need billing, and without it ")
 	b.WriteString("the deploy is queued (exit 7) and goes live once the user sets billing up — hand them ")
-	b.WriteString("the link it prints. Reliant hosting runs services, workers and jobs; a cron-kind ")
+	b.WriteString("the link it prints. Reliant Cloud runs services, workers and jobs; a cron-kind ")
 	b.WriteString("workload or an operator needs a cluster they operate (a worker that runs its own ")
 	b.WriteString("schedule is fine hosted). Run `reliant forge agent skill load deploy/hosting` before deploying.\n\n")
 

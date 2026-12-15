@@ -100,7 +100,7 @@ import { defaultMachine } from "./machineDefault";
 import { useRecentMachine } from "./useRecentMachine";
 import type { AutomationDialogMode } from "./openAutomationDialog";
 import { MachineSelect, WhereSummary } from "./WhereSummary";
-import { outcomeLabel, planEnable, refusalHeadline, summarizeEnable, triggersNeedingPrompt, type EnableVerdict } from "../enableWorkflow";
+import { outcomeLabel, planEnable, refusalHeadline, secretRequestNotices, summarizeEnable, triggersNeedingPrompt, type EnableVerdict } from "../enableWorkflow";
 import { SetupSection } from "../setup/SetupSection";
 import { joinOr, SetupSuccess } from "../setup/SetupSuccess";
 
@@ -304,14 +304,19 @@ export function DeclaredAutomationForm({
 
   const { daemons, loading: daemonsLoading } = useDaemonStatus();
   const installs = useProjectDaemonInstalls();
-  const choices = useMemo(() => buildDaemonChoices(daemons, installs.data ?? [], projectId), [daemons, installs.data, projectId]);
+  // A project with no checkout offers no machine: its runs are No machine only.
+  const projectNoCheckout = projects.some((p) => p.id === projectId && p.no_checkout);
+  const choices = useMemo(
+    () => (projectNoCheckout ? [] : buildDaemonChoices(daemons, installs.data ?? [], projectId)),
+    [daemons, installs.data, projectId, projectNoCheckout],
+  );
   const { lastUsed, loading: historyLoading } = useRecentMachine(projectId, triggersQuery.data ?? [], choices);
   useEffect(() => {
     if (machineChosen || daemonsLoading || installs.isLoading || historyLoading || !library.isSuccess) return;
     // A workflow that needs no machine runs without one unless the person
     // says otherwise; else the machine they last used here.
-    setMachine(defaultMachine({ choices, needsNoMachine, lastUsed }));
-  }, [choices, machineChosen, daemonsLoading, installs.isLoading, historyLoading, library.isSuccess, needsNoMachine, lastUsed]);
+    setMachine(defaultMachine({ choices, needsNoMachine, lastUsed, noCheckout: projectNoCheckout }));
+  }, [choices, machineChosen, daemonsLoading, installs.isLoading, historyLoading, library.isSuccess, needsNoMachine, lastUsed, projectNoCheckout]);
 
   // What every input shows: presets first, explicit values over them.
   const flat = useMemo(
@@ -476,6 +481,7 @@ export function DeclaredAutomationForm({
     try {
       const outcome = await enableWorkflow.mutateAsync(buildInput());
       setResult(outcome);
+      for (const n of secretRequestNotices(outcome)) (n.tone === "error" ? toast.error : toast.info)(n.text);
       if (outcome.enabled) {
         toast.success(mode === "settings" ? `${title} in ${projectName} is saved` : `${title} is on in ${projectName}`);
         onEnabled?.(outcome);

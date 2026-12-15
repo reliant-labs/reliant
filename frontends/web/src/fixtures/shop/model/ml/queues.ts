@@ -15,6 +15,15 @@
  * be preempted, and jon's notebook cannot schedule (no GPU toleration).
  * Pod start is dominated by Kueue waits, then node provisioning and the
  * 9.4 GB vLLM image pull.
+ *
+ * WHAT IS NOT COLLECTED. eks-us-east-1-serve's collector does not ship its
+ * ClusterQueues' spec.resourceGroups, so its two queues (serving, and
+ * batch-offline) report usage and no quota: control-plane sends
+ * quota_collection NOT_COLLECTED with the missing source, and the page says
+ * "not collected", never 0 and never full. batch-offline is held for the
+ * launch week (stopPolicy: Hold), so the catalog embedding backfill waits on
+ * an INACTIVE_QUEUE; that collector ships no Workload resource requests
+ * either, so its GPUs read 0 on the wire and "—" on the page.
  */
 
 import { MlAxis, MlCollection, MlEventKind, MlPendingReason, MlSeverity, MlSubjectKind } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
@@ -59,6 +68,7 @@ export const QUEUE_WORKLOADS = {
   rerankerHpo: "reranker-hpo-trial-7",
   periodic38k: "llama-8b-support-v3-eval-periodic-38000",
   periodic40k: "llama-8b-support-v3-eval-periodic-40000",
+  embedBackfill: "embed-backfill-catalog-1203",
 } as const;
 
 const workload = (id: string, label = id) => ({ kind: MlSubjectKind.WORKLOAD, id, label });
@@ -104,6 +114,17 @@ function preemptions(now: Now) {
 
 const GPU = "nvidia.com/gpu";
 
+/** control-plane's words for what would report a ClusterQueue's quota (internal/mltraining/queues.go quotaMissingSource). */
+export const QUOTA_MISSING_SOURCE =
+  "the ClusterQueue's spec.resourceGroups (nominalQuota, borrowingLimit, lendingLimit) on the cluster's Kubernetes inventory: a list inside a list, which forge's InventoryObject cannot declare yet";
+
+const collected = { quotaCollection: MlCollection.COLLECTED, missingSource: "" };
+/** Usage from the queue's admitted Workloads; quota unknown, so every quota field is unset. */
+const usageOnly = (flavor: string, used: number) => ({ flavor, resource: GPU, nominal: 0, used, borrowed: 0, lendable: 0, borrowingLimit: 0, quotaCollection: MlCollection.NOT_COLLECTED, missingSource: QUOTA_MISSING_SOURCE });
+
+/** How long the catalog embedding backfill has waited on the held batch-offline queue. */
+const EMBED_BACKFILL_WAIT_MS = 5.5 * HOUR;
+
 function clusterQueues() {
   return [
     {
@@ -111,7 +132,7 @@ function clusterQueues() {
       name: QUEUES.research.name,
       clusterId: QUEUES.research.clusterId,
       cohort: QUEUES.research.cohort,
-      flavors: [{ flavor: QUEUES.research.flavor, resource: GPU, nominal: QUEUES.research.nominal, used: 64, borrowed: 16, lendable: 0, borrowingLimit: 16 }],
+      flavors: [{ flavor: QUEUES.research.flavor, resource: GPU, nominal: QUEUES.research.nominal, used: 64, borrowed: 16, lendable: 0, borrowingLimit: 16, ...collected }],
       pending: 2,
       admitted: 1,
       waitP50Seconds: 18 * 60,
@@ -126,7 +147,7 @@ function clusterQueues() {
       name: QUEUES.servingBatch.name,
       clusterId: QUEUES.servingBatch.clusterId,
       cohort: QUEUES.servingBatch.cohort,
-      flavors: [{ flavor: QUEUES.servingBatch.flavor, resource: GPU, nominal: QUEUES.servingBatch.nominal, used: 0, borrowed: 0, lendable: 16, borrowingLimit: 0 }],
+      flavors: [{ flavor: QUEUES.servingBatch.flavor, resource: GPU, nominal: QUEUES.servingBatch.nominal, used: 0, borrowed: 0, lendable: 16, borrowingLimit: 0, ...collected }],
       pending: 0,
       admitted: 0,
       waitP50Seconds: 2 * 60,
@@ -141,7 +162,7 @@ function clusterQueues() {
       name: QUEUES.eval.name,
       clusterId: QUEUES.eval.clusterId,
       cohort: QUEUES.eval.cohort,
-      flavors: [{ flavor: QUEUES.eval.flavor, resource: GPU, nominal: QUEUES.eval.nominal, used: 12, borrowed: 0, lendable: 4, borrowingLimit: 0 }],
+      flavors: [{ flavor: QUEUES.eval.flavor, resource: GPU, nominal: QUEUES.eval.nominal, used: 12, borrowed: 0, lendable: 4, borrowingLimit: 0, ...collected }],
       pending: 2,
       admitted: 2,
       waitP50Seconds: 4 * 60,
@@ -156,14 +177,30 @@ function clusterQueues() {
       name: QUEUES.serving.name,
       clusterId: QUEUES.serving.clusterId,
       cohort: QUEUES.serving.cohort,
-      flavors: [{ flavor: QUEUES.serving.flavor, resource: GPU, nominal: QUEUES.serving.nominal, used: servingGpus(), borrowed: 0, lendable: QUEUES.serving.nominal - servingGpus(), borrowingLimit: 0 }],
+      flavors: [usageOnly(QUEUES.serving.flavor, servingGpus())],
       pending: 0,
       admitted: 3,
       waitP50Seconds: 0,
       waitP95Seconds: 4,
-      fairShare: servingGpus() / QUEUES.serving.nominal,
+      // Needs quota: unset, like control-plane leaves it.
+      fairShare: 0,
       localQueues: [...QUEUES.serving.localQueues],
       queueingStrategy: "BestEffortFIFO",
+      preemptionPolicy: "Never",
+    },
+    {
+      id: QUEUES.batchOffline.id,
+      name: QUEUES.batchOffline.name,
+      clusterId: QUEUES.batchOffline.clusterId,
+      cohort: QUEUES.batchOffline.cohort,
+      flavors: [usageOnly(QUEUES.batchOffline.flavor, 0)],
+      pending: 1,
+      admitted: 0,
+      waitP50Seconds: EMBED_BACKFILL_WAIT_MS / 1000,
+      waitP95Seconds: EMBED_BACKFILL_WAIT_MS / 1000,
+      fairShare: 0,
+      localQueues: [...QUEUES.batchOffline.localQueues],
+      queueingStrategy: "StrictFIFO",
       preemptionPolicy: "Never",
     },
   ];
@@ -249,6 +286,22 @@ export const PENDING: readonly PendingDef[] = [
     message: "0/2 nodes are available: 2 node(s) had untolerated taint {nvidia.com/gpu: present}. preemption: 0/2 nodes are available: 2 Preemption is not helpful for scheduling.",
     position: 2,
     subject: workload(QUEUE_WORKLOADS.jonNotebook),
+    owner: "jon",
+  },
+  {
+    name: QUEUE_WORKLOADS.embedBackfill,
+    queueId: QUEUES.batchOffline.id,
+    localQueue: QUEUES.batchOffline.localQueues[0],
+    priority: 10,
+    priorityClass: "batch-low",
+    // serve's collector does not ship the Workload's status.resourceRequests either: control-plane reads 0.
+    gpus: 0,
+    flavor: "",
+    waitingMs: EMBED_BACKFILL_WAIT_MS,
+    reason: MlPendingReason.INACTIVE_QUEUE,
+    message: `ClusterQueue ${QUEUES.batchOffline.name} is inactive: Stopped`,
+    position: 1,
+    subject: workload(QUEUE_WORKLOADS.embedBackfill, "catalog embedding backfill"),
     owner: "jon",
   },
 ];
@@ -345,7 +398,8 @@ function weekGrid(now: Now): number[] {
 interface QueueTimeline {
   admitted: (offsetMs: number) => number;
   pending: { reason: string; gpus: (offsetMs: number) => number }[];
-  limit: number;
+  /** Nominal + borrowing limit; unset while the queue's quota is not collected (no capacity line). */
+  limit?: number;
   flavor: string;
   waitP95: (offsetMs: number) => number;
 }
@@ -393,9 +447,16 @@ function timeline(queueId: string): QueueTimeline | undefined {
       return {
         admitted: (t) => (within(t, -21 * HOUR, -9.5 * HOUR) ? servingGpus() - 2 : servingGpus()),
         pending: [],
-        limit: QUEUES.serving.nominal,
         flavor: QUEUES.serving.flavor,
         waitP95: () => 4,
+      };
+    case QUEUES.batchOffline.id:
+      return {
+        admitted: (t) => (t < -2 * DAY && within(t % DAY, -6 * HOUR, -2 * HOUR) ? 4 : 0),
+        // Its waiting backfill's GPUs are not reported, so no pending GPUs are drawn.
+        pending: [],
+        flavor: QUEUES.batchOffline.flavor,
+        waitP95: (t) => (t >= -EMBED_BACKFILL_WAIT_MS ? (EMBED_BACKFILL_WAIT_MS + t) / 1000 : 300),
       };
     default:
       return undefined;
@@ -425,10 +486,10 @@ function queueSeries(queueId: string, keys: readonly string[], now: Now) {
         return [
           mk(key, "admitted", xs.map((x) => tl.admitted(offset(x)))),
           ...tl.pending.map((p) => mk(key, `pending · ${p.reason}`, xs.map((x) => p.gpus(offset(x))))),
-          mk(key, "nominal + borrowing", xs.map(() => tl.limit), "limit"),
+          ...(tl.limit === undefined ? [] : [mk(key, "nominal + borrowing", xs.map(() => tl.limit!), "limit")]),
         ];
       case "queue.usage":
-        return [mk(key, `${tl.flavor} used`, xs.map((x) => tl.admitted(offset(x)))), mk(key, `${tl.flavor} quota`, xs.map(() => q.nominal), "limit")];
+        return [mk(key, `${tl.flavor} used`, xs.map((x) => tl.admitted(offset(x)))), ...(tl.limit === undefined ? [] : [mk(key, `${tl.flavor} quota`, xs.map(() => q.nominal), "limit")])];
       case "queue.wait_p95":
         return [mk(key, "", xs.map((x) => Math.max(0, tl.waitP95(offset(x)) * (1 + 0.1 * noise(r)))))];
       case "queue.pending":
@@ -471,7 +532,7 @@ function queueEvents(now: Now) {
     id: `ev-queue-pending-${p.name}`,
     at: at(-p.waitingMs, now),
     kind: MlEventKind.SCHEDULING_FAILED,
-    severity: p.reason === MlPendingReason.UNTOLERATED_TAINT ? MlSeverity.WARNING : MlSeverity.INFO,
+    severity: p.reason === MlPendingReason.UNTOLERATED_TAINT || p.reason === MlPendingReason.INACTIVE_QUEUE ? MlSeverity.WARNING : MlSeverity.INFO,
     title: `${p.name} pending`,
     detail: p.message,
     subject: p.subject,

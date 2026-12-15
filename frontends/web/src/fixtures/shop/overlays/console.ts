@@ -19,7 +19,10 @@ import { emptying, failing, refining } from "../../overlay";
 import type { FixturePack } from "../../transport";
 import { consoleScenarioHandlers } from "../handlers/console";
 import { databaseOverlays } from "./databases";
+import { databaseSleepOverlays } from "./databaseSleep";
+import { keyValueStoreOverlays } from "./keyValueStores";
 import { DEMO_PROJECT } from "../handlers/scope";
+import { sleepOverlays } from "./sleep";
 import { demoNow, MINUTE } from "../shopStory";
 
 const deploy = DeployService.method;
@@ -62,6 +65,12 @@ export const consoleOverlays = {
   "daemon-offline": failing("console.daemon-offline", ForgeService, Code.Unavailable, "no daemon connected for user"),
   queued: queued(true),
   "queued-member": queued(false),
+  // staging asleep (scale-to-zero), and Wake now's answers (./sleep.ts).
+  ...sleepOverlays,
   // shop's managed Postgres on the Data page's database cards (./databases.ts).
   ...databaseOverlays,
+  // shop's staging database asleep, waking and held (./databaseSleep.ts).
+  ...databaseSleepOverlays,
+  // shop's managed key-value stores beside it (./keyValueStores.ts).
+  ...keyValueStoreOverlays,
 } satisfies Record<string, FixturePack | readonly FixturePack[]>;

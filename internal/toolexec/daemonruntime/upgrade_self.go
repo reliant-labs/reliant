@@ -321,13 +321,13 @@ func (u *upgradeDrain) wakeCh() chan struct{} {
 }
 
 func (d *daemonClient) publishSelf(state reliantv1.DaemonUpgradeState, version, detail string, deadlineMs int64) {
-	d.upgrade.publish(&reliantv1.DaemonUpgradeStatus{
+	d.upgrade.publishStatus(&reliantv1.DaemonUpgradeStatus{
 		State:          state,
 		DeadlineUnixMs: deadlineMs,
 		RolloutId:      d.selfReq().rolloutID,
 		TargetVersion:  version,
 		Detail:         detail,
-	})
+	}, true)
 }
 
 func (u *upgradeDrain) selfDurations() (stageEvery, retry, idle, drain time.Duration) {
@@ -513,8 +513,14 @@ func (d *daemonClient) installWhenQuiet(ctx context.Context, version string) boo
 			logging.InfoContext(ctx, logPrefix+" Auto-update: no quiet moment within the bound; installing while busy, letting running tool calls finish",
 				"version", version, "within", d.host.AutoUpdateWithin.String(), "running", d.runningWork(), "drain", drainFor.String())
 		}
-		deadline := u.clock().Add(drainFor)
+		u.restartMu.Lock()
 		u.mu.Lock()
+		if u.ownerDraining || u.exited {
+			u.mu.Unlock()
+			u.restartMu.Unlock()
+			return true // the accepted restart owns the deadline, status and exit
+		}
+		deadline := u.clock().Add(drainFor)
 		u.draining, u.deadline = true, deadline
 		u.mu.Unlock()
 		d.publishSelf(reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_UPDATING, version, detail, deadline.UnixMilli())
@@ -528,11 +534,13 @@ func (d *daemonClient) installWhenQuiet(ctx context.Context, version string) boo
 			Shutdown: u.upgradeExit,
 		})
 		if err == nil {
+			u.restartMu.Unlock()
 			return true // the runtime is stopping for the swap
 		}
 		u.mu.Lock()
 		u.draining = false
 		u.mu.Unlock()
+		u.restartMu.Unlock()
 		if ctx.Err() != nil {
 			return true
 		}
