@@ -209,6 +209,8 @@ type Sweeper struct {
 	slots          chan struct{}
 	// inflight is the rows with a request out to a daemon.
 	inflight leases
+	// observes bounds the git recovery observes one pass sends each daemon.
+	observes observeTurns
 	// guarded is the daemons whose disk guard is acting this pass (set once
 	// by Sweep before any daemon is asked, read by describe and apply).
 	guarded atomic.Pointer[map[string]bool]
@@ -221,7 +223,8 @@ type Sweeper struct {
 
 // New returns a Sweeper.
 func New(store Store, sender Sender) *Sweeper {
-	return &Sweeper{store: store, sender: sender, now: time.Now, slots: make(chan struct{}, settleSlots), owner: uuid.NewString()}
+	return &Sweeper{store: store, sender: sender, now: time.Now, slots: make(chan struct{}, settleSlots), owner: uuid.NewString(),
+		observes: observeTurns{perPass: observesPerPass, guardPerPass: guardObservesPerPass}}
 }
 
 // WaitCleanups returns once every clean-up StartCleanup has started so far
@@ -418,6 +421,7 @@ func (s *Sweeper) Sweep(ctx context.Context) error {
 	s.archived.Store(0)
 	s.landed.Store(0)
 	s.landedArchived.Store(0)
+	s.observes.prune(s.now().Add(-observeTurnTTL))
 	cands, err := s.store.ListWorktreesForReclaim(ctx)
 	if err != nil {
 		return err
@@ -570,6 +574,8 @@ func transientBackoff(meta *core.CleanupMetadata) time.Duration {
 
 func (s *Sweeper) reconcileGroup(ctx context.Context, t target, group []*core.ReclaimCandidate, live []core.WorktreePath) {
 	keep := s.keep != nil && s.keep.KeepFiles(ctx, t.userID)
+	obs := s.observeBudgetFor(t, group, keep)
+	defer obs.report(ctx, t)
 	failedSends := 0
 	// run settles a batch. When the request fails (the daemon's command
 	// timeout, a dropped connection) it is split and the halves retried, so one
@@ -578,7 +584,7 @@ func (s *Sweeper) reconcileGroup(ctx context.Context, t target, group []*core.Re
 	// asking this daemon this pass.
 	var run func(batch []*core.ReclaimCandidate) bool
 	run = func(batch []*core.ReclaimCandidate) bool {
-		switch s.settleBatch(ctx, t, batch, live, keep) {
+		switch s.settleBatch(ctx, t, batch, live, keep, obs) {
 		case batchDone:
 			return true
 		case batchStalled:
@@ -659,7 +665,9 @@ func stalled(err error) bool {
 // settleBatch runs the two phases for one batch. A row already out to this
 // daemon (a request that timed out and may still be running, a settle in
 // progress) is skipped: the next pass asks about it once the lease is free.
-func (s *Sweeper) settleBatch(ctx context.Context, t target, batch []*core.ReclaimCandidate, live []core.WorktreePath, keep bool) (result batchResult) {
+// obs bounds the git recovery observes it sends (nil: unbounded); a row past
+// the budget has its reconcile answer applied as if recovery were off.
+func (s *Sweeper) settleBatch(ctx context.Context, t target, batch []*core.ReclaimCandidate, live []core.WorktreePath, keep bool, obs *observeBudget) (result batchResult) {
 	keys := make([]leaseKey, len(batch))
 	for i, c := range batch {
 		keys[i] = leaseKey{t.daemonID, c.Worktree.ID}
@@ -722,7 +730,7 @@ func (s *Sweeper) settleBatch(ctx context.Context, t target, batch []*core.Recla
 		if c == nil {
 			continue
 		}
-		if c.Worktree.DeletedAt == nil && s.recovery != nil && s.recovery.enabled && s.auto != nil && s.auto.mode == AutoArchiveOn {
+		if c.Worktree.DeletedAt == nil && s.observesLive() && obs.take(r.ID) {
 			for _, w := range req.Worktrees {
 				if w.ID == r.ID {
 					s.recoverHeld(ctx, t, c, w)
@@ -753,7 +761,7 @@ func (s *Sweeper) settleBatch(ctx context.Context, t target, batch []*core.Recla
 			continue
 		}
 		handledRecovery := false
-		if r.Outcome == worktreereclaim.OutcomeHeld && (r.Reason == worktreereclaim.ReasonDirty || r.Reason == worktreereclaim.ReasonUnpushed || r.Reason == worktreereclaim.ReasonUnreachable) {
+		if r.Outcome == worktreereclaim.OutcomeHeld && (r.Reason == worktreereclaim.ReasonDirty || r.Reason == worktreereclaim.ReasonUnpushed || r.Reason == worktreereclaim.ReasonUnreachable) && obs.take(r.ID) {
 			for _, w := range req.Worktrees {
 				if w.ID == r.ID {
 					handledRecovery = s.recoverHeld(ctx, t, c, w)
@@ -828,7 +836,7 @@ func (s *Sweeper) settleNow(ctx context.Context, userID string, cand *core.Recla
 		return
 	}
 	keep := s.keep != nil && s.keep.KeepFiles(ctx, userID)
-	s.settleBatch(ctx, target{userID, *cand.Worktree.DaemonID}, []*core.ReclaimCandidate{cand}, live, keep)
+	s.settleBatch(ctx, target{userID, *cand.Worktree.DaemonID}, []*core.ReclaimCandidate{cand}, live, keep, nil)
 }
 
 // sharedHold is an archived row kept without asking its daemon: removing its
