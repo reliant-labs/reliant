@@ -68,7 +68,13 @@ whose sha512 names other bytes. `release-prebuild.sh publish` stores each
 versioned object with its sha256 as metadata and checks every key before its
 first upload: a key holding the same bytes (a re-run that reused the prebuild)
 is skipped, and a key holding other bytes (a rebuild of a published version)
-refuses the publish with nothing uploaded. Recover by cutting a new version.
+refuses the publish with nothing uploaded. A retry never hits that: each
+platform job saves its build as a run artifact before "Upload to R2", and a
+later attempt of the run (rc-train re-runs a failed platform job at 75m, 3h
+and 8h) publishes that saved build instead of rebuilding, so its keys already
+on R2 are the same bytes and the rest of the platform ships. Only a rebuild
+outside that path (a new run of a published version) is refused: cut a new
+version.
 `cli/<tag>/*` is already never overwritten (`release-cli.sh`).
 
 ## The Cloudflare side: `scripts/downloads-cdn.sh`

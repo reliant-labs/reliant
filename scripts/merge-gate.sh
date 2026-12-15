@@ -461,6 +461,12 @@ gen_docs() {
 # the queue's 4-CPU runner adds to some 20 test binaries.
 reach=${MG_REACH:-direct} reach_cap=${MG_REACH_CAP:-20}
 phase plan go run ./tools/test-affected plan -json -reach "$reach" -go-reach-cap "$reach_cap" -base "$base" || { cat "$L/plan.log"; exit 1; }
+# main's go.mod replaces the Go SDK with ./sdk/go; only a release commit drops it.
+# Release-lane fixes carried an RC pin commit's drop to main three times (#4463,
+# #4474, #4485), and the next public-proto PR failed forge generate. Milliseconds,
+# before any phase: a change that drops the line fails here, saying why. --base:
+# a prod hotfix line's base is a release commit, which carries none.
+scripts/check-sdk-replace.sh --base "$base" || exit 1
 sed -n '/^{/,$p' "$L/plan.log" >"$L/plan.json"
 # Fail closed: without jq, or with a plan it cannot parse, every lane would read
 # as "not selected" and be silently skipped.

@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants/grantstest"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -29,7 +30,7 @@ const seedProjectID = "test-project"
 func grantApprovalService(t *testing.T) (*Service, *db.Repo, *grants.Service) {
 	t.Helper()
 	repo := db.NewTestRepo(t)
-	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(repo.ORM()), Cards: repo})
+	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(repo.ORM()), Cards: pipelinestore.WithRepo(repo)})
 	require.NoError(t, err)
 	// No run waits on a capability-grant card, so nothing signals or reads a
 	// connection: the mocks fail any call that reaches them.

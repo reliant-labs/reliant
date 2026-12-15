@@ -98,7 +98,7 @@ import { trackEvent } from "../../lib/analytics";
 import { PendingFirstMessage } from "./PendingFirstMessage";
 import { useCurrentWorktree, useCachedWorktrees, getCachedWorktree } from "../../hooks/worktree-queries";
 import { useNewChatMachineStore } from "../../store/newChatMachineStore";
-import { patchNewChatUrl } from "../../lib/chatRoute";
+import { navigateToNewChatUrl, patchNewChatUrl } from "../../lib/chatRoute";
 import { openNewChat } from "../../store/openChat";
 import { newChatAppFor, useNewChatAppStore } from "../../store/newChatAppStore";
 import { NewChatAppTag } from "../Projects/ChatAppTag";
@@ -1251,6 +1251,9 @@ export function NewChatView({
                 </div>
               )}
 
+              <button type="button" onClick={() => navigateToNewChatUrl({ general: "1" })} disabled={isCreating} className="rounded-md px-3 py-2 text-ui text-primary-ink hover:bg-foreground/5 disabled:opacity-60">
+                Chat without a project
+              </button>
               {!emptyState && welcomePanel && <div className="w-full pt-3">{welcomePanel}</div>}
             </div>
           </div>

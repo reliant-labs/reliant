@@ -33,6 +33,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runlog"
@@ -1656,6 +1657,7 @@ func (g *Graph) newProject() (*project.Service, error) {
 		Tags:         store.NewProjectExtStore(o),
 		TagCounts:    g.projectGroupResolver(),
 		Merges:       store.NewProjectMergeExtStore(o),
+		AppLinks:     store.NewProjectHostedAppLinkExtStore(o),
 		Router:       g.APIDaemonRouter().NATSDaemonRouter,
 		ControlPlane: g.CallerControlPlane().Client(),
 		// The Projects list reads the org's hosted apps as the caller; nil
@@ -2469,7 +2471,7 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 		// (pipeline.github_queue_app_caller_secret), and the API root's
 		// config reach must not include it.
 		Pipeline: &configv1.PipelineConfig{Enabled: g.ServerProcessConfig.GetPipeline().GetEnabled()},
-		Store:    rowreads.WithRepo(g.Database()),
+		Store:    pipelinestore.WithRepo(g.Database()),
 		Now:      nil, // optional — no provider
 		Grants:   capabilityGrants,
 	})

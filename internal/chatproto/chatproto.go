@@ -93,6 +93,8 @@ func Chat(c *core.Chat) *reliantv1.Chat {
 	// Which group the chat was started on is part of what it is about, as
 	// the app tag is; the group's own contents are resolved per caller.
 	proto.ProjectGroupId = c.ProjectGroupID
+	proto.SourceGeneralChatId = c.SourceGeneralChatID
+	proto.GeneralChat = c.GeneralChat
 	return proto
 }
 
@@ -118,6 +120,8 @@ func ForViewer(out *reliantv1.Chat) *reliantv1.Chat {
 		return nil
 	}
 	out.ViewerAccess = true
+	// A shared continuation does not disclose its owner's private source.
+	out.SourceGeneralChatId = nil
 	out.SelectedPresets = nil
 	out.Selection = nil
 	out.WorktreeId = nil

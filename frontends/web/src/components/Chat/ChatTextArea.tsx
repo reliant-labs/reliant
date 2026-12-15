@@ -58,6 +58,8 @@ interface ChatTextAreaProps {
   isStreaming?: boolean;
   placeholder?: string;
   chatId?: string;
+  /** Do not navigate an ambient project chat when this composer receives focus. */
+  isolated?: boolean;
   /**
    * Actions offered by the "/" menu. Omit to disable slash commands (e.g. in
    * composers where a leading slash is ordinary text).
@@ -83,6 +85,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
       isStreaming = false,
       placeholder,
       chatId,
+      isolated = false,
       slashCommands,
     },
     ref,
@@ -150,10 +153,10 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
     const handleFocus = useCallback(() => {
       // When text input is focused, just ensure chat is active.
       // Don't clear viewer - allow both to remain visible.
-      if (activeChatId) {
+      if (activeChatId && !isolated) {
         useChatNavigationStore.getState().navigateToChat(activeChatId);
       }
-    }, [activeChatId]);
+    }, [activeChatId, isolated]);
 
     const handleChange = useCallback(
       (e: React.ChangeEvent<HTMLTextAreaElement>) => {

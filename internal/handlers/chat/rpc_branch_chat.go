@@ -68,6 +68,9 @@ func (s *Service) BranchChat(
 	if !authz.CanOwnChat(ctx, userID, sourceChat) {
 		return nil, svcerr.NotFound("message")
 	}
+	if sourceChat.GeneralChat {
+		return nil, svcerr.FailedPrecondition("general chats cannot be branched; continue in a project instead")
+	}
 
 	// Get messages for context (for tool call adjustment and snapshot building)
 	// Use threads.Service for proper fork chain resolution

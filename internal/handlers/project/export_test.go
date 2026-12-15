@@ -64,12 +64,3 @@ func SetMoveWait(t *testing.T, wait, poll time.Duration) {
 	moveWait, movePoll = wait, poll
 	t.Cleanup(func() { moveWait, movePoll = prevWait, prevPoll })
 }
-
-// SetListProjectDaemonsPage shrinks how many projects ListProjectDaemons reads
-// at a time, for one test. Not parallel-safe: package state.
-func SetListProjectDaemonsPage(t *testing.T, n int) {
-	t.Helper()
-	prev := listProjectDaemonsPage
-	listProjectDaemonsPage = n
-	t.Cleanup(func() { listProjectDaemonsPage = prev })
-}

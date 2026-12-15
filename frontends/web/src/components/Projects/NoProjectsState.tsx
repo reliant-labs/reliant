@@ -11,6 +11,8 @@
  */
 
 import { FolderGit2 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { newChatPath } from "@/lib/paths";
 
 import { useDaemonStatus } from "../../hooks/useDaemonStatus";
 import { openAddProject } from "../../store/addProjectDialogStore";
@@ -54,6 +56,9 @@ export function NoProjectsState() {
             <p className="mt-1 text-pretty text-sm text-ink-muted">{NO_PROJECTS_COPY}</p>
           </div>
           <AddProjectOptions actions={actions} />
+          <div className="mt-4 text-center">
+            <Link to={newChatPath()} search={{ general: 1 }} className="inline-block rounded-md px-3 py-2 text-ui text-primary-ink hover:bg-foreground/5">Chat without a project</Link>
+          </div>
         </section>
 
         {/* A member who joined only to follow others' work has no project of
