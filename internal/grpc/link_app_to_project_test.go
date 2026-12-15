@@ -28,6 +28,14 @@ func (s *fakeLinkStore) LinkAppToProject(_ context.Context, in db.LinkAppToProje
 const linkBody = `{"org_id":"o1","app_id":"a1","app_name":"shop","owner_user_id":"u1","owner_reason":"deployer",` +
 	`"remote":"github.com/acme/shop","subpath":"apps/web","project_hint":"p-hint","dry_run":false}`
 
+// linkSubpath is a relative subpath of exactly n bytes.
+func linkSubpath(n int) string { return strings.Repeat("a/", n/2) + strings.Repeat("b", n%2) }
+
+// linkSubpathBody is a valid request whose subpath is exactly n bytes.
+func linkSubpathBody(n int) string {
+	return `{"org_id":"o1","app_id":"a1","app_name":"shop","owner_user_id":"u1","owner_reason":"deployer","subpath":"` + linkSubpath(n) + `"}`
+}
+
 func TestLinkAppToProject(t *testing.T) {
 	t.Parallel()
 	secret := "internal-secret"
@@ -75,7 +83,10 @@ func TestLinkAppToProject(t *testing.T) {
 		{name: "escaping subpath", body: `{"org_id":"o1","app_id":"a1","app_name":"shop","owner_user_id":"u1","owner_reason":"deployer","subpath":"../x"}`, want: http.StatusBadRequest},
 		{name: "newline in hint", body: `{"org_id":"o1","app_id":"a1","app_name":"shop","owner_user_id":"u1","owner_reason":"deployer","project_hint":"p\n"}`, want: http.StatusBadRequest},
 		{name: "oversized field", body: `{"org_id":"o1","app_id":"a1","app_name":"` + strings.Repeat("x", 513) + `","owner_user_id":"u1","owner_reason":"deployer"}`, want: http.StatusBadRequest},
-		{name: "oversized body", body: `{"org_id":"o1","app_id":"a1","app_name":"shop","owner_user_id":"u1","owner_reason":"deployer","subpath":"` + strings.Repeat("a/", 2100) + `"}`, want: http.StatusBadRequest},
+		{name: "subpath at the bound", body: linkSubpathBody(appSubpathMax), res: created, want: http.StatusOK,
+			wantInput: &db.LinkAppToProjectInput{OrgID: "o1", AppID: "a1", AppName: "shop", OwnerUserID: "u1", Subpath: linkSubpath(appSubpathMax)}},
+		{name: "subpath over the bound", body: linkSubpathBody(appSubpathMax + 1), want: http.StatusBadRequest},
+		{name: "oversized body", body: `{"org_id":"o1","app_id":"a1","app_name":"shop","owner_user_id":"u1","owner_reason":"deployer","project_hint":"` + strings.Repeat("x", ensureProjectBodyMax) + `"}`, want: http.StatusBadRequest},
 		{name: "not member", members: fakeMembership{ok: true}, want: http.StatusForbidden, wantBody: `{"code":"not_member"}`},
 		{name: "no orgs", members: fakeMembership{}, want: http.StatusForbidden, wantBody: `{"code":"not_member"}`},
 		{name: "membership outage", members: fakeMembership{ok: true, err: errors.New("down")}, want: http.StatusServiceUnavailable},

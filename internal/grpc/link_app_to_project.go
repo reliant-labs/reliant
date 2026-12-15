@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/gitremote"
@@ -71,7 +70,7 @@ func NewLinkAppToProjectHandler(store LinkAppToProjectStore, members OrgMembersh
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 4096)
+		r.Body = http.MaxBytesReader(w, r.Body, ensureProjectBodyMax)
 		decoder := json.NewDecoder(r.Body)
 		decoder.DisallowUnknownFields()
 		var req linkAppToProjectRequest
@@ -111,15 +110,19 @@ func NewLinkAppToProjectHandler(store LinkAppToProjectStore, members OrgMembersh
 	})
 }
 
-// validLinkAppRequest bounds every field, requires the app, the org and the
-// owner (ids exactly as sent) and a known owner_reason, and a remote that is
-// "" or already canonical ("host/owner/repo"), as control-plane records a
-// deploy's code source.
+// validLinkAppRequest bounds every field (subpath at appSubpathMax, the rest
+// at ensureProjectFieldMax), requires the app, the org and the owner (ids
+// exactly as sent) and a known owner_reason, and a remote that is "" or
+// already canonical ("host/owner/repo"), as control-plane records a deploy's
+// code source.
 func validLinkAppRequest(req linkAppToProjectRequest) bool {
-	for _, f := range []string{req.OrgID, req.AppID, req.AppName, req.OwnerUserID, req.OwnerReason, req.Remote, req.Subpath, req.ProjectHint} {
-		if len(f) > ensureProjectFieldMax || !utf8.ValidString(f) || strings.ContainsAny(f, "\x00\r\n") {
+	for _, f := range []string{req.OrgID, req.AppID, req.AppName, req.OwnerUserID, req.OwnerReason, req.Remote, req.ProjectHint} {
+		if !validEnsureProjectField(f, ensureProjectFieldMax) {
 			return false
 		}
+	}
+	if !validEnsureProjectField(req.Subpath, appSubpathMax) {
+		return false
 	}
 	for _, id := range []string{req.OrgID, req.AppID, req.OwnerUserID} {
 		if id == "" || strings.TrimSpace(id) != id {
