@@ -89,7 +89,7 @@ func newDiscoverTestFixture(t *testing.T, relPaths ...string) *discoverFixture {
 	for i, rel := range relPaths {
 		id := uuid.NewString()
 		f.repoIDs = append(f.repoIDs, id)
-		require.NoError(t, repo.CreateRepo(context.Background(), &core.Repo{
+		require.NoError(t, rowreads.Of(repo).CreateRepo(context.Background(), &core.Repo{
 			ID: id, ProjectID: f.projectID, Name: "repo" + string(rune('a'+i)), RelativePath: rel,
 			CreatedAt: now, UpdatedAt: now,
 		}))

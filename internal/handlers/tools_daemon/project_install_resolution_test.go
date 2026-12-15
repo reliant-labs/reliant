@@ -167,7 +167,7 @@ func TestQueuedClone_RootAnnouncementClonesTheNestedReposBeforeSettling(t *testi
 	require.NoError(t, repo.CreateProject(ctx, project))
 	remote := "git@github.com:reliant-labs/forge.git"
 	nested := &core.Repo{ID: uuid.NewString(), ProjectID: project.ID, Name: "forge", RelativePath: "forge", RemoteURL: &remote}
-	require.NoError(t, repo.CreateRepo(ctx, nested))
+	require.NoError(t, rowreads.Of(repo).CreateRepo(ctx, nested))
 	machinePath := "/srv/src/reliant-labs-" + uuid.NewString()
 	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, project.ID, daemonID, machinePath, nil, "clone:"+project.ID, []string{nested.ID}))
 

@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
   dora: [] as unknown[],
   across: [] as string[][],
+  incomplete: false,
 }));
 
 vi.mock("@tanstack/react-router", async (orig) => ({
@@ -80,7 +81,7 @@ vi.mock("@/hooks/release-queries", () => ({
   useReleasesAcross: (projects: readonly string[]) => {
     state.across.push([...projects]);
     const keep = new Set(projects);
-    return { data: { pages: [{ releases: MERGED.filter((r) => keep.has(r.project)), next: "" }] }, hasNextPage: false, error: null };
+    return { data: { pages: [{ releases: MERGED.filter((r) => keep.has(r.project)), next: "", incomplete: state.incomplete }] }, hasNextPage: false, error: null };
   },
 }));
 vi.mock("@/hooks/observability-queries", () => ({
@@ -104,6 +105,7 @@ beforeEach(() => {
   state.search = {};
   state.dora = [];
   state.across = [];
+  state.incomplete = false;
 });
 afterEach(cleanup);
 
@@ -161,5 +163,13 @@ describe("ReleasesBlendedPage", () => {
     // v1.9.0 never ran in prod (no ledger, not live there): held back, and counted.
     expect(rowsOf()).toHaveLength(2);
     expect(screen.getByTestId("releases-blend-show-hidden")).toHaveTextContent("Show 1 more");
+  });
+
+  it("says the list may miss releases when the server answered one bounded page without paging", async () => {
+    state.search = { every: true };
+    state.incomplete = true;
+    render(<ReleasesBlendedPage page={{ kind: "releases" }} apps={APPS} mode="many" />);
+    expect(await screen.findByTestId("releases-blend-incomplete")).toHaveTextContent("may miss some");
+    expect(screen.queryByTestId("releases-blend-empty")).toBeNull();
   });
 });

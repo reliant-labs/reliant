@@ -83,6 +83,7 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.ChatService/BranchChat":                     AsOutsider,
 	"reliant.v1.ChatService/CancelQueuedAgentMessage":       AsOutsider,
 	"reliant.v1.ChatService/CompactChat":                    AsOutsider,
+	"reliant.v1.ChatService/ContinueChatInProject":          AsOutsider,
 	"reliant.v1.ChatService/DeleteChat":                     AsOutsider,
 	"reliant.v1.ChatService/DismissChat":                    AsOutsider,
 	"reliant.v1.ChatService/GetChatUpdates":                 AsOutsider,

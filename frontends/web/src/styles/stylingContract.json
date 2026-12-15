@@ -129,7 +129,6 @@
       "components/Machines/PairMachinePanel.tsx": 1,
       "components/Mobile/MobileGitHubRepoList.tsx": 1,
       "components/OnboardingFlow/steps/GitHubConnectStep.tsx": 1,
-      "components/OnboardingFlow/steps/ModelStep.tsx": 1,
       "components/OnboardingFlow/steps/ProjectChoiceStep.tsx": 1,
       "components/PackageCommands/CommandsViewerTab.tsx": 17,
       "components/Projects/RepoSelector.tsx": 1,

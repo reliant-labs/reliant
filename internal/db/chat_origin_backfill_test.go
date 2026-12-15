@@ -26,6 +26,7 @@ func TestChatOriginMigrationBackfillsFromLaunchEvent(t *testing.T) {
 
 	repo, raw, cleanup := SetupTestDBWithRawDB(t)
 	defer cleanup()
+	restoreView := snapshotChatsView(t, raw)
 	ctx := context.Background()
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -83,7 +84,7 @@ func TestChatOriginMigrationBackfillsFromLaunchEvent(t *testing.T) {
 	require.NoError(t, err)
 	exec(string(body))
 	// The replayed migration's view predates later columns (org_id).
-	restoreLatestChatsView(t, raw)
+	restoreView()
 
 	for _, kind := range kinds {
 		id := "bf-" + string(kind)

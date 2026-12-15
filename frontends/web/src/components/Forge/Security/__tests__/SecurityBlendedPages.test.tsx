@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { EnvVulnSummary, Finding, ReleaseVulnerabilities, VulnSummary } from "@/services/controlPlane/vulnerabilities/types";
 
-import type { VulnPortfolio, VulnPortfolioApp } from "../vulnPortfolioModel";
+import type { VulnPortfolio, VulnPortfolioProject } from "@/services/controlPlane/vulnerabilities/types";
 
 vi.mock("@/hooks/apps-queries", async () => {
   const { blendSummaries } = await import("./blendTestHarness");
@@ -70,7 +70,7 @@ const FINDINGS: Record<string, Finding[]> = {
   shop: [finding("shop", "CVE-2026-0001", "critical"), finding("shop", "CVE-2026-0003", "low")],
   blog: [finding("blog", "CVE-2026-0002", "high")],
 };
-const row = (project: string, c: VulnPortfolioApp["counts"]): VulnPortfolioApp => ({
+const row = (project: string, c: VulnPortfolioProject["counts"]): VulnPortfolioProject => ({
   project,
   hasData: true,
   narrowed: false,
@@ -85,11 +85,27 @@ const row = (project: string, c: VulnPortfolioApp["counts"]): VulnPortfolioApp =
   lastScannedMs: null,
   failingSinceMs: null,
   environmentsCounted: 1,
+  prodEnvironmentsCounted: 1,
 });
 const PORTFOLIO: VulnPortfolio = {
-  apps: [row("shop", counts(1, 0, 1)), row("blog", counts(0, 1))],
-  totals: { apps: 2, appsWithData: 2, counts: counts(1, 1, 1), inProdCounts: counts(1, 1, 1), kev: 0, fixable: 2, blocking: 0, exempt: 0, coverage: { artifacts: 4, withSbom: 4, scanned: 4 }, scanState: "scanned" },
-  databaseStale: false,
+  projects: [row("shop", counts(1, 0, 1)), row("blog", counts(0, 1))],
+  totals: {
+    projects: 2,
+    projectsWithData: 2,
+    projectsNarrowed: 0,
+    counts: counts(1, 1, 1),
+    inProdCounts: counts(1, 1, 1),
+    kev: 0,
+    fixable: 2,
+    blocking: 0,
+    exempt: 0,
+    coverage: { artifacts: 4, withSbom: 4, scanned: 4 },
+    scanState: "scanned",
+    environmentsCounted: 2,
+    prodEnvironmentsCounted: 2,
+  },
+  truncated: false,
+  database: null,
 };
 const RELEASE = (app: string): ReleaseVulnerabilities =>
   ({
@@ -120,7 +136,7 @@ vi.mock("@/hooks/vulnerability-queries", () => ({
   },
   useVulnerabilityPortfolio: (projects: readonly string[]) => {
     reads.portfolio.push([...projects]);
-    return once(`portfolio:${[...projects].sort().join(",")}`, () => ({ data: { ...PORTFOLIO, apps: PORTFOLIO.apps.filter((r) => projects.includes(r.project)) }, error: null, isLoading: false }));
+    return once(`portfolio:${[...projects].sort().join(",")}`, () => ({ data: { ...PORTFOLIO, projects: PORTFOLIO.projects.filter((r) => projects.includes(r.project)) }, error: null, isLoading: false }));
   },
   useReleaseSboms: (project: string, releases: readonly { version: string }[]) => {
     reads.sboms.push(project);

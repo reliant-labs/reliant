@@ -184,6 +184,28 @@ Every row of the table above is built as designed, with these differences:
   groupWorld.ts`, `multiApp.ts`); `e2e/group-console-shots.spec.ts` captures
   every page (`GROUP_SHOTS=1`).
 
+### Merged with main's aggregate pages (#4036, 2026-12-15)
+
+main landed the summary pages of #3972/#3976 and the Overview scorecard
+(#4057) while this work was in review. The blended pages replace them in
+`aggregate/registry.ts`, and their page files are deleted (`Scorecard`,
+`AggregateTable`, `MergedList`, the `*AggregatePage(s)` of Tests, Releases,
+Experiments, Environments, Vulnerabilities, Usage and Analytics). What they
+added underneath is kept and used:
+
+- `useReleasesAcross` (`hooks/release-queries.ts`): the cursor guard and
+  bounded skipping of unrelated pages; a full page with no cursor (a server
+  that does not page) is `incomplete`, and the blended Releases page says the
+  list may miss releases.
+- `useChangesAcross` (`hooks/changes-queries.ts`): `"all"`, the
+  TransportScope client, and `incomplete` when a server ignored `projects`;
+  the blended Experiments page says so instead of "No changes yet".
+- `useVulnerabilityPortfolio` and its mapping
+  (`services/controlPlane/vulnerabilities/wire.ts`): the one portfolio read;
+  `Security/vulnPortfolioModel.ts` keeps only the page's words.
+- `Change.project` (always set), the plural reads in the shop demo, and the
+  `overview-portfolio` fixture overlay.
+
 ## Backend changes
 
 None was made: every multi-project read used is already on the wire. Additive

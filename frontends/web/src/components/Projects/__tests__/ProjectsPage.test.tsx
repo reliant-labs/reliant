@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 
 import { HostedAppsState, ProjectAppLink, ProjectInstallState, ProjectSchema } from "@/gen/reliant/v1/project_pb";
 import { catalogFromResponse, type ProjectCatalog, type WireHostedApp, type WireProjectWithApps } from "@/services/projects/catalog";
@@ -42,6 +43,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => state.navigate,
   useSearch: () => state.search,
+  useParams: () => ({}),
   useLocation: () => ({ pathname: "/projects" }),
   Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => (
     <a href={to} {...rest}>
@@ -271,6 +273,11 @@ describe("the Projects page", () => {
     state.error = new Error("boom");
     rerender(<ProjectsBody />);
     expect(screen.getByTestId("projects-error")).toHaveTextContent("boom");
+    // A ConnectError reads as its sentence, not "[permission_denied] …".
+    state.error = new ConnectError("you are not a member of this organization", Code.PermissionDenied);
+    rerender(<ProjectsBody />);
+    expect(screen.getByTestId("projects-error")).toHaveTextContent("you are not a member of this organization");
+    expect(screen.getByTestId("projects-error")).not.toHaveTextContent("[permission_denied]");
     state.error = null;
     state.catalog = catalogFromResponse({ orgId: "org-1", hostedAppsState: HostedAppsState.OK, projects: [], unlinkedApps: [] });
     rerender(<ProjectsBody />);

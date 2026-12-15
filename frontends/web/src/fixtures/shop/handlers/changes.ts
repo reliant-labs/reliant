@@ -56,7 +56,7 @@ const notFound = () => new ConnectError("change not found", Code.NotFound);
 export function changesHandlers(now: () => number = demoNow, scope: PackScope = DEMO_SCOPE): MockHandlers {
   // One model per transport: its answers are fixed by the pack clock, which never moves.
   let model: ReturnType<typeof shopChangesAnswers> | null = null;
-  const answers = () => (model ??= shopChangesAnswers(now(), scope.org ?? DEMO_ORG));
+  const answers = () => (model ??= shopChangesAnswers(now(), scope.org ?? DEMO_ORG, scope.app));
   const handlers: MockHandlers = {
     // Every change is in the pack's app: each names it (Change.project), as control-plane#4015 does, so a list across several apps keeps them.
     [CHANGES_RPCS.listChanges]: (req: ListChangesRequest) =>

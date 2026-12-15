@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
@@ -25,7 +26,7 @@ func (e *env) liveProject(t *testing.T, dir string, rels ...string) *db.Worktree
 	p := &db.Project{ID: "p-" + uuid.NewString(), UserID: e.userID, Name: filepath.Base(dir), Path: dir, CreatedAt: now, UpdatedAt: now, LastActive: now}
 	require.NoError(t, e.repo.CreateProject(e.ctx, p))
 	for _, rel := range rels {
-		require.NoError(t, e.repo.CreateRepo(e.ctx, &core.Repo{ID: uuid.NewString(), ProjectID: p.ID, Name: rel, RelativePath: rel, CreatedAt: now, UpdatedAt: now}))
+		require.NoError(t, rowreads.Of(e.repo).CreateRepo(e.ctx, &core.Repo{ID: uuid.NewString(), ProjectID: p.ID, Name: rel, RelativePath: rel, CreatedAt: now, UpdatedAt: now}))
 	}
 	wt := &db.Worktree{ID: uuid.NewString(), Name: "main", Path: dir, Branch: "main", BaseBranch: "main", ProjectID: p.ID, IsMain: true,
 		DaemonID: &e.daemon, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}

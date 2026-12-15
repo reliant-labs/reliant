@@ -170,6 +170,9 @@ export function ReleasesBlendedPage(props: BlendedPageProps) {
     return { rows: ran, hidden: matching.length - ran.length };
   }, [timeline.data, byApp, fan.results, query, everyRelease, scope.env]);
 
+  // A server from before control-plane#4015 answers one bounded page with no cursor: this list may miss releases.
+  const incomplete = (timeline.data?.pages ?? []).some((page) => page.incomplete);
+
   const ledgerNotes = scope.shown.flatMap((app) => {
     const failed = fan.results.get(app.app)?.ledgerFailed;
     return failed ? [`${app.name} (${failed})`] : [];
@@ -186,7 +189,7 @@ export function ReleasesBlendedPage(props: BlendedPageProps) {
         </Button>
       </Card>
     );
-  } else if (timeline.data && !timeline.hasNextPage && rows.length === 0 && hidden === 0 && !query) {
+  } else if (timeline.data && !timeline.hasNextPage && rows.length === 0 && hidden === 0 && !query && !incomplete) {
     list = (
       <StateFrame icon={<TagIcon className="h-4 w-4" />} title="No releases yet" testId="releases-blend-empty">
         <p>
@@ -266,6 +269,12 @@ export function ReleasesBlendedPage(props: BlendedPageProps) {
       {fan.probes}
 
       {scope.shown.length > 0 && <BlendedPipeline apps={scope.shown} results={fan.results} env={scope.env} />}
+
+      {incomplete && (
+        <Note tone="warning" testId="releases-blend-incomplete">
+          This control plane lists releases across apps without paging them, so this list may miss some. Each app&apos;s own Releases page lists all of its releases.
+        </Note>
+      )}
 
       {ledgerNotes.length > 0 && (
         <Note tone="warning" testId="releases-blend-ledger-failed">

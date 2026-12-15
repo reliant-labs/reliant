@@ -71,7 +71,7 @@ func (g *groupStartEnv) startOnGroup(t *testing.T, mutate func(*reliantv1.StartC
 // attachedIDs is the chat's attached projects, oldest first.
 func (g *groupStartEnv) attachedIDs(t *testing.T, chatID string) []string {
 	t.Helper()
-	rows, err := g.repo.ListChatProjects(g.ctx, chatID)
+	rows, err := store.ListChatProjectsForChat(g.ctx, g.repo.ORM(), chatID)
 	require.NoError(t, err)
 	out := make([]string, 0, len(rows))
 	for _, r := range rows {

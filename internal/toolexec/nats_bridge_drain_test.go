@@ -113,6 +113,9 @@ func (m *recordingDaemonMgr) SubscribeProcessOutput(string, string, string, bool
 // stubMsg implements jetstream.Msg.
 type stubMsg struct {
 	data []byte
+	// headers is what Headers() reports: the enqueuer's trace context, when
+	// a test sets one.
+	headers nats.Header
 	// numDelivered is what Metadata() reports (1 == first delivery). Set by
 	// tests that exercise the bounded-retry guard.
 	numDelivered uint64
@@ -126,6 +129,9 @@ func (m *stubMsg) Data() []byte    { return m.data }
 func (m *stubMsg) Subject() string { return "" }
 func (m *stubMsg) Reply() string   { return "" }
 func (m *stubMsg) Headers() nats.Header {
+	if m.headers != nil {
+		return m.headers
+	}
 	return nats.Header{}
 }
 func (m *stubMsg) Ack() error {

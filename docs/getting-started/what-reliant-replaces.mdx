@@ -190,7 +190,7 @@ These are not available yet, and there are no dates:
 
 ## Where it doesn't fit, and what you keep
 
-Reliant Cloud is deliberately small. It runs one region (us-central1), has no autoscaling, no hosted cron-kind workloads or operators, and hosts frontends as static exports only, with no server-side rendering. [Limits](/hosting/limits) is the whole list. Forge is also a poor fit for some work and some stacks; [When not to use Forge](/forge/when-not-to-use-forge) says which. Any of these can be handled by binding one workload to a cluster you run and keeping the rest hosted.
+Reliant Cloud is deliberately small. It runs one region today (us-central1; other regions and clouds are set up on request, see [Reliability, regions and data residency](/hosting/reliability)), has no autoscaling or hosted operators, and hosts frontends as static exports only, with no server-side rendering. [Limits](/hosting/limits) is the whole list. Forge is also a poor fit for some work and some stacks; [When not to use Forge](/forge/when-not-to-use-forge) says which. Any of these can be handled by binding one workload to a cluster you run and keeping the rest hosted.
 
 You don't have to replace anything you want to keep. Each seam is meant to be used on its own:
 

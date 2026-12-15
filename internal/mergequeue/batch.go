@@ -53,7 +53,7 @@ var errRaced = errors.New("mergequeue: the batch's entries changed while it was 
 // are ejected (or, for a batch conflict, left to wait). It returns nil when
 // no entry remained.
 func (r *round) build(ctx context.Context, entries []*core.QueueEntry, kind core.QueueBatchKind, parent string) (*built, error) {
-	st := r.s.deps.Store
+	st := r.s.deps.Queue
 	batch, err := st.CreateQueueBatch(ctx, core.QueueBatchNew{
 		OrgID: r.repo.OrgID, ProjectID: r.repo.ProjectID, RepoID: r.repo.ID,
 		BaseSHA: r.base, ParentBatchID: parent, Kind: kind,
@@ -153,11 +153,11 @@ func (r *round) build(ctx context.Context, entries []*core.QueueEntry, kind core
 // abandon gives up a batch still building, for cause, and returns cause.
 func (r *round) abandon(ctx context.Context, batch *core.QueueBatch, v Verdict, cause error) error {
 	v.Note = "abandoned while building: " + cause.Error()
-	if _, err := r.s.deps.Store.SetQueueBatchState(context.WithoutCancel(ctx), batch.ID, core.QueueBatchBuilding, core.QueueBatchAbandoned,
+	if _, err := r.s.deps.Queue.SetQueueBatchState(context.WithoutCancel(ctx), batch.ID, core.QueueBatchBuilding, core.QueueBatchAbandoned,
 		core.QueueBatchUpdate{VerdictJSON: v.json()}); err != nil {
 		return errors.Join(cause, err)
 	}
-	if _, err := r.s.deps.Store.RequeueQueueEntries(context.WithoutCancel(ctx), batch.ID); err != nil {
+	if _, err := r.s.deps.Queue.RequeueQueueEntries(context.WithoutCancel(ctx), batch.ID); err != nil {
 		return errors.Join(cause, err)
 	}
 	return cause
@@ -168,7 +168,7 @@ func (r *round) abandon(ctx context.Context, batch *core.QueueBatch, v Verdict, 
 // head is admissible without another review. It carries the reviewed
 // verdict's activation and machine, which the land grant is judged on.
 func (r *round) recordGeneratedOnly(ctx context.Context, e *core.QueueEntry, newHead string) error {
-	st := r.s.deps.Store
+	st := r.s.deps.PRs
 	reviewed, err := st.LatestPRHeadVerdict(ctx, e.RecordID, e.HeadSHA)
 	if err != nil {
 		return err
@@ -254,7 +254,7 @@ func (r *round) gate(ctx context.Context, b *built, attempt int, avoid []string,
 	if len(u.StagesJSON) > 0 && u.StagesJSON[0] != '{' {
 		u.StagesJSON = nil
 	}
-	batch, err := r.s.deps.Store.SetQueueBatchState(ctx, b.batch.ID, b.batch.State, to, u)
+	batch, err := r.s.deps.Queue.SetQueueBatchState(ctx, b.batch.ID, b.batch.State, to, u)
 	if err != nil {
 		return err
 	}
@@ -291,7 +291,7 @@ func (r *round) landable(res GateResult) bool {
 
 // retryGate gates an unproven batch again, on another member.
 func (r *round) retryGate(ctx context.Context, b *built, ejectOnFail bool) error {
-	batch, err := r.s.deps.Store.SetQueueBatchState(ctx, b.batch.ID, core.QueueBatchUnproven, core.QueueBatchGating, core.QueueBatchUpdate{})
+	batch, err := r.s.deps.Queue.SetQueueBatchState(ctx, b.batch.ID, core.QueueBatchUnproven, core.QueueBatchGating, core.QueueBatchUpdate{})
 	if err != nil {
 		return err
 	}
@@ -337,7 +337,7 @@ func (r *round) landEntries(b *built) []LandEntry {
 func (r *round) finish(ctx context.Context, b *built) error {
 	r.report.Landing = b.batch.ID
 	if r.shadow {
-		_, err := r.s.deps.Store.InsertMainHealth(ctx, core.MainHealthRecord{
+		_, err := r.s.deps.Queue.InsertMainHealth(ctx, core.MainHealthRecord{
 			OrgID: r.repo.OrgID, ProjectID: r.repo.ProjectID, RepoID: r.repo.ID, SHA: b.batch.CandidateSHA,
 			Source: core.MainHealthGate, Verdict: core.MainHealthPass, BatchID: b.batch.ID,
 		})
@@ -351,7 +351,7 @@ func (r *round) finish(ctx context.Context, b *built) error {
 
 // land hands a passed batch to the lander.
 func (r *round) land(ctx context.Context, batch *core.QueueBatch, v Verdict) error {
-	entries, err := r.s.deps.Store.ListQueueBatchEntries(ctx, batch.ID)
+	entries, err := r.s.deps.Queue.ListQueueBatchEntries(ctx, batch.ID)
 	if err != nil {
 		return err
 	}
@@ -397,7 +397,7 @@ func (r *round) land(ctx context.Context, batch *core.QueueBatch, v Verdict) err
 func (r *round) landRefusals(ctx context.Context, entries []*core.QueueEntry) ([]LandRefusal, error) {
 	var out []LandRefusal
 	for _, e := range entries {
-		v, err := r.s.deps.Store.LatestPRHeadVerdict(ctx, e.RecordID, e.HeadSHA)
+		v, err := r.s.deps.PRs.LatestPRHeadVerdict(ctx, e.RecordID, e.HeadSHA)
 		if err != nil {
 			return nil, err
 		}
@@ -422,14 +422,14 @@ func (r *round) landRefusals(ctx context.Context, entries []*core.QueueEntry) ([
 func (r *round) abandonUngranted(ctx context.Context, batch *core.QueueBatch, v Verdict, refused []LandRefusal) error {
 	v.LandNotGranted = refused
 	v.Note = fmt.Sprintf("abandoned before landing: %d of its entries' approvers no longer hold land", len(refused))
-	if _, err := r.s.deps.Store.SetQueueBatchState(ctx, batch.ID, core.QueueBatchPassed, core.QueueBatchAbandoned,
+	if _, err := r.s.deps.Queue.SetQueueBatchState(ctx, batch.ID, core.QueueBatchPassed, core.QueueBatchAbandoned,
 		core.QueueBatchUpdate{VerdictJSON: v.json()}); err != nil {
 		if errors.Is(err, core.ErrPipelineVersionConflict) {
 			return nil
 		}
 		return err
 	}
-	if _, err := r.s.deps.Store.RequeueQueueEntries(ctx, batch.ID); err != nil {
+	if _, err := r.s.deps.Queue.RequeueQueueEntries(ctx, batch.ID); err != nil {
 		return err
 	}
 	r.s.logger.WarnContext(ctx, "merge queue batch abandoned before landing: a land grant was revoked",

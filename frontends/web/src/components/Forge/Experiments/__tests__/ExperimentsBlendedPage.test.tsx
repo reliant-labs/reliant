@@ -82,6 +82,18 @@ describe("ExperimentsBlendedPage", () => {
     expect(within(table).queryByTestId("app-tag-shop")).toBeNull();
   });
 
+  it("says a server that ignored the apps may miss changes, never that there are none", async () => {
+    // A control plane from before ListChanges.projects: the answer held no row of the named app.
+    answers.set("blog", { data: { changes: [], truncated: false, incomplete: true }, error: null, tooMany: false, isFetching: false, refetch: () => undefined });
+    try {
+      renderBlended(ExperimentsBlendedPage, { kind: "experiments" }, "/forge/p/shop/experiments?only=blog");
+      expect(await screen.findByText("Changes across apps aren't available here yet")).toBeInTheDocument();
+      expect(screen.queryByText("No changes yet")).toBeNull();
+    } finally {
+      answers.delete("blog");
+    }
+  });
+
   it("asks which app a new change is for, then opens that app's new-change form", async () => {
     const user = userEvent.setup();
     renderBlended(ExperimentsBlendedPage, { kind: "experiments" }, "/forge/p/shop/experiments");

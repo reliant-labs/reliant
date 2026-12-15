@@ -122,8 +122,17 @@ type TriggerReads interface {
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
 }
 
+// ChatProjects lists, attaches and detaches the projects attached to a chat
+// beside its primary (chat_projects). store.ChatProjectExtStore satisfies it.
+type ChatProjects interface {
+	ListChatProjectsForChat(ctx context.Context, chatID string) ([]*core.ChatProject, error)
+	AttachChatProject(ctx context.Context, cp *core.ChatProject) error
+	DeleteChatProject(ctx context.Context, chatID, projectID string) error
+}
+
 // Repository is everything the chat handlers read and write.
 type Repository interface {
+	EnsureGeneralChatProject(ctx context.Context, userID, orgID string) (string, error)
 	// AssignUnassignedOrg stamps the caller's projects and chats that have
 	// no org with their default org (the lazy backfill, orgs.ListScope).
 	AssignUnassignedOrg(ctx context.Context, userID, orgID string) error
@@ -139,9 +148,9 @@ type Repository interface {
 	SetChatQueuedForMachine(ctx context.Context, chatID string, queued bool) (bool, error)
 	// MoveChatToProject moves an idle chat, with its plans, to another project.
 	MoveChatToProject(ctx context.Context, m db.ChatMove) (bool, error)
-	// The projects attached to a chat beside its primary (chat_projects).
-	ListChatProjects(ctx context.Context, chatID string) ([]*db.ChatProject, error)
-	AttachChatProject(ctx context.Context, cp *db.ChatProject) error
+	// A move detaches the destination and a branch copies the source's
+	// attachments, in their own transactions (chat_projects; the rest is
+	// Deps.ChatProjects).
 	DetachChatProject(ctx context.Context, chatID, projectID string) error
 	CopyChatProjects(ctx context.Context, fromChatID, toChatID string) error
 

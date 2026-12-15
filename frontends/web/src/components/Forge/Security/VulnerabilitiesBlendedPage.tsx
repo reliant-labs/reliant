@@ -6,7 +6,7 @@
  * app in scope in it at once.
  *
  *   group summary  ONE GetVulnerabilityPortfolio read over the shown apps
- *                  (vulnPortfolioModel.ts): the server's totals, then a line
+ *                  (useVulnerabilityPortfolio): the server's totals, then a line
  *                  per app with its scan state in words, and per environment
  *                  in scope its release and what its findings add up to.
  *   scan notes     every environment whose findings fall short of a current,
@@ -31,7 +31,7 @@ import Card from "@/components/forge-ui/card";
 import Tag from "@/components/forge-ui/tag";
 import { useVulnerabilities, useVulnerabilityPortfolio, useVulnerabilitySummary } from "@/hooks/vulnerability-queries";
 import { vulnErrorKind } from "@/services/controlPlane/vulnerabilities/errors";
-import type { EnvVulnSummary, Finding, VulnSummary } from "@/services/controlPlane/vulnerabilities/types";
+import type { EnvVulnSummary, Finding, VulnPortfolio, VulnSummary } from "@/services/controlPlane/vulnerabilities/types";
 
 import { AppTag, BlendHeader, mergeTagged, useBlendScope, useFanOut, type BlendedPageProps, type BlendScope } from "../Console/blend";
 import { ENV_ALL } from "../Console/envScope";
@@ -44,7 +44,7 @@ import { environmentIdOf } from "./securityBlend";
 import { byServerOrder } from "./vulnDataset";
 import { ScanStateNote, VulnError, VulnNoneKnown, VulnNotScannedYet } from "./VulnStates";
 import { activeFilterCount, deployedEnvs, envVouchedClean, filtersOf, pickVulnSearch, scopeTrust, SEVERITY_LABEL, totalFindings, untrustedEnvs, VULN_SEARCH_KEYS, type ScopeTrust, type VulnSearch } from "./vulnModel";
-import { countsTotal, scanWords, type VulnPortfolio } from "./vulnPortfolioModel";
+import { countsTotal, scanWords } from "./vulnPortfolioModel";
 
 /** What every app's probe reads by: the page's filters and environment. */
 const FindingsScope = createContext<{ search: VulnSearch; env: string }>({ search: {}, env: ENV_ALL });
@@ -166,7 +166,7 @@ interface PortfolioRead {
 function GroupSummary({ scope, portfolio, results, page }: { scope: BlendScope; portfolio: PortfolioRead; results: ReadonlyMap<string, AppFindings>; page: BlendedPageProps["page"] }) {
   const now = Date.now();
   const data = portfolio.data;
-  const rows = useMemo(() => new Map((data?.apps ?? []).map((row) => [row.project, row])), [data]);
+  const rows = useMemo(() => new Map((data?.projects ?? []).map((row) => [row.project, row])), [data]);
   const kind = portfolio.error && !data ? vulnErrorKind(portfolio.error) : null;
   const totals = data?.totals;
   const figures = totals
@@ -207,7 +207,7 @@ function GroupSummary({ scope, portfolio, results, page }: { scope: BlendScope; 
         {scope.shown.map((app) => {
           const row = rows.get(app.app);
           const result = results.get(app.app);
-          const stale = result?.summary?.database?.stale ?? data?.databaseStale ?? false;
+          const stale = result?.summary?.database?.stale ?? data?.database?.stale ?? false;
           const envs = deployedEnvs(result?.summary?.environments ?? []);
           return (
             <li key={app.key} className="space-y-1 px-4 py-2.5" data-testid={`vuln-group-app-${app.app}`}>
@@ -216,7 +216,7 @@ function GroupSummary({ scope, portfolio, results, page }: { scope: BlendScope; 
                 {row && row.hasData && <span className="text-ink">{countsWords(row.counts) || (countsTotal(row.counts) > 0 ? `${countsTotal(row.counts)} findings` : "no findings")}</span>}
                 {row && row.kev > 0 && <Tag tone="danger">{row.kev} known exploited</Tag>}
                 <span className="text-meta text-ink-muted" data-testid={`vuln-group-scan-${app.app}`}>
-                  {row ? scanWords(row, data?.databaseStale) : portfolio.isLoading ? "…" : "not in the totals"}
+                  {row ? scanWords(row, data?.database?.stale) : portfolio.isLoading ? "…" : "not in the totals"}
                 </span>
                 {row?.lastScannedMs && (
                   <span className="ml-auto text-meta text-ink-muted" title={formatWhen(row.lastScannedMs, now)}>

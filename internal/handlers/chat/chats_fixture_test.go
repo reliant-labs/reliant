@@ -229,6 +229,20 @@ func ormOf(repo any) *orm.Client {
 	return nil
 }
 
+// A fixture that names no ChatProjects (or the harness's unprogrammed mock)
+// records attachments through its own repository.
+func init() {
+	fixtureChatProjects = func(repo Repository, projects ChatProjects) ChatProjects {
+		if mock, ok := projects.(*MockChatProjects); projects != nil && (!ok || mock.ListChatProjectsForChatFunc != nil || mock.AttachChatProjectFunc != nil || mock.DeleteChatProjectFunc != nil) {
+			return projects
+		}
+		if client := ormOf(repo); client != nil {
+			return store.NewChatProjectExtStore(client)
+		}
+		return &MockChatProjects{}
+	}
+}
+
 // A fixture that names no QuestionResolver resolves through its own repository
 // (a *db.Repo's ORM, as in production); one over a mock repository fails
 // loudly instead.

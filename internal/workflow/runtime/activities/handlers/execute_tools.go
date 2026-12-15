@@ -1656,7 +1656,7 @@ func (a *ExecuteToolsActivity) emitToolStatusWith(ctx context.Context, chatID, t
 	}
 
 	// Create chat_update (best-effort, don't fail on error)
-	if err := a.repo.EmitToolCallUpdate(ctx, chatID, update); err != nil {
+	if err := db.EmitToolCallUpdate(ctx, a.repo, chatID, update); err != nil {
 		// Log error but continue - status updates are best-effort. A write
 		// that ran out of context is the activity being cancelled or starved,
 		// which its wrapper reports: WARN, not a DB fault.

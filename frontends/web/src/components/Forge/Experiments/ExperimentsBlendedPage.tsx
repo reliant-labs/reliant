@@ -113,6 +113,14 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
         <SkeletonLoader variant="table-row" count={4} />
       </Card>
     );
+  } else if (changes.length === 0 && list.data.incomplete) {
+    body = (
+      <EmptyState
+        icon={<FlaskConical className="h-7 w-7" aria-hidden="true" />}
+        title="Changes across apps aren't available here yet"
+        description="This control plane lists changes one app at a time. Each app's own Experiments page lists its changes."
+      />
+    );
   } else if (changes.length === 0) {
     body = (
       <EmptyState
@@ -140,6 +148,11 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
             },
           }}
         />
+        {list.data.incomplete && (
+          <p className="mt-3 text-meta text-ink-muted" data-testid="changes-incomplete">
+            This control plane lists changes one app at a time, so this list may miss some. Each app&apos;s own Experiments page lists all of its changes.
+          </p>
+        )}
         {list.data.truncated && (
           <p className="mt-3 text-meta text-ink-muted" data-testid="changes-truncated">
             {`Showing the first ${list.data.changes.length} changes. Pick an environment in the top bar or narrow the apps.`}

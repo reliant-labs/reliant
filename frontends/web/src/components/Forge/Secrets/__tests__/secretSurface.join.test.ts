@@ -16,6 +16,7 @@ import type { ManagedSecretSummary } from "@/services/forge/secretStore";
 import {
   joinSecretRows,
   modeSupportsWrite,
+  outsideStoreExplanation,
   rowStatusLabel,
   rowStatusVariant,
   surfaceMode,
@@ -158,12 +159,62 @@ describe("joinSecretRows when this console could NOT read the store", () => {
       [],
       false
     );
-    expect(row.origin).toBe("declared-unread");
+    // Not "Not set" and not "Not known": the declaration says where it lives.
+    expect(row.origin).toBe("declared-elsewhere");
+    expect(rowStatusLabel(row)).toBe("Provided in-cluster");
   });
 
   it("keeps the strict join when the store WAS read (the default)", () => {
     const [row] = joinSecretRows(hosted([{ name: "A", present: true }]), []);
     expect(row.origin).toBe("declared-unset");
+  });
+});
+
+describe("joinSecretRows with a per-secret provider (the declared shape)", () => {
+  // The control plane's declared shape carries a provider on every secret,
+  // and the store IS readable there. A forge.ExternalSecret such as
+  // cert-manager's `cloudflare-api-token` is a Kubernetes Secret provisioned
+  // in the cluster: the store holding nothing for it is expected, and it was
+  // being painted "Not set" beside a save the store refuses by name.
+  const shape: ForgeSecretsReport = {
+    env: "prod",
+    provider: "hosted",
+    secrets: [
+      { name: "STRIPE_KEY", provider: "hosted" },
+      { name: "cloudflare-api-token", provider: "external" },
+      { name: "db-credentials", provider: "rendered" },
+    ],
+  };
+
+  it("puts a non-store provider's secret outside the store, never declared-unset", () => {
+    const rows = joinSecretRows(shape, [], true);
+    const byName = Object.fromEntries(rows.map((r) => [r.name, r]));
+
+    expect(byName.STRIPE_KEY.origin).toBe("declared-unset");
+
+    const cf = byName["cloudflare-api-token"];
+    expect(cf.origin).toBe("declared-elsewhere");
+    expect(cf.provider).toBe("external");
+    expect(rowStatusLabel(cf)).toBe("Provided in-cluster");
+    expect(rowStatusVariant(cf)).toBe("neutral");
+
+    expect(rowStatusLabel(byName["db-credentials"])).toBe("Local file store");
+
+    expect(tallyRows(rows)).toMatchObject({ total: 3, unset: 1, elsewhere: 2 });
+  });
+
+  it("says how to provide an in-cluster secret instead of offering a write", () => {
+    const text = outsideStoreExplanation("cloudflare-api-token", "prod", "external");
+    expect(text).toMatch(/cannot be set here/);
+    expect(text).toMatch(/kubectl create secret generic cloudflare-api-token/);
+  });
+
+  it("still shows a store record that shares the name as that record", () => {
+    const [row] = joinSecretRows(
+      { env: "prod", secrets: [{ name: "SHARED", provider: "external" }] },
+      [summary({ name: "SHARED" })]
+    );
+    expect(row.origin).toBe("declared");
   });
 });
 
