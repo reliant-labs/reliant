@@ -181,7 +181,7 @@ func TestPRReviewResponderPushSynchronizeIsSkippedWhenItsOwnAndRecordedWhy(t *te
 
 	// The reason and the evidence are on the stored row, which is what the
 	// Automations history reads.
-	row, err := s.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, s.trigger.ID+":d-comment")
+	row, err := rowreads.Of(s.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, s.trigger.ID+":d-comment")
 	require.NoError(t, err)
 	assert.Equal(t, core.TriggerEventSkipped, row.Outcome)
 	assert.Equal(t, echo.Detail, row.OutcomeDetail)
@@ -201,7 +201,7 @@ func TestPRReviewResponderPushSynchronizeIsSkippedWhenItsOwnAndRecordedWhy(t *te
 	// so by default it is NOT pr-review's own echo and it fires.
 	sync := s.deliver(t, "pull_request", "pull_request.synchronize", "d-sync", nil)
 	assert.Equal(t, core.TriggerEventPending, sync.Outcome, "another workflow's push is something pr-review wants: %s", sync.Detail)
-	syncRow, err := s.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, s.trigger.ID+":d-sync")
+	syncRow, err := rowreads.Of(s.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, s.trigger.ID+":d-sync")
 	require.NoError(t, err)
 	require.NotNil(t, syncRow.Origin)
 	assert.Equal(t, core.OriginIntent, syncRow.Origin.Confidence, "the push had no object id yet: matched by target, branch and head sha")
@@ -211,7 +211,7 @@ func TestPRReviewResponderPushSynchronizeIsSkippedWhenItsOwnAndRecordedWhy(t *te
 	fired, err := s.firer.Fire(ctx, EventFireInput{TriggerID: s.trigger.ID, Kind: core.TriggerEventKindIntegration, DedupeKey: s.trigger.ID + ":d-sync"})
 	require.NoError(t, err)
 	require.Equal(t, string(core.TriggerEventLaunched), fired.Outcome, fired.Reason)
-	launchedRow, err := s.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, s.trigger.ID+":d-sync")
+	launchedRow, err := rowreads.Of(s.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, s.trigger.ID+":d-sync")
 	require.NoError(t, err)
 	require.NotNil(t, launchedRow.Origin, "the origin survives the launcher adopting the pending row")
 	assert.Equal(t, respRun, launchedRow.Origin.RunID)
@@ -260,23 +260,23 @@ func TestTheOriginIsReadBackFromTheDatabaseIntact(t *testing.T) {
 		Lineage: []core.OriginLink{{TriggerID: "t1", SourceRunID: "r1"}, {TriggerID: "t2", SourceRunID: "r2"}},
 	}
 	key := "round-trip"
-	created, err := s.repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(s.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), TriggerID: &s.trigger.ID, UserID: s.userID, Kind: core.TriggerEventKindIntegration, DedupeKey: key,
 		OccurredAt: time.Now().UTC(), Payload: map[string]any{}, Outcome: core.TriggerEventPending, CreatedAt: time.Now().UTC(), Origin: want,
 	})
 	require.NoError(t, err)
 	require.True(t, created)
-	got, err := s.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, key)
+	got, err := rowreads.Of(s.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, key)
 	require.NoError(t, err)
 	assert.Equal(t, want, got.Origin)
 
 	// An event with no origin reads back as no origin, not a zero one.
-	_, err = s.repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	_, err = rowreads.Of(s.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), TriggerID: &s.trigger.ID, UserID: s.userID, Kind: core.TriggerEventKindIntegration, DedupeKey: "none",
 		OccurredAt: time.Now().UTC(), Payload: map[string]any{}, Outcome: core.TriggerEventPending, CreatedAt: time.Now().UTC(),
 	})
 	require.NoError(t, err)
-	got, err = s.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, "none")
+	got, err = rowreads.Of(s.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, "none")
 	require.NoError(t, err)
 	assert.Nil(t, got.Origin)
 }

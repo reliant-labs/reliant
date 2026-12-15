@@ -66,7 +66,8 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 	}
 	for _, name := range []string{"GetDaemon", "ListReposByProject", "GetProject", "GetWorktree", "GetThread",
 		"CreateRepo", "GetRepo", "GetRepoByProjectAndPath", "DeleteRepo", "SetRepoForgeApps", "ListRepoForgeAppsByProject",
-		"ListReposHoldingForgeApp", "ListReposByProjects", "ListRepoForgeAppsByProjects"} {
+		"ListReposHoldingForgeApp", "ListReposByProjects", "ListRepoForgeAppsByProjects",
+		"CreateTriggerEvent", "GetTriggerEventByDedupe", "PriorTriggerFailures"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
 		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
 	}
