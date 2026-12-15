@@ -9,7 +9,8 @@
 // guards of the repository reads they replace: an empty id fails closed rather
 // than reaching the store, and a machine read that fails other than not-found
 // names the machine. A handle with no database fails every read. A project's
-// repo rows and their forge apps ride here too, writes included (repos.go).
+// repo rows and their forge apps ride here too, writes included (repos.go),
+// as do the settings and presets (settings.go, presets.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -41,6 +42,10 @@ type Reads struct {
 	worktrees store.WorktreeExtStore
 	// forgeApps serves the forge apps recorded in a project's repos (repos.go).
 	forgeApps store.RepoForgeAppExtStore
+	// settings and presets serve the setting and preset rows (settings.go,
+	// presets.go).
+	settings store.SettingExtStore
+	presets  store.PresetExtStore
 }
 
 // New returns the reads over db. A nil db yields reads that all fail with
@@ -50,7 +55,7 @@ func New(db orm.Context) Reads {
 		return Reads{}
 	}
 	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
-		forgeApps: store.NewRepoForgeAppExtStore(db)}
+		forgeApps: store.NewRepoForgeAppExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db)}
 }
 
 // Of is the reads over the database handle of s (a *db.Repo), or reads that

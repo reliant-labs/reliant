@@ -1069,7 +1069,7 @@ func NewTriggerInbound(d TriggerInboundDeps) (*webhook.Inbound, error) {
 	ws := webhook.NewStores(repo)
 	in := webhook.NewInbound(ws,
 		triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-			WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
+			WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
 			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
 			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
 		d.Pollers, d.Vault, d.Integrations.PublicURL).
@@ -1269,7 +1269,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
 		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
-		WithKeepFiles(worktreesweep.KeepSetting{R: database}).
+		WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.WithRepo(database)}).
 		WithUseStore(worktrees).
 		WithIdleRetirement(d.Settings.WorktreeLiveShedIdle, idleRetirementStore{ChatExtStore: chats, WorktreeExtStore: worktrees}).
 		WithAutoArchive(d.Settings.WorktreeAutoArchive, worktreeSweepStore{WorktreeExtStore: worktrees, chats: chats},
@@ -1375,7 +1375,7 @@ type TriggerReconcilerDeps struct {
 //forge:root-only api
 func NewTriggerReconciler(d TriggerReconcilerDeps) (*TriggerReconciler, error) {
 	repo := d.DB
-	return &TriggerReconciler{triggers.NewReconciler(triggers.NewStores(repo), triggers.LaunchWorkflows{Repo: repo}, d.Syncer).WithAlerting(d.Alerting)}, nil
+	return &TriggerReconciler{triggers.NewReconciler(triggers.NewStores(repo), triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}, d.Syncer).WithAlerting(d.Alerting)}, nil
 }
 
 // Run reconciles until ctx ends.

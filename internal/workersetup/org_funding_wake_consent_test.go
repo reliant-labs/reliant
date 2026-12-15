@@ -79,7 +79,7 @@ func newOrgFundingWorld(t *testing.T) *orgFundingWorld {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	ctx := context.Background()
-	drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	prevClient := drivers.AccountAvailabilityClient
 	drivers.AccountAvailabilityClient = func(_ context.Context, id models.DriverID, _ models.DriverConfig) (registry.Client, error) {
 		return noCatalog{name: string(id)}, nil
@@ -109,7 +109,7 @@ func newOrgFundingWorld(t *testing.T) *orgFundingWorld {
 
 	recorder := accountlimits.NewRecorder(db.TestAccounts(t, repo), nil)
 	t.Cleanup(recorder.Close)
-	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), repo, recorder)
+	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), recorder)
 	require.NotNil(t, routing.DriverFor)
 
 	// A chat of the org with the member's first message: its first turn.
@@ -189,7 +189,7 @@ func (w *orgFundingWorld) say(text string) {
 // onOrgLimit sets the member's "When the org's accounts can't serve a chat".
 func (w *orgFundingWorld) onOrgLimit(v orgfunding.OnOrgLimit) {
 	w.t.Helper()
-	require.NoError(w.t, w.repo.CreateSetting(w.ctx, &db.Setting{ID: uuid.NewString(), UserID: w.member, Key: orgfunding.SettingKey,
+	require.NoError(w.t, rowreads.Of(w.repo).CreateSetting(w.ctx, &db.Setting{ID: uuid.NewString(), UserID: w.member, Key: orgfunding.SettingKey,
 		Value: orgfunding.Settings{}.With(w.org, orgfunding.Preference{OnOrgLimit: v}, nil).Value(), ValueType: "string"}))
 }
 
