@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,14 +30,20 @@ import (
 // what they miss: a receiver whose activation is gone, paused, or no longer
 // declared `source: alerting` is removed, and an enabled activation whose
 // receiver is missing (a failed write, a declaration that just became
-// `source: alerting`) is provisioned.
+// `source: alerting`) is provisioned, and so is one whose receiver delivers
+// other severities than the declaration now asks for.
+
+// DefaultAlertSeverities are what a `source: alerting` webhook that names no
+// severities receives. Provision sends them explicitly, so the severities a
+// receiver holds always equal the ones Sweep compares them with.
+var DefaultAlertSeverities = []string{"critical", "error"}
 
 // AlertReceivers is the control plane's Autopilot receiver API.
 // controlplane.Service satisfies it.
 type AlertReceivers interface {
 	UpsertAutopilotReceiver(ctx context.Context, r controlplane.AutopilotReceiver) error
 	DeleteAutopilotReceiver(ctx context.Context, activationID string) error
-	ListAutopilotReceivers(ctx context.Context) ([]string, error)
+	ListAutopilotReceivers(ctx context.Context) ([]controlplane.ListedAutopilotReceiver, error)
 }
 
 // AlertingStore is what provisioning reads and writes. *db.Repo satisfies it.
@@ -115,9 +122,10 @@ func (a *Alerting) Provision(ctx context.Context, t *core.Trigger) error {
 		return provisionError(err)
 	}
 	projects, repos := a.scope(ctx, t.ProjectID)
+	severities := alertSeveritiesOf(t)
 	if err := a.receivers.UpsertAutopilotReceiver(ctx, controlplane.AutopilotReceiver{
 		ActivationID: t.ID, UserID: t.UserID, URL: WebhookURL(a.publicURL, t.ID), Token: token,
-		Projects: projects, Repos: repos,
+		Projects: projects, Repos: repos, Severities: severities,
 	}); err != nil {
 		return provisionError(fmt.Errorf("provision alert receiver: %w", err))
 	}
@@ -125,8 +133,30 @@ func (a *Alerting) Provision(ctx context.Context, t *core.Trigger) error {
 		return provisionError(fmt.Errorf("store the alert receiver's token: %w", err))
 	}
 	logging.InfoContext(ctx, "alert receiver provisioned for a trigger", "trigger_id", t.ID, "user_id", t.UserID,
-		"projects", projects, "repos", len(repos))
+		"projects", projects, "repos", len(repos), "severities", severities)
 	return nil
+}
+
+// alertSeveritiesOf is the severities t's receiver delivers: its declared
+// ones, else DefaultAlertSeverities.
+func alertSeveritiesOf(t *core.Trigger) []string {
+	if cfg, err := WebhookConfigFor(t); err == nil && len(cfg.Severities) > 0 {
+		return cfg.Severities
+	}
+	return DefaultAlertSeverities
+}
+
+// sameSeverities reports whether a receiver delivers exactly want. A receiver
+// whose severities the control plane did not report is taken as current:
+// re-provisioning it on every pass would rotate its token every minute.
+func sameSeverities(held, want []string) bool {
+	if len(held) == 0 {
+		return true
+	}
+	h, w := slices.Clone(held), slices.Clone(want)
+	slices.Sort(h)
+	slices.Sort(w)
+	return slices.Equal(h, w)
 }
 
 // provisionError is a provisioning failure as the person enabling sees it.
@@ -194,6 +224,8 @@ type AlertingReport struct {
 	Skipped              bool
 	Receivers            int
 	Removed, Provisioned int
+	// Refiltered counts receivers re-provisioned for changed severities.
+	Refiltered int
 }
 
 // Sweep converges the control plane's receivers onto the enabled
@@ -233,9 +265,10 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 	}
 
 	var errs []error
-	held := map[string]bool{}
-	for _, id := range have {
-		held[id] = true
+	held := map[string][]string{} // activation id -> the severities its receiver delivers
+	for _, r := range have {
+		id := r.ActivationID
+		held[id] = r.Severities
 		if want[id] != nil {
 			continue
 		}
@@ -246,9 +279,15 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 		report.Removed++
 		logging.InfoContext(ctx, "removed an alert receiver whose trigger is gone, paused or no longer alerting", "trigger_id", id)
 	}
+	// A receiver is (re)provisioned when it is missing, or when it delivers
+	// other severities than the declaration asks for now: the reconciler
+	// re-projected an edited declaration, which no one's enable provisioned.
+	// Both wait out the grace, which the re-projection restarts.
 	cutoff := a.now().Add(-AlertingGrace)
 	for id, t := range want {
-		if held[id] || t.UpdatedAt.After(cutoff) {
+		severities, isHeld := held[id]
+		stale := isHeld && !sameSeverities(severities, alertSeveritiesOf(t))
+		if (isHeld && !stale) || t.UpdatedAt.After(cutoff) {
 			continue
 		}
 		if err := a.Provision(ctx, t); err != nil {
@@ -257,6 +296,12 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 				continue // the owner has no organization yet; nothing to receive
 			}
 			errs = append(errs, fmt.Errorf("trigger %s: %w", id, err))
+			continue
+		}
+		if stale {
+			report.Refiltered++
+			logging.InfoContext(ctx, "re-provisioned an alert receiver whose severities the declaration changed",
+				"trigger_id", id, "had", severities, "now", alertSeveritiesOf(t))
 			continue
 		}
 		report.Provisioned++

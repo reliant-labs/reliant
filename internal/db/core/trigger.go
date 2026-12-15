@@ -393,6 +393,10 @@ type WebhookConfig struct {
 	// Source names the sender Reliant wires itself (WebhookSourceAlerting),
 	// or "" for one the user configures.
 	Source string `json:"source,omitempty"`
+	// Severities are the alert severities a WebhookSourceAlerting webhook
+	// receives: lowercase, sorted, unique. Empty is the default, critical
+	// and error; ["*"] is every severity.
+	Severities []string `json:"severities,omitempty"`
 }
 
 // WebhookSourceAlerting is a webhook the control plane's alerting delivers

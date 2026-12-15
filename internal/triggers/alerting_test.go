@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/dblock"
@@ -42,14 +43,23 @@ func (f *fakeReceivers) DeleteAutopilotReceiver(_ context.Context, id string) er
 	return nil
 }
 
-func (f *fakeReceivers) ListAutopilotReceivers(context.Context) ([]string, error) {
+func (f *fakeReceivers) ListAutopilotReceivers(context.Context) ([]controlplane.ListedAutopilotReceiver, error) {
 	f.calls = append(f.calls, "list")
+	var out []controlplane.ListedAutopilotReceiver
+	for _, id := range f.ids() {
+		out = append(out, controlplane.ListedAutopilotReceiver{ActivationID: id, Severities: f.held[id].Severities})
+	}
+	return out, nil
+}
+
+// ids are the held receivers' activation ids, sorted.
+func (f *fakeReceivers) ids() []string {
 	var ids []string
 	for id := range f.held {
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
-	return ids, nil
+	return ids
 }
 
 type fakeAlertingStore struct {
@@ -117,6 +127,49 @@ func TestProvisionHandsTheTokenToTheControlPlaneAndStoresItsHash(t *testing.T) {
 	assert.Equal(t, []string{"shop"}, got.Projects)
 	assert.Equal(t, []string{"git@github.com:acme/shop.git", "https://github.com/acme/infra"}, got.Repos, "each remote once")
 	assert.True(t, WebhookTokenMatches(st.hashes["t1"], got.Token), "the stored hash opens the token the control plane holds")
+	assert.Equal(t, DefaultAlertSeverities, got.Severities, "no severities declared: the default, sent explicitly")
+
+	declared := alertingTrigger("t2", true, time.Time{})
+	declared.Config = []byte(`{"source":"alerting","severities":["critical","warning"]}`)
+	require.NoError(t, a.Provision(context.Background(), declared))
+	assert.Equal(t, []string{"critical", "warning"}, rec.held["t2"].Severities, "the declared severities")
+}
+
+// A receiver that delivers other severities than its declaration now asks
+// for is re-provisioned once the grace has passed; one whose severities the
+// control plane did not report is left alone, never churned every pass.
+func TestSweepReprovisionsAReceiverWhoseSeveritiesChanged(t *testing.T) {
+	a, rec, st := newAlertingFixture()
+	old := a.now().Add(-time.Hour)
+	recent := a.now().Add(-time.Minute)
+	withSeverities := func(id string, updated time.Time, severities string) *core.Trigger {
+		tr := alertingTrigger(id, true, updated)
+		tr.Config = []byte(`{"source":"alerting","severities":` + severities + `}`)
+		return tr
+	}
+	rec.held = map[string]controlplane.AutopilotReceiver{
+		"changed":   {Severities: []string{"critical", "error"}},
+		"same":      {Severities: []string{"error", "critical", "warning"}},
+		"in-grace":  {Severities: []string{"critical", "error"}},
+		"unknown":   {},
+		"defaulted": {Severities: []string{"critical", "error"}},
+	}
+	st.activations = []*core.Trigger{
+		withSeverities("changed", old, `["*"]`),
+		withSeverities("same", old, `["critical","error","warning"]`),
+		withSeverities("in-grace", recent, `["warning"]`),
+		withSeverities("unknown", old, `["warning"]`),
+		alertingTrigger("defaulted", true, old),
+	}
+
+	rep, err := a.Sweep(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 1, rep.Refiltered)
+	assert.Zero(t, rep.Provisioned+rep.Removed)
+	assert.Equal(t, []string{"*"}, rec.held["changed"].Severities)
+	assert.Contains(t, st.hashes, "changed", "the re-provisioned receiver's new token is stored")
+	assert.Equal(t, []string{"critical", "error"}, rec.held["in-grace"].Severities, "inside the grace")
+	assert.Equal(t, []string{"list", "activations", "upsert:changed"}, rec.calls)
 }
 
 // A refused provision leaves the stored token alone, so a receiver the
@@ -175,8 +228,7 @@ func TestSweepConvergesReceiversOntoEnabledAlertingActivations(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 3, rep.Removed, "gone, paused and plain-now")
 	assert.Equal(t, 1, rep.Provisioned, "missing")
-	held, _ := rec.ListAutopilotReceivers(context.Background())
-	assert.Equal(t, []string{"kept", "missing"}, held, "just-enabled is inside the grace its own enable is still writing in")
+	assert.Equal(t, []string{"kept", "missing"}, rec.ids(), "just-enabled is inside the grace its own enable is still writing in")
 	assert.Equal(t, "list", rec.calls[0], "receivers are listed before the activations")
 	assert.Equal(t, "activations", rec.calls[1])
 }
@@ -200,4 +252,14 @@ func TestSweepLeavesAnOrglessOwnerQuietly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, rep.Provisioned)
 	assert.Empty(t, st.hashes, "a refused provision stores no token")
+}
+
+// A stored alerting webhook renders its severities back.
+func TestAlertingWebhookRendersItsSeverities(t *testing.T) {
+	tr := alertingTrigger("t", true, time.Time{})
+	tr.Config = []byte(`{"source":"alerting","severities":["critical","warning"]}`)
+	var out reliantv1.Trigger
+	require.NoError(t, sourceToProto(tr, &out))
+	assert.Equal(t, "alerting", out.GetWebhook().GetSource())
+	assert.Equal(t, []string{"critical", "warning"}, out.GetWebhook().GetSeverities())
 }

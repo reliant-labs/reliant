@@ -5302,6 +5302,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [
@@ -77490,6 +77495,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [
@@ -82086,6 +82096,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.Workflow": [
