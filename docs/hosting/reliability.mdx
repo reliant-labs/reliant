@@ -5,7 +5,7 @@ description: "Reliant Cloud's availability target, the public status page and it
 keywords: ["reliant cloud sla", "reliant uptime", "reliant status page", "reliant cloud region", "data residency", "eu hosting", "aws hosting", "azure hosting", "backup retention", "point in time recovery"]
 ---
 
-{/* verified: 2026-12-14 · sources: control-plane deploy/kcl/lib/mdb_backups.k (RETENTION 7d, SOFT_DELETE 7d, PURGE_GRACE 336h, regional bucket us-central1), deploy/kcl/prod/config.k (managed_database.zone_spread, retention_enabled, managed_key_value_store.enabled), deploy/kcl/lib/hosted_deploy.k (GCP_REGION), deploy/kcl/prod/main.k (status-* uptime checks), docs/observability/status-page.md; this site's hosting/managed-postgres and deep-dives/inside-reliant-hosting */}
+{/* verified: 2026-12-15 · sources: control-plane deploy/kcl/lib/mdb_backups.k (RETENTION 7d, SOFT_DELETE 7d, PURGE_GRACE 336h, regional bucket us-central1), deploy/kcl/prod/config.k (managed_database.zone_spread; retention_enabled and managed_key_value_store.enabled with org_allowlist = the Reliant org only, all_orgs False), internal/handlers/deploy/hosted_database_features.go (an undelivered feature is refused, never dropped), forge kcl/tests/positive_managed_database_features.k (backup.retentionDays 1..35), hosting/managed-key-value-store (no backups), deploy/kcl/lib/hosted_deploy.k (GCP_REGION), deploy/kcl/prod/main.k (status-* uptime checks), docs/observability/status-page.md; this site's hosting/managed-postgres and deep-dives/inside-reliant-hosting */}
 
 This page answers the questions a team asks before it puts a product on a platform: how available it is, how you will hear about an outage, where your data lives, how long backups are kept, and what happens if you need another region or another cloud. Where something is not built yet, it says so.
 
@@ -64,11 +64,11 @@ Until then, two things work today:
 
 | What | Kept | Notes |
 |---|---|---|
-| Managed Postgres, point-in-time restore | **7 days** | Continuous WAL archiving plus a daily base backup. You can restore to any moment in the window. Per-database windows of 1 to 35 days are coming. |
+| Managed Postgres, point-in-time restore | **7 days** | Continuous WAL archiving plus a daily base backup. You can restore to any moment in the window. A per-database window of 1 to 35 days (`spec = {backup = {retentionDays = 14}}` on the `forge.ManagedDatabase`) is rolling out, on our own organization first. Until it reaches yours, a deploy that declares it is refused and says so, never deployed with 7 days instead. |
 | A deleted database's backups | **14 days** after deletion | Delete an environment by mistake and its data is still restorable for two weeks. `--keep-data` keeps the database itself. |
 | Platform safety net | 7 more days | Deleted backup objects stay recoverable by Reliant for 7 days (storage soft delete). Not part of your window, and not billed. |
 | No-account (`--claimable`) databases | None | A deploy with no account has no backups. Claim it before you put real data in it. |
-| Key-value stores | Not on hosted yet | The managed key-value store is not offered on Reliant Cloud yet; it will launch with backups. Keep data you cannot rebuild in Postgres. |
+| Key-value stores | **Not backed up** | [Managed key-value stores](/hosting/managed-key-value-store) are rolling out. A durable store survives restarts on its volume, but nothing copies it elsewhere or restores it to an earlier point. Keep data you cannot rebuild in Postgres. |
 
 Backups are encrypted at rest, written by each database's own identity (which can reach only that database's backups), and a built-in alert fires when a database's backups stop. How to restore, and what a restore does and does not overwrite: [Managed Postgres](/hosting/managed-postgres#backups-and-point-in-time-restore).
 
