@@ -66,10 +66,14 @@ type ProjectExtra struct {
 // last_active the caller set (the generated Create keeps a caller-set
 // timestamp). A remote URL is stored without credentials.
 func InsertProject(ctx context.Context, db orm.Context, p *core.Project) error {
-	if err := CreateProject(ctx, db, projectFromCore(p)); err != nil {
-		return fmt.Errorf("failed to create project: %w", err)
-	}
-	return nil
+	// One transaction (or the caller's): a create that fails keeps the
+	// path's dismissal, and one that lands clears it.
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if err := CreateProject(ctx, db, projectFromCore(p)); err != nil {
+			return fmt.Errorf("failed to create project: %w", err)
+		}
+		return clearProjectPathDismissal(ctx, db, p.UserID, p.OrgID, p.Path)
+	})
 }
 
 // GetProject returns the project, or an error naming it when there is none.
@@ -407,7 +411,8 @@ func projectFromCore(p *core.Project) *Project {
 		LastActive:       p.LastActive,
 		// Never nil: bun writes a nil slice as NULL, and the column is NOT
 		// NULL (an insert stores the project with no tags).
-		Tags: append([]string{}, p.Tags...),
+		Tags:       append([]string{}, p.Tags...),
+		NoCheckout: p.NoCheckout,
 	}
 }
 
@@ -434,5 +439,6 @@ func projectToCore(row *Project) *core.Project {
 		DeletedBy:        row.DeletedBy,
 		PurgeStartedAt:   row.PurgeStartedAt,
 		Tags:             append([]string(nil), row.Tags...),
+		NoCheckout:       row.NoCheckout,
 	}
 }

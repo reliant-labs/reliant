@@ -42,6 +42,7 @@ export const PAGE_SUBTITLES: Readonly<Record<string, string>> = {
   "site-insights": "How fast, findable and accessible each page of your site is for real visitors",
   storage: "Your app's object storage buckets: files, uploads and assets",
   experiments: "Turn things on for some people, and compare versions",
+  runbooks: "What your team knows about each alert, service and dependency",
 };
 
 /** The breadcrumb trail for `page`, after the project. The last crumb is the page itself. */
@@ -123,6 +124,14 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
       return [{ label: "Security" }, { label: "Vulnerabilities", href: href({ kind: "vulnerabilities" }) }, { label: page.advisory }];
     case "sboms":
       return [{ label: "Security" }, { label: "SBOMs" }];
+    case "runbooks":
+      return [{ label: "Observability", href: href({ kind: "obs-view", view: OBS_NAV_VIEWS[0] }) }, { label: "Runbooks" }];
+    case "runbook":
+      return [
+        { label: "Observability", href: href({ kind: "obs-view", view: OBS_NAV_VIEWS[0] }) },
+        { label: "Runbooks", href: href({ kind: "runbooks" }) },
+        { label: page.name },
+      ];
   }
 }
 

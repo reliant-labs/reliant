@@ -573,6 +573,41 @@ message DeployEnvironmentSpec {
   // read-modify-write client that predates the field cannot clear it. Turning
   // protection OFF needs a fresh step-up; turning it on does not.
   optional bool protected = 16;
+
+  // The env DOCUMENT's observability declaration, for an environment no
+  // deploy declares: `forge obs init` sends it for a monitoring-only env
+  // (one whose app runs elsewhere and only sends telemetry here).
+  //
+  // STORED BESIDE `shape`, NEVER IN IT. A deploy's declaration (`shape`, and
+  // each release's bundle shape) always wins: a reader honours this only
+  // while the environment has no current bundle and no declared shape, so
+  // sending it can neither overwrite nor merge into what a deploy recorded,
+  // and a later deploy takes over without erasing it.
+  //
+  // Absent leaves the stored declaration untouched (an older forge, and every
+  // deploy path, never send it). Present REPLACES it: an
+  // `observability_policy` declaring nothing clears it, which is how removing
+  // `genai_content` from the document turns capture off. Honoured by
+  // EnsureEnvironment only, and needs the same org-wide authority as `shape`.
+  // A server advertises it by naming "env-document-observability" in
+  // GetCapabilities.bundle_document_features; a server that predates it
+  // ignores the field, which leaves capture off.
+  EnvDocumentObservability document_observability = 17;
+}
+
+// What an env document declares about the environment's observability
+// (DeployEnvironmentSpec.document_observability).
+message EnvDocumentObservability {
+  // The document's `observability_policy`, in the release shape's JSON
+  // (snake_case, as forge's release.ShapeObservabilityPolicy writes it). Only
+  // `genai_content` is accepted today; any other key is InvalidArgument
+  // (strict, like `shape`). Empty or absent declares nothing.
+  google.protobuf.Struct observability_policy = 1;
+  // The forge run that declared it: a claim, like DeployEnvironmentSpec.declared_by.
+  DeploySourceProvenance declared_by = 2;
+  // The env document's project-relative path (e.g. "forge/env/prod.yaml"),
+  // so a reader can say where the declaration came from.
+  string document_path = 3;
 }
 
 // ClusterBinding maps ONE cluster the bundle renders for to ONE registered

@@ -24,6 +24,7 @@ import {
   CalendarDays,
   Compass,
   Megaphone,
+  Radar,
   Radio,
   SquareKanban,
   Bell,
@@ -48,6 +49,7 @@ import {
   Route,
   ScrollText,
   Split,
+  Ticket,
   TrendingUp,
   Users,
   Waypoints,
@@ -79,6 +81,7 @@ import type { ReactNode } from "react";
 
 import { connectorsPath, gtmLibraryPath, gtmPath, homePath, inboxPath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
 import { changesUIEnabled } from "@/lib/changesFeature";
+import { runbooksUIEnabled } from "@/lib/runbooksFeature";
 import { isWorkflowsAreaPath, workflowsTabForPath } from "@/lib/workflowsArea";
 
 import { consoleNavEntries, consoleNavEntryLights, consoleNavEntryTarget, type ConsoleNavEntry, type ConsoleNavGroup } from "../../../Forge/Console/consoleNavRegistry";
@@ -353,6 +356,22 @@ const alertsRow = obsRow("alerts", {
   },
 });
 
+/**
+ * Runbooks: what the team knows about each alert, service and dependency
+ * (Forge/Observability/Runbooks). Listed behind the web config's RUNBOOKS_UI,
+ * and always while one of its pages is open (an alert's runbook_url).
+ */
+const runbooksRow: NavRow = {
+  kind: "row",
+  id: "obs-runbooks",
+  label: "Runbooks",
+  flatIcon: icon(BookOpen),
+  href: consoleHref({ kind: "runbooks" }),
+  match: pageIs("runbooks", "runbook"),
+  page: "runbooks",
+  available: (ctx) => hasApp(ctx) && (runbooksUIEnabled() || pageIs("runbooks", "runbook")(ctx)),
+};
+
 /** Service graph, Metrics, Logs, RPC explorer, Profiles (where it has data). */
 export const observabilityRows: readonly NavItem[] = [
   obsRow("graph"),
@@ -363,11 +382,12 @@ export const observabilityRows: readonly NavItem[] = [
 ];
 export const sessionsRow = obsRow("sessions");
 
-/** "Performance & issues", a divider in the drill-in (U6e): its rows always show. */
+/** "Performance & issues", a divider in the drill-in (U6e): its rows always show (Runbooks behind RUNBOOKS_UI). */
 export const performanceRows: readonly NavItem[] = [
   heading("performance-heading", "Performance & issues"),
   obsRow("errors"),
   alertsRow,
+  runbooksRow,
   obsRow("traces"),
   obsRow("ai"),
   siteInsights,
@@ -388,11 +408,13 @@ export const obsOverview: NavRow = {
   available: (ctx) => hasApp(ctx) || ctx.mode !== "one",
 };
 
-/** The routes that are Observability: its Overview, every view but Dashboards (top-level), Site insights, and the org-wide pages. */
+/** The routes that are Observability: its Overview, every view but Dashboards (top-level), Site insights, Runbooks, and the org-wide pages. */
 export const isObservabilityRoute = (ctx: NavCtx): boolean =>
   isObsOverview(ctx) ||
   (ctx.page?.kind === "obs-view" && ctx.page.view !== "dashboards") ||
   ctx.page?.kind === "site-insights" ||
+  ctx.page?.kind === "runbooks" ||
+  ctx.page?.kind === "runbook" ||
   // Its old name, which redirects to it.
   ctx.page?.kind === "speed-insights" ||
   ctx.orgPage?.kind === "observability" ||
@@ -621,7 +643,7 @@ const inStrategyLibrary = (ctx: NavCtx) => isAtOrBelow(ctx.pathname, gtmPath("st
 
 /**
  * GTM › — a drill-in like Agents: Overview, Strategies, Strategy library,
- * Campaigns, Calendar, Channels, Positioning & facts, Settings. Org-gated:
+ * Campaigns, Calendar, Events, Channels, Positioning & facts, Settings. Org-gated:
  * shown only when the server says the org may see it (`ctx.features.gtm`,
  * components/Gtm/shared/access.ts); hidden while that answer is missing.
  */
@@ -640,8 +662,10 @@ export const gtmArea: NavArea = {
     { kind: "row", id: "gtm-library", label: "Strategy library", flatIcon: icon(BookOpen), href: () => gtmLibraryPath(), match: inStrategyLibrary },
     gtmRow("campaigns", "Campaigns", SquareKanban),
     gtmRow("calendar", "Calendar", CalendarDays),
+    gtmRow("events", "Events", Ticket),
     gtmRow("channels", "Channels", Radio),
     gtmRow("positioning", "Positioning & facts", BadgeCheck),
+    gtmRow("signals", "Signals", Radar),
     gtmRow("settings", "Settings", Settings),
   ],
 };

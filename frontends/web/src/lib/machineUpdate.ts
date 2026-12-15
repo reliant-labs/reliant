@@ -12,8 +12,15 @@
  *
  * How to update depends on how Reliant was installed, which no daemon reports
  * yet. So the advice names what is known (a managed machine is updated by
- * Reliant; Homebrew's cask and the desktop app exist only on macOS) and, where
- * the channel is unknown, every way that applies to the platform.
+ * Reliant; on macOS Reliant is the desktop app, also when Homebrew's cask
+ * installed it) and, where the channel is unknown, every way that applies to
+ * the platform. The server's `latest_version` is one every way named here
+ * can install (it waits for the platform's desktop update feed), so the
+ * advice never sends someone to a Check for Updates that finds nothing.
+ *
+ * `brew upgrade --cask reliant` is not advised: the cask is an auto-updating
+ * app, and its version lags the release (Homebrew's bump is a separate,
+ * reviewed step), so it moves nobody to the latest release.
  */
 
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
@@ -32,14 +39,13 @@ export interface UpdateAdvice {
   note?: string;
 }
 
-/** `brew upgrade` for the Homebrew cask, which is how `brew install --cask reliant` updates. */
-export const BREW_UPGRADE_COMMAND = "brew upgrade --cask reliant";
 /** A self-installed CLI updates itself (releases from late 2026 on). */
 export const RELIANT_UPDATE_COMMAND = "reliant update";
 /** Where any platform's latest release is, for an install nothing else owns. */
 export const LATEST_RELEASE_URL = "https://github.com/reliant-labs/reliant/releases/latest";
 
-const DESKTOP_NOTE = "The desktop app updates itself: Reliant → Check for Updates.";
+const DESKTOP_NOTE =
+  "The desktop app updates itself, also when installed with Homebrew: Reliant → Check for Updates.";
 
 export interface UpdateTarget {
   platform?: string;
@@ -51,19 +57,10 @@ export function updateAdvice(target: UpdateTarget): UpdateAdvice {
   if (target.daemonType === "managed") {
     return { commands: [], note: "Reliant updates this machine for you: restart it to move to the latest release." };
   }
-  if (target.platform === "darwin") {
+  if (!target.platform || platformOS(target.platform) === "darwin") {
+    // A Mac, or a machine not known here (it is not in the list this page read).
     return {
-      commands: [{ label: "Installed with Homebrew", command: BREW_UPGRADE_COMMAND }],
-      note: DESKTOP_NOTE,
-    };
-  }
-  if (!target.platform) {
-    // The machine is not known here (it is not in the list this page read).
-    return {
-      commands: [
-        { label: "On a Mac, installed with Homebrew", command: BREW_UPGRADE_COMMAND },
-        { label: "Installed from a release", command: RELIANT_UPDATE_COMMAND },
-      ],
+      commands: [{ label: "Command line only, installed from a release", command: RELIANT_UPDATE_COMMAND }],
       note: DESKTOP_NOTE,
     };
   }
@@ -71,6 +68,11 @@ export function updateAdvice(target: UpdateTarget): UpdateAdvice {
     commands: [{ label: "Installed from a release", command: RELIANT_UPDATE_COMMAND }],
     note: `Or reinstall from ${LATEST_RELEASE_URL}.`,
   };
+}
+
+/** "darwin/arm64" → "darwin": a daemon reports its GOOS, a login its GOOS/GOARCH. */
+function platformOS(platform: string): string {
+  return platform.split("/")[0];
 }
 
 /** "1.9.0" → "v1.9.0"; anything that is not a version is left as it is. */

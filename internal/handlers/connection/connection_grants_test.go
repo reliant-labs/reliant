@@ -9,7 +9,6 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -19,9 +18,9 @@ import (
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
-// The grants API is declared ahead of its behaviour: every rpc of it is
-// refused the same way, for any caller.
-func TestConnectionGrantRPCsAreNotAvailableYet(t *testing.T) {
+// Without the grants service every rpc of the grants API says so, for any
+// caller: nothing is granted, listed or decided by a server that has none.
+func TestConnectionGrantRPCsAreUnavailableWithoutTheGrantsService(t *testing.T) {
 	t.Parallel()
 	svc := connection.NewTestConnection(t, connection.WithPlaceholderDeps())
 	ctx := connection.AuthedContext(t)
@@ -65,7 +64,7 @@ func TestConnectionGrantRPCsAreNotAvailableYet(t *testing.T) {
 			t.Parallel()
 			err := call()
 			require.Error(t, err)
-			assert.Equal(t, connect.CodeUnimplemented, svcerr.Code(err))
+			assert.Equal(t, connect.CodeUnavailable, svcerr.Code(err))
 		})
 	}
 }
@@ -94,37 +93,4 @@ func TestCreateApiKeyConnectionRefusesAllowedHosts(t *testing.T) {
 		IntegrationId: "http", Name: "pinned", AllowedHosts: []string{"api.example.com"},
 	}))
 	assert.Equal(t, connect.CodeUnauthenticated, svcerr.Code(err), "an unauthenticated caller is refused as one")
-}
-
-// The audit list's filters and paging are declared ahead of their behaviour:
-// a request that sets one is refused, not answered unfiltered.
-func TestListConnectionEventsRefusesFiltersNotSupportedYet(t *testing.T) {
-	t.Parallel()
-	called := false
-	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Connections: &connection.StubConnections{
-		EventsFunc: func(context.Context, string, string, int, int64) ([]core.ConnectionEvent, error) {
-			called = true
-			return nil, nil
-		},
-	}}), connection.WithPlaceholderDeps())
-	ctx := connection.AuthedContext(t)
-	run, token := "run-1", "t"
-	since := timestamppb.Now()
-
-	for name, req := range map[string]*reliantv1.ListConnectionEventsRequest{
-		"kinds":      {Id: "c", Kinds: []string{"sent"}},
-		"since":      {Id: "c", Since: since},
-		"run_id":     {Id: "c", RunId: &run},
-		"page_token": {Id: "c", PageToken: &token},
-	} {
-		_, err := svc.ListConnectionEvents(ctx, connect.NewRequest(req))
-		require.Error(t, err, name)
-		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), name)
-		assert.Contains(t, svcerr.ToConnect(err).Message(), "not supported yet", name)
-	}
-	assert.False(t, called, "a refused request reads nothing")
-
-	_, err := svc.ListConnectionEvents(ctx, connect.NewRequest(&reliantv1.ListConnectionEventsRequest{Id: "c"}))
-	require.NoError(t, err, "the unfiltered list works as before")
-	assert.True(t, called)
 }

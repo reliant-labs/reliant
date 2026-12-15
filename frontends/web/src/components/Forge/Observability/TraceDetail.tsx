@@ -17,7 +17,7 @@
  * (ScoresService), and its conversation opens that conversation's AI session.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowLeft, Flame, FileText, LineChart, MonitorPlay } from "lucide-react";
 
 import Card, { CardHeader } from "@/components/forge-ui/card";
@@ -51,6 +51,7 @@ import { Foldable } from "./detailDensity";
 import { GenAISteps } from "./genai/GenAISteps";
 import { hasGenAI } from "./genai/genaiTrace";
 import { aiKeyToken } from "./genai/aiSessions";
+import { GenAIMessages, isGenAISpan } from "./genai/GenAIMessages";
 
 export function TraceDetail({
   scope,
@@ -272,6 +273,7 @@ export function TraceDetail({
           <SpanDetails
             span={selected}
             metadataOnly={showSteps}
+            messages={showSteps && isGenAISpan(selected) ? <GenAIMessages scope={scope} spans={spans} traceId={traceId} span={selected} /> : null}
             originMs={extent?.startMs ?? selected.startMs}
             onLogs={() => navigate({ view: "logs", trace: traceId, span: selected.spanId, q: undefined, service: undefined })}
             profiles={profilesOf(selected.service)}
@@ -295,6 +297,7 @@ const SESSION_LEAD_MS = 2_000;
 function SpanDetails({
   span,
   metadataOnly,
+  messages,
   originMs,
   onLogs,
   profiles,
@@ -305,6 +308,8 @@ function SpanDetails({
   span: Span;
   /** Raw attributes, events and status text can contain captured AI content. */
   metadataOnly: boolean;
+  /** The selected AI step's captured messages (GenAIMessages), read only from GenAIContentService. */
+  messages: ReactNode;
   originMs: number;
   onLogs: () => void;
   /** Whether the span's service has profiles to open (serviceSignals.ts). */
@@ -373,6 +378,7 @@ function SpanDetails({
             </ul>
           </section>
         )}
+        {messages}
         {metadataOnly ? (
           <p className="text-xs text-ink-muted">
             Raw attributes, events and status messages are hidden in AI steps because they may contain captured content.

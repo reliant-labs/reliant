@@ -15,7 +15,8 @@
  * services/controlPlane/vulnerabilities/wire.ts) over the fixture transport.
  */
 
-import { VulnerabilityService } from "@/gen/controlplane/services/vulnerability/v1/vulnerability_pb";
+import { create } from "@bufbuild/protobuf";
+import { ListVulnerabilityEventsResponseSchema, VulnerabilityService } from "@/gen/controlplane/services/vulnerability/v1/vulnerability_pb";
 import { VULNERABILITY_READ_RPCS, vulnerabilityHandlers, type VulnerabilityReads } from "@/components/Forge/Security/vulnService";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
@@ -25,7 +26,10 @@ import { withMessageRequests } from "./defaults";
 import { DEMO_SCOPE, scopedToDemo, type PackScope } from "./scope";
 
 /** The RPCs served here: every read the Security pages make. */
-export const SECURITY_RPCS = VULNERABILITY_READ_RPCS;
+export const SECURITY_RPCS = {
+  ...VULNERABILITY_READ_RPCS,
+  listVulnerabilityEvents: `${VulnerabilityService.typeName}/ListVulnerabilityEvents`,
+} as const;
 
 /**
  * VulnerabilityService's reads over shop's dataset as of `now` (the pack
@@ -42,5 +46,10 @@ export function securityHandlers(now: () => number = demoNow, scope: PackScope =
     getVulnerability: (req) => answers().getVulnerability(req),
     getReleaseVulnerabilities: (req) => answers().getReleaseVulnerabilities(req),
   };
-  return withMessageRequests(scopedToDemo(vulnerabilityHandlers(reads), [VulnerabilityService], scope), [VulnerabilityService]);
+  const handlers: MockHandlers = {
+    ...vulnerabilityHandlers(reads),
+    // The pack is a fixed snapshot: no new vulnerability events arrive.
+    [SECURITY_RPCS.listVulnerabilityEvents]: () => create(ListVulnerabilityEventsResponseSchema),
+  };
+  return withMessageRequests(scopedToDemo(handlers, [VulnerabilityService], scope), [VulnerabilityService]);
 }

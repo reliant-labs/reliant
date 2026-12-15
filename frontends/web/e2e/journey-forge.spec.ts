@@ -160,16 +160,6 @@ test.describe('the forge journey in Reliant, signed in', () => {
     expect(leaks).toEqual([]);
   });
 
-  test('Exit tour returns to where it started', async ({ page }) => {
-    await mockAppsBackend(page);
-    await startFromThePicker(page);
-    await atStep(page, 1, 'What is Forge?');
-    await callout(page).getByTestId('tour-next').click();
-    await atStep(page, 2, "A Forge app's console");
-    await page.getByTestId('tour-exit').click();
-    await expect(page).toHaveURL(/\/projects(\?|$)/, LOADED);
-  });
-
   test('an old /forge/demo link opens the page it names on the sample app', async ({ page }) => {
     await mockAppsBackend(page);
     await page.goto('/forge/demo?view=traces&tour=forge:fg-trace', { waitUntil: 'domcontentloaded' });

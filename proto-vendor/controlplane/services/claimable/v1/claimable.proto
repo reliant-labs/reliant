@@ -337,6 +337,15 @@ message ClaimableLimits {
   int32 max_key_value_stores = 16;
   int32 key_value_store_memory_mib = 17;
   int32 key_value_store_declared_storage_gib = 18;
+
+  // True when the platform admits a workload, and a database, that leaves its
+  // size to forge's defaults (no resources: forge's 250m / 1 GiB request; no
+  // storage_gib: its 10 GiB) at the plan's own size: the workload caps above
+  // and database_declared_storage_gib. The operators provision exactly those
+  // whatever is declared, so a new project's prod fits with no edit. A size
+  // the author chose is still held to the caps. Absent (false) from a
+  // platform that predates it, which judges the defaults as declared.
+  bool sizes_undeclared = 19;
 }
 
 // ClaimableUnavailableCause is one reason claimable deploys, or their compute,

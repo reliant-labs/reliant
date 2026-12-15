@@ -38,3 +38,9 @@ it("provides both folder attachment and cloning for remote-backed projects", () 
   fireEvent.click(screen.getByText("Add machine · use a folder"));
   expect(screen.getByText("Attach a folder")).toBeInTheDocument();
 });
+it("says a project with no checkout lives in Reliant only, and offers no folder", () => {
+  render(<ProjectMachines project={{ id: "solo", name: "Ideas", no_checkout: true } as Project} />);
+  expect(screen.getByText("This project has no checkout: it lives in Reliant only, and its chats run with no machine.")).toBeInTheDocument();
+  expect(screen.queryByText(/No recorded machines/)).not.toBeInTheDocument();
+  expect(screen.queryByText("Add machine · use a folder")).not.toBeInTheDocument();
+});

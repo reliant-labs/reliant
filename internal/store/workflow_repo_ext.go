@@ -590,17 +590,41 @@ func ResumeWorkflowsByChat(ctx context.Context, db orm.Context, chatID string) e
 // RecordWorkflowSource stores where a run's definitions come from (the
 // db.RunWorkflowSource JSON). changed is false when the run already recorded
 // exactly this, or has no row.
+//
+// shadowed_children, once set (MarkWorkflowShadowedChildren), survives a
+// re-record: a continue-as-new successor records its root again, and that
+// must not clear what an earlier load of the run found.
 func RecordWorkflowSource(ctx context.Context, db orm.Context, id, sourceJSON string) (changed bool, err error) {
+	const merged = `(?::jsonb || CASE WHEN COALESCE(NULLIF(workflow_source_json, '')::jsonb, '{}'::jsonb) ->> 'shadowed_children' = 'true'
+		THEN '{"shadowed_children":true}'::jsonb ELSE '{}'::jsonb END)`
 	res, err := db.Bun().NewUpdate().Model((*Workflow)(nil)).
-		Set("workflow_source_json = ?", sourceJSON).
+		Set("workflow_source_json = "+merged+"::text", sourceJSON).
 		Where("id = ?", id).
-		Where("workflow_source_json IS DISTINCT FROM ?", sourceJSON).
+		Where("NULLIF(workflow_source_json, '')::jsonb IS DISTINCT FROM "+merged, sourceJSON).
 		Exec(ctx)
 	if err != nil {
 		return false, err
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+// MarkWorkflowShadowedChildren sets shadowed_children on the run's workflow
+// source (db.RunWorkflowSource.ShadowedChildren), creating the record when the
+// run has none yet. It only ever sets it, and fails when the run has no row.
+func MarkWorkflowShadowedChildren(ctx context.Context, db orm.Context, id string) error {
+	res, err := db.Bun().NewRaw(`UPDATE workflows
+SET workflow_source_json = (COALESCE(NULLIF(workflow_source_json, '')::jsonb, '{}'::jsonb) || '{"shadowed_children":true}'::jsonb)::text
+WHERE id = ?`, id).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return fmt.Errorf("%w: %s", svcerr.NotFound("workflow"), id)
+	}
+	return nil
 }
 
 // GetWorkflowSourceJSON is the workflow source a run recorded, nil when it

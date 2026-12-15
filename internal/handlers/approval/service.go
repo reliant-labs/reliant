@@ -46,6 +46,18 @@ type Deps struct {
 	//
 	// forge:optional-dep
 	Deciders RunDeciders
+	// ConnectionGrants decides a connection-grant card (an access request
+	// for a host-pinned connection). Optional: without it such a card can be
+	// decided only from Settings → Integrations → the connection → Requests.
+	//
+	// forge:optional-dep
+	ConnectionGrants ConnectionGrantDecider
+	// SecretRequests closes a secret-request card (a control-plane
+	// credential request) to the state control-plane holds it in: a person
+	// decided it there, as themselves. Without it such a card is refused.
+	//
+	// forge:optional-dep
+	SecretRequests SecretRequestReconciler
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

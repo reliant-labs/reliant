@@ -6,6 +6,14 @@ import { DaemonStatus, type DaemonInfo } from "@/gen/reliant/v1/daemon_registry_
 /** How long a machine connection may take before the wait offers a way out. */
 export const CONNECT_WAIT_SLOW_MS = 30_000;
 
+/**
+ * How long to wait before the same offer while the PERSON still has steps to
+ * do (install, run the command, type the code). 30s is not slow for that, and
+ * "taking longer than usual" there was read as a fault while the person was
+ * still typing (2026-12-04 onboarding report).
+ */
+export const CONNECT_WAIT_PERSON_MS = 3 * 60_000;
+
 const STATUS_LABEL: Partial<Record<DaemonStatus, string>> = {
   [DaemonStatus.ACTIVE]: "connected",
   [DaemonStatus.PENDING]: "starting",
@@ -20,8 +28,16 @@ export function connectionFacts(input: {
   unreachable: boolean;
   desktop: boolean;
   bundledDaemonConnected: boolean | null;
+  /** A machine the person approved here and is waiting on, by hostname. */
+  pairedHost?: string;
 }): string[] {
   const lines: string[] = [];
+  if (input.pairedHost) {
+    lines.push(
+      `${input.pairedHost}: approved, not connected yet. In its terminal, check the command is still ` +
+        `running and printed that it registered.`,
+    );
+  }
   lines.push(
     input.unreachable
       ? "Reliant's servers: not answering from this device. Check your network."
@@ -41,7 +57,11 @@ export function connectionFacts(input: {
         ? "This app's built-in machine: checking…"
         : input.bundledDaemonConnected
           ? "This app's built-in machine: connected."
-          : "This app's built-in machine: not connected. Quit and reopen Reliant to restart it.",
+          : input.pairedHost
+            ? // Restarting the app does nothing for the machine being paired,
+              // and quitting mid-pairing only loses the person's place.
+              "This app's built-in machine: not connected. It isn't needed for the computer you're pairing."
+            : "This app's built-in machine: not connected. Quit and reopen Reliant to restart it.",
     );
   }
   return lines;
@@ -56,6 +76,12 @@ interface ConnectWaitProps {
   unreachable?: boolean;
   /** A way past the wait, offered with the retry once it is slow. */
   skip?: { label: string; onClick: () => void };
+  /** When the wait counts as slow. Defaults to CONNECT_WAIT_SLOW_MS. */
+  slowAfterMs?: number;
+  /** What the slow box says. Defaults to "This is taking longer than usual." */
+  slowMessage?: string;
+  /** The machine approved here and being waited on; see connectionFacts. */
+  pairedHost?: string;
 }
 
 /**
@@ -64,7 +90,16 @@ interface ConnectWaitProps {
  * what the app can see, and optionally a way past. One ed4d08 session sat
  * 4m36s on a bare spinner for a machine that was never coming.
  */
-export function ConnectWait({ label, onRetry, daemons, unreachable = false, skip }: ConnectWaitProps) {
+export function ConnectWait({
+  label,
+  onRetry,
+  daemons,
+  unreachable = false,
+  skip,
+  slowAfterMs = CONNECT_WAIT_SLOW_MS,
+  slowMessage = "This is taking longer than usual.",
+  pairedHost,
+}: ConnectWaitProps) {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [bundledConnected, setBundledConnected] = useState<boolean | null>(null);
   const [showFacts, setShowFacts] = useState(false);
@@ -76,7 +111,7 @@ export function ConnectWait({ label, onRetry, daemons, unreachable = false, skip
     return () => clearInterval(id);
   }, []);
 
-  const slow = elapsedMs >= CONNECT_WAIT_SLOW_MS;
+  const slow = elapsedMs >= slowAfterMs;
 
   useEffect(() => {
     // Not on the typed ElectronAPI (electron/src/preload.js exposes it; the
@@ -105,7 +140,7 @@ export function ConnectWait({ label, onRetry, daemons, unreachable = false, skip
       </p>
       {slow && (
         <div className="space-y-3 rounded-lg border border-warning/30 bg-warning/5 p-3" data-testid="connect-wait-slow">
-          <p className="text-sm text-warning-ink">This is taking longer than usual.</p>
+          <p className="text-sm text-warning-ink">{slowMessage}</p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -135,7 +170,7 @@ export function ConnectWait({ label, onRetry, daemons, unreachable = false, skip
           </div>
           {showFacts && (
             <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground" data-testid="connect-wait-facts">
-              {connectionFacts({ machines: daemons, unreachable, desktop, bundledDaemonConnected: bundledConnected }).map(
+              {connectionFacts({ machines: daemons, unreachable, desktop, bundledDaemonConnected: bundledConnected, pairedHost }).map(
                 (line) => (
                   <li key={line}>{line}</li>
                 ),

@@ -145,7 +145,7 @@ func (r *Runner) run(ctx context.Context, m *reliantv1.IntegrationManifest, a *r
 		return stamp(run.result, run.pages, run.last), nil
 	}
 	if req.GetPagination() != nil {
-		res := success(run.last, map[string]any{"items": run.items})
+		res := success(run.last, map[string]any{"items": run.items, "truncated": run.truncated})
 		res.Truncated = run.truncated
 		return stamp(res, run.pages, run.last), nil
 	}
@@ -343,6 +343,13 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 		}
 		if err := checkPinned(next.URL); err != nil {
 			return fmt.Errorf("redirect refused: %w", err)
+		}
+		// The credential rides this hop without Apply running again: an
+		// audited credential records it, and refuses the hop if it cannot.
+		if a, ok := cred.(redirectAuditor); ok {
+			if err := a.AuditRedirect(next); err != nil {
+				return fmt.Errorf("redirect refused: %w", err)
+			}
 		}
 		return nil
 	}}

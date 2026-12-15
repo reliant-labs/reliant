@@ -14,9 +14,14 @@ import (
 type fixedReleases struct {
 	latest cliupdate.LatestRelease
 	known  bool
+	// byPlatform overrides latest for a platform.
+	byPlatform map[string]cliupdate.LatestRelease
 }
 
-func (f fixedReleases) Latest(context.Context) (cliupdate.LatestRelease, bool) {
+func (f fixedReleases) LatestFor(_ context.Context, platform string) (cliupdate.LatestRelease, bool) {
+	if l, ok := f.byPlatform[platform]; ok {
+		return l, true
+	}
 	return f.latest, f.known
 }
 
@@ -42,6 +47,24 @@ func TestWithUpdateNotice(t *testing.T) {
 		assert.Equal(t, "1.52.2", cur.GetLatestVersion())
 		assert.False(t, off.GetUpdateAvailable(), "a detached machine reports no build, so it is not called outdated")
 		assert.Equal(t, "1.52.2", off.GetLatestVersion())
+	})
+
+	t.Run("each machine is held against its platform's latest", func(t *testing.T) {
+		// v1.53.11's macOS build failed: the Mac's desktop feed still offers
+		// 1.53.10, so a Mac on 1.53.10 is current there.
+		s := &Service{deps: Deps{Releases: fixedReleases{
+			latest:     cliupdate.LatestRelease{Version: "1.53.11", CommitTimeUnix: 1764874931},
+			known:      true,
+			byPlatform: map[string]cliupdate.LatestRelease{"darwin": {Version: "1.53.10"}},
+		}}}
+		mac := &reliantv1.DaemonInfo{DaemonId: "mac", Platform: "darwin", Version: "1.53.10", CommitTimeUnix: 1764868000}
+		linux := &reliantv1.DaemonInfo{DaemonId: "linux", Platform: "linux", Version: "1.53.10", CommitTimeUnix: 1764868000}
+		s.withUpdateNotice(context.Background(), mac, linux)
+
+		assert.False(t, mac.GetUpdateAvailable(), "nothing newer is installable on the Mac")
+		assert.Equal(t, "1.53.10", mac.GetLatestVersion())
+		assert.True(t, linux.GetUpdateAvailable())
+		assert.Equal(t, "1.53.11", linux.GetLatestVersion())
 	})
 
 	for name, s := range map[string]*Service{

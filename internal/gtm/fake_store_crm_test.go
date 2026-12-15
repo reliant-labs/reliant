@@ -254,6 +254,13 @@ func (f *fakeStore) PutOrgSettings(_ context.Context, row *store.GtmOrgSetting, 
 	}
 	c := *row
 	c.Revision = expected + 1
+	// The settings write names its columns: the event preferences
+	// (PutEventPreferences') are kept.
+	if ok {
+		c.EventHomeLabel, c.EventHomeCities, c.EventHomeLat, c.EventHomeLon = cur.EventHomeLabel, cur.EventHomeCities, cur.EventHomeLat, cur.EventHomeLon
+		c.EventHomeRadiusKm, c.EventHomeTimeZone, c.EventElsewhereRuleMd = cur.EventHomeRadiusKm, cur.EventHomeTimeZone, cur.EventElsewhereRuleMd
+		c.EventFlagships, c.EventTopics = cur.EventFlagships, cur.EventTopics
+	}
 	f.crm().settings[row.OrgID] = &c
 	return nil
 }

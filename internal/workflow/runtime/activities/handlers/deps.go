@@ -464,6 +464,9 @@ type LoadPresetParamsStore interface {
 // without it (a scenario's, a test's) records nothing.
 type RunSourceRecorder interface {
 	RecordRunWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) (changed bool, err error)
+	// MarkRunShadowedChildren records, set-only, that a definition the run
+	// loaded after its root shadowed a same-named one.
+	MarkRunShadowedChildren(ctx context.Context, workflowID string) error
 }
 
 // LoadWorkflowStore is what LoadWorkflowActivity reads: the chat's project or

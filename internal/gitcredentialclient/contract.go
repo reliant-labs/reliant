@@ -183,12 +183,6 @@ type Deps struct {
 	ControlPlane *configv1.ControlPlaneConfig
 	// Sign supplies a fresh internal-service token per call.
 	Sign Signer
-	// CallerSubject is who a user-token fetch's caller assertion names
-	// (UserTokenCallerAPI or UserTokenCallerWorker). Empty uses the process's
-	// SetProcessCallerSubject; with neither, no assertion is sent.
-	//
-	// forge:optional-dep
-	CallerSubject string
 	// HTTPClient performs the calls. nil uses a client with a 10s timeout.
 	HTTPClient *http.Client
 }

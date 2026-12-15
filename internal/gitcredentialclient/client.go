@@ -61,16 +61,12 @@ func New(deps Deps) Service {
 	if httpClient == nil {
 		httpClient = observe.NewHTTPClient(observe.HTTPClientOptions{Timeout: 10 * time.Second})
 	}
-	subject := strings.TrimSpace(deps.CallerSubject)
-	if subject == "" {
-		subject = configuredCallerSubject()
-	}
 	return &Client{
 		baseURL:       strings.TrimRight(strings.TrimSpace(deps.ControlPlane.GetUrl()), "/"),
 		http:          httpClient,
 		sign:          deps.Sign,
 		callerSecret:  strings.TrimSpace(deps.ControlPlane.GetGitUserTokenCallerSecret()),
-		callerSubject: subject,
+		callerSubject: configuredCallerSubject(),
 	}
 }
 

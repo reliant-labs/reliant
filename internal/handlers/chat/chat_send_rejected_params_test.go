@@ -108,7 +108,7 @@ func TestSendMessage_RejectedParamsPersistNothing(t *testing.T) {
 			}
 			service := &Service{
 				deps: Deps{
-					Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
+					Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 					Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 					Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 					ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),

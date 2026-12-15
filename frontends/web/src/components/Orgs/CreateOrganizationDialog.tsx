@@ -8,10 +8,10 @@ import Input from "@/components/forge-ui/input";
 import Modal from "@/components/forge-ui/modal";
 import { settingsPath } from "@/lib/paths";
 import { toast } from "@/lib/toast-manager";
-import { createOrganization, memberErrorMessage } from "@/services/controlPlane/members";
+import { createOrganization, memberErrorMessage, ORG_NAME_MAX } from "@/services/controlPlane/members";
 import { switchToJoinedOrg } from "@/services/controlPlane/orgs";
 
-const MAX_NAME = 80;
+const MAX_NAME = ORG_NAME_MAX;
 
 /**
  * Create an organization: the caller becomes its owner, and the app switches

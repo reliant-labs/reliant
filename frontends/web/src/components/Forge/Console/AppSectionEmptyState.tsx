@@ -71,6 +71,9 @@ function describe(page: ConsolePage): { title: string; shows: string } {
     case "tests-flaky":
     case "tests-flaky-test":
       return { title: "Tests", shows: "Coverage, test runs and flaky tests, per commit, branch and release" };
+    case "runbooks":
+    case "runbook":
+      return { title: "Runbooks", shows: PAGE_SUBTITLES.runbooks };
     case "extension": {
       const label = consoleNavEntries().find((entry) => entry.id === page.id)?.label ?? page.segment;
       return { title: label, shows: `${label} for your app` };

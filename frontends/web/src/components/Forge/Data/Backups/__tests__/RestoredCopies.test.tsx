@@ -104,9 +104,13 @@ async function sendCode() {
   expect(beginCalls[0]).toMatchObject({ environmentId: "env-prod", purpose: StepUpPurpose.DATABASE_RESTORE });
 }
 
-function confirmCode() {
-  fireEvent.change(screen.getByTestId("step-up-code"), { target: { value: "ABCDE-FGHIJ" } });
-  fireEvent.click(screen.getByTestId("step-up-confirm"));
+async function confirmCode() {
+  const input = screen.getByTestId("step-up-code");
+  fireEvent.change(input, { target: { value: "ABCDE-FGHIJ" } });
+  await waitFor(() => expect(screen.getByTestId("step-up-confirm")).toBeEnabled());
+  // Submit the form itself rather than relying on jsdom's implicit
+  // activation of an external submit button.
+  fireEvent.submit(input.closest("form")!);
 }
 
 function expectConfirmationScope() {
@@ -223,7 +227,12 @@ describe("restored copies", () => {
     renderCopies("admin", steppingUp(true));
     await startDiscardStepUp();
     await sendCode();
-    confirmCode();
+    const input = screen.getByTestId("step-up-code");
+    fireEvent.change(input, { target: { value: "ABCDE-FGHIJ" } });
+    await waitFor(() => expect(screen.getByTestId("step-up-confirm")).toBeEnabled());
+    // Exercise verification through the form's submit event rather than
+    // relying on jsdom's implicit activation of an external submit button.
+    fireEvent.submit(input.closest("form")!);
     expect(await screen.findByTestId("step-up-invalid")).toHaveTextContent("That code was not accepted");
     expectConfirmationScope();
     expect(discardCalls).toHaveLength(1);
@@ -237,8 +246,10 @@ describe("restored copies", () => {
     renderCopies("admin", steppingUp());
     await startDiscardStepUp();
     await sendCode();
-    confirmCode();
-    await waitFor(() => expect(screen.queryByTestId("discard-dialog")).toBeNull());
+    await confirmCode();
+    // Verification then the retried discard: two round trips before the dialog closes.
+    await waitFor(() => expect(completeCalls).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId("discard-dialog")).toBeNull(), { timeout: 5000 });
     expectConfirmationScope();
     expect(discardCalls).toHaveLength(2);
     expect(discardCalls[1]).toEqual(discardCalls[0]);

@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>xhtml-summary</id>
+    <updated>2027-01-01T10:00:00Z</updated>
+    <title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Conference &amp; <b>Expo</b></div></title>
+    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Join us &amp; learn &lt;Go&gt;.</p></div></summary>
+    <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Summary takes precedence</div></content>
+  </entry>
+  <entry>
+    <id>xhtml-content</id>
+    <updated>2027-01-02T10:00:00Z</updated>
+    <title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Content conference</div></title>
+    <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Talks &amp; workshops</p></div></content>
+  </entry>
+  <entry>
+    <id>html</id>
+    <updated>2027-01-03T10:00:00Z</updated>
+    <title type="html">&lt;b&gt;HTML conference&lt;/b&gt;</title>
+    <summary type="html">&lt;p&gt;HTML &amp;amp; details&lt;/p&gt;</summary>
+  </entry>
+  <entry>
+    <id>text</id>
+    <updated>2027-01-04T10:00:00Z</updated>
+    <title>Text conference</title>
+    <content type="text">Plain &amp; simple</content>
+  </entry>
+</feed>

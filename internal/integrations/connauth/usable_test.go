@@ -91,7 +91,7 @@ func TestUsableIntegrations_RecordsNoUse(t *testing.T) {
 	pat := e.githubPAT("alice")
 	ctx := context.Background()
 	uses := func() int {
-		events, err := db.TestConnections(e.t, e.repo).ListConnectionEvents(ctx, "alice", pat, 100, 0)
+		events, err := db.TestConnections(e.t, e.repo).QueryConnectionEvents(ctx, core.ConnectionEventFilter{ConnectionID: pat, UserID: "alice", Limit: 100})
 		require.NoError(t, err)
 		n := 0
 		for _, ev := range events {

@@ -175,7 +175,6 @@ func TestCORS_AdmitsEveryHostedWebOrigin(t *testing.T) {
 	for _, origin := range []string{
 		"https://app.reliantlabs.io",
 		"https://forge.reliantlabs.io",
-		"https://reliant-prod.web.app",
 	} {
 		t.Run(origin, func(t *testing.T) {
 			for _, method := range []string{http.MethodGet, http.MethodOptions} {
@@ -191,6 +190,28 @@ func TestCORS_AdmitsEveryHostedWebOrigin(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// reliant-prod.web.app was the Firebase emergency-fallback site, deleted on
+// 2026-12-10. It no longer serves our bundle and its name may be registered by
+// another Firebase project, so the helper must not admit it, on the probe or on
+// its preflight.
+func TestCORS_RejectsDeletedFirebaseOrigin(t *testing.T) {
+	srv := startTestServer(t, "auth-serve")
+
+	const origin = "https://reliant-prod.web.app"
+	for _, method := range []string{http.MethodGet, http.MethodOptions} {
+		req, _ := http.NewRequest(method, "http://"+srv.Addr()+"/health", nil)
+		req.Header.Set("Origin", origin)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", method, err)
+		}
+		resp.Body.Close()
+		if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("%s Access-Control-Allow-Origin = %q, want none for the deleted origin %q", method, got, origin)
+		}
 	}
 }
 

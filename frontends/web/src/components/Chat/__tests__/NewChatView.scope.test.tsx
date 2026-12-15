@@ -114,14 +114,17 @@ vi.mock("../ChatInput", () => ({
     prefill,
     header,
     placeholder,
+    ref,
   }: {
     onSend: (c: string) => Promise<void>;
     prefill?: { text: string; id: number };
     header?: React.ReactNode;
     placeholder?: string;
+    ref?: React.Ref<HTMLTextAreaElement>;
   }) => (
     <div>
       {header}
+      <textarea ref={ref} aria-label="Chat message" />
       <output data-testid="composer-placeholder">{placeholder ?? ""}</output>
       <output data-testid="composer-prefill">{prefill?.text ?? ""}</output>
       <button type="button" onClick={() => void onSend("refactor the parser").catch(() => undefined)}>
@@ -207,6 +210,37 @@ const sent = () => {
 };
 const send = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
 const openPicker = () => act(async () => fireEvent.click(screen.getByTestId("new-chat-scope-chip")));
+
+describe("NewChatView: initial composer focus", () => {
+  it("does not take focus back from a project switcher opened while the composer mounts", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <>
+          <input aria-label="Switch scope" />
+          <NewChatView tabId="t1" />
+        </>,
+      );
+      const switcher = screen.getByRole("textbox", { name: "Switch scope" });
+      switcher.focus();
+      act(() => vi.advanceTimersByTime(100));
+      expect(switcher).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("focuses the composer when nothing else has taken focus", () => {
+    vi.useFakeTimers();
+    try {
+      render(<NewChatView tabId="t1" />);
+      act(() => vi.advanceTimersByTime(100));
+      expect(screen.getByRole("textbox", { name: "Chat message" })).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("NewChatView: what a new chat starts on", () => {
   it("starts on the shell's group, sending project_group_id, no worktree and no attached projects", async () => {

@@ -173,14 +173,19 @@ export function InlineAutomationForm({
   const projectTriggers = useTriggers(projectId || undefined, { enabled: !!projectId });
   const { daemons, loading: daemonsLoading } = useDaemonStatus();
   const installs = useProjectDaemonInstalls();
-  const choices = useMemo(() => buildDaemonChoices(daemons, installs.data ?? [], projectId), [daemons, installs.data, projectId]);
+  // A project with no checkout offers no machine: its runs are No machine only.
+  const projectNoCheckout = projects.some((p) => p.id === projectId && p.no_checkout);
+  const choices = useMemo(
+    () => (projectNoCheckout ? [] : buildDaemonChoices(daemons, installs.data ?? [], projectId)),
+    [daemons, installs.data, projectId, projectNoCheckout],
+  );
   const { lastUsed, loading: historyLoading } = useRecentMachine(projectId, projectTriggers.data ?? [], choices);
   const machineDataReady = !daemonsLoading && !installs.isLoading && !historyLoading && (!workflow || library.isSuccess);
   useEffect(() => {
     if (!machineDataReady || machineChosen.current) return;
-    const next = defaultMachine({ choices, needsNoMachine: !!workflow && !noMachineBlocker, lastUsed });
+    const next = defaultMachine({ choices, needsNoMachine: !!workflow && !noMachineBlocker, lastUsed, noCheckout: projectNoCheckout });
     if (next !== machine) setMachine(next);
-  }, [machineDataReady, choices, workflow, noMachineBlocker, lastUsed, machine]);
+  }, [machineDataReady, choices, workflow, noMachineBlocker, lastUsed, machine, projectNoCheckout]);
 
   // ---- derived ---------------------------------------------------------------
   const whenWords = useMemo(() => {

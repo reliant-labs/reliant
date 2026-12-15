@@ -430,11 +430,12 @@ message DaemonConfig {
   // own, <the shared GOCACHE's parent>/go-build-trees/<tree>, when the
   // machine's GOCACHEPROG is forge's `cache prog`: it still reads the shared
   // trusted tier, and writes only the tree's overlay, which the daemon
-  // removes once the tree is gone or idle for a day. Unset or "on" turns it
-  // on; "off" leaves every command on the shared GOCACHE.
+  // removes once the tree is gone or idle for a day. "on" turns it on; unset
+  // or "off" (the default since 2026-12-10) leaves every command on the
+  // shared GOCACHE, which forge's trim holds to its budget.
   string go_tree_cache = 39 [(forge.v1.config) = {
     env_var: "RELIANT_GO_TREE_CACHE"
-    description: "Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on (default) or off"
+    description: "Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on, or off (default)"
   }];
 }
 

@@ -249,4 +249,18 @@ message WorkerConfig {
     default_value: "2160h"
     description: "Age past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)"
   }];
+  // Where the worker stores GTM assets when it must not hold the bucket's
+  // identity itself: the API server's base URL as the worker reaches it
+  // (an in-cluster http://reliant-api-server...:9090). Set, the worker's GTM
+  // domain writes and deletes asset objects through the API server's
+  // internal-service relay (internal/gtm/assetrelay, authenticated with
+  // INTERNAL_SERVICE_SECRET and checked against the asset's org and row) and
+  // never opens GTM_ASSETS_BUCKET, so the process that runs model-chosen
+  // fetch and HTTP requests holds no bucket credential. Unset (the default):
+  // the worker opens the GTM_ASSETS_* bucket itself, as before.
+  string gtm_assets_api_url = 37 [(forge.v1.config) = {
+    env_var: "RELIANT_WORKER_GTM_ASSETS_API_URL"
+    optional: true
+    description: "API server base URL the worker stores GTM assets through (the internal asset relay) instead of opening GTM_ASSETS_BUCKET itself; needs INTERNAL_SERVICE_SECRET (unset: the worker opens the bucket)"
+  }];
 }

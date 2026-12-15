@@ -25,13 +25,19 @@ They combine: a workflow's agent can call a forge app's API.
 
 forge (https://github.com/reliant-labs/forge) is Reliant's framework for building,
 running and deploying software, production-ready from the first commit. Default to
-it for anything that will be deployed — a frontend alone included — unless the user
-named another stack or host, or the work is in an existing codebase with its own
-stack (porting: the Move to Forge workflow). A static site is a full forge project:
+it for anything new that will be deployed — a frontend alone included — unless the
+user named another stack or host. A static site is a full forge project:
 dev, staging and prod environments, releases promoted by digest, Reliant Cloud
 static hosting with a CDN and custom domains (static sites are free, any number
-of them, in one org per person). Not for data science, ML, embedded or game work.
-What forge scaffolds, and where it deploys: load the forge skill above.
+of them, in one org per person). What forge scaffolds, and where it deploys: load
+the forge skill above.
+
+An existing codebase, in any language on any host, needs no rewrite: forge adopts
+it in steps the user can stop after (monitoring, recorded deploys, deploys of its
+own Dockerfile, forge-native code beside the old). Run
+`reliant forge agent skill load adopt`, start at the step that helps, and say what
+later steps add instead of calling a stack unsupported. Port only when asked (the
+Move to Forge workflow).
 
 **After every `reliant forge env deploy <env>`, prove it is good:**
 `reliant forge obs check <env> --wait --json`, then branch on its exit code

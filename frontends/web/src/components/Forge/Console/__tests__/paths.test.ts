@@ -125,6 +125,18 @@ describe("console paths", () => {
     expect(consolePageOf("/forge/p/shop/security/sboms/x")).toBeNull();
   });
 
+  it("puts Runbooks under Observability, a page by its slash-path name, one segment per part", () => {
+    expect(consolePath("shop", { kind: "runbooks" })).toBe("/forge/p/shop/observability/runbooks");
+    const page = consolePath("shop", { kind: "runbook", name: "alerts/error rate" });
+    // The slash stays a real separator (no %2F for a proxy to refuse); the rest is encoded.
+    expect(page).toBe("/forge/p/shop/observability/runbooks/alerts/error%20rate");
+    expect(consolePageOf(page)).toEqual({ project: "shop", page: { kind: "runbook", name: "alerts/error rate" } });
+    expect(consolePageOf("/forge/p/shop/observability/runbooks")).toEqual({ project: "shop", page: { kind: "runbooks" } });
+    expect(consolePageOf("/forge/p/shop/observability/runbooks/notes/payments/timeouts")?.page).toEqual({ kind: "runbook", name: "notes/payments/timeouts" });
+    // What forge writes into an alert's runbook_url: the index, narrowed by its search.
+    expect(withSearch(consolePath("shop", { kind: "runbooks" }), { alert: "error-rate", env: "prod" })).toBe("/forge/p/shop/observability/runbooks?alert=error-rate&env=prod");
+  });
+
   it("puts a dashboard under Observability › Dashboards, by kind and key", () => {
     expect(consolePath("shop", { kind: "dashboard", dashKind: "workspace", key: "checkout-latency" })).toBe("/forge/p/shop/observability/dashboards/workspace/checkout-latency");
   });

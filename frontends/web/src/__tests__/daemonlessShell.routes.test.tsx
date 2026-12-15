@@ -74,9 +74,9 @@ vi.mock("@/services/controlPlane/onboarding", async (importOriginal) => {
   return { ...actual, onboardingService: { ...actual.onboardingService, completeOnboarding: world.completeOnboarding } };
 });
 
+// Keep ActiveOrgBinding real: the redirect's project query waits for the tab's org.
 // The root's other residents read stores and the network; they are not what this tests.
 vi.mock("@/components/Layout/shell/AppShell", () => ({ AppShellFrame: ({ children }: { children: ReactNode }) => <>{children}</> }));
-vi.mock("@/components/Orgs/ActiveOrgBinding", () => ({ ActiveOrgBinding: () => null }));
 vi.mock("@/components/PageVisitTracker", () => ({ PageVisitTracker: () => null }));
 vi.mock("@/components/Shortcuts/ShortcutHost", () => ({ ShortcutHost: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("@/components/Modals/ModalLayer", () => ({ ModalLayer: () => null }));

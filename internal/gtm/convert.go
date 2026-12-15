@@ -78,6 +78,7 @@ func campaignFromRow(r *store.GtmCampaign) Campaign {
 		DirectionUpdatedBy:     r.DirectionUpdatedBy,
 		DirectionUpdatedByKind: ActorKindName(r.DirectionUpdatedByKind),
 		DirectionUpdatedAt:     r.DirectionUpdatedAt,
+		UTMCampaign:            r.UtmCampaign,
 	}
 }
 
@@ -109,6 +110,7 @@ func itemFromRow(r *store.GtmItem) Item {
 		PublishedURL:        deref(r.PublishedURL),
 		SentFrom:            r.SentFrom,
 		SentNote:            r.SentNote,
+		SentVia:             SendMethod(r.SentVia),
 		GmailThreadID:       r.GmailThreadID,
 		NeedsResponse:       r.NeedsResponse,
 		LastInboundAt:       r.LastInboundAt,
@@ -122,7 +124,18 @@ func itemFromRow(r *store.GtmItem) Item {
 		FollowUpAfterDays:   followUpDays(r),
 		InThread:            inThread(r),
 		PublishPRURL:        deref(r.PublishPrURL),
+		UTMTagging:          utmTaggingOf(r),
+		EventID:             deref(r.EventID),
 	}
+}
+
+// utmTaggingOf reads an item's utm_tagging; a row the previous release
+// wrote holds the column default, AUTO.
+func utmTaggingOf(r *store.GtmItem) UTMTagging {
+	if r.UtmTagging == "" {
+		return UTMTaggingAuto
+	}
+	return UTMTagging(r.UtmTagging)
 }
 
 func itemsFromRows(rows []*store.GtmItem) []Item {
@@ -191,6 +204,8 @@ func claimFromRow(r *store.GtmClaim) Claim {
 		Notes:              r.Notes,
 		Excerpt:            r.Excerpt,
 		CreatedByKind:      WrittenBy(r.CreatedByKind),
+		VerifiedByKind:     WrittenBy(r.VerifiedByKind),
+		VerificationMethod: VerificationMethod(r.VerificationMethod),
 		Revision:           r.Revision,
 		CreatedAt:          r.CreatedAt,
 		UpdatedAt:          r.UpdatedAt,
@@ -292,6 +307,10 @@ func channelFromRow(r *store.GtmChannel) Channel {
 		ChannelTypes:         channelTypesOf(r),
 		Status:               ChannelStatus(r.Status),
 		FromAddress:          deref(r.FromAddress),
+		ComposeNetwork:       ComposeNetworkOf(r.Key),
+		UTMSource:            r.UtmSource,
+		UTMMedium:            r.UtmMedium,
+		LinkTagging:          linkTaggingOf(r),
 		Source:               ChannelSource(r.Source),
 		CreatedBy:            r.CreatedBy,
 		Revision:             r.Revision,
@@ -334,4 +353,27 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return slices.Clone(s)
+}
+
+func publicationFromRow(r *store.GtmPublication) Publication {
+	return Publication{
+		ID:                   r.ID,
+		ItemID:               r.ItemID,
+		ChannelID:            r.ChannelID,
+		IntegrationKind:      r.IntegrationKind,
+		ExternalAccountLabel: r.ExternalAccountLabel,
+		ItemRevision:         r.ItemRevision,
+		ApprovalHash:         r.ApprovalHash,
+		Status:               PublicationStatus(r.Status),
+		ExternalPostID:       r.ExternalPostID,
+		PostURL:              deref(r.PostURL),
+		ApprovedBy:           r.ApprovedBy,
+		ResolvedBy:           r.ResolvedBy,
+		Source:               PublicationSource(r.Source),
+		FailureCode:          r.FailureCode,
+		HeldAt:               r.HeldAt,
+		PublishedAt:          r.PublishedAt,
+		CreatedAt:            r.CreatedAt,
+		PublishAt:            r.PublishAt,
+	}
 }

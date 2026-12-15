@@ -55,6 +55,11 @@ type RunWorkflowSource struct {
 	// "" when it declares none. It governs every approval of the run, and the
 	// API reads it here when one is decided (store.RunApprovalDeciders).
 	ApprovalDecider string `json:"approval_decider,omitempty"`
+	// ShadowedChildren is set once a definition the run loaded after its root
+	// (a ref child, a loop body, a router target) was a project file standing
+	// in for a same-named account workflow. It is only ever set, by
+	// MarkRunShadowedChildren, and a re-recorded root keeps it.
+	ShadowedChildren bool `json:"shadowed_children,omitempty"`
 }
 
 // The values of RunWorkflowSource.ApprovalDecider, and of a workflow's
@@ -80,6 +85,12 @@ type RunRootDefinition struct {
 	Path string `json:"path,omitempty"`
 	// ContentHash is config.DefinitionHash of the definition's raw bytes.
 	ContentHash string `json:"content_hash,omitempty"`
+	// Shadowed is the same-named definition the ref's precedence passed over
+	// (workflowref.Resolved.Shadowed): "" when the root had no twin, nil when
+	// the run recorded its source before this was recorded. A secret is
+	// allowed to a workflow by name, so a run whose project file stands in
+	// for a same-named account workflow is refused its secrets.
+	Shadowed *string `json:"shadowed,omitempty"`
 	// ClosureDigest is the digest of the root definition and every workflow
 	// it runs, resolved from the run's catalog pin. Empty when it was not
 	// computed, or cannot be (a sub-workflow chosen at run time).
@@ -98,6 +109,16 @@ func (r *Repo) RecordRunWorkflowSource(ctx context.Context, workflowID string, s
 		return false, fmt.Errorf("encode the workflow source of run %s: %w", workflowID, err)
 	}
 	return store.RecordWorkflowSource(ctx, r.ORM(), workflowID, string(encoded))
+}
+
+// MarkRunShadowedChildren records that a definition the run loaded after its
+// root was a project file standing in for a same-named account workflow. It
+// is set-only, and fails when the run has no row to record it on.
+func (r *Repo) MarkRunShadowedChildren(ctx context.Context, workflowID string) error {
+	if workflowID == "" {
+		return fmt.Errorf("workflow ID cannot be empty")
+	}
+	return store.MarkWorkflowShadowedChildren(ctx, r.ORM(), workflowID)
 }
 
 // GetRunWorkflowSource is where a run's definitions come from; nil when the

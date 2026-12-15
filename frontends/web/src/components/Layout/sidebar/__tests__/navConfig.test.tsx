@@ -30,6 +30,8 @@ import type { ShellProject } from "../shellProject";
 
 const changesUI = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/changesFeature", () => ({ changesUIEnabled: () => changesUI.on }));
+const runbooksUI = vi.hoisted(() => ({ on: false }));
+vi.mock("@/lib/runbooksFeature", () => ({ runbooksUIEnabled: () => runbooksUI.on }));
 
 // The tab's org, as GetGtmAccess names it.
 vi.mock("@/lib/orgScope", async (importOriginal) => ({
@@ -205,6 +207,27 @@ describe("the hybrid nav's shape", () => {
       expect(isCurrent(row, ctxAt(consolePath("shopfront", { kind: "experiment", changeId: "c-1" })))).toBe(true);
     } finally {
       changesUI.on = false;
+    }
+  });
+
+  it("lists Runbooks under Performance & issues behind RUNBOOKS_UI, and always on its own pages", () => {
+    const observability = hybridNav.items.find((item) => item.id === "observability")!;
+    const runbooks = consolePath("shopfront", { kind: "runbooks" });
+    expect(flattenIds([observability], ctxAt(inboxPath()))).not.toContain("obs-runbooks");
+    // Opened by an alert's runbook_url with the flag off, it is still where you are, inside Observability.
+    const onPage = ctxAt(`${runbooks}?alert=error-rate&env=prod`);
+    expect(flattenIds([observability], onPage)).toContain("obs-runbooks");
+    expect(activeArea(hybridNav, onPage)?.id).toBe("observability");
+    runbooksUI.on = true;
+    try {
+      const ctx = ctxAt(inboxPath());
+      const ids = flattenIds([observability], ctx);
+      expect(ids.slice(ids.indexOf("obs-alerts"), ids.indexOf("obs-alerts") + 2)).toEqual(["obs-alerts", "obs-runbooks"]);
+      const row = childrenOf(observability, ctx).find((item) => item.id === "obs-runbooks")!;
+      expect(hrefOf(row, ctx)).toBe(runbooks);
+      expect(isCurrent(row, ctxAt(consolePath("shopfront", { kind: "runbook", name: "alerts/error-rate" })))).toBe(true);
+    } finally {
+      runbooksUI.on = false;
     }
   });
 
@@ -445,7 +468,7 @@ describe("GTM ›, gated per org", () => {
     const order = hybridNav.items.map((item) => item.id);
     expect(order.indexOf("gtm")).toBe(order.indexOf("security") + 1);
     const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
-    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-overview", "gtm-strategy", "gtm-library", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning", "gtm-settings"]);
+    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-overview", "gtm-strategy", "gtm-library", "gtm-campaigns", "gtm-calendar", "gtm-events", "gtm-channels", "gtm-positioning", "gtm-signals", "gtm-settings"]);
     const labelOf = (id: string) => {
       const row = childrenOf(gtm, ctx).find((item) => item.id === id);
       return row?.kind === "row" && row.label;

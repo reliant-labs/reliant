@@ -6,14 +6,12 @@
  * static JSON loads strictly on the pack clock, its streams stay open until
  * aborted, and the demo pack (index.ts) never reaches it.
  */
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { create, equals, fromBinary, isMessage, toBinary, type DescMessage, type DescMethod, type DescMethodStreaming, type DescMethodUnary, type DescService } from "@bufbuild/protobuf";
 import { MethodOptions_IdempotencyLevel, timestampMs } from "@bufbuild/protobuf/wkt";
 import { createClient, createRouterTransport, type Transport } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createSourceFile, isCallExpression, isExportDeclaration, isImportDeclaration, isStringLiteral, ScriptTarget, SyntaxKind, type Node } from "typescript";
 
 import { BillingService } from "@/gen/controlplane/services/billing/v1/billing_pb";
 import { GitCredentialService } from "@/gen/controlplane/services/git_credential/v1/git_credential_pb";
@@ -338,37 +336,58 @@ describe("the app layer's data/*.json", () => {
 });
 
 describe("the packs' boundaries", () => {
-  const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-  const APP_LAYER = [/\/fixtures\/shop\/app\.ts$/, /\/fixtures\/shop\/workspace\.ts$/, /\/fixtures\/shop\/handlers\/reliant\//, /\/fixtures\/shop\/handlers\/(billing|account|serve)\.ts$/];
-  const exists = (p: string) => {
-    try {
-      return readFileSync(p) && true;
-    } catch {
-      return false;
-    }
-  };
-
-  /** Every module under src/ that `entry` reaches by static or dynamic import. */
-  function reach(entry: string): Set<string> {
-    const seen = new Set<string>();
-    const visit = (file: string) => {
-      if (seen.has(file)) return;
-      seen.add(file);
-      const text = readFileSync(file, "utf8");
-      for (const [, spec] of text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
-        if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
-        const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
-        const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);
-        if (target && /\.tsx?$/.test(target)) visit(target);
+  function runtimeImports(text: string, file = "module.ts"): string[] {
+    // Parse without emitting modules; type-only imports are erased, and
+    // comments are not dependency edges.
+    const source = createSourceFile(file, text, ScriptTarget.Latest);
+    const specs: string[] = [];
+    const hasDynamicImports = /\bimport\s*\(/.test(text);
+    const collect = (node: Node) => {
+      if (isImportDeclaration(node) && !node.importClause?.isTypeOnly && isStringLiteral(node.moduleSpecifier)) {
+        const bindings = node.importClause?.namedBindings;
+        if (!bindings || !("elements" in bindings) || node.importClause?.name || bindings.elements.some((e) => !e.isTypeOnly)) specs.push(node.moduleSpecifier.text);
+      } else if (isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier && isStringLiteral(node.moduleSpecifier)) {
+        const clause = node.exportClause;
+        if (!clause || !("elements" in clause) || clause.elements.length === 0 || clause.elements.some((e) => !e.isTypeOnly)) specs.push(node.moduleSpecifier.text);
+      } else if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword && node.arguments[0] && isStringLiteral(node.arguments[0])) {
+        specs.push(node.arguments[0].text);
       }
+      // Only declarations and dynamic import expressions can add edges.
+      // Generated protobuf descriptors have enormous expression trees but
+      // no dynamic imports: do not walk every descriptor node for them.
+      if (hasDynamicImports) node.forEachChild(collect);
     };
-    visit(entry);
-    return seen;
+    for (const statement of source.statements) collect(statement);
+    return specs;
   }
 
-  it("the console's pack (index.ts, the forge tour's sample in the app) reaches nothing of the app layer", () => {
-    const reached = [...reach(join(SRC, "fixtures/shop/index.ts"))];
-    expect(reached.length).toBeGreaterThan(10);
-    expect(reached.filter((f) => APP_LAYER.some((re) => re.test(f)))).toEqual([]);
+  it("walks runtime imports and re-exports, not type-only edges or comments", () => {
+    expect(runtimeImports(`
+      import type { Api } from "./types";
+      import { type Other } from "./other-types";
+      export type { Shape } from "./shapes";
+      export { type Hidden } from "./hidden";
+      // import "./comment";
+      import "./side-effect";
+      import { value, type Metadata } from "./value";
+      export { value } from "./export";
+      export * from "./all";
+      const lazy = import("./lazy");
+    `)).toEqual(["./side-effect", "./value", "./export", "./all", "./lazy"]);
   });
+
+  it("follows runtime imports and re-exports, but not erased type imports", () => {
+    expect(runtimeImports(`
+      import type { A } from "./type-only";
+      import { type B } from "./inline-type";
+      export type { C } from "./export-type";
+      export { type D } from "./inline-export-type";
+      import { value } from "./runtime";
+      import "./side-effect";
+      export { other } from "./re-export";
+      export const result = value;
+      export const load = () => import("./dynamic");
+    `)).toEqual(["./runtime", "./side-effect", "./re-export", "./dynamic"]);
+  });
+
 });

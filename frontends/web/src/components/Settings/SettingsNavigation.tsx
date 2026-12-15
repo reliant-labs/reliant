@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cn } from "../../lib/utils";
-import { BarChart3, Building2, CircleUser, Sparkles, Keyboard, Info, List, Monitor, Code, User, Shield, ShieldCheck, Lock, FolderOpen, Globe, GitBranch, Bell, KeyRound, Github, CreditCard, Server, Layers, Zap, MessageSquare, Plug, ChevronRight, Boxes } from "lucide-react";
+import { BarChart3, Building2, CircleUser, Sparkles, Keyboard, Info, List, Monitor, Code, User, Shield, ShieldCheck, Lock, FolderOpen, Globe, GitBranch, Bell, KeyRound, Github, CreditCard, Server, Layers, Zap, MessageSquare, Plug, ChevronRight, Boxes, ToggleRight } from "lucide-react";
 import Tooltip from "../forge-ui/tooltip";
 import { McpIcon } from "../icons/McpIcon";
 import { hasControlPlane } from "../../services/controlPlane/config";
@@ -50,6 +50,8 @@ export interface SectionItem {
 export interface SettingsNavAccess {
   /** An admin or owner of an org holding `service_accounts` (hooks/useEngineAppsAccess.ts). */
   engineApps?: boolean;
+  /** The deployment lets the org's owners and admins turn GTM on (Gtm/shared/orgEnablement.ts). */
+  gtmSwitch?: boolean;
 }
 
 /** One sidebar entry: where it goes, in display order. */
@@ -122,6 +124,7 @@ const sectionGroups: SectionGroup[] = [
             { id: "billing" as const, label: "Billing & usage", icon: CreditCard },
             { id: "member-permissions" as const, label: "Members", icon: Shield },
             { id: "engine-apps" as const, label: "Engine apps", icon: Boxes, requires: "engineApps" as const },
+            { id: "org-features" as const, label: "Features", icon: ToggleRight, requires: "gtmSwitch" as const },
             { id: "policies" as const, label: "Policies", icon: ShieldCheck },
             { id: "org-ai-usage" as const, label: "AI usage", icon: BarChart3 },
           ]
@@ -274,7 +277,7 @@ export function getVisibleSettingsSectionIds(access: SettingsNavAccess = {}): Se
  * Engine quickstart, and says on the page why it has nothing to show.
  */
 export function getReachableSettingsSectionIds(): SettingsSection[] {
-  return getVisibleSettingsSectionIds({ engineApps: true });
+  return getVisibleSettingsSectionIds({ engineApps: true, gtmSwitch: true });
 }
 
 /** Whether `section` sits in a folded-away group (Advanced). */

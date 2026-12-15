@@ -42,6 +42,7 @@ func (s *Service) ListItems(
 		FollowUpOf:    m.FollowUpOf,
 		NeedsResponse: m.NeedsResponse,
 		ContactID:     m.ContactId,
+		EventID:       m.EventId,
 		PageSize:      int(m.GetPageSize()),
 		PageToken:     m.GetPageToken(),
 	})

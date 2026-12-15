@@ -87,6 +87,14 @@ export const ERROR_REASONS = [
   "upgrade_required",
   /** A protected environment wants a fresh step-up (control-plane secret_store). */
   "step_up_required",
+  /** DecideCredentialRequest: the workflow changed since the request; the next run files a new one (control-plane secret_store). FailedPrecondition. */
+  "credential_request_stale",
+  /** DecideCredentialRequest on a request already decided, expired or cancelled (control-plane secret_store). FailedPrecondition. */
+  "credential_request_not_pending",
+  /** Approve/Deny of a secret request card whose control-plane request is still pending: the person's own decision did not land (handlers/approval). FailedPrecondition. */
+  "secret_request_still_pending",
+  /** ScheduleAppDeletion with a batch_id the batch step-up does not cover: not listed, already used, or expired (control-plane deploy, BeginAppsStepUp). FailedPrecondition. */
+  "app_batch_step_up_required",
   // ── control-plane: daemon lifecycle and entitlement (internal/svcdaemon) ──
   /** Resume of a machine that is not suspended — it is already up or coming up. */
   "daemon_not_suspended",
@@ -260,6 +268,15 @@ export const ERROR_REASONS = [
   "metric_missing",
   /** GetChangeReadout of a run whose split has no control and treatment to compare (FailedPrecondition). */
   "readout_plan_invalid",
+  // ── control-plane: runbooks (RunbooksService; handlers/runbooks/service.go) ──
+  /** PutPage/RevertPage named a base revision the page has moved past (Aborted); nothing was written. */
+  "runbook_revision_conflict",
+  /** ReviewRevision's content_hash is not the revision's: the reviewer read other content (Aborted). */
+  "runbook_hash_mismatch",
+  /** A write holds something shaped like a credential (InvalidArgument); the message names the line. */
+  "runbook_secret",
+  /** A write's document does not parse or validate as a page (InvalidArgument); the message names every problem. */
+  "runbook_invalid_page",
   // ── control-plane: free static hosting (OrganizationService.MoveFreeHostingDesignation) ──
   /** PermissionDenied: the caller is not a member of the target org. */
   "not_org_member",

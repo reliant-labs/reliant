@@ -15,11 +15,17 @@
  * approval cards, the permissions panel, the keyboard shortcut and the inbox
  * rows all decide through it, so there is one implementation of approving.
  *
+ * Approving here is also where an agent's prod change gets the person's
+ * approval: a Forge Change card (`approval.changeApproval`) is approved only
+ * with the control plane's grant for it, asked for first with the person's own
+ * session (services/controlPlane/changes/changeApprovalGrant.ts). A grant the
+ * control plane refuses leaves the card pending and says why.
+ *
  * The chat stream is the app's (globalUpdatesStore owns it), so these hooks
  * read and write the cache but open no stream of their own.
  */
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   ApprovalStatus,
@@ -43,6 +49,9 @@ import type { ToolApprovalUpdate } from "../types/streaming";
 import { planApprovalBatch, type ApprovalBatchPlan } from "../lib/approvalCard";
 import { queryClient } from "../lib/query-client";
 import { reliantClient } from "../lib/reliantClient";
+import { logger } from "../lib/logger";
+import { ApprovalService } from "../gen/reliant/v1/approval_pb";
+import { ChangeApprovalGrantError, changeApprovalGrants } from "../services/controlPlane/changes/changeApprovalGrant";
 
 export type { Approval, ApprovalFields };
 export { ApprovalStatus, approvalStatusFromFeed, isApprovalNotActionable, notActionableMessage };
@@ -141,15 +150,67 @@ function useChatDecisions(chatId: string | undefined) {
   return { approve, deny, approveMany, denyMany, busy };
 }
 
+// --- The control plane's grant for a Forge Change card ---
+
+/**
+ * The listed approvals of a chat, to read which are Forge Change cards: the
+ * chat's cached list, else one read of it (an Inbox row's chat is not open).
+ * A read that fails is no card: the approval then goes without a grant, and the
+ * agent's call it gated is refused until the person approves with an emailed
+ * code, which is safe, where failing would block every other approval.
+ */
+async function approvalsOf(chatId: string | undefined, requestIds: readonly string[]): Promise<Approval[]> {
+  if (!chatId || requestIds.length === 0) return [];
+  const wanted = new Set(requestIds);
+  const cached = approvalsFromCache(chatId).filter((a) => wanted.has(a.id));
+  if (cached.length === wanted.size) return cached;
+  try {
+    const resp = await reliantClient.service(ApprovalService).listApprovalsByChat({ chatId });
+    return resp.approvals.filter((a) => wanted.has(a.id));
+  } catch (err) {
+    logger.warn("[approvals] could not read the chat's approvals to ask for change grants", { chatId, err });
+    return cached;
+  }
+}
+
+/** The control plane's grant for each listed approval that is a Forge Change card, by id. */
+function grantsFor(chatId: string | undefined, requestIds: readonly string[]): Promise<Record<string, string>> {
+  return approvalsOf(chatId, requestIds).then((approvals) => changeApprovalGrants(approvals));
+}
+
+/** A grant the control plane refused: said here, since a chat decision's `mutate` shows no error of its own. */
+function tellGrantRefused(err: unknown): never {
+  if (err instanceof ChangeApprovalGrantError) toast.error("Not approved", { description: err.message });
+  throw err;
+}
+
+/** Counts the grants being asked for, so a surface's buttons stay disabled until its decision is sent. */
+function useGranting() {
+  const [granting, setGranting] = useState(0);
+  const track = useCallback(async <T,>(work: Promise<T>): Promise<T> => {
+    setGranting((n) => n + 1);
+    try {
+      return await work;
+    } finally {
+      setGranting((n) => n - 1);
+    }
+  }, []);
+  return { granting: granting > 0, track };
+}
+
 /** Approve one approval in a chat: `mutate({ requestId, actionTaken? })`. */
 export function useApproveToolRequest(chatId?: string) {
   const { approve, busy } = useChatDecisions(chatId);
+  const { granting, track } = useGranting();
   const run = useCallback(
-    (req: { requestId?: string; actionTaken?: string; connectionId?: string }) =>
-      approve(req.requestId ?? "", { actionTaken: req.actionTaken, connectionId: req.connectionId }),
-    [approve],
+    async (req: { requestId?: string; actionTaken?: string; connectionId?: string }) => {
+      const requestId = req.requestId ?? "";
+      const grants = await track(grantsFor(chatId, [requestId])).catch(tellGrantRefused);
+      await approve(requestId, { actionTaken: req.actionTaken, connectionId: req.connectionId, changeApprovalGrantId: grants[requestId] });
+    },
+    [approve, chatId, track],
   );
-  return decision(run, busy);
+  return decision(run, busy || granting);
 }
 
 /** Deny one approval in a chat: `mutate({ requestId, denialReason?, actionTaken? })`. */
@@ -166,8 +227,16 @@ export function useDenyToolRequest(chatId?: string) {
 /** Approve several of a chat's approvals: `mutate({ requestIds, actionTaken? })`. */
 export function useBatchApproveInChat(chatId?: string) {
   const { approveMany, busy } = useChatDecisions(chatId);
-  const run = useCallback((req: { requestIds?: string[]; actionTaken?: string }) => approveMany(req.requestIds ?? [], { actionTaken: req.actionTaken }), [approveMany]);
-  return decision(run, busy);
+  const { granting, track } = useGranting();
+  const run = useCallback(
+    async (req: { requestIds?: string[]; actionTaken?: string }) => {
+      const requestIds = req.requestIds ?? [];
+      const grants = await track(grantsFor(chatId, requestIds)).catch(tellGrantRefused);
+      await approveMany(requestIds, { actionTaken: req.actionTaken, changeApprovalGrants: grants });
+    },
+    [approveMany, chatId, track],
+  );
+  return decision(run, busy || granting);
 }
 
 /** Deny several of a chat's approvals: `mutate({ requestIds, denialReason?, actionTaken? })`. */
@@ -182,12 +251,41 @@ export function useBatchDenyInChat(chatId?: string) {
 }
 
 /**
+ * The Inbox's decisions: ApprovalActions, where an approve names the chat its
+ * approvals belong to, to read which are Forge Change cards (each is approved
+ * with the control plane's grant, as in a chat). A refused grant rejects, for
+ * the row to say why.
+ */
+export type InboxApprovalActions = Omit<ApprovalActions, "approve" | "approveMany"> & {
+  approve(requestId: string, options?: { chatId?: string; actionTaken?: string }): Promise<void>;
+  approveMany(requestIds: readonly string[], options?: { chatId?: string; actionTaken?: string }): Promise<void>;
+  busy: boolean;
+};
+
+/**
  * Decide approvals that belong to no open chat: an inbox row holds approvals of
  * every chat, so there is no list to flip, and a decision that lost to the
  * approval's own end rejects for the row to show "Already handled".
  */
-export function useInboxApprovalActions(): ApprovalActions & { busy: boolean } {
-  return useApprovalActions(undefined);
+export function useInboxApprovalActions(): InboxApprovalActions {
+  const { approve, approveMany, deny, denyMany, busy } = useApprovalActions(undefined);
+  const { granting, track } = useGranting();
+  return useMemo(
+    () => ({
+      approve: async (requestId, o) => {
+        const grants = await track(grantsFor(o?.chatId, [requestId]));
+        await approve(requestId, { actionTaken: o?.actionTaken, changeApprovalGrantId: grants[requestId] });
+      },
+      approveMany: async (requestIds, o) => {
+        const grants = await track(grantsFor(o?.chatId, requestIds));
+        await approveMany(requestIds, { actionTaken: o?.actionTaken, changeApprovalGrants: grants });
+      },
+      deny,
+      denyMany,
+      busy: busy || granting,
+    }),
+    [approve, approveMany, deny, denyMany, busy, granting, track],
+  );
 }
 
 /**
@@ -232,8 +330,9 @@ export async function approveAllPendingApprovals(chatId: string, requestIds: rea
     chatId,
     onNotActionable: tellNotActionable,
   });
+  const grants = await grantsFor(chatId, pendingIds).catch(tellGrantRefused);
   try {
-    await approveMany(pendingIds);
+    await approveMany(pendingIds, { changeApprovalGrants: grants });
   } catch (err) {
     if (isApprovalNotActionable(err)) return;
     throw err;
