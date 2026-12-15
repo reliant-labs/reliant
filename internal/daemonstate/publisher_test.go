@@ -3,6 +3,7 @@
 package daemonstate
 
 import (
+	"context"
 	"encoding/json"
 	"sync"
 	"testing"
@@ -62,12 +63,13 @@ func TestPublisher_LifecycleAndRateLimit(t *testing.T) {
 	}
 
 	p := NewPublisher(nc)
+	ctx := context.Background()
 	const daemonID = "d-1"
-	p.Connected(daemonID, "u-1", "cloud", daemonwire.Build{})
-	p.Activity(daemonID, "u-1", "cloud", "tool call shell")
-	p.Activity(daemonID, "u-1", "cloud", "terminal input")
-	p.Activity(daemonID, "u-1", "cloud", "terminal input")
-	p.Disconnected(daemonID, "u-1", "cloud")
+	p.Connected(ctx, daemonID, "u-1", "cloud", daemonwire.Build{})
+	p.Activity(ctx, daemonID, "u-1", "cloud", "tool call shell")
+	p.Activity(ctx, daemonID, "u-1", "cloud", "terminal input")
+	p.Activity(ctx, daemonID, "u-1", "cloud", "terminal input")
+	p.Disconnected(ctx, daemonID, "u-1", "cloud")
 
 	if err := nc.Flush(); err != nil {
 		t.Fatalf("flush: %v", err)
@@ -133,7 +135,7 @@ func TestPublisher_UpgradeChangedIsAnUpgradeEvent(t *testing.T) {
 
 	deadline := time.UnixMilli(1792800123456).UTC()
 	want := daemonwire.Upgrade{State: daemonwire.UpgradeStateDrained, RolloutID: "roll-1", Deadline: &deadline}
-	NewPublisher(nc).UpgradeChanged("d-1", "u-1", "cloud", want)
+	NewPublisher(nc).UpgradeChanged(context.Background(), "d-1", "u-1", "cloud", want)
 
 	msg, err := sub.NextMsg(30 * time.Second)
 	if err != nil {

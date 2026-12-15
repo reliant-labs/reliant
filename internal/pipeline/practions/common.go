@@ -71,7 +71,7 @@ func (s *Service) load(ctx context.Context, req *serveraction.Request) (*prCall,
 	if err != nil {
 		return nil, err
 	}
-	row, err := s.deps.Store.GetPRPipeline(ctx, rec.ID)
+	row, err := s.deps.PRs.GetPRPipeline(ctx, rec.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +109,7 @@ func (s *Service) load(ctx context.Context, req *serveraction.Request) (*prCall,
 func (s *Service) record(ctx context.Context, req *serveraction.Request) (*core.PRRecord, error) {
 	id, _ := req.Params["record_id"].(string)
 	if id = strings.TrimSpace(id); id != "" {
-		rec, err := s.deps.Store.GetPRRecordByID(ctx, id)
+		rec, err := s.deps.Reads.GetPRRecordByID(ctx, id)
 		if err != nil {
 			return nil, err
 		}
@@ -141,7 +141,7 @@ func (s *Service) record(ctx context.Context, req *serveraction.Request) (*core.
 		if r.ProjectID != pr.ProjectID || r.OrgID != pr.OrgID || !strings.EqualFold(r.Repository, repository) {
 			continue
 		}
-		rec, err := s.deps.Store.GetPRRecord(ctx, r.Provider, r.Repository, number, []string{r.RepositoryID})
+		rec, err := s.deps.Records.GetPRRecord(ctx, r.Provider, r.Repository, number, []string{r.RepositoryID})
 		if err != nil {
 			return nil, err
 		}
@@ -188,7 +188,7 @@ func casError(err error) error {
 
 // transition writes to at the version p read, and keeps p's row current.
 func (s *Service) transition(ctx context.Context, p *prCall, to core.PRPipeline) error {
-	row, err := s.deps.Store.TransitionPRPipeline(ctx, p.row.RecordID, p.row.Version, to)
+	row, err := s.deps.PRs.TransitionPRPipeline(ctx, p.row.RecordID, p.row.Version, to)
 	if err != nil {
 		return casError(err)
 	}
@@ -267,7 +267,7 @@ func toCheckFailures(fs []failure) []prpolicy.CheckFailure {
 
 // attempts lists the PR's attempts at stage that carry kind.
 func (s *Service) attempts(ctx context.Context, recordID string, stage core.PipelineAttemptStage, kind string) ([]*core.PipelineAttempt, error) {
-	all, err := s.deps.Store.ListPipelineAttempts(ctx, core.PipelineAttemptSubjectPR, recordID, stage)
+	all, err := s.deps.Reads.ListPipelineAttempts(ctx, core.PipelineAttemptSubjectPR, recordID, stage)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +343,7 @@ func (s *Service) unmetDecisions(ctx context.Context, p *prCall, v *core.PRHeadV
 	if len(v.RequiredDecisions) == 0 {
 		return nil, nil
 	}
-	active, err := s.deps.Store.ActivePipelineDecisionsFor(ctx, core.PipelineDecisionSubjectPRHead, p.rec.ID, v.HeadSHA, p.now)
+	active, err := s.deps.Decisions.ActivePipelineDecisionsFor(ctx, core.PipelineDecisionSubjectPRHead, p.rec.ID, v.HeadSHA, p.now)
 	if err != nil {
 		return nil, err
 	}

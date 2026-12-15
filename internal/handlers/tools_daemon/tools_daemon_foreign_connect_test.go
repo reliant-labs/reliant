@@ -8,11 +8,72 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	natstest "github.com/nats-io/nats-server/v2/test"
+	"github.com/nats-io/nats.go"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/daemonstate"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/pkg/daemonwire"
 )
+
+type delayedConnectListener struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (l *delayedConnectListener) OnDaemonConnected(string, string) {
+	close(l.entered)
+	<-l.release
+}
+func (*delayedConnectListener) OnDaemonDisconnected(string, string) {}
+
+// B registers first but stalls in a listener. A registers the replacement
+// before B publishes: B's publication time must not supersede A's live stream.
+func TestDelayedConnectedPublicationKeepsNewerStream(t *testing.T) {
+	opts := natstest.DefaultTestOptions
+	opts.Port = -1
+	srv := natstest.RunServer(&opts)
+	t.Cleanup(srv.Shutdown)
+	nc, err := nats.Connect(srv.ClientURL())
+	require.NoError(t, err)
+	t.Cleanup(nc.Close)
+	events := make(chan *nats.Msg, 2)
+	_, err = nc.ChanSubscribe(daemonwire.SubjectWildcard, events)
+	require.NoError(t, err)
+	require.NoError(t, nc.Flush())
+
+	a, b := newDaemonlessService(t), newDaemonlessService(t)
+	b.deps.StatePublisher = daemonstate.NewPublisher(nc)
+	listener := &delayedConnectListener{make(chan struct{}), make(chan struct{})}
+	b.AddConnectionListener(listener)
+	older := newTestConn("user-1", uuid.NewString(), newParkedStream())
+	older.connectedAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	holdConn(b, older)
+	published := make(chan struct{})
+	go func() {
+		b.announceConnected(context.Background(), older)
+		close(published)
+	}()
+	testkit.Receive(t, "B's stalled listener", listener.entered)
+	newer := newTestConn(older.userID, older.daemonID, newParkedStream())
+	newer.connectedAt = older.connectedAt.Add(time.Second)
+	holdConn(a, newer)
+	close(listener.release)
+	testkit.Receive(t, "B's delayed publication", published)
+	require.NoError(t, nc.Flush())
+	evt, err := daemonwire.UnmarshalEvent(testkit.Receive(t, "B's connected event", events).Data)
+	require.NoError(t, err)
+	require.True(t, evt.At.After(newer.connectedAt))
+	require.NotNil(t, evt.RegisteredAt)
+	require.Equal(t, older.connectedAt, *evt.RegisteredAt)
+	require.False(t, a.DropStreamSupersededElsewhere(evt.DaemonID, evt.UserID, *evt.RegisteredAt))
+	require.Nil(t, newer.closedReason())
+	_, _, held := a.DaemonStatus(newer.daemonID)
+	require.True(t, held)
+}
 
 // A daemon that registered a newer stream on another replica has given up on
 // the one held here: it is closed at once, unroutable here, and its handler

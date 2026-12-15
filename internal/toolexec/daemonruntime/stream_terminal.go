@@ -1,6 +1,7 @@
 package daemonruntime
 
 import (
+	"context"
 	"io"
 	"sync"
 
@@ -56,9 +57,12 @@ func (t *terminalPumpTracker) stopAll() {
 func (d *daemonClient) handleTerminalInput(
 	msg *reliantv1.TerminalInputMessage,
 ) {
+	// Log lines for this input carry the trace of the gateway span that
+	// forwarded it (TerminalInputMessage.trace_context).
+	ctx := streamContext(msg.GetTraceContext())
 	tm := terminalManager()
 	if tm == nil {
-		logging.Warn(logPrefix + " Terminal input received but terminal manager not initialized")
+		logging.WarnContext(ctx, logPrefix+" Terminal input received but terminal manager not initialized")
 		return
 	}
 	sessionID := msg.GetSessionId()
@@ -83,7 +87,7 @@ func (d *daemonClient) handleTerminalInput(
 	defer releaseRecovery()
 
 	if err := tm.Write(sessionID, data); err != nil {
-		terminalFailureLog(err, logPrefix+" Failed to write terminal input",
+		terminalFailureLogContext(ctx, err, logPrefix+" Failed to write terminal input",
 			"session_id", sessionID, "error", err)
 		// Notify the server that the session has an error.
 		_ = d.send(&reliantv1.DaemonMessage{
@@ -102,9 +106,10 @@ func (d *daemonClient) handleTerminalInput(
 func (d *daemonClient) handleTerminalResize(
 	msg *reliantv1.TerminalResizeMessage,
 ) {
+	ctx := streamContext(msg.GetTraceContext())
 	tm := terminalManager()
 	if tm == nil {
-		logging.Warn(logPrefix + " Terminal resize received but terminal manager not initialized")
+		logging.WarnContext(ctx, logPrefix+" Terminal resize received but terminal manager not initialized")
 		return
 	}
 	sessionID := msg.GetSessionId()
@@ -115,7 +120,7 @@ func (d *daemonClient) handleTerminalResize(
 	rows := uint16(msg.GetRows())
 
 	if err := tm.Resize(sessionID, cols, rows); err != nil {
-		terminalFailureLog(err, logPrefix+" Failed to resize terminal",
+		terminalFailureLogContext(ctx, err, logPrefix+" Failed to resize terminal",
 			"session_id", sessionID, "cols", cols, "rows", rows, "error", err)
 		_ = d.send(&reliantv1.DaemonMessage{
 			Message: &reliantv1.DaemonMessage_TerminalSessionEvent{
@@ -132,13 +137,15 @@ func (d *daemonClient) handleTerminalResize(
 // startTerminalOutputPump starts a goroutine that continuously reads from
 // the PTY for the given session and sends TerminalOutputMessage chunks on
 // the stream. It sends a TerminalSessionEvent when the session closes or
-// encounters an error.
+// encounters an error. ctx carries the trace of the subscribe that started
+// it (TerminalOutputSubscribeMessage.trace_context), for its log lines.
 func (d *daemonClient) startTerminalOutputPump(
+	ctx context.Context,
 	sessionID string,
 ) {
 	tm := terminalManager()
 	if tm == nil {
-		logging.Warn(logPrefix + " Cannot start terminal output pump: terminal manager not initialized")
+		logging.WarnContext(ctx, logPrefix+" Cannot start terminal output pump: terminal manager not initialized")
 		return
 	}
 
@@ -158,6 +165,7 @@ func (d *daemonClient) startTerminalOutputPump(
 	if !d.terminalPumps.addIfAbsent(sessionID, stop) {
 		return
 	}
+	logging.DebugContext(ctx, logPrefix+" Terminal output pump started", "session_id", sessionID)
 
 	go func() {
 		defer d.terminalPumps.remove(sessionID)
@@ -184,7 +192,7 @@ func (d *daemonClient) startTerminalOutputPump(
 					},
 				})
 				if sendErr != nil {
-					logSendFailure(logPrefix+" Failed to send terminal output",
+					logSendFailureContext(ctx, logPrefix+" Failed to send terminal output",
 						sendErr, "session_id", sessionID)
 					return
 				}

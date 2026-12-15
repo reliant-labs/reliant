@@ -104,7 +104,7 @@ func TestRouteCallProject_AnAttachedProjectRunsInItsMainCheckoutOnTheChatsMachin
 	t.Parallel()
 	f := newMultiProjectChat(t)
 	ctx := context.Background()
-	require.NoError(t, f.h.Repo().CreateRepo(ctx, &core.Repo{ID: uuid.NewString(), ProjectID: f.api.ID, Name: "svc", RelativePath: "svc"}))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateRepo(ctx, &core.Repo{ID: uuid.NewString(), ProjectID: f.api.ID, Name: "svc", RelativePath: "svc"}))
 	// The chat works in a branch worktree of its primary; the attached
 	// project never does.
 	f.h.CreateTestWorktree(ctx, f.project, f.chat, t.TempDir())

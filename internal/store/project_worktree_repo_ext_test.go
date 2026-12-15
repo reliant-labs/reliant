@@ -182,12 +182,12 @@ func TestRepoQueries(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("InsertRepo: %v", err)
 	}
-	twin, err := env.Repo.GetRepo(ctx, "repo-b")
+	twin, err := store.GetRepo(ctx, env.ORM, "repo-b")
 	if err != nil || !twin.UpdatedAt.Equal(base) || *twin.RemoteURL != "https://github.com/acme/b.git" {
 		t.Fatalf("Repo.GetRepo = %+v, %v", twin, err)
 	}
 	// Zero timestamps take the column DEFAULT.
-	if err := env.Repo.CreateRepo(ctx, &core.Repo{ID: "repo-a", ProjectID: storetest.SeedProjectID, Name: "a", RelativePath: "a", CreatedAt: base, UpdatedAt: base}); err != nil {
+	if err := store.InsertRepo(ctx, env.ORM, &core.Repo{ID: "repo-a", ProjectID: storetest.SeedProjectID, Name: "a", RelativePath: "a", CreatedAt: base, UpdatedAt: base}); err != nil {
 		t.Fatalf("Repo.CreateRepo: %v", err)
 	}
 	if err := store.InsertRepo(ctx, env.ORM, &core.Repo{ID: "repo-root", ProjectID: storetest.SeedProjectID, Name: "root"}); err != nil {
@@ -217,7 +217,7 @@ func TestRepoQueries(t *testing.T) {
 	if err := store.RemoveRepo(ctx, env.ORM, "repo-a"); err != nil {
 		t.Fatalf("RemoveRepo(missing): %v", err)
 	}
-	if _, err := env.Repo.GetRepo(ctx, "repo-a"); err == nil {
+	if _, err := store.GetRepo(ctx, env.ORM, "repo-a"); err == nil {
 		t.Fatal("repo survived RemoveRepo")
 	}
 }

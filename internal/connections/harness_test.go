@@ -234,6 +234,10 @@ type env struct {
 	svc       *connections.Service
 	resolver  *connections.Resolver
 	now       func() time.Time
+	// noHostList makes the grants-mode rows the audit tests store carry no
+	// host list, for the tests that send to a local server (a pinned row is
+	// held to port 443 and DNS names).
+	noHostList bool
 }
 
 func newEnv(t *testing.T) *env {

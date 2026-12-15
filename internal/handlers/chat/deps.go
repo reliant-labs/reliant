@@ -124,6 +124,7 @@ type TriggerReads interface {
 
 // Repository is everything the chat handlers read and write.
 type Repository interface {
+	EnsureGeneralChatProject(ctx context.Context, userID, orgID string) (string, error)
 	// AssignUnassignedOrg stamps the caller's projects and chats that have
 	// no org with their default org (the lazy backfill, orgs.ListScope).
 	AssignUnassignedOrg(ctx context.Context, userID, orgID string) error

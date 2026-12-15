@@ -3,6 +3,7 @@
 package servergateway
 
 import (
+	"context"
 	"encoding/json"
 	"sync"
 	"testing"
@@ -69,11 +70,12 @@ func TestForeignConnectSubscriberActsOnlyOnAnotherReplicasConnect(t *testing.T) 
 	t.Cleanup(sub.Stop)
 	require.NoError(t, nc.Flush())
 
-	here.Connected("d-own", "u-1", "local", daemonwire.Build{})
-	elsewhere.Activity("d-moved", "u-1", "local", "tool call shell")
-	elsewhere.Disconnected("d-moved", "u-1", "local")
-	before := time.Now()
-	elsewhere.Connected("d-moved", "u-1", "local", daemonwire.Build{})
+	ctx := context.Background()
+	registeredAt := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	here.ConnectedStream(ctx, "d-own", "u-1", "local", daemonwire.Build{}, registeredAt)
+	elsewhere.Activity(ctx, "d-moved", "u-1", "local", "tool call shell")
+	elsewhere.Disconnected(ctx, "d-moved", "u-1", "local")
+	elsewhere.ConnectedStream(ctx, "d-moved", "u-1", "local", daemonwire.Build{}, registeredAt)
 	require.NoError(t, nc.Flush())
 
 	// One subscription handles its messages in publish order, so the own
@@ -83,12 +85,11 @@ func TestForeignConnectSubscriberActsOnlyOnAnotherReplicasConnect(t *testing.T) 
 	require.Len(t, calls, 1)
 	require.Equal(t, "d-moved", calls[0].daemonID)
 	require.Equal(t, "u-1", calls[0].userID)
-	require.False(t, calls[0].at.Before(before.Add(-time.Second)), "the event's time is when the other replica connected")
+	require.Equal(t, registeredAt, calls[0].at, "registration time, not publication time, orders streams")
 }
 
-// A connect from a gateway that predates Replica carries none, and is another
-// replica's by construction: this one stamps every event it publishes.
-func TestForeignConnectSubscriberTreatsAnUnstampedConnectAsForeign(t *testing.T) {
+// An older publisher cannot establish stream order, regardless of Replica.
+func TestForeignConnectSubscriberIgnoresUnorderedConnects(t *testing.T) {
 	nc := connectTestNATS(t)
 	dropper := &recordingDropper{hits: make(chan struct{}, 8)}
 	sub := NewForeignConnectSubscriber(dropper, daemonstate.NewPublisher(nc).Replica())
@@ -96,13 +97,17 @@ func TestForeignConnectSubscriberTreatsAnUnstampedConnectAsForeign(t *testing.T)
 	t.Cleanup(sub.Stop)
 	require.NoError(t, nc.Flush())
 
-	payload, err := json.Marshal(daemonwire.Event{
-		DaemonID: "d-1", UserID: "u-1", Type: daemonwire.EventConnected, At: time.Now().UTC(),
-	})
-	require.NoError(t, err)
-	require.NoError(t, nc.Publish(daemonwire.Subject("d-1", daemonwire.EventConnected), payload))
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, replica := range []string{"", "older-replica"} {
+		payload, err := json.Marshal(daemonwire.Event{
+			DaemonID: "d-1", UserID: "u-1", Type: daemonwire.EventConnected, At: at, Replica: replica,
+		})
+		require.NoError(t, err)
+		require.NoError(t, nc.Publish(daemonwire.Subject("d-1", daemonwire.EventConnected), payload))
+	}
+	// A final ordered event is a barrier on this subscription's callback.
+	daemonstate.NewPublisher(nc).ConnectedStream(context.Background(), "barrier", "u-1", "local", daemonwire.Build{}, at)
 	require.NoError(t, nc.Flush())
-
-	testkit.Receive(t, "the unstamped connect", dropper.hits)
-	require.Equal(t, "d-1", dropper.calls()[0].daemonID)
+	testkit.Receive(t, "the ordered connect", dropper.hits)
+	require.Equal(t, []droppedStream{{"barrier", "u-1", at}}, dropper.calls())
 }

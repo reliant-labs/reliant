@@ -225,6 +225,12 @@ type Event struct {
 	// plane publishes.
 	Replica string `json:"replica,omitempty"`
 
+	// RegisteredAt is the originating stream's registration time, on connected
+	// events only. Unlike At it does not advance when publication is delayed.
+	// Absent on older publishers: consumers must not use At as a fallback for
+	// stream ordering. Registration times assume synchronized gateway clocks.
+	RegisteredAt *time.Time `json:"registered_at,omitempty"`
+
 	// Reason is why an EventActivity counts as activity, in words an
 	// operator can read: "tool call shell", "terminal input",
 	// "command fs.write_file". It travels to the Workspace CR so "why did

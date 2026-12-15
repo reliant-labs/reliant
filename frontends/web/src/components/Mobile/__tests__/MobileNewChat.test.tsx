@@ -202,6 +202,12 @@ beforeEach(async () => {
 })
 
 describe('MobileNewChat', () => {
+  it('offers a regular chat alongside project options', () => {
+    render(<MobileNewChat />);
+    const regular = screen.getByText('Chat without a project');
+    expect(regular).toHaveAttribute('to', '/m/new');
+    expect(regular).toHaveAttribute('search', '[object Object]');
+  });
   it('forwards shared composer uploads and workflow configuration', async () => {
     composerPayload.attachments = ['upload-1'];
     composerPayload.params = { goal: 'ship', agent: { mode: 'auto' } };

@@ -10,6 +10,7 @@ import { ProjectInstallState } from "@/gen/reliant/v1/project_pb";
 import {
   defaultChatScope,
   groupCheckoutLabel,
+  groupMemberCheckout,
   groupMembers,
   listOfNames,
   memberCheckout,
@@ -58,6 +59,18 @@ describe("checkout labels", () => {
     // No checkout recorded anywhere, or no machine yet: the server decides.
     expect(memberCheckout(installs, repo("p5"), "d1")).toBe("unknown");
     expect(memberCheckout(installs, repo("p1"), undefined)).toBe("unknown");
+  });
+
+  it("clones a group member with no checkout recorded anywhere: the server only attaches one checked out there", () => {
+    expect(groupMemberCheckout(installs, repo("p5"), "d1")).toBe("will_clone");
+    // A plain folder with no record cannot be put anywhere; no machine yet decides nothing.
+    expect(groupMemberCheckout(installs, folder("p5"), "d1")).toBe("unknown");
+    expect(groupMemberCheckout(installs, repo("p5"), undefined)).toBe("unknown");
+    // Everything else reads as memberCheckout does.
+    expect(groupMemberCheckout(installs, repo("p1"), "d1")).toBe("checked_out");
+    expect(groupMemberCheckout(installs, repo("p2"), "d1")).toBe("cloning");
+    expect(groupMemberCheckout(installs, repo("p3"), "d1")).toBe("will_clone");
+    expect(groupMemberCheckout(installs, folder("p4"), "d1")).toBe("folder_elsewhere");
   });
 
   it("says what starting on a project does", () => {

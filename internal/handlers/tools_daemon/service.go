@@ -127,12 +127,14 @@ type UserUpdatePublisher interface {
 // LifecyclePublisher emits a daemon's daemon.v1.state.* lifecycle events.
 // *daemonstate.Publisher implements it.
 type LifecyclePublisher interface {
-	Connected(daemonID, userID, daemonType string, build daemonwire.Build)
-	Disconnected(daemonID, userID, daemonType string)
-	Activity(daemonID, userID, daemonType, reason string)
+	// Each carries ctx's trace context on the event, for a consumer to link
+	// to (daemonstate.Publisher.publish).
+	Connected(ctx context.Context, daemonID, userID, daemonType string, build daemonwire.Build)
+	Disconnected(ctx context.Context, daemonID, userID, daemonType string)
+	Activity(ctx context.Context, daemonID, userID, daemonType, reason string)
 	// UpgradeChanged publishes the upgrade state the daemon changed to, as
 	// an upgrade event (upgrade.go).
-	UpgradeChanged(daemonID, userID, daemonType string, upgrade daemonwire.Upgrade)
+	UpgradeChanged(ctx context.Context, daemonID, userID, daemonType string, upgrade daemonwire.Upgrade)
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

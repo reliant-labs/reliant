@@ -92,13 +92,18 @@ func chunkPayloadBudget(maxPayload int64) int {
 // into chunk messages that requestWithChunkedReply reassembles. Returns the
 // number of messages published (1 == single-message fast path), or
 // errReplyExceedsAbsoluteCap when the payload is over maxChunkedReplyBytes.
-func publishReply(nc *nats.Conn, reply string, data []byte) (int, error) {
+//
+// Every message carries ctx's trace context (injectTraceHeaders), every chunk
+// included, so the reply can be linked to the span that produced it however
+// it is read. A ctx with no trace adds no headers, and the fast path stays
+// byte-identical to msg.Respond.
+func publishReply(ctx context.Context, nc *nats.Conn, reply string, data []byte) (int, error) {
 	if reply == "" {
 		return 0, errors.New("publishReply: empty reply subject")
 	}
 	maxPayload := nc.MaxPayload()
 	if !exceedsNATSPayloadLimit(len(data), maxPayload) {
-		return 1, nc.Publish(reply, data)
+		return 1, publishTraced(ctx, nc, reply, data)
 	}
 	if len(data) > maxChunkedReplyBytes {
 		return 0, fmt.Errorf("%w: %d bytes > %d", errReplyExceedsAbsoluteCap, len(data), int64(maxChunkedReplyBytes))
@@ -120,6 +125,7 @@ func publishReply(nc *nats.Conn, reply string, data []byte) (int, error) {
 				chunkHeaderBytes: []string{strconv.Itoa(len(data))},
 			},
 		}
+		injectTraceHeaders(ctx, m)
 		if err := nc.PublishMsg(m); err != nil {
 			return seq, fmt.Errorf("publish reply chunk %d/%d: %w", seq+1, count, err)
 		}
@@ -197,6 +203,10 @@ func (in *replyInbox) close() { _ = in.sub.Unsubscribe() }
 // has started, its remaining chunks are read regardless (each within
 // chunkReassemblyTimeout, all before deadline): abandoning one half-read would
 // lose the reply, not merely postpone it.
+//
+// A reply published in another trace than ctx's — a tool result redelivered
+// by the gateway a later stream reached — is recorded in ctx's trace, linked
+// to its publisher (linkForeignReply).
 func (in *replyInbox) next(ctx context.Context, deadline time.Time) (*nats.Msg, error) {
 	waitCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
@@ -207,7 +217,11 @@ func (in *replyInbox) next(ctx context.Context, deadline time.Time) (*nats.Msg, 
 		}
 		return nil, err
 	}
-	return in.reassemble(first, deadline)
+	msg, err := in.reassemble(first, deadline)
+	if err == nil {
+		linkForeignReply(ctx, msg, "nats.receive reply")
+	}
+	return msg, err
 }
 
 // reassemble returns first as the whole reply, or, when it opens a chunked
@@ -261,5 +275,21 @@ func (in *replyInbox) reassemble(first *nats.Msg, deadline time.Time) (*nats.Msg
 	if len(buf) != totalBytes {
 		return nil, fmt.Errorf("chunked reply: reassembled %d bytes, expected %d", len(buf), totalBytes)
 	}
-	return &nats.Msg{Subject: first.Subject, Data: buf}, nil
+	return &nats.Msg{Subject: first.Subject, Data: buf, Header: traceHeadersOf(first.Header)}, nil
+}
+
+// traceHeadersOf is the W3C trace context headers in h, without the chunk
+// headers: what a reassembled reply keeps of its first chunk's headers, so its
+// reader can still link to the producer. Nil when h carries none.
+func traceHeadersOf(h nats.Header) nats.Header {
+	var out nats.Header
+	for _, key := range []string{"traceparent", "tracestate"} {
+		if v := h.Values(key); len(v) > 0 {
+			if out == nil {
+				out = nats.Header{}
+			}
+			out[key] = v
+		}
+	}
+	return out
 }

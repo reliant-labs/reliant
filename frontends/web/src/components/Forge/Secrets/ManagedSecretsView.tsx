@@ -67,6 +67,7 @@ import {
   modeExplanation,
   modeLabel,
   modeSupportsWrite,
+  outsideStoreExplanation,
   protectionOf,
   rowStatusLabel,
   rowStatusVariant,
@@ -298,6 +299,12 @@ function StoreHeader({
               <>
                 <Divider />
                 <Count label="not known" value={tally.unknown} />
+              </>
+            )}
+            {tally.elsewhere > 0 && (
+              <>
+                <Divider />
+                <Count label="outside this store" value={tally.elsewhere} />
               </>
             )}
           </div>
@@ -547,7 +554,10 @@ function SecretDetail({
   pendingVersion,
   ...props
 }: ManagedSecretsViewProps & { row: SecretSurfaceRow; onBack: () => void }) {
-  const canWrite = canWriteHere(mode, availability);
+  // A value the declaration places outside the managed store is not this
+  // store's to write: the surface may be writable, this row is not.
+  const elsewhere = row.origin === "declared-elsewhere";
+  const canWrite = canWriteHere(mode, availability) && !elsewhere;
   const lock = useObsReadOnly();
 
   return (
@@ -573,8 +583,10 @@ function SecretDetail({
             />
             <span className="font-mono text-xs text-ink-muted">{env}</span>
           </div>
-          <p className="max-w-2xl text-xs leading-relaxed text-ink-muted">
-            {row.origin === "declared-unset"
+          <p className="max-w-2xl text-xs leading-relaxed text-ink-muted" data-testid="secret-detail-explanation">
+            {elsewhere ? (
+              <WithCode text={outsideStoreExplanation(row.name, env, row.provider)} />
+            ) : row.origin === "declared-unset"
               ? "A workload in this environment declares this secret and the store has never held a value for it. Deploys that need it will fail until it is set."
               : row.origin === "declared-unread"
                 ? "A workload in this environment declares this secret, but its store could not be read from here, so whether it holds a value is not known. This is not a statement that it is missing."
@@ -630,7 +642,7 @@ function SecretDetail({
         </p>
       )}
 
-      {availability === "not-ensured" || availability === "provider-unknown" ? (
+      {elsewhere ? null : availability === "not-ensured" || availability === "provider-unknown" ? (
         // Nothing has been stored for this environment yet, so there is no
         // history to be missing. Saying it "cannot be read" would describe a
         // failure where there is simply nothing there yet.

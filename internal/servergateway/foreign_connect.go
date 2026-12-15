@@ -38,9 +38,9 @@ type staleStreamDropper interface {
 // the reconnect instead of a sweep later.
 //
 // A plain fan-out subscription: every replica must hear every connect. Its
-// own connects are skipped by their Replica; a connect from a gateway that
-// predates Replica comes from another replica by construction, since this one
-// stamps every event it publishes.
+// own connects are skipped by their Replica. Older publishers without a stream
+// registration time cannot establish ordering and are ignored conservatively;
+// the silent-inbound sweep still cleans up their abandoned streams.
 type ForeignConnectSubscriber struct {
 	target  staleStreamDropper
 	replica string
@@ -79,7 +79,10 @@ func (s *ForeignConnectSubscriber) handle(msg *nats.Msg) {
 	if evt.Type != daemonwire.EventConnected || (s.replica != "" && evt.Replica == s.replica) {
 		return
 	}
-	if s.target.DropStreamSupersededElsewhere(evt.DaemonID, evt.UserID, evt.At) {
+	if evt.RegisteredAt == nil || evt.RegisteredAt.IsZero() {
+		return
+	}
+	if s.target.DropStreamSupersededElsewhere(evt.DaemonID, evt.UserID, *evt.RegisteredAt) {
 		logging.Info(foreignConnectLogPrefix+" closed a stale daemon stream: the daemon connected to another replica",
 			"daemonId", evt.DaemonID, "otherReplica", evt.Replica)
 	}
