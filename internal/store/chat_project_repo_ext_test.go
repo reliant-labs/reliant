@@ -44,14 +44,14 @@ func TestChatProjectsAttachListDetach(t *testing.T) {
 	seedAttachableProject(t, env, "p-forge")
 	seedAttachableProject(t, env, "p-cp")
 
-	if err := env.Repo.AttachChatProject(ctx, &core.ChatProject{ChatID: "chat-a", ProjectID: "p-forge"}); err != nil {
+	if err := store.AttachChatProject(ctx, env.ORM, &core.ChatProject{ChatID: "chat-a", ProjectID: "p-forge"}); err != nil {
 		t.Fatalf("attach p-forge: %v", err)
 	}
-	if err := env.Repo.AttachChatProject(ctx, &core.ChatProject{ChatID: "chat-a", ProjectID: "p-cp"}); err != nil {
+	if err := store.AttachChatProject(ctx, env.ORM, &core.ChatProject{ChatID: "chat-a", ProjectID: "p-cp"}); err != nil {
 		t.Fatalf("attach p-cp: %v", err)
 	}
 	// A repeat changes nothing, and is not an error.
-	if err := env.Repo.AttachChatProject(ctx, &core.ChatProject{ChatID: "chat-a", ProjectID: "p-forge"}); err != nil {
+	if err := store.AttachChatProject(ctx, env.ORM, &core.ChatProject{ChatID: "chat-a", ProjectID: "p-forge"}); err != nil {
 		t.Fatalf("re-attach p-forge: %v", err)
 	}
 	if got, want := attachedIDs(t, env, "chat-a"), []string{"p-forge", "p-cp"}; !reflect.DeepEqual(got, want) {
@@ -86,7 +86,7 @@ func TestChatProjectsCap(t *testing.T) {
 	for i := 0; i <= core.MaxChatProjects; i++ {
 		id := fmt.Sprintf("p-%02d", i)
 		seedAttachableProject(t, env, id)
-		err := env.Repo.AttachChatProject(ctx, &core.ChatProject{ChatID: "chat-cap", ProjectID: id})
+		err := store.AttachChatProject(ctx, env.ORM, &core.ChatProject{ChatID: "chat-cap", ProjectID: id})
 		switch {
 		case i < core.MaxChatProjects && err != nil:
 			t.Fatalf("attach %s: %v", id, err)
@@ -95,7 +95,7 @@ func TestChatProjectsCap(t *testing.T) {
 		}
 	}
 	// One already attached is still a no-op at the cap.
-	if err := env.Repo.AttachChatProject(ctx, &core.ChatProject{ChatID: "chat-cap", ProjectID: "p-00"}); err != nil {
+	if err := store.AttachChatProject(ctx, env.ORM, &core.ChatProject{ChatID: "chat-cap", ProjectID: "p-00"}); err != nil {
 		t.Fatalf("re-attach at the cap: %v", err)
 	}
 	if got := attachedIDs(t, env, "chat-cap"); len(got) != core.MaxChatProjects {
@@ -114,7 +114,7 @@ func TestCopyChatProjectsKeepsMachines(t *testing.T) {
 	mustExec(t, env, `INSERT INTO daemons (id, user_id, name) VALUES ('d-1', $1, 'box')`, storetest.SeedUserID)
 	daemon := "d-1"
 	for _, p := range []string{"p-forge", "p-cp"} {
-		if err := env.Repo.AttachChatProject(ctx, &core.ChatProject{ChatID: "chat-src", ProjectID: p, DaemonID: &daemon}); err != nil {
+		if err := store.AttachChatProject(ctx, env.ORM, &core.ChatProject{ChatID: "chat-src", ProjectID: p, DaemonID: &daemon}); err != nil {
 			t.Fatalf("attach %s: %v", p, err)
 		}
 	}

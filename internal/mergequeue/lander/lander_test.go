@@ -69,7 +69,7 @@ func TestLandsThreeInOrderCheckingEveryTree(t *testing.T) {
 	if v := f.verdict(batch); string(v["unenforced"]) != "false" || v["landing"] == nil || v["class"] == nil {
 		t.Fatalf("verdict = %s", f.reload(batch).VerdictJSON)
 	}
-	h, err := f.st.LatestMainHealth(f.ctx, f.repo.ID)
+	h, err := f.qstore.LatestMainHealth(f.ctx, f.repo.ID)
 	if err != nil || h == nil || h.SHA != main || h.Verdict != core.MainHealthPass || h.Source != core.MainHealthGate {
 		t.Fatalf("main health = %+v (%v)", h, err)
 	}

@@ -16,8 +16,52 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/mergequeue"
 	"github.com/reliant-labs/reliant/internal/mergequeue/gaterun"
+	"github.com/reliant-labs/reliant/internal/mergequeue/ghport"
+	"github.com/reliant-labs/reliant/internal/mergequeue/lander"
 	"github.com/reliant-labs/reliant/internal/pipeline/config"
+	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
+	"github.com/reliant-labs/reliant/internal/store"
 )
+
+// noCredentials is a lander's credentials that are never asked for.
+type noCredentials struct{}
+
+func (noCredentials) Client(context.Context, *core.PipelineRepo) (ghport.Client, lander.Identity, error) {
+	return nil, lander.Identity{}, errors.New("no credentials")
+}
+
+// The queue's own tables and its PR record reads are stores of their own
+// beside the pipeline state: a scheduler or a lander missing either is
+// refused when it is built, never at its first tick.
+func TestTheQueueIsRefusedWithoutItsStores(t *testing.T) {
+	t.Parallel()
+	queue, records := store.NewPipelineQueueExtStore(nil), store.NewPipelineSchedulerExtStore(nil)
+	prs := store.NewPipelinePrExtStore(nil)
+	scheduler := func(q store.PipelineQueueExtStore, r store.PipelineSchedulerExtStore) error {
+		_, err := mergequeue.New(mergequeue.Deps{
+			Store: pipelinestore.Repo{}, PRs: prs, Decisions: store.NewPipelineDecisionExtStore(nil),
+			Queue: q, Records: r, Leader: mergequeue.AdvisoryLeader{},
+			Refs: mergequeue.ClientRefs{}, Builder: mergequeue.NoBuilder{}, Gate: mergequeue.DispatchGate{}, Authorizer: &fakeAuth{},
+		})
+		return err
+	}
+	land := func(q store.PipelineQueueExtStore, r store.PipelineSchedulerExtStore) error {
+		_, err := lander.New(lander.Deps{Store: pipelinestore.Repo{}, PRs: prs, Queue: q, Records: r, Credentials: noCredentials{}})
+		return err
+	}
+	if err := scheduler(queue, records); err != nil {
+		t.Fatalf("scheduler with both stores: %v", err)
+	}
+	if scheduler(nil, records) == nil || scheduler(queue, nil) == nil {
+		t.Fatal("a scheduler without the queue's tables or its record reads was built")
+	}
+	if err := land(queue, records); err != nil {
+		t.Fatalf("lander with both stores: %v", err)
+	}
+	if land(nil, records) == nil || land(queue, nil) == nil {
+		t.Fatal("a lander without the queue's tables or its record reads was built")
+	}
+}
 
 func TestDispatchGateMapsTheGateRunner(t *testing.T) {
 	t.Parallel()
@@ -110,7 +154,7 @@ func TestTheQueueRejectsABuildReportOutsideItsRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := mergequeue.New(mergequeue.Deps{Store: f.db, PRs: f.pipelines, Decisions: f.decisions, Leader: mergequeue.AdvisoryLeader{Locks: locks}, Refs: f.wd, Builder: lie, Gate: f.gate, Authorizer: f.auth})
+	s, err := mergequeue.New(mergequeue.Deps{Store: f.db, PRs: f.pipelines, Decisions: f.decisions, Queue: f.qstore, Records: f.records, Leader: mergequeue.AdvisoryLeader{Locks: locks}, Refs: f.wd, Builder: lie, Gate: f.gate, Authorizer: f.auth})
 	if err != nil {
 		t.Fatal(err)
 	}

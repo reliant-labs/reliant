@@ -2,6 +2,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 	"testing"
@@ -92,4 +93,51 @@ func TestJWTExpiredJudgesOnlyTokensItCanRead(t *testing.T) {
 	}
 	noExp := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"u"}`))
 	assert.False(t, jwtExpired("h."+noExp+".s", now))
+}
+
+func subjectJWT(t *testing.T, sub string, exp time.Time) string {
+	t.Helper()
+	enc := base64.RawURLEncoding.EncodeToString
+	return enc([]byte(`{"alg":"none"}`)) + "." +
+		enc([]byte(fmt.Sprintf(`{"sub":%q,"exp":%d}`, sub, exp.Unix()))) + ".sig"
+}
+
+// A run keeps the newer of the session it holds and the one a signal from
+// its owner offers: never a downgrade, never another user's.
+func TestNewerJWTKeepsTheSessionThatLastsLonger(t *testing.T) {
+	now := time.Now()
+	older, fresher := subjectJWT(t, "owner", now.Add(10*time.Minute)), subjectJWT(t, "owner", now.Add(time.Hour))
+	expired := subjectJWT(t, "owner", now.Add(-time.Minute))
+
+	assert.Equal(t, fresher, NewerJWT(older, fresher), "a token that lasts longer replaces the held one")
+	assert.Equal(t, fresher, NewerJWT(expired, fresher), "an expired session is replaced")
+	assert.Equal(t, fresher, NewerJWT(fresher, older), "an older offer never replaces a newer session")
+	assert.Equal(t, fresher, NewerJWT(fresher, fresher))
+	assert.Equal(t, older, NewerJWT("", older), "a run with no session takes one")
+	assert.Equal(t, older, NewerJWT(older, ""), "a blank offer replaces nothing")
+	assert.Equal(t, older, NewerJWT(older, "  "))
+	assert.Equal(t, older, NewerJWT(older, subjectJWT(t, "someone-else", now.Add(2*time.Hour))),
+		"a session for another user never replaces the run's")
+	assert.Equal(t, "opaque-b", NewerJWT("opaque-a", "opaque-b"),
+		"unreadable expiries are not compared: the offer wins, as OfferUserJWT does")
+}
+
+// Only the owner's own request hands a run a session: a person deciding in
+// someone else's chat hands it nothing, theirs or the owner's.
+func TestOwnerSessionIsOnlyTheOwnersOwnToken(t *testing.T) {
+	now := time.Now()
+	owner := fmt.Sprintf("%s-owner-%d", t.Name(), now.UnixNano())
+	member := fmt.Sprintf("%s-member-%d", t.Name(), now.UnixNano())
+	ownerJWT := subjectJWT(t, owner, now.Add(time.Hour))
+	SetUserJWT(owner, ownerJWT)
+	SetUserJWT(member, subjectJWT(t, member, now.Add(time.Hour)))
+
+	as := func(user string) context.Context { return WithUser(context.Background(), user, "user", "") }
+	assert.Equal(t, ownerJWT, OwnerSession(as(owner), owner))
+	assert.Empty(t, OwnerSession(as(member), owner), "another person's request hands the owner's run nothing")
+	assert.Empty(t, OwnerSession(context.Background(), owner), "no caller, no session")
+
+	expiredOwner := owner + "-expired"
+	SetUserJWT(expiredOwner, subjectJWT(t, expiredOwner, now.Add(-time.Minute)))
+	assert.Empty(t, OwnerSession(as(expiredOwner), expiredOwner), "an expired session is no session")
 }

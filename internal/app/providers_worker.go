@@ -78,6 +78,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/prrecords"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/runstart"
@@ -432,6 +433,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		ProjectRows:      store.NewProjectExtStore(d.DB.ORM()), TriggerEvents: store.NewTriggerEventExtStore(d.DB.ORM()),
 		Questions:         store.NewQuestionExtStore(d.DB.ORM()),
 		Spawns:            store.NewToolCallExtStore(d.DB.ORM()),
+		ChatProjects:      store.NewChatProjectExtStore(d.DB.ORM()),
 		Selections:        store.NewChatSelectionExtStore(d.DB.ORM()),
 		Messages:          store.NewMessageExtStore(d.DB.ORM()),
 		ToolBlocks:        store.NewMessageContentBlockExtStore(d.DB.ORM()),
@@ -1425,16 +1427,16 @@ func (p *WriteLedgerPrune) Run(ctx context.Context) error {
 // small once the first pass has worked off the backlog.
 const ledgerRetentionInterval = time.Hour
 
-// ledgerRetentionPause paces a pass's batches (db.LedgerRetentionPause).
-const ledgerRetentionPause = db.LedgerRetentionPause(20 * time.Millisecond)
+// ledgerRetentionPause paces a pass's batches (retention.Pause).
+const ledgerRetentionPause = retention.Pause(20 * time.Millisecond)
 
 // LedgerRetention compacts chat update logs and prunes finished runs' internal
 // steps and node observations past their retention
-// (internal/db/ledger_retention.go), hourly. Every
+// (internal/retention), hourly. Every
 // replica runs it: the work is idempotent and skips what another replica is
 // deleting.
 type LedgerRetention struct {
-	repo         *db.Repo
+	passes       retention.Service
 	chatUpdates  time.Duration
 	steps        time.Duration
 	observations time.Duration
@@ -1446,10 +1448,10 @@ type LedgerRetention struct {
 	runPass func(ctx context.Context, now time.Time)
 }
 
-// LedgerRetentionDeps is the repository, the three retention periods (0: off)
-// and how long after start the first pass waits (0: at once).
+// LedgerRetentionDeps is the retention passes, the three retention periods
+// (0: off) and how long after start the first pass waits (0: at once).
 type LedgerRetentionDeps struct {
-	DB                     *db.Repo
+	Retention              retention.Service
 	ChatUpdateRetention    time.Duration
 	StepExecutionRetention time.Duration
 	// ObservationRetention is node_observations' period (worker config
@@ -1469,7 +1471,7 @@ func NewLedgerRetention(d LedgerRetentionDeps) (*LedgerRetention, error) {
 	// An instrument the SDK refuses still comes back usable (a no-op).
 	otel.Handle(err)
 	l := &LedgerRetention{
-		repo: d.DB, chatUpdates: d.ChatUpdateRetention, steps: d.StepExecutionRetention,
+		passes: d.Retention, chatUpdates: d.ChatUpdateRetention, steps: d.StepExecutionRetention,
 		observations: d.ObservationRetention, startDelay: d.StartDelay, deleted: deleted, after: time.After,
 	}
 	l.runPass = l.pass
@@ -1518,10 +1520,10 @@ func (l *LedgerRetention) Run(ctx context.Context) error {
 func (l *LedgerRetention) pass(ctx context.Context, now time.Time) {
 	if l.chatUpdates > 0 {
 		cutoff := now.Add(-l.chatUpdates)
-		var res db.ChatCompactionResult
+		var res retention.ChatCompactionResult
 		err := observe.RunRoot(ctx, "worker.ledger_retention.chat_updates", func(ctx context.Context) error {
 			var err error
-			res, err = l.repo.CompactChatUpdates(ctx, cutoff, ledgerRetentionPause)
+			res, err = l.passes.CompactChatUpdates(ctx, cutoff, ledgerRetentionPause)
 			return err
 		})
 		l.deleted.Add(context.WithoutCancel(ctx), res.Deleted, metric.WithAttributes(attribute.String("table", "chat_updates")))
@@ -1535,10 +1537,10 @@ func (l *LedgerRetention) pass(ctx context.Context, now time.Time) {
 	}
 	if l.steps > 0 {
 		cutoff := now.Add(-l.steps)
-		var res db.StepRetentionResult
+		var res retention.StepRetentionResult
 		err := observe.RunRoot(ctx, "worker.ledger_retention.step_executions", func(ctx context.Context) error {
 			var err error
-			res, err = l.repo.PruneStepExecutions(ctx, cutoff, ledgerRetentionPause)
+			res, err = l.passes.PruneStepExecutions(ctx, cutoff, ledgerRetentionPause)
 			return err
 		})
 		l.deleted.Add(context.WithoutCancel(ctx), res.Deleted, metric.WithAttributes(attribute.String("table", "step_executions")))
@@ -1552,10 +1554,10 @@ func (l *LedgerRetention) pass(ctx context.Context, now time.Time) {
 	}
 	if l.observations > 0 {
 		cutoff := now.Add(-l.observations)
-		var res db.StepRetentionResult
+		var res retention.StepRetentionResult
 		err := observe.RunRoot(ctx, "worker.ledger_retention.node_observations", func(ctx context.Context) error {
 			var err error
-			res, err = l.repo.PruneNodeObservations(ctx, cutoff, ledgerRetentionPause)
+			res, err = l.passes.PruneNodeObservations(ctx, cutoff, ledgerRetentionPause)
 			return err
 		})
 		l.deleted.Add(context.WithoutCancel(ctx), res.Deleted, metric.WithAttributes(attribute.String("table", "node_observations")))
@@ -1574,7 +1576,7 @@ func (l *LedgerRetention) pass(ctx context.Context, now time.Time) {
 const runRetentionInterval = time.Hour
 
 // RunRetention deletes Reliant Engine's run rows past their retention
-// (internal/db/run_retention.go), hourly: the event logs of runs that
+// (internal/retention), hourly: the event logs of runs that
 // finished more than the run event log retention ago (worker config
 // run_event_log_retention; 0 turns it off) and the run-start idempotency keys
 // past their window (runstart.TTL). Every replica runs it: the work is
@@ -1586,22 +1588,22 @@ const runRetentionInterval = time.Hour
 // window, and neither has a reader of an older release to protect, so the
 // first pass runs at start.
 type RunRetention struct {
-	repo     *db.Repo
+	passes   retention.Service
 	eventLog time.Duration
 	deleted  metric.Int64Counter
 
 	// batches sizes the pass's statements; a test shrinks them.
-	batches db.RunRetentionBatches
+	batches retention.RunBatches
 	// tick and runPass are the hourly ticker's channel and pass; a test
 	// replaces them.
 	tick    func() (<-chan time.Time, func())
 	runPass func(ctx context.Context, now time.Time)
 }
 
-// RunRetentionDeps is the repository and the run event log's retention
+// RunRetentionDeps is the retention passes and the run event log's retention
 // period (0: the log is kept; the keys are pruned regardless).
 type RunRetentionDeps struct {
-	DB                   *db.Repo
+	Retention            retention.Service
 	RunEventLogRetention time.Duration
 }
 
@@ -1616,7 +1618,7 @@ func NewRunRetention(d RunRetentionDeps) (*RunRetention, error) {
 	// An instrument the SDK refuses still comes back usable (a no-op).
 	otel.Handle(err)
 	r := &RunRetention{
-		repo: d.DB, eventLog: d.RunEventLogRetention, deleted: deleted,
+		passes: d.Retention, eventLog: d.RunEventLogRetention, deleted: deleted,
 		tick: func() (<-chan time.Time, func()) {
 			t := time.NewTicker(runRetentionInterval)
 			return t.C, t.Stop
@@ -1650,7 +1652,7 @@ func (r *RunRetention) pass(ctx context.Context, now time.Time) {
 		var deleted int64
 		err := observe.RunRoot(ctx, "worker.run_retention.run_start_keys", func(ctx context.Context) error {
 			var err error
-			deleted, err = r.repo.PruneRunStartKeys(ctx, cutoff, now, r.batches, ledgerRetentionPause)
+			deleted, err = r.passes.PruneRunStartKeys(ctx, cutoff, now, r.batches, ledgerRetentionPause)
 			return err
 		})
 		r.deleted.Add(context.WithoutCancel(ctx), deleted, metric.WithAttributes(attribute.String("table", "run_start_idempotency_keys")))
@@ -1664,10 +1666,10 @@ func (r *RunRetention) pass(ctx context.Context, now time.Time) {
 	}
 	if r.eventLog > 0 {
 		cutoff := now.Add(-r.eventLog)
-		var res db.RunLogRetentionResult
+		var res retention.RunLogRetentionResult
 		err := observe.RunRoot(ctx, "worker.run_retention.run_event_log", func(ctx context.Context) error {
 			var err error
-			res, err = r.repo.PruneRunEventLogs(ctx, cutoff, r.batches, ledgerRetentionPause)
+			res, err = r.passes.PruneRunEventLogs(ctx, cutoff, r.batches, ledgerRetentionPause)
 			return err
 		})
 		r.deleted.Add(context.WithoutCancel(ctx), res.Deleted, metric.WithAttributes(attribute.String("table", "run_event_log")))

@@ -258,6 +258,7 @@ export function listIssuesRequest(req: ListIssuesInput, page?: { token: string; 
     scope: {
       orgId: req.orgId,
       projectId: req.projectId || undefined,
+      ...(!req.projectId && req.projectIds?.length ? { projectIds: req.projectIds } : {}),
       envIds: req.envIds,
       services: req.services ?? [],
       timeRange: page ? page.range : wireTimeRange(req.window),

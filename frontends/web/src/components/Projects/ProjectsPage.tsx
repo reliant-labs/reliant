@@ -48,6 +48,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Activity, AppWindow, Cloud, Download, Eye, EyeOff, FolderGit2, FolderPlus, GitMerge, Laptop, MessageSquare, MoreHorizontal, Pin, PinOff, Plus, Settings2, Trash2 } from "lucide-react";
 
+import { userMessage } from "@reliantlabs/forge-web-runtime";
+
 import AlertBanner from "@/components/forge-ui/alert_banner";
 import Button from "@/components/forge-ui/button";
 import DropdownMenu, { type MenuItem } from "@/components/forge-ui/dropdown_menu";
@@ -322,7 +324,7 @@ export function ProjectsBody() {
         <AlertBanner
           variant="error"
           title="Couldn’t load your projects"
-          message={error.message || "The server did not answer."}
+          message={userMessage(error, "The server did not answer.")}
           action={{ label: "Try again", onClick: refetch }}
           data-testid="projects-error"
         />

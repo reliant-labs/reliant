@@ -23,6 +23,15 @@
 #       artifacts and CLI archives (cli-archives, scripts/release-cli.sh) are still
 #       there. Prints nothing when there is none: build instead.
 #
+#   release-prebuild.sh earlier <owner/repo> <run-id> <artifact>
+#       Look up the build an earlier attempt of run <run-id> saved as <artifact>
+#       (rc-train re-runs a failed platform job). Prints run=<run-id> when it is
+#       there (publish it, no rebuild), nothing when it is not (build), and
+#       lookup=failed when the GitHub API never answered: 4 attempts, waiting
+#       LOOKUP_RETRY_SECONDS between them (default "5 15 45"). A lookup that
+#       answers "none" is not retried. Always exits 0: the output is the step's
+#       $GITHUB_OUTPUT.
+#
 #   release-prebuild.sh publish <mac|linux|win> <channel> <version> <dist-dir>
 #       Upload a platform's built artifacts to R2 at the keys electron-builder's
 #       s3 provider (electron-builder*.js) uses: the bucket root of `downloads`.
@@ -37,8 +46,12 @@
 #       published version) is refused before anything uploads. The edge keeps a
 #       versioned key a year and nothing purges it, so new bytes under an old key
 #       would be served against a feed whose sha512 names them: cut a new
-#       version instead. DRY_RUN=true prints the plan and uploads nothing. Needs R2_ENDPOINT (and
-#       aws creds).
+#       version instead. SAVED_BUILD_LOOKUP=failed (a retry that rebuilt because
+#       `earlier` could not look up its saved build) keeps a key holding other
+#       bytes when no update feed references it (by name, or the file a
+#       blockmap maps), and still refuses one a feed references: a feed must
+#       never name bytes other than the ones R2 serves. DRY_RUN=true prints the
+#       plan and uploads nothing. Needs R2_ENDPOINT (and aws creds).
 #
 #       Cache-Control, per object (downloads.reliantlabs.io is Cloudflare in
 #       front of this bucket; dev-docs/downloads-cdn.md):
@@ -96,6 +109,12 @@ files_for() {
     win) echo "*.exe *.blockmap" ;;
     *) die "unknown platform '$1' (mac, linux, win)" ;;
   esac
+}
+
+# feed_refs <feed...>: the files the feeds point clients at (each `url:` and
+# `path:`), one per line.
+feed_refs() {
+  sed -nE 's/^[[:space:]-]*(url|path):[[:space:]]*//p' "$@" | tr -d "\"' \r"
 }
 
 # cache_control_for <file> <version>: the Cache-Control its object is stored with.
@@ -202,6 +221,32 @@ cmd_find() {
   echo "No prebuild of $tag on $sha: building" >&2
 }
 
+cmd_earlier() {
+  [ $# -eq 3 ] || die "usage: earlier <owner/repo> <run-id> <artifact>"
+  local repo="$1" run="$2" name="$3" n attempt=1
+  local -a delays=()
+  read -r -a delays <<< "${LOOKUP_RETRY_SECONDS-5 15 45}"
+  while :; do
+    # Only a count is an answer: a failed call or anything else is retried.
+    if n="$(gh api "repos/$repo/actions/runs/$run/artifacts?name=$name" \
+      -q '[.artifacts[] | select(.expired | not)] | length')" && [[ "$n" =~ ^[0-9]+$ ]]; then
+      if [ "$n" -gt 0 ]; then
+        echo "An earlier attempt saved $name: publishing it, no rebuild" >&2
+        echo "run=$run"
+      else
+        echo "No earlier attempt saved $name: building" >&2
+      fi
+      return 0
+    fi
+    [ "$attempt" -le ${#delays[@]} ] || break
+    echo "::warning::looking up $name failed (attempt $attempt of $((${#delays[@]} + 1))): retrying in ${delays[attempt - 1]}s" >&2
+    sleep "${delays[attempt - 1]}"
+    attempt=$((attempt + 1))
+  done
+  echo "::warning::cannot look up whether an earlier attempt saved $name after $attempt attempts: rebuilding; publish refuses any key a feed references that R2 holds with other bytes" >&2
+  echo "lookup=failed"
+}
+
 cmd_publish() {
   [ $# -eq 4 ] || die "usage: publish <mac|linux|win> <channel> <version> <dist-dir>"
   local platform="$1" channel="$2" version="$3" dist="$4" f got pat cc
@@ -225,8 +270,14 @@ cmd_publish() {
   [ "${DRY_RUN:-}" = true ] || [ -n "${R2_ENDPOINT:-}" ] || die "R2_ENDPOINT is not set"
   # Write-once: every versioned key is checked before the first upload. Plain
   # strings, not associative arrays: the mac job's bash may be 3.2.
-  local skip=" " have sum
+  local skip=" " keep=" " refs=" " rebuilt="" have sum
   local -a meta
+  # A rebuild after a failed lookup of the saved build: the files its feeds
+  # reference must be its own bytes on R2, the rest may stay the earlier build's.
+  if [ "${SAVED_BUILD_LOOKUP:-}" = failed ]; then
+    rebuilt=true
+    refs=" $(feed_refs "${feeds[@]}" | tr '\n' ' ')"
+  fi
   for f in "${files[@]}"; do
     [ "$(cache_control_for "$f" "$version")" = "$IMMUTABLE_CACHE_CONTROL" ] || continue
     [ "${DRY_RUN:-}" = true ] && continue
@@ -234,14 +285,24 @@ cmd_publish() {
     have="$(r2_sha256 "$f")"
     if [ "$have" = "$sum" ]; then
       skip="$skip$f "
-    elif [ "$have" != absent ]; then
+    elif [ "$have" = absent ]; then
+      :
+    elif [ -z "$rebuilt" ]; then
       die "s3://downloads/$f is already published with other bytes (sha256 $have, this build $sum): a versioned key is served from the edge for a year and never purged, so it is write-once. Cut a new version, or re-run with the build that published it"
+    elif [[ "$refs" == *" $f "* || "$refs" == *" ${f%.blockmap} "* ]]; then
+      die "s3://downloads/$f is already published with other bytes (sha256 $have, this rebuild $sum), and this platform's update feeds reference it: the build an earlier attempt saved could not be fetched (its artifact lookup failed), so this attempt rebuilt, and its feeds would name bytes R2 does not serve. Nothing was uploaded. Re-run the job: an attempt whose lookup succeeds publishes the saved build"
+    else
+      keep="$keep$f "
     fi
   done
   for f in "${files[@]}" "${feeds[@]}"; do
     cc="$(cache_control_for "$f" "$version")"
     if [[ "$skip" == *" $f "* ]]; then
       echo "publish $f: already published with these bytes, skipped"
+      continue
+    fi
+    if [[ "$keep" == *" $f "* ]]; then
+      echo "::warning::publish $f: already published with an earlier build's bytes, kept (no update feed references it)"
       continue
     fi
     echo "publish $f ($cc)"
@@ -260,6 +321,7 @@ case "$sub" in
   admit) cmd_admit "$@" ;;
   marker) cmd_marker "$@" ;;
   find) cmd_find "$@" ;;
+  earlier) cmd_earlier "$@" ;;
   publish) cmd_publish "$@" ;;
-  *) die "usage: release-prebuild.sh admit|marker|find|publish ... (see the header)" ;;
+  *) die "usage: release-prebuild.sh admit|marker|find|earlier|publish ... (see the header)" ;;
 esac
