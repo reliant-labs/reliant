@@ -3131,6 +3131,11 @@
               "kind": "message",
               "type_name": "reliant.v1.ChangeApprovalCard",
               "optional": true
+            },
+            {
+              "name": "decided_by",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ApprovalOption": [

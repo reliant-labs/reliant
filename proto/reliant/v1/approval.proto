@@ -185,6 +185,13 @@ message Approval {
   // refused until the person approves it with an emailed code.
   optional ChangeApprovalCard change_approval = 30;
 
+  // DecidedBy is the user id of the person who approved or denied it, when
+  // that was recorded. Unset while pending, when the system resolved it (it
+  // expired, its run ended), for a Reliant Engine end user's decision, and on
+  // an approval decided before this was recorded, which its chat's owner
+  // decided.
+  optional string decided_by = 31;
+
   // Tool approvals (the removed APPROVAL_TYPE_TOOL) asked about one call to an
   // integration action, and described it with these.
   reserved 13, 14, 20, 21, 22;

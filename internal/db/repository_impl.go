@@ -912,6 +912,22 @@ func (r *Repo) UpdateApprovalStatus(ctx context.Context, id string, status int32
 	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
 }
 
+// DecideApproval resolves an approval as UpdateApprovalStatus does and
+// records decidedBy, the person who approved or denied it (approvals.decided_by;
+// empty leaves it NULL, read as the chat's owner).
+func (r *Repo) DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error {
+	now := time.Now()
+	if err := store.DecideApproval(ctx, r.ORM(), id, status, denialReason, actionTaken, metadata, &now, decidedBy); err != nil {
+		return err
+	}
+	approval, err := store.GetApproval(ctx, r.ORM(), id)
+	if err != nil {
+		return err
+	}
+	// Activity may have changed from AWAITING_INPUT → RUNNING
+	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
+}
+
 // ==================== Stub implementations for remaining Repository methods ====================
 
 // These will be implemented as needed - returning clear errors for now

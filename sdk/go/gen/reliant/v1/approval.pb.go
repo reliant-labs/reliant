@@ -380,8 +380,14 @@ type Approval struct {
 	// approval without a grant still resumes the run, but the agent's call is
 	// refused until the person approves it with an emailed code.
 	ChangeApproval *ChangeApprovalCard `protobuf:"bytes,30,opt,name=change_approval,json=changeApproval,proto3,oneof" json:"change_approval,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// DecidedBy is the user id of the person who approved or denied it, when
+	// that was recorded. Unset while pending, when the system resolved it (it
+	// expired, its run ended), for a Reliant Engine end user's decision, and on
+	// an approval decided before this was recorded, which its chat's owner
+	// decided.
+	DecidedBy     *string `protobuf:"bytes,31,opt,name=decided_by,json=decidedBy,proto3,oneof" json:"decided_by,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Approval) Reset() {
@@ -566,6 +572,13 @@ func (x *Approval) GetChangeApproval() *ChangeApprovalCard {
 		return x.ChangeApproval
 	}
 	return nil
+}
+
+func (x *Approval) GetDecidedBy() string {
+	if x != nil && x.DecidedBy != nil {
+		return *x.DecidedBy
+	}
+	return ""
 }
 
 // ConnectionGrantCard is an access request for a grants-mode connection, as
@@ -2217,8 +2230,7 @@ var File_reliant_v1_approval_proto protoreflect.FileDescriptor
 const file_reliant_v1_approval_proto_rawDesc = "" +
 	"\n" +
 	"\x19reliant/v1/approval.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xce\n" +
-	"\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\x81\v\n" +
 	"\bApproval\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\tR\x06chatId\x12=\n" +
@@ -2247,7 +2259,9 @@ const file_reliant_v1_approval_proto_rawDesc = "" +
 	"R\tsecretUse\x88\x01\x01\x12O\n" +
 	"\x10connection_grant\x18\x1b \x01(\v2\x1f.reliant.v1.ConnectionGrantCardH\vR\x0fconnectionGrant\x88\x01\x01\x12I\n" +
 	"\x0esecret_request\x18\x1d \x01(\v2\x1d.reliant.v1.SecretRequestCardH\fR\rsecretRequest\x88\x01\x01\x12L\n" +
-	"\x0fchange_approval\x18\x1e \x01(\v2\x1e.reliant.v1.ChangeApprovalCardH\rR\x0echangeApproval\x88\x01\x01B\x0e\n" +
+	"\x0fchange_approval\x18\x1e \x01(\v2\x1e.reliant.v1.ChangeApprovalCardH\rR\x0echangeApproval\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"decided_by\x18\x1f \x01(\tH\x0eR\tdecidedBy\x88\x01\x01B\x0e\n" +
 	"\f_descriptionB\x10\n" +
 	"\x0e_denial_reasonB\x0e\n" +
 	"\f_resolved_atB\r\n" +
@@ -2261,7 +2275,8 @@ const file_reliant_v1_approval_proto_rawDesc = "" +
 	"\v_secret_useB\x13\n" +
 	"\x11_connection_grantB\x11\n" +
 	"\x0f_secret_requestB\x12\n" +
-	"\x10_change_approvalJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x14\x10\x15J\x04\b\x15\x10\x16J\x04\b\x16\x10\x17R\ttool_nameR\ftool_call_idR\n" +
+	"\x10_change_approvalB\r\n" +
+	"\v_decided_byJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x14\x10\x15J\x04\b\x15\x10\x16J\x04\b\x16\x10\x17R\ttool_nameR\ftool_call_idR\n" +
 	"tool_inputR\x10integration_nameR\x10integration_icon\"\x9a\x03\n" +
 	"\x13ConnectionGrantCard\x12\x1d\n" +
 	"\n" +
