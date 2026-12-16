@@ -72,6 +72,18 @@ func (s TriggerStores) SetTriggerWebhookTokenHash(ctx context.Context, id string
 	return s.triggers.SetTriggerWebhookTokenHash(ctx, id, hash)
 }
 
+func (s TriggerStores) StageTriggerWebhookPendingToken(ctx context.Context, id string, hash, sealed []byte) (bool, error) {
+	return s.triggers.StageTriggerWebhookPendingToken(ctx, id, hash, sealed)
+}
+
+func (s TriggerStores) PromoteTriggerWebhookPendingToken(ctx context.Context, id string, hash []byte) error {
+	return s.triggers.PromoteTriggerWebhookPendingToken(ctx, id, hash)
+}
+
+func (s TriggerStores) GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error) {
+	return s.triggers.GetTriggerWebhookCredentials(ctx, id)
+}
+
 func (s TriggerStores) GetTrigger(ctx context.Context, id string) (*core.Trigger, error) {
 	return s.triggers.GetTrigger(ctx, id)
 }

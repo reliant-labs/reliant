@@ -119,6 +119,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
+	"github.com/reliant-labs/reliant/internal/handlers/wait"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -1039,6 +1040,7 @@ func (g *Graph) newTriggerAlerting() (*triggers.Alerting, error) {
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		Integrations: g.IntegrationSettings(),
 		DB:           g.Database(),
+		Vault:        g.Vault(),
 	})
 }
 
@@ -1230,6 +1232,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineWorkflow:        g.EngineWorkflow(),
 		EngineWebhookEndpoint: g.EngineWebhookEndpoint(),
 		EngineUsage:           g.EngineUsage(),
+		Wait:                  g.Wait(),
 	})
 }
 
@@ -2809,5 +2812,13 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 		Logger: g.Log,
 		Config: g.Cfg,
 		Usage:  g.Engineusage(),
+	})
+}
+
+// newWait constructs the wait handler (internal/handlers/wait).
+func (g *Graph) newWait() (*wait.Service, error) {
+	return wait.New(wait.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
 	})
 }

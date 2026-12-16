@@ -695,6 +695,7 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
               onRetry={oauthAvailability.recheck}
               problem={oauthAvailability.problem}
               stopped={oauthAvailability.stopped}
+              unverified={oauthAvailability.unverified}
               alternative={{
                 label: "Use an API key instead",
                 onClick: () => setSelectedProvider("anthropic"),

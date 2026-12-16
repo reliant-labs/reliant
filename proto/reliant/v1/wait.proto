@@ -1,0 +1,299 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "forge/v1/forge.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// WaitService reads and cancels waits. A wait is a chat parked on a
+// condition by its agent (the wait_for tool): a pull request merged, a tag
+// pushed, checks completed, a time reached. When the condition holds, or at
+// the wait's deadline, the result is delivered into the same chat as a
+// WAIT_RESULT message and the chat's run resumes. Conditions are read-only:
+// they are evaluated with read-only API calls as the chat's owner.
+//
+// Only agents create waits; there is no CreateWait. Access follows the
+// chat: whoever may read a chat may read its waits; its owner or an editor
+// may cancel one. Not part of the public SDK (proto/public-api.txt).
+service WaitService {
+  // ListWaits lists waits newest first: one chat's when chat_id is set, else
+  // the caller's own across their chats.
+  rpc ListWaits(ListWaitsRequest) returns (ListWaitsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetWait returns one wait. NOT_FOUND for a wait whose chat the caller may
+  // not read.
+  rpc GetWait(GetWaitRequest) returns (GetWaitResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // CancelWait cancels an open wait. Nothing is delivered into the chat: the
+  // person who cancelled it is present and can write to the agent.
+  // FAILED_PRECONDITION when the wait is no longer open.
+  rpc CancelWait(CancelWaitRequest) returns (CancelWaitResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "cancel"
+        target: {
+          kind: "wait"
+          id: "wait_id"
+          label: "response.wait.title"
+        }
+      }
+    };
+  }
+}
+
+// WaitState is where a wait is in its lifecycle. Every transition is a
+// compare-and-set: open → resolved → delivered, or open (or resolved) →
+// cancelled.
+enum WaitState {
+  WAIT_STATE_UNSPECIFIED = 0;
+  // Waiting: the conditions are checked on events and polls until they hold
+  // or the deadline passes.
+  WAIT_STATE_OPEN = 1;
+  // Decided (outcome is set); the result is being delivered into the chat.
+  WAIT_STATE_RESOLVED = 2;
+  // The result message is in the chat.
+  WAIT_STATE_DELIVERED = 3;
+  // Cancelled by the agent, a person, or the chat's archiving. Nothing is
+  // delivered.
+  WAIT_STATE_CANCELLED = 4;
+}
+
+// WaitOutcome is how a wait was decided.
+enum WaitOutcome {
+  WAIT_OUTCOME_UNSPECIFIED = 0;
+  // The conditions held (mode any: one; mode all: every one).
+  WAIT_OUTCOME_MET = 1;
+  // The deadline passed first.
+  WAIT_OUTCOME_TIMED_OUT = 2;
+  WAIT_OUTCOME_CANCELLED = 3;
+  // The conditions could not be evaluated (a repository or pull request
+  // gone, repeated hard errors); the reason is in outcome_reason.
+  WAIT_OUTCOME_FAILED = 4;
+}
+
+// WaitMode combines a wait's conditions.
+enum WaitMode {
+  WAIT_MODE_UNSPECIFIED = 0;
+  // Any one condition holding meets the wait.
+  WAIT_MODE_ANY = 1;
+  // Every condition must hold.
+  WAIT_MODE_ALL = 2;
+}
+
+// Wait is one wait, as stored.
+message Wait {
+  // "w_" + uuid.
+  string id = 1;
+  string chat_id = 2;
+  // The chat's main thread, which resumes.
+  string thread_id = 3;
+  // The wait_for tool call that registered the wait.
+  string tool_call_id = 4;
+  // The chat's owner at registration; every condition is read as them.
+  string user_id = 5;
+  string org_id = 6;
+  // A short label for the UI.
+  string title = 7;
+  WaitMode mode = 8;
+  // The conditions, normalized at registration (repository ids resolved,
+  // durations turned into times).
+  repeated WaitCondition conditions = 9;
+  // Per condition, in the order of conditions: whether it holds as last
+  // checked, and why.
+  repeated WaitLeafStatus leaf_status = 10;
+  // The agent's note to itself, shown back with the result.
+  string resume_note = 11;
+  google.protobuf.Timestamp deadline = 12;
+  WaitState state = 13;
+  // Unset while open.
+  WaitOutcome outcome = 14;
+  // A sentence on the outcome: a failure's or a cancel's reason.
+  string outcome_reason = 15;
+  // Who cancelled: "agent", "user" or "chat_archived". Empty otherwise.
+  string cancelled_by = 16;
+  // When the wait is next checked; unset once it is no longer open.
+  google.protobuf.Timestamp next_check_at = 17;
+  int32 check_count = 18;
+  google.protobuf.Timestamp last_checked_at = 19;
+  string last_error = 20;
+  // Why checking is impaired, e.g. "github_reconnect_needed". Empty when
+  // checking works.
+  string degraded = 21;
+  google.protobuf.Timestamp created_at = 22;
+  google.protobuf.Timestamp resolved_at = 23;
+  google.protobuf.Timestamp delivered_at = 24;
+  // The chat message the result was delivered as.
+  string delivered_message_id = 25;
+}
+
+// WaitCondition is one condition of a wait. New kinds are added as new
+// oneof members.
+message WaitCondition {
+  oneof kind {
+    GitHubPullRequestCondition github_pull_request = 1;
+    GitHubPushCondition github_push = 2;
+    GitHubChecksCondition github_checks = 3;
+    GitHubTagContainsCondition github_tag_contains = 4;
+    ReleaseContainsCondition release_contains = 5;
+    TimeAtCondition time_at = 6;
+  }
+}
+
+// GitHubPullRequestCondition holds when a pull request reaches a state.
+message GitHubPullRequestCondition {
+  enum Until {
+    UNTIL_UNSPECIFIED = 0;
+    // Merged.
+    UNTIL_MERGED = 1;
+    // Closed, merged or not.
+    UNTIL_CLOSED = 2;
+    // The label is on the pull request.
+    UNTIL_LABELED = 3;
+    // The latest review of some reviewer matches review_state.
+    UNTIL_REVIEW = 4;
+  }
+  enum ReviewState {
+    REVIEW_STATE_UNSPECIFIED = 0;
+    REVIEW_STATE_APPROVED = 1;
+    REVIEW_STATE_CHANGES_REQUESTED = 2;
+    // Any review submitted after the wait was registered.
+    REVIEW_STATE_ANY = 3;
+  }
+  // owner/name.
+  string repository = 1;
+  // The provider's repository id, resolved at registration (rename-safe).
+  string repository_id = 2;
+  int32 number = 3;
+  Until until = 4;
+  // For UNTIL_LABELED.
+  string label = 5;
+  // For UNTIL_REVIEW.
+  ReviewState review_state = 6;
+}
+
+// GitHubPushCondition holds when a ref matching a glob is created or moves
+// (a new tag, a branch pushed).
+message GitHubPushCondition {
+  // owner/name.
+  string repository = 1;
+  string repository_id = 2;
+  // A glob on the full ref, e.g. "refs/tags/v1.*" (only * and ?).
+  string ref = 3;
+}
+
+// GitHubChecksCondition holds when every check suite on a commit has
+// completed with a matching conclusion.
+message GitHubChecksCondition {
+  enum Conclusion {
+    CONCLUSION_UNSPECIFIED = 0;
+    // Every suite succeeded (success, neutral or skipped).
+    CONCLUSION_SUCCESS = 1;
+    // Some suite failed, timed out or was cancelled.
+    CONCLUSION_FAILURE = 2;
+    // Every suite completed, whatever its conclusion.
+    CONCLUSION_COMPLETED = 3;
+  }
+  // owner/name.
+  string repository = 1;
+  string repository_id = 2;
+  oneof target {
+    // A commit sha.
+    string sha = 3;
+    // A pull request, whose current head is checked each time.
+    int32 pull_number = 4;
+  }
+  Conclusion conclusion = 5;
+}
+
+// GitHubTagContainsCondition holds when some tag matching a glob contains a
+// commit.
+message GitHubTagContainsCondition {
+  // owner/name.
+  string repository = 1;
+  string repository_id = 2;
+  oneof target {
+    // A commit sha.
+    string commit = 3;
+    // A pull request: its merge commit once merged; unmet until then.
+    int32 pull_number = 4;
+  }
+  // A glob on the tag name, e.g. "v*" (only * and ?).
+  string tag = 5;
+}
+
+// ReleaseContainsCondition holds when an app's current release in an
+// environment contains a commit. Not supported yet: a wait naming it is
+// refused at registration until the control plane's release read ships.
+message ReleaseContainsCondition {
+  string app = 1;
+  string env = 2;
+  oneof target {
+    // A commit sha.
+    string commit = 3;
+    // A pull request (in repository): its merge commit once merged.
+    int32 pull_number = 4;
+  }
+  // owner/name, for pull_number and the containment check.
+  string repository = 5;
+  string repository_id = 6;
+}
+
+// TimeAtCondition holds from a time on. A duration given to wait_for is
+// stored as the time it ends.
+message TimeAtCondition {
+  google.protobuf.Timestamp at = 1;
+}
+
+// WaitLeafStatus is one condition's state as last checked.
+message WaitLeafStatus {
+  // The condition's index in Wait.conditions.
+  int32 index = 1;
+  bool met = 2;
+  // What was observed, formatted by the server (a merge commit, a tag, a
+  // conclusion, a time). Never pull request titles or bodies.
+  map<string, string> evidence = 3;
+  string last_error = 4;
+  google.protobuf.Timestamp checked_at = 5;
+}
+
+message ListWaitsRequest {
+  // One chat's waits. Unset: the caller's own waits across their chats.
+  optional string chat_id = 1;
+  // Narrows to these states. Empty: every state.
+  repeated WaitState states = 2;
+  // At most 200; 0 is 50.
+  int32 page_size = 3;
+  // A previous response's next_page_token.
+  string page_token = 4;
+}
+
+message ListWaitsResponse {
+  repeated Wait waits = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message GetWaitRequest {
+  string wait_id = 1;
+}
+
+message GetWaitResponse {
+  Wait wait = 1;
+}
+
+message CancelWaitRequest {
+  string wait_id = 1;
+  // Why, kept on the wait.
+  string reason = 2;
+}
+
+message CancelWaitResponse {
+  Wait wait = 1;
+}

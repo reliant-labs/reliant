@@ -148,6 +148,7 @@
         "UserRoutes",
         "UserUpdateHub",
         "Vault",
+        "Wait",
         "Webhookout",
         "Workflow",
         "WorkflowReconciler",
@@ -519,6 +520,13 @@
         {
           "component": "Usage",
           "service": "reliant.v1.UsageService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "Wait",
+          "service": "reliant.v1.WaitService",
           "route_set": "UserRoutes",
           "audience": "user",
           "resolution": "declared_route_set"
@@ -7476,6 +7484,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [
@@ -15034,7 +15047,8 @@
             "AGENT_MESSAGE_KIND_CANCELLED",
             "AGENT_MESSAGE_KIND_FAILED",
             "AGENT_MESSAGE_KIND_HUMAN_MESSAGE",
-            "AGENT_MESSAGE_KIND_RUN_MESSAGE"
+            "AGENT_MESSAGE_KIND_RUN_MESSAGE",
+            "AGENT_MESSAGE_KIND_WAIT_RESULT"
           ],
           "reliant.v1.ChatActivity": [
             "CHAT_ACTIVITY_IDLE",
@@ -15168,7 +15182,8 @@
             3,
             4,
             5,
-            6
+            6,
+            7
           ],
           "reliant.v1.ChatActivity": [
             0,
@@ -50034,7 +50049,8 @@
             "AGENT_MESSAGE_KIND_CANCELLED",
             "AGENT_MESSAGE_KIND_FAILED",
             "AGENT_MESSAGE_KIND_HUMAN_MESSAGE",
-            "AGENT_MESSAGE_KIND_RUN_MESSAGE"
+            "AGENT_MESSAGE_KIND_RUN_MESSAGE",
+            "AGENT_MESSAGE_KIND_WAIT_RESULT"
           ],
           "reliant.v1.ContentBlockType": [
             "CONTENT_BLOCK_TYPE_UNSPECIFIED",
@@ -50090,7 +50106,8 @@
             3,
             4,
             5,
-            6
+            6,
+            7
           ],
           "reliant.v1.ContentBlockType": [
             0,
@@ -72481,7 +72498,8 @@
             "AGENT_MESSAGE_KIND_CANCELLED",
             "AGENT_MESSAGE_KIND_FAILED",
             "AGENT_MESSAGE_KIND_HUMAN_MESSAGE",
-            "AGENT_MESSAGE_KIND_RUN_MESSAGE"
+            "AGENT_MESSAGE_KIND_RUN_MESSAGE",
+            "AGENT_MESSAGE_KIND_WAIT_RESULT"
           ],
           "reliant.v1.ChatActivity": [
             "CHAT_ACTIVITY_IDLE",
@@ -72625,7 +72643,8 @@
             3,
             4,
             5,
-            6
+            6,
+            7
           ],
           "reliant.v1.ChatActivity": [
             0,
@@ -76241,6 +76260,10 @@
             {
               "name": "drains_on_restart_request",
               "kind": "bool"
+            },
+            {
+              "name": "machine_fingerprint",
+              "kind": "string"
             }
           ],
           "reliant.v1.DaemonUpgradeStatus": [
@@ -80157,6 +80180,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [
@@ -80915,6 +80943,683 @@
           "reliant.v1.LLMUsageGroupBy": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "LLMUsageGroupBy"
+          }
+        }
+      }
+    },
+    {
+      "name": "reliant.v1.WaitService",
+      "proto_file": "reliant/v1/wait.proto",
+      "methods": [
+        {
+          "id": "reliant.v1.WaitService/CancelWait",
+          "name": "CancelWait",
+          "input": "reliant.v1.CancelWaitRequest",
+          "output": "reliant.v1.CancelWaitResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WaitService/GetWait",
+          "name": "GetWait",
+          "input": "reliant.v1.GetWaitRequest",
+          "output": "reliant.v1.GetWaitResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WaitService/ListWaits",
+          "name": "ListWaits",
+          "input": "reliant.v1.ListWaitsRequest",
+          "output": "reliant.v1.ListWaitsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "WaitService",
+        "Package": "reliant.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/v1",
+        "PkgName": "reliantv1",
+        "Methods": [
+          {
+            "Name": "ListWaits",
+            "InputType": "ListWaitsRequest",
+            "OutputType": "ListWaitsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListWaitsRequest",
+            "OutputTypeFQ": "reliant.v1.ListWaitsResponse",
+            "InputProtoFile": "reliant/v1/wait.proto",
+            "OutputProtoFile": "reliant/v1/wait.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListWaits lists waits newest first: one chat's when chat_id is set, else\nthe caller's own across their chats."
+          },
+          {
+            "Name": "GetWait",
+            "InputType": "GetWaitRequest",
+            "OutputType": "GetWaitResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetWaitRequest",
+            "OutputTypeFQ": "reliant.v1.GetWaitResponse",
+            "InputProtoFile": "reliant/v1/wait.proto",
+            "OutputProtoFile": "reliant/v1/wait.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetWait returns one wait. NOT_FOUND for a wait whose chat the caller may\nnot read."
+          },
+          {
+            "Name": "CancelWait",
+            "InputType": "CancelWaitRequest",
+            "OutputType": "CancelWaitResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CancelWaitRequest",
+            "OutputTypeFQ": "reliant.v1.CancelWaitResponse",
+            "InputProtoFile": "reliant/v1/wait.proto",
+            "OutputProtoFile": "reliant/v1/wait.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "cancel",
+              "TargetKind": "wait",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CancelWait cancels an open wait. Nothing is delivered into the chat: the\nperson who cancelled it is present and can write to the agent.\nFAILED_PRECONDITION when the wait is no longer open."
+          }
+        ],
+        "ProtoFile": "reliant/v1/wait.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "CancelWaitRequest": [
+            {
+              "Name": "wait_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "CancelWaitResponse": [
+            {
+              "Name": "wait",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Wait"
+            }
+          ],
+          "GetWaitRequest": [
+            {
+              "Name": "wait_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetWaitResponse": [
+            {
+              "Name": "wait",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Wait"
+            }
+          ],
+          "ListWaitsRequest": [
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "states",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListWaitsResponse": [
+            {
+              "Name": "waits",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Wait"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.v1.CancelWaitRequest": [
+            {
+              "name": "wait_id",
+              "kind": "string"
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.CancelWaitResponse": [
+            {
+              "name": "wait",
+              "kind": "message",
+              "type_name": "reliant.v1.Wait"
+            }
+          ],
+          "reliant.v1.GetWaitRequest": [
+            {
+              "name": "wait_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GetWaitResponse": [
+            {
+              "name": "wait",
+              "kind": "message",
+              "type_name": "reliant.v1.Wait"
+            }
+          ],
+          "reliant.v1.GitHubChecksCondition": [
+            {
+              "name": "repository",
+              "kind": "string"
+            },
+            {
+              "name": "repository_id",
+              "kind": "string"
+            },
+            {
+              "name": "sha",
+              "kind": "string",
+              "oneof": "target"
+            },
+            {
+              "name": "pull_number",
+              "kind": "int32",
+              "oneof": "target"
+            },
+            {
+              "name": "conclusion",
+              "kind": "enum",
+              "type_name": "reliant.v1.GitHubChecksCondition.Conclusion"
+            }
+          ],
+          "reliant.v1.GitHubPullRequestCondition": [
+            {
+              "name": "repository",
+              "kind": "string"
+            },
+            {
+              "name": "repository_id",
+              "kind": "string"
+            },
+            {
+              "name": "number",
+              "kind": "int32"
+            },
+            {
+              "name": "until",
+              "kind": "enum",
+              "type_name": "reliant.v1.GitHubPullRequestCondition.Until"
+            },
+            {
+              "name": "label",
+              "kind": "string"
+            },
+            {
+              "name": "review_state",
+              "kind": "enum",
+              "type_name": "reliant.v1.GitHubPullRequestCondition.ReviewState"
+            }
+          ],
+          "reliant.v1.GitHubPushCondition": [
+            {
+              "name": "repository",
+              "kind": "string"
+            },
+            {
+              "name": "repository_id",
+              "kind": "string"
+            },
+            {
+              "name": "ref",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GitHubTagContainsCondition": [
+            {
+              "name": "repository",
+              "kind": "string"
+            },
+            {
+              "name": "repository_id",
+              "kind": "string"
+            },
+            {
+              "name": "commit",
+              "kind": "string",
+              "oneof": "target"
+            },
+            {
+              "name": "pull_number",
+              "kind": "int32",
+              "oneof": "target"
+            },
+            {
+              "name": "tag",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListWaitsRequest": [
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "states",
+              "kind": "enum",
+              "type_name": "reliant.v1.WaitState",
+              "repeated": true
+            },
+            {
+              "name": "page_size",
+              "kind": "int32"
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListWaitsResponse": [
+            {
+              "name": "waits",
+              "kind": "message",
+              "type_name": "reliant.v1.Wait",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ReleaseContainsCondition": [
+            {
+              "name": "app",
+              "kind": "string"
+            },
+            {
+              "name": "env",
+              "kind": "string"
+            },
+            {
+              "name": "commit",
+              "kind": "string",
+              "oneof": "target"
+            },
+            {
+              "name": "pull_number",
+              "kind": "int32",
+              "oneof": "target"
+            },
+            {
+              "name": "repository",
+              "kind": "string"
+            },
+            {
+              "name": "repository_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.TimeAtCondition": [
+            {
+              "name": "at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.Wait": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "thread_id",
+              "kind": "string"
+            },
+            {
+              "name": "tool_call_id",
+              "kind": "string"
+            },
+            {
+              "name": "user_id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "mode",
+              "kind": "enum",
+              "type_name": "reliant.v1.WaitMode"
+            },
+            {
+              "name": "conditions",
+              "kind": "message",
+              "type_name": "reliant.v1.WaitCondition",
+              "repeated": true
+            },
+            {
+              "name": "leaf_status",
+              "kind": "message",
+              "type_name": "reliant.v1.WaitLeafStatus",
+              "repeated": true
+            },
+            {
+              "name": "resume_note",
+              "kind": "string"
+            },
+            {
+              "name": "deadline",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "state",
+              "kind": "enum",
+              "type_name": "reliant.v1.WaitState"
+            },
+            {
+              "name": "outcome",
+              "kind": "enum",
+              "type_name": "reliant.v1.WaitOutcome"
+            },
+            {
+              "name": "outcome_reason",
+              "kind": "string"
+            },
+            {
+              "name": "cancelled_by",
+              "kind": "string"
+            },
+            {
+              "name": "next_check_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "check_count",
+              "kind": "int32"
+            },
+            {
+              "name": "last_checked_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "last_error",
+              "kind": "string"
+            },
+            {
+              "name": "degraded",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "resolved_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "delivered_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "delivered_message_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.WaitCondition": [
+            {
+              "name": "github_pull_request",
+              "kind": "message",
+              "type_name": "reliant.v1.GitHubPullRequestCondition",
+              "oneof": "kind"
+            },
+            {
+              "name": "github_push",
+              "kind": "message",
+              "type_name": "reliant.v1.GitHubPushCondition",
+              "oneof": "kind"
+            },
+            {
+              "name": "github_checks",
+              "kind": "message",
+              "type_name": "reliant.v1.GitHubChecksCondition",
+              "oneof": "kind"
+            },
+            {
+              "name": "github_tag_contains",
+              "kind": "message",
+              "type_name": "reliant.v1.GitHubTagContainsCondition",
+              "oneof": "kind"
+            },
+            {
+              "name": "release_contains",
+              "kind": "message",
+              "type_name": "reliant.v1.ReleaseContainsCondition",
+              "oneof": "kind"
+            },
+            {
+              "name": "time_at",
+              "kind": "message",
+              "type_name": "reliant.v1.TimeAtCondition",
+              "oneof": "kind"
+            }
+          ],
+          "reliant.v1.WaitLeafStatus": [
+            {
+              "name": "index",
+              "kind": "int32"
+            },
+            {
+              "name": "met",
+              "kind": "bool"
+            },
+            {
+              "name": "evidence",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            },
+            {
+              "name": "last_error",
+              "kind": "string"
+            },
+            {
+              "name": "checked_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.v1.CancelWaitRequest": "reliant/v1/wait.proto",
+          "reliant.v1.CancelWaitResponse": "reliant/v1/wait.proto",
+          "reliant.v1.GetWaitRequest": "reliant/v1/wait.proto",
+          "reliant.v1.GetWaitResponse": "reliant/v1/wait.proto",
+          "reliant.v1.GitHubChecksCondition": "reliant/v1/wait.proto",
+          "reliant.v1.GitHubPullRequestCondition": "reliant/v1/wait.proto",
+          "reliant.v1.GitHubPushCondition": "reliant/v1/wait.proto",
+          "reliant.v1.GitHubTagContainsCondition": "reliant/v1/wait.proto",
+          "reliant.v1.ListWaitsRequest": "reliant/v1/wait.proto",
+          "reliant.v1.ListWaitsResponse": "reliant/v1/wait.proto",
+          "reliant.v1.ReleaseContainsCondition": "reliant/v1/wait.proto",
+          "reliant.v1.TimeAtCondition": "reliant/v1/wait.proto",
+          "reliant.v1.Wait": "reliant/v1/wait.proto",
+          "reliant.v1.WaitCondition": "reliant/v1/wait.proto",
+          "reliant.v1.WaitLeafStatus": "reliant/v1/wait.proto"
+        },
+        "Enums": {
+          "reliant.v1.GitHubChecksCondition.Conclusion": [
+            "CONCLUSION_UNSPECIFIED",
+            "CONCLUSION_SUCCESS",
+            "CONCLUSION_FAILURE",
+            "CONCLUSION_COMPLETED"
+          ],
+          "reliant.v1.GitHubPullRequestCondition.ReviewState": [
+            "REVIEW_STATE_UNSPECIFIED",
+            "REVIEW_STATE_APPROVED",
+            "REVIEW_STATE_CHANGES_REQUESTED",
+            "REVIEW_STATE_ANY"
+          ],
+          "reliant.v1.GitHubPullRequestCondition.Until": [
+            "UNTIL_UNSPECIFIED",
+            "UNTIL_MERGED",
+            "UNTIL_CLOSED",
+            "UNTIL_LABELED",
+            "UNTIL_REVIEW"
+          ],
+          "reliant.v1.WaitMode": [
+            "WAIT_MODE_UNSPECIFIED",
+            "WAIT_MODE_ANY",
+            "WAIT_MODE_ALL"
+          ],
+          "reliant.v1.WaitOutcome": [
+            "WAIT_OUTCOME_UNSPECIFIED",
+            "WAIT_OUTCOME_MET",
+            "WAIT_OUTCOME_TIMED_OUT",
+            "WAIT_OUTCOME_CANCELLED",
+            "WAIT_OUTCOME_FAILED"
+          ],
+          "reliant.v1.WaitState": [
+            "WAIT_STATE_UNSPECIFIED",
+            "WAIT_STATE_OPEN",
+            "WAIT_STATE_RESOLVED",
+            "WAIT_STATE_DELIVERED",
+            "WAIT_STATE_CANCELLED"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.GitHubChecksCondition.Conclusion": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.GitHubPullRequestCondition.ReviewState": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.GitHubPullRequestCondition.Until": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.WaitMode": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.WaitOutcome": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.WaitState": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.GitHubChecksCondition.Conclusion": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GitHubChecksCondition_Conclusion"
+          },
+          "reliant.v1.GitHubPullRequestCondition.ReviewState": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GitHubPullRequestCondition_ReviewState"
+          },
+          "reliant.v1.GitHubPullRequestCondition.Until": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GitHubPullRequestCondition_Until"
+          },
+          "reliant.v1.WaitMode": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WaitMode"
+          },
+          "reliant.v1.WaitOutcome": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WaitOutcome"
+          },
+          "reliant.v1.WaitState": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WaitState"
           }
         }
       }
@@ -84763,6 +85468,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.Workflow": [
@@ -91389,6 +92099,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "Wait",
+      "name": "Wait",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/wait.Service",
+      "source": {
+        "path": "internal/handlers/wait/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "WebhookRelay",
       "name": "WebhookRelay",
       "kind": "provider",
@@ -97117,6 +97839,19 @@
       "candidates": [],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerAlerting",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
       ],
       "resolution": "composition_expression"
     },
