@@ -332,6 +332,39 @@ func TestChatBranches_ASubAgentInAnAttachedProjectsWorktreeRunsThere(t *testing.
 	assert.Empty(t, executor.requests)
 }
 
+func TestChatBranches_ASubAgentInAnAttachedProjectsMainRunsThere(t *testing.T) {
+	t.Parallel()
+	f, machine := branchGroupChat(t)
+	ctx := context.Background()
+	branch := f.worktreeOf(t, f.api.ID, "feature", "feat/api", t.TempDir())
+	_, err := store.BindChatBranch(ctx, f.h.Repo().ORM(), f.chat, f.api.ID, branch.ID, "")
+	require.NoError(t, err)
+	main := &db.Worktree{ID: uuid.NewString(), Name: "main", Path: f.apiDir, Branch: "main", ProjectID: f.api.ID, Status: 1, IsMain: true,
+		CreatedAt: branch.CreatedAt, UpdatedAt: branch.UpdatedAt, LastActive: branch.LastActive}
+	require.NoError(t, f.h.Repo().CreateWorktree(ctx, main))
+	out := f.spawnIn(t, "main", "api")
+	require.Empty(t, out.Refusal)
+	require.Equal(t, main.ID, f.threadWorktree(t, out.ThreadID))
+
+	f.h.CreateTestUserMessage(ctx, f.chat, out.ThreadID)
+	driver := runChatProjectsThreadTurn(t, f.h, f.chat, out.ThreadID, true, machine)
+	assert.Contains(t, driver.prompts[0], "Your working directory is: "+f.apiDir)
+	assert.NotContains(t, driver.prompts[0], "Your working directory is: "+branch.Path)
+
+	executor := &daemonLikeExecutor{}
+	results := f.runAs(t, machine, executor, out.ThreadID,
+		toolCall(tools.ShellToolName, `{"command":"ls","project":"api"}`))
+	require.False(t, results[0].IsError, results[0].Content)
+	require.NotEmpty(t, executor.ensures)
+	assert.Equal(t, f.apiDir, executor.ensures[0].Path, "batch preflight checks the home project's main checkout")
+	require.Len(t, executor.requests, 1)
+	assert.Equal(t, f.api.ID, executor.requests[0].ProjectID)
+	assert.Equal(t, f.apiDir, executor.requests[0].ProjectPath)
+	assert.Equal(t, f.apiDir, executor.requests[0].WorktreePath, "the named call ignores the chat-bound branch")
+	assert.Equal(t, main.ID, executor.requests[0].WorktreeID)
+	assert.Equal(t, branch.ID, f.attachedBinding(t, f.api.ID), "the chat keeps its branch")
+}
+
 // A sub-agent at home in an attached project is told its working directory
 // is that project's workspace, and where the primary is.
 func TestChatProjectsNote_ASubAgentAtHomeInAnAttachedProject(t *testing.T) {

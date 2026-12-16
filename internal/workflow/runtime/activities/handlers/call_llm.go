@@ -1485,6 +1485,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	var threadBoundToMain bool
 	var effectiveWorktree *string
 	var worktreeThreadBound bool
+	chatPrimary := project
 	if !chat.GeneralChat {
 		effectiveWorktree, worktreeThreadBound, err = effectiveWorktreeID(ctx, a.repo, chat, thread)
 		if err != nil {
@@ -1495,6 +1496,13 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		worktree, err := a.repo.GetWorktree(ctx, *effectiveWorktree)
 		if err != nil {
 			return nil, fmt.Errorf("failed to load worktree %s for chat %s thread %s: %w", *effectiveWorktree, chat.ID, thread, err)
+		}
+		// Resolve the thread's home before main clears branch routing state:
+		// an attached project's main row still belongs to that project.
+		if worktreeThreadBound {
+			if home := threadHome(ctx, a.repo, chat, project, worktree.ID); home != nil {
+				project = home
+			}
 		}
 		// The main worktree row mirrors projects.path, the creating
 		// machine's: the main checkout is resolved on this turn's machine.
@@ -1507,15 +1515,6 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			if worktree.DaemonID != nil {
 				worktreeDaemonID = *worktree.DaemonID
 			}
-		}
-	}
-	// A group chat's thread bound to a worktree of an attached project
-	// works as that project's (threadHome): its checkout, configuration and
-	// repos, as execute_tools runs its calls. chatPrimary stays the chat's.
-	chatPrimary := project
-	if worktreeThreadBound && worktreePath != "" {
-		if home := threadHome(ctx, a.repo, chat, project, *effectiveWorktree); home != nil {
-			project = home
 		}
 	}
 

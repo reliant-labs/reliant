@@ -180,7 +180,7 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 	}
 	tec.worktree = wt
 	tec.worktreeThreadBound = threadBound
-	if threadBound && wt.Path != "" {
+	if threadBound {
 		// A group chat's thread bound to a worktree of an attached project
 		// works as that project's: its checkout, repos and machine
 		// (threadHome). The chat's primary is still its primary.
