@@ -19,7 +19,8 @@
 -- A failed or interrupted build leaves an INVALID index. A duplicate written
 -- by the previous release between 20261216214212 and this build fails it:
 -- drop the index with DROP INDEX CONCURRENTLY gtm_contacts_org_id_source_ref_key,
--- run 20261216214212's UPDATE again (it marks only the later rows of a
--- shared key), and redeploy.
+-- run 20261216214212's DO block again as a top-level statement (not inside
+-- a transaction; it commits each bounded batch), and redeploy. It marks only
+-- the later rows of a shared key and skips already marked rows.
 -- Rollback: keep the index; the previous release's writes satisfy it.
 CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS gtm_contacts_org_id_source_ref_key ON gtm_contacts (org_id, source, source_ref) WHERE source_ref <> '' AND source_ref_duplicate_of IS NULL;

@@ -13,6 +13,8 @@
  *   ListFlakyTests   tests that are, or were, flaky; paged
  *   GetTest          one test's outcomes, events and failure signatures
  *   GetTestPortfolio several projects' health at once, and the server's totals
+ *   GetTestCost      where CI time goes: lanes and tests by their share of it
+ *                    (described by hand until vendored: costService.ts)
  *
  * Each is one call over the generated client (proto-vendor/controlplane,
  * services/tests/v1), mapped by wire.ts. A control plane that does not serve
@@ -28,8 +30,10 @@ import { transport as appTransport } from "@/lib/connect";
 
 import { getControlPlaneClient } from "../client";
 import { CONTROL_PLANE_API_URL } from "../config";
+import { TestsCostService } from "./costService";
 import type {
   CallOptions,
+  CostRequest,
   CoverageRequest,
   CoverageTree,
   FileCoverage,
@@ -47,9 +51,12 @@ import type {
   TestRequest,
   TestRunDetail,
   TestRunPage,
+  TestCostReport,
   TestSummary,
 } from "./types";
 import {
+  costOf,
+  costRequest,
   coverageRequest,
   coverageTreeOf,
   fileCoverageOf,
@@ -76,10 +83,14 @@ import {
  * needs no control plane; none, or the app's, is today's client.
  */
 function client(transport?: Transport): Client<typeof TestsService> {
+  return clientOf(TestsService, transport);
+}
+
+function clientOf<S extends typeof TestsService | typeof TestsCostService>(service: S, transport?: Transport): Client<S> {
   const scoped = transport !== undefined && transport !== appTransport;
   // Without a control plane there is no service to ask: the same answer as one without it.
   if (!scoped && !CONTROL_PLANE_API_URL) throw new ConnectError("no control plane is configured", Code.Unimplemented);
-  return getControlPlaneClient(TestsService, transport);
+  return getControlPlaneClient(service, transport);
 }
 
 export async function getTestSummary(req: SummaryRequest, opts?: CallOptions, transport?: Transport): Promise<TestSummary> {
@@ -121,4 +132,14 @@ export async function getTest(req: TestRequest, opts?: CallOptions, transport?: 
  */
 export async function getTestPortfolio(req: PortfolioRequest, opts?: CallOptions, transport?: Transport): Promise<TestPortfolio> {
   return portfolioOf(await client(transport).getTestPortfolio(portfolioRequest(req), opts));
+}
+
+/**
+ * Where CI time went over a window: lanes and tests ranked by their share of
+ * it, and the costly ones that caught nothing. A control plane that does not
+ * advertise "test-cost" (GetCapabilities.test_features) answers Unimplemented:
+ * the Cost page reads that as "does not rank CI cost yet".
+ */
+export async function getTestCost(req: CostRequest, opts?: CallOptions, transport?: Transport): Promise<TestCostReport> {
+  return costOf(await clientOf(TestsCostService, transport).getTestCost(costRequest(req), opts));
 }

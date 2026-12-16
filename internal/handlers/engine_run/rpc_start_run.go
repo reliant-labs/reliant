@@ -67,6 +67,9 @@ func (s *Service) StartRun(
 		}
 		endUserID = eu.ID
 	}
+	// Resolve mutable catalog and project state only in Prepare, after
+	// idempotency replay/conflict resolution. A replay must not depend on
+	// whether the published workflow is still available.
 	start := &reliantv1.StartRunRequest{
 		Workflow:       req.Msg.GetWorkflow(),
 		Inputs:         req.Msg.GetInputs(),

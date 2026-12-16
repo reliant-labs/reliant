@@ -100,4 +100,13 @@ type MachinePoolMemberRow struct {
 	// placement (RunMachinePlacement), counted once per chat. Read for a
 	// labels placement (no pool), it is every pool's live runs there.
 	LiveRuns int
+	// MachineLiveRuns is every live run on this machine however it got
+	// there: pinned to it by id, placed by any pool or by labels, or opened
+	// there. It is the load placement balances and max_runs_per_member
+	// bounds.
+	MachineLiveRuns int
+	// CPUs is the CPU count the machine's daemon last reported (its
+	// heartbeat's machine stats: the cgroup CPU quota, or nproc); 0 when it
+	// is not attached or reported none.
+	CPUs float64
 }

@@ -133,6 +133,13 @@ func (a *InvokeToolActivity) WithChatProjects(l ChatProjectLister) *InvokeToolAc
 	return a
 }
 
+// WithChatBranches gives the tool-execution path what makes a group chat's
+// branch workspaces on demand (ExecuteToolsActivity.WithChatBranches).
+func (a *InvokeToolActivity) WithChatBranches(s ChatBranchStore) *InvokeToolActivity {
+	a.executeTools.WithChatBranches(s)
+	return a
+}
+
 // WithToolUsage gives the tool-execution path the tool usage ledger; see
 // ExecuteToolsActivity.WithToolUsage.
 func (a *InvokeToolActivity) WithToolUsage(r ToolUsageRecorder) *InvokeToolActivity {

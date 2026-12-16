@@ -2,7 +2,6 @@
 package db
 
 import (
-	"context"
 	"database/sql"
 	"io/fs"
 	"path"
@@ -84,13 +83,36 @@ func TestMigrate_GtmContactsSourceRefMarksAreIdempotent(t *testing.T) {
 	require.NoError(t, err)
 	body, err := fs.ReadFile(forgedb.Source(), path.Join(forgedb.SourceDir, "20261216214212_gtm_contacts_source_ref_mark_duplicates.up.sql"))
 	require.NoError(t, err)
+	// More than two batches, all sharing a key whose oldest row sorts LAST
+	// by id: winners must not depend on batch boundaries or prior marks.
+	_, err = raw.Exec(`INSERT INTO gtm_contacts (id, org_id, name, source, source_ref, created_by, updated_by, created_at)
+		SELECT 'batch-' || lpad(n::text, 4, '0'), 'org-b', 'Batch', 'GTM_PROSPECT_SOURCE_APOLLO', 'shared', 'u', 'u',
+			CASE WHEN n = 1101 THEN '2026-01-01'::timestamptz ELSE '2026-01-02'::timestamptz END
+		FROM generate_series(1, 1101) n`)
+	require.NoError(t, err)
+	// Capture the modifying transaction: distinct xids prove commits happened
+	// between batches, rather than merely limiting statements within one tx.
+	_, err = raw.Exec(`CREATE TABLE backfill_updates (id text, xid bigint);
+		CREATE FUNCTION record_backfill_update() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN INSERT INTO backfill_updates VALUES (NEW.id, txid_current()); RETURN NEW; END $$;
+		CREATE TRIGGER record_backfill_update AFTER UPDATE ON gtm_contacts
+		FOR EACH ROW EXECUTE FUNCTION record_backfill_update()`)
+	require.NoError(t, err)
 	for range 2 {
-		tx, err := raw.BeginTx(context.Background(), nil)
+		_, err = raw.Exec(string(body)) // top-level, just like the migrator
 		require.NoError(t, err)
-		_, err = tx.Exec(string(body))
-		require.NoError(t, err)
-		require.NoError(t, tx.Commit())
 	}
+	var marked, transactions, largestBatch int
+	require.NoError(t, raw.QueryRow(`SELECT count(*) FROM gtm_contacts
+		WHERE org_id = 'org-b' AND source_ref_duplicate_of = 'batch-1101'`).Scan(&marked))
+	assert.Equal(t, 1100, marked)
+	require.NoError(t, raw.QueryRow(`SELECT count(*), max(n) FROM
+		(SELECT xid, count(*) n FROM backfill_updates GROUP BY xid) batches`).Scan(&transactions, &largestBatch))
+	assert.GreaterOrEqual(t, transactions, 3)
+	assert.LessOrEqual(t, largestBatch, 500)
+	var updates int
+	require.NoError(t, raw.QueryRow(`SELECT count(*) FROM backfill_updates`).Scan(&updates))
+	assert.Equal(t, 1101, updates, "retry must not update previously marked rows")
 	var of sql.NullString
 	require.NoError(t, raw.QueryRow(`SELECT source_ref_duplicate_of FROM gtm_contacts WHERE id = 'c-2'`).Scan(&of))
 	assert.Equal(t, "c-1", of.String)

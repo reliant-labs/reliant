@@ -16,9 +16,18 @@ type ChatProject struct {
 	// installed checkout of the project when the project was attached. nil
 	// once that machine is deleted. Tool calls resolve the checkout on the
 	// machine they run on, which today must be the chat's own.
-	DaemonID  *string   `json:"daemon_id,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	DaemonID *string `json:"daemon_id,omitempty"`
+	// WorktreeID is the branch workspace (a worktree of this project) the
+	// chat works in for it, nil for its main checkout. A group chat makes one
+	// on its first edit in the project once it works on branches; the
+	// primary's is Chat.WorktreeID.
+	WorktreeID *string   `json:"worktree_id,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
 }
+
+// ErrChatProjectNotFound is a binding for a project that is neither the
+// chat's primary nor attached to it.
+var ErrChatProjectNotFound = errors.New("the project is not one of the chat's projects")
 
 // MaxChatProjects is how many projects may be attached to one chat, beside
 // its primary.
