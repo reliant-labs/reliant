@@ -255,6 +255,15 @@ func TestPopulateSaveMessageResolved_ScalarFieldsStillWork(t *testing.T) {
 // Integration test: simulate the auditing agent save_approved_response flow
 // ---------------------------------------------------------------------------
 
+func TestPopulateExecuteToolsResolved_PreservesAdvertisedDirectory(t *testing.T) {
+	args := &reliantv1.ExecuteToolsArgs{
+		ToolCalls: &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: `[{"id":"call","name":"shell","input":"{}","advertised_group_folder":"/group/chat"}]`}},
+	}
+	populateExecuteToolsResolved(args)
+	require.Len(t, args.ResolvedToolCalls, 1)
+	require.Equal(t, "/group/chat", args.ResolvedToolCalls[0].GetAdvertisedGroupFolder())
+}
+
 func TestPopulateSaveMessageResolved_AuditingAgentFlow(t *testing.T) {
 	// This test simulates the exact flow that was broken:
 	// 1. call_llm returns a CallLLMOutput with tool_calls

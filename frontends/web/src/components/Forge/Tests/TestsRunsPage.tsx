@@ -22,7 +22,7 @@
  * passed; a count it did not record is a dash.
  */
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import Button from "@/components/forge-ui/button";
@@ -170,7 +170,7 @@ export function TestsRunsView({ scope, search, onSearch, environments = [], proj
         <RunsTable
           rows={rows}
           envName={envName}
-          runHref={runHref}
+          runHref={(run) => runHref(run.runId)}
           now={now ?? Date.now()}
           hasMore={!!list.hasNextPage}
           loadingMore={list.isFetchingNextPage}
@@ -185,7 +185,24 @@ export function TestsRunsView({ scope, search, onSearch, environments = [], proj
 const SOURCE_OPTIONS = RUN_SOURCES.map((value) => ({ value, label: RUN_SOURCE_LABEL[value] }));
 const STATUS_OPTIONS = RUN_STATUSES.map((value) => ({ value, label: RUN_STATUS_LABEL[value] }));
 
-function RunsFilters({ search, onSearch, environments, lanes }: { search: RunsSearch; onSearch: (next: RunsSearch) => void; environments: TestsEnvironment[]; lanes: string[] }) {
+/**
+ * The Runs filters. `across`: a list across several apps (ListTestRuns.projects),
+ * which takes neither a release (one project's) nor an environment (one
+ * project's id), so it offers neither.
+ */
+export function RunsFilters({
+  search,
+  onSearch,
+  environments,
+  lanes,
+  across,
+}: {
+  search: RunsSearch;
+  onSearch: (next: RunsSearch) => void;
+  environments: TestsEnvironment[];
+  lanes: string[];
+  across?: boolean;
+}) {
   const set = (patch: Partial<RunsSearch>) => onSearch({ ...search, ...patch });
   // The project's environments, and the one the URL names.
   const envOptions = [...new Set([...environments.map((choice) => choice.name), ...(search.environment ? [search.environment] : [])])].map((name) => ({ value: name, label: name }));
@@ -195,9 +212,9 @@ function RunsFilters({ search, onSearch, environments, lanes }: { search: RunsSe
     <FilterBar label="Filter runs" active={activeRunsFilterCount(search)} onClear={() => onSearch({})} testId="tests-runs-filters">
       <TextFilter label="Branch" value={search.branch} placeholder="main" onChange={(branch) => set({ branch })} testId="tests-runs-filter-branch" mono />
       <TextFilter label="Commit" value={search.commit} placeholder="sha or prefix" onChange={(commit) => set({ commit })} testId="tests-runs-filter-commit" mono />
-      <TextFilter label="Release" value={search.release} placeholder="version" onChange={(release) => set({ release })} testId="tests-runs-filter-release" mono />
+      {!across && <TextFilter label="Release" value={search.release} placeholder="version" onChange={(release) => set({ release })} testId="tests-runs-filter-release" mono />}
       {/* Unset (the default) is every environment: the console's scope does not narrow this list. */}
-      <FilterMenu label="Environment" value={search.environment} options={envOptions} onChange={(environment) => set({ environment })} testId="tests-runs-filter-env" />
+      {!across && <FilterMenu label="Environment" value={search.environment} options={envOptions} onChange={(environment) => set({ environment })} testId="tests-runs-filter-env" />}
       <FilterMenu label="Lane" value={search.lane} options={laneOptions} onChange={(lane) => set({ lane })} testId="tests-runs-filter-lane" />
       <FilterMenu label="Source" value={search.source} options={SOURCE_OPTIONS} onChange={(source) => set({ source: source as RunsSearch["source"] })} testId="tests-runs-filter-source" />
       <FilterMenu label="Status" value={search.status} options={STATUS_OPTIONS} onChange={(status) => set({ status: status as RunsSearch["status"] })} testId="tests-runs-filter-status" />
@@ -207,7 +224,11 @@ function RunsFilters({ search, onSearch, environments, lanes }: { search: RunsSe
 
 type Row = { run: TestRun };
 
-function RunsTable({
+/**
+ * The runs, one row each, opening the run. `tag`: a list across several
+ * apps, its first column naming each run's app (Console/blend AppTag).
+ */
+export function RunsTable({
   rows,
   envName,
   runHref,
@@ -216,17 +237,22 @@ function RunsTable({
   loadingMore,
   onLoadMore,
   moreError,
+  tag,
+  ariaLabel = "Recorded test runs",
 }: {
-  rows: TestRun[];
+  rows: readonly TestRun[];
   envName: Map<string, string>;
-  runHref: (runId: string) => string;
+  runHref: (run: TestRun) => string;
   now: number;
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
   moreError: unknown;
+  tag?: (run: TestRun) => ReactNode;
+  ariaLabel?: string;
 }) {
   const columns: DataTableColumn<Row>[] = [
+    ...(tag ? [{ key: "app", header: "App", render: (_: unknown, { run }: Row) => tag(run) } satisfies DataTableColumn<Row>] : []),
     {
       key: "status",
       header: "Status",
@@ -326,13 +352,13 @@ function RunsTable({
       <DataTable<Row>
         flush
         stacked
-        ariaLabel="Recorded test runs"
+        ariaLabel={ariaLabel}
         columns={columns}
         data={rows.map((run) => ({ run }))}
-        getRowKey={({ run }) => run.runId}
-        getRowHref={({ run }) => runHref(run.runId)}
-        getRowLabel={({ run }) => `${run.lane} run of ${run.branch || "no branch"} ${shortSha(run.gitCommit)}: ${runVerdict(run).words}`}
-        getRowProps={({ run }) => ({ className: "align-top", "data-testid": `tests-run-row-${run.runId}`, "data-outcome": run.outcome })}
+        getRowKey={({ run }) => `${run.project}/${run.runId}`}
+        getRowHref={({ run }) => runHref(run)}
+        getRowLabel={({ run }) => `${tag ? `${run.project}: ` : ""}${run.lane} run of ${run.branch || "no branch"} ${shortSha(run.gitCommit)}: ${runVerdict(run).words}`}
+        getRowProps={({ run }) => ({ className: "align-top", "data-testid": `tests-run-row-${run.runId}`, "data-outcome": run.outcome, "data-project": run.project })}
       />
       {(hasMore || !!moreError) && (
         <div className="flex flex-wrap items-center gap-3 border-t border-border-subtle px-4 py-2">

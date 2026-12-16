@@ -58,11 +58,11 @@ func TestChatProjectsAttachListDetach(t *testing.T) {
 		t.Fatalf("attached = %v, want %v (oldest first)", got, want)
 	}
 
-	if err := env.Repo.DetachChatProject(ctx, "chat-a", "p-forge"); err != nil {
+	if err := store.DeleteChatProject(ctx, env.ORM, "chat-a", "p-forge"); err != nil {
 		t.Fatalf("detach: %v", err)
 	}
 	// Detaching what is not attached is not an error.
-	if err := env.Repo.DetachChatProject(ctx, "chat-a", "p-forge"); err != nil {
+	if err := store.DeleteChatProject(ctx, env.ORM, "chat-a", "p-forge"); err != nil {
 		t.Fatalf("detach again: %v", err)
 	}
 	if got, want := attachedIDs(t, env, "chat-a"), []string{"p-cp"}; !reflect.DeepEqual(got, want) {
@@ -118,7 +118,7 @@ func TestCopyChatProjectsKeepsMachines(t *testing.T) {
 			t.Fatalf("attach %s: %v", p, err)
 		}
 	}
-	if err := env.Repo.CopyChatProjects(ctx, "chat-src", "chat-branch"); err != nil {
+	if err := store.CopyChatProjects(ctx, env.ORM, "chat-src", "chat-branch"); err != nil {
 		t.Fatalf("CopyChatProjects: %v", err)
 	}
 	rows, err := store.ListChatProjectsForChat(ctx, env.ORM, "chat-branch")

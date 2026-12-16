@@ -32,6 +32,12 @@ func (p plan) completion(data map[string]any) (target, objectID, url string) {
 		}
 	case "id":
 		objectID = provenance.IDString(data["id"])
+	case "sha":
+		objectID = provenance.IDString(data["sha"])
+	case "commit_sha":
+		// content.put's sha is the file's blob, not the pushed commit.
+		objectID = provenance.IDString(data["commit_sha"])
+		url = provenance.IDString(data["commit_url"])
 	}
 	return target, objectID, url
 }
@@ -54,6 +60,20 @@ func planFor(integration, action string, params map[string]any) plan {
 	onNumber := func(key string) { p.target = provenance.TargetOf(scope, provenance.IDString(params[key])) }
 
 	switch action {
+	case "ref.create", "content.put":
+		branch := provenance.IDString(params["branch"])
+		p.correlation = provenance.Correlation{
+			ObjectKind: provenance.KindBranch, Events: []string{"push"}, Branch: branch,
+		}
+		if branch != "" {
+			p.target = provenance.BranchTargetOf(scope, branch)
+		}
+		if action == "ref.create" {
+			p.correlation.HeadSHA = provenance.IDString(params["sha"])
+			p.objectFrom = "sha"
+		} else {
+			p.objectFrom = "commit_sha"
+		}
 	case "issue.create":
 		p.correlation = provenance.Correlation{
 			ObjectKind: provenance.KindIssue, Events: []string{"issues.opened"},

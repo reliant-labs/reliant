@@ -9,6 +9,7 @@
  * issue's triage trail). Phrasing is activityText.ts; this is layout.
  */
 
+import type { ReactNode } from "react";
 import { Bot, Database, HardDrive, User } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
@@ -22,7 +23,8 @@ import { activitySentence, activityText, ENV_IN_SENTENCE } from "./activityText"
 /** The storage browser's feed lines: a bucket opened, a file downloaded. */
 const STORAGE_VERBS: ReadonlySet<string> = new Set(["open_bucket", "download_object"]);
 
-export function ActivityRow({ event, now = Date.now() }: { event: ActivityEvent; now?: number }) {
+/** One event. `tag` names what it is from where the feed spans several (the blended Activity page's app tag). */
+export function ActivityRow({ event, now = Date.now(), tag }: { event: ActivityEvent; now?: number; tag?: ReactNode }) {
   const t = activityText(event);
   const Icon = STORAGE_VERBS.has(event.verb) ? HardDrive : ENV_IN_SENTENCE.has(event.verb) ? Database : event.actor.kind === "user" ? User : Bot;
   return (
@@ -45,6 +47,7 @@ export function ActivityRow({ event, now = Date.now() }: { event: ActivityEvent;
           </p>
         )}
       </div>
+      {tag}
       <time className="shrink-0 text-xs tabular-nums text-ink-muted" dateTime={new Date(event.atMs).toISOString()} title={formatWhen(event.atMs, now)}>
         {formatAgo(event.atMs, now)}
       </time>

@@ -21,14 +21,14 @@
  * because forOrg may send a second request inside one fetch.
  */
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { transport as appTransport } from "@/lib/connect";
 import { logger } from "@/lib/logger";
 import { useTransport } from "@/lib/transportScope";
 import { getOrganizationCostSummary } from "@/services/controlPlane/observability/organizationCostsApi";
 import { listOrganizationUsage, type OrganizationUsageRequest } from "@/services/controlPlane/observability/organizationUsageApi";
-import { billingServiceQueries, useGetProjectCost, useGetStorageUsage } from "./controlplane/billing-service-hooks_gen";
+import { useGetProjectCost, useGetStorageUsage } from "./controlplane/billing-service-hooks_gen";
 
 export const organizationUsageKeys = {
   all: (orgId: string) => ["organization-usage", orgId] as const,
@@ -102,21 +102,4 @@ export function useProjectCost(orgId: string | null | undefined, projectId: stri
     { orgId: orgId ?? "", projectId: projectId ?? "" },
     { enabled: !!orgId && !!projectId, staleTime: 60_000, retry: false },
   );
-}
-
-/**
- * Several projects' hosting cost this month, one GetProjectCost each, in the
- * order asked (a null entry reads nothing): useProjectCost for a list whose
- * length is data (the Overview of several projects). Each is the generated
- * read's own query, so it shares useProjectCost's cache entry.
- */
-export function useProjectCosts(orgId: string | null | undefined, projectIds: readonly (string | null)[]) {
-  return useQueries({
-    queries: projectIds.map((projectId) =>
-      billingServiceQueries.getProjectCost(
-        { orgId: orgId ?? "", projectId: projectId ?? "" },
-        { enabled: !!orgId && !!projectId, staleTime: 60_000, retry: false },
-      ),
-    ),
-  });
 }

@@ -4,10 +4,13 @@
 
 # The web app consumes @reliantlabs/sdk from the sibling package as a workspace
 # member, so the SDK and the app share one copy of @connectrpc/connect and
-# @bufbuild/protobuf.
+# @bufbuild/protobuf. @reliantlabs/engine (sdk/ts/engine) is a member so its
+# dependencies install here and the web lane typechecks and tests it; the app
+# does not import it.
 packages:
   - "."
   - "../../sdk/ts"
+  - "../../sdk/ts/engine"
 # Refuse to install on a Node outside package.json's engines.node (or outside
 # a dependency's own engines), before any install script runs. Without it pnpm
 # only warns, and an unsupported Node fails later, in a build or a test, with
