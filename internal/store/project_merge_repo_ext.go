@@ -466,6 +466,7 @@ var projectMergeWorktreeRefs = []projectMergeRef{
 	{"background_processes", "worktree_id", "re-pointed from the source's main worktree to the target's"},
 	{"user_updates", "worktree_id", "left in place: the update stream (user_updates above)"},
 	{"worktree_recoveries", "source_worktree_id", "never a main worktree, so it follows its worktree's move"},
+	{"chat_projects", "worktree_id", "a group chat's branch workspace, never a main worktree, so it follows its worktree's move"},
 }
 
 // projectMergeMainRepoint re-points what names the source's main worktree to

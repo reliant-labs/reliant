@@ -138,3 +138,33 @@ type OpenWaitCounts struct {
 	Chat int
 	Org  int
 }
+
+// WaitCaps bounds the open waits AdmitWait stores. A cap of 0 or less is
+// not checked.
+type WaitCaps struct {
+	// PerChat is the most open waits one chat may have.
+	PerChat int
+	// PerOrg is the most open waits one org's chats may have together.
+	PerOrg int
+}
+
+// WaitCap names the cap an admission was refused at.
+type WaitCap string
+
+const (
+	WaitCapChat WaitCap = "chat"
+	WaitCapOrg  WaitCap = "org"
+)
+
+// WaitAdmission is AdmitWait's answer: the stored wait, the chat's existing
+// wait for the same tool call, or a refusal at a cap.
+type WaitAdmission struct {
+	// Wait is the stored or the existing wait; nil when refused.
+	Wait *Wait
+	// Created is true when Wait was stored by this admission.
+	Created bool
+	// Exceeded is the cap that refused it; empty when admitted.
+	Exceeded WaitCap
+	// Limit is Exceeded's value.
+	Limit int
+}

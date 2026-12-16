@@ -272,7 +272,7 @@ var shareGuard = struct {
 	},
 	applyCallers: []string{"internal/db/", "internal/store/", "internal/handlers/sharing/"},
 	viewerReadSites: map[string]string{
-		"internal/store/memory_repo_ext.go": "source chats are authorized separately; inaccessible provenance and provenance on non-personal surfaces is redacted; matrix: internal/memory TestSharedFactRedactsPrivateSource",
+		"internal/store/memory_repo_ext.go":                            "source chats are authorized separately; inaccessible provenance and provenance on non-personal surfaces is redacted; matrix: internal/memory TestSharedFactRedactsPrivateSource",
 		"internal/handlers/chat/rpc_get_chat.go":                       "GetChat (chatproto.ForViewer)",
 		"internal/handlers/chat/rpc_list_chat_plans.go":                "ListChatPlans",
 		"internal/handlers/chat/rpc_list_messages.go":                  "ListMessages (messageproto.ElideForViewer)",

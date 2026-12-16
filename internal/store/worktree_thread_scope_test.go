@@ -152,3 +152,33 @@ func TestWorktreeRunActivities_AChatBoundWorktreeKeepsTheChatsScope(t *testing.T
 	require.NoError(t, err)
 	require.True(t, acts[*chat.WorktreeID].Running, "any run of a chat bound to it")
 }
+
+// A group chat's branch workspace of an attached project (chat_projects
+// binding) is the chat's as much as its own worktree: any run of the chat
+// holds it, and starting one moves its activity generation.
+func TestWorktreeRunActivities_AChatsProjectBranchKeepsTheChatsScope(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	chat := landedFixture(t, env, "group")
+	mustExecConv(t, env, `INSERT INTO projects (id, user_id, name, path, created_at, updated_at, last_active) VALUES ('p-api', $1, 'api', '/srv/api', NOW(), NOW(), NOW())`, storetest.SeedUserID)
+	require.NoError(t, store.AttachChatProject(ctx, env.ORM, &core.ChatProject{ChatID: chat.ID, ProjectID: "p-api"}))
+	require.NoError(t, env.Repo.CreateWorktree(ctx, &core.Worktree{ID: "api-branch", ProjectID: "p-api", Name: "api-branch", Path: "/tmp/api-branch", Branch: "feat"}))
+	mustExecConv(t, env, `UPDATE worktrees SET last_active = NOW() - interval '4 days', created_at = NOW() - interval '4 days' WHERE id = 'api-branch'`)
+	bound, err := store.BindChatBranch(ctx, env.ORM, chat.ID, "p-api", "api-branch", "")
+	require.NoError(t, err)
+	require.Equal(t, "api-branch", bound)
+
+	var before int64
+	require.NoError(t, env.SQL.QueryRowContext(ctx, `SELECT activity_generation FROM worktrees WHERE id = 'api-branch'`).Scan(&before))
+	mustExecConv(t, env, `INSERT INTO workflows (id, chat_id, workflow_name, thread, created_at, state, stop_reason)
+		VALUES ('wf-group', $1, 'wf', 'wf-group', NOW(), 2, 0)`, chat.ID)
+	var after int64
+	require.NoError(t, env.SQL.QueryRowContext(ctx, `SELECT activity_generation FROM worktrees WHERE id = 'api-branch'`).Scan(&after))
+	require.Greater(t, after, before, "a run starting in the chat is admitted against its project branches too")
+
+	acts, err := store.WorktreeRunActivities(ctx, env.ORM, []string{"api-branch"})
+	require.NoError(t, err)
+	require.True(t, acts["api-branch"].Running, "any run of the chat bound to it")
+	require.WithinDuration(t, time.Now(), acts["api-branch"].LastActive, 2*time.Minute)
+}
