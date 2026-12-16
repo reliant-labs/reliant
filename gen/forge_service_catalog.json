@@ -89735,6 +89735,43 @@
       "implementation_candidates": []
     },
     {
+      "id": "Memory",
+      "name": "Memory",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/memory.Service",
+      "source": {
+        "path": "internal/memory/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/memory.MockService",
+          "source": {
+            "path": "internal/memory/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/memory.forgeMiddlewareService",
+          "source": {
+            "path": "internal/memory/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/memory.service",
+          "source": {
+            "path": "internal/memory/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "MergeQueue",
       "name": "MergeQueue",
       "kind": "provider",
@@ -93885,6 +93922,19 @@
       ],
       "providers": [
         "JetStream"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Memory",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
