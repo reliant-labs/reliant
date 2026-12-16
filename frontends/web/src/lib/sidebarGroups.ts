@@ -206,6 +206,11 @@ export type GroupSectionScope =
   /** Every project: every group's. */
   | { mode: "all" };
 
+/** Whether `scope` lists `chat`, a chat of `group` (chatGroupOf): splitGroupChats' rule, for a list it does not split. */
+export function groupChatListed(chat: GroupScopedChat, group: SectionGroup, scope: GroupSectionScope): boolean {
+  return scope.mode === "all" || (scope.mode === "many" && (group.id === scope.lensGroupId || scope.projectIds.includes(chat.projectId)));
+}
+
 export interface SplitGroupChats<T extends GroupScopedChat> {
   /** The group sections listed: the lens's group first, then by leading chat. */
   sections: GroupChatSection<T>[];
@@ -235,10 +240,7 @@ export function splitGroupChats<T extends GroupScopedChat>(
       rest.push(chat);
       continue;
     }
-    const listed =
-      scope.mode === "all" ||
-      (scope.mode === "many" && (group.id === scope.lensGroupId || scope.projectIds.includes(chat.projectId)));
-    if (!listed) continue;
+    if (!groupChatListed(chat, group, scope)) continue;
     let section = byGroup.get(group.id);
     if (!section) {
       section = { groupId: group.id, groupName: group.name, chats: [] };
@@ -254,6 +256,35 @@ export function splitGroupChats<T extends GroupScopedChat>(
     return compareChatGroups(a.chats, b.chats, sortOrder, needsAttention) || a.groupName.localeCompare(b.groupName);
   });
   return { sections, rest };
+}
+
+/** How many chats wait on the person, by the scope that lists them. */
+export interface NeedsYouCounts {
+  /** By project id: its chats that are no seen group's. */
+  byProject: Map<string, number>;
+  /** By group id: the chats started on it, whatever their primary project. */
+  byGroup: Map<string, number>;
+}
+
+/**
+ * The chats waiting on the person, counted where the sidebar lists them: a
+ * chat of a group the viewer sees toward that group, never its primary
+ * project; any other chat toward its project (chatGroupOf's fallback).
+ */
+export function needsYouCounts<T extends GroupScopedChat>(
+  chats: readonly T[],
+  groups: readonly SectionGroup[] | undefined,
+  needsAttention: NeedsAttention<T>,
+): NeedsYouCounts {
+  const byProject = new Map<string, number>();
+  const byGroup = new Map<string, number>();
+  for (const chat of chats) {
+    if (!needsAttention(chat)) continue;
+    const group = chatGroupOf(chat, groups);
+    const [counts, key] = group ? [byGroup, group.id] : [byProject, chat.projectId];
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return { byProject, byGroup };
 }
 
 /**

@@ -258,6 +258,36 @@ describe("a group chat lives under its group (owner, 2026-12-16)", () => {
   });
 });
 
+describe("the switcher's needs-you dots", () => {
+  it("counts a group chat toward its group, never its primary project", async () => {
+    const { chatKeys } = await import("@/hooks/chat-queries");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
+    const waiting = (id: string, projectId: string, projectGroupId?: string) => ({
+      id,
+      projectId,
+      projectGroupId,
+      title: id,
+      state: 0,
+      unread: true,
+      createdAt: "2024-01-01T00:00:00.000Z",
+      updatedAt: "2024-01-01T00:00:00.000Z",
+    });
+    client.setQueryData(chatKeys.list(null), {
+      chats: [waiting("on-group", "control-plane", "g-platform"), waiting("one", "forge"), waiting("two", "forge")],
+      lastUserUpdateSequence: 0,
+      mainWorktrees: [],
+    });
+    rtlRender(
+      <QueryClientProvider client={client}>
+        <ScopeSwitcherPanel pathname="/" onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId("scope-group-needs-you-g-platform")).toHaveAccessibleName("A chat needs you");
+    expect(screen.getByTestId("scope-project-needs-you-forge")).toHaveAccessibleName("2 chats need you");
+    expect(screen.queryByTestId("scope-project-needs-you-control-plane")).toBeNull();
+  });
+});
+
 describe("who may edit a group", () => {
   function onGroup(canEdit: boolean) {
     state.groups = [{ ...platform, canEdit }];

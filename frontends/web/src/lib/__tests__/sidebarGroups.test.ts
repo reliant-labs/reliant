@@ -11,6 +11,7 @@ import {
   isProjectHiddenFromSidebar,
   isRecentlyActive,
   listProjectGroups,
+  needsYouCounts,
   splitGroupChats,
   type GroupableChat,
   type GroupScopedChat,
@@ -253,5 +254,24 @@ describe("splitGroupChats: a group chat lives under its group", () => {
     expect(chatGroupOf(gone, groups)).toBeNull();
     expect(chatGroupOf(g1OnA, undefined)).toBeNull();
     expect(splitGroupChats(all, undefined, { mode: "all" }, options).rest).toEqual(all);
+  });
+});
+
+describe("needsYouCounts: a group chat counts toward its group", () => {
+  const groups = [{ id: "g1", name: "Platform" }];
+  const waiting = (projectId: string, projectGroupId?: string): GroupScopedChat => ({ ...chat(projectId), projectGroupId });
+
+  it("counts a seen group's chats toward the group, never their primary, and any other chat toward its project", () => {
+    const chats = [waiting("a", "g1"), waiting("b", "g1"), waiting("a"), waiting("a", "deleted"), waiting("c")];
+    const quiet = chats[4]!;
+    const counts = needsYouCounts(chats, groups, (c) => c !== quiet);
+    expect([...counts.byGroup]).toEqual([["g1", 2]]);
+    expect([...counts.byProject]).toEqual([["a", 2]]);
+  });
+
+  it("counts every chat toward its project while the groups load", () => {
+    const counts = needsYouCounts([waiting("a", "g1")], undefined, () => true);
+    expect([...counts.byProject]).toEqual([["a", 1]]);
+    expect(counts.byGroup.size).toBe(0);
   });
 });

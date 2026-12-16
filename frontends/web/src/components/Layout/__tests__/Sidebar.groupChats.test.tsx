@@ -14,7 +14,8 @@
  * under their project, as before groups had sections.
  */
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -85,6 +86,13 @@ const chat = (id: string, projectId: string, projectGroupId?: string) => ({
 const CHATS = [chat("api-1", "p-api"), chat("group-on-api", "p-api", "g-platform"), chat("web-1", "p-web")];
 // The group's own list: a chat whose primary is no longer a member too.
 const GROUP_CHATS = [chat("group-on-api", "p-api", "g-platform"), chat("group-on-other", "p-other", "g-platform")];
+// The archive: one of api's own, one started on the group (api its primary).
+const archived = (id: string, projectId: string, projectGroupId?: string) => ({
+  ...chat(id, projectId, projectGroupId),
+  state: ChatState.ARCHIVED,
+  worktreeName: "main",
+});
+const ARCHIVED = [archived("api-old", "p-api"), archived("group-old", "p-api", "g-platform")];
 
 vi.mock("../../../hooks/chat-queries", () => ({
   useGroupChatList: (groupId: string | null) => ({
@@ -94,7 +102,7 @@ vi.mock("../../../hooks/chat-queries", () => ({
     data: { chats: CHATS, lastUserUpdateSequence: 0, mainWorktrees: [mainOf("p-api"), mainOf("p-web")] },
     isLoading: false,
   }),
-  useArchivedChats: () => ({ data: [], isFetched: true }),
+  useArchivedChats: () => ({ data: ARCHIVED, isFetched: true }),
   usePermanentlyDeleteChat: () => ({ mutateAsync: vi.fn() }),
   useArchiveChat: () => ({ mutateAsync: vi.fn(), mutate: vi.fn() }),
   useRenameChat: () => ({ mutateAsync: vi.fn() }),
@@ -177,6 +185,46 @@ describe("Sidebar: a group chat lives under its group", () => {
     renderSidebar();
     expect(screen.queryByTestId("sidebar-group-g-platform")).toBeNull();
     expect(chatsIn(section("api")).sort()).toEqual(["api-1", "group-on-api"]);
+  });
+
+  describe("archived", () => {
+    async function openArchive() {
+      await userEvent.click(screen.getByTestId("project-filter-trigger"));
+      await userEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Archived chats" }));
+    }
+
+    it("lists an archived group chat under its group, first, not under its primary", async () => {
+      renderSidebar();
+      await openArchive();
+      const group = await screen.findByTestId("sidebar-archived-group-g-platform");
+      await userEvent.click(within(group).getByRole("button", { expanded: false }));
+      expect(chatsIn(group)).toEqual(["group-old"]);
+      expect(group).toHaveTextContent("Platform");
+      // The groups first, then the projects (api's archive, still closed, holds only its own chat).
+      const toggles = Array.from(screen.getByRole("region", { name: "Archived chats" }).querySelectorAll("[aria-expanded]"));
+      expect(toggles).toHaveLength(2);
+      expect(toggles[0]).toHaveTextContent(/^Platform$/);
+      expect(toggles[1]).toHaveTextContent(/api$/);
+      expect(allChats()).toEqual(["group-old"]);
+    });
+
+    it("leaves it out of one project's archive", async () => {
+      useShellLastPick.setState({ key: "p-api" });
+      useChatListPreferencesStore.setState({ viewMode: "flat" });
+      renderSidebar();
+      await openArchive();
+      expect(await screen.findByText("Chat api-old")).toBeInTheDocument();
+      expect(screen.queryByText("Chat group-old")).toBeNull();
+    });
+
+    it("keeps it under its project when the viewer does not see its group", async () => {
+      seen.groups = [];
+      useChatListPreferencesStore.setState({ viewMode: "flat" });
+      renderSidebar();
+      await openArchive();
+      expect(screen.queryByTestId("sidebar-archived-group-g-platform")).toBeNull();
+      expect(await screen.findByText("Chat group-old")).toBeInTheDocument();
+    });
   });
 
   it("lists it in the flat view across all projects", () => {
