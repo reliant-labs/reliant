@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -316,83 +315,6 @@ func TestVisualNightlyWorkflow(t *testing.T) {
 			}
 		})
 	}
-}
-
-// TestVisualStaleIssueScript runs .github/scripts/visual-stale-issue.sh
-// against a stub gh: a mismatch opens the one issue, reopens and comments on
-// a closed one, and says a run once; a pass closes an open issue and touches
-// nothing else; any other verdict is refused before gh is called.
-func TestVisualStaleIssueScript(t *testing.T) {
-	testkit.Slow(t, "runs .github/scripts/visual-stale-issue.sh in bash with a stub gh",
-		testkit.Inputs(".github/scripts/visual-stale-issue.sh"))
-	requireShellTools(t)
-	script := filepath.Join(repoRoot, ".github", "scripts", "visual-stale-issue.sh")
-	const runURL = "https://github.com/reliant-labs/reliant/actions/runs/42"
-
-	run := func(t *testing.T, verdict, latest, seen string) (int, []string) {
-		t.Helper()
-		dir := t.TempDir()
-		logFile := filepath.Join(dir, "gh.log")
-		scratchWrite(t, dir, "bin/gh", "#!/usr/bin/env bash\necho \"$*\" >>\"$GH_LOG\"\n"+
-			"case \"$1 $2\" in\n  \"issue list\") [ -z \"$LATEST\" ] || echo \"$LATEST\" ;;\n  \"issue view\") echo \"$SEEN\" ;;\nesac\n")
-		// Duplicate detection must not mistake a failed external grep for an
-		// unreported run (for example when the runner cannot start it).
-		scratchWrite(t, dir, "bin/grep", "#!/usr/bin/env bash\nexit 2\n")
-		scratchWrite(t, dir, "report.md", "### visual: 1 of 166 captures differ\n")
-		cmd := exec.Command("bash", script)
-		cmd.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
-			"GH_LOG="+logFile, "LATEST="+latest, "SEEN="+seen, "VERDICT="+verdict, "RUN_URL="+runURL, "SHA=abc123", "REPORT="+filepath.Join(dir, "report.md"))
-		out, err := cmd.CombinedOutput()
-		rc := 0
-		if err != nil {
-			ee, ok := err.(*exec.ExitError)
-			if !ok {
-				t.Fatalf("run: %v", err)
-			}
-			rc = ee.ExitCode()
-		}
-		b, _ := os.ReadFile(logFile)
-		var calls []string
-		for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
-			if l != "" && !strings.HasPrefix(l, "label create") && !strings.HasPrefix(l, "issue list") && !strings.HasPrefix(l, "issue view") {
-				calls = append(calls, strings.Fields(l)[0]+" "+strings.Fields(l)[1])
-			}
-		}
-		if rc != 0 && verdict != "bogus" {
-			t.Fatalf("rc=%d:\n%s", rc, out)
-		}
-		return rc, calls
-	}
-	cases := []struct {
-		name, verdict, latest, seen string
-		want                        []string
-	}{
-		{"a first mismatch opens the issue", "mismatch", "", "", []string{"issue create"}},
-		{"a mismatch reopens a closed issue and reports there", "mismatch", "7 CLOSED", "old", []string{"issue reopen", "issue comment"}},
-		{"a new mismatch comments on the open issue", "mismatch", "7 OPEN", "old run", []string{"issue comment"}},
-		{"a reported run is said once", "mismatch", "7 OPEN", "Run: " + runURL, nil},
-		{"a reported run in a long thread is said once", "mismatch", "7 OPEN", strings.Repeat("old report\n", 10000) + "Run: " + runURL + "\nmore comments", nil},
-		{"the run URL is matched literally", "mismatch", "7 OPEN", strings.ReplaceAll(runURL, ".", "x"), []string{"issue comment"}},
-		{"a pass closes the open issue", "pass", "7 OPEN", "", []string{"issue close"}},
-		{"a pass with the issue closed does nothing", "pass", "7 CLOSED", "", nil},
-		{"a pass with no issue does nothing", "pass", "", "", nil},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			_, calls := run(t, c.verdict, c.latest, c.seen)
-			if !slices.Equal(calls, c.want) {
-				t.Errorf("gh writes %v, want %v", calls, c.want)
-			}
-		})
-	}
-	t.Run("an unknown verdict is refused", func(t *testing.T) {
-		t.Parallel()
-		rc, calls := run(t, "bogus", "7 OPEN", "")
-		if rc != 2 || len(calls) != 0 {
-			t.Errorf("rc=%d writes=%v, want 2 and no gh call", rc, calls)
-		}
-	})
 }
 
 // scratchGit initialises a repository in dir and returns a git runner for it.

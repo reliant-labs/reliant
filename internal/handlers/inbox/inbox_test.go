@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -36,14 +37,14 @@ type inboxFixture struct {
 func newInboxFixture(t *testing.T) *inboxFixture {
 	t.Helper()
 	f := newRunListFixture(t)
-	return &inboxFixture{runListFixture: f, inbox: NewTestInbox(t, WithInboxDeps(mockDeps(f.repo)))}
+	return &inboxFixture{runListFixture: f, inbox: NewTestInbox(t, WithInboxDeps(mockDeps(rowreads.WithRepo(f.repo))))}
 }
 
 // withSweeper rebuilds the fixture's service with the storage clean-up
 // enabled.
 func (f *inboxFixture) withSweeper(t *testing.T, sweeper Sweeper) {
 	t.Helper()
-	f.inbox = NewTestInbox(t, withDeps(Deps{Repo: f.repo, Registrations: store.NewTriggerRegistrationExtStore(f.repo.ORM()), Sweeper: sweeper}))
+	f.inbox = NewTestInbox(t, withDeps(Deps{Repo: rowreads.WithRepo(f.repo), Registrations: store.NewTriggerRegistrationExtStore(f.repo.ORM()), Sweeper: sweeper}))
 }
 
 // otherUser returns a context and project for a second, unrelated user in the

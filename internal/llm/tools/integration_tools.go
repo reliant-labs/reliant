@@ -419,6 +419,9 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 	if input, err = t.repairModelInput(input); err != nil {
 		return NewTextErrorResponse(err.Error()), nil
 	}
+	if err := checkConstraints(t.Name(), input, t.bindings); err != nil {
+		return NewTextErrorResponse(err.Error()), nil
+	}
 	if input, err = applyBindingsToInput(input, resolved); err != nil {
 		return NewTextErrorResponse(err.Error()), nil
 	}

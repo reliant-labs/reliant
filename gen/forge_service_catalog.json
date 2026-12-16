@@ -560,6 +560,7 @@
       ],
       "components": [
         "ActivitySubscriber",
+        "ChatUpdateHub",
         "ConnectionListeners",
         "DBRepo",
         "DaemonAuth",
@@ -11887,6 +11888,11 @@
               "Name": "project_ids",
               "ProtoType": "[]string",
               "IsOptional": false
+            },
+            {
+              "Name": "project_group_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "ListChatsResponse": [
@@ -13749,6 +13755,11 @@
               "name": "project_ids",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "project_group_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ListChatsResponse": [
@@ -81962,6 +81973,12 @@
               "name": "global",
               "kind": "bool",
               "oneof": "value"
+            },
+            {
+              "name": "one_of",
+              "kind": "message",
+              "type_name": "google.protobuf.ListValue",
+              "oneof": "value"
             }
           ],
           "reliant.v1.CallLLMArgs": [
@@ -91995,9 +92012,7 @@
       "field": "TagPrefs",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/catalog.TagPrefsReader",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -93650,9 +93665,7 @@
       "field": "Preferences",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.Preferences",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -93696,9 +93709,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -94545,9 +94556,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/preset.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -95035,9 +95044,7 @@
       "field": "Store",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/provider_account.Store",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -95800,9 +95807,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/settings.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -97664,6 +97669,27 @@
     },
     {
       "consumer": "Workflowcatalog",
+      "field": "OrgConnections",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.OrgConnections",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "APIConnections",
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Workflowcatalog",
+      "field": "OrgGitHubApps",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.OrgGitHubApps",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Workflowcatalog",
       "field": "Orgs",
       "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Orgs",
       "methods": [],
@@ -98828,6 +98854,14 @@
     {
       "code": "binding_unresolved",
       "component": "Workflowcatalog.Labels",
+      "source": {
+        "path": "internal/workflowcatalog/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Workflowcatalog.OrgGitHubApps",
       "source": {
         "path": "internal/workflowcatalog/service.go",
         "symbol": "New"
