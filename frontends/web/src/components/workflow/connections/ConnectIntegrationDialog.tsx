@@ -612,9 +612,8 @@ function ConnectBody({
                   Cancel
                 </Button>
                 {active.kind === "oauth2" ? (
-                  <Button type="submit" variant="primary" disabled={redirecting}>
+                  <Button type="submit" variant="primary" disabled={redirecting} rightIcon={<ExternalLink />}>
                     {redirecting ? (inSystemBrowser ? "Waiting for browser…" : "Opening…") : `Continue to ${target.displayName}`}
-                    <ExternalLink className="ml-1.5 h-3.5 w-3.5" aria-hidden />
                   </Button>
                 ) : mints ? (
                   <Button type="submit" variant="primary" disabled={mintKey.isPending}>

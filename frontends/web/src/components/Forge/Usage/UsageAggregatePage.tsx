@@ -209,8 +209,7 @@ function UsageState({ usage, children }: { usage: UsageRead; children: (data: Or
     return (
       <StateFrame testId="usage-aggregate-error" icon={<Info className="h-4 w-4" />} title="Couldn't read these projects' usage">
         <p>The control plane did not answer.</p>
-        <Button variant="outline" size="sm" className="mt-3" onClick={() => void usage.refetch()} disabled={usage.isFetching} data-testid="usage-aggregate-retry">
-          <RefreshCw className="size-3.5" aria-hidden="true" />
+        <Button variant="outline" size="sm" className="mt-3" onClick={() => void usage.refetch()} disabled={usage.isFetching} data-testid="usage-aggregate-retry" leftIcon={<RefreshCw />}>
           Retry
         </Button>
       </StateFrame>
