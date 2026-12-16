@@ -1,15 +1,15 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * DEV-ONLY: /voice-proto, the voice front-agent prototype (Deepgram Voice
- * Agent API). Not in the nav; routes.tsx mounts it behind DevOnlyRoute. Each
- * call is minted by control-plane's platform-api (dev only, its key in the
- * env's secret store), so it runs on the full platform stack. Owner's guide:
- * VOICE_PROTO_README.md in the assistant briefing directory.
+ * DEV-ONLY: /voice-proto, the voice front-agent prototype. Not in the nav;
+ * routes.tsx mounts it behind DevOnlyRoute. The call is ONE WebSocket to
+ * control-plane's voice session (platform-api /v1/voice/session), which runs
+ * Reliant's own pipeline through LiteLLM (Deepgram STT, the gateway's think,
+ * Deepgram TTS) and holds every key; so it runs on the full platform stack.
+ * Owner's guide: VOICE_PROTO_README.md in the assistant briefing directory.
  *
- * Plain on purpose: a mic button, the live transcript (user partials from the
- * Flux sidecar, agent replies marked when cut off), the tool-call log, and the
- * latency panel.
+ * Plain on purpose: a mic button, the live transcript (user partials, agent
+ * replies marked when cut off), the tool-call log, and the latency panel.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -23,7 +23,7 @@ import { getAuthTokenProvider } from "../../api/authProvider";
 import { cn } from "../../lib/utils";
 import { createBrowserAudio } from "./audio";
 import { createChatWatcher, narration } from "./chatWatcher";
-import { DEFAULT_TUNING, type TokenGrant, type TurnTuning } from "./deepgramAgent";
+import { DEFAULT_TUNING, bearerProtocols, voiceSessionUrl, type TurnTuning } from "./voiceProtocol";
 import { FRONT_AGENT_GREETING, frontAgentPrompt } from "./frontAgentPrompt";
 import { createVoiceTools } from "./voiceTools";
 import {
@@ -35,64 +35,20 @@ import {
   type VoiceState,
 } from "./voiceSession";
 
-/** platform-api's dev-only routes (control-plane internal/voiceproto). */
-export const VOICE_TOKEN_PATH = "/api/dev/voice-proto/token";
-export const VOICE_END_PATH = "/api/dev/voice-proto/end";
-
-async function controlPlaneFetch(path: string, body?: unknown): Promise<Response> {
-  const base = controlPlaneBaseUrl();
-  if (base === null) {
-    throw new Error("this stack has no control plane: run the full platform (control-plane's forge env up dev)");
-  }
-  const bearer = await getAuthTokenProvider().getToken();
-  return fetch(`${base.replace(/\/$/, "")}${path}`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    keepalive: true,
-  });
-}
-
-/** Mint one call's Deepgram grant and think endpoint on platform-api. */
-export async function fetchVoiceToken(): Promise<TokenGrant> {
-  const res = await controlPlaneFetch(VOICE_TOKEN_PATH);
-  if (res.status === 404) {
-    throw new Error(
-      "platform-api has no voice route: DEEPGRAM_API_KEY is missing from the dev secret store (see platform-api's log line 'voice-proto:')",
-    );
-  }
-  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).trim()}`);
-  const type = res.headers.get("content-type") ?? "";
-  if (!type.includes("json")) throw new Error("the token route answered with no JSON (is the dev proxy entry missing?)");
-  return (await res.json()) as TokenGrant;
-}
-
-/** Revoke a call's think key (best effort: it expires on its own in 30 minutes). */
-export function endVoiceCall(callId: string | undefined): void {
-  if (!callId) return;
-  void controlPlaneFetch(VOICE_END_PATH, { call_id: callId }).catch(() => undefined);
-}
-
 function ms(v: number | null | undefined): string {
   return v === null || v === undefined ? "–" : `${Math.round(v)} ms`;
 }
 
-function sec(v: number | undefined): string {
-  return v === undefined ? "–" : `${Math.round(v * 1000)} ms`;
+function yesNo(v: boolean | undefined): string {
+  return v === undefined ? "–" : v ? "yes" : "no";
 }
 
 export default function VoiceProtoPage() {
   const [state, setState] = useState<VoiceState>(initialVoiceState);
   const [tuning, setTuning] = useState<TurnTuning>(DEFAULT_TUNING);
-  const [partials, setPartials] = useState(true);
   const [watching, setWatching] = useState<string[]>([]);
   const sessionRef = useRef<VoiceSession | null>(null);
   const watcherRef = useRef<ReturnType<typeof createChatWatcher> | null>(null);
-  const callIdRef = useRef<string | undefined>(undefined);
   const transcriptEnd = useRef<HTMLDivElement | null>(null);
 
   const clients = useMemo(
@@ -111,7 +67,6 @@ export default function VoiceProtoPage() {
   useEffect(
     () => () => {
       sessionRef.current?.stop();
-      endVoiceCall(callIdRef.current);
       watcherRef.current?.stop();
     },
     [],
@@ -134,19 +89,20 @@ export default function VoiceProtoPage() {
     } catch {
       // The prompt just lists no projects.
     }
+    const base = controlPlaneBaseUrl();
+    if (base === null) {
+      setState({ ...initialVoiceState(), status: "error", error: "This stack has no control plane: the voice session runs on control-plane's full dev stack." });
+      return;
+    }
     const session = new VoiceSession({
-      fetchToken: async () => {
-        const grant = await fetchVoiceToken();
-        callIdRef.current = grant.call_id;
-        return grant;
-      },
+      url: voiceSessionUrl(base),
+      protocols: async () => bearerProtocols(await getAuthTokenProvider().getToken()),
       // A real WebSocket is a SocketLike; its handlers are just typed narrower.
       createSocket: (url, protocols) => new WebSocket(url, protocols) as unknown as SocketLike,
       audio: createBrowserAudio(),
       tools,
       prompt: frontAgentPrompt({ projects: projectNames, today: new Date().toDateString() }),
       tuning,
-      partials,
       greeting: FRONT_AGENT_GREETING,
       onChange: setState,
     });
@@ -156,8 +112,6 @@ export default function VoiceProtoPage() {
 
   function endCall() {
     sessionRef.current?.stop();
-    endVoiceCall(callIdRef.current);
-    callIdRef.current = undefined;
     watcherRef.current?.stop();
     setWatching([]);
   }
@@ -170,7 +124,7 @@ export default function VoiceProtoPage() {
         <div>
           <h1 className="text-title text-foreground">Voice front agent (prototype)</h1>
           <p className="text-meta text-muted-foreground">
-            Dev only. Deepgram Voice Agent with Flux turn detection. Think: {state.model ?? "the LLM gateway, minted per call"}.
+            Dev only. Reliant's voice pipeline on platform-api, every stage through LiteLLM. Think: {state.model ?? "the fast tag, resolved by the server"}.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -228,10 +182,6 @@ export default function VoiceProtoPage() {
             onChange={(e) => setTuning({ ...tuning, eotTimeoutMs: Number(e.target.value) })}
             className="h-[var(--control-h)] w-28 rounded-md border border-border bg-background px-2"
           />
-        </label>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" disabled={live} checked={partials} onChange={(e) => setPartials(e.target.checked)} />
-          <span>Live partials (a second Flux stream)</span>
         </label>
       </section>
 
@@ -325,8 +275,8 @@ function LatencyPanel({ turns, summary }: { turns: TurnLatency[]; summary: Retur
     <section className="rounded-xl border border-border bg-card p-4" data-testid="voice-latency">
       <h2 className="text-section text-foreground">Latency</h2>
       <p className="mt-1 text-meta text-muted-foreground">
-        Measured: end of your speech (last mic frame above the VAD level) → the reply's first audio sounding here. Deepgram: its
-        own LatencyReport (utterance end → first audio byte sent).
+        Played: the STT's end of turn (its event reaching this page) → the reply's first audio playing here. Sent: the same end of
+        turn on the server → its first TTS audio byte sent. Eager: how much earlier the reply started thinking (Flux's EagerEndOfTurn; never with nova-3).
       </p>
       <dl className="mt-3 grid grid-cols-4 gap-2 text-ui">
         <div>
@@ -334,7 +284,7 @@ function LatencyPanel({ turns, summary }: { turns: TurnLatency[]; summary: Retur
           <dd className="text-2xl tabular-nums text-foreground">{summary.count}</dd>
         </div>
         <div>
-          <dt className="text-meta text-muted-foreground">Avg</dt>
+          <dt className="text-meta text-muted-foreground">Played avg</dt>
           <dd className="text-2xl tabular-nums text-foreground">{ms(summary.avgMs)}</dd>
         </div>
         <div>
@@ -344,18 +294,20 @@ function LatencyPanel({ turns, summary }: { turns: TurnLatency[]; summary: Retur
           </dd>
         </div>
         <div>
-          <dt className="text-meta text-muted-foreground">Deepgram avg</dt>
-          <dd className="text-ui tabular-nums text-foreground">{ms(summary.avgDeepgramMs)}</dd>
+          <dt className="text-meta text-muted-foreground">Sent avg</dt>
+          <dd className="text-ui tabular-nums text-foreground">{ms(summary.avgServerMs)}</dd>
         </div>
       </dl>
       <table className="mt-3 w-full text-left text-meta tabular-nums">
         <thead className="text-muted-foreground">
           <tr>
             <th className="font-medium">Turn</th>
-            <th className="font-medium">Measured</th>
-            <th className="font-medium">DG total</th>
+            <th className="font-medium">Played</th>
+            <th className="font-medium">Sent</th>
+            <th className="font-medium">Eager</th>
             <th className="font-medium">LLM 1st token</th>
-            <th className="font-medium">TTS</th>
+            <th className="font-medium">LLM total</th>
+            <th className="font-medium" title="LLM streamed, and TTS audio started before the LLM finished">Streamed</th>
             <th className="font-medium" />
           </tr>
         </thead>
@@ -365,10 +317,14 @@ function LatencyPanel({ turns, summary }: { turns: TurnLatency[]; summary: Retur
               <td className="max-w-[10rem] truncate" title={t.userText}>
                 {t.kind === "reply" ? t.userText || "(reply)" : t.kind}
               </td>
-              <td>{ms(t.clientMs)}</td>
-              <td>{sec(t.deepgram.total_latency)}</td>
-              <td>{sec(t.deepgram.ttt_token_latency)}</td>
-              <td>{sec(t.deepgram.tts_latency)}</td>
+              <td>{ms(t.playedFirstAudioMs)}</td>
+              <td>{ms(t.serverFirstAudioMs)}</td>
+              <td>{t.eager ? ms(t.server.eager_lead_ms) : "no"}</td>
+              <td>{ms(t.server.eot_to_llm_first_token_ms)}</td>
+              <td>{ms(t.server.llm_total_ms)}</td>
+              <td>
+                {yesNo(t.server.llm_streamed)} / {yesNo(t.server.tts_first_audio_before_llm_end)}
+              </td>
               <td className="text-destructive">{t.cut ? "cut" : ""}</td>
             </tr>
           ))}

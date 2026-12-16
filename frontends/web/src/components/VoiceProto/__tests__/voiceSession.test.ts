@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The Deepgram Voice Agent message flow against a fake WebSocket: no network,
- * no Web Audio. Each test plays the server's side of the protocol as
- * developers.deepgram.com documents it.
+ * The browser side of control-plane's voice session (/v1/voice/session)
+ * against a fake WebSocket: no network, no Web Audio. Each test plays the
+ * server's side of the protocol (control-plane internal/voicesession).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudioIO, MicFrame } from "../audio";
-import { DEEPGRAM_AGENT_URL, type TokenGrant } from "../deepgramAgent";
+import { bearerProtocols, buildSettings, DEFAULT_TUNING, voiceSessionUrl } from "../voiceProtocol";
 import { VoiceSession, summarizeLatency, type SocketLike, type ToolRunner } from "../voiceSession";
 
 class FakeSocket implements SocketLike {
@@ -31,7 +31,7 @@ class FakeSocket implements SocketLike {
   close() {
     this.readyState = 3;
   }
-  /** The server sends a JSON message. */
+  /** The server sends a JSON event. */
   server(msg: Record<string, unknown>) {
     this.onmessage?.({ data: JSON.stringify(msg) });
   }
@@ -41,6 +41,9 @@ class FakeSocket implements SocketLike {
   }
   json(): Array<Record<string, unknown>> {
     return this.sent.filter((d): d is string => typeof d === "string").map((d) => JSON.parse(d) as Record<string, unknown>);
+  }
+  pcmFrames(): number {
+    return this.sent.filter((d) => d instanceof ArrayBuffer).length;
   }
 }
 
@@ -75,36 +78,25 @@ class FakeAudio implements AudioIO {
     this.queuedUntil = this.clock.now;
   }
   close() {}
-  mic(at: number, rms: number) {
-    this.onFrame?.({ pcm: new ArrayBuffer(2048), rms, at });
+  mic(at: number) {
+    this.onFrame?.({ pcm: new ArrayBuffer(640), rms: 0.3, at });
   }
 }
 
-const grant: TokenGrant = {
-  access_token: "jwt-1",
-  expires_in: 60,
-  call_id: "11111111-1111-4111-8111-111111111111",
-  // What platform-api mints: the LLM gateway, with a call-scoped step key.
-  think: {
-    provider: "open_ai",
-    model: "claude-haiku-4-5",
-    url: "https://gw.example.com/v1/chat/completions",
-    headers: { authorization: "Bearer rlsk_call" },
-  },
-  speak_model: "aura-2-thalia-en",
-};
+const URL_ = "wss://api.example.com/v1/voice/session";
 
 async function flush() {
   for (let i = 0; i < 5; i++) await Promise.resolve();
 }
 
-function setup(opts: { partials?: boolean; run?: ToolRunner["run"] } = {}) {
+function setup(opts: { run?: ToolRunner["run"]; protocols?: () => Promise<string[]> } = {}) {
   const clock = { now: 0 };
   const sockets: FakeSocket[] = [];
   const audio = new FakeAudio(clock);
   const run = vi.fn(opts.run ?? (async () => '{"ok":true}'));
   const session = new VoiceSession({
-    fetchToken: async () => grant,
+    url: URL_,
+    protocols: opts.protocols ?? (async () => bearerProtocols("session-jwt")),
     createSocket: (url, protocols) => {
       const s = new FakeSocket(url, protocols);
       sockets.push(s);
@@ -113,7 +105,7 @@ function setup(opts: { partials?: boolean; run?: ToolRunner["run"] } = {}) {
     audio,
     tools: { definitions: [{ name: "list_recent_chats", description: "d", parameters: { type: "object" } }], run },
     prompt: "be brief",
-    partials: opts.partials ?? false,
+    greeting: "Hi.",
     now: () => clock.now,
   });
   return { clock, sockets, audio, run, session };
@@ -121,193 +113,156 @@ function setup(opts: { partials?: boolean; run?: ToolRunner["run"] } = {}) {
 
 async function connect(t: ReturnType<typeof setup>) {
   await t.session.start();
-  const agent = t.sockets[0];
-  agent.server({ type: "Welcome", request_id: "r1" });
-  agent.server({ type: "SettingsApplied" });
+  const ws = t.sockets[0];
+  ws.server({ type: "session", session_id: "s1", think_model: "claude-haiku-4-5", think_tag: "fast", stt_model: "nova-3", tts_model: "aura-2-thalia-en" });
+  ws.server({ type: "ready" });
   await flush();
-  return agent;
+  return ws;
 }
+
+describe("voiceProtocol", () => {
+  it("builds the session URL on the API origin", () => {
+    expect(voiceSessionUrl("https://api.example.com")).toBe("wss://api.example.com/v1/voice/session");
+    expect(voiceSessionUrl("http://localhost:5173/")).toBe("ws://localhost:5173/v1/voice/session");
+    expect(voiceSessionUrl("/_api/@cp", "https://app.example.com/voice")).toBe("wss://app.example.com/_api/@cp/v1/voice/session");
+  });
+
+  it("carries the session token as subprotocols, nothing for a cookie session", () => {
+    expect(bearerProtocols("t")).toEqual(["bearer", "t"]);
+    expect(bearerProtocols(null)).toEqual([]);
+  });
+
+  it("never lets the eager threshold exceed the end-of-turn threshold", () => {
+    const s = buildSettings({ prompt: "p", functions: [], tuning: { ...DEFAULT_TUNING, eotThreshold: 0.6, eagerEotThreshold: 0.9 } });
+    expect(s).toMatchObject({ type: "settings", eot_threshold: 0.6, eager_eot_threshold: 0.6 });
+  });
+});
 
 describe("VoiceSession", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("authenticates with the bearer subprotocol, sends Settings after Welcome, streams the mic after SettingsApplied", async () => {
+  it("authenticates with the bearer subprotocol, sends settings on session, streams the mic once ready", async () => {
     const t = setup();
     await t.session.start();
-    const agent = t.sockets[0];
-    expect(agent.url).toBe(DEEPGRAM_AGENT_URL);
-    expect(agent.protocols).toEqual(["bearer", "jwt-1"]);
-    expect(agent.sent).toHaveLength(0);
+    const ws = t.sockets[0];
+    expect(ws.url).toBe(URL_);
+    expect(ws.protocols).toEqual(["bearer", "session-jwt"]);
+    expect(ws.sent).toHaveLength(0);
 
-    agent.server({ type: "Welcome" });
-    const settings = agent.json()[0] as { type: string; agent: Record<string, any> };
-    expect(settings.type).toBe("Settings");
-    expect(settings.agent.listen.provider).toMatchObject({ model: "flux-general-en", version: "v2" });
-    // Think goes through the LLM gateway, never a Deepgram-managed model.
-    expect(settings.agent.think.provider).toEqual({ type: "open_ai", model: "claude-haiku-4-5" });
-    expect(settings.agent.think.endpoint).toEqual({
-      url: "https://gw.example.com/v1/chat/completions",
-      headers: { authorization: "Bearer rlsk_call" },
-    });
-    expect(settings.agent.think.functions[0].name).toBe("list_recent_chats");
-    expect(settings.agent.speak.provider).toEqual({ type: "deepgram", model: "aura-2-thalia-en" });
+    ws.server({ type: "session", session_id: "s1", think_model: "claude-haiku-4-5", think_tag: "fast", stt_model: "nova-3", tts_model: "aura-2-thalia-en" });
+    const [settings] = ws.json();
+    expect(settings).toMatchObject({ type: "settings", prompt: "be brief", greeting: "Hi." });
+    expect((settings.tools as Array<{ name: string }>)[0].name).toBe("list_recent_chats");
+    expect(t.session.getState().model).toContain("claude-haiku-4-5");
 
-    t.audio.mic(10, 0.5);
-    expect(agent.sent.filter((d) => d instanceof ArrayBuffer)).toHaveLength(0); // not before SettingsApplied
-    agent.server({ type: "SettingsApplied" });
+    t.audio.mic(10);
+    expect(ws.pcmFrames()).toBe(0); // no capture before ready
+    ws.server({ type: "ready" });
     await flush();
     expect(t.session.getState().status).toBe("live");
-    t.audio.mic(20, 0.5);
-    expect(agent.sent.filter((d) => d instanceof ArrayBuffer)).toHaveLength(1);
+    t.audio.mic(20);
+    expect(ws.pcmFrames()).toBe(1);
   });
 
-  it("measures end of speech → first agent audio, beside Deepgram's LatencyReport", async () => {
+  it("holds no key: the only credential is the browser's own session token, and nothing it sends names a key", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
     const t = setup();
-    const agent = await connect(t);
-    // The user speaks until t=1000, then silence.
-    for (const at of [800, 900, 1000]) t.audio.mic(at, 0.3);
-    for (const at of [1064, 1128, 1192]) t.audio.mic(at, 0.001);
-    agent.server({ type: "UserStartedSpeaking" });
-    agent.server({ type: "ConversationText", role: "user", content: "What's running?" });
-    agent.server({ type: "LatencyReport", ttt_token_latency: 0.3 });
-    agent.server({ type: "LatencyReport", ttt_text_latency: 0.3 });
-    agent.server({ type: "LatencyReport", tts_latency: 0.1 });
-    agent.server({ type: "LatencyReport", total_latency: 0.55 });
-    agent.server({ type: "ConversationText", role: "assistant", content: "Two chats are working." });
-    t.clock.now = 1600;
-    agent.audio(48 * 500); // 500 ms of audio, sounding from 1620
-    agent.server({ type: "AgentAudioDone" });
-
-    const [turn] = t.session.getState().turns;
-    expect(turn).toMatchObject({ kind: "reply", userText: "What's running?", speechEndAt: 1000, firstAudioAt: 1620, clientMs: 620 });
-    expect(turn.deepgram).toEqual({ ttt_token_latency: 0.3, ttt_text_latency: 0.3, tts_latency: 0.1, total_latency: 0.55 });
-    expect(summarizeLatency(t.session.getState().turns)).toMatchObject({ count: 1, avgMs: 620, avgDeepgramMs: 550 });
+    const ws = await connect(t);
+    expect(fetchSpy).not.toHaveBeenCalled(); // no token route, no Deepgram, no LiteLLM
+    const wire = JSON.stringify(ws.json());
+    expect(wire).not.toMatch(/key|token|authorization|deepgram|litellm/i);
+    expect(ws.url).not.toMatch(/deepgram|litellm|[?&](key|token)=/i);
+    fetchSpy.mockRestore();
   });
 
-  it("does not count the greeting or narration as replies", async () => {
+  it("measures the server's end of turn → audio sent, and end of turn → audio played here", async () => {
     const t = setup();
-    const agent = await connect(t);
+    const ws = await connect(t);
+    t.clock.now = 1000;
+    ws.server({ type: "eager", turn_id: 2, text: "What's running" });
+    expect(t.session.getState().agentThinking).toBe(true);
+    ws.server({ type: "user_turn", turn_id: 2, text: "What's running?", eager: true });
+    ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "Two chats are working." });
+    ws.server({ type: "audio_start", turn_id: 2, kind: "reply" });
+    t.clock.now = 1400;
+    ws.audio(48 * 500); // 500 ms, sounding from 1420
+    ws.server({ type: "latency", turn_id: 2, kind: "reply", eot_to_first_audio_sent_ms: 380, eot_to_llm_first_token_ms: 120, llm_streamed: true, tts_first_audio_before_llm_end: true });
+    ws.server({ type: "agent_done", turn_id: 2 });
+
+    const turn = t.session.getState().turns.find((x) => x.id === 2);
+    expect(turn).toMatchObject({ kind: "reply", userText: "What's running?", eager: true, playedFirstAudioMs: 420, serverFirstAudioMs: 380 });
+    expect(turn?.server).toMatchObject({ llm_streamed: true, tts_first_audio_before_llm_end: true });
+    expect(summarizeLatency(t.session.getState().turns)).toMatchObject({ count: 1, avgMs: 420, avgServerMs: 380 });
+  });
+
+  it("a resumed turn stops the thinking indicator", async () => {
+    const t = setup();
+    const ws = await connect(t);
+    ws.server({ type: "eager", turn_id: 3, text: "so" });
+    ws.server({ type: "resumed", turn_id: 3 });
+    expect(t.session.getState().agentThinking).toBe(false);
+  });
+
+  it("barge-in: drops playback at once and reports how much played; turn_cut records what was heard", async () => {
+    const t = setup();
+    const ws = await connect(t);
+    ws.server({ type: "user_turn", turn_id: 2, text: "Tell me everything", eager: false });
+    ws.server({ type: "agent_text", turn_id: 2, kind: "reply", text: "First thing. Second thing." });
+    ws.server({ type: "audio_start", turn_id: 2, kind: "reply" });
     t.clock.now = 100;
-    agent.audio(4800);
-    agent.server({ type: "AgentAudioDone" });
-    expect(t.session.getState().turns[0]).toMatchObject({ kind: "greeting", clientMs: null });
+    ws.audio(48 * 1000); // sounds 120 → 1120
+    t.clock.now = 420; // 300 ms played
+    ws.server({ type: "barge_in", turn_id: 2 });
+    expect(t.audio.interrupts).toBe(1);
+    expect(ws.json().at(-1)).toEqual({ type: "played", turn_id: 2, ms: 300 });
+    ws.audio(48 * 200); // late audio of the cut turn is dropped
+    expect(t.audio.queuedUntil).toBe(420);
+
+    ws.server({ type: "turn_cut", turn_id: 2, heard: "First thing.", generated: "First thing. Second thing.", played_ms: 300 });
+    const entry = t.session.getState().transcript.find((e) => e.role === "agent");
+    expect(entry).toMatchObject({ cut: true, heardChars: "First thing.".length });
+    expect(t.session.getState().turns.find((x) => x.id === 2)?.cut).toBe(true);
+  });
+
+  it("runs a tool call in the browser and returns its result", async () => {
+    const t = setup({ run: async () => '{"chats":[]}' });
+    const ws = await connect(t);
+    ws.server({ type: "tool_call", turn_id: 2, id: "call_1", name: "list_recent_chats", arguments: "{}" });
+    await flush();
+    expect(t.run).toHaveBeenCalledWith("list_recent_chats", "{}");
+    expect(ws.json().at(-1)).toEqual({ type: "tool_result", id: "call_1", content: '{"chats":[]}' });
+    expect(t.session.getState().tools[0]).toMatchObject({ name: "list_recent_chats", status: "ok" });
+  });
+
+  it("narrate asks the server to speak; the narration leaves the queue when it is spoken", async () => {
+    const t = setup();
+    const ws = await connect(t);
+    t.session.narrate("The deploy chat finished.");
+    expect(ws.json().at(-1)).toEqual({ type: "narrate", text: "The deploy chat finished." });
+    expect(t.session.getState().narrationQueue).toHaveLength(1);
+    ws.server({ type: "agent_text", turn_id: 5, kind: "narration", text: "The deploy chat finished." });
+    expect(t.session.getState().narrationQueue).toHaveLength(0);
+    expect(t.session.getState().transcript.at(-1)).toMatchObject({ role: "agent", narration: true });
+    // A narration is not a reply: it never counts toward reply latency.
+    ws.server({ type: "audio_start", turn_id: 5, kind: "narration" });
+    ws.audio(4800);
     expect(summarizeLatency(t.session.getState().turns).count).toBe(0);
   });
 
-  it("barge-in: drops playback and marks the reply cut with the share that was heard", async () => {
+  it("an error before the session is live fails it; a refused sign-in never opens a socket", async () => {
     const t = setup();
-    const agent = await connect(t);
-    t.audio.mic(500, 0.3);
-    agent.server({ type: "UserStartedSpeaking" });
-    agent.server({ type: "ConversationText", role: "user", content: "Tell me everything" });
-    agent.server({ type: "ConversationText", role: "assistant", content: "0123456789".repeat(10) });
-    t.clock.now = 1000;
-    agent.audio(48 * 2000); // 2 s of audio from 1020 to 3020
-    t.clock.now = 1520; // a quarter heard
-    const before = t.audio.interrupts;
-    agent.server({ type: "UserStartedSpeaking" });
+    await t.session.start();
+    t.sockets[0].server({ type: "error", message: "voice session: not signed in" });
+    expect(t.session.getState()).toMatchObject({ status: "error", error: "voice session: not signed in" });
 
-    expect(t.audio.interrupts).toBe(before + 1);
-    expect(t.audio.playingUntil()).toBe(1520);
-    const st = t.session.getState();
-    const reply = st.transcript.find((e) => e.role === "agent");
-    expect(reply).toMatchObject({ cut: true, heardChars: 25 });
-    expect(st.turns[0].cut).toBe(true);
-
-    // The next agent audio is a new turn, a reply to the interruption.
-    agent.server({ type: "ConversationText", role: "user", content: "Stop, just the summary" });
-    t.clock.now = 2200;
-    agent.audio(4800);
-    expect(t.session.getState().turns[1]).toMatchObject({ kind: "reply", userText: "Stop, just the summary" });
-  });
-
-  it("runs a client-side function call and answers with FunctionCallResponse", async () => {
-    const t = setup({ run: async () => '{"chats":[]}' });
-    const agent = await connect(t);
-    agent.server({
-      type: "FunctionCallRequest",
-      functions: [{ id: "fc_1", name: "list_recent_chats", arguments: '{"limit":3}', client_side: true }],
-    });
-    await flush();
-    expect(t.run).toHaveBeenCalledWith("list_recent_chats", '{"limit":3}');
-    expect(agent.json().at(-1)).toEqual({ type: "FunctionCallResponse", id: "fc_1", name: "list_recent_chats", content: '{"chats":[]}' });
-    expect(t.session.getState().tools[0]).toMatchObject({ id: "fc_1", status: "ok" });
-  });
-
-  it("never answers a call Deepgram cancelled, and ignores server-side calls", async () => {
-    let release: (v: string) => void = () => undefined;
-    const t = setup({ run: () => new Promise<string>((r) => (release = r)) });
-    const agent = await connect(t);
-    agent.server({
-      type: "FunctionCallRequest",
-      functions: [
-        { id: "fc_2", name: "list_recent_chats", arguments: "{}", client_side: true },
-        { id: "fc_3", name: "end_call", arguments: "{}", client_side: false },
-      ],
-    });
-    agent.server({ type: "FunctionCallCancelled", functions: [{ id: "fc_2", name: "list_recent_chats" }] });
-    release('{"late":true}');
-    await flush();
-    expect(t.run).toHaveBeenCalledTimes(1);
-    expect(agent.json().filter((m) => m.type === "FunctionCallResponse")).toHaveLength(0);
-    expect(t.session.getState().tools[0].status).toBe("cancelled");
-  });
-
-  it("narrates with InjectAgentMessage(queue), retrying while the server refuses", async () => {
-    const t = setup();
-    const agent = await connect(t);
-    t.session.narrate('The chat "Add dark mode" just finished.');
-    const injects = () => agent.json().filter((m) => m.type === "InjectAgentMessage");
-    expect(injects()).toEqual([{ type: "InjectAgentMessage", message: 'The chat "Add dark mode" just finished.', behavior: "queue" }]);
-
-    agent.server({ type: "InjectionRefused" }); // the user is mid-turn
-    vi.advanceTimersByTime(1600);
-    expect(injects()).toHaveLength(2);
-
-    agent.server({ type: "ConversationText", role: "assistant", content: 'The chat "Add dark mode" just finished.' });
-    t.clock.now = 5000;
-    agent.audio(4800);
-    const st = t.session.getState();
-    expect(st.narrationQueue).toEqual([]);
-    expect(st.transcript.at(-1)).toMatchObject({ role: "agent", narration: true });
-    expect(st.turns.at(-1)?.kind).toBe("narration");
-  });
-
-  it("shows live partials from the Flux sidecar, fed the same mic audio", async () => {
-    const t = setup({ partials: true });
-    const agent = await connect(t);
-    const sidecar = t.sockets[1];
-    expect(sidecar.url).toMatch(/^wss:\/\/api\.deepgram\.com\/v2\/listen\?model=flux-general-en/);
-    expect(sidecar.protocols).toEqual(["bearer", "jwt-1"]);
-    t.audio.mic(10, 0.2);
-    expect(sidecar.sent.filter((d) => d instanceof ArrayBuffer)).toHaveLength(1);
-    expect(agent.sent.filter((d) => d instanceof ArrayBuffer)).toHaveLength(1);
-
-    sidecar.server({ type: "TurnInfo", event: "Update", turn_index: 0, transcript: "start a chat to" });
-    expect(t.session.getState().partial).toBe("start a chat to");
-    sidecar.server({ type: "TurnInfo", event: "EndOfTurn", turn_index: 0, transcript: "start a chat to fix it" });
-    expect(t.session.getState().partial).toBe("");
-  });
-
-  it("surfaces a Deepgram Error and a token failure as an error state", async () => {
-    const t = setup();
-    const agent = await connect(t);
-    agent.server({ type: "Error", code: "INVALID_SETTINGS", description: "bad model" });
-    expect(t.session.getState()).toMatchObject({ status: "error", error: "Deepgram error INVALID_SETTINGS: bad model" });
-
-    const bad = new VoiceSession({
-      fetchToken: async () => {
-        throw new Error("401 unauthorized");
+    const bad = setup({
+      protocols: async () => {
+        throw new Error("no session");
       },
-      createSocket: () => {
-        throw new Error("must not open");
-      },
-      audio: t.audio,
-      tools: { definitions: [], run: t.run },
-      prompt: "p",
     });
-    await bad.start();
-    expect(bad.getState()).toMatchObject({ status: "error", error: "Could not get a Deepgram token: 401 unauthorized" });
+    await bad.session.start();
+    expect(bad.sockets).toHaveLength(0);
+    expect(bad.session.getState()).toMatchObject({ status: "error", error: "Not signed in: no session" });
   });
 });

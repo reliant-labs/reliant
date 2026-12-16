@@ -438,17 +438,17 @@ const appConfig: ViteUserConfig = {
       // its own entry with ws:true so Vite upgrades + forwards the connection;
       // without this the browser opens ws://<vite>/api/v2/terminal/ws, Vite has
       // no rule for it, and the terminal hangs forever on "Connecting…".
-      // DEV-ONLY voice prototype (components/VoiceProto): its per-call
-      // Deepgram grant and think key are minted by control-plane's
-      // platform-api (control-plane internal/voiceproto), like every other
-      // control-plane call from this page.
-      "/api/dev/voice-proto/": {
-        target: process.env.VITE_CONTROL_PLANE_API_URL || "http://127.0.0.1:8090",
-        changeOrigin: true,
-        ws: false,
-      },
       "/api/v2/terminal/ws": {
         target: process.env.VITE_API_URL || "http://127.0.0.1:3090",
+        changeOrigin: true,
+        ws: true,
+      },
+      // DEV-ONLY voice prototype (components/VoiceProto): one raw WebSocket
+      // to control-plane's platform-api (control-plane internal/voicesession),
+      // which runs the voice pipeline. Same-origin in dev, like every other
+      // control-plane call from this page, so it needs its own ws:true entry.
+      "/v1/voice/session": {
+        target: process.env.VITE_CONTROL_PLANE_API_URL || "http://127.0.0.1:8090",
         changeOrigin: true,
         ws: true,
       },

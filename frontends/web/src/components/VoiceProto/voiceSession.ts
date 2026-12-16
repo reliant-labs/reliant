@@ -1,44 +1,28 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * DEV-ONLY voice front-agent prototype: one call, framework-free.
+ * DEV-ONLY voice front-agent prototype: one call, framework-free, over
+ * control-plane's voice session (voiceProtocol.ts). The server runs the
+ * pipeline and the turn logic; this side:
  *
- *   connect      token from the API server → agent socket (bearer subprotocol)
- *                → Welcome → Settings → SettingsApplied → mic streaming;
- *                optionally a Flux /v2/listen sidecar for live partials
- *   barge-in     UserStartedSpeaking while agent audio is still sounding →
- *                playback dropped at once, the reply marked cut, with the
- *                share of it that was heard (by playback time: Deepgram sends
- *                no per-word TTS timestamps)
- *   tools        FunctionCallRequest → tools.run → FunctionCallResponse,
- *                unless a FunctionCallCancelled named the id first
- *   narration    narrate(text) → InjectAgentMessage{behavior:"queue"},
- *                retried while the server answers InjectionRefused (the user
- *                is mid-turn)
- *   latency      per reply: end of the user's speech (the last mic frame
- *                above the VAD threshold) → the reply's first audio sounding,
- *                beside Deepgram's own LatencyReport for the turn
+ *   audio        mic frames up as they are captured; agent audio played as
+ *                it arrives, attributed to the turn its audio_start named
+ *   tools        tool_call → tools.run (the app's own Connect clients) →
+ *                tool_result
+ *   barge-in     barge_in → playback dropped at once, and the server told how
+ *                much of the turn was actually played (it turns that into
+ *                the heard text: turn_cut)
+ *   narration    narrate(text) → the server speaks it when nobody is talking
+ *   latency      per reply: the server's end of turn → its first audio byte
+ *                sent (the latency event), and the end-of-turn event's arrival
+ *                here → that audio actually playing
  *
- * Everything it touches from outside is injected (socket factory, AudioIO,
- * tool runner, clock), so voiceSession.test.ts drives the whole message flow
- * against a fake socket.
+ * Everything outside is injected (socket factory, AudioIO, tool runner,
+ * clock), so voiceSession.test.ts drives the whole flow against a fake socket.
  */
 
 import type { AudioIO, MicFrame } from "./audio";
-import {
-  DEEPGRAM_AGENT_URL,
-  DEFAULT_TUNING,
-  bearerProtocols,
-  buildSettings,
-  fluxListenUrl,
-  type AgentFunction,
-  type AgentServerMessage,
-  type FluxTurnInfo,
-  type FunctionCallItem,
-  type LatencyField,
-  type TokenGrant,
-  type TurnTuning,
-} from "./deepgramAgent";
+import { DEFAULT_TUNING, buildSettings, type AgentFunction, type ServerEvent, type ServerLatency, type TurnTuning } from "./voiceProtocol";
 
 /** The part of a WebSocket the session uses. */
 export interface SocketLike {
@@ -60,17 +44,16 @@ export interface ToolRunner {
 }
 
 export interface VoiceSessionDeps {
-  fetchToken(): Promise<TokenGrant>;
+  /** ws(s)://…/v1/voice/session (voiceSessionUrl). */
+  url: string;
+  /** ["bearer", <session token>], or [] for a cookie session. */
+  protocols: () => Promise<string[]>;
   createSocket: SocketFactory;
   audio: AudioIO;
   tools: ToolRunner;
   prompt: string;
   tuning?: TurnTuning;
-  /** Open the Flux sidecar for live user partials (+1 STT stream). */
-  partials?: boolean;
   greeting?: string;
-  /** Mic RMS above which a frame counts as speech. */
-  vadThreshold?: number;
   now?: () => number;
   onChange?: (state: VoiceState) => void;
 }
@@ -89,34 +72,28 @@ export interface ToolLogEntry {
   ms?: number;
 }
 
-export type DeepgramLatency = Partial<Record<LatencyField, number>>;
-
 export type TurnKind = "reply" | "followup" | "narration" | "greeting";
 
 export interface TurnLatency {
   id: number;
-  /**
-   * reply: the first audio after the user spoke (counts toward the averages);
-   * followup: more agent speech in the same exchange (after a tool call);
-   * narration: an injected update; greeting: the opening line.
-   */
   kind: TurnKind;
-  reply: boolean;
   userText: string;
-  speechEndAt: number | null;
-  firstAudioAt: number;
-  /** End of speech → first agent audio sounding, ms (replies only). */
-  clientMs: number | null;
-  audioMs: number;
+  /** Whether the reply was started speculatively (EagerEndOfTurn). */
+  eager: boolean;
+  /** Server: end of turn → first TTS audio byte sent. */
+  serverFirstAudioMs: number | null;
+  /** Here: end-of-turn event received → first audio of the reply playing. */
+  playedFirstAudioMs: number | null;
+  /** Server timings (latency event). */
+  server: ServerLatency;
   cut: boolean;
-  deepgram: DeepgramLatency;
 }
 
 export type SessionStatus = "idle" | "connecting" | "live" | "ended" | "error";
 
 export interface VoiceState {
   status: SessionStatus;
-  /** The think model, as the token route configured it. */
+  /** The think model the server resolved, with its tag. */
   model: string | null;
   error: string | null;
   warnings: string[];
@@ -125,6 +102,7 @@ export interface VoiceState {
   agentThinking: boolean;
   tools: ToolLogEntry[];
   turns: TurnLatency[];
+  /** Narrations sent and not yet spoken. */
   narrationQueue: string[];
 }
 
@@ -148,62 +126,45 @@ export interface LatencySummary {
   avgMs: number | null;
   p50Ms: number | null;
   maxMs: number | null;
-  avgDeepgramMs: number | null;
+  avgServerMs: number | null;
 }
 
+/** Averages over replies to the user (played latency; server latency beside it). */
 export function summarizeLatency(turns: TurnLatency[]): LatencySummary {
-  const xs = turns.filter((t) => t.reply && t.clientMs !== null).map((t) => t.clientMs as number);
-  const dg = turns.filter((t) => t.reply && t.deepgram.total_latency !== undefined).map((t) => (t.deepgram.total_latency as number) * 1000);
+  const replies = turns.filter((t) => t.kind === "reply");
+  const played = replies.filter((t) => t.playedFirstAudioMs !== null).map((t) => t.playedFirstAudioMs as number);
+  const server = replies.filter((t) => t.serverFirstAudioMs !== null).map((t) => t.serverFirstAudioMs as number);
   const avg = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
-  const sorted = [...xs].sort((a, b) => a - b);
+  const sorted = [...played].sort((a, b) => a - b);
   return {
-    count: xs.length,
-    avgMs: avg(xs),
+    count: played.length,
+    avgMs: avg(played),
     p50Ms: sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null,
     maxMs: sorted.length ? sorted[sorted.length - 1] : null,
-    avgDeepgramMs: avg(dg),
+    avgServerMs: avg(server),
   };
 }
 
 const OPEN = 1;
-const KEEPALIVE_MS = 8000;
-const INJECT_RETRY_MS = 1500;
-const INJECT_MAX_TRIES = 20;
-/** Agent audio still sounding past this margin is cut by a barge-in. */
-const BARGE_MARGIN_MS = 40;
+
+interface AudioTurn {
+  firstPlayAt: number | null;
+  scheduledMs: number;
+  cut: boolean;
+}
 
 export class VoiceSession {
   private readonly d: Required<Omit<VoiceSessionDeps, "greeting" | "onChange">> & Pick<VoiceSessionDeps, "greeting" | "onChange">;
   private state: VoiceState = initialVoiceState();
-  private agent: SocketLike | null = null;
-  private sidecar: SocketLike | null = null;
-  private keepAlive: ReturnType<typeof setInterval> | null = null;
+  private ws: SocketLike | null = null;
   private nextId = 1;
-
-  // Turn bookkeeping.
-  private lastVoiceAt: number | null = null;
-  private userSpokeSinceAgent = false;
-  private lastUserText = "";
-  private currentTurn: TurnLatency | null = null;
-  private currentAgentEntry: Extract<TranscriptEntry, { role: "agent" }> | null = null;
-  private agentAudioDone = true;
-  private dgBuffer: DeepgramLatency = {};
-  private pendingDg: DeepgramLatency | null = null;
-  private narrationAccepted = false;
-
-  // Tools and narration.
-  private cancelled = new Set<string>();
-  private injecting: { text: string; tries: number } | null = null;
-  private injectTimer: ReturnType<typeof setTimeout> | null = null;
+  private agentEntries = new Map<number, Extract<TranscriptEntry, { role: "agent" }>>();
+  private audioTurns = new Map<number, AudioTurn>();
+  private audioTurnId: number | null = null;
+  private eotAt = new Map<number, number>();
 
   constructor(deps: VoiceSessionDeps) {
-    this.d = {
-      tuning: DEFAULT_TUNING,
-      partials: true,
-      vadThreshold: 0.02,
-      now: () => performance.now(),
-      ...deps,
-    };
+    this.d = { tuning: DEFAULT_TUNING, now: () => performance.now(), ...deps };
   }
 
   getState(): VoiceState {
@@ -235,32 +196,32 @@ export class VoiceSession {
     this.state = initialVoiceState();
     this.state.status = "connecting";
     this.emit();
-    let grant: TokenGrant;
+    let protocols: string[];
     try {
-      grant = await this.d.fetchToken();
+      protocols = await this.d.protocols();
     } catch (err) {
-      this.fail(`Could not get a Deepgram token: ${err instanceof Error ? err.message : String(err)}`);
+      this.fail(`Not signed in: ${err instanceof Error ? err.message : String(err)}`);
       return;
     }
-    this.state.model = thinkLabel(grant);
-    this.emit();
-    const ws = this.d.createSocket(DEEPGRAM_AGENT_URL, bearerProtocols(grant.access_token));
+    const ws = this.d.createSocket(this.d.url, protocols);
     ws.binaryType = "arraybuffer";
-    this.agent = ws;
-    ws.onmessage = (ev) => this.onAgentMessage(ev.data, grant);
+    this.ws = ws;
+    ws.onmessage = (ev) => this.onMessage(ev.data);
     ws.onerror = () => {
-      if (this.state.status === "connecting") this.fail("The Deepgram socket failed to open (token, network or quota).");
+      if (this.state.status === "connecting") {
+        this.fail("The voice session did not open (signed out, the session route not mounted, or platform-api down).");
+      }
     };
     ws.onclose = (ev) => {
-      if (this.agent !== ws) return;
+      if (this.ws !== ws) return;
       if (this.state.status === "live" || this.state.status === "connecting") {
-        this.state.status = this.state.status === "connecting" ? "error" : "ended";
-        if (this.state.status === "error") this.state.error = `Deepgram closed the socket (${ev.code ?? "?"} ${ev.reason ?? ""})`;
+        const wasConnecting = this.state.status === "connecting";
+        this.state.status = wasConnecting ? "error" : "ended";
+        if (wasConnecting && !this.state.error) this.state.error = `The voice session closed (${ev.code ?? "?"} ${ev.reason ?? ""})`;
         this.teardown();
         this.emit();
       }
     };
-    if (this.d.partials) this.openSidecar(grant.access_token);
   }
 
   stop(): void {
@@ -271,153 +232,142 @@ export class VoiceSession {
   }
 
   private teardown(): void {
-    if (this.keepAlive) clearInterval(this.keepAlive);
-    this.keepAlive = null;
-    if (this.injectTimer) clearTimeout(this.injectTimer);
-    this.injectTimer = null;
     this.d.audio.interrupt();
     this.d.audio.stopCapture();
-    const a = this.agent;
-    const s = this.sidecar;
-    this.agent = null;
-    this.sidecar = null;
+    const ws = this.ws;
+    this.ws = null;
     try {
-      a?.close(1000, "call ended");
-    } catch {
-      // already closed
-    }
-    try {
-      s?.send(JSON.stringify({ type: "CloseStream" }));
-      s?.close(1000, "call ended");
+      ws?.close(1000, "call ended");
     } catch {
       // already closed
     }
   }
 
-  private openSidecar(token: string): void {
-    const ws = this.d.createSocket(
-      fluxListenUrl({ eotThreshold: this.d.tuning.eotThreshold, eagerEotThreshold: this.d.tuning.eagerEotThreshold }),
-      bearerProtocols(token),
-    );
-    ws.binaryType = "arraybuffer";
-    this.sidecar = ws;
-    ws.onmessage = (ev) => {
-      if (typeof ev.data !== "string") return;
-      let msg: FluxTurnInfo;
-      try {
-        msg = JSON.parse(ev.data) as FluxTurnInfo;
-      } catch {
-        return;
-      }
-      if (msg.type !== "TurnInfo") return;
-      this.state.partial = msg.event === "EndOfTurn" ? "" : msg.transcript;
-      this.emit();
-    };
-    ws.onerror = () => {
-      this.state.warnings = [...this.state.warnings, "The live-partials stream failed; the call goes on without partials."];
-      this.sidecar = null;
-      this.emit();
-    };
-    ws.onclose = () => {
-      if (this.sidecar === ws) this.sidecar = null;
-    };
+  private send(msg: Record<string, unknown>): void {
+    if (this.ws && this.ws.readyState === OPEN) this.ws.send(JSON.stringify(msg));
   }
-
-  private sendJSON(msg: Record<string, unknown>): void {
-    if (this.agent && this.agent.readyState === OPEN) this.agent.send(JSON.stringify(msg));
-  }
-
-  // ── Mic ───────────────────────────────────────────────────────────────
 
   /** Exposed for tests; the AudioIO calls it for each captured frame. */
   onMicFrame(frame: MicFrame): void {
-    if (frame.rms >= this.d.vadThreshold) this.lastVoiceAt = frame.at;
-    if (this.agent?.readyState === OPEN) this.agent.send(frame.pcm);
-    if (this.sidecar?.readyState === OPEN) this.sidecar.send(frame.pcm);
+    if (this.ws?.readyState === OPEN && this.state.status === "live") this.ws.send(frame.pcm);
   }
 
-  // ── Agent socket ──────────────────────────────────────────────────────
+  /** Have the agent say a status update when nobody is talking. */
+  narrate(text: string): void {
+    this.state.narrationQueue.push(text);
+    this.send({ type: "narrate", text });
+    this.emit();
+  }
 
-  private onAgentMessage(data: unknown, grant: TokenGrant): void {
+  // ── Server events ─────────────────────────────────────────────────────
+
+  private onMessage(data: unknown): void {
     if (data instanceof ArrayBuffer) {
-      this.onAgentAudio(data);
+      this.onAudio(data);
       return;
     }
     if (typeof data !== "string") return;
-    let msg: AgentServerMessage;
+    let ev: ServerEvent;
     try {
-      msg = JSON.parse(data) as AgentServerMessage;
+      ev = JSON.parse(data) as ServerEvent;
     } catch {
       return;
     }
-    switch (msg.type) {
-      case "Welcome":
-        this.sendJSON(
-          buildSettings({
-            think: grant.think,
-            speakModel: grant.speak_model,
-            prompt: this.d.prompt,
-            functions: this.d.tools.definitions,
-            tuning: this.d.tuning,
-            greeting: this.d.greeting,
-          }),
-        );
+    switch (ev.type) {
+      case "session":
+        this.state.model = `${ev.think_model} (tag ${ev.think_tag}) · STT ${ev.stt_model} · TTS ${ev.tts_model}`;
+        this.send(buildSettings({ prompt: this.d.prompt, functions: this.d.tools.definitions, tuning: this.d.tuning, greeting: this.d.greeting }));
+        this.emit();
         break;
-      case "SettingsApplied":
+      case "ready":
         void this.goLive();
         break;
-      case "UserStartedSpeaking":
-        this.onUserStartedSpeaking();
+      case "user_partial":
+        this.state.partial = ev.text;
+        this.emit();
         break;
-      case "ConversationText":
-        this.onConversationText(msg as Extract<AgentServerMessage, { type: "ConversationText" }>);
-        break;
-      case "AgentThinking":
+      case "eager":
         this.state.agentThinking = true;
         this.emit();
         break;
-      case "AgentStartedSpeaking": {
-        const m = msg as Extract<AgentServerMessage, { type: "AgentStartedSpeaking" }>;
-        if (typeof m.total_latency === "number") this.dgBuffer.total_latency ??= m.total_latency;
-        break;
-      }
-      case "AgentAudioDone":
-        this.agentAudioDone = true;
-        this.currentAgentEntry = null;
+      case "resumed":
         this.state.agentThinking = false;
         this.emit();
         break;
-      case "FunctionCallRequest":
-        this.onFunctionCallRequest((msg as Extract<AgentServerMessage, { type: "FunctionCallRequest" }>).functions ?? []);
+      case "user_turn":
+        this.eotAt.set(ev.turn_id, this.d.now());
+        this.state.partial = "";
+        this.state.agentThinking = true;
+        this.state.transcript.push({ id: this.nextId++, role: "user", text: ev.text });
+        this.turn(ev.turn_id, "reply").userText = ev.text;
+        this.turn(ev.turn_id, "reply").eager = ev.eager;
+        this.emit();
         break;
-      case "FunctionCallCancelled":
-        for (const f of (msg as Extract<AgentServerMessage, { type: "FunctionCallCancelled" }>).functions ?? []) {
-          this.cancelled.add(f.id);
-          const entry = this.state.tools.find((t) => t.id === f.id);
-          if (entry && entry.status === "running") entry.status = "cancelled";
+      case "agent_text": {
+        const kind = ev.kind as TurnKind;
+        let entry = this.agentEntries.get(ev.turn_id);
+        if (!entry) {
+          entry = { id: this.nextId++, role: "agent", text: "", turnId: ev.turn_id, cut: false, heardChars: null, narration: kind === "narration" };
+          this.agentEntries.set(ev.turn_id, entry);
+          this.state.transcript.push(entry);
+          if (kind === "narration") this.state.narrationQueue.shift();
         }
-        this.emit();
-        break;
-      case "InjectionRefused":
-        this.onInjectionRefused();
-        break;
-      case "LatencyReport":
-        this.onLatencyReport(msg as DeepgramLatency);
-        break;
-      case "Error": {
-        const m = msg as { description?: string; message?: string; code?: string };
-        this.fail(`Deepgram error ${m.code ?? ""}: ${m.description ?? m.message ?? "unknown"}`.trim());
-        break;
-      }
-      case "Warning": {
-        const m = msg as { description?: string; message?: string; code?: string };
-        this.state.warnings = [...this.state.warnings, `${m.code ?? "warning"}: ${m.description ?? m.message ?? ""}`];
+        entry.text += ev.text;
+        this.state.agentThinking = false;
         this.emit();
         break;
       }
+      case "audio_start":
+        this.audioTurnId = ev.turn_id;
+        if (!this.audioTurns.has(ev.turn_id)) this.audioTurns.set(ev.turn_id, { firstPlayAt: null, scheduledMs: 0, cut: false });
+        this.turn(ev.turn_id, ev.kind as TurnKind);
+        break;
+      case "tool_call":
+        this.runTool(ev.id, ev.name, ev.arguments);
+        break;
+      case "agent_done":
+        this.state.agentThinking = false;
+        this.emit();
+        break;
+      case "barge_in":
+        this.onBargeIn(ev.turn_id);
+        break;
+      case "turn_cut": {
+        const entry = this.agentEntries.get(ev.turn_id);
+        if (entry) {
+          entry.text = ev.generated;
+          entry.cut = true;
+          entry.heardChars = ev.heard.length;
+        }
+        this.turn(ev.turn_id, "reply").cut = true;
+        this.emit();
+        break;
+      }
+      case "latency": {
+        const t = this.turn(ev.turn_id, ev.kind as TurnKind);
+        t.kind = ev.kind as TurnKind;
+        t.server = ev;
+        t.serverFirstAudioMs = typeof ev.eot_to_first_audio_sent_ms === "number" ? ev.eot_to_first_audio_sent_ms : null;
+        this.emit();
+        break;
+      }
+      case "error":
+        this.state.warnings = [...this.state.warnings, ev.message];
+        if (this.state.status === "connecting") this.fail(ev.message);
+        else this.emit();
+        break;
       default:
         break;
     }
+  }
+
+  private turn(id: number, kind: TurnKind): TurnLatency {
+    let t = this.state.turns.find((x) => x.id === id);
+    if (!t) {
+      t = { id, kind, userText: "", eager: false, serverFirstAudioMs: null, playedFirstAudioMs: null, server: {}, cut: false };
+      this.state.turns.push(t);
+    }
+    return t;
   }
 
   private async goLive(): Promise<void> {
@@ -428,208 +378,48 @@ export class VoiceSession {
       return;
     }
     this.state.status = "live";
-    this.keepAlive = setInterval(() => this.sendJSON({ type: "KeepAlive" }), KEEPALIVE_MS);
-    this.emit();
-    this.pumpNarration();
-  }
-
-  private onUserStartedSpeaking(): void {
-    const now = this.d.now();
-    const playing = this.d.audio.playingUntil() > now + BARGE_MARGIN_MS;
-    if (playing && this.currentTurn) {
-      // Barge-in: what was heard is the share of the reply's audio played so far.
-      const heard = Math.max(0, Math.min(1, (now - this.currentTurn.firstAudioAt) / Math.max(this.currentTurn.audioMs, 1)));
-      this.currentTurn.cut = true;
-      const entry =
-        this.currentAgentEntry ??
-        [...this.state.transcript].reverse().find((e): e is Extract<TranscriptEntry, { role: "agent" }> => e.role === "agent" && e.turnId === this.currentTurn?.id) ??
-        null;
-      if (entry) {
-        entry.cut = true;
-        entry.heardChars = Math.floor(entry.text.length * heard);
-      }
-    }
-    this.d.audio.interrupt();
-    this.userSpokeSinceAgent = true;
-    this.state.agentThinking = false;
-    // A new reply turn starts with the next agent audio.
-    this.currentTurn = null;
-    this.currentAgentEntry = null;
-    this.agentAudioDone = true;
     this.emit();
   }
 
-  private onConversationText(msg: Extract<AgentServerMessage, { type: "ConversationText" }>): void {
-    if (msg.role === "user") {
-      this.lastUserText = msg.content;
-      this.userSpokeSinceAgent = true;
-      this.state.partial = "";
-      this.state.transcript.push({ id: this.nextId++, role: "user", text: msg.content });
-      this.emit();
-      return;
-    }
-    const injected = this.injecting !== null && sameText(this.injecting.text, msg.content);
-    if (injected) this.injectionAccepted();
-    const live = this.currentTurn !== null && !this.agentAudioDone ? this.currentTurn : null;
-    // Assistant text: one entry per agent utterance; an utterance may send several.
-    if (!this.currentAgentEntry) {
-      this.currentAgentEntry = {
-        id: this.nextId++,
-        role: "agent",
-        text: msg.content,
-        turnId: live?.id ?? -1,
-        cut: false,
-        heardChars: null,
-        narration: injected || live?.kind === "narration",
-      };
-      this.state.transcript.push(this.currentAgentEntry);
-    } else {
-      this.currentAgentEntry.text = `${this.currentAgentEntry.text} ${msg.content}`.trim();
-    }
-    if (injected && live && live.kind === "followup") live.kind = "narration";
-    this.emit();
-  }
-
-  private onAgentAudio(pcm: ArrayBuffer): void {
+  private onAudio(pcm: ArrayBuffer): void {
+    const id = this.audioTurnId;
+    if (id === null) return;
+    const at = this.audioTurns.get(id);
+    if (!at || at.cut) return;
     const startsAt = this.d.audio.play(pcm);
-    const ms = this.d.audio.chunkMs(pcm);
-    if (!this.currentTurn || this.agentAudioDone) {
-      // The first audio of a new agent utterance.
-      const reply = this.userSpokeSinceAgent;
-      const kind: TurnKind = reply
-        ? "reply"
-        : this.narrationAccepted
-          ? "narration"
-          : this.state.turns.length === 0
-            ? "greeting"
-            : "followup";
-      const speechEndAt = reply ? this.lastVoiceAt : null;
-      this.currentTurn = {
-        id: this.nextId++,
-        kind,
-        reply,
-        userText: reply ? this.lastUserText : "",
-        speechEndAt,
-        firstAudioAt: startsAt,
-        clientMs: reply && speechEndAt !== null ? Math.max(0, Math.round(startsAt - speechEndAt)) : null,
-        audioMs: 0,
-        cut: false,
-        deepgram: reply && this.pendingDg ? this.pendingDg : {},
-      };
-      if (reply) this.pendingDg = null;
-      this.narrationAccepted = false;
-      this.state.turns.push(this.currentTurn);
-      if (this.currentAgentEntry && this.currentAgentEntry.turnId === -1) {
-        this.currentAgentEntry.turnId = this.currentTurn.id;
-        this.currentAgentEntry.narration ||= kind === "narration";
-      }
-      this.userSpokeSinceAgent = false;
-      this.agentAudioDone = false;
-      this.state.agentThinking = false;
+    at.scheduledMs += this.d.audio.chunkMs(pcm);
+    if (at.firstPlayAt === null) {
+      at.firstPlayAt = startsAt;
+      const eot = this.eotAt.get(id);
+      const t = this.turn(id, "reply");
+      if (eot !== undefined) t.playedFirstAudioMs = Math.max(0, Math.round(startsAt - eot));
+      this.emit();
     }
-    this.currentTurn.audioMs += ms;
+  }
+
+  private onBargeIn(turnId: number): void {
+    this.d.audio.interrupt();
+    const at = this.audioTurns.get(turnId);
+    let played = 0;
+    if (at) {
+      at.cut = true;
+      if (at.firstPlayAt !== null) played = Math.min(Math.max(0, this.d.now() - at.firstPlayAt), at.scheduledMs);
+    }
+    this.send({ type: "played", turn_id: turnId, ms: Math.round(played) });
+    this.state.agentThinking = false;
     this.emit();
   }
 
-  private onLatencyReport(report: DeepgramLatency): void {
-    // A turn's fields arrive as separate messages, starting with
-    // ttt_token_latency (which repeats after a tool call) and ending with
-    // total_latency; stt_latency streams on its own and is ignored here.
-    for (const [k, v] of Object.entries(report)) {
-      if (k === "type" || k === "stt_latency" || typeof v !== "number") continue;
-      if (k === "ttt_token_latency" && this.dgBuffer.total_latency !== undefined) this.dgBuffer = {};
-      (this.dgBuffer as Record<string, number>)[k] = v;
-    }
-    if (report.total_latency !== undefined) {
-      const target = this.currentTurn;
-      if (target && !this.agentAudioDone && target.reply && target.deepgram.total_latency === undefined) {
-        target.deepgram = { ...this.dgBuffer };
-      } else {
-        this.pendingDg = { ...this.dgBuffer };
-      }
-      this.emit();
-    }
-  }
-
-  // ── Tools ─────────────────────────────────────────────────────────────
-
-  private onFunctionCallRequest(fns: FunctionCallItem[]): void {
-    for (const fn of fns) {
-      if (!fn.client_side) continue;
-      const entry: ToolLogEntry = { id: fn.id, name: fn.name, args: fn.arguments, status: "running", startedAt: this.d.now() };
-      this.state.tools.push(entry);
-      this.emit();
-      void this.d.tools.run(fn.name, fn.arguments).then((content) => {
-        entry.ms = Math.round(this.d.now() - entry.startedAt);
-        entry.result = content;
-        if (this.cancelled.has(fn.id)) {
-          entry.status = "cancelled";
-        } else {
-          entry.status = content.startsWith('{"error"') ? "error" : "ok";
-          this.sendJSON({ type: "FunctionCallResponse", id: fn.id, name: fn.name, content });
-        }
-        this.emit();
-      });
-    }
-  }
-
-  // ── Narration ─────────────────────────────────────────────────────────
-
-  /** Have the agent say `text` unprompted, after whatever it is saying now. */
-  narrate(text: string): void {
-    this.state.narrationQueue.push(text);
+  private runTool(id: string, name: string, args: string): void {
+    const entry: ToolLogEntry = { id, name, args, status: "running", startedAt: this.d.now() };
+    this.state.tools.push(entry);
     this.emit();
-    this.pumpNarration();
-  }
-
-  private pumpNarration(): void {
-    if (this.state.status !== "live" || this.injecting || this.state.narrationQueue.length === 0) return;
-    const text = this.state.narrationQueue[0];
-    this.injecting = { text, tries: 1 };
-    this.sendJSON({ type: "InjectAgentMessage", message: text, behavior: "queue" });
-  }
-
-  private onInjectionRefused(): void {
-    if (!this.injecting) return;
-    if (this.injecting.tries >= INJECT_MAX_TRIES) {
-      this.state.warnings = [...this.state.warnings, `Gave up narrating: ${this.injecting.text}`];
-      this.state.narrationQueue.shift();
-      this.injecting = null;
+    void this.d.tools.run(name, args).then((content) => {
+      entry.ms = Math.round(this.d.now() - entry.startedAt);
+      entry.result = content;
+      entry.status = content.startsWith('{"error"') ? "error" : "ok";
+      this.send({ type: "tool_result", id, content });
       this.emit();
-      this.pumpNarration();
-      return;
-    }
-    const current = this.injecting;
-    this.injectTimer = setTimeout(() => {
-      if (this.injecting !== current || this.state.status !== "live") return;
-      current.tries++;
-      this.sendJSON({ type: "InjectAgentMessage", message: current.text, behavior: "queue" });
-    }, INJECT_RETRY_MS);
+    });
   }
-
-  private injectionAccepted(): void {
-    this.state.narrationQueue.shift();
-    this.injecting = null;
-    this.narrationAccepted = true;
-    queueMicrotask(() => this.pumpNarration());
-  }
-}
-
-export function thinkLabel(grant: TokenGrant): string {
-  let via = "no think endpoint";
-  if (grant.think.url) {
-    try {
-      via = `LLM gateway at ${new URL(grant.think.url).host}`;
-    } catch {
-      via = "LLM gateway";
-    }
-  }
-  return `${grant.think.model} via ${via}, speak ${grant.speak_model}`;
-}
-
-function sameText(a: string, b: string): boolean {
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const x = norm(a);
-  const y = norm(b);
-  return x === y || (y.length > 10 && x.startsWith(y)) || (x.length > 10 && y.startsWith(x));
 }

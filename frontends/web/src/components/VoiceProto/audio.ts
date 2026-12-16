@@ -21,7 +21,7 @@
  * starts sounding, `interrupt` drops everything queued at once (barge-in).
  */
 
-import { INPUT_SAMPLE_RATE, OUTPUT_SAMPLE_RATE } from "./deepgramAgent";
+import { INPUT_SAMPLE_RATE, OUTPUT_SAMPLE_RATE } from "./voiceProtocol";
 
 export interface MicFrame {
   pcm: ArrayBuffer;

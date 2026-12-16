@@ -21,7 +21,7 @@ import { ChatActivity, ContentBlockType, MessageRole, type ChatService, type Cha
 import type { ProjectService, Project } from "../../gen/reliant/v1/project_pb";
 import type { QuestionService, QuestionInfo } from "../../gen/reliant/v1/question_pb";
 import { askUserQuestionItems } from "../Chat/askUserUtils";
-import type { AgentFunction } from "./deepgramAgent";
+import type { AgentFunction } from "./voiceProtocol";
 
 /** The RPCs the tools call (real clients, or fakes in tests). */
 export interface VoiceToolClients {
