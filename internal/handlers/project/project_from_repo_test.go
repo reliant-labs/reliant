@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/chatupdates"
@@ -388,6 +389,7 @@ func dialToolsDaemon(t *testing.T, repo *db.Repo, userID, daemonID string) *conn
 		Projects:    store.NewProjectExtStore(repo.ORM()),
 		Access:      projectaccesstest.For(repo),
 		Installs:    store.NewProjectDaemonExtStore(repo.ORM()),
+		Catalogs:    machinecatalog.NewFromORM(repo.ORM(), repo),
 		Attachments: store.NewDaemonAttachmentExtStore(repo.ORM()),
 		LocalModels: store.NewDaemonExtStore(repo.ORM()),
 		Checkouts:   store.NewProjectDaemonDetachmentExtStore(repo.ORM()),

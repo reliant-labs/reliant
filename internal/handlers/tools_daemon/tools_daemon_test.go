@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -33,7 +34,7 @@ import (
 // repo exercises the in-memory routing alone.
 func newTestService(repo Repository, checkouts ...MachineCheckouts) *Service {
 	var co MachineCheckouts = &MockMachineCheckouts{}
-	deps := Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo, Access: projectaccesstest.For(repo)}
+	deps := Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo, Access: projectaccesstest.For(repo), Catalogs: &MockMachineCatalogs{}}
 	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
 		// A real repository also gets the stores over its database, as the
 		// composition root wires them; a fake gets none, so the writes it
@@ -43,6 +44,11 @@ func newTestService(repo Repository, checkouts ...MachineCheckouts) *Service {
 		deps.Attachments, deps.LocalModels = realLeases(r)
 		deps.Projects, deps.Installs = store.NewProjectExtStore(r.ORM()), store.NewProjectDaemonExtStore(r.ORM())
 		deps.Refetch = chatupdates.NewFromORM(r.ORM(), r.ORM(), nil)
+		var tx machinecatalog.Tx = r.ORM()
+		if t, ok := repo.(machinecatalog.Tx); ok {
+			tx = t
+		}
+		deps.Catalogs = machinecatalog.NewFromORM(r.ORM(), tx)
 	} else {
 		// A fake repository stands for the project roles too when it answers
 		// them; otherwise the project lookup is an unset mock and the
@@ -54,6 +60,9 @@ func newTestService(repo Repository, checkouts ...MachineCheckouts) *Service {
 		}
 		if deps.Installs == nil {
 			deps.Installs = noInstalls()
+		}
+		if c, ok := repo.(MachineCatalogs); ok {
+			deps.Catalogs = c
 		}
 		if deps.Refetch == nil {
 			deps.Refetch = &MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }}
@@ -88,7 +97,7 @@ func newTestServiceWithLeases(repo Repository, leases Attachments, models LocalM
 	if p, ok := repo.(ProjectLookups); ok {
 		projects = p
 	}
-	return newService(Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo, Projects: projects, Access: projectaccesstest.For(repo), Installs: noInstalls(), Refetch: &MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }}, Attachments: leases, LocalModels: models, Checkouts: &MockMachineCheckouts{}, Pools: poolsOf(repo)})
+	return newService(Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo, Projects: projects, Access: projectaccesstest.For(repo), Installs: noInstalls(), Refetch: &MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }}, Attachments: leases, LocalModels: models, Checkouts: &MockMachineCheckouts{}, Catalogs: &MockMachineCatalogs{}, Pools: poolsOf(repo)})
 }
 
 // realLeases is the generated stores over a real database: what the composition
@@ -565,7 +574,7 @@ func TestHandleProjectConfigDeltaStaleGuardAndReloadRequest(t *testing.T) {
 
 	existingPushedAt := time.UnixMilli(2000).UTC()
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-	_, err := repo.SyncProjectConfigSnapshot(context.Background(), &db.ProjectConfigRecord{
+	_, err := machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(context.Background(), &db.ProjectConfigRecord{
 		ProjectID:      projectID,
 		DaemonID:       daemonID,
 		UserConfigYAML: testStringPtr("user: existing"),
