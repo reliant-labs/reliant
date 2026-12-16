@@ -41,7 +41,7 @@ func TestApprovalResolveActivity_Timeout(t *testing.T) {
 	// Pre-create a pending approval directly in the DB
 	approvalID := uuid.New().String()
 	entityID := workflowID + ":test-activity"
-	err := approvalwrite.NewFromRepo(h.Repo()).CreateApproval(ctx, &db.Approval{
+	err := approvalwrite.NewFromRepo(h.Repo(), db.ChatActivity(h.Repo())).CreateApproval(ctx, &db.Approval{
 		ID:                 approvalID,
 		ChatID:             chatID,
 		ApprovalType:       int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP),

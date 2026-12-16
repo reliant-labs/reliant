@@ -61,7 +61,7 @@ func createCardApproval(t *testing.T, repo *db.Repo, chatID, workflowID string, 
 	require.NoError(t, err)
 	m := string(raw)
 	id := uuid.New().String()
-	require.NoError(t, approvalwrite.NewFromRepo(repo).CreateApproval(context.Background(), &db.Approval{
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(context.Background(), &db.Approval{
 		ID:                 id,
 		ChatID:             chatID,
 		ApprovalType:       int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
@@ -146,7 +146,7 @@ func TestListApprovalsByChat_UnreadableCardIsPlain(t *testing.T) {
 	service, repo := setupTestApprovalService(t)
 	chatID, workflowID := createApprovalTestData(t, repo)
 	for _, m := range []string{`not json`, `{"options":"ALLOW_ONCE","workflow_id":"w"}`} {
-		require.NoError(t, approvalwrite.NewFromRepo(repo).CreateApproval(context.Background(), &db.Approval{
+		require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(context.Background(), &db.Approval{
 			ID: uuid.New().String(), ChatID: chatID, Title: "t", TemporalWorkflowID: workflowID,
 			ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL), EntityID: uuid.New().String(),
 			Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), Metadata: &m, CreatedAt: time.Now().UTC(),

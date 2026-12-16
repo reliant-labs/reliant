@@ -64,7 +64,7 @@ func newFixture(t *testing.T) *fixture {
 		Connections: store.NewConnectionExtStore(orm), Grants: store.NewConnectionGrantExtStore(orm),
 		Requests: store.NewConnectionGrantRequestExtStore(orm), Drafts: store.NewWorkflowDraftExtStore(orm),
 		Projects: store.NewProjectExtStore(orm), Runs: store.NewWorkflowExtStore(orm), Chats: store.NewChatsWithActivityExtStore(orm),
-		Source: repo, Pins: repo, Tx: repo, Cards: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo), Approvals: store.NewApprovalExtStore(orm),
+		Source: repo, Pins: repo, Tx: repo, Cards: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(orm),
 		Logger: testkit.DiscardLogger(),
 	})
 	require.NoError(t, err)

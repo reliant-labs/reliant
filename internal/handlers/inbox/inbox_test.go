@@ -72,7 +72,7 @@ func (f *inboxFixture) list(t *testing.T, limit *int32) *reliantv1.ListInboxResp
 func (f *inboxFixture) approval(t *testing.T, id, chatID string, at time.Time) {
 	t.Helper()
 	meta := `{"workflow_id":"` + chatID + `"}`
-	require.NoError(t, approvalwrite.NewFromRepo(f.repo).CreateApproval(f.ctx, &db.Approval{
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).CreateApproval(f.ctx, &db.Approval{
 		ID: id, ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP), EntityID: id, Status: 1,
 		Title: "Deploy to production?", Metadata: &meta, CreatedAt: at,
 	}))
@@ -138,7 +138,7 @@ func TestListInbox_ApprovalsCarryTheirBatch(t *testing.T) {
 	f.seed(t, "chat-a", "wf", db.Active(), now)
 	batch := "wf-exec/call-1"
 	for _, id := range []string{"appr-1", "appr-2"} {
-		require.NoError(t, approvalwrite.NewFromRepo(f.repo).CreateApproval(f.ctx, &db.Approval{
+		require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).CreateApproval(f.ctx, &db.Approval{
 			ID: id, ChatID: "chat-a", ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL), EntityID: id, Status: 1,
 			Title: "Approval: enable_trigger", CreatedAt: now, BatchID: &batch,
 		}))
@@ -178,7 +178,7 @@ func TestListInbox_ApprovalAppearsAndClearsWhenResolved(t *testing.T) {
 	assert.EqualValues(t, 1, resp.BlockingCount)
 	assert.False(t, resp.HasInformational)
 
-	require.NoError(t, approvalwrite.NewFromRepo(f.repo).UpdateApprovalStatus(f.ctx, "appr-1", int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), nil, nil, nil))
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).UpdateApprovalStatus(f.ctx, "appr-1", int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), nil, nil, nil))
 	resp = f.list(t, nil)
 	assert.Empty(t, resp.Items)
 	assert.EqualValues(t, 0, resp.BlockingCount)
@@ -558,7 +558,7 @@ func TestListInbox_ScopedToCallerAcrossEveryKind(t *testing.T) {
 			ID: id, ChatID: id, WorkflowName: wf, Thread: id, Status: db.Active(), CreatedAt: now,
 		}))
 	}
-	require.NoError(t, approvalwrite.NewFromRepo(f.repo).CreateApproval(otherCtx, &db.Approval{ID: "o-appr", ChatID: "o-a", ApprovalType: 1, EntityID: "o-appr", Status: 1, Title: "t", CreatedAt: now}))
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).CreateApproval(otherCtx, &db.Approval{ID: "o-appr", ChatID: "o-a", ApprovalType: 1, EntityID: "o-appr", Status: 1, Title: "t", CreatedAt: now}))
 	meta := `{}`
 	require.NoError(t, questions.NewFromRepo(f.repo).CreateQuestion(otherCtx, &db.Question{ID: "o-ques", ChatID: "o-q", WorkflowID: "o-q", Status: 1, Metadata: &meta, CreatedAt: now}))
 	require.NoError(t, f.repo.SetChatDaemonBlocked(otherCtx, "o-w", true))

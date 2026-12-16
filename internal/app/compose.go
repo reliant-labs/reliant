@@ -2397,7 +2397,7 @@ func (g *Graph) newApprovalwrite() (approvalwrite.Service, error) {
 		Logger:    g.Log,
 		Config:    g.Cfg,
 		Approvals: store.NewApprovalExtStore(g.Database().ORM()),
-		Activity:  g.Database(),
+		Activity:  db.ChatActivity(g.Database()),
 	})
 	if err != nil {
 		return nil, err

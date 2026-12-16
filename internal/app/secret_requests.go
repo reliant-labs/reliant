@@ -41,7 +41,7 @@ func secretRequests(repo *db.Repo, authority tokenauthority.Authority, cp contro
 		Minter:         authority,
 		ControlPlane:   cp,
 		Cards:          repo,
-		ApprovalWrites: approvalwrite.NewFromRepo(repo),
+		ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)),
 		Approvals:      store.NewApprovalExtStore(orm),
 		Tx:             repo,
 		Runs:           store.NewWorkflowExtStore(orm),

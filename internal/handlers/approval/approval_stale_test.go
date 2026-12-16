@@ -109,7 +109,7 @@ func TestApprove_LegacyTimedOutDenialSaysExpired(t *testing.T) {
 	chatID, workflowID := createApprovalTestData(t, repo)
 	approvalID := createTestApproval(t, repo, chatID, workflowID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING))
 	timeout := "timeout"
-	require.NoError(t, approvalwrite.NewFromRepo(repo).UpdateApprovalStatus(ctx, approvalID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, &timeout, nil))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).UpdateApprovalStatus(ctx, approvalID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, &timeout, nil))
 
 	_, err := service.Approve(approvalTestCtx(), connect.NewRequest(&reliantv1.ApproveRequest{RequestId: approvalID}))
 	assert.Contains(t, notActionableErr(t, err), "This request expired")
@@ -173,7 +173,7 @@ func TestApprove_PoolReaderCannotOverwriteCompetingResolution(t *testing.T) {
 	service.deps.Approvals = poolApprovalReader{Approvals: service.deps.Approvals}
 	competed := false
 	service.deps.ApprovalWrites = &competingResolutionWriter{
-		ApprovalWriter: approvalwrite.NewFromRepo(repo),
+		ApprovalWriter: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)),
 		beforeUpdate: func() {
 			closed, err := approvalclose.NewFromRepo(repo).ResolvePendingApproval(context.Background(), approvalID,
 				int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_EXPIRED), "competing timeout", "timeout")
@@ -233,7 +233,7 @@ func TestListUnannouncedApprovalResolutions(t *testing.T) {
 	approvalID := createTestApproval(t, repo, chatID, workflowID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING))
 	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeApproval, approvalID, `{"update_type":"approval","id":"`+approvalID+`","status":"pending"}`))
 	timeout := "timeout"
-	require.NoError(t, approvalwrite.NewFromRepo(repo).UpdateApprovalStatus(ctx, approvalID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, &timeout, nil))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).UpdateApprovalStatus(ctx, approvalID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, &timeout, nil))
 	require.Equal(t, "pending", latestApprovalFeedStatus(t, repo, chatID, approvalID))
 
 	rows, err := store.NewApprovalExtStore(repo.ORM()).ListUnannouncedApprovalResolutions(ctx, 100)

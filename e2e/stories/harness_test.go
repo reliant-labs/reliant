@@ -498,7 +498,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Config:         &typedconfig.Config{},
 		Repo:           s.Repo,
 		Approvals:      store.NewApprovalExtStore(s.Repo.ORM()),
-		ApprovalWrites: approvalwrite.NewFromRepo(s.Repo),
+		ApprovalWrites: approvalwrite.NewFromRepo(s.Repo, db.ChatActivity(s.Repo)),
 		Chats:          store.NewChatExtStore(s.Repo.ORM()),
 		Signals:        pause,
 	})

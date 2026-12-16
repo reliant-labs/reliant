@@ -53,7 +53,7 @@ func grantCardApproval(t *testing.T, repo *db.Repo, chatID string) *db.Approval 
 	a := &db.Approval{ID: uuid.NewString(), ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
 		EntityID: core.ConnectionGrantCardEntityPrefix + "req-1", Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
 		Title: "Waiting for an owner or admin", Metadata: &m, CreatedAt: time.Now().UTC()}
-	require.NoError(t, approvalwrite.NewFromRepo(repo).CreateApproval(context.Background(), a))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(context.Background(), a))
 	return a
 }
 
@@ -62,7 +62,7 @@ func grantCardService(t *testing.T, d ConnectionGrantDecider) (*Service, *db.Rep
 	repo := db.NewTestRepo(t)
 	svc := NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Signals: &MockSignaler{}, Connections: &MockProposalConnections{}, ConnectionGrants: d,
 	}))
 	return svc, repo
@@ -221,7 +221,7 @@ func TestADecidedAccessRequestCardIsNotFoundToANonAdministrator(t *testing.T) {
 	svc, repo := grantCardService(t, decider)
 	chatID, _ := createApprovalTestData(t, repo)
 	card := grantCardApproval(t, repo, chatID)
-	require.NoError(t, approvalwrite.NewFromRepo(repo).UpdateApprovalStatus(context.Background(), card.ID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, nil, nil))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).UpdateApprovalStatus(context.Background(), card.ID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, nil, nil))
 
 	_, err := svc.Approve(asUser("test-user", auth.CredentialSession), connect.NewRequest(&reliantv1.ApproveRequest{RequestId: card.ID}))
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err), "the chat's owner does not administer the connection")

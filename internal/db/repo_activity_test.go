@@ -85,7 +85,7 @@ func insertTestApproval(t *testing.T, repo *Repo, id, chatID string, status int3
 		Title:        "test approval",
 		CreatedAt:    time.Now(),
 	}
-	if err := approvalwrite.NewFromRepo(repo).CreateApproval(ctx, approval); err != nil {
+	if err := approvalwrite.NewFromRepo(repo, ChatActivity(repo)).CreateApproval(ctx, approval); err != nil {
 		t.Fatalf("insertTestApproval: %v", err)
 	}
 }

@@ -29,7 +29,7 @@ func connectionGrants(repo *db.Repo) (*connectiongrants.Service, error) {
 		Pins:           repo,
 		Tx:             repo,
 		Cards:          repo,
-		ApprovalWrites: approvalwrite.NewFromRepo(repo),
+		ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)),
 		Approvals:      store.NewApprovalExtStore(orm),
 		Logger:         slog.Default(),
 	})

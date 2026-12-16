@@ -4,6 +4,8 @@ package activities
 import (
 	"reflect"
 
+	"github.com/reliant-labs/reliant/internal/db"
+
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -301,7 +303,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	var runEvents runevents.Store
 	if deps.Repo != nil {
 		approvals = approvalclose.NewFromRepo(deps.Repo)
-		approvalWrites = approvalwrite.NewFromRepo(deps.Repo)
+		approvalWrites = approvalwrite.NewFromRepo(deps.Repo, db.ChatActivity(deps.Repo))
 		runEvents = runevents.NewStore(deps.Repo.ORM())
 	}
 

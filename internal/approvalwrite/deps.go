@@ -46,7 +46,7 @@ type Approvals interface {
 }
 
 // Activity announces a chat's current activity (a chat_activity_changed
-// event; deferred to the commit inside a transaction). *db.Repo satisfies it.
+// event; deferred to the commit inside a transaction). db.ChatActivity(repo) satisfies it.
 type Activity interface {
 	EmitChatActivityIfChanged(ctx context.Context, chatID string) error
 }

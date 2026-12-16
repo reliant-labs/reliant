@@ -22,7 +22,7 @@ func pipelineGrants(repo *db.Repo) (*grants.Service, error) {
 	return grants.New(grants.Deps{
 		Store:          store.NewPipelineGrantExtStore(repo.ORM()),
 		Cards:          pipelinestore.WithRepo(repo),
-		ApprovalWrites: approvalwrite.NewFromRepo(repo),
+		ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)),
 		Logger:         slog.Default(),
 	})
 }

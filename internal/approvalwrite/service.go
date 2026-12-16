@@ -93,18 +93,18 @@ func New(deps Deps) (Service, error) {
 	return &service{deps: deps}, nil
 }
 
-// Repo is a database handle that also announces chat activity. *db.Repo
+// Repo is a database handle. *db.Repo
 // satisfies it.
 type Repo interface {
 	ORM() *orm.Client
-	Activity
 }
 
-// NewFromRepo is the writer over repo's approvals, announcing through repo.
-func NewFromRepo(repo Repo) Service {
+// NewFromRepo is the writer over repo's approvals, announcing through
+// activity (db.ChatActivity(repo) for a *db.Repo).
+func NewFromRepo(repo Repo, activity Activity) Service {
 	return NewServiceWithForgeMiddleware(&service{deps: Deps{
 		Approvals: store.NewApprovalExtStore(repo.ORM()),
-		Activity:  repo,
+		Activity:  activity,
 	}})
 }
 

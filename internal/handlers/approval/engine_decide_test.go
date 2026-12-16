@@ -71,7 +71,7 @@ func newEngineFixture(t *testing.T) *engineFixture {
 	pause := workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: f.temporal, Store: f.repo, Workflows: store.NewWorkflowExtStore(f.repo.ORM())})
 	f.svc = NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: slog.Default(), Config: &config.Config{}, Connections: &MockProposalConnections{},
-		Repo: f.repo, ApprovalWrites: approvalwrite.NewFromRepo(f.repo), Approvals: store.NewApprovalExtStore(f.repo.ORM()), Chats: store.NewChatExtStore(f.repo.ORM()),
+		Repo: f.repo, ApprovalWrites: approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)), Approvals: store.NewApprovalExtStore(f.repo.ORM()), Chats: store.NewChatExtStore(f.repo.ORM()),
 		Signals: pause, Deciders: store.NewWorkflowExtStore(f.repo.ORM()),
 	}))
 	var err error
@@ -111,7 +111,7 @@ func (f *engineFixture) run(t *testing.T, owner, org, endUser string, decider *s
 		require.NoError(t, err)
 	}
 	approvalID = uuid.NewString()
-	require.NoError(t, approvalwrite.NewFromRepo(f.repo).CreateApproval(ctx, &db.Approval{
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).CreateApproval(ctx, &db.Approval{
 		ID: approvalID, ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP),
 		EntityID: runID + ":gate:" + approvalID, Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
 		Title: "Send the refund?", TemporalWorkflowID: runID, CreatedAt: now,

@@ -163,7 +163,7 @@ func TestListChatsAndGetChatCarryLaunchOriginAndExcludeAutomations(t *testing.T)
 	record(quiet.chatID, core.TriggerEventKindSchedule, &triggerID)
 	record("wire-interactive", core.TriggerEventKindChatStart, nil)
 	record("wire-needs-approval", core.TriggerEventKindSchedule, &triggerID)
-	require.NoError(t, approvalwrite.NewFromRepo(repo).CreateApproval(ctx, &db.Approval{
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, &db.Approval{
 		ID: "wire-approval", ChatID: "wire-needs-approval", ApprovalType: 1, Status: 1, CreatedAt: time.Now().UTC(),
 	}))
 

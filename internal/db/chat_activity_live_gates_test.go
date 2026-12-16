@@ -102,7 +102,7 @@ func (c *liveGateChat) approve(id, thread string) {
 	if thread != "" {
 		threadID = &thread
 	}
-	if err := approvalwrite.NewFromRepo(c.repo).CreateApproval(context.Background(), &Approval{
+	if err := approvalwrite.NewFromRepo(c.repo, ChatActivity(c.repo)).CreateApproval(context.Background(), &Approval{
 		ID: id, ChatID: c.chatID, ApprovalType: 1, EntityID: id,
 		Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), Title: "approve " + id,
 		CreatedAt: time.Now(), ThreadID: threadID,

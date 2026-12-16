@@ -31,13 +31,13 @@ const seedProjectID = "test-project"
 func grantApprovalService(t *testing.T) (*Service, *db.Repo, *grants.Service) {
 	t.Helper()
 	repo := db.NewTestRepo(t)
-	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(repo.ORM()), Cards: pipelinestore.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo)})
+	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(repo.ORM()), Cards: pipelinestore.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo))})
 	require.NoError(t, err)
 	// No run waits on a capability-grant card, so nothing signals or reads a
 	// connection: the mocks fail any call that reaches them.
 	svc := NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Signals: &MockSignaler{}, Connections: &MockProposalConnections{}, Grants: g,
 	}))
 	return svc, repo, g
@@ -53,7 +53,7 @@ func grantCard(t *testing.T, repo *db.Repo, chatID string, f grantstest.Fixture,
 	a := &db.Approval{ID: uuid.NewString(), ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
 		EntityID: "pipeline_capability_grant:" + uuid.NewString(), Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
 		Title: "Let the automation approve pull requests", Metadata: &m, CreatedAt: time.Now().UTC()}
-	require.NoError(t, approvalwrite.NewFromRepo(repo).CreateApproval(context.Background(), a))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(context.Background(), a))
 	return a
 }
 

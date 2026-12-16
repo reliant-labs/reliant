@@ -138,7 +138,7 @@ func newFixture(t *testing.T) *fixture {
 	cat := &catalog{}
 	svc := NewTestSecretExec(t, WithSecretExecDeps(Deps{
 		Logger: slog.Default(), Config: &config.Config{},
-		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Daemons: store.NewDaemonExtStore(repo.ORM()), Closer: approvalclose.NewFromRepo(repo), Tickets: tickets,
 		Catalogs: cat, Resolver: resolver,
 	}))
@@ -206,7 +206,7 @@ func (f *fixture) request(t *testing.T, ctx context.Context, chatID string) (*re
 func (f *fixture) decide(t *testing.T, id string, status reliantv1.ApprovalStatus) {
 	t.Helper()
 	action := "run_once"
-	require.NoError(t, approvalwrite.NewFromRepo(f.repo).UpdateApprovalStatus(context.Background(), id, int32(status), nil, &action, nil))
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).UpdateApprovalStatus(context.Background(), id, int32(status), nil, &action, nil))
 }
 
 func (f *fixture) status(t *testing.T, ctx context.Context, id string) reliantv1.SecretExecStatus {
@@ -379,7 +379,7 @@ func TestOnlyCardsThisServiceRaised(t *testing.T) {
 	m := string(meta)
 	a := &db.Approval{ID: uuid.NewString(), ChatID: f.chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
 		EntityID: uuid.NewString(), Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), Title: "t", Metadata: &m, CreatedAt: time.Now().UTC()}
-	require.NoError(t, approvalwrite.NewFromRepo(f.repo).CreateApproval(ctx, a))
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).CreateApproval(ctx, a))
 	_, err = f.svc.GetSecretExec(ctx, connect.NewRequest(&reliantv1.GetSecretExecRequest{ApprovalId: a.ID}))
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
 }
