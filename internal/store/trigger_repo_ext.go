@@ -266,28 +266,70 @@ func PauseTrigger(ctx context.Context, db orm.Context, id, reason string) error 
 
 // SetTriggerWebhookTokenHash rotates a webhook trigger's token hash. The hash
 // has its own write path: no definition update can touch it, and rotating it
-// is one statement. It clears any pending token hash: the token it stores is
-// the trigger's only one. A missing trigger is core.ErrTriggerNotFound.
+// is one statement. It clears any pending token: the token it stores is the
+// trigger's only one. A missing trigger is core.ErrTriggerNotFound.
 func SetTriggerWebhookTokenHash(ctx context.Context, db orm.Context, id string, hash []byte) error {
 	if id == "" {
 		return fmt.Errorf("trigger ID cannot be empty")
 	}
 	return writeTrigger(ctx, db, &Trigger{ID: id, WebhookTokenHash: hash}, "webhook token",
-		TriggerFieldWebhookTokenHash, TriggerFieldWebhookTokenPendingHash)
+		TriggerFieldWebhookTokenHash, TriggerFieldWebhookTokenPendingHash, TriggerFieldWebhookTokenPendingSealed)
 }
 
-// SetTriggerWebhookPendingTokenHash stores the hash of a token about to be
-// handed to its sender (the control plane, for a `source: alerting` webhook)
-// before that sender holds it. The receiver accepts it beside the current
-// token until SetTriggerWebhookTokenHash promotes it, so a sender that took
-// the token is never refused because the promoting write failed. A missing
-// trigger is core.ErrTriggerNotFound.
-func SetTriggerWebhookPendingTokenHash(ctx context.Context, db orm.Context, id string, hash []byte) error {
+// StageTriggerWebhookPendingToken stores a token about to be handed to its
+// sender (the control plane, for a `source: alerting` webhook) before that
+// sender holds it: its hash, which the receiver accepts beside the current
+// token, and the token sealed by the caller, so a retry can hand over the
+// same one. It stages only on a trigger with no pending token, and reports
+// false (writing nothing) when one is already pending: the caller hands that
+// one over instead, so the sender never holds a token neither stored hash
+// accepts. A missing trigger is core.ErrTriggerNotFound.
+func StageTriggerWebhookPendingToken(ctx context.Context, db orm.Context, id string, hash, sealed []byte) (bool, error) {
 	if id == "" {
-		return fmt.Errorf("trigger ID cannot be empty")
+		return false, errors.New("trigger ID cannot be empty")
 	}
-	return writeTrigger(ctx, db, &Trigger{ID: id, WebhookTokenPendingHash: hash}, "pending webhook token",
-		TriggerFieldWebhookTokenPendingHash)
+	res, err := db.Bun().NewUpdate().Model((*Trigger)(nil)).
+		Set("webhook_token_pending_hash = ?", hash).
+		Set("webhook_token_pending_sealed = ?", sealed).
+		Set("updated_at = NOW()").
+		Where("id = ?", id).
+		Where("webhook_token_pending_hash IS NULL").
+		Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to stage pending webhook token: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return n > 0, err
+	}
+	if _, err := GetTriggerByID(ctx, db, id); errors.Is(err, svcerr.ErrNotFound) {
+		return false, core.ErrTriggerNotFound
+	} else if err != nil {
+		return false, fmt.Errorf("failed to stage pending webhook token: %w", err)
+	}
+	return false, nil
+}
+
+// PromoteTriggerWebhookPendingToken makes the pending token whose hash is
+// hash the trigger's token and clears the pending one. It is a no-op when
+// hash is no longer the pending one (another provision promoted it, or an
+// adoption cleared it): promoting is never a reason to drop a token staged
+// after it. A missing trigger is a no-op too.
+func PromoteTriggerWebhookPendingToken(ctx context.Context, db orm.Context, id string, hash []byte) error {
+	if id == "" {
+		return errors.New("trigger ID cannot be empty")
+	}
+	_, err := db.Bun().NewUpdate().Model((*Trigger)(nil)).
+		Set("webhook_token_hash = webhook_token_pending_hash").
+		Set("webhook_token_pending_hash = NULL").
+		Set("webhook_token_pending_sealed = NULL").
+		Set("updated_at = NOW()").
+		Where("id = ?", id).
+		Where("webhook_token_pending_hash = ?", hash).
+		Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to promote pending webhook token: %w", err)
+	}
+	return nil
 }
 
 // SetTriggerWebhookSecret stores the HMAC secret, sealed by the caller under
@@ -330,7 +372,7 @@ func GetTriggerWebhookCredentials(ctx context.Context, db orm.Context, id string
 		return nil, fmt.Errorf("failed to get webhook credentials: %w", err)
 	}
 	return &core.TriggerWebhookCredentials{TokenHash: row.WebhookTokenHash, PendingTokenHash: row.WebhookTokenPendingHash,
-		SecretSealed: row.WebhookSecretSealed}, nil
+		PendingTokenSealed: row.WebhookTokenPendingSealed, SecretSealed: row.WebhookSecretSealed}, nil
 }
 
 // SetTriggerProjection refreshes an activation's projection of its workflow's

@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/vault"
 )
 
 // A webhook trigger declared `webhook: {source: alerting}` is delivered to by
@@ -32,7 +33,7 @@ import (
 // receiver is missing (a failed write, a declaration that just became
 // `source: alerting`) is provisioned, and so is one whose receiver delivers
 // other severities than the declaration now asks for, or whose last
-// provision stored its token as pending and never promoted it.
+// provision left its token pending (see Provision).
 
 // DefaultAlertSeverities are what a `source: alerting` webhook that names no
 // severities receives. Provision sends them explicitly, so the severities a
@@ -49,8 +50,8 @@ type AlertReceivers interface {
 
 // AlertingStore is what provisioning reads and writes. *db.Repo satisfies it.
 type AlertingStore interface {
-	SetTriggerWebhookPendingTokenHash(ctx context.Context, id string, hash []byte) error
-	SetTriggerWebhookTokenHash(ctx context.Context, id string, hash []byte) error
+	StageTriggerWebhookPendingToken(ctx context.Context, id string, hash, sealed []byte) (bool, error)
+	PromoteTriggerWebhookPendingToken(ctx context.Context, id string, hash []byte) error
 	GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error)
 	GetProject(ctx context.Context, id string) (*core.Project, error)
 	ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error)
@@ -63,6 +64,13 @@ type AlertingLocker interface {
 	TryLock(ctx context.Context, key dblock.Key) (release func(), ok bool, err error)
 }
 
+// AlertingSealer seals a staged token under its owner's vault tenant, and
+// opens it for the retry that hands it over again. vault.Service satisfies it.
+type AlertingSealer interface {
+	Seal(ctx context.Context, tenant vault.Tenant, plaintext, aad []byte) ([]byte, error)
+	Open(ctx context.Context, tenant vault.Tenant, ciphertext, aad []byte) ([]byte, error)
+}
+
 // AlertingDeps is what an Alerting is built from. Plain Deps, built by hand by
 // the api server's NewTriggerAlerting provider.
 type AlertingDeps struct {
@@ -70,6 +78,8 @@ type AlertingDeps struct {
 	Receivers AlertReceivers
 	// Store is what provisioning reads and writes.
 	Store AlertingStore
+	// Sealer seals the token a provision stages.
+	Sealer AlertingSealer
 	// Locker elects the replica that sweeps.
 	Locker AlertingLocker
 	// PublicURL is this server's externally reachable base, which the
@@ -89,6 +99,7 @@ const AlertingGrace = 10 * time.Minute
 type Alerting struct {
 	receivers AlertReceivers
 	store     AlertingStore
+	sealer    AlertingSealer
 	locker    AlertingLocker
 	publicURL string
 	now       func() time.Time
@@ -96,7 +107,8 @@ type Alerting struct {
 
 // NewAlerting builds the provisioner.
 func NewAlerting(deps AlertingDeps) *Alerting {
-	return &Alerting{receivers: deps.Receivers, store: deps.Store, locker: deps.Locker, publicURL: deps.PublicURL, now: time.Now}
+	return &Alerting{receivers: deps.Receivers, store: deps.Store, sealer: deps.Sealer, locker: deps.Locker,
+		publicURL: deps.PublicURL, now: time.Now}
 }
 
 // IsAlertingWebhook reports a webhook trigger declared `source: alerting`.
@@ -111,45 +123,95 @@ func IsAlertingWebhook(t *core.Trigger) bool {
 // Manages reports whether this deployment delivers to t itself.
 func (a *Alerting) Manages(t *core.Trigger) bool { return a != nil && IsAlertingWebhook(t) }
 
-// Provision gives t a fresh token and has the control plane deliver its org's
-// alerts to it with that token, in three writes that each leave delivery
-// working:
+// Provision has the control plane deliver t's org's alerts to it with a new
+// token, in three writes that each leave delivery working:
 //
-//  1. the token's hash is stored as pending, which the webhook receiver
-//     accepts beside the current token;
-//  2. the control plane is handed the token: if it refuses, the current
-//     token is untouched and a receiver it already held keeps working;
-//  3. the pending hash is promoted to the trigger's token.
+//  1. the token is staged as pending: its hash, which the webhook receiver
+//     accepts beside the current token, and the token itself, sealed;
+//  2. the control plane is handed the token;
+//  3. the pending token is promoted to the trigger's token.
 //
-// If the promotion fails, the control plane's token still opens the trigger
-// as the pending one, and Sweep re-provisions every receiver whose trigger
-// is left with a pending token, so none stays in between.
+// The invariant is that the control plane only ever holds the trigger's
+// token or its pending one, both accepted, whichever writes failed and in
+// whatever order. A pending token outlives a provision only when step 2 or 3
+// failed, and then which of the two the control plane holds is unknown: step
+// 2 may have failed before applying it or after, and a failed step 3 leaves
+// it held but unpromoted. So a provision that finds one pending stages
+// nothing and hands over that same token again (opened from its seal),
+// instead of a third token that would leave neither stored hash accepting
+// what the control plane holds while its handover failed. Staging is
+// conditional on there being no pending token, so two provisions racing
+// hand over the same one too, and promoting is conditional on the token
+// still being pending, so it never drops one staged after it. Sweep
+// re-provisions every receiver whose trigger is left with a pending token.
 //
 // A failure is the svcerr kind the person enabling the trigger is told, with
 // the control plane's (or the store's) error kept as its cause: the remote
 // verdict is never forwarded as it is.
 func (a *Alerting) Provision(ctx context.Context, t *core.Trigger) error {
-	token, hash, err := NewWebhookToken()
+	token, hash, err := a.stagedToken(ctx, t)
 	if err != nil {
 		return provisionError(err)
 	}
 	projects, repos := a.scope(ctx, t.ProjectID)
 	severities := alertSeveritiesOf(t)
-	if err := a.store.SetTriggerWebhookPendingTokenHash(ctx, t.ID, hash); err != nil {
-		return provisionError(fmt.Errorf("store the alert receiver's pending token: %w", err))
-	}
 	if err := a.receivers.UpsertAutopilotReceiver(ctx, controlplane.AutopilotReceiver{
 		ActivationID: t.ID, UserID: t.UserID, URL: WebhookURL(a.publicURL, t.ID), Token: token,
 		Projects: projects, Repos: repos, Severities: severities,
 	}); err != nil {
 		return provisionError(fmt.Errorf("provision alert receiver: %w", err))
 	}
-	if err := a.store.SetTriggerWebhookTokenHash(ctx, t.ID, hash); err != nil {
+	if err := a.store.PromoteTriggerWebhookPendingToken(ctx, t.ID, hash); err != nil {
 		return provisionError(fmt.Errorf("store the alert receiver's token: %w", err))
 	}
 	logging.InfoContext(ctx, "alert receiver provisioned for a trigger", "trigger_id", t.ID, "user_id", t.UserID,
 		"projects", projects, "repos", len(repos), "severities", severities)
 	return nil
+}
+
+// stagedToken is the token this provision hands the control plane, and its
+// hash: the trigger's pending token when it has one, else a fresh one staged
+// now. A pending token that cannot be opened fails the provision and stays
+// pending: replacing it is exactly what could leave the control plane with a
+// token neither stored hash accepts.
+func (a *Alerting) stagedToken(ctx context.Context, t *core.Trigger) (string, []byte, error) {
+	tenant, aad := vault.UserTenant(t.UserID), WebhookPendingTokenAAD(t.ID)
+	for range 2 {
+		creds, err := a.store.GetTriggerWebhookCredentials(ctx, t.ID)
+		if err != nil {
+			return "", nil, fmt.Errorf("read the alert receiver's token: %w", err)
+		}
+		if creds != nil && len(creds.PendingTokenHash) > 0 {
+			plain, err := a.sealer.Open(ctx, tenant, creds.PendingTokenSealed, aad)
+			if err != nil {
+				return "", nil, fmt.Errorf("open the alert receiver's pending token: %w", err)
+			}
+			token := string(plain)
+			clear(plain)
+			if !WebhookTokenMatches(creds.PendingTokenHash, token) {
+				return "", nil, errors.New("the alert receiver's pending token does not match its hash")
+			}
+			return token, creds.PendingTokenHash, nil
+		}
+		token, hash, err := NewWebhookToken()
+		if err != nil {
+			return "", nil, err
+		}
+		sealed, err := a.sealer.Seal(ctx, tenant, []byte(token), aad)
+		if err != nil {
+			return "", nil, fmt.Errorf("seal the alert receiver's pending token: %w", err)
+		}
+		staged, err := a.store.StageTriggerWebhookPendingToken(ctx, t.ID, hash, sealed)
+		if err != nil {
+			return "", nil, fmt.Errorf("store the alert receiver's pending token: %w", err)
+		}
+		if staged {
+			return token, hash, nil
+		}
+		// Another provision staged one between the read and the write:
+		// hand over that one.
+	}
+	return "", nil, errors.New("the alert receiver's pending token changed while it was staged")
 }
 
 // alertSeveritiesOf is the severities t's receiver delivers: its declared
@@ -242,7 +304,8 @@ type AlertingReport struct {
 	// Refiltered counts receivers re-provisioned for changed severities.
 	Refiltered int
 	// Unpromoted counts receivers re-provisioned because their trigger was
-	// left with a pending token: a provision whose last write failed.
+	// left with a pending token: a provision whose handover or promotion
+	// failed.
 	Unpromoted int
 }
 
@@ -301,9 +364,10 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 	// other severities than the declaration asks for now (the reconciler
 	// re-projected an edited declaration, which no one's enable provisioned),
 	// or when its trigger was left with a pending token (a provision whose
-	// promoting write failed: which token the control plane holds is then
-	// unknown, and only a provision that completes settles it). All wait out
-	// the grace, which the re-projection and each token write restart.
+	// handover or promotion failed: which token the control plane holds is
+	// then unknown, and only a provision that completes settles it; it hands
+	// over the same pending token, so retrying rotates nothing). All wait
+	// out the grace, which the re-projection and each token write restart.
 	cutoff := a.now().Add(-AlertingGrace)
 	for id, t := range want {
 		if t.UpdatedAt.After(cutoff) {

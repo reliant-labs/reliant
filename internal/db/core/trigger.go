@@ -510,10 +510,13 @@ const (
 // sealed HMAC secret (nil when HMAC is not configured). PendingTokenHash is
 // the hash of a token handed to its sender and not yet promoted to TokenHash
 // (nil when none is in flight); the receiver accepts either.
+// PendingTokenSealed is that token, vault-sealed, for the retry that hands
+// the same one over again.
 type TriggerWebhookCredentials struct {
-	TokenHash        []byte
-	PendingTokenHash []byte
-	SecretSealed     []byte
+	TokenHash          []byte
+	PendingTokenHash   []byte
+	PendingTokenSealed []byte
+	SecretSealed       []byte
 }
 
 // IntegrationTriggerRoute is an enabled integration trigger together with its

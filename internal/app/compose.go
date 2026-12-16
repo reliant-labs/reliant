@@ -1012,6 +1012,7 @@ func (g *Graph) newTriggerAlerting() (*triggers.Alerting, error) {
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		Integrations: g.IntegrationSettings(),
 		DB:           g.Database(),
+		Vault:        g.Vault(),
 	})
 }
 
