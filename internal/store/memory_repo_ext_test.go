@@ -289,8 +289,8 @@ func TestMemoryLineageHardDelete(t *testing.T) {
 	require.Equal(t, 1, memCount(t, env, `SELECT count(*) FROM memory_items WHERE owner_user_id = 'bob'`))
 }
 
-// A live fact past its expiry is never served, even before the nightly job
-// retires it; ExpireDue then retires it.
+// A live fact past its expiry is never served, even before the daily brief's
+// consolidation step retires it; ExpireDue then retires it.
 func TestMemoryReadTimeExpiry(t *testing.T) {
 	env := storetest.New(t)
 	ctx := context.Background()

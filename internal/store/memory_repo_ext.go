@@ -162,7 +162,8 @@ func memoryScopePredicate(s memscope.ReadScope, q *memQ) string {
 }
 
 // memoryLiveAndUnexpired keeps ended facts as they are and drops a live fact
-// whose expiry has passed, before any nightly job retires it (§9 PR1).
+// whose expiry has passed, before the daily brief's consolidation step retires
+// it (§9 PR1).
 const memoryLiveAndUnexpired = "(m.status NOT IN ('candidate', 'active') OR m.expires_at IS NULL OR m.expires_at > now())"
 
 // memoryOrQuery is the agent recall query: websearch's lexemes, OR'ed. A
@@ -638,8 +639,8 @@ DELETE FROM memory_items WHERE owner_user_id = $2 AND id IN (SELECT id FROM back
 }
 
 // ExpireDueMemoryItems retires the scope owner's live facts whose expiry has
-// passed. It takes an owner scope (OwnedOnly): the nightly run acts for one
-// person at a time.
+// passed. It takes an owner scope (OwnedOnly): the daily brief's consolidation
+// step acts for one person at a time.
 func ExpireDueMemoryItems(ctx context.Context, db orm.Context, scope memscope.ReadScope) (int64, error) {
 	if err := scope.Check(); err != nil {
 		return 0, err

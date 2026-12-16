@@ -7,7 +7,7 @@
 // never instead of — the human-written rule files (reliant.md, global and
 // repo memory), which internal/config and call_llm keep injecting as before.
 //
-// PR1 is a dark launch: this package, its schema and account purge. Nothing
+// PR1 is unwired: this package, its schema and account purge. Nothing
 // calls it yet; the RPC (PR2), the agent tools (PR3), the namespace policy
 // plumbing (PR4) and core injection (PR5) do.
 //

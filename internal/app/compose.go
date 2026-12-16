@@ -2780,7 +2780,7 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 }
 
 // newMemory constructs the memory package (internal/memory): Reliant's
-// scoped memory store. It is dark in this release: nothing asks for it yet;
+// scoped memory store. It is unwired: nothing calls it yet;
 // the memory RPC, the agent tools and the daily brief bind to it.
 func (g *Graph) newMemory() (memory.Service, error) {
 	svc, err := memory.New(memory.Deps{

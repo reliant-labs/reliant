@@ -16,7 +16,7 @@
 --   * namespace (general, routine, pr-review, gtm, seo, or a custom name) decides WHICH WORKFLOW'S memory it is.
 --     It is relevance, not security: 'general' is the default, never NULL.
 --
--- Who writes what: agents and the nightly consolidator write candidates or active facts at the narrowest scope;
+-- Who writes what: agents and the daily brief's consolidation step write candidates or active facts at the narrowest scope;
 -- an org fact is only ever PROPOSED by software (status candidate) and made active by a person (approved_by:
 -- the fact's owner or an org owner/admin), which memory_org_needs_approval enforces here too. Facts from
 -- untrusted input (email, webhooks, web pages) stay candidates until a person approves them.
@@ -252,7 +252,7 @@ CREATE TABLE memory_user_settings (
     updated_at           timestamptz NOT NULL DEFAULT now()
 );
 
--- Nightly consolidation watermark and spend (§5.4).
+-- Watermark and spend of the daily brief's consolidation step (§5.4).
 CREATE TABLE memory_consolidation_state (
     owner_user_id text PRIMARY KEY CHECK (owner_user_id <> ''),
     watermark     timestamptz NOT NULL,
