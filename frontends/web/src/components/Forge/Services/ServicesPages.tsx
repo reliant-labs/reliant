@@ -44,6 +44,7 @@ import { jobFailurePhrase } from "../Workloads/plainHealth";
 import { RunWhen } from "../Workloads/workloadParts";
 import { runOfRow, type ServicesRow } from "./servicesModel";
 import { useServicesData, type ServicesSearch } from "./useServicesData";
+import { OneAppLinks } from "../Console/blend/oneApp";
 import { useSeveralApps, type SeveralApp } from "../Console/severalProjects";
 import { AppTag, BlendHeader, mergeTagged, useBlendScope, useFanOut } from "../Console/blend";
 import { consolePath, withSearch } from "../Console/paths";
@@ -51,7 +52,13 @@ import { useAppLiveState } from "../LiveState/useAppLiveState";
 
 export function ServicesPage() {
   const several = useSeveralApps();
-  if (several) return <ServicesAcrossProjects apps={several.apps} mode={several.mode} />;
+  // Across several apps, blended: a service opens in its app alone (Console/blend/oneApp.tsx).
+  if (several)
+    return (
+      <OneAppLinks>
+        <ServicesAcrossProjects apps={several.apps} mode={several.mode} />
+      </OneAppLinks>
+    );
   return <ProjectServicesPage />;
 }
 

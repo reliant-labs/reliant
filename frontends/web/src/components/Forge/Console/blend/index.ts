@@ -7,6 +7,7 @@
  */
 
 export { AppTag } from "./AppTag";
+export { GroupLink, GroupLinks, OneAppLink, OneAppLinks, oneAppTarget, SHELL_SCOPE_KEYS, useOpenOneApp } from "./oneApp";
 export {
   BLEND_MAX_APPS,
   BlendHeader,

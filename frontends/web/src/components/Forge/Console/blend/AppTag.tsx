@@ -4,14 +4,15 @@
  * Which app an item of a blended page is from (dev-docs/design/group-console.md):
  * the app's mark and name as one small chip. The one way a row, a card or a
  * figure on a page across several apps names its app. With `href` it is a link
- * (the same page for that app alone); without, a label.
+ * to that app ALONE (the shell's several scope leaves the URL: ./oneApp.tsx);
+ * without, a label.
  */
 
-import Link from "@/components/forge-ui/link";
 import { cn } from "@/lib/utils";
 
 import { ProjectMark } from "../../../Layout/ProjectMark";
 import type { SeveralApp } from "../severalProjects";
+import { OneAppLink } from "./oneApp";
 
 export function AppTag({ app, href, className }: { app: Pick<SeveralApp, "name" | "app">; href?: string; className?: string }) {
   const cls = cn(
@@ -27,9 +28,9 @@ export function AppTag({ app, href, className }: { app: Pick<SeveralApp, "name" 
   );
   if (href) {
     return (
-      <Link href={href} className={cls} title={`Open ${app.name}`} data-testid={`app-tag-${app.app}`}>
+      <OneAppLink href={href} className={cls} title={`Open ${app.name}`} data-testid={`app-tag-${app.app}`}>
         {body}
-      </Link>
+      </OneAppLink>
     );
   }
   return (

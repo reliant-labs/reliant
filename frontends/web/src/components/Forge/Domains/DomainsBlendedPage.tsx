@@ -16,7 +16,6 @@
  */
 
 import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 
 import ConfirmationDialog from "@/components/forge-ui/confirmation_dialog";
@@ -25,7 +24,7 @@ import { useApps } from "@/hooks/apps-queries";
 import { useForgeDomains, useRemoveDomain, useUnbindDomain, useVerifyDomain } from "@/hooks/forge-domain-queries";
 import { DOMAIN_AVAILABILITY_EXPLANATIONS, domainIsStuck, type ForgeDomain } from "@/services/forge/domains";
 
-import { AppTag, BlendHeader, blendApps, useBlendScope, type BlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
+import { AppTag, BlendHeader, blendApps, useBlendScope, useOpenOneApp, type BlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
 import { ENV_ALL } from "../Console/envScope";
 import { consolePath } from "../Console/paths";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
@@ -68,7 +67,7 @@ export function DomainsBlendedPage({ apps, mode }: BlendedPageProps) {
   const { apps: summaries } = useApps();
   // Every app with an environment, whatever the top bar's: a domain outlives the environment it points at.
   const scope: BlendScope = { ...chosen, env: ENV_ALL, ...blendApps(chosen.all, chosen.loading ? undefined : summaries, ENV_ALL, chosen.only) };
-  const navigate = useNavigate();
+  const openOneApp = useOpenOneApp();
   const lock = useObsReadOnly();
   const { data, isLoading } = useForgeDomains();
   const unbind = useUnbindDomain();
@@ -133,7 +132,7 @@ export function DomainsBlendedPage({ apps, mode }: BlendedPageProps) {
                   envNameFor={envNameFor}
                   onVerify={() => verify.mutate({ domainId: domain.id })}
                   // Re-binding picks among the app's environments: its own page's dialog.
-                  onRebind={() => void navigate({ href: consolePath(app.app, { kind: "domains" }) })}
+                  onRebind={() => openOneApp(consolePath(app.app, { kind: "domains" }))}
                   onUnbind={() => unbind.mutate({ domainId: domain.id })}
                   onRemove={() => setRemoving(domain)}
                   isVerifying={verify.isPending && verify.variables?.domainId === domain.id}

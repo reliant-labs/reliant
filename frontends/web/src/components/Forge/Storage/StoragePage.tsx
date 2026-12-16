@@ -40,6 +40,7 @@ import { StorageBrowser } from "./StorageBrowser";
 import { StorageNote } from "./StorageStates";
 import { pickStorageSearch, type StorageSearch } from "./storageUrl-model";
 import { BucketsSection, BucketTable, EmptyRow, EnvBucketRows, StorageAcrossProjects } from "./StorageOverview";
+import { OneAppLinks } from "../Console/blend/oneApp";
 import { useSeveralApps } from "../Console/severalProjects";
 
 /** Storage's own line (U6e): buckets only. The nav's shared subtitle still names the databases until it moves too. */
@@ -56,7 +57,13 @@ function Frame({ children }: { children: ReactNode }) {
 
 export function StoragePage() {
   const several = useSeveralApps();
-  if (several) return <StorageAcrossProjects apps={several.apps} mode={several.mode} />;
+  // Across several apps, blended: a bucket opens in its app alone (Console/blend/oneApp.tsx).
+  if (several)
+    return (
+      <OneAppLinks>
+        <StorageAcrossProjects apps={several.apps} mode={several.mode} />
+      </OneAppLinks>
+    );
   return <ProjectStoragePage />;
 }
 

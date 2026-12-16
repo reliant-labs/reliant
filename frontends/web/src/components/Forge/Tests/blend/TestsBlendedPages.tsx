@@ -50,7 +50,7 @@ import { LIST_MAX_PROJECTS, useCoverage, useFlakyTestsAcross, useTestPortfolio, 
 import { testsErrorKind } from "@/services/controlPlane/tests/errors";
 import type { CoverageNode, CoverageTree, PortfolioCoverage, PortfolioProject, PortfolioTotals, TestDetail, TestFlake, TestPortfolio, TestRun } from "@/services/controlPlane/tests/types";
 
-import { AppTag, BlendHeader, useBlendScope, useFanOut, type BlendScope, type BlendedPageProps } from "../../Console/blend";
+import { AppTag, BlendHeader, GroupLink, useBlendScope, useFanOut, type BlendScope, type BlendedPageProps } from "../../Console/blend";
 import { consolePath, flakyTestPath, testRunPath, testsPath, withSearch, type ConsolePage } from "../../Console/paths";
 import type { SeveralApp } from "../../Console/severalProjects";
 import { formatAgo, formatWhen } from "../../Observability/format";
@@ -506,24 +506,24 @@ function BlendedHeadline({
             {totals.coverage.length === 0 ? "No report has coverage yet" : `${count(totals.projectsWithReport)} of ${plural(totals.projects, "app")} with a report`}
           </p>
           {totals.coverage.length > 0 && (
-            <Link href={groupPath({ kind: "tests-coverage" })} className={HEADLINE_LINK}>
+            <GroupLink href={groupPath({ kind: "tests-coverage" })} className={HEADLINE_LINK}>
               Browse coverage
-            </Link>
+            </GroupLink>
           )}
         </HeadlineCell>
         <HeadlineCell label="Pass rate" testId="tests-blended-headline-pass-rate" figure={totals.passRate === null ? "—" : formatPassRate(totals.passRate)}>
           <p>{totals.passRateRuns > 0 ? `over the last ${plural(totals.passRateRuns, "run")} across the apps` : "No run judged yet"}</p>
-          <Link href={groupPath({ kind: "tests-runs" })} className={HEADLINE_LINK}>
+          <GroupLink href={groupPath({ kind: "tests-runs" })} className={HEADLINE_LINK}>
             See runs
-          </Link>
+          </GroupLink>
         </HeadlineCell>
         <HeadlineCell label="Flaky tests" testId="tests-blended-headline-flaky" figure={count(totals.flaky)}>
           <p>
             {count(totals.quarantined)} quarantined · {count(totals.suspected)} suspected
           </p>
-          <Link href={groupPath({ kind: "tests-flaky" })} className={HEADLINE_LINK}>
+          <GroupLink href={groupPath({ kind: "tests-flaky" })} className={HEADLINE_LINK}>
             Triage
-          </Link>
+          </GroupLink>
         </HeadlineCell>
         <HeadlineCell
           label="Last run"
@@ -564,9 +564,9 @@ function LatestRuns({ shown, scope, apps, groupPath }: { shown: readonly string[
       title="Latest runs"
       testId="tests-blended-latest-runs"
       action={
-        <Link href={groupPath({ kind: "tests-runs" })} className={RAIL_LINK}>
+        <GroupLink href={groupPath({ kind: "tests-runs" })} className={RAIL_LINK}>
           All runs
-        </Link>
+        </GroupLink>
       }
     >
       <ListState list={list} scope={scope} page={{ kind: "tests-runs" }} noun="runs" denied={RUNS_DENIED}>
@@ -602,9 +602,9 @@ function LatestFlakes({ shown, scope, apps, groupPath }: { shown: readonly strin
       title="Flaky tests"
       testId="tests-blended-flaky"
       action={
-        <Link href={groupPath({ kind: "tests-flaky" })} className={RAIL_LINK}>
+        <GroupLink href={groupPath({ kind: "tests-flaky" })} className={RAIL_LINK}>
           Triage
-        </Link>
+        </GroupLink>
       }
     >
       <ListState list={list} scope={scope} page={{ kind: "tests-flaky" }} noun="flaky tests" denied={FLAKY_DENIED}>

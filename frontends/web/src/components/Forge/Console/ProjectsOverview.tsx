@@ -11,6 +11,7 @@
 import type { ReactNode } from "react";
 
 import { BlendedOverviewPage } from "../Workloads/blend/BlendedOverview";
+import { OneAppLinks } from "./blend/oneApp";
 import { useSeveralApps } from "./severalProjects";
 
 const OVERVIEW_PAGE = { kind: "overview" } as const;
@@ -24,7 +25,12 @@ interface OverviewHeaderProps {
 export function ProjectsOverview(header: OverviewHeaderProps) {
   const several = useSeveralApps();
   if (!several) return null;
-  return <BlendedOverviewPage page={OVERVIEW_PAGE} apps={several.apps} mode={several.mode} {...header} />;
+  // Its rows open their app alone, as in the console (aggregate/AggregateHost.tsx).
+  return (
+    <OneAppLinks>
+      <BlendedOverviewPage page={OVERVIEW_PAGE} apps={several.apps} mode={several.mode} {...header} />
+    </OneAppLinks>
+  );
 }
 
 /** The registry's name for the Overview across several projects: the blended Overview. */

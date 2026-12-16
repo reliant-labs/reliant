@@ -178,7 +178,19 @@ Every row of the table above is built as designed, with these differences:
   `EnvPage/LiveSecretsSection.tsx` (a `?add=1` would open it directly).
 - **Observability** hands over to the org console carrying `?env=` (turned
   into that environment across the group's apps) and `?only=` (the org
-  page's app filter); org Dashboards defaults to the group's apps.
+  page's app filter); org Dashboards defaults to the group's apps. An
+  environment none of those apps has is not widened to every environment:
+  the page reads nothing and says so, with "Show every environment".
+- **Leaving the group for one app** (`Console/blend/oneApp.tsx`): the root
+  route keeps the shell's scope (`projects`, `group`, `tag`, `focus`) on
+  every navigation that does not name it, so a plain link from a blended
+  page to `/forge/p/<app>/…` would land on the blended page again. Every
+  blended page renders inside `OneAppLinks` (`AggregateHost`, the Projects
+  page's Overview, Services and Storage across apps): its links (app tags,
+  rows, shared tables, create menus) drop the scope and keep their own
+  search (env, the object); `useOpenOneApp` does the same imperatively. A
+  link that means "this page across the group" (a tab, "All releases",
+  "See runs") is a `GroupLink` (or inside `GroupLinks`).
 - **Preview**: `/forge-group-console-preview?case=<page>` (dev builds) renders
   the real console for a fixture group of four apps (`fixtures/shop/
   groupWorld.ts`, `multiApp.ts`); `e2e/group-console-shots.spec.ts` captures

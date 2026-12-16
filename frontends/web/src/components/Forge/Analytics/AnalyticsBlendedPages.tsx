@@ -35,7 +35,7 @@ import type { MetricCatalogEntry } from "@/services/controlPlane/observability/m
 import type { ObsScope, Panel } from "@/services/controlPlane/observability/types";
 import { RANGE_LABELS, RANGE_PRESETS, type RangePreset } from "@/services/controlPlane/observability/window";
 
-import { AppTag, BlendHeader, mergeTagged, useBlendScope, useFanOut, type BlendedApp, type BlendedPageProps, type BlendScope } from "../Console/blend";
+import { AppTag, BlendHeader, GroupLink, mergeTagged, useBlendScope, useFanOut, type BlendedApp, type BlendedPageProps, type BlendScope } from "../Console/blend";
 import { ANALYTICS_TAB_LABELS, ANALYTICS_TABS, consolePath, SITE_INSIGHTS_VIEW_LABELS, SITE_INSIGHTS_VIEWS, type AnalyticsTab, type ConsolePage, type SiteInsightsView } from "../Console/paths";
 import type { SeveralApp } from "../Console/severalProjects";
 import { builtinPageRef } from "../Observability/Dashboards/dashboardModel";
@@ -124,11 +124,12 @@ function ScopeState({ status }: { status: GroupScopeStatus }) {
   );
 }
 
+/** The page's tabs: the same page across the group (GroupLink), another tab. */
 function Tabs<T extends string>({ label, tabs, labels, current, hrefOf, testId }: { label: string; tabs: readonly T[]; labels: Record<T, string>; current: T; hrefOf: (tab: T) => string; testId: string }) {
   return (
     <nav aria-label={label} className="-mt-1 flex gap-1 overflow-x-auto border-b border-border" data-testid={testId}>
       {tabs.map((tab) => (
-        <Link
+        <GroupLink
           key={tab}
           href={hrefOf(tab)}
           aria-current={tab === current ? "page" : undefined}
@@ -139,7 +140,7 @@ function Tabs<T extends string>({ label, tabs, labels, current, hrefOf, testId }
           )}
         >
           {labels[tab]}
-        </Link>
+        </GroupLink>
       ))}
     </nav>
   );

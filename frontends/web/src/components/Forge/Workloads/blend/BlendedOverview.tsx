@@ -32,7 +32,7 @@
  */
 
 import { useMemo, type ReactNode } from "react";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { ArrowRight, CircleCheck } from "lucide-react";
 
 import Link from "@/components/forge-ui/link";
@@ -48,7 +48,7 @@ import { deployHeadline, type DeployRun } from "@/services/forge/deployAttempts"
 import { verdictLabel } from "@/services/forge/topology";
 
 import { verdictBusy, verdictTone } from "../../../Apps/appParts";
-import { AppTag, BlendHeader, mergeTagged, useBlendScope, useFanOut, type BlendedApp, type BlendedPageProps, type BlendScope, type Tagged } from "../../Console/blend";
+import { AppTag, BlendHeader, GroupLink, GroupLinks, mergeTagged, useBlendScope, useFanOut, useOpenOneApp, type BlendedApp, type BlendedPageProps, type BlendScope, type Tagged } from "../../Console/blend";
 import { ENV_ALL } from "../../Console/envScope";
 import { consolePath, testsPath, withSearch, type ConsoleTarget } from "../../Console/paths";
 import type { SeveralApp } from "../../Console/severalProjects";
@@ -118,7 +118,7 @@ export function groupRedScope(orgId: string | null | undefined, shown: readonly 
 
 export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNavigation }: BlendedOverviewProps) {
   const scope = useBlendScope({ apps, mode });
-  const navigate = useNavigate();
+  const openOneApp = useOpenOneApp();
   const params = useParams({ strict: false }) as { project?: string };
   const org = useObservabilityOrg();
   const orgId = org.orgId ?? null;
@@ -182,12 +182,16 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
         controls={
           <>
             {scope.shown.length > 0 && rangeControl}
-            {headerActions}
+            {headerActions && <GroupLinks>{headerActions}</GroupLinks>}
           </>
         }
         testId="overview-header"
       />
-      {headerNavigation && <div className="flex flex-wrap items-center gap-4 text-ui">{headerNavigation}</div>}
+      {headerNavigation && (
+        <div className="flex flex-wrap items-center gap-4 text-ui">
+          <GroupLinks>{headerNavigation}</GroupLinks>
+        </div>
+      )}
 
       {scope.shown.length === 0 ? (
         scope.loading ? (
@@ -202,7 +206,10 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
           <BlendedDeploys deploys={deploys} hrefOf={(app, run) => appHref(app, { kind: "releases" }, { env: run.env, deploy: run.id })} />
           <BlendedEnvStrip scope={scope} hrefOf={(app, env) => appHref(app, { kind: "overview" }, { env })} />
           <div className="space-y-4">
-            <HealthStrip scope={redScope} range={scope.range} environments={environments} envId={null} alertsHref={groupHref({ kind: "obs-view", view: "alerts" })} />
+            {/* The requests over the group: its links (the alerts) stay in the group. */}
+            <GroupLinks>
+              <HealthStrip scope={redScope} range={scope.range} environments={environments} envId={null} alertsHref={groupHref({ kind: "obs-view", view: "alerts" })} />
+            </GroupLinks>
             <RequestsByApp shown={scope.shown} signals={signals.results} alerts={alerts.data ?? []} hrefOf={(app) => appHref(app, { kind: "overview" })} />
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -234,7 +241,7 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
                                 key={`${app.app}:${item.key}`}
                                 item={item}
                                 href={href}
-                                navigateTo={(target) => void navigate({ href: target })}
+                                navigateTo={openOneApp}
                                 showEnv={all}
                                 envs={result.envs}
                                 releaseHref={releaseHref}
@@ -475,7 +482,11 @@ function RecentReleasesAcross({
   const byApp = new Map(shown.map((app) => [app.app, app]));
   const recent = (releases.data ?? []).filter((release) => byApp.has(release.project)).slice(0, RECENT_RELEASES);
   return (
-    <Section title="Recent releases" actions={<RailLink href={allHref}>All releases</RailLink>} testId="overview-recent-releases">
+    <Section title="Recent releases" actions={
+        <GroupLinks>
+          <RailLink href={allHref}>All releases</RailLink>
+        </GroupLinks>
+      } testId="overview-recent-releases">
       {releases.isLoading ? (
         <div className="h-20 animate-pulse rounded-lg bg-ink/5 motion-reduce:animate-none" aria-label="Loading releases" />
       ) : releases.error && !releases.data ? (
@@ -517,7 +528,11 @@ function TestsByApp({ shown, names, allHref }: { shown: readonly BlendedApp[]; n
   const rows = new Map((portfolio.data?.projects ?? []).map((row) => [row.project, row]));
   return (
     <LandingCard testId="overview-card-tests">
-      <Section title="Tests" actions={<RailLink href={allHref}>Tests</RailLink>} testId="overview-tests">
+      <Section title="Tests" actions={
+          <GroupLinks>
+            <RailLink href={allHref}>Tests</RailLink>
+          </GroupLinks>
+        } testId="overview-tests">
         {portfolio.isLoading ? (
           <div className="h-20 animate-pulse rounded-lg bg-ink/5 motion-reduce:animate-none" aria-label="Loading tests" />
         ) : portfolio.error && !portfolio.data ? (
@@ -586,10 +601,10 @@ function BlendedServices({
             </span>
           )}
         </h2>
-        <Link href={allHref} className="no-color -mr-2 inline-flex h-7 items-center gap-1 rounded-md px-2 text-meta text-ink-muted hover:bg-ink/5 hover:text-ink">
+        <GroupLink href={allHref} className="no-color -mr-2 inline-flex h-7 items-center gap-1 rounded-md px-2 text-meta text-ink-muted hover:bg-ink/5 hover:text-ink">
           All services
           <ArrowRight className="h-3 w-3" aria-hidden="true" />
-        </Link>
+        </GroupLink>
       </div>
       <ul className="space-y-3">
         {shown.map((app) => {

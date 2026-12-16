@@ -196,6 +196,26 @@ describe("OrgObservabilityPage", () => {
     expect(place.apps).toEqual(["blog", "shop"]);
   });
 
+  it("never turns a carried env none of the group's apps has into every environment: it reads nothing and says so", async () => {
+    // A prod-only group handed over with staging (the shell's top bar on a page of another group).
+    available([app("shop", ["e2", "prod"]), app("blog", ["e4", "prod"]), app("api", ["e5", "staging"])]);
+    state.several = { mode: "many", apps: [{ key: "p1", name: "Shop", app: "shop" }, { key: "p2", name: "Blog", app: "blog" }] };
+    const user = userEvent.setup();
+    const router = await mount("/forge/observability/logs?env=staging");
+    expect(await screen.findByTestId("org-obs-env-unmatched")).toHaveTextContent("No staging environment here");
+    // The scope stays named: not dropped, not widened to every environment, and no panel reads.
+    expect(router.state.location.search).toMatchObject({ env: "staging" });
+    expect(router.state.location.search).not.toHaveProperty("envs");
+    expect(state.panelProps).toHaveLength(0);
+    expect(screen.queryByTestId("panel-stub")).toBeNull();
+
+    // Asking for every environment is the reader's own choice.
+    await user.click(screen.getByRole("button", { name: "Show every environment" }));
+    await waitFor(() => expect(router.state.location.search).not.toHaveProperty("env"));
+    expect(await screen.findByTestId("panel-stub")).toBeInTheDocument();
+    expect(state.panelProps.at(-1)!.search).not.toHaveProperty("envs");
+  });
+
   it("drops a carried `all`, and never overrides an explicit env filter", async () => {
     available(APPS);
     let router = await mount("/forge/observability/logs?env=all");
