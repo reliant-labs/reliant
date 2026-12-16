@@ -231,7 +231,12 @@ The phases:
      (changed)` job runs, so the two judge the same packages with the same
      config and release and cannot disagree ("golangci-lint before the queue",
      below). Only when the diff adds or changes a `.go` file, and not under
-     `--queue` or `--skip-golangci`.
+     `--queue` or `--skip-golangci`. Inside a heavy slot (its own, or a
+     parent's `FORGE_SLOT_HELD`) it drops golangci-lint's machine-wide lock,
+     and its deadline is `.golangci.yml`'s `run.timeout` scaled 1x..6x by the
+     load per CPU, as the per-test budget is: reliant#4546's lint of one
+     changed package passed the flat 20m loading packages at load 100 and
+     failed with no finding.
    - **lint** is forge lint's own lanes, named (`--contract --conventions
      --generated-drift --go-markers --proto-markers --create-nullability
      --computed-fields --read-only-fields --db-grants --column-markers
