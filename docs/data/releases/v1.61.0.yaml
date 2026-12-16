@@ -1,0 +1,27 @@
+version: "v1.61.0"
+date: "2026-12-16"
+title: "4 new features, 2 fixes and 2 other changes"
+summary: "Every pull request merged since v1.60.0 (set v1.59.0-rc.2, unreleased at this cut), grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "gtm: cross-provider voice passes in the drafting seed templates"
+        description: "[#4603](https://github.com/reliant-labs/reliant/pull/4603)"
+      - title: "engine: slice-1 integration — StartRun runs published versions in a hidden app project, end-to-end exit-criteria test, SDK approvals"
+        description: "[#4160](https://github.com/reliant-labs/reliant/pull/4160)"
+      - title: "web: every console page shows all of a group's apps at once, blended"
+        description: "[#4553](https://github.com/reliant-labs/reliant/pull/4553)"
+      - title: "chat: a group chat works from its own folder of links to its projects' checkouts"
+        description: "[#4566](https://github.com/reliant-labs/reliant/pull/4566)"
+  - title: "Changed"
+    items:
+      - title: "web: refresh the visual baselines main drifted from"
+        description: "[#4605](https://github.com/reliant-labs/reliant/pull/4605)"
+      - title: "delete the dead merge-queue and visual-recapture Actions workflows"
+        description: "[#4599](https://github.com/reliant-labs/reliant/pull/4599)"
+  - title: "Fixed"
+    items:
+      - title: "golangci-changed: a parent's heavy slot drops the machine lock, and the deadline scales with the host's load"
+        description: "[#4602](https://github.com/reliant-labs/reliant/pull/4602)"
+      - title: "engine: usage rpcs resolve their caller in the handler; deflake the shell_kill grandchild probe"
+        description: "[#4613](https://github.com/reliant-labs/reliant/pull/4613)"
