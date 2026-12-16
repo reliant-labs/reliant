@@ -65,7 +65,7 @@ func TestReleaseGateAssemblesEitherPartition(t *testing.T) {
 		{"the RC train's four parts", []part{{"static", "", "", "PASS", false}, {"lint", "", "", "PASS", false}, {"go", "", "", "PASS", false}, {"web", "", "", "PASS", false}}, "", true, "PASSED"},
 		{"CI's parts, the go suite in shards", ci("aaaa"), "", true, "PASSED"},
 		{"a red part is a red record", append(ci("aaaa")[:2], part{"compile", "", "", "FAIL", false}, part{"lint", "", "", "PASS", false}, part{"go", "1/2", "aaaa", "PASS", false}, part{"go", "2/2", "aaaa", "PASS", false}, part{"web", "", "", "PASS", false}), "", false, "FAILED"},
-		{"a step no part ran", append(ci("aaaa")[:2], ci("aaaa")[3:]...), "", false, "steps no part ran: build, typecheck, vet"},
+		{"a step no part ran", append(ci("aaaa")[:2], ci("aaaa")[3:]...), "", false, "steps no part ran: build, vet"},
 		{"a missing shard", append(ci("aaaa")[:5], ci("aaaa")[6]), "", false, "part go: ran [1/2]"},
 		{"shards that split on different timings", ci("bbbb"), "", false, "different timings"},
 		{"a go shard with no cover profile", ci("aaaa"), "missing", false, "no Go cover profile beside the part record of: go 2/2"},

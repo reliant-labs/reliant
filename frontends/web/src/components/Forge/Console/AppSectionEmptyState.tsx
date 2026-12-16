@@ -70,7 +70,8 @@ function describe(page: ConsolePage): { title: string; shows: string } {
     case "tests-run":
     case "tests-flaky":
     case "tests-flaky-test":
-      return { title: "Tests", shows: "Coverage, test runs and flaky tests, per commit, branch and release" };
+    case "tests-cost":
+      return { title: "Tests", shows: "Coverage, test runs, flaky tests and where CI time goes, per commit, branch and release" };
     case "runbooks":
     case "runbook":
       return { title: "Runbooks", shows: PAGE_SUBTITLES.runbooks };

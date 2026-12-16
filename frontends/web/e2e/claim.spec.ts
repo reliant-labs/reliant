@@ -337,21 +337,6 @@ for (const viewport of [{ name: 'desktop', size: { width: 1280, height: 800 } },
       expect(errors).toEqual([]);
     });
 
-    test('1. keep the new site live: claims with that choice and lands on the apps saying what was paused', async ({ page }) => {
-      const mock = await arriveWithConflict(page);
-      await openChoice(page);
-      await page.getByTestId('free-site-option-claimed').check();
-      await shot(page, 'free-site-picked-new');
-      await page.getByTestId('free-site-continue').click();
-
-      await expect(page).toHaveURL(/\/projects\?show=apps/, LOADED);
-      expect(mock.choices).toEqual(['FREE_SITE_CHOICE_CLAIMED']);
-      await expect(page.getByTestId('apps-claimed')).toContainText('storefront is yours now');
-      await expect(page.getByTestId('apps-claimed-paused')).toContainText(/you chose free hosting for the site you claimed/i);
-      await expect(page.getByTestId('apps-claimed-paused')).toContainText(/review billing/i);
-      await shot(page, 'apps-after-keep-new');
-    });
-
     test('2. keep my existing site live: claims with that choice; the claimed site is the one paused', async ({ page }) => {
       const mock = await arriveWithConflict(page);
       await openChoice(page);

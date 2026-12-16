@@ -99,7 +99,7 @@ type WorkflowCheckpoint struct {
 	NodeID        string `json:"node_id"`
 	LoopIteration int64  `json:"loop_iteration"`
 	// CatalogPin is the workflow catalog the run at this position started
-	// with (db.Repo.PinProjectCatalog); "" for a run with no pin.
+	// with (catalogpin.Service.PinProjectCatalog); "" for a run with no pin.
 	CatalogPin string `json:"catalog_pin,omitempty"`
 	// RunID is the run at this position for AI monitoring (forge.ai.run.id),
 	// which a restart from here continues; "" when the writer recorded none.
