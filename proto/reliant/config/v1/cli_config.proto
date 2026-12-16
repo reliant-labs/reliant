@@ -62,6 +62,9 @@ message CLIConfig {
         path: ["trigger"]
       },
       {
+        path: ["wait"]
+      },
+      {
         path: ["workflow"]
       },
       {

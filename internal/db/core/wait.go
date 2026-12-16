@@ -33,6 +33,17 @@ const (
 	WaitOutcomeFailed    WaitOutcome = "failed"
 )
 
+// Who cancelled a wait: the "by" of a cancelled wait's outcome_detail, and
+// reliant.v1.Wait.cancelled_by.
+const (
+	// WaitCancelledByAgent is the chat's agent (cancel_wait).
+	WaitCancelledByAgent = "agent"
+	// WaitCancelledByUser is a person (WaitService.CancelWait).
+	WaitCancelledByUser = "user"
+	// WaitCancelledByChatArchived is the chat's archiving.
+	WaitCancelledByChatArchived = "chat_archived"
+)
+
 // WaitMode combines a wait's conditions (waits.mode).
 type WaitMode string
 

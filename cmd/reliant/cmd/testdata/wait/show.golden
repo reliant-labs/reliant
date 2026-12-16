@@ -1,0 +1,13 @@
+ID:           w_1
+Title:        PR reliant-labs/reliant#1234 merged
+State:        open
+Chat:         chat-1
+Mode:         any
+Created:      2026-12-16T09:00:00Z
+Deadline:     2026-12-19T09:00:00Z
+Next check:   2026-12-17T10:15:00Z
+Checks:       3
+Resume note:  Rebase #1240 onto main.
+Conditions:
+  [ ] github.pr reliant-labs/reliant#1234 merged
+  [ ] time.at 2026-12-19T09:00:00Z

@@ -2783,7 +2783,10 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 // newWait constructs the wait handler (internal/handlers/wait).
 func (g *Graph) newWait() (*wait.Service, error) {
 	return wait.New(wait.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
+		Logger:   g.Log,
+		Config:   g.Cfg,
+		Waits:    store.NewWaitExtStore(g.Database().ORM()),
+		ChatRows: store.NewChatExtStore(g.Database().ORM()),
+		Refetch:  g.chatUpdates(),
 	})
 }
