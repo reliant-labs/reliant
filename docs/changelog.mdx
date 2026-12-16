@@ -13,6 +13,45 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.61.0" description="December 16, 2026">
+### 11 new features, 3 fixes and 9 other changes
+
+Every pull request merged since v1.60.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **telemetry: record how long each workflow run waited for a machine-pool slot and how long it ran** [#4636](https://github.com/reliant-labs/reliant/pull/4636)
+- **workflows: tool_params one_of allowlists, and agents' GitHub reads as the Reliant bot** [#4596](https://github.com/reliant-labs/reliant/pull/4596)
+- **chat: a group chat lives under its project group** [#4621](https://github.com/reliant-labs/reliant/pull/4621)
+- **engine: publishing a workflow checks that the connections its agents name are its org's own** [#4224](https://github.com/reliant-labs/reliant/pull/4224)
+- **ml: the console's Training view shows Ray runs and clusters** [#4564](https://github.com/reliant-labs/reliant/pull/4564)
+- **gtm: refuse to approve, send or publish a draft that still has review notes or placeholders** [#4610](https://github.com/reliant-labs/reliant/pull/4610)
+- **waits: read-only GitHub reader for wait conditions** [#4624](https://github.com/reliant-labs/reliant/pull/4624)
+- **files: ListFilePaths lists a workspace's files flat for the quick file open** [#4628](https://github.com/reliant-labs/reliant/pull/4628)
+- **approvals: record who decided an approval; read-tool allowlist, annotation trust and GTM-only MCP manifests** [#4538](https://github.com/reliant-labs/reliant/pull/4538)
+- **triggers: a source:alerting webhook chooses the alert severities it receives** [#4563](https://github.com/reliant-labs/reliant/pull/4563)
+- **web: waiting card, composer band and wait result notice** [#4632](https://github.com/reliant-labs/reliant/pull/4632)
+
+#### Changed
+
+- **merge-gate: run walker packages' guards only, compile only reached test packages, drop the duplicate vet phase and the retired --queue tier** [#4629](https://github.com/reliant-labs/reliant/pull/4629)
+- **pin: forge@33c6e37d4c33 (newest full-green forge main)** [#4567](https://github.com/reliant-labs/reliant/pull/4567)
+- **db: settings and preset methods leave the facade; callers use rowreads over the generated setting and preset stores** [#4581](https://github.com/reliant-labs/reliant/pull/4581)
+- **release-gate: -race nightly only, vet only the model rule golangci lacks, lint the frontends once, record lint lane timings** [#4631](https://github.com/reliant-labs/reliant/pull/4631)
+- **web: remove the flaky org-switch notice e2e test (flake:removed #4643)** [#4644](https://github.com/reliant-labs/reliant/pull/4644)
+- **db: the trigger-event methods leave the facade; callers use rowreads and the generated trigger-event store** [#4583](https://github.com/reliant-labs/reliant/pull/4583)
+- **db: the live workflow catalog reads and their column cache leave the facade; callers read them through internal/catalogreads on rowreads.Repo** [#4575](https://github.com/reliant-labs/reliant/pull/4575)
+- **db: the trigger-delivery and record-due Repo methods leave the facade; callers use the generated delivery and record-due stores** [#4556](https://github.com/reliant-labs/reliant/pull/4556)
+- **db: the workflow draft and scenario methods leave the facade; callers use workflowdrafts through rowreads and the scenario ext store** [#4584](https://github.com/reliant-labs/reliant/pull/4584)
+
+#### Fixed
+
+- **web: absolute and ~ paths open from chat text and the quick file open** [#4620](https://github.com/reliant-labs/reliant/pull/4620)
+- **daemon: re-register a machine by its fingerprint; offer moving a chat off an offline machine** [#4560](https://github.com/reliant-labs/reliant/pull/4560)
+- **auth: provider sign-in through reliant auth serve works in Safari** [#4617](https://github.com/reliant-labs/reliant/pull/4617)
+
+</Update>
+
 <Update label="v1.57.0" description="December 12, 2026">
 ### 5 new features, 4 fixes and 2 other changes
 
