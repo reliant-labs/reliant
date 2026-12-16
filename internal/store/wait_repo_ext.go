@@ -171,6 +171,21 @@ func GetWait(ctx context.Context, db orm.Context, id string) (*core.Wait, error)
 	return waitToCore(&row), nil
 }
 
+// GetWaitByToolCall returns the wait a chat's tool call registered, or
+// (nil, nil) when there is none. A wait's result names it this way in the
+// chat's mailbox (the row's tool_call_id is the wait_for call's).
+func GetWaitByToolCall(ctx context.Context, db orm.Context, chatID, toolCallID string) (*core.Wait, error) {
+	var row Wait
+	err := db.Bun().NewSelect().Model(&row).Where("chat_id = ? AND tool_call_id = ?", chatID, toolCallID).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return waitToCore(&row), nil
+}
+
 // ListWaitWatches returns a wait's routing keys.
 func ListWaitWatches(ctx context.Context, db orm.Context, waitID string) ([]core.WaitWatch, error) {
 	var rows []*WaitWatch

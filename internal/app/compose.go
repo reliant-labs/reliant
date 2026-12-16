@@ -1404,6 +1404,9 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		ProjectGroups: store.NewProjectGroupExtStore(g.Database().ORM()),
 		GroupMembers:  g.projectGroupResolver(),
 		Plans:         plans,
+		// A run started for a wait's result acts as the run that waited.
+		Waits:       store.NewWaitExtStore(g.Database().ORM()),
+		PersonTurns: store.NewChatExtStore(g.Database().ORM()),
 	})
 }
 
