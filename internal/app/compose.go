@@ -165,6 +165,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/recorddue"
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
 	"github.com/reliant-labs/reliant/internal/vault"
+	"github.com/reliant-labs/reliant/internal/waits/ghread"
+	waitscanner "github.com/reliant-labs/reliant/internal/waits/scanner"
 	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
 	"github.com/reliant-labs/reliant/internal/webhookout/sender"
 	"github.com/reliant-labs/reliant/internal/workersetup"
@@ -783,6 +785,23 @@ func (g *Graph) newTriggerDeliveryRelay() (*TriggerDeliveryRelay, error) {
 func (g *Graph) newRecordDueScanner() (recorddue.Service, error) {
 	return NewRecordDueScanner(RecordDueScannerDeps{
 		DB: g.Database(), Temporal: g.TemporalClient(), Pipeline: g.ServerProcessConfig.GetPipeline(),
+		Membership: g.OrgResolver(), Policies: g.OrgPolicyResolver(),
+	})
+}
+
+func (g *Graph) newWaitReader() (*ghread.Reader, error) {
+	return NewWaitReader(WaitReaderDeps{
+		ConnectionVault: g.CredentialsConnectionvault(),
+		Vault:           g.Vault(),
+		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
+		Integrations:    g.IntegrationSettings(),
+		DB:              g.Database(),
+	})
+}
+
+func (g *Graph) newWaitScanner() (waitscanner.Service, error) {
+	return NewWaitScanner(WaitScannerDeps{
+		DB: g.Database(), GitHub: g.WaitReader(), Chats: g.WorkerChat(),
 		Membership: g.OrgResolver(), Policies: g.OrgPolicyResolver(),
 	})
 }
