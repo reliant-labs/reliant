@@ -494,7 +494,11 @@ function ManualPostStep({ item, channel }: { item: GtmItem; channel: GtmChannel 
         <PersonOnlyTag />
       </div>
       {channel.manualInstructionsMd && <p className="whitespace-pre-wrap text-ink-muted">{channel.manualInstructionsMd}</p>}
-      {canMarkPublished(item, channel) ? (
+      {isUnfinished(item) ? (
+        <p className="mt-2 text-ink-muted" data-testid="gtm-manual-unfinished">
+          Edit out the review notes and placeholders above first; then post it and record where it went out.
+        </p>
+      ) : canMarkPublished(item, channel) ? (
         <form
           className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
           onSubmit={(e) => {
@@ -558,7 +562,12 @@ function ComposePostStep({ item, channel, network }: { item: GtmItem; channel: G
         </h3>
         <PersonOnlyTag />
       </div>
-      {!canMarkPublished(item, channel) || !target ? (
+      {isUnfinished(item) ? (
+        // Never handed to the network with a template's notes or placeholders in it: nothing to open or copy.
+        <p className="text-ink-muted" data-testid="gtm-compose-unfinished">
+          Edit out the review notes and placeholders above first; then it opens on {label}.
+        </p>
+      ) : !canMarkPublished(item, channel) || !target ? (
         <p className="text-ink-muted">Once it is approved, open it on {label}, post it there, and paste the post&apos;s link here.</p>
       ) : (
         <>
@@ -608,7 +617,7 @@ function ComposePostStep({ item, channel, network }: { item: GtmItem; channel: G
               onChange={(e) => setUrl(e.target.value)}
               className="sm:flex-1"
             />
-            <Button type="submit" variant="outline" size="sm" disabled={!valid || isUnfinished(item)} loading={record.isPending}>
+            <Button type="submit" variant="outline" size="sm" disabled={!valid} loading={record.isPending}>
               Record as published
             </Button>
           </form>

@@ -279,9 +279,10 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 			if err := checkTransition(actor.Person(), ItemFormat(row.Format), from, *in.Status); err != nil {
 				return err
 			}
-			// Approving (or scheduling) is letting it out: never with a
-			// template's review notes or placeholders still in it.
-			if *in.Status == ItemApproved || *in.Status == ItemScheduled {
+			// Approving, scheduling or marking it published is letting it
+			// out: never with a template's review notes or placeholders
+			// still in it.
+			if *in.Status == ItemApproved || *in.Status == ItemScheduled || *in.Status == ItemPublished {
 				if err := refuseUnfinished(row.ID, row.Title, row.EmailSubject, row.BodyMd, statusVerb(*in.Status)); err != nil {
 					return err
 				}
@@ -409,10 +410,13 @@ func itemContent(r *store.GtmItem) string {
 func statusWord(st ItemStatus) string { return statusName(string(st), "GTM_ITEM_STATUS_") }
 
 // statusVerb is the act of moving an item to st, for a refusal's "then …
-// again": "approve it", "schedule it".
+// again": "approve it", "schedule it", "mark it published".
 func statusVerb(st ItemStatus) string {
-	if st == ItemScheduled {
+	switch st {
+	case ItemScheduled:
 		return "schedule it"
+	case ItemPublished:
+		return "mark it published"
 	}
 	return "approve it"
 }

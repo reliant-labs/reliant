@@ -165,9 +165,10 @@ func (m UnfinishedMarker) describe() string {
 const unfinishedNote = "it still has review notes, a section to delete before sending or a " + FounderPlaceholder + "] placeholder, which a person must remove or fill first"
 
 // refuseUnfinished is the guard every path that lets an item out calls:
-// approving it (by a person or an ITEM_APPROVE rule), sending it (card or
-// auto-send), activating a share link of it, recording a compose
-// publication and publishing it to the blog.
+// approving, scheduling or marking it published (by a person, or an
+// ITEM_APPROVE rule's approval), sending it (card or auto-send), activating
+// a share link of it, recording a compose publication and publishing it to
+// the blog (a press, and a held post when its time comes).
 func refuseUnfinished(id, title, subject, body, action string) error {
 	if m := UnfinishedMarkers(title, subject, body); len(m) > 0 {
 		return &UnfinishedDraftError{ItemID: id, Action: action, Markers: m}

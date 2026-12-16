@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -111,10 +112,12 @@ func TestUnfinished_ApproveAndScheduleRefused(t *testing.T) {
 	assert.Equal(t, ItemApproved, ok.Status)
 	assert.Empty(t, ok.UnfinishedMarkers)
 
-	// One approved before the guard is not scheduled.
+	// One approved before the guard is not scheduled, nor marked published.
 	old := f.leaveMarkers(t, ok, "A post. [FOUNDER: a date]")
 	_, err = f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: old.ID, ExpectedRevision: old.Revision, Status: ptr(ItemScheduled), ScheduledAt: ptr(t0.AddDate(0, 0, 1))})
 	requireUnfinished(t, err, "schedule it")
+	_, err = f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: old.ID, ExpectedRevision: old.Revision, Status: ptr(ItemPublished), PublishedURL: ptr("https://example.com/p")})
+	requireUnfinished(t, err, "mark it published")
 }
 
 func TestUnfinished_AutoApproveLeavesItInReview(t *testing.T) {
@@ -179,6 +182,34 @@ func TestUnfinished_PublicationRefused(t *testing.T) {
 		it := f.leaveMarkers(t, f.post(t, FormatLongPost, "blog", ItemApproved), "Post\n\n[FOUNDER: a quote]")
 		_, _, _, err := f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
 		requireUnfinished(t, err, "publish it")
+		assert.NotContains(t, host.sites[orgA], "item/index.html")
+	})
+	t.Run("a blog post held before the guard is released when its time comes, never published", func(t *testing.T) {
+		f, host := blogFixture(t)
+		setUpBlog(t, f, host)
+		it := f.post(t, FormatLongPost, "blog", ItemScheduled)
+		later := f.now.Add(24 * time.Hour)
+		f.store.items[it.ID].ScheduledAt = &later
+		// As a release before the guard pressed it: the text with its
+		// review notes, and the hold's hash over exactly that text.
+		f.store.items[it.ID].BodyMd = "Post" + reviewNotes
+		_, held, _, err := f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
+		requireUnfinished(t, err, "publish it")
+		f.store.items[it.ID].BodyMd = "Post"
+		_, held, _, err = f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
+		require.NoError(t, err)
+		require.Equal(t, PublicationHeld, held.Status)
+		row := f.store.items[it.ID]
+		row.BodyMd = "Post" + reviewNotes
+		f.store.pubs[held.ID].ApprovalHash = hostedBlogHash(row.ID, row.Revision, row.Title, row.BodyMd)
+
+		f.advance(25 * time.Hour)
+		run, err := f.svc.RunBlogPublisher(ctx(), agent)
+		require.NoError(t, err)
+		assert.Empty(t, run.Published)
+		require.Len(t, run.Released, 1)
+		assert.Equal(t, PublicationNotPublished, PublicationStatus(f.store.pubs[held.ID].Status))
+		assert.Equal(t, blogErrUnfinished, f.store.pubs[held.ID].FailureCode)
 		assert.NotContains(t, host.sites[orgA], "item/index.html")
 	})
 }
