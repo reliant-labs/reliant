@@ -15,6 +15,8 @@ import (
 type memStore struct {
 	cur     Stored
 	records []RunRecord
+	// dropRecords records nothing, as for a run whose workflows row is gone.
+	dropRecords bool
 }
 
 func (m *memStore) Get(context.Context, string) (Stored, error) { return m.cur, nil }
@@ -30,8 +32,34 @@ func (m *memStore) Save(_ context.Context, _, runID string, c Stored, expected i
 }
 
 func (m *memStore) Record(_ context.Context, r RunRecord) error {
+	if m.dropRecords {
+		return nil
+	}
+	for _, have := range m.records {
+		if have.RunID == r.RunID {
+			return nil
+		}
+	}
 	m.records = append(m.records, r)
 	return nil
+}
+
+func (m *memStore) SaveAndRecord(ctx context.Context, triggerID, runID string, c Stored, expected int64, rec RunRecord) (int64, error) {
+	rev, err := m.Save(ctx, triggerID, runID, c, expected)
+	if err != nil {
+		return 0, err
+	}
+	rec.RevisionOut = rev
+	return rev, m.Record(ctx, rec)
+}
+
+func (m *memStore) GetRecord(_ context.Context, runID string) (RunRecord, bool, error) {
+	for _, r := range m.records {
+		if r.RunID == runID {
+			return r, true, nil
+		}
+	}
+	return RunRecord{}, false, nil
 }
 
 // A run reads nothing from a carry saved under another carry_version, or
@@ -61,23 +89,25 @@ func TestSave(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, SaveResult{Outcome: OutcomeSaved, Revision: 1}, res)
 
-	res, err = a.Save(context.Background(), in)
+	stale := in
+	stale.RunID = "r2"
+	res, err = a.Save(context.Background(), stale)
 	require.NoError(t, err)
 	assert.Equal(t, OutcomeConflict, res.Outcome)
 
-	in.ExpectedRevision, in.EvalError = 1, "carry.n did not evaluate: no such key"
+	in.RunID, in.ExpectedRevision, in.EvalError = "r3", 1, "carry.n did not evaluate: no such key"
 	res, err = a.Save(context.Background(), in)
 	require.NoError(t, err)
 	assert.Equal(t, OutcomeError, res.Outcome)
 	assert.Contains(t, res.Note, "no such key")
 	assert.Equal(t, int64(1), st.cur.Revision, "the stored carry is kept")
 
-	in.EvalError = ""
+	in.RunID, in.EvalError = "r4", ""
 	in.Carry = map[string]any{"big": strings.Repeat("x", MaxBytes)}
 	res, _ = a.Save(context.Background(), in)
 	assert.Equal(t, OutcomeError, res.Outcome)
 	assert.Contains(t, res.Note, "bytes of JSON")
-	in.Carry = map[string]any{}
+	in.RunID, in.Carry = "r5", map[string]any{}
 	for i := 0; i <= MaxKeys; i++ {
 		in.Carry[strings.Repeat("k", i+1)] = i
 	}
@@ -95,4 +125,39 @@ func TestActivitiesWithoutAStore(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoStore)
 	_, err = svc.Save(context.Background(), SaveInput{TriggerID: "t1", RunID: "r1"})
 	require.ErrorIs(t, err, ErrNoStore)
+}
+
+// A retried save (a lost completion) returns the outcome its run already
+// recorded: it never reports its own earlier write as a conflict, and it
+// writes nothing again.
+func TestSaveIsIdempotentByRun(t *testing.T) {
+	st := &memStore{}
+	a := New(Deps{Store: st})
+	in := SaveInput{TriggerID: "t1", RunID: "r1", Status: "completed", Carry: map[string]any{"n": 1}}
+	first, err := a.Save(context.Background(), in)
+	require.NoError(t, err)
+	again, err := a.Save(context.Background(), in)
+	require.NoError(t, err)
+	assert.Equal(t, first, again)
+	assert.Equal(t, SaveResult{Outcome: OutcomeSaved, Revision: 1}, again)
+	assert.Equal(t, int64(1), st.cur.Revision, "saved once")
+	require.Len(t, st.records, 1)
+	assert.Equal(t, int64(1), st.records[0].RevisionOut)
+
+	// A save that committed while its record did not land: the retry finds
+	// the stored carry is this run's own.
+	st = &memStore{dropRecords: true}
+	a = New(Deps{Store: st})
+	_, err = a.Save(context.Background(), in)
+	require.NoError(t, err)
+	again, err = a.Save(context.Background(), in)
+	require.NoError(t, err)
+	assert.Equal(t, SaveResult{Outcome: OutcomeSaved, Revision: 1}, again)
+
+	// Another run's write still conflicts.
+	other := in
+	other.RunID = "r2"
+	res, err := a.Save(context.Background(), other)
+	require.NoError(t, err)
+	assert.Equal(t, OutcomeConflict, res.Outcome)
 }

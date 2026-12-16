@@ -23,11 +23,15 @@ type ActivationCarries interface {
 }
 
 // GetActivationCarry returns what an owned trigger's runs carry from one run
-// to the next.
+// to the next: a person's read, from the automation's page (a run reads its
+// own as `previous`).
 func (s *Service) GetActivationCarry(
 	ctx context.Context,
 	req *connect.Request[reliantv1.GetActivationCarryRequest],
 ) (*connect.Response[reliantv1.GetActivationCarryResponse], error) {
+	if automationpolicy.ActorFrom(ctx).ChatID != "" {
+		return nil, svcerr.PermissionDenied("only a person can read an automation's carry, from the automation's page")
+	}
 	trigger, err := s.ownedTrigger(ctx, req.Msg.GetTriggerId())
 	if err != nil {
 		return nil, err

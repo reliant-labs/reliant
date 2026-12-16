@@ -113,8 +113,11 @@ RETURNING revision`, c.TriggerID, expected, string(value), c.CarryVersion, c.Run
 }
 
 // ResetActivationCarry empties triggerID's carry at revision expected+1,
-// recording who reset it; nothing stored (expected 0 with no row) is a
-// no-op that returns the zero carry. Another revision is ErrCarryConflict.
+// recording who reset it, and records the reset in the trigger's
+// configuration history (trigger_changes, operation reset_carry) in the same
+// transaction; nothing stored (expected 0 with no row) is a no-op that
+// returns the zero carry and records nothing. Another revision is
+// ErrCarryConflict.
 func ResetActivationCarry(ctx context.Context, db orm.Context, triggerID string, expected int64, by string) (ActivationCarry, error) {
 	if expected == 0 {
 		cur, err := GetActivationCarry(ctx, db, triggerID)
@@ -126,17 +129,32 @@ func ResetActivationCarry(ctx context.Context, db orm.Context, triggerID string,
 		}
 		return cur, nil
 	}
-	res, err := db.Exec(ctx, `UPDATE workflow_carries
+	var out ActivationCarry
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		res, err := db.Exec(ctx, `UPDATE workflow_carries
 SET revision = revision + 1, value = '{}'::jsonb, carry_version = '', run_id = '', run_status = '', finished_at = NULL,
     reset_by = $3, reset_at = now(), updated_at = now()
 WHERE trigger_id = $1 AND key = 'carry' AND revision = $2`, triggerID, expected, by)
+		if err != nil {
+			return fmt.Errorf("reset activation carry: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrCarryConflict
+		}
+		trigger, err := GetTrigger(ctx, db, triggerID)
+		if err != nil {
+			return fmt.Errorf("reset activation carry: %w", err)
+		}
+		if err := RecordTriggerChange(ctx, db, "reset_carry", trigger, trigger); err != nil {
+			return err
+		}
+		out, err = GetActivationCarry(ctx, db, triggerID)
+		return err
+	})
 	if err != nil {
-		return ActivationCarry{}, fmt.Errorf("reset activation carry: %w", err)
+		return ActivationCarry{}, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ActivationCarry{}, ErrCarryConflict
-	}
-	return GetActivationCarry(ctx, db, triggerID)
+	return out, nil
 }
 
 // RecordCarryRun inserts r, or leaves the row an earlier record of the same

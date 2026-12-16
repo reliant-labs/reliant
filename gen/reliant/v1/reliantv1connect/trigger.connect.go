@@ -124,8 +124,9 @@ type TriggerServiceClient interface {
 	// forge:custom — pages one owned trigger's firings by a keyset cursor, with each run's state
 	ListTriggerEvents(context.Context, *connect.Request[v1.ListTriggerEventsRequest]) (*connect.Response[v1.ListTriggerEventsResponse], error)
 	// GetActivationCarry returns what an owned trigger's runs carry from one
-	// run to the next (Workflow.carry): the values its last run saved.
-	// forge:custom — owner-scoped read of the activation's carry row
+	// run to the next (Workflow.carry): the values its last run saved. A
+	// person's read: an agent is refused.
+	// forge:custom — person-only, owner-scoped read of the activation's carry row
 	GetActivationCarry(context.Context, *connect.Request[v1.GetActivationCarryRequest]) (*connect.Response[v1.GetActivationCarryResponse], error)
 	// ResetActivationCarry empties an owned trigger's carry at the revision
 	// read, so its next run starts with no `previous`. A person's act: an
@@ -477,8 +478,9 @@ type TriggerServiceHandler interface {
 	// forge:custom — pages one owned trigger's firings by a keyset cursor, with each run's state
 	ListTriggerEvents(context.Context, *connect.Request[v1.ListTriggerEventsRequest]) (*connect.Response[v1.ListTriggerEventsResponse], error)
 	// GetActivationCarry returns what an owned trigger's runs carry from one
-	// run to the next (Workflow.carry): the values its last run saved.
-	// forge:custom — owner-scoped read of the activation's carry row
+	// run to the next (Workflow.carry): the values its last run saved. A
+	// person's read: an agent is refused.
+	// forge:custom — person-only, owner-scoped read of the activation's carry row
 	GetActivationCarry(context.Context, *connect.Request[v1.GetActivationCarryRequest]) (*connect.Response[v1.GetActivationCarryResponse], error)
 	// ResetActivationCarry empties an owned trigger's carry at the revision
 	// read, so its next run starts with no `previous`. A person's act: an

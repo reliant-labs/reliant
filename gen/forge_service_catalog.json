@@ -78349,7 +78349,7 @@
             "Activity": {
               "Mutating": false
             },
-            "Description": "GetActivationCarry returns what an owned trigger's runs carry from one\nrun to the next (Workflow.carry): the values its last run saved."
+            "Description": "GetActivationCarry returns what an owned trigger's runs carry from one\nrun to the next (Workflow.carry): the values its last run saved. A\nperson's read: an agent is refused."
           },
           {
             "Name": "ResetActivationCarry",
