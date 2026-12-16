@@ -73,7 +73,7 @@ func TestMergeGateCoverageAndWiring(t *testing.T) {
 			t.Errorf("merge missing %s", s)
 		}
 	}
-	for _, s := range []string{"task generate:docs:check", "task build:web:verify", "test_go $pkgs", `task test TEST_LANE="$lane" --`, "task test:web", "task test:electron", "task test:integration", "cmd_assemble", "PARTS=(static lint go web)", "task test:e2e", "go build ./...", "go vet ./...", "STEPS=(npm generate docs lint build webbuild", "missing_steps", `[webbuild]="npm webbuild"`, `[static]="npm generate docs build webbuild typecheck vet"`} {
+	for _, s := range []string{"task generate:docs:check", "task build:web:verify", "test_go $pkgs", `task test TEST_LANE="$lane" GOTESTRACE="${RG_RACE:+-race}" --`, "task test:web", "task test:electron", "task test:integration", "cmd_assemble", "PARTS=(static lint go web)", "task test:e2e", "go build ./...", "scripts/vet.sh --model-only ./...", "lint --quiet --no-fix --skip-frontends", "STEPS=(npm generate docs lint build webbuild", "missing_steps", `[webbuild]="npm webbuild"`, `[static]="npm generate docs build webbuild typecheck vet"`} {
 		if !strings.Contains(release, s) {
 			t.Errorf("release missing %s", s)
 		}

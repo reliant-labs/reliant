@@ -146,7 +146,7 @@ func TestFireReadsItsPinnedCatalogOncePerSide(t *testing.T) {
 			)
 			if inbound {
 				kind = core.TriggerEventKindWebhook
-				created, cerr := p.repo.CreateTriggerEvent(p.ctx, &core.TriggerEvent{ID: uuid.NewString(), UserID: p.userID, TriggerID: &p.webhook.ID, Kind: kind, DedupeKey: key, OccurredAt: now, CreatedAt: now, Payload: map[string]any{}, Outcome: core.TriggerEventPending})
+				created, cerr := rowreads.Of(p.repo).CreateTriggerEvent(p.ctx, &core.TriggerEvent{ID: uuid.NewString(), UserID: p.userID, TriggerID: &p.webhook.ID, Kind: kind, DedupeKey: key, OccurredAt: now, CreatedAt: now, Payload: map[string]any{}, Outcome: core.TriggerEventPending})
 				require.NoError(t, cerr)
 				require.True(t, created)
 				out, err = NewEventFirer(NewStores(repo.Repo.Repo), launcher).WithWorkflows(workflows).Fire(p.ctx, EventFireInput{TriggerID: p.webhook.ID, Kind: kind, DedupeKey: key, Manual: true})
@@ -156,7 +156,7 @@ func TestFireReadsItsPinnedCatalogOncePerSide(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, string(core.TriggerEventLaunched), out.Outcome, out.Reason)
 
-			recorded, err := p.repo.GetTriggerEventByDedupe(p.ctx, kind, key)
+			recorded, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, kind, key)
 			require.NoError(t, err)
 			require.NotEmpty(t, recorded.Definition.CatalogPin, "the fire pinned the catalog it resolved")
 			require.Len(t, starter.inputs, 1)

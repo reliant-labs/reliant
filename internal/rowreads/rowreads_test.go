@@ -67,6 +67,7 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 	for _, name := range []string{"GetDaemon", "ListReposByProject", "GetProject", "GetWorktree", "GetThread",
 		"CreateRepo", "GetRepo", "GetRepoByProjectAndPath", "DeleteRepo", "SetRepoForgeApps", "ListRepoForgeAppsByProject",
 		"ListReposHoldingForgeApp", "ListReposByProjects", "ListRepoForgeAppsByProjects",
+		"CreateTriggerEvent", "GetTriggerEventByDedupe", "PriorTriggerFailures",
 		"GetSettingValue", "CreateSetting", "GetSetting", "ListSettings", "ListSettingsByKey", "UpdateSetting", "DeleteSetting",
 		"CreatePreset", "GetPresetBySlug", "GetPresetBySlugAndProject", "ListPresetsByTag", "UpdatePreset", "DeletePreset",
 		"GetToolCall", "UpsertToolCall", "UpsertToolCallResult", "ListToolCallsByIDs", "ListToolCallsByMessageIDs", "ListLiveToolCallsByChat"} {

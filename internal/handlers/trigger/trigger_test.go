@@ -629,7 +629,7 @@ func TestListTriggerEventsReturnsFiringsNewestFirst(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		chatID := uuid.NewString()
 		_ = chatID
-		created, err := env.repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+		created, err := rowreads.Of(env.repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 			ID:            uuid.NewString(),
 			TriggerID:     &created.Id,
 			UserID:        env.userID,
@@ -678,7 +678,7 @@ func TestListTriggerEventsBoundsTheLimit(t *testing.T) {
 	created := env.create(t, env.definition(nil))
 
 	for i := 0; i < 3; i++ {
-		ok, err := env.repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+		ok, err := rowreads.Of(env.repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 			ID:         uuid.NewString(),
 			TriggerID:  &created.Id,
 			UserID:     env.userID,
@@ -733,7 +733,7 @@ func TestLastEventIsProjectedOntoTheTrigger(t *testing.T) {
 	env := setupTriggerTest(t)
 	created := env.create(t, env.definition(nil))
 
-	ok, err := env.repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+	ok, err := rowreads.Of(env.repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 		ID:            uuid.NewString(),
 		TriggerID:     &created.Id,
 		UserID:        env.userID,

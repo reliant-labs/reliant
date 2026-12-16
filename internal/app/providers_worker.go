@@ -1403,7 +1403,7 @@ func NewRecordDueScanner(d RecordDueScannerDeps) (recorddue.Service, error) {
 	policies := d.Policies
 	return recorddue.NewInstrumented(recorddue.Deps{
 		Store:  store.NewRecordDueExtStore(repo.ORM()),
-		Events: store.NewTriggerEventExtStore(repo.ORM()),
+		Events: rowreads.WithRepo(repo),
 		Intake: intake,
 		Scope: func(ctx context.Context) context.Context {
 			return orgpolicy.WithResolver(authz.WithMembership(ctx, membership), policies)

@@ -2708,6 +2708,12 @@ func (g *Graph) newEngineWorkflow() (*engine_workflow.Service, error) {
 // resolver an engine run start pins a published version with.
 func (g *Graph) newWorkflowcatalog() (workflowcatalog.Service, error) {
 	orm := g.Database().ORM()
+	// An org's linked GitHub App installations, from control-plane: nil when
+	// self-hosted, which refuses publishing a workflow that names one.
+	apps, err := gitTokens(g.ServerProcessConfig.GetControlPlane())
+	if err != nil {
+		return nil, err
+	}
 	deps := workflowcatalog.Deps{
 		Logger:    g.Log,
 		Config:    g.Cfg,
@@ -2718,6 +2724,14 @@ func (g *Graph) newWorkflowcatalog() (workflowcatalog.Service, error) {
 		// A deployment with no orgs leaves Orgs a nil interface (every
 		// method is then refused), never a nil *orgs.Resolver.
 		Orgs: catalogOrgs(g.OrgResolver()),
+		// The connections a bundle names for its agents are checked at
+		// publish by the rule a run's call applies.
+		OrgConnections: connections.NewResolver(connections.ResolverDeps{
+			Owners: connections.NewOwners(orm), Runs: store.NewWorkflowExtStore(orm),
+			Store: g.CredentialsConnectionvault(), Tokens: g.APIConnections().Tokens,
+		}),
+		// A nil gitcredentialclient.Service converts to a nil interface.
+		OrgGitHubApps: apps,
 	}
 	svc, err := workflowcatalog.New(deps)
 	if err != nil {
