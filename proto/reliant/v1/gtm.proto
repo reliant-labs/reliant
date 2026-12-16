@@ -1552,6 +1552,25 @@ service GtmService {
     };
   }
 
+  // ResetWorkAttempt clears a subject's row in a GTM workflow's work ledger
+  // (a contact the teardown outreach blocked after failing on it), so the
+  // workflow may pick it again from nothing. A person's act: an agent is
+  // PermissionDenied. A row that is not there is NotFound.
+  rpc ResetWorkAttempt(ResetWorkAttemptRequest) returns (ResetWorkAttemptResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "reset"
+        target: {
+          kind: "gtm_work_attempt"
+          id: "subject_id"
+        }
+        scope: "org_id"
+        detail: ["workflow_key"]
+      }
+    };
+  }
+
   // AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
   // already in it is left as it is.
   rpc AddContactsToCampaign(AddContactsToCampaignRequest) returns (AddContactsToCampaignResponse) {

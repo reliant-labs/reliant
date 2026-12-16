@@ -98,7 +98,7 @@ func (m *MockOrgFeatures) SetCalls() []MockOrgFeaturesSetCall {
 var _ OrgFeatures = (*MockOrgFeatures)(nil)
 
 // forge:section MockServiceService
-// forge:hash=38137571100935d5dbd6df86a025a77af36688656eeccc66a3b16115978dd2fd
+// forge:hash=556061765156849fca4b54b60274e4a23d7a24bba93752f319d9432bd73ce9cc
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -218,6 +218,7 @@ type MockServiceService struct {
 	ListContactsFunc               func(context.Context, gtm.Actor, gtm.ListContactsInput) (gtm.ListContactsResult, error)
 	UpsertContactFunc              func(context.Context, gtm.Actor, gtm.UpsertContactInput) (gtm.UpsertContactResult, error)
 	DeleteContactFunc              func(context.Context, gtm.Actor, gtm.DeleteContactInput) (gtm.DeleteContactResult, error)
+	ResetWorkAttemptFunc           func(context.Context, gtm.Actor, gtm.ResetWorkAttemptInput) error
 	AddContactsToCampaignFunc      func(context.Context, gtm.Actor, gtm.AddContactsToCampaignInput) (gtm.AddContactsToCampaignResult, error)
 	SetCampaignContactStatusFunc   func(context.Context, gtm.Actor, gtm.SetCampaignContactStatusInput) (gtm.CampaignContact, error)
 	ImportContactsCSVFunc          func(context.Context, gtm.Actor, gtm.ImportContactsCSVInput) (gtm.ImportContactsCSVResult, error)
@@ -1211,6 +1212,15 @@ func (m *MockServiceService) DeleteContact(ctx context.Context, actor gtm.Actor,
 		return m.DeleteContactFunc(ctx, actor, in)
 	}
 	return *new(gtm.DeleteContactResult), contractkit.MockNotSet("MockServiceService", "DeleteContact")
+}
+
+// ResetWorkAttempt records the call and delegates to ResetWorkAttemptFunc when set.
+func (m *MockServiceService) ResetWorkAttempt(ctx context.Context, actor gtm.Actor, in gtm.ResetWorkAttemptInput) error {
+	m.Recorder.Record("ResetWorkAttempt", ctx, actor, in)
+	if m.ResetWorkAttemptFunc != nil {
+		return m.ResetWorkAttemptFunc(ctx, actor, in)
+	}
+	return contractkit.MockNotSet("MockServiceService", "ResetWorkAttempt")
 }
 
 // AddContactsToCampaign records the call and delegates to AddContactsToCampaignFunc when set.
@@ -3698,6 +3708,28 @@ func (m *MockServiceService) DeleteContactCalls() []MockServiceServiceDeleteCont
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.DeleteContactInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceResetWorkAttemptCall is one recorded call of MockServiceService.ResetWorkAttempt, one
+// field per parameter.
+type MockServiceServiceResetWorkAttemptCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ResetWorkAttemptInput
+}
+
+// ResetWorkAttemptCalls returns every recorded ResetWorkAttempt call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ResetWorkAttempt").
+func (m *MockServiceService) ResetWorkAttemptCalls() []MockServiceServiceResetWorkAttemptCall {
+	var out []MockServiceServiceResetWorkAttemptCall
+	for _, c := range m.Recorder.Calls("ResetWorkAttempt") {
+		var r MockServiceServiceResetWorkAttemptCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ResetWorkAttemptInput)
 		out = append(out, r)
 	}
 	return out
