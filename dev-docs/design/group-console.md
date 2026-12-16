@@ -125,6 +125,31 @@ shop, billing, search deployed; ledger not). `&world=split` tells shop's three
 services one per app (`multiApp.ts SPLIT_KEEP`), so the group is directly
 comparable with one app (`&scope=shop`).
 
+## Where the group still differs from one app (2026-12-16)
+
+Each is the honest shape of data that belongs to one app; none adds group UI.
+
+- **Coverage** shows the console's (URL) app's tree. A coverage report is
+  one commit of one repository, and the page's commit, base and lane pickers
+  choose that repository's commits; trees of different repositories do not
+  merge. The Tests overview's figures are the set's.
+- **Vulnerabilities** lists one row per member environment (`prod
+  shop/v1.8.3`, `prod billing/v1.8.3`): each row's counts, scan state and
+  SBOMs belong to one release. A patch over findings of several apps is
+  refused with one sentence: a patch runs in one repository.
+- **Auth's sign-in panel** (issuer, applications, export) is one panel per
+  sign-in service, since each member runs its own issuer. The Users list is
+  one merged table.
+- **Built-in dashboards** repeat per member (`shop/Overview`,
+  `billing/Overview`): each opens one app's dashboard.
+- **Bare names left**: the logs, traces and profiles service pickers, issue
+  rows and Top errors show `api` rather than `shop/api` on a collision
+  (picking `api` reads it in every member); activity text qualifies only
+  services and releases.
+- **Runbook indexes** over a set read at most 10 pages per member.
+- **The 12-app cap** (`APP_SET_MAX`) is silent: beyond it, the least
+  recently deployed apps are not read.
+
 ## Backend asks (additive, v1: add beside, never break)
 
 - `ListDeployRuns.projects`, `GetProjectCost.projects`, `ActivityScope.project_ids`,
