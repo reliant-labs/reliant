@@ -34,7 +34,7 @@ import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { queuesAnswers } from "@/fixtures/shop/model/ml/queues";
 import { recoveryGapSeconds, trainingAnswers, trainingEventsAndAlerts, V3_RECOVERIES, V3_SPECS } from "@/fixtures/shop/model/ml/training";
 import { ALERTS, attemptId, BAD_NODE, checkpointId, EXPERIMENTS, HOT_NODE, QUEUES, RAY_DISTILL, RAY_EMBED_PENDING, RAY_TRAIN, RAY_VERSION, RUNS, SPARE_NODE, V3_ATTEMPTS } from "@/fixtures/shop/model/ml/world";
-import { failureCards, isRayRun, latestLoss, rayTracked, rayUntracked, scopedNumbers, unrecordedRetries } from "../trainingModel";
+import { failureCards, isRayRun, latestLoss, rayTracked, rayUntracked, scopedNumbers, unrecordedFailures } from "../trainingModel";
 
 const NOW = Date.UTC(2026, 10, 26, 3, 0);
 const now = () => NOW;
@@ -232,7 +232,7 @@ describe("training fixture: the KubeRay runs", () => {
     expect(a1.worldSize).toBe(1 + RAY_DISTILL.workers);
     expect(run!.accelerators).toBe(RAY_DISTILL.gpus);
     expect(checkpoints).toEqual([]);
-    expect(unrecordedRetries(run!).map((r) => [r.failed.n, r.next.n])).toEqual([[1, 2]]);
+    expect(unrecordedFailures(run!).map((r) => [r.failed.n, r.next?.n])).toEqual([[1, 2]]);
     expect(failureCards(run!)).toEqual([]);
   });
 

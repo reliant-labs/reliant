@@ -12,7 +12,7 @@ import { MlSubjectKind, type MlRun } from "@/gen/controlplane/services/ml_early_
 
 import { Chip, EmptyNote, has, num, fmtDuration, fmtGpuHours, fmtStep, fmtUsd, MlLink, mlHref, Panel, StackedBar, SubjectLink, tail, endReasonOf } from "../kit";
 import { EndIcon } from "./parts";
-import { attemptNoun, failureCards, isRayRun, lostToFailures, RAY_NOT_COLLECTED, rayTracked, rayUntracked, unrecordedRetries, type FailureCard } from "./trainingModel";
+import { attemptNoun, failureCards, isRayRun, lostToFailures, RAY_NOT_COLLECTED, rayTracked, rayUntracked, unrecordedFailures, type FailureCard } from "./trainingModel";
 
 /** Stage colours, in order: detection, then the platform's stages, then the training job's. */
 const STAGE_COLOR: Record<string, number> = { detect: 3, drain: 4, reschedule: 5, "image pull": 1, "NCCL init": 2, "checkpoint load": 0, "first step": 1 };
@@ -25,7 +25,7 @@ export const fmtStageSeconds = (seconds: number): string => (!has(seconds) || se
 
 export function FailuresStrip({ run }: { run: MlRun }) {
   const cards = failureCards(run);
-  const retried = unrecordedRetries(run);
+  const retried = unrecordedFailures(run);
   const lost = lostToFailures(run);
   const base = run.name || run.id;
   const ray = isRayRun(run);
@@ -59,14 +59,24 @@ export function FailuresStrip({ run }: { run: MlRun }) {
                 </p>
               </div>
               <div className="min-w-0 space-y-0.5 text-meta text-ink-muted">
-                <p>
-                  Retried as{" "}
-                  <MlLink href={mlHref("runs", [base, "phases", phaseKey], { attempt: next.n })}>
-                    {noun} {next.n} →
-                  </MlLink>
-                  {ray ? " (the RayJob started a new Ray cluster)" : ""}
-                </p>
-                {rayTracked(run) && num(failed.endStep) ? (
+                {next ? (
+                  <p>
+                    Retried as{" "}
+                    <MlLink href={mlHref("runs", [base, "phases", phaseKey], { attempt: next.n })}>
+                      {noun} {next.n} →
+                    </MlLink>
+                    {ray ? " (the RayJob started a new Ray cluster)" : ""}
+                  </p>
+                ) : (
+                  <p data-testid="ml-failure-not-retried">No later {noun} retried it.</p>
+                )}
+                {!next ? (
+                  rayTracked(run) && num(failed.endStep) ? (
+                    <p data-testid="ml-failure-steps">
+                      at step <span className="tabular-nums text-ink">{fmtStep(failed.endStep)}</span>
+                    </p>
+                  ) : null
+                ) : rayTracked(run) && num(failed.endStep) ? (
                   <>
                     <p data-testid="ml-failure-steps">
                       at step <span className="tabular-nums text-ink">{fmtStep(failed.endStep)}</span> · <span className="tabular-nums text-ink">{fmtStep(failed.stepsLost)}</span> steps redone

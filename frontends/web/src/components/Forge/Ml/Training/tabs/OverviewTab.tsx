@@ -36,7 +36,7 @@ import {
 } from "../../kit";
 import { phaseId } from "../../kit/ids";
 import { scopeRange, type RunScope } from "../runScope";
-import { costSegments, isRayRun, latestLoss, RAY_NOT_COLLECTED, rayUntracked, scopeCost, seriesPhase } from "../trainingModel";
+import { costSegments, isRayRun, latestLoss, latestLossOf, RAY_NOT_COLLECTED, rayUntracked, scopeCost, seriesPhase } from "../trainingModel";
 
 const LOSS_KEYS = ["train/loss", "val/loss"];
 const THROUGHPUT_KEYS = ["throughput/tokens_per_s", "throughput/mfu"];
@@ -77,7 +77,20 @@ export function OverviewTab({ scope }: { scope: RunScope }) {
   const ray = isRayRun(run);
   // A Ray run with no SDK inside Ray reports no steps, loss or throughput: its panels say so instead of drawing empty charts.
   const noSdk = rayUntracked(run);
-  const lastLoss = latestLoss(run);
+  // The latest loss of what is in scope, with its step: a phase's from its own summary; the whole run's from the run's.
+  // An attempt or a rank has no latest-loss figure of its own, and the run's (its newest attempt's) would read as theirs.
+  const lastLoss: { key: string; value: number; step: bigint } | null =
+    attempt || scope.rank
+      ? null
+      : scope.phaseScoped && phase
+        ? (() => {
+            const l = latestLossOf(phase.summary);
+            return l && { ...l, step: phase.step };
+          })()
+        : (() => {
+            const l = latestLoss(run);
+            return l && { ...l, step: run.step };
+          })();
 
   // Two columns that stack on their own: a tall Health list never stretches the Loss chart beside it.
   return (
@@ -143,7 +156,7 @@ export function OverviewTab({ scope }: { scope: RunScope }) {
             <>
               {!collected(lossSeries) && lastLoss ? (
                 <p className="mb-2 text-meta text-ink-muted" data-testid="ml-run-loss-latest">
-                  Latest loss <span className="tabular-nums text-ink">{lastLoss.value.toPrecision(4)}</span> at step <span className="tabular-nums text-ink">{fmtStep(run.step)}</span> ({lastLoss.key}, from the step log)
+                  Latest loss <span className="tabular-nums text-ink">{lastLoss.value.toPrecision(4)}</span> at step <span className="tabular-nums text-ink">{fmtStep(lastLoss.step)}</span> ({lastLoss.key}, from the step log)
                 </p>
               ) : null}
               <MlChart series={lossSeries} events={evs} bands={bands} label="Loss" height={200} syncKey={syncKey} what="Loss" testId="ml-run-loss-chart" />

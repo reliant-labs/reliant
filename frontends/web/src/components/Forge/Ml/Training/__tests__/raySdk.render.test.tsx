@@ -35,22 +35,22 @@ import recordedRun from "./recorded/ray-sdk/get_ml_run.json";
 
 const RUN = "ray-train";
 
-function transport(): Transport {
+function transport(run: JsonValue = recordedRun as unknown as JsonValue): Transport {
   return createRouterTransport(({ service }) => {
     service(OrganizationService, { getMyOrgEntitlements: () => ({ features: [{ feature: "ml", enabled: true }] }) });
     service(MlEarlyAccessService, {
       listMlRuns: () => fromJson(ListMlRunsResponseSchema, recordedList as unknown as JsonValue),
       getMlRun: (req) => {
-        const detail = recordedRun as unknown as { run: { id: string; name: string } };
+        const detail = run as unknown as { run: { id: string; name: string } };
         if (req.run !== detail.run.name && req.run !== detail.run.id) throw new ConnectError("no such run", Code.NotFound);
-        return fromJson(GetMlRunResponseSchema, recordedRun as unknown as JsonValue);
+        return fromJson(GetMlRunResponseSchema, run);
       },
     });
   });
 }
 
-function mount(sub: string[] = [], search = "") {
-  const scope = createTransportScope({ id: `ml-ray-sdk-${sub.join("-")}-${search}`, transport: transport(), queryClient: createAppQueryClient(), readOnly: true });
+function mount(sub: string[] = [], search = "", run?: JsonValue) {
+  const scope = createTransportScope({ id: `ml-ray-sdk-${sub.join("-")}-${search}-${run ? "edited" : ""}`, transport: transport(run), queryClient: createAppQueryClient(), readOnly: true });
   scope.queryClient.setDefaultOptions({ queries: { retry: false } });
   const root = createRootRoute();
   const route = createRoute({ getParentRoute: () => root, path: "$", validateSearch: (s: Record<string, unknown>) => s, component: () => <MlGatedView view="runs" sub={sub} /> });
@@ -137,5 +137,45 @@ describe("ML Training on the real Ray Train recording (forge's SDK inside Ray)",
   it("system tab: nodes, ranks and pod start stay not collected for a Ray run", async () => {
     mount([RUN], "?tab=system");
     expect(await screen.findByTestId("ml-run-system")).toHaveTextContent("Nodes, ranks, GPU series and the pod-start breakdown: not collected for Ray runs");
+  });
+
+  it("scoped to one Ray cluster: no latest loss, since the run's newest is the retry's; scoped to the phase: the phase's own", async () => {
+    mount([RUN, "phases", "train"], "?attempt=1");
+    expect(await screen.findByTestId("ml-run-scope")).toHaveTextContent("Showing train Ray cluster 1");
+    expect(await screen.findByTestId("ml-run-loss")).toBeInTheDocument();
+    expect(screen.queryByTestId("ml-run-loss-latest")).toBeNull();
+    cleanup();
+    mount([RUN, "phases", "train"]);
+    expect(await screen.findByTestId("ml-run-loss-latest")).toHaveTextContent("Latest loss 0.01354 at step 30 (loss, from the step log)");
+  });
+
+  it("a RayJob that exhausted its retries: both failed Ray clusters, the last one not retried", async () => {
+    const run = structuredClone(recordedRun) as unknown as { run: { state: string; phases: { attempts: { state: string; endReason: string; endDetail?: string }[] }[] } };
+    const last = run.run.phases[0].attempts[1];
+    last.state = "ML_PHASE_STATE_FAILED";
+    last.endReason = "ML_ATTEMPT_END_REASON_UNKNOWN";
+    last.endDetail = "rayjob ray-train failed: retries exhausted";
+    run.run.state = "ML_RUN_STATE_FAILED";
+    mount([RUN], "", run as unknown as JsonValue);
+    const strip = await screen.findByTestId("ml-run-failures");
+    expect(strip).not.toHaveTextContent("No Ray cluster of this run has failed.");
+    expect(within(strip).getByTestId("ml-failure-train-1")).toHaveTextContent("Retried as Ray cluster 2 →");
+    const end = within(strip).getByTestId("ml-failure-train-2");
+    expect(end).toHaveTextContent("train Ray cluster 2Unknown");
+    expect(end).toHaveTextContent("rayjob ray-train failed: retries exhausted");
+    expect(within(end).getByTestId("ml-failure-not-retried")).toHaveTextContent("No later Ray cluster retried it.");
+  });
+
+  it("a RayJob that failed on its first and only Ray cluster: the failure, never \"nothing failed\"", async () => {
+    const run = structuredClone(recordedRun) as unknown as { run: { state: string; phases: { attempts: unknown[] }[] } };
+    run.run.phases[0].attempts = run.run.phases[0].attempts.slice(0, 1);
+    run.run.state = "ML_RUN_STATE_FAILED";
+    mount([RUN], "", run as unknown as JsonValue);
+    const strip = await screen.findByTestId("ml-run-failures");
+    expect(strip).not.toHaveTextContent("No Ray cluster of this run has failed.");
+    expect(strip).toHaveTextContent("1 failure");
+    const end = within(strip).getByTestId("ml-failure-train-1");
+    expect(end).toHaveTextContent("train Ray cluster 1Unknown");
+    expect(within(end).getByTestId("ml-failure-not-retried")).toHaveTextContent("No later Ray cluster retried it.");
   });
 });

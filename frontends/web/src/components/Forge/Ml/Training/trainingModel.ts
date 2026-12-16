@@ -69,8 +69,13 @@ export const rayUntracked = (run: MlRun): boolean => isRayRun(run) && !rayTracke
  * `ml.train.loss`, `loss`, `train/loss`. Null when it logs none.
  */
 export function latestLoss(run: MlRun): { key: string; value: number } | null {
+  return latestLossOf(run.summary);
+}
+
+/** The newest loss a summary (a run's or a phase's) holds, or null. */
+export function latestLossOf(summary: { [key: string]: number }): { key: string; value: number } | null {
   for (const key of ["ml.train.loss", "loss", "train/loss"]) {
-    const value = run.summary[key];
+    const value = summary[key];
     if (typeof value === "number" && Number.isFinite(value)) return { key, value };
   }
   return null;
@@ -334,18 +339,21 @@ export function failureCards(run: MlRun): FailureCard[] {
 }
 
 /**
- * Every failed attempt the run retried with no recovery record on the next
- * attempt, oldest first. A RayJob retries by creating a new RayCluster, and
- * control-plane reads no Ray pods, so its retries carry no recovery stages:
- * they are failures all the same, never "no attempt has failed".
+ * Every failed attempt with no recovery record, oldest first: one the run
+ * retried whose next attempt carries no recovery stages, and one no attempt
+ * followed (the run's terminal failure: a RayJob that exhausted its retries,
+ * or failed on its first Ray cluster). A RayJob retries by creating a new
+ * RayCluster, and control-plane reads no Ray pods, so its retries carry no
+ * recovery stages: they are failures all the same, never "no attempt has
+ * failed". `next` is absent for a terminal failure.
  */
-export function unrecordedRetries(run: MlRun): { phaseKey: string; failed: MlAttempt; next: MlAttempt }[] {
-  const out: { phaseKey: string; failed: MlAttempt; next: MlAttempt }[] = [];
+export function unrecordedFailures(run: MlRun): { phaseKey: string; failed: MlAttempt; next?: MlAttempt }[] {
+  const out: { phaseKey: string; failed: MlAttempt; next?: MlAttempt }[] = [];
   for (const p of run.phases) {
     const sorted = [...p.attempts].sort((a, b) => a.n - b.n);
     sorted.forEach((a, i) => {
       const next = sorted[i + 1];
-      if (next && !next.recovery && isFailure(a)) out.push({ phaseKey: p.key, failed: a, next });
+      if (isFailure(a) && !next?.recovery) out.push({ phaseKey: p.key, failed: a, next });
     });
   }
   return out;
