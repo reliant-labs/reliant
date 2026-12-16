@@ -383,7 +383,7 @@ func TestPinnedRunReadsItsBundlesPresets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	presets, err := workflowsource.PinnedPresets(ctx, f.env.Repo, pinned.CatalogPin)
+	presets, err := workflowsource.PinnedPresets(ctx, rowreads.WithRepo(f.env.Repo), pinned.CatalogPin)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -72,9 +72,9 @@ func newSecretToolsFixture(t *testing.T) *secretToolsFixture {
 	return &secretToolsFixture{
 		repo:   repo,
 		chatID: chatID,
-		create: NewCreateWorkflowTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM())),
-		edit:   NewEditWorkflowTool(repo, workflowdraftstest.New(t, repo)),
-		write:  NewWriteWorkflowTool(repo, workflowdraftstest.New(t, repo)),
+		create: NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM())),
+		edit:   NewEditWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo)),
+		write:  NewWriteWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo)),
 	}
 }
 

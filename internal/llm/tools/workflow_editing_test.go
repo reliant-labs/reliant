@@ -77,7 +77,7 @@ func TestWriteWorkflow_RequiresID(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 
-	tool := NewWriteWorkflowTool(repo, workflowdraftstest.New(t, repo))
+	tool := NewWriteWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo))
 	ctx := createTestContext(t, "")
 
 	t.Run("writes workflow content to draft", func(t *testing.T) {
@@ -168,7 +168,7 @@ func TestWriteWorkflow_UpdateExisting(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 
-	tool := NewWriteWorkflowTool(repo, workflowdraftstest.New(t, repo))
+	tool := NewWriteWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo))
 	ctx := createTestContext(t, "")
 
 	// First create a draft
@@ -249,7 +249,7 @@ func TestWriteWorkflow_ConflictDetection(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 
-	tool := NewWriteWorkflowTool(repo, workflowdraftstest.New(t, repo))
+	tool := NewWriteWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo))
 	ctx := createTestContext(t, "")
 
 	// Create a draft
@@ -325,7 +325,7 @@ func TestWriteWorkflow_ValidationErrors(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 
-	tool := NewWriteWorkflowTool(repo, workflowdraftstest.New(t, repo))
+	tool := NewWriteWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo))
 	ctx := createTestContext(t, "")
 
 	// Helper to create a draft with unique name
@@ -424,7 +424,7 @@ func TestWriteWorkflow_ResponseStructure(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 
-	tool := NewWriteWorkflowTool(repo, workflowdraftstest.New(t, repo))
+	tool := NewWriteWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo))
 	ctx := createTestContext(t, "")
 
 	// First create a draft
@@ -487,7 +487,7 @@ func TestCreateWorkflow_DefaultTemplate(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 
-	tool := NewCreateWorkflowTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()))
+	tool := NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()))
 	ctx := createTestContext(t, "")
 
 	// Create with no args — should use default template and random name
@@ -517,7 +517,7 @@ func TestCreateWorkflow_WithName(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 
-	tool := NewCreateWorkflowTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()))
+	tool := NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()))
 	ctx := createTestContext(t, "")
 
 	name := "my-custom-workflow"
@@ -544,7 +544,7 @@ func TestCreateWorkflow_WithContent(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 
-	tool := NewCreateWorkflowTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()))
+	tool := NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()))
 	ctx := createTestContext(t, "")
 
 	content := validWorkflowYAML
@@ -571,7 +571,7 @@ func TestCreateWorkflow_WithInvalidContent(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 
-	tool := NewCreateWorkflowTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()))
+	tool := NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()))
 	ctx := createTestContext(t, "")
 
 	// Does not parse as a workflow: rejected even as a draft.
@@ -622,7 +622,7 @@ func TestEditWorkflow_ConcurrentEditsBothApply(t *testing.T) {
 
 	edit := func(drafts writeWorkflowDrafts, oldS, newS string) ToolResponse {
 		in, _ := json.Marshal(EditWorkflowParams{ID: draft.ID, OldString: oldS, NewString: newS})
-		resp, err := NewEditWorkflowTool(repo, drafts).Run(ctx, ToolCall{ID: "e", Name: EditWorkflowToolName, Input: string(in)})
+		resp, err := NewEditWorkflowTool(WithChats(repo), drafts).Run(ctx, ToolCall{ID: "e", Name: EditWorkflowToolName, Input: string(in)})
 		require.NoError(t, err)
 		return resp
 	}
@@ -661,7 +661,7 @@ func TestEditWorkflow_PinnedVersionConflictsInsteadOfRetrying(t *testing.T) {
 		require.NoError(t, drafts.UpdateWorkflowDraftDefinition(context.Background(), draft.ID, read.Name, read.Slug, strings.Replace(validWorkflowYAML, "edges: []", "edges: []\n", 1), db.WorkflowDraftStatusDraft))
 	}}
 	in, _ := json.Marshal(EditWorkflowParams{ID: draft.ID, OldString: "model: mock", NewString: "model: other", ExpectedVersion: &read.Version})
-	resp, err := NewEditWorkflowTool(repo, store).Run(ctx, ToolCall{ID: "e", Name: EditWorkflowToolName, Input: string(in)})
+	resp, err := NewEditWorkflowTool(WithChats(repo), store).Run(ctx, ToolCall{ID: "e", Name: EditWorkflowToolName, Input: string(in)})
 	require.NoError(t, err)
 	assert.True(t, resp.IsError, resp.Content)
 	assert.Contains(t, resp.Content, "was not applied")

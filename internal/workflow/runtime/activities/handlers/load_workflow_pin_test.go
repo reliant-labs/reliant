@@ -97,7 +97,7 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 	assert.Contains(t, string(child.YAML), "description: cicd-v1", "the child the run started with, not cicd's new push")
 	assert.Equal(t, root.CatalogPin, child.CatalogPin, "a later load carries the run's pin on")
 
-	presets := NewLoadPresetParamsActivity(repo)
+	presets := NewLoadPresetParamsActivity(rowreads.WithRepo(repo))
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
 	env.RegisterActivity(presets.Execute)
 	presetVersion := func(pin string) any {

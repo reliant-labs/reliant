@@ -25,6 +25,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -142,13 +143,16 @@ func (r Reads) ListReposByProject(ctx context.Context, projectID string) ([]*cor
 }
 
 // Repo is the repository facade with the by-id row reads served by the
-// generated stores. The facade no longer carries those reads, so the embedded
-// Reads are the only source of them. The embedded Drafts are the saved-workflow
-// reads, scoped to the caller as the drafts service scopes them.
+// generated stores, and the live workflow catalog's reads (catalogreads:
+// the synced workflow and preset columns, provenance, source diagnostics and
+// machine names). The facade no longer carries those reads, so the embedded
+// Reads and Catalog are the only source of them. The embedded Drafts are the
+// saved-workflow reads, scoped to the caller as the drafts service scopes them.
 type Repo struct {
 	*db.Repo
 	Reads
 	Drafts
+	catalogreads.Catalog
 }
 
 // GetChat retains the computed chat read moved out of the facade on main.
@@ -162,5 +166,5 @@ func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo)}
+	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Catalog: catalogreads.Over(repo.ORM())}
 }
