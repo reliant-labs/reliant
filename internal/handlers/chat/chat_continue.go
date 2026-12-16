@@ -131,7 +131,10 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 		}
 	}
 
-	runID, err := s.restartAtCheckpoint(ctx, chat, root)
+	// A run that answers only wait results continues as the run that
+	// registered them (queuedWaitIdentity); any other owed input is a
+	// person's, answered as the owner.
+	runID, err := s.restartAtCheckpoint(ctx, chat, root, s.queuedWaitIdentity(ctx, chat.ID, root.Thread))
 	if err != nil {
 		requeue(err)
 		return false, err
@@ -264,8 +267,20 @@ func (s *Service) dropQueuedMessage(ctx context.Context, chatID, why string) {
 // The inputs are built the way SendMessage builds a closed chat's next run
 // (inputsAfterClosedRun): presets plus the chat's stored selection, which is
 // what every send and param edit recorded. They are not read back from the
-// closed run — Temporal would replay its whole history to answer.
-func (s *Service) restartAtCheckpoint(ctx context.Context, chat *db.Chat, root *db.Workflow) (string, error) {
+// closed run — Temporal would replay its whole history to answer. as is who
+// the run acts as: the owner (the zero runIdentity) unless it continues a
+// wait's registering run (runIdentity.apply).
+func (s *Service) restartAtCheckpoint(ctx context.Context, chat *db.Chat, root *db.Workflow, as runIdentity) (string, error) {
+	return s.startAfterClosedRun(ctx, chat, root, as, true)
+}
+
+// startAfterClosedRun starts the run that follows a chat's closed root run on
+// its root thread: at the closed run's last checkpoint (atCheckpoint), or at
+// graph entry, the run SendMessage starts after a completed or stopped one.
+// Either way Resume is set, so the run's preflight wakes a suspended machine
+// on the owner's behalf (toolexec.RunWaker) without the user's sign-in. It
+// returns the new run's id.
+func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *db.Workflow, as runIdentity, atCheckpoint bool) (string, error) {
 	workflowID := root.ID
 	workflowName := activeWorkflowNameForResume(chat, root)
 	if workflowName == "" {
@@ -276,9 +291,9 @@ func (s *Service) restartAtCheckpoint(ctx context.Context, chat *db.Chat, root *
 	if err != nil {
 		return "", err
 	}
-	// This run answers a person, not whatever launched the chat.
-	delete(inputs, v2.InputKeyLaunchRun)
-	v2.DropActingIdentity(inputs)
+	// This run answers a person, not whatever launched the chat — unless it
+	// is the continuation of the run that held an identity (as).
+	as.apply(inputs)
 	launch.InjectSessionDaemonID(inputs, chat)
 
 	// The ended run left its thread terminal, and a terminal thread with a
@@ -294,7 +309,12 @@ func (s *Service) restartAtCheckpoint(ctx context.Context, chat *db.Chat, root *
 		ChatID:       chat.ID,
 		WorkflowName: workflowName,
 		Thread:       root.Thread,
-		ThreadMode:   model.ThreadModeInherit,
+		ThreadMode:   model.ThreadModeNew,
+	}
+	var resume *v2.ResumeInput
+	if atCheckpoint {
+		execContext.ThreadMode = model.ThreadModeInherit
+		resume = v2.ResumeInputFromDurableState(ctx, s.durable(), chat.ID, workflowID)
 	}
 	if jwt, ok := auth.GetUserJWT(chat.UserID); ok {
 		execContext.UserJWT = jwt
@@ -305,7 +325,7 @@ func (s *Service) restartAtCheckpoint(ctx context.Context, chat *db.Chat, root *
 		Inputs:       inputs,
 		ExecContext:  execContext,
 		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID),
-		Resume:       resumeWholeChatInput(v2.ResumeInputFromDurableState(ctx, s.durable(), chat.ID, workflowID)),
+		Resume:       resumeWholeChatInput(resume),
 	})
 	if err != nil {
 		return "", fmt.Errorf("start run: %w", err)

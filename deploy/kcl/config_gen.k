@@ -2173,7 +2173,7 @@ vaultMaintenanceConfigEnvMap = lambda c: VaultMaintenanceConfig, config_secrets:
 }
 
 # forge:section schema WorkerConfig
-# forge:hash=8a99dc8e766e9c0e7d876979f320c9bafbf4f5e8a01ca383a7204ddcb99c1879
+# forge:hash=f68e8275a651285054c6c177d878dfbdde15754001cf48e8b7877d7636289ac6
 schema WorkerConfig:
     # Private HTTPS workspace-controller endpoint for fixed hosted actions
     hosted_actions_url: str = ""
@@ -2219,6 +2219,14 @@ schema WorkerConfig:
     run_event_log_retention: str = "2160h"
     # API server base URL the worker stores GTM assets through (the internal asset relay) instead of opening GTM_ASSETS_BUCKET itself; needs INTERNAL_SERVICE_SECRET (unset: the worker opens the bucket)
     gtm_assets_api_url: str = ""
+    # Open waits (wait_for) one chat may have (0: the default, 5)
+    wait_max_open_per_chat: int = 5
+    # Open waits (wait_for) one org's chats may have together (0: the default, 200)
+    wait_max_open_per_org: int = 200
+    # Conditions one wait (wait_for) may combine (0: the default, 10)
+    wait_max_conditions: int = 10
+    # Longest timeout a wait (wait_for) may ask for (0: the default, 14 days)
+    wait_max_timeout: str = "336h"
 
     check:
         pre_stop_delay != "", "pre_stop_delay = \"\" cannot reach the process: an empty PRE_STOP_DELAY counts as unset, so it would load the default \"5s\" — set a value"
@@ -2230,6 +2238,7 @@ schema WorkerConfig:
         ledger_retention_start_delay != "", "ledger_retention_start_delay = \"\" cannot reach the process: an empty RELIANT_WORKER_LEDGER_RETENTION_START_DELAY counts as unset, so it would load the default \"1h\" — set a value"
         node_observation_retention != "", "node_observation_retention = \"\" cannot reach the process: an empty RELIANT_WORKER_NODE_OBSERVATION_RETENTION counts as unset, so it would load the default \"0s\" — set a value"
         run_event_log_retention != "", "run_event_log_retention = \"\" cannot reach the process: an empty RELIANT_WORKER_RUN_EVENT_LOG_RETENTION counts as unset, so it would load the default \"2160h\" — set a value"
+        wait_max_timeout != "", "wait_max_timeout = \"\" cannot reach the process: an empty RELIANT_WORKER_WAIT_MAX_TIMEOUT counts as unset, so it would load the default \"336h\" — set a value"
 
 # forge:section env-map workerConfigEnvMap
 # forge:hash=73c8553dedb9f5b3bcefc972bda5c8ae27cb0bf15a6e1addcc5f36ef1a92c4d7
@@ -2276,7 +2285,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "workerConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of WorkerConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section workerConfigEnvMap values (root)
-        # forge:hash=58ca6da1a95e191df96705ed8c5349d8f28657027a0c1b34591cf9a4ac72b2e5
+        # forge:hash=0ad396620a29a84d60160b2a12f958459b74b363e5ff3b13756e8392316ab34e
         if c.hosted_actions_url != "":
             "RELIANT_WORKER_HOSTED_ACTIONS_URL" = c.hosted_actions_url
         if c.hosted_actions_ca_file != "":
@@ -2302,6 +2311,10 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION" = c.run_event_log_retention
         if c.gtm_assets_api_url != "":
             "RELIANT_WORKER_GTM_ASSETS_API_URL" = c.gtm_assets_api_url
+        "RELIANT_WORKER_WAIT_MAX_OPEN_PER_CHAT" = str(c.wait_max_open_per_chat)
+        "RELIANT_WORKER_WAIT_MAX_OPEN_PER_ORG" = str(c.wait_max_open_per_org)
+        "RELIANT_WORKER_WAIT_MAX_CONDITIONS" = str(c.wait_max_conditions)
+        "RELIANT_WORKER_WAIT_MAX_TIMEOUT" = c.wait_max_timeout
 
         # forge:section workerConfigEnvMap values (end)
         # forge:hash=fa178fe4044cdbd75d3e720bd63a7af32e878a5551d581a0f83e855bb2cb706b
@@ -3025,7 +3038,7 @@ ROOTS: {str: Root} = {
             "GTM_ASSETS_BACKEND",
 
             # forge:section root worker env (root) #3
-            # forge:hash=ac34e8338e4853dcff88b819b3cb25b4b24e4460684ffcc623ae5b89797dac32
+            # forge:hash=b4e8f2716a0fd47307e5fa6c21db33e8e009e30717a874243374ab6ab64da239
             "RELIANT_WORKER_HOSTED_ACTIONS_URL",
             "RELIANT_WORKER_HOSTED_ACTIONS_CA_FILE",
             "HEALTH_PORT",
@@ -3048,6 +3061,10 @@ ROOTS: {str: Root} = {
             "RELIANT_WORKER_NODE_OBSERVATION_RETENTION",
             "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION",
             "RELIANT_WORKER_GTM_ASSETS_API_URL",
+            "RELIANT_WORKER_WAIT_MAX_OPEN_PER_CHAT",
+            "RELIANT_WORKER_WAIT_MAX_OPEN_PER_ORG",
+            "RELIANT_WORKER_WAIT_MAX_CONDITIONS",
+            "RELIANT_WORKER_WAIT_MAX_TIMEOUT",
 
             # forge:section root worker env (end)
             # forge:hash=870d2e1cb19ff2c9d8d3359b10e1fe506b0ea907940a4ad023f3f6bc6b0cdf3d

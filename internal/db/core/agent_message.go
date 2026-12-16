@@ -57,6 +57,11 @@ const (
 	// that added it (sdk/go/README.md, "Changing the SDK"). The value is the
 	// proto's and never changes.
 	AgentMessageKindRunMessage = reliantv1.AgentMessageKind(6)
+	// AgentMessageKindWaitResult is the result of a wait the thread's agent
+	// registered (wait_for): its condition held, or it timed out. The server
+	// writes it into the waiting thread's own mailbox (FromThreadID is that
+	// thread); the transcript shows it as a notice, never as the human's.
+	AgentMessageKindWaitResult = reliantv1.AgentMessageKind_AGENT_MESSAGE_KIND_WAIT_RESULT
 )
 
 // AgentMessageStatus is the durable lifecycle state of a mailbox row.
