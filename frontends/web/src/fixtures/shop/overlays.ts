@@ -48,6 +48,7 @@ import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScro
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { overviewPortfolioOverlay } from "./overlays/portfolio";
+import { testsCostOverlays } from "./overlays/testsCost";
 import { chatScopeHandlers } from "./overlays/chatScope";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, demoNow, MINUTE } from "./shopStory";
@@ -401,6 +402,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "empty-reads": emptyReads,
   /** The Overview of several projects with more than shop live (overlays/portfolio.ts). */
   "overview-portfolio": overviewPortfolioOverlay,
+  /** Tests › Cost ranked: GetTestCost answered and "test-cost" advertised (overlays/testsCost.ts). shop's story ranks no CI cost. */
+  "tests-cost": () => testsCostOverlays["tests-cost"],
   /**
    * The early-access areas granted to the shop user's org: GTM (handlers/reliant/gtm.ts gtmAccess).
    * The world without it shows only GA surfaces (the hosted preview, the demo); the screenshot
