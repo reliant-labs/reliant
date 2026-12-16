@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=64b2d68ba3727d97ac61415effbeb44b54cb9630fb4bd28343ed7fa10b8c51b2
+// forge:hash=ff1914cdba3f5634496c66aa600db7fc0d9cb48da34b06f51f9dcbbfb103c341
 
 // MockService is a test mock for the Service interface.
 //
@@ -30,6 +30,7 @@ type MockService struct {
 	contractkit.Recorder
 	ActingCredentialFunc    func(context.Context, string, httpaction.CredentialRequest) (httpaction.Credential, error)
 	CredentialFunc          func(context.Context, string) (httpaction.Credential, error)
+	OwnsBotConnectionIDFunc func(string) bool
 	OwnsConnectionIDFunc    func(string) bool
 	OrgActingCredentialFunc func(context.Context, string, string, httpaction.CredentialRequest) (httpaction.Credential, error)
 }
@@ -50,6 +51,15 @@ func (m *MockService) Credential(ctx context.Context, ownerUserID string) (httpa
 		return m.CredentialFunc(ctx, ownerUserID)
 	}
 	return *new(httpaction.Credential), contractkit.MockNotSet("MockService", "Credential")
+}
+
+// OwnsBotConnectionID records the call and delegates to OwnsBotConnectionIDFunc when set.
+func (m *MockService) OwnsBotConnectionID(id string) bool {
+	m.Recorder.Record("OwnsBotConnectionID", id)
+	if m.OwnsBotConnectionIDFunc != nil {
+		return m.OwnsBotConnectionIDFunc(id)
+	}
+	return false
 }
 
 // OwnsConnectionID records the call and delegates to OwnsConnectionIDFunc when set.
@@ -107,6 +117,24 @@ func (m *MockService) CredentialCalls() []MockServiceCredentialCall {
 		var r MockServiceCredentialCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.OwnerUserID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceOwnsBotConnectionIDCall is one recorded call of MockService.OwnsBotConnectionID, one
+// field per parameter.
+type MockServiceOwnsBotConnectionIDCall struct {
+	ID string
+}
+
+// OwnsBotConnectionIDCalls returns every recorded OwnsBotConnectionID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("OwnsBotConnectionID").
+func (m *MockService) OwnsBotConnectionIDCalls() []MockServiceOwnsBotConnectionIDCall {
+	var out []MockServiceOwnsBotConnectionIDCall
+	for _, c := range m.Recorder.Calls("OwnsBotConnectionID") {
+		var r MockServiceOwnsBotConnectionIDCall
+		r.ID, _ = c.Args[0].(string)
 		out = append(out, r)
 	}
 	return out

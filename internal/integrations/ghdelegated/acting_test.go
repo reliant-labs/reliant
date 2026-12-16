@@ -136,7 +136,7 @@ func TestCheckRunWritesAskForChecksAlone(t *testing.T) {
 	for _, action := range []string{"check_run.create", "check_run.update"} {
 		assert.Equal(t, map[string]string{"checks": "write"}, permissionsFor(action), action)
 	}
-	assert.Nil(t, permissionsFor("check_run.list"), "a read is the owner's: never a bot token")
+	assert.Nil(t, permissionsFor("check_run.list"), "a read is not in the write table (readPermissionsFor)")
 }
 
 // A release, a branch and a file write are contents alone: the bot's token for it carries no issues or
@@ -146,7 +146,7 @@ func TestReleaseWritesAskForContentsAlone(t *testing.T) {
 		assert.Equal(t, map[string]string{"contents": "write"}, permissionsFor(action), action)
 	}
 	for _, read := range []string{"branch.rules", "compare", "commit.statuses"} {
-		assert.Nil(t, permissionsFor(read), "%s is a read: the owner's, never a bot token", read)
+		assert.Nil(t, permissionsFor(read), "%s is a read: never a write permission", read)
 	}
 }
 
@@ -214,7 +214,7 @@ func TestActingAsApp_UnavailableIdentityFailsClosed(t *testing.T) {
 		require.True(t, errors.As(err, &ce), "got %v", err)
 		assert.Equal(t, httpaction.CodeFailedPrecondition, ce.Code)
 		assert.Contains(t, ce.Message, "no GitHub App key")
-		assert.Contains(t, ce.Message, "write as its owner", "the error says how to recover")
+		assert.Contains(t, ce.Message, "act as its owner", "the error says how to recover")
 		assert.Len(t, inst.asked, 1, "the mint was attempted")
 		assert.Empty(t, e.cp.asked, "the owner's own token was never looked up")
 	})

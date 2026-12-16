@@ -86,7 +86,7 @@ gen_forge ` + filepath.Join(dir, "wt") + `
 }
 
 // build compiles first and alone: every phase that compiles the same packages
-// (testbuild, test, vet, docs' `go run`s, forge lint's export-data lanes)
+// (testbuild, test, docs' `go run`s, forge lint's export-data lanes)
 // starts after it, so they read its compiles from the build cache instead of
 // each compiling them at once (reliant#4546: seven at once, 70 minutes).
 func TestMergeGateBuildsBeforeThePhasesThatCompile(t *testing.T) {
@@ -106,7 +106,6 @@ func TestMergeGateBuildsBeforeThePhasesThatCompile(t *testing.T) {
 		"phase test ",
 		"phase lint ",
 		"phase golangci ",
-		"phase vet ",
 		"phase projectlint ",
 	} {
 		i := strings.Index(gate, later)
@@ -134,7 +133,8 @@ func TestMergeGateStillCompilesWhatGenerateSkips(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`phase testbuild env GOMAXPROCS="$quarter" scripts/test-build.sh`,
+		`jq -r '.go.deferred // [] | .[]' "$run_plan" >"$L/reached.txt"`,
+		`phase testbuild env GOMAXPROCS="$quarter" scripts/test-build.sh -p "$quarter" --only "$L/reached.txt" --exclude "$L/tested.txt"`,
 		`phase build build_check; build_rc=$?`,
 		`GOMAXPROCS=$build_procs go list -export "${pkgs[@]}"`,
 	} {

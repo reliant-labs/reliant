@@ -12,7 +12,7 @@ import { MlSubjectKind, type MlRun } from "@/gen/controlplane/services/ml_early_
 
 import { Chip, EmptyNote, has, num, fmtDuration, fmtGpuHours, fmtStep, fmtUsd, MlLink, mlHref, Panel, StackedBar, SubjectLink, tail, endReasonOf } from "../kit";
 import { EndIcon } from "./parts";
-import { failureCards, lostToFailures, type FailureCard } from "./trainingModel";
+import { attemptNoun, failureCards, isRayRun, lostToFailures, RAY_NOT_COLLECTED, rayTracked, rayUntracked, unrecordedFailures, type FailureCard } from "./trainingModel";
 
 /** Stage colours, in order: detection, then the platform's stages, then the training job's. */
 const STAGE_COLOR: Record<string, number> = { detect: 3, drain: 4, reschedule: 5, "image pull": 1, "NCCL init": 2, "checkpoint load": 0, "first step": 1 };
@@ -25,21 +25,70 @@ export const fmtStageSeconds = (seconds: number): string => (!has(seconds) || se
 
 export function FailuresStrip({ run }: { run: MlRun }) {
   const cards = failureCards(run);
+  const retried = unrecordedFailures(run);
   const lost = lostToFailures(run);
   const base = run.name || run.id;
+  const ray = isRayRun(run);
+  const noun = attemptNoun(run);
+  const count = cards.length + retried.length;
   return (
     <Panel
       title="Failures & recovery"
-      note={cards.length ? `${cards.length} failure${cards.length === 1 ? "" : "s"} · ${fmtGpuHours(lost.gpuHours)}${has(lost.usd) ? ` · ${fmtUsd(lost.usd)}` : ""} lost` : undefined}
+      note={cards.length ? `${count} failure${count === 1 ? "" : "s"} · ${fmtGpuHours(lost.gpuHours)}${has(lost.usd) ? ` · ${fmtUsd(lost.usd)}` : ""} lost` : retried.length ? `${count} failure${count === 1 ? "" : "s"}` : undefined}
       flush
       testId="ml-run-failures"
     >
-      {cards.length === 0 ? (
+      {count === 0 ? (
         <div className="px-4">
-          <EmptyNote>No attempt of this run has failed.</EmptyNote>
+          <EmptyNote>No {noun} of this run has failed.</EmptyNote>
         </div>
       ) : (
         <ul className="divide-y divide-border-subtle">
+          {retried.map(({ phaseKey, failed, next }) => (
+            <li key={`${phaseKey}-${failed.n}`} className="grid gap-x-6 gap-y-1 px-4 py-3 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]" data-testid={`ml-failure-${phaseKey}-${failed.n}`}>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-1.5 text-ui">
+                  <EndIcon reason={failed.endReason} />
+                  <MlLink href={mlHref("runs", [base, "phases", phaseKey], { attempt: failed.n })} className="font-medium">
+                    {phaseKey} {noun} {failed.n}
+                  </MlLink>
+                  <span className="text-ink-muted">{endReasonOf(failed.endReason).label}</span>
+                </div>
+                <p className="line-clamp-2 text-meta text-ink-muted" title={failed.endDetail}>
+                  {failed.endDetail}
+                </p>
+              </div>
+              <div className="min-w-0 space-y-0.5 text-meta text-ink-muted">
+                {next ? (
+                  <p>
+                    Retried as{" "}
+                    <MlLink href={mlHref("runs", [base, "phases", phaseKey], { attempt: next.n })}>
+                      {noun} {next.n} →
+                    </MlLink>
+                    {ray ? " (the RayJob started a new Ray cluster)" : ""}
+                  </p>
+                ) : (
+                  <p data-testid="ml-failure-not-retried">No later {noun} retried it.</p>
+                )}
+                {!next ? (
+                  rayTracked(run) && num(failed.endStep) ? (
+                    <p data-testid="ml-failure-steps">
+                      at step <span className="tabular-nums text-ink">{fmtStep(failed.endStep)}</span>
+                    </p>
+                  ) : null
+                ) : rayTracked(run) && num(failed.endStep) ? (
+                  <>
+                    <p data-testid="ml-failure-steps">
+                      at step <span className="tabular-nums text-ink">{fmtStep(failed.endStep)}</span> · <span className="tabular-nums text-ink">{fmtStep(failed.stepsLost)}</span> steps redone
+                    </p>
+                    <p data-testid="ml-failure-recovery-not-collected">Recovery stages: {RAY_NOT_COLLECTED}</p>
+                  </>
+                ) : (
+                  <p data-testid="ml-failure-recovery-not-collected">Recovery stages, steps lost and the resume point: {ray ? RAY_NOT_COLLECTED : "not collected"}</p>
+                )}
+              </div>
+            </li>
+          ))}
           {cards.map((c) => {
             const end = endReasonOf(c.failed.endReason);
             const r = c.next.recovery!;
@@ -50,7 +99,7 @@ export function FailuresStrip({ run }: { run: MlRun }) {
                   <div className="flex items-center gap-1.5 text-ui">
                     <EndIcon reason={c.failed.endReason} />
                     <MlLink href={mlHref("runs", [base, "phases", c.phaseKey], { attempt: c.failed.n })} className="font-medium">
-                      {c.phaseKey} attempt {c.failed.n}
+                      {c.phaseKey} {noun} {c.failed.n}
                     </MlLink>
                     <span className="text-ink-muted">{end.label}</span>
                   </div>
@@ -63,7 +112,7 @@ export function FailuresStrip({ run }: { run: MlRun }) {
                     </p>
                   ) : (
                     <p className="text-meta text-ink-muted" data-testid="ml-failure-steps-not-collected">
-                      steps not collected: the job reports no training telemetry
+                      {rayUntracked(run) ? `steps ${RAY_NOT_COLLECTED}` : "steps not collected: the job reports no training telemetry"}
                     </p>
                   )}
                 </div>
@@ -72,7 +121,9 @@ export function FailuresStrip({ run }: { run: MlRun }) {
                     <span>
                       Back to training in <span className="tabular-nums text-ink">{fmtDuration(c.totalSeconds)}</span> · longest: {longest.stage} {fmtStageSeconds(longest.seconds)}
                     </span>
-                    <MlLink href={mlHref("runs", [base, "phases", c.phaseKey], { attempt: c.next.n })}>attempt {c.next.n} →</MlLink>
+                    <MlLink href={mlHref("runs", [base, "phases", c.phaseKey], { attempt: c.next.n })}>
+                      {noun} {c.next.n} →
+                    </MlLink>
                   </div>
                   <StackedBar
                     segments={c.stages.map((s) => ({ label: s.stage, value: s.seconds, color: STAGE_COLOR[s.stage] ?? 5, title: `${s.stage}: ${fmtStageSeconds(s.seconds)}${s.detail ? ` — ${s.detail}` : ""}` }))}

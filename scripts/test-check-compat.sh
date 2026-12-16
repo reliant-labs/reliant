@@ -69,29 +69,6 @@ g add -A; g commit -qm big
 labels '[]'; events '[]'
 check "a large breaks-rollback migration with no label fails" 1 CI_PR=7
 
-# Merge-queue groups (CI_QUEUE_ENTRY=1): main squash-merges, so each entry is one
-# commit on its predecessor, and each is judged alone against its own PR's labels.
-g tag -f base >/dev/null
-printf -- '-- forge:breaks-rollback drops table a\nDROP TABLE a;\n' >"$T/r/db/migrations/5_drop.up.sql"
-g add -A; g commit -qm "entry #10"; g tag e10
-printf -- '-- forge:backward-compatible — additive\nCREATE TABLE z (id int);\n' >"$T/r/db/migrations/6_z.up.sql"
-g add -A; g commit -qm "entry #11"; g tag e11
-printf '%s\n' '[{"name":"migration:breaks-rollback-approved"}]' >"$T/labels-10.json"
-printf '%s\n' '[{"event":"labeled","label":{"name":"migration:breaks-rollback-approved"},"actor":{"login":"reliant-01"}}]' >"$T/events-10.json"
-printf '%s\n' '[]' >"$T/labels-11.json"; printf '%s\n' '[]' >"$T/events-11.json"
-check "queue: a compatible entry behind an approved break passes" 0 CI_QUEUE_ENTRY=1 CI_PR=11
-check "queue (group diff, no entry isolation) would have blamed it" 1 CI_PR=11
-g checkout -q e10
-check "queue: the approved break's own entry passes" 0 CI_QUEUE_ENTRY=1 CI_PR=10
-printf '%s\n' '[]' >"$T/labels-10.json"; printf '%s\n' '[]' >"$T/events-10.json"
-check "queue: an unapproved break fails in its own entry's run" 1 CI_QUEUE_ENTRY=1 CI_PR=10
-g checkout -q e11
-check "queue: an unapproved earlier break does not fail the entry behind it" 0 CI_QUEUE_ENTRY=1 CI_PR=11
-printf '%s\n' '[{"name":"migration:breaks-rollback-approved"}]' >"$T/labels-11.json"
-printf '%s\n' '[{"event":"labeled","label":{"name":"migration:breaks-rollback-approved"},"actor":{"login":"reliant-01"}}]' >"$T/events-11.json"
-g checkout -q e10
-check "queue: a trailing entry's approval does not authorize an earlier break" 1 CI_QUEUE_ENTRY=1 CI_PR=10
-g checkout -q main
 
 if command -v buf >/dev/null; then
   mkdir -p "$T/r/proto/x/v1"

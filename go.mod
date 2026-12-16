@@ -42,7 +42,7 @@ require (
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
-	github.com/reliant-labs/forge v1.33.1-0.20261215025819-516f76b8ce92
+	github.com/reliant-labs/forge v1.34.1-0.20261215224421-33c6e37d4c33
 	github.com/reliant-labs/reliant/sdk/go v0.0.0-20261215134333-9ae7ca92680e
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/spf13/cobra v1.10.2

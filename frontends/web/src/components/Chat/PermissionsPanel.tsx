@@ -228,7 +228,7 @@ function ApprovalItem({
         <p className="text-ui font-medium text-warning-ink">Grants an automation standing power: read it before you approve.</p>
       )}
       {apartReason && <p className="text-ui text-warning-ink">{apartReason}</p>}
-      <ApprovalCardView title={approval.title} bodyMarkdown={approval.bodyMarkdown} />
+      <ApprovalCardView title={approval.title} bodyMarkdown={approval.bodyMarkdown} callArguments={approval.callArguments} />
       <div className={cn("flex", surface === "desktop" ? "justify-end" : "w-full")}>
         {choices ? (
           <ApprovalOptionActions

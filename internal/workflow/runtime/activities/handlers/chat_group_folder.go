@@ -27,7 +27,9 @@ import (
 // the prompt states the folder as the working directory. Everything else is
 // as it was: a call with `project` runs in that project's checkout, `repo`
 // names a repo of the project, and a branch worktree, a thread's own
-// workspace or a run's path is the primary's alone.
+// workspace or a run's path is the primary's alone. A call that needs exactly
+// one project — `repo`, code_context, prove_test, any call in such a branch
+// workspace — must name it (chat_project_routing.go, groupCallNeedsProject).
 //
 // Only the daemon can make the folder, and its path is the daemon's to say
 // (its home), so each turn asks it (call_llm, for the prompt) and so does each
@@ -155,10 +157,7 @@ func batchGroupFolderFrom(ctx context.Context) string {
 // another project).
 func callGroupFolder(ctx context.Context, tec *toolExecutionContext) string {
 	folder := batchGroupFolderFrom(ctx)
-	if folder == "" || tec.worktreeThreadBound || tec.worktree == nil || tec.worktree.Path != "" || tec.checkout.main.Path == "" {
-		return ""
-	}
-	if !samePath(tec.checkout.path(tec.projectPathOverride, ""), tec.checkout.main.Path) {
+	if folder == "" || tec.worktree == nil || tec.checkout.main.Path == "" || runsInBranchWorkspace(tec) {
 		return ""
 	}
 	return folder

@@ -319,9 +319,11 @@ func mapApproval(data string) (runLogDraft, bool) {
 		Title        string          `json:"title"`
 		WorkflowID   string          `json:"workflow_id"`
 		ThreadID     string          `json:"thread_id"`
-		// DecidedBy attributes a decision made other than by the chat's
-		// owner in the app: {"kind": "end_user", "end_user_id",
-		// "via_app_user_id"} for a Reliant Engine end user's.
+		// DecidedBy attributes the decision: {"kind": "user", "user_id"}
+		// for a person's in the app (absent on an update written before
+		// it was recorded, which was the chat owner's), {"kind":
+		// "end_user", "end_user_id", "via_app_user_id"} for a Reliant
+		// Engine end user's.
 		DecidedBy map[string]any `json:"decided_by"`
 	}
 	if json.Unmarshal([]byte(data), &u) != nil || u.ID == "" {

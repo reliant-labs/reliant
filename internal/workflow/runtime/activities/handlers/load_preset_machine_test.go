@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 )
 
@@ -57,7 +58,7 @@ func TestLoadPresetParams_ReadsTheRunsMachinesPreset(t *testing.T) {
 		}))
 		return id
 	}
-	load := NewLoadPresetParamsActivity(repo)
+	load := NewLoadPresetParamsActivity(rowreads.WithRepo(repo))
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
 	env.RegisterActivity(load.Execute)
 	mode := func(chatID string) any {

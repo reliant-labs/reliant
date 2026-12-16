@@ -3317,9 +3317,21 @@ type ListChatsRequest struct {
 	// the caller, so an id that is not the caller's contributes nothing. At
 	// most 200 ids, none of them empty (INVALID_ARGUMENT otherwise).
 	// main_worktrees then holds the main workspace of each listed project.
-	ProjectIds    []string `protobuf:"bytes,6,rep,name=project_ids,json=projectIds,proto3" json:"project_ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ProjectIds []string `protobuf:"bytes,6,rep,name=project_ids,json=projectIds,proto3" json:"project_ids,omitempty"`
+	// List only the chats started on this project group
+	// (Chat.project_group_id): the sidebar's section of a group. A group chat
+	// lives under its group, wherever its primary project (Chat.project_id)
+	// is, so this lists by the group the chat records, not by the group's
+	// members today. Still only the caller's own chats, and still narrowed by
+	// org_id and app_name when they are set; a group id the caller cannot see
+	// lists nothing of anyone else's. It cannot be combined with project_id
+	// or project_ids (INVALID_ARGUMENT): a group chat's primary project is a
+	// v1 compatibility detail, not a scope. An empty id is the same as unset.
+	// main_worktrees then holds the main workspace of each listed chat's
+	// project (Chat.project_id), so its rows group like any other list's.
+	ProjectGroupId *string `protobuf:"bytes,7,opt,name=project_group_id,json=projectGroupId,proto3,oneof" json:"project_group_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListChatsRequest) Reset() {
@@ -3385,6 +3397,13 @@ func (x *ListChatsRequest) GetProjectIds() []string {
 		return x.ProjectIds
 	}
 	return nil
+}
+
+func (x *ListChatsRequest) GetProjectGroupId() string {
+	if x != nil && x.ProjectGroupId != nil {
+		return *x.ProjectGroupId
+	}
+	return ""
 }
 
 // ListChatsResponse returns the list of chats
@@ -8956,7 +8975,7 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x04chat\x18\x01 \x01(\v2\x10.reliant.v1.ChatR\x04chat\x12\x1f\n" +
 	"\vworkflow_id\x18\x02 \x01(\tR\n" +
 	"workflowId\x12\x15\n" +
-	"\x06run_id\x18\x03 \x01(\tR\x05runId\"\xf0\x01\n" +
+	"\x06run_id\x18\x03 \x01(\tR\x05runId\"\xb4\x02\n" +
 	"\x10ListChatsRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x19\n" +
@@ -8964,10 +8983,12 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x06org_id\x18\x04 \x01(\tH\x01R\x05orgId\x88\x01\x01\x12\x1e\n" +
 	"\bapp_name\x18\x05 \x01(\tH\x02R\aappName\x88\x01\x01\x120\n" +
 	"\vproject_ids\x18\x06 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\xc8\x01\"\x04r\x02\x10\x01R\n" +
-	"projectIdsB\b\n" +
+	"projectIds\x12-\n" +
+	"\x10project_group_id\x18\a \x01(\tH\x03R\x0eprojectGroupId\x88\x01\x01B\b\n" +
 	"\x06_limitB\t\n" +
 	"\a_org_idB\v\n" +
-	"\t_app_nameJ\x04\b\x03\x10\x04R\fsidebar_only\"\xe5\x01\n" +
+	"\t_app_nameB\x13\n" +
+	"\x11_project_group_idJ\x04\b\x03\x10\x04R\fsidebar_only\"\xe5\x01\n" +
 	"\x11ListChatsResponse\x12&\n" +
 	"\x05chats\x18\x01 \x03(\v2\x10.reliant.v1.ChatR\x05chats\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x129\n" +

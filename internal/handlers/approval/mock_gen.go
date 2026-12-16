@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockRepository
-// forge:hash=c253ee79fe1353a43d260afab1da66df14343957027ade1bc147c339e04f6fd3
+// forge:hash=b75d13001fd7a13c4b577c4ff54cd6b186c50a80ede7d6c0e2e4b48f4002ef96
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -34,6 +34,7 @@ type MockRepository struct {
 	GetApprovalFunc           func(context.Context, string) (*db.Approval, error)
 	CreateChatUpdateFunc      func(context.Context, string, pb.ChatUpdateType, string, string) error
 	UpdateApprovalStatusFunc  func(context.Context, string, int32, *string, *string, *string) error
+	DecideApprovalFunc        func(context.Context, string, int32, *string, *string, *string, string) error
 	ListMessagesFunc          func(context.Context, string, db.MessageListOptions) ([]*db.Message, error)
 	ListContentBlocksFunc     func(context.Context, string) ([]*db.MessageContentBlock, error)
 	CreateNumberedMessageFunc func(context.Context, *db.Message) error
@@ -74,6 +75,15 @@ func (m *MockRepository) UpdateApprovalStatus(ctx context.Context, id string, st
 		return m.UpdateApprovalStatusFunc(ctx, id, status, denialReason, actionTaken, metadata)
 	}
 	return contractkit.MockNotSet("MockRepository", "UpdateApprovalStatus")
+}
+
+// DecideApproval records the call and delegates to DecideApprovalFunc when set.
+func (m *MockRepository) DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error {
+	m.Recorder.Record("DecideApproval", ctx, id, status, denialReason, actionTaken, metadata, decidedBy)
+	if m.DecideApprovalFunc != nil {
+		return m.DecideApprovalFunc(ctx, id, status, denialReason, actionTaken, metadata, decidedBy)
+	}
+	return contractkit.MockNotSet("MockRepository", "DecideApproval")
 }
 
 // ListMessages records the call and delegates to ListMessagesFunc when set.
@@ -203,6 +213,36 @@ func (m *MockRepository) UpdateApprovalStatusCalls() []MockRepositoryUpdateAppro
 		r.DenialReason, _ = c.Args[3].(*string)
 		r.ActionTaken, _ = c.Args[4].(*string)
 		r.Metadata, _ = c.Args[5].(*string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryDecideApprovalCall is one recorded call of MockRepository.DecideApproval, one
+// field per parameter.
+type MockRepositoryDecideApprovalCall struct {
+	Ctx          context.Context
+	ID           string
+	Status       int32
+	DenialReason *string
+	ActionTaken  *string
+	Metadata     *string
+	DecidedBy    string
+}
+
+// DecideApprovalCalls returns every recorded DecideApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DecideApproval").
+func (m *MockRepository) DecideApprovalCalls() []MockRepositoryDecideApprovalCall {
+	var out []MockRepositoryDecideApprovalCall
+	for _, c := range m.Recorder.Calls("DecideApproval") {
+		var r MockRepositoryDecideApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(int32)
+		r.DenialReason, _ = c.Args[3].(*string)
+		r.ActionTaken, _ = c.Args[4].(*string)
+		r.Metadata, _ = c.Args[5].(*string)
+		r.DecidedBy, _ = c.Args[6].(string)
 		out = append(out, r)
 	}
 	return out
