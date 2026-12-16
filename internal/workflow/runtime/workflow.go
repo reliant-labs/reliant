@@ -1243,6 +1243,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		ctx = withCatalogPin(ctx, loadedWf.CatalogPin)
 	}
 	nameRunOrg(ctx, loadedWf.OrgID)
+	// Whose session the run may hold (run_session.go).
+	runSessionFrom(ctx).ownedBy(loadedWf.OwnerUserID)
 	// Who the run's charges belong to, decided from the recorded load
 	// (node_metering.go): every activity carries it from here, and an Engine
 	// run reports the nodes it completes under it.
@@ -3723,6 +3725,10 @@ type LoadedWorkflow struct {
 	// OrgID is the org of the run's chat, for the run's own span
 	// (nameRunOrg); empty from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
+	// OwnerUserID is the user who owns the run's chat: the only user whose
+	// session the run may hold (run_session.go). Empty from a worker that
+	// predates it, or when the chat could not be read.
+	OwnerUserID string `json:"owner_user_id,omitempty"`
 	// EngineMetered, EndUserID and EngineAppID are the run's billing
 	// identity beyond its org, from the root load
 	// (handlers.LoadWorkflowOutput): the run's RunAttribution

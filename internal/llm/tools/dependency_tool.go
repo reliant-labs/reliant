@@ -170,7 +170,7 @@ func (t *AddDependencyTool) resolveTask(rctx *rctx.ToolContext, taskRef string) 
 	}
 
 	// UUID lookup
-	task, err := t.repo.GetTask(rctx.Context, taskRef)
+	task, err := t.plans.GetTask(rctx.Context, taskRef)
 	if err != nil {
 		return "", nil, err
 	}
@@ -287,7 +287,7 @@ func (t *ListReadyTasksTool) Execute(rctx *rctx.ToolContext, params ListReadyTas
 	}
 	plan := resolved.plan
 
-	allTasks, err := t.repo.ListTasksByPlan(rctx.Context, plan.ID)
+	allTasks, err := t.plans.ListTasksByPlan(rctx.Context, plan.ID)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Failed to list tasks: %v", err)), nil
 	}

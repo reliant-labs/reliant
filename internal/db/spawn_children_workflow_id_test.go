@@ -59,7 +59,7 @@ func TestListSpawnChildren_CarriesWorkflowIDDistinctFromThreadForResumedSpawn(t 
 			ID: wfID, ChatID: chatID, WorkflowName: "builtin://agent",
 			Thread: childThreadID, Status: Active(), CreatedAt: at,
 		}))
-		require.NoError(t, repo.UpsertToolCall(ctx, &ToolCall{
+		require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &ToolCall{
 			ID: tcID, ChatID: chatID, ThreadID: &parentThreadID, ToolName: "spawn",
 			Status: core.ToolCallStatusExecuting, ChildWorkflowID: &wfID,
 			RequestedAt: at, CreatedAt: at, UpdatedAt: at,
