@@ -83,6 +83,12 @@ describe("MarkdownRenderer file paths", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  it("leaves protocol-relative web URLs as ordinary links", () => {
+    render(<MarkdownRenderer content="[guide](//example.com/docs/guide.md)" />);
+    expect(linkedPaths()).toEqual([]);
+    expect(screen.getByRole("link", { name: "guide" })).toHaveAttribute("href", "//example.com/docs/guide.md");
+  });
+
   it("leaves URLs, words with slashes and code blocks alone", () => {
     const { container } = render(
       <MarkdownRenderer
@@ -104,6 +110,7 @@ describe("filePathOfHref", () => {
 
   it("leaves web links, anchors and app routes as links", () => {
     expect(filePathOfHref("https://example.com/a.md")).toBeNull();
+    expect(filePathOfHref("//example.com/docs/guide.md")).toBeNull();
     expect(filePathOfHref("#section")).toBeNull();
     expect(filePathOfHref("/settings/billing")).toBeNull();
   });

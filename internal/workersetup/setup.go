@@ -352,7 +352,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.SecretRequests = cfg.SecretRequests
 	serverActions := cfg.ServerActions
 	if serverActions.Resolver == nil && cfg.Database != nil {
-		serverActions.Resolver = handlers.NewServerActionResolver(cfg.Database, store.NewWorkflowExtStore(cfg.Database.ORM()))
+		serverActions.Resolver = handlers.NewServerActionResolver(rowreads.WithRepo(cfg.Database), store.NewWorkflowExtStore(cfg.Database.ORM()))
 	}
 	dispatcher, err := serveraction.NewDispatcher(serverActions)
 	if err != nil {

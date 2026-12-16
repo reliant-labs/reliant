@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -34,7 +35,7 @@ func (r *dispatchReadCountingRepo) count(n *int) {
 
 func (r *dispatchReadCountingRepo) GetProjectMachineWorkflowsJSON(ctx context.Context, projectID, daemonID string) (*string, bool, error) {
 	r.count(&r.machineReads)
-	return r.Repo.GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
+	return catalogreads.Over(r.Repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
 }
 
 func (r *dispatchReadCountingRepo) PinProjectCatalog(ctx context.Context, scope db.CatalogPinScope) (string, error) {

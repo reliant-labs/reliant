@@ -187,7 +187,7 @@ type MachineWorkflowFiles struct {
 
 // ListProjectMachineWorkflowFiles reads every machine's workflow files of a
 // project, ordered by daemon id: in one read what saying where a workflow
-// lives needs (db.Repo.WorkflowSourceDiagnostic, ProjectWorkflowProvenance),
+// lives needs (catalogreads.Catalog.WorkflowSourceDiagnostic, ProjectWorkflowProvenance),
 // which read every machine's whole catalog twice before.
 func ListProjectMachineWorkflowFiles(ctx context.Context, db orm.Context, projectID string) ([]*MachineWorkflowFiles, error) {
 	rows, err := db.Query(ctx, `SELECT daemon_id, workflows_json, removed_json, repo_states_json

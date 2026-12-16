@@ -11,11 +11,10 @@ import (
 )
 
 // Stores is the production store of both receivers and the delivery relay:
-// the repository facade for the reads and the receipt transaction other areas
-// share (RevokeIntegrationAccess,
-// RecordTriggerDelivery, TriggerDeliveryEvent), joined with the generated
-// stores that own the delivery inbox and the integration routes. The generated
-// methods are forwarded one by one, not embedded.
+// the repository facade for the reads other areas share
+// (RevokeIntegrationAccess), joined with the generated stores that own the
+// delivery inbox, its receipt transaction, and the integration routes. The
+// generated methods are forwarded one by one, not embedded.
 //
 // *db.Repo alone satisfies none of Store, RelayStore or ReceiptStore any more,
 // so a receiver cannot be built over a repository without the delivery inbox:
@@ -33,6 +32,14 @@ func NewStores(repo *db.Repo) Stores {
 	}
 	orm := repo.ORM()
 	return Stores{Repo: repo, deliveries: store.NewTriggerDeliveryExtStore(orm), triggers: store.NewTriggerExtStore(orm)}
+}
+
+func (s Stores) RecordTriggerDelivery(ctx context.Context, d core.TriggerDelivery, revocations []core.IntegrationAccessRevocation) (bool, error) {
+	return s.deliveries.RecordTriggerDelivery(ctx, d, revocations)
+}
+
+func (s Stores) TriggerDeliveryEvent(ctx context.Context, id, triggerID, userID string) (*core.TriggerEvent, error) {
+	return s.deliveries.LoadDeliveryTriggerEvent(ctx, id, triggerID, userID)
 }
 
 func (s Stores) ClaimTriggerDeliveries(ctx context.Context, now, until time.Time, token string, limit int) ([]core.TriggerDelivery, error) {

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/stretchr/testify/require"
@@ -26,6 +27,7 @@ import (
 // worker allocation per 22 minutes.
 type fullConfigRowReads struct {
 	*db.Repo
+	catalogreads.Catalog
 	rowreads.Reads
 
 	mu      sync.Mutex
@@ -58,7 +60,7 @@ func TestWorkerPresetPathsReadOnlyThePresetsColumn(t *testing.T) {
 		ProjectID: "test-project", DaemonID: "daemon-1",
 		ProjectPresetsJSON: &presets, ProjectSkillsJSON: &skills,
 	}))
-	spy := &fullConfigRowReads{Repo: repo, Reads: rowreads.Of(repo)}
+	spy := &fullConfigRowReads{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo)}
 
 	// CallLLM: the spawn tool's description lists the project preset's own.
 	spawn := (&CallLLMActivity{repo: spy}).getSpawnTool(ctx, spawnPresetSource{projectID: "test-project"}, &SpawnConfig{Presets: []string{"project-reviewer"}})

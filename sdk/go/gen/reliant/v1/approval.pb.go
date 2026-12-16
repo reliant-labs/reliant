@@ -350,6 +350,12 @@ type Approval struct {
 	// BodyMarkdown is the approval's body, rendered as markdown by the card
 	// (an MCP tool's elicitation message, a confirmation's call summary).
 	BodyMarkdown *string `protobuf:"bytes,26,opt,name=body_markdown,json=bodyMarkdown,proto3,oneof" json:"body_markdown,omitempty"`
+	// CallArguments is the exact arguments (JSON) of the tool call a
+	// confirmation card asks about, set when body_markdown cannot show them
+	// whole (its summary is cut at 2 KiB), so the card can show them in full
+	// when expanded. It holds at most 64 KiB, and says so when cut. The
+	// approval binds the call by a hash of its arguments, not by this text.
+	CallArguments *string `protobuf:"bytes,32,opt,name=call_arguments,json=callArguments,proto3,oneof" json:"call_arguments,omitempty"`
 	// Set when an agent's run_with_secrets call raised this approval: it asks
 	// the person to run one exact command, on one machine, with stored secrets
 	// in its environment. Approving it allows that one run (Run once), never
@@ -380,8 +386,14 @@ type Approval struct {
 	// approval without a grant still resumes the run, but the agent's call is
 	// refused until the person approves it with an emailed code.
 	ChangeApproval *ChangeApprovalCard `protobuf:"bytes,30,opt,name=change_approval,json=changeApproval,proto3,oneof" json:"change_approval,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// DecidedBy is the user id of the person who approved or denied it, when
+	// that was recorded. Unset while pending, when the system resolved it (it
+	// expired, its run ended), for a Reliant Engine end user's decision, and on
+	// an approval decided before this was recorded, which its chat's owner
+	// decided.
+	DecidedBy     *string `protobuf:"bytes,31,opt,name=decided_by,json=decidedBy,proto3,oneof" json:"decided_by,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Approval) Reset() {
@@ -540,6 +552,13 @@ func (x *Approval) GetBodyMarkdown() string {
 	return ""
 }
 
+func (x *Approval) GetCallArguments() string {
+	if x != nil && x.CallArguments != nil {
+		return *x.CallArguments
+	}
+	return ""
+}
+
 func (x *Approval) GetSecretUse() *SecretUse {
 	if x != nil {
 		return x.SecretUse
@@ -566,6 +585,13 @@ func (x *Approval) GetChangeApproval() *ChangeApprovalCard {
 		return x.ChangeApproval
 	}
 	return nil
+}
+
+func (x *Approval) GetDecidedBy() string {
+	if x != nil && x.DecidedBy != nil {
+		return *x.DecidedBy
+	}
+	return ""
 }
 
 // ConnectionGrantCard is an access request for a grants-mode connection, as
@@ -2217,8 +2243,7 @@ var File_reliant_v1_approval_proto protoreflect.FileDescriptor
 const file_reliant_v1_approval_proto_rawDesc = "" +
 	"\n" +
 	"\x19reliant/v1/approval.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xce\n" +
-	"\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xc0\v\n" +
 	"\bApproval\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\tR\x06chatId\x12=\n" +
@@ -2241,13 +2266,16 @@ const file_reliant_v1_approval_proto_rawDesc = "" +
 	"\bbatch_id\x18\x17 \x01(\tH\aR\abatchId\x88\x01\x01\x12T\n" +
 	"\x13connection_proposal\x18\x18 \x01(\v2\x1e.reliant.v1.ConnectionProposalH\bR\x12connectionProposal\x88\x01\x01\x124\n" +
 	"\aoptions\x18\x19 \x03(\v2\x1a.reliant.v1.ApprovalOptionR\aoptions\x12(\n" +
-	"\rbody_markdown\x18\x1a \x01(\tH\tR\fbodyMarkdown\x88\x01\x01\x129\n" +
+	"\rbody_markdown\x18\x1a \x01(\tH\tR\fbodyMarkdown\x88\x01\x01\x12*\n" +
+	"\x0ecall_arguments\x18  \x01(\tH\n" +
+	"R\rcallArguments\x88\x01\x01\x129\n" +
 	"\n" +
-	"secret_use\x18\x1c \x01(\v2\x15.reliant.v1.SecretUseH\n" +
-	"R\tsecretUse\x88\x01\x01\x12O\n" +
-	"\x10connection_grant\x18\x1b \x01(\v2\x1f.reliant.v1.ConnectionGrantCardH\vR\x0fconnectionGrant\x88\x01\x01\x12I\n" +
-	"\x0esecret_request\x18\x1d \x01(\v2\x1d.reliant.v1.SecretRequestCardH\fR\rsecretRequest\x88\x01\x01\x12L\n" +
-	"\x0fchange_approval\x18\x1e \x01(\v2\x1e.reliant.v1.ChangeApprovalCardH\rR\x0echangeApproval\x88\x01\x01B\x0e\n" +
+	"secret_use\x18\x1c \x01(\v2\x15.reliant.v1.SecretUseH\vR\tsecretUse\x88\x01\x01\x12O\n" +
+	"\x10connection_grant\x18\x1b \x01(\v2\x1f.reliant.v1.ConnectionGrantCardH\fR\x0fconnectionGrant\x88\x01\x01\x12I\n" +
+	"\x0esecret_request\x18\x1d \x01(\v2\x1d.reliant.v1.SecretRequestCardH\rR\rsecretRequest\x88\x01\x01\x12L\n" +
+	"\x0fchange_approval\x18\x1e \x01(\v2\x1e.reliant.v1.ChangeApprovalCardH\x0eR\x0echangeApproval\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"decided_by\x18\x1f \x01(\tH\x0fR\tdecidedBy\x88\x01\x01B\x0e\n" +
 	"\f_descriptionB\x10\n" +
 	"\x0e_denial_reasonB\x0e\n" +
 	"\f_resolved_atB\r\n" +
@@ -2257,11 +2285,13 @@ const file_reliant_v1_approval_proto_rawDesc = "" +
 	"\r_action_takenB\v\n" +
 	"\t_batch_idB\x16\n" +
 	"\x14_connection_proposalB\x10\n" +
-	"\x0e_body_markdownB\r\n" +
+	"\x0e_body_markdownB\x11\n" +
+	"\x0f_call_argumentsB\r\n" +
 	"\v_secret_useB\x13\n" +
 	"\x11_connection_grantB\x11\n" +
 	"\x0f_secret_requestB\x12\n" +
-	"\x10_change_approvalJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x14\x10\x15J\x04\b\x15\x10\x16J\x04\b\x16\x10\x17R\ttool_nameR\ftool_call_idR\n" +
+	"\x10_change_approvalB\r\n" +
+	"\v_decided_byJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x14\x10\x15J\x04\b\x15\x10\x16J\x04\b\x16\x10\x17R\ttool_nameR\ftool_call_idR\n" +
 	"tool_inputR\x10integration_nameR\x10integration_icon\"\x9a\x03\n" +
 	"\x13ConnectionGrantCard\x12\x1d\n" +
 	"\n" +

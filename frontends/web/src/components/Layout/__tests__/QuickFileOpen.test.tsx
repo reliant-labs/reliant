@@ -13,17 +13,21 @@
  * (a fixed depth just makes deep source files unfindable). These tests pin the
  * explicit sentinel, the renderer-side candidate cap, and the UI notice that
  * keeps a partial index from looking like a bug.
+ *
+ * The tree is now only the fallback for a machine whose Reliant predates
+ * ListFilePaths, the flat file list the picker reads first ("flat file list").
  */
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FileNode } from "../../FileBrowser";
 import { QuickFileOpen, collectFiles, interpretQuickOpenQuery } from "../QuickFileOpen";
 
-const apiMocks = vi.hoisted(() => ({ getFileTree: vi.fn() }));
+const apiMocks = vi.hoisted(() => ({ getFileTree: vi.fn(), listFilePaths: vi.fn() }));
 const openMocks = vi.hoisted(() => ({ openFileViewer: vi.fn(), openParsedPath: vi.fn() }));
 
 vi.mock("../../../api/fileSystem", () => ({
   getFileTree: apiMocks.getFileTree,
+  listFilePaths: apiMocks.listFilePaths,
   FILE_TREE_DEPTH_MAX: -1,
   FILE_TREE_DEPTH_SERVER_DEFAULT: 0,
   FILE_TREE_DEPTH_DEFAULT: 1,
@@ -51,9 +55,12 @@ function dir(path: string, children?: FileNode[], hasChildren?: boolean): FileNo
   return { name: path.split("/").pop()!, path, type: "directory", children, hasChildren };
 }
 
-describe("QuickFileOpen bounded fetch", () => {
+// A machine whose Reliant predates ListFilePaths: the picker falls back to
+// the tree it used before, with the same bounds.
+describe("QuickFileOpen bounded fetch (tree fallback)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    apiMocks.listFilePaths.mockRejectedValue(new Error("file_list_unsupported"));
   });
 
   it("requests an explicit, bounded depth instead of the whole project", async () => {
@@ -113,6 +120,59 @@ describe("QuickFileOpen bounded fetch", () => {
   });
 });
 
+describe("QuickFileOpen flat file list", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  // The candidates are the machine's flat list, not a tree walk: a file at
+  // any depth is a candidate, and a list that holds every file says nothing
+  // about missing ones (the tree said "some are not listed" for 11k files).
+  it("takes its candidates from ListFilePaths and finds a deep file", async () => {
+    const deep = "a/b/c/d/e/f/g/h/i/j/needle.ts";
+    apiMocks.listFilePaths.mockResolvedValue({ paths: ["README.md", deep], truncated: false });
+    const user = userEvent.setup();
+    render(<QuickFileOpen isOpen />);
+
+    await screen.findAllByText("README.md");
+    expect(apiMocks.listFilePaths).toHaveBeenCalledWith("wt-1", { limit: 100_000 });
+    expect(apiMocks.getFileTree).not.toHaveBeenCalled();
+
+    await user.type(screen.getByRole("textbox"), "needle");
+    expect(await screen.findByText(deep)).toBeInTheDocument();
+    expect(screen.queryByTestId("quick-open-truncated")).not.toBeInTheDocument();
+  });
+
+  // A project with more files than one list holds: the query is searched on
+  // the machine too, so a file a user names is found.
+  it("searches the machine when the list is not every file", async () => {
+    apiMocks.listFilePaths.mockImplementation(async (_wt: string, options: { query?: string }) =>
+      options.query
+        ? { paths: ["vendor-free/deep/needle.go"], truncated: false }
+        : { paths: ["README.md"], truncated: true },
+    );
+    const user = userEvent.setup();
+    render(<QuickFileOpen isOpen />);
+
+    expect(await screen.findByTestId("quick-open-truncated")).toHaveTextContent(
+      "Listing 1 files of a larger project — a search looks through all of it.",
+    );
+    await user.type(screen.getByRole("textbox"), "needle");
+
+    expect(await screen.findByText("vendor-free/deep/needle.go")).toBeInTheDocument();
+    expect(apiMocks.listFilePaths).toHaveBeenCalledWith("wt-1", { query: "needle", limit: 20 });
+  });
+
+  it("falls back to the file tree when the machine predates ListFilePaths", async () => {
+    apiMocks.listFilePaths.mockRejectedValue(new Error("file_list_unsupported"));
+    apiMocks.getFileTree.mockResolvedValue([dir("src", [file("src/main.ts")], true)]);
+    render(<QuickFileOpen isOpen />);
+
+    expect(await screen.findByText("main.ts")).toBeInTheDocument();
+    expect(apiMocks.getFileTree).toHaveBeenCalled();
+  });
+});
+
 describe("QuickFileOpen click-outside listener", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -127,7 +187,7 @@ describe("QuickFileOpen click-outside listener", () => {
   // finishing.
   it("does not attach the listener after the picker is gone", () => {
     vi.useFakeTimers();
-    apiMocks.getFileTree.mockResolvedValue([]);
+    apiMocks.listFilePaths.mockResolvedValue({ paths: [], truncated: false });
     const addListener = vi.spyOn(document, "addEventListener");
 
     const { unmount } = render(<QuickFileOpen isOpen />);
@@ -230,6 +290,7 @@ describe("interpretQuickOpenQuery", () => {
 describe("QuickFileOpen typed paths", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    apiMocks.listFilePaths.mockRejectedValue(new Error("file_list_unsupported"));
     apiMocks.getFileTree.mockResolvedValue([
       file("README.md"),
       dir("src", [file("src/app.tsx"), file("src/main.ts")], true),

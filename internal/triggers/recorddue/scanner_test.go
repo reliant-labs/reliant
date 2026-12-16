@@ -89,7 +89,9 @@ func (h *harness) activation(id, org string) {
 
 func (h *harness) scanner() recorddue.Service {
 	intake := triggers.NewIntake(triggers.NewStores(h.env.Repo), h.starter, "test-queue")
-	return recorddue.New(recorddue.Deps{Store: rowreads.WithRepo(h.env.Repo), Intake: intake})
+	return recorddue.New(recorddue.Deps{
+		Store: store.NewRecordDueExtStore(h.env.Repo.ORM()), Events: rowreads.WithRepo(h.env.Repo), Intake: intake,
+	})
 }
 
 func (h *harness) events() []map[string]any {
