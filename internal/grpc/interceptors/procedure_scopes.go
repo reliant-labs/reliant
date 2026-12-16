@@ -67,6 +67,10 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.RunServiceCancelRunProcedure:          fat.ScopeRunsControl,
 	reliantv1connect.RunServiceInterruptRunProcedure:       fat.ScopeRunsControl,
 
+	reliantv1connect.WaitServiceGetWaitProcedure:    fat.ScopeReliantAPI,
+	reliantv1connect.WaitServiceListWaitsProcedure:  fat.ScopeReliantAPI,
+	reliantv1connect.WaitServiceCancelWaitProcedure: fat.ScopeReliantAPI,
+
 	reliantv1connect.TriggerServiceFireTriggerProcedure: fat.ScopeTriggersFire,
 
 	reliantv1connect.TriggerServiceCreateTriggerProcedure:      fat.ScopeTriggersManage,
@@ -297,6 +301,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.FileSystemServiceGetFolderArchiveStatusProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.FileSystemServiceListDirectoryProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.FileSystemServiceListMachineDirectoryProcedure:   fat.ScopeReliantAPI,
+	reliantv1connect.FileSystemServiceListFilePathsProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.FileSystemServicePrepareFolderArchiveProcedure:   fat.ScopeReliantAPI,
 	reliantv1connect.FileSystemServiceReadFileRangeProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.FileSystemServiceReleaseFolderArchiveProcedure:   fat.ScopeReliantAPI,

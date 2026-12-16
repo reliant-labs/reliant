@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -205,4 +206,79 @@ func TestRecorder_CountRunBoundsWorkflowsAndKeepsOutcome(t *testing.T) {
 		"child=false,outcome=cancelled,workflow=other": 1,
 	}, got[telemetry.MetricWorkflowRuns])
 	assert.Equal(t, map[string]float64{"metric=" + telemetry.MetricWorkflowRuns: 2}, got[telemetry.MetricObserveOverflow])
+}
+
+// histograms returns each point of the histogram name, by its attribute set
+// as a string.
+func histograms(t *testing.T, reader *sdkmetric.ManualReader, name string) map[string]metricdata.HistogramDataPoint[float64] {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	require.NoError(t, reader.Collect(context.Background(), &rm))
+	out := map[string]metricdata.HistogramDataPoint[float64]{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != name {
+				continue
+			}
+			for _, p := range m.Data.(metricdata.Histogram[float64]).DataPoints {
+				out[p.Attributes.Encoded(attribute.DefaultEncoder())] = p
+			}
+		}
+	}
+	return out
+}
+
+// A root run's duration is recorded in seconds by workflow and outcome, in
+// buckets that reach hours; a child run, or one whose start is unknown, is
+// counted but records no duration; a workflow past the run cap is "other"
+// in both.
+func TestRecorder_CountRunRecordsARootRunsDuration(t *testing.T) {
+	t.Parallel()
+	r, reader := newTestRecorder(t)
+	r.maxRuns = 1
+	ctx := context.Background()
+	r.CountRun(ctx, RunEnd{Workflow: "pr", Outcome: telemetry.WorkflowRunCompleted, Duration: 90 * time.Minute})
+	r.CountRun(ctx, RunEnd{Workflow: "pr", Outcome: telemetry.WorkflowRunCompleted, Duration: 30 * time.Second})
+	r.CountRun(ctx, RunEnd{Workflow: "pr", Outcome: telemetry.WorkflowRunCompleted, Child: true, Duration: time.Hour})
+	r.CountRun(ctx, RunEnd{Workflow: "pr", Outcome: telemetry.WorkflowRunCompleted})
+	r.CountRun(ctx, RunEnd{Workflow: "rc-train", Outcome: telemetry.WorkflowRunFailed, Duration: 2 * time.Second})
+
+	got := histograms(t, reader, telemetry.MetricWorkflowRunDuration)
+	require.Len(t, got, 2)
+	pr := got["outcome=completed,workflow=pr"]
+	assert.Equal(t, uint64(2), pr.Count)
+	assert.InDelta(t, 90*60+30, pr.Sum, 0.001)
+	assert.Equal(t, waitBucketsSeconds, pr.Bounds)
+	other := got["outcome=failed,workflow=other"]
+	assert.Equal(t, uint64(1), other.Count)
+	assert.InDelta(t, 2, other.Sum, 0.001)
+}
+
+// A launched firing's wait is recorded in seconds by workflow, pool, trigger
+// kind and resumed; a negative wait (clock skew) is zero; a set past the cap
+// keeps its kind and resumed, names no workflow or pool, and is counted as
+// overflow.
+func TestRecorder_RecordQueueWaitBoundsWorkflowsAndPools(t *testing.T) {
+	t.Parallel()
+	r, reader := newTestRecorder(t)
+	r.maxQueue = 2
+	ctx := context.Background()
+	r.RecordQueueWait(ctx, QueueWait{Workflow: "pr", Pool: "reviewers", TriggerKind: "integration", Wait: 109 * time.Minute})
+	r.RecordQueueWait(ctx, QueueWait{Workflow: "pr", Pool: "reviewers", TriggerKind: "integration", Wait: time.Minute})
+	r.RecordQueueWait(ctx, QueueWait{Workflow: "digest", TriggerKind: "schedule", Wait: -time.Second})
+	r.RecordQueueWait(ctx, QueueWait{Workflow: "pr", Pool: "builders", TriggerKind: "integration", Resumed: true, Wait: 5 * time.Second})
+	r.RecordQueueWait(ctx, QueueWait{Workflow: "nightly", TriggerKind: "schedule", Wait: 3 * time.Second})
+
+	got := histograms(t, reader, telemetry.MetricTriggerQueueWait)
+	require.Len(t, got, 4)
+	pr := got["pool=reviewers,resumed=false,trigger_kind=integration,workflow=pr"]
+	assert.Equal(t, uint64(2), pr.Count)
+	assert.InDelta(t, 110*60, pr.Sum, 0.001)
+	assert.Equal(t, waitBucketsSeconds, pr.Bounds)
+	digest := got["pool=,resumed=false,trigger_kind=schedule,workflow=digest"]
+	assert.Equal(t, uint64(1), digest.Count)
+	assert.Zero(t, digest.Sum)
+	assert.Equal(t, uint64(1), got["pool=other,resumed=true,trigger_kind=integration,workflow=other"].Count)
+	assert.Equal(t, uint64(1), got["pool=,resumed=false,trigger_kind=schedule,workflow=other"].Count)
+	assert.Equal(t, map[string]float64{"metric=" + telemetry.MetricTriggerQueueWait: 2}, collect(t, reader)[telemetry.MetricObserveOverflow])
 }

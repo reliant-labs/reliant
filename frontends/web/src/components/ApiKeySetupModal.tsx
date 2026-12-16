@@ -501,6 +501,7 @@ export function ApiKeySetupModal({ isOpen, onClose, initialProvider }: ApiKeySet
               onRetry={oauthAvailability.recheck}
               problem={oauthAvailability.problem}
               stopped={oauthAvailability.stopped}
+              unverified={oauthAvailability.unverified}
               alternative={
                 API_KEY_ALTERNATIVE[provider.id]
                   ? {

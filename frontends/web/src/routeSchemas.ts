@@ -1190,6 +1190,8 @@ export const forgeOrgMlSearchSchema = z.object({
   group: z.string().optional().catch(undefined),
   filter: z.string().optional().catch(undefined),
   q: z.string().optional().catch(undefined),
+  /** The Training list's orchestrator filter: "TrainJob", "JobSet", "RayJob", "RayCluster". */
+  orchestrator: z.string().optional().catch(undefined),
 });
 
 /**

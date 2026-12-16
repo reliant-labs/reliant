@@ -60,6 +60,8 @@ vi.mock("../ResumeDaemonPill", () => ({
   ResumeDaemonPill: () => null,
 }));
 // It reads the chat's pending question over the network.
+// The waiting band reads WaitService; these tests are not about it.
+vi.mock("../WaitingNote", () => ({ WaitingNote: () => null }));
 vi.mock("../BackgroundWorkPill", () => ({
   BackgroundWorkPill: () => null,
 }));

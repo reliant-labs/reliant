@@ -416,6 +416,8 @@ jobs:
           PART: ${{ matrix.part }}
           SHARD: ${{ matrix.shard }}
           RG_GO_TIMINGS_FROM: ${{ needs.lanes.outputs.go_timings_from }}
+          # The race detector runs nightly only (scripts/release-gate.sh, test-go).
+          RG_RACE: ${{ github.event_name == 'schedule' && '1' || '' }}
         run: RELEASE_GATE_DIR="${RUNNER_TEMP}/release-gate" task release:gate -- --part "${PART}" ${SHARD:+--shard "${SHARD}"} "${GITHUB_SHA}"
       # Saved on main, whatever the lint found, trimmed first to the entries
       # this run used, as go-cache trims the build cache (its header says

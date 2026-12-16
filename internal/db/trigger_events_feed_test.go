@@ -28,7 +28,7 @@ func feedEvent(t *testing.T, repo *Repo, id, triggerID, userID string, outcome c
 	t.Helper()
 	ev := newTestTriggerEvent(id, triggerID, userID, "dedupe-"+id, at)
 	ev.Outcome = outcome
-	created, err := repo.CreateTriggerEvent(context.Background(), ev)
+	created, err := store.InsertTriggerEventIfAbsent(context.Background(), repo.ORM(), ev)
 	require.NoError(t, err)
 	require.True(t, created)
 }
@@ -265,7 +265,7 @@ func TestFiringsSinceLastSuccess_StopsAtTheNewestSuccessAndIsNotWindowed(t *test
 	ok := newTestTriggerEvent("ev-ok", tr.ID, "test-user", "dd-ev-ok", base.Add(time.Minute))
 	ok.Outcome = core.TriggerEventLaunched
 	ok.ChatID = &chatID
-	created, err := repo.CreateTriggerEvent(ctx, ok)
+	created, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), ok)
 	require.NoError(t, err)
 	require.True(t, created)
 	for i := 0; i < 15; i++ {

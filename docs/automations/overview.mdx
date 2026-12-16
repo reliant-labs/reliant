@@ -286,11 +286,41 @@ The bot is not a way around your own permissions. Before it writes, Reliant chec
 
 Three things stay as they are:
 
-- **Reads** use your own access. Only writes carry the bot's name. A write that names a saved connection (`connection:`) cannot also be made as the bot, so it fails instead of using that connection; a read may still name one.
+- **Reads** use your own access, unless an agent names the bot as its GitHub connection ([below](#agents-that-read-as-the-bot)). Otherwise only writes carry the bot's name. A write that names a saved connection (`connection:`) cannot also be made as the bot, so it fails instead of using that connection; a read may still name one.
 - **A person typing in the run's chat acts as themselves.** The bot identity belongs to the automation's own run, not to the chat.
 - **A deployment with no control plane to provide the Reliant GitHub App** has no bot. A new GitHub trigger's default bot identity is refused when you save: configure the App or explicitly choose **You**; it never silently selects the owner. Other new automations there default to **You**. A hosted deployment whose App key is missing refuses each bot write with an error telling an administrator to configure the App, or you to set the automation to write as you.
 
 Comments the bot writes never fire a trigger on `issue_comment.created` or `pull_request_review_comment.created`, so a run that comments cannot start itself. Another bot's comments (Dependabot, a CI app) do reach your filters.
+
+### Agents that read as the bot
+
+A reviewer that should see the repository as the bot does, rather than with everything your own account can read, names the bot as its GitHub connection. Its GitHub tools then read as well as write as `reliant-labs[bot]`:
+
+```yaml
+- id: think
+  type: call_llm
+  args:
+    model: "{{ inputs.model }}"
+    tools_config:
+      preloaded_tools: [github__pr_get, github__pr_list_files, github__repo_get_content, github__pr_review_create]
+      tools:                                 # the repositories it may touch
+        github__pr_get:           {owner: {one_of: [acme]}, repo: {one_of: [shopfront, api]}}
+        github__pr_list_files:    {owner: {one_of: [acme]}, repo: {one_of: [shopfront, api]}}
+        github__repo_get_content: {owner: {one_of: [acme]}, repo: {one_of: [shopfront, api]}}
+        github__pr_review_create: {owner: {one_of: [acme]}, repo: {one_of: [shopfront, api]}}
+    connections:
+      github: controlplane:github-app        # the Reliant bot, for reads and writes
+```
+
+A workflow that runs `builtin://autopilot-agent` passes the same two maps as its `connections` and `tool_params` inputs.
+
+- **Only in an automation that acts as Reliant bot.** In a run that acts as you (an automation set to **You**, or a run you start yourself), every call through the bot connection is refused with a message saying so. It is never made as you instead, and naming the bot never makes a run act as it.
+- **One repository per call, read-only.** Each read gets a token for the one repository the call names in `owner` and `repo`, carrying `contents`, `pull_requests` and `issues` at read (`checks` alone for `check_run.list`), never a write permission. As for a write, Reliant first checks that your own account can push there.
+- **A read that names no repository is refused**: `issue.search`, `code.search`, `users.search`, `user.get`, `repo.list_for_user` and the App's installation lists. A bot token is never widened to every repository the App can reach. `commit.statuses` is refused too, because the bot's token does not carry the statuses permission; read `check_run.list` instead.
+- **Writes through it are the bot's writes**, exactly as above.
+- **Bound the repositories.** The bot can reach every repository the App is installed on where you can push. Constrain `owner` and `repo` with `one_of` on each tool ([custom workflows](/workflows/custom-workflows)) so the agent can name only the repositories it works on: a call with any other value is refused before it runs.
+
+Each tool result names `controlplane:github-app` as the connection that spoke.
 
 ## Watching your automations
 

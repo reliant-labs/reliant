@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -171,7 +173,9 @@ func TestLaunchPendingConcurrentStartsDoNotLoseMessages(t *testing.T) {
 // over a real *db.Repo.
 type failingLookups struct {
 	*db.Repo
+	catalogreads.Catalog
 	rowreads.Reads
+	rowreads.Drafts
 	failProject  bool
 	failChat     bool
 	failWorkflow bool
@@ -211,7 +215,7 @@ func TestLaunchStoreFailuresStayRetryable(t *testing.T) {
 	}{
 		{
 			name: "project lookup on a new chat",
-			repo: &failingLookups{Repo: repo, Reads: rowreads.Of(repo), failProject: true},
+			repo: &failingLookups{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Drafts: rowreads.DraftsOf(repo), failProject: true},
 			spec: func(t *testing.T) (Event, Spec) {
 				return Event{Kind: core.TriggerEventKindSchedule, DedupeKey: "k-" + uuid.NewString()}, Spec{
 					OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
@@ -221,7 +225,7 @@ func TestLaunchStoreFailuresStayRetryable(t *testing.T) {
 		},
 		{
 			name: "chat lookup on a pending start",
-			repo: &failingLookups{Repo: repo, Reads: rowreads.Of(repo), failChat: true},
+			repo: &failingLookups{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Drafts: rowreads.DraftsOf(repo), failChat: true},
 			spec: func(t *testing.T) (Event, Spec) {
 				chatID := pendingBranch(t, repo, ctx, projectID, mainWorktreeID)
 				return chatStartSpec(t, chatID, "builtin://agent", "hi")
@@ -229,7 +233,7 @@ func TestLaunchStoreFailuresStayRetryable(t *testing.T) {
 		},
 		{
 			name: "workflow draft lookup",
-			repo: &failingLookups{Repo: repo, Reads: rowreads.Of(repo), failWorkflow: true},
+			repo: &failingLookups{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Drafts: rowreads.DraftsOf(repo), failWorkflow: true},
 			spec: func(t *testing.T) (Event, Spec) {
 				return Event{Kind: core.TriggerEventKindSchedule, DedupeKey: "k-" + uuid.NewString()}, Spec{
 					OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "my-custom-workflow",
@@ -302,7 +306,7 @@ func TestLaunchDuplicateOfStartedEventIsAlreadyLaunched(t *testing.T) {
 func TestLaunchDraftWorkflowStaysAValidationError(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: launchTestUserID, Name: "still-draft", Slug: "still-draft",
 		Definition: "name: still-draft\nentry: [echo]\nnodes:\n  - id: echo\n    type: run\n    command: \"echo hi\"\n",
 		Status:     db.WorkflowDraftStatusDraft, CreatedAt: now, UpdatedAt: now, Version: 1,

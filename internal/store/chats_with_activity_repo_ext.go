@@ -107,6 +107,10 @@ func ListChats(ctx context.Context, db orm.Context, f core.ChatFilters) ([]*core
 	if f.AppName != nil {
 		opts = append(opts, orm.WhereEq(ChatsWithActivityFieldAppName, *f.AppName))
 	}
+	if f.ProjectGroupID != nil {
+		// chats_by_project_group serves it (user_id, project_group_id, last_active).
+		opts = append(opts, orm.WhereEq(ChatsWithActivityFieldProjectGroupID, *f.ProjectGroupID))
+	}
 	if f.SidebarOnly {
 		// The policy lives in ONE place, the view's list_in_sidebar column.
 		opts = append(opts, orm.WhereEq(ChatsWithActivityFieldListInSidebar, true))
