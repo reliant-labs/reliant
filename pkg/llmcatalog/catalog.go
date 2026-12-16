@@ -179,3 +179,39 @@ func project(definition models.ModelDefinition) (Model, error) {
 		Aliases:  aliases,
 	}, nil
 }
+
+// GatewayTagModels returns the gateway models that serve a model tag (the
+// `tags:` lists of models.yaml, e.g. "fast"), in the tag's resolution order:
+// the first is what the tag resolves to on the gateway. Models the tag lists
+// that the gateway does not serve are skipped, which is how a tag whose first
+// entry is not on the gateway still resolves there. An unknown tag, or one
+// the gateway serves no model of, is an empty result, not an error.
+//
+// This lets a gateway-side caller (control-plane's voice relay) pick a model
+// by tier, the way the app does, instead of naming one.
+func GatewayTagModels(tag string) ([]Model, error) {
+	registry, err := models.ParseRegistry()
+	if err != nil {
+		return nil, fmt.Errorf("parse model catalog: %w", err)
+	}
+	onGateway := make(map[string]bool, len(gatewayRoster))
+	for _, id := range gatewayRoster {
+		onGateway[id] = true
+	}
+	var result []Model
+	for _, entry := range registry.TagEntries(tag) {
+		if !onGateway[entry.Model] {
+			continue
+		}
+		definition, ok := registry.GetDefinition(entry.Model)
+		if !ok {
+			return nil, fmt.Errorf("tag %q names %q, which is not in the model catalog", tag, entry.Model)
+		}
+		model, err := project(*definition)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, model)
+	}
+	return result, nil
+}
