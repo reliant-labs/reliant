@@ -99,11 +99,7 @@ func DeliveryWorkflow(ctx workflow.Context, in DeliveryInput) (*AttemptOutput, e
 			MaximumAttempts:    20,
 		},
 	})
-<<<<<<< HEAD
-	if err := workflow.ExecuteActivity(settleCtx, SettleActivityName, SettleInput{DeliveryID: in.DeliveryID, Reason: reason}).Get(ctx, nil); err != nil {
-=======
 	if err := workflow.ExecuteActivity(settleCtx, SettleActivityName, SettleInput{DeliveryID: in.DeliveryID, Generation: in.Generation, Reason: reason}).Get(ctx, nil); err != nil {
->>>>>>> refs/remotes/origin/main
 		return nil, err
 	}
 	return &AttemptOutput{Status: core.WebhookDeliveryFailed, Note: reason}, nil
@@ -218,8 +214,6 @@ func Body(ev *core.RunLogEvent) ([]byte, error) {
 	})
 }
 
-<<<<<<< HEAD
-=======
 // StartGeneration dispatches an intent using a stable, non-reusable workflow id.
 // A lost response or a crash before acknowledgement can safely retry it.
 func StartGeneration(ctx context.Context, starter WorkflowStarter, queue, id string, generation int64) error {
@@ -235,7 +229,6 @@ func StartGeneration(ctx context.Context, starter WorkflowStarter, queue, id str
 	return err
 }
 
->>>>>>> refs/remotes/origin/main
 // Starter starts deliveries on one task queue: the management service's
 // seam for a redelivery (webhookout.Starter).
 type Starter struct {

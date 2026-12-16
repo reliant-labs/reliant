@@ -26,10 +26,6 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
-<<<<<<< HEAD
-	"github.com/reliant-labs/reliant/internal/logging"
-=======
->>>>>>> refs/remotes/origin/main
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/webhookout/delivery"
@@ -461,28 +457,11 @@ func (s *service) Redeliver(ctx context.Context, c Caller, deliveryID string) (*
 	if err := s.deliveries.ReopenWebhookDelivery(ctx, d.ID); err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to reopen the webhook delivery"))
 	}
-<<<<<<< HEAD
-	if err := s.starter.StartDelivery(ctx, d.ID, true); err != nil {
-		if errors.Is(err, delivery.ErrDeliveryInFlight) {
-			return nil, svcerr.FailedPrecondition("the delivery is still in flight")
-		}
-		// No workflow started, so nothing would ever settle the reopened
-		// row, and every later Redeliver would be refused as in flight.
-		// Put it back as it was, so "try again" can be tried again.
-		if uerr := s.deliveries.UnreopenWebhookDelivery(context.WithoutCancel(ctx), d.ID, d.Status, d.CompletedAt); uerr != nil {
-			logging.WarnContext(ctx, "could not undo a webhook redelivery whose workflow did not start; the delivery stays pending",
-				"delivery_id", d.ID, "error", uerr)
-		}
-		return nil, svcerr.WrapOr(err, svcerr.Unavailable("failed to start the redelivery; try again"))
-	}
-	d.Status, d.CompletedAt = core.WebhookDeliveryPending, nil
-=======
 	// Reopening atomically records a durable generation. The relay starts it
 	// and acknowledges only that generation, including after an ambiguous start.
 	d.Status, d.CompletedAt = core.WebhookDeliveryPending, nil
 	d.DispatchGeneration++
 	d.DispatchPending = true
->>>>>>> refs/remotes/origin/main
 	return d, nil
 }
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -58,7 +59,7 @@ func TestSecretsAreRefusedToAProjectWorkflowShadowingAnAccountWorkflow(t *testin
 		t.Helper()
 		data, err := config.EncodeCatalogJSON(files)
 		require.NoError(t, err)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID, ProjectWorkflowsJSON: data, PushedAt: time.Now().UTC(),
 		}, true, nil)
 		require.NoError(t, err)
@@ -213,7 +214,7 @@ func TestSecretsResolveForAProjectWorkflowWithNoAccountTwin(t *testing.T) {
 		YAMLContent: "name: trader-bot\napiVersion: v2\nentry: [s]\nnodes:\n  - id: s\n    type: save_message\n    args: {role: assistant, content: hi}\n",
 	}})
 	require.NoError(t, err)
-	_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: projectID, DaemonID: daemonID, ProjectWorkflowsJSON: data, PushedAt: time.Now().UTC(),
 	}, true, nil)
 	require.NoError(t, err)

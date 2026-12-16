@@ -140,8 +140,6 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 	topped, err := c.StartRun(ctx, connect.NewRequest(fresh))
 	require.NoError(t, err, "the refused start's key was released")
 	require.Equal(t, "run-idem-3", topped.Msg.GetRun().GetId())
-<<<<<<< HEAD
-=======
 
 	for _, resolve := range []func(context.Context, string, string, string) (*workflowcatalog.Resolved, error){
 		func(context.Context, string, string, string) (*workflowcatalog.Resolved, error) {
@@ -159,5 +157,4 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 		require.Len(t, f.catalog.ResolveCalls(), calls, "replay never prepares a new start")
 		require.Equal(t, int32(3), started.Load())
 	}
->>>>>>> refs/remotes/origin/main
 }

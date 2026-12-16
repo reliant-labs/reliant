@@ -123,7 +123,7 @@ func TestRouteCallProject_AnAttachedProjectRunsInItsMainCheckoutOnTheChatsMachin
 	require.NotNil(t, req.DaemonSelector)
 	assert.Equal(t, "cloud-box", req.DaemonSelector.ID, "on the machine the chat runs on")
 
-	recorded, err := f.h.Repo().GetToolCall(ctx, call.ID)
+	recorded, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, call.ID)
 	require.NoError(t, err)
 	var in map[string]any
 	require.NoError(t, json.Unmarshal(recorded.Input, &in))

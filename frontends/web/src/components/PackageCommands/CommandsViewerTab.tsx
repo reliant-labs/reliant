@@ -30,7 +30,7 @@ import { useBrowserStore } from "../../store/browserStore";
 import { useViewerStore } from "../../store/viewerStore";
 import { useActiveChatId } from "../../store/chatStoreHooks";
 import { isElectron } from "../../lib/constants";
-import { embeddedBrowserUrl, openExternalLink } from "../../lib/open-link";
+import { devLinksOpenInBuiltInBrowser, embeddedBrowserUrl, openExternalLink } from "../../lib/open-link";
 import { devServerUrl, isSameDevPage } from "../../lib/dev-preview";
 import { useActiveDaemonPreviewTemplate } from "../../hooks/useActiveDaemonPreviewTemplate";
 import { ProcessLogsViewer } from "./ProcessLogsViewer";
@@ -779,7 +779,8 @@ export function CommandsViewerTab({ worktreeId, processId: initialProcessId }: C
   const handleOpenPort = useCallback(async (port: number) => {
     const url = devServerUrl(port, previewTemplate);
     // Web build has no embedded <webview> — open the preview in a new browser tab.
-    if (!isElectron()) {
+    // So does a user who chose their default browser for links.
+    if (!isElectron() || !(await devLinksOpenInBuiltInBrowser())) {
       await openExternalLink(url);
       return;
     }
@@ -943,6 +944,9 @@ export function CommandsViewerTab({ worktreeId, processId: initialProcessId }: C
 
     // Open tabs for all processes with ports
     const openTabsForProcesses = async () => {
+      // Opening the default browser on every search would be an ambush; with
+      // the built-in browser off for links, nothing opens on its own.
+      if (!(await devLinksOpenInBuiltInBrowser())) return;
       const openedUrls = new Set<string>(); // Track URLs we've already opened
       
       for (const process of processesWithPorts) {

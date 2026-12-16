@@ -109,6 +109,18 @@ func (b *broker) mintBot(ctx context.Context, ownerUserID, orgID, connID string,
 	case errors.Is(err, gitcredentialclient.ErrAppPermissions):
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
 			Message: "the Reliant GitHub App has not been granted the permissions this action needs: its owner must accept the updated permissions in the App's installation settings", Err: err}
+	// A service account (an Engine app) writes as the org's App only to the
+	// repositories an org admin listed for it, with at most pull requests and
+	// issues at write and contents at read. Final: nothing reached GitHub.
+	case errors.Is(err, gitcredentialclient.ErrServiceAccountRepoNotAllowed):
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
+			Message: fmt.Sprintf("%s/%s is not on this app's list of GitHub repositories: an organization admin adds it in the service account's settings", owner, repo), Err: err}
+	case errors.Is(err, gitcredentialclient.ErrServiceAccountPermissions):
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
+			Message: fmt.Sprintf("an app writes to GitHub with at most pull requests and issues at write and contents at read, and %s needs more", req.ActionID), Err: err}
+	case errors.Is(err, gitcredentialclient.ErrServiceAccountOrgInstallationRequired):
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
+			Message: "an app writes to GitHub only through its own organization's GitHub App installation: name that installation as the step's connection", Err: err}
 	case errors.Is(err, gitcredentialclient.ErrNotConnected):
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
 			Message: "GitHub is not connected: the App's bot only writes where its owner can push, which Reliant checks with the owner's GitHub connection. Connect GitHub in Settings", Err: err}

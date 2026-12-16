@@ -121,10 +121,10 @@ func TestMergeGateRunsGenerateAloneOnASmallHost(t *testing.T) {
 	if !strings.Contains(string(b), `elif [ "$gen_alone" = 1 ]; then`) {
 		t.Fatal("merge-gate computes gen_alone but never sequences generate on it")
 	}
-	// A generate that failed alone must not start docs, and whatever did start
-	// is waited for even on failure: cleanup removes the scratch checkouts.
+	// A generate that failed alone must not schedule docs after build, and whatever
+	// did start is waited for even on failure: cleanup removes the scratch checkouts.
 	for _, want := range []string{
-		`if [ "$dgen" = true ] && [ "$fail" = 0 ]; then`,
+		`[ "$dgen" = true ] && [ "$fail" = 0 ] && docs_after_build=1`,
 		"\nfor p in ${pids[@]+\"${pids[@]}\"}; do wait \"$p\" || fail=1; done\n",
 	} {
 		if !strings.Contains(string(b), want) {
