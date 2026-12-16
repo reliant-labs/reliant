@@ -345,14 +345,16 @@ func TestEventFinderInboxDigest(t *testing.T) {
 	assert.Equal(t, true, args["async"])
 	assert.Equal(t, "gtm-cfp:{{ iter.item.id }}:{{ iter.item.cfp_deadline }}", args["key"])
 
-	today := time.Now().UTC().Format(time.DateOnly)
+	// Deadlines a day or more out, so a run across midnight UTC (when the
+	// template's now() is a day later than this) keeps them open.
+	tomorrow := time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly)
 	soon := time.Now().UTC().AddDate(0, 0, 10).Format(time.DateOnly)
 	ctx := &wfcel.NodeResolutionContext{
 		Inputs: map[string]any{"cfp_todo_days": 30},
 		Nodes: map[string]any{"cfps": map[string]any{"is_error": false, "data": map[string]any{"events": []any{
 			map[string]any{"id": "E1", "name": "KCD [Florida]", "cfp_deadline": soon, "cfp_url": "https://kcd.example/cfp", "status": "SUGGESTED"},
 			map[string]any{"id": "E2", "name": "Closed", "cfp_deadline": "2000-01-01", "status": "CONSIDERING"},
-			map[string]any{"id": "E3", "name": "Odd link", "cfp_deadline": today, "cfp_url": "javascript:alert(1)", "status": "REGISTERED"},
+			map[string]any{"id": "E3", "name": "Odd link", "cfp_deadline": tomorrow, "cfp_url": "javascript:alert(1)", "status": "REGISTERED"},
 		}}}},
 	}
 	cfps := teardownEval(t, output(nodes["due"], "cfps"), ctx).([]any)
