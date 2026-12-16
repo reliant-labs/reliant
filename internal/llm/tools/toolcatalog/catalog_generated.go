@@ -444,8 +444,9 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"get_gtm_workflow_template": {
 		Bindable: map[string]struct{}{
-			"key":        {},
-			"start_line": {},
+			"key":          {},
+			"start_column": {},
+			"start_line":   {},
 		},
 		Unbindable: map[string]string{},
 	},

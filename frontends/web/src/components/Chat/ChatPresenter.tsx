@@ -15,6 +15,7 @@ import { ChatThinkingIndicator } from "./ChatThinkingIndicator";
 import { ChatMachineNoticeLine } from "./ChatMachineNotice";
 import { QueuedForMachineNote } from "./QueuedForMachineNote";
 import { UsageLimitWaitNote } from "./UsageLimitWaitNote";
+import { WaitingNote } from "./WaitingNote";
 import { PersonalFundingPrompt } from "./PersonalFundingPrompt";
 import { usageLimitWaitOf } from "@/lib/usageLimitWait";
 import { ChatMessagesContainer } from "./ChatMessagesContainer";
@@ -912,6 +913,13 @@ export const ChatPresenter = memo(function ChatPresenter({
                     onSelectCommand={handleSelectBackgroundCommand}
                   />
                 </StatusSlotItem>
+                {/* The chat is parked on a condition its agent set
+                    (wait_for): what on, until when, and Cancel. */}
+                {chatId && (
+                  <StatusSlotItem id="waiting">
+                    <WaitingNote chatId={chatId} />
+                  </StatusSlotItem>
+                )}
               </>
             }
             approvals={

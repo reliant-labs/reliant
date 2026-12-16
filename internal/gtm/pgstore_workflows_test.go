@@ -134,6 +134,10 @@ func TestPGStoreWorkflows(t *testing.T) {
 		got, err := svc.GetWorkflowTemplate(ctx, person, GetWorkflowTemplateInput{Key: "large"})
 		require.NoError(t, err)
 		assert.Equal(t, big, got.Definition)
+		// Bypass service validation to exercise the migrated CHECK itself.
+		_, err = env.SQL.Exec(`UPDATE gtm_workflow_templates SET definition = $1 WHERE id = $2`, big+"#", large.Template.ID)
+		require.Error(t, err, "the database rejects 256 KiB + 1 independently of the service")
+		assert.Contains(t, err.Error(), "23514", "check_violation")
 		_, err = svc.UpsertWorkflowTemplate(ctx, person, UpsertWorkflowTemplateInput{ID: large.Template.ID, ExpectedRevision: large.Template.Revision, Definition: ptr(big + "#")})
 		require.ErrorIs(t, err, ErrInvalidArgument)
 	})

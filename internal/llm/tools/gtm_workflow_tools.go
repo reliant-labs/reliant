@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
@@ -98,7 +99,8 @@ func (t *gtmWorkflowTool[P]) Execute(ctx *rctx.ToolContext, p P) (ToolResponse, 
 type GetGtmWorkflowTemplateParams struct {
 	Key string `json:"key,omitempty" jsonschema:"description=The template's key (e.g. prospect-finder). Omit it to list the org's templates."`
 	// StartLine pages a definition too long for one result.
-	StartLine int `json:"start_line,omitempty" jsonschema:"minimum=1,description=The definition's first line to return (1-based). Only for a definition too long for one result: the result names the start_line that continues."`
+	StartLine   int `json:"start_line,omitempty" jsonschema:"minimum=1,description=The definition's first line to return (1-based). Only for a definition too long for one result: the result names the start_line that continues."`
+	StartColumn int `json:"start_column,omitempty" jsonschema:"minimum=1,description=1-based byte column within start_line. Use next_start_column from the previous result for oversized lines."`
 }
 
 // gtmTemplateDefinitionBudget is how much of a template's definition one
@@ -108,32 +110,48 @@ const gtmTemplateDefinitionBudget = MaxOutputSize - 8_000
 
 // gtmDefinitionWindow is the part of def from line start (1-based) whose
 // JSON encoding fits budget: the lines, their range, and the total.
-func gtmDefinitionWindow(def string, start, budget int) (window string, first, last, total int) {
+func gtmDefinitionWindow(def string, start, column, budget int) (window string, first, last, total, nextLine, nextColumn int) {
 	lines := strings.SplitAfter(def, "\n")
 	if n := len(lines); n > 0 && lines[n-1] == "" {
 		lines = lines[:n-1]
 	}
 	total = len(lines)
 	first = max(start, 1)
-	if first > total {
-		return "", first, first - 1, total
-	}
-	size := 0
 	last = first - 1
-	for i := first - 1; i < total; i++ {
-		b, _ := json.Marshal(lines[i])
-		if size+len(b) > budget && last >= first {
-			break
-		}
-		size += len(b)
-		last = i + 1
+	if first > total {
+		return
 	}
-	return strings.Join(lines[first-1:last], ""), first, last, total
+	offset := min(max(column-1, 0), len(lines[first-1]))
+	for offset > 0 && offset < len(lines[first-1]) && !utf8.RuneStart(lines[first-1][offset]) {
+		offset--
+	}
+	// Count the JSON encoding of each rune, not its source bytes: quotes,
+	// backslashes and control characters can expand substantially.
+	size := 2
+	var part strings.Builder
+	defer func() { window = part.String() }()
+	for i := first - 1; i < total; i++ {
+		line := lines[i]
+		for j := offset; j < len(line); {
+			_, n := utf8.DecodeRuneInString(line[j:])
+			b, _ := json.Marshal(line[j : j+n])
+			if size+len(b)-2 > budget {
+				nextLine, nextColumn = i+1, j+1
+				return
+			}
+			size += len(b) - 2
+			window += line[j : j+n]
+			last = i + 1
+			j += n
+		}
+		offset = 0
+	}
+	return
 }
 
 const getGtmWorkflowTemplateDescription = "Read one of the org's GTM workflow templates by key (prospect-finder, drafter, reply-watcher, follow-up-sender, crm-sync, blog-publisher, founder-reminders, fundraising-research, fundraising-review, growth-review, investor-finder, investor-update, teardown-outreach, rebuild-outreach, event-finder, event-calendar, video-shotlist, or one the org added), or list them with no key. " +
 	"A template is workflow YAML to tailor for one campaign: create the workflow from it with create_workflow gtm_template (its key; never copy a long definition by hand), then with edit_workflow set inputs.campaign_id's default to the campaign's id (the reply-watcher has none: one per mailbox covers every campaign) and adjust the schedule and the TAILOR lines (ask the person for what only they know), then call link_gtm_workflow with the new workflow's id. " +
-	"A long definition arrives in parts: definition_lines says which lines this result holds, and next_start_line the start_line that continues. " +
+	"A long definition arrives in parts: definition_lines says which lines this result holds, and next_start_line plus next_start_column give the start_line and 1-based byte start_column that continue losslessly (including within a long line). " +
 	"run_on says where the workflow must run: needs_mcp means a machine, because MCP servers (Apollo, a CRM) are not reachable from a no-machine run, and needs_machine means a machine too (for example one with the site repository checked out). " +
 	"available false means a tool it names (missing_tools) is not part of Reliant here yet: do not create the workflow; tell the person it is not usable yet. " +
 	"Never enable the workflow and never call an activation tool: tell the person to review it in the workflow builder and enable it from the automation dialog, on the machine or pool run_on names, in a GTM project they own (they create one if they have none; it needs no repo)."
@@ -172,7 +190,8 @@ func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor g
 		ID   string `json:"id"`
 		Name string `json:"name,omitempty"`
 	}
-	window, first, last, total := gtmDefinitionWindow(t.Definition, p.StartLine, gtmTemplateDefinitionBudget-len(t.DescriptionMD)-len(t.MissingTools)*64)
+	descriptionJSON, _ := json.Marshal(t.DescriptionMD)
+	window, first, last, total, nextLine, nextColumn := gtmDefinitionWindow(t.Definition, p.StartLine, p.StartColumn, gtmTemplateDefinitionBudget-len(descriptionJSON)-len(t.MissingTools)*64)
 	out := struct {
 		Key                string   `json:"key"`
 		Name               string   `json:"name"`
@@ -181,6 +200,7 @@ func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor g
 		Definition         string   `json:"definition"`
 		DefinitionLines    string   `json:"definition_lines,omitempty"`
 		NextStartLine      int      `json:"next_start_line,omitempty"`
+		NextStartColumn    int      `json:"next_start_column,omitempty"`
 		NeedsMCP           bool     `json:"needs_mcp"`
 		NeedsMachine       bool     `json:"needs_machine"`
 		DefaultMachinePool *pool    `json:"default_machine_pool,omitempty"`
@@ -198,11 +218,9 @@ func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor g
 		out.NotUsable = "This template is not usable yet: Reliant here does not have these tools it needs: " + strings.Join(t.MissingTools, ", ") +
 			". Do not create a workflow from it; tell the person it is not usable yet, and why."
 	}
-	if first != 1 || last != total {
+	if first != 1 || p.StartColumn > 1 || last != total || nextLine != 0 {
 		out.DefinitionLines = fmt.Sprintf("%d-%d of %d", first, last, total)
-		if last < total {
-			out.NextStartLine = last + 1
-		}
+		out.NextStartLine, out.NextStartColumn = nextLine, nextColumn
 	}
 	if t.DefaultMachinePoolID != "" {
 		out.DefaultMachinePool = &pool{ID: t.DefaultMachinePoolID, Name: t.DefaultMachinePoolName}

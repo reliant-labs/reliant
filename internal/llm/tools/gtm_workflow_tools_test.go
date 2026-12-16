@@ -179,9 +179,9 @@ func TestGTMWorkflowTools_TemplatePages(t *testing.T) {
 		return gtm.WorkflowTemplate{Key: "big", Name: "Big", Purpose: gtm.WorkflowDrafter, Definition: big, Available: true, DescriptionMD: strings.Repeat("d", 4000)}, nil
 	}}
 	var got strings.Builder
-	start, pages := 1, 0
+	start, column, pages := 1, 1, 0
 	for {
-		resp := runGTM(t, newGTMTestTool(ToolGetGtmWorkflowTemplate, m, nil), gtmTestChat, fmt.Sprintf(`{"key":"big","start_line":%d}`, start))
+		resp := runGTM(t, newGTMTestTool(ToolGetGtmWorkflowTemplate, m, nil), gtmTestChat, fmt.Sprintf(`{"key":"big","start_line":%d,"start_column":%d}`, start, column))
 		require.False(t, resp.IsError, resp.Content)
 		require.LessOrEqual(t, len(resp.Content), MaxOutputSize, "a part fits one result: the wrapper never cuts it")
 		out := decodeGTM(t, resp)
@@ -193,6 +193,7 @@ func TestGTMWorkflowTools_TemplatePages(t *testing.T) {
 			break
 		}
 		start = int(next)
+		column = int(out["next_start_column"].(float64))
 		require.Less(t, pages, 40)
 	}
 	assert.Equal(t, big, got.String(), "the parts are the whole definition")
@@ -202,6 +203,32 @@ func TestGTMWorkflowTools_TemplatePages(t *testing.T) {
 	assert.Equal(t, "name: x", small["definition"])
 	assert.NotContains(t, small, "definition_lines", "a short definition comes whole, as before")
 	assert.Contains(t, getGtmWorkflowTemplateDescription, "create_workflow gtm_template")
+}
+
+func TestGTMWorkflowTools_OversizedLine(t *testing.T) {
+	big := "prompt: " + strings.Repeat("\\\"\\\\\t<雪>", 18000) + "\nend: true\n"
+	require.LessOrEqual(t, len(big), gtm.MaxWorkflowTemplateBytes)
+	m := &gtm.MockService{GetWorkflowTemplateFunc: func(context.Context, gtm.Actor, gtm.GetWorkflowTemplateInput) (gtm.WorkflowTemplate, error) {
+		return gtm.WorkflowTemplate{Key: "big", Definition: big, Available: true}, nil
+	}}
+	var got strings.Builder
+	line, column := 1, 1
+	for pages := 0; ; pages++ {
+		require.Less(t, pages, 100)
+		resp := runGTM(t, newGTMTestTool(ToolGetGtmWorkflowTemplate, m, nil), gtmTestChat, fmt.Sprintf(`{"key":"big","start_line":%d,"start_column":%d}`, line, column))
+		require.False(t, resp.IsError, resp.Content)
+		require.LessOrEqual(t, len(resp.Content), MaxOutputSize)
+		out := decodeGTM(t, resp)
+		part := out["definition"].(string)
+		require.NotEmpty(t, part)
+		got.WriteString(part)
+		next, ok := out["next_start_line"].(float64)
+		if !ok {
+			break
+		}
+		line, column = int(next), int(out["next_start_column"].(float64))
+	}
+	assert.Equal(t, big, got.String())
 }
 
 // create_workflow's gtm_template reads the definition on the server, so a

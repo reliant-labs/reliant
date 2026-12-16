@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
@@ -105,7 +106,9 @@ func TestRebuildOutreachTemplate(t *testing.T) {
 		assert.Equal(t, "none", creds(id), id)
 	}
 	assert.Equal(t, "inherit", creds("deploy_image"), "docker builds need the container engine")
-	assert.Contains(t, cmd("deploy_image"), `env -i PATH="$PATH" HOME="$build_home" DOCKER_HOST="${DOCKER_HOST:-unix:///var/run/docker.sock}" npx -y @reliantlabs/forge@latest env deploy prod --claimable`)
+	assert.Contains(t, cmd("deploy_image"), `docker run --rm --runtime=sysbox-runc --mount "type=bind,src=$d,dst=/work"`)
+	assert.NotContains(t, cmd("deploy_image"), "--privileged")
+	assert.NotContains(t, cmd("deploy_image"), "/var/run/docker.sock")
 	assert.Contains(t, cmd("deploy_static"), "npx -y @reliantlabs/forge@latest env deploy prod --claimable")
 	assert.Contains(t, cmd("clone"), "-name '.env*' ! -name '*.example'", "committed env files are deleted before anything runs")
 	assert.Contains(t, cmd("clone"), "origin '{{ iter.item.sha }}'", "the pinned commit")
@@ -123,6 +126,7 @@ func TestRebuildOutreachTemplate(t *testing.T) {
 // Even if forge chooses a host build for a mixed Dockerfile/static repo,
 // that build must not inherit credentials or the daemon's credential files.
 func TestRebuildMixedRepositoryEnvironment(t *testing.T) {
+	testkit.Slow(t, "real isolated container build")
 	if testing.Short() {
 		t.Skip("child process reads fixture repository files")
 	}
@@ -142,23 +146,29 @@ func TestRebuildMixedRepositoryEnvironment(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte("FROM scratch\n"), 0600))
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"dependencies":{"`+framework+`":"*"}}`), 0600))
 			require.NoError(t, os.WriteFile(filepath.Join(home, "credential"), []byte("secret"), 0600))
-			bin := t.TempDir()
-			// Stand in for forge's host-side install/build. Check both the
-			// environment and the home that prospect scripts would receive.
-			require.NoError(t, os.WriteFile(filepath.Join(bin, "npx"), []byte(`#!/bin/sh
-[ -f Dockerfile ] && [ -f package.json ] || exit 11
-[ -z "${PROSPECT_SECRET+x}${GH_TOKEN+x}${FORGE_CREDENTIAL_HELPER+x}" ] || exit 12
-[ ! -e "$HOME/credential" ] || exit 13
-[ -z "$(ls -A "$HOME")" ] || exit 14
-[ "$DOCKER_HOST" = "unix:///fixture/docker.sock" ] || exit 15
-echo sanitized-host-build
-`), 0700))
-			cmd := exec.Command("sh", "-c", strings.ReplaceAll(command, "{{ iter.item.slug }}", "mixed"))
-			cmd.Env = append(os.Environ(), "HOME="+home, "PATH="+bin+":"+os.Getenv("PATH"),
-				"PROSPECT_SECRET=secret", "GH_TOKEN=secret", "FORGE_CREDENTIAL_HELPER=secret", "DOCKER_HOST=unix:///fixture/docker.sock")
+			// A real container boundary, not an npx stub: a lifecycle script
+			// attempts the daemon credential's absolute path and host socket.
+			if _, err := exec.Command("docker", "info").CombinedOutput(); err != nil {
+				t.Skip("container engine unavailable: " + err.Error())
+			}
+			probe := `#!/bin/sh
+[ ! -r '` + filepath.Join(home, "credential") + `' ] || exit 11
+[ ! -S /var/run/docker.sock ] || exit 12
+[ -z "${GH_TOKEN+x}${FORGE_CREDENTIAL_HELPER+x}" ] || exit 13
+echo isolated-host-build
+`
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "probe.sh"), []byte(probe), 0700))
+			// Exercise the exact outer invocation, replacing only the work
+			// inside the container with the malicious lifecycle fixture.
+			prefix, _, ok := strings.Cut(command, " sh -ceu '")
+			require.True(t, ok)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"dependencies":{"`+framework+`":"*"},"scripts":{"build":"sh /work/probe.sh"}}`), 0600))
+			invocation := prefix + ` npm run build`
+			cmd := exec.Command("sh", "-c", strings.ReplaceAll(invocation, "{{ iter.item.slug }}", "mixed"))
+			cmd.Env = append(os.Environ(), "HOME="+home, "GH_TOKEN=secret", "FORGE_CREDENTIAL_HELPER=secret")
 			out, err := cmd.CombinedOutput()
 			require.NoError(t, err, string(out))
-			assert.Contains(t, string(out), "sanitized-host-build")
+			assert.Contains(t, string(out), "isolated-host-build")
 		})
 	}
 }
@@ -237,7 +247,7 @@ func TestRebuildEvidenceFindingsAndEmailChecks(t *testing.T) {
 	}
 	healthy := map[string]any{"published": true, "url": "https://example-app.forge.example", "claim_url": claim, "expires_at": "2027-01-04T09:00:00Z",
 		"probes": []any{"503 0.100s text/plain", "200 1.912s text/html", "200 0.081s text/html"}, "probes_sent": 4, "answered": true,
-		"obs_exit": 2, "obs_verdict": "", "obs_reason": "", "obs_summary": "", "obs_err": "forge obs needs you signed in"}
+		"obs_exit": 0, "obs_verdict": "", "obs_reason": "", "obs_summary": "", "obs_err": ""}
 	build := map[string]any{
 		"C0": map[string]any{"contact_id": "C0", "clone_exit": 0, "kind": "dockerfile", "removed": 1, "deploy_exit": 0,
 			"deploy_log": "Step 4/9 : RUN npm ci\nclaim it at " + claim + "\nRESULT: ok env=prod url=https://example-app.forge.example release=r1", "inspect": healthy},
@@ -283,10 +293,13 @@ func TestRebuildEvidenceFindingsAndEmailChecks(t *testing.T) {
 	assert.Contains(t, c0["text"], "1 committed .env file(s) were deleted before the build.")
 	assert.Contains(t, c0["text"], "GETs of the deploy: 4 sent, the last: 503 0.100s text/plain; 200 1.912s text/html; 200 0.081s text/html")
 	assert.Equal(t, `RESULT: failed stage=build env=prod reason="docker build: exit status 1"`, by["C2"]["result"])
-	// Healthy needs obs check to have run.
-	unverified := merge(build["C0"].(map[string]any), map[string]any{"inspect": merge(healthy, map[string]any{"obs_exit": 124})})
-	ctx.Nodes["build"] = map[string]any{"_results": map[string]any{"C0": unverified}}
-	assert.Equal(t, "unverified", teardownEval(t, output(nodes["evidence"], "targets"), ctx).([]any)[0].(map[string]any)["outcome"])
+	// Only exit 0 proves health, not regression, inconclusive, auth refusal
+	// or either the obs wait timeout or the outer process timeout.
+	for exit, want := range map[int]string{0: "healthy", 1: "regressed", 2: "unverified", 8: "unverified", 124: "unverified", -1: "unverified"} {
+		candidate := merge(build["C0"].(map[string]any), map[string]any{"inspect": merge(healthy, map[string]any{"obs_exit": exit, "obs_err": "forge obs needs you signed in"})})
+		ctx.Nodes["build"] = map[string]any{"_results": map[string]any{"C0": candidate}}
+		assert.Equal(t, want, teardownEval(t, output(nodes["evidence"], "targets"), ctx).([]any)[0].(map[string]any)["outcome"], "obs exit %d", exit)
+	}
 	ctx.Nodes["build"] = map[string]any{"_results": build}
 
 	ctx.Nodes["evidence"] = map[string]any{"targets": ev}

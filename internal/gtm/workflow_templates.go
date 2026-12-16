@@ -159,7 +159,9 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		DescriptionMD: "Every day, puts the events you marked CONSIDERING or REGISTERED in GTM › Events on your own Google Calendar, as all-day events, and keeps them up to date: a change of name, days, place or status in GTM updates the calendar event, and nothing is added twice. " +
 			"It records each calendar event on the GTM event's notes, and adds a to-do to your Inbox for each call for papers of those events closing within cfp_todo_days (default 30). " +
 			"It writes only to the calendar of the person who enables it (calendar_id, default your primary calendar), with their own Google Calendar connection (Settings, Integrations), and invites nobody: Google emails no one. " +
-			"It never deletes a calendar event: one you delete stays deleted, and an event you skip in GTM later stays on your calendar until you remove it. It works for the whole org, so it has no campaign to set. No model, no MCP: no_machine is fine." + enableInProject,
+			"It never deletes a calendar event: one you delete stays deleted, and an event you skip in GTM later stays on your calendar until you remove it. " +
+			"Check after enabling: verify the connected Google account in Settings › Integrations and the target calendar_id in Google Calendar. Use a dedicated test calendar with one GTM fixture marked CONSIDERING. Run once and confirm its all-day dates, title and location on that calendar, with nobody invited; confirm its recorded calendar event ID in GTM notes. Rerun to confirm no duplicate, change the fixture's title or dates and rerun to confirm the same event updates. Delete the fixture in Google Calendar and rerun to confirm it stays deleted. Rollback: disable the activation, manually remove any remaining fixture calendar event and mark the GTM fixture SKIPPED; disabling does not remove calendar events. " +
+			"It works for the whole org, so it has no campaign to set. No model, no MCP: no_machine is fine." + enableInProject,
 		Definition: eventCalendarYAML,
 	},
 	{
@@ -321,7 +323,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Version:       1,
 		DescriptionMD: "Every Tuesday, or when run by hand, works through up to max_prospects (default 2) of the campaign's RESEARCHED prospects whose research names a public GitHub repository of their own product, and shows them their code running. " +
 			"For each, the workflow reads the repository's license and current commit from GitHub's public API, and skips a repository that is not public, is archived or a fork, is larger than max_repo_mb, or is not under one of the licenses allowed (licenses: by default MIT, Apache-2.0, the BSD licenses, ISC, MPL-2.0 and the like; never one GitHub cannot detect). " +
-			"On the machine it fetches the pinned commit with no credentials, deletes any committed .env file before anything runs, and deploys it as it is with forge's no-account deploy (npx -y @reliantlabs/forge@latest env deploy prod --claimable): through its Dockerfile when it has one, built by docker, or as a static Vite or Next.js app built with no credentials at all. It then sends the deploy itself ordinary GETs until it answers (one every 30 seconds, at most 14), and runs forge obs check against a deploy that answered. " +
+			"On the machine it fetches the pinned commit with no credentials, deletes any committed .env file before anything runs, and deploys it as it is with forge's no-account deploy (npx -y @reliantlabs/forge@latest env deploy prod --claimable): inside a disposable container when it has a Dockerfile (requires Docker with the sysbox-runc runtime, no privileged fallback; the container has its own engine and no daemon credentials or host socket), or as a static Vite or Next.js app built with no credentials at all. It then sends the deploy itself ordinary GETs until it answers (one every 30 seconds, at most 14), and runs forge obs check against a deploy that answered. " +
 			"It never requests their site, app or anything they run, never uses their secrets or data, and never load-tests anything. Run it on a machine with docker and Node and nothing else of value on it: their build runs there. " +
 			"The workflow, not a model, classifies each outcome: healthy (live, answered with 2xx or 3xx, and obs check ran), the build failed, or a failure on our side: the platform's content scan refused the unclaimed deploy, the deploy failed past the build, it was published but never answered (a 503 is never blamed on their code), or obs check did not run. " +
 			"A failure on our side gets no email; it is filed on the contact's notes and in the run's summary. For a build that failed, a model judges whether the cause is in their repository; when it cannot tell, it is ours. " +
@@ -4025,9 +4027,9 @@ nodes:
   # commit, deployed with forge's no-account deploy. The clone runs with no
   # credentials; files that could hold their secrets (.env, never a
   # .env.example) are deleted before anything else runs. A repository with a
-  # Dockerfile needs the machine's container engine. Its deploy gets only
-  # PATH, an empty HOME and the engine address, never inherited credentials:
-  # forge may still choose a host-side static build in a mixed repository.
+  # Dockerfile needs Docker with the sysbox-runc runtime. Its deploy runs
+  # inside a disposable user-namespaced container with its own Docker engine:
+  # even mixed-repository host scripts see no daemon files or host socket.
   # A static Vite or Next.js app with no Dockerfile uses credentials: none.
   - id: build
     type: loop
@@ -4080,11 +4082,20 @@ nodes:
             command: |
               d="$HOME/.cache/gtm-rebuild/{{ iter.item.slug }}"
               cd "$d" || exit 1
-              # No sign-in files or inherited environment, even if forge
-              # selects a host build (or the repo supplies its own forge.yaml).
-              build_home=$(mktemp -d) || exit 1
-              trap 'rm -rf "$build_home"' EXIT
-              env -i PATH="$PATH" HOME="$build_home" DOCKER_HOST="${DOCKER_HOST:-unix:///var/run/docker.sock}" npx -y @reliantlabs/forge@latest env deploy prod --claimable --yes >"$d.deploy.log" 2>&1
+              # Sysbox isolates the inner Docker engine with user namespaces.
+              # Never fall back to privileged mode or mount the host socket.
+              # Only this untrusted checkout crosses the boundary, not HOME.
+              docker run --rm --runtime=sysbox-runc --mount "type=bind,src=$d,dst=/work" --workdir /work node:22-bookworm sh -ceu '
+                apt-get update -qq && apt-get install -y -qq docker.io >/dev/null
+                dockerd >/tmp/dockerd.log 2>&1 &
+                ready=0
+                for i in $(seq 1 60); do
+                  if docker info >/dev/null 2>&1; then ready=1; break; fi
+                  sleep 1
+                done
+                [ "$ready" = 1 ] || { cat /tmp/dockerd.log; exit 1; }
+                exec npx -y @reliantlabs/forge@latest env deploy prod --claimable --yes
+              ' >"$d.deploy.log" 2>&1
               rc=$?
               tail -c 12000 "$d.deploy.log"
               exit $rc
@@ -4169,7 +4180,7 @@ nodes:
 
   # What each deploy showed, as text the observations must quote, and its
   # outcome, decided by the workflow, not a model: healthy (live, answered a
-  # GET with 2xx or 3xx, and forge obs check ran), build_failed (the build
+  # GET with 2xx or 3xx, and forge obs check exited 0), build_failed (the build
   # stopped: maybe theirs, judged next), or ours: scan_refused (the
   # platform's content scan refused the unclaimed deploy), platform_failed
   # (any other refusal or failure past the build), unhealthy (live but never
@@ -4195,13 +4206,13 @@ nodes:
                  : (built_not ? 'build_failed'
                  : (int(b.deploy_exit) != 0 || ins.?published.orValue(false) != true || claim == '' ? 'platform_failed'
                  : (ins.?answered.orValue(false) != true ? 'unhealthy'
-                 : (!(int(ins.?obs_exit.orValue(-1)) in [0, 1, 2, 8]) ? 'unverified' : 'healthy')))))),
+                 : (int(ins.?obs_exit.orValue(-1)) == 1 ? 'regressed' : (int(ins.?obs_exit.orValue(-1)) == 0 ? 'healthy' : 'unverified'))))))),
              merge(t, {'kind': string(b.kind), 'removed': int(b.?removed.orValue(0)), 'deploy_exit': int(b.deploy_exit), 'result': result,
                'published': ins.?published.orValue(false) == true, 'url': string(ins.?url.orValue('')),
                'claim_url': claim,
                'expires_at': string(ins.?expires_at.orValue('')),
                'outcome': outcome, 'probes_sent': int(ins.?probes_sent.orValue(0)),
-               'ours': outcome in ['unfetched', 'scan_refused', 'platform_failed', 'unhealthy', 'unverified'],
+               'ours': outcome in ['unfetched', 'scan_refused', 'platform_failed', 'unhealthy', 'regressed', 'unverified'],
                'text': t.repo + ' at ' + t.sha + ' (' + t.license + '), ' + string(b.kind) + ', outcome ' + outcome + '.\n'
                  + (int(b.?removed.orValue(0)) > 0 ? string(b.removed) + ' committed .env file(s) were deleted before the build.\n' : '')
                  + 'Deploy exit ' + string(b.deploy_exit) + '. ' + result + '\n'
@@ -4293,7 +4304,7 @@ nodes:
                  : (side == 'theirs' ? (size(os) > 0 ? 'ready' : 'none') : 'ours')))),
              cel.bind(why, {'unfetched': 'the commit could not be fetched', 'scan_refused': 'the platform\'s content scan refused it',
                  'platform_failed': 'it failed past the build, on the platform', 'unhealthy': 'it was published but never answered 2xx or 3xx (' + string(t.probes_sent) + ' tried)',
-                 'unverified': 'forge obs check did not run', 'build_failed': 'the build failed for a reason judged ours',
+                 'regressed': 'forge obs check reported a regression', 'unverified': 'forge obs check did not prove health', 'build_failed': 'the build failed for a reason judged ours',
                  'healthy': '', 'nothing_to_deploy': ''}[t.outcome],
              merge(t, {'status': status, 'side': side, 'observations': os, 'mode': t.outcome == 'healthy' ? 'deployed' : 'tried',
                'expires_on': size(t.expires_at) >= 10 ? t.expires_at.substring(0, 10) : '',
