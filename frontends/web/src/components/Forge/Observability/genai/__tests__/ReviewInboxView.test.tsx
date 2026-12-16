@@ -206,6 +206,24 @@ describe("review inbox", () => {
     expect(served.decisions).toHaveLength(0);
   });
 
+  it("opens a rubric whose score names are Object.prototype's own (constructor, toString), and submits only what was entered", async () => {
+    const user = userEvent.setup();
+    const served = serve({
+      queues: [{ ...QUEUE, criteria: [{ scoreName: "constructor", type: ScoreType.NUMERIC, min: 0, max: 1 }, { scoreName: "toString", type: ScoreType.TEXT }] }],
+    });
+    renderPanel(agentApi().api, { view: "review" });
+    const pane = await openQueue(user);
+    expect(within(pane).getByTestId("obs-review-criterion-constructor-input")).toHaveValue(null);
+    expect(within(pane).getByTestId("obs-review-criterion-toString-input")).toHaveValue("");
+    await user.click(within(pane).getByTestId("obs-review-submit"));
+    expect(within(pane).getByTestId("obs-review-form-error")).toHaveTextContent("Score at least one criterion, or skip this item.");
+    expect(within(pane).queryByTestId("obs-review-criterion-constructor-error")).toBeNull();
+    await user.type(within(pane).getByTestId("obs-review-criterion-constructor-input"), "1");
+    await user.click(within(pane).getByTestId("obs-review-submit"));
+    await waitFor(() => expect(served.decisions).toHaveLength(1));
+    expect(served.decisions[0].values.map((v) => [v.scoreName, v.value])).toEqual([["constructor", 1]]);
+  });
+
   it("skips with no values (SKIPPED), then shows the next item", async () => {
     const user = userEvent.setup();
     const served = serve({ items: [TRACE_ITEM, CONVERSATION_ITEM] });

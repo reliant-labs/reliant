@@ -39,7 +39,7 @@ import { shortId } from "../LogsView";
 import type { ObsNavigate } from "../obsSearch";
 import { ObsError, ObsLoadingRows } from "../ObsStates";
 import { aiKeyToken, aiTraceTokens } from "./aiSessions";
-import { checkRubric, MAX_TEXT, type AnnotationValueInit, type Criterion, type ReviewItem, type ReviewQueue, type RubricInput } from "./annotationQueues";
+import { checkRubric, MAX_TEXT, rubricEntry, rubricError, type AnnotationValueInit, type Criterion, type ReviewItem, type ReviewQueue, type RubricInput } from "./annotationQueues";
 import { GenAIMessages, isGenAISpan } from "./GenAIMessages";
 import { GenAISteps } from "./GenAISteps";
 import { hasGenAI } from "./genaiTrace";
@@ -254,6 +254,8 @@ function RubricForm({
 
   return (
     <form
+      // checkRubric owns validation: a native min/max refusal would stop the submit before it, and its inline error never shows.
+      noValidate
       aria-label="Rubric"
       className="space-y-4"
       data-testid="obs-review-rubric"
@@ -263,7 +265,7 @@ function RubricForm({
       }}
     >
       {criteria.map((criterion) => (
-        <CriterionField key={criterion.name} criterion={criterion} value={input[criterion.name] ?? ""} error={shown?.errors[criterion.name]} onChange={(v) => set(criterion.name, v)} />
+        <CriterionField key={criterion.name} criterion={criterion} value={rubricEntry(input, criterion.name)} error={rubricError(shown, criterion.name)} onChange={(v) => set(criterion.name, v)} />
       ))}
       <div className="space-y-1">
         <label htmlFor="obs-review-comment" className="block text-ui font-medium text-ink">

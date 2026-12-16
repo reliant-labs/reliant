@@ -160,12 +160,26 @@ function boundsText(c: Criterion): string {
   return "a number";
 }
 
+/**
+ * What was entered for a score name: its own entry only. A score name may be
+ * any word, "constructor" or "toString" included, and an inherited property
+ * is never an entry.
+ */
+export function rubricEntry(input: RubricInput, name: string): string {
+  return Object.hasOwn(input, name) ? input[name] : "";
+}
+
+/** Why a criterion's entry is refused, by score name: own entries only, as rubricEntry. */
+export function rubricError(check: RubricCheck | undefined, name: string): string | undefined {
+  return check && Object.hasOwn(check.errors, name) ? check.errors[name] : undefined;
+}
+
 /** The rubric's values, checked as the server checks them. A criterion left empty is not valued. */
 export function checkRubric(criteria: readonly Criterion[], input: RubricInput): RubricCheck {
   const values: AnnotationValueInit[] = [];
   const errors: Record<string, string> = {};
   for (const c of criteria) {
-    const raw = (input[c.name] ?? "").trim();
+    const raw = rubricEntry(input, c.name).trim();
     if (!raw) continue;
     switch (c.kind) {
       case "numeric": {
