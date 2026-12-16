@@ -13701,6 +13701,55 @@ func (m *MockMailboxQueue) SetAgentMessagesDeliveredMessageIDCalls() []MockMailb
 // Compile-time check.
 var _ MailboxQueue = (*MockMailboxQueue)(nil)
 
+// forge:section MockWaitResults
+// forge:hash=24d99c8b7e22cc225ee567deb0abda870285ef8aa1f2ac35d03ed27b44eded62
+
+// MockWaitResults is a test mock for the WaitResults interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockWaitResults.<Method>Func not set" error.
+type MockWaitResults struct {
+	contractkit.Recorder
+	GetWaitByToolCallFunc func(context.Context, string, string) (*core.Wait, error)
+}
+
+// GetWaitByToolCall records the call and delegates to GetWaitByToolCallFunc when set.
+func (m *MockWaitResults) GetWaitByToolCall(ctx context.Context, chatID string, toolCallID string) (*core.Wait, error) {
+	m.Recorder.Record("GetWaitByToolCall", ctx, chatID, toolCallID)
+	if m.GetWaitByToolCallFunc != nil {
+		return m.GetWaitByToolCallFunc(ctx, chatID, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockWaitResults", "GetWaitByToolCall")
+}
+
+// MockWaitResultsGetWaitByToolCallCall is one recorded call of MockWaitResults.GetWaitByToolCall, one
+// field per parameter.
+type MockWaitResultsGetWaitByToolCallCall struct {
+	Ctx        context.Context
+	ChatID     string
+	ToolCallID string
+}
+
+// GetWaitByToolCallCalls returns every recorded GetWaitByToolCall call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetWaitByToolCall").
+func (m *MockWaitResults) GetWaitByToolCallCalls() []MockWaitResultsGetWaitByToolCallCall {
+	var out []MockWaitResultsGetWaitByToolCallCall
+	for _, c := range m.Recorder.Calls("GetWaitByToolCall") {
+		var r MockWaitResultsGetWaitByToolCallCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ToolCallID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ WaitResults = (*MockWaitResults)(nil)
+
 // forge:section MockMailboxReader
 // forge:hash=f04c771c9392f0fcd6d43c26bb618800d6439f2eabba229c6244dbdaa35076ac
 

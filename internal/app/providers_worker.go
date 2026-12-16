@@ -455,6 +455,9 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		ProjectGroups: store.NewProjectGroupExtStore(d.DB.ORM()),
 		GroupMembers:  projectgroups.Resolver{ByID: store.NewProjectExtStore(d.DB.ORM()), Tagged: store.NewShareEventExtStore(d.DB.ORM())},
 		AgentMessages: store.NewAgentMessageExtStore(d.DB.ORM()),
+		// The worker delivers waits' results into their chats (DeliverWaitResult).
+		Waits:       store.NewWaitExtStore(d.DB.ORM()),
+		PersonTurns: store.NewChatExtStore(d.DB.ORM()),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("chat service: %w", err)

@@ -176,6 +176,9 @@ type CallLLMDeps struct {
 	// MemoryRepos records the repos whose memory a thread carries in full
 	// (fullMemoryRepos); nil reads them from the turn's history alone.
 	MemoryRepos ThreadMemoryRepos
+	// Waits reads the wait a drained WAIT_RESULT row reports on, for its
+	// envelope (DrainAgentMessagesDeps.Waits); nil attributes it without.
+	Waits WaitResults
 }
 
 // CallLLMActivity implements the call_llm activity.
@@ -193,6 +196,7 @@ type CallLLMActivity struct {
 	driverResolver drivers.DriverResolver
 	mcpBinder      toolexec.MCPContextBinder
 	memoryRepos    ThreadMemoryRepos
+	waits          WaitResults
 	// localRelay carries local-model HTTP to the daemon that serves it; nil
 	// where no daemon router exists, in which case local models are unavailable.
 	localRelay toolexec.LocalModelRelay
@@ -329,6 +333,7 @@ func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 		driverResolver: deps.DriverResolver,
 		mcpBinder:      deps.MCPBinder,
 		memoryRepos:    deps.MemoryRepos,
+		waits:          deps.Waits,
 		trackerFor:     analytics.ForUser,
 	}
 }
@@ -1364,7 +1369,7 @@ func (a *CallLLMActivity) drainAgentMailbox(ctx context.Context, chatID, thread 
 		return 0
 	}
 
-	drain := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{Store: a.repo, Mailbox: a.mailbox, Threads: a.threads})
+	drain := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{Store: a.repo, Mailbox: a.mailbox, Threads: a.threads, Waits: a.waits})
 	out, err := drain.Execute(ctx, DrainAgentMessagesInput{ChatID: chatID, Thread: thread})
 	if err != nil {
 		logging.WarnContext(ctx, "[CallLLM] Failed to deliver queued agent messages; they stay queued for the next turn",

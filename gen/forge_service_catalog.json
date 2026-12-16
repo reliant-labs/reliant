@@ -92828,6 +92828,19 @@
     },
     {
       "consumer": "Chat",
+      "field": "PersonTurns",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PersonTurns",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "ProjectGroups",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ProjectGroupReader",
       "methods": [],
@@ -92991,6 +93004,17 @@
       "consumer": "Chat",
       "field": "TriggerReads",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.TriggerReads",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "Waits",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.WaitDeliveries",
       "methods": [],
       "candidates": [],
       "providers": [
