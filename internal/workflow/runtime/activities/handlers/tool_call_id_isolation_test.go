@@ -125,7 +125,7 @@ func TestRepro_ToolCallWithAReusedIDIsNotAnsweredFromAnotherChat(t *testing.T) {
 		"chat B's bash call was not executed; it was answered with: %q", outB.ToolResults[0].GetContent())
 	require.Equal(t, "chat B's own output", outB.ToolResults[0].GetContent())
 
-	call, err := c.h.Repo().GetToolCall(ctx, "bash")
+	call, err := rowreads.Of(c.h.Repo()).GetToolCall(ctx, "bash")
 	require.NoError(t, err)
 	require.Equal(t, chatA, call.ChatID, "chat A's call record must stay chat A's")
 	require.JSONEq(t, `{"command":"cat /a/secret"}`, string(call.Input))
@@ -147,7 +147,7 @@ func TestRepro_ToolCallWithAReusedIDDoesNotOverwriteAnotherChatsRunningCall(t *t
 	chatA, chatB := c.chat(t), c.chat(t)
 
 	now := time.Now().UTC()
-	require.NoError(t, c.h.Repo().UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, c.h.Repo().ORM(), &core.ToolCall{
 		ID: "shell-1", ChatID: chatA, ThreadID: &chatA, ToolName: "bash",
 		Input: []byte(`{"command":"sleep 600"}`), Status: core.ToolCallStatusExecuting,
 		RequestedAt: now, StartedAt: &now, CreatedAt: now, UpdatedAt: now,
@@ -156,7 +156,7 @@ func TestRepro_ToolCallWithAReusedIDDoesNotOverwriteAnotherChatsRunningCall(t *t
 	outB := c.runTool(t, chatB, chatB, "shell-1", `{"command":"ls /b"}`, executorAnswering("shell-1", "chat B's own output"))
 	require.Equal(t, "chat B's own output", outB.ToolResults[0].GetContent())
 
-	call, err := c.h.Repo().GetToolCall(ctx, "shell-1")
+	call, err := rowreads.Of(c.h.Repo()).GetToolCall(ctx, "shell-1")
 	require.NoError(t, err)
 	require.Equal(t, chatA, call.ChatID)
 	require.Equal(t, core.ToolCallStatusExecuting, call.Status, "chat A's call is still running; chat B finishing must not end it")
@@ -280,11 +280,11 @@ func TestToolCallIDIsolation_HistoryRecoveryUsesOnlyThisCallsResult(t *testing.T
 
 	now := time.Now().UTC()
 	msgA := c.assistantMessage(t, chatA, chatA)
-	require.NoError(t, c.h.Repo().UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, c.h.Repo().ORM(), &core.ToolCall{
 		ID: "call_0", ChatID: chatA, ThreadID: &chatA, MessageID: &msgA, ToolName: "bash",
 		Status: core.ToolCallStatusCompleted, RequestedAt: now, CompletedAt: &now, CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, c.h.Repo().UpsertToolCallResult(ctx, chatA, &core.ToolCallResult{
+	require.NoError(t, store.UpsertToolCallResult(ctx, c.h.Repo().ORM(), chatA, &core.ToolCallResult{
 		ToolCallID: "call_0", Content: "chat A's private output", CreatedAt: now, UpdatedAt: now,
 	}))
 	historyB := []message.Message{userWithText("u-b", "go"), assistantWithToolCall(c.assistantMessage(t, chatB, chatB), "call_0", "bash")}

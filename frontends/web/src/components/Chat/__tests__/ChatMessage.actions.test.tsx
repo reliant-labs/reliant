@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatMessage } from "../ChatMessage";
 import { ContentBlockType, MessageRole, StreamingState } from "../../../types/chat";
@@ -128,14 +128,32 @@ describe("ChatMessage actions row", () => {
     expect(screen.queryByRole("button", { name: "Copy message" })).not.toBeInTheDocument();
   });
 
-  it("leaves the actions to the row that ends the turn", () => {
+  it("leaves the actions row to the row that ends the turn, and floats them on hover", () => {
     render(<ChatMessage message={buildMessage(MessageRole.ASSISTANT)} chatId="chat-1" turnEnd={false} />);
+    const floating = screen.getByTestId("message-actions-floating");
+    expect(document.querySelectorAll(".message-actions")).toHaveLength(1);
+    expect(floating).toHaveClass("absolute", "opacity-0", "group-hover:opacity-100");
+    expect(within(floating).getByRole("button", { name: "Copy message" })).toBeInTheDocument();
+    expect(within(floating).getByRole("button", { name: "Branch from message" })).toBeInTheDocument();
+    expect(floating.querySelector("time")).not.toBeNull();
+  });
+
+  it("leaves a prompt's actions row to the answer that follows it, and floats copy and the time", () => {
+    render(<ChatMessage message={buildMessage(MessageRole.USER)} chatId="chat-1" turnEnd={false} />);
+    const floating = screen.getByTestId("message-actions-floating");
+    expect(document.querySelectorAll(".message-actions")).toHaveLength(1);
+    expect(within(floating).getByRole("button", { name: "Copy message" })).toBeInTheDocument();
+    expect(floating.querySelector("time")).not.toBeNull();
+  });
+
+  it("floats nothing over the row still being written", () => {
+    render(<ChatMessage message={buildMessage(MessageRole.ASSISTANT)} chatId="chat-1" turnEnd={false} isStreaming isLatestMessage />);
     expect(screen.queryByRole("button", { name: "Copy message" })).not.toBeInTheDocument();
   });
 
-  it("leaves a prompt's actions to the answer that follows it", () => {
-    render(<ChatMessage message={buildMessage(MessageRole.USER)} chatId="chat-1" turnEnd={false} />);
-    expect(screen.queryByRole("button", { name: "Copy message" })).not.toBeInTheDocument();
+  it("floats nothing over a row that has its actions row", () => {
+    render(<ChatMessage message={buildMessage(MessageRole.ASSISTANT)} chatId="chat-1" turnEnd />);
+    expect(screen.queryByTestId("message-actions-floating")).toBeNull();
   });
 
   it("keeps the actions under the latest prompt while nothing has answered it", () => {

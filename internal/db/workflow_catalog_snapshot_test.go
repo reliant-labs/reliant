@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -40,7 +41,7 @@ func TestPinProjectCatalogPairsWorkflowsAndPresetsFromOneSync(t *testing.T) {
 			YAMLContent: fmt.Sprintf("name: p\ndescription: v%d\n", version)}})
 		require.NoError(t, err)
 		HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID, ProjectWorkflowsJSON: wj, ProjectPresetsJSON: pj,
 			PushedAt: now.Add(time.Duration(version) * time.Second),
 		}, true, nil)

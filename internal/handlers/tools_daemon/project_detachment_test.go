@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -162,7 +163,7 @@ func TestDetachedProject_AnotherProjectAttachedAtItsPathSyncs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, other.ID, got.ID, "the folder is the attached project's")
 
-	synced, err := f.repo.SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
+	synced, err := machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
 		ProjectID: other.ID, DaemonID: f.laptop, PushedAt: now,
 	}, true, nil)
 
@@ -241,13 +242,13 @@ func TestEnsureOwnedProjectForPath_DetachBetweenItsReadsCreatesNoProject(t *test
 	// of the project from the machine writes no catalog.
 	_, err = svc.ensureOwnedProjectForPath(f.ctx, conn, f.localPath, nil)
 	assert.True(t, errors.Is(err, errProjectDetached), "got %v", err)
-	synced, err := f.repo.SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
+	synced, err := machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
 		ProjectID: f.project.ID, DaemonID: f.laptop, PushedAt: time.Unix(1_800_000_000, 0).UTC(),
 	}, true, nil)
 
 	require.NoError(t, err)
 	assert.False(t, synced)
-	_, err = f.repo.GetProjectMachineCatalogPushedAt(f.ctx, f.project.ID, f.laptop)
+	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).GetProjectMachineCatalogPushedAt(f.ctx, f.project.ID, f.laptop)
 	assert.True(t, svcerr.IsNotFound(err), "no catalog for the detached machine, got %v", err)
 }
 
