@@ -23,7 +23,22 @@ const (
 	// RunSourceNone is a run with no project: it resolves builtins and its
 	// owner's account workflows only.
 	RunSourceNone RunSourceKind = "none"
+	// RunSourcePublished is one version of a workflow published to the
+	// org's catalog (internal/workflowcatalog): the run's root, children and
+	// presets come from that version's bundle, with no machine involved.
+	RunSourcePublished RunSourceKind = "published"
 )
+
+// RunPublishedVersion is the published workflow version a run is pinned to
+// (RunSourcePublished).
+type RunPublishedVersion struct {
+	OrgID     string `json:"org_id"`
+	Name      string `json:"name"`
+	Version   int    `json:"version"`
+	VersionID string `json:"version_id"`
+	// BundleHash is the version's content hash (workflowcatalog.BundleHash).
+	BundleHash string `json:"bundle_hash"`
+}
 
 // RunWorkflowSource is where a run's definitions come from (#1829 stage 1c),
 // as the run's root load describes it and its "started" status records it:
@@ -48,6 +63,9 @@ type RunWorkflowSource struct {
 	// Repos is the git state DaemonID's files were synced from, as the
 	// machine reported it; nil when it reported none.
 	Repos []config.SyncedRepoState `json:"repos,omitempty"`
+	// Published is the catalog version the run is pinned to
+	// (RunSourcePublished only).
+	Published *RunPublishedVersion `json:"published,omitempty"`
 	// Root is the definition the run's root ref resolved to.
 	Root RunRootDefinition `json:"root"`
 	// ApprovalDecider is the root definition's `approval.decider`

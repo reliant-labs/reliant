@@ -516,10 +516,11 @@ func populateExecuteToolsResolved(args *reliantv1.ExecuteToolsArgs) {
 
 	for _, raw := range rawToolCalls {
 		var tc struct {
-			ID               string `json:"id"`
-			Name             string `json:"name"`
-			Input            string `json:"input"`
-			ThoughtSignature string `json:"thought_signature"`
+			ID                    string `json:"id"`
+			Name                  string `json:"name"`
+			Input                 string `json:"input"`
+			ThoughtSignature      string `json:"thought_signature"`
+			AdvertisedGroupFolder string `json:"advertised_group_folder"`
 		}
 		if err := json.Unmarshal(raw, &tc); err != nil {
 			continue
@@ -528,10 +529,11 @@ func populateExecuteToolsResolved(args *reliantv1.ExecuteToolsArgs) {
 			continue
 		}
 		msg := &reliantv1.ToolCallMsg{
-			Id:               tc.ID,
-			Name:             tc.Name,
-			Input:            tc.Input,
-			ThoughtSignature: tc.ThoughtSignature,
+			Id:                    tc.ID,
+			Name:                  tc.Name,
+			Input:                 tc.Input,
+			ThoughtSignature:      tc.ThoughtSignature,
+			AdvertisedGroupFolder: tc.AdvertisedGroupFolder,
 		}
 		args.ResolvedToolCalls = append(args.ResolvedToolCalls, msg)
 	}

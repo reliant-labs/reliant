@@ -54,6 +54,16 @@ type Gate interface {
 	AllowedForUser(ctx context.Context, f Feature, userID string) (bool, error)
 }
 
+// OrgEntitlements answers whether an org holds a feature, with no person in
+// the question: for a caller acting for the org itself (the worker deciding
+// whether an org's runs are metered as Engine runs). It is NOT an access
+// check: a surface a person uses asks the Gate, which checks membership too.
+type OrgEntitlements interface {
+	// OrgEntitled reports whether orgID is entitled to f now. It fails
+	// closed: an empty org, or a grant that cannot be read, is false.
+	OrgEntitled(ctx context.Context, f Feature, orgID string) (bool, error)
+}
+
 // EntitledOrgs lists the orgs granted a feature now: control-plane's
 // org_entitlements (accesstokenclient.Service.ResolveEntitledOrgs is one).
 // An error is never "no org": the Gate that asks reads it as "no".
