@@ -14,7 +14,8 @@ describe("TaskPrompt, one item", () => {
     const user = userEvent.setup();
     render(<TaskPrompt tasks={["Run `gcloud auth login`"]} onSubmit={onSubmit} />);
 
-    expect(screen.getByText("Run `gcloud auth login`")).toBeInTheDocument();
+    // The to-do is Markdown: its command is code.
+    expect(screen.getByText("gcloud auth login").tagName).toBe("CODE");
     await user.click(screen.getByRole("button", { name: "Mark done" }));
 
     expect(onSubmit).toHaveBeenCalledTimes(1);

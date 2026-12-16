@@ -66,6 +66,10 @@ type NATSToolBridge struct {
 	// inFlight bounds the number of concurrently-handled request/reply
 	// messages. See handleAsync.
 	inFlight chan struct{}
+	// daemonInFlight counts each machine's share of inFlight, by daemonKey,
+	// bounded by maxInFlightPerDaemon. Guarded by daemonInFlightMu.
+	daemonInFlight   map[string]int
+	daemonInFlightMu sync.Mutex
 
 	// requestChunks reassembles oversize REQUESTS arriving on the shared
 	// per-daemon subjects. One assembler for the whole bridge, not one per
@@ -88,22 +92,37 @@ type NATSToolBridge struct {
 // daemons on this pod. Each slot costs one goroutine parked on a channel
 // receive, so this is generous — it exists to stop a runaway agent loop from
 // spawning unbounded goroutines, not to pace normal traffic.
-const maxInFlightRequests = 512
+//
+// A tool call holds its slot for as long as the tool runs (a shell_wait, a
+// build: minutes), so real traffic is not small: in prod in December 2026 one
+// replica averaged 200 requests in flight over a minute, and one machine 134.
+// At 512 the budget ran out on 2026-12-13, when a stream that had gone silent,
+// still held here while its daemon reconnected elsewhere, parked 465 of one
+// worktree sweep's requests in 22s and every machine on the replica was
+// refused for 30s.
+const maxInFlightRequests = 2048
+
+// maxInFlightPerDaemon bounds one machine's share of maxInFlightRequests, so a
+// machine whose requests stop completing is refused on its own instead of
+// crowding out every other machine on the replica. A quarter of the budget is
+// several times the busiest machine seen (above).
+const maxInFlightPerDaemon = maxInFlightRequests / 4
 
 // NewNATSToolBridge creates a new bridge.
 func NewNATSToolBridge(nc *nats.Conn, js jetstream.JetStream, mgr DaemonConnectionManager) *NATSToolBridge {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &NATSToolBridge{
-		nc:            nc,
-		js:            js,
-		mgr:           mgr,
-		daemonSubs:    make(map[string][]*nats.Subscription),
-		daemonCancels: make(map[string]context.CancelFunc),
-		pollers:       make(map[string]*pendingPoller),
-		ctx:           ctx,
-		cancel:        cancel,
-		inFlight:      make(chan struct{}, maxInFlightRequests),
-		requestChunks: newChunkAssembler(),
+		nc:             nc,
+		js:             js,
+		mgr:            mgr,
+		daemonSubs:     make(map[string][]*nats.Subscription),
+		daemonCancels:  make(map[string]context.CancelFunc),
+		pollers:        make(map[string]*pendingPoller),
+		ctx:            ctx,
+		cancel:         cancel,
+		inFlight:       make(chan struct{}, maxInFlightRequests),
+		daemonInFlight: make(map[string]int),
+		requestChunks:  newChunkAssembler(),
 
 		localModelInFlight: make(chan struct{}, maxInFlightLocalModelRequests),
 		localModelRelays:   make(map[string]*localModelRelayState),
@@ -133,18 +152,33 @@ func (b *NATSToolBridge) Start() error {
 // If the in-flight budget is exhausted, fail the request immediately rather
 // than blocking the callback — blocking here would reintroduce exactly the
 // head-of-line stall this exists to prevent. onOverload should send whatever
-// error shape the caller's subject expects.
-func (b *NATSToolBridge) handleAsync(subject string, msg *nats.Msg, onOverload func(), fn func()) {
+// error shape the caller's subject expects, with the reason it is given:
+// nothing ran, and the requester may send it again.
+//
+// daemon is the daemonKey of the machine the request is for. One machine
+// holds at most maxInFlightPerDaemon of the budget, so a single daemon's
+// requests piling up (a stream that stopped answering, a client flooding its
+// subject) are refused on their own and never crowd out every other machine
+// on this replica.
+func (b *NATSToolBridge) handleAsync(daemon, subject string, msg *nats.Msg, onOverload func(reason string), fn func()) {
+	if !b.admitDaemon(daemon) {
+		logging.Warn("[NATSToolBridge] One machine's in-flight request share exhausted, rejecting",
+			"subject", subject, "limit", maxInFlightPerDaemon)
+		onOverload(fmt.Sprintf("this machine already has %d requests in flight through its gateway; nothing ran, retry in a few seconds", maxInFlightPerDaemon))
+		return
+	}
 	select {
 	case b.inFlight <- struct{}{}:
 	default:
+		b.releaseDaemon(daemon)
 		logging.Error("[NATSToolBridge] In-flight request budget exhausted, rejecting",
 			"subject", subject, "limit", maxInFlightRequests)
-		onOverload()
+		onOverload(fmt.Sprintf("the daemon gateway already has %d requests in flight; nothing ran, retry in a few seconds", maxInFlightRequests))
 		return
 	}
 
 	if !b.goTracked(func() {
+		defer b.releaseDaemon(daemon)
 		defer func() { <-b.inFlight }()
 		defer func() {
 			// A panic here would otherwise take down the whole gateway
@@ -158,6 +192,31 @@ func (b *NATSToolBridge) handleAsync(subject string, msg *nats.Msg, onOverload f
 		fn()
 	}) {
 		<-b.inFlight // the bridge is closing; the caller is left to time out
+		b.releaseDaemon(daemon)
+	}
+}
+
+// admitDaemon takes one of daemon's maxInFlightPerDaemon slots, reporting
+// false when it holds them all.
+func (b *NATSToolBridge) admitDaemon(daemon string) bool {
+	b.daemonInFlightMu.Lock()
+	defer b.daemonInFlightMu.Unlock()
+	if b.daemonInFlight[daemon] >= maxInFlightPerDaemon {
+		return false
+	}
+	b.daemonInFlight[daemon]++
+	return true
+}
+
+// releaseDaemon returns a slot admitDaemon took. A machine with none left in
+// flight leaves the map, so it holds only machines with work in flight.
+func (b *NATSToolBridge) releaseDaemon(daemon string) {
+	b.daemonInFlightMu.Lock()
+	defer b.daemonInFlightMu.Unlock()
+	if n := b.daemonInFlight[daemon]; n > 1 {
+		b.daemonInFlight[daemon] = n - 1
+	} else {
+		delete(b.daemonInFlight, daemon)
 	}
 }
 
@@ -532,9 +591,14 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 
 		// Off the callback goroutine: SendDaemonCommand blocks on the daemon
 		// round-trip. See handleAsync.
-		b.handleAsync("daemon.command", msg, func() {
+		b.handleAsync(daemonKey(userID, daemonID), "daemon.command", msg, func(reason string) {
 			span.End()
-			_ = msg.Respond([]byte(`{"success":false,"error_message":"daemon gateway overloaded: in-flight request budget exhausted","error_code":"` + ErrorCodeDaemonRoundTrip + `"}`))
+			errResp, _ := json.Marshal(map[string]any{
+				"success":       false,
+				"error_message": "daemon gateway overloaded: " + reason,
+				"error_code":    ErrorCodeDaemonRoundTrip,
+			})
+			_ = msg.Respond(errResp)
 		}, func() {
 			defer span.End()
 			b.respondDaemonCommand(ctx, msg, userID, daemonID, &req)
@@ -569,14 +633,14 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 
 		// Off the callback goroutine: SendToolRequestSync blocks for the whole
 		// tool execution (up to 600s). See handleAsync.
-		b.handleAsync("tools.request.sync", msg, func() {
+		b.handleAsync(daemonKey(userID, daemonID), "tools.request.sync", msg, func(reason string) {
 			span.End()
 			errResp, _ := json.Marshal(&ToolExecutionResponse{
 				RequestID:    request.RequestID,
 				Success:      false,
 				IsError:      true,
-				Content:      "Daemon gateway is overloaded; too many tool requests in flight.",
-				ErrorMessage: "in-flight request budget exhausted",
+				Content:      "The daemon gateway is overloaded and did not run this tool call: " + reason + ".",
+				ErrorMessage: "in-flight request budget exhausted: " + reason,
 				ErrorCode:    ErrorCodeDaemonRoundTrip,
 			})
 			_ = msg.Respond(errResp)

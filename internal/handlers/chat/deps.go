@@ -123,11 +123,13 @@ type TriggerReads interface {
 }
 
 // ChatProjects lists, attaches and detaches the projects attached to a chat
-// beside its primary (chat_projects). store.ChatProjectExtStore satisfies it.
+// beside its primary (chat_projects), and copies them to a branch. Called with
+// a transaction's ctx, each joins it. store.ChatProjectExtStore satisfies it.
 type ChatProjects interface {
 	ListChatProjectsForChat(ctx context.Context, chatID string) ([]*core.ChatProject, error)
 	AttachChatProject(ctx context.Context, cp *core.ChatProject) error
 	DeleteChatProject(ctx context.Context, chatID, projectID string) error
+	CopyChatProjects(ctx context.Context, fromChatID, toChatID string) error
 }
 
 // Repository is everything the chat handlers read and write.
@@ -148,11 +150,6 @@ type Repository interface {
 	SetChatQueuedForMachine(ctx context.Context, chatID string, queued bool) (bool, error)
 	// MoveChatToProject moves an idle chat, with its plans, to another project.
 	MoveChatToProject(ctx context.Context, m db.ChatMove) (bool, error)
-	// A move detaches the destination and a branch copies the source's
-	// attachments, in their own transactions (chat_projects; the rest is
-	// Deps.ChatProjects).
-	DetachChatProject(ctx context.Context, chatID, projectID string) error
-	CopyChatProjects(ctx context.Context, fromChatID, toChatID string) error
 
 	// Threads and the workflows that run them.
 	ListThreadsByConversation(ctx context.Context, chatID string) ([]*db.Thread, error)

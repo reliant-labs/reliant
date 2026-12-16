@@ -41,8 +41,9 @@ import (
 // out of order with whatever the agent did next, and its answer has nobody to
 // go to.
 
-// DaemonReconnectGrace is how long after a daemon was last heard from a tool
-// call still waits for it to reconnect. A call never waits past last seen +
+// DaemonReconnectGrace is how long after a daemon was last heard from — or,
+// when later, after a gateway was heard dropping its stream (streamDrops) — a
+// tool call still waits for it to reconnect. A call never waits past that +
 // DaemonReconnectGrace, nor past its own deadline; a daemon away longer than
 // this (a laptop closed an hour ago) fails as fast as it always did, so the
 // workflow's daemon-offline pause (runtime.DaemonOfflinePauseGrace, 2m) and
@@ -190,6 +191,11 @@ func (r *NATSDaemonRouter) rideOutDisconnect(
 			seen := time.Now()
 			if outcome == dispatchUndelivered && !IsDaemonUpdating(err) {
 				seen = r.daemonLastSeen(ctx, userID, daemonID)
+				// A gateway notices a silent daemon only a sweep after its
+				// last word, so a drop heard since then restarts the grace.
+				if dropped := r.drops.droppedAt(daemonID); dropped.After(seen) {
+					seen = dropped
+				}
 			}
 			// A daemon draining for a restart is away for longer than a
 			// reconnect, by design: wait out its drain and restart
