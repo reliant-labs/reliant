@@ -97,10 +97,10 @@ export function createApp(deps: Deps): App {
 
     const n = p.pull_request.number;
     const sha = p.pull_request.head.sha;
-    // Only a share of pull requests is reviewed (PR_REVIEW_SAMPLE_PERCENT),
-    // chosen per pull request. The re-review label is someone asking for a
-    // review, so it is never sampled out. An /engine comment needs no check:
-    // it decides only runs that exist.
+    // Zero sampling disables every start path, including explicit re-reviews.
+    // An /engine comment can still decide runs that already exist.
+    if (config.samplePercent === 0) return ignored(delivery, "pull_request", "disabled");
+    // At nonzero sampling, an explicit re-review bypasses the sampling bucket.
     if (reason !== "re-review" && (await sampleBucket(repo, n)) >= config.samplePercent) {
       log({ kind: "skipped", why: "not sampled", delivery, repo, pr: n, reason });
       return new Response(null, { status: 204 });

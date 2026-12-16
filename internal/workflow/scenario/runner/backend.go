@@ -1452,8 +1452,18 @@ func budgetExhaustedMessage(elapsed time.Duration, loopIterations map[string]int
 	}
 	return msg + " — no loop was iterating, so this is not a non-terminating loop: the run was " +
 		"still working through its nodes when the budget ran out (an overloaded machine, or a " +
-		"node waiting on something the scenario never supplies)"
+		"node waiting on something the scenario never supplies) " + HostTimeBudgetMarker
 }
+
+// HostTimeBudgetMarker ends the message of a run its wall-clock budget cut off
+// while no loop was spinning: the host's time ran out, not (on its evidence) the
+// workflow. scripts/release-gate.sh treats a failed package whose output carries
+// it as it treats a timeout, rerunning the package once, alone: on 2026-12-15 one
+// load spike on the gate host (load 160-230) failed TestSecretsInAParallelLoop
+// this way and turned main red, while every package that timed out beside it
+// passed its rerun. A loop that never stops is not marked: it fails the same way
+// on any host.
+const HostTimeBudgetMarker = "[host-time-budget]"
 
 // stalledMessage is reported when the workflow went idle — no activity, timer
 // or signal pending that the environment could deliver — before finishing.

@@ -37,7 +37,7 @@ func TestReconcileProjectDaemonsRecordsForgeAppsOnConnect(t *testing.T) {
 		Path: "/tmp/older-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
 	for _, p := range []*db.Project{newer, older} {
 		require.NoError(t, repo.CreateProject(ctx, p))
-		require.NoError(t, repo.CreateRepo(ctx, &core.Repo{ID: uuid.NewString(), ProjectID: p.ID, Name: "api",
+		require.NoError(t, rowreads.Of(repo).CreateRepo(ctx, &core.Repo{ID: uuid.NewString(), ProjectID: p.ID, Name: "api",
 			RelativePath: "api", CreatedAt: now, UpdatedAt: now}))
 	}
 
@@ -55,7 +55,7 @@ func TestReconcileProjectDaemonsRecordsForgeAppsOnConnect(t *testing.T) {
 	_, _, err := reconcileProjectDaemons(ctx, reconcileStore{rowreads.WithRepo(repo), store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", check)
 	require.NoError(t, err)
 
-	apps, err := repo.ListRepoForgeAppsByProject(ctx, newer.ID)
+	apps, err := rowreads.Of(repo).ListRepoForgeAppsByProject(ctx, newer.ID)
 	require.NoError(t, err)
 	require.Len(t, apps, 1)
 	require.Equal(t, "api", apps[0].Name)
@@ -63,7 +63,7 @@ func TestReconcileProjectDaemonsRecordsForgeAppsOnConnect(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, repos[0].ForgeAppsScannedAt)
 
-	apps, err = repo.ListRepoForgeAppsByProject(ctx, older.ID)
+	apps, err = rowreads.Of(repo).ListRepoForgeAppsByProject(ctx, older.ID)
 	require.NoError(t, err)
 	require.Empty(t, apps)
 	repos, err = store.ListReposByProject(ctx, repo.ORM(), older.ID)

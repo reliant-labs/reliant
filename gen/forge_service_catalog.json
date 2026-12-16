@@ -656,6 +656,7 @@
         "RecordOnlyChecks",
         "RemoteExecutor",
         "RepoUpdateFeed",
+        "Retention",
         "RunLauncher",
         "RunLifecycle",
         "RunRetention",
@@ -9253,6 +9254,10 @@
               "kind": "map",
               "map_key_kind": "string",
               "map_value_kind": "string"
+            },
+            {
+              "name": "reliant_mints",
+              "kind": "bool"
             }
           ],
           "reliant.v1.IntegrationConnectionParam": [
@@ -15856,6 +15861,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ConnectionService/CreateReliantTokenConnection",
+          "name": "CreateReliantTokenConnection",
+          "input": "reliant.v1.CreateReliantTokenConnectionRequest",
+          "output": "reliant.v1.CreateReliantTokenConnectionResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ConnectionService/DecideConnectionGrantRequest",
           "name": "DecideConnectionGrantRequest",
           "input": "reliant.v1.DecideConnectionGrantRequestRequest",
@@ -16120,6 +16135,30 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "CreateApiKeyConnection saves a pasted API key or basic credential."
+          },
+          {
+            "Name": "CreateReliantTokenConnection",
+            "InputType": "CreateReliantTokenConnectionRequest",
+            "OutputType": "CreateReliantTokenConnectionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateReliantTokenConnectionRequest",
+            "OutputTypeFQ": "reliant.v1.CreateReliantTokenConnectionResponse",
+            "InputProtoFile": "reliant/v1/connection.proto",
+            "OutputProtoFile": "reliant/v1/connection.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "connection",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CreateReliantTokenConnection connects an integration whose credential is\na Reliant access token (its manifest's api_key.reliant_token: Reliant\nCloud) with nothing pasted. The server mints a token acting as the caller,\nin their default organization, with exactly the scopes the manifest\ndeclares (clipped to what they hold there; refused when nothing is left),\nseals it as the connection's credential, and revokes it when the\nconnection is deleted. The token is listed in Settings \u003e Access tokens as\n\"\u003cintegration\u003e connection: \u003cname\u003e\", where it can also be revoked. Only a\nperson signed in to the app may: a CLI login, an access token or a\ndaemon's credential is refused (PERMISSION_DENIED, reason\nperson_required). FAILED_PRECONDITION on a deployment without a control\nplane, which has no Reliant Cloud token to mint."
           },
           {
             "Name": "StartOAuth",
@@ -16536,6 +16575,31 @@
             }
           ],
           "CreateApiKeyConnectionResponse": [
+            {
+              "Name": "connection",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Connection"
+            }
+          ],
+          "CreateReliantTokenConnectionRequest": [
+            {
+              "Name": "integration_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "environment_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "CreateReliantTokenConnectionResponse": [
             {
               "Name": "connection",
               "ProtoType": "message",
@@ -17388,6 +17452,28 @@
               "type_name": "reliant.v1.Connection"
             }
           ],
+          "reliant.v1.CreateReliantTokenConnectionRequest": [
+            {
+              "name": "integration_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "environment_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.CreateReliantTokenConnectionResponse": [
+            {
+              "name": "connection",
+              "kind": "message",
+              "type_name": "reliant.v1.Connection"
+            }
+          ],
           "reliant.v1.DecideConnectionGrantRequestRequest": [
             {
               "name": "id",
@@ -17547,6 +17633,10 @@
               "kind": "map",
               "map_key_kind": "string",
               "map_value_kind": "string"
+            },
+            {
+              "name": "reliant_mints",
+              "kind": "bool"
             }
           ],
           "reliant.v1.IntegrationConnectionParam": [
@@ -18105,6 +18195,8 @@
           "reliant.v1.ConnectionGrantRequest": "reliant/v1/connection.proto",
           "reliant.v1.CreateApiKeyConnectionRequest": "reliant/v1/connection.proto",
           "reliant.v1.CreateApiKeyConnectionResponse": "reliant/v1/connection.proto",
+          "reliant.v1.CreateReliantTokenConnectionRequest": "reliant/v1/connection.proto",
+          "reliant.v1.CreateReliantTokenConnectionResponse": "reliant/v1/connection.proto",
           "reliant.v1.DecideConnectionGrantRequestRequest": "reliant/v1/connection.proto",
           "reliant.v1.DecideConnectionGrantRequestResponse": "reliant/v1/connection.proto",
           "reliant.v1.DeleteConnectionRequest": "reliant/v1/connection.proto",
@@ -20171,6 +20263,11 @@
             {
               "name": "update_available",
               "kind": "bool"
+            },
+            {
+              "name": "upgrade",
+              "kind": "message",
+              "type_name": "reliant.v1.DaemonUpgradeStatus"
             }
           ],
           "reliant.v1.DaemonProcessStats": [
@@ -20227,6 +20324,33 @@
               "name": "cgroup",
               "kind": "message",
               "type_name": "reliant.v1.DaemonCgroupStats"
+            }
+          ],
+          "reliant.v1.DaemonUpgradeStatus": [
+            {
+              "name": "state",
+              "kind": "enum",
+              "type_name": "reliant.v1.DaemonUpgradeState"
+            },
+            {
+              "name": "deadline_unix_ms",
+              "kind": "int64"
+            },
+            {
+              "name": "rollout_id",
+              "kind": "string"
+            },
+            {
+              "name": "target_version",
+              "kind": "string"
+            },
+            {
+              "name": "tool_calls_running",
+              "kind": "uint32"
+            },
+            {
+              "name": "detail",
+              "kind": "string"
             }
           ],
           "reliant.v1.DeleteMachinePoolRequest": [
@@ -21010,6 +21134,7 @@
           "reliant.v1.DaemonInfo": "reliant/v1/daemon_registry.proto",
           "reliant.v1.DaemonProcessStats": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DaemonResourceStats": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.DaemonUpgradeStatus": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DeleteMachinePoolRequest": "reliant/v1/daemon_registry.proto",
           "reliant.v1.DeleteMachinePoolResponse": "reliant/v1/daemon_registry.proto",
           "reliant.v1.DiscoveredProject": "reliant/v1/tools_daemon.proto",
@@ -21071,6 +21196,15 @@
             "DAEMON_STATUS_SUSPENDED",
             "DAEMON_STATUS_FAILED"
           ],
+          "reliant.v1.DaemonUpgradeState": [
+            "DAEMON_UPGRADE_STATE_UNSPECIFIED",
+            "DAEMON_UPGRADE_STATE_CURRENT",
+            "DAEMON_UPGRADE_STATE_UPDATING",
+            "DAEMON_UPGRADE_STATE_DRAINED",
+            "DAEMON_UPGRADE_STATE_AWAITING_OWNER",
+            "DAEMON_UPGRADE_STATE_FAILED",
+            "DAEMON_UPGRADE_STATE_STAGED"
+          ],
           "reliant.v1.DiskGuardState": [
             "DISK_GUARD_STATE_UNSPECIFIED",
             "DISK_GUARD_STATE_RECLAIMING",
@@ -21101,6 +21235,15 @@
             5,
             6
           ],
+          "reliant.v1.DaemonUpgradeState": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
           "reliant.v1.DiskGuardState": [
             0,
             1,
@@ -21120,6 +21263,10 @@
           "reliant.v1.DaemonStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "DaemonStatus"
+          },
+          "reliant.v1.DaemonUpgradeState": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "DaemonUpgradeState"
           },
           "reliant.v1.DiskGuardState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -59701,6 +59848,10 @@
               "name": "hosted",
               "kind": "message",
               "type_name": "reliant.v1.HostedApp"
+            },
+            {
+              "name": "owns",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectAppDeletion": [
@@ -75625,6 +75776,12 @@
             {
               "name": "handler_elapsed_ms",
               "kind": "int64"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.DaemonHeartbeat": [
@@ -76541,6 +76698,12 @@
             {
               "name": "new_only",
               "kind": "bool"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.ProcessOutputUnsubscribeMessage": [
@@ -77041,6 +77204,12 @@
             {
               "name": "data",
               "kind": "bytes"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalOutputMessage": [
@@ -77057,6 +77226,12 @@
             {
               "name": "session_id",
               "kind": "string"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalResizeMessage": [
@@ -77071,6 +77246,12 @@
             {
               "name": "rows",
               "kind": "uint32"
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.TerminalSessionEvent": [
@@ -77186,6 +77367,12 @@
               "kind": "message",
               "type_name": "reliant.v1.ToolResponseMedia",
               "repeated": true
+            },
+            {
+              "name": "trace_context",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.ToolResponseMedia": [
@@ -84153,6 +84340,10 @@
             {
               "name": "thought_signature",
               "kind": "string"
+            },
+            {
+              "name": "advertised_group_folder",
+              "kind": "string"
             }
           ],
           "reliant.v1.ToolCapabilities": [
@@ -90303,6 +90494,35 @@
       "implementation_candidates": []
     },
     {
+      "id": "Retention",
+      "name": "Retention",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/retention.Service",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/retention.MockService",
+          "source": {
+            "path": "internal/retention/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/retention.service",
+          "source": {
+            "path": "internal/retention/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "Run",
       "name": "Run",
       "kind": "component",
@@ -91355,6 +91575,19 @@
     },
     {
       "consumer": "APIConnections",
+      "field": "Tokens",
+      "interface": "github.com/reliant-labs/reliant/internal/tokenauthority.Authority",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "APIConnections",
       "field": "Vault",
       "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
       "methods": [],
@@ -91422,7 +91655,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -91731,7 +91963,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Backoff",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -91747,6 +91978,17 @@
       "candidates": [
         "Database"
       ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "ChatProjects",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ChatProjects",
+      "methods": [],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -92245,9 +92487,7 @@
       "field": "Projects",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/coverage_source.Projects",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -93496,6 +93736,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "LedgerRetention",
+      "field": "Retention",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Service",
+      "methods": [],
+      "candidates": [
+        "Retention"
+      ],
+      "providers": [
+        "Retention"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Llmusage",
       "field": "Ledger",
       "interface": "github.com/reliant-labs/reliant/internal/llmusage.Ledger",
@@ -93896,7 +94149,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -94105,6 +94357,17 @@
     },
     {
       "consumer": "Pipeline",
+      "field": "Queue",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/pipeline.PipelineQueueExtStore",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Pipeline",
       "field": "Store",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/pipeline.Store",
       "methods": [],
@@ -94265,6 +94528,15 @@
         "Projectappdelete"
       ],
       "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Project",
+      "field": "AppLinks",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.HostedAppLinks",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Project",
@@ -94941,6 +95213,60 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Retention",
+      "field": "ChatUpdates",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.ChatUpdates",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "Cursors",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Cursors",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "Observations",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Observations",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "RunLogs",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.RunLogs",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "StartKeys",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.StartKeys",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Retention",
+      "field": "Steps",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Steps",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
       "consumer": "Run",
       "field": "ChatRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/run.ChatRows",
@@ -95069,11 +95395,23 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
         "Providerbackoff"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunRetention",
+      "field": "Retention",
+      "interface": "github.com/reliant-labs/reliant/internal/retention.Service",
+      "methods": [],
+      "candidates": [
+        "Retention"
+      ],
+      "providers": [
+        "Retention"
       ],
       "resolution": "composition_expression"
     },
@@ -96758,7 +97096,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -96913,7 +97250,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Providerbackoff"
       ],
       "providers": [
@@ -97855,6 +98191,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Project.AppLinks",
+      "source": {
+        "path": "internal/handlers/project/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Project.Detachments",
       "source": {
         "path": "internal/handlers/project/service.go",
@@ -97994,6 +98338,54 @@
       "component": "Question.Refetch",
       "source": {
         "path": "internal/handlers/question/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.ChatUpdates",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.Cursors",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.Observations",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.RunLogs",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.StartKeys",
+      "source": {
+        "path": "internal/retention/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Retention.Steps",
+      "source": {
+        "path": "internal/retention/service.go",
         "symbol": "New"
       }
     },

@@ -26,7 +26,7 @@ func (f *orgMachinesFixture) nestedSetUp(t *testing.T, ctx context.Context, proj
 	t.Helper()
 	remote := "https://github.com/acme/forge"
 	forge := &core.Repo{ID: uuid.NewString(), ProjectID: project.ID, Name: "forge", RelativePath: "forge", RemoteURL: &remote, CreatedAt: fixedNow, UpdatedAt: fixedNow}
-	require.NoError(t, f.repo.CreateRepo(ctx, forge))
+	require.NoError(t, rowreads.Of(f.repo).CreateRepo(ctx, forge))
 	require.NoError(t, f.repo.UpsertQueuedProjectDaemon(ctx, project.ID, machine, f.path, nil, "clone:"+uuid.NewString(), []string{forge.ID}))
 	return forge
 }

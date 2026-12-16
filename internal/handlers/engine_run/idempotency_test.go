@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
@@ -72,7 +74,8 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 
 	req := func() *pb.StartRunRequest {
 		return &pb.StartRunRequest{
-			Workflow: "builtin://agent", EndUser: "cust-1",
+			Workflow: "triage", EndUser: "cust-1",
+			Compute:  &pb.Compute{Target: &pb.Compute_NoMachine{NoMachine: true}},
 			Metadata: map[string]string{"ticket": "T-9"}, IdempotencyKey: proto.String("start-T-9"),
 		}
 	}
@@ -86,10 +89,12 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 	require.Equal(t, int32(1), started.Load(), "nothing starts twice")
 
 	for name, mutate := range map[string]func(*pb.StartRunRequest){
-		"another end user":  func(r *pb.StartRunRequest) { r.EndUser = "cust-2" },
-		"other metadata":    func(r *pb.StartRunRequest) { r.Metadata["ticket"] = "T-10" },
-		"another workflow":  func(r *pb.StartRunRequest) { r.Workflow = "builtin://other" },
-		"different compute": func(r *pb.StartRunRequest) { r.Compute = &pb.Compute{Target: &pb.Compute_NoMachine{NoMachine: true}} },
+		"another end user": func(r *pb.StartRunRequest) { r.EndUser = "cust-2" },
+		"other metadata":   func(r *pb.StartRunRequest) { r.Metadata["ticket"] = "T-10" },
+		"another workflow": func(r *pb.StartRunRequest) { r.Workflow = "builtin://other" },
+		"different compute": func(r *pb.StartRunRequest) {
+			r.Compute = &pb.Compute{Target: &pb.Compute_DaemonId{DaemonId: "other-daemon"}}
+		},
 	} {
 		r := req()
 		mutate(r)
@@ -135,4 +140,24 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 	topped, err := c.StartRun(ctx, connect.NewRequest(fresh))
 	require.NoError(t, err, "the refused start's key was released")
 	require.Equal(t, "run-idem-3", topped.Msg.GetRun().GetId())
+<<<<<<< HEAD
+=======
+
+	for _, resolve := range []func(context.Context, string, string, string) (*workflowcatalog.Resolved, error){
+		func(context.Context, string, string, string) (*workflowcatalog.Resolved, error) {
+			return nil, svcerr.NotFound("workflow deprecated")
+		},
+		func(context.Context, string, string, string) (*workflowcatalog.Resolved, error) {
+			return &workflowcatalog.Resolved{Name: "triage", RootRef: "triage", MachineRequirements: []string{"shell"}}, nil
+		},
+	} {
+		f.catalog.ResolveFunc = resolve
+		calls := len(f.catalog.ResolveCalls())
+		replayed, err := c.StartRun(ctx, connect.NewRequest(req()))
+		require.NoError(t, err, "catalog changes cannot invalidate an accepted start")
+		require.Equal(t, first.Msg.GetRun().GetId(), replayed.Msg.GetRun().GetId())
+		require.Len(t, f.catalog.ResolveCalls(), calls, "replay never prepares a new start")
+		require.Equal(t, int32(3), started.Load())
+	}
+>>>>>>> refs/remotes/origin/main
 }

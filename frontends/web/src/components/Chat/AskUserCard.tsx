@@ -50,6 +50,7 @@ import { toast } from "sonner";
 import { answerQuestion, useAsyncQuestions, type QuestionInfo } from "@/hooks/question-queries";
 import { cn } from "@/lib/utils";
 import { LinkifiedText } from "./LinkifiedText";
+import { SafeMarkdown } from "./SafeMarkdown";
 import { QuestionPrompt, type QuestionAnswer } from "./QuestionPrompt";
 import { TaskPrompt } from "./TaskPrompt";
 import {
@@ -201,8 +202,8 @@ function AskUserCardComponent({ chatId, toolCallId, input, finished = false }: A
     <ul className="mt-2 space-y-1" data-testid={testId}>
       {items ? (
         items.map((item, i) => (
-          <li key={i} className={itemClassName}>
-            <LinkifiedText text={item.question} />
+          <li key={i} className={cn("break-words", itemClassName)}>
+            <SafeMarkdown text={item.question} />
           </li>
         ))
       ) : (
@@ -375,7 +376,7 @@ function AskUserCardComponent({ chatId, toolCallId, input, finished = false }: A
                 )}
                 {line.question && (
                   <span className="text-muted-foreground">
-                    <LinkifiedText text={line.question} />{" "}
+                    <SafeMarkdown text={line.question} inline />{" "}
                   </span>
                 )}
                 <span className="text-foreground">

@@ -90,6 +90,11 @@ type StepExecutor struct {
 	// cancelled, until that node is re-dispatched to settle its batch
 	// (noteInterruptedTurn, interrupt_settle.go).
 	interruptedTurns map[string]bool
+	// unsettledRuns maps a run node to the request ids of its dispatches that
+	// ended with no verdict or were stopped, newest first, until it gets one
+	// (noteRunDispatch, run_redispatch.go): its next dispatch settles the
+	// commands they may have left running instead of starting a second.
+	unsettledRuns map[string]runDispatchLists
 }
 
 // WithAskUserHandoff lets this executor's execute_tools batches park their
@@ -291,6 +296,9 @@ type RunningStep struct {
 	// ProviderPinsKey identifies the dispatch routing epoch; an old in-flight
 	// call completing after a switch must not acknowledge the new cleanup.
 	ProviderPinsKey string
+	// RunRequestID is the id a run step's command was sent under, when the
+	// workflow minted it (run_redispatch.go).
+	RunRequestID string
 }
 
 func (e *StepExecutor) providerPinsKey() string {
@@ -394,6 +402,7 @@ func (e *StepExecutor) Start(triggeredStep *core.TriggeredNode) *RunningStep {
 	var future workflow.Future
 	var activityName string
 	saveDelegated := false
+	runRequestID := ""
 
 	// Delta identity: mint the assistant message id BEFORE dispatching a
 	// call_llm activity so retries re-stream under the same id. Gated on
@@ -472,7 +481,7 @@ func (e *StepExecutor) Start(triggeredStep *core.TriggeredNode) *RunningStep {
 		activityName = "InlineWorkflowError"
 
 	case model.NodeTypeRun:
-		future, activityName, saveDelegated = e.startRun(node, evalResult)
+		future, activityName, saveDelegated, runRequestID = e.startRun(node, evalResult)
 
 	case model.NodeTypeApproval:
 		// NOTE: approval nodes are now handled inline by InlineWorkflowExecutor.
@@ -514,6 +523,7 @@ func (e *StepExecutor) Start(triggeredStep *core.TriggeredNode) *RunningStep {
 		ThreadInterruptEpoch:  threadInterruptEpoch,
 		SaveDelegated:         saveDelegated,
 		ProviderPinsKey:       e.providerPinsKey(),
+		RunRequestID:          runRequestID,
 	}
 	if (activityName == "CallLLM" || activityName == "Compact") && e.pauseCtrl.activeManualFallback(e.ctx, e.GetThread()) {
 		// This dispatch did not use or clean up the saved provider's pins.
@@ -548,6 +558,13 @@ func (e *StepExecutor) HandleCompletion(running *RunningStep) *StepEvent {
 	if stepEvent != nil && !activityFailed && running.ActivityName != computeActivityName {
 		reportNodeExecution(e.ctx, e.execContext, joinNodePath(e.nodePathPrefix, running.StepID), running.Node.GetType())
 	}
+	var activityErr error
+	if activityFailed {
+		activityErr = stepEvent.Error
+	}
+	defer func() {
+		e.noteRunDispatch(running, activityErr, stepEvent != nil && stepEvent.Error == nil)
+	}()
 	if machine, _, _ := machineStepTools(running.Node.GetType(), nil); machine {
 		e.pauseCtrl.MachineStepDone(e.ctx, e.daemonSelector(running.Node))
 	}
@@ -1151,7 +1168,7 @@ func (e *StepExecutor) runDaemonSelector(node *reliantv1.Node) map[string]interf
 }
 
 // startRun starts a run (shell command) activity.
-func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node) (workflow.Future, string, bool) {
+func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node) (workflow.Future, string, bool, string) {
 	runArgs, _ := model.NodeArgsAsMap(evalResult)
 	runInputs := copyMap(runArgs)
 	runInputs["command"] = model.NodeCommand(evalResult)
@@ -1187,6 +1204,10 @@ func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node
 	if sel := e.runDaemonSelector(node); sel != nil {
 		runInputs["daemon_selector"] = sel
 	}
+	// The id this dispatch's command goes under, and the commands the node's
+	// earlier dispatches may have left running, to settle first
+	// (run_redispatch.go).
+	requestID, activityID := e.runDispatchInputs(node.GetId(), runInputs)
 
 	logging.Debug("[StepExecutor] startRun",
 		"stepID", node.GetId(),
@@ -1215,8 +1236,14 @@ func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node
 	} else if timeout, ok := nodeTimeout(node); ok {
 		runInputs["timeout"] = int(timeout / time.Millisecond)
 	}
-	future := workflow.ExecuteActivity(e.activityOptionsWithSlack(node, types.RunStepMachineWaitBudget+types.RunStepSendOverhead), "ExecuteRunStep", runInputs)
-	return future, "ExecuteRunStep", saveReq != nil
+	actCtx := e.activityOptionsWithSlack(node, types.RunStepMachineWaitBudget+types.RunStepSendOverhead)
+	if activityID != "" {
+		opts := workflow.GetActivityOptions(actCtx)
+		opts.ActivityID = activityID
+		actCtx = workflow.WithActivityOptions(actCtx, opts)
+	}
+	future := workflow.ExecuteActivity(actCtx, "ExecuteRunStep", runInputs)
+	return future, "ExecuteRunStep", saveReq != nil, requestID
 }
 
 // nodeTimeout is the node's own `timeout`, when it sets a positive one.
@@ -1583,6 +1610,8 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 	if e.execContext != nil && e.execContext.UserJWT != "" {
 		rtx.UserJWT = e.execContext.UserJWT
 	}
+	// Or the newer one the owner has handed the run since (run_session.go).
+	rtx.UserJWT = runSessionFrom(e.ctx).newest(rtx.UserJWT)
 
 	// Daemon selector: node-level override takes priority over workflow-level default
 	if ds := e.daemonSelector(node); ds != nil {

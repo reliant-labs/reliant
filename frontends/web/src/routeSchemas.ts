@@ -717,6 +717,14 @@ export const forgeConsoleSearchSchema = z.object({
   env: envScopeParam,
 });
 
+/**
+ * Usage: the scope, and `period` (this month by default), kept so a link
+ * from the earlier several-projects Usage page still parses.
+ */
+export const forgeConsoleUsageSearchSchema = forgeConsoleSearchSchema.extend({
+  period: z.enum(["month", "last-month", "30d", "90d"]).optional().catch(undefined),
+});
+
 /** Environments: the scope, and `show=previews` (Deployments › Previews, U6e) for the preview environments alone. */
 export const forgeConsoleEnvironmentsSearchSchema = forgeConsoleSearchSchema.extend({
   show: z.enum(["previews"]).optional().catch(undefined),

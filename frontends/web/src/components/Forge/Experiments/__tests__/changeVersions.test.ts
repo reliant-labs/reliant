@@ -18,6 +18,7 @@ function change(overrides: Partial<Change> = {}): Change {
     id: "chg-1",
     orgId: "org-1",
     environmentId: "env-prod",
+    project: "shop",
     key: "hero-copy",
     description: "",
     mode: "off",

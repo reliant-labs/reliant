@@ -381,7 +381,7 @@ func (r *Reconciler) closeBackgroundedCall(ctx context.Context, stats *passStats
 		return false
 	}
 
-	if err := r.repo.EmitToolCallUpdate(ctx, call.ChatID, db.ToolCallUpdate{
+	if err := db.EmitToolCallUpdate(ctx, r.repo, call.ChatID, db.ToolCallUpdate{
 		ToolCallID:  call.ToolCallID,
 		ToolName:    call.ToolName,
 		Status:      db.ToolCallStatus(toolCallStatusEventName(status)),
@@ -438,7 +438,7 @@ func keys[V any](m map[string]V) []string {
 // machine activity. *daemonstate.Publisher is one; declared here, at the
 // consumer.
 type HeldRunActivity interface {
-	Activity(daemonID, userID, daemonType, reason string)
+	Activity(ctx context.Context, daemonID, userID, daemonType, reason string)
 }
 
 // UsageLimitHolds says which chats have a thread parked on a provider usage
@@ -512,7 +512,7 @@ func (r *Reconciler) reassertHeldRunWork(ctx context.Context, userID, daemonID, 
 	if len(held) == 0 {
 		return
 	}
-	h.pub.Activity(daemonID, userID, daemonType, daemonactivity.ReasonHeldRunBackgroundWork)
+	h.pub.Activity(ctx, daemonID, userID, daemonType, daemonactivity.ReasonHeldRunBackgroundWork)
 	logging.DebugContext(ctx, "[Reconciler] Held run's background work keeps its machine awake",
 		"daemonID", daemonID, "chats", held)
 }

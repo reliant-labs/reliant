@@ -28,8 +28,8 @@ inputs:
   free-disk:
     description: >-
       Delete the runner's preinstalled toolchains this repo never uses, for the gates' compiles:
-      "true" waits for it (~100s); "background" starts it and moves on (the merge queue's
-      five-minute budget), so the space frees while the caches restore
+      "true" waits for it (~100s); "background" starts it and moves on, so the space frees
+      while the caches restore
     default: "false"
   buf:
     description: Put go.mod's buf on PATH (forge lint's buf-lint lane refuses to run without it)
@@ -61,7 +61,7 @@ runs:
     # the way.
     #
     # ONLY WHEN THE DISK NEEDS IT. The ubuntu-26.04 runners have a 145 GB root
-    # with 88 GB free before anything is deleted (every merge-queue and
+    # with 88 GB free before anything is deleted (every merge-gate and
     # release-gate run of 2026-11-09/10), twice what the gates ran in after the
     # deletion on the old ~14 GB-free image (~44 GB). There the rm took ~110s
     # of each release-gate part's setup for space nobody used, so it now runs
@@ -171,7 +171,7 @@ runs:
       shell: bash
       run: echo "embedded_pg=$(sed -n 's|^[[:space:]]*github.com/fergusstrange/embedded-postgres \(v[^[:space:]]*\).*|\1|p' go.mod)" >> "$GITHUB_OUTPUT"
 
-    # SELF-HOSTED (the cicd merge-queue runners, merge-queue.yml): no restore.
+    # SELF-HOSTED (the cicd runners): no restore.
     # Each repository's runners share one GOMODCACHE and GOCACHE on the
     # machine (set in the runner units, under /srv/gha/cache/<repo>), which
     # stay warm across jobs; extracting these multi-GB archives there took 8+
@@ -253,7 +253,7 @@ runs:
         path: ~/.cache/ci-tools/buf-${{ steps.buf.outputs.version }}
         key: ci-tool-buf-${{ steps.buf.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
 
-    # The merge queue's `golangci (changed)` job (merge-queue.yml). The version
+    # ci.yml's `golangci (changed)` job. The version
     # is the pinned forge's templates.GolangciLintVersion, the release forge
     # lint requires in the release gate, read from that module's source so the
     # two can never disagree; a forge that moved the constant fails this step
@@ -348,7 +348,7 @@ runs:
           tar -xzf "${RUNNER_TEMP}/rg.tgz" -C "${RUNNER_TEMP}" "${f}/rg"
           install -m 0755 "${RUNNER_TEMP}/${f}/rg" "$d/rg"
         fi
-        # The cicd self-hosted runners (merge-queue.yml) have no sudo and a
+        # The cicd self-hosted runners have no sudo and a
         # read-only /usr: there the pinned rg goes on PATH instead
         # (internal/fileutil finds it with exec.LookPath).
         # TestSetupRipgrepOnSelfHostedRunners holds both branches.

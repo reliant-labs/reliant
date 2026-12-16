@@ -140,6 +140,8 @@ func (b *broker) mintBot(ctx context.Context, ownerUserID, orgID, connID string,
 		owner:      tok.ActingForLogin,
 		bot:        tok.BotLogin,
 		automation: req.Automation,
+		repoOwner:  owner,
+		repoName:   repo,
 	}, nil
 }
 
@@ -189,6 +191,9 @@ var actionPermissions = map[string]map[string]string{
 	// A release tags a commit and publishes notes: contents alone.
 	"release.create": {"contents": "write"},
 	"release.update": {"contents": "write"},
+	// A branch and a file commit write the repository's contents alone.
+	"ref.create":  {"contents": "write"},
+	"content.put": {"contents": "write"},
 	// git_publish's push (writeledger.GitPushAction): a branch is contents.
 	"git.push": {"contents": "write"},
 	// Reads. An automation acting as the bot reads as its owner, so only a
@@ -214,9 +219,21 @@ type botCredential struct {
 	owner      string
 	bot        string
 	automation string
+	// repoOwner and repoName are the one repository the token was minted
+	// for (targetRepo).
+	repoOwner, repoName string
 }
 
-var _ httpaction.Attributing = (*botCredential)(nil)
+var (
+	_ httpaction.Attributing      = (*botCredential)(nil)
+	_ httpaction.RepositoryScoped = (*botCredential)(nil)
+)
+
+// ScopedRepository implements httpaction.RepositoryScoped: an installation
+// token is good for the one repository it was minted for, which is what lets
+// a server-side repository content write (httpaction's repoContentWrites,
+// owner decision c669496f, 2026-12-15) be sent with it.
+func (c *botCredential) ScopedRepository() (owner, repo string) { return c.repoOwner, c.repoName }
 
 // ConnectionID reports the App identity, so a result and an audit say which
 // credential spoke.

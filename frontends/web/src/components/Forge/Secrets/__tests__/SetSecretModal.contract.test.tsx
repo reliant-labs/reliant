@@ -123,6 +123,36 @@ describe("refusals happen before the round trip", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it("refuses an offered name the store cannot key on, in a sentence rather than a regex", async () => {
+    // A Kubernetes Secret name (a forge.ExternalSecret such as cert-manager's
+    // token) offered for an update. The store would refuse it with
+    // "name must match ^[A-Za-z_][A-Za-z0-9_]*$"; the form says why first.
+    const onSubmit = vi.fn();
+    render(
+      <SetSecretModal {...props({ existing: { name: "cloudflare-api-token", currentVersion: 0 }, onSubmit })} />
+    );
+
+    const error = screen.getByTestId("set-secret-name-error");
+    expect(error.textContent).toMatch(/cloudflare-api-token.*cannot be stored here/);
+    expect(error.textContent).toMatch(/letters, digits and underscores/);
+    expect(error.textContent).not.toMatch(/\^\[/);
+
+    await userEvent.type(valueField(), "x");
+    expect(screen.getByTestId("set-secret-submit")).toBeDisabled();
+    fireEvent.submit(screen.getByTestId("set-secret-form"));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("lets an update through for any name the store accepts", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<SetSecretModal {...props({ existing: { name: "stripe_key", currentVersion: 2 }, onSubmit })} />);
+
+    expect(screen.queryByTestId("set-secret-name-error")).toBeNull();
+    await userEvent.type(valueField(), "x");
+    await userEvent.click(screen.getByTestId("set-secret-submit"));
+    expect(onSubmit).toHaveBeenCalledWith({ name: "stripe_key", value: "x", cas: 2 });
+  });
+
   it("will not submit an empty value", async () => {
     const onSubmit = vi.fn();
     render(<SetSecretModal {...props({ onSubmit })} />);

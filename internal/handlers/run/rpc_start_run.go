@@ -116,6 +116,15 @@ func (s *Service) start(
 			return nil, err
 		}
 	}
+	if opts.Prepare != nil {
+		prepared, workflow, err := opts.Prepare(ctx, opts)
+		if err != nil {
+			return nil, err
+		}
+		opts = prepared
+		msg = proto.Clone(msg).(*reliantv1.StartRunRequest)
+		msg.Workflow = workflow
+	}
 	admission, err := s.admitStart(ctx)
 	if err != nil {
 		return nil, err

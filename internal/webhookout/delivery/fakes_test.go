@@ -155,7 +155,11 @@ func (m *memStore) RecordWebhookDeliveryAttempt(_ context.Context, a core.Webhoo
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	d, ok := m.deliveries[a.DeliveryID]
+<<<<<<< HEAD
 	if !ok {
+=======
+	if !ok || d.DispatchGeneration != a.DispatchGeneration || d.Status != core.WebhookDeliveryPending {
+>>>>>>> refs/remotes/origin/main
 		return 0, core.ErrWebhookDeliveryNotFound
 	}
 	d.Attempts++
@@ -180,6 +184,43 @@ func (m *memStore) FailWebhookDelivery(_ context.Context, id, reason string, _ t
 	return nil
 }
 
+<<<<<<< HEAD
+=======
+func (m *memStore) ListWebhookDispatches(_ context.Context, limit int) ([]*core.WebhookDelivery, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []*core.WebhookDelivery
+	for _, d := range m.deliveries {
+		if d.DispatchPending && len(out) < limit {
+			cp := *d
+			out = append(out, &cp)
+		}
+	}
+	return out, nil
+}
+
+func (m *memStore) AckWebhookDispatch(_ context.Context, id string, generation int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if d := m.deliveries[id]; d != nil && d.DispatchGeneration == generation {
+		d.DispatchPending = false
+	}
+	return nil
+}
+
+func (m *memStore) FailWebhookDeliveryGeneration(_ context.Context, id string, generation int64, reason string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if d := m.deliveries[id]; d != nil && d.DispatchGeneration == generation && d.Status == core.WebhookDeliveryPending {
+		d.Status, d.CompletedAt = core.WebhookDeliveryFailed, &at
+		if reason != "" {
+			d.LastError = reason
+		}
+	}
+	return nil
+}
+
+>>>>>>> refs/remotes/origin/main
 func (m *memStore) LoadRunLogEvent(_ context.Context, run string, seq int64) (*core.RunLogEvent, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

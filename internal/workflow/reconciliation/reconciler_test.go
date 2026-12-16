@@ -378,13 +378,6 @@ func (m *mockRepo) GetDaemon(_ context.Context, id string) (*db.Daemon, error) {
 	return nil, svcerr.NotFound("record")
 }
 
-func (m *mockRepo) EmitToolCallUpdate(_ context.Context, _ string, update db.ToolCallUpdate) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.emittedToolCallUpdates = append(m.emittedToolCallUpdates, update)
-	return nil
-}
-
 type savedMessage struct {
 	chatID, thread, content string
 	role                    int32

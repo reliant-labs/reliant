@@ -47,6 +47,13 @@ var (
 	// ErrConnectionNameTaken: the user already has a connection with that name
 	// for the integration.
 	ErrConnectionNameTaken = svcerr.AlreadyExists("connection name already in use")
+	// ErrConnectionPinnedNotDefault: a connection with allowed hosts is used
+	// only where a step names it, so it is never an integration's default.
+	ErrConnectionPinnedNotDefault = svcerr.FailedPrecondition("a connection with allowed hosts is used only where a step names it")
+	// ErrGrantsModeNeedsPastedKey: only an api_key or basic connection may be
+	// grants-mode. An OAuth connection's refreshes are not audited, so it must
+	// never be one.
+	ErrGrantsModeNeedsPastedKey = svcerr.FailedPrecondition("only an api_key or basic connection can be created with grants access")
 	// ErrOAuthFlowInvalid: unknown, expired, or already-consumed OAuth state.
 	ErrOAuthFlowInvalid = svcerr.FailedPrecondition("oauth flow is invalid, expired or already used")
 	// ErrGenerationConflict: a secret was rewritten since it was read.
@@ -81,7 +88,12 @@ type Connection struct {
 	AllowedHosts []string
 	// AccessMode is ConnectionAccessOwner or ConnectionAccessGrants. Set at
 	// creation, never updated.
-	AccessMode      string
+	AccessMode string
+	// MintedTokenID is the access token Reliant minted to be this
+	// connection's credential (CreateReliantTokenConnection), revoked when
+	// the connection is deleted. Nil when the user supplied the credential.
+	// An id at the token authority, never a secret.
+	MintedTokenID   *string
 	Status          string
 	StatusReason    *string
 	IsDefault       bool

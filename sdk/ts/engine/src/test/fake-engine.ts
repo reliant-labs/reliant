@@ -5,7 +5,11 @@
 // transport (headers, JSON, the event stream's envelopes, error metadata)
 // runs as it does against the real API.
 
+<<<<<<< HEAD
 import { create, type JsonObject, type MessageInitShape } from "@bufbuild/protobuf";
+=======
+import { create, type JsonObject } from "@bufbuild/protobuf";
+>>>>>>> refs/remotes/origin/main
 import { timestampFromDate, timestampNow, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createConnectRouter, type ConnectRouter } from "@connectrpc/connect";
 import { createFetchHandler } from "@connectrpc/connect/protocol";
@@ -126,6 +130,7 @@ export class FakeEngine {
   runScript: ScriptedEvent[] = DEFAULT_RUN_SCRIPT;
   /** The stream script each new run gets. */
   defaultStreamScript: StreamScript = {};
+<<<<<<< HEAD
   /** The rows GetUsage answers with (for any grouping), paged by its page_size. */
   usageRows: MessageInitShape<typeof UsageRowSchema>[] = [
     {
@@ -137,6 +142,8 @@ export class FakeEngine {
       totalCostUsdNanos: 5_200_000n,
     },
   ];
+=======
+>>>>>>> refs/remotes/origin/main
   private readonly failures = new Map<string, ConnectError[]>();
   private readonly runKeys = new Map<string, { body: string; runId: string }>();
   private readonly publishKeys = new Map<string, { body: string; version: WorkflowVersion }>();
@@ -658,12 +665,27 @@ export class FakeEngine {
     router.service(EngineUsageService, {
       getUsage(req) {
         fake.takeFailure("GetUsage");
+<<<<<<< HEAD
         if (req.groupBy.length === 0) return { rows: [], nextPageToken: "" };
         const start = req.pageToken ? Number(req.pageToken) : 0;
         const size = req.pageSize || 50;
         return {
           rows: fake.usageRows.slice(start, start + size).map((r) => create(UsageRowSchema, r)),
           nextPageToken: start + size < fake.usageRows.length ? String(start + size) : "",
+=======
+        return {
+          rows: [
+            create(UsageRowSchema, {
+              endUser: "cust_8812",
+              llmCalls: 3n,
+              llmCostUsdNanos: 4_200_000n,
+              nodeExecutions: 2n,
+              nodeExecutionCostUsdNanos: 1_000_000n,
+              totalCostUsdNanos: 5_200_000n,
+            }),
+          ].filter(() => req.groupBy.length > 0),
+          nextPageToken: "",
+>>>>>>> refs/remotes/origin/main
         };
       },
       async *exportUsage() {

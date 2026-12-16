@@ -507,6 +507,21 @@ type RepoForgeApp struct {
 	Name string `json:"name"`
 }
 
+// ProjectHostedAppLink is a hosted app's owning link to a project
+// (project_hosted_apps): the app (OrgID, AppName) belongs to ProjectID. Read
+// only while valid, i.e. the project is in OrgID.
+type ProjectHostedAppLink struct {
+	ProjectID string
+	OrgID     string
+	AppName   string
+	// HostedAppID is control-plane's app id; "" when the v1 route wrote it.
+	HostedAppID string
+	// LinkedBy is how: "checkout", "remote", "name" or "created".
+	LinkedBy string
+	// CreatedProject: the project was made for this app.
+	CreatedProject bool
+}
+
 // ProjectFilters contains options for filtering projects.
 // ProjectKindEngineApp is Project.Kind for a Reliant Engine app's hidden app
 // project (dev-docs/design/reliant-engine.md §11, slice 1).
@@ -519,6 +534,8 @@ type ProjectFilters struct {
 	Org    *OrgScope
 	Limit  int
 	Offset int
+	// All reads every matching project in one snapshot, ignoring Limit and Offset.
+	All bool
 }
 
 // OrgScope narrows a list to one organization's rows.

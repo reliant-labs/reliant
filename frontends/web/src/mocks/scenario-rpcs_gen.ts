@@ -191,12 +191,13 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.ConnectionService
-  // forge:hash=2e21e0767bda59655b5b7a17b0d065ed7a39b3ed9c95d6cab1b101566554eb1a
+  // forge:hash=c25d6cba0c8217fc0941bc9f017805df0f71653288d7dd67aace4caf68e9259e
   & {
     "reliant.v1.ConnectionService/ListIntegrations"?: (req: import("@/gen/reliant/v1/connection_pb").ListIntegrationsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").ListIntegrationsResponseSchema>>;
     "reliant.v1.ConnectionService/ListConnections"?: (req: import("@/gen/reliant/v1/connection_pb").ListConnectionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").ListConnectionsResponseSchema>>;
     "reliant.v1.ConnectionService/GetConnection"?: (req: import("@/gen/reliant/v1/connection_pb").GetConnectionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").GetConnectionResponseSchema>>;
     "reliant.v1.ConnectionService/CreateApiKeyConnection"?: (req: import("@/gen/reliant/v1/connection_pb").CreateApiKeyConnectionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").CreateApiKeyConnectionResponseSchema>>;
+    "reliant.v1.ConnectionService/CreateReliantTokenConnection"?: (req: import("@/gen/reliant/v1/connection_pb").CreateReliantTokenConnectionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").CreateReliantTokenConnectionResponseSchema>>;
     "reliant.v1.ConnectionService/StartOAuth"?: (req: import("@/gen/reliant/v1/connection_pb").StartOAuthRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").StartOAuthResponseSchema>>;
     "reliant.v1.ConnectionService/CompleteOAuth"?: (req: import("@/gen/reliant/v1/connection_pb").CompleteOAuthRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").CompleteOAuthResponseSchema>>;
     "reliant.v1.ConnectionService/TestConnection"?: (req: import("@/gen/reliant/v1/connection_pb").TestConnectionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").TestConnectionResponseSchema>>;

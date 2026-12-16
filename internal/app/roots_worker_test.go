@@ -42,7 +42,7 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 		"account_usage_poller",
 		"write_ledger_prune",
 		"ledger_retention",
-		// Run retention (internal/db/run_retention.go): the run event log
+		// Run retention (internal/retention): the run event log
 		// and the run-start keys.
 		"run_retention",
 		// The deleted-project purge (internal/db/project_schedule.go).

@@ -109,6 +109,15 @@ func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 					return nil, err
 				}
 			}
+			if opts.Prepare != nil {
+				prepared, workflow, err := opts.Prepare(ctx, opts)
+				if err != nil {
+					return nil, err
+				}
+				opts = prepared
+				msg = proto.Clone(msg).(*reliantv1.StartRunRequest)
+				msg.Workflow = workflow
+			}
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			n++
@@ -400,8 +409,11 @@ func TestStartRunRecordsEndUserAndMetadata(t *testing.T) {
 
 	starts := f.runs.StartCalls()
 	require.Len(t, starts, 1)
-	require.True(t, starts[0].Opts.NoMachine)
-	require.Equal(t, "triage", starts[0].Msg.GetWorkflow())
+	f.mu.Lock()
+	prepared := f.startedWith[run.GetId()]
+	f.mu.Unlock()
+	require.True(t, prepared.opts.NoMachine)
+	require.Equal(t, "triage", prepared.msg.GetWorkflow())
 	recs := f.records.RecordEngineRunCalls()
 	require.Len(t, recs, 1)
 	require.Equal(t, "run-1", recs[0].R.RunID)
