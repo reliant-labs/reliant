@@ -10,6 +10,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/serveraction"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // EnqueueAction is the queue.enqueue server action's name. Its Spec is in
@@ -22,7 +23,12 @@ const EnqueueAction = serveraction.QueueEnqueue
 // current head in the queue. It is idempotent: a head already queued is
 // queued. It answers {queued, reason, code, entry_id, head}.
 type EnqueueHandler struct {
-	Store   Store
+	Store     Store
+	PRs       PRs
+	Decisions Decisions
+	// Queue is the queue's own tables; Records its reads of PR records.
+	Queue   store.PipelineQueueExtStore
+	Records store.PipelineSchedulerExtStore
 	Configs Configs
 	// Refs and Builder list a head's changed paths, for an owner_approval
 	// entry with paths: Refs reads the base branch's tip from GitHub, and
@@ -51,7 +57,7 @@ func (h EnqueueHandler) Handle(ctx context.Context, req *serveraction.Request) (
 	if configs == nil {
 		configs = StoredConfig{}
 	}
-	p, err := h.Store.GetPRPipeline(ctx, recordID)
+	p, err := h.PRs.GetPRPipeline(ctx, recordID)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +77,7 @@ func (h EnqueueHandler) Handle(ctx context.Context, req *serveraction.Request) (
 	if repo.Mode == core.PipelineRepoModeOff {
 		return refused(Refusal{Code: RefuseModeOff, Reason: "the repository's pipeline is off"}, ""), nil
 	}
-	rec, err := h.Store.GetQueuePRRecord(ctx, recordID)
+	rec, err := h.Records.GetQueuePRRecord(ctx, recordID)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +92,7 @@ func (h EnqueueHandler) Handle(ctx context.Context, req *serveraction.Request) (
 	if err != nil {
 		return nil, serveraction.Errorf(serveraction.CodeFailedPrecondition, "the repository's pipeline.yaml does not resolve: %v", err)
 	}
-	adm := admission{store: h.Store, auth: h.Authorizer, now: now}
+	adm := admission{store: h.Store, prs: h.PRs, decisions: h.Decisions, records: h.Records, auth: h.Authorizer, now: now}
 	refusal, err := adm.admit(ctx, repo, cfg, rec, head, func(ctx context.Context) ([]string, error) {
 		if h.Refs == nil || h.Builder == nil {
 			return nil, ErrNoBuilder
@@ -99,7 +105,7 @@ func (h EnqueueHandler) Handle(ctx context.Context, req *serveraction.Request) (
 	if !refusal.Admissible() {
 		return refused(refusal, head), nil
 	}
-	entry, created, err := h.Store.EnqueueQueueEntry(ctx, core.QueueEntryNew{
+	entry, created, err := h.Queue.EnqueueQueueEntry(ctx, core.QueueEntryNew{
 		OrgID: repo.OrgID, ProjectID: repo.ProjectID, RepoID: repo.ID, RecordID: recordID, HeadSHA: head, Priority: p.Priority,
 	})
 	if errors.Is(err, core.ErrQueueEntryOtherHead) {

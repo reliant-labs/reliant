@@ -102,6 +102,12 @@ export interface ChatSearch {
   results: ChatSearchHit[];
   /** A server search is in flight. */
   isLoading: boolean;
+  /**
+   * The server search failed or timed out, so `results` are the title
+   * matches over the scope's chat list alone: say so, rather than pass them
+   * off as the full search.
+   */
+  titleOnly: boolean;
 }
 
 /**
@@ -120,7 +126,8 @@ export function useChatSearch(scope: string | null, query: string, enabled = tru
   const org = useOrgScope();
   const search = useQuery(
     withOrgFailure(
-      chatServiceQueries.searchChats(orgRequest({ projectId: scope ?? "", query: term }, org.orgId), {
+      // Only RESULT_LIMIT are shown: ask for no more (the server's default is 100).
+      chatServiceQueries.searchChats(orgRequest({ projectId: scope ?? "", query: term, limit: RESULT_LIMIT }, org.orgId), {
         // Not before the tab's org is known: a search naming no org is every org's.
         enabled: searchesServer && orgQueryEnabled(org),
         select: hitsOf,
@@ -140,5 +147,5 @@ export function useChatSearch(scope: string | null, query: string, enabled = tru
     if (searchesServer && !failed) return serverHits ?? [];
     return titleMatches(chats, term);
   }, [term, chats, searchesServer, failed, serverHits]);
-  return { results, isLoading: searchesServer && search.isFetching };
+  return { results, isLoading: searchesServer && search.isFetching, titleOnly: searchesServer && failed };
 }

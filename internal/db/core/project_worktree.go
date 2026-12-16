@@ -61,7 +61,13 @@ type Project struct {
 	// project belongs to, fixed at creation. nil: written before orgs, or no
 	// org could be resolved; such a project is its UserID's alone, and the
 	// first org-scoped list stamps it with their default org (internal/orgs).
-	OrgID      *string   `json:"org_id,omitempty"`
+	OrgID *string `json:"org_id,omitempty"`
+	// Kind is nil for an ordinary project. ProjectKindEngineApp marks a
+	// Reliant Engine app's hidden app project (projects.kind): no
+	// repository, owned by the app's service account, hosting the runs it
+	// starts without naming a project. No person's project list shows one
+	// (store.ListProjects). Written only on insert.
+	Kind       *string   `json:"kind,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
 	LastActive time.Time `json:"last_active"`
@@ -84,6 +90,8 @@ type Project struct {
 	// on no machine, with a Path that names no folder. Its chats and runs
 	// run with no machine; nothing makes a folder for it. Fixed at creation.
 	NoCheckout bool `json:"no_checkout,omitempty"`
+	// SystemGeneralChat identifies Reliant's private conversation backing project.
+	SystemGeneralChat bool `json:"system_general_chat,omitempty"`
 }
 
 // ProjectDeleteWindow is how long a deleted project can be restored before
@@ -499,7 +507,26 @@ type RepoForgeApp struct {
 	Name string `json:"name"`
 }
 
+// ProjectHostedAppLink is a hosted app's owning link to a project
+// (project_hosted_apps): the app (OrgID, AppName) belongs to ProjectID. Read
+// only while valid, i.e. the project is in OrgID.
+type ProjectHostedAppLink struct {
+	ProjectID string
+	OrgID     string
+	AppName   string
+	// HostedAppID is control-plane's app id; "" when the v1 route wrote it.
+	HostedAppID string
+	// LinkedBy is how: "checkout", "remote", "name" or "created".
+	LinkedBy string
+	// CreatedProject: the project was made for this app.
+	CreatedProject bool
+}
+
 // ProjectFilters contains options for filtering projects.
+// ProjectKindEngineApp is Project.Kind for a Reliant Engine app's hidden app
+// project (dev-docs/design/reliant-engine.md §11, slice 1).
+const ProjectKindEngineApp = "engine_app"
+
 type ProjectFilters struct {
 	UserID string
 	// Org narrows the list to one organization; nil lists every project
@@ -507,6 +534,8 @@ type ProjectFilters struct {
 	Org    *OrgScope
 	Limit  int
 	Offset int
+	// All reads every matching project in one snapshot, ignoring Limit and Offset.
+	All bool
 }
 
 // OrgScope narrows a list to one organization's rows.

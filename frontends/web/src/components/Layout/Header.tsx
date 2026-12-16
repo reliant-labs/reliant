@@ -43,6 +43,8 @@ interface HeaderProps {
   // Whether this header is aligned to the window's left edge (traffic lights on macOS)
   // If false, we assume it's aligned to the content area (e.g., to the right of a vertical nav)
   windowAligned?: boolean;
+  /** Regular conversations don't display a checkout or sandbox status. */
+  generalChat?: boolean;
   onNavigateToSettings?: () => void;
   onNavigateToWorktrees?: () => void;
   onNavigateToSettingsSection?: (section: SettingsSection) => void;
@@ -64,6 +66,7 @@ export const Header = forwardRef<HeaderRef, HeaderProps>(
   (
     {
       windowAligned = true,
+      generalChat = false,
       onNavigateHome,
       onNavigateToSettings,
       onNavigateToWorktrees,
@@ -228,7 +231,8 @@ export const Header = forwardRef<HeaderRef, HeaderProps>(
           {/* The project and branch read left to right after the toggle, then
               the open chat's title: one path (Vercel, Linear). The project
               name opens the switcher; the branch is a fact. */}
-          {currentProject && (
+          {generalChat && <span className="px-1.5 text-ui text-muted-foreground">Chats</span>}
+          {currentProject && !generalChat && (
             <nav
               aria-label="Project"
               className="flex min-w-0 shrink items-center gap-0.5 text-ui"
@@ -293,11 +297,11 @@ export const Header = forwardRef<HeaderRef, HeaderProps>(
 
 
             {/* Detected workspace ports (open preview) */}
-            <DetectedPortsChip />
+            {!generalChat && <DetectedPortsChip />}
 
             {/* The machine's one home: a dot and its name (ChatHeader names a
                 machine only when the chat's is not this one). */}
-            <DaemonStatusDot />
+            {!generalChat && <DaemonStatusDot />}
 
             {(onToggleTerminal || onToggleFileBrowser) && (
               <div aria-hidden="true" className="mx-1 h-4 w-px bg-border" />

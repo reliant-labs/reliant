@@ -4,14 +4,10 @@
 #
 #   scripts/test-upload.sh <sha>
 #
-# Two callers, each with the recorded runs already in .forge/tests/runs/:
-#   - ci.yml's test-upload job, on main, after the release gate's parts: their
-#     lanes (unit, frontend, integration, e2e; scripts/test-capture.sh) were
-#     recorded in each part's private checkout and handed over as artifacts.
-#   - test-upload-merge-queue.yml, after a merge group's `Merge queue` run: the
-#     merge gate's one run (lanes short and web-affected, scripts/merge-gate.sh),
-#     kept as an artifact. That workflow runs main's copy of this script, never
-#     the group's.
+# Its caller, ci.yml's test-upload job, runs on main with the recorded runs
+# already in .forge/tests/runs/, after the release gate's parts: their lanes
+# (unit, frontend, integration, e2e; scripts/test-capture.sh) were recorded in
+# each part's private checkout and handed over as artifacts.
 # The Tests pages of the reliant project then show their results, coverage
 # and flaky tests (Tests D3b).
 #

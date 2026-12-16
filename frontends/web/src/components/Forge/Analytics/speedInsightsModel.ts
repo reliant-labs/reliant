@@ -165,10 +165,18 @@ export const SERVICE_WHERE = "(empty({services:Array(String)}) OR has({services:
 // parameters are supported. Encode the trusted console project as a SQL string
 // literal (escaping backslashes before quotes), never the URL's site choice.
 // An omitted project fails closed rather than reading the whole organization.
-const projectWhere = (project: string) =>
-  project ? `ResourceAttributes['service.namespace'] = '${project.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'` : "0";
+//
+// Several apps (the blended Site insights page) are an IN list of the same
+// literals, beside the environment stamp of their union
+// (QueryScope.project_ids); none is still "0".
+const quoted = (project: string) => `'${project.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+const projectWhere = (project: string | readonly string[]) => {
+  const projects = (typeof project === "string" ? [project] : [...new Set(project)].sort()).filter(Boolean);
+  if (projects.length === 0) return "0";
+  return projects.length === 1 ? `ResourceAttributes['service.namespace'] = ${quoted(projects[0]!)}` : `ResourceAttributes['service.namespace'] IN (${projects.map(quoted).join(", ")})`;
+};
 
-const WHERE = (device: Device | "any", project: string) => [
+const WHERE = (device: Device | "any", project: string | readonly string[]) => [
   "FROM otel_traces",
   "WHERE ScopeName = 'webvitals'",
   `  AND ${projectWhere(project)}`,
@@ -185,7 +193,8 @@ const WHERE = (device: Device | "any", project: string) => [
 /** Page loads: one TTFB per navigation, the one vital every load reports. */
 const VIEWS = `countIf(${attr("ttfb")} != '') AS views`;
 
-export type SpeedPanelKind = "summary" | "routes" | "series";
+/** `routes-by-app`: each route of each app (service.namespace), for a page across several apps. */
+export type SpeedPanelKind = "summary" | "routes" | "series" | "routes-by-app";
 
 /** The id each panel carries (the fixtures and the cache key read it): `speed-insights-<kind>`. */
 export function speedPanelId(kind: SpeedPanelKind | "sites"): string {
@@ -197,14 +206,24 @@ export function bucketSeconds(range: RangePreset): number {
   return { "15m": 60, "1h": 120, "6h": 600, "24h": 3600, "7d": 6 * 3600, "30d": 24 * 3600 }[range];
 }
 
-export function speedPanel(kind: SpeedPanelKind, device: Device, percentile: Percentile, range: RangePreset, project = ""): Panel {
+/** `project`: the console's app, or several (the blended page's, read as their union); empty reads nothing. */
+export function speedPanel(kind: SpeedPanelKind, device: Device, percentile: Percentile, range: RangePreset, project: string | readonly string[] = ""): Panel {
   const key =
     kind === "summary"
       ? "'all' AS scope"
       : kind === "routes"
         ? "path(SpanAttributes['location.href']) AS page"
-        : `toUnixTimestamp(toStartOfInterval(Timestamp, INTERVAL ${bucketSeconds(range)} SECOND)) AS t`;
-  const tail = kind === "routes" ? ["GROUP BY page", "ORDER BY views DESC", "LIMIT 100"] : kind === "series" ? ["GROUP BY t", "ORDER BY t"] : [];
+        : kind === "routes-by-app"
+          ? "ResourceAttributes['service.namespace'] AS app, path(SpanAttributes['location.href']) AS page"
+          : `toUnixTimestamp(toStartOfInterval(Timestamp, INTERVAL ${bucketSeconds(range)} SECOND)) AS t`;
+  const tail =
+    kind === "routes"
+      ? ["GROUP BY page", "ORDER BY views DESC", "LIMIT 100"]
+      : kind === "routes-by-app"
+        ? ["GROUP BY app, page", "ORDER BY views DESC", "LIMIT 200"]
+        : kind === "series"
+          ? ["GROUP BY t", "ORDER BY t"]
+          : [];
   const sql = [`SELECT ${[key, ...vitalColumns(percentile), VIEWS].join(",\n       ")}`, ...WHERE(device, project), ...tail].join("\n");
   return { id: speedPanelId(kind), title: `Web vitals: ${kind}`, kind: "sql", signal: "", series: [], sql };
 }
@@ -254,6 +273,8 @@ export interface VitalStat {
 export interface VitalsRow {
   /** The route for the routes panel; "" otherwise. */
   page: string;
+  /** The app (service.namespace) for the routes-by-app panel; absent otherwise. */
+  app?: string;
   /** The bucket's start, epoch seconds, for the series panel. */
   t: number | null;
   views: number;
@@ -282,7 +303,7 @@ export function vitalsRows(result: PanelResult | undefined): VitalsRow[] {
       // quantileIf over no row answers 0 (or nan): no sample, not a perfect 0 ms.
       vitals[v] = { value: good + ni + poor > 0 ? read(v) : null, good, ni, poor };
     }
-    return { page: row.group.page ?? "", t: read("t"), views: read("views") ?? 0, vitals };
+    return { page: row.group.page ?? "", ...(row.group.app !== undefined ? { app: row.group.app } : {}), t: read("t"), views: read("views") ?? 0, vitals };
   });
 }
 

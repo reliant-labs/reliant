@@ -732,7 +732,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=478000ec17b9796cb2c6625ca793b0ef228396d73ad73055942a9d1e51c7de5e
+# forge:hash=c925840c989fbba7a761a94f780b0cfe7b7f98a45d1891f38cc4b0966bdfda91
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -806,6 +806,8 @@ schema DaemonConfig:
     auto_update_soak: str = "4h"
     # Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on, or off (default)
     go_tree_cache: str = ""
+    # How long an auto-updating daemon waits for a quiet moment before it installs a staged release while busy, letting running tool calls finish (0: wait for a quiet moment)
+    auto_update_within: str = "30m"
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}
 
@@ -814,6 +816,7 @@ schema DaemonConfig:
         heavy_commands != "", "heavy_commands = \"\" cannot reach the process: an empty RELIANT_HEAVY_COMMANDS counts as unset, so it would load the default \"go build,go test,go vet,go install,golangci-lint run,vitest,npx vitest,npm test,npm run test*,npm run build*,npm ci,forge generate,forge lint,reliant forge generate,reliant forge lint,make test*,task test*,docker build\" — set a value, or change its default in the proto"
         background_idle_reap != "", "background_idle_reap = \"\" cannot reach the process: an empty RELIANT_BACKGROUND_IDLE_REAP counts as unset, so it would load the default \"4h\" — set a value"
         auto_update_soak != "", "auto_update_soak = \"\" cannot reach the process: an empty RELIANT_DAEMON_AUTO_UPDATE_SOAK counts as unset, so it would load the default \"4h\" — set a value"
+        auto_update_within != "", "auto_update_within = \"\" cannot reach the process: an empty RELIANT_DAEMON_AUTO_UPDATE_WITHIN counts as unset, so it would load the default \"30m\" — set a value"
 
 # forge:section env-map daemonConfigEnvMap
 # forge:hash=676e66c5731f3b4e320263f77a2afc832c3c0ef1200249925c9c8336d20f6ef5
@@ -866,7 +869,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
 
         # forge:section daemonConfigEnvMap values (root)
-        # forge:hash=c2e06e278664293b273b6840b34739dc85b68e9684f55f1bed82bb099845cb03
+        # forge:hash=f851bbd6a9029f1941ca4503a9dda197c94efcb0add085c30f0f34952daba6a7
         "DAEMON_GRPC_URL" = c.gateway_url
         "TOOLS_DAEMON_PORT" = str(c.gateway_port)
         "DAEMON_TLS_MODE" = c.tls_mode
@@ -903,6 +906,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE" = c.gate_trusted_go_cache
         "RELIANT_DAEMON_AUTO_UPDATE_SOAK" = c.auto_update_soak
         "RELIANT_GO_TREE_CACHE" = c.go_tree_cache
+        "RELIANT_DAEMON_AUTO_UPDATE_WITHIN" = c.auto_update_within
 
         # forge:section daemonConfigEnvMap values (end)
         # forge:hash=06d93ea6019c14e6397469374bab99b5c2725f7353c6e9a894aa0b0ce1f5d421

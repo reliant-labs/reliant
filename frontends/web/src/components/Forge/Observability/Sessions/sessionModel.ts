@@ -35,6 +35,40 @@ export function isLive(session: Pick<SessionSummary, "endedMs">, now: number = D
 export const PARTIAL_GAP_MS = 30_000;
 
 /**
+ * A recording that starts this long after its session began starts late:
+ * the session's earlier activity was not recorded. Under it is the page
+ * loading — the session starts at navigation, the recorder once the page has
+ * loaded and the SDK is idle.
+ */
+export const LATE_START_MS = 10_000;
+
+/**
+ * A session's length: its first activity to its last, over every page and tab
+ * it spans. Not its recording's — a recording starts only on a page load
+ * sampled for replay, so it can cover far less (the player measures it).
+ */
+export function sessionSpanMs(session: Pick<SessionSummary, "startedMs" | "endedMs">): number {
+  return Math.max(0, session.endedMs - session.startedMs);
+}
+
+/**
+ * The stretch of a session its recording covers: from the event playback
+ * starts at (the meta event before the first full snapshot) to the last event
+ * loaded. A session spans every page and tab; its recording starts only on a
+ * page load sampled for replay, so it can be a sliver of the session.
+ */
+export interface RecordingSpan {
+  startMs: number;
+  endMs: number;
+  /** Every recorded event has arrived, so endMs is where the recording ends. */
+  complete: boolean;
+}
+
+/** What a session's length means, wherever it is shown beside a replay. */
+export const SESSION_LENGTH_HINT =
+  "From the session's first activity to its last, over every page and tab. Its replay can cover less: recording starts only on a page load sampled for replay.";
+
+/**
  * Where playback of `events` can start: the Meta event (it carries the
  * viewport rrweb sizes the page by) just before the first full snapshot, else
  * the snapshot itself; -1 when there is no full snapshot.

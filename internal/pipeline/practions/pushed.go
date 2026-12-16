@@ -50,7 +50,7 @@ func (s *Service) Pushed(ctx context.Context, req *serveraction.Request) (*serve
 		detail := detailOf(fix)
 		detail.PushedKey, detail.PushedHead = key, pushedHead
 		detail.Sessions = append(detail.Sessions, inv.ThreadID)
-		if attempt, err = s.deps.Store.FinishPipelineAttempt(ctx, fix.ID, outcome, detail.raw()); err != nil {
+		if attempt, err = s.deps.PRs.FinishPipelineAttempt(ctx, fix.ID, outcome, detail.raw()); err != nil {
 			return err
 		}
 		to := *p.row

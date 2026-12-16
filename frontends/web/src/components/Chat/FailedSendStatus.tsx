@@ -67,7 +67,7 @@ export function FailedSendStatus({ chatId, clientMessageId, className }: FailedS
               onClick={() => void retry(recipient.threadId)}
               disabled={retrying}
               title={recipient.node ? `${recipient.node} · thread ${recipient.threadId}` : `thread ${recipient.threadId}`}
-              className="max-w-[12rem] truncate rounded border border-border px-1.5 font-medium text-primary-ink hover:bg-foreground/5 disabled:cursor-default disabled:opacity-60"
+              className="max-w-[12rem] truncate rounded border border-border px-1.5 font-medium touch:min-h-[44px] text-primary-ink hover:bg-foreground/5 disabled:cursor-default disabled:opacity-60"
             >
               {runRecipientLabel(recipient)}
             </button>
@@ -79,7 +79,7 @@ export function FailedSendStatus({ chatId, clientMessageId, className }: FailedS
           type="button"
           onClick={() => void retry()}
           disabled={retrying}
-          className="flex items-center gap-1 rounded px-1 font-medium text-primary-ink hover:underline disabled:cursor-default disabled:no-underline disabled:opacity-60"
+          className="flex items-center gap-1 rounded px-1 font-medium text-primary-ink touch:min-h-[44px] touch:px-2 hover:underline disabled:cursor-default disabled:no-underline disabled:opacity-60"
         >
           {retrying ? (
             <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -93,7 +93,7 @@ export function FailedSendStatus({ chatId, clientMessageId, className }: FailedS
         type="button"
         onClick={() => useChatStore.getState().discardFailedSend(chatId, clientMessageId)}
         disabled={retrying}
-        className="flex items-center gap-1 rounded px-1 text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-60"
+        className="flex items-center gap-1 rounded px-1 text-muted-foreground touch:min-h-[44px] touch:px-2 hover:text-foreground disabled:cursor-default disabled:opacity-60"
       >
         <X className="h-3 w-3" aria-hidden="true" />
         Remove

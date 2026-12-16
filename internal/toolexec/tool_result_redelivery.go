@@ -127,7 +127,9 @@ const toolResultFlushTimeout = 5 * time.Second
 
 // PublishToolResult publishes resp to its request's result subject and returns
 // once the NATS server has it. A result too large even to chunk is replaced by
-// the same structured RESPONSE_TOO_LARGE error the bridge sends.
+// the same structured RESPONSE_TOO_LARGE error the bridge sends. The result
+// carries ctx's trace context, which the waiting worker links its dispatch to
+// (linkForeignReply).
 func (p *ToolResultPublisher) PublishToolResult(ctx context.Context, userID, daemonID string, resp *ToolExecutionResponse) error {
 	if p == nil || p.nc == nil {
 		return errors.New("no NATS connection to publish tool results on")
@@ -140,12 +142,12 @@ func (p *ToolResultPublisher) PublishToolResult(ctx context.Context, userID, dae
 	if err != nil {
 		return fmt.Errorf("marshal tool result: %w", err)
 	}
-	if _, err := publishReply(p.nc, subject, data); err != nil {
+	if _, err := publishReply(ctx, p.nc, subject, data); err != nil {
 		if !errors.Is(err, errReplyExceedsAbsoluteCap) {
 			return fmt.Errorf("publish tool result: %w", err)
 		}
 		tooLarge, _ := json.Marshal(oversizeToolResult(resp.RequestID, len(data)))
-		if err := p.nc.Publish(subject, tooLarge); err != nil {
+		if err := publishTraced(ctx, p.nc, subject, tooLarge); err != nil {
 			return fmt.Errorf("publish oversize-result error: %w", err)
 		}
 	}
@@ -435,7 +437,7 @@ func (r *NATSDaemonRouter) ReattachToolRequest(ctx context.Context, userID, requ
 	if err != nil {
 		logging.InfoContext(ctx, "[DaemonRouter] cannot reattach to a tool request: its machine does not resolve",
 			"user_id", userID, "request_id", requestID, "error", err)
-		return nil, false, nil
+		return nil, false, fmt.Errorf("%w: its machine does not resolve: %v", ErrReattachUndetermined, err)
 	}
 	deadline, ok := ctx.Deadline()
 	if !ok {
@@ -445,7 +447,7 @@ func (r *NATSDaemonRouter) ReattachToolRequest(ctx context.Context, userID, requ
 	if err != nil {
 		logging.WarnContext(ctx, "[DaemonRouter] cannot reattach to a tool request: no result subscription",
 			"user_id", userID, "daemon_id", daemonID, "request_id", requestID, "error", err)
-		return nil, false, nil
+		return nil, false, fmt.Errorf("%w: no result subscription: %v", ErrReattachUndetermined, err)
 	}
 	defer inbox.close()
 
@@ -454,11 +456,17 @@ func (r *NATSDaemonRouter) ReattachToolRequest(ctx context.Context, userID, requ
 		return early, true, nil
 	}
 	if err != nil {
-		// A daemon older than tool.status answers it with a failure, and one
-		// that cannot be reached cannot vouch for the request either.
+		// A daemon older than tool.status answers it with a failure: it keeps
+		// no results, so nothing of the request is waiting there. One that
+		// could not be reached, or kept deferring its answer, cannot vouch for
+		// the request either — but it may still be running it, and the caller
+		// is told so (ErrReattachUndetermined).
 		logging.InfoContext(ctx, "[DaemonRouter] cannot reattach to a tool request: the daemon cannot say what became of it",
 			"user_id", userID, "daemon_id", daemonID, "request_id", requestID, "error", err)
-		return nil, false, nil
+		if errors.Is(err, errDaemonReportedFailure) && !statusDeferred(err) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("%w: %v", ErrReattachUndetermined, err)
 	}
 	switch {
 	case status.State == ToolRequestRunning, status.State == ToolRequestCompleted:

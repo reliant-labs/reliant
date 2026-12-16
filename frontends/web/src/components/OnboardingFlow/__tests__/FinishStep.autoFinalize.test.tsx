@@ -8,6 +8,7 @@
 import { StrictMode } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LaunchPlan } from "../types";
@@ -90,6 +91,26 @@ describe("FinishStep", () => {
     await userEvent.click(screen.getByRole("button", { name: /retry/i }));
     await waitFor(() => expect(mocks.runCommit).toHaveBeenCalledTimes(1));
     expect(mocks.ensureProject).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the server's sentence, not the [code] framing, when completion is refused", async () => {
+    mocks.complete.mockRejectedValueOnce(
+      new ConnectError("onboarding is not available for this account", Code.FailedPrecondition),
+    );
+    renderStep();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("onboarding is not available for this account");
+    expect(alert).not.toHaveTextContent("[failed_precondition]");
+  });
+
+  it("says to try again, not the transport's text, when the server is unreachable", async () => {
+    mocks.complete.mockRejectedValueOnce(
+      new ConnectError("upstream connect error or disconnect/reset before headers", Code.Unavailable),
+    );
+    renderStep();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("We couldn't finish setting up. Try again.");
+    expect(alert).not.toHaveTextContent(/upstream|\[unavailable\]/);
   });
 
   it("renders the provisioning gate once a commit exists", () => {

@@ -285,6 +285,12 @@ var backgroundCommands = map[string]bool{
 
 	"pkg.list_commands": true,
 
+	// A group chat's folder of links (internal/groupworkspace): made or
+	// checked before a turn and a batch, which keep the machine awake
+	// themselves, and removed when the chat is archived.
+	"group_workspace.ensure": true,
+	"group_workspace.remove": true,
+
 	"project.check_git":         true,
 	"project.check_init_status": true,
 	"project.code_presence":     true,
