@@ -91819,9 +91819,7 @@
       "field": "Activity",
       "interface": "github.com/reliant-labs/reliant/internal/approvalwrite.Activity",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
