@@ -5,6 +5,7 @@ import Badge from "@/components/forge-ui/badge";
 import Combobox, { type ComboboxOption } from "@/components/forge-ui/combobox";
 import Input from "@/components/forge-ui/input";
 import ToggleSwitch from "@/components/forge-ui/toggle_switch";
+import { isSetFocus, useAppSet } from "@/hooks/appSet";
 import { useServiceGraph, useServiceGraphCatalog } from "@/hooks/observability-queries";
 import type { RPCCatalog } from "@/services/controlPlane/observability/graphTypes";
 import type { ObsScope } from "@/services/controlPlane/observability/types";
@@ -13,6 +14,7 @@ import { useObsAskContext } from "../AskReliant/askReliantContext";
 import { filterParam, filterTokensOf } from "../obsFilters";
 import type { ObsNavigate, ObsSearch } from "../obsSearch";
 import { ObsError, ObsLoadingRows } from "../ObsStates";
+import { setRpcCatalog, setServiceGraph } from "../obsAppSet";
 import { GraphPanel } from "./GraphPanel";
 import { GraphQualityInfo, GraphQualityNotice } from "./GraphQuality";
 import { fmtCount, shortService } from "./graphStats";
@@ -69,10 +71,18 @@ export function GraphView({ scope, range, search, navigate, subject }: {
   // React Query intentionally retains data after a failed refetch. Catalog
   // metadata is permissioned: never present retained data as currently verified.
   const catalogError = everything.error || catalog.error || exactCatalog.error;
-  const catalogData = !processService && !catalogError ? catalog.data : undefined;
-  const optionsData = !processService && !catalogError ? everything.data : undefined;
-  const scopedOptionsData = !processService && !catalogError && service ? scoped.data : undefined;
-  const selectedData = !processService && !catalogError ? exactCatalog.data : undefined;
+  // Over a set of apps (hooks/appSet.tsx) the answers are every member's, shaped as one app's (obsAppSet.ts).
+  const set = useAppSet();
+  const inSet = isSetFocus(set, scope.projectId) ? set : null;
+  const ofSet = useMemo(() => (inSet ? (c: RPCCatalog | undefined) => (c ? setRpcCatalog(inSet, c) : c) : (c: RPCCatalog | undefined) => c), [inSet]);
+  const catalogSource = useMemo(() => ofSet(catalog.data), [ofSet, catalog.data]);
+  const everythingSource = useMemo(() => ofSet(everything.data), [ofSet, everything.data]);
+  const scopedSource = useMemo(() => ofSet(scoped.data), [ofSet, scoped.data]);
+  const exactSource = useMemo(() => ofSet(exactCatalog.data), [ofSet, exactCatalog.data]);
+  const catalogData = !processService && !catalogError ? catalogSource : undefined;
+  const optionsData = !processService && !catalogError ? everythingSource : undefined;
+  const scopedOptionsData = !processService && !catalogError && service ? scopedSource : undefined;
+  const selectedData = !processService && !catalogError ? exactSource : undefined;
   const displayedCatalog = catalogData ? { ...catalogData,
     methods: [...catalogData.methods.filter((m) => m.id !== rpcId), ...(selectedData?.methods ?? [])],
     declaredCatalogs: selectedData?.declaredCatalogs ?? catalogData.declaredCatalogs,
@@ -80,6 +90,7 @@ export function GraphView({ scope, range, search, navigate, subject }: {
   const graph = useServiceGraph(scope, window,
     { rpcIds: rpcId ? [rpcId] : [], rpcService: service, services: processService ? [processService] : [], includeInternal: !!search.internal, includeDeclared: !!search.declared && !processService },
     { enabled: !explorer, staleTime: Infinity });
+  const graphData = useMemo(() => (inSet && graph.data ? setServiceGraph(inSet, graph.data) : graph.data), [inSet, graph.data]);
   const { services, methods } = useMemo(() => filterOptions(optionsData, scopedOptionsData, service, rpcId), [optionsData, scopedOptionsData, service, rpcId]);
   const notes = useMemo(() => catalogNotes(displayedCatalog, envNames), [displayedCatalog, envNames]);
   const filters = useMemo(() => ({ rpcId, errorsOnly: search.errors, declared: !!search.declared && !processService, internal: search.internal, showUnresolved }),
@@ -93,7 +104,7 @@ export function GraphView({ scope, range, search, navigate, subject }: {
     const tokens = rpcMethod ? [`rpc.service:${rpcService}`, `rpc.method:${rpcMethod}`] : [];
     navigate({ view: "traces", q: undefined, f: filterParam(filterTokensOf([...(search.f ?? []), ...tokens])), rpcId: undefined, rpcService: undefined });
   };
-  const quality = explorer ? displayedCatalog?.quality ?? null : graph.data?.quality ?? null;
+  const quality = explorer ? displayedCatalog?.quality ?? null : graphData?.quality ?? null;
   const optionsLoading = !processService && everything.isPending;
 
   return <div className="space-y-3" data-testid="graph-view">
@@ -118,7 +129,7 @@ export function GraphView({ scope, range, search, navigate, subject }: {
         <ToggleSwitch size="sm" label="Internal calls" checked={!!search.internal} onChange={(on) => navigate({ internal: on || undefined })} />
         <ToggleSwitch size="sm" label="Declared" disabled={!!processService} checked={!!search.declared && !processService} onChange={(on) => navigate({ declared: on || undefined })} />
       </div>}
-      <div className="ml-auto"><GraphQualityInfo quality={quality} window={explorer ? undefined : graph.data?.window} notes={notes} /></div>
+      <div className="ml-auto"><GraphQualityInfo quality={quality} window={explorer ? undefined : graphData?.window} notes={notes} /></div>
     </div>
     <GraphQualityNotice quality={quality} />
     {scope.filters.length > 0 && <p role="status" className="text-xs text-ink-muted">Attribute filters don't apply to this view. <button className="text-primary-ink hover:underline" onClick={() => navigate({ f: undefined })}>Clear filters</button></p>}
@@ -131,7 +142,7 @@ export function GraphView({ scope, range, search, navigate, subject }: {
             onGraph={(id) => navigate({ view: "graph", rpcId: id, rpcService: id.split("/")[0] })} />
       : graph.isPending ? <ObsLoadingRows />
         : graph.error ? <GraphReadError error={graph.error} subject={subject} retry={() => void graph.refetch()} />
-          : graph.data && <GraphPanel graph={graph.data} scope={scope} filters={filters} navigate={navigate} onRPC={onRPC} envNames={envNames}
+          : graphData && <GraphPanel graph={graphData} scope={scope} filters={filters} navigate={navigate} onRPC={onRPC} envNames={envNames}
             onShowUnresolved={() => setShowUnresolved(true)} />}
   </div>;
 }

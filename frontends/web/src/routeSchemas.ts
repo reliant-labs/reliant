@@ -700,8 +700,8 @@ export const forgeResolveSearchSchema = z.object({
 export const CONSOLE_CHECKOUT_PARAM = "project";
 export const forgeConsoleCheckoutSearchSchema = z.object({
   project: z.union([z.string(), z.number().transform(String)]).optional().catch(undefined),
-  // Several projects in the shell: the in-page project filter every page across them shares
-  // (Console/severalProjects.tsx useOnlyFilter), on every console page.
+  // A link from before the group console was one app (owner, 2026-12-16): `?only=<app>` narrows the
+  // shell's several apps to that one, so the console moves to its own console (Console/consoleAppSet.tsx).
   only: z.string().optional().catch(undefined),
 });
 
@@ -1076,11 +1076,10 @@ export const forgeConsoleDashboardsSearchSchema = z.object({
   // Overview's). Still parsed so an old `?view=all` link stays valid; ignored.
   view: z.enum(["all"]).optional().catch(undefined),
   q: z.string().optional().catch(undefined),
-  group: z.enum(DASHBOARD_GROUPS).optional().catch(undefined),
+  // The list's group filter. Not `group`: that key is the shell's project group (PROJECTS_CARRIED), carried on every page.
+  section: z.enum(DASHBOARD_GROUPS).optional().catch(undefined),
   source: z.enum(["builtin", "repo", "custom", "release", "workspace"]).optional().catch(undefined),
   owner: z.string().optional().catch(undefined),
-  // Several projects in the shell (U6c): which apps' dashboards the org-wide list shows.
-  apps: z.array(z.string()).optional().catch(undefined),
 });
 
 /**

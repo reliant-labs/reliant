@@ -43,7 +43,8 @@ import Status from "@/components/forge-ui/status";
 import Tabs from "@/components/forge-ui/tabs";
 import Tag from "@/components/forge-ui/tag";
 import Tooltip from "@/components/forge-ui/tooltip";
-import { useFlakyTests, useTests, useTestSummary } from "@/hooks/test-queries";
+import { collidingNames, useAppSet } from "@/hooks/appSet";
+import { useFlakyTests, useTestsAcross, useTestSummary } from "@/hooks/test-queries";
 import { toast } from "@/lib/toast-manager";
 import type { TestDetail, TestFlake, TestSummary } from "@/services/controlPlane/tests/types";
 
@@ -95,7 +96,7 @@ export function TestsFlakyPage() {
   );
   return (
     <TestsFrame title="Flaky tests" subtitle={SUBTITLE} testId="console-tests-flaky">
-      <TestsFlakyView project={forgeProject} projectId={projectId} search={search} onSearch={onSearch} testHref={(testId) => href({ kind: "tests-flaky-test", test: testId })} />
+      <TestsFlakyView project={forgeProject} projectId={projectId} search={search} onSearch={onSearch} testHref={(testId, app) => href({ kind: "tests-flaky-test", test: testId }, undefined, app)} />
     </TestsFrame>
   );
 }
@@ -105,7 +106,8 @@ export interface TestsFlakyViewProps {
   projectId?: string | null;
   search: FlakySearch;
   onSearch: (next: FlakySearch) => void;
-  testHref: (testId: string) => string;
+  /** `app`: the test's app, when the console shows a set of apps (hooks/appSet.tsx); undefined for the console's own. */
+  testHref: (testId: string, app?: string) => string;
   now?: number;
 }
 
@@ -119,7 +121,13 @@ export function TestsFlakyView({ project, projectId, search, onSearch, testHref,
   const rows = useMemo(() => list.data?.pages.flatMap((page) => page.tests) ?? [], [list.data]);
   const all = useMemo(() => every.data?.pages.flatMap((page) => page.tests) ?? [], [every.data]);
   const ids = useMemo(() => [...new Set([...all, ...rows].map((flake) => flake.test.id))], [all, rows]);
-  const reads = useTests(project, ids);
+  // Over a set of apps each test is read in its own app.
+  const set = useAppSet();
+  const tests = useMemo(() => {
+    const appOf = new Map([...all, ...rows].map((flake) => [flake.test.id, (set && flake.project) || project]));
+    return ids.map((testId) => ({ project: appOf.get(testId) ?? project, testId }));
+  }, [ids, all, rows, set, project]);
+  const reads = useTestsAcross(tests);
   const details = useMemo(() => {
     const byId = new Map<string, TestDetail>();
     ids.forEach((id, i) => {
@@ -321,28 +329,33 @@ function FlakyList({
   defaultBranch?: string;
   rows: TestFlake[];
   details: Map<string, TestDetail>;
-  testHref: (testId: string) => string;
+  testHref: (testId: string, app?: string) => string;
   now: number;
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
 }) {
   const topRate = Math.max(...rows.map((flake) => flake.score), 0);
+  // Over a set of apps (hooks/appSet.tsx) a row acts in its test's own app, and a name two apps use is shown `app/name`.
+  const set = useAppSet();
+  const colliding = useMemo(() => (set ? collidingNames(rows, (flake) => flake.project, (flake) => flake.test.name) : null), [set, rows]);
+  const ownerOf = (flake: TestFlake) => (set && flake.project ? flake.project : undefined);
   return (
     <Card padding="none" className="overflow-hidden" data-testid="tests-flaky-list">
       <FlakyListHead />
       <ul aria-label="Flaky tests, by flake rate" className="divide-y divide-border-subtle">
         {rows.map((flake) => (
           <FlakyRow
-            key={flake.test.id}
+            key={`${flake.project}|${flake.test.id}`}
             flake={flake}
             detail={details.get(flake.test.id)}
             topRate={topRate}
-            href={testHref(flake.test.id)}
+            href={testHref(flake.test.id, ownerOf(flake))}
             now={now}
-            project={project}
-            projectId={projectId}
+            project={ownerOf(flake) ?? project}
+            projectId={ownerOf(flake) ? (set?.members.find((member) => member.app === flake.project)?.projectId ?? null) : projectId}
             defaultBranch={defaultBranch}
+            shownName={colliding?.has(flake.test.name) ? `${flake.project}/${flake.test.name}` : undefined}
           />
         ))}
       </ul>
@@ -371,6 +384,7 @@ export function FlakyRow({
   projectId,
   defaultBranch,
   tag,
+  shownName,
 }: {
   flake: TestFlake;
   detail: TestDetail | undefined;
@@ -381,6 +395,8 @@ export function FlakyRow({
   projectId?: string | null;
   defaultBranch?: string;
   tag?: ReactNode;
+  /** The name as a list across apps shows it (`app/name` when two apps use it); the test's own name otherwise. */
+  shownName?: string;
 }) {
   const state = FLAKE_STATE[flake.state];
   const { test } = flake;
@@ -417,7 +433,7 @@ export function FlakyRow({
               className="truncate text-ui font-medium leading-5 text-ink after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
               aria-label={`${test.name}: ${state.label.toLowerCase()}, flake rate ${flakeRateWords(flake)}`}
             >
-              {test.name || test.id}
+              {shownName ?? (test.name || test.id)}
             </Link>
             {tag && <span className="shrink-0">{tag}</span>}
             {quarantine?.overdue ? (

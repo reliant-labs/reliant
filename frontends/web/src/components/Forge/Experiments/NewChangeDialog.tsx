@@ -13,16 +13,18 @@
  * controls. Nobody gets anything until someone decides to on the change.
  */
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 
 import Button from "@/components/forge-ui/button";
 import Modal from "@/components/forge-ui/modal";
+import { memberEnv, useAppSet } from "@/hooks/appSet";
 import { useCreateChange } from "@/hooks/controlplane/changes-service-hooks_gen";
 import { NO_REFETCH, useRememberChange } from "@/hooks/changes-queries";
 import { createChangeRequest } from "@/services/controlPlane/changes/changesRequests";
 import type { ChangeUnit } from "@/services/controlPlane/changes/changesTypes";
 import { describeChangeError } from "@/services/controlPlane/changes/errors";
+import { AppPickerField, useDefaultMember } from "../Console/consoleAppSet";
 import { withSearch } from "../Console/paths";
 import { FIELD, segmentTone, SEGMENTED } from "../controlStyles";
 
@@ -40,13 +42,19 @@ export interface NewChangeDialogProps {
   defaultEnvId: string;
   /** Keys a release of this project is known to declare. */
   declaredKeys: string[];
-  changeHref: (changeId: string) => string;
+  /** `app`: the app the change was made in, over a set of apps (hooks/appSet.tsx); undefined outside one. */
+  changeHref: (changeId: string, app?: string) => string;
 }
 
 export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKeys, changeHref }: NewChangeDialogProps) {
   const remember = useRememberChange();
   const navigate = useNavigate();
   const id = useId();
+  // Over a set of apps the change is made in one of them (the one field a set adds), in its environment of the chosen name.
+  const set = useAppSet();
+  const defaultApp = useDefaultMember(set?.focus ?? "");
+  const [app, setApp] = useState(defaultApp);
+  const appEnvs = useMemo(() => (set ? envs.filter((e) => !!memberEnv(set, app, e.name)) : envs), [set, envs, app]);
   const [envId, setEnvId] = useState(defaultEnvId);
   const [key, setKey] = useState("");
   const [description, setDescription] = useState("");
@@ -54,8 +62,8 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
   const [unit, setUnit] = useState<ChangeUnit>("user");
 
   useEffect(() => {
-    if (open) setEnvId((current) => (envs.some((e) => e.id === current) ? current : defaultEnvId));
-  }, [open, envs, defaultEnvId]);
+    if (open) setEnvId((current) => (appEnvs.some((e) => e.id === current) ? current : appEnvs.some((e) => e.id === defaultEnvId) ? defaultEnvId : (appEnvs[0]?.id ?? "")));
+  }, [open, appEnvs, defaultEnvId]);
 
   const create = useCreateChange({
     ...NO_REFETCH,
@@ -64,15 +72,17 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
       onClose();
       setKey("");
       setDescription("");
-      void navigate({ href: withSearch(changeHref(change?.id ?? ""), { who }) });
+      void navigate({ href: withSearch(changeHref(change?.id ?? "", set ? app : undefined), { who }) });
     },
   });
-  const submit = () => create.mutate(createChangeRequest({ environmentId: envId, key: key.trim(), description: description.trim(), unit }));
+  const envName = envs.find((e) => e.id === envId)?.name ?? "";
+  const environmentId = set ? (memberEnv(set, app, envName)?.id ?? "") : envId;
+  const submit = () => create.mutate(createChangeRequest({ environmentId, key: key.trim(), description: description.trim(), unit }));
 
   const trimmed = key.trim();
   const keyValid = CHANGE_KEY.test(trimmed);
   const undeclared = trimmed !== "" && keyValid && !declaredKeys.includes(trimmed);
-  const canSubmit = keyValid && !!envId && !create.isPending;
+  const canSubmit = keyValid && !!environmentId && !create.isPending;
 
   return (
     <Modal
@@ -98,6 +108,8 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
           if (canSubmit) submit();
         }}
       >
+        <AppPickerField value={app} onChange={setApp} />
+
         <div className="space-y-1.5">
           <label htmlFor={`${id}-key`} className="block text-ui font-medium text-ink">
             Key
@@ -135,7 +147,7 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
             Environment
           </label>
           <select id={`${id}-env`} value={envId} onChange={(event) => setEnvId(event.target.value)} className={`${FIELD} w-full`} data-testid="new-change-env">
-            {envs.map((e) => (
+            {appEnvs.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.name}
               </option>

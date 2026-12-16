@@ -39,9 +39,7 @@ import { CloudNotice } from "../SourceNotices";
 import { StorageBrowser } from "./StorageBrowser";
 import { StorageNote } from "./StorageStates";
 import { pickStorageSearch, type StorageSearch } from "./storageUrl-model";
-import { BucketsSection, BucketTable, EmptyRow, EnvBucketRows, StorageAcrossProjects } from "./StorageOverview";
-import { OneAppLinks } from "../Console/blend/oneApp";
-import { useSeveralApps } from "../Console/severalProjects";
+import { BucketsSection, BucketTable, EmptyRow, EnvBucketRows } from "./StorageOverview";
 
 /** Storage's own line (U6e): buckets only. The nav's shared subtitle still names the databases until it moves too. */
 const STORAGE_SUBTITLE = "Your app's buckets: uploads, assets and every file it keeps";
@@ -56,18 +54,6 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 export function StoragePage() {
-  const several = useSeveralApps();
-  // Across several apps, blended: a bucket opens in its app alone (Console/blend/oneApp.tsx).
-  if (several)
-    return (
-      <OneAppLinks>
-        <StorageAcrossProjects apps={several.apps} mode={several.mode} />
-      </OneAppLinks>
-    );
-  return <ProjectStoragePage />;
-}
-
-function ProjectStoragePage() {
   const { env, roster, href } = useForgeConsole();
   const raw = useSearch({ strict: false }) as Record<string, unknown>;
   const search = useMemo(() => pickStorageSearch(raw), [raw]);

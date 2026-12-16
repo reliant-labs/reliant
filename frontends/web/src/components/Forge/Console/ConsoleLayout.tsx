@@ -52,10 +52,8 @@ import { ForgeConsoleContext, rosterReadFailed, type ForgeConsole } from "./cons
 import { useConsoleNavModel } from "./useConsoleNavModel";
 import { rememberEnv } from "./envScope";
 import { consolePath, isTestsPage, pinnedEnvOf, withSearch, type ConsolePage } from "./paths";
-import { severalModeOf, useSeveralApps } from "./severalProjects";
-import { blendEnvOf } from "./blend/blendScope";
-import { SeveralProjectSections } from "./severalProjectSections";
-import { AggregateHost } from "./aggregate/AggregateHost";
+import { ConsoleAppSetScope, resolveTarget } from "./consoleAppSet";
+import { useAppSet, type AppSetMember } from "@/hooks/appSet";
 import { AppScopeProvider } from "@/fixtures/scope";
 
 /** Where switching to the forge app `app` lands: the same page there. */
@@ -83,12 +81,18 @@ export function switchTarget(app: string, page: ConsolePage): string {
  * sample app reads its fixture pack through a TransportScope of its own, with
  * read-only controls; every real app is unwrapped. Everything below, the
  * console's own model included, reads inside it.
+ *
+ * While the shell shows several apps, a list page is this same console over
+ * the SET of them (consoleAppSet.tsx, hooks/appSet.tsx): the app the URL names
+ * stands for every member in each read, so every page shows their union.
  */
 export function ConsoleLayout() {
   const { project: forgeProject = "" } = useParams({ strict: false }) as { project?: string };
   return (
     <AppScopeProvider app={forgeProject}>
-      <ConsoleLayoutInScope />
+      <ConsoleAppSetScope>
+        <ConsoleLayoutInScope />
+      </ConsoleAppSetScope>
     </AppScopeProvider>
   );
 }
@@ -106,20 +110,15 @@ function ConsoleLayoutInScope() {
   const { orgId, page, listed, projectId, candidates, roster, dashboardTitle, platformWide, productAnalytics } = model;
   const pinnedEnv = pinnedEnvOf(page);
 
-  // Several projects in the shell (severalProjects.tsx): a list page shows every one of them, so
-  // the focused app's own state (nothing deployed, two checkouts) never stands in for the page.
-  const several = useSeveralApps();
-  const severalMode = several ? severalModeOf(page) : "one";
-  const across = !!several && severalMode !== "one";
-  // A blended page's environment is the URL's as it is, for every app on it, and the top bar
-  // offers every app's environments (blend/blendScope.ts), never the focused app's fallback.
-  const blendedEnv = !!several && (severalMode === "blended" || severalMode === "self");
-  const env = blendedEnv ? blendEnvOf(search) : model.env;
+  // Over a set of apps (consoleAppSet.tsx) the roster is the set's: its environments are the
+  // union of the members' names, so the scope resolves against them as one app's would.
+  const set = useAppSet();
+  const env = model.env;
   const scope = model.scope;
 
   useEffect(() => {
-    if (!blendedEnv && search.env && search.env === env) rememberEnv(forgeProject, env);
-  }, [blendedEnv, search.env, env, forgeProject]);
+    if (!set && search.env && search.env === env) rememberEnv(forgeProject, env);
+  }, [set, search.env, env, forgeProject]);
 
   useEffect(() => {
     if (pinnedEnv || search.env === env) return;
@@ -128,7 +127,7 @@ function ConsoleLayoutInScope() {
 
   const setEnv = useCallback(
     (next: string) => {
-      if (!blendedEnv) rememberEnv(forgeProject, next);
+      if (!set) rememberEnv(forgeProject, next);
       void navigate({
         to: ".",
         // A selected secret belongs to the environment it was selected in.
@@ -136,19 +135,24 @@ function ConsoleLayoutInScope() {
         replace: true,
       });
     },
-    [forgeProject, navigate, blendedEnv]
+    [forgeProject, navigate, set]
   );
 
   // ── 3. The chrome. ──
+  // Over a set, a link to one object opens in the member it is of (consoleAppSet.tsx resolveTarget).
   const href = useCallback(
-    (target: ConsolePage, extra: Record<string, unknown> = {}) =>
-      withSearch(consolePath(forgeProject, target), { env, ...extra }),
-    [forgeProject, env]
+    (target: ConsolePage, extra: Record<string, unknown> = {}, app?: string) => {
+      const resolved = app ? { app, page: target } : resolveTarget(set, forgeProject, target);
+      return withSearch(consolePath(resolved.app, resolved.page), { env, ...extra });
+    },
+    [forgeProject, env, set]
   );
+  const own = useMemo<AppSetMember[]>(() => [{ app: forgeProject, name: forgeProject, key: projectId ?? `app:${forgeProject}`, projectId }], [forgeProject, projectId]);
+  const apps = set?.members ?? own;
 
   const value: ForgeConsole = useMemo(
-    () => ({ forgeProject, projectId, page, env, setEnv, roster, href }),
-    [forgeProject, projectId, page, env, setEnv, roster, href]
+    () => ({ forgeProject, projectId, page, env, setEnv, roster, href, apps }),
+    [forgeProject, projectId, page, env, setEnv, roster, href, apps]
   );
 
   // The led console is the console's default (ledConsole.tsx): Product analytics leads to the project's hub, when it has one.
@@ -166,7 +170,7 @@ function ConsoleLayoutInScope() {
   const deployProjectId = projectId ?? (shellFocus && !shellFocus.startsWith("app:") ? shellFocus : null);
   const body = useMemo(
     () =>
-      candidates && !across ? (
+      candidates && !set ? (
         <ConsoleCheckoutPicker app={forgeProject} candidates={candidates} />
       ) : listed ? (
         <ForgeConsoleContext.Provider value={value}>
@@ -175,15 +179,8 @@ function ConsoleLayoutInScope() {
           </div>
           {/* The Overview is the landing: with nothing deployed it shows the chats and the way to deploy (WorkloadPages OverviewPage). */}
           {/* Tests need no deploy: a CI lane records runs before any release (TestsService RecordTestRun), so they keep their pages. */}
-          {undeployed && !across && page.kind !== "overview" && !isTestsPage(page) ? (
+          {undeployed && page.kind !== "overview" && !isTestsPage(page) ? (
             <AppSectionEmptyState page={page} projectId={deployProjectId} />
-          ) : several && severalMode === "blended" ? (
-            // A blended page (aggregate/registry.ts) stands in for the route's page: it is about every app in scope at once, not the focused one.
-            <AggregateHost page={page} apps={several.apps} mode={several.mode} />
-          ) : several && severalMode === "sections" ? (
-            <SeveralProjectSections apps={several.apps}>
-              <Outlet />
-            </SeveralProjectSections>
           ) : (
             <Outlet />
           )}
@@ -194,7 +191,7 @@ function ConsoleLayoutInScope() {
           <SkeletonLoader variant="table-row" count={4} />
         </div>
       ),
-    [candidates, forgeProject, listed, value, undeployed, page, deployProjectId, across, several, severalMode]
+    [candidates, forgeProject, listed, value, undeployed, page, deployProjectId, set]
   );
 
   const primeMetrics = page.kind === "obs-view" && page.view === "metrics" && (

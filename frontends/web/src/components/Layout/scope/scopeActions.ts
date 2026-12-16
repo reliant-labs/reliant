@@ -24,7 +24,7 @@ import { useChatProjectFilter, useChatProjectFilterStore } from "@/hooks/useChat
 import { useProjectGroups } from "@/hooks/project-group-queries";
 import { chatShellRouteOf } from "@/lib/chatRoute";
 import { homePath, projectChatsPath } from "@/lib/paths";
-import { resolveLens, type ScopeGroup } from "@/lib/projectGroups";
+import { resolveLens, tagRuleLabel, type ScopeGroup } from "@/lib/projectGroups";
 import { useShellScopeStore } from "@/lib/urlState/shellScopeStore";
 import { idsOfScope, type ScopeLens, type ShellScope } from "@/lib/urlState/shellScope";
 import { appRowKey, type AppOnlyCatalogRow, type ProjectCatalog, type ProjectCatalogRow } from "@/services/projects/catalog";
@@ -196,4 +196,23 @@ export function useScopeActions(pathname: string, onPicked?: () => void): ScopeA
 export function useScopeGroups(): { groups: ScopeGroup[]; loaded: boolean; available: boolean } {
   const { groups, available } = useProjectGroups();
   return useMemo(() => ({ groups: groups ?? [], loaded: groups !== undefined, available }), [groups, available]);
+}
+
+/**
+ * What the shell's scope is called, as the breadcrumb names it: the lens's
+ * name (a group's, or its tags), "N projects" for a chosen several, "All
+ * projects"; null with one project in scope. The one place a console card
+ * over several apps (Forge/Console/consoleAppSet.tsx) names what it covers.
+ */
+export function useScopeName(): string | null {
+  const now = useScopeNow();
+  const { groups } = useScopeGroups();
+  const { catalog } = useSelectorCatalog(undefined);
+  return useMemo(() => {
+    const scope = now.scope;
+    if (!scope || scope.mode === "one") return null;
+    if (now.lens) return resolveLens(now.lens, groups, scopeProjectsOf(catalog)).name ?? (now.lens.kind === "group" ? "Group" : tagRuleLabel(now.lens.tags));
+    if (scope.mode === "all") return "All projects";
+    return `${scope.projectIds.length} ${scope.projectIds.length === 1 ? "project" : "projects"}`;
+  }, [now, groups, catalog]);
 }

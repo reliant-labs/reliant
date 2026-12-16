@@ -357,7 +357,7 @@ function AlertRunbooks({ alert, orgId, where }: { alert: AlertInstance; orgId: s
         orgId={orgId}
         projectId={project}
         keys={keys}
-        pageHref={(name) => withSearch(consolePath(project, { kind: "runbook", name }), { env: env || undefined })}
+        pageHref={(name, app) => withSearch(consolePath(app ?? project, { kind: "runbook", name }), { env: env || undefined })}
         indexHref={withSearch(consolePath(project, { kind: "runbooks" }), { alert: alert.rule, env: env || undefined })}
         subject="this alert"
         testId={`obs-alert-runbooks-${alert.rule}`}

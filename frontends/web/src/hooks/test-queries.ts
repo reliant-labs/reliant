@@ -21,16 +21,21 @@
  * (onControlPlane).
  */
 
+import { useMemo } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { useInfiniteQuery, useQueries, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery, type InfiniteData, type QueryClient, type QueryKey, type UseQueryOptions } from "@tanstack/react-query";
 
 import type { ListFlakyTestsResponse, ListTestRunsResponse } from "@/gen/controlplane/services/tests/v1/tests_pb";
 import { testsServiceQueries } from "@/hooks/controlplane/tests-service-hooks_gen";
-import { keepPreviousInOrg, orgQueryEnabled, useOrgScope, withOrgFailure, type OrgScope } from "@/lib/orgScope";
+import { keepPreviousInOrg, orgQueryEnabled, useOrgScope, whenOrgScopeReady, withOrgFailure, type OrgScope } from "@/lib/orgScope";
 import { transportOf } from "@/lib/transportScope";
 import { CONTROL_PLANE_API_URL } from "@/services/controlPlane/config";
 import { testsRetry, testsRetryDelay } from "@/services/controlPlane/tests/errors";
-import type { CoverageTarget, FlakyFilters, TestRunFilters } from "@/services/controlPlane/tests/types";
+import type { CoverageTarget, FlakyFilters, TestRun, TestRunFilters, TestRunPage, TestSummary } from "@/services/controlPlane/tests/types";
+
+import { isMergedEnvId, memberEnv, mergedEnvName, ownerOf, useAppSet, useAppsOf, type AppSetValue } from "./appSet";
+import { useOneOrSet, type MemberResult } from "./appSetQueries";
+import { useMergedInfinite, type MergeStream } from "./mergedInfinite";
 import {
   coverageRequest,
   coverageTreeOf,
@@ -135,25 +140,92 @@ const flakePages = (data: InfiniteData<ListFlakyTestsResponse, string>) => ({ pa
  */
 export function useTestSummary(project: string, { branch, environmentId }: { branch?: string; environmentId?: string } = {}) {
   const org = useOrgScope();
-  return useQuery(
-    inOrg(
-      testsServiceQueries.getTestSummary(summaryRequest({ orgId: org.orgId, project, branch, environmentId }), {
-        enabled: !!project && orgQueryEnabled(org),
-        ...LIVE,
-        select: summaryOf,
-      }),
-      org
-    )
+  // A set's app (hooks/appSet.tsx) is every member's summary, merged into one (mergeSummaries).
+  const apps = useAppsOf(project);
+  const set = useAppSet();
+  const envId = environmentId && isMergedEnvId(environmentId) ? undefined : environmentId;
+  return useOneOrSet(
+    apps,
+    (app) =>
+      inOrg(
+        testsServiceQueries.getTestSummary(summaryRequest({ orgId: org.orgId, project: app, branch, environmentId: envId ?? (environmentId ? memberEnv(set, app, mergedEnvName(environmentId))?.id : undefined) }), {
+          enabled: !!app && orgQueryEnabled(org),
+          ...LIVE,
+          select: summaryOf,
+        }),
+        org
+      ) as unknown as UseQueryOptions<TestSummary, Error, TestSummary, QueryKey>,
+    mergeSummaries
   );
+}
+
+/**
+ * Several members' summaries as one app's: runs and tests added up, the pass
+ * rate over every judged run, the newest report and run, the coverage trend of
+ * the member reported last.
+ */
+export function mergeSummaries(results: MemberResult<TestSummary>[]): TestSummary {
+  const summaries = results.map((result) => result.data);
+  const at = (summary: TestSummary) => summary.latest?.updatedMs ?? summary.lastRun?.startedMs ?? 0;
+  const lead = summaries.reduce((best, summary) => (at(summary) > at(best) ? summary : best), summaries[0]!);
+  const judged = summaries.reduce((n, summary) => n + summary.passRateRuns, 0);
+  const passed = summaries.reduce((n, summary) => n + (summary.passRate ?? 0) * summary.passRateRuns, 0);
+  const newestRun = summaries.map((summary) => summary.lastRun).filter((run): run is NonNullable<typeof run> => !!run).sort((a, b) => (b.startedMs ?? 0) - (a.startedMs ?? 0))[0] ?? null;
+  return {
+    ...lead,
+    passRate: judged > 0 ? passed / judged : null,
+    passRateRuns: judged,
+    suspected: summaries.reduce((n, summary) => n + summary.suspected, 0),
+    flaky: summaries.reduce((n, summary) => n + summary.flaky, 0),
+    quarantined: summaries.reduce((n, summary) => n + summary.quarantined, 0),
+    lastRun: newestRun,
+    lowCoverage: summaries.flatMap((summary) => summary.lowCoverage).sort((a, b) => (a.combined?.percent ?? 0) - (b.combined?.percent ?? 0)),
+    hostFailures30d: summaries.reduce((n, summary) => n + summary.hostFailures30d, 0),
+    hostHealth: summaries.flatMap((summary) => summary.hostHealth),
+  };
 }
 
 /** Recorded runs matching `filters`, newest first, paged by the server's token. `null` filters: nothing is fetched. */
 export function useTestRuns(project: string, filters: TestRunFilters | null) {
   const org = useOrgScope();
-  return useInfiniteQuery(
+  // A set's app (hooks/appSet.tsx): one read over every member (ListTestRuns.projects); filtered by
+  // a release or an environment, which name one member's, each member that has it (memberRunReads).
+  const set = useAppSet();
+  const apps = useAppsOf(project);
+  const reads = useMemo(() => (apps.length > 1 && filters ? memberRunReads(set, apps, filters) : null), [set, apps, filters]);
+  const several = reads?.length === 1 ? { project: reads[0]!.app } : apps.length > 1 ? { project: "", projects: sortedProjects(apps) } : { project };
+  const sent = reads?.length === 1 ? reads[0]!.filters : filters;
+  const fanned = reads !== null && reads.length !== 1;
+  const streams = useMemo<MergeStream<TestRun>[]>(
+    () =>
+      (fanned ? reads : []).map(({ app, filters: own }) => ({
+        id: app,
+        fetch: async (pageToken, { client }) => {
+          refuseWithoutControlPlane(client);
+          await whenOrgScopeReady();
+          if (org.error) {
+            org.retry();
+            throw org.error;
+          }
+          const page = runPageOf(await client.fetchQuery(testsServiceQueries.listTestRuns(runsRequest({ orgId: org.orgId, project: app, filters: own, pageSize: TESTS_PAGE_SIZE, pageToken }))));
+          return { items: page.runs, next: page.nextPageToken };
+        },
+      })),
+    [fanned, reads, org]
+  );
+  const merged = useMergedInfinite({
+    queryKey: [...testKeys.all(org.orgId, project), "runs-app-set", reads ?? []],
+    streams,
+    size: TESTS_PAGE_SIZE,
+    before: newerRun,
+    enabled: fanned && orgQueryEnabled(org),
+    ...LIVE,
+    page: runPage,
+  });
+  const one = useInfiniteQuery(
     inOrg(
-      testsServiceQueries.listTestRunsInfinite(firstPage(runsRequest({ orgId: org.orgId, project, filters: filters ?? {}, pageSize: TESTS_PAGE_SIZE })), {
-        enabled: !!project && !!filters && orgQueryEnabled(org),
+      testsServiceQueries.listTestRunsInfinite(firstPage(runsRequest({ orgId: org.orgId, ...several, filters: sent ?? {}, pageSize: TESTS_PAGE_SIZE })), {
+        enabled: !fanned && !!project && !!filters && orgQueryEnabled(org),
         // Only an answer read in this org: every request names it (generated key).
         placeholderData: keepPreviousInOrg(org.orgId),
         ...LIVE,
@@ -162,6 +234,32 @@ export function useTestRuns(project: string, filters: TestRunFilters | null) {
       org
     )
   );
+  return fanned ? (merged as unknown as typeof one) : one;
+}
+
+const runAt = (run: TestRun) => run.startedMs ?? run.createdMs ?? 0;
+const newerRun = (a: TestRun, b: TestRun) => runAt(a) > runAt(b);
+const runPage = (runs: TestRun[], more: boolean): TestRunPage => ({ runs, nextPageToken: more ? "more" : "", totalCount: null });
+
+/**
+ * Each member's ListTestRuns filters, when `filters` name one member's
+ * things: a release the set names (`app/v1.8.3`: that member alone, by the
+ * version it knows) or a set's environment (each member's of that name; a
+ * member without one is left out). Null: the filters name nothing of one
+ * member, and one read over every member answers.
+ */
+function memberRunReads(set: AppSetValue | null, apps: readonly string[], filters: TestRunFilters): { app: string; filters: TestRunFilters }[] | null {
+  const release = filters.releaseVersion ? ownerOf(set, "versions", filters.releaseVersion) : null;
+  const env = filters.environmentId && isMergedEnvId(filters.environmentId) ? mergedEnvName(filters.environmentId) : null;
+  if (!release && env === null) return null;
+  const reads: { app: string; filters: TestRunFilters }[] = [];
+  for (const app of apps) {
+    if (release?.app && release.app !== app) continue;
+    const environmentId = env === null ? filters.environmentId : memberEnv(set, app, env)?.id;
+    if (env !== null && !environmentId) continue;
+    reads.push({ app, filters: { ...filters, ...(environmentId ? { environmentId } : {}), ...(release ? { releaseVersion: release.name } : {}) } });
+  }
+  return reads;
 }
 
 /** One run: its failures with output, retry passes, slowest tests and zero-evidence packages. */
@@ -244,9 +342,12 @@ export function useReleaseTests(project: string, version: string) {
 /** Tests that are, or were, flaky, highest flake rate first. `null` filters: nothing is fetched. */
 export function useFlakyTests(project: string, filters: FlakyFilters | null) {
   const org = useOrgScope();
+  // A set's app (hooks/appSet.tsx): one read over every member (ListFlakyTests.projects).
+  const apps = useAppsOf(project);
+  const several = apps.length > 1 ? { project: "", projects: sortedProjects(apps) } : { project };
   return useInfiniteQuery(
     inOrg(
-      testsServiceQueries.listFlakyTestsInfinite(firstPage(flakyRequest({ orgId: org.orgId, project, filters: filters ?? {}, pageSize: TESTS_PAGE_SIZE })), {
+      testsServiceQueries.listFlakyTestsInfinite(firstPage(flakyRequest({ orgId: org.orgId, ...several, filters: filters ?? {}, pageSize: TESTS_PAGE_SIZE })), {
         enabled: !!project && !!filters && orgQueryEnabled(org),
         // Only an answer read in this org: every request names it (generated key).
         placeholderData: keepPreviousInOrg(org.orgId),

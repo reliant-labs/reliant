@@ -13,7 +13,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ChevronRight, MessageSquare } from "lucide-react";
 
 import { useChatListWithWorkspaces } from "@/hooks/chat-queries";
-import { chatPath, projectChatsPath } from "@/lib/paths";
+import { chatPath, homePath, projectChatsPath } from "@/lib/paths";
 import { formatRelativeTime } from "@/lib/relativeTime";
 import { ChatActivity, useActivityStore } from "@/store/activityStore";
 
@@ -38,11 +38,17 @@ export function RowLink({ href, children, testId }: { href: string; children: Re
   );
 }
 
-/** The project's chats, read once: every chat, the ones waiting on the person, and the latest few. */
-export function useProjectChats(projectId: string | null) {
-  const { data: list, isPending } = useChatListWithWorkspaces(projectId || null, { enabled: !!projectId });
+/**
+ * The project's chats, read once: every chat, the ones waiting on the person,
+ * and the latest few. Several projects (the console over a set of apps,
+ * Forge/Console/consoleAppSet.tsx): every one of theirs, in one list.
+ */
+export function useProjectChats(projectId: string | readonly string[] | null) {
+  const ids = useMemo(() => (projectId === null ? [] : typeof projectId === "string" ? (projectId ? [projectId] : []) : [...projectId]), [projectId]);
+  const scope = ids.length === 0 ? null : ids.length === 1 ? ids[0]! : ids;
+  const { data: list, isPending } = useChatListWithWorkspaces(scope, { enabled: ids.length > 0 });
   const activities = useActivityStore((state) => state.activities);
-  const chats = useMemo(() => (list?.chats ?? []).filter((chat) => chat.projectId === projectId), [list?.chats, projectId]);
+  const chats = useMemo(() => (list?.chats ?? []).filter((chat) => ids.includes(chat.projectId)), [list?.chats, ids]);
   const waiting = useMemo(() => chats.filter((chat) => activities.get(chat.id) === ChatActivity.AWAITING_INPUT), [chats, activities]);
   const recent = useMemo(
     () => [...chats].sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || "")).slice(0, RECENT),
@@ -51,8 +57,14 @@ export function useProjectChats(projectId: string | null) {
   return { chats, waiting, recent, loading: isPending && !list };
 }
 
-export function ProjectChats({ projectId, name }: { projectId: string; name: string }) {
+/**
+ * `projectId` several: the projects in the shell's scope, `name` the scope's
+ * (as the breadcrumb names it), and "All chats" is the shell's chat list,
+ * which the scope already narrows to them.
+ */
+export function ProjectChats({ projectId, name }: { projectId: string | readonly string[]; name: string }) {
   const { waiting, recent, loading } = useProjectChats(projectId);
+  const allChats = typeof projectId === "string" ? projectChatsPath(projectId) : homePath();
   return (
     <section className="min-w-0 space-y-2" data-testid="project-landing-chats">
       <div className="flex min-h-7 items-center justify-between gap-3">
@@ -87,7 +99,7 @@ export function ProjectChats({ projectId, name }: { projectId: string; name: str
                 {chat.updatedAt && <span className="shrink-0 text-meta text-ink-muted">{formatRelativeTime(chat.updatedAt)}</span>}
               </RowLink>
             ))}
-          <RowLink href={projectChatsPath(projectId)}>
+          <RowLink href={allChats}>
             <span className="min-w-0 flex-1 text-ink-muted">All chats</span>
             <ChevronRight className="size-4 text-ink-muted" aria-hidden="true" />
           </RowLink>

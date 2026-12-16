@@ -25,7 +25,7 @@ import Button from "@/components/forge-ui/button";
 import Card from "@/components/forge-ui/card";
 import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_table";
 import { FilterBar, FilterChip, FilterSearch } from "@/components/forge-ui/filter_bar";
-import { useResolvedRunbooks, useRunbookIndex, type RunbookScope } from "@/hooks/runbook-queries";
+import { runbookApp, runbookLabel, useResolvedRunbooks, useRunbookIndex, type RunbookScope } from "@/hooks/runbook-queries";
 import { RUNBOOK_KINDS, RUNBOOK_TRUSTS, type Runbook } from "@/services/controlPlane/observability/runbooksApi";
 
 import { formatAgo, formatWhen } from "../format";
@@ -63,7 +63,7 @@ export function runbookColumns<R extends Row>(now: number): DataTableColumn<R>[]
       stackTitle: true,
       render: (_, { page }) => (
         <span className="block min-w-0">
-          <span className="block truncate font-mono text-sm text-ink group-hover:underline">{page.name}</span>
+          <span className="block truncate font-mono text-sm text-ink group-hover:underline">{runbookLabel(page)}</span>
           {page.description && <span className="block truncate text-xs text-ink-muted">{page.description}</span>}
         </span>
       ),
@@ -101,9 +101,9 @@ function PagesTable({ pages, hrefs, label }: { pages: Runbook[]; hrefs: RunbookH
       ariaLabel={label}
       columns={cols}
       data={pages.map((page) => ({ page }))}
-      getRowKey={({ page }) => `${page.store}:${page.name}`}
-      getRowHref={({ page }) => hrefs.page(page.name)}
-      getRowLabel={({ page }) => page.name}
+      getRowKey={({ page }) => `${page.store}:${runbookApp(page) ?? ""}:${page.name}`}
+      getRowHref={({ page }) => hrefs.page(page.name, runbookApp(page))}
+      getRowLabel={({ page }) => runbookLabel(page)}
       getRowProps={({ page }) => ({ "data-testid": `runbook-row-${page.name}`, "data-store": page.store })}
     />
   );

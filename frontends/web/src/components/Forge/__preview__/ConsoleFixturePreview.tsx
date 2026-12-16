@@ -67,6 +67,7 @@ import { ForgeDomainsPage } from "../Domains/ForgeDomainsPage";
 import { ForgeEnvPage } from "../EnvPage/ForgeEnvPage";
 import { ForgeLayout } from "../ForgeLayout";
 import { EnvironmentsPage } from "../Overview/EnvironmentsPage";
+import { RunbookPage, RunbooksPage } from "../Observability/Runbooks/RunbooksPages";
 import { PreviewShellFrame } from "./PreviewShellFrame";
 
 /** The app layer: the console's reads plus the reliant app's (projects, the signed-in user, forge's reports). */
@@ -103,6 +104,8 @@ function buildRouter(path: string, Frame: ComponentType<{ children: ReactNode }>
     obsOverview: ObsOverviewPage,
     dashboards: DashboardsPage,
     dashboard: DashboardPage,
+    runbooks: RunbooksPage,
+    runbook: RunbookPage,
     storage: StoragePage,
     data: DataPage,
     auth: AuthPage,

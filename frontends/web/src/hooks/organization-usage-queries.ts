@@ -21,14 +21,19 @@
  * because forOrg may send a second request inside one fetch.
  */
 
-import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { useQuery, type QueryKey, type UseQueryOptions } from "@tanstack/react-query";
 
+import type { GetProjectCostResponse } from "@/gen/controlplane/services/billing/v1/billing_pb";
 import { transport as appTransport } from "@/lib/connect";
 import { logger } from "@/lib/logger";
 import { useTransport } from "@/lib/transportScope";
 import { getOrganizationCostSummary } from "@/services/controlPlane/observability/organizationCostsApi";
 import { listOrganizationUsage, type OrganizationUsageRequest } from "@/services/controlPlane/observability/organizationUsageApi";
-import { useGetProjectCost, useGetStorageUsage } from "./controlplane/billing-service-hooks_gen";
+import { useAppSet, useAppsOf } from "./appSet";
+import { useOneOrSet, type MemberResult } from "./appSetQueries";
+import { billingServiceQueries, useGetStorageUsage } from "./controlplane/billing-service-hooks_gen";
+import { mergeProjectCosts } from "./projectCostSet";
 
 export const organizationUsageKeys = {
   all: (orgId: string) => ["organization-usage", orgId] as const,
@@ -96,10 +101,22 @@ export function useOrganizationCostSummary(orgId: string | null) {
   });
 }
 
-/** One project's hosting cost this month (BillingService.GetProjectCost): the project shell's Usage page. */
+/**
+ * One project's hosting cost this month (BillingService.GetProjectCost): the
+ * project shell's Usage page. A set's app (hooks/appSet.tsx) is every
+ * member's cost added up, in the same shape (projectCostSet.ts).
+ */
 export function useProjectCost(orgId: string | null | undefined, projectId: string | null | undefined) {
-  return useGetProjectCost(
-    { orgId: orgId ?? "", projectId: projectId ?? "" },
-    { enabled: !!orgId && !!projectId, staleTime: 60_000, retry: false },
+  const apps = useAppsOf(projectId);
+  const set = useAppSet();
+  const merge = useCallback((results: MemberResult<GetProjectCostResponse>[]) => mergeProjectCosts(set, results), [set]);
+  return useOneOrSet(
+    apps.length > 0 ? apps : [""],
+    (app) =>
+      billingServiceQueries.getProjectCost(
+        { orgId: orgId ?? "", projectId: app },
+        { enabled: !!orgId && !!app, staleTime: 60_000, retry: false },
+      ) as unknown as UseQueryOptions<GetProjectCostResponse, Error, GetProjectCostResponse, QueryKey>,
+    merge,
   );
 }

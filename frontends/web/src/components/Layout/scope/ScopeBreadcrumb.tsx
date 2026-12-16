@@ -58,7 +58,7 @@ export type ScopeLevel =
 
 /**
  * The bar's levels for the scope on screen and the console page. `across`:
- * the page shows every project in scope (severalModeOf is not "one"), so the
+ * the page shows every project in scope (the console over the set: Console/consoleAppSet.tsx), so the
  * console's app is the focus, not a level.
  */
 export function scopeLevels({

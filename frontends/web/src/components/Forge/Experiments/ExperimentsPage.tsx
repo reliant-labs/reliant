@@ -27,6 +27,7 @@ import { ConsolePageHeader } from "../Console/severalSectionContext";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import { useChange, useChanges, useChangesOrg } from "@/hooks/changes-queries";
+import { canonicalEnvId, collidingNames, expandEnvIds, memberEnv, qualify, useAppSet } from "@/hooks/appSet";
 import { useCloudEnvStatuses } from "@/hooks/forge-queries";
 import type { Change } from "@/services/controlPlane/changes/changesTypes";
 import { changeErrorKind, describeChangeError } from "@/services/controlPlane/changes/errors";
@@ -74,13 +75,23 @@ export function ExperimentsPage() {
   const org = useChangesOrg();
   const envs = useLiveEnvs();
   const scoped = env === ENV_ALL ? null : (envs.find((candidate) => candidate.name === env) ?? null);
-  const envNameById = useMemo(() => new Map(envs.map((candidate) => [candidate.id, candidate.name])), [envs]);
+  const set = useAppSet();
+  // Over a set of apps a change names its own app's environment: each member's id is its environment's name too.
+  const envNameById = useMemo(() => new Map(envs.flatMap((candidate) => [candidate.id, ...expandEnvIds(set, [candidate.id])].map((id) => [id, candidate.name] as const))), [envs, set]);
+  // The change's own app over a set (its page is one app's); the console's outside one.
+  const changeApp = (change: Change) => (set ? change.project || undefined : undefined);
   // A named scope with no live environment lists nothing rather than everything.
   const unknownScope = env !== ENV_ALL && !scoped && !roster.isLoading;
   const list = useChanges(unknownScope ? null : org.orgId, forgeProject, scoped?.id ?? null);
   const [creating, setCreating] = useState(false);
   const changes = useMemo(() => list.data?.changes ?? [], [list.data]);
   const declaredKeys = useMemo(() => [...new Set(changes.filter((c) => c.declaration).map((c) => c.key))].sort(), [changes]);
+  // Over a set of apps a key two of them use is shown as `app/key`; every other is as is.
+  const shown = useMemo(() => {
+    if (!set) return changes;
+    const colliding = collidingNames(changes, (c) => c.project, (c) => c.key);
+    return colliding.size === 0 ? changes : changes.map((c) => (colliding.has(c.key) ? { ...c, key: `${c.project}/${c.key}` } : c));
+  }, [set, changes]);
   const linksOf = useChangeLinks();
 
   const frame = (body: ReactNode) => (
@@ -92,7 +103,7 @@ export function ExperimentsPage() {
         envs={envs}
         defaultEnvId={scoped?.id ?? envs[0]?.id ?? ""}
         declaredKeys={declaredKeys}
-        changeHref={(changeId) => href({ kind: "experiment", changeId })}
+        changeHref={(changeId, app) => href({ kind: "experiment", changeId }, undefined, app)}
       />
     </PageFrame>
   );
@@ -142,7 +153,7 @@ export function ExperimentsPage() {
 
   return frame(
     <>
-      <ChangeTable changes={changes} showEnv={!scoped} envNameById={envNameById} href={(c) => href({ kind: "experiment", changeId: c.id })} linksOf={linksOf} />
+      <ChangeTable changes={shown} showEnv={!scoped} envNameById={envNameById} href={(c) => href({ kind: "experiment", changeId: c.id }, undefined, changeApp(c))} linksOf={linksOf} />
       {list.data?.truncated && (
         <p className="mt-3 text-meta text-ink-muted" data-testid="changes-truncated">
           {`Showing the first ${changes.length} changes. Pick an environment in the top bar to narrow the list.`}
@@ -252,20 +263,25 @@ export function ChangeTable({ changes, showEnv, envNameById, href, linksOf, app 
  */
 export function useChangeLinks(): (change: Change) => ChangeLinks {
   const { roster, href } = useForgeConsole();
+  const set = useAppSet();
   return useMemo(() => {
     const byId = new Map(roster.envs.filter((candidate) => !!candidate.live?.id).map((candidate) => [candidate.live!.id, candidate]));
     return (change: Change) => {
-      const env = byId.get(change.environmentId);
+      // Over a set of apps the change's environment is its app's: the set's of that name, running that app's release.
+      const env = byId.get(canonicalEnvId(set, change.environmentId));
       if (!env) return {};
-      const version = (env.live?.release ?? "").trim();
+      const app = set ? change.project || undefined : undefined;
+      const own = set && app ? memberEnv(set, app, env.name) : null;
+      const running = ((own ? own.release : env.live?.release) ?? "").trim();
+      const version = own ? qualify(set, "versions", app, running) : running;
       return {
-        envHref: href({ kind: "environment", env: env.name }),
-        release: version ? { version, href: href({ kind: "release", version }) } : undefined,
-        siteHref: (name: string) => href({ kind: "service", name }, { env: env.name }),
+        envHref: href({ kind: "environment", env: env.name }, undefined, app),
+        release: version ? { version, href: href({ kind: "release", version: running }, undefined, app) } : undefined,
+        siteHref: (name: string) => href({ kind: "service", name }, { env: env.name }, app),
         eventsHref: href({ kind: "events" }, { env: env.name }),
       };
     };
-  }, [roster.envs, href]);
+  }, [roster.envs, href, set]);
 }
 
 /** /forge/p/:project/experiments/:changeId — one change. */

@@ -21,6 +21,7 @@ import Card from "@/components/forge-ui/card";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 
 import { useOrgEnvironments } from "@/hooks/apps-queries";
+import { useAppSet } from "@/hooks/appSet";
 import type { DashboardRef } from "@/services/controlPlane/observability/dashboardTypes";
 
 import { useForgeConsole } from "../../Console/consoleContext";
@@ -36,8 +37,6 @@ import { DashboardsList, type DashboardsSearch } from "./DashboardsList";
 import { DashboardView, type DashboardHrefs } from "./DashboardView";
 import type { DashboardHub } from "./dashboardHubs";
 import { useDashboardHub } from "./useDashboardHub";
-import { useSeveralApps, type SeveralApp } from "../../Console/severalProjects";
-import { dashboardAppTag, orgDashboardHref } from "../../Org/OrgDashboards";
 
 /** The roster's recorded environments, as the observability pages address them (control-plane id ↔ name). */
 function useRecordedEnvs(): ObsEnvironment[] {
@@ -91,6 +90,9 @@ function workloadPath(href: ConsoleHref, where: string, name: string): string {
 /** Every href the observability pages link to, from the console's own paths (and carrying the scope). */
 function useObservabilityHrefs(): DashboardHrefs {
   const { href, env } = useForgeConsole();
+  // Over a set of apps a dashboard opens in the member it is of (an object page is one app's).
+  const set = useAppSet();
+  const ownerOf = useCallback((ref: DashboardRef) => (set && set.members.some((member) => member.app === ref.projectId) ? ref.projectId : undefined), [set]);
   return useMemo(
     () => ({
       data: (search) => href({ kind: "data" }, { ...search }),
@@ -106,9 +108,9 @@ function useObservabilityHrefs(): DashboardHrefs {
       session: (sessionId: string) => href({ kind: "obs-view", view: "sessions" }, { session: sessionId }),
       workload: (name: string, envName?: string | null) => workloadPath(href, envName ?? env, name),
       dashboard: (ref: DashboardRef, search: DashboardSearch = {}) =>
-        ref.kind === "template" ? href({ kind: "obs-view", view: "dashboards" }) : href({ kind: "dashboard", dashKind: ref.kind, key: ref.key }, { ...search }),
+        ref.kind === "template" ? href({ kind: "obs-view", view: "dashboards" }) : href({ kind: "dashboard", dashKind: ref.kind, key: ref.key }, { ...search }, ownerOf(ref)),
     }),
-    [href, env]
+    [href, env, ownerOf]
   );
 }
 
@@ -140,50 +142,23 @@ function useNavigateTo() {
   return useCallback((target: string) => void navigate({ href: target }), [navigate]);
 }
 
-export function DashboardsPage() {
-  const several = useSeveralApps();
-  if (several) return <DashboardsAcrossProjects several={several.apps} />;
-  return <ProjectDashboardsPage />;
-}
-
 /**
- * Dashboards of several projects (U6c): the org-wide list (read-only; each
- * row opens in its app), narrowed to the shell's projects by default, plus
- * the organization's own views. The `apps` key is the URL's.
+ * The Dashboards index. Over a set of apps (hooks/appSet.tsx) it is the same
+ * page over every member's dashboards (useDashboardIndex merges them); each
+ * opens in its own app.
  */
-function DashboardsAcrossProjects({ several }: { several: readonly SeveralApp[] }) {
-  const apps = useMemo(() => several.map((candidate) => candidate.app), [several]);
-  const appTag = useMemo(() => dashboardAppTag(several), [several]);
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as DashboardsSearch & { apps?: string[] };
-  const onSearch = useSearchUpdater<DashboardsSearch>();
-  const navigateTo = useNavigateTo();
-  const orgEnvironments = useOrgScopedEnvs();
-  const selected = search.apps ?? apps;
-  const appFilter = useMemo(
-    () => ({
-      selected,
-      onChange: (next: string[]) => void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, apps: next.length ? next : undefined }), replace: true } as never),
-    }),
-    [selected, navigate]
-  );
-  return (
-    <div className="space-y-4" data-testid="console-dashboards" data-mode="several">
-      <div>
-        <h1 className="text-section text-ink">Dashboards</h1>
-        <p className="mt-1 text-ui text-ink-muted">Every dashboard of {apps.length} projects, and your organization&apos;s. Each opens in its own project.</p>
-      </div>
-      <DashboardsList env="all" environments={orgEnvironments.environments} search={{ q: search.q, group: search.group, source: search.source, owner: search.owner }} onSearch={onSearch} hrefs={ORG_HREFS} navigateTo={navigateTo} appFilter={appFilter} appTag={appTag} />
-    </div>
-  );
-}
-
-const ORG_HREFS = { dashboard: orgDashboardHref };
-
-function ProjectDashboardsPage() {
+export function DashboardsPage() {
   const { forgeProject, env, roster } = useForgeConsole();
-  const search = useSearch({ strict: false }) as DashboardsSearch;
-  const onSearch = useSearchUpdater<DashboardsSearch>();
+  // The list's group filter is the URL's `section`: `group` is the shell's project group (PROJECTS_CARRIED).
+  const search = useSearch({ strict: false }) as Omit<DashboardsSearch, "group"> & { section?: DashboardsSearch["group"] };
+  const onSearchUrl = useSearchUpdater<Omit<DashboardsSearch, "group"> & { section?: DashboardsSearch["group"] }>();
+  const onSearch = useCallback(
+    (change: Partial<DashboardsSearch>) => {
+      const { group, ...next } = change;
+      onSearchUrl("group" in change ? { ...next, section: group } : next);
+    },
+    [onSearchUrl]
+  );
   const environments = useRecordedEnvs();
   const hrefs = useObservabilityHrefs();
   const navigateTo = useNavigateTo();
@@ -202,7 +177,7 @@ function ProjectDashboardsPage() {
         env={env}
         environments={environments}
         // An old `view` (the retired Overview tab) is read and ignored: every link lands on the list.
-        search={{ q: search.q, group: search.group, source: search.source, owner: search.owner }}
+        search={{ q: search.q, group: search.section, source: search.source, owner: search.owner }}
         onSearch={onSearch}
         hrefs={listHrefs}
         navigateTo={navigateTo}

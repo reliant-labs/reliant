@@ -41,6 +41,8 @@ import type { Change } from "@/services/controlPlane/changes/changesTypes";
 import { changeEventPageFrom, changeFrom, changeListFrom, deliveryStatusFrom, readoutFrom } from "@/services/controlPlane/changes/changesWire";
 import { changeErrorKind, readoutErrorKind } from "@/services/controlPlane/changes/errors";
 
+import { expandEnvIds, useAppSet, useAppsOf } from "./appSet";
+
 /**
  * The one key not on ChangesService: the org the page is scoped by, when the
  * route names none. Org switches reset its `changes` root
@@ -96,14 +98,28 @@ const everyChange = (resp: ListChangesResponse) => ({ changes: changeListFrom(re
  * cap stopped it first.
  */
 export function useChanges(orgId: string | null, project: string, environmentId: string | null) {
+  // A set's app (hooks/appSet.tsx) is every member's changes in one read (ListChanges.projects), its
+  // environment every member's of that name; each change keeps its own environment's id.
+  const set = useAppSet();
+  const apps = useAppsOf(project);
+  const several = apps.length > 1;
   const req = listChangesRequest({ orgId: orgId ?? "", project, ...(environmentId ? { environmentId } : {}) });
-  return useQuery({
+  const one = useQuery({
     queryKey: changesServiceKeys.listChanges(req),
     queryFn: ({ signal }) => readEveryPage(req, signal),
-    enabled: !!orgId,
+    enabled: !!orgId && !several,
     staleTime: 15_000,
     select: everyChange,
   });
+  const across = useChangesAcross(several ? orgId : null, several ? apps : []);
+  const envIds = useMemo(() => (environmentId ? new Set(expandEnvIds(set, [environmentId])) : null), [set, environmentId]);
+  const changes = across.data?.changes;
+  const data = useMemo(
+    () => (changes ? { changes: envIds ? changes.filter((change) => envIds.has(change.environmentId)) : changes, truncated: !!across.data?.truncated } : undefined),
+    [changes, envIds, across.data?.truncated]
+  );
+  if (!several) return one;
+  return { ...across, data } as unknown as typeof one;
 }
 
 const changeOfAnswer = (resp: GetChangeResponse): Change => changeFrom(resp.change);

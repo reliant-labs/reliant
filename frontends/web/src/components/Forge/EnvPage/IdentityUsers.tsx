@@ -35,7 +35,8 @@
  * IdentityPasswordCodeDialog.
  */
 
-import { useContext, useMemo, useState } from "react";
+import { useContext, useMemo, useState, type ReactNode } from "react";
+import { AppPickerField } from "../Console/consoleAppSet";
 import { ForgeConsoleContext } from "../Console/consoleContext";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { IdentitySelection, useIdentityAppDataHref } from "./IdentitySelection";
@@ -57,7 +58,7 @@ import {
   useSetUserRoles,
   useUnlockUser,
 } from "@/hooks/controlplane/identity-service-hooks_gen";
-import { useIdentityUser, useIdentityUsers, useIdentityWriteOptions } from "@/hooks/identity-queries";
+import { useIdentityUser, useIdentityUserAcross, useIdentityUsers, useIdentityUsersAcross, useIdentityWriteOptions } from "@/hooks/identity-queries";
 import {
   toIdentityPasswordCode,
   type IdentityRole,
@@ -109,7 +110,18 @@ type UserRowData = { id: string; user: IdentityUser };
 /** Which person is open, and whether their role editor is. */
 type Opened = { userId: string | null; editing: boolean };
 
-type IdentityUsersProps = { orgId: string; envId: string; envName: string; status: IdentityStatus };
+/**
+ * One sign-in service of a set of apps' environment (hooks/appSet.tsx): its
+ * member environment, the app, and its status. Given several, the panel is
+ * ONE list of every instance's people, each row's verbs on its own instance.
+ */
+export interface IdentityInstance {
+  envId: string;
+  app: string;
+  status: IdentityStatus;
+}
+
+type IdentityUsersProps = { orgId: string; envId: string; envName: string; status: IdentityStatus; instances?: readonly IdentityInstance[] };
 export function IdentityUsers(props: IdentityUsersProps) {
   const console = useContext(ForgeConsoleContext);
   const [query, setQuery] = useState("");
@@ -144,7 +156,7 @@ function RoutedIdentityUsers(props: IdentityUsersProps) {
   const serving = props.status.state === "ready" || props.status.state === "degraded";
   return (
     <>
-      {!urlUser && <IdentitySelection orgId={props.orgId} envId={props.envId} serving={serving} />}
+      {!urlUser && !props.instances && <IdentitySelection orgId={props.orgId} envId={props.envId} serving={serving} />}
       <IdentityUsersBody
         {...props}
         query={query}
@@ -165,6 +177,7 @@ function IdentityUsersBody({
   envId,
   envName,
   status,
+  instances,
 }: IdentityUsersProps & {
   query: string;
   setQuery: (query: string) => void;
@@ -174,17 +187,24 @@ function IdentityUsersBody({
   const canManage = status.callerCanManage;
   // User verbs open the instance with its owner key, which only a ready (or
   // degraded, still serving) instance has.
-  const serving = status.state === "ready" || status.state === "degraded";
+  const isServing = (s: IdentityStatus) => s.state === "ready" || s.state === "degraded";
+  // Over a set: the instances that serve are read, as one list.
+  const servingIds = useMemo(() => (instances ?? []).filter((instance) => isServing(instance.status)).map((instance) => instance.envId), [instances]);
+  const serving = instances ? servingIds.length > 0 : isServing(status);
   // "unknown" (the server could not say) keeps offering email rather than
   // claiming the instance cannot send it.
-  const canEmail = status.mailDelivery !== "none";
+  const canEmail = instances ? instances.every((instance) => instance.status.mailDelivery !== "none") : status.mailDelivery !== "none";
   // The demo console (and any read-only host) shows the verbs, disabled, with why.
   const { readOnly, reason } = useObsReadOnly();
   const lockedReason = readOnly ? (reason ?? "Read-only") : undefined;
 
   const [state, setState] = useState<IdentityUserFilter["state"]>(undefined);
   const filter = useMemo(() => ({ query, state }), [query, state]);
-  const users = useIdentityUsers(orgId, envId, filter, serving);
+  const one = useIdentityUsers(orgId, envId, filter, serving && !instances);
+  const across = useIdentityUsersAcross(orgId, servingIds, filter, !!instances);
+  const users = instances ? across : one;
+  /** The instance a loaded user is read in: `envId` for one app. */
+  const envOf = (user: IdentityUser) => (instances ? (across.envOf(user) ?? (user === fetchedAcross.data ? fetchedAcross.envId : undefined) ?? envId) : envId);
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
 
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -192,10 +212,12 @@ function IdentityUsersBody({
   const roles: IdentityRole[] = users.data?.pages[0]?.roles ?? [];
   const loaded = useMemo(() => users.data?.pages.flatMap((page) => page.users) ?? [], [users.data]);
   const rows = useMemo<UserRowData[]>(() => {
-    const list = loaded.map((user) => ({ id: user.userId, user }));
+    // Over a set two instances may hold the same id: the row is its instance's.
+    const list = loaded.map((user) => ({ id: instances ? `${across.envOf(user) ?? ""}/${user.userId}` : user.userId, user }));
     if (!sort) return list;
     const value = (row: UserRowData) => (sort.key === "added" ? row.user.createdAtMs : row.user.lastSignInAtMs) ?? -Infinity;
     return [...list].sort((a, b) => (sort.dir === "asc" ? value(a) - value(b) : value(b) - value(a)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, sort]);
   const total = users.data?.pages[0]?.totalSize ?? null;
   const reportsSignIns = users.data?.pages[0]?.reportsSignIns ?? false;
@@ -203,8 +225,12 @@ function IdentityUsersBody({
 
   // The open person: from the loaded pages when they are on one, else read on its own (a link to someone further down).
   const openRow = opened.userId ? loaded.find((user) => user.userId === opened.userId) ?? null : null;
-  const fetched = useIdentityUser(orgId, envId, opened.userId, serving && !!opened.userId && !openRow);
-  const openUser = openRow ?? (fetched.data?.userId === opened.userId ? fetched.data : null);
+  const fetchedOne = useIdentityUser(orgId, envId, opened.userId, serving && !!opened.userId && !openRow && !instances);
+  // Over a set, `?user=` is looked up in each instance: the one that has them owns them.
+  const fetchedAcross = useIdentityUserAcross(orgId, servingIds, opened.userId, !!instances && serving && !!opened.userId && !openRow);
+  const fetched = instances ? fetchedAcross : fetchedOne;
+  const openUser = openRow ?? (fetched.data?.userId === opened.userId ? (fetched.data ?? null) : null);
+  const openEnvId = openUser ? envOf(openUser) : envId;
   const open = (user: IdentityUser, editing = false) => setOpened({ userId: user.userId, editing });
   const close = () => setOpened({ userId: null, editing: false });
 
@@ -216,7 +242,7 @@ function IdentityUsersBody({
   const [issued, setIssued] = useState<IssuedCode | null>(null);
 
   // Every verb names the user in this org and environment.
-  const target = (user: IdentityUser) => ({ orgId, environmentId: envId, userId: user.userId });
+  const target = (user: IdentityUser) => ({ orgId, environmentId: envOf(user), userId: user.userId });
   const writes = useIdentityWriteOptions(orgId, envId);
   const reset = useSendPasswordReset(writes);
   const resetLink = useSendPasswordReset(useIdentityWriteOptions(orgId, envId, { secret: true }));
@@ -323,7 +349,7 @@ function IdentityUsersBody({
       width: "7.5rem",
       sortable: true,
       className: "text-xs text-ink-muted",
-      render: (_, { user }) => <LastSignIn user={user} reportsSignIns={reportsSignIns} />,
+      render: (_, { user }) => <LastSignIn user={user} reportsSignIns={instances ? across.reportsSignInsOf(envOf(user)) : reportsSignIns} />,
     },
     {
       key: "actions",
@@ -333,7 +359,7 @@ function IdentityUsersBody({
       width: "3rem",
       // On a phone, the card's top-right corner rather than a labelled "Actions" line.
       className: "text-right max-md:absolute max-md:right-3 max-md:top-2 max-md:w-auto! max-md:before:hidden",
-      render: (_, { user }) => <UserMenu user={user} envId={envId} verbs={verbs} />,
+      render: (_, { user }) => <UserMenu user={user} envId={envOf(user)} verbs={verbs} />,
     },
   ];
 
@@ -464,9 +490,10 @@ function IdentityUsersBody({
         )}
       </Panel>
 
-      {canManage && serving && (
+      {canManage && serving && !instances && (
         <InvitePanel orgId={orgId} envId={envId} envName={envName} roles={roles} canEmail={canEmail} onIssued={setIssued} lockedReason={lockedReason} />
       )}
+      {canManage && serving && instances && <SetInvitePanel orgId={orgId} envName={envName} instances={instances} rolesOf={across.rolesOf} onIssued={setIssued} lockedReason={lockedReason} />}
 
       <UserDetail
         open={!!opened.userId}
@@ -477,9 +504,9 @@ function IdentityUsersBody({
         onEditingChange={(editing) => setOpened({ userId: opened.userId, editing })}
         onClose={close}
         orgId={orgId}
-        envId={envId}
-        roles={roles}
-        reportsSignIns={reportsSignIns}
+        envId={openEnvId}
+        roles={instances ? across.rolesOf(openEnvId) : roles}
+        reportsSignIns={instances ? across.reportsSignInsOf(openEnvId) : reportsSignIns}
         verbs={verbs}
       />
 
@@ -892,6 +919,7 @@ function InvitePanel({
   canEmail,
   onIssued,
   lockedReason,
+  appField,
 }: {
   orgId: string;
   envId: string;
@@ -900,6 +928,8 @@ function InvitePanel({
   canEmail: boolean;
   onIssued: (issued: IssuedCode) => void;
   lockedReason?: string;
+  /** Over a set of apps: the app the person is invited to (AppPickerField), the form's first field. */
+  appField?: ReactNode;
 }) {
   const [email, setEmail] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -958,6 +988,7 @@ function InvitePanel({
           );
         }}
       >
+        {appField}
         <label className="block space-y-1">
           <span className="text-xs font-medium text-ink">Email</span>
           <input
@@ -996,7 +1027,7 @@ function InvitePanel({
             type="submit"
             size="sm"
             loading={invite.isPending}
-            disabled={!valid || !!lockedReason}
+            disabled={!valid || !!lockedReason || !envId}
             title={lockedReason}
             leftIcon={returnCode ? <Link2 className="h-3.5 w-3.5" /> : <MailPlus className="h-3.5 w-3.5" />}
           >
@@ -1009,5 +1040,42 @@ function InvitePanel({
         </div>
       </form>
     </Panel>
+  );
+}
+
+/**
+ * Invite over a set of apps (hooks/appSet.tsx): the one-app panel with the
+ * app picked first; the person is invited to that app's sign-in service, with
+ * its roles. An app that runs none here offers nothing to invite to.
+ */
+function SetInvitePanel({
+  orgId,
+  envName,
+  instances,
+  rolesOf,
+  onIssued,
+  lockedReason,
+}: {
+  orgId: string;
+  envName: string;
+  instances: readonly IdentityInstance[];
+  rolesOf: (envId: string) => IdentityRole[];
+  onIssued: (issued: IssuedCode) => void;
+  lockedReason?: string;
+}) {
+  const [app, setApp] = useState(instances[0]?.app ?? "");
+  const instance = instances.find((candidate) => candidate.app === app && (candidate.status.state === "ready" || candidate.status.state === "degraded")) ?? null;
+  return (
+    <InvitePanel
+      key={instance?.envId ?? ""}
+      orgId={orgId}
+      envId={instance?.envId ?? ""}
+      envName={envName}
+      roles={instance ? rolesOf(instance.envId) : []}
+      canEmail={instance ? instance.status.mailDelivery !== "none" : false}
+      onIssued={onIssued}
+      lockedReason={instance ? lockedReason : `${app} runs no sign-in service in ${envName}`}
+      appField={<AppPickerField value={app} onChange={setApp} />}
+    />
   );
 }

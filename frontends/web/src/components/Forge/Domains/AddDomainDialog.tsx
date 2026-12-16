@@ -46,7 +46,7 @@
  * deliberate action.
  */
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 
 import Modal from "@/components/forge-ui/modal";
@@ -101,6 +101,11 @@ export interface AddDomainDialogProps {
   }) => Promise<unknown>;
   isSubmitting: boolean;
   error: Error | null;
+  /**
+   * The app the domain is bound in, over a set of apps (AppPickerField,
+   * Console/consoleAppSet.tsx): the first field. `envs` are that app's.
+   */
+  appField?: ReactNode;
 }
 
 /**
@@ -125,6 +130,7 @@ export function AddDomainDialog({
   onSubmit,
   isSubmitting,
   error,
+  appField,
 }: AddDomainDialogProps) {
   const hostnameId = useId();
   const envId = useId();
@@ -248,6 +254,8 @@ export function AddDomainDialog({
           submit();
         }}
       >
+        {appField}
+
         {!rebinding && (
           <div className="flex flex-col gap-1.5">
             <label htmlFor={hostnameId} className="text-sm font-medium text-ink">

@@ -110,11 +110,14 @@ export function SaveCopyDialog({
   error,
   onCancel,
   onSave,
+  appPicker,
 }: {
   sourceTitle: string;
   /** "release dashboard", "template"… */
   what: string;
   env: string;
+  /** Over a set of apps: the field that picks the app the copy is saved in (Console/consoleAppSet.tsx AppPickerField). */
+  appPicker?: ReactNode;
   pending: boolean;
   error: unknown;
   onCancel: () => void;
@@ -151,6 +154,7 @@ export function SaveCopyDialog({
       }
     >
       <div className="space-y-4">
+        {appPicker}
         <Field label="Title" htmlFor={id}>
           <input id={id} value={title} onChange={(e) => setTitle(e.target.value)} className={INPUT} data-testid="dashboard-copy-title" />
         </Field>
@@ -223,9 +227,12 @@ export function NewDashboardDialog({
   error,
   onCancel,
   onCreate,
+  appPicker,
 }: {
   mode: "blank" | "import";
   env: string;
+  /** Over a set of apps: the field that picks the app it is created in (Console/consoleAppSet.tsx AppPickerField). */
+  appPicker?: ReactNode;
   pending: boolean;
   error: unknown;
   onCancel: () => void;
@@ -279,6 +286,7 @@ export function NewDashboardDialog({
       }
     >
       <div className="space-y-4">
+        {appPicker}
         {mode === "import" && (
           <Field label="File" htmlFor={fileId} hint={problem ? <span className="text-danger-ink">{problem}</span> : imported ? `${imported.panels.length} panels` : undefined}>
             <input

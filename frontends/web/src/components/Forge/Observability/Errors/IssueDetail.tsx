@@ -339,7 +339,7 @@ function IssueRunbooks({ issue, scope }: { issue: Issue; scope: ObsScope }) {
       orgId={scope.orgId}
       projectId={project}
       keys={keys}
-      pageHref={(name) => withSearch(consolePath(project, { kind: "runbook", name }), { env })}
+      pageHref={(name, app) => withSearch(consolePath(app ?? project, { kind: "runbook", name }), { env })}
       indexHref={withSearch(consolePath(project, { kind: "runbooks" }), { env, issue: issue.id })}
       subject="this issue"
       testId="obs-issue-runbooks"

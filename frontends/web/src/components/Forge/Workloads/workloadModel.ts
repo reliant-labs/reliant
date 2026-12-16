@@ -416,6 +416,8 @@ export interface StripEnv {
   name: string;
   /** The release live there, "" when nothing was promoted. */
   release: string;
+  /** Over a set of apps (hooks/appSet.tsx), every member's release live there; absent: `release` alone. */
+  releases?: string[];
   promotedAt?: string;
   promotedBy: string;
   preview: boolean;

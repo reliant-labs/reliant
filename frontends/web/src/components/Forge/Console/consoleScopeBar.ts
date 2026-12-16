@@ -22,7 +22,7 @@ export interface ConsoleScopeBarProps {
   env: string;
   /** The page's own trail (consoleCrumbs), after the scope's levels. */
   crumbs: Crumb[];
-  /** Whether the page shows every project in scope (severalModeOf(page) !== "one"). */
+  /** Whether the page shows every project in scope: the console over the set (Console/consoleAppSet.tsx). */
   across: boolean;
   pathname: string;
 }

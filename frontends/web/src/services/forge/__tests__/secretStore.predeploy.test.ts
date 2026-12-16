@@ -54,7 +54,8 @@ vi.mock("@/services/controlPlane/client", () => ({
   }),
 }));
 
-vi.mock("@/services/controlPlane/config", () => ({
+vi.mock("@/services/controlPlane/config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/controlPlane/config")>()),
   CONTROL_PLANE_API_URL: "http://localhost:8090",
 }));
 

@@ -37,7 +37,7 @@
  * inventing a status.
  */
 
-import { useContext, useState, type ReactNode } from "react";
+import { Fragment, useContext, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowRight, Download, Fingerprint, KeyRound, Laptop, Lock, ShieldOff, Users as UsersIcon } from "lucide-react";
 
 import Badge from "@/components/forge-ui/badge";
@@ -66,7 +66,7 @@ import { ForgeConsoleContext } from "../Console/consoleContext";
 import { formatAgo, formatIn } from "../Observability/format";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { Panel } from "./EnvTabPanels";
-import { IdentityUsers } from "./IdentityUsers";
+import { IdentityUsers, type IdentityInstance } from "./IdentityUsers";
 import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_table";
 
 export interface IdentityTabProps {
@@ -188,12 +188,7 @@ function DeployedIdentity({
     return <ManagedIdentityIntro envName={envName} />;
   }
 
-  const readOnlyNote = !s.callerCanManage && (
-    <p className="inline-flex items-center gap-1.5 text-xs text-ink-muted" role="status" data-testid="identity-read-only">
-      <Lock className="h-3 w-3" aria-hidden="true" />
-      You can view this environment&apos;s users. Inviting and changing them needs an organization admin.
-    </p>
-  );
+  const readOnlyNote = !s.callerCanManage && <ReadOnlyNote />;
 
   if (layout === "users") {
     return (
@@ -238,6 +233,72 @@ function DeployedIdentity({
       <StatusPanel envId={envId} status={s} />
       <IdentityUsers orgId={org.orgId} envId={envId} envName={envName} status={s} />
       <ExportPanel orgId={org.orgId} envId={envId} status={s} />
+    </div>
+  );
+}
+
+function ReadOnlyNote() {
+  return (
+    <p className="inline-flex items-center gap-1.5 text-xs text-ink-muted" role="status" data-testid="identity-read-only">
+      <Lock className="h-3 w-3" aria-hidden="true" />
+      You can view this environment&apos;s users. Inviting and changing them needs an organization admin.
+    </p>
+  );
+}
+
+/**
+ * A set of apps' environment (hooks/appSet.tsx) where several members run a
+ * sign-in service of their own: the same layouts, with the people as ONE list
+ * across them (IdentityUsers `instances`: each row's verbs on its own
+ * instance, Invite asks which app). The sign-in service panels (issuer,
+ * applications, export) are each instance's own, in order: each really has
+ * its own issuer.
+ */
+export function MergedIdentity({ instances, envName, layout = "tab" }: { instances: readonly IdentityInstance[]; envName: string; layout?: IdentityLayout }) {
+  const org = useIdentityOrg();
+  if (org.isLoading || !org.orgId || instances.length === 0) return <IdentitySkeleton />;
+  const lead = instances[0]!;
+  const readOnlyNote = !instances.some((instance) => instance.status.callerCanManage) && <ReadOnlyNote />;
+  const users = <IdentityUsers orgId={org.orgId} envId={lead.envId} envName={envName} status={lead.status} instances={instances} />;
+  const panels = (narrow: boolean) =>
+    instances.map((instance) => (
+      <Fragment key={instance.envId}>
+        <StatusPanel envId={instance.envId} status={instance.status} narrow={narrow} />
+        <ExportPanel orgId={org.orgId!} envId={instance.envId} status={instance.status} />
+      </Fragment>
+    ));
+  if (layout === "users") {
+    return (
+      <div className="space-y-4" data-testid="identity-tab" data-layout="users">
+        {readOnlyNote}
+        {users}
+      </div>
+    );
+  }
+  if (layout === "service") {
+    return (
+      <div className="space-y-4" data-testid="identity-tab" data-layout="service">
+        {panels(false)}
+      </div>
+    );
+  }
+  if (layout === "page") {
+    return (
+      <div className="space-y-4" data-testid="identity-tab">
+        {readOnlyNote}
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="min-w-0 space-y-4">{users}</div>
+          <div className="min-w-0 space-y-4">{panels(true)}</div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-4" data-testid="identity-tab">
+      <UsersPageLink envName={envName} />
+      {readOnlyNote}
+      {panels(false)}
+      {users}
     </div>
   );
 }

@@ -31,6 +31,7 @@ import Card from "@/components/forge-ui/card";
 import Status from "@/components/forge-ui/status";
 import { ProjectEmptyCta } from "@/components/EmptyState/ProjectEmptyCta";
 import { DeployWithAgentButton } from "@/components/Forge/Observability/AskReliant/AskReliant";
+import { useAppsOf } from "@/hooks/appSet";
 import { usePanelQuery } from "@/hooks/observability-queries";
 import { cn } from "@/lib/utils";
 import { RANGE_LABELS, RANGE_PRESETS, type RangePreset } from "@/services/controlPlane/observability/window";
@@ -116,8 +117,11 @@ export function SpeedInsightsView() {
   const envId = env === ENV_ALL ? undefined : roster.envs.find((candidate) => candidate.name === env)?.live?.id;
   const scope = useSiteInsightsScope(forgeProject, envId);
 
-  const routesPanel = useMemo(() => speedPanel("routes", device, pct, range, forgeProject), [device, pct, range, forgeProject]);
-  const seriesPanel = useMemo(() => speedPanel("series", device, pct, range, forgeProject), [device, pct, range, forgeProject]);
+  // Over a set of apps (hooks/appSet.tsx) the console's app is every member: the SQL names them all.
+  const apps = useAppsOf(forgeProject);
+  const projects = apps.length > 1 ? apps : forgeProject;
+  const routesPanel = useMemo(() => speedPanel("routes", device, pct, range, projects), [device, pct, range, projects]);
+  const seriesPanel = useMemo(() => speedPanel("series", device, pct, range, projects), [device, pct, range, projects]);
   // Both devices' summaries: the toggle says how much each has, and an empty
   // device is told apart from an app that measured nothing at all.
   const desktop = useSiteSpeedSummary({ project: forgeProject, envId, services, range, device: "desktop", pct }).query;

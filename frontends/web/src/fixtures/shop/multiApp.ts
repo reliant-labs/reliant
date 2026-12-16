@@ -53,6 +53,42 @@ export interface GroupApp {
   readonly incident: boolean;
 }
 
+/**
+ * The SPLIT world (the group console's proof, owner 2026-12-16): shop's three
+ * services told by three apps, one each. shop keeps `api` (and its site and
+ * migration), billing `inventory`, search `worker`; so the group shows the
+ * same services the shop app alone does, from three apps.
+ */
+export const SPLIT_KEEP: Readonly<Record<string, (name: string) => boolean>> = {
+  shop: (name) => name !== "inventory" && name !== "worker",
+  billing: (name) => name === "inventory",
+  search: (name) => name === "worker",
+};
+
+/** The lists of named workloads a split app's answers are cut to (keepNamed). */
+const NAMED_LISTS = new Set(["workloads", "deployments", "services", "jobs"]);
+
+/** `msg` with every item of a NAMED_LISTS list that `allows` does not keep removed, in place, at any depth. */
+function keepNamed(desc: DescMessage, msg: Message, allows: (name: string) => boolean, depth = 0): void {
+  if (depth > 8) return;
+  const m = msg as unknown as Record<string, unknown>;
+  for (const field of desc.fields) {
+    const value = m[field.localName];
+    if (field.fieldKind === "list" && field.listKind === "message" && field.message && Array.isArray(value)) {
+      if (NAMED_LISTS.has(field.name)) {
+        m[field.localName] = value.filter((item) => {
+          const named = item as Record<string, unknown>;
+          const name = [named.workload, named.service, named.name].find((v): v is string => typeof v === "string" && v !== "");
+          return !name || allows(name);
+        });
+      }
+      for (const item of m[field.localName] as unknown[]) if (isMessage(item)) keepNamed(field.message, item, allows, depth + 1);
+    } else if (field.fieldKind === "message" && field.message && isMessage(value)) {
+      keepNamed(field.message, value, allows, depth + 1);
+    }
+  }
+}
+
 export const GROUP_APPS: readonly GroupApp[] = [
   { app: "shop", prefix: "shop_", traffic: 1, incident: true },
   { app: "billing", prefix: "billing_", traffic: 0.35, incident: false },
@@ -61,7 +97,7 @@ export const GROUP_APPS: readonly GroupApp[] = [
 
 type Answer = Message | Message[] | AsyncIterable<unknown> | null | undefined;
 type Handler = (req: unknown) => Answer | Promise<Answer>;
-type Tweak = (app: GroupApp, answer: Message, method: DescMethod) => Message;
+export type Tweak = (app: GroupApp, answer: Message, method: DescMethod) => Message;
 
 // ── Story per app ────────────────────────────────────────────────────────────
 
@@ -125,13 +161,38 @@ function scaledPanel(app: GroupApp, answer: Message): Message {
 
 const empty = (_app: GroupApp, _answer: Message, method: DescMethod): Message => create(method.output);
 
+/**
+ * A group's `reliant.env.id` value with the app's id prefix: the pack prefixes
+ * every id FIELD (handlers/idPrefix.ts) but not a map value, and a read over
+ * several apps tells them apart by it (hooks/appSetTransforms.ts), as the
+ * server's real ids do.
+ */
+function prefixedEnvGroups(app: GroupApp, answer: Message): Message {
+  const fix = (group: Record<string, string> | undefined) => {
+    const id = group?.["reliant.env.id"];
+    if (group && id && !id.startsWith(app.prefix)) group["reliant.env.id"] = `${app.prefix}${id}`;
+  };
+  const res = answer as unknown as { services?: { group?: Record<string, string> }[]; series?: { group?: Record<string, string> }[]; rows?: { group?: Record<string, string> }[] };
+  for (const list of [res.services, res.series, res.rows]) for (const item of list ?? []) fix(item.group);
+  return answer;
+}
+
 /** Per method, per app: what the app's answer is changed into (the story the shop's data does not tell). */
 export const GROUP_TWEAKS: Record<string, { quiet?: boolean; apply: Tweak }[]> = {};
+/**
+ * Registers a per-app change to one method's answer (`service`/`method`), for
+ * the story a group console page needs (fixtures/shop/group/*.ts register theirs).
+ */
+export function groupTweak(service: DescService, method: string, apply: Tweak, only?: (app: GroupApp) => boolean) {
+  tweak(key(service, method), apply, only);
+}
 function tweak(k: string, apply: Tweak, only?: (app: GroupApp) => boolean) {
   (GROUP_TWEAKS[k] ??= []).push({ apply: (app, answer, method) => (!only || only(app) ? apply(app, answer, method) : answer) });
 }
 for (const method of [key(AlertingService, "ListAlerts"), key(IssuesService, "ListIssues"), key(ObservabilityService, "GetReleaseHealth")]) tweak(method, empty, (app) => !app.incident);
 tweak(key(ObservabilityService, "QueryPanel"), scaledPanel);
+tweak(key(ObservabilityService, "QueryPanel"), prefixedEnvGroups);
+tweak(key(ObservabilityService, "GetServiceOverview"), prefixedEnvGroups);
 tweak(key(DeployService, "ListDeployAttempts"), inFlightDeploy, (app) => app.app === "billing");
 tweak(key(ObservabilityService, "ListWorkloads"), crashingWorker, (app) => app.app === "search");
 
@@ -249,6 +310,26 @@ function mergePanels(answers: Message[], desc: DescMessage): Message {
 }
 
 const PANEL = key(ObservabilityService, "QueryPanel");
+const OVERVIEW = key(ObservabilityService, "GetServiceOverview");
+
+/**
+ * A service overview grouped by `reliant.env.id`, as the server groups it:
+ * the shop scenario's answer is not split by environment, so each row gets
+ * the app's environment it was read for (the one the request names, else the
+ * one its environment-name group names). A read over several apps tells their
+ * rows apart by it (hooks/appSetTransforms.ts).
+ */
+function stampEnvGroups(app: GroupApp, request: Message, answer: Message): void {
+  const req = request as unknown as { groupBy: string[]; scope?: { envIds: string[] } };
+  if (!req.groupBy.includes("reliant.env.id")) return;
+  const only = req.scope?.envIds.length === 1 ? req.scope.envIds[0] : undefined;
+  for (const row of (answer as unknown as { services: { group: Record<string, string> }[] }).services) {
+    if (row.group["reliant.env.id"]) continue;
+    const name = row.group["deployment.environment.name"];
+    const id = only ?? (name ? `${app.prefix}env-${name}` : undefined);
+    if (id) row.group["reliant.env.id"] = id;
+  }
+}
 const PORTFOLIO = key(TestsService, "GetTestPortfolio");
 
 /** The timestamp fields a merged list is ordered by, newest first, in the order tried. */
@@ -293,7 +374,7 @@ function asMessage(method: DescMethod, answer: unknown): Message | null {
  * The multi-app scenario over `apps`: one shopScenario per app, each read
  * routed to the apps it concerns and answered with their merged answers.
  */
-export function multiAppScenario(apps: readonly GroupApp[] = GROUP_APPS, services: readonly DescService[] = SHOP_PACK_SERVICES): MockScenario {
+export function multiAppScenario(apps: readonly GroupApp[] = GROUP_APPS, services: readonly DescService[] = SHOP_PACK_SERVICES, { split = false }: { split?: boolean } = {}): MockScenario {
   const scenarios = apps.map((app) => ({ app, handlers: shopScenario(undefined, { scope: { app: app.app, org: DEMO_ORG }, idPrefix: app.prefix, keep: [DEMO_ORG] }).handlers as unknown as Record<string, Handler> }));
   const methods = new Map(services.flatMap((s) => s.methods.map((m): [string, DescMethod] => [key(s, m.name), m])));
   const handlers: Record<string, Handler> = {};
@@ -314,6 +395,8 @@ export function multiAppScenario(apps: readonly GroupApp[] = GROUP_APPS, service
           const answer = await appHandlers[k]?.(mine);
           if (streaming) return answer ?? null;
           const message = asMessage(method, answer);
+          if (message && split && SPLIT_KEEP[app.app]) keepNamed(method.output, message, SPLIT_KEEP[app.app]!);
+          if (message && k === OVERVIEW) stampEnvGroups(app, mine, message);
           return message ? (GROUP_TWEAKS[k] ?? []).reduce((acc, t) => t.apply(app, acc, method), message) : null;
         }),
       );

@@ -14,6 +14,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 
+import { ownerOf, useAppSet } from "@/hooks/appSet";
 import { useProject } from "@/hooks/project-queries";
 import { isForgeShell } from "@/lib/shell";
 
@@ -24,22 +25,34 @@ import { PromoteDialog } from "./PromoteDialog";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 
 export function usePromoteFlow(): { control: PromoteControl; dialog: ReactNode } {
-  const { projectId } = useForgeConsole();
+  const { projectId: ownProjectId, apps } = useForgeConsole();
+  const [shown, setRequest] = useState<PromoteRequest | null>(null);
+  // Over a set of apps (hooks/appSet.tsx) a request is one member's: the app it names, else the
+  // release's (`blog/v1.4` is blog's v1.4), promoted as that member knows it.
+  const appSet = useAppSet();
+  const request = useMemo(() => {
+    if (!shown || !appSet) return shown;
+    const owner = ownerOf(appSet, "versions", shown.version);
+    return { ...shown, version: owner.name, app: shown.app ?? owner.app };
+  }, [shown, appSet]);
+  const member = request?.app ? apps?.find((candidate) => candidate.app === request.app) : undefined;
+  const set = (apps?.length ?? 0) > 1;
+  const projectId = member ? member.projectId : set ? null : ownProjectId;
   const projectName = useProject(projectId)?.name;
-  const [request, setRequest] = useState<PromoteRequest | null>(null);
   const lock = useObsReadOnly();
   const control = useMemo<PromoteControl>(
     () => ({
       onPromote: setRequest,
       blockedReason: lock.readOnly
         ? (lock.reason ?? "Read-only")
-        : projectId
+        : set ? null
+        : ownProjectId
         ? null
         : isForgeShell()
           ? "Promotions are planned against a checkout of this project: run `forge env promote --to <env>` there."
           : "Promoting plans the change against this project's checkout. Open the project in Reliant, with its daemon running, to promote from here.",
     }),
-    [projectId, lock.readOnly, lock.reason]
+    [ownProjectId, set, lock.readOnly, lock.reason]
   );
   const dialog =
     request && projectId ? (

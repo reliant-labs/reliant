@@ -22,6 +22,7 @@ import { useMemo } from "react";
 import { Plus, Search } from "lucide-react";
 
 import Link from "@/components/forge-ui/link";
+import { AppSetProvider, appOfEnvId, expandEnvIds, useAppSet } from "@/hooks/appSet";
 import { useObservabilityOrg, usePanelQuery } from "@/hooks/observability-queries";
 import type { DashboardRef, DashboardSummary } from "@/services/controlPlane/observability/dashboardTypes";
 import type { ObsScope, Panel } from "@/services/controlPlane/observability/types";
@@ -62,7 +63,7 @@ export function galleryItems(cards: readonly LandingCard[], own: readonly Dashbo
           dashboard: card.hub.tabs[0]!.summary,
           tabs: card.hub.tabs.map((tab) => tab.label),
         }
-      : { key: card.id, id: card.dashboard.ref.key, title: card.title, description: about(card.dashboard), dashboard: card.dashboard, note: noteOf(card.dashboard) };
+      : { key: `${card.dashboard.ref.kind}/${card.dashboard.ref.projectId}/${card.dashboard.ref.key}`, id: card.dashboard.ref.key, title: card.title, description: about(card.dashboard), dashboard: card.dashboard, note: noteOf(card.dashboard) };
   return [...cards.map(fromCard), ...own.map((d) => itemOf(d, about, project, noteOf))];
 }
 
@@ -250,7 +251,32 @@ export function previewPanelOf(d: Pick<DashboardSummary, "previewPanels">): Pane
 
 const PREVIEW_RANGE = "24h" as const;
 
-function CardPreview({ dashboard, project, envIds, enabled }: { dashboard: DashboardSummary; project: string; envIds: string[]; enabled: boolean }) {
+type CardPreviewProps = { dashboard: DashboardSummary; project: string; envIds: string[]; enabled: boolean };
+
+/**
+ * Over a set of apps (hooks/appSet.tsx) a card previews its own app's data,
+ * as the dashboard it opens does (an object page is one app's): that member's
+ * environments, read outside the set.
+ */
+function CardPreview(props: CardPreviewProps) {
+  const set = useAppSet();
+  const app = props.dashboard.ref.projectId;
+  const member = !!set && !!app && set.members.some((candidate) => candidate.app === app);
+  const envKey = props.envIds.join(",");
+  const envIds = useMemo(
+    () => (member && set ? expandEnvIds(set, props.envIds).filter((id) => appOfEnvId(set, id) === app) : props.envIds),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [member, set, app, envKey]
+  );
+  if (!member) return <CardPreviewRead {...props} />;
+  return (
+    <AppSetProvider value={null}>
+      <CardPreviewRead {...props} envIds={envIds} />
+    </AppSetProvider>
+  );
+}
+
+function CardPreviewRead({ dashboard, project, envIds, enabled }: CardPreviewProps) {
   const org = useObservabilityOrg();
   const panel = useMemo(() => previewPanelOf(dashboard), [dashboard]);
   const scope = useMemo<ObsScope | null>(() => (org.orgId ? { orgId: org.orgId, projectId: dashboard.ref.projectId || project, envIds, filters: [] } : null), [org.orgId, dashboard.ref.projectId, project, envIds]);

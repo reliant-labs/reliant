@@ -29,9 +29,9 @@
  * (BulkDeleteDialog): your own projects, and app-only apps for an org owner
  * or admin. A row Delete leaves out says why, and can still be hidden.
  *
- * In the one shell (U6) this is the nav's Projects entry. With several
- * projects chosen it is their Home, the summary rows alone (ProjectsOverview),
- * and this list is one click away at `?browse=1`. A person who cannot run a
+ * In the one shell (U6) this is the nav's Projects entry: the list, whatever
+ * the shell shows (several projects' Overview is the console's, over their
+ * union: Forge/Console/consoleAppSet.tsx). A person who cannot run a
  * chat yet lands here (the daemonless home), so the way to set chats up leads
  * the page: the header's primary action is Connect a machine, while Add project
  * remains available for starting without a repo; an empty list leads with
@@ -85,9 +85,7 @@ import { ClaimedBanner, useClaimedApp } from "../Apps/ClaimedBanner";
 import { useStartBuildingApp } from "../Apps/startBuilding";
 import { orgPath } from "../Forge/Console/paths";
 import { useOrgAuthority, type OrgAuthority } from "../Forge/orgAuthority";
-import { ProjectsOverview } from "../Forge/Console/ProjectsOverview";
 import { AreaShell } from "../Layout/AreaShell";
-import { useShellSeveral } from "../Layout/sidebar/shellProject";
 import { ForgeFirstRun } from "../ForgeShell/ForgeFirstRun";
 import { chatSetupNeeded, chatSetupPath } from "../OnboardingFlow/onboardingGatePolicy";
 import { SetUpChatsCard } from "../OnboardingFlow/SetUpChatsCard";
@@ -137,9 +135,7 @@ export function ProjectsBody() {
   const { catalog, isLoading, error, refetch } = useProjectCatalog();
   const { prefs, writable, setPinned, setHidden, setHiddenMany } = useSidebarProjectPrefs();
   const authority = useOrgAuthority();
-  const { show, browse } = useSearch({ strict: false }) as { show?: unknown; browse?: unknown };
-  // Several projects in the shell: this page is their Home, the summary rows alone (U6b).
-  const { mode: several } = useShellSeveral();
+  const { show } = useSearch({ strict: false }) as { show?: unknown };
   const navigate = useNavigate();
   const [filter, setFilterState] = useState<CatalogFilter>(() => filterOfShow(show));
   const setFilter = (next: CatalogFilter) => {
@@ -252,40 +248,6 @@ export function ProjectsBody() {
       Build an app
     </button>
   );
-
-  // A filter in the URL (`?show=…`: the retired /apps and /sites pages'
-  // redirects, a claim's landing) is a list the person asked for, so it shows
-  // the list whatever the shell's selection.
-  if (several && browse === undefined && filterOfShow(show) === "all") {
-    return (
-      <div className="forge-ui" data-testid="projects-page" data-mode="home">
-        <ProjectsOverview
-          headerActions={actions.map((action) => (
-            <Button key={action.label} variant={action.variant === "primary" ? "primary" : "secondary"} href={action.href} onClick={action.onClick} leftIcon={action.icon}>
-              {action.label}
-            </Button>
-          ))}
-          headerNavigation={
-            <>
-              <a
-                href={`${projectsPath()}?browse=1`}
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-                  event.preventDefault();
-                  void navigate({ href: `${projectsPath()}?browse=1` });
-                }}
-                className="no-color font-medium text-primary-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                data-testid="projects-browse-all"
-              >
-                Browse all projects
-              </a>
-              {addProjectLink}
-            </>
-          }
-        />
-      </div>
-    );
-  }
 
   return (
     <div className="forge-ui flex flex-col gap-5" data-testid="projects-page">

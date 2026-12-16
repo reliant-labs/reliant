@@ -138,6 +138,12 @@ export interface OverviewHrefs {
 export interface OverviewRollback {
   /** By environment name: what it runs and what it ran before. */
   targets: ReadonlyMap<string, RollbackTarget>;
+  /**
+   * The target of one item, where an environment name does not say whose it
+   * is: over a set of apps (hooks/appSet.tsx) each member's `prod` rolls back
+   * on its own. Absent: `targets` by the item's environment.
+   */
+  targetOf?: (item: AttentionItem) => RollbackTarget | undefined;
   onRollback: (target: RollbackTarget) => void;
   /** Set when rolling back is impossible from here, with the reason. */
   blockedReason: string | null;
@@ -839,8 +845,14 @@ export function EnvCell({
       </div>
       {/* The release live there, then who put it there and when: one line. */}
       <div className="mt-1 flex min-w-0 items-baseline gap-1.5 text-meta">
-        <span className="shrink-0 tabular-nums text-ink" title={env.release || undefined}>
+        <span className="shrink-0 tabular-nums text-ink" title={(env.releases && env.releases.length > 1 ? env.releases.join(" · ") : env.release) || undefined}>
           {env.release ? shortVersion(env.release) : <span className="text-ink-muted">No release</span>}
+          {/* Several releases live at once (each app's, over a set of apps): the newest, and how many more. */}
+          {env.releases && env.releases.length > 1 && (
+            <span className="ml-1 text-ink-muted" data-testid={`overview-env-more-${env.name}`}>
+              +{env.releases.length - 1}
+            </span>
+          )}
         </span>
         {env.release && (
           <span className="truncate text-ink-muted">
@@ -994,7 +1006,7 @@ export function AttentionRow({
   testKey?: string;
 }) {
   const suspect = suspectOf(item, envs);
-  const target = rollback?.targets.get(item.envName);
+  const target = rollback?.targetOf ? rollback.targetOf(item) : rollback?.targets.get(item.envName);
   const subject = (
     <Link href={href} className={cn("no-color block truncate text-ink", tag && "min-w-0")}>
       <span className="font-medium">{item.subject}</span> {item.what}
@@ -1130,7 +1142,7 @@ function RecentReleases({ project, envs, hrefs }: { project: string; envs: Strip
             <ReleaseRow
               key={release.version}
               release={release}
-              live={envs.filter((candidate) => candidate.release === release.version).map((candidate) => candidate.name)}
+              live={envs.filter((candidate) => (candidate.releases ?? [candidate.release]).includes(release.version)).map((candidate) => candidate.name)}
               href={hrefs.release(release.version)}
             />
           ))}

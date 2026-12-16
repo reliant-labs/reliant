@@ -20,12 +20,15 @@
  * scope's transport, and everywhere else to the app's.
  */
 
-import { keepPreviousData, useQuery, type QueryFunctionContext } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { keepPreviousData, useQueries, useQuery, type QueryFunctionContext } from "@tanstack/react-query";
 
 import { AppDatabaseService } from "@/gen/controlplane/services/app_database/v1/app_database_pb";
+import { useAppSet } from "@/hooks/appSet";
+import { memberEnvItems, settleMemberReads, useMemberEnvIds } from "@/hooks/memberEnvLists";
 import { connectClient } from "@/lib/connect";
 import { scopedClient } from "@/lib/transportScope";
-import { createDataBrowserApi, type BrowseInput, type DataAccessConfirmation } from "@/services/controlPlane/observability/appDatabaseApi";
+import { createDataBrowserApi, type BrowsableDb, type BrowseInput, type DataAccessConfirmation } from "@/services/controlPlane/observability/appDatabaseApi";
 import { dataBrowserRetry, dataBrowserRetryDelay } from "@/services/controlPlane/observability/errors";
 
 import { useReaderSession, requireCurrentReader, type ReaderSession } from "../AuditedAccess/readerSession";
@@ -54,16 +57,61 @@ const READ_OPTIONS = {
   refetchOnReconnect: false,
 } as const;
 
-export function useBrowsableDatabases(environmentId: string | null) {
-  const reader = useReaderSession();
-  return useQuery({
+function databasesQuery(reader: ReaderSession, environmentId: string | null) {
+  return {
     queryKey: [...BASE, reader.principalId, reader.epoch, "databases", environmentId],
-    queryFn: (context) => forReader(reader, () => readsOf(context).listBrowsableDatabases(environmentId!, { signal: context.signal })),
+    queryFn: (context: QueryFunctionContext) => forReader(reader, () => readsOf(context).listBrowsableDatabases(environmentId!, { signal: context.signal })),
     enabled: !!environmentId && !!reader.principalId,
     staleTime: 60_000,
     ...READ_OPTIONS,
     retry: readerRetry(reader),
-  });
+  };
+}
+
+export function useBrowsableDatabases(environmentId: string | null) {
+  const reader = useReaderSession();
+  return useQuery(databasesQuery(reader, environmentId));
+}
+
+/** Where a database the page shows is read: its environment and the name sent. */
+export interface DatabaseTarget {
+  environmentId: string;
+  database: string;
+}
+
+/**
+ * An environment's databases, as the browser reads them: useBrowsableDatabases
+ * for one environment; for a set's environment (hooks/appSet.tsx) every member
+ * environment's, as one list (memberEnvLists.ts), each named as the set shows
+ * it. `targetOf` turns a shown name back into what a read sends.
+ */
+export function useEnvDatabases(environmentId: string) {
+  const members = useMemberEnvIds(environmentId);
+  const set = useAppSet();
+  const reader = useReaderSession();
+  const one = useBrowsableDatabases(members ? null : environmentId);
+  const lists = useQueries({ queries: (members ?? []).map((id) => databasesQuery(reader, id)) });
+  const read = settleMemberReads(members ?? [], lists);
+  const answers = read.answers;
+  const key = `${!!answers}:${lists.map((list) => list.dataUpdatedAt).join(",")}`;
+  const merged = useMemo(() => {
+    if (!members || !answers) return null;
+    const items = memberEnvItems(set, answers.map(({ environmentId: id, data }) => ({ environmentId: id, items: data })), (db) => db.name);
+    return {
+      data: items.map((entry): BrowsableDb => ({ ...entry.item, name: entry.shown })),
+      targets: new Map(items.map((entry): [string, DatabaseTarget] => [entry.shown, { environmentId: entry.environmentId, database: entry.name }])),
+    };
+    // `answers` is rebuilt per render; `key` changes when any member's answer does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [set, members, key]);
+  if (!members) return { ...one, targetOf: (shown: string): DatabaseTarget | null => ({ environmentId, database: shown }) };
+  return {
+    data: merged?.data,
+    error: read.error,
+    isFetching: read.isFetching,
+    refetch: read.refetch,
+    targetOf: (shown: string): DatabaseTarget | null => merged?.targets.get(shown) ?? null,
+  };
 }
 
 /**

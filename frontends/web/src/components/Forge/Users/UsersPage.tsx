@@ -21,7 +21,7 @@
  * over time, which another workstream fills (UserActivitySlot below).
  */
 
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Layers, Users } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
@@ -30,9 +30,16 @@ import Link from "@/components/forge-ui/link";
 import PageHeader from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 
+import { appOfEnvId, isMergedEnvId, useAppSet, type AppSetValue } from "@/hooks/appSet";
+import { useIdentityOrg, useIdentityStatuses } from "@/hooks/identity-queries";
+import type { IdentityStatus } from "@/services/controlPlane/identity/api";
+import type { LiveEnv } from "@/services/forge/live";
+import type { EnvLifecycle } from "@/services/forge/roster";
+
+import { MemberConsole } from "../Console/consoleAppSet";
 import { useForgeConsole } from "../Console/consoleContext";
 import { ENV_ALL } from "../Console/envScope";
-import { Frame, IdentityTab, type IdentityLayout } from "../EnvPage/IdentityTab";
+import { Frame, IdentityTab, MergedIdentity, type IdentityLayout } from "../EnvPage/IdentityTab";
 import { CloudNotice } from "../SourceNotices";
 
 function PageFrame({ children }: { children: ReactNode }) {
@@ -75,6 +82,7 @@ export function UsersPage() {
  */
 export function ScopedIdentity({ layout }: { layout: IdentityLayout }) {
   const { env, roster, setEnv, href } = useForgeConsole();
+  const set = useAppSet();
 
   if (roster.isLoading || roster.resolvingName) {
     return (
@@ -134,6 +142,15 @@ export function ScopedIdentity({ layout }: { layout: IdentityLayout }) {
     );
   }
 
+  if (set && scoped.live && isMergedEnvId(scoped.live.id)) {
+    return (
+      <>
+        <CloudNotice availability={availability} detail={roster.live.data?.detail} />
+        <SetIdentity set={set} envId={scoped.live.id} envName={scoped.name} lifecycle={scoped.lifecycle} layout={layout} />
+      </>
+    );
+  }
+
   return (
     <>
       {layout !== "service" && <UserActivitySlot env={scoped.name} environmentId={scoped.live?.id ?? null} />}
@@ -146,6 +163,74 @@ export function ScopedIdentity({ layout }: { layout: IdentityLayout }) {
         liveLoading={roster.live.isLoading}
         layout={layout}
       />
+    </>
+  );
+}
+
+/** How far a member environment's identity is along, for the one shown when none runs yet: lower is further. */
+function identityRank(status: IdentityStatus | undefined): number {
+  if (!status) return 5;
+  if (status.hasInstance) return 0;
+  if (status.refused) return 1;
+  if (status.notEnabledReason === "pending") return 2;
+  if (status.notEnabledReason === "no-shape") return 3;
+  return 4;
+}
+
+/**
+ * A set's environment's sign-in (hooks/appSet.tsx). One sign-in service
+ * among its members (or one they share): that member's own page, in its
+ * console, so every verb acts on it. Several: one page over them all, the
+ * people as one list (MergedIdentity). With none running, the member
+ * furthest along says where it stands (declared, pending, refused).
+ */
+function SetIdentity({ set, envId, envName, lifecycle, layout }: { set: AppSetValue; envId: string; envName: string; lifecycle: EnvLifecycle; layout: IdentityLayout }) {
+  const { forgeProject } = useForgeConsole();
+  const org = useIdentityOrg();
+  const members = useMemo(() => set.membersOfEnv.get(envId) ?? [], [set, envId]);
+  const statuses = useIdentityStatuses(org.orgId, members.map((member) => member.id));
+  if (org.isLoading || statuses.some((status) => status.isLoading)) {
+    return (
+      <Card padding="none" aria-label="Loading" aria-busy="true">
+        <SkeletonLoader variant="table-row" count={4} />
+      </Card>
+    );
+  }
+  const running = new Map<string, { member: LiveEnv; status: IdentityStatus }>();
+  members.forEach((member, index) => {
+    const status = statuses[index]?.data;
+    if (!status?.hasInstance) return;
+    const instance = status.ownerEnvironmentId || member.id;
+    // The instance's own environment speaks for it when it is in the set; else its first sharer here.
+    if (!running.has(instance) || member.id === instance) running.set(instance, { member, status });
+  });
+  if (running.size > 1) {
+    // Several sign-in services: one page over them all (EnvPage/IdentityTab.tsx MergedIdentity).
+    const instances = [...running.values()].map(({ member, status }) => ({ envId: member.id, app: appOfEnvId(set, member.id) ?? member.project, status }));
+    return <MergedIdentity instances={instances} envName={envName} layout={layout} />;
+  }
+  const shown =
+    running.size > 0
+      ? [...running.values()].map(({ member }) => member)
+      : [
+          members.reduce<LiveEnv | null>((best, member, index) => {
+            if (!best) return member;
+            const rank = identityRank(statuses[index]?.data);
+            const bestRank = identityRank(statuses[members.indexOf(best)]?.data);
+            return rank < bestRank || (rank === bestRank && member.project === forgeProject) ? member : best;
+          }, null),
+        ].filter((member): member is LiveEnv => !!member);
+  return (
+    <>
+      {shown.map((member) => {
+        const app = appOfEnvId(set, member.id) ?? member.project;
+        return (
+          <MemberConsole key={member.id} app={app}>
+            {layout !== "service" && <UserActivitySlot env={envName} environmentId={member.id} />}
+            <IdentityTab envName={envName} lifecycle={lifecycle} live={member} liveLoading={false} layout={layout} />
+          </MemberConsole>
+        );
+      })}
     </>
   );
 }

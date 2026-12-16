@@ -26,6 +26,7 @@ import { ArrowRight, BellRing, Bug, Network, Timer } from "lucide-react";
 import Link from "@/components/forge-ui/link";
 import PageHeader from "@/components/forge-ui/page_header";
 import Status from "@/components/forge-ui/status";
+import { isSetFocus, useAppSet } from "@/hooks/appSet";
 import { useAlerts, useIssues, useObservabilityOrg, useServiceGraph, useServiceGraphCatalog } from "@/hooks/observability-queries";
 import { cn } from "@/lib/utils";
 import { relativeWindow } from "@/services/controlPlane/observability/api";
@@ -35,10 +36,10 @@ import { RANGE_LABELS, RANGE_PRESETS, rangeMs, type RangePreset } from "@/servic
 import { useForgeConsole } from "../../Console/consoleContext";
 import { NothingDeployed } from "../../Console/consolePageFrame";
 import { ENV_ALL } from "../../Console/envScope";
-import { ToOrgObservability, useSeveralApps } from "../../Console/severalProjects";
 import { useAppLiveState } from "../../LiveState/useAppLiveState";
 import { OVERVIEW_RANGE } from "../../Workloads/workloadModel";
 import { VariableSelect } from "../Dashboards/parts";
+import { setRpcCatalog, setServiceGraph } from "../obsAppSet";
 import { UPlotChart } from "../charts/UPlotChart";
 import { formatAgo, formatCount, formatDuration, formatPercent, formatRate } from "../format";
 import { shortService } from "../Graph/graphStats";
@@ -88,13 +89,6 @@ function Rows({ count = 3 }: { count?: number }) {
 }
 
 export function ObsOverviewPage() {
-  // Several projects in the shell: Observability's Overview is the org console's, over all of them.
-  const several = useSeveralApps();
-  if (several) return <ToOrgObservability />;
-  return <ProjectObsOverviewPage />;
-}
-
-function ProjectObsOverviewPage() {
   const { forgeProject, env, roster, href } = useForgeConsole();
   const search = useSearch({ strict: false }) as { range?: RangePreset };
   const navigate = useNavigate();
@@ -266,7 +260,10 @@ const windowOf = (range: RangePreset) => relativeWindow(rangeMs(range));
 function SlowestEndpoints({ scope, range }: { scope: ObsScope | null; range: RangePreset }) {
   const { href, forgeProject } = useForgeConsole();
   const catalog = useServiceGraphCatalog(scope, windowOf(range), { rpcService: "" }, { staleTime: 60_000 });
-  const slowest = useMemo(() => slowestEndpoints(catalog.data, TOP), [catalog.data]);
+  // Over a set of apps, a method several members serve is one endpoint (obsAppSet.ts).
+  const set = useAppSet();
+  const inSet = isSetFocus(set, scope?.projectId) ? set : null;
+  const slowest = useMemo(() => slowestEndpoints(inSet && catalog.data ? setRpcCatalog(inSet, catalog.data) : catalog.data, TOP), [inSet, catalog.data]);
   return (
     <Block title="Slowest endpoints" icon={<Timer className="size-4" />} href={href({ kind: "obs-view", view: "rpc" })} linkLabel="RPC explorer" testId="obs-overview-slowest">
       {catalog.isLoading ? (
@@ -350,7 +347,10 @@ function FiringAlerts({ orgId, envIds, envName }: { orgId: string | null; envIds
 function GraphThumbnail({ scope, range }: { scope: ObsScope | null; range: RangePreset }) {
   const { href, forgeProject } = useForgeConsole();
   const graph = useServiceGraph(scope, windowOf(range), { rpcIds: [], rpcService: "", services: [], includeInternal: false, includeDeclared: false }, { staleTime: 60_000 });
-  const thumb = useMemo(() => graphThumbnail(graph.data), [graph.data]);
+  // Over a set of apps (hooks/appSet.tsx) the graph is every member's, as one app's (obsAppSet.ts).
+  const set = useAppSet();
+  const inSet = isSetFocus(set, scope?.projectId) ? set : null;
+  const thumb = useMemo(() => graphThumbnail(inSet && graph.data ? setServiceGraph(inSet, graph.data) : graph.data), [inSet, graph.data]);
   const graphHref = href({ kind: "obs-view", view: "graph" });
   return (
     <Block title="Service graph" icon={<Network className="size-4" />} href={graphHref} linkLabel="Open the graph" testId="obs-overview-graph">

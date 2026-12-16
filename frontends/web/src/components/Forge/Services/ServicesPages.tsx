@@ -19,7 +19,7 @@
  * the same rows and links here.
  */
 
-import { useMemo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import Link from "@/components/forge-ui/link";
@@ -44,23 +44,7 @@ import { jobFailurePhrase } from "../Workloads/plainHealth";
 import { RunWhen } from "../Workloads/workloadParts";
 import { runOfRow, type ServicesRow } from "./servicesModel";
 import { useServicesData, type ServicesSearch } from "./useServicesData";
-import { OneAppLinks } from "../Console/blend/oneApp";
-import { useSeveralApps, type SeveralApp } from "../Console/severalProjects";
-import { AppTag, BlendHeader, mergeTagged, useBlendScope, useFanOut } from "../Console/blend";
-import { consolePath, withSearch } from "../Console/paths";
-import { useAppLiveState } from "../LiveState/useAppLiveState";
 
-export function ServicesPage() {
-  const several = useSeveralApps();
-  // Across several apps, blended: a service opens in its app alone (Console/blend/oneApp.tsx).
-  if (several)
-    return (
-      <OneAppLinks>
-        <ServicesAcrossProjects apps={several.apps} mode={several.mode} />
-      </OneAppLinks>
-    );
-  return <ProjectServicesPage />;
-}
 
 /** The list's two views (U6e): the table, and every workload's charts. */
 const SERVICES_VIEWS = [
@@ -68,7 +52,7 @@ const SERVICES_VIEWS = [
   { id: "charts", label: "Charts" },
 ];
 
-function ProjectServicesPage() {
+export function ServicesPage() {
   const { forgeProject, href } = useForgeConsole();
   const search = useSearch({ strict: false }) as ServicesSearch;
   const navigate = useNavigate();
@@ -297,117 +281,4 @@ export function ServicePage() {
   const { name = "" } = useParams({ strict: false }) as { name?: string };
   const search = useSearch({ strict: false }) as ServicesSearch;
   return <ServiceDetail key={name} name={name} search={search} />;
-}
-
-// ── Several apps, blended (dev-docs/design/group-console.md) ────────────────
-
-const TONE_RANK: Partial<Record<ServicesRow["tone"], number>> = { danger: 0, warning: 1 };
-
-/** The rows needing attention first (danger, then warning); the rest keep their apps' order. */
-export function attentionFirst(a: ServicesRow, b: ServicesRow): number {
-  return (TONE_RANK[a.tone] ?? 2) - (TONE_RANK[b.tone] ?? 2);
-}
-
-interface AppServices {
-  rows: ServicesRow[];
-  loading: boolean;
-  redLoading: boolean;
-  /** The app reports no environment at all. */
-  empty: boolean;
-}
-
-/** One app's Services rows in `env` over `range`: its live state (useAppLiveState), as the one-app table reads it. */
-function useAppServices(app: string, env: string, range: RangePreset): AppServices {
-  const live = useAppLiveState(app, env, range);
-  const loading = live.envsLoading || (live.listed.isLoading && !live.listed.data);
-  const redLoading = live.red.isLoading;
-  const empty = !live.envsLoading && live.envs.length === 0;
-  return useMemo(() => ({ rows: live.rows, loading, redLoading, empty }), [live.rows, loading, redLoading, empty]);
-}
-
-/**
- * Services across the shell's apps, blended: one table of every shown app's
- * rows in the chosen environment (strict: an app without it is named in the
- * notes), each tagged with its app, the rows needing attention first, over
- * the shared window (`?range=`), narrowed by `?only=`.
- */
-export function ServicesAcrossProjects({ apps, mode }: { apps: readonly SeveralApp[]; mode: "many" | "all" }) {
-  const scope = useBlendScope({ apps, mode });
-  const { env, range } = scope;
-  const all = env === ENV_ALL;
-  const useOne = (app: SeveralApp) => useAppServices(app.app, env, range);
-  const fan = useFanOut(scope.shown, useOne, { page: { kind: "services" } });
-  const rows = mergeTagged(scope.shown, fan.results, (result) => result.rows, attentionFirst);
-  const attention = rows.filter(({ item }) => item.tone === "danger" || item.tone === "warning").length;
-  const loading = scope.loading || (fan.pending > 0 && rows.length === 0);
-  const silent = scope.shown.filter((candidate) => {
-    const result = fan.results.get(candidate.app);
-    return result !== undefined && !result.loading && result.rows.length === 0;
-  });
-  const redLoading = [...fan.results.values()].some((result) => result.redLoading);
-  return (
-    <Page testId="console-services">
-      {fan.probes}
-      <BlendHeader
-        title="Services"
-        scope={scope}
-        meta={
-          loading ? undefined : (
-            <>
-              <span className="text-ui text-ink-muted" data-testid="services-counts">
-                {rows.length} running
-              </span>
-              {attention > 0 && <Status tone="warning" label={`${attention} need${attention === 1 ? "s" : ""} attention`} />}
-            </>
-          )
-        }
-        controls={
-          <VariableSelect
-            id="services-range"
-            label="time"
-            value={range}
-            options={RANGE_PRESETS.map((preset) => ({ value: preset, label: RANGE_LABELS[preset] }))}
-            onChange={(value) => scope.setRange(value as RangePreset)}
-          />
-        }
-      />
-      {loading ? (
-        <div className="h-48 animate-pulse rounded-xl border border-border bg-surface motion-reduce:animate-none" aria-label="Loading services" />
-      ) : scope.shown.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border px-4 py-6 text-ui text-ink-muted" data-testid="services-none-shown">
-          None of these apps runs anything {all ? "yet" : `in ${env}`}.
-        </p>
-      ) : rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border px-4 py-6 text-ui text-ink-muted">Nothing has reported in this scope yet. Workloads appear once Reliant sees their pods.</p>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface" data-testid="services-table" data-mode="several">
-          <table className="w-full min-w-[64rem] border-collapse">
-            <ServicesHead app />
-            <tbody>
-              {rows.map(({ app, item: row }) => (
-                <ServiceRow
-                  key={`${app.key}/${row.key}`}
-                  row={row}
-                  redLoading={redLoading}
-                  showEnv={all}
-                  lead={<AppTag app={app} href={consolePath(app.app, { kind: "services" })} />}
-                  testId={`services-row-${app.app}-${row.name}`}
-                  href={withSearch(consolePath(app.app, row.type === "database" ? { kind: "data" } : { kind: "service", name: row.name }), { env: row.envName })}
-                  releaseHref={(version) => consolePath(app.app, { kind: "release", version })}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {silent.length > 0 && (
-        <p className="text-meta text-ink-muted" data-testid="services-silent">
-          Nothing reported {all ? "" : `in ${env} `}in the window: {silent.map((candidate) => candidate.name).join(", ")}
-        </p>
-      )}
-      <p className="text-meta text-ink-muted">
-        CPU and memory are each container&apos;s busiest instance, added up over the containers. Requests, p95 and errors are over the last {range}.
-      </p>
-    </Page>
-  );
 }

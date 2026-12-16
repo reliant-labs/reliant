@@ -10,6 +10,7 @@
  * shows no scores, and the sessions view says the server cannot list them.
  */
 
+import { useSetScope } from "./appSet";
 import { useCallback, useMemo } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 
@@ -50,7 +51,9 @@ function newerRpcRetry(failureCount: number, error: unknown): boolean {
  * what they target. Off for a platform-scoped read (ScoresScope names no
  * platform) and until the trace's spans are in.
  */
-export function useTraceScores(scope: ObsScope | null, traceId: string, spans: readonly Span[], enabled = true) {
+export function useTraceScores(scopeIn: ObsScope | null, traceId: string, spans: readonly Span[], enabled = true) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   const conversationIds = useMemo(() => conversationIdsOf(spans), [spans]);
   const select = useCallback((res: ListScoresResponse): TraceScores => groupTraceScores(res, traceId, spans), [traceId, spans]);
   return useListScores(listTraceScoresRequest(scope ?? NO_SCOPE, traceId, conversationIds), {
@@ -95,7 +98,9 @@ function toAISessionsPage(res: ListAISessionsResponse): AISessionsPage {
  * window is the preset, relative to the server's clock, capped at the traces'
  * seven days; the page token is bound to the filters, not to the window.
  */
-export function useAISessions(scope: ObsScope | null, filters: AISessionsFilters) {
+export function useAISessions(scopeIn: ObsScope | null, filters: AISessionsFilters) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   const window = relativeWindow(rangeMs(readRange(filters.range, "traces")));
   return useListAISessions(
     {
