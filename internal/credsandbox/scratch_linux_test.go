@@ -59,6 +59,47 @@ func assertNothingMovedAside(t *testing.T, dir string) {
 	assert.Empty(t, aside, "nothing was moved aside")
 }
 
+// A mover can win the exclusive lock after trust was established but before
+// the daemon takes its shared hold. Preparation must then fail closed.
+func TestEnsureCredScratch_RejectsAnExclusiveMover(t *testing.T) {
+	dir, record := scratchAt(t)
+	require.NoError(t, ensureCredScratchAt(dir, record))
+	releaseHeldScratch()
+	fi := lstat(t, dir)
+	require.True(t, credScratchTrusted(dir, fi, record))
+	release, err := lockToMove(dir, fi)
+	require.NoError(t, err)
+	defer release()
+
+	require.ErrorIs(t, ensureCredScratchAt(dir, record), unix.EWOULDBLOCK)
+	assert.Nil(t, scratchState.held, "preparation must not succeed without a hold")
+}
+
+// The mover may also finish its rename and release the exclusive lock after
+// the holder opens the inode. A shared lock on that old inode is not enough.
+func TestHoldScratch_RejectsAnInodeMovedBeforeLocking(t *testing.T) {
+	for _, replacement := range []bool{false, true} {
+		t.Run(strconv.FormatBool(replacement), func(t *testing.T) {
+			dir, record := scratchAt(t)
+			require.NoError(t, ensureCredScratchAt(dir, record))
+			releaseHeldScratch()
+			fi := lstat(t, dir)
+			f, err := os.Open(dir)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = f.Close() })
+
+			require.NoError(t, moveAside(dir, fi))
+			if replacement {
+				require.NoError(t, os.Mkdir(dir, 0o700))
+			}
+			require.Error(t, holdScratchFile(dir, identity(fi), f))
+			assert.Nil(t, scratchState.held)
+			_, err = f.Stat()
+			require.ErrorIs(t, err, os.ErrClosed, "failed hold releases its descriptor")
+		})
+	}
+}
+
 func TestEnsureCredScratch_MakesItPrivateAndRecordsIt(t *testing.T) {
 	dir, record := scratchAt(t)
 	require.NoError(t, ensureCredScratchAt(dir, record))

@@ -133,8 +133,7 @@ func ensureCredScratchAt(dir, record string) error {
 		if err := os.Chmod(dir, 0o700); err != nil {
 			return err
 		}
-		holdScratch(dir, identity(fi))
-		return nil
+		return holdScratch(dir, identity(fi))
 	case err == nil && record == "":
 		return errScratchNotMade
 	case err == nil:
@@ -158,8 +157,10 @@ func ensureCredScratchAt(dir, record string) error {
 		return err
 	}
 	id := identity(fi)
+	if err := holdScratch(dir, id); err != nil {
+		return err
+	}
 	scratchState.made = id
-	holdScratch(dir, id)
 	if record == "" {
 		return nil
 	}
@@ -220,31 +221,51 @@ func lockToMove(dir string, fi os.FileInfo) (release func(), err error) {
 
 // holdScratch keeps the directory at dir, of identity id, open with a shared
 // lock on it for as long as this process runs, so no other process moves it
-// aside (lockToMove), and lets go of one it held before. Best effort: a
-// scratch it cannot hold is used all the same, as before there were holds.
-func holdScratch(dir, id string) {
+// aside (lockToMove), and lets go of one it held before. Success requires
+// both the shared lock and the locked inode still being at dir.
+func holdScratch(dir, id string) error {
 	if scratchState.held != nil && scratchState.heldID == id {
-		return
+		return checkScratchPath(dir, id)
 	}
 	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		logging.Debug("credsandbox: the credentialed scratch directory could not be held", "path", dir, "error", err)
-		return
+		return fmt.Errorf("opening the credentialed scratch directory to hold it: %w", err)
 	}
-	f := os.NewFile(uintptr(fd), dir)
+	return holdScratchFile(dir, id, os.NewFile(uintptr(fd), dir))
+}
+
+// holdScratchFile takes ownership of f, including closing it on failure.
+func holdScratchFile(dir, id string, f *os.File) error {
 	if ofi, err := f.Stat(); err != nil || identity(ofi) != id {
 		_ = f.Close()
-		return
+		return errors.New("the credentialed scratch directory changed before it could be held")
 	}
-	if err := unix.Flock(fd, unix.LOCK_SH|unix.LOCK_NB); err != nil {
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB); err != nil {
 		_ = f.Close()
-		logging.Debug("credsandbox: the credentialed scratch directory could not be held", "path", dir, "error", err)
-		return
+		return fmt.Errorf("locking the credentialed scratch directory to hold it: %w", err)
+	}
+	// A mover may have renamed this inode after we opened it but before we
+	// locked it. Locking the old directory must not authorize use of dir.
+	if err := checkScratchPath(dir, id); err != nil {
+		_ = f.Close()
+		return err
 	}
 	if scratchState.held != nil {
 		_ = scratchState.held.Close()
 	}
 	scratchState.held, scratchState.heldID = f, id
+	return nil
+}
+
+func checkScratchPath(dir, id string) error {
+	fi, err := os.Lstat(dir)
+	if err != nil {
+		return fmt.Errorf("checking the held credentialed scratch directory: %w", err)
+	}
+	if !fi.IsDir() || identity(fi) != id {
+		return errors.New("the credentialed scratch directory changed while it was being held")
+	}
+	return nil
 }
 
 // credScratchTrusted reports whether fi, a directory at CredScratchDir, is the
