@@ -12,7 +12,9 @@ import (
 
 // A CHAT CAN WORK ACROSS SEVERAL PROJECTS: its primary (chats.project_id) and
 // the projects attached to it. A file, search or shell call picks one with
-// `project`, and `repo` keeps naming a repo inside the one it picked.
+// `project`, and `repo` keeps naming a repo inside the one it picked. In a
+// chat started on a project group it is required where a call needs exactly
+// one project (WithGroupProjectParam).
 //
 // `project` is the WORKER's argument, never a tool's. No tool's params struct
 // has it, and every tool decodes its input strictly (additionalProperties:
@@ -56,6 +58,58 @@ func RoutesByProject(name string) bool {
 	return ok
 }
 
+// IN A GROUP CHAT, `project` IS NAMED ONLY WHERE A CALL NEEDS ONE PROJECT.
+//
+// A chat started on a project group works from its folder of links to every
+// project's checkout, so a call that only addresses paths or runs a command
+// needs no project: omitted, it starts in the folder. A call that needs
+// exactly one project must say which, because the only project an omitted
+// `project` could mean is the primary, and that the server picked, not the
+// person or the model: such a call is refused, naming the projects to pick
+// from (handlers' groupCallNeedsProject decides it, and the conversation
+// carries on). WithGroupProjectParam says the same in the schema.
+
+// oneProjectTools are the routed tools that work in one project's tree, never
+// a group folder of links (ResolveRepoRoot): a group chat names the project on
+// every call to them.
+var oneProjectTools = map[string]struct{}{
+	ToolCodeContext: {},
+	ToolProveTest:   {},
+}
+
+// WorksInOneProject reports whether the tool named name works in one
+// project's tree, so a group chat's call to it always names its project.
+func WorksInOneProject(name string) bool {
+	_, ok := oneProjectTools[name]
+	return ok
+}
+
+// GroupProjectParam is how a group chat's turn offers `project`.
+type GroupProjectParam struct {
+	// Accepted is every value `project` takes, the primary's first.
+	Accepted []string
+	// Omitted is where a call without `project` starts, as the description
+	// words it ("the chat's group folder…").
+	Omitted string
+	// EveryCall: no call may omit it, because an omitted one could only run
+	// in a branch workspace of the primary (the chat's, a thread's, a run
+	// path).
+	EveryCall bool
+}
+
+// WithGroupProjectParam is WithProjectParam for a group chat: `project` is
+// required on every call when p.EveryCall, and on a tool that works in one
+// project's tree; elsewhere it is optional, required with `repo` by its
+// description, and an omitted one means p.Omitted.
+func WithGroupProjectParam(tool Tool, p GroupProjectParam) Tool {
+	wrapped, ok := WithProjectParam(tool, p.Accepted, "").(projectParamTool)
+	if !ok {
+		return tool
+	}
+	wrapped.group = &p
+	return wrapped
+}
+
 // WithProjectParam returns tool with `project` in the schema the model sees,
 // accepting exactly the values in accepted; primary names the project an
 // omitted `project` means. A tool that does not route by project (or whose
@@ -85,11 +139,14 @@ type projectParamTool struct {
 	Tool
 	accepted []string
 	primary  string
+	// group is set for a group chat's turn (WithGroupProjectParam).
+	group *GroupProjectParam
 }
 
-// ParamSchema is the tool's own model-facing schema plus `project`, an
-// optional string limited to the chat's projects. The tool's schema is copied,
-// never changed: a hand-rolled tool may hand out a shared one.
+// ParamSchema is the tool's own model-facing schema plus `project`, a string
+// limited to the chat's projects: optional, except where a group chat
+// requires it (description). The tool's schema is copied, never changed: a
+// hand-rolled tool may hand out a shared one.
 func (t projectParamTool) ParamSchema() *jsonschema.Schema {
 	inner := t.Tool.ParamSchema()
 	if inner == nil {
@@ -104,14 +161,35 @@ func (t projectParamTool) ParamSchema() *jsonschema.Schema {
 	for i, v := range t.accepted {
 		enum[i] = v
 	}
+	description, required := t.description()
 	props.Set(ProjectParam, &jsonschema.Schema{
-		Type: "string",
-		Enum: enum,
-		Description: fmt.Sprintf("Multi-project chats only. Which of this chat's projects the call runs in (the system prompt lists them). "+
-			"Omit it for the primary project, %s. The call runs in that project's main checkout, and `repo` names a repo inside it.", t.primary),
+		Type:        "string",
+		Enum:        enum,
+		Description: description,
 	})
 	schema.Properties = props
+	if required {
+		schema.Required = append(append([]string(nil), inner.Required...), ProjectParam)
+	}
 	return &schema
+}
+
+// description is `project`'s description, and whether the schema requires it.
+func (t projectParamTool) description() (string, bool) {
+	const which = "Which of this group chat's projects the call runs in (the system prompt lists them)."
+	switch g := t.group; {
+	case g == nil:
+		return fmt.Sprintf("Multi-project chats only. Which of this chat's projects the call runs in (the system prompt lists them). "+
+			"Omit it for the primary project, %s. The call runs in that project's main checkout, and `repo` names a repo inside it.", t.primary), false
+	case g.EveryCall:
+		return which + " Required on every call: this chat works in a branch workspace of its primary project, " + t.accepted[0] + ", so a call without it could only run there. " +
+			"The primary's calls run in that workspace, another project's in its main checkout, and `repo` names a repo inside the project.", true
+	case WorksInOneProject(t.Name()):
+		return which + " Required: this tool works in one project's tree. It runs in that project's checkout, and `repo` names a repo inside it.", true
+	default:
+		return which + " Required with `repo`, which names a repo inside the project it picks; otherwise omit it unless the call must run in one project's checkout. " +
+			"Omitted, the call starts in " + g.Omitted + ", and its relative paths resolve there.", false
+	}
 }
 
 // Unwrap returns the tool inside, for the optional interfaces callers look

@@ -241,6 +241,7 @@ func TestTiersObligeLintButNotVet(t *testing.T) {
 		obliged    []string
 		notObliged []string
 	}{
+		{"queue", true, []string{"migsafety", "testbuild", "projectlint", "lint"}, []string{"vet", "golangci"}},
 		{"skip-lint", true, []string{"migsafety", "testbuild", "projectlint"}, []string{"vet", "lint", "golangci"}},
 		{"skip-lint", false, []string{"migsafety", "testbuild", "projectlint", "golangci"}, []string{"vet", "lint"}},
 		{"", true, []string{"migsafety", "testbuild", "projectlint", "lint"}, []string{"vet", "golangci"}},

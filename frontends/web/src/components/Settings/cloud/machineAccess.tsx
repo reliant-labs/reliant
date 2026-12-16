@@ -124,9 +124,13 @@ function CopyField({ label, value }: { label: string; value: string }) {
       </label>
       <div className="flex items-center gap-2">
         <input id={id} value={value} readOnly className={cn(inputCls, "font-mono")} />
-        <Button variant="outline" size="md" onClick={copy} aria-label={`Copy ${label}`}>
-          {copied ? <Check className="h-4 w-4 text-success-ink" /> : <Copy className="h-4 w-4" />}
-        </Button>
+        <Button
+          variant="outline"
+          size="md"
+          onClick={copy}
+          aria-label={`Copy ${label}`}
+          icon={copied ? <Check className="text-success-ink" /> : <Copy />}
+        />
       </div>
     </div>
   );

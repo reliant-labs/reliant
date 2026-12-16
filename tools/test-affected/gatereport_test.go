@@ -68,7 +68,7 @@ func TestMergeGateCoverageAndWiring(t *testing.T) {
 		return string(b)
 	}
 	merge, release := read("scripts/merge-gate.sh"), read("scripts/release-gate.sh")
-	for _, s := range []string{"plan -json", "-lanes \"$test_lanes\" -web-full reached -p", "--optional-deps-guard", "phase docs gen_docs", "task generate:docs", "phase proto env CI_BASE=\"$base\" bash -c 'task proto:lint && scripts/check-compat.sh proto'", "phase migsafety env CI_BASE=\"$base\" bash -c", "scripts/check-compat.sh migrations", "gate-report", "summary.md", `-mem-peak "$cg_peak" -mem-limit "$mem_limit"`, `>"$L/$n.oom"`} {
+	for _, s := range []string{"plan -json", "-lanes \"$test_lanes\" -web-full reached -p", "--optional-deps-guard", "phase docs gen_docs", "task generate:docs", "phase proto env CI_BASE=\"$base\" CI_QUEUE_ENTRY=\"$queue\" bash -c 'task proto:lint && scripts/check-compat.sh proto'", "phase migsafety env CI_BASE=\"$base\" CI_QUEUE_ENTRY=\"$queue\" bash -c", "scripts/check-compat.sh migrations", "gate-report", "summary.md", `-mem-peak "$cg_peak" -mem-limit "$mem_limit"`, `>"$L/$n.oom"`} {
 		if !strings.Contains(merge, s) {
 			t.Errorf("merge missing %s", s)
 		}

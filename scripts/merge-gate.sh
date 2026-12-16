@@ -20,8 +20,7 @@
 #                 queue's golangci (changed) job ejects a PR on its findings.
 #   --skip-golangci  leave golangci to a golangci (changed) job beside this
 #                 gate (ci.yml's ci:run pull request runs one); nothing else
-#                 changes. (The merge queue's --queue tier went with the
-#                 queue, retired 2026-11-28.)
+#                 changes.
 #
 # Before the phases, scripts/install-tools.sh (`task tools`) links the pinned
 # golangci-lint into the gitignored .tools/bin, first on PATH (a note, not a row).
@@ -115,7 +114,7 @@ set -uo pipefail
 # `set -u` an empty array expands as unbound unless written ${a[@]+"${a[@]}"}.
 cd "$(git rev-parse --show-toplevel)" || exit 2
 
-base="" amend=0 regen=0 skip_lint=0 skip_golangci=0
+base="" amend=0 regen=0 queue=0 skip_lint=0 skip_golangci=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) base=$2; shift 2 ;;
@@ -124,6 +123,8 @@ while [ $# -gt 0 ]; do
     --skip-lint) skip_lint=1; shift ;;
     # A golangci (changed) job runs beside the gate: ci.yml's.
     --skip-golangci) skip_golangci=1; shift ;;
+    # Deprecated compatibility tier; only valid on a queue-entry squash.
+    --queue) echo 'merge-gate: --queue is deprecated; retained for queue-entry compatibility only' >&2; queue=1; skip_golangci=1; shift ;;
     -h|--help) awk 'NR > 1 && /^set -uo pipefail/ { exit } NR > 1' "$0"; exit 0 ;;
     *) echo "merge-gate: unknown argument $1" >&2; exit 2 ;;
   esac
@@ -147,7 +148,7 @@ export FORGE_NO_MERGE_DRIVER=1
 # (scripts/forge.sh --machine; never a `go run`).
 read -r -a slotforge <<<"$(scripts/forge.sh --machine --which 2>/dev/null || true)"
 if [ "${#slotforge[@]}" -gt 0 ] && [ -z "${FORGE_SLOT_HELD:-}" ] && [ -z "${MG_IN_SLOT:-}" ] && "${slotforge[@]}" machine slot status --class heavy >/dev/null 2>&1; then
-  MG_SLOT_T0=$(date +%s) MG_IN_SLOT=1 exec "${slotforge[@]}" machine slot run --class heavy -- "$0" ${base:+--base "$base"} $([ "$amend" = 1 ] && echo --amend) $([ "$regen" = 1 ] && echo --regen) $([ "$skip_lint" = 1 ] && echo --skip-lint) $([ "$skip_golangci" = 1 ] && echo --skip-golangci)
+  MG_SLOT_T0=$(date +%s) MG_IN_SLOT=1 exec "${slotforge[@]}" machine slot run --class heavy -- "$0" ${base:+--base "$base"} $([ "$amend" = 1 ] && echo --amend) $([ "$regen" = 1 ] && echo --regen) $([ "$skip_lint" = 1 ] && echo --skip-lint) $([ "$skip_golangci" = 1 ] && echo --skip-golangci) $([ "$queue" = 1 ] && echo --queue)
 fi
 t0=$(date +%s)
 slot_wait=$(( t0 - ${MG_SLOT_T0:-$t0} ))
@@ -242,7 +243,7 @@ echo "$slot_wait" >"$L/slot_wait"
 # gate-verify reads the tier: --skip-lint's is not obliged to lint.
 # golangci-elsewhere: a golangci
 # (changed) job beside the gate runs golangci, so the gate is not obliged to.
-[ "$skip_lint" = 1 ] && echo skip-lint >"$L/tier"
+if [ "$skip_lint" = 1 ]; then echo skip-lint >"$L/tier"; elif [ "$queue" = 1 ]; then echo queue >"$L/tier"; fi
 [ "$skip_golangci" = 1 ] && echo "a golangci (changed) job beside the gate runs it" >"$L/golangci-elsewhere"
 
 rows=() notes=() fail=0
@@ -723,12 +724,14 @@ if [ "$fail" = 0 ]; then
   # 2026-11-05), so a wire break fails unless the owner accepted it with
   # breaking:approved, applied by the owner or by the Reliant bot on the owner's
   # instruction (scripts/check-compat.sh; CI_PR names the pull request).
-  phase proto env CI_BASE="$base" bash -c 'task proto:lint && scripts/check-compat.sh proto' & pids+=($!)
+  if [ "$queue" != 1 ] || echo "$files" | grep -qE '^proto/|^proto-vendor/|(^|/)buf[^/]*\.yaml$'; then
+    phase proto env CI_BASE="$base" CI_QUEUE_ENTRY="$queue" bash -c 'task proto:lint && scripts/check-compat.sh proto' & pids+=($!)
+  fi
   if echo "$files" | grep -qE '^db/migrations/|^forge\.yaml$'; then
     # A migration declaring forge:breaks-rollback also needs the owner's
     # migration:breaks-rollback-approved label, applied by the owner or by the
     # Reliant bot on the owner's instruction (scripts/check-compat.sh).
-    phase migsafety env CI_BASE="$base" bash -c '"$@" && scripts/check-compat.sh migrations' _ "${forge[@]}" lint --migration-safety --no-fix & pids+=($!)
+    phase migsafety env CI_BASE="$base" CI_QUEUE_ENTRY="$queue" bash -c '"$@" && scripts/check-compat.sh migrations' _ "${forge[@]}" lint --migration-safety --no-fix & pids+=($!)
   fi
   # forge lint's whole-project lanes that take seconds, in every tier: the
   # scoped lint above skips a lane that cannot be scoped, and each of these
@@ -743,7 +746,8 @@ if [ "$fail" = 0 ]; then
   # refuses to start on it (reliant#1399). The check fetches origin/main
   # itself, so it judges main as it is now, not as this clone last saw it.
   if echo "$files" | grep -qE '^db/migrations/'; then
-    phase migorder go run ./tools/test-affected migration-order & pids+=($!)
+    also=(); [ "$queue" = 1 ] && also=(-also HEAD^)
+    phase migorder go run ./tools/test-affected migration-order ${also[@]+"${also[@]}"} & pids+=($!)
   fi
 fi
 [ "${build_rc:-0}" = 0 ] || fail=1

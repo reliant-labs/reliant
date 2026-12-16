@@ -133,7 +133,8 @@ func TestMergeGateStillCompilesWhatGenerateSkips(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`phase testbuild env GOMAXPROCS="$quarter" scripts/test-build.sh`,
+		`jq -r '.go.deferred // [] | .[]' "$run_plan" >"$L/reached.txt"`,
+		`phase testbuild env GOMAXPROCS="$quarter" scripts/test-build.sh -p "$quarter" --only "$L/reached.txt" --exclude "$L/tested.txt"`,
 		`phase build build_check; build_rc=$?`,
 		`GOMAXPROCS=$build_procs go list -export "${pkgs[@]}"`,
 	} {
