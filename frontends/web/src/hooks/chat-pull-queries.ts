@@ -172,22 +172,29 @@ export function useChatSearch(scope: string | null, query: string, enabled = tru
   // Only RESULT_LIMIT are shown: ask for no more (the server's default is
   // 100), but for some to spare when the sidebar's rule drops some.
   const limit = listed ? RESULT_LIMIT * 2 : RESULT_LIMIT;
-  const options = (on: boolean) => ({
-    // Not before the tab's org is known: a search naming no org is every org's.
-    enabled: searchesServer && on && orgQueryEnabled(org),
-    select: chatsOf,
-    // A failed search falls back to the title match at once.
-    retry: false,
-    // The previous term's hits stay up while the next term loads, but
-    // never another org's: after a switch, nothing until this org answers.
-    placeholderData: keepPreviousInOrg(org.orgId),
-  });
+  // Each read, like any org-scoped one: not before the tab's org is known (a
+  // search naming no org is every org's); a failure falls back to the title
+  // match at once; the previous term's hits stay up while the next term
+  // loads, but never another org's.
   const projectSearch = useQuery(
-    withOrgFailure(chatServiceQueries.searchChats(orgRequest({ ...projects, query: term, limit }, org.orgId), options(!!projects)), org),
+    withOrgFailure(
+      chatServiceQueries.searchChats(orgRequest({ ...projects, query: term, limit }, org.orgId), {
+        enabled: searchesServer && !!projects && orgQueryEnabled(org),
+        select: chatsOf,
+        retry: false,
+        placeholderData: keepPreviousInOrg(org.orgId),
+      }),
+      org,
+    ),
   );
   const groupSearch = useQuery(
     withOrgFailure(
-      chatServiceQueries.searchChats(orgRequest({ projectGroupId: groupId ?? "", query: term, limit }, org.orgId), options(!!groupId)),
+      chatServiceQueries.searchChats(orgRequest({ projectGroupId: groupId ?? "", query: term, limit }, org.orgId), {
+        enabled: searchesServer && !!groupId && orgQueryEnabled(org),
+        select: chatsOf,
+        retry: false,
+        placeholderData: keepPreviousInOrg(org.orgId),
+      }),
       org,
     ),
   );
