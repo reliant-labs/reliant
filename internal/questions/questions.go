@@ -46,8 +46,7 @@ type Chats interface {
 }
 
 // ChatActivity announces a chat's current activity to its watchers, after the
-// enclosing transaction commits. *db.Repo satisfies it until the chat update
-// emitters have their own package.
+// enclosing transaction commits. chatactivity.Service satisfies it.
 type ChatActivity interface {
 	EmitChatActivityIfChanged(ctx context.Context, chatID string) error
 }
@@ -77,7 +76,7 @@ func New(s Store, chats Chats, activity ChatActivity, updates Updates) *Service 
 // NewFromRepo returns a Service over the repository's own questions, whose
 // updates publish through the repository's update notifiers.
 func NewFromRepo(r *db.Repo) *Service {
-	return New(store.NewQuestionExtStore(r.ORM()), store.NewChatsWithActivityExtStore(r.ORM()), r, r.UpdateWriter())
+	return New(store.NewQuestionExtStore(r.ORM()), store.NewChatsWithActivityExtStore(r.ORM()), db.ChatActivity(r), r.UpdateWriter())
 }
 
 // CreateQuestion stores question, announces its chat's activity (which cannot
