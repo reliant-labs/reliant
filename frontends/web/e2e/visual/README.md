@@ -25,6 +25,7 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 |---|---|
 | `no-daemons` | Alex has no machine (the daemonless home, Agents with no sandbox) |
 | `tests-unimplemented` | the control plane does not serve TestsService |
+| `tests-cost` | the control plane ranks CI cost (GetTestCost answered, `test-cost` advertised) for Tests › Cost |
 | `chat-no-failed-send` | the chat stream without the client-only failed send (the phone's chat screen) |
 | `project-selector` | two pins in `sidebar.projects` (they also move the sidebar, so only these surfaces see them) |
 | `project-groups` | ten projects in three groups (Platform, Mobile by tag rule, Web), tagged, each with its services (scope switcher, breadcrumb, group editor) |
