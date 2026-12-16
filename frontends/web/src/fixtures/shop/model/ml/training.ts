@@ -57,6 +57,7 @@ import {
 
 import { evalScore, v3LossCurve, v3Mfu, v3StepTimeMs, v3TokensPerSecond, v3TrainLoss, v3ValLoss, V3_STRAGGLER_STEP, type EvalTask } from "./curves";
 import type { MlDomain } from "./domain";
+import { rayRunDetail, rayRuns } from "./ray";
 import { MlAlertState, type AlertRuleInit, type MlTelemetryDomain } from "./telemetryTypes";
 import {
   ALERTS,
@@ -1943,12 +1944,15 @@ export const trainingAnswers: MlDomain = {
   },
   listMlRuns: (req, now) => {
     if (req.project && req.project !== ML_PROJECT) return { runs: [] };
-    const runs = trainingRuns(now).filter((r) => !req.experimentId || r.spec.experimentId === req.experimentId);
-    return { runs: runs.map((r) => r.init) };
+    const runs = trainingRuns(now).filter((r) => !req.experimentId || r.spec.experimentId === req.experimentId).map((r) => r.init);
+    // The Ray runs (./ray.ts) belong to no experiment; they follow the observed reranker job.
+    if (req.experimentId) return { runs };
+    const at = runs.findIndex((r) => r.id === RUNS.reranker.id) + 1;
+    return { runs: [...runs.slice(0, at), ...rayRuns(now), ...runs.slice(at)] };
   },
   getMlRun: (req, now) => {
     const found = findRun(req.run, now, true);
-    return found ? detailOf(found.run, found.runs, now) : undefined;
+    return found ? detailOf(found.run, found.runs, now) : rayRunDetail(req.run, now);
   },
 };
 

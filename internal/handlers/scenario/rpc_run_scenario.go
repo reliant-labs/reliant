@@ -117,7 +117,7 @@ func (s *Service) RunScenario(
 			}
 		} else {
 			// Run a saved DB scenario
-			dbScenario, err := s.deps.Repo.GetWorkflowScenario(ctx, req.Msg.ScenarioId)
+			dbScenario, err := s.deps.Scenarios.FindWorkflowScenario(ctx, req.Msg.ScenarioId)
 			if err != nil {
 				return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get scenario"))
 			}
@@ -178,7 +178,7 @@ func (s *Service) RunScenario(
 		if err != nil {
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to marshal result"))
 		}
-		if err := s.deps.Repo.UpdateWorkflowScenarioResult(ctx, req.Msg.ScenarioId, string(result.Status), resultJSON); err != nil {
+		if err := s.deps.Scenarios.RecordWorkflowScenarioResult(ctx, req.Msg.ScenarioId, string(result.Status), resultJSON); err != nil {
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to update scenario result"))
 		}
 	}

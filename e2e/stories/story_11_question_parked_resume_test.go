@@ -17,6 +17,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // nestedQuestionYAML: a top-level `type: workflow` node ("phase") whose inline
@@ -92,7 +93,7 @@ func TestStory11_TerminateQuestionParkedResumesViaMarkedAnswer(t *testing.T) {
 	h := newHarness(t, script)
 
 	now := time.Now().UTC()
-	require.NoError(t, h.Stack.Repo.CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, h.Stack.Repo).CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
 		ID:         uuid.New().String(),
 		UserID:     h.UserID,
 		Name:       "resume-question-nested",

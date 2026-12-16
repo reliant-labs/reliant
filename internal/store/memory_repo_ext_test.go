@@ -203,12 +203,13 @@ func TestMemorySupersedeIsAtomicUnderARace(t *testing.T) {
 	errs := make([]error, 2)
 	start := make(chan struct{})
 	for i := range errs {
+		successor := memFact("ada", "general", "DB", fmt.Sprintf("PG1%d", 6+i))
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			<-start
 			_, errs[i] = store.SupersedeMemoryItem(ctx, env.ORM, ada, old.ID,
-				store.MemoryWrite{Item: memFact("ada", "general", "DB", fmt.Sprintf("PG1%d", 6+i))}, false)
+				store.MemoryWrite{Item: successor}, false)
 		}()
 	}
 	close(start)

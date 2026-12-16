@@ -31,6 +31,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/authz"
+
 	"github.com/reliant-labs/reliant/internal/memory/memscope"
 )
 
@@ -284,7 +286,7 @@ func MemorySearchQuery(scope memscope.ReadScope, f MemorySearch) (string, []any,
 	}
 	text := "SELECT " + columnsOf[MemoryItem]("m") + ", " + rank + " AS rank FROM memory_items m WHERE " +
 		strings.Join(where, " AND ") + order +
-		" LIMIT " + q.arg(memoryLimit(f.Limit, 50, 200)) + " OFFSET " + q.arg(max(f.Offset, 0))
+		" LIMIT " + q.arg(memoryLimit(f.Limit, 50, 201)) + " OFFSET " + q.arg(max(f.Offset, 0))
 	return text, q.args, nil
 }
 
@@ -683,6 +685,22 @@ WHERE s.memory_id = ANY(` + q.arr(memoryIDs) + `) AND ` + memoryScopePredicate(s
 	var rows []*MemorySource
 	if err := db.Bun().NewRaw(text, q.args...).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list memory sources: %w", err)
+	}
+	for _, src := range rows {
+		if src.ChatID == nil {
+			continue
+		}
+		chat, err := GetChatRow(ctx, db, *src.ChatID)
+		readable := false
+		if err == nil {
+			_, err = authz.ReadChatAccess(authz.WithViewerReads(ctx), scope.Actor(), chat)
+			// A non-personal destination must not carry private-chat provenance,
+			// even when the requesting actor owns that private chat.
+			readable = err == nil && scope.Personal()
+		}
+		if !readable {
+			src.ChatID, src.ThreadID, src.MessageID, src.RunID, src.Excerpt = nil, nil, nil, nil, nil
+		}
 	}
 	return rows, nil
 }

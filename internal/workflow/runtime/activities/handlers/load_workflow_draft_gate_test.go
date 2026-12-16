@@ -12,6 +12,8 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // A draft is never runnable (specs/workflow-draft-lifecycle.md). Every
@@ -40,7 +42,7 @@ func TestLoadWorkflowActivity_RefusesDraftBySlug(t *testing.T) {
 	}))
 
 	createWorkflow := func(slug, definition string, status db.WorkflowDraftStatus) {
-		require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 			ID: uuid.NewString(), UserID: userID, Name: slug, Slug: slug,
 			Definition: definition, Status: status, CreatedAt: now, UpdatedAt: now,
 		}))
@@ -67,7 +69,7 @@ nodes:
     ref: gate-draft
 `, db.WorkflowDraftStatusComplete)
 
-	activity := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
 
 	t.Run("a complete workflow loads", func(t *testing.T) {
 		out, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "gate-complete"})
@@ -113,7 +115,7 @@ func TestLoadWorkflowActivity_BuilderTestRootMayBeADraft(t *testing.T) {
 			ID: chatID, UserID: userID, ProjectID: projectID, Title: "t", WorkflowName: &workflow,
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+		created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 			ID: uuid.NewString(), UserID: userID, Kind: kind, DedupeKey: chatID,
 			OccurredAt: now, Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: now,
 		})
@@ -122,7 +124,7 @@ func TestLoadWorkflowActivity_BuilderTestRootMayBeADraft(t *testing.T) {
 		return chatID
 	}
 	save := func(slug, definition string, status db.WorkflowDraftStatus) {
-		require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 			ID: uuid.NewString(), UserID: userID, Name: slug, Slug: slug,
 			Definition: definition, Status: status, CreatedAt: now, UpdatedAt: now,
 		}))
@@ -133,7 +135,7 @@ func TestLoadWorkflowActivity_BuilderTestRootMayBeADraft(t *testing.T) {
 	save("bt-leaf", leaf("bt-leaf"), db.WorkflowDraftStatusDraft)
 	save("bt-parent", "name: bt-parent\nentry: [child]\nnodes:\n  - id: child\n    type: workflow\n    ref: bt-leaf\n", db.WorkflowDraftStatusDraft)
 
-	activity := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
 
 	t.Run("builder test root loads as a draft", func(t *testing.T) {
 		chatID := newChat("bt-leaf", core.TriggerEventKindBuilderTest)

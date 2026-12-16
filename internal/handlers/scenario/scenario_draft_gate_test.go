@@ -11,6 +11,8 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // A draft is never runnable (specs/workflow-draft-lifecycle.md). The scenario
@@ -30,7 +32,7 @@ func TestScenarioWorkflowLoaderRefusesADraft(t *testing.T) {
 	}))
 
 	// Valid, so the only thing standing between it and running is its status.
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: "test-user", Name: "gate-draft", Slug: "gate-draft",
 		Definition: `name: gate-draft
 entry: [echo]
@@ -42,7 +44,7 @@ nodes:
 		Status: db.WorkflowDraftStatusDraft, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}))
 
-	_, err := createScenarioWorkflowLoader(repo, ctx, "test-user", projectID)("gate-draft")
+	_, err := createScenarioWorkflowLoader(rowreads.WithRepo(repo), ctx, "test-user", projectID)("gate-draft")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "is a draft")
 }

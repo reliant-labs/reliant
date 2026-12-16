@@ -14,13 +14,14 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
 // countingRepo is the real repository, counting its catalog pins and pinned
 // snapshot reads. failPins fails that many pins first, as a transient error.
 type countingRepo struct {
-	*db.Repo
+	rowreads.Repo
 
 	mu          sync.Mutex
 	pins        int
@@ -85,7 +86,7 @@ func webhookEvent(trig *core.Trigger, delivery string) InboundEvent {
 // and reads on its own.
 func TestABatchPinsAndReadsTheCatalogOncePerScope(t *testing.T) {
 	p := newProvenanceProject(t)
-	repo := &countingRepo{Repo: p.repo}
+	repo := &countingRepo{Repo: rowreads.WithRepo(p.repo)}
 	intake := NewIntake(NewStores(p.repo), &recordingStarter{}, "").WithWorkflows(LaunchWorkflows{Repo: repo})
 	trigs := p.webhookTriggers(t, 5)
 
@@ -100,7 +101,7 @@ func TestABatchPinsAndReadsTheCatalogOncePerScope(t *testing.T) {
 
 	var pin string
 	for _, trig := range trigs {
-		ev, err := p.repo.GetTriggerEventByDedupe(p.ctx, core.TriggerEventKindWebhook, trig.ID+":d1")
+		ev, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, core.TriggerEventKindWebhook, trig.ID+":d1")
 		require.NoError(t, err)
 		p.assertProvenance(t, ev.Definition, provenanceWorkflow)
 		require.NotEmpty(t, ev.Definition.CatalogPin)
@@ -124,7 +125,7 @@ func TestABatchPinsAndReadsTheCatalogOncePerScope(t *testing.T) {
 // event (GitHub never redelivers on its own).
 func TestABatchDoesNotShareAFailedRead(t *testing.T) {
 	p := newProvenanceProject(t)
-	repo := &countingRepo{Repo: p.repo, failPins: 1}
+	repo := &countingRepo{Repo: rowreads.WithRepo(p.repo), failPins: 1}
 	intake := NewIntake(NewStores(p.repo), &recordingStarter{}, "").WithWorkflows(LaunchWorkflows{Repo: repo})
 	trigs := p.webhookTriggers(t, 3)
 
@@ -134,7 +135,7 @@ func TestABatchDoesNotShareAFailedRead(t *testing.T) {
 	for _, trig := range trigs[1:] {
 		_, err := intake.Accept(p.ctx, trig, webhookEvent(trig, "d1"), AcceptOptions{Batch: batch})
 		require.NoError(t, err, "the failure was the first trigger's alone")
-		ev, err := p.repo.GetTriggerEventByDedupe(p.ctx, core.TriggerEventKindWebhook, trig.ID+":d1")
+		ev, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, core.TriggerEventKindWebhook, trig.ID+":d1")
 		require.NoError(t, err)
 		p.assertProvenance(t, ev.Definition, provenanceWorkflow)
 	}

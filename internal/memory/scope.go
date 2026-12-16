@@ -108,6 +108,11 @@ func (s *service) ScopeFor(ctx context.Context, req ScopeRequest) (ReadScope, er
 	if err := s.fanoutGrant(ctx, &g, projects); err != nil {
 		return ReadScope{}, err
 	}
+	// Personal eligibility never overrides the credential's identity or org.
+	g.Personal = g.Personal && authz.CanAccessPersonal(ctx, actor, actor)
+	if org, bound := authz.CredentialOrg(ctx); bound {
+		g.PersonalOrg = &org
+	}
 	return memscope.Seal(g), nil
 }
 

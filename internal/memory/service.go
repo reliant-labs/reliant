@@ -465,9 +465,10 @@ func (s *service) newWrite(ctx context.Context, scope ReadScope, in writeInput) 
 	}
 	if k := in.keepApproved; k != nil && k.ApprovedBy != nil {
 		it.ApprovedBy, it.ApprovedAt = k.ApprovedBy, k.ApprovedAt
-		if in.keepScope != nil && in.keepScope.Status == string(StatusCandidate) {
-			status = StatusCandidate
-		}
+	}
+	// Moves preserve lifecycle independently of whether approval exists.
+	if in.keepApproved != nil && in.keepScope != nil {
+		status = Status(in.keepScope.Status)
 	}
 	it.Status = string(status)
 
@@ -713,6 +714,15 @@ type reviser struct {
 }
 
 func (r *reviser) init(ctx context.Context) error {
+	if !r.byPerson {
+		settings, err := r.s.userSettings(ctx, r.actor)
+		if err != nil {
+			return err
+		}
+		if settings.Mode == ModeNoLearn {
+			return ErrNotLearning
+		}
+	}
 	scope, err := r.s.ScopeFor(ctx, ScopeRequest{ActorUserID: r.actor, ChatID: r.chatID, ThreadID: r.threadID})
 	if err != nil {
 		return err
@@ -828,7 +838,14 @@ func (r *reviser) supersede(ctx context.Context, m *store.MemoryItem, subject, b
 	if len(subject) > MaxSubjectLen || len(body) > MaxBodyLen {
 		return nil, svcerr.InvalidArgument("subject is at most 200 characters and fact at most 2000")
 	}
-	w, err := r.s.newWrite(ctx, r.all, writeInput{
+	writeScope := r.all
+	if agentPath(r.byPerson, r.source) {
+		writeScope = r.scope
+		if !writeScope.ReadsNamespace(deref(m.Namespace)) {
+			return nil, svcerr.PermissionDenied("namespace is not one this run reads")
+		}
+	}
+	w, err := r.s.newWrite(ctx, writeScope, writeInput{
 		actor: r.actor, namespace: deref(m.Namespace), kind: Kind(m.Kind), subject: subject, body: body, tags: m.Tags,
 		byPerson: r.byPerson, source: r.source, untrusted: m.UntrustedSource && !r.byPerson,
 		validFrom: m.ValidFrom, validTo: m.ValidTo, keepScope: m,
@@ -837,7 +854,7 @@ func (r *reviser) supersede(ctx context.Context, m *store.MemoryItem, subject, b
 		return nil, err
 	}
 	w.Source = r.s.sourceRow(r.source, r.chatID, r.threadID, "", "", "")
-	row, err := store.SupersedeMemoryItem(ctx, r.s.deps.DB, r.all, m.ID, w, false)
+	row, err := store.SupersedeMemoryItem(ctx, r.s.deps.DB, writeScope, m.ID, w, false)
 	return row, classify(err)
 }
 
@@ -930,6 +947,25 @@ func (r *reviser) resolveFact(ctx context.Context, kind ReviewKind, id string, r
 
 // resolveFlag applies a review decision on a conflict or duplicate pair.
 func (r *reviser) resolveFlag(ctx context.Context, kind ReviewKind, id string, req ResolveReviewRequest) (*ResolveReviewResult, error) {
+	var result *ResolveReviewResult
+	err := r.s.deps.DB.RunTransaction(ctx, orm.ReadCommitted, func(tx orm.Context) error {
+		svc := *r.s
+		svc.deps.DB = tx
+		tr := *r
+		tr.s = &svc
+		// Serialize decisions before reading the flag or either fact.
+		var locked string
+		if err := tx.QueryRow(ctx, `SELECT id FROM memory_review_flags WHERE id = $1 FOR UPDATE`, id).Scan(&locked); err != nil {
+			return err
+		}
+		var err error
+		result, err = tr.resolveFlagLocked(ctx, kind, id, req)
+		return err
+	})
+	return result, err
+}
+
+func (r *reviser) resolveFlagLocked(ctx context.Context, kind ReviewKind, id string, req ResolveReviewRequest) (*ResolveReviewResult, error) {
 	f, err := store.GetMemoryReviewFlag(ctx, r.s.deps.DB, r.all, id)
 	if err != nil {
 		return nil, err
@@ -957,17 +993,32 @@ func (r *reviser) resolveFlag(ctx context.Context, kind ReviewKind, id string, r
 	if err != nil {
 		return nil, err
 	}
+	// Authorize every affected fact before making any change.
+	var affected []*store.MemoryItem
+	switch req.Action {
+	case ReviewKeepA:
+		affected = []*store.MemoryItem{b}
+	case ReviewKeepB:
+		affected = []*store.MemoryItem{a}
+	case ReviewEdit, ReviewMerge:
+		affected = []*store.MemoryItem{a, b}
+	}
+	for _, m := range affected {
+		if err := r.canRevise(ctx, m); err != nil {
+			return nil, err
+		}
+	}
 	var resolution string
 	switch req.Action {
 	case ReviewKeepA:
 		resolution = "retired_b"
 		if err = r.retireLive(ctx, b); err == nil {
-			r.note(ctx, a.ID, req.ChatID)
+			err = r.noteAtomic(ctx, a.ID, req.ChatID)
 		}
 	case ReviewKeepB:
 		resolution = "retired_a"
 		if err = r.retireLive(ctx, a); err == nil {
-			r.note(ctx, b.ID, req.ChatID)
+			err = r.noteAtomic(ctx, b.ID, req.ChatID)
 		}
 	case ReviewKeepBoth:
 		resolution = "kept_both"
@@ -976,7 +1027,7 @@ func (r *reviser) resolveFlag(ctx context.Context, kind ReviewKind, id string, r
 		var row *store.MemoryItem
 		if row, err = r.supersede(ctx, a, req.NewSubject, req.NewBody); err == nil {
 			if err = r.retireLive(ctx, b); err == nil {
-				r.note(ctx, row.ID, req.ChatID)
+				err = r.noteAtomic(ctx, row.ID, req.ChatID)
 			}
 		}
 	case ReviewMerge:
@@ -988,7 +1039,7 @@ func (r *reviser) resolveFlag(ctx context.Context, kind ReviewKind, id string, r
 		if err = r.canRevise(ctx, drop); err == nil {
 			if err = store.MoveMemorySources(ctx, r.s.deps.DB, r.all, drop.ID, keep.ID); err == nil {
 				if err = r.retireLive(ctx, drop); err == nil {
-					r.note(ctx, keep.ID, req.ChatID)
+					err = r.noteAtomic(ctx, keep.ID, req.ChatID)
 				}
 			}
 		}
@@ -1010,6 +1061,12 @@ func (r *reviser) retireLive(ctx context.Context, m *store.MemoryItem) error {
 	}
 	_, err := r.end(ctx, m, StatusRetired)
 	return err
+}
+
+func (r *reviser) noteAtomic(ctx context.Context, memoryID, chatID string) error {
+	src := r.s.sourceRow(SourceReview, chatID, "", "", "", "")
+	src.MemoryID = memoryID
+	return store.AddMemorySource(ctx, r.s.deps.DB, r.all, src)
 }
 
 // note records a review decision as a source on the fact it kept or changed.
