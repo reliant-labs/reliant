@@ -714,6 +714,12 @@ var procedureScopes = map[string]fat.Scope{
 	// reliant.v1.UsageService
 	reliantv1connect.UsageServiceGetLLMUsageProcedure: fat.ScopeReliantAPI,
 
+	// reliant.v1.WaitService: a chat's waits, scoped as the chat's own rpcs
+	// (no per-feature scope, owner 2026-12-09).
+	reliantv1connect.WaitServiceCancelWaitProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.WaitServiceGetWaitProcedure:    fat.ScopeReliantAPI,
+	reliantv1connect.WaitServiceListWaitsProcedure:  fat.ScopeReliantAPI,
+
 	// reliant.v1.WorkflowService
 	reliantv1connect.WorkflowServiceCopyWorkflowProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.WorkflowServiceCreateWorkflowDraftProcedure:   fat.ScopeReliantAPI,
