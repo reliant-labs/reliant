@@ -1,0 +1,180 @@
+package ciguard
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Copy the scripts with ReadFile, so Go's test cache sees their real inputs.
+// All subprocesses below use fake tools and temp-dir inputs, never real builds.
+func gateFixture(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux gate uses bash and Unix tools")
+	}
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash is not installed")
+	}
+	root := t.TempDir()
+	for _, dir := range []string{"scripts", "bin", "logs"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join("..", "..", "scripts", "gate.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixtureFile(t, root, "scripts/gate.sh", string(data))
+	fixtureFile(t, root, "bin/git", "#!/usr/bin/env bash\ncase $* in *--show-toplevel*) echo \"$FIXTURE_ROOT\";; *) echo fixture;; esac\n")
+	fixtureFile(t, root, "scripts/ci-test-packages.sh", "#!/usr/bin/env bash\necho ./fixture/$1\n")
+	// A shard of ci.yml's full lanes: one go test named for its lane (unit-1).
+	fixtureFile(t, root, "scripts/ci-test-full-shard.sh", "#!/usr/bin/env bash\nexec go test -race ./fixture/$1-$(($2 + 1))\n")
+	// The provisioning step is scripts/gate-tools.sh's own tests' subject
+	// (TestGateToolsProvisionsOrRefuses); here it answers TOOLS_RESULT.
+	fixtureFile(t, root, "scripts/gate-tools.sh", "#!/usr/bin/env bash\necho \"gate-tools $*\" >>\"$FIXTURE_ROOT/tools.calls\"\nexit ${TOOLS_RESULT:-0}\n")
+	return root
+}
+
+func fixtureFile(t *testing.T, root, name, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func runGateFixture(t *testing.T, root, script string, extra ...string) (int, string) {
+	t.Helper()
+	// A hang guard, not a speed assertion: on the loaded main-gate host a
+	// stub lane takes about a second, and a serial run of eleven lanes and
+	// the coverage stage overran a 5s bound.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "bash", filepath.Join(root, "scripts", script))
+	cmd.Dir = root
+	// The timeout kills bash only. A lane it started holds the output pipe
+	// open, and without a WaitDelay CombinedOutput waits on it for as long as
+	// the package's own timeout.
+	cmd.WaitDelay = time.Second
+	// Do not let the developer's gate settings influence the fixture.
+	for _, value := range os.Environ() {
+		key, _, _ := strings.Cut(value, "=")
+		if key != "PATH" && key != "GOFLAGS" && key != "CI" && !strings.HasPrefix(key, "GATE_") && !strings.HasPrefix(key, "SCAFFOLD_") {
+			cmd.Env = append(cmd.Env, value)
+		}
+	}
+	cmd.Env = append(cmd.Env, "PATH="+filepath.Join(root, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"), "FIXTURE_ROOT="+root, "GOFLAGS=", "GATE_LOG_DIR="+filepath.Join(root, "logs"), "SCAFFOLD_DIR="+filepath.Join(root, "work"))
+	cmd.Env = append(cmd.Env, extra...)
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		t.Fatalf("fixture timed out: %s", out)
+	}
+	if err == nil {
+		return 0, string(out)
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		t.Fatal(err)
+	}
+	return exit.ExitCode(), string(out)
+}
+
+// gateGoStub stands in for go. gate.sh asks `go env GOFLAGS` before it starts
+// a lane; that answers empty and is never a lane (under BARRIER it would be a
+// extra arrival the barrier never releases). Eleven lanes: e2e, cli-1..cli-4,
+// unit-1..unit-2, guards and the three integration lanes.
+const gateGoStub = `#!/usr/bin/env bash
+[[ $1 == env ]] && exit 0
+lane=${*: -1}
+lane=${lane##*/}
+if [[ $* == *'-tags e2e'* ]]; then
+  lane=e2e
+  printf '%s\n' "$@" >"$FIXTURE_ROOT/e2e.args"
+fi
+if [[ ${SERIAL:-0} == 1 ]]; then
+  mkdir "$FIXTURE_ROOT/active" || exit 1
+  trap 'rmdir "$FIXTURE_ROOT/active"' EXIT
+fi
+if [[ ${BARRIER:-0} == 1 ]]; then
+  touch "$FIXTURE_ROOT/$lane.started"
+  while :; do
+    files=("$FIXTURE_ROOT/"*.started)
+    ((${#files[@]} == 11)) && break
+    sleep 0.01
+  done
+fi
+case ${FAILURE:-} in
+  mixed) echo '--- FAIL: TestAssertion'; echo 'expected true, got false'; echo 'no docker daemon answers'; exit 1;;
+  host-text) echo 'no docker daemon answers'; exit 1;;
+  ordinary) echo 'assertion failed'; exit 1;;
+esac
+`
+
+func prepareGate(t *testing.T, root string) {
+	t.Helper()
+	fixtureFile(t, root, "bin/go", gateGoStub)
+	fixtureFile(t, root, "scripts/ci-test-integration.sh", "#!/usr/bin/env bash\nexec go test ./fixture/$1\n")
+	fixtureFile(t, root, "scripts/ci-coverage-floor.sh", `#!/usr/bin/env bash
+[[ $COVERAGE_LANES == 'unit-race:2 cli-race:4 integration-storage:1 integration-clickhouse:1 integration:1' ]] || exit 99
+[[ $1 == "$FIXTURE_ROOT"/logs/forge-gate.*/runs && $2 == .github/coverage-floor ]] || exit 99
+echo judged >>"$FIXTURE_ROOT/coverage.calls"
+exit ${COVERAGE_RESULT:-0}
+`)
+}
+
+// The automatic gate keeps ordinary e2e tests, but leaves nightly e2e and
+// scaffold to the nightly workflow. Assert the exact selectors passed to go,
+// so either removing the skip or broadening it to ordinary tests fails.
+func TestGateSelectsOrdinaryE2EWithoutScaffold(t *testing.T) {
+	root := gateFixture(t)
+	prepareGate(t, root)
+	fixtureFile(t, root, "scripts/ci-e2e-scaffold.sh", `#!/usr/bin/env bash
+touch "$FIXTURE_ROOT/scaffold.called"
+exit 1
+`)
+	code, out := runGateFixture(t, root, "gate.sh", "FORGE_TESTS=off")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "e2e.args"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := "\n" + string(data)
+	for _, selector := range []string{"\n-run\n^TestE2E\n", "\n-skip\n^TestE2ENightly\n"} {
+		if !strings.Contains(args, selector) {
+			t.Errorf("e2e arguments %q missing exact selector %q", string(data), selector)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "scaffold.called")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("automatic gate invoked scaffold (stat error: %v)", err)
+	}
+}
+
+// A green set of commands without profiles is not proof of coverage. Run the
+// real completeness checker through the automatic entry point, not a dispatch
+// job whose step conditions might make the assertion unreachable.
+func TestGateRejectsMissingCoverage(t *testing.T) {
+	root := gateFixture(t)
+	prepareGate(t, root)
+	script, err := os.ReadFile(coverageFloorScript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixtureFile(t, root, "scripts/ci-coverage-floor.sh", string(script))
+	if err := os.Mkdir(filepath.Join(root, ".github"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fixtureFile(t, root, ".github/coverage-floor", "80\n")
+	code, out := runGateFixture(t, root, "gate.sh", "FORGE_TESTS=off")
+	if code != 1 || !strings.Contains(out, "coverage: FAIL") || !strings.Contains(out, "coverage under") || !strings.Contains(out, "is incomplete") {
+		t.Fatalf("automatic gate accepted missing profiles: exit %d: %s", code, out)
+	}
+}
