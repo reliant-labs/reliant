@@ -13,6 +13,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
@@ -37,19 +38,19 @@ func TestPlanTenantIsolation(t *testing.T) {
 		t.Helper()
 		now := time.Now().UTC().Truncate(time.Second)
 		id := "plan-" + uuid.NewString()[:8]
-		require.NoError(t, f.Repo.CreatePlan(context.Background(), &db.Plan{
+		require.NoError(t, planningtest.New(t, f.Repo).CreatePlan(context.Background(), &db.Plan{
 			ID: id, ThreadID: f.Transcript.ThreadID, Title: "Iso plan", CreatedAt: now, UpdatedAt: now,
 		}))
 		return id
 	}
 	exists := func(t *testing.T, f *viewertest.Fixture, id string) bool {
 		t.Helper()
-		_, err := f.Repo.GetPlan(context.Background(), id)
+		_, err := planningtest.New(t, f.Repo).GetPlan(context.Background(), id)
 		return err == nil
 	}
 	title := func(t *testing.T, f *viewertest.Fixture, id string) string {
 		t.Helper()
-		p, err := f.Repo.GetPlan(context.Background(), id)
+		p, err := planningtest.New(t, f.Repo).GetPlan(context.Background(), id)
 		require.NoError(t, err)
 		return p.Title
 	}

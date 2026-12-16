@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/toolbindings"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -153,7 +154,7 @@ func (e *pinnedEndpoint) served() []*http.Request {
 
 func requireFailedRow(t *testing.T, repo *db.Repo, toolCallID string) {
 	t.Helper()
-	row, err := repo.GetToolCall(context.Background(), toolCallID)
+	row, err := rowreads.Of(repo).GetToolCall(context.Background(), toolCallID)
 	require.NoError(t, err)
 	require.NotNil(t, row, "a refused call is still recorded")
 	assert.Equal(t, dbcore.ToolCallStatusFailed, row.Status)

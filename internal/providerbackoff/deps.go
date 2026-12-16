@@ -60,8 +60,7 @@ type TxRunner interface {
 }
 
 // ChatActivity announces a chat's activity once the transaction in ctx
-// commits. *db.Repo satisfies it until the chat update emitters have their own
-// package.
+// commits. chatactivity.Service satisfies it.
 type ChatActivity interface {
 	EmitChatActivityIfChanged(ctx context.Context, chatID string) error
 }

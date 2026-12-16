@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -125,14 +126,14 @@ func requireBranchCopiedPlans(t *testing.T, env *storetest.Env, ctx context.Cont
 		position                 int
 	}
 	shapes := func(chatID string) (map[string]*db.Plan, map[string]taskShape, map[string]*db.Task) {
-		planList, err := env.Repo.ListPlansByChatID(ctx, chatID)
+		planList, err := planningtest.New(t, env.Repo).ListPlansByChatID(ctx, chatID)
 		require.NoError(t, err)
 		byTitle := map[string]*db.Plan{}
 		taskShapes := map[string]taskShape{}
 		taskByTitle := map[string]*db.Task{}
 		for _, p := range planList {
 			byTitle[p.Title] = p
-			list, err := env.Repo.ListTasksByPlan(ctx, p.ID)
+			list, err := planningtest.New(t, env.Repo).ListTasksByPlan(ctx, p.ID)
 			require.NoError(t, err)
 			titleByID := map[string]string{}
 			for _, task := range list {
@@ -363,10 +364,10 @@ func TestBranchChat_WhileTheSourceIsWrittenCommitsFirstTime(t *testing.T) {
 // moves under the concurrent test, so its copies are counted, not compared.
 func requireBranchCopiedPlansCount(t *testing.T, env *storetest.Env, ctx context.Context, branchChatID string) (plans, tasks int) {
 	t.Helper()
-	list, err := env.Repo.ListPlansByChatID(ctx, branchChatID)
+	list, err := planningtest.New(t, env.Repo).ListPlansByChatID(ctx, branchChatID)
 	require.NoError(t, err)
 	for _, p := range list {
-		ts, err := env.Repo.ListTasksByPlan(ctx, p.ID)
+		ts, err := planningtest.New(t, env.Repo).ListTasksByPlan(ctx, p.ID)
 		require.NoError(t, err)
 		tasks += len(ts)
 	}

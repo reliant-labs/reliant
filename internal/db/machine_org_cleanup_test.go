@@ -16,6 +16,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -513,12 +514,12 @@ func TestSyncProjectConfigSnapshot_ResolvedBeforeTheCleanupPersistsNothingAfterI
 	require.True(t, gone)
 
 	// Persisted after it, with the machine's scope: dropped.
-	stored, err := p.repo.SyncProjectConfigSnapshot(ctx, snapshot(), false, &core.OrgScope{OrgID: "globex"})
+	stored, err := machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(ctx, snapshot(), false, &core.OrgScope{OrgID: "globex"})
 	require.NoError(t, err)
 	assert.False(t, stored)
 	// With no org to keep to (a deployment with no orgs), the missing
 	// checkout record alone drops it.
-	stored, err = p.repo.SyncProjectConfigSnapshot(ctx, snapshot(), true, nil)
+	stored, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(ctx, snapshot(), true, nil)
 	require.NoError(t, err)
 	assert.False(t, stored)
 
@@ -533,7 +534,7 @@ func TestSyncProjectConfigSnapshot_ResolvedBeforeTheCleanupPersistsNothingAfterI
 	_, err = p.repo.ORM().Bun().ExecContext(ctx, `UPDATE projects SET org_id = 'globex' WHERE id = ?`, p.projectID)
 	require.NoError(t, err)
 	require.NoError(t, p.repo.UpsertProjectDaemon(ctx, p.projectID, machine, "/work/"+machine, nil))
-	stored, err = p.repo.SyncProjectConfigSnapshot(ctx, snapshot(), false, &core.OrgScope{OrgID: "globex"})
+	stored, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(ctx, snapshot(), false, &core.OrgScope{OrgID: "globex"})
 	require.NoError(t, err)
 	assert.True(t, stored)
 }
@@ -587,7 +588,7 @@ func TestMachineObservedWrites_RefuseAProjectScheduledForDeletion(t *testing.T) 
 			name: "config synced",
 			seed: `UPDATE project_daemons SET install_state = 'installed' WHERE project_id = $1`,
 			write: func(f *cleanupFixture) (bool, error) {
-				return f.repo.SyncProjectConfigSnapshot(f.ctx, snapshot(f), true, scope)
+				return machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, snapshot(f), true, scope)
 			},
 		},
 	} {

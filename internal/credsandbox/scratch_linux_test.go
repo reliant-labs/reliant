@@ -74,16 +74,63 @@ func TestEnsureCredScratch_KeepsTheOneItRecorded(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o700), fi.Mode().Perm(), "and tightened")
 }
 
-// A directory put where the recorded one was is not it.
+// A directory put where the recorded one was is not it, when it is older than
+// the record: one a command could have made before the daemon hid the path.
 func TestEnsureCredScratch_ReplacesADirectorySwappedInForTheRecordedOne(t *testing.T) {
 	dir, record := scratchAt(t)
+	planted := dir + ".planted"
+	require.NoError(t, os.MkdirAll(planted, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(planted, "planted"), nil, 0o600))
 	require.NoError(t, ensureCredScratchAt(dir, record))
+	later := time.Now().Add(time.Second) // the record is newer than the planted directory
+	require.NoError(t, os.Chtimes(record, later, later))
 	require.NoError(t, os.Rename(dir, dir+".gone"))
-	require.NoError(t, os.Mkdir(dir, 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "planted"), nil, 0o600))
+	require.NoError(t, os.Rename(planted, dir))
 
 	require.NoError(t, ensureCredScratchAt(dir, record))
 	assert.NoFileExists(t, filepath.Join(dir, "planted"))
+}
+
+// control-plane#5206: two daemons on one home, each with its own data
+// directory and record, replaced each other's scratch at every credentialed
+// command, and a pnpm install from the copy store in it lost its files
+// mid-install. A scratch another daemon made after this daemon's record is
+// kept, contents and all: only the first start of a daemon with no record
+// moves one aside.
+func TestEnsureCredScratch_KeepsTheScratchAnotherDaemonMadeAfterItsRecord(t *testing.T) {
+	dir, recordA := scratchAt(t)
+	recordB := filepath.Join(t.TempDir(), credScratchRecordName)
+	require.NoError(t, ensureCredScratchAt(dir, recordA))
+	if _, ok := birthTime(dir, lstat(t, dir)); !ok {
+		t.Skip("the filesystem keeps no birth time")
+	}
+	earlier := time.Now().Add(-time.Second) // A's record is older than what B makes
+	require.NoError(t, os.Chtimes(recordA, earlier, earlier))
+
+	scratchState.made = ""
+	require.NoError(t, ensureCredScratchAt(dir, recordB), "B starts with no record and replaces A's")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pnpm-store-file"), []byte("B's"), 0o600))
+	made := identity(lstat(t, dir))
+
+	for range 3 {
+		scratchState.made = ""
+		require.NoError(t, ensureCredScratchAt(dir, recordA), "A keeps B's")
+		scratchState.made = ""
+		require.NoError(t, ensureCredScratchAt(dir, recordB), "B keeps its own")
+	}
+	assert.Equal(t, made, identity(lstat(t, dir)))
+	got, err := os.ReadFile(filepath.Join(dir, "pnpm-store-file"))
+	require.NoError(t, err)
+	assert.Equal(t, "B's", string(got))
+	aside, _ := filepath.Glob(dir + movedAsideSuffix + "*")
+	assert.Len(t, aside, 1, "only B's first start moved one aside")
+}
+
+func lstat(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	fi, err := os.Lstat(path)
+	require.NoError(t, err)
+	return fi
 }
 
 // Without a data directory, only what this process made is trusted: it makes
