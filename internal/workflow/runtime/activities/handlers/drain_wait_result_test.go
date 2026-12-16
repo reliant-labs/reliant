@@ -14,9 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/reliant-labs/reliant/internal/threads"
 )
 
 // A wait's result is attributed in the drain envelope as what it is — the
@@ -53,12 +51,8 @@ func TestDrainAgentMessages_WaitResultIsAttributedAsTheWait(t *testing.T) {
 		Status: core.AgentMessageStatusQueued, CreatedAt: time.Now().UTC(),
 	}))
 
-	act := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{
-		Store:   rowreads.WithRepo(h.Repo()),
-		Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()),
-		Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}),
-		Waits:   store.NewWaitExtStore(h.Repo().ORM()),
-	})
+	act := newDrainTestActivity(h)
+	act.waits = store.NewWaitExtStore(h.Repo().ORM())
 	var output DrainAgentMessagesOutput
 	require.NoError(t, h.ExecuteActivity(act.Execute, DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 	require.Equal(t, 1, output.Count)
