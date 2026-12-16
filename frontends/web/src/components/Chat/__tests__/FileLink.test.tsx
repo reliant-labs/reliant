@@ -61,6 +61,21 @@ describe("FileLink", () => {
     );
   });
 
+  it.each([
+    "/tmp/my notes.md",
+    "/Users/me/Application Support/settings.json",
+    "~/my notes/todo.org",
+  ])("opens an inline path containing spaces: %s", async (path) => {
+    mocks.classification = classified({ classification: "external", isClickable: true });
+    render(<FileLink path={`${path}:12:3`} inline prose />);
+
+    await userEvent.setup().click(screen.getByRole("button"));
+    expect(mocks.open).toHaveBeenCalledWith(
+      expect.objectContaining({ path, line: 12, column: 3, isAbsolute: true }),
+      undefined,
+    );
+  });
+
   it("opens a path inside the project in its workspace", async () => {
     mocks.classification = classified({ classification: "current", targetWorktreeId: "wt-1" });
     render(<FileLink path="/workspace/src/app.tsx" worktreeId="wt-1" inline />);
