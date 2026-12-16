@@ -174,6 +174,9 @@ const AcceptInvitePage = lazyRoute(
   () => import('./components/Orgs/AcceptInvitePage'), 'AcceptInvitePage')
 const DesignSandboxPage = lazyRoute(
   () => import('./components/DesignSandbox/DesignSandboxPage'), 'DesignSandboxPage')
+// DEV-ONLY voice front-agent prototype (components/VoiceProto); not in the nav.
+const VoiceProtoPage = lazyRoute(
+  () => import('./components/VoiceProto/VoiceProtoPage'), 'default')
 // Proving harness for the forge → reliant token bridge (see index.css).
 const ForgeTokenSandbox = lazyRoute(
   () => import('./components/DesignSandbox/forgeTokens/ForgeTokenSandbox'), 'default')
@@ -936,6 +939,14 @@ const forgeMlPreviewRoute = createRoute({
 // Settings routes — replace the old viewerStore.isSettingsMode + settingsSection
 // flags. `/settings` is the bare entry (defaults to the page's first section).
 // `/settings/$section` deep-links to a specific section.
+// DEV-ONLY: the voice front-agent prototype. Signed in (its tools call the
+// user's own RPCs), dev builds only, linked from nowhere.
+const voiceProtoRoute = createRoute({
+  getParentRoute: () => authenticatedLayoutRoute,
+  path: '/voice-proto',
+  component: () => <DevOnlyRoute><VoiceProtoPage /></DevOnlyRoute>,
+})
+
 const settingsRoute = createRoute({
   getParentRoute: () => authenticatedLayoutRoute,
   path: '/settings',
@@ -1491,6 +1502,7 @@ export const routeTree = rootRoute.addChildren([
     onboardingRoute,
     demoBuiltRoute,
     settingsRoute,
+    voiceProtoRoute,
     ...settingsConnectorRoutes,
     ...settingsSectionRoutes,
     ...legacyOrgScopedRoutes.authenticated,
