@@ -47,6 +47,7 @@ import { SharingService } from "@/gen/reliant/v1/sharing_pb";
 import { StreamingService } from "@/gen/reliant/v1/streaming_pb";
 import { SystemService } from "@/gen/reliant/v1/system_pb";
 import { TriggerService } from "@/gen/reliant/v1/trigger_pb";
+import { WaitService } from "@/gen/reliant/v1/wait_pb";
 import { WorkflowService } from "@/gen/reliant/v1/workflow_pb";
 import { WorktreeService } from "@/gen/reliant/v1/worktree_pb";
 
@@ -72,7 +73,7 @@ const SERVICES: DescService[] = [
   ApprovalService, AttachmentService, CatalogService, ChatService, DaemonRegistryService, ForgeService, MCPService, ProjectService, QuestionService, RunService,
   SettingsService, StreamingService, TriggerService, WorkflowService, WorktreeService, BillingService, UserService, ObservabilityBillingService,
   BackgroundService, ConnectionService, ConnectorService, InboxService, PresetService, ProviderAccountService, SharingService, SystemService, GtmService,
-  DaemonService, LLMGatewayService, OrganizationService, GitCredentialService, ProjectGroupService,
+  DaemonService, LLMGatewayService, OrganizationService, GitCredentialService, ProjectGroupService, WaitService,
 ];
 const METHODS = new Map<string, DescMethod>(SERVICES.flatMap((s) => s.methods.map((m) => [`${s.typeName}/${m.name}`, m] as const)));
 
@@ -92,6 +93,8 @@ const RELIANT_KEYS = [
   // The public demo's Agents pages: Connectors' integrations, a thread's and a run's workflow.
   "ConnectionService/ListIntegrations", "ConnectionService/ListConnections", "ConnectionService/GetConnection",
   "ChatService/GetThreadWorkflowInputs", "ChatService/GetWorkflowNodeExecutions",
+  // A chat's waits (wait_for): none in the pack; the chat-waits overlay has some.
+  "WaitService/ListWaits",
 ].map((k) => `reliant.v1.${k}`);
 /** GtmService: its reads and in-memory writes are exercised in gtm.test.ts, which asks each with a request that names the sample org. */
 const GTM_KEYS = GtmService.methods.map((m) => `reliant.v1.GtmService/${m.name}`);
@@ -158,7 +161,7 @@ describe("the app layer", () => {
     const keys = Object.keys(appLayerScenarioHandlers()).sort();
     expect(keys).toEqual([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS, ...GTM_KEYS].sort());
     for (const key of keys) expect(METHODS.has(key), key).toBe(true);
-    expect(RELIANT_KEYS).toHaveLength(55);
+    expect(RELIANT_KEYS).toHaveLength(56);
   });
 
   it.each([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS].filter((k) => METHODS.get(k)?.methodKind === "unary"))("%s answers a schema-valid, wire-safe message", async (key) => {

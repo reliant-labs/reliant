@@ -10,9 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/accountrouter"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // Clear incompatible pins immediately before assigning on the new provider,
@@ -45,7 +47,7 @@ func TestProviderSwitchClearsOnlyIncompatibleThreadAccountPins(t *testing.T) {
 	old, chosen := add("claude"), add("codex")
 	until := time.Now().Add(time.Hour)
 	require.NoError(t, db.TestAccounts(t, repo).BenchAccount(ctx, core.UserAccountOwner(user), old.ID, until, "five_hour", false))
-	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), repo, nil)
+	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), nil)
 	require.NotNil(t, routing.ClearOtherAssignments)
 	require.NoError(t, routing.ClearOtherAssignments(ctx, "someone-else", thread, "codex"))
 	pins, err := db.TestAccounts(t, repo).ListThreadAssignments(ctx, thread)

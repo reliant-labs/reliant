@@ -107,6 +107,7 @@ const CHATS = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 const MAIN_WORKTREES = [{ id: "w-main", name: "main", branch: "main", path: "/p/api", isMain: true, projectId: "p-api" }];
 
 vi.mock("../../../hooks/chat-queries", () => ({
+  useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () => ({
     data: { chats: CHATS, lastUserUpdateSequence: 0, mainWorktrees: MAIN_WORKTREES },
     isLoading: false,

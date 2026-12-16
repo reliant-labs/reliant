@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // nestedLoopYAML is a GENERIC nested loop: a top-level `outer` loop whose inline
@@ -122,7 +123,7 @@ func TestStory10_TerminateMidNestedLoopResumesAtInnerIteration(t *testing.T) {
 	h := newHarness(t, script)
 
 	now := time.Now().UTC()
-	require.NoError(t, h.Stack.Repo.CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, h.Stack.Repo).CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
 		ID:         uuid.New().String(),
 		UserID:     h.UserID,
 		Name:       "resume-nested-loop",

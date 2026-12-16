@@ -8,6 +8,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -58,7 +59,7 @@ nodes:
           - "spawn:builtin://definitely-missing(general)"
 `)
 
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID:         uuid.NewString(),
 		UserID:     "test-user",
 		Name:       "Invalid Spawn Tree",
@@ -115,7 +116,7 @@ nodes:
     command: "echo {{inputs.prompt}}"
 `)
 
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID:         uuid.NewString(),
 		UserID:     "test-user",
 		Name:       "Required Param Workflow",
@@ -172,7 +173,7 @@ nodes:
           - "spawn:builtin://agent(general)"
 `)
 
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID:         uuid.NewString(),
 		UserID:     "test-user",
 		Name:       "Valid Spawn Tree",
@@ -231,7 +232,7 @@ nodes:
         spawn: "{{['spawn:' + spawn(workflow.name, inputs.spawn_presets)]}}"
 `)
 
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID:         uuid.NewString(),
 		UserID:     "test-user",
 		Name:       "Agent",

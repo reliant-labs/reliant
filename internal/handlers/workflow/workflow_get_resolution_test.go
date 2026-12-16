@@ -39,7 +39,7 @@ func TestGetWorkflow_AgreesWithRunResolution(t *testing.T) {
 	def := func(desc string) string {
 		return "name: shared-flow\ndescription: " + desc + "\nentry: [echo]\nnodes:\n  - id: echo\n    type: run\n    command: \"echo hi\"\n"
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: "test-user", Name: "shared-flow", Slug: "shared-flow",
 		Definition: def("from-user"), Status: db.WorkflowDraftStatusComplete,
 		CreatedAt: now, UpdatedAt: now, Version: 1,
@@ -52,7 +52,7 @@ func TestGetWorkflow_AgreesWithRunResolution(t *testing.T) {
 		ProjectWorkflowsJSON: &storedJSON, PushedAt: now, CreatedAt: now, UpdatedAt: now,
 	}))
 
-	run, err := workflowsource.Resolve(ctx, repo, workflowsource.Options{UserID: "test-user", ProjectID: projectID}, "shared-flow")
+	run, err := workflowsource.Resolve(ctx, rowreads.WithRepo(repo), workflowsource.Options{UserID: "test-user", ProjectID: projectID}, "shared-flow")
 	require.NoError(t, err)
 
 	svc := NewTestWorkflow(t, WithWorkflowDeps(Deps{Repo: rowreads.WithRepo(repo), Triggers: &MockTriggers{}, Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo)}))

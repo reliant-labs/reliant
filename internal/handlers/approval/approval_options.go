@@ -26,6 +26,9 @@ const ReasonInvalidActionTaken = "invalid_action_taken"
 type approvalCard struct {
 	Options      []approvalCardOption `json:"options"`
 	BodyMarkdown string               `json:"body_markdown"`
+	// Arguments is the call's full arguments when BodyMarkdown shows them
+	// cut short (toolinput.ApprovalMetadata).
+	Arguments string `json:"arguments"`
 }
 
 type approvalCardOption struct {
@@ -62,6 +65,10 @@ func fillCard(proto *reliantv1.Approval, a *db.Approval) {
 	if c.BodyMarkdown != "" {
 		body := c.BodyMarkdown
 		proto.BodyMarkdown = &body
+	}
+	if c.Arguments != "" {
+		args := c.Arguments
+		proto.CallArguments = &args
 	}
 }
 

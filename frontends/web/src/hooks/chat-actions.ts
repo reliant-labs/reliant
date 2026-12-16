@@ -131,6 +131,37 @@ export async function listChatsOfProjects(
   };
 }
 
+/**
+ * The sidebar's section of one project group: ListChats' `project_group_id`,
+ * the chats started on the group whichever member is their primary, as long
+ * as the all-projects list. A server older than the field ignores it and
+ * lists every project's chats; the narrowing below keeps only the group's.
+ */
+export async function listChatsOfGroup(
+  groupId: string,
+  options: { signal?: AbortSignal; orgId?: string | null } = {},
+): Promise<{
+  chats: Chat[];
+  lastUserUpdateSequence: number;
+  mainWorktrees: WorktreeSummary[];
+}> {
+  const response = await client.listChats(
+    {
+      projectGroupId: groupId,
+      ...(options.orgId ? { orgId: options.orgId } : {}),
+      limit: ALL_PROJECTS_CHAT_LIMIT,
+    },
+    { signal: options.signal },
+  );
+  const chats = response.chats.map(convertProtoChat).filter((chat) => chat.projectGroupId === groupId);
+  const projects = new Set(chats.map((chat) => chat.projectId));
+  return {
+    chats,
+    lastUserUpdateSequence: Number(response.lastUserUpdateSequence),
+    mainWorktrees: response.mainWorktrees.filter((w) => projects.has(w.projectId)),
+  };
+}
+
 /** How many chats the all-projects list asks for: the most recently active. */
 export const ALL_PROJECTS_CHAT_LIMIT = 300;
 

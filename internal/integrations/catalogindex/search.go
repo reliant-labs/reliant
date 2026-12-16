@@ -68,6 +68,11 @@ type Query struct {
 	// connection, or a delegated authority this deployment serves. An entry
 	// whose integration needs no connection is usable regardless.
 	Usable map[string]bool
+	// Entitled reports whether the caller is entitled to a gated feature.
+	// An entry of an integration whose manifest names a feature
+	// (IntegrationManifest.feature) the caller is not entitled to is left
+	// out, as though it did not exist; nil entitles nothing.
+	Entitled func(feature string) bool
 }
 
 // Hit is one result.
@@ -99,6 +104,15 @@ type Result struct {
 // connection, or its integration is in usable.
 func (e *Entry) Connected(usable map[string]bool) bool {
 	return !e.ConnectionRequired || usable[e.IntegrationID()]
+}
+
+// VisibleTo reports whether an entry exists for a caller entitled as
+// entitled says: its integration names no feature
+// (IntegrationManifest.feature), or one the caller is entitled to. A nil
+// entitled entitles nothing.
+func (e *Entry) VisibleTo(entitled func(feature string) bool) bool {
+	f := e.Manifest.GetFeature()
+	return f == "" || (entitled != nil && entitled(f))
 }
 
 type scored struct {
@@ -135,6 +149,9 @@ func (idx *Index) Search(q Query) (*Result, error) {
 			continue
 		}
 		if q.Integration != "" && e.IntegrationID() != q.Integration {
+			continue
+		}
+		if !e.VisibleTo(q.Entitled) {
 			continue
 		}
 		connected := e.Connected(q.Usable)

@@ -78,6 +78,8 @@ export const ERROR_REASONS = [
   "machine_needs_update_for_uploads",
   /** ListMachineDirectory on a machine whose daemon predates it; updating Reliant there fixes it (handlers/file_system). FailedPrecondition. */
   "machine_browse_unsupported",
+  /** ListFilePaths on a machine whose daemon predates it; the quick file open falls back to GetFileTree (handlers/file_system). FailedPrecondition. */
+  "file_list_unsupported",
   /** ListMachineDirectory on a path that is a file; open it instead (handlers/file_system). FailedPrecondition. */
   "not_a_directory",
   /** Archiving a workspace a sub-agent is still running in; the message names it, SUB_AGENT_CHAT_HEADER its chat (handlers/worktree subagent_guard.go). FailedPrecondition. */
