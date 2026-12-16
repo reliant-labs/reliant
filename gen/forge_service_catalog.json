@@ -7475,6 +7475,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [
@@ -80156,6 +80161,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [
@@ -84762,6 +84772,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.Workflow": [
@@ -97033,6 +97048,19 @@
       "candidates": [],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerAlerting",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
       ],
       "resolution": "composition_expression"
     },
