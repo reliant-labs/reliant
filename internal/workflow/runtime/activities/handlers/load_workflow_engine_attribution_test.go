@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -40,7 +42,7 @@ func TestLoadWorkflowActivity_RootLoadReportsTheEngineAttribution(t *testing.T) 
 		}))
 		return id
 	}
-	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
 
 	engineChat := newChat(&endUser, &app)
 	out, err := loads.Execute(ctx, LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: engineChat, Root: true})

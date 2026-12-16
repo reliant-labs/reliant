@@ -15,6 +15,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -102,14 +104,16 @@ func (p *provenanceProject) pushOn(t *testing.T, at int64, content, branch strin
 	})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, p.repo, p.projectID, p.daemonID)
-	_, err = p.repo.SyncProjectConfigSnapshot(p.ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(p.ctx, &db.ProjectConfigRecord{
 		ProjectID: p.projectID, DaemonID: p.daemonID, ProjectWorkflowsJSON: wj, RepoStatesJSON: sj, PushedAt: time.UnixMilli(at).UTC(),
 	}, false, nil)
 
 	require.NoError(t, err)
 }
 
-func (p *provenanceProject) workflows() LaunchWorkflows { return LaunchWorkflows{Repo: p.repo} }
+func (p *provenanceProject) workflows() LaunchWorkflows {
+	return LaunchWorkflows{Repo: rowreads.WithRepo(p.repo)}
+}
 
 func (p *provenanceProject) fire(t *testing.T, launcher *fakeLauncher) (*FireOutput, error) {
 	t.Helper()
@@ -160,10 +164,10 @@ func TestFiringRecordsTheDefinitionItResolved(t *testing.T) {
 		DedupeKey: uuid.NewString(), OccurredAt: time.Now().UTC(), Payload: map[string]any{},
 		Outcome: core.TriggerEventSkipped, Definition: def,
 	}
-	created, err := p.repo.CreateTriggerEvent(p.ctx, row)
+	created, err := rowreads.Of(p.repo).CreateTriggerEvent(p.ctx, row)
 	require.NoError(t, err)
 	require.True(t, created)
-	stored, err := p.repo.GetTriggerEventByDedupe(p.ctx, row.Kind, row.DedupeKey)
+	stored, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, row.Kind, row.DedupeKey)
 	require.NoError(t, err)
 	assert.Equal(t, def, stored.Definition)
 	wire, err := EventToProto(stored)
@@ -231,7 +235,7 @@ func TestInboundEventAgainstABrokenDefinitionIsRefused(t *testing.T) {
 	assert.Equal(t, core.TriggerEventFailed, res.Outcome)
 	assert.True(t, strings.HasPrefix(res.Detail, "refused: "), res.Detail)
 	assert.Empty(t, starter.starts, "a refused event starts no fire")
-	ev, err := p.repo.GetTriggerEventByDedupe(p.ctx, core.TriggerEventKindWebhook, p.webhook.ID+":d1")
+	ev, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, core.TriggerEventKindWebhook, p.webhook.ID+":d1")
 	require.NoError(t, err)
 	p.assertProvenance(t, ev.Definition, broken)
 
@@ -243,7 +247,7 @@ func TestInboundEventAgainstABrokenDefinitionIsRefused(t *testing.T) {
 		Sender:  &core.TriggerSender{Kind: core.TriggerSenderKindWebhook, ID: "token", Verified: true},
 		Outcome: core.TriggerEventPending, CreatedAt: time.Now().UTC(),
 	}
-	created, err := p.repo.CreateTriggerEvent(p.ctx, pending)
+	created, err := rowreads.Of(p.repo).CreateTriggerEvent(p.ctx, pending)
 	require.NoError(t, err)
 	require.True(t, created)
 	p.push(t, 4000, broken)
@@ -253,7 +257,7 @@ func TestInboundEventAgainstABrokenDefinitionIsRefused(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.Empty(t, launcher.snapshot())
-	settled, err := p.repo.GetTriggerEventByDedupe(p.ctx, core.TriggerEventKindWebhook, pending.DedupeKey)
+	settled, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, core.TriggerEventKindWebhook, pending.DedupeKey)
 	require.NoError(t, err)
 	assert.Equal(t, core.TriggerEventFailed, settled.Outcome)
 	assert.True(t, strings.HasPrefix(settled.OutcomeDetail, "refused: "), settled.OutcomeDetail)
@@ -269,7 +273,7 @@ func TestPinnedDefinitionIsAttributedFromItsSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	p.pushOn(t, 2000, provenanceWorkflow, "feat/x")
 
-	def, err := LaunchWorkflows{Repo: p.repo, CatalogPin: pin}.TriggerDefinition(p.ctx, p.schedule)
+	def, err := LaunchWorkflows{Repo: rowreads.WithRepo(p.repo), CatalogPin: pin}.TriggerDefinition(p.ctx, p.schedule)
 	require.NoError(t, err)
 	p.assertProvenance(t, def, provenanceWorkflow)
 	assert.Equal(t, "main", def.Branch, "the snapshot's branch, not the later push's")
@@ -294,7 +298,7 @@ func TestResumedFireRelaunchesOnTheRecordedSnapshot(t *testing.T) {
 		DedupeKey: req.FireWorkflowID, OccurredAt: req.ScheduledAt, Payload: recorded.Payload,
 		Outcome: core.TriggerEventLaunched, Definition: recorded.Definition,
 	}
-	created, err := p.repo.CreateTriggerEvent(p.ctx, row)
+	created, err := rowreads.Of(p.repo).CreateTriggerEvent(p.ctx, row)
 	require.NoError(t, err)
 	require.True(t, created)
 
@@ -321,7 +325,7 @@ func TestPoolBoundFiringPinsTheAgreedMembersCatalog(t *testing.T) {
 	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: provenancePath, YAMLContent: newer}})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, p.repo, p.projectID, other)
-	_, err = p.repo.SyncProjectConfigSnapshot(p.ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(p.ctx, &db.ProjectConfigRecord{
 		ProjectID: p.projectID, DaemonID: other, ProjectWorkflowsJSON: wj, PushedAt: time.UnixMilli(5000).UTC(),
 	}, false, nil)
 

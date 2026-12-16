@@ -623,26 +623,8 @@ func mapStatus(resp *http.Response, raw []byte, what string) error {
 	return &APIError{Status: status, Message: msg}
 }
 
-// rateLimit reads GitHub's primary and secondary rate-limit answers: a 403
-// or 429 with X-RateLimit-Remaining: 0 (reset at X-RateLimit-Reset), with a
-// Retry-After, or whose message names a secondary rate limit.
+// rateLimit reads GitHub's primary and secondary rate-limit answers
+// (ghport.RateLimitFromResponse).
 func rateLimit(resp *http.Response, msg string) *ghport.RateLimitError {
-	if resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusTooManyRequests {
-		return nil
-	}
-	h := resp.Header
-	if secs, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After"))); err == nil && secs >= 0 {
-		return &ghport.RateLimitError{Reset: time.Now().Add(time.Duration(secs) * time.Second), Secondary: true}
-	}
-	if strings.TrimSpace(h.Get("X-RateLimit-Remaining")) == "0" {
-		out := &ghport.RateLimitError{}
-		if epoch, err := strconv.ParseInt(strings.TrimSpace(h.Get("X-RateLimit-Reset")), 10, 64); err == nil && epoch > 0 {
-			out.Reset = time.Unix(epoch, 0)
-		}
-		return out
-	}
-	if strings.Contains(strings.ToLower(msg), "secondary rate limit") || resp.StatusCode == http.StatusTooManyRequests {
-		return &ghport.RateLimitError{Secondary: true}
-	}
-	return nil
+	return ghport.RateLimitFromResponse(resp.StatusCode, resp.Header, msg, time.Now())
 }

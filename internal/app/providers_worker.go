@@ -377,7 +377,7 @@ type RunLauncherDeps struct {
 func NewRunLauncher(d RunLauncherDeps) (*launch.Launcher, error) {
 	pinner := daemonplacement.NewPinner(rowreads.WithRepo(d.DB), d.Router.NATSDaemonRouter)
 	return launch.New(launch.Deps{
-		Store:          d.DB,
+		Store:          rowreads.WithRepo(d.DB),
 		Chats:          store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		MachineBinding: store.NewChatExtStore(d.DB.ORM()),
 		Workflows:      store.NewWorkflowExtStore(d.DB.ORM()),
@@ -420,6 +420,10 @@ type WorkerChatDeps struct {
 //
 //forge:root-only worker
 func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
+	plans, err := newToolPlanning(d.Logger, d.Config, d.DB)
+	if err != nil {
+		return nil, fmt.Errorf("planning: %w", err)
+	}
 	svc, err := chat.New(chat.Deps{
 		Logger:           d.Logger,
 		Config:           d.Config,
@@ -455,6 +459,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		ProjectGroups: store.NewProjectGroupExtStore(d.DB.ORM()),
 		GroupMembers:  projectgroups.Resolver{ByID: store.NewProjectExtStore(d.DB.ORM()), Tagged: store.NewShareEventExtStore(d.DB.ORM())},
 		AgentMessages: store.NewAgentMessageExtStore(d.DB.ORM()),
+		Plans:         plans,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("chat service: %w", err)
@@ -600,7 +605,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Sealer:         d.Vault,
 		Catalog:        d.Pollers,
 		Intake: triggers.NewIntake(triggers.NewStores(repo), temporalClient, v2workflow.SharedTaskQueue).
-			WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
+			WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
 			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
 			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
 	})
@@ -802,7 +807,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// delete archives here and asks for one immediate settle, as the UI's
 		// archive does; the api-server's periodic sweep catches the rest.
 		WorktreeSettler: worktreesweep.New(worktreesweep.NewStores(repo, store.NewWorktreeExtStore(repo.ORM())), d.Router.NATSDaemonRouter).
-			WithKeepFiles(worktreesweep.KeepSetting{R: repo}),
+			WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.WithRepo(repo)}),
 		// The GTM tools execute here, as an agent for the calling chat's
 		// user and org; they are feature-gated, and the domain re-checks
 		// the gate on every call.
@@ -1133,11 +1138,12 @@ func (d disabledHostedActions) ExecuteAction(context.Context, string, string, st
 }
 
 // WorkerServerActions is the worker's Reliant server actions, as
-// NewTemporalWorker hands them to workersetup: on only when the pipeline
-// switch is. Its handlers are bound by NewTemporalWorker
-// (workerServerActionHandlers); the dispatcher refuses every call while the
-// switch is off, bound or not. The dispatcher's resolver is workersetup's,
-// over the worker's database.
+// NewTemporalWorker hands them to workersetup: the pipeline's groups are on
+// only when the pipeline switch is. Its handlers are bound by
+// NewTemporalWorker (workerServerActionHandlers); the dispatcher refuses
+// every call in a group that is off, bound or not. A group outside the
+// pipeline (none yet) is switched on its own here, in Config.Groups. The
+// dispatcher's resolver is workersetup's, over the worker's database.
 func WorkerServerActions(pipeline *configv1.PipelineConfig) serveraction.Config {
 	enabled := pipeline.GetEnabled()
 	if enabled {
@@ -1255,7 +1261,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		WriteLedger:         d.WriteLedger,
 		FeatureGate:         d.Gate,
 		TriggerPollers:      d.Pollers,
-		TriggerPollInbox:    webhook.PollInbox{Store: d.DB},
+		TriggerPollInbox:    webhook.PollInbox{Store: store.NewTriggerDeliveryExtStore(d.DB.ORM())},
 		TriggerCredentials:  triggerCredentials(creds),
 		AllowPrivateEgress:  AllowPrivateEgress(d.Network),
 		WorkflowTaskSlots:   int(d.WorkflowTaskSlots),
@@ -1341,7 +1347,7 @@ type TriggerDeliveryRelay struct {
 func NewTriggerDeliveryRelay(d TriggerDeliveryRelayDeps) (*TriggerDeliveryRelay, error) {
 	repo := d.DB
 	intake := triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-		WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
+		WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
 		WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
 		WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug))
 	var membership authz.Membership
@@ -1388,16 +1394,21 @@ func NewRecordDueScanner(d RecordDueScannerDeps) (recorddue.Service, error) {
 	}
 	repo := d.DB
 	intake := triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-		WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
+		WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
 		WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())})
 	var membership authz.Membership = authz.NoOrgs{}
 	if d.Membership != nil {
 		membership = d.Membership
 	}
 	policies := d.Policies
-	return recorddue.NewInstrumented(recorddue.Deps{Store: repo, Intake: intake, Scope: func(ctx context.Context) context.Context {
-		return orgpolicy.WithResolver(authz.WithMembership(ctx, membership), policies)
-	}}), nil
+	return recorddue.NewInstrumented(recorddue.Deps{
+		Store:  store.NewRecordDueExtStore(repo.ORM()),
+		Events: rowreads.WithRepo(repo),
+		Intake: intake,
+		Scope: func(ctx context.Context) context.Context {
+			return orgpolicy.WithResolver(authz.WithMembership(ctx, membership), policies)
+		},
+	}), nil
 }
 
 // WorkflowCheckSyncerDeps is the GitHub-writing checks configuration and the

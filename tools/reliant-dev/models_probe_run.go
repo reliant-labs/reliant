@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 )
@@ -386,7 +387,7 @@ environment. Cost is a handful of tiny prompts per cell.`,
 			if err != nil {
 				return err
 			}
-			drivers.InitializeAPIKeyProvider(envOverlayRepo{AccountStore: accounts, extra: envProviderKeys()}, repo)
+			drivers.InitializeAPIKeyProvider(envOverlayRepo{AccountStore: accounts, extra: envProviderKeys()}, rowreads.Of(repo))
 			if err := models.InitGlobalRegistryWithUserConfig(nil); err != nil {
 				return fmt.Errorf("model registry: %w", err)
 			}

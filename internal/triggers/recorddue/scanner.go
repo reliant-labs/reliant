@@ -50,6 +50,8 @@ const BatchSize = 100
 type Deps struct {
 	// Store reads the due records and the activations they fire.
 	Store Store
+	// Events reads the events earlier scans recorded.
+	Events EventStore
 	// Intake records each due record's event and starts its fire.
 	Intake Intake
 	// Scope, when set, decorates the context each scan runs in (membership
@@ -68,6 +70,7 @@ type scanner struct {
 	mu       sync.Mutex
 	after    *core.PRPipeline
 	store    Store
+	events   EventStore
 	intake   Intake
 	scope    func(context.Context) context.Context
 	now      func() time.Time
@@ -76,7 +79,7 @@ type scanner struct {
 
 // New builds a scanner.
 func New(deps Deps) Service {
-	return &scanner{store: deps.Store, intake: deps.Intake, scope: deps.Scope, now: time.Now, interval: scanInterval}
+	return &scanner{store: deps.Store, events: deps.Events, intake: deps.Intake, scope: deps.Scope, now: time.Now, interval: scanInterval}
 }
 
 // Run scans every interval until ctx ends. A failed scan is logged and the
@@ -156,7 +159,7 @@ func (s *scanner) fire(ctx context.Context, t *core.Trigger, d core.DuePRPipelin
 	// Most scans of a due record find its event already recorded (the record
 	// stays due until it is acted on): one indexed read settles that, before
 	// any declaration is resolved or filter evaluated.
-	if _, err := s.store.GetTriggerEventByDedupe(ctx, core.TriggerEventKindRecordDue, key); err == nil {
+	if _, err := s.events.GetTriggerEventByDedupe(ctx, core.TriggerEventKindRecordDue, key); err == nil {
 		return false, nil
 	} else if !errors.Is(err, core.ErrTriggerEventNotFound) {
 		return false, err

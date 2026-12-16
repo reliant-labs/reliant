@@ -40,7 +40,7 @@ func listWorkflowsRow(t *testing.T, listing, workflowName string) []string {
 
 func runListWorkflows(t *testing.T, repo *db.Repo, chatID string) string {
 	t.Helper()
-	resp, err := NewListWorkflowsTool(repo, workflowdraftstest.New(t, repo)).Run(createTestContext(t, chatID), ToolCall{
+	resp, err := NewListWorkflowsTool(WithChats(repo), workflowdraftstest.New(t, repo)).Run(createTestContext(t, chatID), ToolCall{
 		ID: "list", Name: ListWorkflowsToolName, Input: "{}",
 	})
 	require.NoError(t, err)
@@ -52,7 +52,7 @@ func runGetWorkflow(t *testing.T, repo *db.Repo, chatID, id string) ToolResponse
 	t.Helper()
 	inputJSON, err := json.Marshal(GetWorkflowParams{ID: id})
 	require.NoError(t, err)
-	resp, err := NewGetWorkflowTool(repo, workflowdraftstest.New(t, repo)).Run(createTestContext(t, chatID), ToolCall{
+	resp, err := NewGetWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo)).Run(createTestContext(t, chatID), ToolCall{
 		ID: "get", Name: GetWorkflowToolName, Input: string(inputJSON),
 	})
 	require.NoError(t, err)
@@ -155,7 +155,7 @@ func TestGetWorkflowPrintsVersion(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	editResp, err := NewEditWorkflowTool(repo, workflowdraftstest.New(t, repo)).Run(createTestContext(t, ""), ToolCall{
+	editResp, err := NewEditWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo)).Run(createTestContext(t, ""), ToolCall{
 		ID: "edit", Name: EditWorkflowToolName, Input: string(inputJSON),
 	})
 	require.NoError(t, err)

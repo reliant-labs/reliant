@@ -9,7 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 )
 
 // Each machine's snapshot carries the git state its files were read from;
@@ -27,7 +29,7 @@ func TestProjectWorkflowProvenance_TwoMachines(t *testing.T) {
 		sj, err := config.EncodeCatalogJSON(states)
 		require.NoError(t, err)
 		HoldProjectOnMachineForTest(t, p.repo, p.projectID, daemonID)
-		_, err = p.repo.SyncProjectConfigSnapshot(ctx, &ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(ctx, &ProjectConfigRecord{
 			ProjectID: p.projectID, DaemonID: daemonID, ProjectWorkflowsJSON: wj, RepoStatesJSON: sj,
 			PushedAt: time.UnixMilli(at).UTC(),
 		}, false, nil)
@@ -44,7 +46,7 @@ func TestProjectWorkflowProvenance_TwoMachines(t *testing.T) {
 		{Repo: "control-plane", Branch: "feat/x", Commit: sha, Dirty: true, DefaultBranch: "main"},
 	})
 
-	provenance, err := p.repo.ProjectWorkflowProvenance(ctx, p.projectID)
+	provenance, err := catalogreads.Over(p.repo.ORM()).ProjectWorkflowProvenance(ctx, p.projectID)
 	require.NoError(t, err)
 	require.Len(t, provenance, 2)
 	byMachine := map[string]config.WorkflowProvenance{}
@@ -63,7 +65,7 @@ func TestProjectWorkflowProvenance_TwoMachines(t *testing.T) {
 
 	// A daemon that does not report it leaves the state unknown, not clean.
 	push(p.cicdID, 3000, nil)
-	provenance, err = p.repo.ProjectWorkflowProvenance(ctx, p.projectID)
+	provenance, err = catalogreads.Over(p.repo.ORM()).ProjectWorkflowProvenance(ctx, p.projectID)
 	require.NoError(t, err)
 	for _, pv := range provenance {
 		if pv.Machine == "cicd" {
