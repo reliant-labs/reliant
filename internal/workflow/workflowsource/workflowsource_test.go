@@ -21,6 +21,10 @@ func def(name string) string {
 }
 
 // fakeStore holds one user's workflows by slug and one project's synced files.
+func (fakeStore) GetPinnedProjectCatalog(context.Context, string) (*db.PinnedCatalog, bool, error) {
+	return nil, false, ErrNoPinnedCatalogs
+}
+
 type fakeStore struct {
 	usable    map[string]*db.WorkflowDraft
 	drafts    map[string]*db.WorkflowDraft
@@ -164,6 +168,11 @@ func TestResolve_AFailedReadIsAStoreError(t *testing.T) {
 
 // untouchableStore fails the test if resolution reads anything from it.
 type untouchableStore struct{ t *testing.T }
+
+func (s untouchableStore) GetPinnedProjectCatalog(context.Context, string) (*db.PinnedCatalog, bool, error) {
+	s.t.Errorf("resolving a builtin read a pinned catalog")
+	return nil, false, nil
+}
 
 func (s untouchableStore) GetProjectWorkflowsJSON(context.Context, string) (*string, error) {
 	s.t.Errorf("resolving a builtin read the project's workflows")

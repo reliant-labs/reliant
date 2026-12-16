@@ -6,13 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // createTestWorkflowRow inserts a root workflow row for checkpoint tests.
@@ -102,7 +101,7 @@ func TestWorkflowStatus_CheckpointLifecycle(t *testing.T) {
 		}))
 	}
 
-	statusAct := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
+	statusAct := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, repo)))
 
 	// One chat shared across subtests (createTestChat's project path is fixed
 	// per repo); each subtest gets its own workflow row.

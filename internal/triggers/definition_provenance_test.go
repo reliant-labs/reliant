@@ -19,6 +19,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 const provenanceWorkflow = `name: release
@@ -43,6 +45,7 @@ const (
 // nightly on cicd and a webhook trigger running release there.
 type provenanceProject struct {
 	repo      *db.Repo
+	pins      catalogpin.Repo
 	ctx       context.Context
 	userID    string
 	projectID string
@@ -55,7 +58,7 @@ func newProvenanceProject(t *testing.T) *provenanceProject {
 	t.Helper()
 	repo := db.NewTestRepo(t)
 	ctx := context.Background()
-	p := &provenanceProject{repo: repo, ctx: ctx, userID: uuid.NewString(), daemonID: uuid.NewString()}
+	p := &provenanceProject{repo: repo, pins: catalogpintest.Repo(t, repo), ctx: ctx, userID: uuid.NewString(), daemonID: uuid.NewString()}
 	p.projectID = "p-" + p.userID
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{
@@ -112,7 +115,7 @@ func (p *provenanceProject) pushOn(t *testing.T, at int64, content, branch strin
 }
 
 func (p *provenanceProject) workflows() LaunchWorkflows {
-	return LaunchWorkflows{Repo: rowreads.WithRepo(p.repo)}
+	return LaunchWorkflows{Repo: p.pins, Pinner: p.pins}
 }
 
 func (p *provenanceProject) fire(t *testing.T, launcher *fakeLauncher) (*FireOutput, error) {
@@ -269,11 +272,11 @@ func TestInboundEventAgainstABrokenDefinitionIsRefused(t *testing.T) {
 // was pinned at), never from the machine's later push.
 func TestPinnedDefinitionIsAttributedFromItsSnapshot(t *testing.T) {
 	p := newProvenanceProject(t)
-	pin, err := p.repo.PinProjectCatalog(p.ctx, db.CatalogPinScope{ProjectID: p.projectID, DaemonID: p.daemonID, UserID: p.userID})
+	pin, err := p.pins.PinProjectCatalog(p.ctx, db.CatalogPinScope{ProjectID: p.projectID, DaemonID: p.daemonID, UserID: p.userID})
 	require.NoError(t, err)
 	p.pushOn(t, 2000, provenanceWorkflow, "feat/x")
 
-	def, err := LaunchWorkflows{Repo: rowreads.WithRepo(p.repo), CatalogPin: pin}.TriggerDefinition(p.ctx, p.schedule)
+	def, err := LaunchWorkflows{Repo: p.pins, Pinner: p.pins, CatalogPin: pin}.TriggerDefinition(p.ctx, p.schedule)
 	require.NoError(t, err)
 	p.assertProvenance(t, def, provenanceWorkflow)
 	assert.Equal(t, "main", def.Branch, "the snapshot's branch, not the later push's")
@@ -336,8 +339,26 @@ func TestPoolBoundFiringPinsTheAgreedMembersCatalog(t *testing.T) {
 	def, err := p.workflows().FiringDefinition(p.ctx, &bound)
 	require.NoError(t, err)
 	p.assertProvenance(t, def, provenanceWorkflow)
-	pinned, found, err := p.repo.GetPinnedProjectCatalog(p.ctx, def.CatalogPin)
+	pinned, found, err := p.pins.GetPinnedProjectCatalog(p.ctx, def.CatalogPin)
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, p.daemonID, pinned.DaemonID, "pinned from the agreed member, not the union")
+}
+
+// A firing pins through the Pinner its LaunchWorkflows declares, and only
+// through it: a store that could pin is not asked for it by assertion.
+func TestFiringPinsThroughItsDeclaredPinnerOnly(t *testing.T) {
+	p := newProvenanceProject(t)
+
+	unpinned, err := LaunchWorkflows{Repo: p.pins}.FiringDefinition(p.ctx, p.schedule)
+	require.NoError(t, err)
+	require.NotNil(t, unpinned)
+	assert.Empty(t, unpinned.CatalogPin, "no Pinner: the live catalog is described and nothing is pinned")
+
+	pinned, err := p.workflows().FiringDefinition(p.ctx, p.schedule)
+	require.NoError(t, err)
+	require.NotEmpty(t, pinned.CatalogPin, "the declared Pinner pins the catalog the firing decides against")
+	_, found, err := p.pins.GetPinnedProjectCatalog(p.ctx, pinned.CatalogPin)
+	require.NoError(t, err)
+	assert.True(t, found)
 }
