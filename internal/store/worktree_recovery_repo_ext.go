@@ -219,7 +219,7 @@ func checkRecoveryClaim(ctx context.Context, db orm.Context, r *core.WorktreeRec
 		return core.ErrRecoveryConflict
 	}
 	var running bool
-	if err := db.Bun().NewRaw(`SELECT EXISTS(SELECT 1 FROM workflows f JOIN chats c ON c.id=f.chat_id WHERE c.worktree_id=? AND (f.state IN (1,2) OR (f.state=3 AND f.stop_reason=3)))`, r.SourceWorktreeID).Scan(ctx, &running); err != nil {
+	if err := db.Bun().NewRaw(`SELECT EXISTS(SELECT 1 FROM workflows f JOIN chats c ON c.id=f.chat_id WHERE (c.worktree_id=?0 OR c.id IN (SELECT chat_id FROM chat_projects WHERE worktree_id=?0)) AND (f.state IN (1,2) OR (f.state=3 AND f.stop_reason=3)))`, r.SourceWorktreeID).Scan(ctx, &running); err != nil {
 		return err
 	}
 	if running {
@@ -260,7 +260,7 @@ func ArchiveWorktreeForRecovery(ctx context.Context, db orm.Context, owner, id s
 			return core.ErrRecoveryConflict
 		}
 		var running bool
-		if err = db.Bun().NewRaw(`SELECT EXISTS(SELECT 1 FROM workflows f JOIN chats c ON c.id=f.chat_id WHERE c.worktree_id=? AND (f.state IN (1,2) OR (f.state=3 AND f.stop_reason=3)))`, id).Scan(ctx, &running); err != nil {
+		if err = db.Bun().NewRaw(`SELECT EXISTS(SELECT 1 FROM workflows f JOIN chats c ON c.id=f.chat_id WHERE (c.worktree_id=?0 OR c.id IN (SELECT chat_id FROM chat_projects WHERE worktree_id=?0)) AND (f.state IN (1,2) OR (f.state=3 AND f.stop_reason=3)))`, id).Scan(ctx, &running); err != nil {
 			return err
 		}
 		if running {
