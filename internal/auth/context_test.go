@@ -83,6 +83,33 @@ func TestOfferUserJWTNeverDowngradesALiveToken(t *testing.T) {
 	assert.False(t, ok, "a blank token is not offered")
 }
 
+func TestOfferUserJWTMovesToTheOwnersSession(t *testing.T) {
+	now := time.Now()
+	user := fmt.Sprintf("%s-%d", t.Name(), now.UnixNano())
+	member := subjectJWT(t, "member", now.Add(2*time.Hour))
+	owner := subjectJWT(t, user, now.Add(time.Hour))
+
+	OfferUserJWT(user, member)
+	got, ok := GetUserJWT(user)
+	assert.True(t, ok)
+	assert.Equal(t, member, got, "legacy member-started runs still hydrate")
+	OfferUserJWT(user, owner)
+	got, ok = GetUserJWT(user)
+	assert.True(t, ok)
+	assert.Equal(t, owner, got, "the owner's subject wins over the member's longer expiry")
+	for _, offered := range []string{member, subjectJWT(t, "third", now.Add(3*time.Hour)), "opaque"} {
+		OfferUserJWT(user, offered)
+		got, ok = GetUserJWT(user)
+		assert.True(t, ok)
+		assert.Equal(t, owner, got, "later non-owner offers cannot undo the handoff")
+	}
+	newer := subjectJWT(t, user, now.Add(4*time.Hour))
+	OfferUserJWT(user, newer)
+	OfferUserJWT(user, owner)
+	got, _ = GetUserJWT(user)
+	assert.Equal(t, newer, got, "expiry still decides between the owner's tokens")
+}
+
 func TestJWTExpiredJudgesOnlyTokensItCanRead(t *testing.T) {
 	now := time.Now()
 	assert.True(t, jwtExpired(fakeJWT(t, now.Add(-time.Second)), now))

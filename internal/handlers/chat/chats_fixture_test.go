@@ -233,7 +233,7 @@ func ormOf(repo any) *orm.Client {
 // records attachments through its own repository.
 func init() {
 	fixtureChatProjects = func(repo Repository, projects ChatProjects) ChatProjects {
-		if mock, ok := projects.(*MockChatProjects); projects != nil && (!ok || mock.ListChatProjectsForChatFunc != nil || mock.AttachChatProjectFunc != nil || mock.DeleteChatProjectFunc != nil) {
+		if mock, ok := projects.(*MockChatProjects); projects != nil && (!ok || mock.ListChatProjectsForChatFunc != nil || mock.AttachChatProjectFunc != nil || mock.DeleteChatProjectFunc != nil || mock.CopyChatProjectsFunc != nil) {
 			return projects
 		}
 		if client := ormOf(repo); client != nil {

@@ -43,6 +43,9 @@ func SetUserJWT(userID, token string) {
 
 // OfferUserJWT stores token for userID like SetUserJWT, except that it keeps
 // the token already held when that one is a live JWT expiring no earlier.
+// A token whose subject is userID takes precedence over one for another
+// subject, regardless of expiry, so worker hydration can move a member-started
+// run to its owner's session without a later member offer undoing it.
 // Workflow activities carry the token captured at the run's start
 // (RuntimeContext.UserJWT) to whichever worker picks them up; offering it,
 // rather than setting it, never replaces a fresher token a later turn already
@@ -54,8 +57,15 @@ func OfferUserJWT(userID, token string) {
 	}
 	userJWTsMu.Lock()
 	defer userJWTsMu.Unlock()
-	if held, ok := userJWTs[userID]; ok && outlasts(held, token, time.Now()) {
-		return
+	if held, ok := userJWTs[userID]; ok {
+		heldOwner, offeredOwner := jwtSub(held) == userID, jwtSub(token) == userID
+		if heldOwner != offeredOwner {
+			if heldOwner {
+				return
+			}
+		} else if outlasts(held, token, time.Now()) {
+			return
+		}
 	}
 	userJWTs[userID] = token
 }
