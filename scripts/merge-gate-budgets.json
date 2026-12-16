@@ -19,7 +19,6 @@
     "lint": 60,
     "projectlint": 60,
     "proto": 15,
-    "vet": 60,
     "migsafety": 10,
     "migorder": 15
   }
