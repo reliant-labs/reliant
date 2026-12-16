@@ -110,6 +110,17 @@ describe("the group console is the one-app console over the union of its apps", 
       { timeout: 20_000 },
     );
     for (const section of ["overview-recent-releases", "overview-services"]) expect(screen.getByTestId(section)).toBeInTheDocument();
+    // The same Chats and Code cards, holding every member project's chats and every member's code.
+    const chats = await screen.findByTestId("project-landing-chats", {}, { timeout: 20_000 });
+    await waitFor(
+      () => {
+        for (const title of ["Why is OrdersErrorRateHigh firing?", "Roll out v1.8.4 to staging", "Fix the reindex mapping conflict on sku"]) expect(within(chats).getByText(title)).toBeInTheDocument();
+      },
+      { timeout: 20_000 },
+    );
+    const code = await screen.findByTestId("app-code-sources", {}, { timeout: 20_000 });
+    for (const remote of ["github.com/acme/shop", "github.com/acme/billing", "github.com/acme/search"]) expect(within(code).getByText(remote)).toBeInTheDocument();
+    for (const project of ["shop", "billing", "search"]) expect(within(screen.getByTestId("app-code-yours")).getByText(project)).toBeInTheDocument();
     expect(groupOnlyIds(group.container)).toEqual([]);
     group.unmount();
   }, 60_000);

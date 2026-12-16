@@ -37,7 +37,9 @@ import { openNewChat } from "@/store/openChat";
 
 import { BUTTON_SMALL } from "../Observability/Dashboards/parts";
 import { Ago, INK_BUTTON, INK_LINK, Note, Panel } from "../Releases/releaseParts";
-import { appCode, cloneUrlOf, projectLinkLabel, shortCommit, sourceLabel, type AppCode, type AppCodeProject } from "./appCodeModel";
+import { useAppsOf } from "@/hooks/appSet";
+import { useScopeName } from "../../Layout/scope/scopeActions";
+import { appCode, appsCode, cloneUrlOf, projectLinkLabel, shortCommit, sourceLabel, type AppCode, type AppCodeProject } from "./appCodeModel";
 
 /**
  * Start a new chat in `projectId` about `appName`: the new-chat view
@@ -45,10 +47,10 @@ import { appCode, cloneUrlOf, projectLinkLabel, shortCommit, sourceLabel, type A
  */
 export function useStartAppChat(appName: string) {
   const [starting, setStarting] = useState<string | null>(null);
-  const start = async (projectId: string) => {
+  const start = async (projectId: string, app: string = appName) => {
     setStarting(projectId);
     try {
-      await openNewChat({ projectId, appName });
+      await openNewChat({ projectId, appName: app });
     } catch (error) {
       void toast.error(error);
     } finally {
@@ -66,9 +68,15 @@ export function AppCodeCard({ app }: { app: string }) {
 function AppCodeCardBody({ app }: { app: string }) {
   const { catalog, isLoading, error, refetch } = useProjectCatalog();
   const { start, starting } = useStartAppChat(app);
+  // Over a set of apps (hooks/appSet.tsx): every member's code, as one app with several repositories.
+  const apps = useAppsOf(app);
+  const scopeName = useScopeName();
 
   let body;
-  if (catalog) {
+  if (catalog && apps.length > 1) {
+    const code = appsCode(catalog, apps);
+    body = <AppCodeView app={scopeName ?? app} code={code} onStartChat={(id) => void start(id, code.appOfProject.get(id))} starting={starting} />;
+  } else if (catalog) {
     body = <AppCodeView app={app} code={appCode(catalog, app)} onStartChat={(id) => void start(id)} starting={starting} />;
   } else if (isLoading) {
     body = <div className="mx-4 mb-3 h-16 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" aria-label="Loading where the code is" />;

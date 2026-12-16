@@ -23,6 +23,7 @@ import { useCloudEnvStatus, useCloudEnvStatuses, useEnvironmentShape, useEnviron
 import { invalidateAllObservability } from "@/hooks/observability-queries";
 import { useEnvPromotions } from "@/hooks/release-queries";
 import { isMergedEnvId, ownerOf, qualify, useAppSet } from "@/hooks/appSet";
+import { useScopeName } from "../../Layout/scope/scopeActions";
 import { isPlacedKind, type LiveEnvKind } from "@/services/forge/live";
 import { restartWorkload, type RestartedWorkload } from "@/services/forge/cloudEnvs";
 import type { ForgeHostedWorkload } from "@/services/forge/topology";
@@ -231,7 +232,16 @@ export function OverviewPage() {
 }
 
 function ProjectOverviewPage() {
-  const { forgeProject, env, roster, href, projectId } = useForgeConsole();
+  const { forgeProject, env, roster, href, projectId, apps } = useForgeConsole();
+  // Over a set of apps (hooks/appSet.tsx): every member project's chats, named as the breadcrumb names the scope.
+  const set = useAppSet();
+  const scopeName = useScopeName();
+  const memberProjects = useMemo(() => (apps ?? []).flatMap((member) => (member.projectId ? [member.projectId] : [])), [apps]);
+  const chats = set ? (
+    memberProjects.length > 0 ? <ProjectChats projectId={memberProjects} name={scopeName ?? forgeProject} /> : undefined
+  ) : projectId ? (
+    <ProjectChats projectId={projectId} name={forgeProject} />
+  ) : undefined;
   // In the project shell the Overview is the summary; the full tables are Services' (U6b round 3).
   const { inShell } = useShellFrame();
   const navigate = useNavigate();
@@ -280,7 +290,7 @@ function ProjectOverviewPage() {
         hostedLoading={hostedLoading}
         domains={domains.data}
         domainsHref={href({ kind: "domains" })}
-        chats={projectId ? <ProjectChats projectId={projectId} name={forgeProject} /> : undefined}
+        chats={chats}
         summary={
           inShell
             ? {

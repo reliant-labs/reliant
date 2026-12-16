@@ -9,7 +9,7 @@
  */
 
 import type { AlertInstance } from "@/services/controlPlane/observability/alertingTypes";
-import type { ListWorkloadsResult, ServiceHealth, ServiceOverview } from "@/services/controlPlane/observability/types";
+import type { ListWorkloadsResult, ServiceHealth, ServiceOverview, WorkloadDetail } from "@/services/controlPlane/observability/types";
 
 import { appOfEnvId, canonicalEnvId, collidingNames, qualify, type AppSetValue } from "./appSet";
 
@@ -21,8 +21,15 @@ export function setGroupBy(groupBy: readonly string[]): string[] {
   return groupBy.includes(ENV_ID_KEY) || groupBy.length >= 3 ? [...groupBy] : [...groupBy, ENV_ID_KEY];
 }
 
-export function setWorkloads(set: AppSetValue, result: ListWorkloadsResult): ListWorkloadsResult {
+/**
+ * A set's workloads: each member's, named as the set names them. An item of
+ * an environment the set does not (yet) know is left out: until the members'
+ * environments are read, whose it is — and so its name — is not known, and
+ * two members' `api` would be two rows of one name.
+ */
+export function setWorkloads(set: AppSetValue, raw: ListWorkloadsResult): ListWorkloadsResult {
   const appOf = (envId: string) => appOfEnvId(set, envId);
+  const result = { ...raw, workloads: raw.workloads.filter((w) => appOf(w.envId)), jobs: raw.jobs.filter((j) => appOf(j.envId)) };
   const local = collidingNames(
     [...result.workloads.map((w) => ({ envId: w.envId, name: w.workload })), ...result.jobs.map((j) => ({ envId: j.envId, name: j.workload }))],
     (item) => appOf(item.envId),
@@ -62,8 +69,10 @@ export function setWorkloads(set: AppSetValue, result: ListWorkloadsResult): Lis
 export function setServiceOverview(set: AppSetValue, overview: ServiceOverview, callerGroupBy: readonly string[]): ServiceOverview {
   const keepEnvId = callerGroupBy.includes(ENV_ID_KEY);
   const appOf = (row: ServiceHealth) => (row.group[ENV_ID_KEY] ? appOfEnvId(set, row.group[ENV_ID_KEY]) : undefined);
-  const local = collidingNames(overview.services, appOf, (row) => row.name);
-  const rows = overview.services.map((row) => {
+  // A row of an environment the set does not (yet) know is left out, as in setWorkloads.
+  const known = overview.services.filter((row) => !row.group[ENV_ID_KEY] || appOf(row));
+  const local = collidingNames(known, appOf, (row) => row.name);
+  const rows = known.map((row) => {
     const app = appOf(row);
     const group = { ...row.group };
     if (keepEnvId && group[ENV_ID_KEY]) group[ENV_ID_KEY] = canonicalEnvId(set, group[ENV_ID_KEY]);
@@ -100,6 +109,19 @@ function addHealth(a: ServiceHealth, b: ServiceHealth): ServiceHealth {
     errorTrend,
     rateSeries: sum(a.rateSeries, b.rateSeries),
     errorRateSeries: requestTrend.map((v, i) => (v ? (errorTrend[i] ?? 0) / v : null)),
+  };
+}
+
+/** One workload's detail over a set: every env id the roster's (merged), so a chart filtered by the roster's env finds its series. */
+export function setWorkloadDetail(set: AppSetValue, detail: WorkloadDetail): WorkloadDetail {
+  const env = <T extends { envId: string }>(item: T): T => ({ ...item, envId: canonicalEnvId(set, item.envId) });
+  return {
+    ...detail,
+    series: detail.series.map(env),
+    events: detail.events.map(env),
+    imageChanges: detail.imageChanges.map(env),
+    versionChanges: detail.versionChanges.map(env),
+    workloads: detail.workloads.map(env),
   };
 }
 

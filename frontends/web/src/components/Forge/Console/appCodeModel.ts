@@ -99,6 +99,38 @@ export function appCode(catalog: ProjectCatalog, appName: string): AppCode {
   };
 }
 
+/**
+ * The code of several apps shown as one (the console over a set of apps,
+ * Forge/Console/consoleAppSet.tsx): every app's sources and projects, as one
+ * app with several repositories reads. A project holding two of them is
+ * listed once, its strongest link kept.
+ */
+export function appsCode(catalog: ProjectCatalog, appNames: readonly string[]): AppCode & { appOfProject: ReadonlyMap<string, string> } {
+  const each = appNames.map((name) => ({ name, code: appCode(catalog, name) }));
+  const appOfProject = new Map<string, string>();
+  const merge = (pick: (code: AppCode) => AppCodeProject[]) => {
+    const byKey = new Map<string, AppCodeProject>();
+    for (const { name, code } of each) {
+      for (const project of pick(code)) {
+        const seen = byKey.get(project.row.key);
+        if (seen && strength(seen.link) <= strength(project.link)) continue;
+        byKey.set(project.row.key, project);
+        appOfProject.set(project.row.project.id, name);
+      }
+    }
+    return [...byKey.values()].sort((a, b) => strength(a.link) - strength(b.link));
+  };
+  return {
+    state: catalog.hostedAppsState,
+    hosted: each.find(({ code }) => code.hosted)?.code.hosted,
+    sources: each.flatMap(({ code }) => code.sources),
+    warning: each.map(({ code }) => code.warning).filter(Boolean).join(" "),
+    yours: merge((code) => code.yours),
+    shared: merge((code) => code.shared),
+    appOfProject,
+  };
+}
+
 /** "github.com/acme/shop" at "services/api", or the root; "" is a local checkout. */
 export function sourceLabel(source: Pick<HostedAppSource, "remote" | "subpath">): string {
   if (!source.remote) return source.subpath ? `a local checkout, ${source.subpath}/` : "a local checkout";

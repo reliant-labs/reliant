@@ -19,8 +19,8 @@ import { useCallback, useEffect, useMemo } from "react";
  * request), or rows slip between pages as time moves.
  */
 
-import { bareName, canonicalEnvId, isMergedEnvId, resolveScope, useAppSet, useSetScope } from "./appSet";
-import { setAlerts, setGroupBy, setServiceOverview, setWorkloads } from "./appSetTransforms";
+import { bareName, canonicalEnvId, isMergedEnvId, ownerOf, resolveScope, useAppSet, useSetScope } from "./appSet";
+import { setAlerts, setGroupBy, setServiceOverview, setWorkloadDetail, setWorkloads } from "./appSetTransforms";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { hashKey, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
@@ -718,12 +718,21 @@ export function usePanelQuery(
   scopeIn: ObsScope | null,
   range: RangePreset,
   panel: Panel,
-  services: string[],
+  servicesIn: string[],
   groupBy: string[] = [],
   options: PanelQueryOptions = {}
 ) {
-  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
-  const scope = useSetScope(scopeIn);
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member; a service the
+  // set names `app/name` is that member's `name`, read in that member alone.
+  const resolved = useSetScope(scopeIn);
+  const set = useAppSet();
+  const inSet = !!set && resolved !== scopeIn;
+  const owners = inSet ? servicesIn.map((name) => ownerOf(set, "workloads", name)) : null;
+  const ownerApps = owners ? [...new Set(owners.map((owner) => owner.app))] : [];
+  const only = owners && owners.length > 0 && ownerApps.length === 1 && ownerApps[0] ? ownerApps[0] : null;
+  const servicesKey = servicesIn.join("\n");
+  const services = useMemo(() => (owners ? owners.map((owner) => owner.name) : servicesIn), [servicesKey, !!owners]); // eslint-disable-line react-hooks/exhaustive-deps
+  const scope = useMemo(() => (only && resolved ? { ...resolved, projectIds: [only] } : resolved), [resolved, only]);
   const api = useObservabilityApi();
   const { read, postgres } = panelQuery(api, { scope, range, panel, services, groupBy, options });
   const query = useQuery(read);
@@ -995,10 +1004,19 @@ export function useWorkloads(scopeIn: ObsScope | null, range: RangePreset, servi
 }
 
 export function useWorkload(scopeIn: ObsScope | null, range: RangePreset, workload: string | undefined, container?: string) {
-  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
-  const scope = useSetScope(scopeIn);
-  return useGetWorkload(workloadRequest({ ...(scope ?? NO_SCOPE), window: lastOf(range, "overview"), workload: workload ?? "", container }), {
-    select: toWorkloadDetail,
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member; a workload the
+  // set names `app/name` is that member's `name`, read in that member alone.
+  const resolved = useSetScope(scopeIn);
+  const set = useAppSet();
+  const inSet = !!set && resolved !== scopeIn;
+  const owner = inSet && workload ? ownerOf(set, "workloads", workload) : null;
+  const scope = useMemo(() => (owner?.app && resolved ? { ...resolved, projectIds: [owner.app] } : resolved), [resolved, owner?.app]);
+  const select = useCallback(
+    (res: Parameters<typeof toWorkloadDetail>[0]) => (inSet && set ? setWorkloadDetail(set, toWorkloadDetail(res)) : toWorkloadDetail(res)),
+    [inSet, set]
+  );
+  return useGetWorkload(workloadRequest({ ...(scope ?? NO_SCOPE), window: lastOf(range, "overview"), workload: owner ? owner.name : (workload ?? ""), container }), {
+    select,
     enabled: !!scope && !!workload,
     staleTime: 30_000,
     retry: obsRetry, retryDelay: obsRetryDelay,

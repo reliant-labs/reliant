@@ -36,6 +36,7 @@ import { EnvScopeControl } from "./EnvScopeControl";
 import type { ScopeOption } from "./envScope";
 import { consolePath, pinnedEnvOf, withSearch, type ConsolePage } from "./paths";
 import { useSeveralApps } from "./severalProjects";
+import { useScopeName } from "../../Layout/scope/scopeActions";
 import { useRouteUsesEnvScope } from "./useConsoleNavModel";
 
 export interface ConsoleFrameProps {
@@ -64,6 +65,8 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
   const several = useSeveralApps();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const across = !!useAppSet();
+  // The scope as the app's breadcrumb names it: the group's name, "N projects", "All projects".
+  const scopeName = useScopeName();
   // The host's scope levels (the app's breadcrumb zoom bar: consoleScopeBar.ts), else the console's own trail.
   const { bar: ScopeBar, actions: ScopeActions } = useConsoleScopeBar();
 
@@ -95,7 +98,7 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
             project={project}
             env={env}
             crumbs={crumbs}
-            across={across && several ? (several.mode === "all" ? "All projects" : `${several.apps.length} projects`) : null}
+            across={across && several ? (scopeName ?? (several.mode === "all" ? "All projects" : `${several.apps.length} projects`)) : null}
           />
         )}
       </ShellPageHeader>
