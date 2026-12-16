@@ -411,6 +411,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.GtmServiceRemoveSuppressionProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceRenderDeckProcedure:                 fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceReorderCampaignStepsProcedure:       fat.ScopeReliantAPI,
+	reliantv1connect.GtmServiceResetWorkAttemptProcedure:           fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceResolveItemSendProcedure:            fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceRestorePositioningRevisionProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceRetryCrmSyncProcedure:               fat.ScopeReliantAPI,
