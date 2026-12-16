@@ -36,7 +36,7 @@
 #       their version bump. It runs only what the picks can reach, the release
 #       gate's whole rigor on that: the merge gate against <base> with every
 #       dependent (MG_REACH=all), then the Go tests of every package with a
-#       changed .go file under -race with no -short (every slow test). Recorded
+#       changed .go file with no -short (every slow test). Recorded
 #       and published like a run, as {kind: "hotfix", base}. `check` passes such
 #       a record only while <base> is an ancestor of <rev> and is itself green:
 #       the whole release gate on prod's commit, a narrow one on the picks.
@@ -63,8 +63,8 @@
 #       scripts/release-gate-go-timings.json` refreshes the file.
 #
 # Everything the merge gate (scripts/merge-gate.sh) leaves out runs here:
-# golangci-lint and buf lint (lint), link errors (build), slow tests, the race
-# detector and every Go package and vitest file the merge tier deferred (test),
+# golangci-lint and buf lint (lint), link errors (build), slow tests and
+# every Go package and vitest file the merge tier deferred (test),
 # integration and e2e. dev-docs/merge-and-release-gates.md lists the split.
 #
 # Steps, in order (every step runs even after a failure; one table at the end):
@@ -73,14 +73,23 @@
 #                stale (frontends/web, electron, tools/protoc-gen-es)
 #   generate     task generate:check  (pinned forge generate is a no-op, + conventions)
 #   docs         task generate:docs:check
-#   lint         forge lint --no-fix, UNSCOPED: golangci over the module, buf
-#                lint, every whole-project lane, the frontends
+#   lint         forge lint --no-fix --skip-frontends, UNSCOPED: golangci
+#                over the module, buf lint, every whole-project lane; then the
+#                static-export and seo lanes by name. The frontends' eslint
+#                and typecheck lanes ran `npm run lint` and `npm run
+#                typecheck`, which webbuild and typecheck already run. Its
+#                lane timings go into the step's `timings`
 #   build        go build ./...
 #   webbuild     task build:web:verify (lint, production renderer, artifact verification)
 #   typecheck    frontends/web's `npm run typecheck` (tsgo -b, tests included)
-#   vet          go vet ./...
-#   test-go      task test -- <packages>  (Go -race -count=1 without -short:
-#                every slow test; ./..., or this shard's packages). A package
+#   vet          the model-serialization vettool over ./... (scripts/vet.sh
+#                --model-only): go vet's own analyzers are golangci's govet,
+#                which lint runs over the module
+#   test-go      task test -- <packages>  (Go -count=1 without -short:
+#                every slow test; ./..., or this shard's packages). No -race
+#                unless RG_RACE=1, the nightly run's (ci.yml's schedule): in
+#                30 days it caught one product race, which a day's delay
+#                costs nothing, at several times the CPU of the run. A package
 #                scripts/go-test-budgets.txt gives a budget runs alone under
 #                it. A package that times out is named as a host/budget
 #                failure (the step's reason, the record's go_timeouts) and
@@ -359,7 +368,7 @@ cmd_steps() {
 }
 
 cmd_run() {
-  local force=0 rev sha snap t0 rc fail=0 s e step json steps_json md slot_wait part="" shard="" steps hbase="" res reason
+  local force=0 rev sha snap t0 rc fail=0 s e step json steps_json md slot_wait part="" shard="" steps hbase="" res reason timings
   while [ $# -gt 0 ]; do
     case "$1" in
       --force) force=1; shift ;;
@@ -450,9 +459,14 @@ cmd_run() {
     [ "$step" = test-go ] && [ -s "$L/go-timeouts" ] && reason="${reason:+$reason; }timed out (host/budget): $(paste -sd, "$L/go-timeouts")"
     [ "$res" = PASS ] || fail=1
     echo "release-gate: $step $([ "$res" = PASS ] && echo PASS || echo "$res (rc $rc; $L/$step.log)")${reason:+: $reason} in $((e - s))s"
+    # forge's own lane timings (`⏱  lint took ...`, on stderr even under
+    # --quiet), in this output and the record's step, so a slow lint says
+    # where its time went without a rerun by hand.
+    timings=$(grep -m1 -o '⏱ *lint took .*' "$L/$step.log" 2>/dev/null | sed 's/^⏱ *//' || true)
+    [ -z "$timings" ] || echo "release-gate: $step: $timings"
     # What failed, in this log too (a CI job log shows only this output).
     [ "$res" = PASS ] || grep -E '^(--- FAIL|FAIL[[:space:]]|panic: test timed out|test-go: |coverage: )' "$L/$step.log" 2>/dev/null | head -40 | sed 's/^/  /'
-    steps_json=$(jq -c --arg n "$step" --arg r "$res" --arg why "$reason" --argjson s $((e - s)) '. + [{name: $n, result: $r, seconds: $s} + (if $why != "" then {reason: $why} else {} end)]' <<<"$steps_json")
+    steps_json=$(jq -c --arg n "$step" --arg r "$res" --arg why "$reason" --arg t "$timings" --argjson s $((e - s)) '. + [{name: $n, result: $r, seconds: $s} + (if $why != "" then {reason: $why} else {} end) + (if $t != "" then {timings: $t} else {} end)]' <<<"$steps_json")
   done
   e=$(date +%s)
   # What the next run's go shards balance on (go_shard_packages), and which
@@ -756,11 +770,11 @@ run_step() {
       done ;;
     generate) task generate:check ;;
     docs) task generate:docs:check ;;
-    lint) "$forge_sh" lint --quiet --no-fix ;;
+    lint) "$forge_sh" lint --quiet --no-fix --skip-frontends && "$forge_sh" lint --quiet --no-fix --static-export --seo ;;
     build) go build ./... ;;
     webbuild) task build:web:verify ;;
     typecheck) npm --prefix frontends/web run --silent typecheck ;;
-    vet) bash scripts/vet.sh ./... ;;
+    vet) bash scripts/vet.sh --model-only ./... ;;
     merge)
       # The merge gate against the hotfix's base, every dependent of a change included.
       MG_REACH=all bash scripts/merge-gate.sh --base "$RG_HOTFIX_BASE" ;;
@@ -891,7 +905,7 @@ go_failures_text() {
 # never vets. A <timeout> after `--` overrides the task's -timeout 300s.
 go_test_lane() {
   local lane=$1 to=$2; shift 2
-  GO_TEST_VET=${GO_TEST_VET--vet=off} task test TEST_LANE="$lane" -- ${to:+-timeout "$to"} "$@"
+  GO_TEST_VET=${GO_TEST_VET--vet=off} task test TEST_LANE="$lane" GOTESTRACE="${RG_RACE:+-race}" -- ${to:+-timeout "$to"} "$@"
 }
 
 # test_go <package>...: the test-go step.
