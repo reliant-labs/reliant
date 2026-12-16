@@ -1,7 +1,7 @@
 -- forge:backward-compatible — one new table; the previous release never names it.
 
 -- Migration: gtm_work_attempts
--- Created: 2026-12-16T02:32:04Z
+-- Created: 2026-12-16T18:08:23Z
 --
 -- The GTM work ledger (research/gtm/phase5/design-workflow-state.md §3.2):
 -- which subjects (a contact, an item) a GTM workflow has worked on, how many

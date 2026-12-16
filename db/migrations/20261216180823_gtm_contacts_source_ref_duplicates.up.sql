@@ -1,14 +1,14 @@
 -- forge:backward-compatible — one new nullable column on gtm_contacts, set only on the later rows of a source key several contacts share; the previous release never names it, and no row is merged, deleted or otherwise changed.
 
 -- Migration: gtm_contacts_source_ref_duplicates
--- Created: 2026-12-16T02:33:01Z
+-- Created: 2026-12-16T18:08:23Z
 --
 -- Unique prospect source keys, step 1 of 2
 -- (research/gtm/phase5/design-workflow-state.md §3.2). A contact's
 -- (source, source_ref) is its id at the source: an Apollo person id, the URL
 -- of a fundraising opportunity, a web prospect's key. The index on it was
 -- not unique (20261201200500_gtm_prospects), so a model that missed a
--- lookup could record the same person twice. 20261216023305 makes it
+-- lookup could record the same person twice. 20261216180824 makes it
 -- unique.
 --
 -- An org may already hold such duplicates, and they are a person's to merge:

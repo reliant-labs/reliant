@@ -1,7 +1,7 @@
 -- forge:backward-compatible — one new text column on gtm_items with a constant default (a catalog change) and a NOT VALID CHECK; the previous release never names it and its inserts take the default.
 
 -- Migration: gtm_items_idempotency_key
--- Created: 2026-12-16T02:33:09Z
+-- Created: 2026-12-16T18:08:23Z
 --
 -- An item's idempotency key (research/gtm/phase5/design-workflow-state.md
 -- §3.2): a workflow that saves an item and then does a second step with it
@@ -9,7 +9,7 @@
 -- key of its own making, such as "event-follow-up:<event>:<contact>". A save
 -- with a key the org already holds creates nothing and returns that item, so
 -- a run retried between the two steps finds the item it saved instead of
--- saving another. '' is no key. 20261216023313 makes a key unique per org.
+-- saving another. '' is no key. 20261216180826 makes a key unique per org.
 --
 -- The CHECK is added NOT VALID, so gtm_items' ACCESS EXCLUSIVE lock is held
 -- for catalog changes only; every existing row holds the default, which it
