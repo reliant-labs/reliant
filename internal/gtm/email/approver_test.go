@@ -267,6 +267,8 @@ func TestPrepareAndExecute_RefuseUnlessAnApprovedEmailAtTheRevision(t *testing.T
 		{"sent, other revision", func(it *gtm.Item) { it.Status = gtm.ItemSent; it.Revision = 9 }, gtm.ErrAlreadySent},
 		{"held by a send in doubt", func(it *gtm.Item) { it.ApprovalHash = "earlier-card" }, gtm.ErrSendInDoubt},
 		{"held, other revision", func(it *gtm.Item) { it.ApprovalHash = "earlier-card"; it.Revision = 9 }, gtm.ErrSendInDoubt},
+		{"review notes left", func(it *gtm.Item) { it.BodyMD += "\n\n---\n\n" + gtm.ReviewNotesHeading + "\n\n- notes" }, gtm.ErrUnfinishedDraft},
+		{"a placeholder left", func(it *gtm.Item) { it.BodyMD = "Hi [FOUNDER: first name],\n\n" + it.BodyMD }, gtm.ErrUnfinishedDraft},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			it := approvedEmail()

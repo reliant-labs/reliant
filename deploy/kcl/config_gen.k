@@ -732,7 +732,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=c925840c989fbba7a761a94f780b0cfe7b7f98a45d1891f38cc4b0966bdfda91
+# forge:hash=658aed512215452da96609982c014d83d7ab792828247f0c941af8fd1ceaf3ad
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -800,6 +800,10 @@ schema DaemonConfig:
     heavy_cpu_weight: int = 0
     # memory.high of a heavy-slot command while it runs: off, or a size such as 16G (unset: 1.5x one slot's part of the memory, at least 12GiB)
     heavy_memory_high: str = ""
+    # memory.high of all the daemon's commands together: off, or a size such as 96G (unset: all but max(4GiB, 15%) of the memory the daemon can see)
+    commands_memory_high: str = ""
+    # memory.min of the daemon's own cgroup: off, or a size such as 2G (unset: min(2GiB, a tenth of the memory the daemon can see)); the unit must set MemoryMin= at least as large
+    daemon_memory_min: str = ""
     # Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)
     gate_trusted_go_cache: str = ""
     # Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)
@@ -869,7 +873,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
 
         # forge:section daemonConfigEnvMap values (root)
-        # forge:hash=f851bbd6a9029f1941ca4503a9dda197c94efcb0add085c30f0f34952daba6a7
+        # forge:hash=c48c75629b3feac8de548635fbfd024f43e5ea37ad2ddd8001ec633f1a846c33
         "DAEMON_GRPC_URL" = c.gateway_url
         "TOOLS_DAEMON_PORT" = str(c.gateway_port)
         "DAEMON_TLS_MODE" = c.tls_mode
@@ -903,6 +907,8 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_DAEMON_GATE_VULN_DB_DIR" = c.gate_vuln_db_dir
         "RELIANT_HEAVY_CPU_WEIGHT" = str(c.heavy_cpu_weight)
         "RELIANT_HEAVY_MEMORY_HIGH" = c.heavy_memory_high
+        "RELIANT_COMMANDS_MEMORY_HIGH" = c.commands_memory_high
+        "RELIANT_DAEMON_MEMORY_MIN" = c.daemon_memory_min
         "RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE" = c.gate_trusted_go_cache
         "RELIANT_DAEMON_AUTO_UPDATE_SOAK" = c.auto_update_soak
         "RELIANT_GO_TREE_CACHE" = c.go_tree_cache

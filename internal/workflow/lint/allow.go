@@ -61,6 +61,11 @@ func parseAllowances(src []byte) (allowances, []Finding) {
 							Message: fmt.Sprintf("lint:allow names %q, which is not a rule", id), Fix: "use an ID `reliant workflow lint --rules` lists", Docs: docsFor(RuleAllowInvalid)})
 						continue
 					}
+					if id == RuleTemplateSyntax {
+						problems = append(problems, Finding{Rule: RuleAllowInvalid, Severity: SeverityError, Node: node,
+							Message: fmt.Sprintf("lint:allow names %s, which cannot be allowed", id), Fix: "fix the template: a workflow whose expressions do not parse does not run", Docs: docsFor(RuleAllowInvalid)})
+						continue
+					}
 					if reason == "" {
 						problems = append(problems, Finding{Rule: RuleAllowInvalid, Severity: SeverityError, Node: node,
 							Message: fmt.Sprintf("lint:allow %s gives no reason", id), Fix: "say why, after the rule: `# lint:allow " + id + " — <why it is fine here>`", Docs: docsFor(RuleAllowInvalid)})

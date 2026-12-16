@@ -87,6 +87,9 @@ type Consumer struct {
 	// Scopes are what this integration needs on the owner's grant
 	// (connection.use.scopes), sorted.
 	Scopes []string
+	// Feature is the gated feature the integration exists for
+	// (IntegrationManifest.feature); "" for every org.
+	Feature string
 
 	spec *reliantv1.ConnectionSpec
 }
@@ -137,7 +140,7 @@ func compileConsumers(ms []*reliantv1.IntegrationManifest) (map[string]*Consumer
 		}
 		out[m.GetId()] = &Consumer{
 			ID: m.GetId(), DisplayName: orDefault(m.GetDisplayName(), m.GetId()),
-			Owner: use.GetIntegration(), Scopes: NewScopes(use.GetScopes()...).List(), spec: conn,
+			Owner: use.GetIntegration(), Scopes: NewScopes(use.GetScopes()...).List(), Feature: m.GetFeature(), spec: conn,
 		}
 		order = append(order, m.GetId())
 	}

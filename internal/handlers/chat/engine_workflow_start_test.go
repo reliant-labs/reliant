@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowcatalog"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -28,7 +29,7 @@ func TestEngineStartsWorkflowWithoutUserMessages(t *testing.T) {
 	t.Parallel()
 	f := newBuilderTestFixture(t)
 	now := time.Now().UTC()
-	require.NoError(t, f.repo.CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
 		ID: "engine-workflow", UserID: "test-user", Name: "engine-workflow", Slug: "bt-draft",
 		Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1,
 		Definition: `name: engine-workflow

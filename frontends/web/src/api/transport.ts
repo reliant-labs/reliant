@@ -328,6 +328,10 @@ const PROCEDURE_TIMEOUTS: Record<string, number> = {
   // folder). The server allows 20s (file_system.FileSystemRPCDeadlines); this
   // is that plus 5s, so the server's classified answer arrives first.
   "reliant.v1.FileSystemService/ListMachineDirectory": 25_000,
+  // The quick file open's candidates (api/fileSystem.ts listFilePaths): a walk
+  // of the whole workspace, up to 100k paths back. The server allows 65s
+  // (file_system.FileSystemRPCDeadlines); this is that plus 5s.
+  "reliant.v1.FileSystemService/ListFilePaths": 70_000,
 };
 
 /**

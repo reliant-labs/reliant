@@ -243,6 +243,10 @@ export interface MlInferenceService {
   releaseVerdict: MlReleaseVerdict;
   releaseVerdictSummary: string;
   releaseCheckedAtMs: number | null;
+  /** Requests per second, e2e p95 and the error ratio over the control plane's window; NaN when not collected. */
+  rps: number;
+  e2eP95Ms: number;
+  errorRatio: number;
 }
 
 // ── Requests ────────────────────────────────────────────────────────────────

@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/lint"
+	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -56,4 +59,39 @@ func TestWorkflowLintExitsNonZeroOnAnError(t *testing.T) {
 	require.ErrorContains(t, runWorkflowLint(nil, dir, true), "lint failed")
 	dir, _ = writeLintWorkflow(t, fmt.Sprintf(slotHoldingWorkflow, "# lint:allow slot-unbounded-wait — fixture\n"))
 	require.NoError(t, runWorkflowLint(nil, dir, true))
+}
+
+// A builtin with one closing paren removed from a template no longer
+// compiles: lint reports it as a template-syntax error (it used to print ✓
+// and "0 lint error(s)"), and exits non-zero, while validate reports it once.
+func TestWorkflowLintFailsATemplateThatDoesNotParse(t *testing.T) {
+	src, err := builtin.BuiltinWorkflowsFS.ReadFile("autopilot-runbook-ingest.yaml")
+	require.NoError(t, err)
+	const closing = "})))))))))) }}"
+	require.Equal(t, 1, strings.Count(string(src), closing), "the fixture edit no longer matches the builtin")
+	broken := strings.Replace(string(src), closing, "}))))))))) }}", 1)
+
+	layout, err := workflowref.BuiltinLayout()
+	require.NoError(t, err)
+	assert.Empty(t, lintWorkflowSource(src, layout), "the builtin itself lints clean")
+	var syntax []lint.Finding
+	for _, f := range lintWorkflowSource([]byte(broken), layout) {
+		if f.Rule == lint.RuleTemplateSyntax {
+			syntax = append(syntax, f)
+		}
+	}
+	require.Len(t, syntax, 1)
+	assert.Equal(t, lint.SeverityError, syntax[0].Severity)
+	assert.Equal(t, "ingest.draft", syntax[0].Node)
+	assert.Contains(t, syntax[0].Message, "outputs.checked: CEL syntax error")
+
+	dir, path := writeLintWorkflow(t, broken)
+	require.ErrorContains(t, runWorkflowLint([]string{path}, dir, true), "lint failed")
+
+	res := validateWorkflowFile(path, dir)
+	assert.False(t, res.Valid)
+	assert.NotEmpty(t, res.Errors, "validation reports the syntax error")
+	for _, f := range res.Lint {
+		assert.NotEqual(t, lint.RuleTemplateSyntax, f.Rule, "validate does not repeat it as a lint finding")
+	}
 }

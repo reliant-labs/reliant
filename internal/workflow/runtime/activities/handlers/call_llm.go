@@ -1824,15 +1824,21 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	projects := chatProjects(ctx, a.chatProjects, a.repo, chat, project)
 	var projectCheckouts []callCheckout
 	var folder *groupFolder
+	var scope groupScope
 	promptWorktreePath := worktreePath
 	if !chat.GeneralChat && len(projects) > 1 {
 		projectCheckouts = chatProjectCheckouts(ctx, a.repo, a.machines, projects, turnCheckout, turnCheckout.pin(turnSelector))
-		if worktreePath == "" && !worktreeThreadBound && !threadBoundToMain && projectPath != "" && samePath(turnCheckout.path(rtx.ProjectPath, ""), projectPath) {
+		// Whether the turn's calls run in the primary's main checkout, as
+		// execute_tools decides it (runsInBranchWorkspace); a machine without
+		// the checkout counts, as its calls are refused for that instead.
+		inPrimaryMain := worktreePath == "" && !worktreeThreadBound && !threadBoundToMain && (projectPath == "" || samePath(turnCheckout.path(rtx.ProjectPath, ""), projectPath))
+		if inPrimaryMain && projectPath != "" {
 			folder = ensureGroupFolder(ctx, a.machines, chat, project.UserID, turnCheckout.pin(turnSelector), projects, projectCheckouts)
 		}
 		if folder != nil {
 			promptWorktreePath = folder.path
 		}
+		scope = chatGroupScope(chat, folder, inPrimaryMain)
 	}
 
 	systemPrompts := a.getSystemPrompts(
@@ -1869,8 +1875,8 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	}
 
 	if !chat.GeneralChat && len(projects) > 1 {
-		availableTools = withChatProjectParam(availableTools, projects)
-		systemPrompts = append(systemPrompts, a.chatProjectsNote(ctx, projects, projectCheckouts, folder))
+		availableTools = withChatProjectParam(availableTools, projects, scope)
+		systemPrompts = append(systemPrompts, a.chatProjectsNote(ctx, projects, projectCheckouts, folder, scope))
 		activity.GetLogger(ctx).Debug("[CallLLM] Chat has several projects; tools take `project`", "chatID", chat.ID, "projects", len(projects))
 	}
 

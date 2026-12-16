@@ -65,7 +65,7 @@ func TestEveryWorkflowMutationActsInItsOrg(t *testing.T) {
 		ID: uuid.NewString(), UserID: userID, OrgID: &acme, Name: "acme-flow", Slug: "acme-flow",
 		Definition: definition, Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(memberCtx, draft))
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(memberCtx, draft))
 	edited := "name: acme-flow\nentry: [echo]\nnodes:\n  - id: echo\n    type: run\n    command: \"echo hijacked\"\n"
 
 	var svc *Service

@@ -133,6 +133,7 @@ const REFETCH_TYPES = Object.keys({
   plan_tasks: true,
   file_tree: true,
   agent_mailbox: true,
+  waits: true,
 } satisfies Record<RefetchType, true>) as RefetchType[];
 
 /** The refetch types handled before refetchStore (not RefetchType members). */
@@ -234,6 +235,7 @@ describe("STREAM_INVALIDATED_SCOPES covers every stream handler", () => {
       "hooks/worktree-queries.ts": "worktrees",
       "hooks/useWorkflowExecutions.ts": "chatService",
       "hooks/queued-agent-messages.ts": "chatService",
+      "hooks/wait-queries.ts": "waits",
       "components/Chat/changes/useRepoChanges.ts": { noQueryCache: "component state, with its own fallback poll" },
       "components/FileBrowser/useFileTreePushRefresh.ts": { noQueryCache: "the file tree store, refreshed on show" },
     };

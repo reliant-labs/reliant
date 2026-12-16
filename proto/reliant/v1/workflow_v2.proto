@@ -2309,6 +2309,11 @@ message BoundParam {
     // because a binding can carry a secret and a setting is not otherwise in
     // workflow history.
     bool global = 3;
+    // OneOf constrains the parameter instead of fixing it: the model sets
+    // it, and execute_tools refuses a call whose value is not one of these
+    // (or that leaves it unset). From the workflow's tools_config.tools
+    // (`param: {one_of: [...]}`), so already in workflow history.
+    google.protobuf.ListValue one_of = 4;
   }
 }
 

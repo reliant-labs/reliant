@@ -3,7 +3,9 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -33,9 +35,40 @@ import (
 //     conversation carries on;
 //   - naming anything else: an error listing the values it accepts.
 //
+// A chat started on a project group differs in one way: an omitted
+// `project` is the group folder (chat_group_folder.go), not a choice of the
+// primary, so a call that needs exactly one project must name it
+// (groupCallNeedsProject).
+//
 // `project` is taken out of the input before dispatch, so the daemon — of any
 // version — receives an ordinary single-project request. The recorded call
 // keeps it, so the UI can show which project a call ran in.
+
+// A GROUP CHAT'S CALL NAMES ITS PROJECT WHERE IT NEEDS EXACTLY ONE.
+//
+// The primary of a group chat is whichever member the server picked when the
+// chat started; the person chose the group. So in a group chat, a call that
+// omits `project` and would resolve something to the primary alone is
+// refused, with the projects to pick from and why, and the conversation
+// carries on. That is a call to a tool offered `project` (a routed tool whose
+// `repo` the turn did not bind) that:
+//
+//   - works in one project's tree (code_context, prove_test:
+//     tools.WorksInOneProject), which is never the folder;
+//   - passes `repo`, which names a repo inside one project ("root"
+//     included: the primary's root);
+//   - would run anywhere but the primary's main checkout, which is where the
+//     folder stands in for it: the chat's branch worktree, the thread's own
+//     workspace (a sub-agent's, bound to main included) or a run path. Each is
+//     the primary's alone, so every call there names its project.
+//
+// Every other call omitting `project` starts in the folder — or, on a
+// machine that could not make it, in the primary's main checkout, as the
+// prompt then says. A shell command is not read for what it does: git in the
+// folder either names its project's entry (`cd api && git status`,
+// `git -C api …`) or runs at the folder's root, which is no repository, so
+// git itself refuses; nothing lands in the primary unasked. A chat whose
+// projects are attachments, not a group, routes exactly as before.
 
 // ChatProjectLister reads the projects attached to a chat beside its primary,
 // oldest first. store.ChatProjectExtStore satisfies it.
@@ -139,6 +172,74 @@ func unknownProjectRefusal(value string, projects []chatProject) string {
 		value, tools.ProjectParam, strings.Join(quoted, ", "))
 }
 
+// groupCallNeedsProject is why a group chat's call that omits `project` must
+// name one (the rule above), or "" when it starts in the group folder.
+func groupCallNeedsProject(tec *toolExecutionContext) string {
+	if !isGroupChat(tec.chat) || !tools.RoutesByProject(tec.toolName) || slices.Contains(tec.boundParams, "repo") {
+		// Not a group chat, or a call the turn offered no `project`.
+		return ""
+	}
+	switch {
+	case tools.WorksInOneProject(tec.toolName):
+		return tec.toolName + " works in one project's tree"
+	case callRepoArg(tec.dispatchInput) != "":
+		return "`repo` names a repo inside one project"
+	case runsInBranchWorkspace(tec):
+		return "this chat works in a branch workspace of its primary project, and a call without it would run there"
+	}
+	return ""
+}
+
+// callRepoArg is the call's `repo`, "" when it has none or one that is not
+// a string (the tool's own decoder reports that).
+func callRepoArg(input string) string {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(input), &fields); err != nil {
+		return ""
+	}
+	var repo string
+	if err := json.Unmarshal(fields["repo"], &repo); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(repo)
+}
+
+// runsInBranchWorkspace reports whether a call routed to the primary runs
+// anywhere but its main checkout: the chat's branch worktree, the thread's
+// own workspace, or a run path elsewhere. A machine without the checkout is
+// not one: that call is refused for the checkout (missingRefusal).
+func runsInBranchWorkspace(tec *toolExecutionContext) bool {
+	if tec.worktreeThreadBound || (tec.worktree != nil && tec.worktree.Path != "") {
+		return true
+	}
+	main := tec.checkout.main.Path
+	return main != "" && !samePath(tec.checkout.path(tec.projectPathOverride, ""), main)
+}
+
+// projectRequiredRefusal answers a group chat's call that omitted `project`
+// where it needs one (groupCallNeedsProject): why, and the values to retry
+// with. "" when it may omit it, or the chat has one project to offer, which
+// it then was not offered `project` for.
+func (a *ExecuteToolsActivity) projectRequiredRefusal(ctx context.Context, tec *toolExecutionContext) string {
+	why := groupCallNeedsProject(tec)
+	if why == "" {
+		return ""
+	}
+	projects := chatProjects(ctx, a.chatProjects, a.rows, tec.chat, tec.project)
+	if len(projects) < 2 {
+		return ""
+	}
+	quoted := make([]string, len(projects))
+	for i, p := range projects {
+		quoted[i] = fmt.Sprintf("%q", p.value)
+		if p.primary {
+			quoted[i] += " (the primary)"
+		}
+	}
+	return fmt.Sprintf("This group chat's call must name its project with `%s`, because %s, so the call was not run. Call it again with `%s` set to one of %s.",
+		tools.ProjectParam, why, tools.ProjectParam, strings.Join(quoted, ", "))
+}
+
 // attachedMissingRefusal is what a call to an attached project answers when
 // the machine it runs on has no checkout of that project: the reason and the
 // way out, as missingRefusal says it for the primary. Only this project's
@@ -184,10 +285,13 @@ func (a *ExecuteToolsActivity) WithChatProjects(l ChatProjectLister) *ExecuteToo
 // (tec.daemonSelector) and sets tec.checkout; for an attached project it also
 // replaces tec's project, repos and worktree, and takes `project` out of the
 // dispatched input either way. It returns the refusal when the call may not
-// run (an unknown project); a machine without the checkout is tec.checkout's
-// missing, as for the primary.
+// run (an unknown project, or a group chat's call that must name one); a
+// machine without the checkout is tec.checkout's missing, as for the
+// primary.
 //
-// Per-project machines would change only this function.
+// Per-project machines would change only this function; per-project branch
+// workspaces only attachedWorkspace (and, once a branch workspace has its
+// own group folder, the branch-workspace case of groupCallNeedsProject).
 func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolExecutionContext) (attached bool, refusal string) {
 	primaryCheckout := func() callCheckout {
 		return resolveCallCheckout(ctx, a.repo, a.machines, tec.project, tec.daemonSelector, tec.worktree.Path == "")
@@ -200,13 +304,17 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 	if !present {
 		// Byte for byte what a single-project chat dispatches.
 		tec.checkout = primaryCheckout()
-		return false, ""
+		return false, a.projectRequiredRefusal(ctx, tec)
 	}
 	if err != nil {
 		return false, err.Error()
 	}
 	tec.dispatchInput = rest
-	if strings.TrimSpace(value) == "" || value == tec.project.ID {
+	if strings.TrimSpace(value) == "" {
+		tec.checkout = primaryCheckout()
+		return false, a.projectRequiredRefusal(ctx, tec)
+	}
+	if value == tec.project.ID {
 		tec.checkout = primaryCheckout()
 		return false, ""
 	}
@@ -221,13 +329,8 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 		return false, ""
 	}
 
-	// The machine is the one the call would run on in the primary (the
-	// selector the primary's checkout pinned): one machine per chat for now.
-	// Its main checkout of the attached project, never a branch worktree, a
-	// thread's, or the run's path, which are all the primary's.
-	tec.checkout = resolveCallCheckout(ctx, a.repo, a.machines, target.project, primary.pin(tec.daemonSelector), true)
+	tec.checkout, tec.worktree = a.attachedWorkspace(ctx, tec, target, primary)
 	tec.project = target.project
-	tec.worktree = &rctx.WorktreeInfo{}
 	tec.worktreeThreadBound = false
 	tec.projectPathOverride = ""
 	tec.repos = nil
@@ -235,4 +338,16 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 		tec.repos = repos
 	}
 	return true, ""
+}
+
+// attachedWorkspace is where a call naming a project other than the primary
+// runs: its checkout on the machine the call would run on in the primary (the
+// selector the primary's checkout pinned; one machine per chat for now), and
+// the worktree it runs in there. Today that is its MAIN checkout, never a
+// branch worktree, a thread's, or the run's path, which are all the
+// primary's. Branch workspaces per project replace this one function: the
+// target's own branch worktree, made on demand, in place of its main
+// checkout.
+func (a *ExecuteToolsActivity) attachedWorkspace(ctx context.Context, tec *toolExecutionContext, target chatProject, primary callCheckout) (callCheckout, *rctx.WorktreeInfo) {
+	return resolveCallCheckout(ctx, a.repo, a.machines, target.project, primary.pin(tec.daemonSelector), true), &rctx.WorktreeInfo{}
 }
