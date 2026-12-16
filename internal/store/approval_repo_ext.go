@@ -127,6 +127,30 @@ func UpdateApprovalStatus(ctx context.Context, db orm.Context, id string, status
 	return UpdateApprovalMasked(ctx, db, row, fields)
 }
 
+// DecideApproval resolves an approval as UpdateApprovalStatus does and
+// records who decided it: decidedBy, the user id of the person who approved
+// or denied, written to decided_by. An empty decidedBy writes NULL, which a
+// decided row reads as the chat's owner (every row decided before decided_by
+// was written). A missing approval is orm.ErrNoRows.
+func DecideApproval(ctx context.Context, db orm.Context, id string, status int32, denialReason, actionTaken, metadata *string, resolvedAt *time.Time, decidedBy string) error {
+	row := &Approval{
+		ID:           id,
+		Status:       reliantv1.ApprovalStatus(status),
+		DenialReason: denialReason,
+		ActionTaken:  actionTaken,
+		ResolvedAt:   resolvedAt,
+		Metadata:     metadata,
+	}
+	if decidedBy != "" {
+		row.DecidedBy = &decidedBy
+	}
+	fields := []string{ApprovalFieldStatus, ApprovalFieldDenialReason, ApprovalFieldActionTaken, ApprovalFieldResolvedAt, ApprovalFieldDecidedBy}
+	if metadata != nil {
+		fields = append(fields, ApprovalFieldMetadata)
+	}
+	return UpdateApprovalMasked(ctx, db, row, fields)
+}
+
 // resolvePendingApprovalSQL closes one approval only while it is still
 // pending: a person's decision (or another closer) that got there first is
 // kept, and the caller learns it lost from the empty result.

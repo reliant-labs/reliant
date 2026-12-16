@@ -46,6 +46,21 @@ func (s EventStores) RootWorkflowStatusForChats(ctx context.Context, chatIDs []s
 	return s.workflows.RootWorkflowStatusForChats(ctx, chatIDs)
 }
 
+// ReceiptStores is the generated delivery inbox behind Intake's
+// ReceiptStore: a receipt's linked event, and the transaction that records
+// an event with its receipt link.
+type ReceiptStores struct {
+	deliveries store.TriggerDeliveryExtStore
+}
+
+func (s ReceiptStores) TriggerDeliveryEvent(ctx context.Context, id, triggerID, userID string) (*core.TriggerEvent, error) {
+	return s.deliveries.LoadDeliveryTriggerEvent(ctx, id, triggerID, userID)
+}
+
+func (s ReceiptStores) RecordDeliveryTriggerEvent(ctx context.Context, id, token string, event *core.TriggerEvent) (*core.TriggerEvent, bool, error) {
+	return s.deliveries.RecordDeliveryTriggerEvent(ctx, id, token, event)
+}
+
 // TriggerStores is the generated trigger store behind the whole-table reads
 // and the lock and projection writes of the syncer, reconciler and alerting.
 // Forwarded one by one for the same reason as EventStores.
@@ -84,6 +99,7 @@ type Stores struct {
 	*db.Repo
 	CapacityStores
 	EventStores
+	ReceiptStores
 	TriggerStores
 	rowreads.Reads
 }
@@ -102,6 +118,7 @@ func NewStores(repo *db.Repo) Stores {
 			registrations: store.NewTriggerRegistrationExtStore(orm),
 			workflows:     store.NewWorkflowExtStore(orm),
 		},
+		ReceiptStores: ReceiptStores{deliveries: store.NewTriggerDeliveryExtStore(orm)},
 		TriggerStores: TriggerStores{triggers: store.NewTriggerExtStore(orm)},
 		Reads:         rowreads.Of(repo),
 	}
@@ -115,4 +132,5 @@ var (
 	_ Repo            = Stores{}
 	_ ProjectionStore = Stores{}
 	_ AlertingStore   = Stores{}
+	_ ReceiptStore    = ReceiptStores{}
 )

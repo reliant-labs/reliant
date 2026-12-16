@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package db
+package catalogreads
 
 import (
 	"container/list"
@@ -11,16 +11,17 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
-// catalogColumnCacheBytes bounds the live catalog columns one Repo keeps in
-// memory: each machine's synced workflows and presets of a project, and each
-// project's union of them. A machine's workflows run to hundreds of KB
+// catalogColumnCacheBytes bounds the live catalog columns one database
+// handle's cache keeps in memory: each machine's synced workflows and
+// presets of a project, and each project's union of them. A machine's workflows run to hundreds of KB
 // compressed in storage (325 kB on average in prod, 2026-11-18), a few MB as
 // a string, so this holds the catalogs a process resolves against at once.
 const catalogColumnCacheBytes = 64 << 20
 
-// catalogColumnCache keeps the catalog JSON columns the Repo read, each with
-// the version of the row it was read from (store's rowVersionSQL), least
-// recently used first out, bounded by their size in bytes.
+// catalogColumnCache keeps the catalog JSON columns read over one database
+// handle, each with the version of the row it was read from (store's
+// rowVersionSQL), least recently used first out, bounded by their size in
+// bytes.
 //
 // Unlike a pinned catalog's, a live catalog's row changes on every sync, so a
 // hit is never served on faith: every read first reads the row's version, a
@@ -186,14 +187,6 @@ func ownPointer(v *string) *string {
 	return &s
 }
 
-// catalogColumns is r's catalog column cache, built on first use.
-func (r *Repo) catalogColumns() *catalogColumnCache {
-	r.catalogColumnsOnce.Do(func() {
-		r.catalogColumnsCache = newCatalogColumnCache(catalogColumnCacheBytes)
-	})
-	return r.catalogColumnsCache
-}
-
 var (
 	catalogColumnReadsOnce sync.Once
 	catalogColumnReadsCtr  metric.Int64Counter
@@ -205,7 +198,7 @@ var (
 func countCatalogColumnRead(ctx context.Context, column, result string) {
 	catalogColumnReadsOnce.Do(func() {
 		var err error
-		catalogColumnReadsCtr, err = otel.GetMeterProvider().Meter("github.com/reliant-labs/reliant/internal/db").
+		catalogColumnReadsCtr, err = otel.GetMeterProvider().Meter("github.com/reliant-labs/reliant/internal/catalogreads").
 			Int64Counter("reliant.workflow_catalog.column_reads",
 				metric.WithUnit("{read}"),
 				metric.WithDescription("Reads of a live workflow catalog column (a machine's or a project's synced workflows or presets), by column and result: hit (served from the process's cache after a row-version check), miss (read from the database) or missing (no row)."))
@@ -213,10 +206,4 @@ func countCatalogColumnRead(ctx context.Context, column, result string) {
 		otel.Handle(err)
 	})
 	catalogColumnReadsCtr.Add(ctx, 1, metric.WithAttributes(attribute.String("column", column), attribute.String("result", result)))
-}
-
-// fillsCatalogColumns reports whether a catalog column r reads under ctx may
-// be kept: not inside a transaction (catalogColumnCache.read).
-func (r *Repo) fillsCatalogColumns(ctx context.Context) bool {
-	return r.DB != nil && !r.DB.inTx(ctx)
 }

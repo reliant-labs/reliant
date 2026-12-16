@@ -18,7 +18,9 @@ import (
 // ListChats lists the caller's non-archived chats: in one project, in the
 // union of project_id and project_ids (the sidebar's multi-project filter), or
 // across all of their projects when both are empty (the sidebar's "All
-// projects" view). Chats are filtered by owner in every case.
+// projects" view), or the chats started on one project group
+// (project_group_id, the sidebar's group section). Chats are filtered by
+// owner in every case.
 func (s *Service) ListChats(
 	ctx context.Context,
 	req *connect.Request[reliantv1.ListChatsRequest],
@@ -37,6 +39,15 @@ func (s *Service) ListChats(
 	if err := validListProjectIDs(req.Msg.ProjectIds); err != nil {
 		return nil, err
 	}
+	var group *string
+	if id := req.Msg.GetProjectGroupId(); id != "" {
+		group = &id
+	}
+	if group != nil && (projectID != nil || len(req.Msg.ProjectIds) > 0) {
+		// A group chat lives under its group: its primary project is a v1
+		// compatibility detail, so no project narrows a group's list.
+		return nil, svcerr.InvalidArgument("project_group_id cannot be combined with project_id or project_ids")
+	}
 	scope, err := s.listScope(ctx, userID, req.Msg.GetOrgId())
 	if err != nil {
 		return nil, err
@@ -48,6 +59,7 @@ func (s *Service) ListChats(
 		Org:             scope,
 		Limit:           limit,
 		AppName:         appNameFilter(req.Msg.AppName),
+		ProjectGroupID:  group,
 		ExcludeArchived: true,
 		// The chat list holds conversations: USER-origin chats and adopted
 		// runs. Every other run lists under Runs (RunService.ListRuns).
@@ -67,7 +79,16 @@ func (s *Service) ListChats(
 	for i, c := range chats {
 		protoChats[i] = chatToProto(c)
 	}
-	mainWorktrees := s.attachWorktrees(ctx, userID, filters.Projects(), scope, chats, protoChats)
+	// A group's list carries the main workspaces of its chats' projects
+	// only; with no chats it has none (an empty project list is every one).
+	var mainWorktrees []*reliantv1.WorktreeSummary
+	projects := filters.Projects()
+	if group != nil {
+		projects = projectsOfChats(chats)
+	}
+	if group == nil || len(projects) > 0 {
+		mainWorktrees = s.attachWorktrees(ctx, userID, projects, scope, chats, protoChats)
+	}
 
 	// Get latest user update sequence for stream sync —
 	// the frontend uses this to connect the streaming RPC without redundant event replay.
@@ -83,6 +104,21 @@ func (s *Service) ListChats(
 		LastUserUpdateSequence: latestSeq,
 		MainWorktrees:          mainWorktrees,
 	}), nil
+}
+
+// projectsOfChats is the projects of chats (Chat.project_id), each once, in
+// list order.
+func projectsOfChats(chats []*db.Chat) []string {
+	seen := make(map[string]struct{}, len(chats))
+	out := make([]string, 0, len(chats))
+	for _, c := range chats {
+		if _, dup := seen[c.ProjectID]; dup || c.ProjectID == "" {
+			continue
+		}
+		seen[c.ProjectID] = struct{}{}
+		out = append(out, c.ProjectID)
+	}
+	return out
 }
 
 // validListProjectIDs refuses a project_ids list longer than

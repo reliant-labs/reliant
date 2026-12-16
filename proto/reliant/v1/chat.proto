@@ -1270,6 +1270,18 @@ message ListChatsRequest {
       string: {min_len: 1}
     }
   }];
+  // List only the chats started on this project group
+  // (Chat.project_group_id): the sidebar's section of a group. A group chat
+  // lives under its group, wherever its primary project (Chat.project_id)
+  // is, so this lists by the group the chat records, not by the group's
+  // members today. Still only the caller's own chats, and still narrowed by
+  // org_id and app_name when they are set; a group id the caller cannot see
+  // lists nothing of anyone else's. It cannot be combined with project_id
+  // or project_ids (INVALID_ARGUMENT): a group chat's primary project is a
+  // v1 compatibility detail, not a scope. An empty id is the same as unset.
+  // main_worktrees then holds the main workspace of each listed chat's
+  // project (Chat.project_id), so its rows group like any other list's.
+  optional string project_group_id = 7;
 }
 
 // ListChatsResponse returns the list of chats

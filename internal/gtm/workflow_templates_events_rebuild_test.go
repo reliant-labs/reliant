@@ -4,6 +4,9 @@ package gtm_test
 
 import (
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -49,8 +52,8 @@ func allNodes(t *testing.T, def string) []map[string]any {
 
 // Rebuild outreach: a machine run whose only requests to anything of the
 // prospect's are reads of its public repository; the clone and the static
-// build run with no credentials, the docker build without forge's sign-in or
-// GitHub's tokens; the observing step has only fetch and never the brief;
+// build run with no credentials, the docker deploy with an empty home and
+// an allowlisted environment; the observing step has only fetch and never the brief;
 // notes are saved into no campaign, emails only as COLD_OUTREACH in REVIEW.
 func TestRebuildOutreachTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "rebuild-outreach")
@@ -102,7 +105,7 @@ func TestRebuildOutreachTemplate(t *testing.T) {
 		assert.Equal(t, "none", creds(id), id)
 	}
 	assert.Equal(t, "inherit", creds("deploy_image"), "docker builds need the container engine")
-	assert.Contains(t, cmd("deploy_image"), "env -u FORGE_CREDENTIAL_HELPER -u GH_TOKEN -u GITHUB_TOKEN npx -y @reliantlabs/forge@latest env deploy prod --claimable")
+	assert.Contains(t, cmd("deploy_image"), `env -i PATH="$PATH" HOME="$build_home" DOCKER_HOST="${DOCKER_HOST:-unix:///var/run/docker.sock}" npx -y @reliantlabs/forge@latest env deploy prod --claimable`)
 	assert.Contains(t, cmd("deploy_static"), "npx -y @reliantlabs/forge@latest env deploy prod --claimable")
 	assert.Contains(t, cmd("clone"), "-name '.env*' ! -name '*.example'", "committed env files are deleted before anything runs")
 	assert.Contains(t, cmd("clone"), "origin '{{ iter.item.sha }}'", "the pinned commit")
@@ -114,6 +117,49 @@ func TestRebuildOutreachTemplate(t *testing.T) {
 	assert.Contains(t, cmd("inspect"), `"$url"`)
 	for id, n := range runs {
 		assert.NotEmpty(t, n["timeout"], id)
+	}
+}
+
+// Even if forge chooses a host build for a mixed Dockerfile/static repo,
+// that build must not inherit credentials or the daemon's credential files.
+func TestRebuildMixedRepositoryEnvironment(t *testing.T) {
+	if testing.Short() {
+		t.Skip("child process reads fixture repository files")
+	}
+	seed, _ := seedNodes(t, "rebuild-outreach")
+	var command string
+	for _, n := range allNodes(t, seed.Definition) {
+		if n["id"] == "deploy_image" {
+			command = n["args"].(map[string]any)["command"].(string)
+		}
+	}
+	require.NotEmpty(t, command)
+	for _, framework := range []string{"vite", "next"} {
+		t.Run(framework, func(t *testing.T) {
+			home := t.TempDir()
+			dir := filepath.Join(home, ".cache", "gtm-rebuild", "mixed")
+			require.NoError(t, os.MkdirAll(dir, 0700))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte("FROM scratch\n"), 0600))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"dependencies":{"`+framework+`":"*"}}`), 0600))
+			require.NoError(t, os.WriteFile(filepath.Join(home, "credential"), []byte("secret"), 0600))
+			bin := t.TempDir()
+			// Stand in for forge's host-side install/build. Check both the
+			// environment and the home that prospect scripts would receive.
+			require.NoError(t, os.WriteFile(filepath.Join(bin, "npx"), []byte(`#!/bin/sh
+[ -f Dockerfile ] && [ -f package.json ] || exit 11
+[ -z "${PROSPECT_SECRET+x}${GH_TOKEN+x}${FORGE_CREDENTIAL_HELPER+x}" ] || exit 12
+[ ! -e "$HOME/credential" ] || exit 13
+[ -z "$(ls -A "$HOME")" ] || exit 14
+[ "$DOCKER_HOST" = "unix:///fixture/docker.sock" ] || exit 15
+echo sanitized-host-build
+`), 0700))
+			cmd := exec.Command("sh", "-c", strings.ReplaceAll(command, "{{ iter.item.slug }}", "mixed"))
+			cmd.Env = append(os.Environ(), "HOME="+home, "PATH="+bin+":"+os.Getenv("PATH"),
+				"PROSPECT_SECRET=secret", "GH_TOKEN=secret", "FORGE_CREDENTIAL_HELPER=secret", "DOCKER_HOST=unix:///fixture/docker.sock")
+			out, err := cmd.CombinedOutput()
+			require.NoError(t, err, string(out))
+			assert.Contains(t, string(out), "sanitized-host-build")
+		})
 	}
 }
 
@@ -456,6 +502,9 @@ func TestEventCalendarTemplate(t *testing.T) {
 		nodes    map[string]any
 		mode     string
 	}{
+		{"recorded unrelated personal event", "abc123xyz", map[string]any{"get": map[string]any{"is_error": false, "data": merge(same, map[string]any{"description": "Personal appointment"})}}, "calendar event marker mismatch, left alone"},
+		{"recorded different GTM event", "abc123xyz", map[string]any{"get": map[string]any{"is_error": false, "data": merge(same, map[string]any{"description": "Reliant GTM event E10"})}}, "calendar event marker mismatch, left alone"},
+		{"recorded missing marker", "abc123xyz", map[string]any{"get": map[string]any{"is_error": false, "data": map[string]any{"id": "abc123xyz"}}}, "calendar event marker mismatch, left alone"},
 		{"recorded and unchanged", "abc123xyz", map[string]any{"get": map[string]any{"is_error": false, "data": same}}, "up to date"},
 		{"recorded and renamed in GTM", "abc123xyz", map[string]any{"get": map[string]any{"is_error": false, "data": merge(same, map[string]any{"summary": "KCD Florida (considering)"})}}, "update"},
 		{"recorded, deleted by the person", "abc123xyz", map[string]any{"get": map[string]any{"is_error": true, "status_code": 410}}, "deleted on the calendar, left alone"},

@@ -576,7 +576,7 @@ nodes:
       # pass), for the founder to delete before presenting.
       body: >-
         {{ cel.bind(b, size(nodes.check.violations) == 0 ? string(nodes.voice.deck.?body_md.orValue('')) : string(nodes.?redraft.?response.?body_md.orValue('')),
-           b + '\n\n---\n\n## Review notes (delete this slide before presenting)\n\n- ' + nodes.voice.note
+           b + '\n\n---\n\n` + DeckReviewNotesHeading + `\n\n- ' + nodes.voice.note
            + (size(nodes.check.violations) > 0 ? ' Redrafted by ' + string(nodes.?redraft.?model.orValue('draft_model')) + ' after failing the checks.' : '')) }}
   # Saves only: one DECK item, in REVIEW and in this campaign (bound).
   - id: save
@@ -2928,7 +2928,7 @@ nodes:
            + '## Asks\n\n[FOUNDER: one to three specific asks (an introduction to a named kind of person or company, a hire, feedback on a decision), or delete this section.]\n\n'
            + 'Thanks,\n[FOUNDER: your name]')) }}
       sources: >-
-        {{ '\n\n---\n\n## Sources (delete this section before sending)\n\n'
+        {{ '\n\n---\n\n` + SourcesHeading + `\n\n'
            + nodes.final.update.metrics.map(m, '- ' + string(m.name).replace('\n', ' ') + ': ' + string(m.source).replace('\n', ' ')).join('\n') + '\n'
            + (size(nodes.shipped.repos) == 0 ? '- Shipped: no repositories set (the repos input), so nothing was read from GitHub; product posts published in the month (list_gtm_calendar).'
               : nodes.shipped.repos.map(s, '- Shipped, ' + s.repo + ': ' + (s.read ? string(s.total) + ' pull requests merged ' + nodes.period.from + ' to ' + nodes.period.last_day + ' (GitHub issue search' + (s.total > 100 ? '; the first 100 were read' : '') + ')' : 'not read (' + s.error + ')')).join('\n'))
@@ -4025,10 +4025,10 @@ nodes:
   # commit, deployed with forge's no-account deploy. The clone runs with no
   # credentials; files that could hold their secrets (.env, never a
   # .env.example) are deleted before anything else runs. A repository with a
-  # Dockerfile is built by docker (the build runs in its containers, which
-  # need the machine's container engine, so this step keeps the machine's
-  # environment, minus forge's sign-in and GitHub's tokens); a static Vite or
-  # Next.js app with no Dockerfile is built with no credentials at all.
+  # Dockerfile needs the machine's container engine. Its deploy gets only
+  # PATH, an empty HOME and the engine address, never inherited credentials:
+  # forge may still choose a host-side static build in a mixed repository.
+  # A static Vite or Next.js app with no Dockerfile uses credentials: none.
   - id: build
     type: loop
     parallel: true
@@ -4080,7 +4080,11 @@ nodes:
             command: |
               d="$HOME/.cache/gtm-rebuild/{{ iter.item.slug }}"
               cd "$d" || exit 1
-              env -u FORGE_CREDENTIAL_HELPER -u GH_TOKEN -u GITHUB_TOKEN npx -y @reliantlabs/forge@latest env deploy prod --claimable --yes >"$d.deploy.log" 2>&1
+              # No sign-in files or inherited environment, even if forge
+              # selects a host build (or the repo supplies its own forge.yaml).
+              build_home=$(mktemp -d) || exit 1
+              trap 'rm -rf "$build_home"' EXIT
+              env -i PATH="$PATH" HOME="$build_home" DOCKER_HOST="${DOCKER_HOST:-unix:///var/run/docker.sock}" npx -y @reliantlabs/forge@latest env deploy prod --claimable --yes >"$d.deploy.log" 2>&1
               rc=$?
               tail -c 12000 "$d.deploy.log"
               exit $rc
@@ -5034,12 +5038,14 @@ nodes:
                  cel.bind(found, nodes.?find.?data.?items.orValue([])
                    .filter(c, string(c.?status.orValue('')) != 'cancelled' && string(c.?description.orValue('')).endsWith('Reliant GTM event ' + iter.item.id)),
                  nodes.recorded.event_id != ''
-                   ? (nodes.?get.?is_error.orValue(true) || string(got.?status.orValue('')) == 'cancelled' ? {} : got)
+                   ? (nodes.?get.?is_error.orValue(true) || string(got.?status.orValue('')) == 'cancelled'
+                      || !string(got.?description.orValue('')).endsWith('Reliant GTM event ' + iter.item.id) ? {} : got)
                    : (size(found) > 0 ? found[0] : {}))) }}
             problem: >-
               {{ nodes.recorded.event_id != ''
                  ? (string(nodes.?get.?data.?status.orValue('')) == 'cancelled' || int(nodes.?get.?status_code.orValue(0)) in [404, 410] ? 'deleted on the calendar, left alone'
-                   : (nodes.?get.?is_error.orValue(true) ? 'failed to read' : ''))
+                   : (nodes.?get.?is_error.orValue(true) ? 'failed to read'
+                     : (!string(nodes.?get.?data.?description.orValue('')).endsWith('Reliant GTM event ' + iter.item.id) ? 'calendar event marker mismatch, left alone' : '')))
                  : (nodes.?find.?is_error.orValue(true) ? 'failed to search' : '') }}
         - id: act
           type: compute

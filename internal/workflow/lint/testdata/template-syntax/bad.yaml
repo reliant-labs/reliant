@@ -1,0 +1,14 @@
+name: fixture
+inputs:
+  labels: {type: string, default: 'bug,triage'}
+entry: [count]
+nodes:
+- id: count
+  type: compute
+  outputs:
+    n: "{{ size(inputs.labels.split(',') }}"
+- id: report
+  type: save_message
+  args: {role: assistant, content: '{{ nodes.count.n }} labels'}
+edges:
+- {from: count, default: report}

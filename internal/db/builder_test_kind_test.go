@@ -26,7 +26,7 @@ func TestTriggerEvent_BuilderTestKindIsAccepted(t *testing.T) {
 	chatID := uuid.NewString()
 	chatWithRootWorkflow(t, repo, chatID, chatID, Active())
 
-	created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: "test-user", Kind: core.TriggerEventKindBuilderTest,
 		DedupeKey: chatID, OccurredAt: time.Now().UTC(),
 		Outcome: core.TriggerEventLaunched, ChatID: &chatID,

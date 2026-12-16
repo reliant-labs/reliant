@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
@@ -85,7 +86,7 @@ func markedFixtureSweeper(t *testing.T) (*inboxFixture, *unmarkSender, string, *
 	require.NoError(t, err)
 	require.True(t, ok)
 	sender := &unmarkSender{mark: "m-1"}
-	sweeper := worktreesweep.New(realStorage(f.repo), sender).WithAutoArchive(worktreesweep.AutoArchiveOn, autoArchiveOf(f.repo), nil).WithReclaimMarks(store.NewWorktreeExtStore(f.repo.ORM()), 0, 0)
+	sweeper := worktreesweep.New(realStorage(rowreads.WithRepo(f.repo)), sender).WithAutoArchive(worktreesweep.AutoArchiveOn, autoArchiveOf(f.repo), nil).WithReclaimMarks(store.NewWorktreeExtStore(f.repo.ORM()), 0, 0)
 	f.withSweeper(t, sweeper)
 	return f, sender, id, sweeper
 }
@@ -183,7 +184,7 @@ func TestReclaimMarkedWorktreeNow_StillKeepsAWorktreeWhoseTombstoneIsGone(t *tes
 // org-scoped inbox only under that project's org.
 func TestListInbox_MarkedWorktreeFollowsItsProjectsScope(t *testing.T) {
 	f, _, _, sweeper := markedFixtureSweeper(t)
-	f.inbox = NewTestInbox(t, withDeps(Deps{Repo: f.repo, Registrations: store.NewTriggerRegistrationExtStore(f.repo.ORM()), Recoveries: store.NewWorktreeRecoveryExtStore(f.repo.ORM()), Marks: store.NewWorktreeExtStore(f.repo.ORM()), Sweeper: sweeper, Orgs: orgs.New(acmeAndHome{})}))
+	f.inbox = NewTestInbox(t, withDeps(Deps{Repo: rowreads.WithRepo(f.repo), Registrations: store.NewTriggerRegistrationExtStore(f.repo.ORM()), Recoveries: store.NewWorktreeRecoveryExtStore(f.repo.ORM()), Marks: store.NewWorktreeExtStore(f.repo.ORM()), Sweeper: sweeper, Orgs: orgs.New(acmeAndHome{})}))
 	ctx := authz.WithMembership(f.ctx, memberOf{"home": true, "acme": true})
 	_, err := f.repo.ORM().Bun().NewRaw(`UPDATE projects SET org_id = 'acme' WHERE id = ?`, f.project()).Exec(ctx)
 	require.NoError(t, err)

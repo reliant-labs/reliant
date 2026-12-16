@@ -406,7 +406,7 @@ func (g *Graph) newCatalog() (*catalog.Service, error) {
 		Logger:             g.Log,
 		Config:             g.Cfg,
 		Tools:              g.APIToolsFactory(),
-		TagPrefs:           g.Database(),
+		TagPrefs:           rowreads.WithRepo(g.Database()),
 		LocalModels:        local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
 		Search:             g.APICatalogSearch(),
 		InputOptions:       g.InputOptions(),
@@ -1315,6 +1315,7 @@ func (g *Graph) newConnection() (*connection.Service, error) {
 		Connections:   g.APIConnections().Service,
 		OrgGitHubApps: nil, // optional — no provider
 		Grants:        nil, // optional — no provider
+		Gate:          g.FeatureGate(),
 	}
 	grants, err := connectionGrants(g.Database())
 	if err != nil {
@@ -1552,7 +1553,7 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 	return inbox.New(inbox.Deps{
 		Logger:        g.Log,
 		Config:        g.Cfg,
-		Repo:          g.Database(),
+		Repo:          rowreads.WithRepo(g.Database()),
 		Chats:         store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		ProjectRows:   store.NewProjectExtStore(g.Database().ORM()),
 		Machines:      store.NewDaemonExtStore(g.Database().ORM()),
@@ -1678,7 +1679,7 @@ func (g *Graph) newPreset() (*preset.Service, error) {
 		Projects: g.Projectaccess(),
 		Logger:   g.Log,
 		Config:   g.Cfg,
-		Repo:     g.Database(),
+		Repo:     rowreads.WithRepo(g.Database()),
 		Drafts:   g.Workflowdrafts(),
 	})
 }
@@ -1738,7 +1739,7 @@ func (g *Graph) newProviderAccount() (*provider_account.Service, error) {
 		Refetch:     g.chatUpdates(),
 		Logger:      g.Log,
 		Config:      g.Cfg,
-		Store:       g.Database(),
+		Store:       rowreads.WithRepo(g.Database()),
 		Chats:       chataccess.NewFromORM(g.Database().ORM()),
 		Accounts:    g.CredentialsProvideraccounts(),
 		Funding:     store.NewChatPersonalFundingExtStore(g.Database().ORM()),
@@ -1820,7 +1821,7 @@ func (g *Graph) newSettings() (*settings.Service, error) {
 		Refetch:                 g.chatUpdates(),
 		Logger:                  g.Log,
 		Config:                  g.Cfg,
-		Repo:                    g.Database(),
+		Repo:                    rowreads.WithRepo(g.Database()),
 		Accounts:                g.CredentialsProvideraccounts(),
 		Privacy:                 g.Privacy(),
 		ControlPlane:            controlPlaneClient(g.ServerProcessConfig.GetControlPlane()),
@@ -2708,6 +2709,12 @@ func (g *Graph) newEngineWorkflow() (*engine_workflow.Service, error) {
 // resolver an engine run start pins a published version with.
 func (g *Graph) newWorkflowcatalog() (workflowcatalog.Service, error) {
 	orm := g.Database().ORM()
+	// An org's linked GitHub App installations, from control-plane: nil when
+	// self-hosted, which refuses publishing a workflow that names one.
+	apps, err := gitTokens(g.ServerProcessConfig.GetControlPlane())
+	if err != nil {
+		return nil, err
+	}
 	deps := workflowcatalog.Deps{
 		Logger:    g.Log,
 		Config:    g.Cfg,
@@ -2718,6 +2725,14 @@ func (g *Graph) newWorkflowcatalog() (workflowcatalog.Service, error) {
 		// A deployment with no orgs leaves Orgs a nil interface (every
 		// method is then refused), never a nil *orgs.Resolver.
 		Orgs: catalogOrgs(g.OrgResolver()),
+		// The connections a bundle names for its agents are checked at
+		// publish by the rule a run's call applies.
+		OrgConnections: connections.NewResolver(connections.ResolverDeps{
+			Owners: connections.NewOwners(orm), Runs: store.NewWorkflowExtStore(orm),
+			Store: g.CredentialsConnectionvault(), Tokens: g.APIConnections().Tokens,
+		}),
+		// A nil gitcredentialclient.Service converts to a nil interface.
+		OrgGitHubApps: apps,
 	}
 	svc, err := workflowcatalog.New(deps)
 	if err != nil {

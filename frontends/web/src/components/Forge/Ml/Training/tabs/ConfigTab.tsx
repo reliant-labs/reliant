@@ -7,7 +7,9 @@
  * code, then the lineage graph.
  */
 
-import { MlParamSource, MlSubjectKind, type MlParam } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { create } from "@bufbuild/protobuf";
+
+import { MlParamSchema, MlParamSource, MlSubjectKind, type MlParam } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { cn } from "@/lib/utils";
 
 import { Chip, EmptyNote, FactList, fmtCompact, Grid, MlLink, MlTable, Panel, subjectHref } from "../../kit";
@@ -15,7 +17,7 @@ import { rankId } from "../../kit/ids";
 import { LineageGraph } from "../../Models/LineageGraph";
 import { Disclosure } from "../parts";
 import type { RunScope } from "../runScope";
-import { meshGrid, scopeRanks } from "../trainingModel";
+import { isRayRun, meshGrid, scopeRanks } from "../trainingModel";
 
 const SOURCE: Record<number, string> = { [MlParamSource.TEMPLATE]: "template", [MlParamSource.LAUNCH]: "launch", [MlParamSource.PHASE]: "phase" };
 
@@ -23,11 +25,14 @@ export function ConfigTab({ scope }: { scope: RunScope }) {
   const { detail, run, phase } = scope;
   const cfg = detail.config;
   const par = cfg?.parallelism;
-  const params = (cfg?.params ?? []).filter((p) => !p.phaseKey || !scope.phaseScoped || p.phaseKey === phase?.key);
+  const declared = (cfg?.params ?? []).filter((p) => !p.phaseKey || !scope.phaseScoped || p.phaseKey === phase?.key);
+  // A Ray run declares no config: its params are what control-plane read off the RayJob and RayCluster (ray.version, ray.submission_mode).
+  const observed = !declared.length && isRayRun(run);
+  const params = observed ? Object.entries(run.params).map(([key, value]) => create(MlParamSchema, { key, value })) : declared;
   return (
     <div className="space-y-4" data-testid="ml-run-config">
       <Grid cols={2}>
-        <Panel title="Parameters" note="template → launch → phase overrides" flush>
+        <Panel title="Parameters" note={observed ? "read from the RayJob and its Ray clusters" : "template → launch → phase overrides"} flush testId="ml-run-params">
           <MlTable<MlParam>
             rows={params}
             rowKey={(p) => `${p.phaseKey}/${p.key}`}
@@ -40,7 +45,7 @@ export function ConfigTab({ scope }: { scope: RunScope }) {
                 header: "From",
                 render: (p) => (
                   <Chip title={p.phaseKey ? `Overridden for phase ${p.phaseKey}` : undefined}>
-                    {SOURCE[p.source] ?? "—"}
+                    {SOURCE[p.source] ?? (observed ? "cluster" : "—")}
                     {p.phaseKey ? `: ${p.phaseKey}` : ""}
                   </Chip>
                 ),

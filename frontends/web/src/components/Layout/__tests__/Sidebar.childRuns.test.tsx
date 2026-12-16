@@ -68,6 +68,7 @@ const chats: Array<Record<string, unknown>> = ["chat-1", "chat-2", "chat-3"].map
 const NO_MAIN_WORKTREES: never[] = [];
 
 vi.mock("../../../hooks/chat-queries", () => ({
+  useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () => ({
     data: { chats, lastUserUpdateSequence: 0, mainWorktrees: NO_MAIN_WORKTREES },
     isLoading: false,

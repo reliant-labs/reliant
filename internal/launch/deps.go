@@ -174,7 +174,7 @@ type WorkflowResolver interface {
 	GetPresetBySlug(ctx context.Context, userID, slug string) (*db.Preset, error)
 	GetPresetBySlugAndProject(ctx context.Context, userID, slug, projectID string) (*db.Preset, error)
 	// One column each, never the whole project config record: see
-	// db.Repo.GetProjectWorkflowsJSON.
+	// catalogreads.Catalog.GetProjectWorkflowsJSON.
 	GetProjectWorkflowsJSON(ctx context.Context, projectID string) (*string, error)
 	GetProjectPresetsJSON(ctx context.Context, projectID string) (*string, error)
 	// One machine's own synced catalog (workflowsource.MachineStore), which a

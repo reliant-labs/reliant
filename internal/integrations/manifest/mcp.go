@@ -2,6 +2,7 @@ package manifest
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -180,10 +181,7 @@ func needsConnection(conn *reliantv1.ConnectionSpec) bool {
 // connection param.
 func mcpAction(m *reliantv1.IntegrationManifest, b *reliantv1.McpBackend, t *reliantv1.McpToolSnapshot, id string, order []string, withConnection bool) (*reliantv1.ActionSpec, error) {
 	o := b.GetTools()[t.GetName()]
-	mutates := !t.GetAnnotations().GetReadOnlyHint()
-	if o != nil && o.Mutates != nil {
-		mutates = o.GetMutates()
-	}
+	mutates := McpToolMutates(b, t)
 	a := &reliantv1.ActionSpec{
 		Id:          id,
 		DisplayName: firstNonEmpty(o.GetDisplayName(), strings.TrimSuffix(strings.TrimSpace(t.GetTitle()), "."), t.GetName()),
@@ -324,6 +322,93 @@ func connectionParamDescription(m *reliantv1.IntegrationManifest) string {
 	return fmt.Sprintf("Id of a saved %s connection to use. Omit to use your default %s connection.", owner, owner)
 }
 
+// McpToolMutates classifies vendor tool t of mcp block b as a write (true)
+// or a read, deciding with the first of these that applies:
+//
+//  1. the tool's override, mcp.tools.<name>.mutates;
+//  2. mcp.read_tools: a tool matching one of its names or globs is a read
+//     (validateMcpBlock refuses a match on a tool the vendor marks
+//     destructive that has no override);
+//  3. the vendor's annotations, when mcp.trust_annotations is unset or true:
+//     readOnlyHint without destructiveHint is a read;
+//  4. otherwise a write. A tool nothing classifies, an unannotated one
+//     included, fails closed.
+func McpToolMutates(b *reliantv1.McpBackend, t *reliantv1.McpToolSnapshot) bool {
+	if o := b.GetTools()[t.GetName()]; o != nil && o.Mutates != nil {
+		return o.GetMutates()
+	}
+	if mcpReadToolMatch(b, t.GetName()) != "" {
+		return false
+	}
+	if McpTrustsAnnotations(b) {
+		ann := t.GetAnnotations()
+		return !ann.GetReadOnlyHint() || ann.GetDestructiveHint()
+	}
+	return true
+}
+
+// McpTrustsAnnotations reports whether b classifies tools by the vendor's
+// annotations: mcp.trust_annotations, true when unset.
+func McpTrustsAnnotations(b *reliantv1.McpBackend) bool {
+	return b.TrustAnnotations == nil || b.GetTrustAnnotations()
+}
+
+// McpDestructive reports whether action a, derived from m's mcp block, calls
+// a tool its vendor marks destructive (destructiveHint). It is read whatever
+// mcp.trust_annotations says: it only ever adds a warning to a confirmation
+// card, never makes a tool a read.
+func McpDestructive(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec) bool {
+	if a.GetMcpTool() == "" {
+		return false
+	}
+	t, ok := McpSnapshotTool(m, a.GetMcpTool())
+	return ok && t.GetAnnotations().GetDestructiveHint()
+}
+
+// mcpReadToolMatch is the first mcp.read_tools entry that matches the tool
+// name (path.Match), or "".
+func mcpReadToolMatch(b *reliantv1.McpBackend, name string) string {
+	for _, p := range b.GetReadTools() {
+		if ok, err := path.Match(p, name); err == nil && ok {
+			return p
+		}
+	}
+	return ""
+}
+
+// validateMcpReadTools holds mcp.read_tools to what it is for: a reviewed
+// list of the tools that only read. Each entry is a valid glob that is not
+// "*" and matches a snapshot tool, and none matches a tool the vendor marks
+// destructive unless that tool's override decides it.
+func validateMcpReadTools(b *reliantv1.McpBackend) error {
+	for i, p := range b.GetReadTools() {
+		if strings.TrimSpace(p) == "" {
+			return fmt.Errorf("mcp.read_tools[%d] is empty", i)
+		}
+		if p == McpIncludeAll {
+			return fmt.Errorf("mcp.read_tools: %q would make every tool a read; list the tools that only read", p)
+		}
+		if _, err := path.Match(p, ""); err != nil {
+			return fmt.Errorf("mcp.read_tools[%d] %q is not a valid glob: %w", i, p, err)
+		}
+		matched := false
+		for _, t := range b.GetSnapshot() {
+			ok, _ := path.Match(p, t.GetName())
+			if !ok {
+				continue
+			}
+			matched = true
+			if o := b.GetTools()[t.GetName()]; t.GetAnnotations().GetDestructiveHint() && (o == nil || o.Mutates == nil) {
+				return fmt.Errorf("mcp.read_tools %q matches %q, which its vendor marks destructive; set mcp.tools.%s.mutates to decide it", p, t.GetName(), t.GetName())
+			}
+		}
+		if !matched {
+			return fmt.Errorf("mcp.read_tools %q matches no tool in mcp.snapshot", p)
+		}
+	}
+	return nil
+}
+
 // mcpConfirm resolves a derived action's confirmation policy: the tool's
 // override, else mcp.confirm, where mutating means always for an action that
 // mutates and never otherwise.
@@ -457,6 +542,9 @@ func validateMcpBlock(b *reliantv1.McpBackend, trust Trust) error {
 	}
 	if len(b.GetInclude()) == 0 {
 		return fmt.Errorf("mcp.include is required: the tools to expose, or [\"*\"] for every one")
+	}
+	if err := validateMcpReadTools(b); err != nil {
+		return err
 	}
 	inSnapshot := func(where, name string) error {
 		if snap[name] == nil {
