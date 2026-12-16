@@ -12264,6 +12264,16 @@
               "Name": "org_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_group_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "SearchChatsResponse": [
@@ -14289,6 +14299,16 @@
             },
             {
               "name": "org_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "project_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "project_group_id",
               "kind": "string",
               "optional": true
             }

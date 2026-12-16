@@ -53,6 +53,7 @@ const LISTED = {
 };
 vi.mock("../../../hooks/chat-queries", () => ({
   useChatListWithWorkspaces: () => ({ data: LISTED }),
+  useGroupChatList: () => ({ data: undefined }),
 }));
 
 const { MobileChatSearchTab } = await import("../MobileChatSearchTab");
