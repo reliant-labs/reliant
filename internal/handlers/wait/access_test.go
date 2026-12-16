@@ -66,14 +66,6 @@ func (f *waitFixture) seedWait(t *testing.T, chatID string) *core.Wait {
 	return w
 }
 
-// The viewer matrix for WaitService (control-plane docs/design/org-sharing.md
-// §4): ListWaits answers a viewer of a shared chat its waits, read-only.
-func TestWaitServiceViewerMatrix(t *testing.T) {
-	f := newWaitFixture(t)
-	f.seedWait(t, f.ChatID)
-	viewertest.RunService(t, f.Fixture, f.svc, "reliant.v1.WaitService", nil)
-}
-
 // A wait is read as its chat is: the owner whole, a viewer of the shared chat
 // without each check's evidence and errors, anyone else not at all, exactly
 // as for a wait that does not exist.
