@@ -86,3 +86,13 @@ func TestSave(t *testing.T) {
 	require.Len(t, st.records, 5)
 	assert.Nil(t, st.records[2].CarryOut, "an error records no carry out")
 }
+
+// A worker built without the carry's Store fails each activity with
+// ErrNoStore rather than panicking.
+func TestActivitiesWithoutAStore(t *testing.T) {
+	svc := New(Deps{})
+	_, err := svc.Snapshot(context.Background(), SnapshotInput{TriggerID: "t1"})
+	require.ErrorIs(t, err, ErrNoStore)
+	_, err = svc.Save(context.Background(), SaveInput{TriggerID: "t1", RunID: "r1"})
+	require.ErrorIs(t, err, ErrNoStore)
+}
