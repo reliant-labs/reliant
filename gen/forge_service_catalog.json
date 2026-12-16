@@ -81962,6 +81962,12 @@
               "name": "global",
               "kind": "bool",
               "oneof": "value"
+            },
+            {
+              "name": "one_of",
+              "kind": "message",
+              "type_name": "google.protobuf.ListValue",
+              "oneof": "value"
             }
           ],
           "reliant.v1.CallLLMArgs": [

@@ -168,3 +168,35 @@ func TestToolsConfigReportsEveryBadKey(t *testing.T) {
 		t.Fatalf("expected 3 tool-binding errors (2 params + 1 tool), got %d: %+v", len(errs), errs)
 	}
 }
+
+// `param: {one_of: [...]}` constrains a bindable parameter: valid when the list
+// holds distinct scalars, an error (naming the parameter) otherwise.
+func TestToolsConfigOneOf(t *testing.T) {
+	valid := workflowWithToolBindings(t, map[string]map[string]any{
+		"github__repo_get_content": {"owner": "reliant-labs", "repo": map[string]any{"one_of": []any{"control-plane", "forge", "reliant"}}},
+	})
+	if errs := bindingErrors(t, StaticAnalysis(valid, nil)); len(errs) != 0 {
+		t.Fatalf("a one_of of distinct strings should pass, got: %+v", errs)
+	}
+	for name, list := range map[string][]any{
+		"empty":     {},
+		"an object": {map[string]any{"x": 1}},
+		"repeated":  {"forge", "forge"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wf := workflowWithToolBindings(t, map[string]map[string]any{
+				"github__repo_get_content": {"repo": map[string]any{"one_of": list}},
+			})
+			errs := bindingErrors(t, StaticAnalysis(wf, nil))
+			if len(errs) != 1 || errs[0].Field != "repo" || !strings.Contains(errs[0].Message, "one_of") {
+				t.Fatalf("want one error on repo naming one_of, got: %+v", errs)
+			}
+		})
+	}
+	unknown := workflowWithToolBindings(t, map[string]map[string]any{
+		"github__repo_get_content": {"repoo": map[string]any{"one_of": []any{"forge"}}},
+	})
+	if errs := bindingErrors(t, StaticAnalysis(unknown, nil)); len(errs) != 1 {
+		t.Fatalf("a constraint on a parameter the tool lacks is refused like any binding, got: %+v", errs)
+	}
+}
