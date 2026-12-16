@@ -29,6 +29,7 @@ export interface TestApi {
   listFlakyTests: typeof tests.listFlakyTests;
   getTest: typeof tests.getTest;
   getTestPortfolio: typeof tests.getTestPortfolio;
+  getTestCost: typeof tests.getTestCost;
 }
 
 /**
@@ -47,6 +48,7 @@ function apiOn(transport: Transport | undefined): TestApi {
     listFlakyTests: (req, opts) => tests.listFlakyTests(req, opts, transport),
     getTest: (req, opts) => tests.getTest(req, opts, transport),
     getTestPortfolio: (req, opts) => tests.getTestPortfolio(req, opts, transport),
+    getTestCost: (req, opts) => tests.getTestCost(req, opts, transport),
   };
 }
 

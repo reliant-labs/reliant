@@ -272,6 +272,7 @@ function renderAt(
     testsRun: probe("tests-run"),
     testsFlaky: probe("tests-flaky"),
     testsFlakyTest: probe("tests-flaky-test"),
+    testsCost: probe("tests-cost"),
     environments: probe("environments"),
     environment: probe("environment"),
     secrets: probe("secrets"),
