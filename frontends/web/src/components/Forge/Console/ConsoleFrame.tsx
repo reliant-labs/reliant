@@ -17,7 +17,7 @@
  * inside the shell.
  */
 
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { useRouterState } from "@tanstack/react-router";
 
@@ -25,6 +25,7 @@ import Link from "@/components/forge-ui/link";
 import { PageMain, ShellPageHeader } from "@/components/Layout/shell/shellFrame";
 
 import { LearnLink } from "@/lib/learnLinks";
+import { useApps } from "@/hooks/apps-queries";
 
 import { appDisplayName } from "../Sample/sampleApp";
 import { consoleCrumbs, type Crumb } from "./consoleCrumbs";
@@ -34,7 +35,8 @@ import { useConsoleScopeBar } from "./consoleScopeBar";
 import { EnvScopeControl } from "./EnvScopeControl";
 import type { ScopeOption } from "./envScope";
 import { consolePath, pinnedEnvOf, withSearch, type ConsolePage } from "./paths";
-import { severalModeOf, useSeveralApps } from "./severalProjects";
+import { severalModeOf, useSeveralApps, type SeveralApp } from "./severalProjects";
+import { envNamesOf } from "./blend/blendScope";
 import { useRouteUsesEnvScope } from "./useConsoleNavModel";
 
 export interface ConsoleFrameProps {
@@ -63,6 +65,8 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
   const several = useSeveralApps();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const across = !!several && severalModeOf(page) !== "one";
+  // A blended page's environments are every app's (blend/blendScope.ts), not the focused app's.
+  const blended = !!several && (severalModeOf(page) === "blended" || severalModeOf(page) === "self");
   // The host's scope levels (the app's breadcrumb zoom bar: consoleScopeBar.ts), else the console's own trail.
   const { bar: ScopeBar, actions: ScopeActions } = useConsoleScopeBar();
 
@@ -74,7 +78,9 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
           <>
           {ScopeActions && <ScopeActions />}
           {learn && <LearnLink section={learn} />}
-          {envScoped && (
+          {envScoped && blended ? (
+            <BlendedEnvScopeControl apps={several!.apps} value={env} onChange={onEnvChange} pinnedEnv={pinnedEnvOf(page)} />
+          ) : envScoped && (
             <EnvScopeControl
               value={env}
               long={long}
@@ -136,4 +142,24 @@ export function ConsoleBreadcrumb({ project, env, crumbs, across }: { project: s
       ))}
     </nav>
   );
+}
+
+/** The top bar's environment switch on a blended page: every in-scope app's environments, prod first. */
+function BlendedEnvScopeControl({
+  apps,
+  value,
+  onChange,
+  pinnedEnv,
+}: {
+  apps: readonly SeveralApp[];
+  value: string;
+  onChange: (env: string) => void;
+  pinnedEnv: string | null;
+}) {
+  const { apps: summaries } = useApps();
+  const long = useMemo(() => {
+    const inScope = new Set(apps.map((candidate) => candidate.app));
+    return envNamesOf(summaries.filter((summary) => inScope.has(summary.name))).map((name) => ({ name, recorded: true }));
+  }, [apps, summaries]);
+  return <EnvScopeControl value={value} long={long} previews={[]} onChange={onChange} pinnedEnv={pinnedEnv} />;
 }
