@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -60,7 +61,7 @@ func finishRun(t *testing.T, kind core.TriggerEventKind, status, outcome string,
 
 	if kind != "" {
 		now := time.Now().UTC()
-		created, err := h.Repo().CreateTriggerEvent(ctx, &core.TriggerEvent{
+		created, err := rowreads.Of(h.Repo()).CreateTriggerEvent(ctx, &core.TriggerEvent{
 			ID:         uuid.NewString(),
 			UserID:     userID,
 			Kind:       kind,
@@ -197,7 +198,7 @@ func TestApprovalCreate_MarksScheduleLaunchedChatUnread(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 	now := time.Now().UTC()
-	_, err := h.Repo().CreateTriggerEvent(ctx, &core.TriggerEvent{
+	_, err := rowreads.Of(h.Repo()).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: userID, Kind: core.TriggerEventKindSchedule,
 		DedupeKey: "dedupe-" + chatID, OccurredAt: now, Payload: map[string]any{},
 		Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: now,

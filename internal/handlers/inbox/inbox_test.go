@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -102,7 +103,7 @@ func (f *inboxFixture) trigger(t *testing.T, id string) {
 func (f *inboxFixture) firing(t *testing.T, id, triggerID string, outcome core.TriggerEventOutcome, detail string, at time.Time) {
 	t.Helper()
 	tid := triggerID
-	created, err := f.repo.CreateTriggerEvent(f.ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(f.repo).CreateTriggerEvent(f.ctx, &core.TriggerEvent{
 		ID: id, TriggerID: &tid, UserID: f.userID, Kind: core.TriggerEventKindSchedule,
 		DedupeKey: "dd-" + id, OccurredAt: at.UTC().Truncate(time.Microsecond),
 		Payload: map[string]any{}, Outcome: outcome, OutcomeDetail: detail,
@@ -240,7 +241,7 @@ func TestListInbox_AutomationFailingReusesHealthAndClearsOnSuccess(t *testing.T)
 	// A launched, completed run ends the failure streak.
 	f.seed(t, "run-ok", "wf", db.Completed(), base.Add(2*time.Minute))
 	runID := "run-ok"
-	_, err := f.repo.CreateTriggerEvent(f.ctx, &core.TriggerEvent{
+	_, err := rowreads.Of(f.repo).CreateTriggerEvent(f.ctx, &core.TriggerEvent{
 		ID: "ev3", TriggerID: ptr.Of("trg-f"), UserID: f.userID, Kind: core.TriggerEventKindSchedule,
 		DedupeKey: "dd-ev3", OccurredAt: base.Add(3 * time.Minute).Truncate(time.Microsecond),
 		Payload: map[string]any{}, Outcome: core.TriggerEventLaunched, ChatID: &runID,
@@ -306,7 +307,7 @@ func (f *inboxFixture) launchedAs(t *testing.T, kind core.TriggerEventKind, even
 	t.Helper()
 	f.seed(t, chatID, "wf", status, at)
 	tid := triggerID
-	created, err := f.repo.CreateTriggerEvent(f.ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(f.repo).CreateTriggerEvent(f.ctx, &core.TriggerEvent{
 		ID: eventID, TriggerID: &tid, UserID: f.userID, Kind: kind,
 		DedupeKey: "dd-" + eventID, OccurredAt: at.UTC().Truncate(time.Microsecond),
 		Payload: map[string]any{}, Outcome: core.TriggerEventLaunched, ChatID: &chatID,
@@ -569,7 +570,7 @@ func TestListInbox_ScopedToCallerAcrossEveryKind(t *testing.T) {
 		Config: cfg, CreatedAt: now, UpdatedAt: now,
 	}))
 	for i, id := range []string{"o-e1", "o-e2"} {
-		_, err := f.repo.CreateTriggerEvent(otherCtx, &core.TriggerEvent{
+		_, err := rowreads.Of(f.repo).CreateTriggerEvent(otherCtx, &core.TriggerEvent{
 			ID: id, TriggerID: ptr.Of("o-trg"), UserID: otherUser, Kind: core.TriggerEventKindSchedule,
 			DedupeKey: id, OccurredAt: now.Add(time.Duration(i) * time.Second).Truncate(time.Microsecond),
 			Payload: map[string]any{}, Outcome: core.TriggerEventFailed, OutcomeDetail: "x",

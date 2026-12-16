@@ -34,7 +34,7 @@ func latestCapacityFixture(t *testing.T, key string) (*fireFixture, *describedSt
 
 func (f *fireFixture) eventOf(t *testing.T, day int) *core.TriggerEvent {
 	t.Helper()
-	ev, err := f.repo.GetTriggerEventByDedupe(context.Background(), core.TriggerEventKindSchedule, f.fireAt(day).FireWorkflowID)
+	ev, err := rowreads.Of(f.repo).GetTriggerEventByDedupe(context.Background(), core.TriggerEventKindSchedule, f.fireAt(day).FireWorkflowID)
 	require.NoError(t, err)
 	return ev
 }

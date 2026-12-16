@@ -155,7 +155,7 @@ func TestInboundFilterMissNeverReachesTheLauncher(t *testing.T) {
 	assert.Equal(t, core.TriggerEventSkipped, res.Outcome)
 	assert.Empty(t, starter.snapshot())
 
-	stored, err := f.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindWebhook, f.trigger.ID+":d1")
+	stored, err := rowreads.Of(f.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindWebhook, f.trigger.ID+":d1")
 	require.NoError(t, err)
 	assert.Equal(t, core.TriggerEventSkipped, stored.Outcome)
 	assert.Contains(t, stored.OutcomeDetail, "filter did not match")

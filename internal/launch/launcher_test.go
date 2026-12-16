@@ -583,7 +583,7 @@ func ptr[T any](v T) *T { return &v }
 
 func eventsFor(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) *core.TriggerEvent {
 	t.Helper()
-	ev, err := repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindChatStart, chatID)
+	ev, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindChatStart, chatID)
 	require.NoError(t, err)
 	return ev
 }
@@ -1013,7 +1013,7 @@ func TestConcurrentLaunchesOfTheSameEventConvergeOnOneChat(t *testing.T) {
 		}
 	}
 
-	stored, err := repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, ev.DedupeKey)
+	stored, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, ev.DedupeKey)
 	require.NoError(t, err)
 	require.NotNil(t, stored.ChatID)
 	assert.Equal(t, chatID, *stored.ChatID, "the event must point at the one chat")
@@ -1048,7 +1048,7 @@ func TestLaunchGuardDeclinesWithoutWritingAnything(t *testing.T) {
 
 	_, err = store.GetChat(ctx, repo.ORM(), chatID)
 	assert.Error(t, err, "a declined launch must not create the chat")
-	_, err = repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, ev.DedupeKey)
+	_, err = rowreads.Of(repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, ev.DedupeKey)
 	assert.ErrorIs(t, err, core.ErrTriggerEventNotFound, "a declined launch must not write an event row")
 	assert.Empty(t, starter.startedIDs())
 }
@@ -1068,7 +1068,7 @@ func TestLaunchRecordsThePromptOnTheStart(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			ev, err := repo.GetTriggerEventByDedupe(ctx, kind, chatID)
+			ev, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, kind, chatID)
 			require.NoError(t, err)
 			start, ok := ev.Payload["start"].(map[string]any)
 			require.True(t, ok, "payload = %v", ev.Payload)

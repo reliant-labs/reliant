@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
@@ -81,7 +82,7 @@ func launchByTrigger(t *testing.T, ctx context.Context, repo *db.Repo, chatID st
 		Name: "nightly", Kind: core.TriggerKindSchedule, Enabled: true, Workflow: "builtin://agent",
 		Config: []byte(`{"interval":"1h"}`), CreatedAt: at, UpdatedAt: at,
 	}))
-	created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: "evt-" + chatID, TriggerID: &triggerID, UserID: "test-user",
 		Kind: core.TriggerEventKindSchedule, DedupeKey: "fire-" + chatID, OccurredAt: at,
 		Payload: map[string]any{"trigger_name": "nightly"},

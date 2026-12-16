@@ -131,7 +131,7 @@ func TestReconcilerRecoversAFireStuckPending(t *testing.T) {
 	_, err = firer.Fire(ctx, stuck)
 	require.Error(t, err)
 	starter.setDown(false)
-	ev, err := repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, stuck.FireWorkflowID)
+	ev, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, stuck.FireWorkflowID)
 	require.NoError(t, err)
 	require.NotNil(t, ev.ChatID)
 	stuckChat := *ev.ChatID

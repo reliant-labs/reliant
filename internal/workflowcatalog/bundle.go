@@ -352,6 +352,12 @@ func checkDefinition(problems *Problems, where string, wf *reliantv1.Workflow, m
 				walk(inline, nodeAt+".inline.")
 			}
 		}
+		if wf.GetOnFailure() != nil {
+			walk(wf.GetOnFailure(), at+"on_failure.")
+		}
+		if wf.GetFinally() != nil {
+			walk(wf.GetFinally(), at+"finally.")
+		}
 	}
 	walk(wf, "")
 	if nodes > maxNodes {
@@ -396,6 +402,11 @@ func checkDepth(problems *Problems, rootName string, root *reliantv1.Workflow, l
 				continue // the static gate reports it
 			}
 			if !visit(child, depth+1, append(chain, key)) {
+				return false
+			}
+		}
+		for _, lifecycle := range []*reliantv1.Workflow{wf.GetOnFailure(), wf.GetFinally()} {
+			if lifecycle != nil && !visit(lifecycle, depth, chain) {
 				return false
 			}
 		}

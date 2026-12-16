@@ -56,7 +56,7 @@ func TestRecordedFireRetryKeepsAdmittedCatalogAfterBrokenPush(t *testing.T) {
 			}
 			if inbound {
 				kind = core.TriggerEventKindWebhook
-				created, err := p.repo.CreateTriggerEvent(p.ctx, &core.TriggerEvent{ID: uuid.NewString(), UserID: p.userID, TriggerID: &p.webhook.ID, Kind: kind, DedupeKey: key, OccurredAt: now, CreatedAt: now, Payload: map[string]any{}, Outcome: core.TriggerEventPending})
+				created, err := rowreads.Of(p.repo).CreateTriggerEvent(p.ctx, &core.TriggerEvent{ID: uuid.NewString(), UserID: p.userID, TriggerID: &p.webhook.ID, Kind: kind, DedupeKey: key, OccurredAt: now, CreatedAt: now, Payload: map[string]any{}, Outcome: core.TriggerEventPending})
 				require.NoError(t, err)
 				require.True(t, created)
 				fire = func() (*FireOutput, error) {
@@ -65,7 +65,7 @@ func TestRecordedFireRetryKeepsAdmittedCatalogAfterBrokenPush(t *testing.T) {
 			}
 			_, err := fire()
 			require.Error(t, err)
-			recorded, err := p.repo.GetTriggerEventByDedupe(p.ctx, kind, key)
+			recorded, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, kind, key)
 			require.NoError(t, err)
 			require.Equal(t, core.TriggerEventLaunched, recorded.Outcome)
 			require.NotEmpty(t, recorded.Definition.CatalogPin)
@@ -77,7 +77,7 @@ func TestRecordedFireRetryKeepsAdmittedCatalogAfterBrokenPush(t *testing.T) {
 			require.Equal(t, string(core.TriggerEventLaunched), out.Outcome)
 			require.GreaterOrEqual(t, len(starter.inputs), 2)
 			require.Equal(t, original, starter.inputs[len(starter.inputs)-1].ExecContext.CatalogPin)
-			after, err := p.repo.GetTriggerEventByDedupe(p.ctx, kind, key)
+			after, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, kind, key)
 			require.NoError(t, err)
 			require.Equal(t, recorded.Definition, after.Definition)
 		})

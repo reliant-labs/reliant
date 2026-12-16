@@ -86,10 +86,11 @@ func (a *Approver) Prepare(ctx context.Context, actor gtm.Actor, req SendRequest
 // and its channel, when it has one, is an ACTIVE, INTEGRATED gmail channel
 // (gtm.ErrChannelNotSendable), and none of its recipients is on the org's
 // suppression list (gtm.ErrRecipientSuppressed), nor its linked contact, by
-// address or account domain (gtm.ErrContactSuppressed). The sender is
-// resolved here and shown by address: the channel's pinned connection, else
-// the actor's default Gmail connection. One whose address cannot be told is
-// ErrNoGmailAccount.
+// address or account domain (gtm.ErrContactSuppressed), and it has no
+// template review notes or placeholders left (*gtm.UnfinishedDraftError).
+// The sender is resolved here and shown by address: the channel's pinned
+// connection, else the actor's default Gmail connection. One whose address
+// cannot be told is ErrNoGmailAccount.
 //
 // With run's ids set, it first asks whether an auto-send rule covers the
 // send (gtm.Service.EvaluateAutoSend, which records the grant binding the
@@ -346,6 +347,12 @@ func (a *Approver) readFor(ctx context.Context, actor gtm.Actor, req SendRequest
 		return gtm.Item{}, nil, Account{}, gtm.ErrNotApproved
 	case it.Status != gtm.ItemApproved && (!review || it.Status != gtm.ItemReview):
 		return gtm.Item{}, nil, Account{}, gtm.ErrNotApproved
+	}
+	// No card, and no rule, for an email that still has a template's review
+	// notes or placeholders in it (*gtm.UnfinishedDraftError). The send's
+	// hold checks it again.
+	if err := gtm.RefuseUnfinishedItem(it, "send it"); err != nil {
+		return gtm.Item{}, nil, Account{}, err
 	}
 	var ch *gtm.Channel
 	pinned := ""

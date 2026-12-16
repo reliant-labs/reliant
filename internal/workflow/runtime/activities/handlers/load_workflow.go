@@ -225,7 +225,10 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 			src.Root.ClosureDigest = ""
 		}
 		out.WorkflowSource = &src
-		out.EngineMetered = a.engineMetered(ctx, out.OrgID)
+		out.EngineMetered, err = a.engineMetered(ctx, out.OrgID)
+		if err != nil {
+			return nil, err
+		}
 		out.EndUserID, out.EngineAppID = wfCtx.endUserID, wfCtx.engineAppID
 	}
 	return out, nil
@@ -250,20 +253,17 @@ func (a *LoadWorkflowActivity) markShadowedLoad(ctx context.Context, input LoadW
 	return nil
 }
 
-// engineMetered is whether a run in orgID is metered as an Engine run:
-// failing closed, so a switch that cannot answer leaves the run unmetered
-// (logged), and a run with no org is never metered.
-func (a *LoadWorkflowActivity) engineMetered(ctx context.Context, orgID string) bool {
+// engineMetered distinguishes a disabled entitlement from an unavailable
+// answer: an outage must retry the root load, never pin an unmetered run.
+func (a *LoadWorkflowActivity) engineMetered(ctx context.Context, orgID string) (bool, error) {
 	if a.engine == nil || orgID == "" {
-		return false
+		return false, nil
 	}
 	on, err := a.engine.EngineEnabled(ctx, orgID)
 	if err != nil {
-		logging.WarnContext(ctx, "could not read the Engine switch; the run is not metered as an Engine run",
-			"org_id", orgID, "error", err)
-		return false
+		return false, fmt.Errorf("read Engine entitlement: %w", err)
 	}
-	return on
+	return on, nil
 }
 
 // pinCatalog sets the project catalog this load resolves against: pin, the

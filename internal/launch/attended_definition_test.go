@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -103,7 +104,7 @@ nodes:
 			assert.Equal(t, path, first.Trigger.LaunchDefinition.Path)
 			assert.Equal(t, config.DefinitionHash([]byte(ownYAML)), first.Trigger.LaunchDefinition.ContentHash)
 			require.NotEmpty(t, first.ExecContext.CatalogPin)
-			stored, err := repo.GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
+			stored, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
 			require.NoError(t, err)
 			require.NotNil(t, stored.Definition)
 			assert.Equal(t, first.ExecContext.CatalogPin, stored.Definition.CatalogPin)
@@ -186,7 +187,7 @@ nodes:
 			require.NotEmpty(t, first.ExecContext.CatalogPin)
 			assert.Equal(t, true, first.Inputs["cut_now"])
 			assert.Equal(t, false, first.Inputs["require_approval"])
-			stored, err := repo.GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
+			stored, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
 			require.NoError(t, err)
 			require.NotNil(t, stored.Definition)
 			assert.Equal(t, first.ExecContext.CatalogPin, stored.Definition.CatalogPin)

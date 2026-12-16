@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -54,7 +55,7 @@ func (e *triggerTestEnv) seedFiring(t *testing.T, triggerID string, at time.Time
 		require.NoError(t, e.repo.CreateWorkflow(ctx, wf))
 		ev.ChatID = &chatID
 	}
-	created, err := e.repo.CreateTriggerEvent(ctx, ev)
+	created, err := rowreads.Of(e.repo).CreateTriggerEvent(ctx, ev)
 	require.NoError(t, err)
 	require.True(t, created)
 	return eventID
@@ -259,7 +260,7 @@ func (e *triggerTestEnv) seedLaunchedChat(t *testing.T, kind core.TriggerEventKi
 	if kind == "" {
 		return chatID
 	}
-	created, err := e.repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(e.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), TriggerID: triggerID, UserID: e.userID, Kind: kind,
 		DedupeKey: uuid.NewString(), OccurredAt: now, Payload: payload,
 		Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: now,

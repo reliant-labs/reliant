@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -89,7 +90,7 @@ func (f *streakFixture) launch(kind core.TriggerEventKind, status db.WorkflowSta
 	_, err = f.h.DB().ExecContext(ctx, `UPDATE chats SET workflow_id = $1 WHERE id = $2`, chatID, chatID)
 	require.NoError(f.t, err)
 	tid := f.triggerID
-	created, err := f.h.Repo().CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(f.h.Repo()).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), TriggerID: &tid, UserID: f.userID, Kind: kind,
 		DedupeKey: "dd-" + chatID, OccurredAt: f.clock, Payload: map[string]any{},
 		Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: f.clock,

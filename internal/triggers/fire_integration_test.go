@@ -220,7 +220,7 @@ func (f *fireFixture) root(t *testing.T, chatID string) *core.Workflow {
 // chatOfFire is the chat a fire's event row launched.
 func (f *fireFixture) chatOfFire(t *testing.T, req FireRequest) string {
 	t.Helper()
-	ev, err := f.repo.GetTriggerEventByDedupe(context.Background(), core.TriggerEventKindSchedule, req.FireWorkflowID)
+	ev, err := rowreads.Of(f.repo).GetTriggerEventByDedupe(context.Background(), core.TriggerEventKindSchedule, req.FireWorkflowID)
 	require.NoError(t, err)
 	require.NotNil(t, ev.ChatID)
 	return *ev.ChatID
@@ -253,7 +253,7 @@ func TestFireRetryResumesAHalfLaunchedFireInsteadOfWedgingTheTrigger(t *testing.
 	assert.Equal(t, core.Active(), f.rootStatus(t, out.ChatID), "the resumed fire must have started its run")
 	assert.Equal(t, 1, f.starter.startCount())
 
-	stored, err := f.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, first.FireWorkflowID)
+	stored, err := rowreads.Of(f.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, first.FireWorkflowID)
 	require.NoError(t, err)
 	assert.Equal(t, core.TriggerEventLaunched, stored.Outcome)
 	events, _, err := store.ListTriggerEventsPage(ctx, f.repo.ORM(), core.TriggerEventFilters{UserID: f.trigger.UserID, TriggerID: f.trigger.ID, Limit: 10})
@@ -491,7 +491,7 @@ func TestFireRetryKeepsTheFirstFiredAt(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, string(core.TriggerEventLaunched), out.Outcome)
 
-	ev, err := f.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, req.FireWorkflowID)
+	ev, err := rowreads.Of(f.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, req.FireWorkflowID)
 	require.NoError(t, err)
 	assert.Equal(t, "2026-01-02T09:04:00Z", ev.Payload["fired_at"])
 	start, _ := ev.Payload["start"].(map[string]any)
