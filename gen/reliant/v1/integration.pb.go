@@ -59,7 +59,13 @@ type IntegrationManifest struct {
 	// Mcp backs the integration with the vendor's hosted MCP server: each
 	// selected tool of its snapshot expands into an agent-only action run by
 	// the server MCP client. Curated manifests only.
-	Mcp           *McpBackend `protobuf:"bytes,12,opt,name=mcp,proto3" json:"mcp,omitempty"`
+	Mcp *McpBackend `protobuf:"bytes,12,opt,name=mcp,proto3" json:"mcp,omitempty"`
+	// Feature names the gated feature the integration exists for, when it is
+	// one: "" (every org) or "gtm". To a caller whose organization is not
+	// entitled to the feature the integration does not exist: it is not
+	// listed by the catalog or in Settings, and its tools are neither offered
+	// nor callable. Curated manifests only.
+	Feature       string `protobuf:"bytes,13,opt,name=feature,proto3" json:"feature,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -178,6 +184,13 @@ func (x *IntegrationManifest) GetMcp() *McpBackend {
 	return nil
 }
 
+func (x *IntegrationManifest) GetFeature() string {
+	if x != nil {
+		return x.Feature
+	}
+	return ""
+}
+
 // McpBackend is a vendor's hosted MCP server and the tools taken from it. The
 // tools are pinned at load time from a reviewed snapshot, never discovered at
 // runtime.
@@ -208,9 +221,22 @@ type McpBackend struct {
 	// Confirm is the Reliant-side confirmation default for the derived
 	// actions: "never" (the default), "mutating" (confirm every action that
 	// mutates) or "always".
-	Confirm       string `protobuf:"bytes,10,opt,name=confirm,proto3" json:"confirm,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Confirm string `protobuf:"bytes,10,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	// ReadTools lists the snapshot tools that only read, as names or globs
+	// (path.Match: `get_*`, `list_*`): each derived action whose tool matches
+	// does not mutate, unless tools[name].mutates says otherwise. A tool the
+	// vendor marks destructive may match only with that override set. A tool
+	// whose class nothing decides (no override, no match, annotations not
+	// trusted or not saying read-only) mutates.
+	ReadTools []string `protobuf:"bytes,11,rep,name=read_tools,json=readTools,proto3" json:"read_tools,omitempty"`
+	// TrustAnnotations says whether the vendor's tool annotations classify a
+	// tool no override or read_tools entry decides: a readOnlyHint tool (not
+	// also destructiveHint) is then a read. Unset means true; set false for a
+	// vendor whose annotations are unverified, so only read_tools and the
+	// overrides make a read.
+	TrustAnnotations *bool `protobuf:"varint,12,opt,name=trust_annotations,json=trustAnnotations,proto3,oneof" json:"trust_annotations,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *McpBackend) Reset() {
@@ -313,6 +339,20 @@ func (x *McpBackend) GetConfirm() string {
 	return ""
 }
 
+func (x *McpBackend) GetReadTools() []string {
+	if x != nil {
+		return x.ReadTools
+	}
+	return nil
+}
+
+func (x *McpBackend) GetTrustAnnotations() bool {
+	if x != nil && x.TrustAnnotations != nil {
+		return *x.TrustAnnotations
+	}
+	return false
+}
+
 // McpToolOverride adjusts how one MCP tool becomes an action. Every field is
 // optional; an unset one takes the value derived from the snapshot.
 type McpToolOverride struct {
@@ -322,7 +362,8 @@ type McpToolOverride struct {
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// ToolName overrides the agent tool name.
 	ToolName string `protobuf:"bytes,2,opt,name=tool_name,json=toolName,proto3" json:"tool_name,omitempty"`
-	// Mutates defaults to !annotations.read_only_hint.
+	// Mutates decides whether the tool's action mutates, over read_tools and
+	// the annotations (see McpBackend.read_tools and trust_annotations).
 	Mutates     *bool  `protobuf:"varint,3,opt,name=mutates,proto3,oneof" json:"mutates,omitempty"`
 	DisplayName string `protobuf:"bytes,4,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	Summary     string `protobuf:"bytes,5,opt,name=summary,proto3" json:"summary,omitempty"`
@@ -3462,7 +3503,7 @@ var File_reliant_v1_integration_proto protoreflect.FileDescriptor
 const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\n" +
 	"\x1creliant/v1/integration.proto\x12\n" +
-	"reliant.v1\x1a\x1cgoogle/protobuf/struct.proto\"\xc9\x03\n" +
+	"reliant.v1\x1a\x1cgoogle/protobuf/struct.proto\"\xe3\x03\n" +
 	"\x13IntegrationManifest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x05R\aversion\x12!\n" +
@@ -3478,7 +3519,8 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\bkeywords\x18\n" +
 	" \x03(\tR\bkeywords\x12*\n" +
 	"\x05types\x18\v \x03(\v2\x14.reliant.v1.TypeSpecR\x05types\x12(\n" +
-	"\x03mcp\x18\f \x01(\v2\x16.reliant.v1.McpBackendR\x03mcp\"\xcc\x03\n" +
+	"\x03mcp\x18\f \x01(\v2\x16.reliant.v1.McpBackendR\x03mcp\x12\x18\n" +
+	"\afeature\x18\r \x01(\tR\afeature\"\xb3\x04\n" +
 	"\n" +
 	"McpBackend\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1c\n" +
@@ -3491,11 +3533,15 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\x12max_response_bytes\x18\b \x01(\x03R\x10maxResponseBytes\x127\n" +
 	"\bsnapshot\x18\t \x03(\v2\x1b.reliant.v1.McpToolSnapshotR\bsnapshot\x12\x18\n" +
 	"\aconfirm\x18\n" +
-	" \x01(\tR\aconfirm\x1aU\n" +
+	" \x01(\tR\aconfirm\x12\x1d\n" +
+	"\n" +
+	"read_tools\x18\v \x03(\tR\treadTools\x120\n" +
+	"\x11trust_annotations\x18\f \x01(\bH\x00R\x10trustAnnotations\x88\x01\x01\x1aU\n" +
 	"\n" +
 	"ToolsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
-	"\x05value\x18\x02 \x01(\v2\x1b.reliant.v1.McpToolOverrideR\x05value:\x028\x01\"\xac\x03\n" +
+	"\x05value\x18\x02 \x01(\v2\x1b.reliant.v1.McpToolOverrideR\x05value:\x028\x01B\x14\n" +
+	"\x12_trust_annotations\"\xac\x03\n" +
 	"\x0fMcpToolOverride\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\ttool_name\x18\x02 \x01(\tR\btoolName\x12\x1d\n" +
@@ -3922,6 +3968,7 @@ func file_reliant_v1_integration_proto_init() {
 	if File_reliant_v1_integration_proto != nil {
 		return
 	}
+	file_reliant_v1_integration_proto_msgTypes[1].OneofWrappers = []any{}
 	file_reliant_v1_integration_proto_msgTypes[2].OneofWrappers = []any{}
 	file_reliant_v1_integration_proto_msgTypes[3].OneofWrappers = []any{
 		(*McpParamOverride_FromAttachment)(nil),

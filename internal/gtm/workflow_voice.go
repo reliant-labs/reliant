@@ -277,7 +277,7 @@ func voiceItemNote(key string) string {
 // voiceReviewNotes is CEL for the review-notes section appended to a saved
 // item's body, from a CEL list of note lines.
 func voiceReviewNotes(lines string) string {
-	return `'\n\n---\n\n## Review notes (delete this section before it goes out)\n\n' + (` + lines + `).filter(l, l.trim() != '').map(l, '- ' + l.replace('\n', ' ').trim()).join('\n')`
+	return `'\n\n---\n\n` + ReviewNotesHeading + `\n\n' + (` + lines + `).filter(l, l.trim() != '').map(l, '- ' + l.replace('\n', ' ').trim()).join('\n')`
 }
 
 // voiceBannedCheck is CEL for the banned-phrase violations of the CEL

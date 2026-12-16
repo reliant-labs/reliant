@@ -459,6 +459,9 @@ func (t *ToolWrapper[P, O]) RequiresPermission(rctx *rctxpkg.ToolContext, call T
 		if checkErr != nil {
 			return false, checkErr
 		}
+		if checkErr := checkConstraints(t.tool.Name(), checked, t.bindings); checkErr != nil {
+			return false, checkErr
+		}
 		if merged, mergeErr := applyBindingsToInput(checked, resolved); mergeErr == nil {
 			input = merged
 		}
@@ -511,6 +514,12 @@ func (t *ToolWrapper[P, O]) Run(rctx *rctxpkg.ToolContext, call ToolCall) (ToolR
 			return NewTextErrorResponse(errMsg), nil
 		}
 		normalizedInput = repairedInput
+	}
+
+	// A constrained parameter's value is judged on the validated input,
+	// before anything is merged into it.
+	if err := checkConstraints(toolName, normalizedInput, t.bindings); err != nil {
+		return NewTextErrorResponse(err.Error()), nil
 	}
 
 	// Merge bound values AFTER schema validation and BEFORE decoding. After,

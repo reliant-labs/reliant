@@ -81,6 +81,7 @@ const chat = (id: string, activeDaemonId?: string) => ({
 const CHATS = [chat("on-cloud-1", "cloud"), chat("on-cloud-2", "cloud"), chat("unpinned")];
 
 vi.mock("../../../hooks/chat-queries", () => ({
+  useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () => ({
     data: { chats: CHATS, lastUserUpdateSequence: 0, mainWorktrees: [MAIN] },
     isLoading: false,

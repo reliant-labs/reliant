@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -213,7 +214,7 @@ func TestListRuns_ParentChatIDFilterAndFields(t *testing.T) {
 	f.seed(t, "parent", "builtin://agent", db.Active(), now)
 	f.seed(t, "kid", "builtin://agent", db.Active(), now.Add(time.Second))
 	f.seed(t, "stranger", "builtin://agent", db.Active(), now.Add(2*time.Second))
-	_, err := f.repo.CreateTriggerEvent(f.ctx, &core.TriggerEvent{
+	_, err := rowreads.Of(f.repo).CreateTriggerEvent(f.ctx, &core.TriggerEvent{
 		ID: "evt-kid", UserID: f.userID, Kind: core.TriggerEventKindAgentStartRun, DedupeKey: "d-kid",
 		OccurredAt: now, Payload: map[string]any{"parent_chat_id": "parent"},
 		Outcome: core.TriggerEventLaunched, ChatID: ptr.Of("kid"), CreatedAt: now,
@@ -241,7 +242,7 @@ func TestListRuns_BuilderTestsHiddenUnlessFilteredByKind(t *testing.T) {
 	base := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
 	f.seed(t, "real", "wf-a", db.Completed(), base)
 	f.seed(t, "test", "wf-a", db.Completed(), base.Add(time.Minute))
-	_, err := f.repo.CreateTriggerEvent(f.ctx, &core.TriggerEvent{
+	_, err := rowreads.Of(f.repo).CreateTriggerEvent(f.ctx, &core.TriggerEvent{
 		ID: "evt-test", UserID: f.userID, Kind: core.TriggerEventKindBuilderTest, DedupeKey: "test",
 		OccurredAt: base, Outcome: core.TriggerEventLaunched, ChatID: ptr.Of("test"),
 	})
@@ -290,7 +291,7 @@ func TestListRuns_UnlaunchedEventsInterleaveAndPage(t *testing.T) {
 	}))
 	event := func(id string, outcome core.TriggerEventOutcome, at time.Time, chatID *string) {
 		t.Helper()
-		_, err := f.repo.CreateTriggerEvent(f.ctx, &core.TriggerEvent{
+		_, err := rowreads.Of(f.repo).CreateTriggerEvent(f.ctx, &core.TriggerEvent{
 			ID: id, TriggerID: &triggerID, UserID: f.userID, Kind: core.TriggerEventKindSchedule,
 			DedupeKey: id, OccurredAt: at, Outcome: outcome, OutcomeDetail: "detail " + id, ChatID: chatID, CreatedAt: at,
 		})

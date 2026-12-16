@@ -15,18 +15,20 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
 )
 
 // countingRepo counts the reads a workflow resolution makes.
 type countingRepo struct {
-	*db.Repo
+	rowreads.Repo
 	catalogs, drafts, draftBatches atomic.Int64
 }
 
@@ -37,7 +39,7 @@ func (r *countingRepo) GetWorkflowDraftsBySlugs(ctx context.Context, userID stri
 
 func (r *countingRepo) GetProjectMachineWorkflowsJSON(ctx context.Context, projectID, daemonID string) (*string, bool, error) {
 	r.catalogs.Add(1)
-	return r.Repo.GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
+	return catalogreads.Over(r.Repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
 }
 
 func (r *countingRepo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error) {
@@ -95,7 +97,7 @@ func TestListInbox_ReadsEachCatalogOnce(t *testing.T) {
 	}
 	direct := f.list(t, nil)
 
-	counting := &countingRepo{Repo: f.repo}
+	counting := &countingRepo{Repo: rowreads.WithRepo(f.repo)}
 	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(counting)))
 	got := f.list(t, nil)
 	t.Logf("reads: catalogs=%d drafts=%d draft batches=%d", counting.catalogs.Load(), counting.drafts.Load(), counting.draftBatches.Load())
@@ -151,9 +153,9 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 		}))
 	}
 
-	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(noDraftBatchRepo{f.repo})))
+	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(noDraftBatchRepo{rowreads.WithRepo(f.repo)})))
 	alone := f.list(t, nil)
-	counting := &countingRepo{Repo: f.repo}
+	counting := &countingRepo{Repo: rowreads.WithRepo(f.repo)}
 	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(counting)))
 	batched := f.list(t, nil)
 
@@ -165,7 +167,7 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 
 // noDraftBatchRepo is the repository without its batched draft read: the
 // method of that name does not match, so resolution reads each draft alone.
-type noDraftBatchRepo struct{ *db.Repo }
+type noDraftBatchRepo struct{ rowreads.Repo }
 
 func (noDraftBatchRepo) GetWorkflowDraftsBySlugs() {}
 
@@ -196,7 +198,7 @@ func TestPrefetchActivationDraftsIsolatesOwners(t *testing.T) {
 			&core.Trigger{UserID: owner, Workflow: "release"},
 			&core.Trigger{UserID: owner, Workflow: "private"})
 	}
-	counting := &countingRepo{Repo: f.repo}
+	counting := &countingRepo{Repo: rowreads.WithRepo(f.repo)}
 	r := launch.NewRequestResolver(counting)
 	triggers.PrefetchActivationDrafts(member, r, activations, "test")
 	require.EqualValues(t, 2, counting.draftBatches.Load(), "one batch per owner, not per slug")
@@ -242,7 +244,7 @@ func TestPrefetchedDraftsAreAuthorizedPerLookup(t *testing.T) {
 	}))
 
 	for _, prefetchCtx := range []context.Context{member, left} {
-		r := launch.NewRequestResolver(f.repo)
+		r := launch.NewRequestResolver(rowreads.WithRepo(f.repo))
 		require.NoError(t, launch.PrefetchWorkflowDrafts(prefetchCtx, r, f.userID, []string{"release"}))
 		for _, c := range []struct {
 			ctx     context.Context

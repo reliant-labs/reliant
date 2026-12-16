@@ -385,7 +385,25 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		UtmTagging:          enumOut[pb.GtmUtmTagging](i.UTMTagging, pb.GtmUtmTagging_value),
 		TaggedLinks:         count32(i.TaggedLinks),
 		LinkNote:            i.LinkNote,
+		UnfinishedMarkers:   unfinishedMarkersOut(i.UnfinishedMarkers),
 	}
+}
+
+// unfinishedMarkersOut is nil for none.
+func unfinishedMarkersOut(ms []gtmsvc.UnfinishedMarker) []*pb.GtmUnfinishedMarker {
+	if len(ms) == 0 {
+		return nil
+	}
+	out := make([]*pb.GtmUnfinishedMarker, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, &pb.GtmUnfinishedMarker{
+			Kind:  enumOut[pb.GtmUnfinishedMarkerKind](m.Kind, pb.GtmUnfinishedMarkerKind_value),
+			Field: m.Field,
+			Line:  count32(m.Line),
+			Text:  m.Text,
+		})
+	}
+	return out
 }
 
 // publicationOut is nil for nil (an item with none, or a list's).

@@ -397,3 +397,103 @@ func TestBinding_NonBindableToolsDegradeGracefully(t *testing.T) {
 		})
 	}
 }
+
+// A constrained parameter (`{one_of: [...]}` in tools_config.tools) is the
+// model's to set, so it stays in the schema — as an enum of the allowed
+// values, and required, so an unset one cannot fall to a default outside the
+// list. Bound parameters beside it are still hidden.
+func TestBinding_ConstrainedParamIsShownAsARequiredEnum(t *testing.T) {
+	wrapper, _ := newBindingWrapper(t)
+	bound, err := BindTool(wrapper, Bindings{
+		"endpoint": OneOfBinding([]any{"staging", "canary"}),
+		"limit":    LiteralBinding(float64(5)),
+	})
+	require.NoError(t, err)
+
+	schema := bound.ParamSchema()
+	assert.ElementsMatch(t, []string{"query", "endpoint"}, schemaPropertyNames(t, bound), "the constrained param stays; the bound one goes")
+	prop, ok := schema.Properties.Get("endpoint")
+	require.True(t, ok)
+	assert.Equal(t, []any{"staging", "canary"}, prop.Enum)
+	assert.ElementsMatch(t, []string{"query", "endpoint"}, schema.Required)
+
+	shared, _ := wrapper.ParamSchema().Properties.Get("endpoint")
+	assert.Empty(t, shared.Enum, "constraining must not mutate the shared tool instance")
+}
+
+// The refusal: a value outside the list, or none, never runs, on the bound
+// tool's own Run and in ApplyBindings (execute_tools' half, on the server).
+func TestBinding_ConstrainedParamOutsideTheListIsRefused(t *testing.T) {
+	wrapper, inner := newBindingWrapper(t)
+	bindings := Bindings{"endpoint": OneOfBinding([]any{"staging", "canary"})}
+	bound, err := BindTool(wrapper, bindings)
+	require.NoError(t, err)
+
+	ok := runBindingTool(t, bound, `{"query":"q","endpoint":"canary"}`)
+	require.False(t, ok.IsError, ok.Content)
+	assert.Equal(t, "canary", inner.got.Endpoint, "an allowed value is the model's, passed through")
+
+	for name, input := range map[string]string{
+		"outside the list": `{"query":"q","endpoint":"prod"}`,
+		"unset":            `{"query":"q"}`,
+		"wrong type":       `{"query":"q","endpoint":7}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := inner.calls
+			resp := runBindingTool(t, bound, input)
+			assert.True(t, resp.IsError)
+			assert.Equal(t, calls, inner.calls, "the tool must not run")
+
+			_, err := ApplyBindings("binding_test_tool", input, bindings)
+			var refused *ConstrainedParamError
+			require.ErrorAs(t, err, &refused)
+			assert.Equal(t, "endpoint", refused.Param)
+			assert.Contains(t, err.Error(), `must be one of: "staging", "canary"`)
+			assert.Contains(t, err.Error(), "not run")
+		})
+	}
+
+	merged, err := ApplyBindings("binding_test_tool", `{"query":"q","endpoint":"staging"}`, bindings)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"query":"q","endpoint":"staging"}`, merged, "an allowed value is left as it is: nothing is merged")
+
+	_, err = ApplyBindings("binding_test_tool", `not json`, bindings)
+	require.Error(t, err, "input that is not an object has no value to check: refused")
+
+	_, err = ApplyBindings("binding_test_tool", `{"query":"q","endpoint":"staging"}`, Bindings{"endpoint": OneOfBinding(nil)})
+	require.Error(t, err, "an empty list admits nothing")
+}
+
+// Numbers compare as JSON values (3 and 3.0 are one), and a constraint beside
+// a fixed binding leaves the fixed one's rules as they were.
+func TestApplyBindings_ConstraintBesideABoundValue(t *testing.T) {
+	bindings := Bindings{"limit": OneOfBinding([]any{float64(10), float64(20)}), "endpoint": LiteralBinding("prod")}
+
+	merged, err := ApplyBindings("binding_test_tool", `{"query":"q","limit":20}`, bindings)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"query":"q","limit":20,"endpoint":"prod"}`, merged)
+
+	_, err = ApplyBindings("binding_test_tool", `{"query":"q","limit":20,"endpoint":"x"}`, bindings)
+	var conflict *BoundParamSetError
+	require.ErrorAs(t, err, &conflict, "the fixed parameter's own rule still refuses an override")
+
+	_, err = ApplyBindings("binding_test_tool", `{"query":"q","limit":30}`, bindings)
+	var refused *ConstrainedParamError
+	require.ErrorAs(t, err, &refused)
+}
+
+func TestOneOfFromValue(t *testing.T) {
+	values, ok := OneOfFromValue(map[string]any{"one_of": []any{"a", "b"}})
+	require.True(t, ok)
+	assert.Equal(t, []any{"a", "b"}, values)
+
+	for name, v := range map[string]any{
+		"a string":               "a",
+		"a list":                 []any{"a"},
+		"another key beside":     map[string]any{"one_of": []any{"a"}, "x": 1},
+		"one_of that is no list": map[string]any{"one_of": "a"},
+	} {
+		_, ok := OneOfFromValue(v)
+		assert.False(t, ok, "%s is a literal, as before", name)
+	}
+}

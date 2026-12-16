@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
@@ -32,6 +33,7 @@ import (
 // back.
 type wholeConfigRowReads struct {
 	*db.Repo
+	catalogreads.Catalog
 	rowreads.Reads
 
 	mu      sync.Mutex
@@ -64,7 +66,7 @@ func bigSkillsJSON() *string {
 // the whole record to get it.
 func TestDaemonConfigSync_StalenessCheckReadsOnlyPushedAt(t *testing.T) {
 	repo := db.NewTestRepo(t)
-	spy := &wholeConfigRowReads{Repo: repo, Reads: rowreads.Of(repo)}
+	spy := &wholeConfigRowReads{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo)}
 	svc := newTestService(spy)
 	defer svc.Close()
 	ctx := context.Background()
@@ -173,21 +175,21 @@ func TestDaemonConfigSync_SecondMachineDoesNotEraseTheFirstsWorkflows(t *testing
 		ProjectPath: projectPath, DaemonTimestampUnixMs: 2000,
 	}, true))
 
-	workflowsJSON, err := repo.GetProjectWorkflowsJSON(ctx, projectID)
+	workflowsJSON, err := catalogreads.Over(repo.ORM()).GetProjectWorkflowsJSON(ctx, projectID)
 	require.NoError(t, err)
 	workflows, err := cfgpkg.ParseStoredWorkflows(workflowsJSON)
 	require.NoError(t, err)
 	require.Len(t, workflows, 1)
 	require.Equal(t, "control-plane/.reliant/workflows/release.yaml", workflows[0].RelativePath)
 
-	presetsJSON, err := repo.GetProjectPresetsJSON(ctx, projectID)
+	presetsJSON, err := catalogreads.Over(repo.ORM()).GetProjectPresetsJSON(ctx, projectID)
 	require.NoError(t, err)
 	presets, err := cfgpkg.ParseStoredPresets(presetsJSON)
 	require.NoError(t, err)
 	require.Len(t, presets, 1)
 	require.Equal(t, "control-plane/.reliant/presets/implementer.yaml", presets[0].RelativePath, "a nested preset keeps its path")
 
-	cicd, synced, err := repo.GetProjectMachineWorkflowsJSON(ctx, projectID, conns["cicd"].daemonID)
+	cicd, synced, err := catalogreads.Over(repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, projectID, conns["cicd"].daemonID)
 	require.NoError(t, err)
 	require.True(t, synced)
 	require.Nil(t, cicd, "cicd's own catalog is what it sent: nothing")

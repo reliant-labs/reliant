@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
@@ -26,6 +27,7 @@ import (
 // countingRepo counts the reads a workflow resolution makes.
 type countingRepo struct {
 	*db.Repo
+	catalogreads.Catalog
 	rowreads.Reads
 	catalogs, drafts, draftBatches atomic.Int64
 }
@@ -37,7 +39,7 @@ func (r *countingRepo) GetWorkflowDraftsBySlugs(ctx context.Context, userID stri
 
 func (r *countingRepo) GetProjectMachineWorkflowsJSON(ctx context.Context, projectID, daemonID string) (*string, bool, error) {
 	r.catalogs.Add(1)
-	return r.Repo.GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
+	return catalogreads.Over(r.Repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
 }
 
 func (r *countingRepo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error) {
@@ -104,7 +106,7 @@ func TestListTriggersReadsEachCatalogOnce(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now,
 	}))
 
-	counting := &countingRepo{Repo: env.repo, Reads: rowreads.Of(env.repo)}
+	counting := &countingRepo{Repo: env.repo, Catalog: catalogreads.Over(env.repo.ORM()), Reads: rowreads.Of(env.repo)}
 	env.configure(t, func(d *Deps) { d.Repo = counting })
 
 	resp, err := env.svc.ListTriggers(env.ctx, connect.NewRequest(&reliantv1.ListTriggersRequest{ProjectId: &env.projectID}))

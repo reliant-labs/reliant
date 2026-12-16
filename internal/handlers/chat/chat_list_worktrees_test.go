@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
@@ -167,6 +168,7 @@ func TestListChats_DoesNotLeakAnotherUsersMainWorktree(t *testing.T) {
 // chat list makes.
 type projectReadCounter struct {
 	*db.Repo
+	catalogreads.Catalog
 	rowreads.Reads
 	gets, lists atomic.Int32
 }
@@ -191,7 +193,7 @@ func TestListChats_ReadsTheMainWorkspacesProjectsInOneQuery(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
-	counter := &projectReadCounter{Repo: repo, Reads: rowreads.Of(repo)}
+	counter := &projectReadCounter{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo)}
 	svc := &Service{deps: Deps{Repo: counter, Chats: chataccesstest.For(counter), Projects: projectaccesstest.For(counter)}}
 
 	const projects = 12

@@ -39,6 +39,9 @@ func (v Viewer) String() string {
 // (authz.WithViewerReads, internal/authz shareGuard.viewerReadSites); every
 // other rpc gives a viewer exactly what it gives an outsider.
 var Matrix = map[string]Viewer{
+	// Wait reads are not available yet: all callers receive Unimplemented.
+	"reliant.v1.WaitService/ListWaits": AsOutsider,
+
 	// The transcript, its run and its plan: the read-only chat.
 	"reliant.v1.ChatService/GetChat":               Answered,
 	"reliant.v1.ChatService/ListMessages":          Answered,
@@ -132,6 +135,7 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.FileSystemService/GetFilePreview":           AsOutsider,
 	"reliant.v1.FileSystemService/GetFilePreviewInfo":       AsOutsider,
 	"reliant.v1.FileSystemService/GetFileTree":              AsOutsider,
+	"reliant.v1.FileSystemService/ListFilePaths":            AsOutsider,
 	"reliant.v1.FileSystemService/ListMachineDirectory":     AsOutsider,
 	"reliant.v1.FileSystemService/ReplaceInFiles":           AsOutsider,
 	"reliant.v1.FileSystemService/SaveFileContent":          AsOutsider,
