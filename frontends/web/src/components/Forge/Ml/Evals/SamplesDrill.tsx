@@ -66,7 +66,7 @@ function SampleDetail({ sample, judged, candidate, baseline, onClose }: { sample
 export function SamplesDrill({ run, baseline, task, suite }: { run: MlEvalRun; baseline: MlEvalRun | undefined; task: string; suite: MlEvalSuite | undefined }) {
   const [search, setSearch] = useMlSearch();
   const filter = sampleFilterOf(search.filter);
-  const slice = search.group;
+  const slice = search.slice;
   const meta = suite?.tasks.find((t) => t.key === task);
   const samples = useMl("listMlEvalSamples", {
     evalRunId: run.id,
@@ -136,7 +136,7 @@ export function SamplesDrill({ run, baseline, task, suite }: { run: MlEvalRun; b
               </dl>
 
               <div className="px-4">
-                <FilterBar label="Samples" active={(filter !== "all" ? 1 : 0) + (slice ? 1 : 0)} onClear={() => setSearch({ filter: undefined, group: undefined, sel: undefined })} testId="ml-eval-samples-filters">
+                <FilterBar label="Samples" active={(filter !== "all" ? 1 : 0) + (slice ? 1 : 0)} onClear={() => setSearch({ filter: undefined, slice: undefined, sel: undefined })} testId="ml-eval-samples-filters">
                   <FilterMenu
                     label="Show"
                     value={filter === "all" ? undefined : filter}
@@ -148,7 +148,7 @@ export function SamplesDrill({ run, baseline, task, suite }: { run: MlEvalRun; b
                     onChange={(v) => setSearch({ filter: v, sel: undefined })}
                     testId="ml-eval-samples-filter"
                   />
-                  {slices.length > 0 && <FilterMenu label="Slice" value={slice} options={slices.map((s) => ({ value: s, label: s }))} onChange={(v) => setSearch({ group: v, sel: undefined })} testId="ml-eval-samples-slice" />}
+                  {slices.length > 0 && <FilterMenu label="Slice" value={slice} options={slices.map((s) => ({ value: s, label: s }))} onChange={(v) => setSearch({ slice: v, sel: undefined })} testId="ml-eval-samples-slice" />}
                 </FilterBar>
               </div>
 

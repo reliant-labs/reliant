@@ -27,12 +27,27 @@ export const ONE_APP = groupWorldPack();
 export const SPLIT = groupWorldPack({ split: true });
 const PROJECT = { ...shopProject(), id: groupWorldProjectId("shop") };
 
-/** The shell's scope from the URL, published as the app's shell does (Layout/sidebar/shellProject.ts). */
+/**
+ * The shell's scope from the URL, published as the app's shell does (Layout/sidebar/shellProject.ts), and
+ * the console's URL (its memory history) for a test to read: harnessUrl().
+ */
 function ScopeFrame({ children }: { children: ReactNode }) {
-  const { pathname, search } = useRouterState({ select: (state) => ({ pathname: state.location.pathname, search: state.location.search as Record<string, unknown> }) });
+  const { pathname, search, href } = useRouterState({ select: (state) => ({ pathname: state.location.pathname, search: state.location.search as Record<string, unknown>, href: state.location.href }) });
   const shell = useShellProject(pathname, search);
   usePublishShellScope(shell, search);
-  return <>{children}</>;
+  return (
+    <>
+      <output hidden data-testid="harness-url">
+        {href}
+      </output>
+      {children}
+    </>
+  );
+}
+
+/** The console's current URL as a URL (its query in `searchParams`). */
+export function harnessUrl(): URL {
+  return new URL(document.querySelector('[data-testid="harness-url"]')?.textContent ?? "/", "http://harness.invalid");
 }
 
 /** Test ids only the rejected blended pages drew (reliant#4553). None may appear. */

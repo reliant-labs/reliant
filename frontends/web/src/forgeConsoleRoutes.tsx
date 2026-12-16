@@ -62,11 +62,12 @@
  * route types (the pages read params without a route id).
  */
 
-import { createRoute, redirect, retainSearchParams, type AnyRoute, type RouteComponent } from '@tanstack/react-router'
+import { createRoute, redirect, retainSearchParams, type AnyRoute, type ParsedLocation, type RouteComponent } from '@tanstack/react-router'
 
 import { usagePath } from './lib/paths'
 import { inOrgOfPath } from './lib/paths/org'
 import { memberOnly } from './lib/routeOrg'
+import { dashboardsLegacyGroupKey, legacyGroupMiddleware, legacyGroupSearch, mlLegacyGroupKey } from './lib/urlState/legacyGroupKey'
 
 import { isAnalyticsTab, isAuthTab, isMlView, isObsNavView, isSiteInsightsView, ML_VIEWS, mlViewOf, OBS_NAV_VIEWS, orgUsagePath, SITE_INSIGHTS_SEGMENT, SPEED_INSIGHTS_SEGMENT } from './components/Forge/Console/paths'
 import {
@@ -261,11 +262,19 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
       throw redirect({ href: `${location.pathname.replace(/\/?$/, `/${ML_VIEWS[0]}`)}${location.searchStr}`, replace: true })
     }),
   })
+  // An old ML link's `?group=` (a list's grouping, an eval run's slice) moves to `groupBy` / `slice`:
+  // `group` is the shell's project group (lib/urlState/legacyGroupKey.ts).
+  const mlLegacyGroup = (location: ParsedLocation) => {
+    const search = legacyGroupSearch(location.search, mlLegacyGroupKey(location.pathname))
+    if (search) throw redirect({ to: location.pathname as never, search: search as never, replace: true })
+  }
   const orgMlRoute = createRoute({
     getParentRoute: () => orgLayoutRoute,
     path: (inOrg ? '/ml/$view' : '/forge/ml/$view') as '/forge/ml/$view',
     validateSearch: forgeOrgMlSearchSchema,
+    search: { middlewares: [legacyGroupMiddleware(mlLegacyGroupKey()) as never] },
     beforeLoad: memberOnly<{ view: string }>(({ params, location }) => {
+      mlLegacyGroup(location)
       if (isMlView(params.view)) return
       throw mlViewRedirect(location.pathname, location.searchStr, params.view, 1)
     }),
@@ -275,7 +284,9 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     getParentRoute: () => orgLayoutRoute,
     path: (inOrg ? '/ml/$view/$' : '/forge/ml/$view/$') as '/forge/ml/$view/$',
     validateSearch: forgeOrgMlSearchSchema,
+    search: { middlewares: [legacyGroupMiddleware(mlLegacyGroupKey()) as never] },
     beforeLoad: memberOnly<{ view: string; _splat?: string }>(({ params, location }) => {
+      mlLegacyGroup(location)
       if (isMlView(params.view)) return
       const depth = 1 + (params._splat ?? '').split('/').filter(Boolean).length
       throw mlViewRedirect(location.pathname, location.searchStr, params.view, depth)
@@ -371,6 +382,12 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     getParentRoute: () => consoleRoute,
     path: 'observability/dashboards',
     validateSearch: forgeConsoleDashboardsSearchSchema,
+    search: { middlewares: [legacyGroupMiddleware(dashboardsLegacyGroupKey) as never] },
+    // An old link's section filter, `?group=services`, moves to `section` (lib/urlState/legacyGroupKey.ts).
+    beforeLoad: memberOnly(({ location }) => {
+      const search = legacyGroupSearch(location.search, dashboardsLegacyGroupKey)
+      if (search) throw redirect({ to: location.pathname as never, search: search as never, replace: true })
+    }),
     component: components.dashboards,
   })
   // A kind that is neither release nor workspace (a hand-edited URL) lands on the index.

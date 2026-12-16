@@ -72,7 +72,7 @@ export function applyRunFilter(search: RunsSearch, patch: Partial<RunsSearch>): 
  * the area's `project` param — because they are not filters on WHICH runs.
  */
 export function clearRunFilters(search: RunsSearch): RunsSearch {
-  return compactRunsSearch({ allProjects: search.allProjects, group: search.group, project: search.project });
+  return compactRunsSearch({ allProjects: search.allProjects, groupRepeats: search.groupRepeats, project: search.project });
 }
 
 /** Drop empty values so the URL only names what narrows the list. */

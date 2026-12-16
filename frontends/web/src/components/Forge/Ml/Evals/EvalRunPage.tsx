@@ -148,7 +148,7 @@ export function EvalRunPage({ id }: { id: string }) {
                   rows={results}
                   rowKey={(x) => x.key}
                   selected={search.task}
-                  onRowClick={(x) => setSearch({ task: x.key, sel: undefined, filter: undefined, group: undefined }, { push: true })}
+                  onRowClick={(x) => setSearch({ task: x.key, sel: undefined, filter: undefined, slice: undefined }, { push: true })}
                   columns={[
                     { key: "task", header: "Task", render: (x) => <span className="text-ink">{taskTitle(x.task, x.key)}</span> },
                     { key: "metric", header: "Metric", render: (x) => <span className="text-meta text-ink-muted">{x.metric}</span> },
@@ -187,7 +187,7 @@ export function EvalRunPage({ id }: { id: string }) {
                     testId="ml-eval-run-slices-table"
                     rows={slices}
                     rowKey={(s) => `${s.task}:${s.slice}`}
-                    onRowClick={(s) => setSearch({ task: s.task, group: s.slice, sel: undefined }, { push: true })}
+                    onRowClick={(s) => setSearch({ task: s.task, slice: s.slice, sel: undefined }, { push: true })}
                     empty={<EmptyNote>{search.task ? "This task reports no slices." : "No task reports slices."}</EmptyNote>}
                     columns={[
                       ...(search.task ? [] : [{ key: "task", header: "Task", render: (s: (typeof slices)[number]) => <span className="text-ink-muted">{suite?.tasks.find((t) => t.key === s.task)?.name ?? s.task}</span> }]),

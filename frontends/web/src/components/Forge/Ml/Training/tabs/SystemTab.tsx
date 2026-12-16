@@ -83,7 +83,7 @@ export function SystemTab({ scope }: { scope: RunScope }) {
   const [search, setSearch] = useMlSearch();
   const attempt = attemptOfScope(scope);
   const subject = attemptSubjectOf(scope);
-  const view = search.group === "nodes" ? "nodes" : "ranks";
+  const view = search.groupBy === "nodes" ? "nodes" : "ranks";
   if (!attempt || !subject || !scope.phase) {
     return (
       <div data-testid="ml-run-system">
@@ -99,10 +99,10 @@ export function SystemTab({ scope }: { scope: RunScope }) {
         testId="ml-system-controls"
         trailing={<span className="text-meta text-ink-muted">{scope.phase.key} attempt {attempt.n} · {attempt.worldSize || attempt.ranks.length} GPUs on {attempt.nodeIds.length} nodes</span>}
       >
-        <FilterChip on={view === "ranks"} onClick={() => setSearch({ group: undefined })} testId="ml-system-view-ranks">
+        <FilterChip on={view === "ranks"} onClick={() => setSearch({ groupBy: undefined })} testId="ml-system-view-ranks">
           Ranks
         </FilterChip>
-        <FilterChip on={view === "nodes"} onClick={() => setSearch({ group: "nodes" })} testId="ml-system-view-nodes">
+        <FilterChip on={view === "nodes"} onClick={() => setSearch({ groupBy: "nodes" })} testId="ml-system-view-nodes">
           Nodes
         </FilterChip>
         {scope.rank !== null && (

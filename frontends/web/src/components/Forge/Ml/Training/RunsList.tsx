@@ -66,7 +66,7 @@ function RunsListBody({ runs, experiments }: { runs: readonly MlRun[]; experimen
   const picked = tray.runs.map((r) => r.id);
   const kpis = useMemo(() => listKpis(runs, now), [runs, now]);
   const shown = useMemo(() => filterRuns(runs, search.filter, search.q), [runs, search.filter, search.q]);
-  const groups = useMemo(() => groupRuns(shown, experiments, search.group), [shown, experiments, search.group]);
+  const groups = useMemo(() => groupRuns(shown, experiments, search.groupBy), [shown, experiments, search.groupBy]);
   const toggle = (id: string) => {
     const run = runs.find((r) => r.id === id);
     if (run) tray.toggle({ id: run.id, name: run.name });
@@ -94,7 +94,7 @@ function RunsListBody({ runs, experiments }: { runs: readonly MlRun[]; experimen
         testId="ml-runs-filters"
         trailing={
           <>
-            <FilterChip on={search.group === "experiment"} onClick={() => setSearch({ group: search.group === "experiment" ? undefined : "experiment" })} testId="ml-runs-group">
+            <FilterChip on={search.groupBy === "experiment"} onClick={() => setSearch({ groupBy: search.groupBy === "experiment" ? undefined : "experiment" })} testId="ml-runs-group">
               Group by experiment
             </FilterChip>
           </>
@@ -120,7 +120,7 @@ function RunsListBody({ runs, experiments }: { runs: readonly MlRun[]; experimen
         <MlTable
           rows={board}
           rowKey={(r) => r.experiment.id}
-          rowHref={(r) => mlHref("runs", [], { filter: r.experiment.id, group: "experiment" })}
+          rowHref={(r) => mlHref("runs", [], { filter: r.experiment.id, groupBy: "experiment" })}
           columns={[
             { key: "name", header: "Experiment", render: (r) => <SubjectLink subject={{ kind: MlSubjectKind.EXPERIMENT, id: r.experiment.id, label: r.experiment.name }} /> },
             { key: "owner", header: "Owner", render: (r) => <span className="text-ink-muted">{r.experiment.owner}</span> },

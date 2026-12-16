@@ -73,7 +73,7 @@ export function RunFilters({ triggerName, parentTitle }: RunFiltersProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the URL drives this
   }, [search.q]);
 
-  const groupRepeats = search.group !== false;
+  const groupRepeats = search.groupRepeats !== false;
 
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter runs">
@@ -135,7 +135,7 @@ export function RunFilters({ triggerName, parentTitle }: RunFiltersProps) {
         <input
           type="checkbox"
           checked={groupRepeats}
-          onChange={(event) => update({ group: event.target.checked ? undefined : false })}
+          onChange={(event) => update({ groupRepeats: event.target.checked ? undefined : false })}
           className="h-3.5 w-3.5 rounded border-border accent-primary"
         />
         Group repeats

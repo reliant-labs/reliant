@@ -24,6 +24,8 @@ import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, retainSearchParams, RouterProvider, useNavigate, useRouterState } from "@tanstack/react-router";
 
 import { createForgeConsoleRoutes } from "@/forgeConsoleRoutes";
+import { lazyRoute } from "@/lib/lazyRoute";
+import { createWorkflowsAreaRoutes } from "@/workflowsAreaRoutes";
 import { latency, logged } from "@/fixtures/overlay";
 import { FixturePreview, type FixtureServeOptions } from "@/fixtures/preview";
 import { SHOP_SERVE } from "@/fixtures/shop";
@@ -140,9 +142,22 @@ function buildRouter(path: string, Frame: ComponentType<{ children: ReactNode }>
     legacyDomains: LegacyDomainsRoute,
     legacyCommand: LegacyCommandRoute,
   });
+  // The Workflows area (Workflows and Runs), the app's own definitions, so a shell scope can be shown on it too.
+  const workflows = createWorkflowsAreaRoutes(
+    () => authenticated,
+    {
+      layout: lazyRoute(() => import("@/components/workflows/WorkflowsShell"), "WorkflowsLayout"),
+      library: lazyRoute(() => import("@/components/workflows/list/WorkflowsListPage"), "WorkflowsListPage"),
+      workflowDetail: lazyRoute(() => import("@/components/workflows/detail/WorkflowDetailPage"), "WorkflowDetailPage"),
+      runs: lazyRoute(() => import("@/components/runs/RunsPage"), "RunsPage"),
+      runDetail: lazyRoute(() => import("@/components/runs/RunDetailPage"), "RunDetailPage"),
+      automationRedirect: () => null,
+    },
+    { retiredPaths: false }
+  );
   const home = createRoute({ getParentRoute: () => root, path: "/", component: () => <p className="p-6">Closed.</p> });
   return createRouter({
-    routeTree: root.addChildren([authenticated.addChildren([forge]), home]),
+    routeTree: root.addChildren([authenticated.addChildren([forge, ...workflows]), home]),
     history: createMemoryHistory({ initialEntries: [path] }),
   });
 }

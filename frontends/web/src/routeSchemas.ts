@@ -1183,8 +1183,14 @@ export const forgeOrgMlSearchSchema = z.object({
   suite: z.string().optional().catch(undefined),
   baseline: z.string().optional().catch(undefined),
   task: z.string().optional().catch(undefined),
-  /** List grouping and filters: "category", "experiment", a state, a search. */
-  group: z.string().optional().catch(undefined),
+  /**
+   * A list's grouping ("experiment", "severity", "none"; a run's system tab: "nodes"). Not `group`:
+   * that key is the shell's project group (PROJECTS_CARRIED); an old `?group=` moves here (lib/urlState/legacyGroupKey.ts).
+   */
+  groupBy: z.string().optional().catch(undefined),
+  /** An eval run's sample slice (once `?group=`, as groupBy). */
+  slice: z.string().optional().catch(undefined),
+  /** A list's filters: a state, an experiment id. */
   filter: z.string().optional().catch(undefined),
   q: z.string().optional().catch(undefined),
 });
@@ -1408,8 +1414,11 @@ export const runsSearchSchema = z.object({
   q: z.string().optional().catch(undefined),
   /** The area's scope (workflowsAreaSearchSchema): every project, not the current one. */
   allProjects: z.boolean().optional().catch(undefined),
-  /** False turns off grouping of repeated automation runs (on by default). */
-  group: z.boolean().optional().catch(undefined),
+  /**
+   * False turns off grouping of repeated automation runs (on by default). Not `group`: that key is the shell's
+   * project group (PROJECTS_CARRIED); an old `?group=false` moves here (lib/urlState/legacyGroupKey.ts).
+   */
+  groupRepeats: z.boolean().optional().catch(undefined),
   /**
    * Only the runs an agent started from this chat (decision 4: they are not in
    * the sidebar; the parent chat's header links here). Spans every project

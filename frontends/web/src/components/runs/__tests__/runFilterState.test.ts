@@ -57,7 +57,7 @@ describe("runFilterState", () => {
 
   it("an active filter is anything but the defaults and view settings", () => {
     expect(hasActiveRunFilters({})).toBe(false);
-    expect(hasActiveRunFilters({ range: "24h", allProjects: true, group: false, project: "p" })).toBe(false);
+    expect(hasActiveRunFilters({ range: "24h", allProjects: true, groupRepeats: false, project: "p" })).toBe(false);
     expect(hasActiveRunFilters({ range: "7d" })).toBe(true);
     expect(hasActiveRunFilters({ workflow: ["builtin://agent"] })).toBe(true);
   });
@@ -73,9 +73,9 @@ describe("runFilterState", () => {
         trigger: "t",
         parent: "c",
         allProjects: true,
-        group: false,
+        groupRepeats: false,
         project: "p",
       }),
-    ).toEqual({ allProjects: true, group: false, project: "p" });
+    ).toEqual({ allProjects: true, groupRepeats: false, project: "p" });
   });
 });

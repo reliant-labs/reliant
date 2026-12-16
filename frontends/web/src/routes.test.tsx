@@ -265,7 +265,7 @@ describe('routes: /runs search params', () => {
         range: '7d',
         q: 'nightly',
         allProjects: true,
-        group: false,
+        groupRepeats: false,
       }),
     ).toEqual({
       state: ['failed', 'needs_you'],
@@ -275,7 +275,7 @@ describe('routes: /runs search params', () => {
       range: '7d',
       q: 'nightly',
       allProjects: true,
-      group: false,
+      groupRepeats: false,
     })
     // A stale or hand-edited link must not take the page down.
     expect(runsSearchSchema.parse({ state: ['bogus', 'failed'], range: 'forever' })).toEqual({

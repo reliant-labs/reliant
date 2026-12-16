@@ -60,7 +60,7 @@ export function MlRecommendationsView({ sub: _sub }: { sub: readonly string[] })
 }
 
 function Inbox({ data, filters, search, setSearch }: { data: ListMlFindingsResponse; filters: RecFilters; search: ReturnType<typeof useMlSearch>[0]; setSearch: ReturnType<typeof useMlSearch>[1] }) {
-  const group = parseGroup(search.group);
+  const group = parseGroup(search.groupBy);
   const kpis = inboxKpis(data.findings, data.coverageRatio);
   const meId = useCurrentIssueUser().data?.id;
   const name = usePersonName();
@@ -106,7 +106,7 @@ function Inbox({ data, filters, search, setSearch }: { data: ListMlFindingsRespo
                 { value: "severity", label: "Severity" },
                 { value: "none", label: "None" },
               ]}
-              onChange={(v) => setSearch({ group: v && v !== "category" ? v : undefined })}
+              onChange={(v) => setSearch({ groupBy: v && v !== "category" ? v : undefined })}
               testId="ml-recs-group"
             />
             <FilterMenu

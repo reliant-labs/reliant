@@ -103,10 +103,10 @@ describe("RunFilters", () => {
     await waitFor(() => expect(router.state.location.search).toEqual({}));
   });
 
-  it("Group repeats writes group=false when turned off", async () => {
+  it("Group repeats writes groupRepeats=false when turned off", async () => {
     const user = userEvent.setup();
     const { router } = renderFilters();
     await user.click(await screen.findByRole("checkbox", { name: "Group repeats" }));
-    await waitFor(() => expect(router.state.location.search).toMatchObject({ group: false }));
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ groupRepeats: false }));
   });
 });

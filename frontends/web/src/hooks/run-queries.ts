@@ -226,7 +226,7 @@ const RANGE_MS: Record<Exclude<RunRangeKey, "all">, number> = {
 export const DEFAULT_RUN_RANGE: RunRangeKey = "24h";
 
 /** The search-param filters plus the resolved project (decision 10). */
-export type RunListFilters = Omit<RunsSearch, "allProjects" | "group" | "parent" | "project"> & {
+export type RunListFilters = Omit<RunsSearch, "allProjects" | "groupRepeats" | "parent" | "project"> & {
   /** Only runs an agent started from this chat (`?parent=`). */
   parentChatId?: string;
   /** Set to scope to one project; unset (and no projectIds) lists every project. */

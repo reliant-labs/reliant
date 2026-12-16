@@ -25,6 +25,7 @@ import { librarySearchSchema, runsSearchSchema, workflowsAreaSearchSchema } from
 import { workflowLibraryPath } from '@/lib/paths'
 import { inOrgOfPath } from '@/lib/paths/org'
 import { memberOnly } from '@/lib/routeOrg'
+import { legacyGroupMiddleware, legacyGroupSearch, runsLegacyGroupKey } from '@/lib/urlState/legacyGroupKey'
 
 export interface WorkflowsAreaComponents {
   layout: RouteComponent
@@ -100,6 +101,13 @@ export function createWorkflowsAreaRoutes<TParent extends AnyRoute>(
     getParentRoute: () => layoutRoute,
     path: '/workflows/runs',
     validateSearch: runsSearchSchema,
+    search: { middlewares: [legacyGroupMiddleware(runsLegacyGroupKey) as never] },
+    // An old link's `?group=false` (repeats not grouped) moves to `groupRepeats`: `group` is the
+    // shell's project group (lib/urlState/legacyGroupKey.ts).
+    beforeLoad: memberOnly(({ location }) => {
+      const search = legacyGroupSearch(location.search, runsLegacyGroupKey)
+      if (search) throw redirect({ to: location.pathname as never, search: search as never, replace: true })
+    }),
     component: components.runs,
   })
 

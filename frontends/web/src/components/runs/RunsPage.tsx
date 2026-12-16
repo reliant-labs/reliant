@@ -77,7 +77,7 @@ export function RunsView() {
     () => (scopeProjectId ? undefined : new Map(projects.map((p) => [p.id, p.name]))),
     [projects, scopeProjectId],
   );
-  const groupRepeats = search.group !== false;
+  const groupRepeats = search.groupRepeats !== false;
   const filtered = hasActiveRunFilters(search);
 
   return (

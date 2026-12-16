@@ -92,7 +92,7 @@ export function subjectHref(subject: Pick<MlSubject, "kind" | "id"> & { label?: 
     case MlSubjectKind.DEVICE:
       return mlHref("fleet", ["gpus", id]);
     case MlSubjectKind.EXPERIMENT:
-      return mlHref("runs", [], { group: "experiment", filter: id });
+      return mlHref("runs", [], { groupBy: "experiment", filter: id });
     case MlSubjectKind.RUN:
       return mlHref("runs", [subject.label && !subject.label.includes(" ") ? subject.label : id]);
     case MlSubjectKind.PHASE: {
