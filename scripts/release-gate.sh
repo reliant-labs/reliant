@@ -404,10 +404,11 @@ cmd_run() {
   # PASS answers both a full and a hotfix run; a hotfix PASS answers only a
   # hotfix run on the same base (whose greenness was checked just above), never
   # a full run, which then runs the whole gate rather than reporting the narrow
-  # one as green.
+  # one as green. Race runs always execute: existing records do not certify
+  # race coverage, and main normally already has a non-race PASS by nightfall.
   local rkind
   rkind=$(kind_of "$sha")
-  if [ "$force" = 0 ] && [ -z "${RG_ONLY:-}" ] && [ "$(result_of "$sha")" = PASS ] \
+  if [ "$force" = 0 ] && [ -z "${RG_RACE:-}" ] && [ -z "${RG_ONLY:-}" ] && [ "$(result_of "$sha")" = PASS ] \
     && { [ "$rkind" != hotfix ] || { [ -n "$hbase" ] && [ "$(record_of "$sha" | jq -r '.base // empty' | tail -1)" = "$hbase" ]; }; }; then
     echo "release-gate: $(git rev-parse --short "$sha") already has a green record (--force re-runs it)"; return 0
   fi

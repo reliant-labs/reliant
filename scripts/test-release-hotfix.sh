@@ -154,6 +154,21 @@ check "the Go tests ran the packages the picks changed, and no other" \
 check "and it is green" "$(gate check "$H")" 0
 gate hotfix --base "$M0" "$H" >/dev/null 2>&1
 check "the same hotfix gate again: its record is reused" "$(grep -c 'already has a green record' "$T/gate.out")" 1
+# A push's non-race full PASS must not skip the nightly Go part (or a
+# race-instrumented hotfix). Neither request needs --force or RG_ONLY.
+note "$H" "{\"sha\":\"$H\",\"result\":\"PASS\",\"finished\":\"f\",\"steps\":[]}"
+# Prefer the full record over the local hotfix record, as on a fresh CI runner.
+rm -f "$R/.git/release-gate/$H.json"
+: >"$RG_TEST_LOG"
+check "a full green record still reuses the ordinary Go part" "$(gate run --part go "$H")" 0
+check "the ordinary Go part did not run tests" "$(grep -c '^task test ' "$RG_TEST_LOG")" 0
+check "the nightly Go part runs despite the non-race PASS" "$(RG_RACE=1 gate run --part go "$H")" 0
+check "the nightly Go part actually invokes race-instrumented tests" \
+  "$(grep '^task test ' "$RG_TEST_LOG")" "task test TEST_LANE=unit GOTESTRACE=-race -- ./..."
+: >"$RG_TEST_LOG"
+check "a race hotfix also runs despite the full PASS" "$(RG_RACE=1 gate hotfix --base "$M0" "$H")" 0
+check "the hotfix actually invokes race-instrumented tests" \
+  "$(grep '^task test ' "$RG_TEST_LOG")" "task test TEST_LANE=unit GOTESTRACE=-race -- ./. ./pkg/fix"
 gate run "$H" >/dev/null 2>&1
 check "a full run is not answered by the hotfix record" "$(grep -c 'already has a green record' "$T/gate.out")" 0
 unrecord "$H"; : >"$RG_TEST_LOG"
