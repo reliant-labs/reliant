@@ -3879,6 +3879,8 @@ inputs:
     prompt: Rebuild this week's prospects.
 entry: [pick]
 nodes:
+  # builtin://autopilot-agent is a restricted agent loop: exactly the tools
+  # named, nothing loadable. Picking reads GTM and changes nothing.
   - id: pick
     type: workflow
     ref: builtin://autopilot-agent
@@ -3917,6 +3919,9 @@ nodes:
                 repo: {type: string}
                 context: {type: string}
 
+  # The workflow, not the model, keeps an owner/name repository, one contact
+  # per company and repository, at most max_prospects, and names the
+  # checkout's directory.
   - id: targets
     type: compute
     outputs:
@@ -3934,6 +3939,10 @@ nodes:
            cel.bind(uniq, ok.transformList(i, t, !ok.slice(0, i).exists(p, p.contact_id == t.contact_id || p.repo.lowerAscii() == t.repo.lowerAscii() || p.account == t.account), t),
            uniq.slice(0, math.least(inputs.max_prospects, size(uniq))))))) }}
 
+  # The repository's facts, from GitHub's public API with no credential: its
+  # license as GitHub detects it, whether it is public, archived or a fork,
+  # its size, and the commit its default branch is at now, which every later
+  # step pins.
   - id: lookup
     type: loop
     parallel: true
@@ -3989,6 +3998,10 @@ nodes:
         - from: head
           default: facts
 
+  # Which repositories may be deployed, decided by the workflow: public, not
+  # archived, disabled or a fork, under one of the licenses allowed, no larger
+  # than max_repo_mb, at a pinned commit. Every other target is skipped with
+  # its reason, recorded on the contact's notes.
   - id: eligible
     type: compute
     outputs:
@@ -4008,6 +4021,14 @@ nodes:
              merge(t, {'license': lic, 'sha': string(f.?sha.orValue('')), 'skip': why,
                'slug': cel.bind(s, t.repo.lowerAscii().replace('/', '-').replace('.', '-').replace('_', '-'), (size(s) > 40 ? s.substring(0, 40) : s).trimSuffix('-')) + '-' + cel.bind(h, string(f.?sha.orValue('')), size(h) >= 7 ? h.substring(0, 7) : 'nosha')}))))))))) }}
 
+  # Each repository on the machine, in its own checkout of the pinned
+  # commit, deployed with forge's no-account deploy. The clone runs with no
+  # credentials; files that could hold their secrets (.env, never a
+  # .env.example) are deleted before anything else runs. A repository with a
+  # Dockerfile is built by docker (the build runs in its containers, which
+  # need the machine's container engine, so this step keeps the machine's
+  # environment, minus forge's sign-in and GitHub's tokens); a static Vite or
+  # Next.js app with no Dockerfile is built with no credentials at all.
   - id: build
     type: loop
     parallel: true
@@ -4076,6 +4097,10 @@ nodes:
               rc=$?
               tail -c 12000 "$d.deploy.log"
               exit $rc
+        # The deploy's claim (its URL, claim link and expiry), ordinary GETs
+        # of the deploy itself (never of anything of theirs) until it answers
+        # (one every 30 seconds, at most 12, then two more), and forge obs
+        # check against a live deploy. No credentials.
         - id: inspect
           type: run
           condition: "nodes.kind.kind in ['dockerfile', 'static']"
@@ -4138,6 +4163,15 @@ nodes:
         - from: inspect
           default: clean
 
+  # What each deploy showed, as text the observations must quote, and its
+  # outcome, decided by the workflow, not a model: healthy (live, answered a
+  # GET with 2xx or 3xx, and forge obs check ran), build_failed (the build
+  # stopped: maybe theirs, judged next), or ours: scan_refused (the
+  # platform's content scan refused the unclaimed deploy), platform_failed
+  # (any other refusal or failure past the build), unhealthy (live but never
+  # answered: never blamed on their code), unverified (answered, but obs
+  # check did not run) or unfetched. nothing_to_deploy is neither. The claim
+  # link is never part of the evidence.
   - id: evidence
     type: compute
     outputs:
@@ -4173,6 +4207,10 @@ nodes:
                  + 'forge obs check: exit ' + string(ins.?obs_exit.orValue(-1)) + (string(ins.?obs_verdict.orValue('')) != '' ? ', ' + string(ins.obs_verdict) : '')
                  + (string(ins.?obs_reason.orValue('')) != '' ? ' (' + string(ins.obs_reason) + ')' : '') + '. ' + string(ins.?obs_summary.orValue('')) + ' ' + string(ins.?obs_err.orValue(''))})))))))))))))) }}
 
+  # The observations: a step with only fetch, that never sees the campaign
+  # brief. It reads the evidence and, at the pinned commit, the repository's
+  # own files, and submits at most two observations per prospect, each
+  # quoting the evidence word for word.
   - id: observe
     type: workflow
     ref: builtin://autopilot-agent
@@ -4223,6 +4261,12 @@ nodes:
                       excerpt: {type: string}
                       fix: {type: string}
 
+  # Each prospect's status, built by the workflow: ready (observations that
+  # quote the evidence word for word: a healthy deploy, mode deployed, or a
+  # build that failed in their repository, mode tried, with its fix), ours
+  # (skipped, filed on the contact's notes, never blamed on their code), or
+  # none. Its evidence file and notes section are written here too, without
+  # the claim link.
   - id: findings
     type: compute
     outputs:
@@ -4270,6 +4314,8 @@ nodes:
       none: "{{ nodes.findings.targets.filter(t, t.status == 'none') }}"
       notes: "{{ nodes.findings.targets.map(t, {'contact_id': t.contact_id, 'section': t.notes_section}) + nodes.findings.skipped.map(t, {'contact_id': t.contact_id, 'section': t.notes_section}) }}"
 
+  # Notes: it can only read prospects and save them, never into a campaign
+  # (campaign_id bound empty). It appends each section as given.
   - id: record
     type: workflow
     ref: builtin://autopilot-agent
@@ -4299,6 +4345,8 @@ nodes:
             type: string
             description: One line per contact, its id and whether its section was appended, already there, or skipped and why.
 
+  # Drafting: reads the brief and checks claims, saves nothing. One email per
+  # prospect whose rebuild is ready.
   - id: draft
     type: workflow
     ref: builtin://autopilot-agent
@@ -4330,6 +4378,7 @@ nodes:
       response_tool_description: Submit every email, once, when they are all written and their claims checked.
       response_schema:
 ` + rebuildEmailsSchema + `
+  # One email per prospect given, by contact.
   - id: select
     type: compute
     outputs:
@@ -4399,6 +4448,9 @@ nodes:
            cel.bind(es, rd.map(e, string(e.contact_id)).distinct().map(k, rd.filter(e, string(e.contact_id) == k)[0]),
            ` + rebuildEmailChecks + `))) }}
 
+  # The items to save, built by the workflow: the title carries the angle
+  # and, for a live deploy, when its claim link expires; the evidence file
+  # (without the claim link) goes with it.
   - id: final
     type: compute
     outputs:
@@ -4417,6 +4469,8 @@ nodes:
            nodes.check.results.filter(r, size(r.violations) > 0 && !again.exists(a, a.key == r.key && size(a.violations) == 0))
              .map(r, cel.bind(a, again.filter(x, x.key == r.key), {'key': r.key, 'violations': size(a) > 0 ? a[0].violations : r.violations + ['no redraft']}))) }}
 
+  # Saves only: it can create COLD_OUTREACH items, always in REVIEW (bound;
+  # the model cannot change them), and attach a text to them.
   - id: save
     type: workflow
     ref: builtin://autopilot-agent

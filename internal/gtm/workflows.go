@@ -86,7 +86,7 @@ const (
 	// MaxWorkflowTemplates is the most workflow templates an org holds.
 	MaxWorkflowTemplates = 100
 	// MaxWorkflowTemplateBytes caps a template's definition.
-	MaxWorkflowTemplateBytes = 65536
+	MaxWorkflowTemplateBytes = 262144
 	maxWorkflowLabelLen      = 100
 	maxWorkflowTemplateName  = 100
 	maxMachinePoolIDLen      = 200

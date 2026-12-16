@@ -3,7 +3,9 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -95,10 +97,43 @@ func (t *gtmWorkflowTool[P]) Execute(ctx *rctx.ToolContext, p P) (ToolResponse, 
 
 type GetGtmWorkflowTemplateParams struct {
 	Key string `json:"key,omitempty" jsonschema:"description=The template's key (e.g. prospect-finder). Omit it to list the org's templates."`
+	// StartLine pages a definition too long for one result.
+	StartLine int `json:"start_line,omitempty" jsonschema:"minimum=1,description=The definition's first line to return (1-based). Only for a definition too long for one result: the result names the start_line that continues."`
+}
+
+// gtmTemplateDefinitionBudget is how much of a template's definition one
+// get_gtm_workflow_template result carries, JSON-escaped, leaving the rest of
+// the tool output ceiling (MaxOutputSize) to its other fields.
+const gtmTemplateDefinitionBudget = MaxOutputSize - 8_000
+
+// gtmDefinitionWindow is the part of def from line start (1-based) whose
+// JSON encoding fits budget: the lines, their range, and the total.
+func gtmDefinitionWindow(def string, start, budget int) (window string, first, last, total int) {
+	lines := strings.SplitAfter(def, "\n")
+	if n := len(lines); n > 0 && lines[n-1] == "" {
+		lines = lines[:n-1]
+	}
+	total = len(lines)
+	first = max(start, 1)
+	if first > total {
+		return "", first, first - 1, total
+	}
+	size := 0
+	last = first - 1
+	for i := first - 1; i < total; i++ {
+		b, _ := json.Marshal(lines[i])
+		if size+len(b) > budget && last >= first {
+			break
+		}
+		size += len(b)
+		last = i + 1
+	}
+	return strings.Join(lines[first-1:last], ""), first, last, total
 }
 
 const getGtmWorkflowTemplateDescription = "Read one of the org's GTM workflow templates by key (prospect-finder, drafter, reply-watcher, follow-up-sender, crm-sync, blog-publisher, founder-reminders, fundraising-research, fundraising-review, growth-review, investor-finder, investor-update, teardown-outreach, rebuild-outreach, event-finder, event-calendar, video-shotlist, or one the org added), or list them with no key. " +
-	"A template is workflow YAML to tailor for one campaign: set inputs.campaign_id's default to the campaign's id (the reply-watcher has none: one per mailbox covers every campaign), adjust the schedule and the TAILOR lines (ask the person for what only they know), then call create_workflow with it and link_gtm_workflow with the new workflow's id. " +
+	"A template is workflow YAML to tailor for one campaign: create the workflow from it with create_workflow gtm_template (its key; never copy a long definition by hand), then with edit_workflow set inputs.campaign_id's default to the campaign's id (the reply-watcher has none: one per mailbox covers every campaign) and adjust the schedule and the TAILOR lines (ask the person for what only they know), then call link_gtm_workflow with the new workflow's id. " +
+	"A long definition arrives in parts: definition_lines says which lines this result holds, and next_start_line the start_line that continues. " +
 	"run_on says where the workflow must run: needs_mcp means a machine, because MCP servers (Apollo, a CRM) are not reachable from a no-machine run, and needs_machine means a machine too (for example one with the site repository checked out). " +
 	"available false means a tool it names (missing_tools) is not part of Reliant here yet: do not create the workflow; tell the person it is not usable yet. " +
 	"Never enable the workflow and never call an activation tool: tell the person to review it in the workflow builder and enable it from the automation dialog, on the machine or pool run_on names, in a GTM project they own (they create one if they have none; it needs no repo)."
@@ -137,12 +172,15 @@ func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor g
 		ID   string `json:"id"`
 		Name string `json:"name,omitempty"`
 	}
+	window, first, last, total := gtmDefinitionWindow(t.Definition, p.StartLine, gtmTemplateDefinitionBudget-len(t.DescriptionMD)-len(t.MissingTools)*64)
 	out := struct {
 		Key                string   `json:"key"`
 		Name               string   `json:"name"`
 		Purpose            string   `json:"purpose"`
 		DescriptionMD      string   `json:"description_md"`
 		Definition         string   `json:"definition"`
+		DefinitionLines    string   `json:"definition_lines,omitempty"`
+		NextStartLine      int      `json:"next_start_line,omitempty"`
 		NeedsMCP           bool     `json:"needs_mcp"`
 		NeedsMachine       bool     `json:"needs_machine"`
 		DefaultMachinePool *pool    `json:"default_machine_pool,omitempty"`
@@ -153,17 +191,48 @@ func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor g
 		Revision           int32    `json:"revision"`
 	}{
 		Key: t.Key, Name: t.Name, Purpose: gtmShort(gtmWorkflowPurpose, string(t.Purpose)), DescriptionMD: t.DescriptionMD,
-		Definition: t.Definition, NeedsMCP: t.NeedsMCP, NeedsMachine: t.NeedsMachine, Available: t.Available, MissingTools: t.MissingTools,
+		Definition: window, NeedsMCP: t.NeedsMCP, NeedsMachine: t.NeedsMachine, Available: t.Available, MissingTools: t.MissingTools,
 		RunOn: gtmWorkflowRunOn(t), Revision: t.Revision,
 	}
 	if !t.Available {
 		out.NotUsable = "This template is not usable yet: Reliant here does not have these tools it needs: " + strings.Join(t.MissingTools, ", ") +
 			". Do not create a workflow from it; tell the person it is not usable yet, and why."
 	}
+	if first != 1 || last != total {
+		out.DefinitionLines = fmt.Sprintf("%d-%d of %d", first, last, total)
+		if last < total {
+			out.NextStartLine = last + 1
+		}
+	}
 	if t.DefaultMachinePoolID != "" {
 		out.DefaultMachinePool = &pool{ID: t.DefaultMachinePoolID, Name: t.DefaultMachinePoolName}
 	}
 	return gtmJSON(out)
+}
+
+// gtmTemplateSource is create_workflow's gtm_template: the definition of the
+// caller's org's template, read as the agent the chat runs as (the same
+// gate and org as get_gtm_workflow_template). Nil when svc is no GTM
+// service.
+func gtmTemplateSource(repo runCallerStore, svc GTMService) GTMTemplateSource {
+	wf, ok := svc.(GTMWorkflowService)
+	if !ok || wf == nil {
+		return nil
+	}
+	return func(ctx *rctx.ToolContext, key string) (string, error) {
+		actor, failure := gtmActor(ctx, repo)
+		if failure != nil {
+			return "", errors.New(failure.Content)
+		}
+		t, err := wf.GetWorkflowTemplate(ctx.Context, actor, gtm.GetWorkflowTemplateInput{Key: key})
+		if err != nil {
+			return "", errors.New(gtmWorkflowFailure(err, gtmNotFound("workflow template", key, "get_gtm_workflow_template with no key"), false).Content)
+		}
+		if !t.Available {
+			return "", fmt.Errorf("the GTM workflow template %s is not usable yet: Reliant here does not have these tools it needs: %s. Do not create a workflow from it; tell the person", key, strings.Join(t.MissingTools, ", "))
+		}
+		return t.Definition, nil
+	}
 }
 
 // gtmEnableInProject is what the agent relays about the project an

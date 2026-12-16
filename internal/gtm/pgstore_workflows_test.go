@@ -122,6 +122,20 @@ func TestPGStoreWorkflows(t *testing.T) {
 		assert.Equal(t, WorkflowTemplatePerson, created.Template.Source)
 		_, err = svc.UpsertWorkflowTemplate(ctx, person, UpsertWorkflowTemplateInput{Key: "webinar", Name: ptr("Again"), Purpose: ptr(WorkflowOther), Definition: ptr(DefaultWorkflowTemplates()[2].Definition)})
 		require.ErrorIs(t, err, ErrWorkflowTemplateExists)
+		// A definition up to 256 KiB is stored (the database's CHECK agrees
+		// with MaxWorkflowTemplateBytes); one byte more is refused.
+		big := DefaultWorkflowTemplates()[2].Definition
+		for len(big) < MaxWorkflowTemplateBytes {
+			big += "#"
+		}
+		big = big[:MaxWorkflowTemplateBytes]
+		large, err := svc.UpsertWorkflowTemplate(ctx, person, UpsertWorkflowTemplateInput{Key: "large", Name: ptr("Large"), Purpose: ptr(WorkflowOther), Definition: ptr(big)})
+		require.NoError(t, err)
+		got, err := svc.GetWorkflowTemplate(ctx, person, GetWorkflowTemplateInput{Key: "large"})
+		require.NoError(t, err)
+		assert.Equal(t, big, got.Definition)
+		_, err = svc.UpsertWorkflowTemplate(ctx, person, UpsertWorkflowTemplateInput{ID: large.Template.ID, ExpectedRevision: large.Template.Revision, Definition: ptr(big + "#")})
+		require.ErrorIs(t, err, ErrInvalidArgument)
 	})
 
 	t.Run("a newer seed refreshes an untouched seed only, keeping its pool", func(t *testing.T) {
@@ -133,7 +147,7 @@ func TestPGStoreWorkflows(t *testing.T) {
 		require.NoError(t, err)
 		for _, tpl := range res.Templates {
 			switch tpl.Key {
-			case "drafter", "webinar":
+			case "drafter", "webinar", "large":
 				assert.NotEqual(t, WorkflowTemplateSeed, tpl.Source)
 			case "crm-sync":
 				assert.Equal(t, "pool-abc", tpl.DefaultMachinePoolID)
