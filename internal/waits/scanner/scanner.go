@@ -102,10 +102,6 @@ type Deps struct {
 	// and org policy, as the inbox relay's): a delivery may start a run.
 	// forge:optional-dep
 	Scope func(context.Context) context.Context
-	// Schedule decides the next check and the delivery retries; zero is
-	// waits.DefaultSchedule().
-	// forge:optional-dep
-	Schedule waits.Schedule
 	// Now is the clock of delivery retries; nil is time.Now. A scan's
 	// checks run on the database's clock.
 	// forge:optional-dep
@@ -147,12 +143,10 @@ type scanner struct {
 	interval  time.Duration
 }
 
-// New builds a scanner.
+// New builds a scanner. It schedules on waits.DefaultSchedule(), as
+// registration does.
 func New(deps Deps) Service {
-	sched := deps.Schedule
-	if sched == (waits.Schedule{}) {
-		sched = waits.DefaultSchedule()
-	}
+	sched := waits.DefaultSchedule()
 	now := deps.Now
 	if now == nil {
 		now = time.Now
