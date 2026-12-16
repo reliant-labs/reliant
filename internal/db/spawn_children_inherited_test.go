@@ -66,7 +66,7 @@ func (f *inheritanceFixture) spawn(chatID, parentThreadID, issuingMessageID stri
 	require.NoError(f.t, f.repo.CreateWorkflow(f.ctx, &Workflow{
 		ID: child, ChatID: chatID, WorkflowName: "builtin://agent", Thread: child, Status: Active(), CreatedAt: f.now,
 	}))
-	require.NoError(f.t, f.repo.UpsertToolCall(f.ctx, &ToolCall{
+	require.NoError(f.t, store.UpsertToolCall(f.ctx, f.repo.ORM(), &ToolCall{
 		ID: "toolu_" + uuid.New().String(), ChatID: chatID, ThreadID: &parentThreadID, MessageID: &issuingMessageID,
 		ToolName: "spawn", Status: core.ToolCallStatusBackgrounded, ChildWorkflowID: &child,
 		RequestedAt: f.now, CreatedAt: f.now, UpdatedAt: f.now,

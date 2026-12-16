@@ -65,8 +65,26 @@ WHERE tool_calls.chat_id = EXCLUDED.chat_id
 
 // UpsertToolCall writes call, replacing the row with its id when that row is
 // the same chat's. A row recorded for another chat is never replaced: the
-// write fails with core.ErrToolCallIDInAnotherChat.
+// write fails with core.ErrToolCallIDInAnotherChat. Upsert rather than insert
+// because the writers are Temporal activities, which retry: a retry that
+// re-sent the same call must converge on the same row instead of failing on
+// the primary key. A call without an id or chat, or completed without
+// completed_at, is refused before it reaches the database.
 func UpsertToolCall(ctx context.Context, db orm.Context, call *core.ToolCall) error {
+	if call == nil {
+		return fmt.Errorf("tool call cannot be nil")
+	}
+	if call.ID == "" {
+		return fmt.Errorf("tool call ID is required")
+	}
+	if call.ChatID == "" {
+		return fmt.Errorf("chat ID is required")
+	}
+	// The CHECK constraint rejects this at the database, but failing here
+	// names the field instead of surfacing a constraint violation.
+	if call.Status == core.ToolCallStatusCompleted && call.CompletedAt == nil {
+		return fmt.Errorf("completed tool call requires completed_at")
+	}
 	// ErrorMessage is a failed call's output (the same text its result
 	// carries), so it gets the result's protection against bytes PostgreSQL
 	// text cannot store (validUTF8).

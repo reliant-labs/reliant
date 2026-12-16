@@ -46,7 +46,7 @@ func TestDurableStatus_BackgroundedToolRecordsWhereItRuns(t *testing.T) {
 
 	f.executeTool(t, toolCallID, "shell", `{"command":"npm run dev","run_in_background":true}`, executor)
 
-	call, err := f.h.Repo().GetToolCall(ctx, toolCallID)
+	call, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, toolCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusBackgrounded, call.Status)
 	require.NotNil(t, call.BackgroundProcessID, "a backgrounded call must name its process, or nothing can ever learn it ended")
@@ -96,7 +96,7 @@ func TestExecuteTools_ActivityRetryClosesTheRow(t *testing.T) {
 	toolCallID := "toolu_" + uuid.New().String()
 	startedAt := time.Now().Add(-2 * time.Minute).UTC()
 	// Attempt 1 got this far before its worker died.
-	require.NoError(t, f.h.Repo().UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, f.h.Repo().ORM(), &core.ToolCall{
 		ID:          toolCallID,
 		ChatID:      f.chatID,
 		ToolName:    "shell",
@@ -114,7 +114,7 @@ func TestExecuteTools_ActivityRetryClosesTheRow(t *testing.T) {
 	assert.True(t, result.IsError)
 	assert.Equal(t, InterruptedToolResultContent, result.Content)
 
-	call, err := f.h.Repo().GetToolCall(ctx, toolCallID)
+	call, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, toolCallID)
 	require.NoError(t, err)
 	assert.True(t, call.Status.IsTerminal(),
 		"the model was told this call is over; the row must not keep saying it is executing (got status %d)", call.Status)
@@ -143,7 +143,7 @@ func TestExecuteTools_ActivityRetryLeavesABackgroundedRowAlone(t *testing.T) {
 	toolCallID := "toolu_" + uuid.New().String()
 	now := time.Now().UTC()
 	processID := "proc-still-running"
-	require.NoError(t, f.h.Repo().UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, f.h.Repo().ORM(), &core.ToolCall{
 		ID:                  toolCallID,
 		ChatID:              f.chatID,
 		ToolName:            "shell",
@@ -157,7 +157,7 @@ func TestExecuteTools_ActivityRetryLeavesABackgroundedRowAlone(t *testing.T) {
 
 	executeSingleToolAsRetry(t, f, newMockToolExecutor(), toolCallID, "shell", `{"command":"npm run dev"}`)
 
-	call, err := f.h.Repo().GetToolCall(ctx, toolCallID)
+	call, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, toolCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusBackgrounded, call.Status)
 	require.NotNil(t, call.BackgroundProcessID)

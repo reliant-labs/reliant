@@ -78,18 +78,9 @@ export function DeveloperSettings() {
               disabled={isRestarting}
               size="sm"
               className="w-full"
+              leftIcon={<RefreshCw className={isRestarting ? "animate-spin" : undefined} />}
             >
-              {isRestarting ? (
-                <>
-                  <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                  Restarting...
-                </>
-              ) : (
-                <>
-                  <RefreshCw className="w-4 h-4 mr-2" />
-                  Restart Backend
-                </>
-              )}
+              {isRestarting ? "Restarting..." : "Restart Backend"}
             </Button>
           </div>
         </div>

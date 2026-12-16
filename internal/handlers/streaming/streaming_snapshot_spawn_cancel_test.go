@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -81,7 +82,7 @@ func TestChatSnapshot_ThreadUpdateCarriesSpawnedByToolCallID(t *testing.T) {
 		ID: spawnWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: spawnThreadID, CreatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: chatID, ThreadID: &mainThreadID,
 		ToolName: "spawn", ChildWorkflowID: &spawnWorkflowID,
 		Status:      core.ToolCallStatusExecuting,
@@ -175,7 +176,7 @@ func TestChatSnapshot_ResumedSpawnUsesNewestToolCallID(t *testing.T) {
 			ID: dispatch.workflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 			Thread: spawnThreadID, CreatedAt: dispatch.at,
 		}))
-		require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+		require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 			ID: dispatch.toolCallID, ChatID: chatID, ThreadID: &mainThreadID,
 			ToolName: "spawn", ChildWorkflowID: &dispatch.workflowID,
 			Status:      core.ToolCallStatusExecuting,
@@ -246,7 +247,7 @@ func TestChatSnapshot_ThreadUpdateKeepsStoredSpawnedByToolCallID(t *testing.T) {
 		ID: spawnWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: spawnThreadID, CreatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: joinToolCallID, ChatID: chatID, ThreadID: &mainThreadID,
 		ToolName: "spawn", ChildWorkflowID: &spawnWorkflowID,
 		Status:      core.ToolCallStatusExecuting,
