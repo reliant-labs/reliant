@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -114,7 +115,7 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 		ToolInput:  ptr.Of(`{"title":"audit the snapshot"}`),
 	})
 	f.mainMsgIDs = append(f.mainMsgIDs, spawnMsgID)
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: f.spawnCallID, ChatID: chatID, ThreadID: &f.mainThreadID, MessageID: &spawnMsgID,
 		ToolName: "spawn", Status: core.ToolCallStatusCompleted,
 		ChildWorkflowID: &f.spawnThreadID,

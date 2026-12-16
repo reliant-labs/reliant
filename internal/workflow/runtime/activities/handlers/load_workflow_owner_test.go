@@ -3,9 +3,10 @@ package handlers
 
 import (
 	"context"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"

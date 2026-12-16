@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
@@ -108,7 +109,7 @@ func (p *provenanceProject) pushCatalog(t *testing.T, at int64, workflows map[st
 	}
 	wj, err := config.EncodeCatalogJSON(stored)
 	require.NoError(t, err)
-	_, err = p.repo.SyncProjectConfigSnapshot(p.ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(p.ctx, &db.ProjectConfigRecord{
 		ProjectID: p.projectID, DaemonID: p.daemonID, ProjectWorkflowsJSON: wj, PushedAt: time.UnixMilli(at).UTC(),
 	}, false, nil)
 	require.NoError(t, err)

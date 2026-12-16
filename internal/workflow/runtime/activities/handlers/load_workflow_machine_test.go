@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
@@ -66,7 +67,7 @@ nodes:
 		})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID,
 			ProjectWorkflowsJSON: wj, ProjectPresetsJSON: pj, PushedAt: at,
 		}, true, nil)

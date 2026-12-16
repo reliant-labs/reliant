@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -76,7 +77,7 @@ func TestListInbox_ReadsEachCatalogOnce(t *testing.T) {
 	wj, err := config.EncodeCatalogJSON(stored)
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, f.repo, f.project(), daemonID)
-	_, err = f.repo.SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
 		ProjectID: f.project(), DaemonID: daemonID, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
 	}, false, nil)
 
@@ -130,7 +131,7 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 	wj, err := config.EncodeCatalogJSON(stored)
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, f.repo, f.project(), daemonID)
-	_, err = f.repo.SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
 		ProjectID: f.project(), DaemonID: daemonID, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
 	}, false, nil)
 	require.NoError(t, err)

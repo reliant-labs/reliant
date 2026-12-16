@@ -110,7 +110,7 @@ func TestSpawnStatus_Listing_RunningFirstDedupedAndFilterable(t *testing.T) {
 	// Resume the finished child: a second spawn call naming the same thread.
 	resumedAt := time.Now().Add(2 * time.Minute)
 	wf := finishedChild
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: "toolu_" + uuid.New().String(), ChatID: chatID, ThreadID: &parentID,
 		ToolName: "spawn", Status: core.ToolCallStatusCompleted, ChildWorkflowID: &wf,
 		RequestedAt: resumedAt, CompletedAt: &resumedAt, CreatedAt: resumedAt, UpdatedAt: resumedAt,
@@ -154,7 +154,7 @@ func addSpawnChild(t *testing.T, repo *db.Repo, ctx context.Context, chatID, par
 		Thread: childID, Status: wfStatus, CreatedAt: at,
 	}))
 	wf := childID
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: "toolu_" + uuid.New().String(), ChatID: chatID, ThreadID: &parentID,
 		ToolName: "spawn", Status: core.ToolCallStatusCompleted, ChildWorkflowID: &wf,
 		RequestedAt: at, CompletedAt: &at, CreatedAt: at, UpdatedAt: at,
