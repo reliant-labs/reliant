@@ -168,8 +168,8 @@ func (s *service) Recall(ctx context.Context, req RecallRequest) (*RecallResult,
 	return out, nil
 }
 
-// episodes are thread digests the actor may read: each through its chat
-// (authz.CanReadChat), whatever the episode's own owner or project says.
+// episodes are thread digests both the actor and destination may read:
+// source-chat access never overrides destination privacy or org confinement.
 func (s *service) episodes(ctx context.Context, scope ReadScope, query string, since *time.Time, limit int) ([]*Episode, error) {
 	rows, err := store.SearchMemoryEpisodes(ctx, s.deps.DB, scope, query, since, limit*2)
 	if err != nil {
@@ -186,6 +186,18 @@ func (s *service) episodes(ctx context.Context, scope ReadScope, query string, s
 				_, err = authz.ReadChatAccess(ctx, scope.Actor(), chat)
 			}
 			ok = err == nil
+			if ok {
+				// Source access alone does not permit disclosure to the
+				// destination's audience. Only org-visible chats can travel
+				// into a non-personal context, and never across orgs.
+				if org, confined := scope.PersonalOrg(); confined {
+					ok = deref(chat.OrgID) == org
+				}
+				if !scope.Personal() {
+					org, confined := scope.PersonalOrg()
+					ok = ok && confined && deref(chat.OrgID) == org && chat.Visibility == "org"
+				}
+			}
 			readable[e.ChatID] = ok
 		}
 		if !ok {
@@ -788,6 +800,12 @@ func (r *reviser) canApprove(ctx context.Context, m *store.MemoryItem) error {
 }
 
 func (r *reviser) confirm(ctx context.Context, m *store.MemoryItem, reviewed bool) (*store.MemoryItem, error) {
+	if err := r.canRevise(ctx, m); err != nil {
+		return nil, err
+	}
+	if agentPath(r.byPerson, r.source) && !r.scope.ReadsNamespace(deref(m.Namespace)) {
+		return nil, svcerr.PermissionDenied("namespace is not one this run reads")
+	}
 	c := store.MemoryConfirm{Verified: !reviewed, Reviewed: reviewed, Used: !reviewed, ConfidenceDelta: ConfidenceConfirmStep}
 	if m.AuthorKind != string(AuthorUser) && m.ExpiresAt != nil {
 		e := r.s.now().Add(AgentFactTTL)
@@ -992,6 +1010,11 @@ func (r *reviser) resolveFlagLocked(ctx context.Context, kind ReviewKind, id str
 	b, err := store.GetMemoryItemScoped(ctx, r.s.deps.DB, r.all, f.BID)
 	if err != nil {
 		return nil, err
+	}
+	// Resolving the flag itself changes shared review state, even when
+	// KeepBoth leaves both facts untouched. Match the review listing rule.
+	if !reviewable(ctx, r.all, a) && !reviewable(ctx, r.all, b) {
+		return nil, ErrDenied
 	}
 	// Authorize every affected fact before making any change.
 	var affected []*store.MemoryItem

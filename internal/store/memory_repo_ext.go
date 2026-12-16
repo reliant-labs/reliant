@@ -362,6 +362,21 @@ func InsertMemoryItem(ctx context.Context, db orm.Context, scope memscope.ReadSc
 }
 
 func insertMemoryItemTx(ctx context.Context, db orm.Context, scope memscope.ReadScope, w MemoryWrite) (*MemoryItem, bool, error) {
+	// The partial dedupe index includes expired live rows. Retire matching
+	// content in this transaction so a fresh write gets its own lifecycle
+	// (including candidate/approval policy), rather than silently disappearing.
+	it := w.Item
+	q := &memQ{}
+	text := `UPDATE memory_items m SET status = 'retired', retired_at = now(), updated_at = now()
+WHERE ` + memoryScopePredicate(scope, q) + ` AND m.owner_user_id = ` + q.arg(it.OwnerUserID) + `
+  AND m.scope = ` + q.arg(it.Scope) + ` AND m.namespace = ` + q.arg(deref(it.Namespace)) + `
+  AND COALESCE(m.project_id, '') = ` + q.arg(deref(it.ProjectID)) + `
+  AND COALESCE(m.repo_key, '') = ` + q.arg(deref(it.RepoKey)) + `
+  AND COALESCE(m.org_id, '') = ` + q.arg(deref(it.OrgID)) + ` AND m.content_hash = ` + q.arg(it.ContentHash) + `
+  AND m.status IN ('candidate', 'active') AND m.expires_at <= now()`
+	if _, err := db.Bun().NewRaw(text, q.args...).Exec(ctx); err != nil {
+		return nil, false, fmt.Errorf("retire expired memory duplicate: %w", err)
+	}
 	res, err := db.Bun().NewInsert().Model(w.Item).On("CONFLICT DO NOTHING").Exec(ctx)
 	if err != nil {
 		return nil, false, fmt.Errorf("insert memory: %w", err)
@@ -650,8 +665,11 @@ func ExpireDueMemoryItems(ctx context.Context, db orm.Context, scope memscope.Re
 	if !scope.OwnedOnly() {
 		return 0, svcerr.InvalidArgument("expiry runs for one owner")
 	}
-	res, err := db.Exec(ctx, `UPDATE memory_items SET status = 'retired', retired_at = now(), updated_at = now()
-WHERE owner_user_id = $1 AND status = 'active' AND expires_at IS NOT NULL AND expires_at <= now()`, scope.Actor())
+	q := &memQ{}
+	text := `UPDATE memory_items m SET status = 'retired', retired_at = now(), updated_at = now()
+WHERE m.owner_user_id = ` + q.arg(scope.Actor()) + ` AND m.status = 'active'
+  AND m.expires_at IS NOT NULL AND m.expires_at <= now() AND ` + memoryScopePredicate(scope, q)
+	res, err := db.Bun().NewRaw(text, q.args...).Exec(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("expire memory: %w", err)
 	}
