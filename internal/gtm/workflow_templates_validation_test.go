@@ -392,11 +392,11 @@ func TestGrowthReviewTemplate(t *testing.T) {
 	assert.Equal(t, map[string]any{"id": "", "status": "REVIEW", "format": "OTHER"}, boundParams(nodes["review"], "save_gtm_item"))
 	assert.Contains(t, seed.Definition, "list_gtm_metrics (from and to", "falls back to the metrics recorded by hand")
 	assert.Contains(t, seed.Definition, `"(recorded by a person|an agent, <source>)"`, "and labels where each number came from")
-	for _, id := range []string{"last_week", "ask"} {
+	for id, key := range map[string]string{"last_week": "{{ nodes.memory.last_key }}", "ask": "{{ nodes.week.this_key }}"} {
 		assert.Equal(t, "ask_question", nodes[id]["type"])
 		args := nodes[id]["args"].(map[string]any)
 		assert.Equal(t, true, args["async"], id)
-		assert.True(t, strings.HasPrefix(args["key"].(string), "gtm-growth-review:{{ inputs.campaign_id }}:"), id)
+		assert.Equal(t, key, args["key"], id)
 	}
 	assert.Equal(t, "get", nodes["last_week"]["args"].(map[string]any)["mode"])
 	for _, s := range []string{"Fix:", "Activation:", "Retention:", "Market:", "Sell:", "Build:", "Small numbers", "Hysteresis"} {
@@ -404,7 +404,8 @@ func TestGrowthReviewTemplate(t *testing.T) {
 	}
 	// v2: the review itself reaches the founder's Inbox by default, or a
 	// summary reaches Slack when asked. v3: a week is keyed by its Monday.
-	assert.Equal(t, int32(3), seed.Version)
+	// v4: the last decision and the hysteresis count are carried.
+	assert.Equal(t, int32(4), seed.Version)
 	notify := nodes["notify"]
 	assert.Equal(t, "invoke_tool", notify["type"])
 	assert.Equal(t, "notify", notify["tool"])
@@ -414,16 +415,16 @@ func TestGrowthReviewTemplate(t *testing.T) {
 	assert.Contains(t, nodes["post"]["condition"], "inputs.deliver != 'inbox' && inputs.slack_channel != ''")
 }
 
-// Growth review's memory is last week's question, keyed by that week's
-// Monday (UTC), not the exact date a week ago: a manual run, a retry after
-// midnight or a moved cron still finds it. A Monday's key is that Monday's
-// date, as the exact-date key of a scheduled run always was.
+// Growth review's week keys are the week's Monday (UTC), not the exact
+// date a week ago: a manual run, a retry after midnight or a moved cron
+// still finds them. A Monday's key is that Monday's date, as the exact-date
+// key of a scheduled run always was.
 func TestGrowthReviewWeekKey(t *testing.T) {
 	_, nodes := seedNodes(t, "growth-review")
-	key := func(id, now string) any {
-		expr := strings.ReplaceAll(nodes[id]["args"].(map[string]any)["key"].(string), "now()", "'"+now+"'")
+	week := func(out, now string) any {
+		expr := strings.ReplaceAll(nodes["week"]["outputs"].(map[string]any)[out].(string), "now()", "'"+now+"'")
 		v, err := wfcel.EvaluateTemplate(expr, &wfcel.NodeResolutionContext{Inputs: map[string]any{"campaign_id": "c1"}, Nodes: map[string]any{}})
-		require.NoError(t, err, id)
+		require.NoError(t, err, out)
 		return v
 	}
 	for _, tc := range []struct{ now, this, last string }{
@@ -433,9 +434,77 @@ func TestGrowthReviewWeekKey(t *testing.T) {
 		{"2026-12-20T23:59:59Z", "2026-12-14", "2026-12-07"}, // Sunday is the week's last day
 		{"2027-01-04T13:00:00Z", "2027-01-04", "2026-12-28"}, // across a year
 	} {
-		assert.Equal(t, "gtm-growth-review:c1:"+tc.this, key("ask", tc.now), tc.now)
-		assert.Equal(t, "gtm-growth-review:c1:"+tc.last, key("last_week", tc.now), tc.now)
+		assert.Equal(t, tc.this, week("monday", tc.now), tc.now)
+		assert.Equal(t, "gtm-growth-review:c1:"+tc.this, week("this_key", tc.now), tc.now)
+		assert.Equal(t, "gtm-growth-review:c1:"+tc.last, week("last_key", tc.now), tc.now)
 	}
+}
+
+// Growth review carries the key of the last question it asked and how many
+// weeks in a row the mode's exit condition has held (the two-week rule):
+// a skipped week still finds the last decision, a second run in the same
+// week starts from where the first started, and a run that failed before
+// the review keeps the count.
+func TestGrowthReviewCarry(t *testing.T) {
+	seed, nodes := seedNodes(t, "growth-review")
+	var doc struct {
+		Carry       map[string]string `yaml:"carry"`
+		Concurrency map[string]any    `yaml:"concurrency"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(seed.Definition), &doc))
+	assert.Equal(t, 1, doc.Concurrency["max_running"])
+	week := map[string]any{"monday": "2026-12-21", "this_key": "gtm-growth-review:c1:2026-12-21", "last_key": "gtm-growth-review:c1:2026-12-14"}
+	memory := func(previous map[string]any) map[string]any {
+		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"campaign_id": "c1", wfcel.PreviousInputKey: previous}, Nodes: map[string]any{"week": week}}
+		out := map[string]any{}
+		for _, k := range []string{"same_week", "last_key", "held_before"} {
+			out[k] = investorEval(t, nodes, "memory", k, ctx)
+		}
+		return out
+	}
+	// The first run: last week's Monday, nothing held.
+	first := memory(map[string]any{})
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-14", first["last_key"])
+	assert.EqualValues(t, 0, first["held_before"])
+	// Two weeks after the last run (a skipped week): that run's decision.
+	skipped := memory(map[string]any{"carry": map[string]any{"week": "2026-12-07", "decision_key": "gtm-growth-review:c1:2026-12-07", "held": 1, "held_before": 0}})
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-07", skipped["last_key"])
+	assert.EqualValues(t, 1, skipped["held_before"])
+	// A second run this week: where the first started.
+	again := memory(map[string]any{"carry": map[string]any{"week": "2026-12-21", "decision_key": "gtm-growth-review:c1:2026-12-21", "last_key": "gtm-growth-review:c1:2026-12-14", "held": 2, "held_before": 1}})
+	assert.Equal(t, true, again["same_week"])
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-14", again["last_key"])
+	assert.EqualValues(t, 1, again["held_before"])
+
+	carry := func(nodesOut map[string]any, previous map[string]any) map[string]any {
+		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"campaign_id": "c1", wfcel.PreviousInputKey: previous,
+			wfcel.RunInputKey: map[string]any{"status": "completed"}}, Nodes: nodesOut}
+		out := map[string]any{}
+		for k, expr := range doc.Carry {
+			v, err := wfcel.EvaluateTemplate(expr, ctx)
+			require.NoError(t, err, k)
+			out[k] = v
+		}
+		return out
+	}
+	prev := map[string]any{"carry": map[string]any{"week": "2026-12-14", "decision_key": "gtm-growth-review:c1:2026-12-14", "mode": "activation", "held": 1, "held_before": 0}}
+	held := carry(map[string]any{"week": week, "memory": map[string]any{"last_key": "gtm-growth-review:c1:2026-12-14", "held_before": 1},
+		"review": map[string]any{"response": map[string]any{"mode": "retention", "exit_condition_held": true}}, "ask": map[string]any{"status": "pending"}}, prev)
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-21", held["decision_key"])
+	assert.EqualValues(t, 2, held["held"], "held this week and the week before: the two-week rule is met")
+	assert.Equal(t, "retention", held["mode"])
+	assert.Equal(t, "2026-12-21", held["week"])
+	broke := carry(map[string]any{"week": week, "memory": map[string]any{"last_key": "k", "held_before": 1},
+		"review": map[string]any{"response": map[string]any{"mode": "activation", "exit_condition_held": false}}, "ask": map[string]any{"status": "pending"}}, prev)
+	assert.EqualValues(t, 0, broke["held"])
+	// The review failed: nothing asked, the count and the last decision kept.
+	failed := carry(map[string]any{"week": week, "memory": map[string]any{"last_key": "k", "held_before": 1}}, prev)
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-14", failed["decision_key"])
+	assert.EqualValues(t, 1, failed["held"])
+	assert.Equal(t, "activation", failed["mode"])
+	review := nodes["review"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
+	assert.Contains(t, review, "{{ nodes.memory.held_before }}")
+	assert.Contains(t, review, "exit_condition_held")
 }
 
 // Signal watch's seen set is the BELOW_THRESHOLD rows, kept for
