@@ -110,6 +110,92 @@ export function sloTone(attainment: number, target: number): MlTone {
 
 export const kvTone = (kv: number): MlTone | undefined => (!has(kv) ? undefined : kv >= 0.9 ? "danger" : kv >= 0.8 ? "warning" : undefined);
 
+// ── Ray Serve ─────────────────────────────────────────────────────────────────
+
+/**
+ * A Ray Serve service is a KubeRay RayService the control plane OBSERVES in
+ * the cluster (control-plane internal/mlserving ray.go): id
+ * "ray:<cluster>/<namespace>/<name>", runtime "Ray Serve", no model, env,
+ * promotion or verdict. Its revisions are its Ray clusters, the active one
+ * (serving) and, during an upgrade, the pending one; what the wire has no
+ * field for rides in each revision's config facts, under these labels.
+ */
+export const RAY_SERVE_RUNTIME = "Ray Serve";
+
+export const RAY_FACT = {
+  role: "Role",
+  cluster: "RayCluster",
+  rayVersion: "Ray version",
+  head: "Head",
+  workers: "Workers",
+  state: "Service state",
+  stateReason: "Service state reason",
+  serveEndpoints: "Serve endpoints",
+  upgradeStrategy: "Upgrade strategy",
+  appPrefix: "Serve app ",
+} as const;
+
+export const isRayServe = (s: Pick<MlInferenceService, "id" | "runtime">) => s.runtime.startsWith(RAY_SERVE_RUNTIME) || s.id.startsWith("ray:");
+
+/** A revision's config fact by label, or "". */
+export const factOf = (r: Pick<MlRevision, "config"> | undefined, label: string) => r?.config.find((f) => f.label === label)?.value ?? "";
+
+export interface RayRevision {
+  rev: MlRevision;
+  /** "active" or "pending" (another value reads as itself). */
+  role: string;
+  /** The RayCluster's name. */
+  cluster: string;
+  /** "ready", "not ready", or "" when the cluster is not in the inventory. */
+  head: string;
+}
+
+export const rayRevision = (rev: MlRevision): RayRevision => ({
+  rev,
+  role: factOf(rev, RAY_FACT.role),
+  cluster: factOf(rev, RAY_FACT.cluster) || rev.id.slice(rev.id.lastIndexOf("/") + 1),
+  head: factOf(rev, RAY_FACT.head),
+});
+
+/** A Ray revision's label: the RayCluster, with the release it runs when known. */
+export const rayRevisionLabel = (r: RayRevision) => (r.rev.release ? `${r.cluster} · ${r.rev.release}` : r.cluster);
+
+export interface RayServeState {
+  /** The control plane's state: running, upgrading, not_ready, starting. */
+  state: string;
+  label: string;
+  tone: MlTone;
+  /** KubeRay's reason ("BothActivePendingClustersExist"). */
+  reason: string;
+  active?: RayRevision;
+  pending?: RayRevision;
+  serveEndpoints: string;
+}
+
+/**
+ * A Ray Serve service's state, read from its revisions (the service state
+ * rides on the first). Upgrading is live state (info), not a problem; not
+ * ready is a warning; a state this client does not know reads as itself.
+ */
+export function rayServeState(revisions: readonly MlRevision[]): RayServeState {
+  const rays = revisions.map(rayRevision);
+  const state = rays.map((r) => factOf(r.rev, RAY_FACT.state)).find(Boolean) ?? "";
+  const reason = rays.map((r) => factOf(r.rev, RAY_FACT.stateReason)).find(Boolean) ?? "";
+  const serveEndpoints = rays.map((r) => factOf(r.rev, RAY_FACT.serveEndpoints)).find(Boolean) ?? "";
+  const known: Record<string, { label: string; tone: MlTone }> = {
+    running: { label: "Running", tone: "success" },
+    upgrading: { label: "Upgrading", tone: "info" },
+    not_ready: { label: "Not ready", tone: "warning" },
+    starting: { label: "Starting", tone: "neutral" },
+  };
+  const k = known[state] ?? { label: state || "Not reported", tone: "neutral" as const };
+  return { state, ...k, reason, serveEndpoints, active: rays.find((r) => r.role === "active"), pending: rays.find((r) => r.role === "pending") };
+}
+
+/** The Serve applications of a Ray revision: name and "STATUS · Deployment STATUS, ...". */
+export const rayApplications = (rev: MlRevision) =>
+  rev.config.filter((f) => f.label.startsWith(RAY_FACT.appPrefix)).map((f) => ({ name: f.label.slice(RAY_FACT.appPrefix.length), status: f.value }));
+
 // ── Revisions ─────────────────────────────────────────────────────────────────
 
 /** A delta as a relative change: (after − before) / before. */
@@ -191,7 +277,8 @@ export function fmtCheckLimit(c: Pick<MlInferenceCheck, "code" | "threshold" | "
 
 /** Live revisions first (most traffic first), then ended ones (newest first). */
 export function orderRevisions(revisions: readonly MlRevision[]): MlRevision[] {
-  const live = revisions.filter((r) => !r.endedAt).sort((a, b) => b.trafficShare - a.trafficShare);
+  // A share not collected (NaN: a Ray incremental upgrade's split) sorts as none, keeping the server's order.
+  const live = revisions.filter((r) => !r.endedAt).sort((a, b) => (has(b.trafficShare) ? b.trafficShare : 0) - (has(a.trafficShare) ? a.trafficShare : 0));
   const ended = revisions.filter((r) => !!r.endedAt).sort((a, b) => Number(b.endedAt!.seconds) - Number(a.endedAt!.seconds));
   return [...live, ...ended];
 }

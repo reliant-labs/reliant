@@ -57,6 +57,7 @@ const fixtures = vi.hoisted(() => ({
 }));
 
 vi.mock("../../hooks/chat-queries", () => ({
+  useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () => ({
     data: {
       chats: fixtures.listed,

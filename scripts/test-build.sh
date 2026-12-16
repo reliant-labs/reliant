@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-build.sh [-p N] [--exclude FILE] — compile, never link and never run,
+# test-build.sh [-p N] [--exclude FILE] [--only FILE] — compile, never link and never run,
 # every test package of the module: `go list -test -export` over each package
 # with test files, and the packages whose tests sit behind a single custom
 # build tag (e2e/stories' `e2e`, replaytest's `replayfixtures`, ...), each
@@ -39,13 +39,18 @@
 # compile one test package twice side by side (after an internal/db change the
 # whole set is ~1300 CPU-seconds). A line `./...` skips every untagged one (a
 # FULL Go lane tests the module).
+# --only FILE compiles only the untagged test packages FILE lists (./dir, one
+# per line): the merge gate passes the ones a change reaches that its test
+# phase does not run (the plan's go.deferred). Every other test package's
+# build contains no change, so it compiles exactly as it does on main.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-p=() exclude=""
+p=() exclude="" only=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -p) p=(-p "${2:?-p needs a number}"); shift 2 ;;
     --exclude) exclude=${2:?--exclude needs a file}; shift 2 ;;
+    --only) only=${2:?--only needs a file}; shift 2 ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) echo "test-build: unknown argument $1" >&2; exit 2 ;;
   esac
@@ -56,6 +61,10 @@ root=$(pwd -P)
 # The untagged test packages, minus --exclude.
 all=$(go list -e -f '{{if or .TestGoFiles .XTestGoFiles}}{{.Dir}}{{end}}' ./... | sed "s|^${root}|.|" | sort -u) ||
   { echo "test-build: go list ./... failed; cannot list the test packages" >&2; exit 2; }
+if [ -n "$only" ]; then
+  [ -r "$only" ] || { echo "test-build: --only $only is not readable" >&2; exit 2; }
+  all=$(comm -12 <(printf '%s\n' "$all") <(sort -u "$only"))
+fi
 if [ -n "$exclude" ]; then
   [ -r "$exclude" ] || { echo "test-build: --exclude $exclude is not readable" >&2; exit 2; }
   if grep -qx '\./\.\.\.' "$exclude"; then all=""; else
@@ -76,7 +85,7 @@ tagged=$(git ls-files -z -- '*_test.go' | xargs -0 -r grep -H -m1 -E '^//go:buil
 pids=() fail=0
 untagged=$(printf '%s\n' "$all" | grep -c . || true)
 if [ "$untagged" -gt 0 ]; then
-  echo "test-build: go list -test -export over ${untagged} test package(s)$([ -n "$exclude" ] && echo ", the rest compiled by the test phase")"
+  echo "test-build: go list -test -export over ${untagged} test package(s)$([ -n "$only" ] && echo " a change reaches")$([ -n "$exclude" ] && echo ", the rest compiled by the test phase")"
   # shellcheck disable=SC2086 # one word per package
   go list -test -export ${p[@]+"${p[@]}"} $all >/dev/null & pids+=($!)
 else

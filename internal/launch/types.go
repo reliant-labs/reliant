@@ -44,6 +44,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
 
@@ -482,6 +483,6 @@ func (e *InternalError) Is(target error) bool { return target == ErrInternal }
 // fake implements only what a test exercises.
 
 var (
-	_ Store         = (*db.Repo)(nil)
+	_ Store         = rowreads.Repo{}
 	_ ThreadCreator = (*threads.Service)(nil)
 )
