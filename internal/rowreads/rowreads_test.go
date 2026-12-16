@@ -66,8 +66,29 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 	}
 	for _, name := range []string{"GetDaemon", "ListReposByProject", "GetProject", "GetWorktree", "GetThread",
 		"CreateRepo", "GetRepo", "GetRepoByProjectAndPath", "DeleteRepo", "SetRepoForgeApps", "ListRepoForgeAppsByProject",
-		"ListReposHoldingForgeApp", "ListReposByProjects", "ListRepoForgeAppsByProjects"} {
+		"ListReposHoldingForgeApp", "ListReposByProjects", "ListRepoForgeAppsByProjects",
+		"GetToolCall", "UpsertToolCall", "UpsertToolCallResult", "ListToolCallsByIDs", "ListToolCallsByMessageIDs", "ListLiveToolCallsByChat"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
 		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
 	}
+}
+
+// A missing tool call is NotFound, an empty id is refused before any query,
+// and a handle with no database fails the tool-call reads and writes alike.
+func TestToolCallRows(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	_, err := Of(repo).GetToolCall(ctx, "toolu_missing")
+	require.True(t, svcerr.IsNotFound(err), "got %v", err)
+	_, err = Of(repo).GetToolCall(ctx, "")
+	require.EqualError(t, err, "tool call ID cannot be empty")
+
+	_, err = Reads{}.GetToolCall(ctx, "any")
+	require.ErrorIs(t, err, ErrNoDatabase)
+	require.ErrorIs(t, Reads{}.UpsertToolCall(ctx, &db.ToolCall{ID: "any", ChatID: "c"}), ErrNoDatabase)
+	require.ErrorIs(t, Reads{}.UpsertToolCallResult(ctx, "c", &db.ToolCallResult{ToolCallID: "any"}), ErrNoDatabase)
+	_, err = Reads{}.ListToolCallsByIDs(ctx, []string{"any"})
+	require.ErrorIs(t, err, ErrNoDatabase)
 }

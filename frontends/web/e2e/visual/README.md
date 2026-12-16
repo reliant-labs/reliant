@@ -80,52 +80,11 @@ pixels that are not comparable to the baselines.
 
 ## Where it gates
 
-- **The merge queue** (owner, 2026-11-24; reliant#3446) runs it, compare only,
-  on the merge group's own commit (main plus the entries ahead of yours),
-  whenever the group reaches the lane's inputs: `frontends/web` sources,
-  styles, assets, build config and lockfile, the `sdk/ts` sources, and this
-  directory (`scripts/ci-lanes.sh`, lane `visual`). It is the queue's
-  `Visual baseline` job (`scripts/visual-gate.sh`), and `CI result` needs it.
-  A capture that differs fails the entry, names the surfaces, and says how to
-  re-capture; the diffs are the run's `visual-results` artifact. So capture on
-  a branch rebased onto current main, and re-capture after any later commit,
-  a pr-fix push included, that moves a surface.
-- **Every night on main** (`.github/workflows/visual-nightly.yml`), the same
-  script: a mismatch opens or updates the one `visual:stale` issue, and the
-  next green run closes it. It catches what moved a surface from outside the
-  queue's paths, and never blocks a merge.
+**Every night on main** (`.github/workflows/visual-nightly.yml`) runs
+`scripts/visual-gate.sh`, compare only: a mismatch opens or updates the one
+`visual:stale` issue, and the next green run closes it. It never blocks a merge.
 
-## Re-capture without docker: `visual-recapture.yml`
-
-No docker where you are (pr-fix's machine has none)? Dispatch the re-capture on
-a hosted runner, always from main:
-
-```sh
-gh workflow run visual-recapture.yml --ref main -f pr=<n> -f head=<full head sha>
-```
-
-It merges current main into the head, runs `task test:web:visual --
---update-snapshots=changed` in the pinned image, and commits ONLY the changed
-PNGs under `__screenshots__/` onto the head as `test(web): re-capture visual
-baselines`, pushed without force (a head that moved refuses it). The job
-that runs the PR's code can only read; the job that pushes runs main's
-`.github/scripts/visual-recapture-apply.sh` and nothing from the PR, refuses a
-symlink anywhere on a baseline's path in the PR's checkout, and dispatches no
-workflow (on the PR's branch that would run the PR's own definition with this
-repository's secrets). The push is the Reliant App's, with a token minted for
-this repository alone in the push step (repository variable
-`RELIANT_APP_CLIENT_ID`, secret `RELIANT_APP_PRIVATE_KEY`); the job's
-`GITHUB_TOKEN` can only read, and without the App's credentials nothing is
-pushed. An App push starts `ci.yml` like any push, and control-plane's push gate
-(cp#3624) trusts a same-repository head the bot pushed, so its re-trigger of a
-required check no run reported is allowed too; it refuses a `GITHUB_TOKEN`
-push. control-plane's pr-fix
-dispatches it when a merge group failed only on `Visual baseline`. A run
-where every capture already matches pushes nothing: the failure came from an
-entry ahead in the queue, or a nondeterministic surface (below). Still list
-the moved surfaces in the PR body.
-
-Neither gate ever re-captures or retries. A surface that differs on a commit whose
+The gate never re-captures or retries. A surface that differs on a commit whose
 UI did not change is nondeterministic: delete it from `SURFACES` with a
 `flake:removed` issue holding its entry and the diff, never re-run to green.
 

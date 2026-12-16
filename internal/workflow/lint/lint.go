@@ -108,6 +108,7 @@ const (
 	RuleAskQuestionType        = "ask-question-not-ask-user"
 	RuleCredentialsNoneSignIn  = "credentials-none-vendor-signin"
 	RuleObserveInvalid         = "observe-invalid"
+	RuleTemplateSyntax         = "template-syntax"
 )
 
 func rule(id string, sev Severity, summary string) Rule {
@@ -115,6 +116,7 @@ func rule(id string, sev Severity, summary string) Rule {
 }
 
 var rules = []Rule{
+	rule(RuleTemplateSyntax, SeverityError, "A {{ }} template or CEL expression does not parse, so the workflow does not compile (`reliant workflow validate` fails it too). It cannot be allowed."),
 	rule(RuleTimeoutIgnored, SeverityWarning, "A workflow or loop node declares timeout:, which bounds nothing: a node's timeout applies to the activity it dispatches, and these dispatch none."),
 	rule(RuleRunNoTimeout, SeverityWarning, "A run node has no timeout, so a hung command runs for the 30-day activity default."),
 	rule(RuleRunExitCodeUnread, SeverityWarning, "Nothing reads a run node's exit_code, so a failed command looks like a successful one."),
@@ -187,6 +189,7 @@ func Check(in Input) []Finding {
 		out = append(out, f)
 	}
 	out = append(out, problems...)
+	out = append(out, templateSyntaxFindings(wf)...)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Severity != out[j].Severity {
 			return out[i].Severity == SeverityError

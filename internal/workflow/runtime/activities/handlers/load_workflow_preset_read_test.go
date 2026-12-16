@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 )
 
 // presetReadFailingStore is the real store, read unpinned (so presets come
@@ -81,7 +82,7 @@ func TestLoadWorkflowActivity_PresetReadFailureRetriesInsteadOfNotFound(t *testi
 	})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-	_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: projectID, DaemonID: daemonID, ProjectWorkflowsJSON: wj, ProjectPresetsJSON: pj, PushedAt: now,
 	}, true, nil)
 	require.NoError(t, err)

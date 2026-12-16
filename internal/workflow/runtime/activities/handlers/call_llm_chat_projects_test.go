@@ -122,3 +122,17 @@ func TestCallLLM_ChatProjectsShapeTheToolsAndPromptOnlyWithMoreThanOne(t *testin
 	assert.Contains(t, note, "- Test Project (the primary)")
 	assert.Contains(t, note, "- api: "+apiDir)
 }
+
+// A turn's group scope: a chat of attachments is not a group; a group chat
+// works from its folder when it has one, else from its primary's main
+// checkout, else from a branch workspace, where every call names its project.
+func TestChatGroupScope(t *testing.T) {
+	t.Parallel()
+	group := "g"
+	chat := &db.Chat{ID: "c", ProjectGroupID: &group}
+	folder := &groupFolder{path: "/f"}
+	assert.Equal(t, notGroupChat, chatGroupScope(&db.Chat{ID: "c"}, nil, true))
+	assert.Equal(t, groupInFolder, chatGroupScope(chat, folder, true))
+	assert.Equal(t, groupInPrimary, chatGroupScope(chat, nil, true))
+	assert.Equal(t, groupInBranch, chatGroupScope(chat, nil, false))
+}
