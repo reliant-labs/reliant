@@ -321,7 +321,7 @@ function PathBar({ path, isFile, hrefFor, raise }: { path: string; isFile: boole
 // ── The tree ────────────────────────────────────────────────────────────────
 
 /** A percentage with its bar, in the lane's own hue (a data series, not a status). */
-function Meter({ percent, color, label }: { percent: number | null; color: string; label: string }) {
+export function Meter({ percent, color, label }: { percent: number | null; color: string; label: string }) {
   if (percent === null) return <span className="text-ink-muted">—</span>;
   return (
     <span className="inline-flex items-center justify-end gap-2" title={label}>
@@ -333,7 +333,7 @@ function Meter({ percent, color, label }: { percent: number | null; color: strin
   );
 }
 
-const KIND_ICON: Record<CoverageNode["kind"], ReactNode> = {
+export const KIND_ICON: Record<CoverageNode["kind"], ReactNode> = {
   package: <Package className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />,
   directory: <Folder className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />,
   file: <FileCode2 className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />,

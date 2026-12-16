@@ -101,6 +101,8 @@ export interface DashboardsListProps {
   navigateTo: (href: string) => void;
   /** Org mode: narrow to some apps. */
   appFilter?: DashboardsAppFilter;
+  /** Org mode: how a row names its app (the blended pages' AppTag); a plain label when absent. */
+  appTag?: (app: string) => ReactNode;
 }
 
 function requireProject(project: string | undefined): string {
@@ -110,7 +112,7 @@ function requireProject(project: string | undefined): string {
 
 const NO_FILTERS: Partial<DashboardsSearch> = { q: undefined, group: undefined, source: undefined, owner: undefined };
 
-export function DashboardsList({ project, env, environments, search, onSearch, hrefs, navigateTo, appFilter }: DashboardsListProps) {
+export function DashboardsList({ project, env, environments, search, onSearch, hrefs, navigateTo, appFilter, appTag }: DashboardsListProps) {
   const org = useObservabilityOrg();
   const orgId = org.orgId;
   const orgWide = project === undefined;
@@ -338,6 +340,7 @@ export function DashboardsList({ project, env, environments, search, onSearch, h
               onToggle={toggleSection}
               href={hrefs.dashboard}
               onStar={toggleStar}
+              appTag={appTag}
             />
           </>
         )}
@@ -524,6 +527,7 @@ function DashboardTable({
   onToggle,
   href,
   onStar,
+  appTag,
 }: {
   sections: Array<{ id: ListSection; dashboards: DashboardSummary[] }>;
   orgWide: boolean;
@@ -532,6 +536,7 @@ function DashboardTable({
   onToggle: (id: ListSection) => void;
   href: (ref: DashboardRef) => string;
   onStar: (d: DashboardSummary) => void;
+  appTag?: (app: string) => ReactNode;
 }) {
   // Fixed widths, so every section's columns line up under the one header; a phone keeps the name and the star.
   const columns: Column[] = [
@@ -594,7 +599,9 @@ function DashboardTable({
                       <td className="min-w-0 px-3">
                         <NameCell d={d} href={target} />
                       </td>
-                      {orgWide && cell("app", false, <AppTag app={d.ref.projectId} />)}
+                      {orgWide &&
+                        // A linked tag sits above the row's own link.
+                        (appTag && d.ref.projectId ? cell("app", "relative z-10", appTag(d.ref.projectId)) : cell("app", false, <AppTag app={d.ref.projectId} />))}
                       {cell("source", "relative z-10", <SourceCell d={d} environments={environments} />)}
                       {cell("viewed", "text-xs text-ink-muted", d.lastViewedAtMs !== null ? formatAgo(d.lastViewedAtMs) : "—")}
                       {cell("updated", "text-xs text-ink-muted", updatedOf(d))}

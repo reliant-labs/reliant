@@ -198,7 +198,7 @@ export function useRememberChange() {
 export const CHANGES_MAX_PROJECTS = 50;
 
 /**
- * Several projects' changes as one list (the aggregate Experiments page), in
+ * Several projects' changes as one list (the blended Experiments page), in
  * the server's (environment, key) order, every page of it as useChanges reads
  * one project's: `projects` named for at most 50 (ListChanges.projects,
  * control-plane#4015), `"all"` for the org's. Change.project labels each row.
