@@ -92,7 +92,7 @@ func TestWriteWorkflow_RequiresID(t *testing.T) {
 			CreatedAt: now,
 			UpdatedAt: now,
 		}
-		err := repo.CreateWorkflowDraft(context.Background(), draft)
+		err := workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), draft)
 		require.NoError(t, err)
 
 		params := WriteWorkflowParams{
@@ -134,7 +134,7 @@ func TestWriteWorkflow_RequiresID(t *testing.T) {
 			CreatedAt: now,
 			UpdatedAt: now,
 		}
-		err := repo.CreateWorkflowDraft(context.Background(), draft)
+		err := workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), draft)
 		require.NoError(t, err)
 
 		name := "My Custom Name"
@@ -184,7 +184,7 @@ func TestWriteWorkflow_UpdateExisting(t *testing.T) {
 		CreatedAt:  now,
 		UpdatedAt:  now,
 	}
-	err := repo.CreateWorkflowDraft(context.Background(), existingDraft)
+	err := workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), existingDraft)
 	require.NoError(t, err)
 
 	t.Run("updates existing workflow with ID", func(t *testing.T) {
@@ -264,12 +264,12 @@ func TestWriteWorkflow_ConflictDetection(t *testing.T) {
 		CreatedAt:  now,
 		UpdatedAt:  now,
 	}
-	err := repo.CreateWorkflowDraft(context.Background(), draft)
+	err := workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), draft)
 	require.NoError(t, err)
 
 	t.Run("detects conflict when workflow was modified", func(t *testing.T) {
 		// Fetch fresh from DB to get the actual stored version
-		freshDraft, err := repo.GetWorkflowDraft(context.Background(), draft.ID)
+		freshDraft, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 		require.NoError(t, err)
 		require.NotNil(t, freshDraft)
 
@@ -296,7 +296,7 @@ func TestWriteWorkflow_ConflictDetection(t *testing.T) {
 
 	t.Run("succeeds when version matches", func(t *testing.T) {
 		// Fetch fresh from DB to get the actual stored version
-		freshDraft, err := repo.GetWorkflowDraft(context.Background(), draft.ID)
+		freshDraft, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 		require.NoError(t, err)
 
 		// Use the database version (which is what the code compares against)
@@ -340,7 +340,7 @@ func TestWriteWorkflow_ValidationErrors(t *testing.T) {
 			CreatedAt: now,
 			UpdatedAt: now,
 		}
-		err := repo.CreateWorkflowDraft(context.Background(), draft)
+		err := workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), draft)
 		require.NoError(t, err)
 		return draft
 	}
@@ -413,7 +413,7 @@ nodes:
 		assert.True(t, resp.IsError, "validation errors must block a complete write: %s", resp.Content)
 		assert.Contains(t, resp.Content, "must pass validation")
 
-		stored, err := repo.GetWorkflowDraft(context.Background(), draft.ID)
+		stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 		require.NoError(t, err)
 		assert.Equal(t, draft.Definition, stored.Definition, "the rejected content must not be persisted")
 	})
@@ -438,7 +438,7 @@ func TestWriteWorkflow_ResponseStructure(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	err := repo.CreateWorkflowDraft(context.Background(), draft)
+	err := workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), draft)
 	require.NoError(t, err)
 
 	t.Run("returns structured response with all fields", func(t *testing.T) {
@@ -505,7 +505,7 @@ func TestCreateWorkflow_DefaultTemplate(t *testing.T) {
 	assert.NotEmpty(t, result.Slug)
 
 	// Verify draft exists in DB
-	draft, err := repo.GetWorkflowDraft(context.Background(), result.ID)
+	draft, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), result.ID)
 	require.NoError(t, err)
 	require.NotNil(t, draft)
 	assert.Equal(t, result.Name, draft.Name)
@@ -533,7 +533,7 @@ func TestCreateWorkflow_WithName(t *testing.T) {
 	assert.Equal(t, "my-custom-workflow", result.Slug)
 
 	// Verify the template has the name replaced
-	draft, err := repo.GetWorkflowDraft(context.Background(), result.ID)
+	draft, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), result.ID)
 	require.NoError(t, err)
 	assert.Contains(t, draft.Definition, "name: my-custom-workflow")
 	assert.NotContains(t, draft.Definition, "name: agent")
@@ -561,7 +561,7 @@ func TestCreateWorkflow_WithContent(t *testing.T) {
 	assert.Equal(t, "test-workflow", result.Slug)
 
 	// Verify content is stored as-is
-	draft, err := repo.GetWorkflowDraft(context.Background(), result.ID)
+	draft, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), result.ID)
 	require.NoError(t, err)
 	assert.Equal(t, validWorkflowYAML, draft.Definition)
 }
@@ -583,7 +583,7 @@ func TestCreateWorkflow_WithInvalidContent(t *testing.T) {
 	assert.Contains(t, resp.Content, "NOT created")
 
 	// Nothing was created.
-	existing, err := repo.GetWorkflowDraftBySlug(context.Background(), "test-user", "broken")
+	existing, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(context.Background(), "test-user", "broken")
 	require.NoError(t, err)
 	assert.Nil(t, existing)
 }
@@ -618,7 +618,7 @@ func TestEditWorkflow_ConcurrentEditsBothApply(t *testing.T) {
 		ID: uuid.New().String(), UserID: "test-user", Name: "race-test", Slug: "race-test-" + uuid.NewString()[:8],
 		Definition: content, Status: db.WorkflowDraftStatusDraft, CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(context.Background(), draft))
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), draft))
 
 	edit := func(drafts writeWorkflowDrafts, oldS, newS string) ToolResponse {
 		in, _ := json.Marshal(EditWorkflowParams{ID: draft.ID, OldString: oldS, NewString: newS})
@@ -634,7 +634,7 @@ func TestEditWorkflow_ConcurrentEditsBothApply(t *testing.T) {
 	resp := edit(store, "model: mock", "model: other")
 	require.False(t, resp.IsError, resp.Content)
 
-	got, err := repo.GetWorkflowDraft(context.Background(), draft.ID)
+	got, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 	require.NoError(t, err)
 	assert.Contains(t, got.Definition, "description: two", "the racing edit is kept")
 	assert.Contains(t, got.Definition, "model: other", "the edit saved second is re-applied, not dropped")
@@ -652,8 +652,8 @@ func TestEditWorkflow_PinnedVersionConflictsInsteadOfRetrying(t *testing.T) {
 		ID: uuid.New().String(), UserID: "test-user", Name: "race-pinned", Slug: "race-pinned-" + uuid.NewString()[:8],
 		Definition: validWorkflowYAML, Status: db.WorkflowDraftStatusDraft, CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(context.Background(), draft))
-	read, err := repo.GetWorkflowDraft(context.Background(), draft.ID)
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), draft))
+	read, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 	require.NoError(t, err)
 
 	drafts := workflowdraftstest.New(t, repo)
@@ -666,7 +666,7 @@ func TestEditWorkflow_PinnedVersionConflictsInsteadOfRetrying(t *testing.T) {
 	assert.True(t, resp.IsError, resp.Content)
 	assert.Contains(t, resp.Content, "was not applied")
 
-	got, err := repo.GetWorkflowDraft(context.Background(), draft.ID)
+	got, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 	require.NoError(t, err)
 	assert.Contains(t, got.Definition, "model: mock")
 }

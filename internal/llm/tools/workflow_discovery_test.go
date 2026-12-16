@@ -131,7 +131,7 @@ func TestGetWorkflowPrintsVersion(t *testing.T) {
 	defer cleanup()
 
 	draft := createValidPersistDraft(t, repo)
-	stored, err := repo.GetWorkflowDraft(context.Background(), draft.ID)
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 	require.NoError(t, err)
 
 	resp := runGetWorkflow(t, repo, "", draft.ID)

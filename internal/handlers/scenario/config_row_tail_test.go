@@ -73,7 +73,7 @@ func bigSkillsJSON() *string {
 func TestScenarioRPCs_ReadOnlyTheScenariosColumn(t *testing.T) {
 	repo := db.NewTestRepo(t)
 	spy := &wholeConfigRowReads{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo)}
-	service := NewTestScenario(t, WithScenarioDeps(Deps{Repo: spy, ProjectRows: store.NewProjectExtStore(repo.ORM()), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(spy), ProjectConfigs: store.NewProjectConfigExtStore(repo.ORM())}))
+	service := NewTestScenario(t, WithScenarioDeps(Deps{Repo: spy, Scenarios: store.NewWorkflowScenarioExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(spy), ProjectConfigs: store.NewProjectConfigExtStore(repo.ORM())}))
 
 	userID := uuid.NewString()
 	projectID := uuid.NewString()

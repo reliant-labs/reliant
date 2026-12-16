@@ -57,13 +57,13 @@ nodes:
 func (e *triggerTestEnv) saveWorkflow(t *testing.T, slug, yaml string) {
 	t.Helper()
 	now := time.Now().UTC()
-	existing, err := e.repo.GetWorkflowDraftBySlug(context.Background(), e.userID, slug)
+	existing, err := workflowdraftstest.New(t, e.repo).GetWorkflowDraftBySlug(context.Background(), e.userID, slug)
 	require.NoError(t, err)
 	if existing != nil {
 		require.NoError(t, workflowdraftstest.New(t, e.repo).UpdateWorkflowDraftDefinition(context.Background(), existing.ID, slug, slug, yaml, db.WorkflowDraftStatusComplete))
 		return
 	}
-	require.NoError(t, e.repo.CreateWorkflowDraft(context.Background(), &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, e.repo).CreateWorkflowDraft(context.Background(), &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: e.userID, Name: slug, Slug: slug,
 		Definition: yaml, Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
 	}))

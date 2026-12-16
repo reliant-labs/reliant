@@ -94637,7 +94637,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/preset.Drafts",
       "methods": [],
       "candidates": [
-        "Database",
         "Workflowdrafts"
       ],
       "providers": [
@@ -95640,7 +95639,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/scenario.Drafts",
       "methods": [],
       "candidates": [
-        "Database",
         "Workflowdrafts"
       ],
       "providers": [
@@ -95705,6 +95703,17 @@
       ],
       "providers": [
         "APIDaemonRouter"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Scenario",
+      "field": "Scenarios",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/scenario.Scenarios",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -95989,7 +95998,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/sharing.WorkflowDrafts",
       "methods": [],
       "candidates": [
-        "Database",
         "Workflowdrafts"
       ],
       "providers": [
