@@ -1,5 +1,5 @@
 // QuickFileOpen - Fuzzy file name search (Cmd+P)
-import { useState, useRef, useEffect, forwardRef, useImperativeHandle, useCallback } from "react";
+import { useState, useRef, useEffect, useMemo, forwardRef, useImperativeHandle, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Search, FileText, Loader2 } from "lucide-react";
 import { cn } from "../../lib/utils";
@@ -8,7 +8,9 @@ import { useViewerStore } from "../../store/viewerStore";
 import { getFileTree, FILE_TREE_DEPTH_MAX } from "../../api/fileSystem";
 import type { FileNode } from "../FileBrowser";
 import { focusChatInput } from "../../hooks/useFocusManager";
-import { useActiveWorktreeId } from "../../hooks/worktree-queries";
+import { useActiveWorktreeId, useWorktreeById } from "../../hooks/worktree-queries";
+import { parseTypedPath, splitPathLocation, type ParsedFilePath } from "../../lib/filePath";
+import { useFileOpener } from "../../lib/fileOpener";
 
 export interface QuickFileOpenRef {
   open: () => void;
@@ -98,6 +100,59 @@ export function collectFiles(
   return { files, truncated };
 }
 
+/** What the picker makes of what was typed into it. */
+export interface QuickOpenQuery {
+  /** The text candidates are fuzzy-matched against ("" matches nothing). */
+  search: string;
+  /** The location typed after the path (`:12`, `:12:4`, `:10:40`). */
+  line?: number;
+  lineEnd?: number;
+  column?: number;
+  /**
+   * An absolute or home path, opened as typed when no candidate is that
+   * file: a file outside the project (a chat's scratch directory, /tmp), or
+   * one the candidate list does not hold.
+   */
+  directPath: ParsedFilePath | null;
+  /** The root-relative path an absolute path inside the workspace names. */
+  relativePath?: string;
+}
+
+/**
+ * Interpret a quick-open query.
+ *
+ * A pasted absolute path used to be fuzzy-matched as text against
+ * root-relative candidates, which never contain the root, so the full path
+ * of a file found nothing — and a file outside the project was never a
+ * candidate at all. An absolute or `~/` path is a path (parseTypedPath, the
+ * chat's own parser): inside `rootPath` it is matched as the relative path it
+ * names, and it can always be opened directly. Any query may end in `:line`.
+ */
+export function interpretQuickOpenQuery(query: string, rootPath?: string): QuickOpenQuery {
+  const typed = parseTypedPath(query);
+  if (typed) {
+    const location = { line: typed.line, lineEnd: typed.lineEnd, column: typed.column };
+    const root = rootPath?.replace(/\/+$/, "");
+    if (root && typed.path.startsWith(root + "/")) {
+      const relativePath = typed.path.slice(root.length + 1);
+      return { search: relativePath, relativePath, directPath: typed, ...location };
+    }
+    return { search: "", directPath: typed, ...location };
+  }
+
+  const trimmed = query.trim();
+  if (/^[^:]+:\d+(?::\d+)?$/.test(trimmed)) {
+    const { path, line, lineEnd, column } = splitPathLocation(trimmed);
+    return { search: path.replace(/^\.\//, ""), line, lineEnd, column, directPath: null };
+  }
+  return { search: trimmed.replace(/^\.\//, ""), directPath: null };
+}
+
+/** One line of the dropdown: a candidate file, or a typed path opened as is. */
+type QuickOpenRow =
+  | { kind: "file"; file: FileNode }
+  | { kind: "path"; parsed: ParsedFilePath };
+
 interface QuickFileOpenProps {
   isOpen?: boolean;
   onClose?: () => void;
@@ -130,6 +185,12 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
   
   // Use the global active worktree (from worktreeStore) as the single source of truth
   const effectiveWorktreeId = useActiveWorktreeId();
+  // Candidate paths are relative to this root: the worktree's, else the project's.
+  const activeWorktree = useWorktreeById(effectiveWorktreeId);
+  const rootPath = activeWorktree?.path ?? currentProject?.path;
+  const openParsedPath = useFileOpener();
+
+  const interpreted = useMemo(() => interpretQuickOpenQuery(query, rootPath), [query, rootPath]);
 
   // Load file tree when opened. Bounded on both ends: an explicit depth so the
   // backend never walks the whole project, and a candidate cap so a large
@@ -216,16 +277,23 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
 
   // Filter and sort files based on query
   useEffect(() => {
-    if (!query.trim()) {
-      setResults(allFiles.slice(0, QUICK_OPEN_MAX_RESULTS));
+    const { search, directPath, relativePath } = interpreted;
+    if (!search) {
+      // A path outside the workspace is its own one row; an empty box lists
+      // the first files.
+      setResults(directPath ? [] : allFiles.slice(0, QUICK_OPEN_MAX_RESULTS));
       setHighlightedIndex(0);
       return;
     }
 
     const scored = allFiles
       .map((file) => {
-        const nameMatch = fuzzyMatch(file.name, query);
-        const pathMatch = fuzzyMatch(file.path, query);
+        // The file an absolute path named ranks first, whatever else matches.
+        if (relativePath && file.path === relativePath) {
+          return { file, score: Number.MAX_SAFE_INTEGER };
+        }
+        const nameMatch = fuzzyMatch(file.name, search);
+        const pathMatch = fuzzyMatch(file.path, search);
         
         if (nameMatch.matches || pathMatch.matches) {
           const score = nameMatch.matches ? nameMatch.score + 1000 : pathMatch.score;
@@ -239,7 +307,22 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
 
     setResults(scored.map(({ file }) => file));
     setHighlightedIndex(0);
-  }, [query, allFiles]);
+  }, [interpreted, allFiles]);
+
+  // A typed absolute path opens as typed unless a candidate is that file:
+  // outside the workspace there is none, and inside it the candidate list
+  // may not hold it (a gitignored file, a partial index).
+  const directPath =
+    interpreted.directPath && !(interpreted.relativePath && results[0]?.path === interpreted.relativePath)
+      ? interpreted.directPath
+      : null;
+  const rows: QuickOpenRow[] = useMemo(
+    () => [
+      ...(directPath ? [{ kind: "path" as const, parsed: directPath }] : []),
+      ...results.map((file) => ({ kind: "file" as const, file })),
+    ],
+    [directPath, results],
+  );
 
   // Close on click outside
   useEffect(() => {
@@ -272,19 +355,19 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
       case "ArrowDown":
         e.preventDefault();
         setHighlightedIndex((prev) => 
-          prev < results.length - 1 ? prev + 1 : 0
+          prev < rows.length - 1 ? prev + 1 : 0
         );
         break;
       case "ArrowUp":
         e.preventDefault();
         setHighlightedIndex((prev) => 
-          prev > 0 ? prev - 1 : results.length - 1
+          prev > 0 ? prev - 1 : rows.length - 1
         );
         break;
       case "Enter":
         e.preventDefault();
-        if (results[highlightedIndex]) {
-          openFile(results[highlightedIndex], false); // Don't auto-focus on Enter
+        if (rows[highlightedIndex]) {
+          openRow(rows[highlightedIndex], false); // Don't auto-focus on Enter
         }
         break;
       case "Escape":
@@ -296,11 +379,30 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
     }
   };
 
-  // Open file in viewer
+  // Open file in viewer, at the line the query named
   const openFile = (file: FileNode, shouldFocus: boolean = false) => {
     if (currentProject?.id) {
-      useViewerStore.getState().openFileViewer(file, currentProject.id, effectiveWorktreeId, shouldFocus);
+      const { line, lineEnd, column } = interpreted;
+      useViewerStore.getState().openFileViewer({ ...file, line, lineEnd, column }, currentProject.id, effectiveWorktreeId, shouldFocus);
     }
+    setIsOpen(false);
+    setQuery("");
+  };
+
+  const openRow = (row: QuickOpenRow, shouldFocus: boolean = false) => {
+    if (row.kind === "file") {
+      openFile(row.file, shouldFocus);
+      return;
+    }
+    const { relativePath } = interpreted;
+    if (relativePath) {
+      // Inside the workspace: the same root-relative path a candidate opens
+      // with, so it is the same viewer tab.
+      openFile({ name: relativePath.split("/").pop() || relativePath, path: relativePath, type: "file" }, shouldFocus);
+      return;
+    }
+    // Anywhere else on the chat's machine: the chat's FileLink opener.
+    openParsedPath(row.parsed, effectiveWorktreeId);
     setIsOpen(false);
     setQuery("");
   };
@@ -344,7 +446,7 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search files by name..."
+            placeholder="Search files by name, or paste a path..."
             className="flex-1 bg-transparent text-sm font-mono outline-none placeholder:text-muted-foreground"
             autoFocus
           />
@@ -353,7 +455,7 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
 
         {/* Results */}
         <div className="max-h-[60vh] overflow-y-auto">
-          {results.length === 0 ? (
+          {rows.length === 0 ? (
             <div className="px-4 py-8 text-center">
               <p className="text-sm text-muted-foreground font-mono">
                 {query ? "No files found" : "Type to search files..."}
@@ -361,35 +463,41 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
             </div>
           ) : (
             <div className="py-1">
-              {results.map((file, index) => (
-                <button
-                  key={file.path}
-                  data-index={index}
-                  onClick={() => openFile(file, false)} // Don't auto-focus on click
-                  onMouseEnter={() => setHighlightedIndex(index)}
-                  className={cn(
-                    "w-full flex items-center gap-3 px-4 py-2 text-left transition-colors",
-                    highlightedIndex === index 
-                      ? "bg-accent border-2 border-primary rounded-md text-foreground" 
-                      : "hover:bg-muted/50 border-2 border-transparent rounded-md"
-                  )}
-                >
-                  <FileText className={cn(
-                    "w-4 h-4 flex-shrink-0",
-                    highlightedIndex === index ? "text-primary-ink" : "text-muted-foreground"
-                  )} />
-                  <div className="flex-1 min-w-0">
-                    <div className={cn(
-                      "text-sm font-mono truncate",
-                      highlightedIndex === index ? "text-foreground font-semibold" : ""
-                    )}>{file.name}</div>
-                    <div className={cn(
-                      "text-xs truncate",
-                      highlightedIndex === index ? "text-foreground/70" : "text-muted-foreground"
-                    )}>{file.path}</div>
-                  </div>
-                </button>
-              ))}
+              {rows.map((row, index) => {
+                const highlighted = highlightedIndex === index;
+                const name = row.kind === "file" ? row.file.name : row.parsed.path.split("/").pop() || row.parsed.path;
+                const detail = row.kind === "file" ? row.file.path : row.parsed.fullPath;
+                return (
+                  <button
+                    key={row.kind === "file" ? row.file.path : `path:${row.parsed.fullPath}`}
+                    data-index={index}
+                    data-testid={row.kind === "path" ? "quick-open-path" : undefined}
+                    onClick={() => openRow(row, false)} // Don't auto-focus on click
+                    onMouseEnter={() => setHighlightedIndex(index)}
+                    className={cn(
+                      "w-full flex items-center gap-3 px-4 py-2 text-left transition-colors",
+                      highlighted
+                        ? "bg-accent border-2 border-primary rounded-md text-foreground"
+                        : "hover:bg-muted/50 border-2 border-transparent rounded-md"
+                    )}
+                  >
+                    <FileText className={cn(
+                      "w-4 h-4 flex-shrink-0",
+                      highlighted ? "text-primary-ink" : "text-muted-foreground"
+                    )} />
+                    <div className="flex-1 min-w-0">
+                      <div className={cn(
+                        "text-sm font-mono truncate",
+                        highlighted ? "text-foreground font-semibold" : ""
+                      )}>{row.kind === "path" ? `Open ${name}` : name}</div>
+                      <div className={cn(
+                        "text-xs truncate",
+                        highlighted ? "text-foreground/70" : "text-muted-foreground"
+                      )}>{detail}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )}
 

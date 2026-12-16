@@ -15,10 +15,12 @@
  * keeps a partial index from looking like a bug.
  */
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { FileNode } from "../../FileBrowser";
-import { QuickFileOpen, collectFiles } from "../QuickFileOpen";
+import { QuickFileOpen, collectFiles, interpretQuickOpenQuery } from "../QuickFileOpen";
 
 const apiMocks = vi.hoisted(() => ({ getFileTree: vi.fn() }));
+const openMocks = vi.hoisted(() => ({ openFileViewer: vi.fn(), openParsedPath: vi.fn() }));
 
 vi.mock("../../../api/fileSystem", () => ({
   getFileTree: apiMocks.getFileTree,
@@ -31,10 +33,14 @@ const mockProjectStore = { currentProject: { id: "proj-1", name: "Reliant", path
 vi.mock("../../../store/projectStore", () => ({
   useProjectStore: (selector: (state: typeof mockProjectStore) => unknown) => selector(mockProjectStore),
 }));
-vi.mock("../../../hooks/worktree-queries", () => ({ useActiveWorktreeId: () => "wt-1" }));
-vi.mock("../../../store/viewerStore", () => ({
-  useViewerStore: { getState: () => ({ openFileViewer: vi.fn() }) },
+vi.mock("../../../hooks/worktree-queries", () => ({
+  useActiveWorktreeId: () => "wt-1",
+  useWorktreeById: () => ({ id: "wt-1", path: "/workspace" }),
 }));
+vi.mock("../../../store/viewerStore", () => ({
+  useViewerStore: { getState: () => ({ openFileViewer: openMocks.openFileViewer }) },
+}));
+vi.mock("../../../lib/fileOpener", () => ({ useFileOpener: () => openMocks.openParsedPath }));
 vi.mock("../../../hooks/useFocusManager", () => ({ focusChatInput: vi.fn() }));
 
 function file(path: string): FileNode {
@@ -177,5 +183,122 @@ describe("collectFiles", () => {
 
     expect(files.map((f) => f.path)).toEqual(["deep/leaf.ts"]);
     expect(truncated).toBe(false);
+  });
+});
+
+const SCRATCH = "/home/workspace/.reliant/scratch/e0032190-5df1-5643-917c-4e000c1dca28/assistant/DECISIONS.md";
+
+describe("interpretQuickOpenQuery", () => {
+  it("matches an absolute path inside the workspace as the relative path it names", () => {
+    expect(interpretQuickOpenQuery("/workspace/src/app.tsx:12", "/workspace")).toMatchObject({
+      search: "src/app.tsx",
+      relativePath: "src/app.tsx",
+      line: 12,
+      directPath: { path: "/workspace/src/app.tsx" },
+    });
+  });
+
+  it("opens an absolute path outside the workspace directly", () => {
+    const interpreted = interpretQuickOpenQuery(SCRATCH, "/workspace");
+    expect(interpreted).toMatchObject({ search: "", directPath: { path: SCRATCH, isAbsolute: true } });
+    expect(interpreted.relativePath).toBeUndefined();
+  });
+
+  it("opens a ~ path directly, with its line", () => {
+    expect(interpretQuickOpenQuery("~/.reliant/scratch/c1/notes.md:9", "/workspace")).toMatchObject({
+      search: "",
+      line: 9,
+      directPath: { path: "~/.reliant/scratch/c1/notes.md" },
+    });
+  });
+
+  it("searches a relative query, taking a trailing :line as the line", () => {
+    expect(interpretQuickOpenQuery("app.tsx:30:4", "/workspace")).toMatchObject({
+      search: "app.tsx",
+      line: 30,
+      column: 4,
+      directPath: null,
+    });
+    expect(interpretQuickOpenQuery("./src/app", "/workspace")).toMatchObject({ search: "src/app", directPath: null });
+  });
+
+  it("does not take a sibling of the root for a path inside it", () => {
+    expect(interpretQuickOpenQuery("/workspace2/a.ts", "/workspace").relativePath).toBeUndefined();
+  });
+});
+
+describe("QuickFileOpen typed paths", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apiMocks.getFileTree.mockResolvedValue([
+      file("README.md"),
+      dir("src", [file("src/app.tsx"), file("src/main.ts")], true),
+    ]);
+  });
+
+  it("opens a pasted absolute path inside the project as its candidate, at the line", async () => {
+    const user = userEvent.setup();
+    render(<QuickFileOpen isOpen />);
+    await screen.findByText("main.ts");
+
+    await user.type(screen.getByRole("textbox"), "/workspace/src/app.tsx:12");
+    expect(screen.queryByTestId("quick-open-path")).toBeNull();
+    await user.keyboard("{Enter}");
+
+    expect(openMocks.openFileViewer).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "src/app.tsx", line: 12 }),
+      "proj-1",
+      "wt-1",
+      false,
+    );
+  });
+
+  it("opens a pasted path outside the project through the chat's file opener", async () => {
+    const user = userEvent.setup();
+    render(<QuickFileOpen isOpen />);
+    await screen.findByText("main.ts");
+
+    await user.click(screen.getByRole("textbox"));
+    await user.paste(`${SCRATCH}:5`);
+    expect(await screen.findByTestId("quick-open-path")).toHaveTextContent("Open DECISIONS.md");
+    await user.keyboard("{Enter}");
+
+    expect(openMocks.openParsedPath).toHaveBeenCalledWith(
+      expect.objectContaining({ path: SCRATCH, line: 5, isAbsolute: true }),
+      "wt-1",
+    );
+    expect(openMocks.openFileViewer).not.toHaveBeenCalled();
+  });
+
+  it("opens a ~ path through the chat's file opener", async () => {
+    const user = userEvent.setup();
+    render(<QuickFileOpen isOpen />);
+    await screen.findByText("main.ts");
+
+    await user.click(screen.getByRole("textbox"));
+    await user.paste("~/notes/todo.md");
+    await user.click(await screen.findByTestId("quick-open-path"));
+
+    expect(openMocks.openParsedPath).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "~/notes/todo.md" }),
+      "wt-1",
+    );
+  });
+
+  it("still opens an absolute path inside the project that no candidate holds", async () => {
+    const user = userEvent.setup();
+    render(<QuickFileOpen isOpen />);
+    await screen.findByText("main.ts");
+
+    await user.click(screen.getByRole("textbox"));
+    await user.paste("/workspace/.forge/logs/dev/api.log:3");
+    await user.click(await screen.findByTestId("quick-open-path"));
+
+    expect(openMocks.openFileViewer).toHaveBeenCalledWith(
+      expect.objectContaining({ path: ".forge/logs/dev/api.log", line: 3 }),
+      "proj-1",
+      "wt-1",
+      false,
+    );
   });
 });
