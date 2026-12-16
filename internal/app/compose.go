@@ -1599,7 +1599,7 @@ func (g *Graph) newMessage() (*message.Service, error) {
 	return message.New(message.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
-		Repo:    g.Database(),
+		Repo:    rowreads.WithRepo(g.Database()),
 		Chats:   store.NewChatExtStore(g.Database().ORM()),
 		Senders: store.NewThreadExtStore(g.Database().ORM()),
 	})
@@ -1891,7 +1891,7 @@ func (g *Graph) newToolCall() (*tool_call.Service, error) {
 	return tool_call.New(tool_call.Deps{
 		Logger:    g.Log,
 		Config:    g.Cfg,
-		Repo:      g.Database(),
+		Repo:      rowreads.WithRepo(g.Database()),
 		Workflows: store.NewWorkflowExtStore(g.Database().ORM()),
 		Chats:     store.NewChatExtStore(g.Database().ORM()),
 		Temporal:  g.TemporalClient().Client,

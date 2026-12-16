@@ -93895,9 +93895,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/message.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -96321,9 +96319,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tool_call.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],

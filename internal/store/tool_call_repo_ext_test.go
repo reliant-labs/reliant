@@ -10,12 +10,14 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
 // tool_call_repo_ext.go and tool_call_result_repo_ext.go: writes alternate
-// between the Repository and the store, reads compare the two.
+// between rowreads (the row role the repository's consumers are handed) and
+// the store, reads compare the two.
 
 // call is a tool call of the fixture's chat on its main thread, requested at
 // t0+at seconds.
@@ -68,7 +70,7 @@ func TestToolCalls_AcrossLayers(t *testing.T) {
 	for i, c := range calls {
 		var err error
 		if i%2 == 0 {
-			err = f.env.Repo.UpsertToolCall(ctx, c)
+			err = rowreads.Of(f.env.Repo).UpsertToolCall(ctx, c)
 		} else {
 			err = store.UpsertToolCall(ctx, o, c)
 		}
@@ -81,16 +83,16 @@ func TestToolCalls_AcrossLayers(t *testing.T) {
 		if err != nil || got == nil || renderCall(got) != renderCall(want) {
 			t.Fatalf("FindToolCall(%s):\n got %v (%v)\nwant %v", want.ID, got, err, renderCall(want))
 		}
-		twin, err := f.env.Repo.GetToolCall(ctx, want.ID)
+		twin, err := rowreads.Of(f.env.Repo).GetToolCall(ctx, want.ID)
 		if err != nil || renderCall(twin) != renderCall(want) {
-			t.Fatalf("Repo.GetToolCall(%s) = %v, %v", want.ID, twin, err)
+			t.Fatalf("rowreads.GetToolCall(%s) = %v, %v", want.ID, twin, err)
 		}
 	}
 	if got, err := store.FindToolCall(ctx, o, "absent"); err != nil || got != nil {
 		t.Fatalf("FindToolCall(absent) = %v, %v", got, err)
 	}
-	if _, err := f.env.Repo.GetToolCall(ctx, "absent"); err == nil {
-		t.Fatal("Repo.GetToolCall(absent) = nil error")
+	if _, err := rowreads.Of(f.env.Repo).GetToolCall(ctx, "absent"); err == nil {
+		t.Fatal("rowreads.GetToolCall(absent) = nil error")
 	}
 
 	// A retry converges in place; another chat's write under the same id is
@@ -100,7 +102,7 @@ func TestToolCalls_AcrossLayers(t *testing.T) {
 	if err := store.UpsertToolCall(ctx, o, retry); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := f.env.Repo.GetToolCall(ctx, "tc-b"); got.Status != core.ToolCallStatusFailed || *got.ErrorMessage != "boom" {
+	if got, _ := rowreads.Of(f.env.Repo).GetToolCall(ctx, "tc-b"); got.Status != core.ToolCallStatusFailed || *got.ErrorMessage != "boom" {
 		t.Fatalf("after retry: %v", renderCall(got))
 	}
 	intruder := f.call("tc-b", 9, core.ToolCallStatusPending, nil)
@@ -108,8 +110,8 @@ func TestToolCalls_AcrossLayers(t *testing.T) {
 	if err := store.UpsertToolCall(ctx, o, intruder); !errors.Is(err, core.ErrToolCallIDInAnotherChat) {
 		t.Fatalf("store upsert from another chat = %v, want ErrToolCallIDInAnotherChat", err)
 	}
-	if err := f.env.Repo.UpsertToolCall(ctx, intruder); !errors.Is(err, core.ErrToolCallIDInAnotherChat) {
-		t.Fatalf("Repo upsert from another chat = %v, want ErrToolCallIDInAnotherChat", err)
+	if err := rowreads.Of(f.env.Repo).UpsertToolCall(ctx, intruder); !errors.Is(err, core.ErrToolCallIDInAnotherChat) {
+		t.Fatalf("rowreads upsert from another chat = %v, want ErrToolCallIDInAnotherChat", err)
 	}
 
 	byChat, err := store.ListToolCallsByChat(ctx, o, f.chat)
@@ -120,8 +122,8 @@ func TestToolCalls_AcrossLayers(t *testing.T) {
 	if err != nil || callIDs(live) != "[tc-c tc-d]" {
 		t.Fatalf("ListLiveToolCallsByChat = %s, %v; want [tc-c tc-d]", callIDs(live), err)
 	}
-	if twin, _ := f.env.Repo.ListLiveToolCallsByChat(ctx, f.chat); callIDs(twin) != "[tc-c tc-d]" {
-		t.Fatalf("Repo.ListLiveToolCallsByChat = %s", callIDs(twin))
+	if twin, _ := rowreads.Of(f.env.Repo).ListLiveToolCallsByChat(ctx, f.chat); callIDs(twin) != "[tc-c tc-d]" {
+		t.Fatalf("rowreads.ListLiveToolCallsByChat = %s", callIDs(twin))
 	}
 	for _, tc := range []struct {
 		ids  []string
@@ -139,8 +141,8 @@ func TestToolCalls_AcrossLayers(t *testing.T) {
 		if err != nil || callIDs(got) != tc.want {
 			t.Fatalf("ListToolCallsByMessageIDs(%v) = %s, %v; want %s", tc.ids, callIDs(got), err, tc.want)
 		}
-		if twin, _ := f.env.Repo.ListToolCallsByMessageIDs(ctx, tc.ids); callIDs(twin) != tc.want {
-			t.Fatalf("Repo.ListToolCallsByMessageIDs(%v) = %s", tc.ids, callIDs(twin))
+		if twin, _ := rowreads.Of(f.env.Repo).ListToolCallsByMessageIDs(ctx, tc.ids); callIDs(twin) != tc.want {
+			t.Fatalf("rowreads.ListToolCallsByMessageIDs(%v) = %s", tc.ids, callIDs(twin))
 		}
 	}
 }
@@ -181,7 +183,7 @@ func TestToolCallResults_AcrossLayers(t *testing.T) {
 	for i, r := range results {
 		var err error
 		if i%2 == 0 {
-			err = f.env.Repo.UpsertToolCallResult(ctx, f.chat, r)
+			err = rowreads.Of(f.env.Repo).UpsertToolCallResult(ctx, f.chat, r)
 		} else {
 			err = store.UpsertToolCallResult(ctx, o, f.chat, r)
 		}
@@ -228,8 +230,8 @@ func TestToolCallResults_AcrossLayers(t *testing.T) {
 		if err := store.UpsertToolCallResult(ctx, o, tc.chat, result(tc.id, nil, 9, nil)); !errors.Is(err, core.ErrToolCallIDInAnotherChat) {
 			t.Fatalf("store result %s for %s = %v, want ErrToolCallIDInAnotherChat", tc.id, tc.chat, err)
 		}
-		if err := f.env.Repo.UpsertToolCallResult(ctx, tc.chat, result(tc.id, nil, 9, nil)); !errors.Is(err, core.ErrToolCallIDInAnotherChat) {
-			t.Fatalf("Repo result %s for %s = %v, want ErrToolCallIDInAnotherChat", tc.id, tc.chat, err)
+		if err := rowreads.Of(f.env.Repo).UpsertToolCallResult(ctx, tc.chat, result(tc.id, nil, 9, nil)); !errors.Is(err, core.ErrToolCallIDInAnotherChat) {
+			t.Fatalf("rowreads result %s for %s = %v, want ErrToolCallIDInAnotherChat", tc.id, tc.chat, err)
 		}
 	}
 
@@ -296,7 +298,7 @@ func spawnTree(t *testing.T, f *msgFixture) {
 		call := f.call(id, at, status, msgID)
 		call.ToolName, call.ThreadID, call.ChildWorkflowID = "spawn", &issuingThread, &child
 		call.Input = []byte(fmt.Sprintf(`{"title":%q}`, child))
-		if err := f.env.Repo.UpsertToolCall(ctx, call); err != nil {
+		if err := rowreads.Of(f.env.Repo).UpsertToolCall(ctx, call); err != nil {
 			t.Fatalf("spawn call %s: %v", id, err)
 		}
 	}
@@ -403,5 +405,40 @@ func TestSpawnReads_AgreeWithRepository(t *testing.T) {
 	procs, err = store.ListBackgroundedProcessToolCalls(ctx, o)
 	if err != nil || len(procs) != 1 || procs[0].ChatRunning || !procs[0].WorkspaceArchived {
 		t.Fatalf("finished chat in an archived workspace: %+v, %v", procs, err)
+	}
+}
+
+// The two upserts refuse a row they cannot write before reaching the
+// database (no handle is needed to prove it), naming the missing field
+// instead of surfacing a constraint violation.
+func TestToolCallUpserts_RefuseIncompleteRows(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	now := time.Now()
+	for _, tc := range []struct {
+		call *core.ToolCall
+		want string
+	}{
+		{nil, "tool call cannot be nil"},
+		{&core.ToolCall{ChatID: "c"}, "tool call ID is required"},
+		{&core.ToolCall{ID: "tc"}, "chat ID is required"},
+		{&core.ToolCall{ID: "tc", ChatID: "c", Status: core.ToolCallStatusCompleted, RequestedAt: now}, "completed tool call requires completed_at"},
+	} {
+		if err := store.UpsertToolCall(ctx, nil, tc.call); err == nil || err.Error() != tc.want {
+			t.Errorf("UpsertToolCall(%+v) = %v, want %q", tc.call, err, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		chat   string
+		result *core.ToolCallResult
+		want   string
+	}{
+		{"c", nil, "tool call result cannot be nil"},
+		{"c", &core.ToolCallResult{}, "tool call ID is required"},
+		{"", &core.ToolCallResult{ToolCallID: "tc"}, "chat ID is required"},
+	} {
+		if err := store.UpsertToolCallResult(ctx, nil, tc.chat, tc.result); err == nil || err.Error() != tc.want {
+			t.Errorf("UpsertToolCallResult(%q, %+v) = %v, want %q", tc.chat, tc.result, err, tc.want)
+		}
 	}
 }
