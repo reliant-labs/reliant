@@ -47,8 +47,13 @@ type deleteProjectCreatedForAppResponse struct {
 	Outcome string `json:"outcome"`
 	// ProjectID is the app's linked project; "" for no_link.
 	ProjectID string `json:"project_id"`
-	// Reason is why a project was kept: "not_created_for_app",
-	// "has_repository" or "holds_other_apps"; "" otherwise.
+	// Reason is why a project was kept, "" otherwise:
+	//   - "not_created_for_app": a person's project the app was attached to;
+	//   - "has_repository": a repository besides the one root repository a
+	//     git-checkout deploy made for the app (more than one repo, or one
+	//     that does not record the app);
+	//   - "checked_out": a machine has (or had) a checkout of the project;
+	//   - "holds_other_apps": another app's link names the project.
 	Reason string `json:"reason"`
 }
 
@@ -57,7 +62,8 @@ type deleteProjectCreatedForAppResponse struct {
 // hosted app (store.DeleteProjectCreatedForApp), with no restore window of
 // its own: the project holds nothing, and the app's grace is control-plane's.
 // A project a person made or uses (one the app was attached to, or that
-// holds a repository or another app) is kept, never deleted.
+// holds another repository, a checkout on a machine or another app) is
+// kept, never deleted.
 //
 // Authenticated as NewLinkAppToProjectHandler is: only the short-lived
 // internal-service JWT, never a user's credential. With no user there is no

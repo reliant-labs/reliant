@@ -111,15 +111,14 @@ func TestDeleteProjectCreatedForApp_KeepsWhatAPersonMadeOrUses(t *testing.T) {
 	assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: "p-person", Reason: store.AppProjectKeptNotCreatedForApp},
 		w.deleteCreated("shop", "app-1"))
 
-	// A deploy-made project that holds a repository (a remote deploy's, or
-	// one a person added).
+	// A deploy-made project with no repo of its own that a person gave one.
 	withRepo := w.linkApp(shopApp(func(in *store.LinkAppToProjectInput) {
-		withRemote(in)
 		in.AppName, in.AppID = "cart", "app-cart"
 	}))
 	require.Equal(t, store.AppLinkCreated, withRepo.Outcome)
+	w.repo("r-cart", withRepo.ProjectID, "", "https://github.com/acme/cart")
 	assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: withRepo.ProjectID, Reason: store.AppProjectKeptHasRepository},
-		w.deleteCreated("cart", "app-cart"))
+		w.deleteCreated("cart", "app-cart"), "a lone repo that does not record the app is a person's")
 
 	// A deploy-made project that another app's link also names.
 	w.project("p-two", linkOwner, linkOrg)
@@ -139,6 +138,62 @@ func TestDeleteProjectCreatedForApp_KeepsWhatAPersonMadeOrUses(t *testing.T) {
 	w.exec(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project) VALUES
 		($1, 'solo', 'p-solo', 'created', true), ('org-b', 'solo-old', 'p-solo', 'created', true)`, linkOrg)
 	assert.Equal(t, store.AppProjectDeleted, w.deleteCreated("solo", "").Outcome)
+}
+
+// A deploy from a git checkout makes a project with one root repo of its
+// remote recording the app, and no checkout: no person has touched it yet.
+func TestDeleteProjectCreatedForApp_GitCheckoutDeploysProject(t *testing.T) {
+	gitDeploy := func(w *linkWorld) string {
+		w.t.Helper()
+		created := w.linkApp(shopApp(withRemote))
+		require.Equal(w.t, store.AppLinkCreated, created.Outcome)
+		require.Equal(w.t, 1, w.count(`SELECT count(*) FROM repos WHERE project_id = $1`, created.ProjectID))
+		return created.ProjectID
+	}
+
+	t.Run("untouched is deleted", func(t *testing.T) {
+		w := newLinkWorld(t)
+		id := gitDeploy(w)
+		assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectDeleted, ProjectID: id}, w.deleteCreated("shop", "app-1"))
+		assert.Equal(t, sandboxActor, w.deletedBy(id))
+	})
+
+	t.Run("a second repo a person added is kept", func(t *testing.T) {
+		w := newLinkWorld(t)
+		id := gitDeploy(w)
+		w.repo("r-docs", id, "docs", "https://github.com/acme/docs")
+		assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: id, Reason: store.AppProjectKeptHasRepository},
+			w.deleteCreated("shop", "app-1"))
+		assert.Empty(t, w.deletedBy(id))
+	})
+
+	t.Run("a repo that no longer records the app is kept", func(t *testing.T) {
+		w := newLinkWorld(t)
+		id := gitDeploy(w)
+		w.exec(`DELETE FROM repo_forge_apps WHERE repo_id IN (SELECT id FROM repos WHERE project_id = $1)`, id)
+		assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: id, Reason: store.AppProjectKeptHasRepository},
+			w.deleteCreated("shop", "app-1"))
+	})
+
+	t.Run("a checkout on a machine is kept", func(t *testing.T) {
+		w := newLinkWorld(t)
+		id := gitDeploy(w)
+		w.exec(`INSERT INTO daemons (id, user_id, name) VALUES ('d-1', $1, 'd-1')`, linkOwner)
+		// Even a clone only queued: a person asked for it.
+		w.exec(`INSERT INTO project_daemons (project_id, daemon_id, path, install_state) VALUES ($1, 'd-1', '/w/shop', 'installing')`, id)
+		assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: id, Reason: store.AppProjectKeptCheckedOut},
+			w.deleteCreated("shop", "app-1"))
+		assert.Empty(t, w.deletedBy(id))
+	})
+
+	t.Run("a checkout detached from a machine is kept", func(t *testing.T) {
+		w := newLinkWorld(t)
+		id := gitDeploy(w)
+		w.exec(`INSERT INTO daemons (id, user_id, name) VALUES ('d-1', $1, 'd-1')`, linkOwner)
+		w.exec(`INSERT INTO project_daemon_detachments (project_id, daemon_id, path) VALUES ($1, 'd-1', '/w/shop')`, id)
+		assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: id, Reason: store.AppProjectKeptCheckedOut},
+			w.deleteCreated("shop", "app-1"), "its folder is still on the machine's disk")
+	})
 }
 
 func TestDeleteProjectCreatedForApp_ProjectAlreadyInItsDeleteWindow(t *testing.T) {

@@ -148,8 +148,15 @@ const (
 	// AppProjectKeptNotCreatedForApp: a person's project the app was
 	// attached to, not one a deploy made.
 	AppProjectKeptNotCreatedForApp = "not_created_for_app"
-	// AppProjectKeptHasRepository: the project holds a repository.
+	// AppProjectKeptHasRepository: the project holds a repository other than
+	// the one root repository a deploy from a git checkout made for it (more
+	// than one, or one that does not record the app).
 	AppProjectKeptHasRepository = "has_repository"
+	// AppProjectKeptCheckedOut: a machine holds (or held, and may still hold
+	// on disk) a checkout of the project: a project_daemons row in any
+	// install state, queued clones included, or a project_daemon_detachments
+	// row.
+	AppProjectKeptCheckedOut = "checked_out"
 	// AppProjectKeptHoldsOtherApps: another app's link names the project.
 	AppProjectKeptHoldsOtherApps = "holds_other_apps"
 )
@@ -183,10 +190,12 @@ type DeleteProjectCreatedForAppResult struct {
 
 // DeleteProjectCreatedForApp schedules the deletion of the project a deploy
 // made for the app in.AppName of in.OrgID, and of no other: the project its
-// valid link names, only while that link has created_project and the project
-// holds no repository and no other app's valid link (ListProjectsCreatedForApps'
-// line, plus the other apps). Anything else is kept or no_link, and nothing
-// is written.
+// valid link names, only while no person has made or used it: the link has
+// created_project; the project's repositories are none, or exactly the one
+// createProjectForApp made for a deploy from a git checkout (a single repo
+// whose repo_forge_apps records the app); no machine has a checkout of it
+// (project_daemons or project_daemon_detachments); and no other app's valid
+// link names it. Anything else is kept or no_link, and nothing is written.
 //
 // It schedules through ScheduleProjectDeletion, the project delete's own
 // path, in one transaction under LockOrgApp, so a link of the app racing it
@@ -238,9 +247,9 @@ WHERE l.org_id = ?0 AND l.app_name = ?1`, in.OrgID, in.AppName).Scan(ctx, &links
 	decided := core.ProjectDecision{OwnerUserID: links[0].OwnerUserID, OrgID: &org}
 	// Decide under the owner's org lock and the project row's lock, the
 	// first locks ScheduleProjectDeletion takes (it takes them again,
-	// re-entrantly): a repository or another app's link added to the
-	// project holds a key share on its row, so one committed before this
-	// lock is seen below and one after it waits for the deletion.
+	// re-entrantly): a repository, a checkout or another app's link added
+	// to the project holds a key share on its row, so one committed before
+	// this lock is seen below and one after it waits for the deletion.
 	if err := lockProjectDecision(ctx, db, projectID, decided); err != nil {
 		if errors.Is(err, core.ErrProjectNotFound) {
 			return DeleteProjectCreatedForAppResult{Outcome: AppProjectAlreadyDeleted, ProjectID: projectID}, nil
@@ -251,11 +260,18 @@ WHERE l.org_id = ?0 AND l.app_name = ?1`, in.OrgID, in.AppName).Scan(ctx, &links
 		Deleted        bool `bun:"deleted"`
 		CreatedProject bool `bun:"created_project"`
 		HasRepository  bool `bun:"has_repository"`
+		CheckedOut     bool `bun:"checked_out"`
 		HoldsOtherApps bool `bun:"holds_other_apps"`
 	}
+	// has_repository: more than one repo, or a lone repo that does not
+	// record the app (createProjectForApp's root repo always does).
 	if err := db.Bun().NewRaw(`SELECT p.delete_after IS NOT NULL AS deleted,
 	(SELECT l.created_project FROM project_hosted_apps l WHERE l.org_id = ?1 AND l.app_name = ?2) AS created_project,
-	EXISTS (SELECT 1 FROM repos r WHERE r.project_id = p.id) AS has_repository,
+	((SELECT count(*) FROM repos r WHERE r.project_id = p.id) > 1
+		OR EXISTS (SELECT 1 FROM repos r WHERE r.project_id = p.id
+			AND NOT EXISTS (SELECT 1 FROM repo_forge_apps a WHERE a.repo_id = r.id AND a.forge_name = ?2))) AS has_repository,
+	(EXISTS (SELECT 1 FROM project_daemons d WHERE d.project_id = p.id)
+		OR EXISTS (SELECT 1 FROM project_daemon_detachments x WHERE x.project_id = p.id)) AS checked_out,
 	EXISTS (SELECT 1 FROM project_hosted_apps o WHERE o.project_id = p.id AND o.org_id = p.org_id
 		AND NOT (o.org_id = ?1 AND o.app_name = ?2)) AS holds_other_apps
 FROM projects p WHERE p.id = ?0 AND p.org_id = ?1 FOR UPDATE`, projectID, in.OrgID, in.AppName).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -272,6 +288,8 @@ FROM projects p WHERE p.id = ?0 AND p.org_id = ?1 FOR UPDATE`, projectID, in.Org
 		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptNotCreatedForApp}, nil
 	case r.HasRepository:
 		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptHasRepository}, nil
+	case r.CheckedOut:
+		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptCheckedOut}, nil
 	case r.HoldsOtherApps:
 		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptHoldsOtherApps}, nil
 	}
