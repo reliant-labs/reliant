@@ -2489,53 +2489,6 @@ func (r *Repo) LockUserOrgsShared(ctx context.Context, userID string, reads ...O
 	return store.LockUserOrgsShared(ctx, r.ORM(), userID, reads...)
 }
 
-// CreateTriggerEvent records one firing. The insert is ON CONFLICT
-// (kind, dedupe_key) DO NOTHING, so created=false means a firing for that
-// key already existed and nothing was written. That constraint is what
-// makes "a chat starts exactly once" and "a retried scheduled fire cannot
-// launch twice" database guarantees rather than client conventions.
-func (r *Repo) CreateTriggerEvent(ctx context.Context, ev *core.TriggerEvent) (bool, error) {
-	if ev == nil {
-		return false, fmt.Errorf("trigger event cannot be nil")
-	}
-	if ev.DedupeKey == "" {
-		// An empty dedupe key would make every firing of this kind collide
-		// with every other one, which is far worse than a missing row: the
-		// second real firing would silently report "already launched".
-		return false, fmt.Errorf("trigger event dedupe key cannot be empty")
-	}
-	return store.InsertTriggerEventIfAbsent(ctx, r.ORM(), ev)
-}
-
-func (r *Repo) GetTriggerEventByDedupe(ctx context.Context, kind core.TriggerEventKind, dedupeKey string) (*core.TriggerEvent, error) {
-	if dedupeKey == "" {
-		return nil, fmt.Errorf("trigger event dedupe key cannot be empty")
-	}
-	return store.GetTriggerEventByDedupe(ctx, r.ORM(), kind, dedupeKey)
-}
-
-// UpdateTriggerEventOutcome is store.UpdateTriggerEventOutcome.
-//
-// Deprecated: use store.TriggerEventExtStore.UpdateTriggerEventOutcome; a launch reads the
-// ledger through launch.Deps.TriggerEvents.
-func (r *Repo) UpdateTriggerEventOutcome(ctx context.Context, id string, outcome core.TriggerEventOutcome, detail string, chatID *string) error {
-	if id == "" {
-		return fmt.Errorf("trigger event ID cannot be empty")
-	}
-	return store.UpdateTriggerEventOutcome(ctx, r.ORM(), id, outcome, detail, chatID)
-}
-
-// UpdateTriggerEventPayload is store.UpdateTriggerEventPayload.
-//
-// Deprecated: use store.TriggerEventExtStore.UpdateTriggerEventPayload; a launch reads the
-// ledger through launch.Deps.TriggerEvents.
-func (r *Repo) UpdateTriggerEventPayload(ctx context.Context, id string, payload map[string]any) error {
-	if id == "" {
-		return fmt.Errorf("trigger event ID cannot be empty")
-	}
-	return store.UpdateTriggerEventPayload(ctx, r.ORM(), id, payload)
-}
-
 // ClaimRunEvents leases up to max undispatched events until leaseUntil.
 //
 // Deprecated: use store.RunEventExtStore.ClaimRunEvents; the relay reads it
@@ -2557,13 +2510,6 @@ func (r *Repo) FiringsSinceLastSuccess(ctx context.Context, userID string, trigg
 		return nil, fmt.Errorf("user ID cannot be empty")
 	}
 	return store.FiringsSinceLastSuccess(ctx, r.ORM(), userID, triggerIDs, perTrigger)
-}
-
-// PriorTriggerFailures returns, for each triggerIDs[i], when its newest failed
-// firing in [before[i]-window, before[i]) occurred, nil when none
-// (store.PriorTriggerFailures).
-func (r *Repo) PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error) {
-	return store.PriorTriggerFailures(ctx, r.ORM(), userID, triggerIDs, before, window)
 }
 
 // ClaimPendingTriggerEvent is store.ClaimPendingTriggerEvent.

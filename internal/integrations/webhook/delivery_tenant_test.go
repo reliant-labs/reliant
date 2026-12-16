@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -76,7 +77,7 @@ nodes:
 		{"a-second", "alice", core.TriggerEventPending},
 		{"b-foreign", "bob", core.TriggerEventSkipped},
 	} {
-		ev, err := f.Repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, tc.id+":"+delivery)
+		ev, err := rowreads.Of(f.Repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, tc.id+":"+delivery)
 		require.NoError(t, err)
 		require.Equal(t, tc.outcome, ev.Outcome, ev.OutcomeDetail)
 		assert.Equal(t, tc.owner, ev.UserID)
@@ -168,7 +169,7 @@ func TestDeliveryInboxReplayCannotWidenSignedTwilioRoutes(t *testing.T) {
 	f.drain(t, 1)
 	assert.Len(t, secrets.asked, calls, "relay uses receipt evidence without reopening connection secrets")
 	f.count(t, "SELECT count(*) FROM trigger_events", 1)
-	ev, err := f.Repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, "alice-live:"+sid)
+	ev, err := rowreads.Of(f.Repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindIntegration, "alice-live:"+sid)
 	require.NoError(t, err)
 	assert.Equal(t, "alice", ev.UserID)
 	assert.Equal(t, map[string]int{triggers.EventFireWorkflowID(ev.ID): 1}, f.starts.ids)

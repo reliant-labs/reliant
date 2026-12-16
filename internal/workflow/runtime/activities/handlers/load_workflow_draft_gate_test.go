@@ -115,7 +115,7 @@ func TestLoadWorkflowActivity_BuilderTestRootMayBeADraft(t *testing.T) {
 			ID: chatID, UserID: userID, ProjectID: projectID, Title: "t", WorkflowName: &workflow,
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+		created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 			ID: uuid.NewString(), UserID: userID, Kind: kind, DedupeKey: chatID,
 			OccurredAt: now, Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: now,
 		})

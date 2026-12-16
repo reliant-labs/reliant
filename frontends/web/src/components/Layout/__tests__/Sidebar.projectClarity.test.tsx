@@ -101,6 +101,7 @@ const ARCHIVED = [
 ];
 
 vi.mock("../../../hooks/chat-queries", () => ({
+  useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () => ({
     data: { chats: listed.chats ?? CHATS, lastUserUpdateSequence: 0, mainWorktrees: MAIN_WORKTREES },
     isLoading: false,

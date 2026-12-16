@@ -249,7 +249,7 @@ func TestDeliveryInboxIgnoresProxyRequestIDsForDedupe(t *testing.T) {
 	f.count(t, "SELECT count(*) FROM trigger_delivery_inbox", 4)
 	f.drain(t, 2)
 	for _, id := range []string{a, b} {
-		event, err := f.Repo.GetTriggerEventByDedupe(t.Context(), core.TriggerEventKindWebhook, "plain:receipt:"+id)
+		event, err := rowreads.Of(f.Repo).GetTriggerEventByDedupe(t.Context(), core.TriggerEventKindWebhook, "plain:receipt:"+id)
 		require.NoError(t, err)
 		assert.Equal(t, 1, f.starts.ids[triggers.EventFireWorkflowID(event.ID)])
 	}
@@ -260,7 +260,7 @@ func TestDeliveryInboxIgnoresProxyRequestIDsForDedupe(t *testing.T) {
 	f.count(t, "SELECT count(*) FROM trigger_delivery_inbox", 5)
 	f.drain(t, 1)
 	f.count(t, "SELECT count(*) FROM trigger_events", 4)
-	event, err := f.Repo.GetTriggerEventByDedupe(t.Context(), core.TriggerEventKindWebhook, "plain:key:event-key")
+	event, err := rowreads.Of(f.Repo).GetTriggerEventByDedupe(t.Context(), core.TriggerEventKindWebhook, "plain:key:event-key")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"body": "first"}, event.Payload["body"], "the retry cannot replace the original payload")
 	assert.Equal(t, 1, f.starts.ids[triggers.EventFireWorkflowID(event.ID)])

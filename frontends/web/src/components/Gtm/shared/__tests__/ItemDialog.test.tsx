@@ -33,6 +33,8 @@ import {
   GtmPublicationSource,
   GtmPublicationStatus,
   GtmSendMethod,
+  GtmUnfinishedMarkerKind,
+  GtmUnfinishedMarkerSchema,
   type MarkItemEmailSentRequest,
   type RecordItemPublicationRequest,
   type UpdateItemRequest,
@@ -580,6 +582,66 @@ describe("ItemDialog", () => {
       expect(del).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("button", { name: "Delete" }));
       await waitFor(() => expect(del).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, assetId: "as-2" })));
+    });
+  });
+
+  describe("a draft with template text left in it", () => {
+    const markers = [
+      create(GtmUnfinishedMarkerSchema, { kind: GtmUnfinishedMarkerKind.FOUNDER_PLACEHOLDER, field: "body_md", line: 1, text: "[FOUNDER: your name]" }),
+      create(GtmUnfinishedMarkerSchema, {
+        kind: GtmUnfinishedMarkerKind.REVIEW_NOTES,
+        field: "body_md",
+        line: 5,
+        text: "## Review notes (delete this section before it goes out)",
+      }),
+    ];
+
+    it("warns before approve, naming each marker and where, and offers no approve", async () => {
+      const update = vi.fn(() => ({ item: post }));
+      renderGtm(<ItemDialog item={create(GtmItemSchema, { ...post, unfinishedMarkers: markers })} onClose={() => {}} />, { ...reads, "GtmService.UpdateItem": update });
+      const warning = await screen.findByTestId("gtm-item-unfinished");
+      expect(warning).toHaveTextContent("Not ready to go out");
+      expect(warning).toHaveTextContent("Placeholder [FOUNDER: your name] (body, line 1)");
+      expect(warning).toHaveTextContent("Review notes ## Review notes (delete this section before it goes out) (body, line 5)");
+      const approve = screen.getByRole("button", { name: "Approve: Launch post" });
+      expect(approve).toBeDisabled();
+      fireEvent.click(approve);
+      expect(screen.queryByTestId("person-action-dialog-approve")).not.toBeInTheDocument();
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it("offers no mail app send for an approved email that still has them", async () => {
+      renderGtm(<ItemDialog item={create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, unfinishedMarkers: markers })} onClose={() => {}} />, reads);
+      expect(await screen.findByTestId("gtm-item-unfinished")).toBeInTheDocument();
+      expect(screen.queryByTestId("gtm-mail-app-step")).not.toBeInTheDocument();
+    });
+
+    it("hands an approved post that still has them to no network: nothing to open, copy or record", async () => {
+      const xChannel = create(GtmChannelSchema, { id: "ch-x", orgId: TEST_ORG, key: "x", name: "X", mode: GtmChannelMode.MANUAL, composeNetwork: "x" });
+      const approved = create(GtmItemSchema, { ...post, format: GtmItemFormat.SHORT_POST, channelId: "ch-x", status: GtmItemStatus.APPROVED, unfinishedMarkers: markers });
+      renderGtm(<ItemDialog item={approved} onClose={() => {}} />, { ...reads, "GtmService.ListChannels": { response: { channels: [blog, gmail, xChannel] } } });
+      const step = await screen.findByTestId("gtm-compose-step");
+      expect(within(step).getByTestId("gtm-compose-unfinished")).toBeInTheDocument();
+      expect(within(step).queryByRole("link", { name: /Open in X/ })).not.toBeInTheDocument();
+      expect(within(step).queryByRole("button", { name: /Copy text/ })).not.toBeInTheDocument();
+      expect(within(step).queryByRole("button", { name: "Record as published" })).not.toBeInTheDocument();
+    });
+
+    it("offers no Mark published on a manual channel while they are left", async () => {
+      renderGtm(<ItemDialog item={create(GtmItemSchema, { ...post, status: GtmItemStatus.APPROVED, unfinishedMarkers: markers })} onClose={() => {}} />, reads);
+      const step = await screen.findByTestId("gtm-manual-step");
+      expect(within(step).getByTestId("gtm-manual-unfinished")).toBeInTheDocument();
+      expect(within(step).queryByRole("button", { name: "Mark published" })).not.toBeInTheDocument();
+    });
+
+    it("shows no warning on a clean item, or one already out", async () => {
+      renderGtm(<ItemDialog item={create(GtmItemSchema, { ...post, status: GtmItemStatus.PUBLISHED, unfinishedMarkers: markers })} onClose={() => {}} />, reads);
+      expect(await screen.findByTestId("gtm-item-dialog")).toBeInTheDocument();
+      expect(screen.queryByTestId("gtm-item-unfinished")).not.toBeInTheDocument();
+      cleanup();
+      renderGtm(<ItemDialog item={post} onClose={() => {}} />, reads);
+      expect(await screen.findByRole("button", { name: "Approve: Launch post" })).toBeEnabled();
+      expect(screen.queryByTestId("gtm-item-unfinished")).not.toBeInTheDocument();
     });
   });
 
