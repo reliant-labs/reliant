@@ -1397,6 +1397,9 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A chat started on a project group (StartChatRequest.project_group_id).
 		ProjectGroups: store.NewProjectGroupExtStore(g.Database().ORM()),
 		GroupMembers:  g.projectGroupResolver(),
+		// A run started for a wait's result acts as the run that waited.
+		Waits:       store.NewWaitExtStore(g.Database().ORM()),
+		PersonTurns: store.NewChatExtStore(g.Database().ORM()),
 	})
 }
 

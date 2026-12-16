@@ -135,6 +135,19 @@ type Deps struct {
 	// TriggerReads reads the launch event of an existing chat, for the restarts
 	// that rebuild its WorkflowInput.
 	TriggerReads TriggerReads
+
+	// Waits reads the waits whose results DeliverWaitResult brings into
+	// their chats, and records each delivery (WaitDeliveries, deps.go).
+	// Nil delivers nothing: DeliverWaitResult refuses, and a run
+	// ContinueQueued starts for a wait's result runs as the owner, as for
+	// any other message.
+	// forge:optional-dep
+	Waits WaitDeliveries
+	// PersonTurns reads when a person last spoke in a chat (PersonTurns,
+	// deps.go). Nil cannot tell, so a wait's result resumes its chat as the
+	// owner (fail closed: never the bot without proof no person spoke).
+	// forge:optional-dep
+	PersonTurns PersonTurns
 }
 
 // Temporal is the slice of the Temporal client the chat handlers use, and
