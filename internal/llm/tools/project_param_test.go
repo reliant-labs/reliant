@@ -161,3 +161,41 @@ func TestWithGroupProjectParam_RequiredWhereACallNeedsOneProject(t *testing.T) {
 	assert.True(t, WorksInOneProject(ToolProveTest))
 	assert.False(t, WorksInOneProject(ShellToolName))
 }
+
+// A group chat that works on branches names the project of every edit, and
+// only of an edit; the worktree tool takes `project` in any group chat, always
+// optional, and a chat of attachments is never offered it there.
+func TestWithGroupProjectParam_EditsNameTheirProjectOnBranches(t *testing.T) {
+	f := NewToolsFactory(&ToolsOptions{})
+	edit := f.GetToolByName(ToolEdit, nil)
+	view := f.GetToolByName(ToolView, nil)
+	require.NotNil(t, edit)
+	require.NotNil(t, view)
+	accepted := []string{"app", "api"}
+	project := func(tool Tool) (string, []any) {
+		schema := schemaJSON(t, tool)
+		prop := schema["properties"].(map[string]any)[ProjectParam].(map[string]any)
+		required, _ := schema["required"].([]any)
+		return prop["description"].(string), required
+	}
+
+	branches := GroupProjectParam{Accepted: accepted, Omitted: "the chat's group folder", Branches: true}
+	desc, required := project(WithGroupProjectParam(edit, branches))
+	assert.Contains(t, required, ProjectParam)
+	assert.Contains(t, desc, "this chat works on branches")
+	_, required = project(WithGroupProjectParam(view, branches))
+	assert.NotContains(t, required, ProjectParam, "a read starts in the folder")
+	_, required = project(WithGroupProjectParam(edit, GroupProjectParam{Accepted: accepted, Omitted: "the chat's group folder"}))
+	assert.NotContains(t, required, ProjectParam, "not on branches: an edit may start in the folder")
+
+	worktree := NewWorktreeTool(nil, nil, nil, nil, nil, nil)
+	desc, required = project(WithGroupProjectParam(worktree, branches))
+	assert.NotContains(t, required, ProjectParam)
+	assert.Contains(t, desc, "THIS CHAT's branch workspace")
+	assert.Same(t, worktree, WithProjectParam(worktree, accepted, "app"), "a chat of attachments: the worktree tool is as it was")
+	assert.Same(t, worktree, WithGroupProjectParam(worktree, GroupProjectParam{Accepted: []string{"app"}}), "one project: nothing to choose")
+
+	assert.True(t, EditsFiles(ToolFindReplace))
+	assert.False(t, EditsFiles(ShellToolName), "a command cannot be read for what it changes")
+	assert.True(t, WorktreeTakesProject(ToolWorktree))
+}

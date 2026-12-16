@@ -176,8 +176,13 @@ func TestAdPresses(t *testing.T) {
 		require.Equal(t, AdPressActivate, ad.NextPress.Kind)
 		assert.True(t, ad.NextPress.NeedsAdmin)
 		activate := AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash}
+		_, err = f.svc.ActivateAd(ctx(), agent, activate)
+		require.ErrorAs(t, err, &po, "agents cannot activate")
 		_, err = f.svc.ActivateAd(ctx(), person, activate)
 		require.ErrorAs(t, err, &po, "only an owner or admin activates")
+		_, err = f.svc.ActivateAd(ctx(), admin, AdPressInput{AdID: ad.ID, ExpectedHash: strings.Repeat("0", 64)})
+		require.ErrorIs(t, err, ErrAdCardStale)
+		require.Empty(t, calls.called(metaStatus))
 		ad, err = f.svc.ActivateAd(ctx(), admin, activate)
 		require.NoError(t, err)
 		assert.Equal(t, AdActive, ad.Status)
@@ -259,6 +264,37 @@ func TestAdPresses(t *testing.T) {
 	})
 }
 
+func TestAdActivationPlatformLimitations(t *testing.T) {
+	for _, platform := range []AdPlatform{AdPlatformXAds, AdPlatformMetaAds, AdPlatformRedditAds} {
+		t.Run(string(platform), func(t *testing.T) {
+			f, calls, _ := adsFixture(t)
+			setCaps(t, f)
+			it := adItem(t, f, ItemReview)
+			ad, err := f.svc.SaveAdDraft(ctx(), agent, metaDraft(it.ID))
+			require.NoError(t, err)
+			ad, err = f.svc.CreateAdPaused(ctx(), person, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
+			require.NoError(t, err)
+			// Include legacy stored drafts: the server must refuse even if
+			// the card's disabled state is bypassed by a client.
+			row := f.store.ads().specs[ad.ID]
+			row.Platform = string(platform)
+			if platform != AdPlatformXAds {
+				end := f.now.AddDate(0, 0, 1)
+				row.EndsOn = &end
+			}
+			before := len(calls.calls)
+			listed, err := f.svc.ListAds(ctx(), person, ListAdsInput{ItemID: &it.ID})
+			require.NoError(t, err)
+			require.Len(t, listed.Ads, 1)
+			require.NotEmpty(t, listed.Ads[0].NextPress.BlockedReason)
+			_, err = f.svc.ActivateAd(ctx(), admin, AdPressInput{AdID: ad.ID, ExpectedHash: listed.Ads[0].NextPress.Hash})
+			var refused *AdRefusedError
+			require.ErrorAs(t, err, &refused)
+			assert.Len(t, calls.calls, before, "no unverifiable activation call")
+		})
+	}
+}
+
 func TestSyncAdResults(t *testing.T) {
 	t.Run("stores the days and runs the armed pause once at the lifetime cap", func(t *testing.T) {
 		f, calls, status := adsFixture(t)
@@ -295,6 +331,17 @@ func TestSyncAdResults(t *testing.T) {
 		assert.Equal(t, "u-admin", last.DecidedBy, "decided by the person whose Activate armed it")
 
 		before := len(calls.called(metaStatus))
+		listed, err := f.svc.ListAds(ctx(), person, ListAdsInput{ItemID: &it.ID})
+		require.NoError(t, err)
+		require.Len(t, listed.Ads, 1)
+		ad = listed.Ads[0]
+		require.NotNil(t, ad.NextPress)
+		assert.Contains(t, ad.NextPress.BlockedReason, "cumulative synced spend")
+		_, err = f.svc.ActivateAd(ctx(), admin, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
+		var refused *AdRefusedError
+		require.ErrorAs(t, err, &refused)
+		assert.Contains(t, refused.Reason, "lifetime cap")
+		assert.Len(t, calls.called(metaStatus), before, "exhausted campaign is not restarted")
 		res, err = f.svc.SyncAdResults(ctx(), agent, SyncAdResultsInput{})
 		require.NoError(t, err)
 		assert.False(t, res.Ads[0].AutoPaused, "the armed pause runs once")

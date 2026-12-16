@@ -50,6 +50,56 @@ func wantField(t *testing.T, err error, field, contains string) {
 	}
 }
 
+func TestUnenforceableEndDates(t *testing.T) {
+	for _, p := range []Platform{MetaAds, XAds, RedditAds} {
+		t.Run(string(p), func(t *testing.T) {
+			d := baseDraft(p)
+			d.EndsOn = day(1)
+			_, err := Prepare(d, today)
+			wantField(t, err, fEnds, "cannot enforce")
+			// No campaign can be created with this window and keep spending
+			// when the clock crosses its end date.
+			_, err = Prepare(d, *day(2))
+			wantField(t, err, fEnds, "cannot enforce")
+			if ActivationBlock(p, true) == "" {
+				t.Fatal("legacy paused campaign with an unenforceable end can activate")
+			}
+		})
+	}
+	if ActivationBlock(XAds, false) == "" {
+		t.Fatal("X must not advertise activation without verifiable budget read-back")
+	}
+}
+
+func TestBudgetRoundingAcrossPlatforms(t *testing.T) {
+	for _, p := range Platforms() {
+		t.Run(string(p), func(t *testing.T) {
+			d := baseDraft(p)
+			switch p {
+			case GoogleAds:
+				d.CreateArgs["budget_amount_micros"] = "49990001"
+			case MetaAds:
+				d.CreateArgs["daily_budget"] = "5000"
+			case OpenAIAds:
+				d.CreateArgs["daily_spend_limit_micros"] = "49990001"
+			case XAds:
+				d.CreateArgs["daily_budget_amount_local_micro"] = "49990001"
+			case LinkedInAds:
+				d.CreateArgs["daily_budget_amount"] = "49.99001"
+			case RedditAds:
+				d.BudgetArgs["daily_budget_micro"] = "49990001"
+			}
+			got, err := Prepare(d, today)
+			if err != nil || got.DailyMinor != 5000 {
+				t.Fatal(got, err)
+			}
+			d.DailyCapMinor = 4999
+			_, err = Prepare(d, today)
+			wantField(t, err, fDailyCap, "exceeds")
+		})
+	}
+}
+
 func TestPrepareHappyForcesPaused(t *testing.T) {
 	status := map[Platform][2]string{
 		GoogleAds: {"status", "PAUSED"}, MetaAds: {"status", "PAUSED"}, OpenAIAds: {"status", "paused"},

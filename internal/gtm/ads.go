@@ -201,6 +201,9 @@ func (s *service) adPress(row *store.GtmAdSpec, item *store.GtmItem, caps *store
 		}
 		press = &AdPress{Kind: AdPressCreatePaused, Calls: calls,
 			Hash: adHash(append([]string{"create", spec}, callsHash(calls)...)...)}
+		if p == adspec.XAds {
+			press.Note = adspec.ActivationBlock(p, row.EndsOn != nil)
+		}
 		switch ItemStatus(item.Status) {
 		case ItemReview, ItemApproved:
 		default:
@@ -222,6 +225,8 @@ func (s *service) adPress(row *store.GtmAdSpec, item *store.GtmItem, caps *store
 		}
 		today := s.today()
 		switch {
+		case adspec.ActivationBlock(p, row.EndsOn != nil) != "":
+			press.BlockedReason = adspec.ActivationBlock(p, row.EndsOn != nil)
 		case row.StartsOn != nil && today.Before(*row.StartsOn):
 			press.BlockedReason = "The ad starts on " + dateString(row.StartsOn) + "; activate it on or after that day."
 		case row.EndsOn != nil && today.After(*row.EndsOn):
@@ -259,6 +264,9 @@ func (s *service) adFromRow(row *store.GtmAdSpec, item *store.GtmItem, caps *sto
 	}
 	if item != nil {
 		a.NextPress = s.adPress(row, item, caps)
+		if a.NextPress != nil && a.NextPress.Kind == AdPressActivate && spend.SpendMinor >= row.LifetimeCapMinor {
+			a.NextPress.BlockedReason = adLifetimeSpent
+		}
 	}
 	return a
 }
@@ -783,6 +791,8 @@ func (s *service) readBack(ctx context.Context, actor Actor, row *store.GtmAdSpe
 	return adspec.ReadBack(p, campaignID, row.Currency, adspec.Result{Text: res.Text, Data: res.Data}), res.Text, ""
 }
 
+const adLifetimeSpent = "The ad's cumulative synced spend has reached its lifetime cap; it cannot be activated again."
+
 // ActivateAd implements Service.
 func (s *service) ActivateAd(ctx context.Context, actor Actor, in AdPressInput) (Ad, error) {
 	if err := s.admit(ctx, actor); err != nil {
@@ -806,6 +816,17 @@ func (s *service) ActivateAd(ctx context.Context, actor Actor, in AdPressInput) 
 	if AdStatus(current.Status) != AdPaused {
 		return Ad{}, ErrAdNoPress
 	}
+	p, _ := AdPlatform(current.Platform).Spec()
+	if reason := adspec.ActivationBlock(p, current.EndsOn != nil); reason != "" {
+		return Ad{}, adRefused(reason)
+	}
+	spend, err := s.store.AdSpendTotals(ctx, actor.OrgID, []string{current.ID}, time.Time{}, time.Time{})
+	if err != nil {
+		return Ad{}, err
+	}
+	if spend[current.ID].SpendMinor >= current.LifetimeCapMinor {
+		return Ad{}, adRefused(adLifetimeSpent)
+	}
 	name := platformName(current)
 	obs, _, rbErr := s.readBack(ctx, actor, current, current.PlatformCampaignID)
 	switch {
@@ -821,9 +842,16 @@ func (s *service) ActivateAd(ctx context.Context, actor Actor, in AdPressInput) 
 		return Ad{}, adRefused(name + " reports a budget above the ad's caps, so it was not started: fix the budget in " + name + ".")
 	}
 	row, press, actionID, err := s.beginPress(ctx, actor, in, AdPressActivate, AdUpdating,
-		func(_ context.Context, row *store.GtmAdSpec, _ *store.GtmItem, _ *AdPress) error {
+		func(ctx context.Context, row *store.GtmAdSpec, _ *store.GtmItem, _ *AdPress) error {
 			if row.Revision != current.Revision {
 				return ErrAdCardStale
+			}
+			spend, err := s.store.AdSpendTotals(ctx, actor.OrgID, []string{row.ID}, time.Time{}, time.Time{})
+			if err != nil {
+				return err
+			}
+			if spend[row.ID].SpendMinor >= row.LifetimeCapMinor {
+				return adRefused(adLifetimeSpent)
 			}
 			// D5: the press approves one pause at the lifetime cap; its hash
 			// binds that exact call.

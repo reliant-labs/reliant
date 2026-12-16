@@ -4,6 +4,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -17,7 +18,8 @@ import (
 
 // TestMachinePoolQueries runs the pool reads placement depends on against
 // Postgres: membership by durable label, phase, install, the synced catalog,
-// and live runs counted from pool-placed chats only.
+// the reported CPUs, and live runs: the pool's own (pool-placed chats) and
+// the machine's whole load (every live chat on it, however placed).
 func TestMachinePoolQueries(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
@@ -61,7 +63,8 @@ func TestMachinePoolQueries(t *testing.T) {
 	}
 
 	// Two live pool-placed chats on a, one finished; one live chat on a the
-	// pool did not place (it must not count).
+	// pool did not place (pinned to the machine: the machine's load, not
+	// the pool's runs).
 	poolID := pool.ID
 	mkChat := func(id string, placed bool, status core.WorkflowStatus) {
 		daemon := "mp-a"
@@ -82,9 +85,27 @@ func TestMachinePoolQueries(t *testing.T) {
 	mkChat("mp-done", true, core.Completed())
 	mkChat("mp-unpooled", false, core.Active())
 
-	n, err := store.CountMachinePoolMemberLiveRuns(ctx, env.ORM, pool.ID, "mp-a")
-	if err != nil || n != 2 {
-		t.Fatalf("live runs on a = %d, %v; want 2", n, err)
+	// A chat pinned to b whose newest root run finished after an older one
+	// that never left pending: only the newest root counts.
+	daemonB := "mp-b"
+	if err := env.Repo.CreateChat(ctx, &db.Chat{ID: "mp-b-rerun", Title: "rerun", ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
+		ActiveDaemonID: &daemonB, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
+		t.Fatal(err)
+	}
+	for i, st := range []core.WorkflowStatus{core.Pending(), core.Completed()} {
+		id := fmt.Sprintf("mp-b-rerun-%d", i)
+		if err := env.Repo.CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: "mp-b-rerun", WorkflowName: "release", Thread: id, Status: st, CreatedAt: now.Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, c := range []struct {
+		daemon string
+		want   int
+	}{{"mp-a", 3}, {"mp-b", 0}, {"mp-other", 0}} {
+		if n, err := store.CountMachineLiveRuns(ctx, env.ORM, c.daemon); err != nil || n != c.want {
+			t.Fatalf("live runs on %s = %d, %v; want %d", c.daemon, n, err, c.want)
+		}
 	}
 
 	// Held capacity: one admitted, launched, unreleased pr-review slot on a
@@ -126,10 +147,10 @@ func TestMachinePoolQueries(t *testing.T) {
 	for _, m := range members {
 		byID[m.DaemonID] = m
 	}
-	if a := byID["mp-a"]; !a.Installed || a.LiveRuns != 2 || a.Phase != "disconnected" {
-		t.Fatalf("a = %+v, want installed, 2 live runs, disconnected (no lease)", a)
+	if a := byID["mp-a"]; !a.Installed || a.LiveRuns != 2 || a.MachineLiveRuns != 3 || a.Phase != "disconnected" || a.CPUs != 0 {
+		t.Fatalf("a = %+v, want installed, 2 of the pool's live runs of 3, disconnected (no lease, so no CPUs)", a)
 	}
-	if b := byID["mp-b"]; b.Installed || b.LiveRuns != 0 {
+	if b := byID["mp-b"]; b.Installed || b.LiveRuns != 0 || b.MachineLiveRuns != 0 {
 		t.Fatalf("b = %+v, want not installed, no runs", b)
 	}
 
@@ -154,8 +175,21 @@ func TestMachinePoolQueries(t *testing.T) {
 		Source: core.DaemonAttachmentSourceInbound, AttachedAt: now.Add(-time.Hour), LastStreamActivity: time.Now()}); err != nil {
 		t.Fatalf("attach a: %v", err)
 	}
-	if a := memberA(); a.Phase != "connected" || !a.Verified {
-		t.Fatalf("a = %+v, want connected and verified", a)
+	if a := memberA(); a.Phase != "connected" || !a.Verified || a.CPUs != 0 {
+		t.Fatalf("a = %+v, want connected and verified, no CPUs reported yet", a)
+	}
+	// The CPUs its heartbeat reported; a value that does not decode reads as
+	// unknown rather than failing the read.
+	for _, c := range []struct {
+		stats string
+		want  float64
+	}{{`{"machine":{"cpus":48,"load1":30}}`, 48}, {`not json`, 0}} {
+		if _, err := env.ORM.Bun().NewRaw(`UPDATE daemon_attachment SET resource_stats = ?0 WHERE daemon_id = 'mp-a'`, c.stats).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if a := memberA(); a.CPUs != c.want {
+			t.Fatalf("a's CPUs from %q = %v, want %v", c.stats, a.CPUs, c.want)
+		}
 	}
 	if _, err := env.ORM.Bun().NewRaw(`UPDATE daemon_attachment SET attached_at = NOW() WHERE daemon_id = 'mp-a'`).Exec(ctx); err != nil {
 		t.Fatal(err)

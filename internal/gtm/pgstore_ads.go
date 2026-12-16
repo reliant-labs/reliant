@@ -23,7 +23,7 @@ var adSpecUpdateCols = []string{
 	store.GtmAdSpecFieldEndsOn, store.GtmAdSpecFieldFinalURL, store.GtmAdSpecFieldStatus,
 	store.GtmAdSpecFieldPlatformCampaignID, store.GtmAdSpecFieldAutoPauseHash, store.GtmAdSpecFieldAutoPauseUsedAt,
 	store.GtmAdSpecFieldLastError, store.GtmAdSpecFieldRevision, store.GtmAdSpecFieldUpdatedBy,
-	store.GtmAdSpecFieldActivatedBy, store.GtmAdSpecFieldActivatedAt, store.GtmAdSpecFieldUpdatedAt,
+	store.GtmAdSpecFieldActivatedBy, store.GtmAdSpecFieldActivatedAt,
 }
 
 func (p pgStore) GetAdSpec(ctx context.Context, orgID, id string) (*store.GtmAdSpec, error) {

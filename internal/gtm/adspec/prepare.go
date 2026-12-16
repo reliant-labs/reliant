@@ -53,6 +53,22 @@ const (
 
 var currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
 
+// EnforcesEndDate reports whether the create call carries the approved end date.
+func EnforcesEndDate(p Platform) bool {
+	return p == GoogleAds || p == LinkedInAds || p == OpenAIAds
+}
+
+// ActivationBlock explains platform limitations before offering activation.
+func ActivationBlock(p Platform, hasEndDate bool) string {
+	if p == XAds {
+		return "X Ads activation is unavailable: its campaign read-back does not return a verifiable campaign budget."
+	}
+	if hasEndDate && !EnforcesEndDate(p) {
+		return "This platform cannot enforce the approved end date; this ad cannot be activated."
+	}
+	return ""
+}
+
 // Prepare validates d at today (a date) and returns what is stored and
 // sent. Every refusal is an *Error naming the field.
 //
@@ -65,8 +81,8 @@ var currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
 // Dates: Google and LinkedIn take start_date/end_date as "YYYY-MM-DD";
 // OpenAI takes start_time/end_time as unix seconds, filled here as UTC
 // midnight of StartsOn and UTC midnight after EndsOn (end of that day).
-// Meta, X and Reddit campaigns carry no dates here (Reddit's start_time
-// and end_time are refused: Reliant does not check them).
+// Meta, X and Reddit reject EndsOn because their campaign create calls
+// cannot enforce it here (Reddit's start_time and end_time are also refused).
 func Prepare(d Draft, today time.Time) (Prepared, error) {
 	spec, ok := specs[d.Platform]
 	if !ok {
@@ -92,6 +108,9 @@ func Prepare(d Draft, today time.Time) (Prepared, error) {
 		return Prepared{}, refuse(fStarts, "the start date %s is in the past", dateOf(*d.StartsOn).Format(dateLayout))
 	}
 	if d.EndsOn != nil {
+		if !EnforcesEndDate(d.Platform) {
+			return Prepared{}, refuse(fEnds, "%s cannot enforce an approved end date; omit ends_on", d.Platform.DisplayName())
+		}
 		end := dateOf(*d.EndsOn)
 		if end.Before(today) {
 			return Prepared{}, refuse(fEnds, "the end date %s is in the past", end.Format(dateLayout))
