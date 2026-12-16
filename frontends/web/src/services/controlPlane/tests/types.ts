@@ -467,8 +467,8 @@ export interface TestPortfolio {
 }
 
 /**
- * What a cost figure measures. "cpu" when the runs carried their CPU time
- * (a forge that records it captured them), else "wall". A row says which,
+ * What a cost figure measures. "cpu" when every run carried its CPU time
+ * (a forge that records it captured them all), else "wall". A row says which,
  * and the two are never added together.
  */
 export type CostBasis = "cpu" | "wall";
@@ -501,7 +501,7 @@ export interface LaneCost {
   realFailedRuns: number;
   /** Red PR-check runs that were not flakes or host failures (a catch, or a PR that updated the test: not told apart yet). */
   prFailedRuns: number;
-  /** Red runs judged flaky (confirmed, host or correlated). */
+  /** Red runs whose every failure was a flake, a host failure or a correlated infrastructure failure. */
   flakyRuns: number;
   lastRealFailureMs: number | null;
   hosts: string[];
@@ -544,7 +544,7 @@ export interface CostTotals {
 
 /** GetTestCost: where CI time went over a window, lanes and tests ranked by their share of it. */
 export interface TestCostReport {
-  /** The window's start. */
+  /** The window's start: whole UTC days, and nothing before the server began counting. */
   sinceMs: number | null;
   /** Highest cost share first, as the server ranks them. */
   lanes: LaneCost[];

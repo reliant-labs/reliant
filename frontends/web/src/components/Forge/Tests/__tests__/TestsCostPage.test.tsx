@@ -80,8 +80,9 @@ describe("Tests › Cost: a full answer", () => {
     // e2e-visual's runs carried no CPU: its share is wall time and says so, and its CPU cell is a dash.
     expect(screen.getByTestId("tests-cost-lane-share-shopfront-e2e-visual-main")).toHaveAttribute("data-basis", "wall");
     expect(screen.getByTestId("tests-cost-lane-cpu-e2e-visual")).toHaveTextContent("—");
-    // integration carried CPU on some runs only: the cell says how many.
+    // integration carried CPU on some runs only: the cell says how many, and its share is wall time (cp#5228).
     expect(screen.getByTestId("tests-cost-lane-cpu-integration")).toHaveTextContent("410 of 540 runs");
+    expect(screen.getByTestId("tests-cost-lane-share-shopfront-integration-pr")).toHaveAttribute("data-basis", "wall");
     within(screen.getByTestId("tests-cost-lane-shopfront-unit-unmarked")).getByText("unmarked");
     expect(costRequests(api)).toEqual([expect.objectContaining({ project: "shopfront", windowDays: 30, top: 50 })]);
   });
@@ -124,6 +125,8 @@ describe("Tests › Cost: a full answer", () => {
     const tests = await screen.findByTestId("tests-cost-tests");
     expect(tests).toHaveTextContent("go test reports no CPU per test");
     expect(screen.getByTestId("tests-cost-test-share-TestCheckoutFlow")).toHaveAttribute("data-basis", "wall");
+    // A test's median is the server's bucket estimate: marked "≈".
+    expect(screen.getByTestId("tests-cost-test-median-TestCheckoutFlow")).toHaveTextContent("≈2m 40s");
     expect(within(screen.getByTestId("tests-cost-test-TestRefund")).getByRole("link")).toHaveAttribute(
       "href",
       `/forge/p/shopfront/tests/flaky/${encodeTestIdSegment(`go:${MODULE}/internal/billing:TestRefund`)}`
@@ -142,7 +145,8 @@ describe("Tests › Cost: a full answer", () => {
     expect(notes).toHaveTextContent("control-plane#5219");
     expect(notes).toHaveTextContent("CPU appears only for runs captured by a forge that records it");
     expect(notes).toHaveTextContent("Tests under 100ms are not counted");
-    expect(screen.getAllByTestId("tests-cost-server-note")).toHaveLength(2);
+    expect(notes).toHaveTextContent("whole UTC days");
+    expect(screen.getAllByTestId("tests-cost-server-note")).toHaveLength(3);
   });
 });
 

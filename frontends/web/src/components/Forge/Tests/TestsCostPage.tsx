@@ -15,7 +15,7 @@
  * What the page will not do:
  *
  *   - add CPU time to wall time. A lane's share is in CPU when its runs
- *     carried it (a forge that records it captured them), else in wall time,
+ *     all carried it (a forge that records it captured them), else in wall time,
  *     and the row says which. A test's cost is always wall time.
  *   - call a flake a catch. "Value" counts what failed outside a PR check and
  *     was not a flake or a host failure; PR-check failures are counted apart,
@@ -357,7 +357,7 @@ function LanesTable({ lanes, windowDays, now, laneHref }: { lanes: LaneCost[]; w
   return (
     <Section
       title="Lanes"
-      note={projects.size > 1 ? "Every project's lanes, by their share of the window's cost" : "By their share of the window's cost: in CPU time where the runs carried it, else wall time"}
+      note={projects.size > 1 ? "Every project's lanes, by their share of the window's cost" : "By their share of the window's cost: in CPU time where every run carried it, else wall time"}
       testId="tests-cost-lanes"
       flush
     >
@@ -425,7 +425,10 @@ function TestsTable({ tests, windowDays, now, testHref, minTestMs }: { tests: Te
       render: (_, { cost }) =>
         cost.duration ? (
           <span className="block whitespace-nowrap">
-            <span className="block text-ink">{formatSpan(cost.duration.medianMs)}</span>
+            {/* The server estimates a test's median from half-octave buckets (within about 41%): "≈". */}
+            <span className="block text-ink" title={`Estimated within about 41%; p90 ≈ ${formatSpan(cost.duration.p90Ms)}`} data-testid={`tests-cost-test-median-${cost.test.name}`}>
+              ≈{formatSpan(cost.duration.medianMs)}
+            </span>
             <span className="block text-meta text-ink-muted">{formatSpan(cost.duration.totalMs)} total</span>
           </span>
         ) : (
@@ -532,7 +535,8 @@ function CostNotes({ report }: { report: TestCostReport }) {
         behaviour and updated the test look the same.
       </li>
       <li>CPU appears only for runs captured by a forge that records it. A row without it is ranked by wall time, and says so.</li>
-      <li>Tests under {formatSpan(report.minTestMs)} are not counted.</li>
+      <li>Tests under {formatSpan(report.minTestMs)} are not counted, and a test&apos;s median (≈) is an estimate.</li>
+      <li>The window is whole UTC days, and counts start when this control plane began ranking cost: nothing before it is backfilled.</li>
       {report.notes.map((note) => (
         <li key={note} data-testid="tests-cost-server-note">
           {note}

@@ -84,7 +84,8 @@ function lane(spec: LaneSpec, windowDays: number, withCpu: boolean, now: number)
     lastRealFailureAt: spec.lastRealDaysAgo === undefined ? undefined : timestampFromMs(now - spec.lastRealDaysAgo * DAY - 3 * 60 * MINUTE),
     hosts: spec.hosts ?? ["ci-runner-1", "ci-runner-2"],
     costShare: spec.share,
-    costBasis: cpuRuns > 0 ? "cpu" : "wall",
+    // CPU only when every run carried it (control-plane#5228): a lane with CPU on some runs ranks by wall.
+    costBasis: cpuRuns > 0 && cpuRuns === spec.runs ? "cpu" : "wall",
     candidate: spec.candidate ?? false,
     noTests: spec.noTests ?? false,
   };
@@ -194,7 +195,7 @@ export function fixtureCostWire(
     },
     minTestMs: 100n,
     notes: withCpu
-      ? ["Per-test durations under 100 ms are not rolled up.", "pr-check runs carry no branch or PR number yet: a PR-check failure may be a PR that updated the test (control-plane#5219)."]
+      ? ["Per-test durations under 100 ms are not rolled up.", "Test medians and p90s are estimated from half-octave buckets, within about 41%.", "pr-check runs carry no branch or PR number yet: a PR-check failure may be a PR that updated the test (control-plane#5219)."]
       : ["No run in this window carried CPU time: every row is ranked by wall time."],
   };
 }

@@ -16,14 +16,14 @@
  */
 
 import { formatAgo, formatDuration } from "../Observability/format";
-import type { CostBasis, CostEvent, CostStat, LaneCost, TestCost } from "@/services/controlPlane/tests/types";
+import type { CostBasis, CostEvent, LaneCost, TestCost } from "@/services/controlPlane/tests/types";
 
 import { shellArg } from "./flakyModel";
 
 /** The windows the page offers, in days; 30 is the default (an unset `?window=`). */
 export const COST_WINDOWS = [7, 30, 90] as const;
 export type CostWindow = (typeof COST_WINDOWS)[number];
-export const DEFAULT_COST_WINDOW: CostWindow = 30;
+const DEFAULT_COST_WINDOW: CostWindow = 30;
 /** As the URL holds them: "7d", "30d", "90d". */
 export const COST_WINDOW_PARAMS = ["7d", "30d", "90d"] as const;
 export type CostWindowParam = (typeof COST_WINDOW_PARAMS)[number];
@@ -39,8 +39,6 @@ export interface CostSearch {
   /** One gate kind; unset is every gate. */
   event?: CostEvent;
 }
-
-export const COST_SEARCH_KEYS = ["window", "event"] as const satisfies readonly (keyof CostSearch)[];
 
 /** The CostSearch keys of a raw search object; a value that does not fit is absent. */
 export function pickCostSearch(raw: Record<string, unknown>): CostSearch {
@@ -88,7 +86,7 @@ export const BASIS_WORD: Record<CostBasis, string> = { cpu: "cpu", wall: "wall" 
 
 export const BASIS_MEANS: Record<CostBasis, string> = {
   cpu: "Ranked by CPU time: the runs carried it (captured by a forge that records it).",
-  wall: "Ranked by wall time: none of its runs carried CPU time.",
+  wall: "Ranked by wall time: not every one of its runs carried CPU time.",
 };
 
 /** The gate kind a lane's runs were uploaded with, in words; "" is a run uploaded with no `--event`. */
@@ -113,7 +111,7 @@ export function gateWords(event: string): string {
 export const REAL_FAILURE_WORDS = "failed outside a PR check, not as a flake";
 
 /** Why a PR-check failure is counted apart. */
-export const PR_FAILURE_MEANS =
+const PR_FAILURE_MEANS =
   "Failed in a PR check, not as a flake. A PR check can't yet tell a catch from a PR that changed behaviour and updated the test (control-plane#5219), so these are counted apart.";
 
 /** One line of what a row caught, worded for a reader. */
@@ -135,7 +133,7 @@ export function laneValue(lane: LaneCost, windowDays: number, now: number): Valu
   const lines: ValueLine[] = [];
   if (lane.realFailedRuns > 0) lines.push({ key: "real", count: lane.realFailedRuns, words: REAL_FAILURE_WORDS, title: lane.noTests ? "Red runs of a lane with no tests (its exit code), outside a PR check." : undefined });
   if (lane.prFailedRuns > 0) lines.push({ key: "pr", count: lane.prFailedRuns, words: lane.prFailedRuns === 1 ? "PR-check failure" : "PR-check failures", title: PR_FAILURE_MEANS });
-  if (lane.flakyRuns > 0) lines.push({ key: "flaky", count: lane.flakyRuns, words: lane.flakyRuns === 1 ? "flaky run" : "flaky runs", title: "Red runs judged a flake, a host failure or a correlated infrastructure failure: not a catch." });
+  if (lane.flakyRuns > 0) lines.push({ key: "flaky", count: lane.flakyRuns, words: lane.flakyRuns === 1 ? "flaky run" : "flaky runs", title: "Red runs whose every failure was a flake, a host failure or a correlated infrastructure failure: not a catch." });
   const last = lastWords(lane.lastRealFailureMs, now);
   if (last) lines.push(last);
   if (lines.length === 0) lines.push({ key: "none", words: `never failed in ${windowDays} days` });
@@ -158,11 +156,6 @@ export function testValue(test: TestCost, windowDays: number, now: number): Valu
 /** A lane's name as a row shows it: "unit", or "shop · unit" in a list across projects. */
 export function laneName(lane: Pick<LaneCost, "project" | "lane">, withProject: boolean): string {
   return withProject && lane.project ? `${lane.project} · ${lane.lane}` : lane.lane || "unnamed lane";
-}
-
-/** A stat's median and total, or null when there is none. */
-export function statWords(stat: CostStat | null): { median: string; total: string } | null {
-  return stat ? { median: formatSpan(stat.medianMs), total: formatSpan(stat.totalMs) } : null;
 }
 
 /** "cpu in 12 of 40 runs": how much of a lane its CPU figures cover. */
