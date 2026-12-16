@@ -39,7 +39,7 @@ func TestAccountRouting_RealWiring_RejectedAPIKeyLeavesRotation(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 	ctx := context.Background()
-	drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 
 	prevClient := drivers.AccountAvailabilityClient
 	drivers.AccountAvailabilityClient = func(_ context.Context, id models.DriverID, _ models.DriverConfig) (registry.Client, error) {
@@ -70,7 +70,7 @@ func TestAccountRouting_RealWiring_RejectedAPIKeyLeavesRotation(t *testing.T) {
 	}
 	t.Cleanup(func() { accountDriverFor = prevFor })
 
-	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), repo, nil)
+	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), nil)
 	projectID, chatID := "project-"+uuid.NewString(), "chat-"+uuid.NewString()
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: t.TempDir()}))
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: user}))

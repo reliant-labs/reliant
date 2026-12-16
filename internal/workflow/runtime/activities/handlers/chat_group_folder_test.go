@@ -230,7 +230,7 @@ func TestGroupFolder_OnlyAGroupChatInItsPrimarysMainCheckout(t *testing.T) {
 		t.Parallel()
 		f, router := groupChat(t)
 		f.h.CreateTestWorktree(context.Background(), f.project, f.chat, t.TempDir())
-		_, req := f.callWith(t, router, tools.ShellToolName, `{"command":"ls"}`)
+		_, req := f.callWith(t, router, tools.ShellToolName, `{"command":"ls","project":"Test Project"}`)
 		require.NotNil(t, req)
 		assert.Empty(t, req.GroupFolder, "a branch worktree is the primary's alone")
 		assert.Empty(t, router.sent())
@@ -259,19 +259,28 @@ func TestChatProjectsNote_DescribesTheGroupFolder(t *testing.T) {
 	folder := &groupFolder{path: "/home/u/.reliant/group-workspaces/" + f.chat, names: []string{"Test-Project", "api", "docs"}, ready: []bool{true, true, false}}
 	act := &CallLLMActivity{repo: catalogpintest.Repo(t, f.h.Repo())}
 
-	note := act.chatProjectsNote(ctx, projects, checkouts, folder)
+	note := act.chatProjectsNote(ctx, projects, checkouts, folder, groupInFolder)
 	assert.Contains(t, note, "your working directory above is the chat's group folder")
+	assert.Contains(t, note, "it is required with `repo` (a repo is inside one project) and on code_context and prove_test")
 	assert.Contains(t, note, "Test-Project/README.md is the primary's README")
 	assert.Contains(t, note, "`cd Test-Project && git status`")
 	assert.Contains(t, note, "\n- Test Project (the primary): ./Test-Project -> "+f.primaryDir)
 	assert.Contains(t, note, "\n- api: ./api -> "+f.apiDir)
 	assert.Contains(t, note, "\n- docs: not checked out on this chat's machine")
 
-	without := act.chatProjectsNote(ctx, projects, checkouts, nil)
+	without := act.chatProjectsNote(ctx, projects, checkouts, nil, groupInPrimary)
 	assert.Contains(t, without, "omit it for the primary project, which your working directory above belongs to")
+	assert.Contains(t, without, "it is required with `repo`")
 	assert.Contains(t, without, "\n- api: "+f.apiDir)
 	assert.NotContains(t, without, "group folder")
 	assert.False(t, strings.Contains(without, "./api"))
+
+	branch := act.chatProjectsNote(ctx, projects, checkouts, nil, groupInBranch)
+	assert.Contains(t, branch, "your working directory above is a branch workspace of the primary project alone")
+	assert.Contains(t, branch, "every file, search and shell call names the project it runs in")
+
+	attached := act.chatProjectsNote(ctx, projects, checkouts, nil, notGroupChat)
+	assert.NotContains(t, attached, "required", "a chat of attachments is told what it always was")
 }
 
 // ensureGroupFolder asks nothing of a chat that is not a group chat, and
@@ -340,6 +349,17 @@ func TestCallLLM_AGroupChatsPromptWorksFromItsFolder(t *testing.T) {
 	assert.Contains(t, prompt, "your working directory above is the chat's group folder")
 	assert.Contains(t, prompt, "- Test Project (the primary): ./Test-Project -> "+primaryDir)
 	assert.Contains(t, prompt, "- api: ./api -> "+apiDir)
+	assert.Contains(t, prompt, "it is required with `repo`")
+	var view struct {
+		Properties map[string]struct {
+			Description string `json:"description"`
+		} `json:"properties"`
+		Required []string `json:"required"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(driver.schemas[tools.ToolView]), &view))
+	assert.Contains(t, view.Properties[tools.ProjectParam].Description, "Required with `repo`")
+	assert.Contains(t, view.Properties[tools.ProjectParam].Description, "the chat's group folder")
+	assert.NotContains(t, view.Required, tools.ProjectParam, "a path-only call may omit it")
 	sent := router.sent()
 	require.Len(t, sent, 1)
 	assert.Equal(t, []groupworkspace.Link{{Name: "Test-Project", Target: primaryDir}, {Name: "api", Target: apiDir}}, sent[0].Links)

@@ -202,7 +202,7 @@ func requireStack(t *testing.T) *Stack {
 			stackErr = fmt.Errorf("init model registry: %w", err)
 			return
 		}
-		drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+		drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 
 		stack = &Stack{Repo: repo, Temporal: tc}
 	})

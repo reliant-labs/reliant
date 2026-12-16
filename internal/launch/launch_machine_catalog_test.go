@@ -168,7 +168,7 @@ func TestResolveProviderPolicyKeepsTheRunsPolicyWhenAPresetIsGone(t *testing.T) 
 
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateSetting(ctx, &db.Setting{
+	require.NoError(t, rowreads.Of(repo).CreateSetting(ctx, &db.Setting{
 		ID: uuid.NewString(), UserID: launchTestUserID, Key: ProviderPolicyDefaultsKey, ValueType: "json",
 		Value:     `{"claude": {"on_limit": "fallback", "fallback_model": "gpt-5.6-sol@codex"}}`,
 		CreatedAt: now, UpdatedAt: now,
