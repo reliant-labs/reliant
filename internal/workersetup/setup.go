@@ -47,6 +47,8 @@ import (
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	v2activities "github.com/reliant-labs/reliant/internal/workflow/runtime/activities"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
+	"github.com/reliant-labs/reliant/internal/workflowcarry"
+	"github.com/reliant-labs/reliant/internal/workflowcarry/pgcarry"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
 
 	"go.temporal.io/sdk/activity"
@@ -436,6 +438,11 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		reports := workflowcheck.Activities{Service: checks}
 		w.RegisterActivityWithOptions(reports.Started, activity.RegisterOptions{Name: workflowcheck.StartedActivityName})
 		w.RegisterActivityWithOptions(reports.Ended, activity.RegisterOptions{Name: workflowcheck.EndedActivityName})
+		// A workflow's `carry:` (workflowcarry): an activation's run reads
+		// its carry before its first node and saves it when it ends.
+		carries := workflowcarry.New(workflowcarry.Deps{Store: pgcarry.New(pgcarry.Deps{DB: cfg.Database.ORM()})})
+		w.RegisterActivityWithOptions(carries.Snapshot, activity.RegisterOptions{Name: workflowcarry.SnapshotActivityName})
+		w.RegisterActivityWithOptions(carries.Save, activity.RegisterOptions{Name: workflowcarry.SaveActivityName})
 
 		// A workflow's `daemon: {pool: …}` or labels-only `daemon:
 		// {labels: …}` places its run (or a node) through this, on every

@@ -1078,6 +1078,12 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// reports its start and end to (workflow_check.go). Armed when the
 	// definition loads; reported by the completion defer below.
 	var checkDecl *reliantv1.WorkflowCheck
+	// carry: what the run remembers for its activation's next run
+	// (activation_carry.go). carryWf is the workflow that declares it, armed
+	// when the definition loads; carryTriggerID is the activation whose carry
+	// this run reads and saves, "" when it saves none.
+	var carryWf *reliantv1.Workflow
+	var carryTriggerID string
 	if err := workflow.SetQueryHandler(ctx, FinallyQuery, func() (FinallyRecord, error) {
 		return finallyRecord, nil
 	}); err != nil {
@@ -1189,6 +1195,14 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 				reportCheckEnded(ctx, checkDecl, input, workflowID, execCtx, failureNodeOutputs, status, runOutcome)
 			}
 		}
+		// The carry is saved last, after every handler: what it saves may
+		// say how the run ended.
+		if carryTriggerID != "" {
+			if status, ending := runEnding(ctx, retErr, runOutcome); ending && activationCarryGate(ctx) {
+				saveActivationCarry(ctx, carryWf, input, carryTriggerID, workflowID, execCtx, failureNodeOutputs,
+					status, failureFor(failRec, retErr, runOutcome, runOutcomeNode))
+			}
+		}
 		// Read at exit, off the final inputs map (ApplyDefaults replaces it).
 		launchRun := IsLaunchRun(input.Inputs)
 		// A root run woken after its last turn hands off to a fresh run
@@ -1263,6 +1277,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// inputs still reports that it failed.
 	if reportsCheck(wfWithPlaceholders, input, parentWorkflowID) {
 		checkDecl = wfWithPlaceholders.GetCheck()
+	}
+	if len(wfWithPlaceholders.GetCarry()) > 0 {
+		carryWf = wfWithPlaceholders
+		carryTriggerID = activationCarryTrigger(wfWithPlaceholders, input, parentWorkflowID)
 	}
 	// The run's timeout starts counting from here (workflow_timeout.go);
 	// everything the run does from now on derives from the context it
@@ -1730,6 +1748,11 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// in_progress now, not while a machine was still waking.
 	if checkDecl != nil && workflowCheckGate(ctx) {
 		reportCheckStarted(ctx, input.ChatID)
+	}
+	// STEP 6.86: the activation's carry, read once before the first node
+	// and exposed as `previous` (activation_carry.go).
+	if carryWf != nil {
+		readActivationCarry(ctx, carryWf, input, carryTriggerID)
 	}
 
 	// STEP 6.9: Resume-at-position. When this run resumes an interrupted

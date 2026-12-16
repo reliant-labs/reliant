@@ -183,6 +183,7 @@ func validateHandlerCEL(wf *reliantv1.Workflow, kind handlerKind, mainCtx *Workf
 	scope := newWorkflowScope(handler, []string{wf.GetName(), kind.field}, &ctx, nil)
 	scope.failure = kind.failure
 	scope.run = kind.run
+	scope.previous = len(wf.GetCarry()) > 0
 	// Guaranteed-before is the handler's own graph only: no main node is
 	// guaranteed to have run, which is what makes an unguarded read an error.
 	for _, n := range wf.GetNodes() {

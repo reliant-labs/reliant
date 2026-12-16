@@ -667,6 +667,44 @@ answer (or withdraws the question) instead of asking again:
 - **Allowed in `on_failure` and `finally`**, since it waits for nobody. A scenario mocks it with the state:
   `{status: answered, selected: [Approve]}`, `{response: "rename it", selected: [Fix]}` or `{status: pending}`.
 
+### Remembering between runs: `carry`
+
+An automation that needs to remember something from its last run (a cursor, the last decision, an attempt counter, the
+key of the question it asked) declares `carry:`: a map of keys to templates, evaluated **once when the run ends,
+however it ends**, and read by the activation's next run as `previous.carry.<key>`. Do not key Inbox questions by
+date or keep state in a repository file for this.
+
+```yaml
+name: weekly-review
+concurrency: {max_running: 1}      # one run at a time: an overlapping run's carry is refused
+carry:
+  # The key this run asked its question under, or the last one when it asked none.
+  decision_key: "{{ nodes.?ask.?question_id.hasValue() ? nodes.?week.?key.orValue('') : previous.?carry.?decision_key.orValue('') }}"
+  attempts: "{{ run.status == 'completed' ? 0 : previous.?carry.?attempts.orValue(0) + 1 }}"
+nodes:
+  - id: last_week
+    type: ask_question
+    args: {async: true, mode: get, key: "{{ previous.?carry.?decision_key.orValue('none') }}"}
+  # ... week (a compute node with the key), the review, then ask with key: "{{ nodes.week.key }}"
+```
+
+- **Scope.** One carry per activation (trigger): its scheduled runs and Run now share it. A run a chat started, a person's
+  later reply in the run's chat and a workflow run by ref see an empty `previous` and save nothing.
+- **Read.** `previous` (`carry`, `run_id`, `status`, `finished_at`, `revision`) is read once before the first node and is
+  absent on the first run, after a person's Reset, after a `carry_version` change and in a chat run: always guard,
+  `previous.?carry.?key.orValue(...)`. Validation fails an unguarded read, and `previous` in a workflow with no carry.
+- **Write.** Only the `carry:` templates write it, in a finally handler's scope (`run.status`, `failure.*`, `inputs`,
+  guarded `nodes`, `previous`); no agent tool does. It is a compare-and-set on the revision the run read: a run that
+  ends second is refused and says so on its run page; a template that fails keeps the stored carry. A failed run saves
+  too (count attempts with it). A run ended so hard its finally never runs saves nothing.
+- **Caps.** At most 50 keys and 64 KiB of JSON: ids, cursors, counters and decisions. Never personal data or prose: those
+  belong in a table the workflow writes (GTM's work ledger and prospects), where deletion reaches them. Values from
+  outside are still untrusted: quote them with `untrustedJson` in a prompt.
+- **carry_version** names the shape; changing it makes the next run start from no `previous`.
+- **See and reset it** on the automation's row (Carry); a run's page shows what it read and saved.
+- **Test it.** A scenario's `previous:` is what the run reads (`{carry: {...}, status: completed}`), and
+  `expect.carry` asserts what it saved; only a run its `trigger:` starts reads and saves.
+
 ## Important rules
 
 ### Parameters
@@ -755,6 +793,7 @@ existing workflow requires its `id` (returned by `create_workflow`, or listed by
 | `nodes.*` | Output from completed nodes (nodes.<id>.<field>) | workflow-specific |
 | `output.*` | Current activity output (for save_message context) | workflow-specific |
 | `outputs.*` | Loop iteration outputs for while condition evaluation | workflow-specific |
+| `previous.*` | What the activation's previous run saved with the workflow's carry: (previous.carry.<key>, previous.run_id, previous.status, previous.finished_at, previous.revision). Declared only in a workflow that declares carry; every field may be absent (a first run, a reset, a chat run), so guard reads: previous.?carry.?key.orValue(...) | workflow-specific |
 | `run.*` | How the run ended, inside a workflow's finally handler only (run.status: 'completed', 'failed' or 'cancelled'). Undeclared everywhere else | workflow-specific |
 | `thread.*` | Current thread context (token_count, message_count) | workflow-specific |
 | `trigger.*` | The event that started this run, fixed at launch (trigger.kind, trigger.name, trigger.scheduled_for, trigger.payload.<x>, trigger.sender.{kind,id,display_name,verified}, trigger.origin.{caused_by_reliant,confidence,run_id,workflow,trigger_name,same_workflow,actor,lineage_depth}). When an automation, Run now, or CLI run loads its recorded project snapshot, its run can read optional trigger.launch_definition.{source,path,content_hash} for the root workflow; content_hash is hex SHA-256 of its original bytes. It is absent in filters, ordinary chat starts, later chat runs and old histories. Interactive chats have kind chat.start. A trigger's filter, inputs and prompt can also read trigger.activation.params.<input>, trigger.activation.id and trigger.activation.owner.{user_id,github_id}; nodes cannot | workflow-specific |
@@ -1009,6 +1048,8 @@ Defines a complete workflow with nodes, edges, inputs, and outputs.
 | `timeout` | string | No | *Bounds a run, as a literal Go duration more than zero and at most 168h (7 days), e.g. `timeout: 3h`, counted from the run's start and across continue-as-new; it keeps counting while the run is paused or waits for an approval, a question, a machine or capacity. When it passes the run is stopped like a user stop and ends FAILED with "run timeout <d> exceeded" (failure.error_code `run_timeout`); on_failure and finally still run, outside it. Only the run's root workflow's applies. Unset: no bound.* |
 | `placement` | WorkflowPlacement | No | *How the workflow's runs queue for a slot on a machine pool, and how they share its CPU once placed: {priority: <int \| CEL>, cpu_weight: <int>}, at least one. priority orders runs of EVERY workflow sharing the pool (concurrency.priority orders only this workflow's own waiting firings). See WorkflowPlacement below.* |
 | `approval` | WorkflowApprovalPolicy | No | *Who may decide the run's approvals (Reliant Engine): `approval: {decider: end_user}` (the default: today's rules, and a Reliant Engine run's end user decides through Engine with an end-user session token) or `{decider: org_member}` (for high-risk steps: a live member of the run's organization decides, signed in to the Reliant app; Engine refuses its end users). Only the run's root workflow's applies.* |
+| `carry` | map[string]string | No | - |
+| `carry_version` | string | No | - |
 
 ## Edge
 
@@ -1055,6 +1096,7 @@ Scenario defines a complete test case for a workflow.
 | `trigger` | TriggerFiring | No | Trigger starts the run the way one of the workflow's declared triggers |
 | `start_at` | string | No | StartAt begins execution at a specific node instead of the entry point. Optional. |
 | `state` | map[string]object | No | State pre-populates node outputs before execution. Optional. |
+| `previous` | object | No | Previous is what the activation's previous run saved, for a workflow |
 
 ### Event fields
 
@@ -1090,6 +1132,7 @@ Expectation defines what to verify after a scenario runs.
 | `messages` | object | No | Messages asserts on the messages the run saved to the thread, keyed by |
 | `on_failure` | OnFailureExpectation | No | OnFailure asserts on the workflow's `on_failure` handler: whether it ran |
 | `finally` | FinallyExpectation | No | Finally asserts on the workflow's `finally` handler: whether it ran and |
+| `carry` | object | No | Carry asserts on what the run saved with the workflow's carry: each |
 
 ### Targeting Nodes
 
