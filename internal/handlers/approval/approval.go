@@ -396,6 +396,9 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 	}
 
 	signal := map[string]interface{}{"status": statusName, "action_taken": ""}
+	if session := s.ownerSession(ctx, chatID); session != "" {
+		signal[auth.SessionSignalKey] = session
+	}
 	if actionTaken != nil {
 		signal["action_taken"] = *actionTaken
 	}
@@ -437,6 +440,22 @@ func batchMessage(verb string, done, skipped int) string {
 		msg += fmt.Sprintf("; %d already resolved, skipped", skipped)
 	}
 	return msg
+}
+
+// ownerSession is the sign-in a decision hands the run waiting on it: the
+// caller's own, when the caller owns chatID (auth.OwnerSession), so the call
+// the card was for acts as the user with a live session even when the run
+// has outlived the one it started with. "" for anyone else's decision, and
+// when the chat cannot be read: the decision is delivered either way.
+func (s *Service) ownerSession(ctx context.Context, chatID string) string {
+	if s.deps.Chats == nil || chatID == "" {
+		return ""
+	}
+	chat, err := s.deps.Chats.GetChatRow(ctx, chatID)
+	if err != nil || chat == nil {
+		return ""
+	}
+	return auth.OwnerSession(ctx, chat.UserID)
 }
 
 // signalApproval sends a signal to the workflow using PauseService.SignalWithRecovery

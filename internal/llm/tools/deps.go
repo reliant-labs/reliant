@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/planning"
 	repopkg "github.com/reliant-labs/reliant/internal/repo"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 	"github.com/reliant-labs/reliant/internal/workspacecreate"
@@ -547,12 +548,12 @@ type worktreeStore interface {
 // listPendingQuestionsStore is list_pending_questions' store: the open
 // questions in the caller's thread subtree.
 type listPendingQuestionsStore interface {
-	ListPendingQuestionsInThreadSubtree(ctx context.Context, chatID, threadID string) ([]db.SubtreeQuestion, error)
+	ListPendingQuestionsInThreadSubtree(ctx context.Context, chatID, threadID string) ([]store.SubtreeQuestion, error)
 }
 
 // withdrawQuestionStore is withdraw_question's store.
 type withdrawQuestionStore interface {
-	WithdrawAsyncQuestion(ctx context.Context, chatID, threadID, questionID, reason string) (db.WithdrawOutcome, error)
+	WithdrawAsyncQuestion(ctx context.Context, chatID, threadID, questionID, reason string) (store.WithdrawOutcome, error)
 }
 
 // Refetcher tells a chat's or a user's clients to re-read what a tool changed

@@ -1,0 +1,55 @@
+{
+  "name": "@reliantlabs/engine",
+  "version": "0.1.0",
+  "//private": "Not published yet: publishing needs the owner's sign-off and the @reliantlabs/engine name reserved on npm. Remove `private` in the change that publishes it.",
+  "private": true,
+  "description": "Reliant Engine's TypeScript SDK: publish Reliant workflows and run them for your own end users, follow each run's events with resume, mint end-user session tokens, and verify Engine's Standard Webhooks deliveries. Node 18+, edge runtimes and the browser.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/reliant-labs/reliant.git",
+    "directory": "sdk/ts/engine"
+  },
+  "homepage": "https://github.com/reliant-labs/reliant/tree/main/sdk/ts/engine#readme",
+  "bugs": {
+    "url": "https://github.com/reliant-labs/reliant/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "NOTICE"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.10.0",
+    "@connectrpc/connect": "^2.1.1",
+    "@connectrpc/connect-web": "^2.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.3.0",
+    "typescript": "~5.8.3",
+    "vitest": "^5.0.4"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

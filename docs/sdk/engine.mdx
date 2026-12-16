@@ -1,0 +1,247 @@
+---
+title: "Engine quickstart (TypeScript)"
+description: "Publish a workflow, run it for one of your own users, stream its events, let your user approve its result and receive the events as signed webhooks, with @reliantlabs/engine"
+---
+
+Reliant Engine runs your published Reliant workflows for your own users, from your backend. `@reliantlabs/engine` is its TypeScript SDK. It runs in Node 18 or newer, in edge runtimes (Cloudflare Workers, Vercel Edge, Deno, Bun) and in the browser.
+
+This page takes about five minutes: publish a workflow, start a run for one of your users, stream its events, let your user approve the reply it drafted, then receive the same events as signed webhooks. Every snippet on this page is a file in the [Reliant repository](https://github.com/reliant-labs/reliant) (`sdk/ts/engine/examples/quickstart/`), and a test runs each one against an in-process Engine server and fails when the page and the files differ. So the code below is the code that ran.
+
+<Note>
+Engine is in preview for design partners. It is enabled per organization on request. Until Reliant enables it for yours, every call fails with the reason `engine_not_enabled`. The package is at version `0.1.0` and is not on the npm registry yet. Until it is published, build it from the repository: `sdk/ts/engine` is a member of the `frontends/web` pnpm workspace. Run `pnpm install` in `frontends/web`, then `npm pack` in `sdk/ts/engine`.
+</Note>
+
+## 1. Get an app key
+
+Your backend calls Engine with an **app key**: an `rlat_` key of a service account in your organization. A service account never signs in, and the runs it starts are attributed to it, not to a person. An owner or admin of the organization creates the service account and its key. Give the key `runs:start`, `runs:read` and `runs:control` to run workflows, and `triggers:manage` to publish them and register webhooks. The key's secret is shown once.
+
+Keep it on your server, for example as `RELIANT_ENGINE_KEY`. It acts for your whole organization: it can start runs, publish workflows and mint tokens for any of your users. Never ship it to a browser. The SDK prints a warning if you construct it with an app key in one. Browsers use session tokens, covered in step 5.
+
+## 2. Publish a workflow
+
+A workflow is the same YAML as a project's `.reliant/workflows`. This one needs no machine: it calls a model, then waits for your user to approve the reply it drafted.
+
+```yaml triage.yaml
+name: triage
+description: Classify a support ticket, draft a reply, and wait for your user to approve it. Needs no machine.
+inputs:
+  ticket:
+    type: string
+    description: The customer's message.
+sequence:
+  - id: ticket
+    type: save_message
+    args:
+      role: user
+      content: "{{inputs.ticket}}"
+  - id: draft
+    type: call_llm
+    save_message:
+      role: "{{output.message.role}}"
+      content: "{{output.message.text}}"
+    args:
+      model: fast
+      system_prompt: Classify this support ticket as billing, bug or other, then draft a short, friendly reply.
+  - id: approve
+    type: approval
+    args:
+      title: Send this reply to the customer?
+      timeout: 24h
+  - id: approved
+    type: save_message
+    condition: nodes.approve.status == 'approved'
+    outcome: success
+    args:
+      role: assistant
+      content: Approved.
+```
+
+The `approval` step pauses the run until someone decides. Its `title` is what your user is asked. The run's end user decides it, through your product (step 4). The `approved` step runs only when they approve, and stamps the run's outcome `success`. A denial, or no decision within the `timeout`, ends the run with no outcome, so send the reply only on `success`.
+
+Publish it. Each publish is an immutable version: `triage@v1`, then `triage@v2`. A run is pinned to the version it started on, whatever you publish afterwards.
+
+```ts publish.ts
+import { readFile } from "node:fs/promises";
+import { Engine } from "@reliantlabs/engine";
+
+const engine = new Engine({ apiKey: process.env.RELIANT_ENGINE_KEY });
+
+// Publishing the same file again changes nothing; a changed file becomes v2.
+const { version } = await engine.workflows.publish({
+  workflow: await readFile(new URL("./triage.yaml", import.meta.url), "utf8"),
+});
+console.log(`published ${version.name}@v${version.version}`);
+```
+
+A workflow the publish gate refuses fails with the reason `workflow_invalid`, and its message lists the problems. `engine.workflows.validate` runs the same gate without publishing. The CLI publishes too: `reliant workflow publish triage.yaml`.
+
+## 3. Start a run and stream its events
+
+Start a run for one of **your** users. `endUser` is your own id for them. Engine creates the end user the first time it sees the id, attributes the run and its cost to them, and lets only them (and your app key) read the run.
+
+```ts run.ts
+import { Engine, isRunEvent } from "@reliantlabs/engine";
+
+const engine = new Engine({ apiKey: process.env.RELIANT_ENGINE_KEY });
+
+// Start a run for one of YOUR users: "cust_8812" is your id for them, and
+// Engine creates the end user on first use. A retry with the same
+// idempotency key returns this run instead of starting another.
+const run = await engine.runs.start({
+  workflow: "triage",
+  endUser: "cust_8812",
+  inputs: { ticket: "Refund for order #4411?" },
+  idempotencyKey: "ticket-4411",
+});
+
+// Follow it. The stream reconnects and resumes after the last event it
+// yielded by itself, and ends with the run.
+for await (const event of engine.runs.events(run.id)) {
+  console.log(event.seq, event.type);
+  if (isRunEvent(event, "run.completed")) console.log("outcome:", event.payload.outcome);
+}
+```
+
+`workflow: "triage"` runs the newest version that is not deprecated. `"triage@v3"` runs that version, and `"triage@prod"` runs the version the label `prod` points at (`engine.workflows.promote`).
+
+Each event has a `seq`: 1, 2, 3, and so on, with no gaps. When the connection drops, the server ends the stream early (a deploy), or the stream goes quiet for longer than `idleTimeoutMs`, the iterator reconnects with `afterSeq` set to the last `seq` it yielded. It never skips an event and never yields one twice. To pick up later, from another process, pass `{ afterSeq }`. `stream.lastSeq` holds the last `seq` the iterator yielded. The event types are a closed, versioned set. `isRunEvent` narrows an event to one type and types its payload: `run.started`, `node.completed`, `approval.requested`, `run.completed`, `run.failed` and the rest. Ignore types you do not know, because the set grows.
+
+This run stops at `approval.requested` and waits for your user. The stream stays open while it waits, and carries on with `approval.decided` once they decide.
+
+## 4. Let your user approve the reply
+
+Your user decides inside your own product: your UI shows them the draft and a button, and your backend records their decision with Engine. The app key can list what your runs are waiting on, but it can never decide: an automated credential never approves its own run, and Engine refuses it with the reason `end_user_session_required`. So your backend acts as the user, with a **session token** bound to them that carries `approvals:decide`:
+
+```ts approve.ts
+import { Engine } from "@reliantlabs/engine";
+
+const app = new Engine({ apiKey: process.env.RELIANT_ENGINE_KEY });
+
+// On your backend, from the route your UI calls when the signed-in user
+// clicks "Send" on the drafted reply. Your app key cannot decide: an
+// automated credential never approves its own run. So act as the user, with
+// a session token that can read their runs and decide their approvals.
+export async function approveReply(userId: string, runId: string): Promise<void> {
+  const { token } = await app.endUsers.createSessionToken(userId, {
+    scopes: ["runs:read", "approvals:decide"],
+    ttlMs: 60_000,
+  });
+  const engine = new Engine({ sessionToken: token });
+
+  const { items } = await engine.approvals.listPending({ runId });
+  for (const item of items) {
+    if (item.type !== "approval") continue;
+    // Safe to retry: deciding again the same way changes nothing.
+    const { decision } = await engine.approvals.decide(item.id, {
+      decision: "approve",
+      comment: "Reviewed in the support inbox",
+    });
+    console.log(`${decision}: ${item.title}`);
+  }
+}
+```
+
+`listPending` returns approvals (`type: "approval"`) and the questions an agent asked (`type: "question"`, answered with `engine.approvals.answer(id, { response })` and a token carrying `questions:answer`). A session token lists and decides only its own user's items. Another user's approval is `not_found`, so a token cannot even tell that it exists.
+
+`decide` is safe to retry. Deciding the same way again returns the recorded decision with `replayed: true` and changes nothing. A different decision, or a decision on an approval that expired or whose run ended, fails with `NotPendingError` (reason `approval_not_pending`). A workflow can reserve a decision for your organization's members, with `approval: {decider: org_member}`: its approvals show `decider: "org_member"`, and `decide` refuses them with the reason `org_member_decider_required`.
+
+## 5. Let your user follow the run in their browser
+
+Your browser code must never hold the app key. Mint a **session token** on your backend instead, for the user your own sign-in has identified. A session token is an `rlat_` token bound to one end user. It reaches only that user's runs, carries only the scopes you give it, and lives at most an hour.
+
+```ts session-token.ts
+import { Engine } from "@reliantlabs/engine";
+
+const engine = new Engine({ apiKey: process.env.RELIANT_ENGINE_KEY });
+
+// On your backend, from a route behind your own sign-in, once it has told you
+// who the user is: a token that lets their browser read their own runs for
+// 15 minutes, and nothing else.
+export async function sessionTokenFor(userId: string): Promise<string> {
+  const { token } = await engine.endUsers.createSessionToken(userId, {
+    scopes: ["runs:read"],
+    ttlMs: 15 * 60_000,
+  });
+  return token;
+}
+```
+
+In the browser, construct the client with `sessionToken`. A function is called before every request, so it can fetch a new token when the old one expires:
+
+```ts follow-run.ts
+import { Engine, type RunEvent } from "@reliantlabs/engine";
+
+// In the browser. getToken asks your backend for a session token
+// (sessionTokenFor): it is called on every request, so it can refresh.
+export async function followRun(
+  runId: string,
+  getToken: () => Promise<string>,
+  onEvent: (event: RunEvent) => void,
+): Promise<void> {
+  const engine = new Engine({ sessionToken: getToken });
+  for await (const event of engine.runs.events(runId)) onEvent(event);
+}
+```
+
+## 6. Receive events as webhooks
+
+If your backend should not hold a stream open, register an endpoint. Engine then POSTs each event of your runs to it. The event has the same shape the stream yields.
+
+```ts webhook-endpoint.ts
+import { Engine } from "@reliantlabs/engine";
+
+const engine = new Engine({ apiKey: process.env.RELIANT_ENGINE_KEY });
+
+const { endpoint, secret } = await engine.webhookEndpoints.create({
+  url: "https://acme.example/hooks/reliant",
+  eventTypes: ["run.completed", "run.failed"],
+});
+// The secret is shown only now: store it where your webhook handler reads it.
+console.log(`endpoint ${endpoint.id}: set RELIANT_WEBHOOK_SECRET=${secret}`);
+```
+
+Deliveries are signed per [Standard Webhooks](https://www.standardwebhooks.com), with the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. `verifyWebhook` checks the signature and the timestamp, and returns the event:
+
+```ts webhook.ts
+import { verifyWebhook, WebhookVerificationError } from "@reliantlabs/engine";
+
+// A fetch-style handler: a Next.js route handler, a Cloudflare Worker, Deno or Bun.
+export async function POST(request: Request): Promise<Response> {
+  try {
+    const { webhookId, event } = await verifyWebhook(
+      await request.text(), // the raw body: a parsed and re-serialized one no longer verifies
+      request.headers,
+      [process.env.RELIANT_WEBHOOK_SECRET!], // during a secret rotation, list both secrets
+    );
+    // Delivery is at least once: skip a webhookId you have handled already.
+    console.log(`${webhookId}: run ${event.runId} ${event.type}`, event.payload);
+    return new Response(null, { status: 204 });
+  } catch (err) {
+    if (err instanceof WebhookVerificationError) return new Response(err.reason, { status: 400 });
+    throw err;
+  }
+}
+```
+
+In Express, read the body with `express.raw({ type: "application/json" })` and pass `req.body` (a Buffer) and `req.headers`. `verifyWebhook` refuses deliveries signed more than five minutes from now in either direction (`toleranceSeconds`), so a captured delivery cannot be replayed later. A delivery that does not get a 2xx is retried with backoff for three days. Every attempt carries the same `webhook-id`.
+
+To rotate a secret, call `engine.webhookEndpoints.rotateSecret(endpoint.id)`. For a day (or the overlap you pass), each delivery carries a signature under the old secret and one under the new. Deploy your handler with both secrets in the list, then remove the old one. To test your handler, `signWebhook(body, secret, { webhookId })` builds the headers Engine would send.
+
+## Errors and retries
+
+Every failed call throws an `EngineError`. Its `code` is the Connect status, such as `"resource_exhausted"`. Its `reason` is the stable, machine-readable cause, such as `"rate_limited"`. Branch on `reason`, never on the message. Five classes name the reasons you are most likely to handle:
+
+| Class | `reason` | What it carries |
+|---|---|---|
+| `RateLimitedError` | `rate_limited` | `retryAfterMs`: how long the server asked you to wait |
+| `IdempotencyKeyReusedError` | `idempotency_key_reused` | `originalRunId`: the run the key started (a start with the same key but a different request) |
+| `EngineNotEnabledError` | `engine_not_enabled` | Engine is not enabled for your organization |
+| `EndUserSessionRequiredError` | `end_user_session_required` | A decision or an answer made with anything but an end-user session token, such as the app key |
+| `NotPendingError` | `approval_not_pending`, `question_not_pending` | The approval or question was decided otherwise, expired, or its run ended |
+
+The SDK retries a call automatically only when repeating it cannot do anything twice. That means a call that carries an idempotency key (a run start or a publish), or a call the API declares idempotent (every read, `endUsers.upsert`, `endUsers.delete`, `approvals.decide` and `approvals.answer`). It retries on `rate_limited` (after the server's `Retry-After`), `idempotency_key_in_flight`, `unavailable`, `aborted` and dropped connections, up to 4 attempts with exponential backoff. It never retries a run start without a key, a cancel, or minting a session token, because the server may have acted before the failure reached you. Tune retries with `new Engine({ retry: { maxAttempts, initialDelayMs, maxDelayMs, maxRetryAfterMs } })`, or turn them off with `retry: false`.
+
+## Not in this release yet
+
+- **Usage.** `engine.usage.get({ groupBy: ["end_user"], start, end })` reads what Reliant charged per end user, workflow, run, model or day. It needs `billing:read` on the key, and it works once the server ships its usage service.
+- **A console page and a CLI command for app keys.**

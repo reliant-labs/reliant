@@ -28,12 +28,24 @@ import (
 // went on showing dead agents as running
 // (dev-docs/incidents/2026-08-12-spawn-history-cap.md).
 
-// CreateChatUpdate on the shared mockRepo is a deliberate no-op. Any test
-// whose workflow drifts to a terminal failed status now reaches the emit
-// path, and mockRepo's embedded ReconcilerStore is a nil interface, so every
-// method the pass calls must exist here or it panics. Tests that care about
-// the emitted error use terminationRepo below, which records instead.
-func (m *mockRepo) CreateChatUpdate(_ context.Context, _ string, _ reliantv1.ChatUpdateType, _ string, _ string) error {
+// CreateChatUpdate on the shared mockRepo records only tool-call status
+// updates (db.EmitToolCallUpdate's, for the backgrounded-process tests) and
+// drops the rest. Any test whose workflow drifts to a terminal failed status
+// now reaches the emit path, and mockRepo's embedded ReconcilerStore is a nil
+// interface, so every method the pass calls must exist here or it panics.
+// Tests that care about the emitted error use terminationRepo below, which
+// records instead.
+func (m *mockRepo) CreateChatUpdate(_ context.Context, _ string, updateType reliantv1.ChatUpdateType, _ string, data string) error {
+	if updateType != db.UpdateTypeToolCall {
+		return nil
+	}
+	var update db.ToolCallUpdate
+	if err := json.Unmarshal([]byte(data), &update); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.emittedToolCallUpdates = append(m.emittedToolCallUpdates, update)
 	return nil
 }
 

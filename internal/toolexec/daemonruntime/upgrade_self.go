@@ -223,14 +223,35 @@ func isTerminalActivity(msg *reliantv1.ServerMessage) bool {
 	return false
 }
 
-// beginCommand atomically admits work against an upgrade drain.
-func (u *upgradeDrain) beginCommand() bool {
+// beginCommand atomically admits a daemon command against an upgrade drain.
+// A drain refuses the commands that start work (drain_commands.go) and admits
+// the rest, until it completes and seals admission: from then on, until the
+// exit, nothing is admitted.
+func (u *upgradeDrain) beginCommand(commandType string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.draining {
+	if u.sealed || u.exited {
+		return false
+	}
+	if u.draining && drainHoldsCommand(commandType) {
 		return false
 	}
 	u.commands++
+	return true
+}
+
+// seal closes command admission for the rest of the drain, and reports
+// whether it did: only while no daemon command is running, or regardless
+// when force (the drain's deadline passed). Taken under the same lock as
+// admission, so a drain that saw nothing running cannot exit on a command
+// admitted after it looked.
+func (u *upgradeDrain) seal(force bool) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.commands > 0 && !force {
+		return false
+	}
+	u.sealed = true
 	return true
 }
 
@@ -538,7 +559,7 @@ func (d *daemonClient) installWhenQuiet(ctx context.Context, version string) boo
 			return true // the runtime is stopping for the swap
 		}
 		u.mu.Lock()
-		u.draining = false
+		u.draining, u.sealed = false, false
 		u.mu.Unlock()
 		u.restartMu.Unlock()
 		if ctx.Err() != nil {
@@ -662,11 +683,12 @@ func (d *daemonClient) selfDrain(ctx context.Context, deadline time.Time, forced
 		if !forced && d.upgrade.terminalIdleFor() < idle {
 			return running, fmt.Errorf("%w: a terminal was used while it drained", errSelfDrainDeclined)
 		}
-		done := running == 0 && (bg == 0 || forced)
+		done := running == 0 && (bg == 0 || forced) && d.upgrade.seal(false)
 		if done || !d.upgrade.clock().Before(deadline) {
 			if !done && !forced {
 				return running, fmt.Errorf("%w: work was still running at the drain deadline (%d tool call(s), %d background process(es))", errSelfDrainDeclined, running, bg)
 			}
+			d.upgrade.seal(true)
 			detail := "drained: installing " + version + " and restarting in place"
 			if running > 0 || bg > 0 {
 				detail = fmt.Sprintf("installing %s past the platform's deadline: %d tool call(s) and %d background process(es) are interrupted", version, running, bg)
