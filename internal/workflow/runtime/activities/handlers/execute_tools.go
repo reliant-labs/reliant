@@ -106,6 +106,16 @@ type toolExecutionContext struct {
 	// that machine, where the call starts (toolexec.ToolRequest.GroupFolder);
 	// "" runs it in its checkout, as every call did before (callGroupFolder).
 	groupFolder string
+
+	// note goes in front of the call's result: a branch workspace its edit
+	// made (makeChatBranch).
+	note string
+	// branchTarget is the project a group chat's worktree call named, whose
+	// created worktree becomes the chat's (bindCreatedWorktree).
+	branchTarget *chatProject
+	// relinkFolder puts the group folder's links right again once a branch
+	// workspace is bound; nil when the batch has no folder.
+	relinkFolder func(ctx context.Context)
 }
 
 // loadToolExecutionContext loads all required context for tool execution
@@ -342,6 +352,9 @@ type ExecuteToolsActivity struct {
 	// usage records each call in the tool usage ledger. Set by
 	// WithToolUsage; nil records nothing.
 	usage ToolUsageRecorder
+	// branches makes a group chat's branch workspaces on demand. Set by
+	// WithChatBranches; nil makes none.
+	branches ChatBranchStore
 }
 
 // WithUpdates sets what tells the owner's clients a workspace changed; nil
@@ -1072,6 +1085,10 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 
 	// Execute tool with status tracking
 	result := a.executeToolWithStatus(ctx, tec)
+	if tec.note != "" {
+		result.Content = tec.note + result.Content
+	}
+	result = a.bindCreatedWorktree(ctx, tec, result)
 
 	// A shell call that made a git worktree by hand is told — after it ran,
 	// never instead of running — that the worktree tool makes one the UI
