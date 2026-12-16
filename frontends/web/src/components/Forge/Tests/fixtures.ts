@@ -19,7 +19,9 @@
  * and Flaky tests pages, W3); GetCoverage and GetFileCoverage from
  * coverageFixtures.ts (the Coverage page, W2); GetReleaseTests from
  * releaseTestsFixtures.ts (the release Tests tab and the Releases column, W4);
- * GetTestPortfolio from portfolioFixtures.ts (the aggregate Tests pages).
+ * GetTestPortfolio from portfolioFixtures.ts (the aggregate Tests pages);
+ * GetTestCost, and the test features GetCapabilities advertises beside it,
+ * from costFixtures.ts (the Cost page).
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -39,6 +41,7 @@ import type {
   ListTestRunsRequest,
 } from "@/gen/controlplane/services/tests/v1/tests_pb";
 import type {
+  CostRequest,
   CoverageRequest,
   CoverageTarget,
   FileCoverageRequest,
@@ -58,12 +61,14 @@ import {
   WireRunOutcome,
   WireRunSource,
   type WireCommitReport,
+  type WireCostRequest,
   type WireCoveragePoint,
   type WireRunSummary,
   type WireStatementCoverage,
   type WireSummaryResponse,
 } from "@/services/controlPlane/tests/wire";
 
+import { fixtureCostWire, fixtureTestFeatures, type CostScenario } from "./costFixtures";
 import { fixtureFlakyWire, fixtureRunsWire, fixtureRunWire, fixtureTestWire } from "./runFlakeFixtures";
 import { fixtureCoverageResponse, fixtureFileCoverageResponse } from "./coverageFixtures";
 import { FIXTURE_RELEASE_COMMITS, FIXTURE_RELEASE_VERSIONS } from "./fixtureReleases";
@@ -272,7 +277,17 @@ export function fixtureSummaryWire(scenario: TestsScenario): WireSummaryResponse
 }
 
 /** The reads the fixture answers: TestsService's methods the Tests pages call, by their generated names. */
-export type FixtureTestsMethod = "getTestSummary" | "listTestRuns" | "getTestRun" | "getCoverage" | "getFileCoverage" | "getReleaseTests" | "listFlakyTests" | "getTest" | "getTestPortfolio";
+export type FixtureTestsMethod =
+  | "getTestSummary"
+  | "listTestRuns"
+  | "getTestRun"
+  | "getCoverage"
+  | "getFileCoverage"
+  | "getReleaseTests"
+  | "listFlakyTests"
+  | "getTest"
+  | "getTestPortfolio"
+  | "getTestCost";
 
 /** One call the fixture answered, for tests that check what was asked: the request as the page built it (types.ts). */
 export interface FixtureCall {
@@ -293,6 +308,12 @@ export type FixtureTestsHandler = (req: never) => unknown;
 export interface FixtureTests {
   calls: FixtureCall[];
   handlers: Record<FixtureTestsMethod, FixtureTestsHandler>;
+  /**
+   * GetCapabilities.test_features, as DeployService answers them beside this
+   * TestsService (__tests__/testsTestUtils.tsx serves them). A test may
+   * replace them.
+   */
+  testFeatures: string[];
 }
 
 // ── Wire → the plain requests (wire.ts's request builders, inverted) ─────────
@@ -357,6 +378,23 @@ const flakyRequestOf = (req: ListFlakyTestsRequest): FlakyRequest => ({
   pageToken: req.pageToken,
 });
 
+const DAY_SECONDS = 86_400;
+
+/** GetTestCost's request read back: the window's Duration as whole days. */
+const costRequestOf = (req: WireCostRequest): CostRequest => ({
+  ...base(req),
+  projects: req.projects.length ? req.projects : undefined,
+  windowDays: Number(req.window?.seconds ?? 0n) / DAY_SECONDS,
+  event: opt(req.event) as CostRequest["event"],
+  lane: opt(req.lane),
+  top: opt(req.top),
+});
+
+/** The Cost page's story for each Tests scenario: nothing recorded is an empty window. */
+function costScenarioOf(scenario: TestsScenario): Exclude<CostScenario, "absent"> {
+  return scenario === "no-runs" || scenario === "pending" ? "empty" : "full";
+}
+
 /**
  * The summary as the response message. `actsOnSuspected` is not in the proto
  * yet (wire.ts), so a transport would drop it: it is set on the message
@@ -369,8 +407,14 @@ function summaryMessage(wire: WireSummaryResponse) {
   return actsOnSuspected === undefined ? message : Object.assign(message, { actsOnSuspected });
 }
 
-export function fixtureTests(scenario: TestsScenario = "report"): FixtureTests {
+/**
+ * `cost`: the Cost page's own scenario (costFixtures.ts), over this Tests
+ * scenario's refusals; unset, the Tests scenario's story (full, or empty
+ * when nothing was recorded).
+ */
+export function fixtureTests(scenario: TestsScenario = "report", { cost }: { cost?: CostScenario } = {}): FixtureTests {
   const calls: FixtureCall[] = [];
+  const costScenario = cost ?? costScenarioOf(scenario);
   const data = dataScenario(scenario);
   // A read the scenario refuses, or the fixture's answer (a NotFound or a bad page token it throws).
   function answer<R, P, T>(method: FixtureTestsMethod, plain: (req: R) => P, build: (req: P) => T): (req: R) => T {
@@ -407,6 +451,13 @@ export function fixtureTests(scenario: TestsScenario = "report"): FixtureTests {
         (req: GetTestPortfolioRequest): PortfolioRequest => ({ orgId: req.orgId ?? null, projects: req.projects }),
         (req) => portfolioWire((req.projects.length ? [...new Set(req.projects)] : [FIXTURE_PROJECT]).map((project) => portfolioRowWire(project, fixtureSummaryWire(scenario))))
       ),
+      // A control plane that does not advertise "test-cost" has no GetTestCost to answer.
+      getTestCost: answer("getTestCost", costRequestOf, (req) => {
+        if (costScenario === "absent") throw new ConnectError("procedure controlplane.v1.TestsService/GetTestCost not implemented", Code.Unimplemented);
+        return fixtureCostWire(costScenario, req);
+      }),
     },
+    // A control plane without TestsService advertises none of its features.
+    testFeatures: scenario === "not-configured" ? [] : fixtureTestFeatures(costScenario),
   };
 }
