@@ -36,7 +36,7 @@ import { APP_USER } from "./workspace";
 export const GROUP_WORLD_GROUP_ID = "grp-storefront";
 export const groupWorldProjectId = (name: string) => `gc-proj-${name}`;
 
-interface WorldProject {
+export interface WorldProject {
   name: string;
   tags: string[];
   /** Hours since its newest deploy, or null: never deployed. */
@@ -72,39 +72,58 @@ function project(p: WorldProject) {
   };
 }
 
-function catalogRow(p: WorldProject) {
+/** The org's app of a world project, as ListProjectsWithApps sends it (`hosted`); never deployed: no lastDeployedAt. */
+export function worldHostedApp(name: string, deployedAgo: number | null) {
+  return {
+    name,
+    createdAt: at(50 * DAY),
+    environments: deployedAgo === null ? [] : ["dev", "staging", "prod"],
+    hasStaticSite: name === "shop",
+    ...(deployedAgo === null ? {} : { lastDeployedAt: at(deployedAgo * HOUR) }),
+    sources: deployedAgo === null ? [] : [{ remote: `github.com/acme/${name}`, subpath: "", commit: "9c2e41d07a3f", lastSeenAt: at(deployedAgo * HOUR) }],
+    warning: "",
+  };
+}
+
+/** A world project's catalog row (ListProjectsWithApps JSON): its app is deployed from its own code (SOURCE), never deployed or not. */
+export function worldCatalogRow(p: WorldProject) {
   return {
     project: { ...project(p), viewerAccess: false },
     repos: [{ id: `r-${p.name}`, name: p.name, relativePath: "", remote: `github.com/acme/${p.name}` }],
-    apps: [
-      {
-        name: p.name,
-        repoId: `r-${p.name}`,
-        subpath: "",
-        link: "PROJECT_APP_LINK_SOURCE",
-        ...(p.deployedAgo === null
-          ? {}
-          : {
-              hosted: {
-                name: p.name,
-                createdAt: at(50 * DAY),
-                environments: ["dev", "staging", "prod"],
-                hasStaticSite: p.name === "shop",
-                lastDeployedAt: at(p.deployedAgo * HOUR),
-                sources: [{ remote: `github.com/acme/${p.name}`, subpath: "", commit: "9c2e41d07a3f", lastSeenAt: at(p.deployedAgo * HOUR) }],
-                warning: "",
-              },
-            }),
-      },
-    ],
+    apps: [{ name: p.name, repoId: `r-${p.name}`, subpath: "", link: "PROJECT_APP_LINK_SOURCE", hosted: worldHostedApp(p.name, p.deployedAgo) }],
     checkouts: [],
   };
 }
 
-const catalog = () => packJson(ListProjectsWithAppsResponseSchema, { orgId: DEMO_ORG, hostedAppsState: "HOSTED_APPS_STATE_OK", projects: GROUP_WORLD_PROJECTS.map(catalogRow), unlinkedApps: [] });
+/** The catalog's JSON (ListProjectsWithApps), before it is packed: what a test's `catalog` option rewrites. */
+export interface WorldCatalogJson {
+  orgId: string;
+  hostedAppsState: string;
+  projects: { project: { id: string; name: string } & Record<string, unknown>; repos: unknown[]; apps: unknown[]; checkouts: unknown[] }[];
+  unlinkedApps: unknown[];
+}
 
-function group() {
-  const memberProjectIds = GROUP_WORLD_PROJECTS.map((p) => groupWorldProjectId(p.name));
+/** How a test grows the world (additive; the default world is the four projects above). */
+export interface GroupWorldOptions {
+  /** Extra deployed apps `app-01`…, each its project's own, deployed 10h, 11h… ago: a world past the cap. */
+  extraApps?: number;
+  /** Rewrites the catalog (add rows of any shape); every project it lists is in the group. */
+  catalog?: (json: WorldCatalogJson) => WorldCatalogJson;
+}
+
+/** The world's projects with `extraApps` more. */
+export function worldProjects({ extraApps = 0 }: GroupWorldOptions = {}): WorldProject[] {
+  const extra = Array.from({ length: extraApps }, (_, i): WorldProject => ({ name: `app-${String(i + 1).padStart(2, "0")}`, tags: ["team:storefront"], deployedAgo: 10 + i }));
+  return [...GROUP_WORLD_PROJECTS, ...extra];
+}
+
+function catalogJson(options: GroupWorldOptions): WorldCatalogJson {
+  const json: WorldCatalogJson = { orgId: DEMO_ORG, hostedAppsState: "HOSTED_APPS_STATE_OK", projects: worldProjects(options).map(worldCatalogRow), unlinkedApps: [] };
+  return options.catalog ? options.catalog(json) : json;
+}
+
+function group(options: GroupWorldOptions = {}) {
+  const memberProjectIds = catalogJson(options).projects.map((row) => row.project.id);
   return create(ProjectGroupSchema, {
     id: GROUP_WORLD_GROUP_ID,
     orgId: DEMO_ORG,
@@ -150,16 +169,18 @@ function chatsOf(projectIds: readonly string[]) {
 }
 
 /** The org's catalog, project list and the Storefront group: the shell's scope reads. */
-export function groupCatalogOverlay(): FixturePack {
+export function groupCatalogOverlay(options: GroupWorldOptions = {}): FixturePack {
+  const catalog = () => packJson(ListProjectsWithAppsResponseSchema, catalogJson(options));
+  const projects = () => catalogJson(options).projects.map((row) => row.project);
   return defineFixturePack({
     name: "group-world-catalog",
     scenario: {
       ...serve(ProjectService, {
         listProjectsWithApps: catalog,
-        listProjects: () => packJson(ListProjectsResponseSchema, { projects: GROUP_WORLD_PROJECTS.map(project), total: GROUP_WORLD_PROJECTS.length }),
+        listProjects: () => packJson(ListProjectsResponseSchema, { projects: projects(), total: projects().length }),
         getProject: (req, defaults) => {
-          const p = GROUP_WORLD_PROJECTS.find((candidate) => groupWorldProjectId(candidate.name) === req.projectId);
-          return p ? { project: catalog().projects.find((row) => row.project?.id === req.projectId)?.project } : defaults.getProject(req);
+          const known = projects().some((p) => p.id === req.projectId);
+          return known ? { project: catalog().projects.find((row) => row.project?.id === req.projectId)?.project } : defaults.getProject(req);
         },
         listProjectTags: () => ({ tags: [] }),
       }),
@@ -171,8 +192,8 @@ export function groupCatalogOverlay(): FixturePack {
         },
       }),
       ...serve(ProjectGroupService, {
-        listProjectGroups: () => ({ groups: [group()] }),
-        getProjectGroup: () => ({ group: group() }),
+        listProjectGroups: () => ({ groups: [group(options)] }),
+        getProjectGroup: () => ({ group: group(options) }),
       }),
     },
   });
@@ -181,14 +202,17 @@ export function groupCatalogOverlay(): FixturePack {
 /**
  * shop, billing and search deployed, ledger not, in the group Storefront.
  * `split`: shop's three services told one per app (multiApp.ts SPLIT_KEEP).
+ * `extraApps`, `catalog`: a grown world (GroupWorldOptions); the extra apps'
+ * console reads answer empty (multiApp.ts tells only GROUP_APPS).
  */
-export function groupWorldPack({ split = false }: { split?: boolean } = {}): FixturePack {
+export function groupWorldPack({ split = false, ...world }: { split?: boolean } & GroupWorldOptions = {}): FixturePack {
+  const grown = !!world.extraApps || !!world.catalog;
   return defineFixturePack({
-    name: split ? "group-world-split" : "group-world",
+    name: `${split ? "group-world-split" : "group-world"}${grown ? "-grown" : ""}`,
     extends: [
       shopAppPack({ org: DEMO_ORG }),
       defineFixturePack({ name: "group-world-console", scenario: () => multiAppScenario(undefined, undefined, { split }) }),
-      groupCatalogOverlay(),
+      groupCatalogOverlay(world),
       ...groupSectionOverlays({ split }),
     ],
   });

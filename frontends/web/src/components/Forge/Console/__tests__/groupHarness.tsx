@@ -14,10 +14,12 @@
 import { render } from "@testing-library/react";
 import { useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import type { Interceptor } from "@connectrpc/connect";
 
 import { SHOP_SERVE } from "@/fixtures/shop";
 import { GROUP_WORLD_GROUP_ID, groupWorldPack, groupWorldProjectId } from "@/fixtures/shop/groupWorld";
 import { shopProject } from "@/fixtures/shop/workspace";
+import type { FixturePack } from "@/fixtures/transport";
 import { usePublishShellScope, useShellProject } from "@/components/Layout/sidebar/shellProject";
 
 import { ConsoleFixturePreview } from "../../__preview__/ConsoleFixturePreview";
@@ -60,15 +62,39 @@ export function groupOnlyIds(root: HTMLElement): string[] {
 /**
  * The console at `page` (a path under the app, "" for its Overview, or a full
  * path starting with "/" such as "/forge/ml/runs"), with the shell showing the
- * group or shop alone. `search` adds to the query. The group reads the split
+ * group or shop alone. `search` adds to the query; `pack` serves another
+ * world (groupWorldPack's GroupWorldOptions), `interceptors` watch the calls
+ * (recordRequests). The group reads the split
  * world (each app its own workloads) unless `world: "full"`, where every app
  * runs api/inventory/worker (name collisions).
  */
-export function openConsole(page: string, scope: "group" | "one", { env = "prod", search = "", world = "split" }: { env?: string; search?: string; world?: "split" | "full" } = {}) {
+export function openConsole(
+  page: string,
+  scope: "group" | "one",
+  { env = "prod", search = "", world = "split", pack, interceptors }: { env?: string; search?: string; world?: "split" | "full"; pack?: FixturePack; interceptors?: Interceptor[] } = {},
+) {
   const shellScope = scope === "group" ? `group=${GROUP_WORLD_GROUP_ID}` : `projects=${groupWorldProjectId("shop")}`;
   const base = page.startsWith("/") ? page : `/forge/p/shop${page ? `/${page}` : ""}`;
   const path = `${base}${base.includes("?") ? "&" : "?"}${shellScope}&env=${env}${search ? `&${search}` : ""}`;
-  return render(<ConsoleFixturePreview path={path} pack={scope === "group" && world === "split" ? SPLIT : ONE_APP} serve={SHOP_SERVE} project={PROJECT} frame={ScopeFrame} />);
+  const serve = interceptors ? { ...SHOP_SERVE, interceptors } : SHOP_SERVE;
+  return render(<ConsoleFixturePreview path={path} pack={pack ?? (scope === "group" && world === "split" ? SPLIT : ONE_APP)} serve={serve} project={PROJECT} frame={ScopeFrame} />);
+}
+
+/** What a request names, as text (its method and JSON body): what `recordRequests` keeps. */
+export interface RecordedRequest {
+  method: string;
+  body: string;
+}
+
+/** An interceptor that records every request the console makes (pass it as openConsole's `interceptors`). */
+export function recordRequests(): { interceptor: Interceptor; requests: RecordedRequest[] } {
+  const requests: RecordedRequest[] = [];
+  const interceptor: Interceptor = (next) => async (req) => {
+    const body = req.stream ? "(stream)" : JSON.stringify(req.message, (key, value: unknown) => (key === "$typeName" ? undefined : typeof value === "bigint" ? String(value) : value));
+    requests.push({ method: `${req.method.parent.typeName}/${req.method.name}`, body });
+    return next(req);
+  };
+  return { interceptor, requests };
 }
 
 /** jsdom lays nothing out: the pages' charts measure themselves. Call in beforeAll. */

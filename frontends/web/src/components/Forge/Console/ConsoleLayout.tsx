@@ -52,7 +52,7 @@ import { ForgeConsoleContext, rosterReadFailed, type ForgeConsole } from "./cons
 import { useConsoleNavModel } from "./useConsoleNavModel";
 import { rememberEnv } from "./envScope";
 import { consolePath, isTestsPage, pinnedEnvOf, withSearch, type ConsolePage } from "./paths";
-import { ConsoleAppSetScope, resolveTarget } from "./consoleAppSet";
+import { AppSetNotices, ConsoleAppSetScope, resolveTarget } from "./consoleAppSet";
 import { useAppSet, type AppSetMember } from "@/hooks/appSet";
 import { AppScopeProvider } from "@/fixtures/scope";
 
@@ -176,6 +176,10 @@ function ConsoleLayoutInScope() {
         <ForgeConsoleContext.Provider value={value}>
           <div className="empty:hidden [&:not(:empty)]:mb-4">
             <ObsQuotaBanner />
+          </div>
+          {/* Over a set of apps: what its union leaves out (projects with no app here, the cap, members not read). */}
+          <div className="empty:hidden [&:not(:empty)]:mb-4">
+            <AppSetNotices />
           </div>
           {/* The Overview is the landing: with nothing deployed it shows the chats and the way to deploy (WorkloadPages OverviewPage). */}
           {/* Tests need no deploy: a CI lane records runs before any release (TestsService RecordTestRun), so they keep their pages. */}

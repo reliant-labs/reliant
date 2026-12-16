@@ -347,7 +347,9 @@ export function SecretsTab(props: {
   envName: string;
   forgeProject: string | null;
   selectedSecret: string | null;
-  onSelectSecret: (name: string | null) => void;
+  /** Over a set of apps, the member environment id the selected secret belongs to (LiveSecretsSection). */
+  selectedSecretOwner?: string | null;
+  onSelectSecret: (name: string | null, owner?: string | null) => void;
 }) {
   return (
     <div data-testid="section-secrets">
@@ -357,6 +359,7 @@ export function SecretsTab(props: {
         envName={props.envName}
         forgeProject={props.forgeProject}
         selectedSecret={props.selectedSecret}
+        selectedSecretOwner={props.selectedSecretOwner}
         onSelectSecret={props.onSelectSecret}
       />
     </div>

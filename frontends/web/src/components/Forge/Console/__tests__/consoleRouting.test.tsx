@@ -718,7 +718,7 @@ describe("the nav's model", () => {
 });
 
 describe("several projects in the shell: the one-app page over their set", () => {
-  const SEVERAL = { mode: "many" as const, apps: [{ key: "project-a", name: "Alpha", app: "alpha" }, { key: "project-b", name: "Beta", app: "barkshop" }] };
+  const SEVERAL = { mode: "many" as const, apps: [{ key: "project-a", name: "Alpha", app: "alpha" }, { key: "project-b", name: "Beta", app: "barkshop" }], skipped: [], projects: 2 };
 
   it("renders the route's own page, with no stand-in (dev-docs/design/group-console.md)", async () => {
     several.value = SEVERAL;

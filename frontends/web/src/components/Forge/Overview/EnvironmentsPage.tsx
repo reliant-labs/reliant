@@ -132,8 +132,8 @@ export function EnvironmentsPage() {
     [href]
   );
   const rows = useEnvironmentRows(backendEnvs, forgeProject, linkOf);
-  // A protected environment's own step-up is its Secrets page's "Confirm to edit".
-  const secretsHref = useCallback((env: string) => href({ kind: "secrets" }, { env }), [href]);
+  // A protected environment's own step-up is its Secrets page's "Confirm to edit", in the console of the app it is of.
+  const secretsHref = useCallback((env: string, app: string) => href({ kind: "secrets" }, { env }, app), [href]);
   // A failed read lists nothing; it is not "no environments recorded".
   const unread = deployStatusUnread(roster.live);
 

@@ -51,9 +51,13 @@
  * RPC this app calls could serve one.
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
+import Modal from "@/components/forge-ui/modal";
+import { isMergedEnvId } from "@/hooks/appSet";
 import {
+  UNOWNED_SECRET,
+  type SecretTarget,
   useDeleteManagedSecret,
   useDestroyManagedSecret,
   useEnvironmentShape,
@@ -99,7 +103,21 @@ export interface LiveSecretsSectionProps {
   envName?: string;
   forgeProject: string | null;
   selectedSecret: string | null;
-  onSelectSecret: (name: string | null) => void;
+  /**
+   * Over a set of apps (hooks/appSet.tsx), the member environment id the
+   * selected secret belongs to; `selectedSecret` is then the name that
+   * environment's store knows it by. Absent: `selectedSecret` is a name as
+   * this page shows it (one app, or a link written before owners were).
+   */
+  selectedSecretOwner?: string | null;
+  /** Select a secret: over a set, by its owner and bare name, so the detail stays bound to it. */
+  onSelectSecret: (name: string | null, owner?: string | null) => void;
+}
+
+/** The set-secret form's subject: the secret updated (null: a new one), and over a set the owner captured when it opened. */
+interface ModalState {
+  existing: { name: string; currentVersion: number; storeName?: string } | null;
+  target: SecretTarget | null;
 }
 
 export function LiveSecretsSection({
@@ -107,6 +125,7 @@ export function LiveSecretsSection({
   env,
   envName,
   selectedSecret,
+  selectedSecretOwner = null,
   onSelectSecret,
 }: LiveSecretsSectionProps) {
   const name = env?.name ?? envName ?? "";
@@ -132,18 +151,65 @@ export function LiveSecretsSection({
   }, [env]);
 
   const environmentId = target.kind === "lookup" ? target.environmentId : null;
+  // A set's environment (hooks/appSet.tsx): every member's of this name, each secret one member env's.
+  const merged = !!environmentId && isMergedEnvId(environmentId);
 
   const managed = useManagedSecrets(name, target);
-  const versions = useManagedSecretVersions(projectId, name, environmentId, selectedSecret);
+  const owners = managed.data?.owners;
+  const stores = managed.data?.stores;
+
+  /**
+   * The secret open in detail, over a set: its shown name and its owner.
+   *
+   * The owner is the URL's (`selectedSecretOwner` + bare name) and is never
+   * re-derived: a refresh that moves the name to another member does not move
+   * the detail, or any write from it. A link that names only a shown name
+   * opens the detail only when the name says its app (`app/NAME`), and is then
+   * pinned to that owner (below); a bare name several members could mean is
+   * not opened at all — never one of them picked silently.
+   */
+  const selection = useMemo((): { shown: string | null; target: SecretTarget | null } => {
+    if (!merged || !selectedSecret) return { shown: selectedSecret, target: null };
+    if (selectedSecretOwner) {
+      if (!stores?.some((store) => store.environmentId === selectedSecretOwner)) return { shown: null, target: null };
+      const shown = [...(owners ?? [])].find(([, owner]) => owner.environmentId === selectedSecretOwner && owner.name === selectedSecret)?.[0] ?? null;
+      return { shown, target: { environmentId: selectedSecretOwner, name: selectedSecret } };
+    }
+    // A link by shown name names its owner only when qualified (`app/NAME`). A
+    // bare name is read as no one's: whether another member also holds it is
+    // not known until every member's environment has been read, so resolving
+    // it would pick whichever member answered first.
+    const at = selectedSecret.indexOf("/");
+    const store = at > 0 ? stores?.find((candidate) => candidate.app === selectedSecret.slice(0, at)) : undefined;
+    if (!store) return { shown: null, target: null };
+    const target = { environmentId: store.environmentId, name: selectedSecret.slice(at + 1) };
+    const shown = [...(owners ?? [])].find(([, owner]) => owner.environmentId === target.environmentId && owner.name === target.name)?.[0] ?? null;
+    return { shown, target };
+  }, [merged, selectedSecret, selectedSecretOwner, owners, stores]);
+
+  useEffect(() => {
+    if (merged && selectedSecret && !selectedSecretOwner && selection.target) onSelectSecret(selection.target.name, selection.target.environmentId);
+  }, [merged, selectedSecret, selectedSecretOwner, selection.target, onSelectSecret]);
+
+  const selectSecret = useCallback(
+    (shown: string | null) => {
+      const owner = merged && shown ? owners?.get(shown) : undefined;
+      if (owner) onSelectSecret(owner.name, owner.environmentId);
+      else onSelectSecret(shown, null);
+    },
+    [merged, owners, onSelectSecret]
+  );
+
+  const versions = useManagedSecretVersions(projectId, name, environmentId, selectedSecret, selection.target);
 
   const setMutation = useSetManagedSecret(environmentId);
   const deleteMutation = useDeleteManagedSecret(environmentId);
   const undeleteMutation = useUndeleteManagedSecret(environmentId);
   const destroyMutation = useDestroyManagedSecret(environmentId);
 
-  const [modal, setModal] = useState<{ existing: { name: string; currentVersion: number } | null } | null>(
-    null
-  );
+  const [modal, setModal] = useState<ModalState | null>(null);
+  /** Over a set, "Confirm now" first asks which member's environment it is for. */
+  const [unlockPick, setUnlockPick] = useState(false);
   /** Why the last row action failed; cleared by the next one. */
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -209,9 +275,23 @@ export function LiveSecretsSection({
     setMutation.reset();
   }, [setMutation, gate]);
 
+  /** A set's member env of `app` in this environment, as a write's target for `bare`. */
+  const memberTarget = useCallback(
+    (app: string | undefined, bare: string): SecretTarget | null => {
+      const store = app ? stores?.find((candidate) => candidate.app === app) : undefined;
+      return store ? { environmentId: store.environmentId, name: bare } : null;
+    },
+    [stores]
+  );
+
   const handleSubmit = useCallback(
-    async (args: { name: string; value: string; cas?: number }) => {
-      await gate.run(() => setMutation.mutateAsync(args)).then(
+    async ({ app, ...args }: { name: string; value: string; cas?: number; app?: string }) => {
+      // Over a set the write goes to the owner captured when the form opened
+      // (an update) or to the picked app's environment (a new secret), never
+      // to whoever owns the name now; with neither, the write is refused.
+      const owner = merged ? (modal?.existing ? modal.target : memberTarget(app, args.name)) : null;
+      const write = () => setMutation.mutateAsync(owner ? { ...args, target: owner } : args);
+      await gate.run(write, owner?.environmentId).then(
         () => {
           setModal(null);
           setMutation.reset();
@@ -222,7 +302,7 @@ export function LiveSecretsSection({
         () => undefined
       );
     },
-    [setMutation, gate]
+    [setMutation, gate, merged, modal, memberTarget]
   );
 
   /**
@@ -231,15 +311,46 @@ export function LiveSecretsSection({
    * detail view — these used to fail silently.
    */
   const runAction = useCallback(
-    (label: string, action: () => Promise<unknown>) => {
+    (label: string, action: () => Promise<unknown>, on?: string) => {
       setActionError(null);
-      gate.run(action).catch((err: unknown) => {
+      gate.run(action, on).catch((err: unknown) => {
         if (isStepUpCancelled(err)) return;
         setActionError(`${label} failed: ${err instanceof Error ? err.message : "unknown error"}`);
       });
     },
     [gate]
   );
+
+  /**
+   * A version action on the secret open in detail. Over a set it goes to the
+   * detail's owner (`selection`), captured from the URL; a name that is not
+   * the detail's has no owner here, and is refused rather than guessed.
+   */
+  const versionAction = useCallback(
+    (label: string, secret: string, mutate: (target: SecretTarget | undefined) => Promise<unknown>) => {
+      if (!merged) return runAction(label, () => mutate(undefined));
+      const owner = secret === selection.shown ? selection.target : null;
+      if (!owner) {
+        setActionError(`${label} failed: ${UNOWNED_SECRET}`);
+        return;
+      }
+      runAction(label, () => mutate(owner), owner.environmentId);
+    },
+    [merged, runAction, selection]
+  );
+
+  /** Over a set, the member stores a step-up can be for: the protected ones that answered. */
+  const protectedStores = useMemo(() => (stores ?? []).filter((store) => store.readable && store.protected), [stores]);
+  const unlock = useCallback(() => {
+    if (!merged) return gate.unlock();
+    if (protectedStores.length === 1) return gate.unlock(protectedStores[0]!.environmentId);
+    setUnlockPick(true);
+  }, [merged, gate, protectedStores]);
+  /** The environment a step-up is for, as the dialog names it: over a set, `app/env`. */
+  const stepUpEnv = useMemo(() => {
+    const app = merged ? stores?.find((store) => store.environmentId === gate.environmentId)?.app : undefined;
+    return app ? `${app}/${name}` : name;
+  }, [merged, stores, gate.environmentId, name]);
 
   const pendingVersion =
     (deleteMutation.isPending && deleteMutation.variables?.versions?.[0]) ||
@@ -270,7 +381,7 @@ export function LiveSecretsSection({
 
         <button
           type="button"
-          onClick={() => setModal({ existing: null })}
+          onClick={() => setModal({ existing: null, target: null })}
           disabled={lock.readOnly}
           title={lock.readOnly ? lock.reason : undefined}
           data-testid="add-secret"
@@ -313,27 +424,33 @@ export function LiveSecretsSection({
         report={declared}
         managed={managed.data?.secrets ?? []}
         isLoading={(managed.isLoading && !managed.data) || shapeQuery.isLoading}
-        selectedName={selectedSecret}
-        onSelect={onSelectSecret}
+        selectedName={selection.shown}
+        onSelect={selectSecret}
+        unread={managed.data?.unread}
         versions={versions.data?.versions ?? []}
         versionsLoading={versions.isLoading}
-        onAdd={() => setModal({ existing: null })}
-        onSet={(row: SecretSurfaceRow) =>
-          setModal({ existing: { name: row.name, currentVersion: row.summary?.currentVersion ?? 0 } })
-        }
+        onAdd={() => setModal({ existing: null, target: null })}
+        onSet={(row: SecretSurfaceRow) => {
+          // Over a set, the row's owner as of this click: the form writes to it and only it.
+          const owner = merged ? (owners?.get(row.name) ?? null) : null;
+          setModal({
+            existing: { name: row.name, currentVersion: row.summary?.currentVersion ?? 0, ...(owner ? { storeName: owner.name } : {}) },
+            target: owner && { environmentId: owner.environmentId, name: owner.name },
+          });
+        }}
         onDelete={(secret, version) =>
-          runAction(`Deleting version ${version}`, () =>
-            deleteMutation.mutateAsync({ name: secret, versions: [version] })
+          versionAction(`Deleting version ${version}`, secret, (owner) =>
+            deleteMutation.mutateAsync({ name: secret, versions: [version], target: owner })
           )
         }
         onUndelete={(secret, version) =>
-          runAction(`Restoring version ${version}`, () =>
-            undeleteMutation.mutateAsync({ name: secret, versions: [version] })
+          versionAction(`Restoring version ${version}`, secret, (owner) =>
+            undeleteMutation.mutateAsync({ name: secret, versions: [version], target: owner })
           )
         }
         onDestroy={(secret, version) =>
-          runAction(`Destroying version ${version}`, () =>
-            destroyMutation.mutateAsync({ name: secret, versions: [version] })
+          versionAction(`Destroying version ${version}`, secret, (owner) =>
+            destroyMutation.mutateAsync({ name: secret, versions: [version], target: owner })
           )
         }
         pendingVersion={typeof pendingVersion === "number" ? pendingVersion : null}
@@ -347,26 +464,56 @@ export function LiveSecretsSection({
               }
             : undefined
         }
-        onUnlock={gate.unlock}
+        onUnlock={unlock}
         actionError={actionError}
       />
 
       {/* Row actions and "Confirm now" confirm in their own dialog; the
           set-secret form hosts the same panel inside itself instead, so two
           modals never stack. */}
-      <StepUpDialog gate={gate} env={env.name} open={gate.isOpen && modal === null} />
+      <StepUpDialog gate={gate} env={stepUpEnv} open={gate.isOpen && modal === null} />
+
+      {/* Over a set, "Confirm now" is for one member's environment: which. */}
+      <Modal open={unlockPick} onClose={() => setUnlockPick(false)} size="sm" title="Confirm changes for which app?">
+        <div className="space-y-3" data-testid="step-up-app-pick">
+          <p className="text-sm text-ink-muted">
+            Each app&apos;s <span className="font-mono text-ink">{env.name}</span> is protected on its own. Choose the one to confirm for.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {protectedStores.map((store) => (
+              <button
+                key={store.environmentId}
+                type="button"
+                data-testid={`step-up-app-${store.app}`}
+                onClick={() => {
+                  setUnlockPick(false);
+                  gate.unlock(store.environmentId);
+                }}
+                className="rounded-md border border-border px-3 py-1.5 font-mono text-sm text-ink transition-colors hover:bg-surface-sunken"
+              >
+                {store.app}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Modal>
 
       <SetSecretModal
         open={modal !== null}
         onClose={closeModal}
         env={env.name}
         existing={modal?.existing ?? null}
-        takenNames={(managed.data?.secrets ?? []).map((secret) => secret.name)}
+        // Over a set, as `app/NAME` for every member's name: the form checks a new name against the picked app's.
+        takenNames={
+          merged
+            ? [...(owners?.values() ?? [])].map((owner) => `${owner.app}/${owner.name}`)
+            : (managed.data?.secrets ?? []).map((secret) => secret.name)
+        }
         onSubmit={handleSubmit}
         isSubmitting={setMutation.isPending}
         error={(setMutation.error as Error | null) ?? null}
         isProtected={managed.data?.protected === true}
-        stepUp={gate.isOpen ? <StepUpPanel gate={gate} env={env.name} /> : null}
+        stepUp={gate.isOpen ? <StepUpPanel gate={gate} env={stepUpEnv} /> : null}
         // No disabledReason: a row exists, so its kind is already recorded
         // and the write has a destination. §10 state 1, the common case.
       />

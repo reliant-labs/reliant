@@ -17,23 +17,33 @@
  *   `?only=<app>` (old links) narrows the set to that app: it is that app's
  *                 own console, so the URL moves to it.
  *   the cap       at most APP_SET_MAX apps are read, the most recently
- *                 deployed first: a performance bound, said nowhere on the page.
+ *                 deployed first (the catalog's lastDeployedAt; ties by
+ *                 name): a performance bound, said at the top of the page
+ *                 with a way to open each app left out (AppSetNotices).
+ *   coverage      AppSetNotices also names the projects that bring no app of
+ *                 this org (severalProjects.tsx) and the members the set's
+ *                 live view could not read or is still reading.
  *
  * MemberConsole runs one member's own flow (promote, roll back, add a secret)
  * inside the set: that app's console context, and no set.
  */
 
-import { useCallback, useEffect, useId, useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
-import { useApps } from "@/hooks/apps-queries";
 import { APP_SET_MAX, AppSetProvider, mergedEnvId, ownerOf, useAppSet, type AppSetMember, type AppSetValue } from "@/hooks/appSet";
 import { useAppSetValue } from "@/hooks/appSetValue";
+import Link from "@/components/forge-ui/link";
+import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
+import { useSelectorCatalog } from "@/components/Projects/ProjectSelector";
+import { lensOfSearch, sameLens, sameScope, scopeOfSearch } from "@/lib/urlState/shellScope";
+import { useShellScopeStore } from "@/lib/urlState/shellScopeStore";
 import { useForgeRoster } from "@/hooks/forge-queries";
 import { AppScopeProvider } from "@/fixtures/scope";
 
 import { ForgeConsoleContext, useForgeConsole, type ForgeConsole } from "./consoleContext";
 import { useConsoleReliantProject } from "./consoleHost";
+import { INK_BUTTON } from "../Releases/releaseParts";
 import { consolePageOf, consolePath, withSearch, type ConsolePage } from "./paths";
 import { useSeveralApps, type SeveralApp } from "./severalProjects";
 
@@ -83,8 +93,13 @@ export function resolveTarget(set: AppSetValue | null, focus: string, target: Co
   }
 }
 
-/** The members a set of `apps` reads: each app once, at most APP_SET_MAX, the most recently deployed first. */
-export function setMembersOf(apps: readonly SeveralApp[], lastDeployedAt: ReadonlyMap<string, string | undefined>): { members: AppSetMember[]; beyondCap: number } {
+/**
+ * The members a set of `apps` reads: each app once, at most APP_SET_MAX, the
+ * most recently deployed first (`lastDeployedAt` by app, else the app's own
+ * from the catalog; never deployed is oldest), ties by app name, so the same
+ * scope always keeps the same apps. Kept in the shell's order.
+ */
+export function setMembersOf(apps: readonly SeveralApp[], lastDeployedAt: ReadonlyMap<string, string | undefined> = new Map()): { members: AppSetMember[]; beyondCap: number } {
   const seen = new Set<string>();
   const unique = apps.filter((candidate) => (seen.has(candidate.app) ? false : (seen.add(candidate.app), true)));
   const member = (candidate: SeveralApp): AppSetMember => ({
@@ -94,8 +109,9 @@ export function setMembersOf(apps: readonly SeveralApp[], lastDeployedAt: Readon
     projectId: candidate.key.startsWith("app:") ? null : candidate.key,
   });
   if (unique.length <= APP_SET_MAX) return { members: unique.map(member), beyondCap: 0 };
-  const time = (candidate: SeveralApp) => Date.parse(lastDeployedAt.get(candidate.app) ?? "") || 0;
-  const keep = new Set([...unique].sort((a, b) => time(b) - time(a)).slice(0, APP_SET_MAX).map((candidate) => candidate.app));
+  const time = (candidate: SeveralApp) => Date.parse(lastDeployedAt.get(candidate.app) ?? candidate.lastDeployedAt ?? "") || 0;
+  const byName = (a: SeveralApp, b: SeveralApp) => (a.app < b.app ? -1 : a.app > b.app ? 1 : 0);
+  const keep = new Set([...unique].sort((a, b) => time(b) - time(a) || byName(a, b)).slice(0, APP_SET_MAX).map((candidate) => candidate.app));
   return { members: unique.filter((candidate) => keep.has(candidate.app)).map(member), beyondCap: unique.length - keep.size };
 }
 
@@ -105,19 +121,18 @@ export function setMembersOf(apps: readonly SeveralApp[], lastDeployedAt: Readon
  * `only` is an old link's `?only=<app>`.
  */
 export function useConsoleAppSet(focus: string, pathname: string, only: unknown): AppSetValue | null {
+  // The cap orders by the catalog's lastDeployedAt (SeveralApp), which the shell has read already: no read of its own.
   const several = useSeveralApps();
-  const { apps: summaries } = useApps();
   const page = consolePageOf(pathname)?.page ?? null;
-  const lastDeployed = useMemo(() => new Map(summaries.map((summary) => [summary.name, summary.lastDeployedAt])), [summaries]);
   const narrowed = typeof only === "string" && several?.apps.some((candidate) => candidate.app === only) ? only : null;
   const objectPage = !page || isObjectPage(page);
   const computed = useMemo(() => {
     if (!several || objectPage) return { members: null, beyondCap: 0 };
     const kept = narrowed ? several.apps.filter((candidate) => candidate.app === narrowed) : several.apps;
-    const set = setMembersOf(kept, lastDeployed);
+    const set = setMembersOf(kept);
     // One app is that app's own console (ConsoleAppSetScope moves there); none is the URL's app alone.
     return set.members.length > 1 ? set : { members: null, beyondCap: 0 };
-  }, [several, objectPage, narrowed, lastDeployed]);
+  }, [several, objectPage, narrowed]);
   // One object while the members are the same: every read below is keyed on it.
   const membersKey = computed.members ? computed.members.map((member) => `${member.key}:${member.app}`).join(",") : "";
   const members = useMemo(() => computed.members, [membersKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -125,8 +140,40 @@ export function useConsoleAppSet(focus: string, pathname: string, only: unknown)
 }
 
 /**
+ * Whether the URL names several projects (`?projects=a,b|all`, `?group=`,
+ * `?tag=`) that the shell has not resolved yet: the catalog is not read, or
+ * the nav has not published the URL's scope (usePublishShellScope). Until
+ * then a list page waits: rendered as the URL's app alone for that moment,
+ * every read it made would be a request for a page nobody sees. A lens zoomed
+ * into one project publishes that lens too, so it resolves (to one app).
+ */
+export function useSetResolving(search: Record<string, unknown>, listPage: boolean): boolean {
+  const published = useShellScopeStore((state) => state.published);
+  const { catalog } = useSelectorCatalog(undefined);
+  if (!listPage) return false;
+  const lens = lensOfSearch(search);
+  const scope = scopeOfSearch(search);
+  if (!lens && scope?.mode !== "many" && scope?.mode !== "all") return false;
+  if (!catalog || !published) return true;
+  return lens ? !sameLens(published.lens, lens) : !sameScope(published.scope, scope);
+}
+
+/** What a list page shows while its set resolves (useSetResolving): ForgeResolve's resolving state. */
+function SetResolving() {
+  return (
+    <div className="forge-ui flex h-screen w-full items-start justify-center bg-surface-muted px-8 pt-24" data-testid="console-set-resolving" aria-busy="true">
+      <div className="w-full max-w-md space-y-3">
+        <SkeletonLoader variant="text" count={2} />
+      </div>
+    </div>
+  );
+}
+
+/**
  * `children` over the set of apps the shell shows (module comment), or as
- * they are when it shows one app or the page is about one object.
+ * they are when it shows one app or the page is about one object. While the
+ * URL's several projects resolve, a list page shows SetResolving and reads
+ * nothing (useSetResolving).
  */
 export function ConsoleAppSetScope({ children }: { children: ReactNode }) {
   const { project: focus = "" } = useParams({ strict: false }) as { project?: string };
@@ -144,7 +191,9 @@ export function ConsoleAppSetScope({ children }: { children: ReactNode }) {
     void navigate({ href: withSearch(consolePath(alone, page), search as Record<string, unknown>), replace: true });
   }, [alone, focus, page, search, navigate]);
 
+  const resolving = useSetResolving(search as Record<string, unknown>, !!page && !isObjectPage(page));
   const value = useConsoleAppSet(focus, pathname, search.only);
+  if (resolving) return <SetResolving />;
   return <AppSetProvider value={value}>{children}</AppSetProvider>;
 }
 
@@ -235,4 +284,111 @@ export function useDefaultMember(focus: string): string {
   const set = useAppSet();
   if (!set) return focus;
   return set.members.some((member) => member.app === focus) ? focus : (set.members[0]?.app ?? focus);
+}
+
+// ── What the set leaves out ─────────────────────────────────────────────────
+
+/** `names` in words: the first `max`, then how many more. */
+function namesInWords(names: readonly string[], max = 3): string {
+  const shown = names.slice(0, max).join(", ");
+  return names.length > max ? `${shown} and ${names.length - max} more` : shown;
+}
+
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
+
+/**
+ * THE ONE LINE A SET ADDS AT THE TOP OF A LIST PAGE (module comment): what
+ * the union on the page does not hold, in the muted words a one-app page uses
+ * for what it could not show, each with its way out. Nothing when the set
+ * holds everything in scope, and nothing outside a set.
+ *
+ *   skipped   projects in scope that bring no app of this org;
+ *   the cap   "Showing the 12 most recently deployed of N apps", each app
+ *             left out opening on its own (`?only=`);
+ *   coverage  members the set's live view could not read (no access, or no
+ *             answer), with Retry for those alone, and those it is still
+ *             reading.
+ */
+export function AppSetNotices() {
+  const several = useSeveralApps();
+  const set = useAppSet();
+  const { page, href } = useForgeConsole();
+  if (!several || isObjectPage(page)) return null;
+  const lines: ReactNode[] = [];
+
+  // A caller (or a test's stand-in) from before `skipped` was said: nothing skipped.
+  const skipped: readonly string[] = several.skipped ?? [];
+  if (skipped.length > 0) {
+    const count = skipped.length;
+    lines.push(
+      <p key="skipped" className="text-meta text-ink-muted" data-testid="app-set-skipped" title={skipped.join(", ")}>
+        {count} {plural(count, "project has", "projects have")} no app in this org: {namesInWords(skipped)}.
+      </p>,
+    );
+  }
+
+  if (set && set.beyondCap > 0) {
+    const kept = new Set(set.members.map((member) => member.app));
+    const seen = new Set<string>();
+    const left = several.apps.filter((candidate) => !kept.has(candidate.app) && !seen.has(candidate.app) && (seen.add(candidate.app), true));
+    const total = set.members.length + set.beyondCap;
+    lines.push(
+      <p key="cap" className="text-meta text-ink-muted" data-testid="app-set-capped">
+        Showing the {set.members.length} most recently deployed of {total} apps; every figure on this page is theirs. Open one of the others on its own:{" "}
+        {left.map((candidate, index) => (
+          <span key={candidate.app}>
+            {index > 0 && ", "}
+            <Link href={href(page, { only: candidate.app })} className={INK_BUTTON} data-testid={`app-set-capped-open-${candidate.app}`}>
+              {candidate.app}
+            </Link>
+          </span>
+        ))}
+        .
+      </p>,
+    );
+  }
+
+  if (set) {
+    const { failedApps, deniedApps, pendingApps, refetchFailed } = set.liveView;
+    const total = set.members.length;
+    if (failedApps.length > 0) {
+      lines.push(<UnreadNote key="failed" failedApps={failedApps} deniedApps={deniedApps} total={total} refetchFailed={refetchFailed} />);
+    }
+    // While nothing has answered the page shows its own loading state; this says who is still out once it shows the rest.
+    if (pendingApps.length > 0 && pendingApps.length < total) {
+      lines.push(
+        <p key="pending" role="status" className="text-meta text-ink-muted" data-testid="app-set-pending">
+          {pendingApps.length} of {total} apps {plural(pendingApps.length, "is", "are")} still loading: {namesInWords(pendingApps)}.
+        </p>,
+      );
+    }
+  }
+
+  if (lines.length === 0) return null;
+  return (
+    <div className="space-y-1" data-testid="app-set-notices">
+      {lines}
+    </div>
+  );
+}
+
+/** The members a set's read could not read, and a Retry for them alone (busy while it runs, whatever else is still loading). */
+function UnreadNote({ failedApps, deniedApps, total, refetchFailed }: { failedApps: readonly string[]; deniedApps: readonly string[]; total: number; refetchFailed: () => Promise<void> }) {
+  const [retrying, setRetrying] = useState(false);
+  const denied = new Set(deniedApps);
+  const named = failedApps.map((app) => (denied.has(app) ? `${app} (no access)` : app));
+  const retry = () => {
+    setRetrying(true);
+    void refetchFailed().finally(() => setRetrying(false));
+  };
+  return (
+    <p role="status" className="flex flex-wrap items-center gap-x-2 text-meta text-ink-muted" data-testid="app-set-unread">
+      <span>
+        {failedApps.length} of {total} apps couldn&apos;t be read, so {plural(failedApps.length, "its", "their")} items are not on this page: {namesInWords(named)}.
+      </span>
+      <button type="button" className={INK_BUTTON} onClick={retry} disabled={retrying} data-testid="app-set-unread-retry">
+        {retrying ? "Retrying…" : "Retry"}
+      </button>
+    </p>
+  );
 }

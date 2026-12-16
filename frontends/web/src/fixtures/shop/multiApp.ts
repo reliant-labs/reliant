@@ -55,6 +55,13 @@ export interface GroupApp {
 }
 
 /**
+ * User ids every app's sign-in service answers as they are, unprefixed: each
+ * instance mints its own ids, so two apps can each hold a different person
+ * under one id (group/auth.ts; Console/__tests__/groupReview.identity.test.tsx).
+ */
+export const GROUP_SHARED_USER_IDS: readonly string[] = ["sub_d4701c16"];
+
+/**
  * The SPLIT world (the group console's proof, owner 2026-12-16): shop's three
  * services told by three apps, one each. shop keeps `api` (and its site and
  * migration), billing `inventory`, search `worker`; so the group shows the
@@ -376,7 +383,7 @@ function asMessage(method: DescMethod, answer: unknown): Message | null {
  * routed to the apps it concerns and answered with their merged answers.
  */
 export function multiAppScenario(apps: readonly GroupApp[] = GROUP_APPS, services: readonly DescService[] = SHOP_PACK_SERVICES, { split = false }: { split?: boolean } = {}): MockScenario {
-  const scenarios = apps.map((app) => ({ app, handlers: shopScenario(undefined, { scope: { app: app.app, org: DEMO_ORG }, idPrefix: app.prefix, keep: [DEMO_ORG] }).handlers as unknown as Record<string, Handler> }));
+  const scenarios = apps.map((app) => ({ app, handlers: shopScenario(undefined, { scope: { app: app.app, org: DEMO_ORG }, idPrefix: app.prefix, keep: [DEMO_ORG, ...GROUP_SHARED_USER_IDS] }).handlers as unknown as Record<string, Handler> }));
   const methods = new Map(services.flatMap((s) => s.methods.map((m): [string, DescMethod] => [key(s, m.name), m])));
   const handlers: Record<string, Handler> = {};
   for (const k of Object.keys(scenarios[0].handlers)) {

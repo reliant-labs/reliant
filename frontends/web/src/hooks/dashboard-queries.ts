@@ -115,6 +115,9 @@ export function useDashboardIndex(orgId: string | null, projectId: string | unde
   });
   // Each member's own environment of the scope's name; a member without it lists nothing.
   const reads = useMemo(() => (several && set ? memberIndexReads(set, envId) : []), [several, set, envId]);
+  // Not before the members' environments are known: until then a caller's environment is not known either (the
+  // nav's is looked up in the roster), and an index read for none would be every member's read twice.
+  const envsKnown = !set || set.liveView.data !== undefined || !!set.liveView.error;
   const apps = useMemo(() => reads.map((read) => read.app), [reads]);
   const merge = useCallback(
     (results: MemberResult<DashboardIndex>[]) => {
@@ -133,11 +136,17 @@ export function useDashboardIndex(orgId: string | null, projectId: string | unde
         retry: dashboardRetry,
       }) as unknown as UseQueryOptions<DashboardIndex, Error, DashboardIndex, QueryKey>,
     merge,
-    { enabled: several }
+    { enabled: several && envsKnown }
   );
   // No member has the scope's environment: an empty index, answered at once.
-  const none = useQuery({ queryKey: NO_MEMBER_INDEX_KEY, queryFn: () => EMPTY_INDEX, enabled: several && apps.length === 0, staleTime: Infinity });
+  const none = useQuery({ queryKey: NO_MEMBER_INDEX_KEY, queryFn: () => EMPTY_INDEX, enabled: several && envsKnown && apps.length === 0, staleTime: Infinity });
+  // Until then the set's index reads as loading: it waits on the members' environments.
+  const waiting = useMemo(
+    () => ({ ...members, data: undefined, error: null, isError: false, isLoading: true, isPending: true, isSuccess: false, status: "pending", fetchStatus: "fetching" }) as unknown as typeof members,
+    [members]
+  );
   if (!several) return one;
+  if (!envsKnown) return waiting;
   return apps.length ? members : none;
 }
 

@@ -24,7 +24,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { DeployAttemptState } from "@/gen/controlplane/controlplane/v1/deploy_pb";
-import { DeployService, GetDeployReleaseResponseSchema, type GetDeployReleaseResponse } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
+import { DeployService, GetDeployReleaseResponseSchema, type GetDeployReleaseResponse, type ListDeployReleasesResponse } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { deployServiceKeys, deployServiceQueries } from "@/hooks/controlplane/deploy-service-hooks_gen";
 import { connectClient } from "@/lib/connect";
 import { orgQueryEnabled, orgRequest, requestOrgOfKey, useOrgScope, withOrgFailure } from "@/lib/orgScope";
@@ -118,9 +118,15 @@ export function useDeployRun(id: string | null) {
 /** The project's releases, newest first. */
 export function useProjectReleases(project: string | null | undefined) {
   const org = useOrgScope();
-  // A set's app (hooks/appSet.tsx) is every member's releases, newest first; each names its project.
+  // A set's app (hooks/appSet.tsx) is every member's releases in ONE read (setReleasesQuery), newest first; each names its project.
   const apps = useAppsOf(project);
-  return useOneOrSet(apps, (app) => projectReleasesQuery(org, app), mergeReleases);
+  const several = apps.length > 1;
+  const oneOptions = projectReleasesQuery(org, several ? "" : (apps[0] ?? ""));
+  const one = useQuery({ ...oneOptions, enabled: !several && (oneOptions.enabled ?? true) });
+  const owner = setReleaseOwner(apps, project ?? "");
+  const select = useCallback((res: ListDeployReleasesResponse) => qualifyReleases(toSetReleases(res, apps, owner)), [apps, owner]);
+  const set = useQuery(setReleasesQuery(org, apps, select));
+  return several ? set : one;
 }
 
 /** One app's releases read in `org`: useProjectReleases' query, for a set's members too (hooks/appSet.tsx). */
@@ -137,17 +143,63 @@ export function projectReleasesQuery(org: ReturnType<typeof useOrgScope>, app: s
 }
 
 /**
- * Every member's releases, newest first, each naming its project; a version
- * two members both cut is shown as `app/version` (hooks/appSet.tsx).
+ * A set's releases page: as many releases as its members' own reads loaded
+ * together (RELEASE_LIST_LIMIT each), within ListReleases' 500.
  */
-export function mergeReleases(results: MemberResult<ReleaseRecord[]>[]): ReleaseRecord[] {
-  const seen = new Set<string>();
-  const all = results.flatMap(({ app, data }) => data.map((release) => ({ ...release, project: release.project || app })));
-  const owners = ownersOf(all, (release) => release.project, (release) => release.version);
-  return all
-    .filter((release) => (seen.has(release.id) ? false : (seen.add(release.id), true)))
-    .map((release) => ({ ...release, version: qualifyBy(owners, release.project, release.version) }))
+export function setReleaseLimit(members: number): number {
+  return Math.min(500, RELEASE_LIST_LIMIT * Math.max(1, members));
+}
+
+/**
+ * Who a set's pre-project releases (project "") are shown as cut by: the
+ * console's app when it is a member, else the first member (where a link to
+ * an object of no known member goes, consoleAppSet.tsx resolveTarget).
+ * ListReleases.projects returns them once for the whole set, and which
+ * member cut them is not recorded anywhere.
+ */
+export function setReleaseOwner(apps: readonly string[], focus: string): string {
+  return apps.includes(focus) ? focus : (apps[0] ?? focus);
+}
+
+/**
+ * A set of apps' releases in ONE read (ListReleases.projects, control-plane#4015;
+ * hooks/appSet.tsx): newest first across the members, `setReleaseLimit` of
+ * them. Shared by the set's naming (appSetValue.ts) and useProjectReleases,
+ * each with its own `select`. A server from before #4015 ignores `projects`
+ * and answers the org's newest releases: toSetReleases keeps the members'.
+ */
+export function setReleasesQuery<T>(org: ReturnType<typeof useOrgScope>, apps: readonly string[], select: (res: ListDeployReleasesResponse) => T) {
+  // At most APP_SET_MAX (12) members, within ListReleases' 50 projects.
+  const projects = [...new Set(apps)].sort();
+  return withOrgFailure(
+    deployServiceQueries.listReleases(orgRequest({ projects, limit: setReleaseLimit(projects.length) }, org.orgId), {
+      enabled: projects.length > 1 && orgQueryEnabled(org),
+      staleTime: 15_000,
+      retry: forgeRetry,
+      select,
+    }),
+    org,
+  ) as unknown as UseQueryOptions<ListDeployReleasesResponse, Error, T, QueryKey>;
+}
+
+/**
+ * The set's releases from one ListReleases.projects answer, newest first,
+ * each naming the member that cut it; a pre-project release (project "")
+ * names `owner` (setReleaseOwner). A release of no member is left out.
+ */
+export function toSetReleases(res: ListDeployReleasesResponse, apps: readonly string[], owner: string): ReleaseRecord[] {
+  const members = new Set(apps);
+  return (res.releases ?? [])
+    .map(toReleaseRecord)
+    .filter((release) => release.version !== "" && (release.project === "" || members.has(release.project)))
+    .map((release) => (release.project ? release : { ...release, project: owner }))
     .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+}
+
+/** The set's releases as one app's list: a version two members both cut is shown as `app/version` (hooks/appSet.tsx). */
+export function qualifyReleases(releases: readonly ReleaseRecord[]): ReleaseRecord[] {
+  const owners = ownersOf(releases, (release) => release.project, (release) => release.version);
+  return releases.map((release) => ({ ...release, version: qualifyBy(owners, release.project, release.version) }));
 }
 
 /**

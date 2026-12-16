@@ -33,7 +33,7 @@ import { CONTROL_PLANE_API_URL } from "@/services/controlPlane/config";
 import { testsRetry, testsRetryDelay } from "@/services/controlPlane/tests/errors";
 import type { CoverageTarget, FlakyFilters, TestRun, TestRunFilters, TestRunPage, TestSummary } from "@/services/controlPlane/tests/types";
 
-import { isMergedEnvId, memberEnv, mergedEnvName, ownerOf, useAppSet, useAppsOf, type AppSetValue } from "./appSet";
+import { isMergedEnvId, isSetFocus, memberEnv, mergedEnvName, ownerOf, useAppSet, useAppsOf, type AppSetValue } from "./appSet";
 import { useOneOrSet, type MemberResult } from "./appSetQueries";
 import { useMergedInfinite, type MergeStream } from "./mergedInfinite";
 import {
@@ -157,6 +157,25 @@ export function useTestSummary(project: string, { branch, environmentId }: { bra
         org
       ) as unknown as UseQueryOptions<TestSummary, Error, TestSummary, QueryKey>,
     merge
+  );
+}
+
+/**
+ * One app's default-branch summary, never a set's (useTestSummary reads every
+ * member for the set's app): the same request, and cache entry, as that
+ * app's own useTestSummary(app). `app` empty: nothing is fetched.
+ */
+export function useAppTestSummary(app: string) {
+  const org = useOrgScope();
+  return useQuery(
+    inOrg(
+      testsServiceQueries.getTestSummary(summaryRequest({ orgId: org.orgId, project: app, branch: undefined, environmentId: undefined }), {
+        enabled: !!app && orgQueryEnabled(org),
+        ...LIVE,
+        select: summaryOf,
+      }),
+      org
+    )
   );
 }
 
@@ -331,10 +350,15 @@ export function useFileCoverage(project: string, target: CoverageTarget | null, 
 /** A release's test evidence: its commit's report, and what changed since the previous release. */
 export function useReleaseTests(project: string, version: string) {
   const org = useOrgScope();
+  // A set's app (hooks/appSet.tsx): the release is the member's that cut it, by the version it knows (`billing/v1.8.3` is billing's v1.8.3).
+  const set = useAppSet();
+  const owner = isSetFocus(set, project) ? ownerOf(set, "versions", version) : null;
+  const app = owner?.app ?? project;
+  const name = owner?.name ?? version;
   return useQuery(
     inOrg(
-      testsServiceQueries.getReleaseTests(releaseTestsRequest({ orgId: org.orgId, project, version }), {
-        enabled: !!project && !!version && orgQueryEnabled(org),
+      testsServiceQueries.getReleaseTests(releaseTestsRequest({ orgId: org.orgId, project: app, version: name }), {
+        enabled: !!app && !!name && orgQueryEnabled(org),
         ...LIVE,
         select: releaseTestsOf,
       }),

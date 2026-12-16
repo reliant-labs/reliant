@@ -5,8 +5,9 @@
  * evidence as one compact mark (a pass/fail dot) and its combined coverage.
  *
  * LAZY. Each cell reads its own release (GetReleaseTests, cached per
- * version), and the table renders one page of rows, so only the releases on
- * screen are asked about.
+ * version) once its row comes near the viewport (useNearViewport), so only
+ * the releases on screen are asked about: the table draws every row it is
+ * given (a set of apps' list can hold hundreds), not one page of them.
  *
  * FAILURE-TOLERANT. The column exists only once the control plane answers
  * for one release: a control plane without TestsService (Unimplemented),
@@ -21,6 +22,7 @@ import { useMemo } from "react";
 import type { DataTableColumn } from "@/components/forge-ui/data_table";
 import Status from "@/components/forge-ui/status";
 import { useReleaseTests } from "@/hooks/test-queries";
+import { useNearViewport } from "@/components/Forge/Observability/Dashboards/useNearViewport";
 import { testsErrorKind } from "@/services/controlPlane/tests/errors";
 
 import { releaseTestsMark } from "./surfacesModel";
@@ -50,10 +52,15 @@ export function useReleaseTestsColumn<T extends { version: string }>(project: st
   );
 }
 
+/** How far below the fold a row's tests are read ahead of it: a few rows, so a mark has loaded by the time it scrolls in. */
+const MARK_MARGIN = "200px";
+
 export function ReleaseTestsMark({ project, version }: { project: string; version: string }) {
-  const tests = useReleaseTests(project, version);
-  if (tests.isLoading) {
-    return <span className="inline-block h-3 w-14 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" aria-label="Loading tests" data-testid={`release-tests-mark-${version}`} />;
+  const [ref, near] = useNearViewport(MARK_MARGIN);
+  // No version until the row is near: nothing is read for a row nobody has scrolled to.
+  const tests = useReleaseTests(project, near ? version : "");
+  if (!near || tests.isLoading) {
+    return <span ref={ref} className="inline-block h-3 w-14 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" aria-label="Loading tests" data-testid={`release-tests-mark-${version}`} />;
   }
   if (tests.error || !tests.data) {
     const kind = testsErrorKind(tests.error);

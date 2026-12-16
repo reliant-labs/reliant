@@ -180,7 +180,7 @@ export interface TracesTileProps {
 
 export function TracesTile({ scope, range, band, all }: TracesTileProps) {
   const filters = useMemo(() => tileTraceFilters(range), [range]);
-  const traces = useListTraces(scope, filters);
+  const traces = useListTraces(scope, filters, { attributed: false });
   const page = traces.data?.pages[0];
   const rows = useMemo(() => page?.traces ?? [], [page]);
   const points = useMemo(() => pointsOf(rows), [rows]);

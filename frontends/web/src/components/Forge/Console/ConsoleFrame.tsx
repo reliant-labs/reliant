@@ -98,7 +98,7 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
             project={project}
             env={env}
             crumbs={crumbs}
-            across={across && several ? (scopeName ?? (several.mode === "all" ? "All projects" : `${several.apps.length} projects`)) : null}
+            across={across && several ? (scopeName ?? (several.mode === "all" ? "All projects" : `${several.projects ?? several.apps.length} projects`)) : null}
           />
         )}
       </ShellPageHeader>

@@ -23,12 +23,22 @@
  * The write is a closure, so a set-secret value is held for as long as the
  * dialog is open. It is already held that long by the form that typed it, and
  * the ref is cleared the moment the dialog settles either way.
+ *
+ * ── WHICH ENVIRONMENT ───────────────────────────────────────────────────────
+ *
+ * The hook's `environmentId` is the default. A page whose writes go to more
+ * than one environment (a set of apps' environment, hooks/appSet.tsx: each
+ * secret is one member env's) names the one per call — `run(write, id)`,
+ * `unlock(id)` — and the dialog steps up on exactly that one: the env the
+ * write it holds is addressed to. A set's synthetic id is never one: with no
+ * real id there is nothing to step up on, and the refusal stands.
  */
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import type { StepUpPurpose } from "@/gen/controlplane/services/secret_store/v1/secret_store_pb";
+import { isMergedEnvId } from "@/hooks/appSet";
 import { secretStoreServiceMutations } from "@/hooks/controlplane/secret-store-service-hooks_gen";
 import {
   sendFailureOf,
@@ -82,11 +92,14 @@ export interface StepUpGate {
   hasPendingWrite: boolean;
   /** The grant this dialog obtained (epoch ms), or null. The listing's own value may be later. */
   grantUntil: number | null;
+  /** The environment the dialog steps up on (the held write's), or null when there is none. */
+  environmentId: string | null;
   /** The ticking clock the dialog's countdowns read. */
   now: number;
-  run<T>(write: () => Promise<T>): Promise<T>;
+  /** Run `write`, stepping up on `environmentId` (the hook's by default) when it is refused for want of one. */
+  run<T>(write: () => Promise<T>, environmentId?: string | null): Promise<T>;
   /** Step up ahead of any write — for a run of changes, or for `forge env secret set`. */
-  unlock(): void;
+  unlock(environmentId?: string | null): void;
   send(): void;
   submit(code: string): void;
   cancel(): void;
@@ -101,7 +114,8 @@ interface HeldWrite {
 export function useStepUpGate(
   environmentId: string | null,
   options: {
-    onGranted?: () => void;
+    /** A step-up was confirmed, for this environment. */
+    onGranted?: (environmentId: string) => void;
     clock?: () => number;
     /**
      * Sent with BeginStepUp and CompleteStepUp. Unset sends none, which the
@@ -126,6 +140,27 @@ export function useStepUpGate(
     stateRef.current = state;
   }, [state]);
   const [hasPendingWrite, setHasPendingWrite] = useState(false);
+  // The environment this dialog steps up on: the held write's, or the
+  // unlocked one's; the hook's own when neither named one.
+  const [bound, setBound] = useState<string | null>(null);
+  const boundRef = useRef<string | null>(null);
+  const bind = useCallback(
+    (id: string | null) => {
+      boundRef.current = id;
+      setBound(id);
+    },
+    []
+  );
+  const envOf = useCallback(
+    (given: string | null | undefined) => {
+      // Only a string names one: a handler passed straight to onClick gets an event.
+      const id = typeof given === "string" ? given : environmentId;
+      // A set's synthetic environment id (hooks/appSet.tsx) is never stepped up on.
+      return id && !isMergedEnvId(id) ? id : null;
+    },
+    [environmentId]
+  );
+  const current = useCallback(() => boundRef.current ?? envOf(null), [envOf]);
 
   const isOpen = state.phase !== "closed";
   const now = useNow(isOpen, clock);
@@ -145,29 +180,39 @@ export function useStepUpGate(
   );
 
   const run = useCallback(
-    async <T,>(write: () => Promise<T>): Promise<T> => {
+    async <T,>(write: () => Promise<T>, given?: string | null): Promise<T> => {
       try {
         return await write();
       } catch (err) {
-        if (!isStepUpRequired(err) || !environmentId) throw err;
+        const id = envOf(given);
+        if (!isStepUpRequired(err) || !id) throw err;
         return new Promise<T>((resolve, reject) => {
           // A second refused write supersedes the first: the dialog confirms
           // one change at a time, and the newest is the one on screen.
           held.current?.reject(new StepUpCancelledError());
           held.current = { write, resolve: resolve as (value: unknown) => void, reject };
+          if (id !== boundRef.current) generation.current += 1;
+          bind(id);
           setHasPendingWrite(true);
           dispatch({ type: "open" });
         });
       }
     },
-    [environmentId]
+    [envOf, bind]
   );
 
-  const unlock = useCallback(() => {
-    if (environmentId) dispatch({ type: "open" });
-  }, [environmentId]);
+  const unlock = useCallback(
+    (given?: string | null) => {
+      const id = envOf(given);
+      if (!id) return;
+      bind(id);
+      dispatch({ type: "open" });
+    },
+    [envOf, bind]
+  );
 
   const send = useCallback(() => {
+    const environmentId = current();
     if (!environmentId || !canSend(stateRef.current, clock())) return;
     const gen = generation.current;
     dispatch({ type: "send" });
@@ -189,10 +234,11 @@ export function useStepUpGate(
         dispatch({ type: "send-failed", failure: sendFailureOf(err), at: clock() });
       }
     );
-  }, [writes, environmentId, clock, purpose]);
+  }, [writes, current, clock, purpose]);
 
   const submit = useCallback(
     (code: string) => {
+      const environmentId = current();
       if (!environmentId || !canSubmit(stateRef.current, code)) return;
       const gen = generation.current;
       dispatch({ type: "submit" });
@@ -201,7 +247,7 @@ export function useStepUpGate(
           if (gen !== generation.current) return;
           const until = grant.validUntil ? Date.parse(grant.validUntil) : NaN;
           setGrantUntil(Number.isFinite(until) ? until : null);
-          onGranted?.();
+          onGranted?.(environmentId);
           const pending = held.current;
           held.current = null;
           dispatch({ type: "verified", validUntil: Number.isFinite(until) ? until : null, retry: !!pending });
@@ -222,7 +268,7 @@ export function useStepUpGate(
         }
       );
     },
-    [writes, environmentId, clock, onGranted, purpose]
+    [writes, current, clock, onGranted, purpose]
   );
 
   const cancel = useCallback(() => {
@@ -233,8 +279,9 @@ export function useStepUpGate(
     held.current?.reject(new StepUpCancelledError());
     held.current = null;
     setHasPendingWrite(false);
+    bind(null);
     dispatch({ type: "close" });
-  }, []);
+  }, [bind]);
 
   return {
     purpose,
@@ -242,6 +289,7 @@ export function useStepUpGate(
     isOpen,
     hasPendingWrite,
     grantUntil,
+    environmentId: bound ?? envOf(null),
     now,
     run,
     unlock,

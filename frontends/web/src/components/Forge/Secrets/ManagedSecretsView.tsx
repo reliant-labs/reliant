@@ -123,6 +123,23 @@ export interface ManagedSecretsViewProps {
   onUnlock?: () => void;
   /** Why the last delete/undelete/destroy failed, in a sentence; null when it did not. */
   actionError?: string | null;
+  /**
+   * Names whose own store could not be read although the surface's could:
+   * over a set of apps (hooks/appSet.tsx) one member's store failed while
+   * the others answered. What such a name declares is not known, never
+   * "Not set", and nothing offers to write it.
+   */
+  unread?: ReadonlySet<string>;
+}
+
+/** A row whose own store could not be read (`unread`): not known, whatever the surface's availability says. */
+function unreadRow(row: SecretSurfaceRow, unread: ReadonlySet<string> | undefined): SecretSurfaceRow {
+  return unread?.has(row.name) && !row.summary && row.origin === "declared-unset" ? { ...row, origin: "declared-unread" } : row;
+}
+
+/** The status words of a row: a row whose own store failed says so. */
+function statusLabel(row: SecretSurfaceRow, unread: ReadonlySet<string> | undefined): string {
+  return row.origin === "declared-unread" && unread?.has(row.name) ? "Couldn't be read" : rowStatusLabel(row);
 }
 
 /**
@@ -147,7 +164,7 @@ function canWriteHere(mode: SecretSurfaceMode, availability: ManagedStoreAvailab
 }
 
 export function ManagedSecretsView(props: ManagedSecretsViewProps) {
-  const { env, mode, availability, report, managed, isLoading, selectedName, onSelect } = props;
+  const { env, mode, availability, report, managed, isLoading, selectedName, onSelect, unread } = props;
 
   // "Holds nothing" is a real reading in exactly two cases, and they are
   // different in kind. `available` means we looked and the store was empty.
@@ -164,8 +181,8 @@ export function ManagedSecretsView(props: ManagedSecretsViewProps) {
   // declared rows to call "Not set" in the first place.
   const storeReadable = availability === "available" || availability === "not-ensured";
   const rows = useMemo(
-    () => joinSecretRows(report, managed, storeReadable),
-    [report, managed, storeReadable]
+    () => joinSecretRows(report, managed, storeReadable).map((row) => unreadRow(row, unread)),
+    [report, managed, storeReadable, unread]
   );
   const tally = useMemo(() => tallyRows(rows), [rows]);
   const canWrite = canWriteHere(mode, availability);
@@ -198,7 +215,7 @@ export function ManagedSecretsView(props: ManagedSecretsViewProps) {
       ) : rows.length === 0 ? (
         <EmptyState mode={mode} availability={availability} canWrite={canWrite} onAdd={props.onAdd} />
       ) : (
-        <SecretList rows={rows} onSelect={onSelect} />
+        <SecretList rows={rows} onSelect={onSelect} unread={unread} />
       )}
     </div>
   );
@@ -442,7 +459,7 @@ function Divider() {
 
 // ── List ────────────────────────────────────────────────────────────────────
 
-type SecretListRow = { name: string; row: SecretSurfaceRow };
+type SecretListRow = { name: string; row: SecretSurfaceRow; unread?: ReadonlySet<string> };
 
 const SECRET_COLUMNS: DataTableColumn<SecretListRow>[] = [
   {
@@ -455,11 +472,11 @@ const SECRET_COLUMNS: DataTableColumn<SecretListRow>[] = [
   {
     key: "status",
     header: "Status",
-    render: (_, { row }) => (
+    render: (_, { row, unread }) => (
       <Status
         size="sm"
         tone={rowStatusVariant(row)}
-        label={<span className="text-xs">{rowStatusLabel(row)}</span>}
+        label={<span className="text-xs">{statusLabel(row, unread)}</span>}
       />
     ),
   },
@@ -492,16 +509,18 @@ const SECRET_COLUMNS: DataTableColumn<SecretListRow>[] = [
 function SecretList({
   rows,
   onSelect,
+  unread,
 }: {
   rows: SecretSurfaceRow[];
   onSelect: (name: string) => void;
+  unread?: ReadonlySet<string>;
 }) {
   return (
     <DataTable<SecretListRow>
       stacked
       ariaLabel="Secrets in this environment"
       columns={SECRET_COLUMNS}
-      data={rows.map((row) => ({ name: row.name, row }))}
+      data={rows.map((row) => ({ name: row.name, row, unread }))}
       getRowKey={(r) => r.name}
       getRowAction={(r) => () => onSelect(r.name)}
       getRowProps={(r) => ({ "data-testid": `secret-row-${r.name}` })}
@@ -557,7 +576,9 @@ function SecretDetail({
   // A value the declaration places outside the managed store is not this
   // store's to write: the surface may be writable, this row is not.
   const elsewhere = row.origin === "declared-elsewhere";
-  const canWrite = canWriteHere(mode, availability) && !elsewhere;
+  // A row whose own store could not be read (`unread`) offers no write: its value is not known.
+  const ownStoreUnread = !!props.unread?.has(row.name) && row.origin === "declared-unread";
+  const canWrite = canWriteHere(mode, availability) && !elsewhere && !ownStoreUnread;
   const lock = useObsReadOnly();
 
   return (
@@ -579,14 +600,16 @@ function SecretDetail({
             <Status
               size="sm"
               tone={rowStatusVariant(row)}
-              label={<span className="text-xs">{rowStatusLabel(row)}</span>}
+              label={<span className="text-xs">{statusLabel(row, props.unread)}</span>}
             />
             <span className="font-mono text-xs text-ink-muted">{env}</span>
           </div>
           <p className="max-w-2xl text-xs leading-relaxed text-ink-muted" data-testid="secret-detail-explanation">
             {elsewhere ? (
               <WithCode text={outsideStoreExplanation(row.name, env, row.provider)} />
-            ) : row.origin === "declared-unset"
+            ) : ownStoreUnread
+              ? "A workload declares this secret, but its app's store couldn't be read from here, so whether it holds a value is not known. This is not a statement that it is missing."
+            : row.origin === "declared-unset"
               ? "A workload in this environment declares this secret and the store has never held a value for it. Deploys that need it will fail until it is set."
               : row.origin === "declared-unread"
                 ? "A workload in this environment declares this secret, but its store could not be read from here, so whether it holds a value is not known. This is not a statement that it is missing."
@@ -654,7 +677,7 @@ function SecretDetail({
           No versions yet — this environment hasn&apos;t been built, so nothing has ever held a
           value for it.
         </p>
-      ) : availability !== "available" ? (
+      ) : availability !== "available" || ownStoreUnread ? (
         // Only the store knows a secret's versions. When it cannot be read
         // here, "No versions yet" would be a claim — say where they are.
         <p className="max-w-2xl text-xs text-ink-muted" data-testid="version-history-unavailable">

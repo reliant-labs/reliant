@@ -88,11 +88,15 @@ export interface SetSecretModalProps {
   /**
    * The secret being updated, or null to create a new one. Drives cas: a name
    * means "update, from this version"; null means "create, must not exist".
+   * `storeName` is the name the store knows it by when that differs from the
+   * one shown: over a set of apps a name two members share is shown
+   * `app/NAME` (hooks/appSet.tsx), and the store's own rule applies to NAME.
    */
-  existing: { name: string; currentVersion: number } | null;
+  existing: { name: string; currentVersion: number; storeName?: string } | null;
   /** Names already in the store, so a create can refuse a collision before the round trip. */
   takenNames: string[];
-  onSubmit: (args: { name: string; value: string; cas?: number }) => Promise<unknown>;
+  /** `app`: over a set of apps, the member a NEW secret is created in (the form's picker); `name` is then its bare name. */
+  onSubmit: (args: { name: string; value: string; cas?: number; app?: string }) => Promise<unknown>;
   isSubmitting: boolean;
   /** The mutation's error, if the last attempt failed. */
   error: Error | null;
@@ -193,7 +197,7 @@ export function SetSecretModal({
   // An update's name is fixed and was offered, not typed, so it is checked
   // against the store's own rule: a name the store refuses must not reach
   // the save button.
-  const unstorable = isUpdate ? storeNameProblem(trimmedName) : null;
+  const unstorable = isUpdate ? storeNameProblem(existing.storeName ?? trimmedName) : null;
   const nameError = nameCollision
     ? "A secret with this name already exists in this environment. Choose another name, or set a new version on the existing one."
     : unstorable
@@ -209,8 +213,9 @@ export function SetSecretModal({
     setTouched(true);
     if (!canSubmit) return;
     await onSubmit({
-      // A new secret of a set's member is written as `app/NAME`, which the store's write resolves (hooks/forge-queries.ts).
-      name: app ? `${app}/${trimmedName}` : trimmedName,
+      name: trimmedName,
+      // A new secret of a set's member names the member; the caller addresses the write to its environment.
+      ...(app ? { app } : {}),
       value,
       // See the header: 0 asserts "must not exist", a version asserts "nobody
       // has written since I loaded this".

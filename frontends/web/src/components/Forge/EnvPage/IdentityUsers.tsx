@@ -103,12 +103,19 @@ const STATE_FILTERS: { value: IdentityUserFilter["state"]; label: string }[] = [
   { value: "disabled", label: "Disabled" },
 ];
 
-type Confirm = { kind: "delete" | "lock" | "revoke"; user: IdentityUser };
+/** A verb waiting for its confirmation, on the person in `envId` (their own instance). */
+type Confirm = { kind: "delete" | "lock" | "revoke"; user: IdentityUser; envId: string };
 type SortKey = "added" | "lastSignIn";
 type UserRowData = { id: string; user: IdentityUser };
 
-/** Which person is open, and whether their role editor is. */
-type Opened = { userId: string | null; editing: boolean };
+/**
+ * Which person is open, and whether their role editor is. Over a set of apps
+ * two instances may each hold a user with the same id, so the person is the
+ * pair (`envId`, `userId`): `envId` is the member environment of the row that
+ * was opened. Null for one app (its only environment), and for a link that
+ * names only a user (looked up in every instance; see IdentityUsersBody).
+ */
+type Opened = { userId: string | null; envId: string | null; editing: boolean };
 
 /**
  * One sign-in service of a set of apps' environment (hooks/appSet.tsx): its
@@ -125,7 +132,7 @@ type IdentityUsersProps = { orgId: string; envId: string; envName: string; statu
 export function IdentityUsers(props: IdentityUsersProps) {
   const console = useContext(ForgeConsoleContext);
   const [query, setQuery] = useState("");
-  const [opened, setOpened] = useState<Opened>({ userId: null, editing: false });
+  const [opened, setOpened] = useState<Opened>({ userId: null, envId: null, editing: false });
   return console ? (
     <RoutedIdentityUsers {...props} />
   ) : (
@@ -134,8 +141,9 @@ export function IdentityUsers(props: IdentityUsersProps) {
 }
 
 /**
- * In the console the search and the open person are in the URL (`q`, `user`),
- * so "look at this person" is a link. A build with identity data links
+ * In the console the search and the open person are in the URL (`q`, `user`,
+ * and over a set of apps `userEnv`, the member environment the person is
+ * in), so "look at this person" is a link. A build with identity data links
  * contained keeps the open person in component state instead: it does no
  * lookup from a URL.
  */
@@ -144,14 +152,16 @@ function RoutedIdentityUsers(props: IdentityUsersProps) {
   const navigate = useNavigate();
   const routed = identityDataLinksEnabled();
   const [editing, setEditing] = useState(false);
-  const [localUser, setLocalUser] = useState<string | null>(null);
+  const [localUser, setLocalUser] = useState<{ userId: string | null; envId: string | null }>({ userId: null, envId: null });
   const query = typeof search.q === "string" && search.q.length <= 200 ? search.q : "";
   const urlUser = routed && validIdentityId(search.user) ? search.user : null;
-  const setQuery = (q: string) => void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, q: q || undefined, user: undefined }), replace: true });
+  const urlUserEnv = urlUser && validIdentityId(search.userEnv) ? search.userEnv : null;
+  const setQuery = (q: string) =>
+    void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, q: q || undefined, user: undefined, userEnv: undefined }), replace: true });
   const setOpened = (next: Opened) => {
     setEditing(next.editing);
-    if (!routed) return setLocalUser(next.userId);
-    void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, user: next.userId ?? undefined }) });
+    if (!routed) return setLocalUser({ userId: next.userId, envId: next.envId });
+    void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, user: next.userId ?? undefined, userEnv: (next.userId && next.envId) || undefined }) });
   };
   const serving = props.status.state === "ready" || props.status.state === "degraded";
   return (
@@ -161,7 +171,7 @@ function RoutedIdentityUsers(props: IdentityUsersProps) {
         {...props}
         query={query}
         setQuery={setQuery}
-        opened={{ userId: routed ? urlUser : localUser, editing }}
+        opened={routed ? { userId: urlUser, envId: urlUserEnv, editing } : { ...localUser, editing }}
         setOpened={setOpened}
       />
     </>
@@ -184,16 +194,14 @@ function IdentityUsersBody({
   opened: Opened;
   setOpened: (opened: Opened) => void;
 }) {
-  const canManage = status.callerCanManage;
+  // Over a set, an admin of any instance manages there (each row's verbs ask its own: verbsFor).
+  const canManage = instances ? instances.some((instance) => instance.status.callerCanManage) : status.callerCanManage;
   // User verbs open the instance with its owner key, which only a ready (or
   // degraded, still serving) instance has.
   const isServing = (s: IdentityStatus) => s.state === "ready" || s.state === "degraded";
   // Over a set: the instances that serve are read, as one list.
   const servingIds = useMemo(() => (instances ?? []).filter((instance) => isServing(instance.status)).map((instance) => instance.envId), [instances]);
   const serving = instances ? servingIds.length > 0 : isServing(status);
-  // "unknown" (the server could not say) keeps offering email rather than
-  // claiming the instance cannot send it.
-  const canEmail = instances ? instances.every((instance) => instance.status.mailDelivery !== "none") : status.mailDelivery !== "none";
   // The demo console (and any read-only host) shows the verbs, disabled, with why.
   const { readOnly, reason } = useObsReadOnly();
   const lockedReason = readOnly ? (reason ?? "Read-only") : undefined;
@@ -203,8 +211,8 @@ function IdentityUsersBody({
   const one = useIdentityUsers(orgId, envId, filter, serving && !instances);
   const across = useIdentityUsersAcross(orgId, servingIds, filter, !!instances);
   const users = instances ? across : one;
-  /** The instance a loaded user is read in: `envId` for one app. */
-  const envOf = (user: IdentityUser) => (instances ? (across.envOf(user) ?? (user === fetchedAcross.data ? fetchedAcross.envId : undefined) ?? envId) : envId);
+  /** The instance a loaded user (an object of the list) is read in: `envId` for one app. */
+  const envOf = (user: IdentityUser) => (instances ? (across.envOf(user) ?? envId) : envId);
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
 
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -223,16 +231,28 @@ function IdentityUsersBody({
   const reportsSignIns = users.data?.pages[0]?.reportsSignIns ?? false;
   const declared = useMemo(() => new Set(roles.filter((r) => r.declared).map((r) => r.key)), [roles]);
 
-  // The open person: from the loaded pages when they are on one, else read on its own (a link to someone further down).
-  const openRow = opened.userId ? loaded.find((user) => user.userId === opened.userId) ?? null : null;
-  const fetchedOne = useIdentityUser(orgId, envId, opened.userId, serving && !!opened.userId && !openRow && !instances);
-  // Over a set, `?user=` is looked up in each instance: the one that has them owns them.
-  const fetchedAcross = useIdentityUserAcross(orgId, servingIds, opened.userId, !!instances && serving && !!opened.userId && !openRow);
-  const fetched = instances ? fetchedAcross : fetchedOne;
-  const openUser = openRow ?? (fetched.data?.userId === opened.userId ? (fetched.data ?? null) : null);
-  const openEnvId = openUser ? envOf(openUser) : envId;
-  const open = (user: IdentityUser, editing = false) => setOpened({ userId: user.userId, editing });
-  const close = () => setOpened({ userId: null, editing: false });
+  // The open person, as (instance, user id). One app: its environment; a
+  // `userEnv` naming another is not this page's person. Over a set: the
+  // instance the row (or link) named, which must be one of the set's serving
+  // instances; a link naming only a user is looked up in every instance and
+  // opens only when exactly one holds them, never the first of several.
+  // An environment that shares an instance (a data link from a sharer's row) is that instance's.
+  const instanceOf = (id: string) =>
+    instances ? (servingIds.find((serving) => holds(serving, instances.find((instance) => instance.envId === serving)!.status, id)) ?? null) : holds(envId, status, id) ? envId : null;
+  const wanted = opened.userId && opened.envId ? instanceOf(opened.envId) : null;
+  const foreign = !!opened.userId && !!opened.envId && !wanted;
+  const pinned = foreign ? null : instances ? wanted : envId;
+  const unpinned = !!instances && !opened.envId;
+  // From the loaded pages when they are on one, else read on its own (a link to someone further down).
+  const openRow = opened.userId && pinned ? (loaded.find((user) => user.userId === opened.userId && envOf(user) === pinned) ?? null) : null;
+  const fetchedPinned = useIdentityUser(orgId, pinned ?? "", opened.userId, serving && !!opened.userId && !!pinned && !openRow);
+  const fetchedAcross = useIdentityUserAcross(orgId, servingIds, opened.userId, unpinned && serving && !!opened.userId);
+  const fetched = unpinned ? fetchedAcross : fetchedPinned;
+  const openUser = foreign ? null : (openRow ?? (fetched.data?.userId === opened.userId ? (fetched.data ?? null) : null));
+  const openEnvId = (unpinned ? fetchedAcross.envId : pinned) ?? envId;
+  // A user-only link that several instances answer: which app is meant is asked, not guessed.
+  const ambiguous = unpinned && fetchedAcross.matches.length > 1 ? fetchedAcross.matches.map(({ envId: id }) => ({ envId: id, app: instances?.find((instance) => instance.envId === id)?.app ?? id })) : [];
+  const close = () => setOpened({ userId: null, envId: null, editing: false });
 
   const done = (message: string) => () => toast.success(message);
   const failed = (what: string) => (error: unknown) =>
@@ -241,14 +261,15 @@ function IdentityUsersBody({
   // The only copy of a returned code: dropped when the dialog closes.
   const [issued, setIssued] = useState<IssuedCode | null>(null);
 
-  // Every verb names the user in this org and environment.
-  const target = (user: IdentityUser) => ({ orgId, environmentId: envOf(user), userId: user.userId });
+  // Every verb names the user in this org and in the environment of the
+  // instance they were opened in (`env`), never a lookup by id.
+  const target = (user: IdentityUser, env: string) => ({ orgId, environmentId: env, userId: user.userId });
   const writes = useIdentityWriteOptions(orgId, envId);
   const reset = useSendPasswordReset(writes);
   const resetLink = useSendPasswordReset(useIdentityWriteOptions(orgId, envId, { secret: true }));
-  const getResetLink = (user: IdentityUser) =>
+  const getResetLink = (user: IdentityUser, env: string) =>
     resetLink.mutate(
-      { ...target(user), returnCode: true },
+      { ...target(user, env), returnCode: true },
       {
         onSuccess: (r) => {
           const code = toIdentityPasswordCode(r.code);
@@ -273,21 +294,21 @@ function IdentityUsersBody({
   const confirming = confirm?.kind === "delete" ? remove : confirm?.kind === "lock" ? lock : revoke;
   const runConfirmed = () => {
     if (!confirm) return;
-    const { kind, user } = confirm;
+    const { kind, user, envId: env } = confirm;
     const settle = () => setConfirm(null);
     if (kind === "delete") {
-      remove.mutate(target(user), {
+      remove.mutate(target(user, env), {
         onSuccess: () => {
           toast.success(`${user.email} was deleted`);
-          if (opened.userId === user.userId) close();
+          if (opened.userId === user.userId && openEnvId === env) close();
         },
         onError: failed("Couldn't delete"),
         onSettled: settle,
       });
     } else if (kind === "lock") {
-      lock.mutate(target(user), { onSuccess: done(`${user.email} is locked`), onError: failed("Couldn't lock"), onSettled: settle });
+      lock.mutate(target(user, env), { onSuccess: done(`${user.email} is locked`), onError: failed("Couldn't lock"), onSettled: settle });
     } else {
-      revoke.mutate(target(user), {
+      revoke.mutate(target(user, env), {
         onSuccess: ({ sessionsRevoked: n }) => toast.success(`Ended ${n} session${n === 1 ? "" : "s"} for ${user.email}`),
         onError: failed("Couldn't end sessions"),
         onSettled: settle,
@@ -295,18 +316,28 @@ function IdentityUsersBody({
     }
   };
 
-  const verbs: UserVerbs = {
-    canManage,
-    canEmail,
-    lockedReason,
-    busy: reset.isPending || resetLink.isPending || unlock.isPending,
-    declared,
-    open,
-    reset: (user) => reset.mutate({ ...target(user), returnCode: false }, { onSuccess: done(`Emailed ${user.email} a password reset link`), onError: failed("Couldn't send the reset") }),
-    resetLink: getResetLink,
-    unlock: (user) => unlock.mutate(target(user), { onSuccess: done(`${user.email} is unlocked`), onError: failed("Couldn't unlock") }),
-    confirm: (kind, user) => setConfirm({ kind, user }),
+  /**
+   * The verbs on a person of the instance in `env`: its own admin right, mail
+   * delivery and declared roles, and every write names `env`. "unknown" mail
+   * delivery (the server could not say) keeps offering email rather than
+   * claiming the instance cannot send it.
+   */
+  const verbsFor = (env: string): UserVerbs => {
+    const own = instances ? instances.find((instance) => instance.envId === env)?.status : status;
+    return {
+      canManage: !!own?.callerCanManage,
+      canEmail: !!own && own.mailDelivery !== "none",
+      lockedReason,
+      busy: reset.isPending || resetLink.isPending || unlock.isPending,
+      declared: instances ? new Set(across.rolesOf(env).filter((r) => r.declared).map((r) => r.key)) : declared,
+      open: (user, editing = false) => setOpened({ userId: user.userId, envId: instances ? env : null, editing }),
+      reset: (user) => reset.mutate({ ...target(user, env), returnCode: false }, { onSuccess: done(`Emailed ${user.email} a password reset link`), onError: failed("Couldn't send the reset") }),
+      resetLink: (user) => getResetLink(user, env),
+      unlock: (user) => unlock.mutate(target(user, env), { onSuccess: done(`${user.email} is unlocked`), onError: failed("Couldn't unlock") }),
+      confirm: (kind, user) => setConfirm({ kind, user, envId: env }),
+    };
   };
+  const open = (user: IdentityUser) => verbsFor(envOf(user)).open(user);
 
   const columns: DataTableColumn<UserRowData>[] = [
     {
@@ -359,7 +390,7 @@ function IdentityUsersBody({
       width: "3rem",
       // On a phone, the card's top-right corner rather than a labelled "Actions" line.
       className: "text-right max-md:absolute max-md:right-3 max-md:top-2 max-md:w-auto! max-md:before:hidden",
-      render: (_, { user }) => <UserMenu user={user} envId={envOf(user)} verbs={verbs} />,
+      render: (_, { user }) => <UserMenu user={user} envId={envOf(user)} verbs={verbsFor(envOf(user))} />,
     },
   ];
 
@@ -491,23 +522,26 @@ function IdentityUsersBody({
       </Panel>
 
       {canManage && serving && !instances && (
-        <InvitePanel orgId={orgId} envId={envId} envName={envName} roles={roles} canEmail={canEmail} onIssued={setIssued} lockedReason={lockedReason} />
+        <InvitePanel orgId={orgId} envId={envId} envName={envName} roles={roles} canEmail={status.mailDelivery !== "none"} onIssued={setIssued} lockedReason={lockedReason} />
       )}
       {canManage && serving && instances && <SetInvitePanel orgId={orgId} envName={envName} instances={instances} rolesOf={across.rolesOf} onIssued={setIssued} lockedReason={lockedReason} />}
 
       <UserDetail
         open={!!opened.userId}
         user={openUser}
-        loading={!openUser && fetched.isLoading}
-        failed={!openUser && !!fetched.error}
+        loading={!openUser && !foreign && fetched.isLoading}
+        failed={!openUser && (foreign || !!fetched.error)}
+        ambiguous={openUser ? [] : ambiguous}
+        onPick={(env) => setOpened({ userId: opened.userId, envId: env, editing: false })}
         editing={opened.editing}
-        onEditingChange={(editing) => setOpened({ userId: opened.userId, editing })}
+        // A person a user-only link found in one instance is pinned to it from here on.
+        onEditingChange={(editing) => setOpened({ userId: opened.userId, envId: opened.envId ?? (instances && openUser ? openEnvId : null), editing })}
         onClose={close}
         orgId={orgId}
         envId={openEnvId}
         roles={instances ? across.rolesOf(openEnvId) : roles}
         reportsSignIns={instances ? across.reportsSignInsOf(openEnvId) : reportsSignIns}
-        verbs={verbs}
+        verbs={verbsFor(openEnvId)}
       />
 
       <IdentityPasswordCodeDialog issued={issued} onClose={closeIssued} />
@@ -546,6 +580,11 @@ const CONFIRM_COPY: Record<Confirm["kind"], { title: (email: string) => string; 
     confirm: "End sessions",
   },
 };
+
+/** Whether the instance read in `instanceEnvId` (with `status`) is environment `id`'s: its own, its owner's or a sharer's. */
+function holds(instanceEnvId: string, status: IdentityStatus, id: string): boolean {
+  return id === instanceEnvId || (!!status.ownerEnvironmentId && id === status.ownerEnvironmentId) || status.sharerEnvironmentIds.includes(id);
+}
 
 const shortDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
@@ -676,11 +715,16 @@ function UserDetail({
   roles,
   reportsSignIns,
   verbs,
+  ambiguous,
+  onPick,
 }: {
   open: boolean;
   user: IdentityUser | null;
   loading: boolean;
   failed: boolean;
+  /** The apps whose instances each hold the user a user-only link names: the reader picks one. */
+  ambiguous: { envId: string; app: string }[];
+  onPick: (envId: string) => void;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
   onClose: () => void;
@@ -705,6 +749,19 @@ function UserDetail({
       <div data-testid="identity-user-detail">
         {user ? (
           <UserDetailBody user={user} onClose={onClose} editing={editing} onEditingChange={onEditingChange} orgId={orgId} envId={envId} roles={roles} reportsSignIns={reportsSignIns} verbs={verbs} />
+        ) : ambiguous.length > 1 ? (
+          <div className="space-y-3" role="alert" data-testid="identity-user-ambiguous">
+            <p className="text-sm text-ink">
+              {ambiguous.map((match) => match.app).join(", ")} each have a user with this id. They are different people: choose whose to open.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {ambiguous.map((match) => (
+                <Button key={match.envId} variant="outline" size="sm" onClick={() => onPick(match.envId)} data-testid={`identity-user-pick-${match.app}`}>
+                  {match.app}
+                </Button>
+              ))}
+            </div>
+          </div>
         ) : failed ? (
           <p role="alert" className="text-sm text-danger-ink">
             Could not open this person in this environment. The server refused the lookup or they are no longer here.
@@ -1074,7 +1131,7 @@ function SetInvitePanel({
       roles={instance ? rolesOf(instance.envId) : []}
       canEmail={instance ? instance.status.mailDelivery !== "none" : false}
       onIssued={onIssued}
-      lockedReason={instance ? lockedReason : `${app} runs no sign-in service in ${envName}`}
+      lockedReason={!instance ? `${app} runs no sign-in service in ${envName}` : !instance.status.callerCanManage ? `You can't manage ${app}'s users` : lockedReason}
       appField={<AppPickerField value={app} onChange={setApp} />}
     />
   );

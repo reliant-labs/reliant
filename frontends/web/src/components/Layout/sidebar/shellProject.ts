@@ -155,6 +155,29 @@ export function sectionsAppOf(row: CatalogRow | undefined): string | null {
   return null;
 }
 
+/**
+ * The org app `row` brings into a SET of apps (the console over several
+ * projects: Forge/Console/severalProjects.tsx), or null: stricter than
+ * sectionsAppOf, which a one-project nav may open on a name alone.
+ *
+ * Admitted: an app-only row's app (the org's app itself), or a chip of the
+ * project's OWN (ownAppsOf) that is really its app: deployed from its code
+ * (`link: "source"`) or owned by it (`owns`, the stored link). A chip that
+ * only shares the name (`link: "name"`: another repository's app), names an
+ * app the org does not have (`not_hosted`: never deployed, or retired by an
+ * org move, which the org's app list no longer carries), or could not be
+ * checked (`no_access`, `unavailable`) brings nothing, and nothing falls
+ * back to a forge.yaml name or the project's name. A live app first.
+ */
+export function setAppOf(row: CatalogRow | undefined): AppChipModel | null {
+  if (!row) return null;
+  // A SOURCE link and an owned app are always the org's app (the server links only to an app it listed).
+  const usable = (chip: AppChipModel) => chip.state === "live" || chip.state === "not_deployed";
+  if (row.kind === "app") return usable(row.app) ? row.app : null;
+  const own = ownAppsOf(row).filter((chip) => usable(chip) && (chip.link === "source" || chip.owns === true));
+  return own.find((chip) => chip.state === "live") ?? own[0] ?? null;
+}
+
 /** The console section to land on in another app: the same section, never one that names this app's objects. */
 export function sectionInAnotherApp(page: ConsolePage): ConsolePage {
   switch (page.kind) {

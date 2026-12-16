@@ -60,7 +60,8 @@ interface MatrixCell {
  * names it), the cell of an app without that environment empty. */
 export function SecretsMatrix({ envs, secretHref }: {
   envs: RosterEnv[];
-  secretHref: (env: string, name?: string) => string;
+  /** A secret's page in `env`; over a set by its owner (`owner`, the member environment id) and bare name. */
+  secretHref: (env: string, name?: string, owner?: string) => string;
 }) {
   const set = useAppSet();
   const cells = envs.flatMap((env, column): MatrixCell[] => {
@@ -120,8 +121,12 @@ export function SecretsMatrix({ envs, secretHref }: {
                     </td>;
                   }
                   const { status, summary } = secretCellStatus(listings[at]!, shapeOf(cells[at]!), name);
+                  // Over a set, linked by (member environment, bare name): the environment's own page
+                  // qualifies names among ITS members only, so this row's shown name need not be its.
+                  const owner = cells[at]!.app ? cells[at]!.environmentId : null;
+                  const target = owner ? secretHref(env.name, name, owner) : secretHref(env.name, shown);
                   return <td key={env.name} data-label={env.name} className={cn("px-4 py-3 text-xs text-ink-muted", STACK.cell, STACK.labelled)}>
-                    <Link href={secretHref(env.name, shown)} className="inline-flex flex-col gap-1 hover:text-ink hover:underline" aria-label={`${shown} in ${env.name}: ${status}`}>
+                    <Link href={target} className="inline-flex flex-col gap-1 hover:text-ink hover:underline" aria-label={`${shown} in ${env.name}: ${status}`}>
                       <span>{status}</span>
                       {summary?.updatedAt && <Ago at={summary.updatedAt} />}
                     </Link>

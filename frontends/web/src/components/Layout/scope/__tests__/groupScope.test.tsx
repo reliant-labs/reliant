@@ -177,6 +177,8 @@ describe("a group scope", () => {
         { key: "reliant", name: "reliant", app: "reliant", deployed: true, path: "/reliant" },
         { key: "control-plane", name: "control-plane", app: "control-plane", deployed: true, path: "/control-plane" },
       ],
+      skipped: [],
+      projects: 3,
     });
   });
 

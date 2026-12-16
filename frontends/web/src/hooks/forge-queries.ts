@@ -1398,8 +1398,43 @@ export function managedSecretsQueryOptions(env: string | null | undefined, targe
   );
 }
 
+/**
+ * Where a write of one secret goes: the environment whose store holds it (a
+ * member env's own id over a set, never a set's synthetic one) and the name
+ * that store knows it by.
+ */
+export interface SecretTarget {
+  environmentId: string;
+  name: string;
+}
+
+/** A secret a set's environment shows (hooks/appSet.tsx): the member app it is of, and its target. */
+export interface SecretOwner extends SecretTarget {
+  app: string;
+}
+
+/** One member env's store in a set's environment. */
+export interface SetSecretStore {
+  app: string;
+  environmentId: string;
+  /** Whether its listing answered. False: its secrets are not known, never unset. */
+  readable: boolean;
+  protected: boolean;
+}
+
 /** One environment's managed store as a screen reads it: what it holds, or why that is not known. */
-export type ManagedSecrets = { availability: ManagedStoreAvailability } & ManagedSecretListing;
+export type ManagedSecrets = { availability: ManagedStoreAvailability } & ManagedSecretListing & {
+  /**
+   * Over a set's environment only: each shown name's owner, as of this read.
+   * A screen captures the owner of the row the user acts on and writes to
+   * that, never to whatever owns the name by the time the write is sent.
+   */
+  owners?: ReadonlyMap<string, SecretOwner>;
+  /** Over a set's environment only: shown names declared by a member whose store could not be read. */
+  unread?: ReadonlySet<string>;
+  /** Over a set's environment only: each member env's store. */
+  stores?: readonly SetSecretStore[];
+};
 
 /**
  * What a managedSecretsQueryOptions read means for `target`: undefined while
@@ -1448,23 +1483,47 @@ function useSetSecrets(mergedId: string | null, env: string | null | undefined) 
   const key = [...listings, ...shapes].map((result) => `${result.dataUpdatedAt}:${result.status}`).join(",");
   return useMemo(() => {
     const appOf = (index: number) => members[index]!.project;
+    // A failed refresh replaces what an earlier read listed (managedSecretsOf): its store is not read.
+    const listed = (index: number) => (listings[index]?.status === "error" ? undefined : listings[index]?.data);
     const names = [
-      ...listings.flatMap((result, index) => (result.data?.secrets ?? []).map((secret) => ({ app: appOf(index), name: secret.name }))),
+      ...listings.flatMap((_, index) => (listed(index)?.secrets ?? []).map((secret) => ({ app: appOf(index), name: secret.name }))),
       ...shapes.flatMap((result, index) => (result.data?.secrets ?? []).map((secret) => ({ app: appOf(index), name: secret.name }))),
     ];
     const local = collidingNames(names, (item) => item.app, (item) => item.name);
     const shown = (index: number, name: string) => (local.has(name) ? `${appOf(index)}/${name}` : name);
-    const answered = listings.flatMap((result, index) => (result.data ? [{ index, data: result.data }] : []));
-    const managed: ManagedSecrets | undefined =
-      answered.length > 0
+    // Each shown name's owner as of this read: what a row acted on is captured as (hooks below never re-infer it).
+    const owners = new Map<string, SecretOwner>();
+    const own = (index: number, name: string) => owners.set(shown(index, name), { app: appOf(index), environmentId: members[index]!.id, name });
+    listings.forEach((_, index) => listed(index)?.secrets.forEach((secret) => own(index, secret.name)));
+    shapes.forEach((result, index) => result.data?.secrets.forEach((secret) => own(index, secret.name)));
+    // A member whose store did not answer: what it declares is not known to be unset (unknown is not unset).
+    const unread = new Set(shapes.flatMap((result, index) => (listed(index) ? [] : (result.data?.secrets ?? []).map((secret) => shown(index, secret.name)))));
+    const stores: SetSecretStore[] = members.map((member, index) => ({
+      app: appOf(index),
+      environmentId: member.id,
+      readable: !!listed(index),
+      protected: listed(index)?.protected === true,
+    }));
+    const answered = listings.flatMap((_, index) => {
+      const data = listed(index);
+      return data ? [{ index, data }] : [];
+    });
+    // Nothing is shown until every member's store has answered or failed: a store still loading is neither empty nor unread.
+    const pending = listings.some((result) => result.isLoading);
+    const managed: ManagedSecrets | undefined = pending
+      ? undefined
+      : answered.length > 0
         ? {
             availability: "available",
             secrets: answered.flatMap(({ index, data }) => data.secrets.map((secret) => ({ ...secret, name: shown(index, secret.name) }))),
             protected: answered.some(({ data }) => data.protected),
             stepUpValidUntil: answered.find(({ data }) => data.stepUpValidUntil)?.data.stepUpValidUntil,
+            owners,
+            unread,
+            stores,
           }
         : listings.length > 0 && listings.every((result) => result.status === "error")
-          ? { availability: availabilityFromError(listings[0]!.error), secrets: [], protected: false }
+          ? { availability: availabilityFromError(listings[0]!.error), secrets: [], protected: false, owners, unread, stores }
           : undefined;
     const declared = shapes.flatMap((result, index) => (result.data ? [{ index, shape: result.data }] : []));
     const shape: LiveShape | null | undefined =
@@ -1478,19 +1537,10 @@ function useSetSecrets(mergedId: string | null, env: string | null | undefined) 
         : shapes.some((result) => result.isLoading)
           ? undefined
           : null;
-    // The member env a shown name (or a new name, with the app picked: `app/NAME`) is written in.
-    const resolve = (name: string): { environmentId: string; name: string } | null => {
-      const at = name.indexOf("/");
-      const app = at > 0 && members.some((member) => member.project === name.slice(0, at)) ? name.slice(0, at) : undefined;
-      const bare = app ? name.slice(at + 1) : name;
-      const owners = members.filter((member, index) => (app ? member.project === app : names.some((item) => item.name === bare && item.app === appOf(index))));
-      return owners.length === 1 ? { environmentId: owners[0]!.id, name: bare } : null;
-    };
     return {
       managed,
       shape,
-      resolve,
-      isLoading: listings.some((result) => result.isLoading) && answered.length === 0,
+      isLoading: pending,
       shapeLoading: shapes.some((result) => result.isLoading),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1509,14 +1559,13 @@ export function useManagedSecretVersions(
   projectId: string | null | undefined,
   env: string | null | undefined,
   environmentIdIn: string | null | undefined,
-  nameIn: string | null | undefined
+  nameIn: string | null | undefined,
+  /** Over a set's environment (hooks/appSet.tsx), the selected secret's own: nothing is read without it. */
+  owner?: SecretTarget | null
 ) {
-  // A set's environment (hooks/appSet.tsx): the history of the member env that holds the secret.
-  const merged = environmentIdIn && isMergedEnvId(environmentIdIn) ? environmentIdIn : null;
-  const set = useSetSecrets(merged, env);
-  const resolved = merged && nameIn ? set.resolve(nameIn) : null;
-  const environmentId = merged ? (resolved?.environmentId ?? "") : environmentIdIn;
-  const name = merged ? (resolved?.name ?? "") : nameIn;
+  const merged = !!environmentIdIn && isMergedEnvId(environmentIdIn);
+  const environmentId = merged ? (owner?.environmentId ?? "") : environmentIdIn;
+  const name = merged ? (owner?.name ?? "") : nameIn;
   return useGetSecretVersions(
     { environmentId: environmentId ?? "", name: name ?? "" },
     {
@@ -1552,10 +1601,10 @@ function invalidateManagedSecrets(queryClient: QueryClient, environmentId: strin
   void queryClient.invalidateQueries({ queryKey: forgeCloudKeys.liveView.all });
 }
 
-/** Refresh both managed views of one environment (invalidateManagedSecrets). */
+/** Refresh both managed views of one environment (invalidateManagedSecrets); `of` names another (a set's member env). */
 export function useInvalidateManagedSecrets(environmentId: string | null | undefined) {
   const queryClient = useQueryClient();
-  return useCallback(() => invalidateManagedSecrets(queryClient, environmentId), [queryClient, environmentId]);
+  return useCallback((of?: string | null) => invalidateManagedSecrets(queryClient, of ?? environmentId), [queryClient, environmentId]);
 }
 
 /**
@@ -1581,24 +1630,30 @@ function requireEnvironmentId(environmentId: string | null | undefined): string 
  */
 function useManagedSecretsWrite(environmentId: string | null | undefined) {
   const queryClient = useQueryClient();
-  // A write to a set's environment (hooks/appSet.tsx) is the member env's that holds the secret,
-  // under the name that env knows it by; a new one names its app (`app/NAME`, the form's picker).
-  const merged = environmentId && isMergedEnvId(environmentId) ? environmentId : null;
-  const set = useSetSecrets(merged, merged ? mergedEnvName(merged) : null);
   return useMemo(() => {
     const writes = secretStoreServiceMutations(queryClient);
     const options = (id: string) => ({
       invalidate: (client: QueryClient) => invalidateManagedSecrets(client, id),
     });
-    const target = (name: string): { id: string; name: string } => {
-      if (!merged) return { id: requireEnvironmentId(environmentId), name };
-      const resolved = set.resolve(name);
-      if (!resolved) throw new Error("Choose the app this secret belongs to.");
-      return { id: resolved.environmentId, name: resolved.name };
+    // A write in a set's environment (hooks/appSet.tsx) goes to the target the
+    // caller captured from the row the user acted on: the member env's own id
+    // and the name it knows. It is never re-inferred here from a shown name
+    // against the current listing, which may have changed owner since the
+    // form opened; without a target the write is refused, not guessed.
+    const target = (name: string, given: SecretTarget | undefined): { id: string; name: string } => {
+      if (given) {
+        if (!given.environmentId || isMergedEnvId(given.environmentId) || !given.name) throw new Error(UNOWNED_SECRET);
+        return { id: given.environmentId, name: given.name };
+      }
+      if (environmentId && isMergedEnvId(environmentId)) throw new Error(UNOWNED_SECRET);
+      return { id: requireEnvironmentId(environmentId), name };
     };
     return { writes, options, target };
-  }, [queryClient, environmentId, merged, set]);
+  }, [queryClient, environmentId]);
 }
+
+/** Why a write in a set's environment was refused: it does not say whose secret it is. */
+export const UNOWNED_SECRET = "Couldn't tell which app this secret belongs to, so nothing was changed. Reopen it from the list and try again.";
 
 /**
  * useSetManagedSecret writes a new version.
@@ -1617,9 +1672,9 @@ function useManagedSecretsWrite(environmentId: string | null | undefined) {
  */
 export function useSetManagedSecret(environmentId: string | null | undefined) {
   const { writes, options, target } = useManagedSecretsWrite(environmentId);
-  return useMutation<SetSecretResult, Error, { name: string; value: string; cas?: number }>({
-    mutationFn: async ({ name: shown, value, cas }) => {
-      const { id, name } = target(shown);
+  return useMutation<SetSecretResult, Error, { name: string; value: string; cas?: number; target?: SecretTarget }>({
+    mutationFn: async ({ name: shown, value, cas, target: given }) => {
+      const { id, name } = target(shown, given);
       const res = await writes.setSecret(
         { environmentId: id, name, secretValue: value, ...(cas === undefined ? {} : { cas }) },
         options(id)
@@ -1652,9 +1707,9 @@ export function useSetManagedSecret(environmentId: string | null | undefined) {
  */
 export function useDeleteManagedSecret(environmentId: string | null | undefined) {
   const { writes, options, target } = useManagedSecretsWrite(environmentId);
-  return useMutation<void, Error, { name: string; versions?: number[] }>({
-    mutationFn: async ({ name: shown, versions }) => {
-      const { id, name } = target(shown);
+  return useMutation<void, Error, { name: string; versions?: number[]; target?: SecretTarget }>({
+    mutationFn: async ({ name: shown, versions, target: given }) => {
+      const { id, name } = target(shown, given);
       await writes.deleteSecret({ environmentId: id, name, versions: versions ?? [] }, options(id));
     },
   });
@@ -1663,9 +1718,9 @@ export function useDeleteManagedSecret(environmentId: string | null | undefined)
 /** Restore soft-deleted versions. Cannot restore a destroyed one — that data is gone. */
 export function useUndeleteManagedSecret(environmentId: string | null | undefined) {
   const { writes, options, target } = useManagedSecretsWrite(environmentId);
-  return useMutation<void, Error, { name: string; versions: number[] }>({
-    mutationFn: async ({ name: shown, versions }) => {
-      const { id, name } = target(shown);
+  return useMutation<void, Error, { name: string; versions: number[]; target?: SecretTarget }>({
+    mutationFn: async ({ name: shown, versions, target: given }) => {
+      const { id, name } = target(shown, given);
       await writes.undeleteSecret({ environmentId: id, name, versions }, options(id));
     },
   });
@@ -1680,9 +1735,9 @@ export function useUndeleteManagedSecret(environmentId: string | null | undefine
  */
 export function useDestroyManagedSecret(environmentId: string | null | undefined) {
   const { writes, options, target } = useManagedSecretsWrite(environmentId);
-  return useMutation<void, Error, { name: string; versions: number[] }>({
-    mutationFn: async ({ name: shown, versions }) => {
-      const { id, name } = target(shown);
+  return useMutation<void, Error, { name: string; versions: number[]; target?: SecretTarget }>({
+    mutationFn: async ({ name: shown, versions, target: given }) => {
+      const { id, name } = target(shown, given);
       await writes.destroySecret({ environmentId: id, name, versions }, options(id));
     },
   });

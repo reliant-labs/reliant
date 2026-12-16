@@ -780,6 +780,9 @@ export const forgeConsoleReleaseSearchSchema = z.object({
 export const forgeConsoleSecretsSearchSchema = z.object({
   env: envScopeParam,
   secret: z.string().optional().catch(undefined),
+  // Over a set of apps, the member environment (its id) `secret` is of; `secret` is then its bare name.
+  // A link by (environment, name) opens the same secret however the page names it.
+  secretEnv: z.string().optional().catch(undefined),
 });
 
 /**
@@ -1238,6 +1241,8 @@ export const forgeConsoleEnvSearchSchema = z.object({
   secret: z.string().optional(),
   tab: envPageTab,
   user: identitySubjectParam.refine((v) => v === undefined || v.length <= 128).catch(undefined),
+  // Over a set of apps: the member environment whose sign-in service holds `user` (two may hold the same id).
+  userEnv: identitySubjectParam.refine((v) => v === undefined || v.length <= 128).catch(undefined),
   q: identitySubjectParam,
   // The org (id) the link was written for: the control plane's queued-deploy
   // action URL names it. The page asks before acting in it when it is not
@@ -1247,13 +1252,16 @@ export const forgeConsoleEnvSearchSchema = z.object({
 
 /**
  * /forge/p/$project/users — who can sign in to the scoped environment. `user`
- * (an identity subject) opens one person and `q` searches by email, exactly
+ * (an identity subject; over a set of apps with `userEnv`, the member
+ * environment holding them) opens one person and `q` searches by email, exactly
  * as the environment page's Identity tab reads them, so a link written for
  * either opens the same person.
  */
 export const forgeConsoleUsersSearchSchema = z.object({
   env: envScopeParam,
   user: identitySubjectParam.refine((v) => v === undefined || v.length <= 128).catch(undefined),
+  // Over a set of apps: the member environment whose sign-in service holds `user` (two may hold the same id).
+  userEnv: identitySubjectParam.refine((v) => v === undefined || v.length <= 128).catch(undefined),
   q: identitySubjectParam,
 });
 

@@ -277,7 +277,7 @@ function ProjectOverviewPage() {
     <div className="space-y-4" data-testid="console-overview">
       <CloudNotice availability={roster.live.data?.availability} detail={roster.live.data?.detail} />
       {/* A scheduled deletion stops every environment: the app's front page says so first. */}
-      <AppDeletionBanner project={forgeProject} secretsHref={(envName) => href({ kind: "secrets" }, { env: envName })} />
+      <AppDeletionBanner project={forgeProject} secretsHref={(envName, app) => href({ kind: "secrets" }, { env: envName }, app)} />
       {/* The app's home is where a person with no machine lands from Projects: the tour, offered once. */}
       <TourOfferCard />
       <OverviewHome

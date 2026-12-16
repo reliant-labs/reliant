@@ -37,10 +37,10 @@
  */
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import type { UseQueryResult } from "@tanstack/react-query";
 
 import type { LiveEnv, LivePhase } from "@/services/forge/live";
 
+import type { MemberFailure, SetQueryResult } from "./appSetQueries";
 import type { LiveViewResult } from "./forge-queries";
 
 /** A set reads at most this many apps (the most recently deployed first): a performance bound, not a rule. */
@@ -70,8 +70,12 @@ export interface AppSetValue {
   appOfEnv: ReadonlyMap<string, string>;
   /** A merged env's id → the member envs it holds. */
   membersOfEnv: ReadonlyMap<string, readonly LiveEnv[]>;
-  /** The set's live view (merged envs): what useLiveView(focus) answers inside the set. */
-  liveView: UseQueryResult<LiveViewResult, Error>;
+  /**
+   * The set's live view (merged envs): what useLiveView(focus) answers inside
+   * the set, and which members it could not read or is still reading
+   * (SetCoverage; AppSetNotices says so on the page).
+   */
+  liveView: SetQueryResult<LiveViewResult>;
   /** Which members use each name: what decides a name is shown qualified (module comment). */
   naming: AppSetNaming;
 }
@@ -118,6 +122,18 @@ export function appsOf(set: AppSetValue | null, app: string | null | undefined):
 /** Whether `app` stands for a set of several apps here. */
 export function isSetFocus(set: AppSetValue | null, app: string | null | undefined): set is AppSetValue {
   return !!set && !!app && app === set.focus;
+}
+
+/**
+ * Whether a member's live view is a failure (useSetQuery's `failureOf`): the
+ * read resolves its errors into an answer, so a member that was refused or did
+ * not answer is told apart here. Not configured or no control plane is the
+ * console's, not a member's, and every page already says so.
+ */
+export function liveViewFailure(result: LiveViewResult): MemberFailure | null {
+  if (result.availability === "no-access") return "denied";
+  if (result.availability === "unreachable") return "failed";
+  return null;
 }
 
 // ── Environments ────────────────────────────────────────────────────────────

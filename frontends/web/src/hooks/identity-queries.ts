@@ -40,7 +40,7 @@ import {
   type IdentityUserFilter,
   type IdentityUsersPage,
 } from "@/services/controlPlane/identity/api";
-import { identityRetry } from "@/services/controlPlane/identity/errors";
+import { identityErrorKind, identityRetry } from "@/services/controlPlane/identity/errors";
 
 export const identityKeys = {
   /** The caller's org outside the org tree (currentOrgId), not an IdentityService read. */
@@ -262,18 +262,30 @@ export function useIdentityUsersAcross(orgId: string | null, envIds: readonly st
   };
 }
 
-/** One user, looked up in each of several instances: the first that has them, and where. */
+/**
+ * One user id, looked up in each of several instances. Two instances may each
+ * hold a user with that id, and they are different people, so nothing is
+ * chosen for the caller: `data`/`envId` are set only once every instance has
+ * answered and exactly one has them, and no instance failed other than "not
+ * here" (a failed one might hold them too). `matches` lists every instance
+ * that does, so the caller can ask which one is meant.
+ */
 export function useIdentityUserAcross(orgId: string, envIds: readonly string[], userId: string | null, enabled: boolean) {
   const results = useQueries({
     queries: envIds.map((envId) =>
       identityServiceQueries.getUser({ orgId, environmentId: envId, userId: userId ?? "" }, { enabled: enabled && !!orgId && !!userId, retry: identityRetry, select: toIdentityUser })
     ),
   });
-  const index = results.findIndex((result) => result.data?.userId === userId && !!userId);
+  const settled = !results.some((result) => result.isLoading);
+  const matches = settled ? results.flatMap((result, i) => (userId && result.data?.userId === userId ? [{ envId: envIds[i]!, user: result.data }] : [])) : [];
+  const unsure = results.some((result) => !!result.error && identityErrorKind(result.error) !== "not-found");
+  const only = matches.length === 1 && !unsure ? matches[0]! : undefined;
   return {
-    data: index >= 0 ? results[index]!.data : undefined,
-    envId: index >= 0 ? envIds[index] : undefined,
-    isLoading: index < 0 && results.some((result) => result.isLoading),
-    error: index < 0 && results.length > 0 && results.every((result) => !!result.error) ? results[0]!.error : null,
+    data: only?.user,
+    envId: only?.envId,
+    matches,
+    isLoading: !settled,
+    // Nobody is opened when an instance could not say whether it holds them.
+    error: settled && !only && (unsure || (matches.length === 0 && results.length > 0 && results.every((result) => !!result.error))) ? (results.find((result) => !!result.error)?.error ?? null) : null,
   };
 }

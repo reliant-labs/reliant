@@ -14,16 +14,24 @@
  *            its application `billing-web`
  *   people   the shop sample's population, each renamed for the app (the
  *            same first names, another surname, so another person), with
- *            ListUsers and GetUser agreeing on them.
+ *            ListUsers and GetUser agreeing on them. Their ids carry the
+ *            app's prefix, except GROUP_SHARED_USER_IDS (multiApp.ts): prod's
+ *            first customer, `sub_d4701c16`, has that id in every app, three
+ *            people under one id, as instances minting their own ids can
+ *            produce. The
+ *            group's list tells them apart by instance
+ *            (EnvPage/IdentityUsers.tsx; Console/__tests__/groupReview.identity.test.tsx).
+ *   billing  sends no email (its invitations and resets hand back a link)
+ *            and declares one role of its own, `refunds`.
  *
  * A forge app declares at most one managed identity per environment
  * (forge.ManagedIdentity), so shop alone has one instance; the group has
  * three, behind the sign-in service switcher (EnvPage/IdentityTab.tsx).
  */
 
-import { clone } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 
-import { IdentityAppSchema, IdentityUserSchema, type IdentityUser } from "@/gen/controlplane/controlplane/v1/identity_pb";
+import { IdentityAppSchema, IdentityMailDelivery, IdentityRoleSchema, IdentityUserSchema, type IdentityUser } from "@/gen/controlplane/controlplane/v1/identity_pb";
 import { IdentityService, type GetIdentityStatusResponse, type GetIdentityUserResponse, type ListIdentityUsersResponse } from "@/gen/controlplane/services/identity/v1/identity_pb";
 
 import type { FixturePack } from "../../transport";
@@ -32,6 +40,7 @@ import { groupTweak, type GroupApp } from "../multiApp";
 const SURNAMES = ["Okafor", "Lindqvist", "Moreau", "Tanaka", "Haddad", "Novak", "Ferreira", "Kowalski", "Brennan", "Iyer", "Castillo", "Weber", "Achebe", "Lund"];
 
 const others = (app: GroupApp) => app.app !== "shop";
+const billing = (app: GroupApp) => app.app === "billing";
 
 /** A stable index for `text`. */
 function hash(text: string): number {
@@ -76,6 +85,27 @@ groupTweak(
     return answer;
   },
   others,
+);
+
+groupTweak(
+  IdentityService,
+  "GetIdentityStatus",
+  (_app, answer) => {
+    (answer as GetIdentityStatusResponse).mailDelivery = IdentityMailDelivery.NONE;
+    return answer;
+  },
+  billing,
+);
+
+groupTweak(
+  IdentityService,
+  "ListUsers",
+  (_app, answer) => {
+    const res = answer as ListIdentityUsersResponse;
+    if (!res.roles.some((role) => role.key === "refunds")) res.roles = [...res.roles, create(IdentityRoleSchema, { key: "refunds", displayName: "Refunds desk", declared: false })];
+    return answer;
+  },
+  billing,
 );
 
 groupTweak(

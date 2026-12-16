@@ -17,7 +17,7 @@ export function optionalViews(signals: ServiceSignalsResult | undefined) {
 }
 
 export function useOptionalViews(scope: ObsScope | null) {
-  const signals = useServiceSignals(scope, "7d");
+  const signals = useServiceSignals(scope, "7d", { attributed: false });
   const { profiles } = optionalViews(scope && signals.isSuccess && !signals.isFetching ? signals.data : undefined);
   // The same object while the answer stands: it is a prop of the console's memoized chrome.
   return useMemo(() => ({ profiles }), [profiles]);

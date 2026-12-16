@@ -64,8 +64,11 @@ import {
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { useOrgAuthority } from "../orgAuthority";
 
-/** Where a protected environment's own step-up is: its Secrets page. */
-export type SecretsHref = (env: string) => string;
+/**
+ * Where a protected environment's own step-up is: its Secrets page, in `app`'s
+ * console (over a set of apps, the app being deleted, not the console's own).
+ */
+export type SecretsHref = (env: string, app: string) => string;
 
 // ── The danger zone ─────────────────────────────────────────────────────────
 
@@ -720,7 +723,7 @@ function ProtectedEnvironments({
               <span className="font-mono text-ink">{name}</span>
               {secretsHref && (
                 <Link
-                  href={secretsHref(name)}
+                  href={secretsHref(name, project)}
                   onClick={onNavigate}
                   className="text-xs text-primary-ink underline-offset-2 hover:underline"
                   data-testid={`app-deletion-protected-secrets-${name}`}

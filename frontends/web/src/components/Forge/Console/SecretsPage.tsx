@@ -15,12 +15,13 @@ import { ENV_ALL } from "./envScope";
 export function SecretsPage() {
   const { env, roster, projectId, forgeProject, href } = useForgeConsole();
   const navigate = useNavigate();
-  const { secret } = useSearch({ strict: false }) as { secret?: string };
+  const { secret, secretEnv } = useSearch({ strict: false }) as { secret?: string; secretEnv?: string };
+  // Over a set of apps a secret is selected by its owner (a member environment id) and bare name.
   const selectSecret = useCallback(
-    (name: string | null) =>
+    (name: string | null, owner?: string | null) =>
       void navigate({
         to: ".",
-        search: (prev: Record<string, unknown>) => ({ ...prev, secret: name ?? undefined }),
+        search: (prev: Record<string, unknown>) => ({ ...prev, secret: name ?? undefined, secretEnv: (name && owner) || undefined }),
         replace: true,
       }),
     [navigate]
@@ -35,7 +36,7 @@ export function SecretsPage() {
       ) : env === ENV_ALL ? (
         <SecretsMatrix
           envs={roster.envs}
-          secretHref={(name, secretName) => href({ kind: "secrets" }, { env: name, secret: secretName })}
+          secretHref={(name, secretName, owner) => href({ kind: "secrets" }, { env: name, secret: secretName, secretEnv: owner })}
         />
       ) : (
         <SecretsTab
@@ -44,6 +45,7 @@ export function SecretsPage() {
           envName={env}
           forgeProject={forgeProject}
           selectedSecret={secret ?? null}
+          selectedSecretOwner={secretEnv ?? null}
           onSelectSecret={selectSecret}
         />
       )}

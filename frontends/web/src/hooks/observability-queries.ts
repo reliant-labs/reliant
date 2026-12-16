@@ -569,10 +569,12 @@ export function assertTraceFiltersApplied(filters: TraceFilters, traces: TraceSu
  * environment, so when two members use one service name (the set shows it
  * `app/name`) each member is read on its own and the lists merged newest
  * first (mergedInfinite.ts mergePage): every row then knows whose it is.
+ * `attributed: false` is a reader that never names a row's service (the
+ * Overview's latency tile): one read of every member, collisions or not.
  */
-export function useListTraces(scopeIn: ObsScope | null, filters: TraceFilters) {
+export function useListTraces(scopeIn: ObsScope | null, filters: TraceFilters, { attributed = true }: { attributed?: boolean } = {}) {
   const { scope, services, owner, set } = useOwnedScope(scopeIn, filters.services);
-  const fanOut = !!set && !owner && hasNameCollisions(set);
+  const fanOut = attributed && !!set && !owner && hasNameCollisions(set);
   const window = lastOf(filters.range, "traces");
   const request = listTracesRequest({
     ...(scope ?? NO_SCOPE),
@@ -960,13 +962,18 @@ export function useFlamegraph(scopeIn: ObsScope | null, filters: FlamegraphFilte
  * the attribute filters: the server ignores them, so a filter change must not
  * re-ask. Never retried on Unimplemented (a control plane that predates the
  * RPC): the caller treats an error as "unknown" and offers every view.
+ *
+ * `attributed: false` is a reader that never names a service (whether any
+ * service sends profiles, the console nav's question): over a set it is one
+ * read of every member (QueryScope.project_ids), its services as the server
+ * names them.
  */
-export function useServiceSignals(scopeIn: ObsScope | null, range: RangePreset) {
+export function useServiceSignals(scopeIn: ObsScope | null, range: RangePreset, { attributed = true }: { attributed?: boolean } = {}) {
   // Inside a set of apps (hooks/appSet.tsx) each member is read on its own, so a service is
   // named as the set names it (`billing/api` when two members run an `api`), as every picker shows it.
   const scope = useSetScope(scopeIn);
   const set = useAppSet();
-  const inSet = !!set && !!scope && scope !== scopeIn ? set : null;
+  const inSet = attributed && !!set && !!scope && scope !== scopeIn ? set : null;
   const unfiltered = scope && scope.filters.length ? { ...scope, filters: [] } : scope;
   const window = lastOf(range, "overview");
   const one = useGetServiceSignals(serviceSignalsRequest({ ...(unfiltered ?? NO_SCOPE), window }), {
