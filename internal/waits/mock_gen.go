@@ -652,3 +652,54 @@ func (m *MockGitHubReader) CompareCalls() []MockGitHubReaderCompareCall {
 
 // Compile-time check.
 var _ conditions.GitHubReader = (*MockGitHubReader)(nil)
+
+// forge:section MockReleaseReader
+// forge:hash=5b7c598bec9bbdefb3b8813615024e1892ce6d1a6b7923789dce73855451efdd
+
+// MockReleaseReader is a test mock for the conditions.ReleaseReader interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockReleaseReader.<Method>Func not set" error.
+type MockReleaseReader struct {
+	contractkit.Recorder
+	CurrentReleaseFunc func(context.Context, string, string, string) (*conditions.Release, error)
+}
+
+// CurrentRelease records the call and delegates to CurrentReleaseFunc when set.
+func (m *MockReleaseReader) CurrentRelease(ctx context.Context, orgID string, app string, env string) (*conditions.Release, error) {
+	m.Recorder.Record("CurrentRelease", ctx, orgID, app, env)
+	if m.CurrentReleaseFunc != nil {
+		return m.CurrentReleaseFunc(ctx, orgID, app, env)
+	}
+	return nil, contractkit.MockNotSet("MockReleaseReader", "CurrentRelease")
+}
+
+// MockReleaseReaderCurrentReleaseCall is one recorded call of MockReleaseReader.CurrentRelease, one
+// field per parameter.
+type MockReleaseReaderCurrentReleaseCall struct {
+	Ctx   context.Context
+	OrgID string
+	App   string
+	Env   string
+}
+
+// CurrentReleaseCalls returns every recorded CurrentRelease call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CurrentRelease").
+func (m *MockReleaseReader) CurrentReleaseCalls() []MockReleaseReaderCurrentReleaseCall {
+	var out []MockReleaseReaderCurrentReleaseCall
+	for _, c := range m.Recorder.Calls("CurrentRelease") {
+		var r MockReleaseReaderCurrentReleaseCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.App, _ = c.Args[2].(string)
+		r.Env, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ conditions.ReleaseReader = (*MockReleaseReader)(nil)

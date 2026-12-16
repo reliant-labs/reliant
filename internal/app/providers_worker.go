@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -98,6 +99,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/videojobs"
 	"github.com/reliant-labs/reliant/internal/waits"
+	"github.com/reliant-labs/reliant/internal/waits/conditions"
 	"github.com/reliant-labs/reliant/internal/waits/ghread"
 	waitscanner "github.com/reliant-labs/reliant/internal/waits/scanner"
 	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
@@ -1451,6 +1453,10 @@ type WaitScannerDeps struct {
 	Chats      *WorkerChat
 	Membership *orgs.Resolver
 	Policies   *orgpolicy.Resolver
+	// ControlPlane reads an environment's current release for
+	// release.contains, signed as the internal service; nil (self-hosted,
+	// or no internal-service secret) fails those conditions as unsupported.
+	ControlPlane *InternalControlPlane
 }
 
 // NewWaitScanner is the worker's due scan of waits (internal/waits/scanner):
@@ -1465,9 +1471,14 @@ func NewWaitScanner(d WaitScannerDeps) (waitscanner.Service, error) {
 		membership = d.Membership
 	}
 	policies := d.Policies
+	var releases conditions.ReleaseReader
+	if cp := d.ControlPlane.Client(); cp != nil {
+		releases = waitReleases{ControlPlane: cp}
+	}
 	return waitscanner.NewInstrumented(waitscanner.Deps{
 		Store:     store.NewWaitExtStore(d.DB.ORM()),
 		GitHub:    d.GitHub,
+		Releases:  releases,
 		Deliverer: waitDeliverer{d.Chats.Service},
 		WithScan:  ghread.WithScan,
 		Scope: func(ctx context.Context) context.Context {
@@ -1484,6 +1495,50 @@ type waitDeliverer struct{ chats *chat.Service }
 func (d waitDeliverer) DeliverWaitResult(ctx context.Context, waitID string) (bool, error) {
 	got, err := d.chats.DeliverWaitResult(ctx, waitID)
 	return got != chat.WaitNothingOwed && got != chat.WaitCancelledArchived, err
+}
+
+// currentReleases is the control-plane read release.contains needs.
+// controlplane.Service satisfies it.
+type currentReleases interface {
+	GetCurrentRelease(ctx context.Context, orgID, project, environment string) (*controlplane.CurrentRelease, error)
+}
+
+// waitReleases is the internal-service control-plane client as the waits'
+// release read (conditions.ReleaseReader): control-plane's
+// DeployInternalService.GetCurrentRelease, confined there to the wait's
+// org.
+type waitReleases struct{ ControlPlane currentReleases }
+
+// CurrentRelease implements conditions.ReleaseReader.
+func (r waitReleases) CurrentRelease(ctx context.Context, orgID, app, env string) (*conditions.Release, error) {
+	cr, err := r.ControlPlane.GetCurrentRelease(ctx, orgID, app, env)
+	switch {
+	case errors.Is(err, controlplane.ErrCurrentReleaseUnsupported):
+		return nil, fmt.Errorf("%w: the control plane cannot read releases", conditions.ErrUnsupported)
+	case errors.Is(err, controlplane.ErrEnvironmentNotFound):
+		return nil, conditions.ErrEnvNotFound
+	case err != nil:
+		return nil, err
+	case cr == nil:
+		return nil, nil
+	}
+	component := func(name string, c controlplane.ReleaseCommit) conditions.ReleaseComponent {
+		state := conditions.ReleaseCommitUnknown
+		switch c.State {
+		case controlplane.ReleaseCommitClean:
+			state = conditions.ReleaseCommitClean
+		case controlplane.ReleaseCommitDirty:
+			state = conditions.ReleaseCommitDirty
+		}
+		return conditions.ReleaseComponent{Name: name, Repo: c.Repo, Commit: c.Commit, State: state}
+	}
+	rel := &conditions.Release{ID: cr.ReleaseID, Version: cr.Version, PromotedAt: cr.PromotedAt}
+	rel.Components = append(rel.Components, component(conditions.ComponentHead, cr.Head))
+	for _, c := range cr.Components {
+		rel.Components = append(rel.Components, component(c.Name, c.ReleaseCommit))
+	}
+	rel.Components = append(rel.Components, component(conditions.ComponentForge, cr.Forge))
+	return rel, nil
 }
 
 // WaitLimits are the caps the wait_for tool admits waits under, from the

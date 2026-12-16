@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=47224a1d934593c82dd0c3cf6c96262942ca24d30230cbdf0bad83fd26ab75ea
+// forge:hash=ba650927488c79125b8d2bcf54946200cdf27622df18a85231077c3e33d1da18
 
 // MockService is a test mock for the Service interface.
 //
@@ -63,6 +63,7 @@ type MockService struct {
 	AdmitEngineRunFunc                      func(context.Context, string) (EngineAdmission, error)
 	GetEngineUsageFunc                      func(context.Context, EngineUsageQuery) (EngineUsagePage, error)
 	ReportNodeExecutionFunc                 func(context.Context, NodeExecutionReport) (NodeExecutionReceipt, error)
+	GetCurrentReleaseFunc                   func(context.Context, string, string, string) (*CurrentRelease, error)
 	ScheduleAppDeletionForProjectDeleteFunc func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
 	CancelAppDeletionForProjectRestoreFunc  func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
 	AdvanceAppPurgeForProjectPurgeFunc      func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
@@ -399,6 +400,15 @@ func (m *MockService) ReportNodeExecution(ctx context.Context, r NodeExecutionRe
 		return m.ReportNodeExecutionFunc(ctx, r)
 	}
 	return NodeExecutionReceipt{}, contractkit.MockNotSet("MockService", "ReportNodeExecution")
+}
+
+// GetCurrentRelease records the call and delegates to GetCurrentReleaseFunc when set.
+func (m *MockService) GetCurrentRelease(ctx context.Context, orgID string, project string, environment string) (*CurrentRelease, error) {
+	m.Recorder.Record("GetCurrentRelease", ctx, orgID, project, environment)
+	if m.GetCurrentReleaseFunc != nil {
+		return m.GetCurrentReleaseFunc(ctx, orgID, project, environment)
+	}
+	return nil, contractkit.MockNotSet("MockService", "GetCurrentRelease")
 }
 
 // ScheduleAppDeletionForProjectDelete records the call and delegates to ScheduleAppDeletionForProjectDeleteFunc when set.
@@ -1219,6 +1229,30 @@ func (m *MockService) ReportNodeExecutionCalls() []MockServiceReportNodeExecutio
 		var r MockServiceReportNodeExecutionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.R, _ = c.Args[1].(NodeExecutionReport)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetCurrentReleaseCall is one recorded call of MockService.GetCurrentRelease, one
+// field per parameter.
+type MockServiceGetCurrentReleaseCall struct {
+	Ctx         context.Context
+	OrgID       string
+	Project     string
+	Environment string
+}
+
+// GetCurrentReleaseCalls returns every recorded GetCurrentRelease call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetCurrentRelease").
+func (m *MockService) GetCurrentReleaseCalls() []MockServiceGetCurrentReleaseCall {
+	var out []MockServiceGetCurrentReleaseCall
+	for _, c := range m.Recorder.Calls("GetCurrentRelease") {
+		var r MockServiceGetCurrentReleaseCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Project, _ = c.Args[2].(string)
+		r.Environment, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out
