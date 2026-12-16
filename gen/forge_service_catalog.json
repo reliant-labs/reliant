@@ -531,6 +531,7 @@
       ],
       "components": [
         "ActivitySubscriber",
+        "ChatUpdateHub",
         "ConnectionListeners",
         "DBRepo",
         "DaemonAuth",
