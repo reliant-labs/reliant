@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -417,6 +418,7 @@ func TestCallLLM_MailboxDeliveryPreservesContinuationTracking(t *testing.T) {
 // activity id carries "|continuation-") and passes every other write through.
 type nudgeSaveFailingRepo struct {
 	*db.Repo
+	catalogreads.Catalog
 	rowreads.Reads
 	failed int
 	mu     sync.Mutex
@@ -463,7 +465,7 @@ func TestCallLLM_UnsavedNudgeFailsTheAttemptInsteadOfContinuing(t *testing.T) {
 	h.CreateTestUserMessage(ctx, chat.ID, chat.ID)
 	saveTextOnlyAssistantMessage(t, h, chat.ID, chat.ID, "part 1")
 
-	repo := &nudgeSaveFailingRepo{Repo: h.Repo(), Reads: rowreads.Of(h.Repo())}
+	repo := &nudgeSaveFailingRepo{Repo: h.Repo(), Catalog: catalogreads.Over(h.Repo().ORM()), Reads: rowreads.Of(h.Repo())}
 	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: repo, Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Spawns: store.NewToolCallExtStore(repo.ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: turnScriptResolver(driver), MCPBinder: nil})
 
 	for range maxTruncationContinuations + 1 {

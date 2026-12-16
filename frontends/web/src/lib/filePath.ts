@@ -17,15 +17,33 @@ export interface ParsedFilePath {
 const FILE_PATH_PATTERNS = {
   // Absolute path with optional line:column (e.g., /path/to/file.ts:123:45)
   // Matches paths starting with / followed by one or more path segments
-  absoluteWithLocation: /\/(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]+(?::\d+)?(?::\d+)?/g,
+  absoluteWithLocation: /\/(?:[\w.@+-]+\/)*[\w.@+-]+\.[a-zA-Z0-9]+(?::\d+)?(?::\d+)?/g,
   
   // A path in the machine's home directory (e.g., ~/.reliant/scratch/c1/notes.md),
   // which agents write their scratch files under.
-  homeWithLocation: /~\/(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]+(?::\d+)?(?::\d+)?/g,
+  homeWithLocation: /~\/(?:[\w.@+-]+\/)*[\w.@+-]+\.[a-zA-Z0-9]+(?::\d+)?(?::\d+)?/g,
 
   // Relative path with ./ or ../ prefix (e.g., ./src/file.ts:123, ../file.ts)
-  relativeWithPrefix: /\.{1,2}\/(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]+(?::\d+)?(?::\d+)?/g,
+  relativeWithPrefix: /\.{1,2}\/(?:[\w.@+-]+\/)*[\w.@+-]+\.[a-zA-Z0-9]+(?::\d+)?(?::\d+)?/g,
 };
+
+/**
+ * A path found in running text starts its word: the character before it is
+ * not part of a word or of a longer path. Without this, "TCP/IP.txt" yielded
+ * "/IP.txt" and "src/app.ts" yielded "/app.ts", absolute paths nobody wrote.
+ */
+function startsAWord(text: string, start: number): boolean {
+  return start === 0 || !/[\w.~/:@+-]/.test(text[start - 1]);
+}
+
+/**
+ * An extension of an absolute or home path: any 1-10 letters and digits with
+ * at least one letter. Such a path names one file on the chat's machine
+ * whatever its type (`go.mod`, `main.k`, `Gemfile.lock`), so it is not held to
+ * the relative-path list below; a version number ("/v1.2") is not an
+ * extension.
+ */
+const ABSOLUTE_EXTENSION = /^(?=[a-z0-9]*[a-z])[a-z0-9]{1,10}$/;
 
 /**
  * Common file extensions to validate detected paths
@@ -66,6 +84,75 @@ export function parseFilePath(pathString: string): ParsedFilePath | null {
     return null;
   }
 
+  const parsed = splitPathLocation(trimmed);
+  const { path } = parsed;
+  // "cd /repo/a.md" is a command that mentions a path, not a path.
+  // Explicit absolute/home paths can contain spaces in directory or file names.
+  if (!parsed.isAbsolute && /\s/.test(path)) {
+    return null;
+  }
+
+  // Validate extension - must have a valid file extension. An absolute or
+  // home path may have any (ABSOLUTE_EXTENSION); a relative one must be a
+  // known kind, since "a.b" in text is far more often not a file.
+  const ext = path.split('/').pop()?.split('.').slice(1).pop()?.toLowerCase();
+  if (!ext) {
+    return null;
+  }
+  if (!VALID_EXTENSIONS.has(ext) && !(parsed.isAbsolute && ABSOLUTE_EXTENSION.test(ext))) {
+    return null;
+  }
+
+  // Validate it looks like a file path (not just random text with a dot)
+  // Must contain at least one of: /, \, or be a simple filename.ext
+  const looksLikeFilePath = 
+    path.includes('/') || 
+    path.includes('\\') || 
+    /^[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]+$/.test(path);
+  
+  if (!looksLikeFilePath) {
+    return null;
+  }
+
+  return parsed;
+}
+
+/**
+ * Parse a path a person typed or pasted to open it (the quick-open box),
+ * where it is known to be a path: any absolute ("/…") or home ("~/…") path,
+ * with or without an extension (`/srv/app/Makefile`), and an optional
+ * `:line` or `:line:column`. Surrounding quotes or backticks and a `file://`
+ * scheme are dropped, as a path copied from a terminal or a link carries them.
+ *
+ * Returns null for anything else: a relative query is a search, not a path.
+ */
+export function parseTypedPath(input: string): ParsedFilePath | null {
+  if (!input || typeof input !== 'string') {
+    return null;
+  }
+  let text = input.trim().replace(/^(["'`])(.*)\1$/, '$2').trim();
+  if (text.startsWith('file://')) {
+    try {
+      text = decodeURIComponent(text.slice('file://'.length));
+    } catch {
+      text = text.slice('file://'.length);
+    }
+  }
+  if (!text.startsWith('/') && text !== '~' && !text.startsWith('~/')) {
+    return null;
+  }
+  const parsed = splitPathLocation(text);
+  // A directory is browsed, not opened in the viewer.
+  if (parsed.path === '/' || parsed.path === '~' || parsed.path.endsWith('/')) {
+    return null;
+  }
+  return parsed;
+}
+
+/**
+ * Split "path[:line[:column-or-lineEnd]]" into its parts. No validation.
+ */
+export function splitPathLocation(trimmed: string): ParsedFilePath {
   // Extract path and location info
   const parts = trimmed.split(':');
   const path = parts[0];
@@ -88,23 +175,6 @@ export function parseFilePath(pathString: string): ParsedFilePath | null {
         column = secondNum;
       }
     }
-  }
-
-  // Validate extension - must have a valid file extension
-  const ext = path.split('.').pop()?.toLowerCase();
-  if (!ext || !VALID_EXTENSIONS.has(ext)) {
-    return null;
-  }
-
-  // Validate it looks like a file path (not just random text with a dot)
-  // Must contain at least one of: /, \, or be a simple filename.ext
-  const looksLikeFilePath = 
-    path.includes('/') || 
-    path.includes('\\') || 
-    /^[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]+$/.test(path);
-  
-  if (!looksLikeFilePath) {
-    return null;
   }
 
   // Check if absolute path. "~/…" is absolute too: it names a file in the
@@ -147,7 +217,7 @@ export function detectFilePaths(text: string): Array<{ match: string; start: num
       
       // Avoid duplicates
       const key = `${start}-${end}-${fullMatch}`;
-      if (seen.has(key)) {
+      if (seen.has(key) || !startsAWord(text, start)) {
         continue;
       }
       

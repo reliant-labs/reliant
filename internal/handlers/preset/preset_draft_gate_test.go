@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"github.com/google/uuid"
@@ -31,7 +32,7 @@ func TestDraftWorkflowIsNeverRunnable(t *testing.T) {
 	}))
 
 	// Valid, so the only thing standing between it and running is its status.
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: "test-user", Name: "gate-draft", Slug: "gate-draft",
 		Definition: `name: gate-draft
 entry: [echo]
@@ -43,7 +44,7 @@ nodes:
 		Status: db.WorkflowDraftStatusDraft, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}))
 
-	svc := NewTestPreset(t, WithPresetDeps(Deps{Repo: repo, Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo)}))
+	svc := NewTestPreset(t, WithPresetDeps(Deps{Repo: rowreads.WithRepo(repo), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo)}))
 	_, err := svc.loadWorkflow(ctx, "gate-draft", projectID)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "is a draft")

@@ -50,3 +50,9 @@ func WebhookTokenMatches(stored []byte, token string) bool {
 func WebhookSecretAAD(triggerID string) []byte {
 	return []byte("trigger_webhook_secret\x00" + triggerID)
 }
+
+// WebhookPendingTokenAAD binds a sealed pending token to its trigger, apart
+// from its HMAC secret.
+func WebhookPendingTokenAAD(triggerID string) []byte {
+	return []byte("trigger_webhook_pending_token\x00" + triggerID)
+}

@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // resumeTwoPhaseYAML is a two-phase workflow modeled on the pitch-deck
@@ -137,7 +138,7 @@ func TestStory08_TerminateMidLoopResumesAtPosition(t *testing.T) {
 	// Seed the custom workflow as a user draft; StartChat and the engine's
 	// ActivityLoadWorkflow both resolve non-builtin refs by (userID, slug).
 	now := time.Now().UTC()
-	require.NoError(t, h.Stack.Repo.CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, h.Stack.Repo).CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
 		ID:         uuid.New().String(),
 		UserID:     h.UserID,
 		Name:       "resume-two-phase",

@@ -80,6 +80,7 @@ let mockOpenedChat: Record<string, unknown> | undefined;
 const NO_MAIN_WORKTREES: never[] = [];
 
 vi.mock("../../hooks/chat-queries", () => ({
+  useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () => ({
     data: { chats: mockChatListData, lastUserUpdateSequence: 0, mainWorktrees: NO_MAIN_WORKTREES },
     isLoading: false,

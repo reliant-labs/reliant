@@ -11,6 +11,7 @@ import (
 	llmdrivers "github.com/reliant-labs/reliant/internal/llm/drivers"
 	reliantdriver "github.com/reliant-labs/reliant/internal/llm/drivers/reliant"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -45,7 +46,7 @@ func TestCatalogService_ListModels_ReliantOnlyExposesCuratedAllowlist(t *testing
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	llmdrivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	llmdrivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	ctx := newCatalogServiceTestContext()
 	// A logged-in user always has their managed Reliant key synced locally
 	// (JWT -> admin server -> LiteLLM key, minted and persisted by
@@ -106,7 +107,7 @@ func TestCatalogService_ListModels_HidesUnregisteredDriversAndReportsTemperature
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	llmdrivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	llmdrivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	ctx := newCatalogServiceTestContext()
 	db.SeedProviderAccount(t, repo, "test-user", "xai", "xai-test-key")
 	db.SeedProviderAccount(t, repo, "test-user", "openrouter", "sk-or-test")

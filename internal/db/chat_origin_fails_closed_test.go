@@ -42,7 +42,7 @@ func insertChatLikeAnOldRelease(t *testing.T, repo *Repo, chatID string) {
 // chat (recordLaunchEvent stamps origin, as the current launcher does).
 func attachLaunchEvent(t *testing.T, repo *Repo, chatID string, kind core.TriggerEventKind, at time.Time) {
 	t.Helper()
-	created, err := repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+	created, err := store.InsertTriggerEventIfAbsent(context.Background(), repo.ORM(), &core.TriggerEvent{
 		ID:         "evt-" + chatID,
 		UserID:     "test-user",
 		Kind:       kind,

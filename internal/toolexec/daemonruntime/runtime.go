@@ -42,6 +42,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/machinefingerprint"
 	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/netports"
@@ -51,6 +52,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/repo"
 	"github.com/reliant-labs/reliant/internal/shellaudit"
 	"github.com/reliant-labs/reliant/internal/skills/catalog"
+	"github.com/reliant-labs/reliant/internal/stallwatch"
 	"github.com/reliant-labs/reliant/internal/terminal"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/bootstrap"
@@ -173,6 +175,12 @@ type daemonClient struct {
 	// (internal/forkwatch; reliant#1919). Its verdict rides on the
 	// heartbeat's health.
 	forkWatch *forkwatch.Watchdog
+	// stallWatch notices this daemon not running (a machine out of memory,
+	// a paused VM) and the machine thrashing (internal/stallwatch). Its
+	// memory verdict rides on the heartbeat's health beside forkWatch's;
+	// stallHealth wakes the heartbeat when that verdict changes.
+	stallWatch  *stallwatch.Watcher
+	stallHealth chan struct{}
 	// resources projects the daemon's resource sampler into every heartbeat
 	// (DaemonHeartbeat.machine_stats, process_stats, cgroup_stats), which
 	// the gateway stores for DaemonInfo and logs for the self-hosted
@@ -336,6 +344,10 @@ type Guards struct {
 	// cgroup is bounded by; zero derives it (heavyjob.DefaultMemoryHigh),
 	// negative sets none.
 	HeavyMemoryHigh int64
+	// Memory bounds every command's memory together and protects the
+	// daemon's own (proctree, memory.go); zero fields derive, negative sets
+	// none.
+	Memory proctree.MemoryBounds
 	// CommandThreads is each command's thread limit; zero derives it from
 	// the machine (proctree.Size).
 	CommandThreads int
@@ -537,6 +549,7 @@ func Start(ctx context.Context, opts StartOptions) error {
 	go client.diskGuard.Run(ctx)
 	go client.procGuard.Run(ctx)
 	go client.forkWatch.Run(ctx)
+	go client.stallWatch.Run(ctx)
 	// A managed machine logs a load/pressure/disk/heavy-slot sample a minute,
 	// which control-plane's machine-health dashboard and alerts read from
 	// tenant zero's logs (internal/machinehealth). A self-hosted machine
@@ -797,6 +810,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	limiter := proctree.New(proctree.Config{
 		CommandThreads: guards.CommandThreads,
 		GoTreeCache:    guards.GoTreeCache,
+		Memory:         guards.Memory,
 		WorktreeRoots:  goTreeRoots(worktreereclaim.DefaultRoot),
 		ScratchRoots:   goTreeRoots(idlereclaim.DefaultScratchRoot),
 	})
@@ -882,6 +896,12 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 		forkHeal:          forkHeal,
 		resources:         newResources(),
 	}
+	client.stallHealth = make(chan struct{}, 1)
+	client.stallWatch = stallwatch.New(stallwatch.Config{
+		Read:     stallwatch.ReadProc("/proc"),
+		OnStall:  client.recordStall,
+		OnHealth: client.stallHealthChanged,
+	})
 	client.restoreResultOutbox()
 	return client, nil
 }
@@ -1057,6 +1077,17 @@ func (d *daemonClient) registerLabels() map[string]string {
 	return out
 }
 
+// machineFingerprint is DaemonRegister.machine_fingerprint: the salted hash of
+// this machine's OS machine id and OS user (internal/machinefingerprint), "" on
+// a managed daemon, whose identity is its bound credential, and wherever
+// Compute reports none (a container, no readable machine id).
+func (d *daemonClient) machineFingerprint() string {
+	if d.host.Managed() {
+		return ""
+	}
+	return machinefingerprint.Compute()
+}
+
 // machineLabels are the durable labels this daemon declares for its machine
 // (DaemonRegister.machine_labels); nil for none.
 func (d *daemonClient) machineLabels() map[string]string {
@@ -1086,6 +1117,14 @@ func (d *daemonClient) recordStreamTransition(s daemonstate.Stream, detail strin
 		// The gateway accepted this daemon: a binary just swapped in by a
 		// self-update is healthy (selfupdate's revert watchdog stands down).
 		d.selfUpdateConfirm()
+	}
+	if s == daemonstate.StreamDisconnected && detail != "" {
+		// A stream that died while this daemon was frozen died of the
+		// freeze: say so where the disconnect is read (the record, the
+		// log, the terminal), not only in a separate stall line.
+		if stall, ok := d.stallWatch.Recent(time.Now(), recentStallWindow); ok {
+			detail += "; " + stall.Explain()
+		}
 	}
 	if level, attrs, ok := d.transitions.transition(s, summarizeReason(detail)); ok {
 		logging.Log(level, logPrefix+" daemon stream state", attrs...)
@@ -1295,6 +1334,9 @@ func (d *daemonClient) run(ctx context.Context) error {
 				// ERROR once per streak, with the causes; then one line per
 				// window carrying a count. The retry itself is DEBUG.
 				rej := d.rejections.rejected()
+				if err := daemonstate.RecordRejection(d.bootCfg.DataDir, connect.CodeOf(err).String(), err.Error()); err != nil {
+					logging.WarnContext(ctx, logPrefix+" Failed to record a credential rejection", "error", err)
+				}
 				switch {
 				case rej.first:
 					logging.ErrorContext(ctx, logPrefix+" Rejected: credentials not accepted — retrying. "+
@@ -1426,6 +1468,9 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 			// survives restarts and hostname changes instead of being re-derived
 			// from the (volatile) hostname.
 			DaemonId: d.currentDaemonID(),
+			// Lets the gateway find this machine again when DaemonId is
+			// empty (machineFingerprint).
+			MachineFingerprint: d.machineFingerprint(),
 			// This daemon moves to another replica when its gateway drains,
 			// and holds tool results until they are acknowledged
 			// (gateway_session.go).
@@ -2149,7 +2194,7 @@ func (d *daemonClient) runHeartbeats(ctx context.Context, s *gatewaySession, liv
 		hb.Upgrade = d.upgrade.heartbeatStatus(int(hb.ToolCallsInFlight))
 		// Whether this machine can start processes (nil before the first
 		// probe, which the gateway reads as healthy).
-		hb.Health = d.forkWatch.Health()
+		hb.Health = stallwatch.MergeHealth(d.forkWatch.Health(), d.stallWatch.Health())
 		// The host's load, CPU and memory, the daemon process's own, and
 		// its cgroup's pressure (each nil where the platform has no reader).
 		hb.MachineStats, hb.ProcessStats, hb.CgroupStats = d.resources.Read()
@@ -2209,6 +2254,12 @@ func (d *daemonClient) runHeartbeats(ctx context.Context, s *gatewaySession, liv
 			// The machine stopped being able to start processes, or can
 			// again: the registry, the UI and wait_for_machine should know
 			// now, not up to a heartbeat later.
+			if err := sendHeartbeat(time.Now()); err != nil {
+				logSendFailure(logPrefix+" Failed to send machine-health heartbeat", err)
+				return
+			}
+		case <-d.stallHealth:
+			// The machine started or stopped thrashing for memory.
 			if err := sendHeartbeat(time.Now()); err != nil {
 				logSendFailure(logPrefix+" Failed to send machine-health heartbeat", err)
 				return

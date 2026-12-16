@@ -1,6 +1,7 @@
 import { reportError, reportFailure } from '@/lib/errorReporting'
 import { completeClaudeOAuth, type SignInOutcome } from '@/hooks/settings-queries'
 import { startOAuthViaLocalServer } from '@/lib/oauth-local'
+import { openOAuthHelperWindow } from '@/lib/oauth-helper-navigation'
 import { startOAuthViaDesktop } from '@/lib/oauth-desktop'
 import { isAbort } from '@/lib/oauth-abort'
 import {
@@ -60,6 +61,12 @@ export async function runClaudeOAuthFlow(options: ClaudeOAuthOptions = {}): Prom
   const clientId = options.clientId ?? CLAUDE_OAUTH_CLIENT_ID
   const scope = options.scope ?? CLAUDE_OAUTH_DEFAULT_SCOPE
 
+  // Where this browser cannot fetch the localhost helper (Safari), the
+  // sign-in runs in a tab of its own, which has to open now, inside the
+  // click, before the first await (lib/oauth-helper-navigation.ts).
+  const isElectron = !!window.electronAPI
+  const helperWindow = isElectron ? null : openOAuthHelperWindow()
+
   // Generate PKCE. This runs BEFORE the browser round trip and must not throw:
   // on a non-secure origin crypto.subtle is undefined, and the raw TypeError
   // ("reading 'digest'") escaped the flow entirely instead of reaching the UI.
@@ -73,6 +80,7 @@ export async function runClaudeOAuthFlow(options: ClaudeOAuthOptions = {}): Prom
       error instanceof InsecureContextError
         ? error.message
         : 'Could not generate the PKCE challenge required to sign in.'
+    helperWindow?.close()
     reportError(error, { component: 'oauth', provider: 'claude', stage: 'pkce' })
     return errorResult('pkce_generation_failed', message)
   }
@@ -98,11 +106,9 @@ export async function runClaudeOAuthFlow(options: ClaudeOAuthOptions = {}): Prom
   try {
     // Desktop runs the callback receiver ITSELF (see lib/oauth-desktop.ts);
     // a browser uses `reliant auth serve` on localhost.
-    const isElectron = !!window.electronAPI
-
     const oauthResp = isElectron
       ? await startOAuthViaDesktop(authorizeURLTemplate, options.signal)
-      : await startOAuthViaLocalServer(authorizeURLTemplate, options.signal)
+      : await startOAuthViaLocalServer(authorizeURLTemplate, options.signal, helperWindow)
 
     // Validate state
     if (oauthResp.state !== state) {
@@ -125,6 +131,7 @@ export async function runClaudeOAuthFlow(options: ClaudeOAuthOptions = {}): Prom
     reportFailure('Claude OAuth token exchange failed', { component: 'oauth', provider: 'claude' })
     return errorResult('token_exchange_failed', result.message || 'Token exchange failed')
   } catch (error: any) {
+    helperWindow?.close()
     // A cancelled flow is not a failure — see isAbort. Clicking Connect twice
     // aborts the first run, and without this that abort surfaced as
     // "signal is aborted without reason" in a failure banner while the second

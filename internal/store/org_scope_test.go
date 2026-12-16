@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 func orgp(s string) *string { return &s }
@@ -320,7 +321,7 @@ func TestOrgOfTriggersSavedWorkflowsAndRuns(t *testing.T) {
 		t.Fatalf("unlaunched events, no org = %v, want both", ids)
 	}
 
-	if err := env.Repo.CreateWorkflowDraft(ctx, &core.WorkflowDraft{ID: "d-legacy", UserID: user, Name: "d", Slug: "d",
+	if err := workflowdraftstest.New(t, env.Repo).CreateWorkflowDraft(ctx, &core.WorkflowDraft{ID: "d-legacy", UserID: user, Name: "d", Slug: "d",
 		Definition: "name: d", CreatedAt: at, UpdatedAt: at}); err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +332,7 @@ func TestOrgOfTriggersSavedWorkflowsAndRuns(t *testing.T) {
 	if tr, _ := store.GetTrigger(ctx, env.Repo.ORM(), "t-legacy"); tr.OrgID == nil || *tr.OrgID != "acme" {
 		t.Fatalf("legacy trigger org = %v, want its project's (acme)", tr.OrgID)
 	}
-	if d, _ := env.Repo.GetWorkflowDraft(ctx, "d-legacy"); d.OrgID == nil || *d.OrgID != "home" {
+	if d, _ := workflowdraftstest.New(t, env.Repo).GetWorkflowDraft(ctx, "d-legacy"); d.OrgID == nil || *d.OrgID != "home" {
 		t.Fatalf("legacy saved workflow org = %v, want the default org", d.OrgID)
 	}
 	if org := runOrg("w-legacy"); org == nil || *org != "home" {

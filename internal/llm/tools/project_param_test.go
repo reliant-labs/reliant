@@ -116,3 +116,48 @@ func TestWithProjectParam_PermissionAndRunSeeNoProject(t *testing.T) {
 	_, err = wrapped.RequiresPermission(ctx, ToolCall{Input: `{"file_path":"a.go","project":"api"}`})
 	require.NoError(t, err)
 }
+
+// In a group chat `project` is required where a call needs one project: on a
+// tool that works in one project's tree, and on every call when the chat
+// works in a branch workspace of its primary. Elsewhere it is optional, and
+// its description says what an omitted one means and that `repo` needs it.
+func TestWithGroupProjectParam_RequiredWhereACallNeedsOneProject(t *testing.T) {
+	f := NewToolsFactory(&ToolsOptions{})
+	view := f.GetToolByName(ToolView, nil)
+	code := f.GetToolByName(ToolCodeContext, nil)
+	require.NotNil(t, view)
+	require.NotNil(t, code)
+	accepted := []string{"app", "api"}
+	project := func(tool Tool) (string, []any) {
+		schema := schemaJSON(t, tool)
+		prop := schema["properties"].(map[string]any)[ProjectParam].(map[string]any)
+		assert.Equal(t, []any{"app", "api"}, prop["enum"])
+		required, _ := schema["required"].([]any)
+		return prop["description"].(string), required
+	}
+
+	folder := GroupProjectParam{Accepted: accepted, Omitted: "the chat's group folder"}
+	desc, required := project(WithGroupProjectParam(view, folder))
+	assert.NotContains(t, required, ProjectParam)
+	assert.Contains(t, desc, "Required with `repo`")
+	assert.Contains(t, desc, "Omitted, the call starts in the chat's group folder")
+
+	desc, required = project(WithGroupProjectParam(code, folder))
+	assert.Contains(t, required, ProjectParam)
+	assert.Contains(t, desc, "this tool works in one project's tree")
+
+	desc, required = project(WithGroupProjectParam(view, GroupProjectParam{Accepted: accepted, EveryCall: true}))
+	assert.Contains(t, required, ProjectParam)
+	assert.Contains(t, required, "file_path", "the tool's own required stay")
+	assert.Contains(t, desc, "Required on every call")
+	assert.Contains(t, desc, "branch workspace of its primary project, app")
+
+	_, required = project(WithProjectParam(code, accepted, "app"))
+	assert.NotContains(t, required, ProjectParam, "a chat of attachments: optional, as always")
+	viewRequired, _ := schemaJSON(t, view)["required"].([]any)
+	assert.NotContains(t, viewRequired, ProjectParam, "the tool's own schema is not changed")
+
+	assert.Same(t, view, WithGroupProjectParam(view, GroupProjectParam{Accepted: []string{"app"}}), "one project: nothing to choose")
+	assert.True(t, WorksInOneProject(ToolProveTest))
+	assert.False(t, WorksInOneProject(ShellToolName))
+}

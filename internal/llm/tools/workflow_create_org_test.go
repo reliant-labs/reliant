@@ -40,7 +40,7 @@ func TestCreateWorkflow_TakesTheChatsOrg(t *testing.T) {
 	member := &featuregate.MockMembership{IsMemberFunc: func(_ context.Context, userID, orgID string) (bool, bool, error) {
 		return userID == "test-user" && orgID == org, true, nil
 	}}
-	tool := NewCreateWorkflowTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()))
+	tool := NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()))
 
 	create := func(chatID, name string) *db.WorkflowDraft {
 		t.Helper()
@@ -53,7 +53,7 @@ func TestCreateWorkflow_TakesTheChatsOrg(t *testing.T) {
 		require.False(t, resp.IsError, resp.Content)
 		var result CreateWorkflowResult
 		require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &result))
-		draft, err := repo.GetWorkflowDraft(ctx, result.ID)
+		draft, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(ctx, result.ID)
 		require.NoError(t, err)
 		return draft
 	}

@@ -126,6 +126,7 @@ func typedDomainError(err error) error {
 		personWrote  *gtmsvc.PersonWrittenError
 		evidence     *gtmsvc.EvidenceError
 		adRefused    *gtmsvc.AdRefusedError
+		unfinished   *gtmsvc.UnfinishedDraftError
 	)
 	switch {
 	case errors.As(err, &validation):
@@ -150,6 +151,8 @@ func typedDomainError(err error) error {
 		return evidence
 	case errors.As(err, &adRefused):
 		return adRefused
+	case errors.As(err, &unfinished):
+		return unfinished
 	}
 	return nil
 }
