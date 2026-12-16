@@ -49,6 +49,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/secretlisting"
+	"github.com/reliant-labs/reliant/internal/workflowcarry"
 
 	// Registers go:mcp, which the boot check below proves.
 	_ "github.com/reliant-labs/reliant/internal/integrations/mcpaction"
@@ -903,7 +904,9 @@ func (a *AccountRecorder) Close(context.Context) error {
 type TemporalWorkerDeps struct {
 	// Checks is the record-only workflowcheck the fire and run activities
 	// report to; the WorkflowCheckSyncer writes GitHub.
-	Checks          *RecordOnlyChecks
+	Checks *RecordOnlyChecks
+	// Carries reads and saves workflows' activation carry (workflowcarry).
+	Carries         workflowcarry.Service
 	ConnectionVault connectionvault.Service
 	DB              *db.Repo
 	// Updates writes refetch signals and publishes them to the hubs.
@@ -1233,6 +1236,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		GreenfieldMessages:     d.TransitionMessages,
 		FailureMessages:        d.TransitionMessages,
 		Checks:                 d.Checks,
+		Carries:                d.Carries,
 		ProviderAccounts:       d.ProviderAccounts,
 		Connections:            d.ConnectionVault,
 		OrgAccounts:            d.OrgAccounts,
