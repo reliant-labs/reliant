@@ -136,7 +136,7 @@ The account purge (`internal/accountpurge`) and the project delete
 chat_id beside `chat_updates`. Ledger compaction does not touch the run log (it
 is the point of having one).
 
-Run retention (`internal/db/run_retention.go`, the worker's hourly
+Run retention (`internal/retention`, the worker's hourly
 `run_retention` loop) deletes a run's log once the run **finished** more than
 `run_event_log_retention` ago (worker config, default `2160h`, 90 days, the
 pinned catalog's `store.CatalogSnapshotRetention`; `0` turns it off).

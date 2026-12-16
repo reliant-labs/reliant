@@ -192,7 +192,7 @@ func (e *editTool) createNewFile(rctx *rctx.ToolContext, thread, filePath, conte
 		return ToolResponse{}, fmt.Errorf("chat ID is required")
 	}
 
-	rootDir, err := GetWorkingDirectory(rctx)
+	rootDir, err := GetCallDirectory(rctx)
 	if err != nil {
 		return NewTextErrorResponse("No project working directory available - ensure you're working within a project"), nil
 	}
@@ -258,7 +258,7 @@ func (e *editTool) deleteContent(rctx *rctx.ToolContext, thread, filePath, oldSt
 		return ToolResponse{}, fmt.Errorf("chat ID is required")
 	}
 
-	rootDir, err := GetWorkingDirectory(rctx)
+	rootDir, err := GetCallDirectory(rctx)
 	if err != nil {
 		return NewTextErrorResponse("No project working directory available - ensure you're working within a project"), nil
 	}
@@ -350,7 +350,7 @@ func (e *editTool) replaceContent(rctx *rctx.ToolContext, thread, filePath, oldS
 	if chatID == "" {
 		return ToolResponse{}, fmt.Errorf("chat ID is required")
 	}
-	rootDir, err := GetWorkingDirectory(rctx)
+	rootDir, err := GetCallDirectory(rctx)
 	if err != nil {
 		return NewTextErrorResponse("No project working directory available - ensure you're working within a project"), nil
 	}

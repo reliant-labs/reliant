@@ -1,11 +1,8 @@
 /**
- * The nav's Chats section for a person who cannot run a chat yet (U6, the
- * daemonless home): the connect-a-sandbox call to action in place of the list (U6d), linking to
- * the step that fixes it, and New chat going there too. A person who can run
- * chats — or whose setup is still being checked, or failed to load — keeps
- * the list: no card on a guess.
+ * Sandbox setup belongs to the project-chat route, not the nav. The chat
+ * history and the New chat entry stay available regardless of setup state.
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +31,8 @@ const NO_MAIN_WORKTREES: never[] = [];
 const CHATS = [
   {
     id: "chat-1",
-    title: "Fix the build",
+    title: "Discuss the release notes",
+    generalChat: true,
     createdAt: "2024-01-01T00:00:00.000Z",
     updatedAt: "2024-01-01T00:00:00.000Z",
     lastMessageAt: "2024-01-01T00:00:00.000Z",
@@ -88,39 +86,14 @@ beforeEach(() => {
   state.openNewChat.mockResolvedValue(undefined);
 });
 
-describe("the nav's Chats section with no usable machine", () => {
-  it.each([
-    ["onboard", "/onboarding"],
-    ["connect-machine", "/settings/machines"],
-  ] as const)("is the connect-a-sandbox call to action for %s; New chat goes to %s", (setup: ChatSetup, href) => {
-    state.setup = setup;
-    const onNavigate = renderSidebar();
-
-    const card = screen.getByTestId("connect-sandbox-cta");
-    expect(card).toHaveTextContent("Connect an agent sandbox to start chats");
-    expect(card).toHaveAttribute("data-variant", "nav");
-    // Both ways open the one Add sandbox sheet, in place (Machines/AddMachineSheet).
-    expect(within(card).getByTestId("connect-sandbox-own")).toHaveTextContent("Use your own machine");
-    expect(within(card).getByTestId("connect-sandbox-cloud")).toHaveTextContent("Provision a Reliant sandbox");
-    // The list is gone, chats and all.
-    expect(screen.queryByTestId("sidebar-scroller")).toBeNull();
-    expect(screen.queryByText("Fix the build")).toBeNull();
-
-    // New chat stays, and goes where the card does instead of opening a chat:
-    // its link says so too.
-    const newChat = screen.getByRole("link", { name: "New chat" });
-    expect(newChat).toHaveAttribute("href", href);
-    fireEvent.click(newChat);
-    expect(onNavigate).toHaveBeenLastCalledWith(href);
-    expect(state.openNewChat).not.toHaveBeenCalled();
-  });
-
-  it.each(["ready", "checking", "unknown"] as const)("is the chat list for %s, and New chat opens a chat", (setup) => {
+describe("the nav's Chats section across sandbox setup states", () => {
+  it.each(["onboard", "connect-machine", "ready", "checking", "unknown"] as const)("preserves regular history and opens the project-chat route for %s", (setup: ChatSetup) => {
     state.setup = setup;
     const onNavigate = renderSidebar();
 
     expect(screen.queryByTestId("connect-sandbox-cta")).toBeNull();
     expect(screen.getByTestId("sidebar-scroller")).toBeInTheDocument();
+    expect(screen.getByText("Discuss the release notes")).toBeInTheDocument();
     const newChat = screen.getByRole("link", { name: "New chat" });
     // A link to U5's new-chat view; a plain click runs openNewChat.
     expect(newChat).toHaveAttribute("href", "/new");

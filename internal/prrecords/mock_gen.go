@@ -110,7 +110,7 @@ func (m *MockStore) ApplyPRRecordChangeCalls() []MockStoreApplyPRRecordChangeCal
 var _ Store = (*MockStore)(nil)
 
 // forge:section MockPipelineStore
-// forge:hash=23ed4d5aeff9d8f77a1a91c1041b008b1a6be84fc780aaf93a6e2ad992ae5c77
+// forge:hash=5344b51591b2227dd96e80d74b13bf0190e14eeb68f1b6a1262fa1627a4f8733
 
 // MockPipelineStore is a test mock for the PipelineStore interface.
 //
@@ -125,10 +125,6 @@ type MockPipelineStore struct {
 	GetPipelineRepoFunc              func(context.Context, string) (*core.PipelineRepo, error)
 	SetPipelineRepoConfigPendingFunc func(context.Context, string, int64, core.PipelineConfigPending) (*core.PipelineRepo, error)
 	GetPRRecordByNumberFunc          func(context.Context, string, string, int) (*core.PRRecord, error)
-	GetPRPipelineFunc                func(context.Context, string) (*core.PRPipeline, error)
-	EnsurePRPipelineFunc             func(context.Context, core.PRPipelineNew) (*core.PRPipeline, bool, error)
-	ResetPRPipelineForHeadFunc       func(context.Context, string, int64, string, core.PRPipelineNext) (*core.PRPipeline, error)
-	TransitionPRPipelineFunc         func(context.Context, string, int64, core.PRPipeline) (*core.PRPipeline, error)
 }
 
 // GetPipelineRepoByRepository records the call and delegates to GetPipelineRepoByRepositoryFunc when set.
@@ -165,42 +161,6 @@ func (m *MockPipelineStore) GetPRRecordByNumber(ctx context.Context, provider st
 		return m.GetPRRecordByNumberFunc(ctx, provider, repositoryID, number)
 	}
 	return nil, contractkit.MockNotSet("MockPipelineStore", "GetPRRecordByNumber")
-}
-
-// GetPRPipeline records the call and delegates to GetPRPipelineFunc when set.
-func (m *MockPipelineStore) GetPRPipeline(ctx context.Context, recordID string) (*core.PRPipeline, error) {
-	m.Recorder.Record("GetPRPipeline", ctx, recordID)
-	if m.GetPRPipelineFunc != nil {
-		return m.GetPRPipelineFunc(ctx, recordID)
-	}
-	return nil, contractkit.MockNotSet("MockPipelineStore", "GetPRPipeline")
-}
-
-// EnsurePRPipeline records the call and delegates to EnsurePRPipelineFunc when set.
-func (m *MockPipelineStore) EnsurePRPipeline(ctx context.Context, p core.PRPipelineNew) (*core.PRPipeline, bool, error) {
-	m.Recorder.Record("EnsurePRPipeline", ctx, p)
-	if m.EnsurePRPipelineFunc != nil {
-		return m.EnsurePRPipelineFunc(ctx, p)
-	}
-	return nil, false, contractkit.MockNotSet("MockPipelineStore", "EnsurePRPipeline")
-}
-
-// ResetPRPipelineForHead records the call and delegates to ResetPRPipelineForHeadFunc when set.
-func (m *MockPipelineStore) ResetPRPipelineForHead(ctx context.Context, recordID string, version int64, head string, next core.PRPipelineNext) (*core.PRPipeline, error) {
-	m.Recorder.Record("ResetPRPipelineForHead", ctx, recordID, version, head, next)
-	if m.ResetPRPipelineForHeadFunc != nil {
-		return m.ResetPRPipelineForHeadFunc(ctx, recordID, version, head, next)
-	}
-	return nil, contractkit.MockNotSet("MockPipelineStore", "ResetPRPipelineForHead")
-}
-
-// TransitionPRPipeline records the call and delegates to TransitionPRPipelineFunc when set.
-func (m *MockPipelineStore) TransitionPRPipeline(ctx context.Context, recordID string, version int64, to core.PRPipeline) (*core.PRPipeline, error) {
-	m.Recorder.Record("TransitionPRPipeline", ctx, recordID, version, to)
-	if m.TransitionPRPipelineFunc != nil {
-		return m.TransitionPRPipelineFunc(ctx, recordID, version, to)
-	}
-	return nil, contractkit.MockNotSet("MockPipelineStore", "TransitionPRPipeline")
 }
 
 // MockPipelineStoreGetPipelineRepoByRepositoryCall is one recorded call of MockPipelineStore.GetPipelineRepoByRepository, one
@@ -293,19 +253,76 @@ func (m *MockPipelineStore) GetPRRecordByNumberCalls() []MockPipelineStoreGetPRR
 	return out
 }
 
-// MockPipelineStoreGetPRPipelineCall is one recorded call of MockPipelineStore.GetPRPipeline, one
+// Compile-time check.
+var _ PipelineStore = (*MockPipelineStore)(nil)
+
+// forge:section MockPRPipelineStore
+// forge:hash=c23b2e702a7cc453f161692be625fc04c2c4f0172f3fa68adfa65e08c00c00ea
+
+// MockPRPipelineStore is a test mock for the PRPipelineStore interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockPRPipelineStore.<Method>Func not set" error.
+type MockPRPipelineStore struct {
+	contractkit.Recorder
+	GetPRPipelineFunc          func(context.Context, string) (*core.PRPipeline, error)
+	EnsurePRPipelineFunc       func(context.Context, core.PRPipelineNew) (*core.PRPipeline, bool, error)
+	ResetPRPipelineForHeadFunc func(context.Context, string, int64, string, core.PRPipelineNext) (*core.PRPipeline, error)
+	TransitionPRPipelineFunc   func(context.Context, string, int64, core.PRPipeline) (*core.PRPipeline, error)
+}
+
+// GetPRPipeline records the call and delegates to GetPRPipelineFunc when set.
+func (m *MockPRPipelineStore) GetPRPipeline(ctx context.Context, recordID string) (*core.PRPipeline, error) {
+	m.Recorder.Record("GetPRPipeline", ctx, recordID)
+	if m.GetPRPipelineFunc != nil {
+		return m.GetPRPipelineFunc(ctx, recordID)
+	}
+	return nil, contractkit.MockNotSet("MockPRPipelineStore", "GetPRPipeline")
+}
+
+// EnsurePRPipeline records the call and delegates to EnsurePRPipelineFunc when set.
+func (m *MockPRPipelineStore) EnsurePRPipeline(ctx context.Context, p core.PRPipelineNew) (*core.PRPipeline, bool, error) {
+	m.Recorder.Record("EnsurePRPipeline", ctx, p)
+	if m.EnsurePRPipelineFunc != nil {
+		return m.EnsurePRPipelineFunc(ctx, p)
+	}
+	return nil, false, contractkit.MockNotSet("MockPRPipelineStore", "EnsurePRPipeline")
+}
+
+// ResetPRPipelineForHead records the call and delegates to ResetPRPipelineForHeadFunc when set.
+func (m *MockPRPipelineStore) ResetPRPipelineForHead(ctx context.Context, recordID string, version int64, head string, next core.PRPipelineNext) (*core.PRPipeline, error) {
+	m.Recorder.Record("ResetPRPipelineForHead", ctx, recordID, version, head, next)
+	if m.ResetPRPipelineForHeadFunc != nil {
+		return m.ResetPRPipelineForHeadFunc(ctx, recordID, version, head, next)
+	}
+	return nil, contractkit.MockNotSet("MockPRPipelineStore", "ResetPRPipelineForHead")
+}
+
+// TransitionPRPipeline records the call and delegates to TransitionPRPipelineFunc when set.
+func (m *MockPRPipelineStore) TransitionPRPipeline(ctx context.Context, recordID string, version int64, to core.PRPipeline) (*core.PRPipeline, error) {
+	m.Recorder.Record("TransitionPRPipeline", ctx, recordID, version, to)
+	if m.TransitionPRPipelineFunc != nil {
+		return m.TransitionPRPipelineFunc(ctx, recordID, version, to)
+	}
+	return nil, contractkit.MockNotSet("MockPRPipelineStore", "TransitionPRPipeline")
+}
+
+// MockPRPipelineStoreGetPRPipelineCall is one recorded call of MockPRPipelineStore.GetPRPipeline, one
 // field per parameter.
-type MockPipelineStoreGetPRPipelineCall struct {
+type MockPRPipelineStoreGetPRPipelineCall struct {
 	Ctx      context.Context
 	RecordID string
 }
 
 // GetPRPipelineCalls returns every recorded GetPRPipeline call, oldest first, with
 // its arguments typed. It reads the same log as Calls("GetPRPipeline").
-func (m *MockPipelineStore) GetPRPipelineCalls() []MockPipelineStoreGetPRPipelineCall {
-	var out []MockPipelineStoreGetPRPipelineCall
+func (m *MockPRPipelineStore) GetPRPipelineCalls() []MockPRPipelineStoreGetPRPipelineCall {
+	var out []MockPRPipelineStoreGetPRPipelineCall
 	for _, c := range m.Recorder.Calls("GetPRPipeline") {
-		var r MockPipelineStoreGetPRPipelineCall
+		var r MockPRPipelineStoreGetPRPipelineCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.RecordID, _ = c.Args[1].(string)
 		out = append(out, r)
@@ -313,19 +330,19 @@ func (m *MockPipelineStore) GetPRPipelineCalls() []MockPipelineStoreGetPRPipelin
 	return out
 }
 
-// MockPipelineStoreEnsurePRPipelineCall is one recorded call of MockPipelineStore.EnsurePRPipeline, one
+// MockPRPipelineStoreEnsurePRPipelineCall is one recorded call of MockPRPipelineStore.EnsurePRPipeline, one
 // field per parameter.
-type MockPipelineStoreEnsurePRPipelineCall struct {
+type MockPRPipelineStoreEnsurePRPipelineCall struct {
 	Ctx context.Context
 	P   core.PRPipelineNew
 }
 
 // EnsurePRPipelineCalls returns every recorded EnsurePRPipeline call, oldest first, with
 // its arguments typed. It reads the same log as Calls("EnsurePRPipeline").
-func (m *MockPipelineStore) EnsurePRPipelineCalls() []MockPipelineStoreEnsurePRPipelineCall {
-	var out []MockPipelineStoreEnsurePRPipelineCall
+func (m *MockPRPipelineStore) EnsurePRPipelineCalls() []MockPRPipelineStoreEnsurePRPipelineCall {
+	var out []MockPRPipelineStoreEnsurePRPipelineCall
 	for _, c := range m.Recorder.Calls("EnsurePRPipeline") {
-		var r MockPipelineStoreEnsurePRPipelineCall
+		var r MockPRPipelineStoreEnsurePRPipelineCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.P, _ = c.Args[1].(core.PRPipelineNew)
 		out = append(out, r)
@@ -333,9 +350,9 @@ func (m *MockPipelineStore) EnsurePRPipelineCalls() []MockPipelineStoreEnsurePRP
 	return out
 }
 
-// MockPipelineStoreResetPRPipelineForHeadCall is one recorded call of MockPipelineStore.ResetPRPipelineForHead, one
+// MockPRPipelineStoreResetPRPipelineForHeadCall is one recorded call of MockPRPipelineStore.ResetPRPipelineForHead, one
 // field per parameter.
-type MockPipelineStoreResetPRPipelineForHeadCall struct {
+type MockPRPipelineStoreResetPRPipelineForHeadCall struct {
 	Ctx      context.Context
 	RecordID string
 	Version  int64
@@ -345,10 +362,10 @@ type MockPipelineStoreResetPRPipelineForHeadCall struct {
 
 // ResetPRPipelineForHeadCalls returns every recorded ResetPRPipelineForHead call, oldest first, with
 // its arguments typed. It reads the same log as Calls("ResetPRPipelineForHead").
-func (m *MockPipelineStore) ResetPRPipelineForHeadCalls() []MockPipelineStoreResetPRPipelineForHeadCall {
-	var out []MockPipelineStoreResetPRPipelineForHeadCall
+func (m *MockPRPipelineStore) ResetPRPipelineForHeadCalls() []MockPRPipelineStoreResetPRPipelineForHeadCall {
+	var out []MockPRPipelineStoreResetPRPipelineForHeadCall
 	for _, c := range m.Recorder.Calls("ResetPRPipelineForHead") {
-		var r MockPipelineStoreResetPRPipelineForHeadCall
+		var r MockPRPipelineStoreResetPRPipelineForHeadCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.RecordID, _ = c.Args[1].(string)
 		r.Version, _ = c.Args[2].(int64)
@@ -359,9 +376,9 @@ func (m *MockPipelineStore) ResetPRPipelineForHeadCalls() []MockPipelineStoreRes
 	return out
 }
 
-// MockPipelineStoreTransitionPRPipelineCall is one recorded call of MockPipelineStore.TransitionPRPipeline, one
+// MockPRPipelineStoreTransitionPRPipelineCall is one recorded call of MockPRPipelineStore.TransitionPRPipeline, one
 // field per parameter.
-type MockPipelineStoreTransitionPRPipelineCall struct {
+type MockPRPipelineStoreTransitionPRPipelineCall struct {
 	Ctx      context.Context
 	RecordID string
 	Version  int64
@@ -370,10 +387,10 @@ type MockPipelineStoreTransitionPRPipelineCall struct {
 
 // TransitionPRPipelineCalls returns every recorded TransitionPRPipeline call, oldest first, with
 // its arguments typed. It reads the same log as Calls("TransitionPRPipeline").
-func (m *MockPipelineStore) TransitionPRPipelineCalls() []MockPipelineStoreTransitionPRPipelineCall {
-	var out []MockPipelineStoreTransitionPRPipelineCall
+func (m *MockPRPipelineStore) TransitionPRPipelineCalls() []MockPRPipelineStoreTransitionPRPipelineCall {
+	var out []MockPRPipelineStoreTransitionPRPipelineCall
 	for _, c := range m.Recorder.Calls("TransitionPRPipeline") {
-		var r MockPipelineStoreTransitionPRPipelineCall
+		var r MockPRPipelineStoreTransitionPRPipelineCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.RecordID, _ = c.Args[1].(string)
 		r.Version, _ = c.Args[2].(int64)
@@ -384,7 +401,7 @@ func (m *MockPipelineStore) TransitionPRPipelineCalls() []MockPipelineStoreTrans
 }
 
 // Compile-time check.
-var _ PipelineStore = (*MockPipelineStore)(nil)
+var _ PRPipelineStore = (*MockPRPipelineStore)(nil)
 
 // forge:section MockContents
 // forge:hash=71159e7e0226e2a73605b5dabb06dbeba9f29048a23f7bae7ff86185ffbc31ba

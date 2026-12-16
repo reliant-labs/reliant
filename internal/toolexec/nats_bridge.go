@@ -66,6 +66,10 @@ type NATSToolBridge struct {
 	// inFlight bounds the number of concurrently-handled request/reply
 	// messages. See handleAsync.
 	inFlight chan struct{}
+	// daemonInFlight counts each machine's share of inFlight, by daemonKey,
+	// bounded by maxInFlightPerDaemon. Guarded by daemonInFlightMu.
+	daemonInFlight   map[string]int
+	daemonInFlightMu sync.Mutex
 
 	// requestChunks reassembles oversize REQUESTS arriving on the shared
 	// per-daemon subjects. One assembler for the whole bridge, not one per
@@ -88,22 +92,37 @@ type NATSToolBridge struct {
 // daemons on this pod. Each slot costs one goroutine parked on a channel
 // receive, so this is generous — it exists to stop a runaway agent loop from
 // spawning unbounded goroutines, not to pace normal traffic.
-const maxInFlightRequests = 512
+//
+// A tool call holds its slot for as long as the tool runs (a shell_wait, a
+// build: minutes), so real traffic is not small: in prod in December 2026 one
+// replica averaged 200 requests in flight over a minute, and one machine 134.
+// At 512 the budget ran out on 2026-12-13, when a stream that had gone silent,
+// still held here while its daemon reconnected elsewhere, parked 465 of one
+// worktree sweep's requests in 22s and every machine on the replica was
+// refused for 30s.
+const maxInFlightRequests = 2048
+
+// maxInFlightPerDaemon bounds one machine's share of maxInFlightRequests, so a
+// machine whose requests stop completing is refused on its own instead of
+// crowding out every other machine on the replica. A quarter of the budget is
+// several times the busiest machine seen (above).
+const maxInFlightPerDaemon = maxInFlightRequests / 4
 
 // NewNATSToolBridge creates a new bridge.
 func NewNATSToolBridge(nc *nats.Conn, js jetstream.JetStream, mgr DaemonConnectionManager) *NATSToolBridge {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &NATSToolBridge{
-		nc:            nc,
-		js:            js,
-		mgr:           mgr,
-		daemonSubs:    make(map[string][]*nats.Subscription),
-		daemonCancels: make(map[string]context.CancelFunc),
-		pollers:       make(map[string]*pendingPoller),
-		ctx:           ctx,
-		cancel:        cancel,
-		inFlight:      make(chan struct{}, maxInFlightRequests),
-		requestChunks: newChunkAssembler(),
+		nc:             nc,
+		js:             js,
+		mgr:            mgr,
+		daemonSubs:     make(map[string][]*nats.Subscription),
+		daemonCancels:  make(map[string]context.CancelFunc),
+		pollers:        make(map[string]*pendingPoller),
+		ctx:            ctx,
+		cancel:         cancel,
+		inFlight:       make(chan struct{}, maxInFlightRequests),
+		daemonInFlight: make(map[string]int),
+		requestChunks:  newChunkAssembler(),
 
 		localModelInFlight: make(chan struct{}, maxInFlightLocalModelRequests),
 		localModelRelays:   make(map[string]*localModelRelayState),
@@ -133,18 +152,33 @@ func (b *NATSToolBridge) Start() error {
 // If the in-flight budget is exhausted, fail the request immediately rather
 // than blocking the callback — blocking here would reintroduce exactly the
 // head-of-line stall this exists to prevent. onOverload should send whatever
-// error shape the caller's subject expects.
-func (b *NATSToolBridge) handleAsync(subject string, msg *nats.Msg, onOverload func(), fn func()) {
+// error shape the caller's subject expects, with the reason it is given:
+// nothing ran, and the requester may send it again.
+//
+// daemon is the daemonKey of the machine the request is for. One machine
+// holds at most maxInFlightPerDaemon of the budget, so a single daemon's
+// requests piling up (a stream that stopped answering, a client flooding its
+// subject) are refused on their own and never crowd out every other machine
+// on this replica.
+func (b *NATSToolBridge) handleAsync(daemon, subject string, msg *nats.Msg, onOverload func(reason string), fn func()) {
+	if !b.admitDaemon(daemon) {
+		logging.Warn("[NATSToolBridge] One machine's in-flight request share exhausted, rejecting",
+			"subject", subject, "limit", maxInFlightPerDaemon)
+		onOverload(fmt.Sprintf("this machine already has %d requests in flight through its gateway; nothing ran, retry in a few seconds", maxInFlightPerDaemon))
+		return
+	}
 	select {
 	case b.inFlight <- struct{}{}:
 	default:
+		b.releaseDaemon(daemon)
 		logging.Error("[NATSToolBridge] In-flight request budget exhausted, rejecting",
 			"subject", subject, "limit", maxInFlightRequests)
-		onOverload()
+		onOverload(fmt.Sprintf("the daemon gateway already has %d requests in flight; nothing ran, retry in a few seconds", maxInFlightRequests))
 		return
 	}
 
 	if !b.goTracked(func() {
+		defer b.releaseDaemon(daemon)
 		defer func() { <-b.inFlight }()
 		defer func() {
 			// A panic here would otherwise take down the whole gateway
@@ -158,6 +192,31 @@ func (b *NATSToolBridge) handleAsync(subject string, msg *nats.Msg, onOverload f
 		fn()
 	}) {
 		<-b.inFlight // the bridge is closing; the caller is left to time out
+		b.releaseDaemon(daemon)
+	}
+}
+
+// admitDaemon takes one of daemon's maxInFlightPerDaemon slots, reporting
+// false when it holds them all.
+func (b *NATSToolBridge) admitDaemon(daemon string) bool {
+	b.daemonInFlightMu.Lock()
+	defer b.daemonInFlightMu.Unlock()
+	if b.daemonInFlight[daemon] >= maxInFlightPerDaemon {
+		return false
+	}
+	b.daemonInFlight[daemon]++
+	return true
+}
+
+// releaseDaemon returns a slot admitDaemon took. A machine with none left in
+// flight leaves the map, so it holds only machines with work in flight.
+func (b *NATSToolBridge) releaseDaemon(daemon string) {
+	b.daemonInFlightMu.Lock()
+	defer b.daemonInFlightMu.Unlock()
+	if n := b.daemonInFlight[daemon]; n > 1 {
+		b.daemonInFlight[daemon] = n - 1
+	} else {
+		delete(b.daemonInFlight, daemon)
 	}
 }
 
@@ -356,7 +415,7 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 
 	// 5. daemon.terminal.input.{userID}.{daemonID}.> (wildcard on sessionID)
 	addSub(b.nc.Subscribe(daemonSubject(terminalInputSubject, userID, daemonID)+".>", func(msg *nats.Msg) {
-		_, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.input")
+		ctx, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.input")
 		defer span.End()
 		observability.NATSReceiveTotal.WithLabelValues("daemon.terminal.input").Inc()
 
@@ -376,14 +435,14 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 			return
 		}
 
-		if err := b.mgr.SendTerminalInput(userID, daemonID, sessionID, req.Data); err != nil {
+		if err := b.sendTerminalInput(ctx, userID, daemonID, sessionID, req.Data); err != nil {
 			logging.Warn("[NATSToolBridge] Failed to forward terminal input", "error", err, "userID", userID, "sessionID", sessionID)
 		}
 	}))
 
 	// 6. daemon.terminal.resize.{userID}.{daemonID}.> (wildcard on sessionID)
 	addSub(b.nc.Subscribe(daemonSubject(terminalResizeSubject, userID, daemonID)+".>", func(msg *nats.Msg) {
-		_, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.resize")
+		ctx, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.resize")
 		defer span.End()
 		observability.NATSReceiveTotal.WithLabelValues("daemon.terminal.resize").Inc()
 
@@ -404,14 +463,14 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 			return
 		}
 
-		if err := b.mgr.SendTerminalResize(userID, daemonID, sessionID, req.Cols, req.Rows); err != nil {
+		if err := b.sendTerminalResize(ctx, userID, daemonID, sessionID, req.Cols, req.Rows); err != nil {
 			logging.Warn("[NATSToolBridge] Failed to forward terminal resize", "error", err, "userID", userID, "sessionID", sessionID)
 		}
 	}))
 
 	// 7. daemon.process.subscribe.{userID}.{daemonID}
 	addSub(b.nc.Subscribe(daemonSubject(processOutputSubscribeSubject, userID, daemonID), func(msg *nats.Msg) {
-		_, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.process.subscribe")
+		ctx, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.process.subscribe")
 		defer span.End()
 		observability.NATSReceiveTotal.WithLabelValues("daemon.process.subscribe").Inc()
 
@@ -424,7 +483,7 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 			return
 		}
 
-		b.startProcessOutputForwarder(daemonCtx, userID, daemonID, req.ProcessID, req.NewOnly)
+		b.startProcessOutputForwarder(daemonCtx, ctx, userID, daemonID, req.ProcessID, req.NewOnly)
 	}))
 
 	// 7b. daemon.terminal.subscribe.{userID}.{daemonID}.{sessionID}
@@ -433,7 +492,7 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 	// turn sends the terminal-output-subscribe message down to the daemon and
 	// starts its PTY pump. Mirrors the process-output subscribe handler above.
 	addSub(b.nc.Subscribe(daemonSubject(terminalSubscribeSubject, userID, daemonID)+".*", func(msg *nats.Msg) {
-		_, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.subscribe")
+		ctx, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.terminal.subscribe")
 		defer span.End()
 		observability.NATSReceiveTotal.WithLabelValues("daemon.terminal.subscribe").Inc()
 
@@ -445,7 +504,7 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 		}
 		sessionID := parts[5]
 
-		b.startTerminalOutputForwarder(daemonCtx, userID, daemonID, sessionID)
+		b.startTerminalOutputForwarder(daemonCtx, ctx, userID, daemonID, sessionID)
 	}))
 
 	// -----------------------------------------------------------------------
@@ -532,9 +591,14 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 
 		// Off the callback goroutine: SendDaemonCommand blocks on the daemon
 		// round-trip. See handleAsync.
-		b.handleAsync("daemon.command", msg, func() {
+		b.handleAsync(daemonKey(userID, daemonID), "daemon.command", msg, func(reason string) {
 			span.End()
-			_ = msg.Respond([]byte(`{"success":false,"error_message":"daemon gateway overloaded: in-flight request budget exhausted","error_code":"` + ErrorCodeDaemonRoundTrip + `"}`))
+			errResp, _ := json.Marshal(map[string]any{
+				"success":       false,
+				"error_message": "daemon gateway overloaded: " + reason,
+				"error_code":    ErrorCodeDaemonRoundTrip,
+			})
+			_ = msg.Respond(errResp)
 		}, func() {
 			defer span.End()
 			b.respondDaemonCommand(ctx, msg, userID, daemonID, &req)
@@ -569,14 +633,14 @@ func (b *NATSToolBridge) OnDaemonConnected(userID, daemonID string) {
 
 		// Off the callback goroutine: SendToolRequestSync blocks for the whole
 		// tool execution (up to 600s). See handleAsync.
-		b.handleAsync("tools.request.sync", msg, func() {
+		b.handleAsync(daemonKey(userID, daemonID), "tools.request.sync", msg, func(reason string) {
 			span.End()
 			errResp, _ := json.Marshal(&ToolExecutionResponse{
 				RequestID:    request.RequestID,
 				Success:      false,
 				IsError:      true,
-				Content:      "Daemon gateway is overloaded; too many tool requests in flight.",
-				ErrorMessage: "in-flight request budget exhausted",
+				Content:      "The daemon gateway is overloaded and did not run this tool call: " + reason + ".",
+				ErrorMessage: "in-flight request budget exhausted: " + reason,
 				ErrorCode:    ErrorCodeDaemonRoundTrip,
 			})
 			_ = msg.Respond(errResp)
@@ -659,8 +723,8 @@ func (b *NATSToolBridge) respondDaemonCommand(ctx context.Context, msg *nats.Msg
 	// error reply in the same envelope format.
 	// The reply is its own span: a multi-MB reply is chunked, and its
 	// publish is part of the round trip the requester waits on.
-	_, replySpan := natsotel.StartProducerSpan(ctx, msg.Reply, "nats.reply daemon.command")
-	chunks, err := publishReply(b.nc, msg.Reply, respData)
+	replyCtx, replySpan := natsotel.StartProducerSpan(ctx, msg.Reply, "nats.reply daemon.command")
+	chunks, err := publishReply(replyCtx, b.nc, msg.Reply, respData)
 	replySpan.SetAttributes(
 		attribute.Int("messaging.message.body.size", len(respData)),
 		attribute.Int("reliant.nats.reply.chunks", chunks),
@@ -715,7 +779,7 @@ func (b *NATSToolBridge) respondToolRequestSync(ctx context.Context, msg *nats.M
 	// structured error, with Content set (not just ErrorMessage) because the
 	// LLM sees the tool result's Content — that's what lets the model react by
 	// narrowing its search.
-	chunks, err := publishReply(b.nc, msg.Reply, respData)
+	chunks, err := publishReply(ctx, b.nc, msg.Reply, respData)
 	switch {
 	case errors.Is(err, errReplyExceedsAbsoluteCap):
 		logging.ErrorContext(ctx, "[NATSToolBridge] Tool sync reply exceeds absolute reply cap",
@@ -921,13 +985,18 @@ func (b *NATSToolBridge) OnDaemonDisconnected(userID, daemonID string) {
 // Deferring the pump until a subscriber's interest chain is fully established is
 // the whole point of the terminal-output race fix — it mirrors the
 // process-output subscribe flow.
-func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx context.Context, userID, daemonID, sessionID string) {
+//
+// traceCtx is the subscribe request's span. It goes to the daemon with the
+// subscribe, and on the FIRST output message published, never on the rest:
+// the subscriber links that one message to it (recordStreamOpened), and a
+// trace context on every keystroke echo would be header bytes nobody reads.
+func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx, traceCtx context.Context, userID, daemonID, sessionID string) {
 	if sessionID == "" {
 		logging.WarnContext(userCtx, "[NATSToolBridge] Empty sessionID for terminal output forwarder", "userID", userID)
 		return
 	}
 
-	outputCh, unsub, err := b.mgr.SubscribeTerminalOutput(userID, daemonID, sessionID)
+	outputCh, unsub, err := b.subscribeTerminalOutput(traceCtx, userID, daemonID, sessionID)
 	if err != nil {
 		logging.WarnContext(userCtx, "[NATSToolBridge] Failed to subscribe to terminal output for forwarding",
 			"error", err, "userID", userID, "sessionID", sessionID)
@@ -940,6 +1009,7 @@ func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx context.Context, u
 
 	started := b.goTracked(func() {
 		defer unsub()
+		first := true
 		for {
 			select {
 			case <-userCtx.Done():
@@ -954,7 +1024,12 @@ func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx context.Context, u
 					logging.ErrorContext(userCtx, "[NATSToolBridge] Failed to marshal terminal output event", "error", err)
 					continue
 				}
-				if err := b.nc.Publish(subject, data); err != nil {
+				out := &nats.Msg{Subject: subject, Data: data}
+				if first {
+					injectTraceHeaders(traceCtx, out)
+					first = false
+				}
+				if err := b.nc.PublishMsg(out); err != nil {
 					logging.WarnContext(userCtx, "[NATSToolBridge] Failed to publish terminal output to NATS",
 						"error", err, "subject", subject)
 					return
@@ -971,8 +1046,9 @@ func (b *NATSToolBridge) startTerminalOutputForwarder(userCtx context.Context, u
 // startProcessOutputForwarder subscribes to local process output and publishes
 // events to NATS on daemon.process.output.{userID}.{processID}.
 // Note: process output subjects are NOT per-daemon — a processID is already unique.
-func (b *NATSToolBridge) startProcessOutputForwarder(userCtx context.Context, userID, daemonID, processID string, newOnly bool) {
-	outputCh, unsub, err := b.mgr.SubscribeProcessOutput(userID, daemonID, processID, newOnly)
+// traceCtx is the subscribe request's span, carried as startTerminalOutputForwarder's.
+func (b *NATSToolBridge) startProcessOutputForwarder(userCtx, traceCtx context.Context, userID, daemonID, processID string, newOnly bool) {
+	outputCh, unsub, err := b.subscribeProcessOutput(traceCtx, userID, daemonID, processID, newOnly)
 	if err != nil {
 		logging.WarnContext(userCtx, "[NATSToolBridge] Failed to subscribe to process output for forwarding",
 			"error", err, "userID", userID, "processID", processID)
@@ -985,6 +1061,7 @@ func (b *NATSToolBridge) startProcessOutputForwarder(userCtx context.Context, us
 
 	started := b.goTracked(func() {
 		defer unsub()
+		first := true
 		for {
 			select {
 			case <-userCtx.Done():
@@ -999,7 +1076,12 @@ func (b *NATSToolBridge) startProcessOutputForwarder(userCtx context.Context, us
 					logging.ErrorContext(userCtx, "[NATSToolBridge] Failed to marshal process output event", "error", err)
 					continue
 				}
-				if err := b.nc.Publish(subject, data); err != nil {
+				out := &nats.Msg{Subject: subject, Data: data}
+				if first {
+					injectTraceHeaders(traceCtx, out)
+					first = false
+				}
+				if err := b.nc.PublishMsg(out); err != nil {
 					logging.WarnContext(userCtx, "[NATSToolBridge] Failed to publish process output to NATS",
 						"error", err, "subject", subject)
 					return
@@ -1011,6 +1093,39 @@ func (b *NATSToolBridge) startProcessOutputForwarder(userCtx context.Context, us
 	if !started {
 		unsub() // the bridge is closing
 	}
+}
+
+// sendTerminalInput forwards terminal input to the daemon, with ctx's trace
+// context when the manager can carry it (DaemonStreamTraceSender).
+func (b *NATSToolBridge) sendTerminalInput(ctx context.Context, userID, daemonID, sessionID string, data []byte) error {
+	if t, ok := b.mgr.(DaemonStreamTraceSender); ok {
+		return t.SendTerminalInputContext(ctx, userID, daemonID, sessionID, data)
+	}
+	return b.mgr.SendTerminalInput(userID, daemonID, sessionID, data)
+}
+
+// sendTerminalResize is sendTerminalInput for a resize.
+func (b *NATSToolBridge) sendTerminalResize(ctx context.Context, userID, daemonID, sessionID string, cols, rows uint32) error {
+	if t, ok := b.mgr.(DaemonStreamTraceSender); ok {
+		return t.SendTerminalResizeContext(ctx, userID, daemonID, sessionID, cols, rows)
+	}
+	return b.mgr.SendTerminalResize(userID, daemonID, sessionID, cols, rows)
+}
+
+// subscribeTerminalOutput is sendTerminalInput for a terminal output subscribe.
+func (b *NATSToolBridge) subscribeTerminalOutput(ctx context.Context, userID, daemonID, sessionID string) (<-chan *TerminalOutputEvent, func(), error) {
+	if t, ok := b.mgr.(DaemonStreamTraceSender); ok {
+		return t.SubscribeTerminalOutputContext(ctx, userID, daemonID, sessionID)
+	}
+	return b.mgr.SubscribeTerminalOutput(userID, daemonID, sessionID)
+}
+
+// subscribeProcessOutput is sendTerminalInput for a process output subscribe.
+func (b *NATSToolBridge) subscribeProcessOutput(ctx context.Context, userID, daemonID, processID string, newOnly bool) (<-chan *ProcessOutputEvent, func(), error) {
+	if t, ok := b.mgr.(DaemonStreamTraceSender); ok {
+		return t.SubscribeProcessOutputContext(ctx, userID, daemonID, processID, newOnly)
+	}
+	return b.mgr.SubscribeProcessOutput(userID, daemonID, processID, newOnly)
 }
 
 // sanitizePendingSubjectToken mirrors control-plane's
@@ -1425,11 +1540,24 @@ func (b *NATSToolBridge) drainPendingCommands(ctx context.Context, userID, daemo
 				}
 			}
 			dispatchCtx, dispatchCancel := context.WithTimeout(ctx, dispatchTimeout)
+			// One trace per delivery, linked to the enqueue (whose context
+			// the message headers carry, when the enqueuer set it): a queued
+			// command runs long after, and maybe far from, the request that
+			// queued it, so it is not that request's child.
+			dispatchCtx, dispatchSpan := startLinkedConsumerSpan(trace.ContextWithSpanContext(dispatchCtx, trace.SpanContext{}),
+				msg.Subject(), msg.Headers(), "nats.handle daemon.pending")
+			dispatchSpan.SetAttributes(
+				attribute.String("reliant.daemon.id", daemonID),
+				attribute.String("reliant.daemon.command.type", envelope.CommandType),
+				attribute.String("reliant.daemon.command.request_id", envelope.RequestID),
+			)
 			// Pinned to the daemon whose queue this is. Dispatching by user
 			// would run it on the user's DEFAULT daemon, which prefers a
 			// local machine over a cloud one — so a clone queued for the
 			// cloud machine landed on the user's laptop.
 			_, err = b.mgr.SendDaemonCommandToDaemon(dispatchCtx, userID, daemonID, protoReq)
+			natsotel.RecordError(dispatchSpan, err)
+			dispatchSpan.End()
 			dispatchCancel()
 			if err != nil {
 				// Dispatch failed. This is often transient — the daemon may be

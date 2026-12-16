@@ -28,6 +28,7 @@ import { ProjectMark } from "../Layout/ProjectMark";
 import type { Project } from "../../hooks/project-queries";
 import {
   groupCheckoutLabel,
+  groupMemberCheckout,
   groupMembers,
   memberCheckout,
   projectCheckoutLabel,
@@ -81,7 +82,7 @@ export function scopeGroupRows(options: {
 }): ScopeGroupRow[] {
   const { groups, projects, installs, daemonId, noMachine } = options;
   return groups.map((group) => {
-    const members = groupMembers(group, projects).map((p) => ({ ...p, checkout: memberCheckout(installs, p, daemonId) }));
+    const members = groupMembers(group, projects).map((p) => ({ ...p, checkout: groupMemberCheckout(installs, p, daemonId) }));
     const label: CheckoutLabel = members.length > 11
       ? { text: "At most 11 projects per chat", tone: "muted", blocked: true }
       : noMachine

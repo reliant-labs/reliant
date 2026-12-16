@@ -75,7 +75,7 @@ func TestInitializeGitRepoDoesNotPolluteNestedRepos(t *testing.T) {
 
 	now := time.Now().UTC()
 	for _, name := range []string{"api", "web"} {
-		require.NoError(t, repo.CreateRepo(context.Background(), &core.Repo{
+		require.NoError(t, rowreads.Of(repo).CreateRepo(context.Background(), &core.Repo{
 			ID:           uuid.New().String(),
 			ProjectID:    projectID,
 			Name:         name,

@@ -45,9 +45,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// SetRepoForgeApps records the forge apps a daemon found in a repo. Run it in
-// a transaction: it locks the repo's row first, so two reports for one repo
-// apply one after the other, and a repo deleted meanwhile is a no-op.
+// SetRepoForgeApps records the forge apps a daemon found in a repo. It runs in
+// a READ COMMITTED transaction (joining one ctx already carries): it locks the
+// repo's row first, so two reports for one repo apply one after the other, and
+// a repo deleted meanwhile is a no-op.
 //
 // complete (the daemon's walk covered the whole repo) makes apps the repo's
 // whole set: rows at other subpaths are deleted and repos.forge_apps_scanned_at
@@ -55,6 +56,15 @@ import (
 // what it did not reach may still be there. An app whose name did not change
 // is not rewritten, so a repeated report writes only the stamp.
 func SetRepoForgeApps(ctx context.Context, db orm.Context, repoID string, apps []core.RepoForgeApp, complete bool) error {
+	// ReadCommitted: the repo's row lock, taken first, is what serializes
+	// two reports for one repo.
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		return setRepoForgeApps(ctx, db, repoID, apps, complete)
+	})
+}
+
+// setRepoForgeApps is SetRepoForgeApps' body, inside its transaction.
+func setRepoForgeApps(ctx context.Context, db orm.Context, repoID string, apps []core.RepoForgeApp, complete bool) error {
 	var locked []string
 	if err := db.Bun().NewRaw(`SELECT id FROM repos WHERE id = ?0 FOR UPDATE`, repoID).Scan(ctx, &locked); err != nil {
 		return fmt.Errorf("lock repo: %w", err)

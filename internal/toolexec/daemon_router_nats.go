@@ -81,6 +81,11 @@ type NATSDaemonRouter struct {
 	// or background for it reaches THAT daemon rather than the user's default.
 	inflight inflightDaemons
 
+	// drops is when gateways dropped daemons' streams (WithStreamDropWatch);
+	// nil without it. A call waiting for a dropped daemon counts its grace
+	// from the drop (rideOutDisconnect).
+	drops *streamDrops
+
 	// jsOnce lazily initializes the JetStream context the first time
 	// EnqueueDaemonCommand is called. JetStream is only used for the
 	// pending-commands stream — the rest of the router is core NATS only,
@@ -107,6 +112,19 @@ type NATSRouterOption func(*NATSDaemonRouter)
 func WithDatabase(repo DaemonRecords) NATSRouterOption {
 	return func(r *NATSDaemonRouter) {
 		r.db = repo
+	}
+}
+
+// WithStreamDropWatch makes the router listen for gateways dropping daemon
+// streams (daemonwire.EventDisconnected), so a call that finds its daemon away
+// waits DaemonReconnectGrace from the drop as well as from when the daemon was
+// last heard (streamDrops). It needs the subscribe grant on
+// daemon.v1.state.*.disconnected; until the broker gives it, the router asks
+// again in the background and waits as it did without the option.
+func WithStreamDropWatch() NATSRouterOption {
+	return func(r *NATSDaemonRouter) {
+		r.drops = newStreamDrops()
+		r.drops.start(r.nc)
 	}
 }
 
@@ -1858,7 +1876,16 @@ func (r *NATSDaemonRouter) SubscribeTerminalOutput(ctx context.Context, userID s
 	// after terminalOutputSendTimeout ends the session (TerminalOutputQueue);
 	// so does a subscription that NATS itself had to drop messages from as a
 	// slow consumer, the one loss the queue cannot see.
+	//
+	// opened is set once the first message carrying the gateway's trace
+	// context is recorded (recordStreamOpened): one span per session, linked
+	// to the gateway's forwarder, never one per chunk. The callback runs on
+	// this subscription's one goroutine, so it needs no lock.
+	opened := false
 	sub, err := r.nc.Subscribe(subject, func(msg *nats.Msg) {
+		if !opened {
+			opened = recordStreamOpened(ctx, msg, "nats.receive daemon.terminal.output")
+		}
 		if dropped, _ := msg.Sub.Dropped(); dropped > 0 {
 			r.terminalOutputOverflowed(ctx, msg.Sub, "nats", userID, sessionID, "dropped", dropped)
 			queue.Fail()
@@ -1946,7 +1973,13 @@ func (r *NATSDaemonRouter) SubscribeProcessOutput(ctx context.Context, userID st
 	ch := make(chan *ProcessOutputEvent, 128)
 	subject = processOutputSubject + "." + userID + "." + processID
 
+	// One span per subscription, on its first traced message, as for
+	// terminal output.
+	opened := false
 	sub, err := r.nc.Subscribe(subject, func(msg *nats.Msg) {
+		if !opened {
+			opened = recordStreamOpened(ctx, msg, "nats.receive daemon.process.output")
+		}
 		var evt ProcessOutputEvent
 		if err := json.Unmarshal(msg.Data, &evt); err != nil {
 			return
@@ -1967,6 +2000,9 @@ func (r *NATSDaemonRouter) SubscribeProcessOutput(ctx context.Context, userID st
 }
 
 func (r *NATSDaemonRouter) Close() error {
+	if r.drops != nil {
+		r.drops.stop()
+	}
 	return nil
 }
 
@@ -2038,7 +2074,14 @@ func (r *NATSDaemonRouter) EnqueueDaemonCommand(ctx context.Context, userID, com
 		// control-plane's natsio.SanitizeSubject. A raw daemonID with a '.',
 		// '>', '*' or ' ' would publish to a subject the consumer never matches.
 		subject := pendingSubjectPrefix + sanitizePendingSubjectToken(d.ID)
-		if _, pubErr := js.Publish(ctx, subject, envelope); pubErr != nil {
+		// The enqueuer's trace context rides the message headers, which
+		// JetStream stores with it, so the delivery — maybe much later, on
+		// another gateway — links back to this enqueue. Headers rather than
+		// an envelope field: an older gateway ignores them, and the
+		// envelope's JSON stays the contract control-plane also writes.
+		msg := &nats.Msg{Subject: subject, Data: envelope}
+		injectTraceHeaders(ctx, msg)
+		if _, pubErr := js.PublishMsg(ctx, msg); pubErr != nil {
 			logging.WarnContext(ctx, "EnqueueDaemonCommand: JetStream publish failed",
 				"userID", userID, "daemonID", d.ID, "subject", subject,
 				"commandType", commandType, "error", pubErr)

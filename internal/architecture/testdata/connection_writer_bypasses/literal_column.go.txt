@@ -1,0 +1,12 @@
+package fixture
+
+import "context"
+
+func setColumns(ctx context.Context, db DB, id string) error {
+	_, err := db.Bun().NewUpdate().Table("connections").Column("access_mode").Where("id = ?", id).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = db.Bun().NewUpdate().Table("connections").Column("allowed_hosts").Where("id = ?", id).Exec(ctx)
+	return err
+}

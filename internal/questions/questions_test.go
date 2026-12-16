@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 type fakeStore struct {
@@ -67,6 +68,19 @@ func (f *fakeStore) WithdrawPendingAsyncQuestion(_ context.Context, id string, _
 	return true, nil
 }
 
+func (f *fakeStore) ListPendingQuestionsInThreadSubtree(context.Context, string, string) ([]store.SubtreeQuestion, error) {
+	return nil, nil
+}
+
+func (f *fakeStore) WithdrawAsyncQuestion(context.Context, string, string, string, string) (store.WithdrawOutcome, *store.ClosedQuestion, error) {
+	return store.WithdrawNotFound, nil, nil
+}
+
+// newService is New with no chat reads: only a subtree withdrawal reads one.
+func newService(s Store, activity ChatActivity, updates Updates) *Service {
+	return New(s, nil, activity, updates)
+}
+
 type fakeUpdates struct {
 	updates []core.QuestionUpdate
 	err     error
@@ -75,6 +89,10 @@ type fakeUpdates struct {
 func (f *fakeUpdates) EmitQuestionUpdate(_ context.Context, _ string, u core.QuestionUpdate) error {
 	f.updates = append(f.updates, u)
 	return f.err
+}
+
+func (f *fakeUpdates) EmitUserRefetch(context.Context, string, core.RefetchType, core.RefetchOpts) error {
+	return nil
 }
 
 type fakeActivity struct{ chats []string }
@@ -89,7 +107,7 @@ func (a *fakeActivity) EmitChatActivityIfChanged(_ context.Context, chatID strin
 func TestCreateQuestion_AnnouncesTheChatOnce(t *testing.T) {
 	t.Parallel()
 	st, act := &fakeStore{}, &fakeActivity{}
-	err := New(st, act, &fakeUpdates{}).CreateQuestion(context.Background(), &db.Question{ID: "q1", ChatID: "chat-1"})
+	err := newService(st, act, &fakeUpdates{}).CreateQuestion(context.Background(), &db.Question{ID: "q1", ChatID: "chat-1"})
 	require.NoError(t, err)
 	assert.Len(t, st.inserted, 1)
 	assert.Equal(t, []string{"chat-1"}, act.chats)
@@ -99,14 +117,14 @@ func TestCreateQuestion_AnnouncesTheChatOnce(t *testing.T) {
 func TestCreateQuestion_AFailedWriteAnnouncesNothing(t *testing.T) {
 	t.Parallel()
 	act := &fakeActivity{}
-	err := New(&fakeStore{insertErr: errors.New("boom")}, act, &fakeUpdates{}).CreateQuestion(context.Background(), &db.Question{ID: "q1", ChatID: "chat-1"})
+	err := newService(&fakeStore{insertErr: errors.New("boom")}, act, &fakeUpdates{}).CreateQuestion(context.Background(), &db.Question{ID: "q1", ChatID: "chat-1"})
 	require.Error(t, err)
 	assert.Empty(t, act.chats)
 }
 
 func TestCreateQuestion_RefusesAnEmptyOrNilQuestion(t *testing.T) {
 	t.Parallel()
-	svc := New(&fakeStore{}, &fakeActivity{}, &fakeUpdates{})
+	svc := newService(&fakeStore{}, &fakeActivity{}, &fakeUpdates{})
 	require.Error(t, svc.CreateQuestion(context.Background(), nil))
 	require.Error(t, svc.CreateQuestion(context.Background(), &db.Question{ChatID: "c"}))
 }
@@ -116,7 +134,7 @@ func TestResolveQuestion_AnnouncesTheQuestionsChat(t *testing.T) {
 	t.Parallel()
 	st := &fakeStore{byID: map[string]*db.Question{"q1": {ID: "q1", ChatID: "chat-1"}}}
 	act := &fakeActivity{}
-	require.NoError(t, New(st, act, &fakeUpdates{}).ResolveQuestion(context.Background(), "q1", nil))
+	require.NoError(t, newService(st, act, &fakeUpdates{}).ResolveQuestion(context.Background(), "q1", nil))
 	assert.Equal(t, []string{"q1"}, st.resolved)
 	assert.Equal(t, []string{"chat-1"}, act.chats)
 }
@@ -126,14 +144,14 @@ func TestResolveQuestion_AnnouncesTheQuestionsChat(t *testing.T) {
 func TestResolveQuestion_OnlyTheResolveCanFail(t *testing.T) {
 	t.Parallel()
 	act := &fakeActivity{}
-	require.NoError(t, New(&fakeStore{getErr: errors.New("read failed")}, act, &fakeUpdates{}).ResolveQuestion(context.Background(), "q1", nil))
+	require.NoError(t, newService(&fakeStore{getErr: errors.New("read failed")}, act, &fakeUpdates{}).ResolveQuestion(context.Background(), "q1", nil))
 	assert.Empty(t, act.chats, "no chat known, nothing announced")
 
 	act = &fakeActivity{}
-	require.Error(t, New(&fakeStore{resolveErr: errors.New("boom")}, act, &fakeUpdates{}).ResolveQuestion(context.Background(), "q1", nil))
+	require.Error(t, newService(&fakeStore{resolveErr: errors.New("boom")}, act, &fakeUpdates{}).ResolveQuestion(context.Background(), "q1", nil))
 	assert.Empty(t, act.chats)
 
-	require.Error(t, New(&fakeStore{}, &fakeActivity{}, &fakeUpdates{}).ResolveQuestion(context.Background(), "", nil))
+	require.Error(t, newService(&fakeStore{}, &fakeActivity{}, &fakeUpdates{}).ResolveQuestion(context.Background(), "", nil))
 }
 
 // A created question is on its chat's feed as pending, with what the card
@@ -144,10 +162,10 @@ func TestCreateQuestion_PutsThePendingQuestionOnTheFeed(t *testing.T) {
 	meta, call := `{"q":1}`, "toolu_1"
 	feed := &fakeUpdates{}
 	q := &db.Question{ID: "q1", ChatID: "chat-1", WorkflowID: "wf", ThreadID: "th", StepID: "st", Metadata: &meta, ToolCallID: &call, Async: true}
-	require.NoError(t, New(&fakeStore{}, &fakeActivity{}, feed).CreateQuestion(context.Background(), q))
+	require.NoError(t, newService(&fakeStore{}, &fakeActivity{}, feed).CreateQuestion(context.Background(), q))
 	require.Equal(t, []core.QuestionUpdate{{QuestionID: "q1", ChatID: "chat-1", WorkflowID: "wf", ThreadID: "th", StepID: "st", Status: "pending", Metadata: meta, Async: true, ToolCallID: call}}, feed.updates)
 
-	err := New(&fakeStore{}, &fakeActivity{}, &fakeUpdates{err: errors.New("feed down")}).CreateQuestion(context.Background(), q)
+	err := newService(&fakeStore{}, &fakeActivity{}, &fakeUpdates{err: errors.New("feed down")}).CreateQuestion(context.Background(), q)
 	require.ErrorContains(t, err, "feed down")
 }
 
@@ -159,10 +177,10 @@ func TestResolveQuestion_PutsTheResolvedQuestionOnTheFeed(t *testing.T) {
 	call := "toolu_1"
 	st := &fakeStore{byID: map[string]*db.Question{"q1": {ID: "q1", ChatID: "chat-1", ThreadID: "th", Async: true, ToolCallID: &call}}}
 	feed := &fakeUpdates{}
-	require.NoError(t, New(st, &fakeActivity{}, feed).ResolveQuestion(context.Background(), "q1", nil))
+	require.NoError(t, newService(st, &fakeActivity{}, feed).ResolveQuestion(context.Background(), "q1", nil))
 	require.Equal(t, []core.QuestionUpdate{{QuestionID: "q1", ChatID: "chat-1", ThreadID: "th", Status: "resolved", Async: true, ToolCallID: call}}, feed.updates)
 
-	require.NoError(t, New(st, &fakeActivity{}, &fakeUpdates{err: errors.New("feed down")}).ResolveQuestion(context.Background(), "q1", nil))
+	require.NoError(t, newService(st, &fakeActivity{}, &fakeUpdates{err: errors.New("feed down")}).ResolveQuestion(context.Background(), "q1", nil))
 }
 
 // An answer to a pending question is recorded with who gave it and goes on
@@ -171,7 +189,7 @@ func TestResolveQuestion_PutsTheResolvedQuestionOnTheFeed(t *testing.T) {
 func TestAnswerQuestion_RecordsOnlyAPendingQuestion(t *testing.T) {
 	st := &fakeStore{byID: map[string]*db.Question{"q1": {ID: "q1", ChatID: "chat-1"}}}
 	up := &fakeUpdates{}
-	ok, err := New(st, &fakeActivity{}, up).AnswerQuestion(context.Background(), "q1", nil, "user-1")
+	ok, err := newService(st, &fakeActivity{}, up).AnswerQuestion(context.Background(), "q1", nil, "user-1")
 	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, "user-1", st.answeredBy)
@@ -179,7 +197,7 @@ func TestAnswerQuestion_RecordsOnlyAPendingQuestion(t *testing.T) {
 	assert.Equal(t, "resolved", up.updates[0].Status)
 
 	st, up = &fakeStore{notPending: true}, &fakeUpdates{}
-	ok, err = New(st, &fakeActivity{}, up).AnswerQuestion(context.Background(), "q1", nil, "user-1")
+	ok, err = newService(st, &fakeActivity{}, up).AnswerQuestion(context.Background(), "q1", nil, "user-1")
 	require.NoError(t, err)
 	assert.False(t, ok)
 	assert.Empty(t, up.updates)
@@ -189,7 +207,7 @@ func TestAnswerQuestion_RecordsOnlyAPendingQuestion(t *testing.T) {
 func TestWithdrawQuestion_AnnouncesTheReason(t *testing.T) {
 	st := &fakeStore{byID: map[string]*db.Question{"q1": {ID: "q1", ChatID: "chat-1", Async: true}}}
 	up := &fakeUpdates{}
-	ok, err := New(st, &fakeActivity{}, up).WithdrawQuestion(context.Background(), "q1", "moot")
+	ok, err := newService(st, &fakeActivity{}, up).WithdrawQuestion(context.Background(), "q1", "moot")
 	require.NoError(t, err)
 	assert.True(t, ok)
 	require.Len(t, up.updates, 1)

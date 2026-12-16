@@ -3916,7 +3916,7 @@ List the phone numbers the account owns, with what each can do (sms, mms, voice)
 Wait for this run's machine to reconnect, then return so you can retry.
 
 WHEN TO USE:
-A machine tool (shell, view, edit, ...) just failed because the machine this run works on is not connected. Do NOT end your turn over it, and do NOT retry the failed call in a loop — call wait_for_machine once, then retry the call that failed.
+A machine tool (shell, view, edit, ...) just failed because the machine this run works on is not connected, or because the machine is finishing a clean-up of this run's workspace (the refusal says to call wait_for_machine). Do NOT end your turn over it, and do NOT retry the failed call in a loop — call wait_for_machine once, then retry the call that failed.
 
 WHEN NOT TO USE:
 - The tool failed for some other reason (bad arguments, a command that exited non-zero). Only a machine that is not connected is worth waiting on.

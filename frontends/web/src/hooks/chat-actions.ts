@@ -147,6 +147,7 @@ export async function startChat(request: StartChatRequest & { builder_test?: boo
   const response = await client.startChat({
     chatId: request.chat_id,
     projectId: request.project_id,
+    generalChat: request.general_chat,
     messages: request.messages.map((m) => ({ role: m.role, content: m.content, displayStyle: m.display_style })),
     title: request.title,
     worktreeId: request.worktree_id,

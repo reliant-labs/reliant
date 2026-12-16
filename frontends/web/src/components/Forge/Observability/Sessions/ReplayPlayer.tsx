@@ -44,7 +44,7 @@
  * pins that against the real Replayer.
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, EyeOff, FastForward, Pause, Play, RefreshCw, Video } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
@@ -62,9 +62,9 @@ import { RRWEB_FULL_SNAPSHOT, type RrwebEvent, type RumScope, type SessionSummar
 import { cn } from "@/lib/utils";
 
 import { formatDuration } from "../format";
-import { ReplayFeed, type ReplayFeedState } from "./replayFeed";
+import { REPLAY_IDLE_POLLS, REPLAY_POLL_MS, ReplayFeed, type ReplayFeedState } from "./replayFeed";
 import { confineReplayDocument, FULL_SNAPSHOT_REBUILT } from "./replayConfinement";
-import { formatOffset, noteReplayUnplayable, PARTIAL_GAP_MS, recordingStart } from "./sessionModel";
+import { formatOffset, LATE_START_MS, noteReplayUnplayable, PARTIAL_GAP_MS, recordingStart, SESSION_LENGTH_HINT, sessionSpanMs, type RecordingSpan } from "./sessionModel";
 import { SEGMENTED, segmentTone, toggleTone } from "../../controlStyles";
 
 /** The slice of rrweb's Replayer this player drives. */
@@ -139,6 +139,8 @@ export interface ReplayPlayerProps {
   markers?: readonly TimelineEntry[];
   /** The playhead (epoch ms), as it moves. */
   onTime?: (atMs: number) => void;
+  /** What of the session the recording covers, as its pages arrive; null while nothing is playable. */
+  onRecording?: (span: RecordingSpan | null) => void;
   /** Test seam: the Replayer to construct. */
   loadReplayer?: () => Promise<ReplayerCtor>;
   pageBytes?: number;
@@ -149,6 +151,13 @@ export interface ReplayPlayerProps {
 interface Meta {
   startTime: number;
   endTime: number;
+}
+
+/** The recording's length as far as it is known: `4.2s`, `1m 5s so far` (live), `at least 2m` (pages remain). */
+export function recordedLength(span: RecordingSpan, phase: ReplayFeedState["phase"] | undefined): string {
+  const length = formatDuration(Math.max(0, span.endMs - span.startMs));
+  if (span.complete) return length;
+  return phase === "live" ? `${length} so far` : `at least ${length}`;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -346,6 +355,19 @@ export function ReplayPlayer(props: ReplayPlayerProps) {
     if (quota.kind === "ok" && quotaOf(feedRef.current?.snapshot.error)) feedRef.current?.retry();
   }, [quota]);
 
+  // What the recording covers, for the timeline beside the player. Keyed on
+  // the numbers: the playhead's tick replaces `meta` with an equal copy.
+  const recordedFrom = meta?.startTime;
+  const recordedTo = meta?.endTime;
+  const recordedAll = feed?.phase === "complete";
+  const recording = useMemo<RecordingSpan | null>(
+    () => (ready && recordedFrom !== undefined && recordedTo !== undefined ? { startMs: recordedFrom, endMs: recordedTo, complete: recordedAll } : null),
+    [ready, recordedFrom, recordedTo, recordedAll]
+  );
+  useEffect(() => {
+    argsRef.current.props.onRecording?.(recording);
+  }, [recording]);
+
   // Every recorded event has arrived and they cannot be played: the list
   // should stop offering this session as a replay.
   useEffect(() => {
@@ -440,6 +462,8 @@ export function ReplayPlayer(props: ReplayPlayerProps) {
   const spanEnd = feed?.hasMore ? Math.max(loadedEnd, session.endedMs) : loadedEnd;
   const span = Math.max(1, spanEnd - startMs);
   const partialGap = feed?.phase === "complete" && meta ? session.endedMs - meta.endTime : 0;
+  // Known from the first page on: where the recording starts never moves.
+  const lateStart = meta && session.startedMs > 0 ? meta.startTime - session.startedMs : 0;
 
   const blocking = !ready ? blockingState(feed, loadError, session) : null;
 
@@ -447,6 +471,15 @@ export function ReplayPlayer(props: ReplayPlayerProps) {
     <div className="space-y-2" data-testid="replay-player" data-state={ready ? "ready" : (blocking?.id ?? "loading")} data-phase={feed?.phase ?? "loading"}>
       {ready && <ObsAsOf updatedAt={feed?.lastMs ?? undefined} />}
       <div className="flex flex-wrap items-center gap-2">
+        {recording && (
+          <span
+            className="text-xs tabular-nums text-ink-muted"
+            title={`Session: ${SESSION_LENGTH_HINT} Recorded: from the recording's first page snapshot to its last event.`}
+            data-testid="replay-length"
+          >
+            Session {formatDuration(sessionSpanMs(session))} · recorded <span className="text-ink">{recordedLength(recording, feed?.phase)}</span>
+          </span>
+        )}
         <Tag
           icon={<EyeOff />}
           title="Text and inputs were masked, and media blocked, in the browser before upload. The original content was never recorded and cannot be revealed."
@@ -531,7 +564,7 @@ export function ReplayPlayer(props: ReplayPlayerProps) {
         </>
       )}
 
-      {ready && <Notices feed={feed} partialGap={partialGap} pendingSeek={pendingSeek} onRetry={retry} />}
+      {ready && <Notices feed={feed} lateStart={lateStart} partialGap={partialGap} pendingSeek={pendingSeek} onRetry={retry} />}
     </div>
   );
 }
@@ -646,7 +679,7 @@ function blockingState(feed: ReplayFeedState | null, loadError: unknown, session
       node: () => (
         <StateNote icon={<Video className="h-4 w-4" />} title="Nothing of this recording was kept" testId="replay-empty">
           {session.hasReplay
-            ? "The session was recorded, but none of its events are left: they are past the environment's replay retention, or were never uploaded."
+            ? "The session was recorded, but none of its events are here: its first upload — the page snapshot playback starts from — never finished (the tab most likely closed while it was being sent), or the events are past the environment's replay retention."
             : "This session was not recorded."}
         </StateNote>
       ),
@@ -660,7 +693,10 @@ function blockingState(feed: ReplayFeedState | null, loadError: unknown, session
         <StateNote icon={<Video className="h-4 w-4" />} title="Waiting for a full page snapshot" testId="replay-waiting-snapshot">
           {feed.hasFullSnapshot
             ? "A full snapshot of the page has arrived, but nothing recorded after it yet."
-            : `${feed.events} events have arrived, but none is a full snapshot of the page yet, which playback starts from.`}
+            : `${feed.events} event${feed.events === 1 ? " has" : "s have"} arrived, but no full snapshot of the page yet, which playback starts from.`}
+          {feed.phase === "live" &&
+            !feed.hasFullSnapshot &&
+            ` If the tab closed while the snapshot was uploading, it never will: the player stops waiting after ${formatDuration(REPLAY_POLL_MS * REPLAY_IDLE_POLLS)} with nothing new.`}
         </StateNote>
       ),
     };
@@ -668,10 +704,14 @@ function blockingState(feed: ReplayFeedState | null, loadError: unknown, session
   return {
     id: "incomplete",
     node: () => (
-      <StateNote icon={<AlertTriangle className="h-4 w-4" />} title="This recording is incomplete and can't be played" testId="replay-incomplete">
+      <StateNote
+        icon={<AlertTriangle className="h-4 w-4" />}
+        title={feed.hasFullSnapshot ? "This recording is incomplete and can't be played" : "This recording's page snapshot never finished uploading"}
+        testId="replay-incomplete"
+      >
         {feed.hasFullSnapshot
           ? "It holds a single snapshot of the page and nothing recorded after it, so there is nothing to play."
-          : `It holds ${feed.events} event${feed.events === 1 ? "" : "s"} but no full snapshot of the page, which playback needs to start from: the upload that carried it was lost or dropped.`}{" "}
+          : `It holds ${feed.events} event${feed.events === 1 ? "" : "s"} but no full snapshot of the page, which playback needs to start from. The snapshot is a recording's largest upload, and it never arrived whole: the tab most likely closed while it was being sent.`}{" "}
         The timeline still shows what happened.
       </StateNote>
     ),
@@ -697,7 +737,19 @@ function StateNote({ icon, title, testId, onRetry, children }: { icon: ReactNode
   );
 }
 
-function Notices({ feed, partialGap, pendingSeek, onRetry }: { feed: ReplayFeedState | null; partialGap: number; pendingSeek: number | null; onRetry: () => void }) {
+function Notices({
+  feed,
+  lateStart,
+  partialGap,
+  pendingSeek,
+  onRetry,
+}: {
+  feed: ReplayFeedState | null;
+  lateStart: number;
+  partialGap: number;
+  pendingSeek: number | null;
+  onRetry: () => void;
+}) {
   if (!feed) return null;
   const notes: { id: string; tone?: "error"; text: ReactNode; action?: ReactNode }[] = [];
   if (pendingSeek !== null) notes.push({ id: "seeking", text: "Loading the recording up to that moment…" });
@@ -717,6 +769,12 @@ function Notices({ feed, partialGap, pendingSeek, onRetry }: { feed: ReplayFeedS
     notes.push({
       id: "live",
       text: "Following a live session: new events are added as each upload completes. An event still being uploaded is held back until it is whole.",
+    });
+  }
+  if (lateStart > LATE_START_MS) {
+    notes.push({
+      id: "late-start",
+      text: `The recording starts ${formatDuration(lateStart)} after the session began. Recording begins only on a page load sampled for replay, once that page has loaded, so what the session did before it — on earlier pages or in other tabs — was not recorded. The timeline still lists what happened then.`,
     });
   }
   if (partialGap > PARTIAL_GAP_MS) {

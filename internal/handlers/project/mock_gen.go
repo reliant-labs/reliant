@@ -1666,6 +1666,83 @@ func (m *MockRepository) UpdateSettingCalls() []MockRepositoryUpdateSettingCall 
 // Compile-time check.
 var _ Repository = (*MockRepository)(nil)
 
+// forge:section MockHostedAppLinks
+// forge:hash=6e429e0e604bdc8fd6698ed8d794c78659bb55ee4adf57bb915e5f57ae87c288
+
+// MockHostedAppLinks is a test mock for the HostedAppLinks interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockHostedAppLinks.<Method>Func not set" error.
+type MockHostedAppLinks struct {
+	contractkit.Recorder
+	ListProjectHostedAppLinksFunc  func(context.Context, []string) ([]core.ProjectHostedAppLink, error)
+	ListProjectsCreatedForAppsFunc func(context.Context, []string) ([]string, error)
+}
+
+// ListProjectHostedAppLinks records the call and delegates to ListProjectHostedAppLinksFunc when set.
+func (m *MockHostedAppLinks) ListProjectHostedAppLinks(ctx context.Context, projectIDs []string) ([]core.ProjectHostedAppLink, error) {
+	m.Recorder.Record("ListProjectHostedAppLinks", ctx, projectIDs)
+	if m.ListProjectHostedAppLinksFunc != nil {
+		return m.ListProjectHostedAppLinksFunc(ctx, projectIDs)
+	}
+	return nil, contractkit.MockNotSet("MockHostedAppLinks", "ListProjectHostedAppLinks")
+}
+
+// ListProjectsCreatedForApps records the call and delegates to ListProjectsCreatedForAppsFunc when set.
+func (m *MockHostedAppLinks) ListProjectsCreatedForApps(ctx context.Context, projectIDs []string) ([]string, error) {
+	m.Recorder.Record("ListProjectsCreatedForApps", ctx, projectIDs)
+	if m.ListProjectsCreatedForAppsFunc != nil {
+		return m.ListProjectsCreatedForAppsFunc(ctx, projectIDs)
+	}
+	return nil, contractkit.MockNotSet("MockHostedAppLinks", "ListProjectsCreatedForApps")
+}
+
+// MockHostedAppLinksListProjectHostedAppLinksCall is one recorded call of MockHostedAppLinks.ListProjectHostedAppLinks, one
+// field per parameter.
+type MockHostedAppLinksListProjectHostedAppLinksCall struct {
+	Ctx        context.Context
+	ProjectIDs []string
+}
+
+// ListProjectHostedAppLinksCalls returns every recorded ListProjectHostedAppLinks call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListProjectHostedAppLinks").
+func (m *MockHostedAppLinks) ListProjectHostedAppLinksCalls() []MockHostedAppLinksListProjectHostedAppLinksCall {
+	var out []MockHostedAppLinksListProjectHostedAppLinksCall
+	for _, c := range m.Recorder.Calls("ListProjectHostedAppLinks") {
+		var r MockHostedAppLinksListProjectHostedAppLinksCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ProjectIDs, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockHostedAppLinksListProjectsCreatedForAppsCall is one recorded call of MockHostedAppLinks.ListProjectsCreatedForApps, one
+// field per parameter.
+type MockHostedAppLinksListProjectsCreatedForAppsCall struct {
+	Ctx        context.Context
+	ProjectIDs []string
+}
+
+// ListProjectsCreatedForAppsCalls returns every recorded ListProjectsCreatedForApps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListProjectsCreatedForApps").
+func (m *MockHostedAppLinks) ListProjectsCreatedForAppsCalls() []MockHostedAppLinksListProjectsCreatedForAppsCall {
+	var out []MockHostedAppLinksListProjectsCreatedForAppsCall
+	for _, c := range m.Recorder.Calls("ListProjectsCreatedForApps") {
+		var r MockHostedAppLinksListProjectsCreatedForAppsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ProjectIDs, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ HostedAppLinks = (*MockHostedAppLinks)(nil)
+
 // forge:section MockProjectConfigs
 // forge:hash=3cb7f1100c3fe33b8a1bc9b29c531bf83cb3e88fb3ad0f17b25a74db7f56696f
 
