@@ -13,6 +13,41 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.60.0" description="December 16, 2026">
+### 3 new features, 12 fixes and 4 other changes
+
+Every pull request merged since v1.59.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **integrations: workflow-only github ref.create and content.put, scoped to the activation's repo; blog-pr-publisher seed** [#4432](https://github.com/reliant-labs/reliant/pull/4432)
+- **connections: one-click Reliant Cloud connection — Reliant mints the vuln:read token, revokes it on delete** [#4512](https://github.com/reliant-labs/reliant/pull/4512)
+- **trigger: bind an activation to a machine pool with trigger activate --machine-pool** [#4546](https://github.com/reliant-labs/reliant/pull/4546)
+
+#### Changed
+
+- **db: ListChatProjects, AttachChatProject and the tool-call emitters leave the facade; callers use the chat-project store and db.EmitToolCall*Update** [#4549](https://github.com/reliant-labs/reliant/pull/4549)
+- **hosting: reliability, regions, data residency and backups; hosted cron is live** [#4519](https://github.com/reliant-labs/reliant/pull/4519)
+- **db: ListPendingQuestionsInThreadSubtree and WithdrawAsyncQuestion leave the facade; the question tools call questions.Service** [#4516](https://github.com/reliant-labs/reliant/pull/4516)
+- **db: DetachChatProject and CopyChatProjects leave the facade; the move and the branch use Deps.ChatProjects** [#4555](https://github.com/reliant-labs/reliant/pull/4555)
+
+#### Fixed
+
+- **auth: one procedure→scope table for every rpc, and an API key is signed out only when the api-server rejects it** [#4588](https://github.com/reliant-labs/reliant/pull/4588)
+- **rc: test pools wait out a full shared pgtest server; regenerate stale store contract** [#4593](https://github.com/reliant-labs/reliant/pull/4593)
+- **chat: a message, answer or approval into a running chat refreshes the run's sign-in, so tools that act as the user keep working** [#4592](https://github.com/reliant-labs/reliant/pull/4592)
+- **daemon: restarts read as restarting, drains keep reads working, agents opt in to pausing other chats** [#4501](https://github.com/reliant-labs/reliant/pull/4501)
+- **web: render markdown in questions (inbox and chat)** [#4554](https://github.com/reliant-labs/reliant/pull/4554)
+- **auth: CreateReliantTokenConnection gets its procedure-scope row (ScopeReliantAPI)** [#4597](https://github.com/reliant-labs/reliant/pull/4597)
+- **integrations: block executable GitHub paths and attribute repository writes** [#4594](https://github.com/reliant-labs/reliant/pull/4594)
+- **workflow: a run step dispatched again reattaches to the command it may have left running instead of running it twice** [#4586](https://github.com/reliant-labs/reliant/pull/4586)
+- **projects: deleting a project keeps an app it owns that another live project still names** [#4579](https://github.com/reliant-labs/reliant/pull/4579)
+- **merge-gate: honour go-test-budgets.txt in the merge gate's Go lane** [#4568](https://github.com/reliant-labs/reliant/pull/4568)
+- **daemon: machines stay usable under load — gateway stream handoff, in-flight budget share, scoped ensure admission, reconnect grace, sweep budget, memory reservation, shell_wait runtime** [#4510](https://github.com/reliant-labs/reliant/pull/4510)
+- **release-gate: a scenario cut off by its wall-clock budget with no loop spinning is rerun once, like a timeout** [#4513](https://github.com/reliant-labs/reliant/pull/4513)
+
+</Update>
+
 <Update label="v1.57.0" description="December 12, 2026">
 ### 5 new features, 4 fixes and 2 other changes
 
