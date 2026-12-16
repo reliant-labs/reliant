@@ -19,6 +19,10 @@
  *               the project selector
  *   Tags        every tag with its count: the projects carrying it
  *
+ * A group or project with chats waiting on the person carries the sidebar's
+ * needs-you dot; a group chat counts toward its group, never its primary
+ * project (hooks/useNeedsYouCounts).
+ *
  * Keys (the Switch Project shortcut opens it): type to search (every project, folded or not); ↑ ↓ move; ↵ opens;
  * ⇧↵ on a project adds it to the projects in view; ⌫ in an empty search zooms
  * out a level; Escape closes.
@@ -35,6 +39,7 @@ import { useObsReadOnly } from "@/components/Forge/Observability/obsReadOnly";
 import { useModalDialog } from "@/components/forge-ui/modal";
 import { ADD_PROJECT_LABEL } from "@/components/Projects/projectCopy";
 import { useProjectTagCounts } from "@/hooks/project-group-queries";
+import { useNeedsYouCounts } from "@/hooks/useNeedsYouCounts";
 import { useSidebarProjectPrefs } from "@/hooks/sidebar-project-queries";
 import { openAddProject } from "@/store/addProjectDialogStore";
 import { useShortcutLabel } from "@/store/shortcutsStore";
@@ -147,6 +152,16 @@ function Kbd({ children }: { children: React.ReactNode }) {
   return <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-border px-1 font-sans text-meta text-muted-foreground">{children}</kbd>;
 }
 
+/**
+ * A scope with chats waiting on the person: the sidebar's needs-you dot (a
+ * project's or group's section heading), with how many in its name.
+ */
+function NeedsYouDot({ count, testId }: { count: number; testId: string }) {
+  if (count <= 0) return null;
+  const label = count === 1 ? "A chat needs you" : `${count} chats need you`;
+  return <span role="img" aria-label={label} title={label} className="size-2 shrink-0 rounded-full bg-warning" data-testid={testId} />;
+}
+
 function SectionHeader({ label, action }: { label: string; action?: React.ReactNode }) {
   return (
     <div role="presentation" className="flex items-center justify-between px-2 pb-1 pt-3 text-meta font-medium text-muted-foreground">
@@ -174,6 +189,8 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
   const { unavailableReason } = useObsReadOnly();
   const now = useScopeNow();
   const actions = useScopeActions(pathname, onPicked);
+  // Chats waiting on the person: a group's toward the group, never its primary project.
+  const needsYou = useNeedsYouCounts();
   // The Switch Project shortcut (the registry's, so a remap shows), which opens this panel over the page.
   const shortcut = useShortcutLabel("switchProject");
   const [query, setQuery] = useState("");
@@ -362,6 +379,7 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
               <Pencil className="size-3.5" aria-hidden="true" />
             </button>
           ) : null}
+          <NeedsYouDot count={needsYou.byGroup.get(group.id) ?? 0} testId={`scope-group-needs-you-${group.id}`} />
           {selected ? (
             <Check className="size-4 shrink-0 text-primary-ink" aria-hidden="true" />
           ) : group.visibility === "private" ? (
@@ -384,6 +402,9 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
           <span className="flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground">
             {item.groupNames.join(", ")}
             {item.pinned ? <Pin className="size-3.5" aria-label="Pinned" /> : null}
+            {item.row.kind === "project" ? (
+              <NeedsYouDot count={needsYou.byProject.get(item.row.project.id) ?? 0} testId={`scope-project-needs-you-${item.row.project.id}`} />
+            ) : null}
           </span>
           {selected ? <Check className="size-4 shrink-0 text-primary-ink" aria-hidden="true" /> : null}
         </div>,

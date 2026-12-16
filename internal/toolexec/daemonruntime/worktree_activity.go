@@ -537,8 +537,8 @@ func processRegistryReadCommand(name string) bool {
 // takes recovery leases of its own over the workspace it puts back:
 // worktree.ensure and worktree.recreate settle what an interrupted reclaim
 // parked beside a checkout before recreating it (Reclaimer.SettleParkedFor),
-// under a lease over the parked copy and the checkout's path. Admitted with
-// unknown scope like any unscoped command, their own admission refused that
+// under a lease over the parked copy and the checkout's path. Their own
+// admission, which covers that workspace (workspaceRebuildScope), refused that
 // lease every time ("daemon work is running in it: workspace has active daemon
 // work"), so the settle never ran and the workspace stayed incomplete until a
 // sweep pass got to it (obs eeb11814, ef9e81b4). Their context carries their
@@ -623,6 +623,9 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		}
 		return append([]string{dest}, repo...)
 	}
+	if name == toolexec.WorkspaceEnsureCommand || name == "worktree.recreate" {
+		return workspaceRebuildScope(name, payload)
+	}
 	if field, ok := singleCheckoutCommandField[name]; ok {
 		// It runs git (or gh) in the one checkout it names and writes there
 		// and into that checkout's git directories (a linked worktree's own
@@ -657,7 +660,7 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		}
 		if json.Unmarshal(payload, &req) == nil {
 			switch name {
-			case "fs.read_file", "fs.read_binary_file", "fs.pdf_page_count", "fs.read_pdf_pages", "fs.write_file", "fs.write_binary_file", "fs.create_binary_file", "fs.patch_file", "fs.stat", "fs.list_dir", fsListMachineDirCommand, "fs.mkdir", "fs.delete", "fs.get_tree",
+			case "fs.read_file", "fs.read_binary_file", "fs.pdf_page_count", "fs.read_pdf_pages", "fs.write_file", "fs.write_binary_file", "fs.create_binary_file", "fs.patch_file", "fs.stat", "fs.list_dir", fsListFilesCommand, fsListMachineDirCommand, "fs.mkdir", "fs.delete", "fs.get_tree",
 				daemon.UploadBeginCommand, daemon.ReadRangeCommand, daemon.ArchivePrepareCommand:
 				if req.Path != "" {
 					paths = []string{req.Path}
@@ -693,6 +696,69 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		if json.Unmarshal(payload, &req) == nil && req.Path != "" {
 			paths = []string{req.Path}
 		}
+	}
+	return paths
+}
+
+// workspaceRebuildScope is the complete path scope of worktree.ensure and
+// worktree.recreate: the workspace they check or rebuild, and — when they may
+// rebuild it or re-lock its checkouts (ensure's Repair or Retire; a recreate
+// always) — every repository its checkouts are added from, through
+// gitCheckoutScope (git worktree add, its branch and its lock all write the
+// repository's git directories). What a reclaim parked beside the workspace is
+// settled under a lease of their own (settlesOwnWorkspaceCommand). ensure's
+// FallbackPath is only stat'ed, never written or run in: the calls that run
+// there are admitted by where they run (exec.run).
+//
+// Admitted with unknown scope, an ensure was refused while ANY worktree on the
+// machine was being finalized — and a reclaim holds its lease through a whole
+// removal, renewed every leaseRenewAfter, worktree after worktree. A chat
+// whose revived worktree carries a retire fence cannot run a machine tool
+// without that ensure, so on a machine with hundreds of worktrees every tool,
+// wait_for_machine included, was refused for minutes at a time ("Workspace
+// cleanup retirement could not be confirmed"; 1297 refusals in 50 min across
+// 17 chats in prod on 2026-12-10, obs c282a641, d7206984). nil (unknown) when
+// the payload names no absolute workspace, or a repository whose git
+// directories cannot be told.
+func workspaceRebuildScope(name string, payload []byte) []string {
+	var root string
+	var repos []string
+	writesRepos := true
+	if name == toolexec.WorkspaceEnsureCommand {
+		var req toolexec.WorkspaceEnsureRequest
+		if json.Unmarshal(payload, &req) != nil {
+			return nil
+		}
+		root, writesRepos = req.Path, req.Repair || req.Retire != ""
+		for _, r := range req.Repos {
+			repos = append(repos, r.RepoPath)
+		}
+	} else {
+		var req worktreeRecreateRequest
+		if json.Unmarshal(payload, &req) != nil {
+			return nil
+		}
+		root = req.WorktreePath
+		for _, r := range req.Repos {
+			repos = append(repos, r.RepoPath)
+		}
+		if len(req.Repos) == 0 {
+			repos = []string{req.ProjectPath}
+		}
+	}
+	if root == "" || !filepath.IsAbs(root) {
+		return nil
+	}
+	paths := []string{root}
+	if !writesRepos {
+		return paths
+	}
+	for _, repo := range repos {
+		scope := gitCheckoutScope(repo)
+		if scope == nil {
+			return nil
+		}
+		paths = append(paths, scope...)
 	}
 	return paths
 }

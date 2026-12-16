@@ -5,6 +5,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // contentBlockPayloads serializes content blocks for the `content_blocks`
@@ -42,7 +43,7 @@ func (r *Repo) contentBlockPayloads(ctx context.Context, blocks []*MessageConten
 		// Keyed by the block's own tool_call_id. The by-message read depends
 		// on tool_calls.message_id, which the live writers could not populate;
 		// this one asks for exactly the calls these blocks name.
-		if calls, err := r.ListToolCallsByIDs(ctx, toolCallIDs); err != nil {
+		if calls, err := store.ListToolCallsByIDs(ctx, r.ORM(), toolCallIDs); err != nil {
 			// Non-fatal: the block still renders, it just won't carry durable
 			// status. Logged rather than swallowed so a systematic failure is
 			// visible instead of showing up as spawns that never preview.

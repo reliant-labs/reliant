@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -35,11 +36,11 @@ func TestPresetQueries(t *testing.T) {
 	if created.CreatedAt.IsZero() || created.Params["model"] != "Fast" || created.Params["temperature"] != 0.5 {
 		t.Fatalf("InsertPreset = %+v, want stamps and the params round-tripped", created)
 	}
-	if _, err := env.Repo.CreatePreset(ctx, preset("p-smart", "Smart", "smart", "coder", strp(project))); err != nil {
-		t.Fatalf("Repo.CreatePreset: %v", err)
+	if _, err := store.InsertPreset(ctx, env.ORM, preset("p-smart", "Smart", "smart", "coder", strp(project))); err != nil {
+		t.Fatalf("InsertPreset: %v", err)
 	}
-	if _, err := env.Repo.CreatePreset(ctx, preset("p-plan", "Planner", "plan", "planner", nil)); err != nil {
-		t.Fatalf("Repo.CreatePreset(plan): %v", err)
+	if _, err := store.InsertPreset(ctx, env.ORM, preset("p-plan", "Planner", "plan", "planner", nil)); err != nil {
+		t.Fatalf("InsertPreset(plan): %v", err)
 	}
 
 	twin, err := store.GetPreset(ctx, env.Repo.ORM(), "p-fast")
@@ -67,7 +68,7 @@ func TestPresetQueries(t *testing.T) {
 	if _, err := store.GetPresetBySlugAndProject(ctx, env.ORM, user, "fast", project); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("GetPresetBySlugAndProject(global slug) err = %v, want sql.ErrNoRows", err)
 	}
-	if tw, err := env.Repo.GetPresetBySlugAndProject(ctx, user, "smart", project); err != nil || tw.ID != "p-smart" {
+	if tw, err := rowreads.Of(env.Repo).GetPresetBySlugAndProject(ctx, user, "smart", project); err != nil || tw.ID != "p-smart" {
 		t.Fatalf("Repo.GetPresetBySlugAndProject = %v, %v", tw, err)
 	}
 
@@ -100,10 +101,10 @@ func TestPresetQueries(t *testing.T) {
 	twinOther, twinErr := env.Repo.ListUserPresetsByProject(ctx, user, "other-project")
 	check("ListUserPresetsByProject(other)", otherProject, err, twinOther, twinErr, "p-fast,p-plan")
 	byTag, err := store.ListPresetsByTag(ctx, env.ORM, user, "coder", project)
-	twinByTag, twinErr := env.Repo.ListPresetsByTag(ctx, user, "coder", project)
+	twinByTag, twinErr := rowreads.Of(env.Repo).ListPresetsByTag(ctx, user, "coder", project)
 	check("ListPresetsByTag(coder)", byTag, err, twinByTag, twinErr, "p-fast,p-smart")
 	byTagOther, err := store.ListPresetsByTag(ctx, env.ORM, user, "coder", "other-project")
-	twinByTagOther, twinErr := env.Repo.ListPresetsByTag(ctx, user, "coder", "other-project")
+	twinByTagOther, twinErr := rowreads.Of(env.Repo).ListPresetsByTag(ctx, user, "coder", "other-project")
 	check("ListPresetsByTag(coder, other)", byTagOther, err, twinByTagOther, twinErr, "p-fast")
 
 	// Upsert: a project preset of an existing slug is replaced in place; a

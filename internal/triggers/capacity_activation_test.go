@@ -12,6 +12,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -103,7 +104,7 @@ func fireOf(tr *core.Trigger, day int) FireRequest {
 
 func eventOfFire(t *testing.T, f *fireFixture, req FireRequest) *core.TriggerEvent {
 	t.Helper()
-	ev, err := f.repo.GetTriggerEventByDedupe(context.Background(), core.TriggerEventKindSchedule, req.FireWorkflowID)
+	ev, err := rowreads.Of(f.repo).GetTriggerEventByDedupe(context.Background(), core.TriggerEventKindSchedule, req.FireWorkflowID)
 	require.NoError(t, err)
 	return ev
 }

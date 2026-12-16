@@ -309,10 +309,7 @@ func (s *Service) ConnectDaemon(
 	s.supersedeIncumbent(oldConn)
 
 	// Notify listeners outside the mutex.
-	s.notifyConnected(userID, daemonID)
-	if s.deps.StatePublisher != nil {
-		s.deps.StatePublisher.Connected(ctx, daemonID, userID, conn.daemonType, wireBuild(conn.build))
-	}
+	s.announceConnected(ctx, conn)
 
 	// Publish an immediate heartbeat so the frontend knows the daemon is
 	// online without waiting for the first periodic heartbeat (up to 15s).

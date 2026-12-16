@@ -718,8 +718,8 @@ export const forgeConsoleSearchSchema = z.object({
 });
 
 /**
- * Usage: the scope, and `period` (this month by default): the aggregate Usage
- * page's window across several projects (Usage/usageAggregateModel.ts).
+ * Usage: the scope, and `period` (this month by default), kept so a link
+ * from the earlier several-projects Usage page still parses.
  */
 export const forgeConsoleUsageSearchSchema = forgeConsoleSearchSchema.extend({
   period: z.enum(["month", "last-month", "30d", "90d"]).optional().catch(undefined),
@@ -1188,6 +1188,8 @@ export const forgeOrgMlSearchSchema = z.object({
   group: z.string().optional().catch(undefined),
   filter: z.string().optional().catch(undefined),
   q: z.string().optional().catch(undefined),
+  /** The Training list's orchestrator filter: "TrainJob", "JobSet", "RayJob", "RayCluster". */
+  orchestrator: z.string().optional().catch(undefined),
 });
 
 /**

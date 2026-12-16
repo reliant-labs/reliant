@@ -114,7 +114,9 @@ type RunReattacher interface {
 	// ReattachCommand returns the verdict of the command sent as requestID.
 	// attached is false when there is no such command to wait for — the
 	// machine does not know it, no longer holds its result, or cannot be
-	// asked — and then nothing ran and nothing was waited for.
+	// asked — and then nothing ran and nothing was waited for. Not attached
+	// with a non-nil err: the machine could not be asked at all
+	// (toolexec.ErrReattachUndetermined), and the command may still run.
 	ReattachCommand(ctx context.Context, requestID string, timeoutMs int) (result CommandResult, attached bool, err error)
 }
 

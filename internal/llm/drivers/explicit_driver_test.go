@@ -10,6 +10,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // An explicit "model@driver" is a decision, not a hint. When that driver cannot
@@ -24,7 +25,7 @@ import (
 func TestDefaultGetDriver_ExplicitDriverThatCannotServeTheModelFails(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
-	InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 
 	ctx := context.Background()
 	userID := "explicit-driver-user"
@@ -49,7 +50,7 @@ func TestDefaultGetDriver_ExplicitDriverThatCannotServeTheModelFails(t *testing.
 func TestDefaultGetDriver_UnpinnedModelStillAutoSelects(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
-	InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 
 	ctx := context.Background()
 	userID := "unpinned-driver-user"

@@ -17,7 +17,7 @@ An [automation](/automations/overview#who-an-automation-acts-as) can instead wri
 2. It looks up the App's installation for that one repository. If the App is not installed there, the write fails and says so.
 3. It mints an installation token scoped to **that repository** and to only what the action needs: `issues` for comments and labels, `pull_requests` for reviews and review replies, `pull_requests` plus read on `contents` for opening a pull request. It lasts an hour and is cached until shortly before it expires.
 
-Only writes use the bot. Reads use your own access. Every comment, review, pull request and issue the bot writes ends with a footer naming the automation and its owner. A write the bot cannot make (you cannot push, the App is not installed or lacks a permission) is an error, never a quiet fallback to your name. The one exception is a deployment that has no App key at all, which acts as the owner.
+Only writes use the bot. Reads use your own access, unless an agent names the bot as its GitHub connection (`connections: {github: controlplane:github-app}`) in an automation that acts as Reliant bot: its reads are then the bot's too, with a read-only token for the one repository each call names, and a read that names no repository (a search, your own account) is refused. See [Agents that read as the bot](/automations/overview#agents-that-read-as-the-bot). Every comment, review, pull request and issue the bot writes ends with a footer naming the automation and its owner. A write the bot cannot make (you cannot push, the App is not installed or lacks a permission) is an error, never a quiet fallback to your name. The one exception is a deployment that has no App key at all, which acts as the owner.
 
 On a self-hosted deployment there is no control plane to mint tokens, so Reliant bot is refused when you save; use your own connection, or a separate bot account saved as a connection and named in the action's `connection`.
 
@@ -179,6 +179,9 @@ A workflow with no machine opens a pull request in three steps: `ref.create` mak
 - **An activation acting as the Reliant bot.** The run was started by an activation with `--acting-as app` (the default for a new activation on a hosted deployment). A run you start yourself, or a reply you type in a run's chat, does not act as the bot.
 - **The activation's repository.** The step's `owner` and `repo` must name the repository the activation is bound to: the repository of the GitHub event that fired it, else the activation's own `repository` input (`owner/name`).
 - **The bot's token for that one repository.** The write is sent with the GitHub App installation token Reliant mints for that one repository, carrying the `contents` permission alone. Your own GitHub token, a saved connection and a step's declared secret are never used for these writes.
+- **No executable GitHub configuration.** `content.put` refuses `.github/workflows/**` and `.github/actions/**` before minting a token. These paths can execute code with repository secrets and are not part of this server-side write exception. `ref.create` only creates a new branch at an existing commit: it cannot update an existing ref or accept a force option.
+
+Every write has a recorded intent before it is sent; successful branch and file writes record the pushed commit SHA so incoming push events can be attributed to their originating run.
 
 ### Unattended runs
 

@@ -175,6 +175,10 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 			// retry may find it connected.
 			return CreateWorktreeOutput{}, fmt.Errorf("could not check the project for git repositories: %w", err)
 		}
+	} else {
+		// A nested repository cloned into the project since it was
+		// registered gets its checkout too.
+		repos = repopkg.RefreshFromDaemon(ctx, a.repo, repopkg.OnDaemon(a.daemonRouter, ownerDaemonID), project, checkout.Path, repos)
 	}
 	if len(repos) == 0 {
 		return CreateWorktreeOutput{}, errors.New(repopkg.NoReposMessage(checkout.Path))

@@ -266,6 +266,7 @@ var backgroundCommands = map[string]bool{
 	"fs.get_tree":         true,
 	"fs.glob":             true,
 	"fs.list_dir":         true,
+	"fs.list_files":       true,
 	"fs.list_machine_dir": true,
 	"fs.pdf_page_count":   true,
 	"fs.preview_info":     true,
@@ -284,6 +285,12 @@ var backgroundCommands = map[string]bool{
 	"mcp.server_status":    true,
 
 	"pkg.list_commands": true,
+
+	// A group chat's folder of links (internal/groupworkspace): made or
+	// checked before a turn and a batch, which keep the machine awake
+	// themselves, and removed when the chat is archived.
+	"group_workspace.ensure": true,
+	"group_workspace.remove": true,
 
 	"project.check_git":         true,
 	"project.check_init_status": true,

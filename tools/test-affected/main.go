@@ -166,6 +166,9 @@ func main() {
 			fmt.Fprintln(os.Stderr, "test-affected:", err)
 			os.Exit(2)
 		}
+		if r.pkgTimeouts, err = loadPackageTimeouts(r.root); err != nil {
+			fmt.Fprintln(os.Stderr, "test-affected: cannot read "+goTestBudgetsFile+" ("+firstLine(err.Error())+"); every Go package runs under the lane's -timeout")
+		}
 		os.Exit(r.run(ctx, pl, enabled))
 	}
 }
@@ -643,6 +646,12 @@ type runner struct {
 	// package that step tests, runs it with -vet=off. The SDK module's step
 	// never does: no gate vets sdk/go, so go test's own vet is its only one.
 	goVet []string
+	// pkgTimeouts are the -timeout scripts/go-test-budgets.txt declares, by
+	// ./relative package (loadPackageTimeouts): each selected package listed
+	// there runs in a Go step of its own under it. listPackages lists a FULL
+	// lane's packages (nil: listModulePackages).
+	pkgTimeouts  map[string]time.Duration
+	listPackages func() ([]string, error)
 	// capture is -capture: the root module's Go step and the web step run
 	// through scripts/test-capture.sh, which records them with `forge test
 	// capture` (lanes captureLaneGo and captureLaneWeb) and exits with the
@@ -666,7 +675,7 @@ func (r *runner) captureScript() string {
 // same lane through scripts/test-capture.sh, which adds -json (the cover
 // flags too, but rootGoSteps turns them off) and prints what `go test` prints. raw puts the -json stream on
 // stdout instead, for the budget filter.
-func (r *runner) goTest(args []string, raw bool) []string {
+func (r *runner) goTest(lane string, args []string, raw bool) []string {
 	if !r.capture {
 		if raw {
 			return append([]string{"go", "test", "-json"}, args...)
@@ -677,7 +686,7 @@ func (r *runner) goTest(args []string, raw bool) []string {
 	if raw {
 		argv = append(argv, "--raw")
 	}
-	return append(append(argv, "go", captureLaneGo), args...)
+	return append(append(argv, "go", lane), args...)
 }
 
 // -web-full values.
@@ -863,27 +872,131 @@ func (r *runner) rootGoSteps(pl *Plan) []step {
 
 func (r *runner) rootGoStepsOf(pl *Plan) []step {
 	// -timeout is per package binary and matches task test:short's (5m): the
-	// DB-backed packages run under -short too (sized in Taskfile.yml).
+	// DB-backed packages run under -short too (sized in Taskfile.yml). A
+	// package scripts/go-test-budgets.txt gives a budget runs in a step of its
+	// own under it (splitBudgeted), as the release gate runs it alone.
 	base := append(append([]string{}, r.goVet...), "-buildvcs=false", "-short", "-timeout", "5m")
 	if r.goP > 0 {
 		base = append(base, "-p", fmt.Sprint(r.goP))
 	}
 	switch {
 	case pl.Go.Full:
-		return []step{{name: "go (full)", dir: r.root, argv: r.heavy(r.goTest(append(append([]string{}, base...), "./..."), false))}}
+		rest, budgeted := r.splitBudgeted(nil)
+		if len(budgeted) == 0 {
+			return []step{{name: "go (full)", dir: r.root, argv: r.heavy(r.goTest(captureLaneGo, append(append([]string{}, base...), "./..."), false))}}
+		}
+		steps := []step{{name: "go (full)", dir: r.root, argv: r.heavy(r.goTest(captureLaneGo, append(append([]string{}, base...), rest...), false))}}
+		for i, p := range budgeted {
+			args := append(withTimeout(base, r.pkgTimeouts[p]), p)
+			steps = append(steps, step{name: budgetedStepName(p, r.pkgTimeouts[p]), dir: r.root, argv: r.heavy(r.goTest(budgetedLane(i), args, false))})
+		}
+		return steps
 	case len(pl.Go.Packages) == 0:
 		return nil
 	}
-	args := append(append([]string{}, base...), pl.Go.Packages...)
-	s := step{name: "go", dir: r.root, argv: r.goTest(args, false)}
-	if r.budget > 0 {
-		// -json right after "test": the filter turns it back into plain
-		// go test output and times each test.
-		s.argv = r.goTest(args, true)
-		s.budget = newBudgetFilter(r.budget, r.owned, nil)
+	whole, guards, run := splitGuards(pl.Go)
+	var rest, budgeted []string
+	if len(whole) > 0 { // splitBudgeted(nil) lists a FULL lane
+		rest, budgeted = r.splitBudgeted(whole)
 	}
-	return []step{s}
+	// one is a scoped step over pkgs: under -test-budget, -json right after
+	// "test", and the filter turns it back into plain go test output and
+	// times each test.
+	one := func(name, lane string, args []string) step {
+		s := step{name: name, dir: r.root, argv: r.goTest(lane, args, false)}
+		if r.budget > 0 {
+			s.argv = r.goTest(lane, args, true)
+			s.budget = newBudgetFilter(r.budget, r.owned, nil)
+		}
+		return s
+	}
+	var steps []step
+	if len(rest) > 0 {
+		steps = append(steps, one("go", captureLaneGo, append(append([]string{}, base...), rest...)))
+	}
+	for i, p := range budgeted {
+		steps = append(steps, one(budgetedStepName(p, r.pkgTimeouts[p]), budgetedLane(i), append(withTimeout(base, r.pkgTimeouts[p]), p)))
+	}
+	if len(guards) > 0 {
+		steps = append(steps, one("go (tree guards)", captureLaneGo+"-guards", append(append(append([]string{}, base...), "-run", run), guards...)))
+	}
+	return steps
 }
+
+// splitGuards splits the Go lane's packages into those that run whole and
+// those GoPlan.Run limits to their tree-walking tests, with one -run pattern
+// for all of them: the union of their tests' names, as control-plane's PR
+// check runs them (a name another of those packages also declares runs
+// there too, which costs a test, never a miss).
+func splitGuards(gp GoPlan) (whole, guards []string, run string) {
+	var names []string
+	for _, p := range gp.Packages {
+		pat, ok := gp.Run[p]
+		if !ok {
+			whole = append(whole, p)
+			continue
+		}
+		guards = append(guards, p)
+		names = append(names, strings.Split(strings.TrimSuffix(strings.TrimPrefix(pat, "^("), ")$"), "|")...)
+	}
+	if len(guards) == 0 {
+		return whole, nil, ""
+	}
+	slices.Sort(names)
+	return whole, guards, "^(" + strings.Join(slices.Compact(names), "|") + ")$"
+}
+
+// splitBudgeted splits the Go lane's packages (nil: a FULL lane's ./...,
+// listed) into those that run under the lane's -timeout and those
+// scripts/go-test-budgets.txt gives a -timeout of their own (pkgtimeouts.go),
+// each of which gets a step of its own, as the release gate's test_go runs it
+// alone. Nothing budgeted, or a FULL lane whose packages cannot be listed,
+// leaves the lane exactly as it was.
+func (r *runner) splitBudgeted(pkgs []string) (rest, budgeted []string) {
+	if len(r.pkgTimeouts) == 0 {
+		return pkgs, nil
+	}
+	if pkgs == nil {
+		list := r.listPackages
+		if list == nil {
+			list = func() ([]string, error) { return listModulePackages(context.Background(), r.root) }
+		}
+		all, err := list()
+		if err != nil {
+			fmt.Fprintln(r.errOut, "test-affected: cannot list the FULL Go lane's packages ("+firstLine(err.Error())+"); "+goTestBudgetsFile+"'s budgets are not applied")
+			return nil, nil
+		}
+		pkgs = all
+	}
+	for _, p := range pkgs {
+		if _, ok := r.pkgTimeouts[p]; ok {
+			budgeted = append(budgeted, p)
+		} else {
+			rest = append(rest, p)
+		}
+	}
+	return rest, budgeted
+}
+
+// withTimeout is base with its -timeout value replaced by d.
+func withTimeout(base []string, d time.Duration) []string {
+	out := append([]string{}, base...)
+	for i := 0; i+1 < len(out); i++ {
+		if out[i] == "-timeout" {
+			out[i+1] = fmt.Sprintf("%ds", int64(d/time.Second))
+		}
+	}
+	return out
+}
+
+func budgetedStepName(pkg string, d time.Duration) string {
+	return fmt.Sprintf("go (%s, its declared %ds budget)", pkg, int64(d/time.Second))
+}
+
+// budgetedLane is the record lane of the i-th budgeted package's step: lane
+// names are unique within a run (scripts/test-capture.sh), as the release
+// gate's unit-budget-<n> are.
+func budgetedLane(i int) string { return fmt.Sprintf("%s-budget-%d", captureLaneGo, i+1) }
 
 func (r *runner) webSteps(pl *Plan) []step {
 	steps := r.webStepsOf(pl)

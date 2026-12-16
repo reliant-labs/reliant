@@ -156,7 +156,7 @@ func TestPreemption_AMessageEndsAWaitEarly(t *testing.T) {
 	assert.Contains(t, got.GetContent(), "STILL RUNNING", "the tool's own answer is kept")
 	assert.Contains(t, got.GetContent(), preemptedNote, "and says why it came early")
 
-	row, err := f.h.Repo().GetToolCall(ctx, call.ID)
+	row, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, call.ID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusCompleted, row.Status)
 	result := getToolCallResult(t, f.h, call.ID)
@@ -192,7 +192,7 @@ func TestPreemption_ALostAnswerIsStillAStoppedEarlyResult(t *testing.T) {
 	require.Len(t, output.ToolResults, 1)
 	assert.False(t, output.ToolResults[0].GetIsError())
 	assert.Equal(t, preemptedResultContent, output.ToolResults[0].GetContent())
-	row, err := f.h.Repo().GetToolCall(context.Background(), call.ID)
+	row, err := rowreads.Of(f.h.Repo()).GetToolCall(context.Background(), call.ID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusCompleted, row.Status)
 }
@@ -286,7 +286,7 @@ func TestPreemption_OneMessageEndsEveryWaitInTheBatch(t *testing.T) {
 				}
 				assert.False(t, got.GetIsError(), "preemption is successful: %s", id)
 				assert.Equal(t, want, got.GetContent(), "call %s", id)
-				row, err := f.h.Repo().GetToolCall(context.Background(), id)
+				row, err := rowreads.Of(f.h.Repo()).GetToolCall(context.Background(), id)
 				require.NoError(t, err)
 				assert.Equal(t, core.ToolCallStatusCompleted, row.Status)
 				result := getToolCallResult(t, f.h, id)

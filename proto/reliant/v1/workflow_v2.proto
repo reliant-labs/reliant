@@ -779,6 +779,10 @@ message ToolCallMsg {
   // signature reaches the message row) and then clears this field before the
   // result is returned to the workflow.
   string thought_signature = 4 [(reliant) = {message_only: true}];
+  // The working directory advertised when this call was generated. Execution
+  // must not reinterpret the call relative to the primary checkout if the
+  // group folder cannot be provided. Retained in workflow history for retries.
+  string advertised_group_folder = 5;
 }
 
 // ToolResultMsg represents the result of executing a tool.
@@ -2305,6 +2309,11 @@ message BoundParam {
     // because a binding can carry a secret and a setting is not otherwise in
     // workflow history.
     bool global = 3;
+    // OneOf constrains the parameter instead of fixing it: the model sets
+    // it, and execute_tools refuses a call whose value is not one of these
+    // (or that leaves it unset). From the workflow's tools_config.tools
+    // (`param: {one_of: [...]}`), so already in workflow history.
+    google.protobuf.ListValue one_of = 4;
   }
 }
 

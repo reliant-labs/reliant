@@ -53,7 +53,7 @@ func seedSpawnToolCall(
 		CreatedAt:  now, UpdatedAt: now,
 	}))
 
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: chatID, MessageID: &msgID,
 		ToolName: "spawn", Status: callStatus,
 		ChildWorkflowID: &childWorkflowID,
@@ -202,7 +202,7 @@ func TestCleanup_DoesNotRepairExecutingRegularTool(t *testing.T) {
 		ToolCallID: &toolCallID,
 		CreatedAt:  now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: chatID, MessageID: &msgID,
 		ToolName: "bash", Status: core.ToolCallStatusExecuting,
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,

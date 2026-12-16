@@ -57,8 +57,10 @@ import { databaseHold, databaseLiveStatus } from "./databaseStatus-model";
 import { useManagedDatabase, type ManagedDatabaseState } from "./useManagedDatabase";
 
 const RANGE: RangePreset = "24h";
+/** The window of a database card's CPU and memory figures. */
+export const DATABASE_RANGE = RANGE;
 
-interface DatabaseEntry {
+export interface DatabaseEntry {
   name: string;
   envName: string;
   envId: string | undefined;
@@ -129,12 +131,15 @@ export function DatabaseHome() {
   );
 }
 
-function DatabaseCard({
+/** One managed database's card (the module comment); `lead`: before its name (the app's tag, on a page across several apps). */
+export function DatabaseCard({
   entry,
   siblings,
   orgId,
   app,
   tablesHref,
+  lead,
+  testId,
 }: {
   entry: DatabaseEntry;
   /** The names of every database of the entry's environment. */
@@ -142,6 +147,8 @@ function DatabaseCard({
   orgId: string | null;
   app: string;
   tablesHref: string | null;
+  lead?: ReactNode;
+  testId?: string;
 }) {
   const database = useManagedDatabase({ orgId, project: app, environment: entry.envName, database: entry.name });
   const unreported = [...(database.state === "ready" ? [] : ["live status", "backups"]), "size", "connections"];
@@ -151,8 +158,9 @@ function DatabaseCard({
   const hold = reported?.kind === "asleep" && entry.waking ? DATABASE_WAKING : reported;
   const envId = (database.state === "ready" ? database.database.environmentId : "") || entry.envId || "";
   return (
-    <div className="rounded-xl border border-border bg-surface p-4" data-testid={`data-database-${entry.envName}-${entry.name}`}>
+    <div className="rounded-xl border border-border bg-surface p-4" data-testid={testId ?? `data-database-${entry.envName}-${entry.name}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {lead}
         <Database className="size-4 text-ink-muted" aria-hidden="true" />
         <h2 className="text-section text-ink">{entry.name}</h2>
         <span className="text-meta text-ink-muted">Managed Postgres</span>

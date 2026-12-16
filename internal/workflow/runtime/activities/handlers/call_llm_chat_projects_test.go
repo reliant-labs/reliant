@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
 // requestShapeDriver records the prompts and each tool's schema, as the
@@ -45,7 +46,8 @@ func (d *requestShapeDriver) StreamResponse(ctx context.Context, prompts []strin
 
 // One call_llm turn of a chat, with the file and planning tools; wired reads
 // the chat's attached projects.
-func runChatProjectsTurn(t *testing.T, h *IdempotencyTestHelper, chatID string, wired bool) *requestShapeDriver {
+// A router, when given, is the machine the turn's tools run on.
+func runChatProjectsTurn(t *testing.T, h *IdempotencyTestHelper, chatID string, wired bool, router ...toolexec.DaemonRouter) *requestShapeDriver {
 	t.Helper()
 	driver := &requestShapeDriver{}
 	act := NewCallLLMActivity(CallLLMDeps{Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), ToolResults: toolCallsOf(h.Repo()), Store: rowreads.WithRepo(h.Repo()),
@@ -58,6 +60,9 @@ func runChatProjectsTurn(t *testing.T, h *IdempotencyTestHelper, chatID string, 
 	})
 	if wired {
 		act = act.WithChatProjects(store.NewChatProjectExtStore(h.Repo().ORM()))
+	}
+	if len(router) > 0 {
+		act = act.WithDaemonRouter(router[0])
 	}
 	input := ActivityInput{
 		Runtime: RuntimeContext{ChatID: chatID, Thread: chatID},
@@ -116,4 +121,18 @@ func TestCallLLM_ChatProjectsShapeTheToolsAndPromptOnlyWithMoreThanOne(t *testin
 	assert.Contains(t, note, "This chat works across several projects")
 	assert.Contains(t, note, "- Test Project (the primary)")
 	assert.Contains(t, note, "- api: "+apiDir)
+}
+
+// A turn's group scope: a chat of attachments is not a group; a group chat
+// works from its folder when it has one, else from its primary's main
+// checkout, else from a branch workspace, where every call names its project.
+func TestChatGroupScope(t *testing.T) {
+	t.Parallel()
+	group := "g"
+	chat := &db.Chat{ID: "c", ProjectGroupID: &group}
+	folder := &groupFolder{path: "/f"}
+	assert.Equal(t, notGroupChat, chatGroupScope(&db.Chat{ID: "c"}, nil, true))
+	assert.Equal(t, groupInFolder, chatGroupScope(chat, folder, true))
+	assert.Equal(t, groupInPrimary, chatGroupScope(chat, nil, true))
+	assert.Equal(t, groupInBranch, chatGroupScope(chat, nil, false))
 }

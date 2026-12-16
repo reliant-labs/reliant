@@ -42,6 +42,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
 	"github.com/reliant-labs/reliant/internal/version"
+	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	v2activities "github.com/reliant-labs/reliant/internal/workflow/runtime/activities"
@@ -176,6 +177,11 @@ type Config struct {
 	// whether a user-supplied model endpoint may resolve to a private,
 	// loopback or link-local address. False is the default.
 	AllowPrivateEgress bool
+
+	// WebhookDeliveries are the webhook delivery workflow's activities
+	// (internal/webhookout/delivery); nil registers the workflow only.
+	WebhookDeliveries *webhookdelivery.Activities
+
 	// WriteLedger records the action node's mutating integration calls, so an
 	// event they cause can be attributed. nil records nothing.
 	WriteLedger writeledger.Service
@@ -183,6 +189,13 @@ type Config struct {
 	// owner is offered in the run's org. nil entitles nothing: every gated
 	// tool is absent.
 	FeatureGate featuregate.Gate
+	// EngineSwitch decides, when a run's root loads, whether its org has
+	// Reliant Engine on, so its node executions are metered. nil is Engine
+	// off for every org.
+	EngineSwitch handlers.EngineSwitch
+	// NodeExecutions reports an Engine run's node executions for billing.
+	// nil reports nothing (no control plane).
+	NodeExecutions handlers.NodeExecutionReporter
 
 	// AccountLimits records the rate-limit state of the accounts that serve
 	// requests and benches one the provider refused. Optional: nil records
@@ -339,7 +352,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.SecretRequests = cfg.SecretRequests
 	serverActions := cfg.ServerActions
 	if serverActions.Resolver == nil && cfg.Database != nil {
-		serverActions.Resolver = handlers.NewServerActionResolver(cfg.Database, store.NewWorkflowExtStore(cfg.Database.ORM()))
+		serverActions.Resolver = handlers.NewServerActionResolver(rowreads.WithRepo(cfg.Database), store.NewWorkflowExtStore(cfg.Database.ORM()))
 	}
 	dispatcher, err := serveraction.NewDispatcher(serverActions)
 	if err != nil {
@@ -349,6 +362,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.AllowPrivateEgress = cfg.AllowPrivateEgress
 	activityDeps.WriteLedger = cfg.WriteLedger
 	activityDeps.FeatureGate = cfg.FeatureGate
+	activityDeps.EngineSwitch = cfg.EngineSwitch
+	activityDeps.NodeExecutions = cfg.NodeExecutions
 	if cfg.Database != nil {
 		usage, err := llmusage.NewInstrumented(llmusage.Deps{Ledger: store.NewLlmCallUsageExtStore(cfg.Database.ORM()), Tools: store.NewToolCallUsageExtStore(cfg.Database.ORM()), Tx: cfg.Database})
 		if err != nil {
@@ -356,14 +371,14 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		}
 		activityDeps.LLMUsage = usage
 		activityDeps.ToolUsage = usage
-		backoff, err := providerbackoff.NewInstrumented(providerbackoff.Deps{Markers: store.NewProviderBackoffExtStore(cfg.Database.ORM()), Tx: cfg.Database, Activity: cfg.Database})
+		backoff, err := providerbackoff.NewInstrumented(providerbackoff.Deps{Markers: store.NewProviderBackoffExtStore(cfg.Database.ORM()), Tx: cfg.Database, Activity: db.ChatActivity(cfg.Database)})
 		if err != nil {
 			return nil, nil, fmt.Errorf("provider backoff markers: %w", err)
 		}
 		activityDeps.ProviderBackoff = backoff
 	}
 	if cfg.ProviderAccounts != nil && cfg.Database != nil {
-		activityDeps.AccountRouting = accountRouting(cfg.ProviderAccounts, cfg.OrgAccounts, cfg.Database, cfg.AccountLimits, orgKeyNoticeQueueFor(cfg))
+		activityDeps.AccountRouting = accountRouting(cfg.ProviderAccounts, cfg.OrgAccounts, rowreads.WithRepo(cfg.Database), cfg.AccountLimits, orgKeyNoticeQueueFor(cfg))
 	}
 
 	// Register all activities
@@ -409,7 +424,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	// An activation of a workflow-declared trigger fires from the
 	// declaration as it is now; every fire path reads it through the same
 	// resolution run start uses.
-	declarations := triggers.LaunchWorkflows{Repo: cfg.Database}
+	declarations := triggers.LaunchWorkflows{Repo: rowreads.WithRepo(cfg.Database)}
 	// A workflow's `check:` (workflowcheck): an event fire opens the check
 	// and the run reports its start and end through these activities. They
 	// only record; the worker's check syncer writes GitHub.
@@ -520,11 +535,22 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		Name: workflowevent.DispatchWorkflowName,
 	})
 	if cfg.TriggerLauncher != nil {
-		dispatcher := workflowevent.NewDispatcher(cfg.Database, dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database.ORM()), store.NewTriggerEventExtStore(cfg.Database.ORM())}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg))
+		dispatcher := workflowevent.NewDispatcher(rowreads.WithRepo(cfg.Database), dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database.ORM()), store.NewTriggerEventExtStore(cfg.Database.ORM())}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg))
 		w.RegisterActivityWithOptions(
 			workflowevent.NewActivity(store.NewRunEventExtStore(cfg.Database.ORM()), dispatcher).Dispatch,
 			activity.RegisterOptions{Name: workflowevent.DispatchActivityName},
 		)
+	}
+
+	// Reliant Engine's webhooks out: the delivery workflow is always
+	// registered; its activities need the stores, the vault and the guarded
+	// client (cfg.WebhookDeliveries).
+	w.RegisterWorkflowWithOptions(webhookdelivery.DeliveryWorkflow, workflow.RegisterOptions{
+		Name: webhookdelivery.WorkflowName,
+	})
+	if a := cfg.WebhookDeliveries; a != nil {
+		w.RegisterActivityWithOptions(a.Attempt, activity.RegisterOptions{Name: webhookdelivery.AttemptActivityName})
+		w.RegisterActivityWithOptions(a.Settle, activity.RegisterOptions{Name: webhookdelivery.SettleActivityName})
 	}
 
 	out := newWorker(w, fatal)

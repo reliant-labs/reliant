@@ -726,7 +726,9 @@ export const ChatPresenter = memo(function ChatPresenter({
       chatId={chatId || ""}
       workflowExecution={workflowExecution}
       selectedThreads={selectedThreads}
-      isStreaming={isChatBusy}
+      // Parked on the person (a blocking question or an approval), nothing is
+      // being written: the latest answer is finished and keeps its actions.
+      isStreaming={isChatBusy && chatActivity !== ChatActivity.AWAITING_INPUT}
       onAtBottomStateChange={setTimelineAtBottom}
       onResumeFollow={handleResumeFollow}
       footer={thinkingFooter}
