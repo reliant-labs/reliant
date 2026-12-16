@@ -13,6 +13,39 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.61.0" description="December 16, 2026">
+### 5 new features, 7 fixes and 5 other changes
+
+Every pull request merged since v1.60.0 (set v1.59.0-rc.2, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **gtm: cross-provider voice passes in the drafting seed templates** [#4603](https://github.com/reliant-labs/reliant/pull/4603)
+- **engine: slice-1 integration — StartRun runs published versions in a hidden app project, end-to-end exit-criteria test, SDK approvals** [#4160](https://github.com/reliant-labs/reliant/pull/4160)
+- **web: every console page shows all of a group's apps at once, blended** [#4553](https://github.com/reliant-labs/reliant/pull/4553)
+- **chat: a group chat works from its own folder of links to its projects' checkouts** [#4566](https://github.com/reliant-labs/reliant/pull/4566)
+- **web: setting to open dev links in the default browser instead of the built-in one** [#4616](https://github.com/reliant-labs/reliant/pull/4616)
+
+#### Changed
+
+- **web: refresh the visual baselines main drifted from** [#4605](https://github.com/reliant-labs/reliant/pull/4605)
+- **delete the dead merge-queue and visual-recapture Actions workflows** [#4599](https://github.com/reliant-labs/reliant/pull/4599)
+- **db: EmitChatActivityIfChanged, SyncProjectConfigSnapshot and GetProjectMachineCatalogPushedAt leave the facade; callers use internal/chatactivity and internal/machinecatalog** [#4569](https://github.com/reliant-labs/reliant/pull/4569)
+- **db: tool-call methods leave the facade; consumers use rowreads and the generated tool-call stores** [#4550](https://github.com/reliant-labs/reliant/pull/4550)
+- **db: plan and task methods leave the facade; callers use planning.Service** [#4580](https://github.com/reliant-labs/reliant/pull/4580)
+
+#### Fixed
+
+- **golangci-changed: a parent's heavy slot drops the machine lock, and the deadline scales with the host's load** [#4602](https://github.com/reliant-labs/reliant/pull/4602)
+- **engine: usage rpcs resolve their caller in the handler; deflake the shell_kill grandchild probe** [#4613](https://github.com/reliant-labs/reliant/pull/4613)
+- **chat: Resume hands a running chat the owner's sign-in too, and a member-started run moves to the owner's** [#4600](https://github.com/reliant-labs/reliant/pull/4600)
+- **web: every message keeps copy, branch and its time; long-press opens a phone message's actions** [#4551](https://github.com/reliant-labs/reliant/pull/4551)
+- **prompt: route a site-speed question to forge's real-user Core Web Vitals, not Lighthouse** [#4615](https://github.com/reliant-labs/reliant/pull/4615)
+- **ghdelegated: a service account's GitHub App mint refusals are final preconditions, not a retried outage** [#4609](https://github.com/reliant-labs/reliant/pull/4609)
+- **merge-gate: compile once, first, so the gate's phases stop compiling the same packages side by side** [#4601](https://github.com/reliant-labs/reliant/pull/4601)
+
+</Update>
+
 <Update label="v1.57.0" description="December 12, 2026">
 ### 5 new features, 4 fixes and 2 other changes
 
