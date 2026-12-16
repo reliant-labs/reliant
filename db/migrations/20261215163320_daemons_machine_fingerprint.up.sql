@@ -1,4 +1,4 @@
--- forge:backward-compatible — adds a nullable column and an index on it that the previous release neither reads nor writes.
+-- forge:backward-compatible — adds a nullable column that the previous release neither reads nor writes.
 
 -- The machine fingerprint a self-hosted daemon reported when it last
 -- registered (DaemonRegister.machine_fingerprint): a salted one-way hash of the
@@ -8,11 +8,6 @@
 -- the same fingerprint before the hostname fallback, which a macOS hostname
 -- flip (*.lan / *.local) defeats. NULL for managed machines, daemons running
 -- in a container, and daemons that predate the field.
+-- Its lookup index is built CONCURRENTLY in
+-- 20261216002107_daemons_machine_fingerprint_index.
 ALTER TABLE daemons ADD COLUMN machine_fingerprint TEXT;
-
--- The lookup is always scoped to one owner. daemons holds one row per
--- machine, so building the index inside this migration's transaction is
--- brief.
-CREATE INDEX idx_daemons_user_machine_fingerprint
-    ON daemons (user_id, machine_fingerprint)
-    WHERE machine_fingerprint IS NOT NULL;
