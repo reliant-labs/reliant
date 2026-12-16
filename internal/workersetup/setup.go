@@ -371,14 +371,14 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		}
 		activityDeps.LLMUsage = usage
 		activityDeps.ToolUsage = usage
-		backoff, err := providerbackoff.NewInstrumented(providerbackoff.Deps{Markers: store.NewProviderBackoffExtStore(cfg.Database.ORM()), Tx: cfg.Database, Activity: cfg.Database})
+		backoff, err := providerbackoff.NewInstrumented(providerbackoff.Deps{Markers: store.NewProviderBackoffExtStore(cfg.Database.ORM()), Tx: cfg.Database, Activity: db.ChatActivity(cfg.Database)})
 		if err != nil {
 			return nil, nil, fmt.Errorf("provider backoff markers: %w", err)
 		}
 		activityDeps.ProviderBackoff = backoff
 	}
 	if cfg.ProviderAccounts != nil && cfg.Database != nil {
-		activityDeps.AccountRouting = accountRouting(cfg.ProviderAccounts, cfg.OrgAccounts, cfg.Database, cfg.AccountLimits, orgKeyNoticeQueueFor(cfg))
+		activityDeps.AccountRouting = accountRouting(cfg.ProviderAccounts, cfg.OrgAccounts, rowreads.WithRepo(cfg.Database), cfg.AccountLimits, orgKeyNoticeQueueFor(cfg))
 	}
 
 	// Register all activities
@@ -424,7 +424,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	// An activation of a workflow-declared trigger fires from the
 	// declaration as it is now; every fire path reads it through the same
 	// resolution run start uses.
-	declarations := triggers.LaunchWorkflows{Repo: cfg.Database}
+	declarations := triggers.LaunchWorkflows{Repo: rowreads.WithRepo(cfg.Database)}
 	// A workflow's `check:` (workflowcheck): an event fire opens the check
 	// and the run reports its start and end through these activities. They
 	// only record; the worker's check syncer writes GitHub.

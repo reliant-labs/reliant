@@ -396,6 +396,27 @@ message DaemonConfig {
     description: "memory.high of a heavy-slot command while it runs: off, or a size such as 16G (unset: 1.5x one slot's part of the memory, at least 12GiB)"
   }];
 
+  // The memory.high of the cgroup holding every command the daemon runs, so
+  // a machine full of agents slows its commands down instead of thrashing the
+  // whole machine, daemon included (internal/proctree, memory.go; Linux, in a
+  // delegated cgroup with the memory controller). Unset leaves everything
+  // else the larger of 4 GiB and 15% of the memory the daemon can see. "off"
+  // sets none; otherwise a size (96G, 96GiB).
+  string commands_memory_high = 41 [(forge.v1.config) = {
+    env_var: "RELIANT_COMMANDS_MEMORY_HIGH"
+    description: "memory.high of all the daemon's commands together: off, or a size such as 96G (unset: all but max(4GiB, 15%) of the memory the daemon can see)"
+  }];
+
+  // The memory.min of the daemon's own cgroup (<unit>/self): what reclaim
+  // leaves the daemon however hard the machine is pressed. It holds only as
+  // far as the unit grants it (MemoryMin= at least as large). Unset is the
+  // smaller of 2 GiB and a tenth of the memory the daemon can see. "off" sets
+  // none; otherwise a size.
+  string daemon_memory_min = 42 [(forge.v1.config) = {
+    env_var: "RELIANT_DAEMON_MEMORY_MIN"
+    description: "memory.min of the daemon's own cgroup: off, or a size such as 2G (unset: min(2GiB, a tenth of the memory the daemon can see)); the unit must set MemoryMin= at least as large"
+  }];
+
   // The machine's trusted Go build cache (a plain GOCACHE directory that
   // only main's seeding writes), bind-mounted read-only into each gate at
   // /gate/trusted-go-build, where the gate image's GOCACHEPROG reads it

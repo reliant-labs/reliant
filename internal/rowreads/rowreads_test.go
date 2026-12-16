@@ -66,8 +66,184 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 	}
 	for _, name := range []string{"GetDaemon", "ListReposByProject", "GetProject", "GetWorktree", "GetThread",
 		"CreateRepo", "GetRepo", "GetRepoByProjectAndPath", "DeleteRepo", "SetRepoForgeApps", "ListRepoForgeAppsByProject",
-		"ListReposHoldingForgeApp", "ListReposByProjects", "ListRepoForgeAppsByProjects"} {
+		"ListReposHoldingForgeApp", "ListReposByProjects", "ListRepoForgeAppsByProjects",
+		"GetSettingValue", "CreateSetting", "GetSetting", "ListSettings", "ListSettingsByKey", "UpdateSetting", "DeleteSetting",
+		"CreatePreset", "GetPresetBySlug", "GetPresetBySlugAndProject", "ListPresetsByTag", "UpdatePreset", "DeletePreset",
+		"GetToolCall", "UpsertToolCall", "UpsertToolCallResult", "ListToolCallsByIDs", "ListToolCallsByMessageIDs", "ListLiveToolCallsByChat"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
 		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
 	}
+}
+
+// A setting round-trips through the reads: written, read by
+// scope and by key pattern, rewritten, and deleted. The guards of the
+// repository methods it replaces still refuse before any query, and a handle
+// with no database fails every call.
+func TestSettingRows(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	r := Of(repo)
+
+	_, ok := r.GetSettingValue(ctx, "u1", "theme")
+	require.False(t, ok)
+	_, err := r.GetSetting(ctx, "u1", nil, "theme")
+	require.True(t, svcerr.IsNotFound(err), "got %v", err)
+
+	s := &db.Setting{ID: "s1", UserID: "u1", Key: "theme", Value: "dark", ValueType: "string"}
+	require.NoError(t, r.CreateSetting(ctx, s))
+	v, ok := r.GetSettingValue(ctx, "u1", "theme")
+	require.True(t, ok)
+	require.Equal(t, "dark", v)
+	byKey, err := r.ListSettingsByKey(ctx, "u1", "the%")
+	require.NoError(t, err)
+	require.Len(t, byKey, 1)
+
+	s.Value = "light"
+	require.NoError(t, r.UpdateSetting(ctx, s))
+	listed, err := r.ListSettings(ctx, "u1", nil)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	require.Equal(t, "light", listed[0].Value)
+
+	require.NoError(t, r.DeleteSetting(ctx, "s1"))
+	_, ok = r.GetSettingValue(ctx, "u1", "theme")
+	require.False(t, ok)
+
+	require.EqualError(t, r.CreateSetting(ctx, &db.Setting{ID: "s2", Key: "k"}), "setting user_id cannot be empty")
+	require.EqualError(t, r.UpdateSetting(ctx, &db.Setting{}), "setting ID cannot be empty")
+	require.EqualError(t, r.DeleteSetting(ctx, ""), "setting ID cannot be empty")
+	_, err = r.GetSetting(ctx, "", nil, "k")
+	require.EqualError(t, err, "user_id cannot be empty")
+	_, err = r.ListSettingsByKey(ctx, "u1", "")
+	require.EqualError(t, err, "key pattern cannot be empty")
+
+	require.ErrorIs(t, Reads{}.CreateSetting(ctx, s), ErrNoDatabase)
+	_, err = Reads{}.ListSettings(ctx, "u1", nil)
+	require.ErrorIs(t, err, ErrNoDatabase)
+	_, ok = Reads{}.GetSettingValue(ctx, "u1", "theme")
+	require.False(t, ok)
+}
+
+// A preset round-trips through the reads, globally and scoped to
+// a project, and a handle with no database fails every call.
+func TestPresetRows(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	r := Of(repo)
+	project := "p1"
+
+	saved, err := r.CreatePreset(ctx, &db.Preset{ID: "pr1", UserID: "u1", Name: "Fast", Slug: "fast", Tag: "agent", Params: map[string]interface{}{"model": "m"}})
+	require.NoError(t, err)
+	_, err = r.CreatePreset(ctx, &db.Preset{ID: "pr2", UserID: "u1", ProjectID: &project, Name: "Scoped", Slug: "fast", Tag: "agent", Params: map[string]interface{}{}})
+	require.NoError(t, err)
+
+	got, err := r.GetPresetBySlug(ctx, "u1", "fast")
+	require.NoError(t, err)
+	require.Equal(t, "pr1", got.ID)
+	got, err = r.GetPresetBySlugAndProject(ctx, "u1", "fast", project)
+	require.NoError(t, err)
+	require.Equal(t, "pr2", got.ID)
+	tagged, err := r.ListPresetsByTag(ctx, "u1", "agent", project)
+	require.NoError(t, err)
+	require.Len(t, tagged, 2)
+
+	saved.Name = "Faster"
+	updated, err := r.UpdatePreset(ctx, saved)
+	require.NoError(t, err)
+	require.Equal(t, "Faster", updated.Name)
+
+	require.NoError(t, r.DeletePreset(ctx, "pr1"))
+	_, err = r.GetPresetBySlug(ctx, "u1", "fast")
+	require.True(t, svcerr.IsNotFound(err), "got %v", err)
+
+	_, err = Reads{}.GetPresetBySlug(ctx, "u1", "fast")
+	require.ErrorIs(t, err, ErrNoDatabase)
+	require.ErrorIs(t, Reads{}.DeletePreset(ctx, "pr2"), ErrNoDatabase)
+}
+
+// A user's settings are theirs alone: another user reading the same key,
+// scope or key pattern through the reads gets none of them. The facade
+// classified these reads personal (internal/authz userScopedReads); this pins
+// the owner predicate they keep here.
+func TestSettingRowsAreTheirOwnersOnly(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	r := Of(repo)
+	project := "p1"
+
+	require.NoError(t, r.CreateSetting(ctx, &db.Setting{ID: "s1", UserID: "owner", Key: "theme", Value: "dark", ValueType: "string"}))
+	require.NoError(t, r.CreateSetting(ctx, &db.Setting{ID: "s2", UserID: "owner", ProjectID: &project, Key: "theme", Value: "light", ValueType: "string"}))
+
+	_, err := r.GetSetting(ctx, "other", nil, "theme")
+	require.True(t, svcerr.IsNotFound(err), "another user read the owner's setting: %v", err)
+	_, err = r.GetSetting(ctx, "other", &project, "theme")
+	require.True(t, svcerr.IsNotFound(err), "another user read the owner's project setting: %v", err)
+	_, ok := r.GetSettingValue(ctx, "other", "theme")
+	require.False(t, ok, "another user read the owner's setting value")
+	listed, err := r.ListSettings(ctx, "other", nil)
+	require.NoError(t, err)
+	require.Empty(t, listed)
+	listed, err = r.ListSettings(ctx, "other", &project)
+	require.NoError(t, err)
+	require.Empty(t, listed)
+	byKey, err := r.ListSettingsByKey(ctx, "other", "%")
+	require.NoError(t, err)
+	require.Empty(t, byKey)
+
+	// The owner still reads both, so the empty answers above are the owner
+	// predicate, not missing rows.
+	byKey, err = r.ListSettingsByKey(ctx, "owner", "%")
+	require.NoError(t, err)
+	require.Len(t, byKey, 2)
+}
+
+// A user's presets are theirs alone: another user resolving the same slug,
+// globally or in the same project, or listing the project's tag, gets none
+// of them.
+func TestPresetRowsAreTheirOwnersOnly(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	r := Of(repo)
+	project := "p1"
+
+	_, err := r.CreatePreset(ctx, &db.Preset{ID: "pr1", UserID: "owner", Name: "Fast", Slug: "fast", Tag: "agent", Params: map[string]interface{}{}})
+	require.NoError(t, err)
+	_, err = r.CreatePreset(ctx, &db.Preset{ID: "pr2", UserID: "owner", ProjectID: &project, Name: "Scoped", Slug: "fast", Tag: "agent", Params: map[string]interface{}{}})
+	require.NoError(t, err)
+
+	_, err = r.GetPresetBySlug(ctx, "other", "fast")
+	require.True(t, svcerr.IsNotFound(err), "another user read the owner's preset: %v", err)
+	_, err = r.GetPresetBySlugAndProject(ctx, "other", "fast", project)
+	require.True(t, svcerr.IsNotFound(err), "another user read the owner's project preset: %v", err)
+	tagged, err := r.ListPresetsByTag(ctx, "other", "agent", project)
+	require.NoError(t, err)
+	require.Empty(t, tagged)
+
+	tagged, err = r.ListPresetsByTag(ctx, "owner", "agent", project)
+	require.NoError(t, err)
+	require.Len(t, tagged, 2)
+}
+
+// A missing tool call is NotFound, an empty id is refused before any query,
+// and a handle with no database fails the tool-call reads and writes alike.
+func TestToolCallRows(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	_, err := Of(repo).GetToolCall(ctx, "toolu_missing")
+	require.True(t, svcerr.IsNotFound(err), "got %v", err)
+	_, err = Of(repo).GetToolCall(ctx, "")
+	require.EqualError(t, err, "tool call ID cannot be empty")
+
+	_, err = Reads{}.GetToolCall(ctx, "any")
+	require.ErrorIs(t, err, ErrNoDatabase)
+	require.ErrorIs(t, Reads{}.UpsertToolCall(ctx, &db.ToolCall{ID: "any", ChatID: "c"}), ErrNoDatabase)
+	require.ErrorIs(t, Reads{}.UpsertToolCallResult(ctx, "c", &db.ToolCallResult{ToolCallID: "any"}), ErrNoDatabase)
+	_, err = Reads{}.ListToolCallsByIDs(ctx, []string{"any"})
+	require.ErrorIs(t, err, ErrNoDatabase)
 }

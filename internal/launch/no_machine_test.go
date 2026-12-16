@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -179,7 +180,7 @@ nodes:
 	laptop := uuid.NewString()
 	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: launchTestUserID}))
 	db.HoldProjectOnMachineForTest(t, repo, projectID, laptop)
-	_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: projectID, DaemonID: laptop, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
 	}, true, nil)
 
@@ -260,7 +261,7 @@ func TestLaunchAutomationBuildsInputsFromTheProjectWorkflow(t *testing.T) {
 	laptop := uuid.NewString()
 	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: launchTestUserID}))
 	db.HoldProjectOnMachineForTest(t, repo, projectID, laptop)
-	_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: projectID, DaemonID: laptop, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
 	}, true, nil)
 

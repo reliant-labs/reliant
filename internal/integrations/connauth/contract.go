@@ -5,7 +5,8 @@
 //
 // Resolution for one call, first hit wins (INTEGRATIONS.md §4.3):
 //
-//  1. the connection the call names explicitly;
+//  1. the connection the call names explicitly (an org's App installation,
+//     or the App's bot itself, when a delegated broker owns the id);
 //  2. the run owner's default saved connection for the integration;
 //  3. the integration's `delegated` broker, when its manifest declares one and
 //     this process registered it (GitHub through the control plane).
@@ -63,9 +64,12 @@ type Service interface {
 	// id), whether a call from this run could authenticate with THAT
 	// connection now. It walks Credential's order for a call that names a
 	// connection, and nothing else: the org's own identity a delegated broker
-	// owns (the run must be in an org its owner is a live member of), else
-	// the owner's own saved connection or one of the run's org's
-	// (connections.Resolver.Usable). It never asks after the owner's default
+	// owns (the run must be in an org its owner is a live member of), the
+	// App's bot a delegated broker can name (BotConnectionBroker: usable
+	// whenever this process registered that broker; whether the run acts as
+	// the bot, and the mint, are judged per call, as asking here would mint a
+	// token every turn), else the owner's own saved connection or one of the
+	// run's org's (connections.Resolver.Usable). It never asks after the owner's default
 	// connection or the integration's delegated authority: a named
 	// connection that is missing, of another org, or needs re-auth leaves the
 	// integration unusable, exactly as the call would fail.
@@ -153,6 +157,21 @@ type ActingBroker interface {
 	// one is final: a caller never answers a failure, including a deployment
 	// that cannot provide the identity at all, with the owner's credential.
 	ActingCredential(ctx context.Context, ownerUserID string, req httpaction.CredentialRequest) (httpaction.Credential, error)
+}
+
+// BotConnectionBroker is an ActingBroker whose bot a call can also NAME as its
+// connection ("controlplane:github-app" for GitHub): an agent node's
+// `connections: {github: controlplane:github-app}`. Optional. A named bot
+// speaks for reads as well as writes, so a reviewer agent reads the
+// repositories its automation is bound to as the bot rather than with its
+// owner's own access, and only in a run whose activation acts as the bot
+// (req.ActingIdentity is httpaction.IdentityApp): naming it is never how a
+// run comes to act as the bot. Every failure is final, as ActingCredential's:
+// a call that named the bot is never made as the owner.
+type BotConnectionBroker interface {
+	ActingBroker
+	// OwnsBotConnectionID reports whether id names this broker's bot.
+	OwnsBotConnectionID(id string) bool
 }
 
 // OrgActingBroker is an ActingBroker that can also speak as an ORG's own

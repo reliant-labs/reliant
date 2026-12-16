@@ -483,7 +483,7 @@ func (c *Capabilities) ExecutionBindings(tool string, global Bindings) (Bindings
 			continue
 		}
 		value, ok := global[name]
-		if !ok || (value.Literal == nil && value.Expr == "") {
+		if !ok || value.IsEmpty() {
 			gone = append(gone, name)
 			continue
 		}
@@ -697,6 +697,8 @@ func boundParamsProto(bound map[string]map[string]BoundParam) map[string]*relian
 			switch {
 			case param.Global:
 				wire.Params[name] = &reliantv1.BoundParam{Value: &reliantv1.BoundParam_Global{Global: true}}
+			case param.Value.IsConstraint():
+				wire.Params[name] = &reliantv1.BoundParam{Value: &reliantv1.BoundParam_OneOf{OneOf: listValue(param.Value.OneOf)}}
 			case param.Value.IsExpr():
 				wire.Params[name] = &reliantv1.BoundParam{Value: &reliantv1.BoundParam_Expr{Expr: param.Value.Expr}}
 			default:
@@ -720,6 +722,17 @@ func literalValue(literal any) *structpb.Value {
 	return structpb.NewNullValue()
 }
 
+// listValue is a one_of list on the wire. Each item is a scalar by
+// construction (ValidateOneOf); one that is not is recorded as null, which
+// matches no call's value, so the constraint still holds.
+func listValue(values []any) *structpb.ListValue {
+	out := &structpb.ListValue{Values: make([]*structpb.Value, 0, len(values))}
+	for _, v := range values {
+		out.Values = append(out.Values, literalValue(v))
+	}
+	return out
+}
+
 func boundParamsFromProto(wire map[string]*reliantv1.ToolBoundParams) map[string]map[string]BoundParam {
 	if len(wire) == 0 {
 		return nil
@@ -738,6 +751,8 @@ func boundParamsFromProto(wire map[string]*reliantv1.ToolBoundParams) map[string
 				decoded[name] = BoundParam{Value: ExprBinding(value.Expr)}
 			case *reliantv1.BoundParam_Literal:
 				decoded[name] = BoundParam{Value: LiteralBinding(value.Literal.AsInterface())}
+			case *reliantv1.BoundParam_OneOf:
+				decoded[name] = BoundParam{Value: OneOfBinding(value.OneOf.AsSlice())}
 			}
 		}
 		out[tool] = decoded

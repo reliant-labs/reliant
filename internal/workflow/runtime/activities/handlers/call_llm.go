@@ -1824,10 +1824,8 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	promptWorktreePath := worktreePath
 	if !chat.GeneralChat && len(projects) > 1 {
 		projectCheckouts = chatProjectCheckouts(ctx, a.repo, a.machines, projects, turnCheckout, turnCheckout.pin(turnSelector))
-		// Whether the turn's calls run in the chat's own workspace of its
-		// primary, as execute_tools decides it (runsInChatWorkspace), and
-		// whether that is its main checkout; a machine without the checkout
-		// counts, as its calls are refused for that instead.
+		// Match execute_tools: the chat's own workspace can use its folder;
+		// a thread's workspace or an explicit run path cannot.
 		chatRoot := worktreePath
 		if chatRoot == "" {
 			chatRoot = projectPath

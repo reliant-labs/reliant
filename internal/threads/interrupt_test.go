@@ -161,7 +161,7 @@ func insertInterruptToolCall(t *testing.T, repo *db.Repo, id, chatID, threadID, 
 	if status == core.ToolCallStatusCompleted {
 		completedAt = &now
 	}
-	require.NoError(t, repo.UpsertToolCall(context.Background(), &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(context.Background(), repo.ORM(), &db.ToolCall{
 		ID:          id,
 		ChatID:      chatID,
 		ThreadID:    &threadID,
@@ -554,7 +554,7 @@ func TestInterruptThread_RecordsCancellationDurablyImmediately(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	call, err := repo.GetToolCall(ctx, callID)
+	call, err := rowreads.Of(repo).GetToolCall(ctx, callID)
 	require.NoError(t, err)
 	require.NotNil(t, call)
 	assert.Equal(t, core.ToolCallStatusCancelled, call.Status,
@@ -590,7 +590,7 @@ func TestInterruptThread_DoesNotRewriteAlreadyFinishedCalls(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	call, err := repo.GetToolCall(ctx, doneID)
+	call, err := rowreads.Of(repo).GetToolCall(ctx, doneID)
 	require.NoError(t, err)
 	require.NotNil(t, call)
 	assert.Equal(t, core.ToolCallStatusCompleted, call.Status,
@@ -620,7 +620,7 @@ func TestInterruptThread_DurableCancelIsScopedToTheThread(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	child, err := repo.GetToolCall(ctx, childCall)
+	child, err := rowreads.Of(repo).GetToolCall(ctx, childCall)
 	require.NoError(t, err)
 	require.NotNil(t, child)
 	assert.Equal(t, core.ToolCallStatusExecuting, child.Status,

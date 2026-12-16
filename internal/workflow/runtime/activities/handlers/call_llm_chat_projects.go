@@ -126,6 +126,7 @@ func (a *CallLLMActivity) chatProjectsNote(ctx context.Context, projects []chatP
 			b.WriteString(groupBranchesNote(true, canWorktree))
 		}
 		fmt.Fprintf(&b, "The projects (by the `%s` value that names each):", tools.ProjectParam)
+
 	default:
 		fmt.Fprintf(&b, "This chat works across several projects. File, search and shell tools take a `%s` parameter that picks the project a call runs in; omit it for the primary project, which your working directory above belongs to. "+
 			"A call to another project runs in that project's main checkout, and `repo` then names a repo inside that project. ",

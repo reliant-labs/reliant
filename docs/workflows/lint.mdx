@@ -31,6 +31,10 @@ A comment on (or inside) a node's mapping covers that node. A comment on a top-l
 
 ## Rules
 
+### template-syntax
+
+**Error.** A `{{ }}` template or a CEL expression (an edge `condition:`, a loop's `while:`) does not parse: an unbalanced parenthesis, a `{{` that never closes, an empty `{{ }}`. The workflow does not compile, and `reliant workflow validate` fails it with the same message and position; lint reports it too so a workflow that does not compile never lints clean. It cannot be allowed with `lint:allow`: fix the expression.
+
 ### timeout-ignored
 
 **Warning.** `timeout:` on a `workflow` or `loop` node bounds nothing. The runtime applies a node's timeout to the activity that node dispatches (a command, a model call, an action), and a `workflow` or `loop` node dispatches none: its child's nodes run on their own timeouts. A `timeout: 45m` on an agent node therefore reads as a bound and is not one. Bound the child's own steps instead: `timeout:` on its `run` nodes, `max_turns` on an agent, `iter.iteration` in a loop's `while`.

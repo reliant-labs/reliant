@@ -17,13 +17,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
-const testEcho = "reliant/test.echo@1"
+const testEcho = "reliant/pr.echo@1"
 
 func serverActionNode(uses string, with map[string]*structpb.Value) *reliantv1.Node {
 	return &reliantv1.Node{Id: "say", Type: "action", Args: &reliantv1.Node_Action{Action: &reliantv1.ActionArgs{
@@ -273,7 +274,7 @@ func TestServerActionResolverPlacesAPinnedProjectWorkflow(t *testing.T) {
 	})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-	_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{ProjectID: projectID, DaemonID: daemonID,
+	_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{ProjectID: projectID, DaemonID: daemonID,
 		ProjectWorkflowsJSON: wj, RepoStatesJSON: sj, PushedAt: now}, true, nil)
 	require.NoError(t, err)
 	chatID := "chat-" + uuid.NewString()

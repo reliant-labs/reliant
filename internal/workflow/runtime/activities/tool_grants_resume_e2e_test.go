@@ -113,7 +113,7 @@ func TestLoadedToolSurvivesACoarseRestartFromTheCheckpoint(t *testing.T) {
 	assert.Contains(t, offered[0], tools.ToolSourcegraph, "turn N+1 is offered the tool loaded on turn N")
 
 	assert.Equal(t, []string{searchCallID}, run2Executor.ranCalls(), "turn N+1's call to it is accepted and runs")
-	call, err := repo.GetToolCall(ctx, searchCallID)
+	call, err := rowreads.Of(repo).GetToolCall(ctx, searchCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusCompleted, call.Status, "not refused as 'not offered'")
 }

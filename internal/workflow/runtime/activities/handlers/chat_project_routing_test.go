@@ -127,7 +127,7 @@ func TestRouteCallProject_AnAttachedProjectRunsInItsMainCheckoutOnTheChatsMachin
 	require.NotNil(t, req.DaemonSelector)
 	assert.Equal(t, "cloud-box", req.DaemonSelector.ID, "on the machine the chat runs on")
 
-	recorded, err := f.h.Repo().GetToolCall(ctx, call.ID)
+	recorded, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, call.ID)
 	require.NoError(t, err)
 	var in map[string]any
 	require.NoError(t, json.Unmarshal(recorded.Input, &in))
@@ -282,6 +282,7 @@ func TestGroupCallNeedsProject(t *testing.T) {
 		{name: "a read while the chat works on branches",
 			tec:        toolExecutionContext{toolName: tools.ToolView, dispatchInput: `{"file_path":"api/a.go"}`},
 			onBranches: true, inFolder: true},
+
 		{name: "the thread's own workspace, main included",
 			tec:   toolExecutionContext{toolName: tools.ShellToolName, dispatchInput: `{"command":"ls"}`, worktreeThreadBound: true},
 			needs: "branch workspace of its primary project"},
@@ -409,6 +410,7 @@ func TestRouteCallProject_AGroupChatInABranchWorkspaceWithoutItsFolderNamesEvery
 	router.respond = func(groupworkspace.EnsureRequest) (*groupworkspace.EnsureResponse, error) {
 		return nil, errors.New(`this machine is running an older version of Reliant that doesn't support "group_workspace.ensure"`)
 	}
+
 	f.h.CreateTestWorktree(context.Background(), f.project, f.chat, t.TempDir())
 
 	result, req := f.callWith(t, router, tools.ShellToolName, `{"command":"ls"}`)
@@ -427,4 +429,5 @@ func TestRouteCallProject_AGroupChatInABranchWorkspaceWithoutItsFolderNamesEvery
 	require.False(t, result.IsError, result.Content)
 	require.NotNil(t, req)
 	assert.Equal(t, f.apiDir, req.WorktreePath)
+	assert.NotEmpty(t, router.sent(), "the folder was attempted, but the old machine refused it")
 }

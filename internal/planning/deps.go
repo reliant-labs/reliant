@@ -36,14 +36,20 @@ import (
 //		Get(ctx context.Context, id string) (Thing, error)
 //	}
 
-// Plans reads and rewrites plan rows. store.PlanExtStore satisfies it.
+// Plans reads, writes and copies plan rows. store.PlanExtStore satisfies it.
 type Plans interface {
+	InsertPlan(ctx context.Context, p *core.Plan) error
+	GetPlan(ctx context.Context, id string) (*core.Plan, error)
 	GetPlanByThreadID(ctx context.Context, threadID string) (*core.Plan, error)
+	ListPlansByChatID(ctx context.Context, chatID string) ([]*core.Plan, error)
 	ReplacePlan(ctx context.Context, p *core.Plan) error
+	CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string, planStatus, taskStatus int32) (plans, tasks int, err error)
 }
 
-// Tasks reads and rewrites task rows. store.TaskExtStore satisfies it.
+// Tasks reads and writes task rows. store.TaskExtStore satisfies it.
 type Tasks interface {
+	InsertTask(ctx context.Context, t *core.Task) error
+	GetTask(ctx context.Context, id string) (*core.Task, error)
 	ListTasksByPlan(ctx context.Context, planID string) ([]*core.Task, error)
 	ReplaceTask(ctx context.Context, t *core.Task) error
 }

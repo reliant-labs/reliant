@@ -64,7 +64,7 @@ func TestInterruptedStream_CancelsItsInFlightToolCalls(t *testing.T) {
 
 	// The durable half: a reload, a late-joining client, and the orphan-repair
 	// pass must all agree that this call is over.
-	got, err := repo.GetToolCall(ctx, callID)
+	got, err := rowreads.Of(repo).GetToolCall(ctx, callID)
 	require.NoError(t, err, "a cancelled call must leave a durable row behind")
 	require.NotNil(t, got)
 	require.Equal(t, core.ToolCallStatusCancelled, got.Status,
@@ -108,13 +108,13 @@ func TestInterruptedStream_DoesNotCancelCallsThatCompleted(t *testing.T) {
 	cancel()
 	activityInstance.cancelInFlightStreamingToolCalls(dead, f.chatID, f.chatID, state)
 
-	orphan, err := repo.GetToolCall(ctx, orphanedID)
+	orphan, err := rowreads.Of(repo).GetToolCall(ctx, orphanedID)
 	require.NoError(t, err)
 	require.Equal(t, core.ToolCallStatusCancelled, orphan.Status,
 		"the call that was still open when the stream died must be cancelled")
 
 	// The completed one must not have been given a cancelled row at all.
-	finished, err := repo.GetToolCall(ctx, finishedID)
+	finished, err := rowreads.Of(repo).GetToolCall(ctx, finishedID)
 	if err == nil && finished != nil {
 		require.NotEqual(t, core.ToolCallStatusCancelled, finished.Status,
 			"a tool that finished before the interrupt was repainted as cancelled — "+
@@ -148,7 +148,7 @@ func TestInterruptedStream_RespectsAnAlreadyTerminalRow(t *testing.T) {
 	cancel()
 	activityInstance.cancelInFlightStreamingToolCalls(dead, f.chatID, f.chatID, state)
 
-	got, err := repo.GetToolCall(ctx, callID)
+	got, err := rowreads.Of(repo).GetToolCall(ctx, callID)
 	require.NoError(t, err)
 	require.Equal(t, core.ToolCallStatusCompleted, got.Status,
 		"a real completion was overwritten by an inferred cancel — the durable row must win")
@@ -161,7 +161,7 @@ func upsertCompletedToolCall(
 	chatID, callID string,
 	at time.Time,
 ) error {
-	return db.UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	return db.UpsertToolCallStatus(ctx, rowreads.WithRepo(repo), &core.ToolCall{
 		ID:          callID,
 		ChatID:      chatID,
 		ToolName:    "bash",
