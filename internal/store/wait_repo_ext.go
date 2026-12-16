@@ -51,8 +51,8 @@ func InsertWait(ctx context.Context, db orm.Context, w *core.Wait, watches []cor
 		INSERT INTO waits (id, org_id, user_id, chat_id, thread_id, tool_call_id, title, mode,
 			conditions, leaf_state, resume_note, deadline, state, outcome, outcome_detail,
 			next_check_at, acting_identity, automation, unattended, resolved_at, delivered_at,
-			delivered_message_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?)
+			delivered_message_id, last_error, degraded)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (chat_id, tool_call_id) DO NOTHING
 		RETURNING id
 	), watched AS (
@@ -67,6 +67,7 @@ func InsertWait(ctx context.Context, db orm.Context, w *core.Wait, watches []cor
 		waitNullText(string(w.Outcome)), waitNullJSON(w.OutcomeDetail),
 		waitNullTime(w.NextCheckAt), w.ActingIdentity, w.Automation, w.Unattended,
 		waitNullTime(w.ResolvedAt), waitNullTime(w.DeliveredAt), waitNullText(w.DeliveredMessageID),
+		waitNullText(w.LastError), waitNullText(w.Degraded),
 		orm.Arg(providers), orm.Arg(resources), orm.Arg(families),
 	).Scan(ctx, &ids)
 	if err != nil {

@@ -56,8 +56,12 @@ func TestDrainAgentMessages_WaitResultIsAttributedAsTheWait(t *testing.T) {
 	act := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{
 		Store:   rowreads.WithRepo(h.Repo()),
 		Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()),
-		Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}),
-		Waits:   store.NewWaitExtStore(h.Repo().ORM()),
+		Threads: threads.New(threads.Deps{
+			Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM()),
+			// This drain only saves messages; it never interrupts or cancels tools.
+			Chats: nil, Signaler: &threads.MockTemporalSignaler{}, ToolCanceler: &threads.MockToolCanceler{},
+		}),
+		Waits: store.NewWaitExtStore(h.Repo().ORM()),
 	})
 	var output DrainAgentMessagesOutput
 	require.NoError(t, h.ExecuteActivity(act.Execute, DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
