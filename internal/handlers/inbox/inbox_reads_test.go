@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -24,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // countingRepo counts the reads a workflow resolution makes.
@@ -34,12 +36,12 @@ type countingRepo struct {
 
 func (r *countingRepo) GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*db.WorkflowDraftsBySlug, error) {
 	r.draftBatches.Add(1)
-	return r.Repo.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
+	return r.Drafts.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
 }
 
 func (r *countingRepo) GetProjectMachineWorkflowsJSON(ctx context.Context, projectID, daemonID string) (*string, bool, error) {
 	r.catalogs.Add(1)
-	return r.Repo.GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
+	return catalogreads.Over(r.Repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
 }
 
 func (r *countingRepo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error) {
@@ -49,7 +51,7 @@ func (r *countingRepo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug
 
 func (r *countingRepo) GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error) {
 	r.drafts.Add(1)
-	return r.Repo.GetWorkflowDraftBySlug(ctx, userID, slug)
+	return r.Drafts.GetWorkflowDraftBySlug(ctx, userID, slug)
 }
 
 // Prod (2026-11-05): ListInbox for a user with 22 activations read machine
@@ -137,7 +139,7 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	for slug, status := range map[string]db.WorkflowDraftStatus{"release": db.WorkflowDraftStatusComplete, "deploy": db.WorkflowDraftStatusDraft} {
-		require.NoError(t, f.repo.CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
 			ID: uuid.NewString(), UserID: f.userID, Name: slug, Slug: slug, Status: status,
 			Definition: strings.Replace(releaseWorkflow, "name: release\n", "name: "+slug+"\n", 1), CreatedAt: now, UpdatedAt: now,
 		}))
@@ -185,11 +187,11 @@ func TestPrefetchActivationDraftsIsolatesOwners(t *testing.T) {
 	for _, owner := range []string{f.userID, other} {
 		id := uuid.NewString()
 		want[owner] = id
-		require.NoError(t, f.repo.CreateWorkflowDraft(member, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(member, &db.WorkflowDraft{
 			ID: id, UserID: owner, Name: "release", Slug: "release", Status: db.WorkflowDraftStatusComplete,
 			Definition: releaseWorkflow, CreatedAt: at, UpdatedAt: at,
 		}))
-		require.NoError(t, f.repo.CreateWorkflowDraft(member, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(member, &db.WorkflowDraft{
 			ID: uuid.NewString(), UserID: owner, Name: "private", Slug: "private", Status: db.WorkflowDraftStatusComplete,
 			OrgID: &acme, Definition: releaseWorkflow, CreatedAt: at, UpdatedAt: at,
 		}))
@@ -238,7 +240,7 @@ func TestPrefetchedDraftsAreAuthorizedPerLookup(t *testing.T) {
 	left := authz.WithMembership(f.ctx, memberOf{"home": true})
 	at := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
 	acme := "acme"
-	require.NoError(t, f.repo.CreateWorkflowDraft(member, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(member, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: f.userID, Name: "release", Slug: "release", Status: db.WorkflowDraftStatusComplete,
 		OrgID: &acme, Definition: releaseWorkflow, CreatedAt: at, UpdatedAt: at,
 	}))

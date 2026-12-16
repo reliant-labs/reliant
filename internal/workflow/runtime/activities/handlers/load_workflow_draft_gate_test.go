@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // A draft is never runnable (specs/workflow-draft-lifecycle.md). Every
@@ -42,7 +43,7 @@ func TestLoadWorkflowActivity_RefusesDraftBySlug(t *testing.T) {
 	}))
 
 	createWorkflow := func(slug, definition string, status db.WorkflowDraftStatus) {
-		require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 			ID: uuid.NewString(), UserID: userID, Name: slug, Slug: slug,
 			Definition: definition, Status: status, CreatedAt: now, UpdatedAt: now,
 		}))
@@ -124,7 +125,7 @@ func TestLoadWorkflowActivity_BuilderTestRootMayBeADraft(t *testing.T) {
 		return chatID
 	}
 	save := func(slug, definition string, status db.WorkflowDraftStatus) {
-		require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 			ID: uuid.NewString(), UserID: userID, Name: slug, Slug: slug,
 			Definition: definition, Status: status, CreatedAt: now, UpdatedAt: now,
 		}))

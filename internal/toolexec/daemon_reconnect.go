@@ -400,6 +400,7 @@ var reissuableDaemonCommands = map[string]bool{
 	"fs.list_dir":         true,
 	"fs.glob":             true,
 	"fs.search":           true,
+	"fs.list_files":       true,
 	"exec.bg_output":      true,
 	"exec.bg_list":        true,
 	// Touching twice is touching once.

@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/connection"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -78,7 +79,7 @@ func (f *grantRPCFixture) draft(t *testing.T, owner, org, yaml string) string {
 	t.Helper()
 	d := &core.WorkflowDraft{ID: uuid.NewString(), UserID: owner, OrgID: &org, Name: "crm-sync", Slug: "crm-sync", Definition: yaml,
 		Status: core.WorkflowDraftStatusComplete}
-	require.NoError(t, f.repo.CreateWorkflowDraft(context.Background(), d))
+	require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(context.Background(), d))
 	_, err := f.repo.ORM().Bun().ExecContext(context.Background(), `UPDATE workflow_drafts SET visibility = 'org', shared_at = now() WHERE id = ?`, d.ID)
 	require.NoError(t, err)
 	return d.ID

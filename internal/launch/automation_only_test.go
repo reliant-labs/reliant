@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -35,7 +36,7 @@ nodes:
 func seedCompleteWorkflow(t *testing.T, ctx context.Context, repo *db.Repo, slug, definition string) {
 	t.Helper()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID:         uuid.NewString(),
 		UserID:     launchTestUserID,
 		Name:       slug,

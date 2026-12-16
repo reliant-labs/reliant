@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 func TestDeliveryInboxPinsAccountWorkflowsPerOwner(t *testing.T) {
@@ -44,7 +45,7 @@ nodes:
     args: {title: "%s's workflow"}
 `, slug, tc.event, tc.owner)
 		definitions[tc.owner] = definition
-		require.NoError(t, f.Repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, f.Repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 			ID: uuid.NewString(), UserID: tc.owner, Name: slug, Slug: slug,
 			Definition: definition, Status: db.WorkflowDraftStatusComplete, Version: 1,
 			CreatedAt: f.now, UpdatedAt: f.now,

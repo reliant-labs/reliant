@@ -31,14 +31,14 @@ func TestWorkflowService_ListWorkflows_TitleAndHiddenBuiltins(t *testing.T) {
 		ID: projectID, UserID: "test-user", Name: "Title Hidden", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: "test-user", Name: "Titled User Workflow", Slug: "titled-user-workflow",
 		Definition: "name: titled-user-workflow\ntitle: My Titled Workflow\napiVersion: v2\ninputs:\n  model:\n    type: model\nentry: [ask]\nnodes:\n  - id: ask\n    type: call_llm\n    args:\n      model: \"{{inputs.model}}\"\n",
 		Status:     db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}))
 
 	// A user's building block: `hidden: true` in its own definition.
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: "test-user", Name: "shared-step", Slug: "shared-step",
 		Definition: "name: shared-step\nhidden: true\napiVersion: v2\ninputs:\n  model:\n    type: model\nentry: [ask]\nnodes:\n  - id: ask\n    type: call_llm\n    args:\n      model: \"{{inputs.model}}\"\n",
 		Status:     db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1,

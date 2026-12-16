@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/db"
-
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"

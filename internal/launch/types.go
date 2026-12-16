@@ -480,7 +480,8 @@ func (e *InternalError) Is(target error) bool { return target == ErrInternal }
 
 // The Launcher reads and writes through these role interfaces instead of the
 // whole *db.Repo, so each dependency of a launch is visible here and a
-// fake implements only what a test exercises.
+// fake implements only what a test exercises. Production's Store is the
+// repository with its row and catalog reads (rowreads.Repo).
 
 var (
 	_ Store         = catalogpin.Repo{}

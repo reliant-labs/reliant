@@ -912,6 +912,22 @@ func (r *Repo) UpdateApprovalStatus(ctx context.Context, id string, status int32
 	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
 }
 
+// DecideApproval resolves an approval as UpdateApprovalStatus does and
+// records decidedBy, the person who approved or denied it (approvals.decided_by;
+// empty leaves it NULL, read as the chat's owner).
+func (r *Repo) DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error {
+	now := time.Now()
+	if err := store.DecideApproval(ctx, r.ORM(), id, status, denialReason, actionTaken, metadata, &now, decidedBy); err != nil {
+		return err
+	}
+	approval, err := store.GetApproval(ctx, r.ORM(), id)
+	if err != nil {
+		return err
+	}
+	// Activity may have changed from AWAITING_INPUT → RUNNING
+	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
+}
+
 // ==================== Stub implementations for remaining Repository methods ====================
 
 // These will be implemented as needed - returning clear errors for now
@@ -1400,6 +1416,19 @@ func (r *Repo) ListDaemonsByUserID(ctx context.Context, userID string) ([]*Daemo
 	return daemons, nil
 }
 
+// ListDaemonsByMachineFingerprint returns the user's daemons that last
+// registered with fingerprint (store.ListDaemonsByMachineFingerprint).
+func (r *Repo) ListDaemonsByMachineFingerprint(ctx context.Context, userID, fingerprint string) ([]*Daemon, error) {
+	if userID == "" || fingerprint == "" {
+		return nil, fmt.Errorf("user ID and fingerprint cannot be empty")
+	}
+	daemons, err := store.ListDaemonsByMachineFingerprint(ctx, r.ORM(), userID, fingerprint)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list daemons by machine fingerprint for user %s: %w", userID, err)
+	}
+	return daemons, nil
+}
+
 func (r *Repo) UpsertDaemonAttachment(ctx context.Context, att *DaemonAttachment) error {
 	if att == nil {
 		return fmt.Errorf("daemon attachment cannot be nil")
@@ -1559,6 +1588,11 @@ func (r *Repo) IsDaemonAttached(ctx context.Context, userID string, staleThresho
 	return store.IsUserDaemonAttached(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
 }
 
+// ClaimOfflineDaemon atomically reserves an offline machine for registration.
+func (r *Repo) ClaimOfflineDaemon(ctx context.Context, daemonID, userID, credentialOrg string, now time.Time, staleThreshold time.Duration) (bool, error) {
+	return store.ClaimOfflineDaemon(ctx, r.ORM(), daemonID, userID, credentialOrg, now, now.Add(-staleThreshold))
+}
+
 // IsDaemonIDAttached reports whether the daemon has a fresh attachment lease.
 func (r *Repo) IsDaemonIDAttached(ctx context.Context, daemonID string, staleThreshold time.Duration) (bool, error) {
 	if daemonID == "" {
@@ -1591,53 +1625,6 @@ func (r *Repo) ListAttachedDaemonIDsForUser(ctx context.Context, userID string, 
 		return nil, fmt.Errorf("user ID cannot be empty")
 	}
 	return store.ListAttachedDaemonIDsForUser(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
-}
-
-// GetProjectWorkflowsJSON reads one column of the project config record: the
-// synced .reliant/workflows. It returns svcerr.NotFound when the
-// project has no record. Prefer it (and GetProjectPresetsJSON) to
-// store.GetProjectConfigRecord whenever that column is all a caller needs: the
-// full row carries every indexed skill body and can run to tens of MB.
-//
-// A value this Repo read before is served again while the record is
-// unchanged (catalogColumnCache).
-func (r *Repo) GetProjectWorkflowsJSON(ctx context.Context, projectID string) (*string, error) {
-	if projectID == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-	return r.projectConfigColumn(ctx, "project.workflows", projectID, store.GetProjectWorkflowsJSONVersioned)
-}
-
-// GetProjectPresetsJSON reads one column of the project config record: the
-// synced .reliant/presets. It returns svcerr.NotFound when the
-// project has no record. Cached as GetProjectWorkflowsJSON is.
-func (r *Repo) GetProjectPresetsJSON(ctx context.Context, projectID string) (*string, error) {
-	if projectID == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-	return r.projectConfigColumn(ctx, "project.presets", projectID, store.GetProjectPresetsJSONVersioned)
-}
-
-// projectConfigColumn reads one JSON column of projectID's config record
-// through the catalog column cache, svcerr.NotFound when there is none.
-func (r *Repo) projectConfigColumn(ctx context.Context, column, projectID string,
-	versioned func(ctx context.Context, db orm.Context, projectID string) (*string, string, bool, error),
-) (*string, error) {
-	value, found, err := r.catalogColumns().read(ctx, catalogColumnKey{column: column, projectID: projectID}, catalogColumnReads{
-		version: func(ctx context.Context) (string, bool, error) {
-			return store.ProjectConfigVersion(ctx, r.ORM(), projectID)
-		},
-		versioned: func(ctx context.Context) (*string, string, bool, error) {
-			return versioned(ctx, r.ORM(), projectID)
-		},
-	}, r.fillsCatalogColumns(ctx))
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		return nil, store.MissingProjectConfig()
-	}
-	return value, nil
 }
 
 // EnsureMainWorktree gives the project its main worktree when it has none
@@ -2828,89 +2815,12 @@ func (r *Repo) workflowDrafts() (workflowdrafts.Service, error) {
 	return r.drafts, r.draftsErr
 }
 
-func (r *Repo) CreateWorkflowDraft(ctx context.Context, draft *WorkflowDraft) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.CreateWorkflowDraft(ctx, draft)
-}
-
-func (r *Repo) UpdateWorkflowDraft(ctx context.Context, draft *WorkflowDraft) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateWorkflowDraft(ctx, draft)
-}
-
-func (r *Repo) GetWorkflowDraft(ctx context.Context, id string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraft(ctx, id)
-}
-
-func (r *Repo) GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraftBySlug(ctx, userID, slug)
-}
-
 func (r *Repo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*WorkflowDraft, error) {
 	svc, err := r.workflowDrafts()
 	if err != nil {
 		return nil, err
 	}
 	return svc.GetUsableWorkflowBySlug(ctx, userID, slug)
-}
-
-func (r *Repo) GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*WorkflowDraftsBySlug, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
-}
-
-// Deprecated: use workflowdrafts.Service.GetWorkflowDraftByName. Kept as a
-// forwarder: the v1 contract removes an exported method only in a major.
-func (r *Repo) GetWorkflowDraftByName(ctx context.Context, userID, name string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraftByName(ctx, userID, name)
-}
-
-// Deprecated: use workflowdrafts.Service.ListWorkflowDraftsByUser.
-func (r *Repo) ListWorkflowDraftsByUser(ctx context.Context, userID string) ([]*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.ListWorkflowDraftsByUser(ctx, userID)
-}
-
-// Deprecated: use workflowdrafts.Service.UpdateWorkflowDraftDefinition.
-func (r *Repo) UpdateWorkflowDraftDefinition(ctx context.Context, id string, name string, slug string, definition string, status WorkflowDraftStatus) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateWorkflowDraftDefinition(ctx, id, name, slug, definition, status)
-}
-
-// Deprecated: use workflowdrafts.Service.UpdateWorkflowDraftDefinitionAtVersion.
-func (r *Repo) UpdateWorkflowDraftDefinitionAtVersion(ctx context.Context, id string, version int64, name string, slug string, definition string, status WorkflowDraftStatus) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateWorkflowDraftDefinitionAtVersion(ctx, id, version, name, slug, definition, status)
 }
 
 // ==================== Preset Repository ====================

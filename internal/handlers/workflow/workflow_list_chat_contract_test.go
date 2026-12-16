@@ -67,7 +67,7 @@ nodes:
     type: not_a_real_node
 `
 
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID:         uuid.NewString(),
 		UserID:     "test-user",
 		Name:       "Listed Valid Workflow",
@@ -79,7 +79,7 @@ nodes:
 		IsHidden:   false,
 		Version:    1,
 	}))
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID:         uuid.NewString(),
 		UserID:     "test-user",
 		Name:       "Listed Invalid Workflow",
@@ -91,7 +91,7 @@ nodes:
 		IsHidden:   false,
 		Version:    1,
 	}))
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID:         uuid.NewString(),
 		UserID:     "test-user",
 		Name:       "Listed Hidden Workflow",
@@ -200,7 +200,7 @@ nodes:
 		slug           string
 		automationOnly bool
 	}{{"nightly-digest", true}, {"chatty-digest", false}} {
-		require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 			ID: uuid.NewString(), UserID: "test-user", Name: wf.slug, Slug: wf.slug,
 			Definition: definition(wf.slug, wf.automationOnly), Status: db.WorkflowDraftStatusComplete,
 			CreatedAt: now, UpdatedAt: now, Version: 1,

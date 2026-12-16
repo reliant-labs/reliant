@@ -129,7 +129,7 @@ func setup(t *testing.T, publicURL string) *env {
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: e.chatID, UserID: e.userID, ProjectID: e.projectID, Title: "caller",
 		WorkflowName: &wf, ActiveDaemonID: &e.daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), e.chatID, &e.daemonID))
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{ID: uuid.NewString(), UserID: e.userID,
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{ID: uuid.NewString(), UserID: e.userID,
 		Name: "triage", Slug: "triage", Definition: toolWorkflowYAML, Status: db.WorkflowDraftStatusComplete,
 		CreatedAt: now, UpdatedAt: now}))
 
@@ -190,7 +190,7 @@ func TestListTriggersScopedToAWorkflowShowsBrokenHealth(t *testing.T) {
 	assert.Contains(t, resp.Content, "Workflows -> the workflow -> Enable", "the agent is told where the user enables it")
 
 	// The workflow drops the webhook declaration: its activation is BROKEN.
-	draft, err := e.repo.GetWorkflowDraftBySlug(context.Background(), e.userID, "triage")
+	draft, err := workflowdraftstest.New(t, e.repo).GetWorkflowDraftBySlug(context.Background(), e.userID, "triage")
 	require.NoError(t, err)
 	trimmed := toolWorkflowYAML[:strings.Index(toolWorkflowYAML, "  - name: hook")] + toolWorkflowYAML[strings.Index(toolWorkflowYAML, "entry:"):]
 	require.NoError(t, workflowdraftstest.New(t, e.repo).UpdateWorkflowDraftDefinition(context.Background(), draft.ID, "triage", "triage", trimmed, db.WorkflowDraftStatusComplete))

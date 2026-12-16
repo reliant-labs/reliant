@@ -10,6 +10,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -302,7 +303,7 @@ func TestLaunchDuplicateOfStartedEventIsAlreadyLaunched(t *testing.T) {
 func TestLaunchDraftWorkflowStaysAValidationError(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: launchTestUserID, Name: "still-draft", Slug: "still-draft",
 		Definition: "name: still-draft\nentry: [echo]\nnodes:\n  - id: echo\n    type: run\n    command: \"echo hi\"\n",
 		Status:     db.WorkflowDraftStatusDraft, CreatedAt: now, UpdatedAt: now, Version: 1,
