@@ -235,7 +235,7 @@ func TestAttentionScopeIdentityAndNanosecondFence(t *testing.T) {
 		require.NoError(t, r.CreateProject(ctx, &Project{ID: scope.project, UserID: scope.user, Name: scope.project, Path: "/tmp/" + scope.project, CreatedAt: at, UpdatedAt: at, LastActive: at}))
 		chat := "chat-" + scope.project
 		require.NoError(t, r.CreateChat(ctx, &Chat{ID: chat, UserID: scope.user, ProjectID: scope.project, Title: chat, State: 2, CreatedAt: at, UpdatedAt: at, LastActive: at}))
-		_, err := r.CreateTriggerEvent(ctx, &core.TriggerEvent{ID: "event-" + chat, ChatID: &chat, UserID: scope.user, Kind: core.TriggerEventKindSchedule, DedupeKey: chat, OccurredAt: at, CreatedAt: at, Outcome: core.TriggerEventLaunched})
+		_, err := store.InsertTriggerEventIfAbsent(ctx, r.ORM(), &core.TriggerEvent{ID: "event-" + chat, ChatID: &chat, UserID: scope.user, Kind: core.TriggerEventKindSchedule, DedupeKey: chat, OccurredAt: at, CreatedAt: at, Outcome: core.TriggerEventLaunched})
 		require.NoError(t, err)
 		setTestChatOrigin(t, r, chat, core.ChatOriginAutomation)
 		attentionApply(t, r, core.AttentionUpdate{ChatID: chat, RunID: chat, StartedAt: at, Phase: "finish", Key: "same-key", State: "action_required"})

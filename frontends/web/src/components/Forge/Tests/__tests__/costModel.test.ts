@@ -114,13 +114,17 @@ describe("a candidate's action", () => {
     expect(action.hint).toMatch(/Delete it/);
   });
 
-  it("offers a test lane its slowest tests over the window, under its gate", () => {
-    expect(laneAction(lane({ lane: "integration-slow", event: "release" }), 90).command).toBe("reliant forge test report --slow --lane integration-slow --event release --since 90d");
-    expect(laneAction(lane({ event: "" }), 30).command).toBe("reliant forge test report --slow --lane unit --since 30d");
+  it("offers test lanes a local report without promising a window or gate filter", () => {
+    for (const event of ["release", "main", "pr", "", "local"]) {
+      const action = laneAction(lane({ lane: "integration-slow", event }));
+      expect(action.command).toBe("reliant forge test report");
+      expect(action.hint).toContain("latest locally recorded source's report");
+      expect(action.hint).toContain("all lanes, not this window or gate");
+    }
   });
 
   it("offers a lane with no tests the review, and no test command", () => {
-    const action = laneAction(lane({ lane: "lint-golangci", noTests: true }), 30);
+    const action = laneAction(lane({ lane: "lint-golangci", noTests: true }));
     expect(action.command).toBeNull();
     expect(action.hint).toMatch(/nightly lane/);
   });

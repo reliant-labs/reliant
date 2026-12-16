@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 
@@ -32,7 +33,9 @@ import (
 // reconciler would — and keeps whatever that pass reaped.
 type reapingRepo struct {
 	*db.Repo
+	catalogreads.Catalog
 	rowreads.Reads
+	rowreads.Drafts
 	t      *testing.T
 	reaped []db.ReapedThread
 }
@@ -135,7 +138,7 @@ func TestWorkflowStatus_StartedNeverExposesARevivedThreadUnderATerminalWorkflow(
 	require.Equal(t, db.ThreadStatusCompleted, thread.Status, "precondition: turn 1 closed the thread")
 
 	// Turn 2 starts with a reconciler pass between every write.
-	repo := &reapingRepo{Repo: h.Repo(), Reads: rowreads.Of(h.Repo()), t: t}
+	repo := &reapingRepo{Repo: h.Repo(), Catalog: catalogreads.Over(h.Repo().ORM()), Reads: rowreads.Of(h.Repo()), Drafts: rowreads.DraftsOf(h.Repo()), t: t}
 	interleaved := NewWorkflowStatusActivity(repo.deps())
 	require.NoError(t, h.ExecuteActivity(interleaved.Execute, turn("started"), &output))
 
@@ -202,7 +205,7 @@ func TestWorkflowStatus_TerminalArmsCascadeInTheStatusCommit(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			repo := &reapingRepo{Repo: h.Repo(), Reads: rowreads.Of(h.Repo()), t: t}
+			repo := &reapingRepo{Repo: h.Repo(), Catalog: catalogreads.Over(h.Repo().ORM()), Reads: rowreads.Of(h.Repo()), Drafts: rowreads.DraftsOf(h.Repo()), t: t}
 			interleaved := NewWorkflowStatusActivity(repo.deps())
 			input.Status = tc.status
 			require.NoError(t, h.ExecuteActivity(interleaved.Execute, input, &output))

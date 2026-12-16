@@ -22,8 +22,8 @@
  *     because a PR that changed behaviour and updated the test looks the same
  *     as a catch until control-plane#5219.
  *   - call GetTestCost on a control plane that does not advertise "test-cost"
- *     (GetCapabilities.test_features): it says so, and how to rank the slowest
- *     tests meanwhile.
+ *     (GetCapabilities.test_features): it says so, and how to review a local
+ *     report meanwhile.
  *
  * Runs are judged across every environment, so neither the console's scope
  * nor a Tests environment narrows this page.
@@ -158,8 +158,8 @@ export function TestsCostView({ project, search, onSearch, testHref, laneHref, n
       {empty ? (
         <StateFrame testId="tests-cost-empty" icon={null} title={`No runs were uploaded in the last ${windowDays} days${search.event ? ` from ${COST_EVENT_LABEL[search.event].toLowerCase()} gates` : ""}`}>
           <p>
-            A gate&apos;s runs are ranked here once it uploads them: <code className="font-mono text-ink">reliant forge test report --upload --event main</code> (or{" "}
-            <code className="font-mono text-ink">pr</code>, <code className="font-mono text-ink">release</code>).
+            Upload a clean-tree commit&apos;s locally recorded runs from your checkout: <code className="font-mono text-ink">reliant forge test report --upload</code>.
+            This uploads the latest recorded source&apos;s runs; it does not select a gate or time window.
           </p>
         </StateFrame>
       ) : (
@@ -485,7 +485,7 @@ function Candidates({ report, windowDays, testHref }: { report: TestCostReport; 
               kind="Lane"
               name={<span className="font-mono text-code text-ink">{lane.lane}</span>}
               detail={`${gateWords(lane.event)} · ${formatShare(lane.costShare)} of the cost in ${BASIS_WORD[lane.costBasis]} time · ${formatPerDay(lane.runsPerDay)} runs/day`}
-              action={laneAction(lane, windowDays)}
+              action={laneAction(lane)}
               testId={`tests-cost-candidate-lane-${rowId(lane)}`}
             />
           ))}
@@ -546,16 +546,16 @@ function CostNotes({ report }: { report: TestCostReport }) {
   );
 }
 
-/** A control plane that does not advertise "test-cost": no ranking to show, and how to rank the slowest tests meanwhile. */
+/** A control plane that does not advertise "test-cost": no ranking to show, and how to review a local report meanwhile. */
 function CostNotRanked({ storesRuns }: { storesRuns?: boolean }) {
   return (
     <StateFrame testId="tests-cost-not-ranked" icon={<Timer className="h-4 w-4" />} title="This control plane does not rank CI cost yet">
       <p>
-        {storesRuns ? "It stores test runs, but does not yet say where CI time goes." : "It does not yet say where CI time goes."} Until it does, rank the slowest tests
-        from your recorded runs:
+        {storesRuns ? "It stores test runs, but does not yet say where CI time goes." : "It does not yet say where CI time goes."} Meanwhile, review the latest
+        locally recorded source&apos;s report from your checkout. This includes all its lanes, not a time-window cost ranking:
       </p>
       <div className="pt-1">
-        <CommandLine command="reliant forge test report --slow --since 30d" />
+        <CommandLine command="reliant forge test report" />
       </div>
     </StateFrame>
   );

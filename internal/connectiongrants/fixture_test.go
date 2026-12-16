@@ -16,7 +16,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/connectiongrants"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // roles is org -> user -> role. A user absent from an org is no member of it.
@@ -63,7 +65,7 @@ func newFixture(t *testing.T) *fixture {
 		Connections: store.NewConnectionExtStore(orm), Grants: store.NewConnectionGrantExtStore(orm),
 		Requests: store.NewConnectionGrantRequestExtStore(orm), Drafts: store.NewWorkflowDraftExtStore(orm),
 		Projects: store.NewProjectExtStore(orm), Runs: store.NewWorkflowExtStore(orm), Chats: store.NewChatsWithActivityExtStore(orm),
-		Source: repo, Pins: repo, Tx: repo, Cards: repo, Approvals: store.NewApprovalExtStore(orm),
+		Source: rowreads.WithRepo(repo), Pins: repo, Tx: repo, Cards: repo, Approvals: store.NewApprovalExtStore(orm),
 		Logger: testkit.DiscardLogger(),
 	})
 	require.NoError(t, err)
@@ -112,7 +114,7 @@ func (f *fixture) draft(owner, org, slug, yaml string, shared bool) *core.Workfl
 	if org != "" {
 		d.OrgID = &org
 	}
-	require.NoError(f.t, f.repo.CreateWorkflowDraft(context.Background(), d))
+	require.NoError(f.t, workflowdraftstest.New(f.t, f.repo).CreateWorkflowDraft(context.Background(), d))
 	if shared {
 		_, err := f.repo.ORM().Bun().ExecContext(context.Background(),
 			`UPDATE workflow_drafts SET visibility = 'org', shared_at = now() WHERE id = ?`, d.ID)

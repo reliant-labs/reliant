@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockRepository
-// forge:hash=3f6b147a45ed86eaf300e576dc189b61f7e1a097de6d6bfff4cfbe5f7554267b
+// forge:hash=53c86ce6000d1e89100e960e3c30d496ab614fbd67728fb3a66a3006bac4767d
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -49,6 +49,9 @@ type MockRepository struct {
 	SetRepoForgeAppsFunc                          func(context.Context, string, []core.RepoForgeApp, bool) error
 	RecordFailedProjectDaemonRestoreInScopeFunc   func(context.Context, string, string, string, *string, string, *core.OrgScope) (bool, error)
 	ListDaemonsByUserIDFunc                       func(context.Context, string) ([]*db.Daemon, error)
+	ListDaemonsByMachineFingerprintFunc           func(context.Context, string, string) ([]*db.Daemon, error)
+	IsDaemonIDAttachedFunc                        func(context.Context, string, time.Duration) (bool, error)
+	ClaimOfflineDaemonFunc                        func(context.Context, string, string, string, time.Time, time.Duration) (bool, error)
 }
 
 // GetDaemon records the call and delegates to GetDaemonFunc when set.
@@ -220,6 +223,33 @@ func (m *MockRepository) ListDaemonsByUserID(ctx context.Context, userID string)
 		return m.ListDaemonsByUserIDFunc(ctx, userID)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "ListDaemonsByUserID")
+}
+
+// ListDaemonsByMachineFingerprint records the call and delegates to ListDaemonsByMachineFingerprintFunc when set.
+func (m *MockRepository) ListDaemonsByMachineFingerprint(ctx context.Context, userID string, fingerprint string) ([]*db.Daemon, error) {
+	m.Recorder.Record("ListDaemonsByMachineFingerprint", ctx, userID, fingerprint)
+	if m.ListDaemonsByMachineFingerprintFunc != nil {
+		return m.ListDaemonsByMachineFingerprintFunc(ctx, userID, fingerprint)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "ListDaemonsByMachineFingerprint")
+}
+
+// IsDaemonIDAttached records the call and delegates to IsDaemonIDAttachedFunc when set.
+func (m *MockRepository) IsDaemonIDAttached(ctx context.Context, daemonID string, staleThreshold time.Duration) (bool, error) {
+	m.Recorder.Record("IsDaemonIDAttached", ctx, daemonID, staleThreshold)
+	if m.IsDaemonIDAttachedFunc != nil {
+		return m.IsDaemonIDAttachedFunc(ctx, daemonID, staleThreshold)
+	}
+	return false, contractkit.MockNotSet("MockRepository", "IsDaemonIDAttached")
+}
+
+// ClaimOfflineDaemon records the call and delegates to ClaimOfflineDaemonFunc when set.
+func (m *MockRepository) ClaimOfflineDaemon(ctx context.Context, daemonID string, userID string, credentialOrg string, attachedAt time.Time, staleThreshold time.Duration) (bool, error) {
+	m.Recorder.Record("ClaimOfflineDaemon", ctx, daemonID, userID, credentialOrg, attachedAt, staleThreshold)
+	if m.ClaimOfflineDaemonFunc != nil {
+		return m.ClaimOfflineDaemonFunc(ctx, daemonID, userID, credentialOrg, attachedAt, staleThreshold)
+	}
+	return false, contractkit.MockNotSet("MockRepository", "ClaimOfflineDaemon")
 }
 
 // MockRepositoryGetDaemonCall is one recorded call of MockRepository.GetDaemon, one
@@ -643,6 +673,78 @@ func (m *MockRepository) ListDaemonsByUserIDCalls() []MockRepositoryListDaemonsB
 		var r MockRepositoryListDaemonsByUserIDCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryListDaemonsByMachineFingerprintCall is one recorded call of MockRepository.ListDaemonsByMachineFingerprint, one
+// field per parameter.
+type MockRepositoryListDaemonsByMachineFingerprintCall struct {
+	Ctx         context.Context
+	UserID      string
+	Fingerprint string
+}
+
+// ListDaemonsByMachineFingerprintCalls returns every recorded ListDaemonsByMachineFingerprint call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListDaemonsByMachineFingerprint").
+func (m *MockRepository) ListDaemonsByMachineFingerprintCalls() []MockRepositoryListDaemonsByMachineFingerprintCall {
+	var out []MockRepositoryListDaemonsByMachineFingerprintCall
+	for _, c := range m.Recorder.Calls("ListDaemonsByMachineFingerprint") {
+		var r MockRepositoryListDaemonsByMachineFingerprintCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.Fingerprint, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryIsDaemonIDAttachedCall is one recorded call of MockRepository.IsDaemonIDAttached, one
+// field per parameter.
+type MockRepositoryIsDaemonIDAttachedCall struct {
+	Ctx            context.Context
+	DaemonID       string
+	StaleThreshold time.Duration
+}
+
+// IsDaemonIDAttachedCalls returns every recorded IsDaemonIDAttached call, oldest first, with
+// its arguments typed. It reads the same log as Calls("IsDaemonIDAttached").
+func (m *MockRepository) IsDaemonIDAttachedCalls() []MockRepositoryIsDaemonIDAttachedCall {
+	var out []MockRepositoryIsDaemonIDAttachedCall
+	for _, c := range m.Recorder.Calls("IsDaemonIDAttached") {
+		var r MockRepositoryIsDaemonIDAttachedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DaemonID, _ = c.Args[1].(string)
+		r.StaleThreshold, _ = c.Args[2].(time.Duration)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryClaimOfflineDaemonCall is one recorded call of MockRepository.ClaimOfflineDaemon, one
+// field per parameter.
+type MockRepositoryClaimOfflineDaemonCall struct {
+	Ctx            context.Context
+	DaemonID       string
+	UserID         string
+	CredentialOrg  string
+	AttachedAt     time.Time
+	StaleThreshold time.Duration
+}
+
+// ClaimOfflineDaemonCalls returns every recorded ClaimOfflineDaemon call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ClaimOfflineDaemon").
+func (m *MockRepository) ClaimOfflineDaemonCalls() []MockRepositoryClaimOfflineDaemonCall {
+	var out []MockRepositoryClaimOfflineDaemonCall
+	for _, c := range m.Recorder.Calls("ClaimOfflineDaemon") {
+		var r MockRepositoryClaimOfflineDaemonCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DaemonID, _ = c.Args[1].(string)
+		r.UserID, _ = c.Args[2].(string)
+		r.CredentialOrg, _ = c.Args[3].(string)
+		r.AttachedAt, _ = c.Args[4].(time.Time)
+		r.StaleThreshold, _ = c.Args[5].(time.Duration)
 		out = append(out, r)
 	}
 	return out

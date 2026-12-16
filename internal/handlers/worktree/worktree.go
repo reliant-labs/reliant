@@ -348,6 +348,23 @@ func (s *Service) listProjectRepos(ctx context.Context, userID string, project *
 	return repos, nil
 }
 
+// workspaceRepos lists the repos a workspace created on target checks out:
+// an empty registry is adopted from target (listProjectRepos), and a
+// populated one gains any nested repository cloned into the project since
+// (repopkg.RefreshFromDaemon). Import keeps listProjectRepos alone: nothing
+// reaches its machine before confirm_move.
+func (s *Service) workspaceRepos(ctx context.Context, userID string, project *db.Project, target placed) ([]*core.Repo, error) {
+	adopted := false
+	repos, err := s.listProjectRepos(ctx, userID, project, func() (placed, error) {
+		adopted = true
+		return target, nil
+	})
+	if err != nil || adopted || s.deps.Router == nil {
+		return repos, err
+	}
+	return repopkg.RefreshFromDaemon(ctx, s.deps.Repo, repopkg.OnDaemon(s.deps.Router, target.machine.DaemonID), project, target.checkout.Path, repos), nil
+}
+
 // repoDiscoveryError is the answer when the project's machine could not say
 // which repos the project has. It never claims there are none: a missing
 // folder is the user's to fix (FailedPrecondition, naming the path on that

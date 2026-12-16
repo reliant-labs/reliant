@@ -53,7 +53,7 @@ export function costWindowDays(search: CostSearch): CostWindow {
   return search.window ? (Number(search.window.slice(0, -1)) as CostWindow) : DEFAULT_COST_WINDOW;
 }
 
-/** "7d" for 7: the URL's form, and forge's `--since`. */
+/** "7d" for 7: the URL's form. */
 export const windowParam = (days: CostWindow): CostWindowParam => `${days}d` as CostWindowParam;
 
 /** A span of CI time a reader can say aloud: "850ms", "4m 12s", "3h 05m", "412h". */
@@ -187,16 +187,15 @@ export function testAction(test: Pick<TestCost, "test">, windowDays: number): Ca
 
 /**
  * A lane that cost the most and caught nothing: review what it runs, or move
- * it to the nightly lane. A test lane's review starts from its slowest tests
- * over the same window; a lane with no tests (lint, build) has none to list.
+ * it to the nightly lane. A test lane's review can start from the latest
+ * locally recorded source's report; this is not the dashboard's window or gate.
  */
-export function laneAction(lane: Pick<LaneCost, "lane" | "event" | "noTests">, windowDays: number): CandidateAction {
+export function laneAction(lane: Pick<LaneCost, "noTests">): CandidateAction {
   if (lane.noTests) {
     return { hint: "It runs no tests (a lint, build or generate step). Review whether every gate needs it, or move it to the nightly lane.", command: null };
   }
-  const event = (COST_EVENTS as readonly string[]).includes(lane.event) ? ` --event ${lane.event}` : "";
   return {
-    hint: "Review its slowest tests, or move it to the nightly lane:",
-    command: `reliant forge test report --slow --lane ${shellArg(lane.lane)}${event} --since ${windowDays}d`,
+    hint: "Review what this lane runs, or move it to the nightly lane. Start with the latest locally recorded source's report (all lanes, not this window or gate):",
+    command: "reliant forge test report",
   };
 }

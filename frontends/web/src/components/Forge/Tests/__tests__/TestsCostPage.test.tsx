@@ -102,7 +102,7 @@ describe("Tests › Cost: a full answer", () => {
     renderCost();
     const section = await screen.findByTestId("tests-cost-candidates");
     const lane = within(section).getByTestId("tests-cost-candidate-lane-shopfront-integration-slow-release");
-    expect(within(lane).getByTestId("getting-started-command")).toHaveTextContent("reliant forge test report --slow --lane integration-slow --event release --since 30d");
+    expect(within(lane).getByTestId("getting-started-command")).toHaveTextContent(/^reliant forge test report$/);
     expect(within(lane).getByTestId("tests-cost-candidate-lane-shopfront-integration-slow-release-hint")).toHaveTextContent(/nightly lane/);
     // A lane with no tests: the review, and no test command to offer.
     const lint = within(section).getByTestId("tests-cost-candidate-lane-shopfront-lint-golangci-pr");
@@ -187,7 +187,10 @@ describe("Tests › Cost: honest states", () => {
 
   it("says an empty window is empty, and how a gate fills it", async () => {
     renderCost({ cost: "empty" });
-    expect(await screen.findByTestId("tests-cost-empty")).toHaveTextContent("No runs were uploaded in the last 30 days");
+    const state = await screen.findByTestId("tests-cost-empty");
+    expect(state).toHaveTextContent("No runs were uploaded in the last 30 days");
+    expect(state.querySelector("code")).toHaveTextContent(/^reliant forge test report --upload$/);
+    expect(state).toHaveTextContent("it does not select a gate or time window");
     expect(screen.queryByTestId("tests-cost-lanes")).toBeNull();
   });
 
@@ -196,7 +199,8 @@ describe("Tests › Cost: honest states", () => {
     const state = await screen.findByTestId("tests-cost-not-ranked");
     expect(state).toHaveTextContent("This control plane does not rank CI cost yet");
     expect(state).toHaveTextContent("It stores test runs");
-    expect(within(state).getByTestId("getting-started-command")).toHaveTextContent("reliant forge test report --slow --since 30d");
+    expect(within(state).getByTestId("getting-started-command")).toHaveTextContent(/^reliant forge test report$/);
+    expect(state).toHaveTextContent("all its lanes, not a time-window cost ranking");
     expect(costRequests(api)).toEqual([]);
   });
 

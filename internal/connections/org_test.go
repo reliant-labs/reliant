@@ -296,3 +296,21 @@ func TestOrgConnection_ListedToMembersOfTheOrg(t *testing.T) {
 	require.ErrorIs(t, err, connections.ErrNotFound)
 	require.ErrorIs(t, e.svc.Delete(ctx, "admin", conn.ID), connections.ErrNotFound)
 }
+
+// A published Engine workflow may name only its org's own connection, which
+// the publisher may use as a live member: never the publisher's own, never
+// another org's.
+func TestOrgConnectionUsable(t *testing.T) {
+	e := newEnv(t)
+	ctx := authz.WithMembership(context.Background(), orgMembers{"org-1": {"admin", "dana"}, "org-2": {"dana"}})
+	own := e.orgConnection("org-1", "admin", "Org GitHub", "org-key-0001")
+	other := e.orgConnection("org-2", "dana", "Other GitHub", "org-key-0002")
+	personal := e.connect("dana", "mine")
+
+	ref := func(id string) connections.Ref { return connections.Ref{ConnectionID: id, IntegrationID: "github"} }
+	require.NoError(t, e.resolver.OrgConnectionUsable(ctx, "dana", "org-1", ref(own.ID)))
+	require.Error(t, e.resolver.OrgConnectionUsable(ctx, "dana", "org-1", ref(other.ID)), "another org's")
+	require.Error(t, e.resolver.OrgConnectionUsable(ctx, "dana", "org-1", ref(personal.ID)), "the publisher's own")
+	require.Error(t, e.resolver.OrgConnectionUsable(ctx, "eve", "org-1", ref(own.ID)), "a non-member")
+	require.Error(t, e.resolver.OrgConnectionUsable(ctx, "dana", "", ref(own.ID)), "no org")
+}

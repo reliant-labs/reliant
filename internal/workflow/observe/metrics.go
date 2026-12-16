@@ -5,6 +5,7 @@ import (
 	"context"
 	"sort"
 	"sync"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -36,7 +37,18 @@ const (
 	// set past it is recorded with workflow=telemetry.ObserveMetricOther,
 	// keeping its outcome, so the failed share of all runs stays exact.
 	MaxRunSeries = 256
+	// MaxQueueWaitSeries bounds the distinct {workflow, pool, trigger_kind,
+	// resumed} sets the queue-wait histogram (telemetry.MetricTriggerQueueWait)
+	// records per process. A new set past it is recorded with workflow and
+	// pool telemetry.ObserveMetricOther (a pool of none stays ""), keeping
+	// its trigger kind and resumed.
+	MaxQueueWaitSeries = 256
 )
+
+// waitBucketsSeconds are the histogram boundaries of a run's queue wait and
+// duration: a run waits or takes seconds to hours, so they run from a second
+// to eight hours.
+var waitBucketsSeconds = []float64{1, 5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200, 14400, 28800}
 
 // MetricBase is the platform's attributes on every observe metric: which
 // workflow and node recorded it. Never an org, user, chat, run or thread id:
@@ -65,10 +77,16 @@ type Recorder struct {
 	overflow metric.Int64Counter
 	dropped  metric.Int64Counter
 	runs     metric.Int64Counter
+	// runDuration and queueWait are the run's duration and its firing's
+	// queue wait (RunEnd.Duration, RecordQueueWait).
+	runDuration metric.Float64Histogram
+	queueWait   metric.Float64Histogram
 
 	mu          sync.Mutex
 	runSeries   map[attribute.Distinct]struct{}
 	maxRuns     int
+	queueSeries map[attribute.Distinct]struct{}
+	maxQueue    int
 	instruments map[string]*instrument
 	series      map[string]map[attribute.Distinct]struct{}
 	total       int
@@ -95,6 +113,8 @@ func NewRecorder(meter metric.Meter) *Recorder {
 		maxNames:    MaxMetricsPerProcess,
 		runSeries:   map[attribute.Distinct]struct{}{},
 		maxRuns:     MaxRunSeries,
+		queueSeries: map[attribute.Distinct]struct{}{},
+		maxQueue:    MaxQueueWaitSeries,
 	}
 	var err error
 	// An instrument the SDK refuses still comes back usable (a no-op).
@@ -114,6 +134,16 @@ func NewRecorder(meter metric.Meter) *Recorder {
 		metric.WithUnit("{run}"),
 		metric.WithDescription("Workflow runs that reached a terminal status, by workflow, outcome (completed, failed, cancelled) and whether another run started them."))
 	handle(err)
+	r.runDuration, err = meter.Float64Histogram(telemetry.MetricWorkflowRunDuration,
+		metric.WithUnit("s"),
+		metric.WithDescription("How long a root workflow run took, from its start to its terminal status, by workflow and outcome (completed, failed, cancelled)."),
+		metric.WithExplicitBucketBoundaries(waitBucketsSeconds...))
+	handle(err)
+	r.queueWait, err = meter.Float64Histogram(telemetry.MetricTriggerQueueWait,
+		metric.WithUnit("s"),
+		metric.WithDescription("How long a trigger's firing waited, from its stored event to its run's launch, by workflow, machine pool (empty for none), trigger kind and whether the launch resumed one."),
+		metric.WithExplicitBucketBoundaries(waitBucketsSeconds...))
+	handle(err)
 	return r
 }
 
@@ -125,10 +155,15 @@ type RunEnd struct {
 	Outcome string
 	// Child reports a run another run started.
 	Child bool
+	// Duration is how long the run took, from its start to this status;
+	// zero when its start is unknown, which records no duration.
+	Duration time.Duration
 }
 
-// CountRun counts one run at its terminal status (telemetry.MetricWorkflowRuns).
-// The caller counts each run once. A {workflow, outcome, child} set new past
+// CountRun counts one run at its terminal status (telemetry.MetricWorkflowRuns)
+// and, for a root run whose Duration is known, records how long it took
+// (telemetry.MetricWorkflowRunDuration) by the same workflow name. The caller
+// counts each run once. A {workflow, outcome, child} set new past
 // MaxRunSeries is counted under workflow=telemetry.ObserveMetricOther, which
 // keeps the outcome, and the point is counted as overflow.
 func (r *Recorder) CountRun(ctx context.Context, end RunEnd) {
@@ -137,7 +172,8 @@ func (r *Recorder) CountRun(ctx context.Context, end RunEnd) {
 	default:
 		return
 	}
-	set := runSet(end.Workflow, end)
+	workflow := end.Workflow
+	set := runSet(workflow, end)
 	key := set.Equivalent()
 	r.mu.Lock()
 	_, seen := r.runSeries[key]
@@ -148,10 +184,76 @@ func (r *Recorder) CountRun(ctx context.Context, end RunEnd) {
 	r.mu.Unlock()
 	if !admitted {
 		// The fallback sets are 3 outcomes x 2: bounded without a cap.
-		set = runSet(telemetry.ObserveMetricOther, end)
+		workflow = telemetry.ObserveMetricOther
+		set = runSet(workflow, end)
 		r.overflow.Add(ctx, 1, metric.WithAttributes(attribute.String(telemetry.AttrObserveMetric, telemetry.MetricWorkflowRuns)))
 	}
 	r.runs.Add(ctx, 1, metric.WithAttributeSet(set))
+	// A duration's {workflow, outcome} is a projection of the run's own
+	// set, so the run cap bounds it too.
+	if !end.Child && end.Duration > 0 {
+		r.runDuration.Record(ctx, end.Duration.Seconds(), metric.WithAttributes(
+			attribute.String(telemetry.AttrWorkflowRunWorkflow, workflow),
+			attribute.String(telemetry.AttrWorkflowRunOutcome, end.Outcome),
+		))
+	}
+}
+
+// QueueWait is how long a trigger's firing waited before its run launched,
+// as RecordQueueWait records it.
+type QueueWait struct {
+	// Workflow is the trigger's workflow name (telemetry.WorkflowDisplayName).
+	Workflow string
+	// Pool is the machine pool's name, "" for a trigger bound to none.
+	Pool string
+	// TriggerKind is the trigger's kind.
+	TriggerKind string
+	// Resumed reports a launch that continued an event already launched.
+	Resumed bool
+	// Wait is from the firing's stored event to the launch. A negative one
+	// (clock skew between processes) is recorded as zero.
+	Wait time.Duration
+}
+
+// RecordQueueWait records one launched firing's wait
+// (telemetry.MetricTriggerQueueWait). The caller records each launch once. A
+// {workflow, pool, trigger_kind, resumed} set new past MaxQueueWaitSeries is
+// recorded with workflow and pool telemetry.ObserveMetricOther (a pool of
+// none stays ""), keeping the trigger kind and resumed, and the point is
+// counted as overflow.
+func (r *Recorder) RecordQueueWait(ctx context.Context, w QueueWait) {
+	set := queueWaitSet(w)
+	key := set.Equivalent()
+	r.mu.Lock()
+	_, seen := r.queueSeries[key]
+	admitted := seen || len(r.queueSeries) < r.maxQueue
+	if admitted && !seen {
+		r.queueSeries[key] = struct{}{}
+	}
+	r.mu.Unlock()
+	if !admitted {
+		// The fallback sets are trigger kinds x 2 x 2: bounded without a cap.
+		w.Workflow = telemetry.ObserveMetricOther
+		if w.Pool != "" {
+			w.Pool = telemetry.ObserveMetricOther
+		}
+		set = queueWaitSet(w)
+		r.overflow.Add(ctx, 1, metric.WithAttributes(attribute.String(telemetry.AttrObserveMetric, telemetry.MetricTriggerQueueWait)))
+	}
+	wait := w.Wait
+	if wait < 0 {
+		wait = 0
+	}
+	r.queueWait.Record(ctx, wait.Seconds(), metric.WithAttributeSet(set))
+}
+
+func queueWaitSet(w QueueWait) attribute.Set {
+	return attribute.NewSet(
+		attribute.String(telemetry.AttrWorkflowRunWorkflow, w.Workflow),
+		attribute.String(telemetry.AttrTriggerQueuePool, w.Pool),
+		attribute.String(telemetry.AttrTriggerQueueKind, w.TriggerKind),
+		attribute.Bool(telemetry.AttrTriggerQueueResumed, w.Resumed),
+	)
 }
 
 func runSet(workflow string, end RunEnd) attribute.Set {

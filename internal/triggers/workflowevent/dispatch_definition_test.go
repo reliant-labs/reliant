@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
 )
@@ -51,7 +52,7 @@ func TestDispatch_RecordedDefinitionIsTheOneThatRunsWhenAPushRacesTheLaunch(t *t
 			f.syncReactor(reactorYAML, time.UnixMilli(1000))
 			inner := f.dispatcher.launcher
 			f.dispatcher.launcher = &syncingLauncher{inner: inner, sync: func() { f.syncReactor(pushed, time.UnixMilli(2000)) }}
-			f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: f.repo})
+			f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(f.repo)})
 			tr := f.addActivation("reactor", "on-review-failure", Source{Workflows: []string{"code-review"}, Outcomes: []string{"failed"}})
 
 			results, err := f.dispatcher.Dispatch(ctx, f.finish(f.humanRun("code-review"), core.RunEventFailed))
@@ -96,7 +97,7 @@ func (f *fixture) syncReactor(content string, at time.Time) {
 func TestDispatch_FiringRecordsItsDefinitionAndABrokenOneIsRefused(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: f.repo})
+	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(f.repo)})
 	f.syncReactor(reactorYAML, time.UnixMilli(1000))
 	tr := f.addActivation("reactor", "on-review-failure", Source{Workflows: []string{"code-review"}, Outcomes: []string{"failed"}})
 

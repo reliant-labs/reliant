@@ -31,7 +31,7 @@ import (
 const (
 	pipelineSwitchEnv = "RELIANT_PIPELINE_ENABLED"
 	// pipelineProbe is a server action no catalog of Reliant's declares.
-	pipelineProbe = "reliant/test.probe@1"
+	pipelineProbe = "reliant/pipeline.probe@1"
 )
 
 // loadWorkerProcess loads `server worker`'s ServerProcessConfig with

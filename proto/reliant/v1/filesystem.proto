@@ -3,6 +3,7 @@ syntax = "proto3";
 
 package reliant.v1;
 
+import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
@@ -240,6 +241,26 @@ service FileSystemService {
   // FailedPrecondition with the error reason "machine_browse_unsupported";
   // a path that is a file is FailedPrecondition with "not_a_directory".
   rpc ListMachineDirectory(ListMachineDirectoryRequest) returns (ListMachineDirectoryResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListFilePaths lists the workspace's files as one flat list of
+  // workspace-relative paths: the candidates of a find-a-file-by-name picker
+  // (the web's quick file open), which GetFileTree served badly. A tree is
+  // shaped for a person expanding folders; bounded by depth and a 50k-node
+  // budget, it left folders unexpanded that the picker had to count as
+  // missing files.
+  //
+  // It lists what a person looking for a file should find: the repository's
+  // .gitignore rules apply everywhere (a tracked .github/workflows/ci.yml is
+  // listed, an ignored .env or .forge/ is not), dependency and build folders
+  // (node_modules, vendor, dist, ...) are skipped, and symlinked folders are
+  // not followed. With `query` it returns only the best matches, so a
+  // project with more files than one response holds is still searched
+  // whole. A machine whose daemon predates this rpc is FailedPrecondition
+  // with the error reason "file_list_unsupported"; GetFileTree still works
+  // there.
+  rpc ListFilePaths(ListFilePathsRequest) returns (ListFilePathsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 }
@@ -937,4 +958,34 @@ message MachineDirectoryEntry {
   int64 size = 5;
   // RFC 3339; empty when the entry could not be stat'ed (a dangling symlink).
   string modified = 6;
+}
+
+// ============================================
+// ListFilePaths
+// ============================================
+
+message ListFilePathsRequest {
+  // The workspace to list, as on every other rpc of this service: the
+  // project, and the worktree or chat that places it.
+  string project_id = 1 [(buf.validate.field).required = true];
+  optional string worktree_id = 2;
+  optional string chat_id = 3;
+  // Only the files whose path matches: case-insensitive, the query's
+  // characters in order (the file name counts before the folders, a
+  // substring before scattered letters), best match first. Unset or empty
+  // lists every file, in name order folder by folder.
+  optional string query = 4;
+  // At most this many paths. Unset, 0 or more than the server's cap
+  // (100,000) means the cap.
+  optional int32 limit = 5;
+}
+
+message ListFilePathsResponse {
+  // Workspace-relative, "/"-separated ("src/app/main.go").
+  repeated string paths = 1;
+  // True when `paths` is not every file (or every match): more qualified
+  // than `limit`, or the walk stopped at its entry budget (500,000) or the
+  // request's deadline. A client holding a truncated list asks again with
+  // a query to search the rest.
+  bool truncated = 2;
 }

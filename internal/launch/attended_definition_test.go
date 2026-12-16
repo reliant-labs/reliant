@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -22,7 +23,9 @@ import (
 // attendedPinRecorder proves authorization happens before even reading a catalog.
 type attendedPinRecorder struct {
 	*db.Repo
+	catalogreads.Catalog
 	rowreads.Reads
+	rowreads.Drafts
 	scopes []db.CatalogPinScope
 }
 
@@ -82,7 +85,7 @@ nodes:
 		t.Run(string(kind), func(t *testing.T) {
 			when := at.Add(time.Duration(i+1) * time.Hour)
 			push(projectID, ownDaemon, ownYAML, when)
-			recorded := &attendedPinRecorder{Repo: repo, Reads: rowreads.Of(repo)}
+			recorded := &attendedPinRecorder{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Drafts: rowreads.DraftsOf(repo)}
 			starter := &fakeStarter{failRootStarts: 1}
 			launcher, _ := newTestLauncher(t, recorded, starter)
 			// Qualify the nested repo to address its project definition explicitly;
@@ -103,7 +106,7 @@ nodes:
 			assert.Equal(t, path, first.Trigger.LaunchDefinition.Path)
 			assert.Equal(t, config.DefinitionHash([]byte(ownYAML)), first.Trigger.LaunchDefinition.ContentHash)
 			require.NotEmpty(t, first.ExecContext.CatalogPin)
-			stored, err := repo.GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
+			stored, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
 			require.NoError(t, err)
 			require.NotNil(t, stored.Definition)
 			assert.Equal(t, first.ExecContext.CatalogPin, stored.Definition.CatalogPin)
@@ -186,7 +189,7 @@ nodes:
 			require.NotEmpty(t, first.ExecContext.CatalogPin)
 			assert.Equal(t, true, first.Inputs["cut_now"])
 			assert.Equal(t, false, first.Inputs["require_approval"])
-			stored, err := repo.GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
+			stored, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
 			require.NoError(t, err)
 			require.NotNil(t, stored.Definition)
 			assert.Equal(t, first.ExecContext.CatalogPin, stored.Definition.CatalogPin)

@@ -44,6 +44,7 @@ import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
 import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
+import { waitsChatHandlers, waitsChatStream } from "./overlays/waits";
 import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
@@ -377,6 +378,20 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       name: "chat-agents",
       scenario: agentsChatHandlers(),
       routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => agentsChatStream(req, ctx) }),
+    }),
+  /** A chat opened by URL, never listed: an agent that waits instead of polling (wait_for), one wait met, one timed out, one open (overlays/waits.ts). */
+  "chat-waits": () =>
+    defineFixturePack({
+      name: "chat-waits",
+      scenario: waitsChatHandlers(),
+      routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => waitsChatStream(req, ctx) }),
+    }),
+  /** The same chat, its open wait degraded: GitHub needs reconnecting to keep checking. */
+  "chat-waits-degraded": () =>
+    defineFixturePack({
+      name: "chat-waits-degraded",
+      scenario: waitsChatHandlers({ degraded: true }),
+      routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => waitsChatStream(req, ctx) }),
     }),
   /** A long chat opened by URL, never listed: most turns carry an image (generated, presented, markdown), GetAttachment answers with slow real PNG bytes (overlays/imageScroll.ts); for e2e/visual/chat-image-scroll.measure.ts. */
   "chat-image-scroll": () =>
