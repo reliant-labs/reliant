@@ -92,6 +92,13 @@ beforeEach(() => {
 });
 
 describe("openChatInWorkspace", () => {
+  it("opens a regular chat without resolving or persisting a workspace", async () => {
+    const general = { ...chat("general", "backing-worktree"), projectId: "backing-project", generalChat: true };
+    await openChatInWorkspace(general, { navigate: true });
+    expect(calls).toEqual(["selectChat:general:deferred"]);
+    expect(state.currentProjectId).toBe("project-1");
+  });
+
   it("selects the chat before the worktree has resolved", async () => {
     gate();
     const opened = openChatInWorkspace(chat("c1", "wt-1"), { navigate: true });

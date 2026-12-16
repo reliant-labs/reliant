@@ -377,7 +377,7 @@ func (a *CallLLMActivity) Execute(ctx context.Context, input ActivityInput) (*re
 	if args == nil {
 		return nil, fmt.Errorf("expected call_llm node, got %s", model.NodeType(input.Node))
 	}
-	return a.executeCore(ctx, input.Runtime, args)
+	return a.executeCore(withRunAttribution(ctx, input.Runtime), input.Runtime, args)
 }
 
 // explicitCompactionThresholdIsSet reports whether the CallLLM args carry an
@@ -1025,7 +1025,7 @@ func (a *CallLLMActivity) cancelStreamingToolCalls(
 				"chatID", chatID, "toolCallID", call.ID, "toolName", call.Name, "error", err)
 		}
 
-		if err := a.repo.EmitToolCallUpdate(writeCtx, chatID, db.ToolCallUpdate{
+		if err := db.EmitToolCallUpdate(writeCtx, a.repo, chatID, db.ToolCallUpdate{
 			ToolCallID:  call.ID,
 			ToolName:    call.Name,
 			Status:      db.ToolCallStatus(core.ToolCallStatusCancelled),
@@ -1423,6 +1423,12 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// expands to nothing. The tool-list assembly below records why a switch
 	// derived from field presence was the wrong shape.
 	tc := args.GetToolsConfig()
+	if chat.GeneralChat {
+		// The durable chat profile wins over workflow arguments and presets.
+		// In particular, an empty list is not enough if a later preset can
+		// add loadable tools, spawn or named connections.
+		tc = nil
+	}
 
 	// Resolve permission level (defaults to mutating when no tools_config)
 	permission := tools.PermissionMutating
@@ -1466,7 +1472,8 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	if err != nil {
 		return nil, fmt.Errorf("failed to load project: %w", err)
 	}
-	// Load worktree path if applicable
+	// General conversations have no checkout or project-scoped configuration,
+	// even if a backing project later acquires one.
 	var worktreePath string
 	// worktreeDaemonID is the daemon that physically owns this worktree's
 	// checkout. It is the first input to shell-platform resolution because it
@@ -1474,11 +1481,17 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// daemon will RUN the command is the one whose shell the description must
 	// describe.
 	var worktreeDaemonID string
-	effectiveWorktree, worktreeThreadBound, err := effectiveWorktreeID(ctx, a.repo, chat, thread)
-	if err != nil {
-		return nil, err
+	// A thread explicitly bound to main never runs in a group folder.
+	var threadBoundToMain bool
+	var effectiveWorktree *string
+	var worktreeThreadBound bool
+	if !chat.GeneralChat {
+		effectiveWorktree, worktreeThreadBound, err = effectiveWorktreeID(ctx, a.repo, chat, thread)
+		if err != nil {
+			return nil, err
+		}
 	}
-	if effectiveWorktree != nil {
+	if effectiveWorktree != nil && !chat.GeneralChat {
 		worktree, err := a.repo.GetWorktree(ctx, *effectiveWorktree)
 		if err != nil {
 			return nil, fmt.Errorf("failed to load worktree %s for chat %s thread %s: %w", *effectiveWorktree, chat.ID, thread, err)
@@ -1487,6 +1500,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		// machine's: the main checkout is resolved on this turn's machine.
 		if worktree.IsMain {
 			// Bound to the main row: the main checkout, routed like it.
+			threadBoundToMain = worktreeThreadBound
 			worktreeThreadBound = false
 		} else {
 			worktreePath = worktree.Path
@@ -1500,7 +1514,10 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// as ExecuteTools routes them), for the prompt's working directory. A
 	// machine with no checkout leaves it unset; the tools say why.
 	turnSelector := toolDaemonSelector(worktreeDaemonID, threadBoundExplicit(worktreeThreadBound, worktreeDaemonID, chatDaemonSelector(chat, rtx.DaemonSelector)))
-	turnCheckout := resolveCallCheckout(ctx, a.repo, a.machines, project, turnSelector, worktreePath == "")
+	var turnCheckout callCheckout
+	if !chat.GeneralChat {
+		turnCheckout = resolveCallCheckout(ctx, a.repo, a.machines, project, turnSelector, worktreePath == "")
+	}
 	projectPath := turnCheckout.main.Path
 
 	// Determine working directory (prefer worktree path over project path)
@@ -1512,13 +1529,16 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 
 	// The project config (skills, memory, MCP servers) is the one the machine
 	// this turn's tools run on synced: routed as ExecuteTools routes them.
-	projectCfg, err := a.getProjectConfig(ctx, project,
-		configMachine(ctx, a.machines, chat.UserID, toolDaemonSelector(worktreeDaemonID, threadBoundExplicit(worktreeThreadBound, worktreeDaemonID, rtx.DaemonSelector))))
-	if err != nil {
-		return nil, fmt.Errorf("failed to load project config: %w", err)
+	var projectCfg *cfgpkg.Config
+	if !chat.GeneralChat {
+		projectCfg, err = a.getProjectConfig(ctx, project,
+			configMachine(ctx, a.machines, chat.UserID, toolDaemonSelector(worktreeDaemonID, threadBoundExplicit(worktreeThreadBound, worktreeDaemonID, rtx.DaemonSelector))))
+		if err != nil {
+			return nil, fmt.Errorf("failed to load project config: %w", err)
+		}
 	}
-	if args.GetExcludeSkillCatalog() {
-		if len(model.CelStringListValue(args.GetSkills())) > 0 {
+	if args.GetExcludeSkillCatalog() || chat.GeneralChat {
+		if !chat.GeneralChat && len(model.CelStringListValue(args.GetSkills())) > 0 {
 			return nil, fmt.Errorf("exclude_skill_catalog cannot be combined with nonempty skills")
 		}
 		// The snapshot may be shared across concurrent calls. Filter a shallow
@@ -1630,7 +1650,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// The node's structured-output tool, if any. It is part of what the model
 	// is offered, so the capability set names it too.
 	responseToolName := ""
-	if rt := args.GetResponseTool(); rt != nil {
+	if rt := args.GetResponseTool(); rt != nil && !chat.GeneralChat {
 		responseToolName = model.CelStringValue(rt.GetName())
 	}
 
@@ -1751,7 +1771,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// Add custom response tool defined in the workflow
 	// This is outside the tools check because response tools are for structured output,
 	// not general tool calling. tools: false should disable MCP/regular tools, not response tools.
-	if rt := args.GetResponseTool(); rt != nil {
+	if rt := args.GetResponseTool(); rt != nil && !chat.GeneralChat {
 		// Convert proto V2ResponseTool to tools.ResponseToolDefinition
 		var schema map[string]interface{}
 		if rt.GetSchema() != nil {
@@ -1784,21 +1804,51 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 
 	// Repos drive the multi-repo hint in the system prompt. Failures here are
 	// non-fatal — the prompt just omits the hint.
-	repos, _ := a.repo.ListReposByProject(ctx, project.ID)
+	var repos []*core.Repo
+	if !chat.GeneralChat {
+		repos, _ = a.repo.ListReposByProject(ctx, project.ID)
+	}
+
+	// A chat with several projects: its file, search and shell tools take
+	// `project`, and the prompt says which projects there are. A group chat
+	// working in its primary's main checkout works from its folder of every
+	// project's checkout instead, when the machine could make it
+	// (chat_group_folder.go): that folder is the working directory the
+	// prompt states. A chat with one project gets exactly the tools and
+	// prompt it always did (the prompt prefix is cached).
+	projects := chatProjects(ctx, a.chatProjects, a.repo, chat, project)
+	var projectCheckouts []callCheckout
+	var folder *groupFolder
+	var scope groupScope
+	promptWorktreePath := worktreePath
+	if !chat.GeneralChat && len(projects) > 1 {
+		projectCheckouts = chatProjectCheckouts(ctx, a.repo, a.machines, projects, turnCheckout, turnCheckout.pin(turnSelector))
+		// Whether the turn's calls run in the primary's main checkout, as
+		// execute_tools decides it (runsInBranchWorkspace); a machine without
+		// the checkout counts, as its calls are refused for that instead.
+		inPrimaryMain := worktreePath == "" && !worktreeThreadBound && !threadBoundToMain && (projectPath == "" || samePath(turnCheckout.path(rtx.ProjectPath, ""), projectPath))
+		if inPrimaryMain && projectPath != "" {
+			folder = ensureGroupFolder(ctx, a.machines, chat, project.UserID, turnCheckout.pin(turnSelector), projects, projectCheckouts)
+		}
+		if folder != nil {
+			promptWorktreePath = folder.path
+		}
+		scope = chatGroupScope(chat, folder, inPrimaryMain)
+	}
 
 	systemPrompts := a.getSystemPrompts(
 		chat,
 		projectPath,
-		worktreePath,
+		promptWorktreePath,
 		projectCfg,
 		repos,
 		celStringValuePtr(args.GetSystemPrompt()),
 		caps.CanLoad(tools.ToolWorktree),
 	)
-	if note := subAgentScratchNote(chat, rtx.Thread, rtx.SpawnDepth, projectPath != "" || worktreePath != ""); note != "" {
+	if note := subAgentScratchNote(chat, rtx.Thread, rtx.SpawnDepth, projectPath != "" || worktreePath != ""); !chat.GeneralChat && note != "" {
 		systemPrompts = append(systemPrompts, note)
 	}
-	if chat.NoMachine {
+	if chat.NoMachine && !chat.GeneralChat {
 		systemPrompts = append(systemPrompts, noMachineNotes(caps, projectGitHubRepos(project, repos))...)
 	}
 	if note := bugReportNote(caps); note != "" {
@@ -1819,13 +1869,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		}
 	}
 
-	// A chat with several projects: its file, search and shell tools take
-	// `project`, and the prompt says which projects there are. A chat with
-	// one gets exactly the tools and prompt it always did (the prompt prefix
-	// is cached).
-	if projects := chatProjects(ctx, a.chatProjects, a.repo, chat, project); len(projects) > 1 {
-		availableTools = withChatProjectParam(availableTools, projects)
-		systemPrompts = append(systemPrompts, a.chatProjectsNote(ctx, projects, turnCheckout.pin(turnSelector)))
+	if !chat.GeneralChat && len(projects) > 1 {
+		availableTools = withChatProjectParam(availableTools, projects, scope)
+		systemPrompts = append(systemPrompts, a.chatProjectsNote(ctx, projects, projectCheckouts, folder, scope))
 		activity.GetLogger(ctx).Debug("[CallLLM] Chat has several projects; tools take `project`", "chatID", chat.ID, "projects", len(projects))
 	}
 
@@ -1868,7 +1914,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// This excludes only automatic memory injection, not bootstrap prompts,
 	// history, explicit skills/messages or tool access. An inherited exclusion
 	// cannot be undone by this call's default/false value.
-	excludeAmbientMemory := rtx.ExcludeAmbientMemory || args.GetExcludeAmbientMemory()
+	excludeAmbientMemory := chat.GeneralChat || rtx.ExcludeAmbientMemory || args.GetExcludeAmbientMemory()
 	var memoryContent string
 	if !excludeAmbientMemory {
 		memoryContent = formatStoredMemories(projectCfg)
@@ -1931,6 +1977,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// instead of looking like the agent simply chose to load the same skills by
 	// hand.
 	requestedSkills := model.CelStringListValue(args.GetSkills())
+	if chat.GeneralChat {
+		requestedSkills = nil
+	}
 	// In a forge project, an agent that preloads skills and writes files also
 	// gets forge's own start-here skill — see withForgeStartHere for the rule
 	// and why.
@@ -2600,13 +2649,19 @@ streamLoop:
 		a.reportContentFreeTurn(ctx, chat.ID, thread, rtx, streamState.finishReason, contentFreeExplanation)
 	}
 
+	protoCalls := messageToolCallsToProto(toolCalls)
+	if folder != nil {
+		for _, call := range protoCalls {
+			call.AdvertisedGroupFolder = folder.path
+		}
+	}
 	output := &reliantv1.CallLLMOutput{
 		// What this turn may call and load. Recorded in history so the
 		// execute_tools that runs these tool calls — on whichever worker —
 		// enforces exactly what the model was shown, spawn presets included.
 		Capabilities:       caps.Proto(),
 		ResponseText:       responseText,
-		ToolCalls:          messageToolCallsToProto(toolCalls),
+		ToolCalls:          protoCalls,
 		TokenCount:         int32(streamState.tokenCount),
 		Cost:               streamState.cost,
 		UpstreamRequestId:  streamState.upstreamRequestID,
@@ -3211,6 +3266,11 @@ func (a *CallLLMActivity) getSystemPrompts(
 	systemPrompt *string,
 	worktreeReachable bool,
 ) []string {
+	if chat != nil && chat.GeneralChat {
+		// Do not include project paths, instructions, capabilities or a
+		// caller-supplied agent prompt in a general conversation.
+		return []string{"You are Reliant, a helpful conversational assistant."}
+	}
 	// Add project context
 	workingDir := projectPath
 	if worktreePath != "" {

@@ -286,7 +286,9 @@ export function projectsOf(response: ListProjectsResponse | undefined): Project[
   if (!response) return EMPTY_PROJECTS;
   let projects = projectsByResponse.get(response);
   if (!projects) {
-    projects = response.projects.map(projectFromProto);
+    // General chat storage is not a project a person can pick or work in.
+    // Keep the wire cache intact for legacy/deep-link lookups by id.
+    projects = response.projects.filter((row) => !row.systemGeneralChat).map(projectFromProto);
     projectsByResponse.set(response, projects);
   }
   return projects;

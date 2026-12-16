@@ -30,14 +30,10 @@ type Repository interface {
 	// Attachments role; UpsertDaemonAttachment stays here for now.
 	UpsertDaemonAttachment(ctx context.Context, att *db.DaemonAttachment) error
 
-	// Projects a daemon reports, the installs it finishes, and the project
-	// config it pushes. GetProjectMachineCatalogPushedAt reads the one column
-	// the staleness check needs, never the whole (large) record.
+	// Projects a daemon reports and the installs it finishes.
 	CreateProject(ctx context.Context, project *db.Project) error
 	// EnsureMainWorktree gives a new project its main worktree (idempotent).
 	EnsureMainWorktree(ctx context.Context, projectID string) error
-	SyncProjectConfigSnapshot(ctx context.Context, record *db.ProjectConfigRecord, force bool, scope *core.OrgScope) (bool, error)
-	GetProjectMachineCatalogPushedAt(ctx context.Context, projectID, daemonID string) (time.Time, error)
 
 	// What the owner's other clients are told.
 	CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error
@@ -47,6 +43,14 @@ type Repository interface {
 	CheckoutRestoreRepo
 	daemonHostnameLookup
 	projectfacts.ForgeNameWriter
+}
+
+// MachineCatalogs stores the project config snapshots a machine pushes.
+// GetProjectMachineCatalogPushedAt reads the one column the staleness check
+// needs, never the whole (large) record. machinecatalog.Service satisfies it.
+type MachineCatalogs interface {
+	SyncProjectConfigSnapshot(ctx context.Context, record *db.ProjectConfigRecord, force bool, scope *core.OrgScope) (bool, error)
+	GetProjectMachineCatalogPushedAt(ctx context.Context, projectID, daemonID string) (time.Time, error)
 }
 
 // MachineCheckouts is the machine's checkout lock and the detachments recorded
@@ -146,6 +150,9 @@ type Attachments interface {
 	SetDaemonAttachmentPorts(ctx context.Context, daemonID string, ports []uint32) error
 	SetDaemonAttachmentMemory(ctx context.Context, daemonID string, usedBytes, limitBytes int64, pressure bool) error
 	SetDaemonAttachmentHealth(ctx context.Context, daemonID string, health core.MachineHealth) error
+	// SetDaemonAttachmentUpgrade records the restart a heartbeat reported on
+	// the lease (the zero value clears it); a no-op without one.
+	SetDaemonAttachmentUpgrade(ctx context.Context, daemonID string, upgrade core.DaemonUpgrade) error
 	// SetDaemonAttachmentResources records a heartbeat's resource reading
 	// (the resmetrics JSON) on the lease; a no-op without one.
 	SetDaemonAttachmentResources(ctx context.Context, daemonID, statsJSON string) error

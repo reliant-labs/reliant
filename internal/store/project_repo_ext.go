@@ -261,20 +261,23 @@ func GetProjectWithUserCheck(ctx context.Context, db orm.Context, id, userID str
 
 // ListProjects returns the user's projects, most recently active first,
 // leaving out those scheduled for deletion (ListDeletedProjects lists them).
-// A zero limit is 100.
+// A zero limit is 100, unless All requests every match in one read.
 func ListProjects(ctx context.Context, db orm.Context, filters core.ProjectFilters) ([]*core.Project, error) {
 	limit := filters.Limit
 	if limit == 0 {
 		limit = 100
 	}
-	opts := []orm.QueryOption{orm.WhereEq(ProjectFieldUserID, filters.UserID), orm.WhereIsNull(ProjectFieldDeleteAfter)}
+	// A project with a kind (an Engine app's hidden app project) is never
+	// listed: no person's list, sidebar or picker shows it.
+	opts := []orm.QueryOption{orm.WhereEq(ProjectFieldUserID, filters.UserID), orm.WhereIsNull(ProjectFieldDeleteAfter), orm.WhereIsNull(ProjectFieldKind)}
 	if filters.Org != nil {
 		opts = append(opts, whereOrg(ProjectFieldOrgID, filters.Org))
 	}
-	rows, err := ListProject(ctx, db, append(opts,
-		orm.WithOrderBy(ProjectFieldLastActive, orm.Desc),
-		orm.WithLimit(limit),
-		orm.WithOffset(filters.Offset))...)
+	opts = append(opts, orm.WithOrderBy(ProjectFieldLastActive, orm.Desc), orm.WithOrderBy(ProjectFieldID, orm.Asc))
+	if !filters.All {
+		opts = append(opts, orm.WithLimit(limit), orm.WithOffset(filters.Offset))
+	}
+	rows, err := ListProject(ctx, db, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list projects: %w", err)
 	}
@@ -406,39 +409,43 @@ func projectFromCore(p *core.Project) *Project {
 		IsForge:          p.IsForge,
 		ForgeProjectName: p.ForgeProjectName,
 		OrgID:            p.OrgID,
+		Kind:             p.Kind,
 		CreatedAt:        p.CreatedAt,
 		UpdatedAt:        p.UpdatedAt,
 		LastActive:       p.LastActive,
 		// Never nil: bun writes a nil slice as NULL, and the column is NOT
 		// NULL (an insert stores the project with no tags).
-		Tags:       append([]string{}, p.Tags...),
-		NoCheckout: p.NoCheckout,
+		Tags:              append([]string{}, p.Tags...),
+		NoCheckout:        p.NoCheckout,
+		SystemGeneralChat: p.SystemGeneralChat,
 	}
 }
 
 func projectToCore(row *Project) *core.Project {
 	return &core.Project{
-		ID:               row.ID,
-		Name:             row.Name,
-		Path:             row.Path,
-		UserID:           row.UserID,
-		Description:      row.Description,
-		IsGitRepo:        row.IsGitRepo != nil && *row.IsGitRepo,
-		DefaultBranch:    row.DefaultBranch,
-		RemoteURL:        gitremote.StripCredentialsPtr(row.RemoteURL),
-		RemoteKey:        row.RemoteKey,
-		IsForge:          row.IsForge,
-		ForgeProjectName: row.ForgeProjectName,
-		OrgID:            row.OrgID,
-		CreatedAt:        row.CreatedAt,
-		UpdatedAt:        row.UpdatedAt,
-		LastActive:       row.LastActive,
-		Visibility:       visibilityOf(row.Visibility),
-		SharedAt:         row.SharedAt,
-		DeleteAfter:      row.DeleteAfter,
-		DeletedBy:        row.DeletedBy,
-		PurgeStartedAt:   row.PurgeStartedAt,
-		Tags:             append([]string(nil), row.Tags...),
-		NoCheckout:       row.NoCheckout,
+		ID:                row.ID,
+		Name:              row.Name,
+		Path:              row.Path,
+		UserID:            row.UserID,
+		Description:       row.Description,
+		IsGitRepo:         row.IsGitRepo != nil && *row.IsGitRepo,
+		DefaultBranch:     row.DefaultBranch,
+		RemoteURL:         gitremote.StripCredentialsPtr(row.RemoteURL),
+		RemoteKey:         row.RemoteKey,
+		IsForge:           row.IsForge,
+		ForgeProjectName:  row.ForgeProjectName,
+		OrgID:             row.OrgID,
+		CreatedAt:         row.CreatedAt,
+		UpdatedAt:         row.UpdatedAt,
+		LastActive:        row.LastActive,
+		Visibility:        visibilityOf(row.Visibility),
+		SharedAt:          row.SharedAt,
+		DeleteAfter:       row.DeleteAfter,
+		DeletedBy:         row.DeletedBy,
+		PurgeStartedAt:    row.PurgeStartedAt,
+		Tags:              append([]string(nil), row.Tags...),
+		NoCheckout:        row.NoCheckout,
+		SystemGeneralChat: row.SystemGeneralChat,
+		Kind:              row.Kind,
 	}
 }

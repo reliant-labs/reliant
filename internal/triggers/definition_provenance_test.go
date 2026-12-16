@@ -15,6 +15,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -102,14 +104,16 @@ func (p *provenanceProject) pushOn(t *testing.T, at int64, content, branch strin
 	})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, p.repo, p.projectID, p.daemonID)
-	_, err = p.repo.SyncProjectConfigSnapshot(p.ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(p.ctx, &db.ProjectConfigRecord{
 		ProjectID: p.projectID, DaemonID: p.daemonID, ProjectWorkflowsJSON: wj, RepoStatesJSON: sj, PushedAt: time.UnixMilli(at).UTC(),
 	}, false, nil)
 
 	require.NoError(t, err)
 }
 
-func (p *provenanceProject) workflows() LaunchWorkflows { return LaunchWorkflows{Repo: p.repo} }
+func (p *provenanceProject) workflows() LaunchWorkflows {
+	return LaunchWorkflows{Repo: rowreads.WithRepo(p.repo)}
+}
 
 func (p *provenanceProject) fire(t *testing.T, launcher *fakeLauncher) (*FireOutput, error) {
 	t.Helper()
@@ -269,7 +273,7 @@ func TestPinnedDefinitionIsAttributedFromItsSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	p.pushOn(t, 2000, provenanceWorkflow, "feat/x")
 
-	def, err := LaunchWorkflows{Repo: p.repo, CatalogPin: pin}.TriggerDefinition(p.ctx, p.schedule)
+	def, err := LaunchWorkflows{Repo: rowreads.WithRepo(p.repo), CatalogPin: pin}.TriggerDefinition(p.ctx, p.schedule)
 	require.NoError(t, err)
 	p.assertProvenance(t, def, provenanceWorkflow)
 	assert.Equal(t, "main", def.Branch, "the snapshot's branch, not the later push's")
@@ -321,7 +325,7 @@ func TestPoolBoundFiringPinsTheAgreedMembersCatalog(t *testing.T) {
 	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: provenancePath, YAMLContent: newer}})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, p.repo, p.projectID, other)
-	_, err = p.repo.SyncProjectConfigSnapshot(p.ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(p.ctx, &db.ProjectConfigRecord{
 		ProjectID: p.projectID, DaemonID: other, ProjectWorkflowsJSON: wj, PushedAt: time.UnixMilli(5000).UTC(),
 	}, false, nil)
 

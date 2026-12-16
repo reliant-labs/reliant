@@ -109,6 +109,18 @@ func (b *broker) mintBot(ctx context.Context, ownerUserID, orgID, connID string,
 	case errors.Is(err, gitcredentialclient.ErrAppPermissions):
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
 			Message: "the Reliant GitHub App has not been granted the permissions this action needs: its owner must accept the updated permissions in the App's installation settings", Err: err}
+	// A service account (an Engine app) writes as the org's App only to the
+	// repositories an org admin listed for it, with at most pull requests and
+	// issues at write and contents at read. Final: nothing reached GitHub.
+	case errors.Is(err, gitcredentialclient.ErrServiceAccountRepoNotAllowed):
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
+			Message: fmt.Sprintf("%s/%s is not on this app's list of GitHub repositories: an organization admin adds it in the service account's settings", owner, repo), Err: err}
+	case errors.Is(err, gitcredentialclient.ErrServiceAccountPermissions):
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
+			Message: fmt.Sprintf("an app writes to GitHub with at most pull requests and issues at write and contents at read, and %s needs more", req.ActionID), Err: err}
+	case errors.Is(err, gitcredentialclient.ErrServiceAccountOrgInstallationRequired):
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
+			Message: "an app writes to GitHub only through its own organization's GitHub App installation: name that installation as the step's connection", Err: err}
 	case errors.Is(err, gitcredentialclient.ErrNotConnected):
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
 			Message: "GitHub is not connected: the App's bot only writes where its owner can push, which Reliant checks with the owner's GitHub connection. Connect GitHub in Settings", Err: err}
@@ -140,6 +152,8 @@ func (b *broker) mintBot(ctx context.Context, ownerUserID, orgID, connID string,
 		owner:      tok.ActingForLogin,
 		bot:        tok.BotLogin,
 		automation: req.Automation,
+		repoOwner:  owner,
+		repoName:   repo,
 	}, nil
 }
 
@@ -188,6 +202,9 @@ var actionPermissions = map[string]map[string]string{
 	// A release tags a commit and publishes notes: contents alone.
 	"release.create": {"contents": "write"},
 	"release.update": {"contents": "write"},
+	// A branch and a file commit write the repository's contents alone.
+	"ref.create":  {"contents": "write"},
+	"content.put": {"contents": "write"},
 	// git_publish's push (writeledger.GitPushAction): a branch is contents.
 	"git.push": {"contents": "write"},
 }
@@ -208,9 +225,21 @@ type botCredential struct {
 	owner      string
 	bot        string
 	automation string
+	// repoOwner and repoName are the one repository the token was minted
+	// for (targetRepo).
+	repoOwner, repoName string
 }
 
-var _ httpaction.Attributing = (*botCredential)(nil)
+var (
+	_ httpaction.Attributing      = (*botCredential)(nil)
+	_ httpaction.RepositoryScoped = (*botCredential)(nil)
+)
+
+// ScopedRepository implements httpaction.RepositoryScoped: an installation
+// token is good for the one repository it was minted for, which is what lets
+// a server-side repository content write (httpaction's repoContentWrites,
+// owner decision c669496f, 2026-12-15) be sent with it.
+func (c *botCredential) ScopedRepository() (owner, repo string) { return c.repoOwner, c.repoName }
 
 // ConnectionID reports the App identity, so a result and an audit say which
 // credential spoke.

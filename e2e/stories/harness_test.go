@@ -213,7 +213,7 @@ func requireStack(t *testing.T) *Stack {
 			stackErr = fmt.Errorf("init model registry: %w", err)
 			return
 		}
-		drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+		drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 
 		stack = &Stack{Repo: repo, Temporal: tc}
 	})
@@ -402,7 +402,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	// builds it (internal/app NewRunLauncher). nil prober: triggers never ask for a
 	// greenfield probe.
 	pause := workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: s.Temporal, Store: s.Repo, Workflows: store.NewWorkflowExtStore(s.Repo.ORM())})
-	triggerLauncher := launch.New(launch.Deps{Store: s.Repo, Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), Installs: daemonplacement.NewRecords(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(s.Repo), Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: s.Repo, Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
+	triggerLauncher := launch.New(launch.Deps{Store: rowreads.WithRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), Installs: daemonplacement.NewRecords(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(s.Repo), Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: s.Repo, Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
 
 	progress := &atomic.Int64{}
 	temporalWorker, _, err := workersetup.NewWorker(&workersetup.Config{
@@ -466,12 +466,14 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		AgentMessages:     store.NewAgentMessageExtStore(s.Repo.ORM()),
 		Questions:         store.NewQuestionExtStore(s.Repo.ORM()),
 		Spawns:            store.NewToolCallExtStore(s.Repo.ORM()),
+		ChatProjects:      store.NewChatProjectExtStore(s.Repo.ORM()),
 		Selections:        store.NewChatSelectionExtStore(s.Repo.ORM()),
 		Messages:          store.NewMessageExtStore(s.Repo.ORM()),
 		ToolBlocks:        store.NewMessageContentBlockExtStore(s.Repo.ORM()),
 		MessageReads:      store.NewMessageExtStore(s.Repo.ORM()),
 		ContentBlockReads: store.NewMessageContentBlockExtStore(s.Repo.ORM()),
 		Senders:           store.NewThreadExtStore(s.Repo.ORM()),
+		Plans:             planningtest.New(t, s.Repo),
 		Temporal:          s.Temporal,
 		Pause:             pause,
 	})
@@ -830,7 +832,7 @@ func (h *Harness) WaitToolExecuting(scriptID string) {
 	h.T.Helper()
 	id := h.LLM.CallID(scriptID)
 	h.eventually(fmt.Sprintf("tool call %s to be executing", scriptID), func() (bool, string) {
-		call, err := h.Stack.Repo.GetToolCall(h.Ctx, id)
+		call, err := rowreads.Of(h.Stack.Repo).GetToolCall(h.Ctx, id)
 		if err != nil || call == nil {
 			return false, fmt.Sprintf("get tool call: %v", err)
 		}

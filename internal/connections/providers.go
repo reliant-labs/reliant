@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/observe"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/connections/hostlist"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/vault"
@@ -144,6 +145,36 @@ func (p *Provider) signInAvailable() bool { return p.OAuthAvailable() || p.MCPOA
 // (see Service.CreateAPIKey).
 func (p *Provider) RoutesByAccount() bool { return p.spec.GetProbe().GetRoutesEvents() }
 
+// RequiresAllowedHosts reports whether every pasted-credential connection of
+// the integration must carry the hosts its credential may be sent to.
+func (p *Provider) RequiresAllowedHosts() bool { return p.spec.GetRequiresAllowedHosts() }
+
+// checkAllowedHosts validates the host list of a new pasted-credential
+// connection. An integration that requires hosts gets the canonical list back;
+// any other takes none (its manifest already names where its credential goes).
+// A refusal names the entry only when it is safe to echo (see hostlist.Error):
+// the field may have been given a pasted secret.
+//
+// No list at all, for an integration that requires one, is the request shape
+// of clients older than allowed_hosts: it returns nil, and the caller creates
+// a legacy unpinned connection (Service.judgeUnpinnedCreate).
+func (p *Provider) checkAllowedHosts(in []string) ([]string, error) {
+	if !p.RequiresAllowedHosts() {
+		if len(in) > 0 {
+			return nil, newError(CodeInvalidArgument, "%s sends its credential to hosts its catalog entry names; allowed_hosts is not accepted", p.DisplayName)
+		}
+		return nil, nil
+	}
+	if len(in) == 0 {
+		return nil, nil
+	}
+	hosts, err := hostlist.Normalize(in)
+	if err != nil {
+		return nil, newError(CodeInvalidArgument, "%s", err.Error())
+	}
+	return hosts, nil
+}
+
 // Spec is the integration's connection declaration.
 func (p *Provider) Spec() *reliantv1.ConnectionSpec { return p.spec }
 
@@ -168,6 +199,11 @@ type MethodStatus struct {
 	// FieldLabels names the fields a pasted credential takes, keyed by the
 	// CreateApiKeyConnectionRequest.fields key.
 	FieldLabels map[string]string
+	// ReliantMints is true for an api_key method this deployment can fill
+	// itself, by minting a Reliant access token (Service.CreateReliantToken).
+	// Only Service.ListIntegrations knows whether it can, so a bare
+	// Provider.MethodStatus reports false.
+	ReliantMints bool
 }
 
 // DelegatedAvailable reports whether a delegated broker is usable on this

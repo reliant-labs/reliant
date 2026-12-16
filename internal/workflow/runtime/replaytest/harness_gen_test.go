@@ -52,6 +52,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
 	"github.com/reliant-labs/reliant/internal/questions"
@@ -200,7 +201,7 @@ func requireStack(t *testing.T) *Stack {
 			stackErr = fmt.Errorf("init model registry: %w", err)
 			return
 		}
-		drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+		drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 
 		stack = &Stack{Repo: repo, Temporal: tc}
 	})
@@ -378,6 +379,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 		TriggerEvents:     store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Questions:         store.NewQuestionExtStore(s.Repo.ORM()),
 		Spawns:            store.NewToolCallExtStore(s.Repo.ORM()),
+		ChatProjects:      store.NewChatProjectExtStore(s.Repo.ORM()),
 		Selections:        store.NewChatSelectionExtStore(s.Repo.ORM()),
 		Backoff:           providerbackofftest.New(t, s.Repo),
 		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: s.Repo.UpdateWriter()}),
@@ -389,6 +391,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 		Senders:           store.NewThreadExtStore(s.Repo.ORM()),
 		Temporal:          s.Temporal,
 		Pause:             pause,
+		Plans:             planningtest.New(t, s.Repo),
 	})
 	require.NoError(t, err, "chat service")
 	questionSvc, err := question.New(question.Deps{
@@ -620,7 +623,7 @@ func (h *Harness) WaitWorkflowStatus(workflowID string, want db.WorkflowStatus) 
 // capability set refused, that error is the refusal itself.
 func (h *Harness) RequireToolCallStatus(toolCallID string, want core.ToolCallStatus) {
 	h.T.Helper()
-	tc, err := h.Stack.Repo.GetToolCall(h.Ctx, toolCallID)
+	tc, err := rowreads.Of(h.Stack.Repo).GetToolCall(h.Ctx, toolCallID)
 	require.NoError(h.T, err, "get tool call %s", toolCallID)
 	reason := "(no error recorded)"
 	if tc.ErrorMessage != nil {

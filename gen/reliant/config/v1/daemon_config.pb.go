@@ -247,6 +247,19 @@ type DaemonConfig struct {
 	// "off" sets none; otherwise a size, in bytes or with a binary suffix
 	// (16G, 16GiB, 512M).
 	HeavyMemoryHigh string `protobuf:"bytes,36,opt,name=heavy_memory_high,json=heavyMemoryHigh,proto3" json:"heavy_memory_high,omitempty"`
+	// The memory.high of the cgroup holding every command the daemon runs, so
+	// a machine full of agents slows its commands down instead of thrashing the
+	// whole machine, daemon included (internal/proctree, memory.go; Linux, in a
+	// delegated cgroup with the memory controller). Unset leaves everything
+	// else the larger of 4 GiB and 15% of the memory the daemon can see. "off"
+	// sets none; otherwise a size (96G, 96GiB).
+	CommandsMemoryHigh string `protobuf:"bytes,41,opt,name=commands_memory_high,json=commandsMemoryHigh,proto3" json:"commands_memory_high,omitempty"`
+	// The memory.min of the daemon's own cgroup (<unit>/self): what reclaim
+	// leaves the daemon however hard the machine is pressed. It holds only as
+	// far as the unit grants it (MemoryMin= at least as large). Unset is the
+	// smaller of 2 GiB and a tenth of the memory the daemon can see. "off" sets
+	// none; otherwise a size.
+	DaemonMemoryMin string `protobuf:"bytes,42,opt,name=daemon_memory_min,json=daemonMemoryMin,proto3" json:"daemon_memory_min,omitempty"`
 	// The machine's trusted Go build cache (a plain GOCACHE directory that
 	// only main's seeding writes), bind-mounted read-only into each gate at
 	// /gate/trusted-go-build, where the gate image's GOCACHEPROG reads it
@@ -272,9 +285,19 @@ type DaemonConfig struct {
 	// removes once the tree is gone or idle for a day. "on" turns it on; unset
 	// or "off" (the default since 2026-12-10) leaves every command on the
 	// shared GOCACHE, which forge's trim holds to its budget.
-	GoTreeCache   string `protobuf:"bytes,39,opt,name=go_tree_cache,json=goTreeCache,proto3" json:"go_tree_cache,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	GoTreeCache string `protobuf:"bytes,39,opt,name=go_tree_cache,json=goTreeCache,proto3" json:"go_tree_cache,omitempty"`
+	// How long an auto-updating daemon waits for a quiet moment to install a
+	// staged release, counted from when the release may install (staged, and
+	// past its soak). After it, the daemon installs even while busy: it stops
+	// taking new tool calls (they are sent again after the restart), lets the
+	// running ones finish, and restarts in place; background processes survive
+	// the restart. It never cuts work off: if a call is still running at the
+	// drain's end, or a background process the restart would stop is running,
+	// it serves again and tries later. 0 waits for a quiet moment however long
+	// that takes.
+	AutoUpdateWithin *durationpb.Duration `protobuf:"bytes,40,opt,name=auto_update_within,json=autoUpdateWithin,proto3" json:"auto_update_within,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *DaemonConfig) Reset() {
@@ -545,6 +568,20 @@ func (x *DaemonConfig) GetHeavyMemoryHigh() string {
 	return ""
 }
 
+func (x *DaemonConfig) GetCommandsMemoryHigh() string {
+	if x != nil {
+		return x.CommandsMemoryHigh
+	}
+	return ""
+}
+
+func (x *DaemonConfig) GetDaemonMemoryMin() string {
+	if x != nil {
+		return x.DaemonMemoryMin
+	}
+	return ""
+}
+
 func (x *DaemonConfig) GetGateTrustedGoCache() string {
 	if x != nil {
 		return x.GateTrustedGoCache
@@ -564,6 +601,13 @@ func (x *DaemonConfig) GetGoTreeCache() string {
 		return x.GoTreeCache
 	}
 	return ""
+}
+
+func (x *DaemonConfig) GetAutoUpdateWithin() *durationpb.Duration {
+	if x != nil {
+		return x.AutoUpdateWithin
+	}
+	return nil
 }
 
 // DaemonStatusConfig is `reliant daemon status`'s config.
@@ -803,7 +847,7 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\aaccount\x18\x02 \x01(\tB|\x82\xce\x18x\n" +
 	"\x18RELIANT_INSTANCE_ACCOUNT\x12\aaccount*SAccount (user id) this daemon runs as; selects among several accounts on one serverR\aaccount\x12\xa6\x01\n" +
 	"\tworkspace\x18\x03 \x01(\tB\x87\x01\x82\xce\x18\x82\x01\n" +
-	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\x963\n" +
+	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xad9\n" +
 	"\fDaemonConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance\x12\x9a\x01\n" +
 	"\vgateway_url\x18\x02 \x01(\tBy\x82\xce\x18u\n" +
@@ -881,13 +925,19 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\x10heavy_cpu_weight\x18# \x01(\x05B\x9d\x01\xbaH\a\x1a\x05\x18\x90N(\x00\x82\xce\x18\x8e\x01\n" +
 	"\x18RELIANT_HEAVY_CPU_WEIGHT*rcpu.weight of a heavy-slot command while it runs, against 100 for other commands (0: 25; 100 or more: not lowered)R\x0eheavyCpuWeight\x12\xd9\x01\n" +
 	"\x11heavy_memory_high\x18$ \x01(\tB\xac\x01\x82\xce\x18\xa7\x01\n" +
-	"\x19RELIANT_HEAVY_MEMORY_HIGH*\x89\x01memory.high of a heavy-slot command while it runs: off, or a size such as 16G (unset: 1.5x one slot's part of the memory, at least 12GiB)R\x0fheavyMemoryHigh\x12\xf4\x01\n" +
+	"\x19RELIANT_HEAVY_MEMORY_HIGH*\x89\x01memory.high of a heavy-slot command while it runs: off, or a size such as 16G (unset: 1.5x one slot's part of the memory, at least 12GiB)R\x0fheavyMemoryHigh\x12\xe7\x01\n" +
+	"\x14commands_memory_high\x18) \x01(\tB\xb4\x01\x82\xce\x18\xaf\x01\n" +
+	"\x1cRELIANT_COMMANDS_MEMORY_HIGH*\x8e\x01memory.high of all the daemon's commands together: off, or a size such as 96G (unset: all but max(4GiB, 15%) of the memory the daemon can see)R\x12commandsMemoryHigh\x12\xfd\x01\n" +
+	"\x11daemon_memory_min\x18* \x01(\tB\xd0\x01\x82\xce\x18\xcb\x01\n" +
+	"\x19RELIANT_DAEMON_MEMORY_MIN*\xad\x01memory.min of the daemon's own cgroup: off, or a size such as 2G (unset: min(2GiB, a tenth of the memory the daemon can see)); the unit must set MemoryMin= at least as largeR\x0fdaemonMemoryMin\x12\xf4\x01\n" +
 	"\x15gate_trusted_go_cache\x18% \x01(\tB\xc0\x01\x82\xce\x18\xbb\x01\n" +
 	"$RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE*\x92\x01Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)R\x12gateTrustedGoCache\x12\x87\x02\n" +
 	"\x10auto_update_soak\x18& \x01(\v2\x19.google.protobuf.DurationB\xc1\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xb4\x01\n" +
 	"\x1fRELIANT_DAEMON_AUTO_UPDATE_SOAK\x1a\x024h*\x8c\x01Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)R\x0eautoUpdateSoak\x12\xcd\x01\n" +
 	"\rgo_tree_cache\x18' \x01(\tB\xa8\x01\x82\xce\x18\xa3\x01\n" +
-	"\x15RELIANT_GO_TREE_CACHE*\x89\x01Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on, or off (default)R\vgoTreeCache:\x1c\xca\xc1\x18\x18\n" +
+	"\x15RELIANT_GO_TREE_CACHE*\x89\x01Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on, or off (default)R\vgoTreeCache\x12\xaa\x02\n" +
+	"\x12auto_update_within\x18( \x01(\v2\x19.google.protobuf.DurationB\xe0\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xd3\x01\n" +
+	"!RELIANT_DAEMON_AUTO_UPDATE_WITHIN\x1a\x0330m*\xa8\x01How long an auto-updating daemon waits for a quiet moment before it installs a staged release while busy, letting running tool calls finish (0: wait for a quiet moment)R\x10autoUpdateWithin:\x1c\xca\xc1\x18\x18\n" +
 	"\areliant\x12\x06daemon\x12\x05start\"x\n" +
 	"\x12DaemonStatusConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1d\xca\xc1\x18\x19\n" +
@@ -933,15 +983,16 @@ var file_reliant_config_v1_daemon_config_proto_depIdxs = []int32{
 	0, // 0: reliant.config.v1.DaemonConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
 	7, // 1: reliant.config.v1.DaemonConfig.background_idle_reap:type_name -> google.protobuf.Duration
 	7, // 2: reliant.config.v1.DaemonConfig.auto_update_soak:type_name -> google.protobuf.Duration
-	0, // 3: reliant.config.v1.DaemonStatusConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	0, // 4: reliant.config.v1.DaemonStopConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	0, // 5: reliant.config.v1.DaemonRestartConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	0, // 6: reliant.config.v1.DaemonLogsConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	7, // 3: reliant.config.v1.DaemonConfig.auto_update_within:type_name -> google.protobuf.Duration
+	0, // 4: reliant.config.v1.DaemonStatusConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	0, // 5: reliant.config.v1.DaemonStopConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	0, // 6: reliant.config.v1.DaemonRestartConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	0, // 7: reliant.config.v1.DaemonLogsConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_reliant_config_v1_daemon_config_proto_init() }

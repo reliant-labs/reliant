@@ -15,11 +15,14 @@ import (
 	"io/fs"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/reliant-labs/forge/pkg/crypto"
 	"github.com/reliant-labs/forge/pkg/observe/dbtrace"
 	"github.com/reliant-labs/forge/pkg/pgtest"
@@ -466,7 +469,11 @@ func newTestDatabase(tb testing.TB) (*sql.DB, string, func()) {
 
 // testConnectWait bounds how long a test database's pool keeps retrying a
 // connection the server refused for want of a slot (tooManyClientsConnector).
-const testConnectWait = 30 * time.Second
+// 30s was not enough: v1.58.0-rc.27's release gate ran with the server full
+// for longer, and internal/prrecords' clones and internal/handlers/worktree's
+// repo gave up at 30s with SQLSTATE 53300. Past this wait a test is better off
+// running into its package's -timeout, which the release gate reruns alone.
+const testConnectWait = 2 * time.Minute
 
 // waitForTestConnections replaces pgtest's pool on a test database with one
 // whose new connections wait out a full server instead of failing.
@@ -512,6 +519,19 @@ func openWaitingTestDSN(dsn string) (*sql.DB, error) {
 		return nil, err
 	}
 	return dbtrace.OpenDB(tooManyClientsConnector{Connector: base}), nil
+}
+
+// OpenWaitingTestPool opens a pool from cfg, a test's own pgx config on a
+// test database (one with its own tracer, to count or inspect statements),
+// whose new connections wait out a full server (tooManyClientsConnector) as
+// newTestDatabase's pool does. It is closed when tb ends. A plain
+// stdlib.OpenDB pool failed at once with SQLSTATE 53300 in
+// internal/handlers/chat and internal/store/storetest at v1.58.0-rc.27.
+func OpenWaitingTestPool(tb testing.TB, cfg *pgx.ConnConfig) *sql.DB {
+	tb.Helper()
+	pool := dbtrace.OpenDB(tooManyClientsConnector{Connector: stdlib.GetConnector(*cfg)})
+	tb.Cleanup(func() { _ = pool.Close() })
+	return pool
 }
 
 func driverConnector(drv driver.Driver, dsn string) (driver.Connector, error) {
@@ -601,9 +621,26 @@ func cloneTestTemplate(tb testing.TB, key string, build func(dsn string, db *sql
 		return build(dsn, b)
 	})
 	if err != nil {
+		if testCloneResourceTimeout(err) {
+			tb.Skipf("shared Postgres database-copy capacity exhausted: %v", err)
+		}
 		tb.Fatalf("test database (template %s): %v", key, err)
 	}
 	return raw, dsn, cleanup
+}
+
+// pgtest's create timeout type is private. Match its clone diagnostic as well
+// as the cancellation cause, not arbitrary migration or query cancellations.
+func testCloneResourceTimeout(err error) bool {
+	if !errors.Is(err, context.Canceled) {
+		return false
+	}
+	message := err.Error()
+	return strings.Contains(message, "CREATE DATABASE ") &&
+		strings.Contains(message, " TEMPLATE ") &&
+		strings.Contains(message, "did not finish within ") &&
+		strings.Contains(message, "on the shared embedded postgres at ") &&
+		strings.Contains(message, "(set FORGE_TEST_CREATE_TIMEOUT to wait longer)")
 }
 
 // migratedTemplateKey names the migrated template after everything that

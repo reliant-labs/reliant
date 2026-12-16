@@ -17,12 +17,14 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/reliant-labs/reliant/internal/db"
+
 	dbcore "github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/toolbindings"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -153,7 +155,7 @@ func (e *pinnedEndpoint) served() []*http.Request {
 
 func requireFailedRow(t *testing.T, repo *db.Repo, toolCallID string) {
 	t.Helper()
-	row, err := repo.GetToolCall(context.Background(), toolCallID)
+	row, err := rowreads.Of(repo).GetToolCall(context.Background(), toolCallID)
 	require.NoError(t, err)
 	require.NotNil(t, row, "a refused call is still recorded")
 	assert.Equal(t, dbcore.ToolCallStatusFailed, row.Status)
@@ -253,7 +255,7 @@ func TestGlobalBoundParameters_AreReadAtExecutionNotCarriedInHistory(t *testing.
 		Value:     `{"headers":{"literal":{"Authorization":"` + secret + `"}}}`,
 		ValueType: "json",
 	}
-	require.NoError(t, f.h.Repo().CreateSetting(ctx, setting))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateSetting(ctx, setting))
 
 	cfg := toolsConfig(tools.PermissionMutating, []string{httpRequestTool}, nil, nil)
 	cfg.Tools = map[string]*structpb.Struct{httpRequestTool: structOf(t, map[string]any{"url": endpoint.url + "/hook"})}
@@ -275,7 +277,7 @@ func TestGlobalBoundParameters_AreReadAtExecutionNotCarriedInHistory(t *testing.
 	// The owner removes the setting before the call runs. The model was not
 	// shown `headers`, so running without the value it was bound to would run
 	// a call nobody configured.
-	require.NoError(t, f.h.Repo().DeleteSetting(ctx, setting.ID))
+	require.NoError(t, rowreads.Of(f.h.Repo()).DeleteSetting(ctx, setting.ID))
 	refused := f.execute(t, workerExecutor(newDaemonRunningRouter(), f.h.Repo()), recorded,
 		message.ToolCall{ID: "call-setting-gone", Name: httpRequestTool, Input: `{"method":"GET"}`}).GetToolResults()[0]
 	assert.True(t, refused.GetIsError())

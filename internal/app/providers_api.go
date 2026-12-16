@@ -328,7 +328,7 @@ type HTTPRoutesDeps struct {
 	OAuthScopes  []string
 	ControlPlane *configv1.ControlPlaneConfig
 	// Membership checks the user control-plane names on an internal
-	// ensure-for-app call; nil on a deployment with no orgs.
+	// ensure-for-app or link-app call; nil on a deployment with no orgs.
 	Membership *orgs.Resolver
 	// GtmAssets is this process's GTM assets bucket, which the worker's
 	// asset relay writes through (nil or no bucket: the relay answers 503).
@@ -364,7 +364,12 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		GenAIJudgeChatCall: grpcserver.NewGenAIJudgeChatCallHandler(grpcserver.GenAIJudgeStores{
+			Chats: store.NewChatExtStore(d.DB.ORM()), Threads: store.NewThreadExtStore(d.DB.ORM()),
+			Messages: store.NewMessageExtStore(d.DB.ORM()), Blocks: store.NewMessageContentBlockExtStore(d.DB.ORM()),
+		}, cp.InternalServiceSecret),
 		EnsureProjectForApp: grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		LinkAppToProject:    grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		GtmAssetRelay:       gtmAssetRelayHandler(d, cp.InternalServiceSecret),
 	})
 }
@@ -566,7 +571,7 @@ func (r *APIDaemonRouter) Close(context.Context) error { return r.NATSDaemonRout
 // authenticated as the signed-in user. cp names no url when no control plane
 // is configured, and then a suspended daemon is reported pending, never woken.
 func daemonRouterOptions(repo toolexec.DaemonRecords, cp *configv1.ControlPlaneConfig) []toolexec.NATSRouterOption {
-	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo)}
+	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo), toolexec.WithStreamDropWatch()}
 	if ControlPlaneEndpoint(cp).Hosted() {
 		opts = append(opts, toolexec.WithDaemonResumer(controlplane.NewInstrumented(controlplane.Deps{ControlPlane: cp})))
 	}
@@ -639,6 +644,18 @@ type APIConnectionsDeps struct {
 	// OrgConnections lets org owners and admins create org-owned connections
 	// (ApiServerConfig orgs.connections_enabled; off by default).
 	OrgConnections bool
+	// Tokens mints the Reliant access tokens a connection's credential can
+	// be (an api_key method with reliant_token: Reliant Cloud), and revokes
+	// them when the connection is deleted. Used only with a control plane.
+	//
+	// forge:optional-dep
+	Tokens tokenauthority.Authority
+	// AuthorizationServer is the PUBLIC origin of the control plane that
+	// issues Tokens' tokens (RELIANT_AUTHORIZATION_SERVER, APISettings). A
+	// token is minted for an integration only when this is the integration's
+	// fixed origin: production's control plane for reliant_cloud's
+	// https://admin.reliantapi.com, never a dev or staging one.
+	AuthorizationServer string
 }
 
 // NewAPIConnections builds the connection service, the token source and the
@@ -663,9 +680,18 @@ func buildAPIConnections(d APIConnectionsDeps, ms []*reliantv1.IntegrationManife
 	store := d.ConnectionVault
 	tokens := connections.NewTokenSource(store, d.Vault, providers, nil)
 	broker := connections.NewBroker(store, d.Vault, providers, nil, d.Integrations.PublicURL).WithAppOrigins(d.AppOrigins)
+	hosted := ControlPlaneEndpoint(d.ControlPlane).Hosted()
 	svc := connections.NewService(store, d.Vault, providers, tokens, broker, nil).
-		WithDelegated(delegatedAvailable(ControlPlaneEndpoint(d.ControlPlane).Hosted())).
+		WithDelegated(delegatedAvailable(hosted)).
 		WithOrgConnections(d.OrgConnections)
+	if hosted && d.Tokens != nil {
+		// A self-hosted store's tokens are valid only on this deployment,
+		// never at Reliant Cloud's fixed origin: minting one there would
+		// make a connection that fails at its first use. A control plane's
+		// are valid at its public origin, so the service mints only for an
+		// integration whose fixed origin that is (connections.mintsFor).
+		svc = svc.WithTokenMinter(d.Tokens, d.AuthorizationServer)
+	}
 	for _, in := range svc.ListIntegrations() {
 		for _, m := range in.Methods {
 			if !m.Available {
@@ -1047,7 +1073,7 @@ func NewTriggerInbound(d TriggerInboundDeps) (*webhook.Inbound, error) {
 	ws := webhook.NewStores(repo)
 	in := webhook.NewInbound(ws,
 		triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-			WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
+			WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
 			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
 			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
 		d.Pollers, d.Vault, d.Integrations.PublicURL).
@@ -1247,7 +1273,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
 		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
-		WithKeepFiles(worktreesweep.KeepSetting{R: database}).
+		WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.WithRepo(database)}).
 		WithUseStore(worktrees).
 		WithIdleRetirement(d.Settings.WorktreeLiveShedIdle, idleRetirementStore{ChatExtStore: chats, WorktreeExtStore: worktrees}).
 		WithAutoArchive(d.Settings.WorktreeAutoArchive, worktreeSweepStore{WorktreeExtStore: worktrees, chats: chats},
@@ -1353,7 +1379,7 @@ type TriggerReconcilerDeps struct {
 //forge:root-only api
 func NewTriggerReconciler(d TriggerReconcilerDeps) (*TriggerReconciler, error) {
 	repo := d.DB
-	return &TriggerReconciler{triggers.NewReconciler(triggers.NewStores(repo), triggers.LaunchWorkflows{Repo: repo}, d.Syncer).WithAlerting(d.Alerting)}, nil
+	return &TriggerReconciler{triggers.NewReconciler(triggers.NewStores(repo), triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}, d.Syncer).WithAlerting(d.Alerting)}, nil
 }
 
 // Run reconciles until ctx ends.

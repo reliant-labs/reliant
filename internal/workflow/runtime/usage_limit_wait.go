@@ -387,6 +387,9 @@ func (w *usageLimitWaiter) listen(ch workflow.ReceiveChannel, onWake func(workfl
 			if !ch.Receive(gCtx, &sig) {
 				return
 			}
+			// The owner's current sign-in, when the owner pressed Resume or
+			// "Retry now" (run_session.go).
+			runSessionFrom(gCtx).offer(gCtx, sig.UserJWT)
 			w.retryEpoch++
 			w.useModel, w.useModelEpoch = sig.UseModel, w.retryEpoch
 			// Picker and background wakes must not erase a banner click that

@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # merge-gate.sh — reliant's MERGE tier: only what this change can affect, in
-# about five minutes. `task ci:merge` runs it on your branch; the merge queue
-# runs it on the squash it is about to land. What it leaves out runs in the
+# about five minutes. `task ci:merge` runs it on your branch. What it leaves out runs in the
 # release gate (scripts/release-gate.sh), on main, before a release is cut.
 # dev-docs/merge-and-release-gates.md is the design and the trade-offs.
 #
-#   scripts/merge-gate.sh [--base <rev>] [--amend] [--regen] [--skip-lint] [--skip-golangci] [--skip-vitest] [--queue]
+#   scripts/merge-gate.sh [--base <rev>] [--amend] [--regen] [--skip-lint] [--skip-golangci]
 #
 #   --base <rev>  diff base (default: the merge-base of HEAD and origin/main)
 #   --amend       a regenerate that changes only generated paths is amended
@@ -13,35 +12,15 @@
 #                 merge with main can leave generated files a step behind)
 #   --regen       run forge generate even if no forge input changed (the
 #                 merge queue resolved a generated-file conflict)
-#   --skip-lint   leave vet and the scoped forge lint to the release gate,
-#                 which runs both over the whole module; nothing else changes:
+#   --skip-lint   leave the scoped forge lint to the release gate, which
+#                 runs it over the whole module; nothing else changes:
 #                 the diff base, golangci, buf lint and the compat checks are
 #                 the merge tier's (control-plane's pr-fix gates a PR branch
 #                 with it, control-plane#2189). golangci stays because the
 #                 queue's golangci (changed) job ejects a PR on its findings.
 #   --skip-golangci  leave golangci to a golangci (changed) job beside this
 #                 gate (ci.yml's ci:run pull request runs one); nothing else
-#                 changes. --queue implies it.
-#   --skip-vitest leave the selected vitest files to the merge queue's `vitest`
-#                 job beside this gate: 4 legs, each `scripts/vitest-shard.sh`,
-#                 vitest --shard over the SAME plan's file list (#2935 reached
-#                 ~1100 files, more than one runner runs in 30 minutes). The
-#                 test phase keeps the Go and electron lanes; typecheck stays.
-#                 Only where that job runs: `CI result` requires it.
-#   --queue       the merge queue's tier (.github/workflows/merge-queue.yml),
-#                 whose budget is five minutes of wall time (owner, 2026-11-01):
-#                 vet is left to the release gate and golangci to the queue's
-#                 golangci (changed) job, which runs the same script beside
-#                 this gate on its own runner, plus queue-entry
-#                 semantics: buf lint runs only when a proto or buf config
-#                 changed, and check-compat.sh (CI_QUEUE_ENTRY=1) judges only
-#                 the entry's own single-parent squash against HEAD^, so never
-#                 pass it on a PR branch. Build, the affected tests, typecheck,
-#                 the scoped forge lint, generate, docs, migsafety and
-#                 migorder stay. It used to imply --skip-lint, so
-#                 the queue ran no forge lint at all, and #2696 and #2662 turned
-#                 main red on findings the scoped lint names in about a minute
-#                 (/home/workspace/designs/reverse-walk-backtest-2026-11-13.md).
+#                 changes.
 #
 # Before the phases, scripts/install-tools.sh (`task tools`) links the pinned
 # golangci-lint into the gitignored .tools/bin, first on PATH (a note, not a row).
@@ -56,10 +35,11 @@
 #   docs       every docs generator must be a no-op; only when a docs input changed
 #   build      compile (go list -export: no link) every package whose build
 #              contains a change (the plan's go.build), or ./... on a full Go lane
-#   testbuild  scripts/test-build.sh: compile (no link, no run) EVERY test
-#              package, the build-tagged ones under their tag, in every tier,
-#              so a fixture a required field or signature change broke fails
-#              here wherever it is (#3489); seconds on a warm cache
+#   testbuild  scripts/test-build.sh: compile (no link, no run) every test
+#              package a change reaches that the test phase does not run (the
+#              plan's go.deferred) and the build-tagged ones, in every tier, so
+#              a fixture a required field or signature change broke fails here
+#              wherever it is (#3489)
 #   test       tools/test-affected run -plan <the plan> (-short, cached, no
 #              -race): the changed packages and their DIRECT importers, plus
 #              every transitive dependent when they number at most
@@ -73,9 +53,11 @@
 #              files the diff's own web modules reach (-web-full reached), and
 #              the whole vitest suite in the release gate. A Go
 #              test this change adds or edits that runs over the per-test budget
-#              fails it (-test-budget auto). Recorded (-capture) as lanes short
-#              and web-affected of one forge test run, which never changes
-#              the verdict (scripts/test-capture.sh)
+#              fails it (-test-budget auto). Each Go package it selects
+#              that scripts/go-test-budgets.txt lists runs in a step of its
+#              own under that -timeout, the rest under 5m. Recorded (-capture)
+#              as lanes short (short-budget-<n>) and web-affected of one forge
+#              test run, which never changes the verdict (scripts/test-capture.sh)
 #   typecheck  scripts/web-typecheck.sh: frontends/web's `tsgo -b` (app, tests,
 #              gen, node configs), incremental on state this checkout wrote,
 #              when the web lane is selected or anything under
@@ -92,7 +74,7 @@
 #              the two cannot disagree; that job ejected #2857 and #2873 on
 #              findings nothing before the queue ran (owner, 2026-11-18; Reliant
 #              bug 67d80734). Only when the diff adds or changes a .go file
-#              (untracked ones included), and in every tier but --queue and
+#              (untracked ones included), and in every tier but
 #              --skip-golangci, where a golangci (changed) job runs beside it
 #   lint       forge lint's own lanes (named, --optional-deps-guard among them;
 #              no golangci-lint, the phase above, or buf lint, which the
@@ -112,9 +94,7 @@
 #              #3480). It replaced the closedsets phase, which ran only on a
 #              migration, go.mod or forge.yaml change.
 #   migorder   every migration is versioned above origin/main's newest (fetched
-#              first, fail closed), only when a migration changed; under --queue
-#              also every migration the entry adds above HEAD^'s newest (main
-#              plus the entries queued ahead, control-plane#3571)
+#              first, fail closed), only when a migration changed
 # When the gate may rewrite the tree it judges (--amend, or a dirty tree),
 # generate and docs run FIRST, in place, and only then do build, test,
 # typecheck, golangci, lint and migsafety run, at the same time, on the regenerated tree:
@@ -134,36 +114,28 @@ set -uo pipefail
 # `set -u` an empty array expands as unbound unless written ${a[@]+"${a[@]}"}.
 cd "$(git rev-parse --show-toplevel)" || exit 2
 
-base="" amend=0 regen=0 queue=0 skip_lint=0 skip_golangci=0 skip_vitest=0
+base="" amend=0 regen=0 queue=0 skip_lint=0 skip_golangci=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) base=$2; shift 2 ;;
     --amend) amend=1; shift ;;
     --regen) regen=1; shift ;;
     --skip-lint) skip_lint=1; shift ;;
-    # A golangci (changed) job runs beside the gate: the queue's, or ci.yml's.
+    # A golangci (changed) job runs beside the gate: ci.yml's.
     --skip-golangci) skip_golangci=1; shift ;;
-    # The merge queue's vitest job runs the selected files, in shards.
-    --skip-vitest) skip_vitest=1; shift ;;
-    # The queue tier skips vet (below), never forge lint.
-    --queue) queue=1; shift ;;
+    # Deprecated compatibility tier; only valid on a queue-entry squash.
+    --queue) echo 'merge-gate: --queue is deprecated; retained for queue-entry compatibility only' >&2; queue=1; skip_golangci=1; shift ;;
     -h|--help) awk 'NR > 1 && /^set -uo pipefail/ { exit } NR > 1' "$0"; exit 0 ;;
     *) echo "merge-gate: unknown argument $1" >&2; exit 2 ;;
   esac
 done
 
-# vet is the release gate's under --skip-lint and in the queue, where the
-# golangci (changed) job beside the gate runs the changed packages' linters.
-skip_vet=0; { [ "$skip_lint" = 1 ] || [ "$queue" = 1 ]; } && skip_vet=1
-[ "$queue" = 1 ] && skip_golangci=1
-# GO_TEST_VET (Taskfile.yml): where the vet phase runs, it vets every package
-# the test phase tests (go.build + go.packages, test files included; ./... on
-# a full lane), so the test phase's go test skips its own vet subset of the
-# same analyzers. Where vet is the release gate's (the queue, --skip-lint),
-# go test's vet is the only vet this tier runs, and stays on. The flag is not
-# in Go's test-result cache key: either way the results are task
-# test:short's. An exported GO_TEST_VET (empty included) wins.
-test_vet=""; [ "$skip_vet" = 1 ] || test_vet=-vet=off
+# No go vet phase: golangci's govet vets every package with a changed .go
+# file, the release gate's vet (scripts/vet.sh) the module. GO_TEST_VET
+# (Taskfile.yml): so the test phase skips go test's vet subset, unless a
+# golangci (changed) job runs beside the gate (--skip-golangci). It is not in
+# Go's test-result cache key. An exported GO_TEST_VET (empty included) wins.
+test_vet=""; [ "$skip_golangci" = 1 ] || test_vet=-vet=off
 test_vet=${GO_TEST_VET-$test_vet}
 
 export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" GOPRIVATE="${GOPRIVATE:-github.com/reliant-labs/*}"
@@ -176,7 +148,7 @@ export FORGE_NO_MERGE_DRIVER=1
 # (scripts/forge.sh --machine; never a `go run`).
 read -r -a slotforge <<<"$(scripts/forge.sh --machine --which 2>/dev/null || true)"
 if [ "${#slotforge[@]}" -gt 0 ] && [ -z "${FORGE_SLOT_HELD:-}" ] && [ -z "${MG_IN_SLOT:-}" ] && "${slotforge[@]}" machine slot status --class heavy >/dev/null 2>&1; then
-  MG_SLOT_T0=$(date +%s) MG_IN_SLOT=1 exec "${slotforge[@]}" machine slot run --class heavy -- "$0" ${base:+--base "$base"} $([ "$amend" = 1 ] && echo --amend) $([ "$regen" = 1 ] && echo --regen) $([ "$skip_lint" = 1 ] && echo --skip-lint) $([ "$skip_golangci" = 1 ] && echo --skip-golangci) $([ "$skip_vitest" = 1 ] && echo --skip-vitest) $([ "$queue" = 1 ] && echo --queue)
+  MG_SLOT_T0=$(date +%s) MG_IN_SLOT=1 exec "${slotforge[@]}" machine slot run --class heavy -- "$0" ${base:+--base "$base"} $([ "$amend" = 1 ] && echo --amend) $([ "$regen" = 1 ] && echo --regen) $([ "$skip_lint" = 1 ] && echo --skip-lint) $([ "$skip_golangci" = 1 ] && echo --skip-golangci) $([ "$queue" = 1 ] && echo --queue)
 fi
 t0=$(date +%s)
 slot_wait=$(( t0 - ${MG_SLOT_T0:-$t0} ))
@@ -268,8 +240,8 @@ base=$(git rev-parse "$base")
 L=${MG_LOGDIR:-${XDG_CACHE_HOME:-$HOME/.cache}/reliant-merge-gate/$(date -u +%Y%m%dT%H%M%SZ)-$$}
 mkdir -p "$L"
 echo "$slot_wait" >"$L/slot_wait"
-# gate-verify reads the tier: --skip-lint's is obliged to neither vet nor
-# lint, the queue's to lint but not vet. golangci-elsewhere: a golangci
+# gate-verify reads the tier: --skip-lint's is not obliged to lint.
+# golangci-elsewhere: a golangci
 # (changed) job beside the gate runs golangci, so the gate is not obliged to.
 if [ "$skip_lint" = 1 ]; then echo skip-lint >"$L/tier"; elif [ "$queue" = 1 ]; then echo queue >"$L/tier"; fi
 [ "$skip_golangci" = 1 ] && echo "a golangci (changed) job beside the gate runs it" >"$L/golangci-elsewhere"
@@ -461,6 +433,12 @@ gen_docs() {
 # the queue's 4-CPU runner adds to some 20 test binaries.
 reach=${MG_REACH:-direct} reach_cap=${MG_REACH_CAP:-20}
 phase plan go run ./tools/test-affected plan -json -reach "$reach" -go-reach-cap "$reach_cap" -base "$base" || { cat "$L/plan.log"; exit 1; }
+# main's go.mod replaces the Go SDK with ./sdk/go; only a release commit drops it.
+# Release-lane fixes carried an RC pin commit's drop to main three times (#4463,
+# #4474, #4485), and the next public-proto PR failed forge generate. Milliseconds,
+# before any phase: a change that drops the line fails here, saying why. --base:
+# a prod hotfix line's base is a release commit, which carries none.
+scripts/check-sdk-replace.sh --base "$base" || exit 1
 sed -n '/^{/,$p' "$L/plan.log" >"$L/plan.json"
 # Fail closed: without jq, or with a plan it cannot parse, every lane would read
 # as "not selected" and be silently skipped.
@@ -615,9 +593,8 @@ elif [ "$fail" = 0 ]; then
     else phase generate gen_forge "$SCRATCH" & pids+=($!); fi
   fi
   # A generate that already failed alone leaves nothing to run docs beside.
-  if [ "$dgen" = true ] && [ "$fail" = 0 ]; then
-    if scratch docs; then phase docs gen_docs "$SCRATCH" & pids+=($!); else fail=1; fi
-  fi
+  # Docs starts after build (below): its `go run`s compile what build does.
+  [ "$dgen" = true ] && [ "$fail" = 0 ] && docs_after_build=1
 fi
 # build_check: compile, without linking, every package whose build contains a
 # change. `go build ./...` also linked every main package of the module (the
@@ -634,8 +611,19 @@ build_check() {
   if [ ${#pkgs[@]} -eq 0 ]; then echo "build: no Go package's build contains a change"; return 0; fi
   echo "build: compiling ${pkgs[*]:0:20}$([ ${#pkgs[@]} -gt 20 ] && echo " ... (${#pkgs[@]} packages)")"
   # Errors go to stderr; the package list on stdout is noise.
-  GOMAXPROCS=$quarter go list -export "${pkgs[@]}" >/dev/null
+  GOMAXPROCS=$build_procs go list -export "${pkgs[@]}" >/dev/null
 }
+# build runs FIRST and alone, with the whole budget, and the phases that
+# compile the same packages start once it is done: testbuild, test,
+# docs (its `go run`s), and forge lint's contract and closed-sets lanes, which
+# read every dependency's export data. The go command shares a finished
+# compile through the build cache but never one in flight, so side by side
+# each of them compiled the same packages itself. A cmd/reliant/cmd change
+# reaches 451 of the module's 583 packages; on a tree main had just moved
+# (nothing cached), reliant#4546's gate ran seven such compiles at once in a
+# 3-CPU share and was stopped after 70 minutes, build still compiling
+# internal/store. On a warm cache build takes seconds alone.
+build_procs=$gate_cpus
 # The merge tier runs forge lint's own lanes, named, over the changed
 # directories; golangci-lint over the changed packages is the golangci phase
 # (below), and buf lint, golangci over the rest of the module and the
@@ -648,9 +636,12 @@ build_check() {
 # --optional-deps-guard: forge.yaml makes forge-optional-deps-guard an error,
 # and #2696 reached main on one (an unguarded optional dep in
 # rpc_move_project_to_org.go); one more AST lane over the same scope.
+# No --closed-sets: --scope does not scope it (it reads every migration and
+# loads each set's package), so it ran whole here and again in projectlint
+# (below): 72s of the lint phase on reliant#4546's cmd-only change.
 lint_lanes=(--contract --conventions --generated-drift --go-markers --proto-markers
   --create-nullability --computed-fields --read-only-fields --db-grants
-  --column-markers --closed-sets --tracing --guarded-fields --optional-deps-guard)
+  --column-markers --tracing --guarded-fields --optional-deps-guard)
 # The whole vitest suite (1033 files, ~20 min on a loaded host) is a release
 # blocker, not a merge blocker (owner, 2026-10-28: slow suites gate releases;
 # the merge gate aims at five minutes). A full web fallback (a package.json or
@@ -661,25 +652,20 @@ lint_lanes=(--contract --conventions --generated-drift --go-markers --proto-mark
 # package.json changes made the lane FULL. The rest run in the release gate's
 # `task test` (dev-docs/testing-affected.md, "A FULL web lane in the merge gate").
 test_lanes=go,web,electron
-if [ "$skip_vitest" = 1 ]; then
-  # --skip-vitest: the merge queue's vitest job (scripts/vitest-shard.sh)
-  # runs the same plan's files, split across its legs.
-  test_lanes=go,electron
-  notes+=("web: the $nweb vitest file(s) the plan selects run in the merge queue's vitest job (vitest --shard, scripts/vitest-shard.sh); tsc -b runs here")
-elif [ "$webfull" = true ]; then
+if [ "$webfull" = true ]; then
   notes+=("web: FULL fallback; tsc -b and the $nweb vitest file(s) the diff's modules reach run here, the whole vitest suite in the release gate")
 fi
 if [ "$fail" = 0 ]; then
-  # Every test package compiles, in every tier (scripts/test-build.sh says
-  # why): a fixture broken by a required field or a signature change in a
-  # package no lane selected (#3489). After build, whose compiles it reuses,
-  # and never the packages the test phase runs (it compiles those itself):
-  # side by side the two would compile the same packages twice. Seconds on a
-  # warm cache.
+  # Every test package a change reaches compiles, in every tier
+  # (scripts/test-build.sh says why). After build, whose compiles it reuses,
+  # and never the packages the test phase runs (it compiles those itself).
   if [ "$gofull" = true ]; then echo ./... >"$L/tested.txt"; else jq -r '.go.packages // [] | .[]' "$run_plan" >"$L/tested.txt"; fi
-  { phase build build_check; rc=$?
-    phase testbuild env GOMAXPROCS="$quarter" scripts/test-build.sh -p "$quarter" --exclude "$L/tested.txt" || rc=1
-    exit "$rc"; } & pids+=($!)
+  jq -r '.go.deferred // [] | .[]' "$run_plan" >"$L/reached.txt"
+  phase build build_check; build_rc=$?
+  if [ "${docs_after_build:-0}" = 1 ]; then
+    if scratch docs; then phase docs gen_docs "$SCRATCH" & pids+=($!); else fail=1; fi
+  fi
+  phase testbuild env GOMAXPROCS="$quarter" scripts/test-build.sh -p "$quarter" --only "$L/reached.txt" --exclude "$L/tested.txt" & pids+=($!)
   phase test env GOMAXPROCS="$half" VITEST_MAX_WORKERS="$half" GO_TEST_VET="$test_vet" \
     go run ./tools/test-affected run -plan "$run_plan" -base "$base" -lanes "$test_lanes" -web-full reached -p "$half" -test-budget "${MG_TEST_BUDGET:-auto}" -capture & pids+=($!)
   if [ "$typecheck" = true ]; then
@@ -706,11 +692,8 @@ if [ "$fail" = 0 ]; then
   # The changed files' directories, minus nested Go modules (sdk/go): see
   # scripts/lint-scope.sh and its self-test, scripts/test-lint-scope.sh.
   scope=$(echo "$files" | scripts/lint-scope.sh)
-  if [ "$queue" = 1 ]; then
-    notes+=("queue tier: golangci-lint on the changed packages is the golangci (changed) job beside this one; vet runs in the release gate$(echo "$files" | grep -qE '^proto/|^proto-vendor/|(^|/)buf[^/]*\.yaml$' || echo '; buf lint too (no proto changed)')")
-  fi
   if [ "$skip_lint" = 1 ]; then
-    notes+=("--skip-lint: vet and forge lint run in the release gate; golangci runs here")
+    notes+=("--skip-lint: forge lint runs in the release gate; golangci runs here")
   elif [ -n "$scope" ]; then
     notes+=("lint: forge's own lanes over $(echo "$scope" | tr ',' '\n' | wc -l | tr -d ' ') changed dir(s); golangci-lint is its own phase, buf lint runs in the release gate")
     phase lint env GOMAXPROCS="$quarter" "${forge[@]}" lint --quiet --no-fix --skip-frontends --scope "$scope" "${lint_lanes[@]}" & pids+=($!)
@@ -722,37 +705,27 @@ if [ "$fail" = 0 ]; then
   # Reliant bug 67d80734). The same script with the same base, so the same
   # packages, config, release and verdict. Only when the diff adds or changes
   # a .go file, as that job's "Changed Go files" step decides (plus untracked
-  # files, which golangci-lint's --new-from-rev reads too). Not in --queue,
-  # nor under --skip-golangci (ci.yml's ci:run gate): a golangci (changed)
+  # files, which golangci-lint's --new-from-rev reads too). Not under
+  # --skip-golangci (ci.yml's ci:run gate): a golangci (changed)
   # job runs beside the gate on its own runner, so it would lint twice. Under --skip-lint too:
-  # that tier leaves vet and forge lint to the release gate, which ejects
+  # that tier leaves forge lint to the release gate, which ejects
   # nothing, but the queue's golangci job ejects the PR. In the gate's own
   # heavy slot it drops golangci-lint's machine lock (--in-slot), as forge
   # lint does in a slot of its own; GOMAXPROCS is a quarter, like lint's.
   gofiles=$( { git diff --name-only --diff-filter=ACMR "$base" -- '*.go'; git ls-files --others --exclude-standard -- '*.go'; } | sort -u)
-  if [ "$queue" = 1 ]; then :
-  elif [ "$skip_golangci" = 1 ]; then
+  if [ "$skip_golangci" = 1 ]; then
     notes+=("golangci: --skip-golangci; the golangci (changed) job beside this gate runs it")
   elif [ -n "$gofiles" ]; then
     phase golangci env GOMAXPROCS="$quarter" scripts/golangci-changed.sh --base "$base" ${MG_IN_SLOT:+--in-slot} & pids+=($!)
   else
     notes+=("golangci: not run (no .go file changed)")
   fi
+  # buf lint, then buf breaking against the diff base: semver at major 1 (owner,
+  # 2026-11-05), so a wire break fails unless the owner accepted it with
+  # breaking:approved, applied by the owner or by the Reliant bot on the owner's
+  # instruction (scripts/check-compat.sh; CI_PR names the pull request).
   if [ "$queue" != 1 ] || echo "$files" | grep -qE '^proto/|^proto-vendor/|(^|/)buf[^/]*\.yaml$'; then
-    # buf lint, then buf breaking against the diff base: semver at major 1 (owner,
-    # 2026-11-05), so a wire break fails unless the owner accepted it with
-    # breaking:approved, applied by the owner or by the Reliant bot on the owner's
-    # instruction (scripts/check-compat.sh; CI_PR names the pull request). In the queue,
-    # CI_QUEUE_ENTRY judges only this entry's squash, against its own PR's labels.
     phase proto env CI_BASE="$base" CI_QUEUE_ENTRY="$queue" bash -c 'task proto:lint && scripts/check-compat.sh proto' & pids+=($!)
-  fi
-  # Build reach includes ordinary production packages with no test binary.
-  # Keep test-only changes too: vet checks their tests even when Build is empty.
-  if [ "$gofull" = true ]; then vet_pkgs=(./...); else
-    vet_pkgs=(); while IFS= read -r p; do vet_pkgs+=("$p"); done < <(jq -r '((.go.build // []) + (.go.packages // [])) | unique | .[]' "$run_plan")
-  fi
-  if [ ${#vet_pkgs[@]} -gt 0 ] && [ "$skip_vet" != 1 ]; then
-    phase vet env GOMAXPROCS="$quarter" bash scripts/vet.sh "${vet_pkgs[@]}" & pids+=($!)
   fi
   if echo "$files" | grep -qE '^db/migrations/|^forge\.yaml$'; then
     # A migration declaring forge:breaks-rollback also needs the owner's
@@ -771,15 +744,13 @@ if [ "$fail" = 0 ]; then
   phase projectlint env GOMAXPROCS="$quarter" "${forge[@]}" lint --quiet --no-fix --skip-frontends --graph --closed-sets --proto-format & pids+=($!)
   # A migration below main's newest is never applied and reliant's migrator
   # refuses to start on it (reliant#1399). The check fetches origin/main
-  # itself, so it judges main as it is now, not as this clone last saw it. In
-  # the queue it also judges this entry against HEAD^, main plus the entries
-  # queued ahead, none of them on origin/main yet: #3483 merged a migration
-  # below #3482's that way (control-plane#3571).
+  # itself, so it judges main as it is now, not as this clone last saw it.
   if echo "$files" | grep -qE '^db/migrations/'; then
     also=(); [ "$queue" = 1 ] && also=(-also HEAD^)
     phase migorder go run ./tools/test-affected migration-order ${also[@]+"${also[@]}"} & pids+=($!)
   fi
 fi
+[ "${build_rc:-0}" = 0 ] || fail=1
 # Every launched phase is waited for, the generators too when the gate failed
 # before build: cleanup must not remove a checkout a generator still writes.
 for p in ${pids[@]+"${pids[@]}"}; do wait "$p" || fail=1; done
@@ -830,7 +801,7 @@ end=$(date +%s)
   echo "| phase | result | seconds | started +s |"
   echo "|---|---|---|---|"
   echo "| heavy slot (queue) | - | $slot_wait | - |"
-  for f in plan pnpm-frontends-web pnpm-electron pnpm-tools-protoc-gen-es pgtest generate docs plan-2 build testbuild test typecheck webbuild golangci lint projectlint proto vet migsafety migorder; do
+  for f in plan pnpm-frontends-web pnpm-electron pnpm-tools-protoc-gen-es pgtest generate docs plan-2 build testbuild test typecheck webbuild golangci lint projectlint proto migsafety migorder; do
     [ -f "$L/$f.row" ] || continue
     read -r n rc s st <"$L/$f.row"
     echo "| $n | $([ "$rc" = 0 ] && echo PASS || echo "FAIL ($rc)") | $s | $st |"

@@ -73,6 +73,9 @@ type Deps struct {
 	//
 	// forge:optional-dep
 	GroupMembers GroupMembers
+	// ChatProjects records the projects attached to a chat beside its
+	// primary (ChatProjects, deps.go).
+	ChatProjects ChatProjects
 	// Selections stores each chat's composer selection (chatselection.Store;
 	// store.ChatSelectionExtStore satisfies it).
 	Selections chatselection.Store
@@ -132,6 +135,9 @@ type Deps struct {
 	// TriggerReads reads the launch event of an existing chat, for the restarts
 	// that rebuild its WorkflowInput.
 	TriggerReads TriggerReads
+	// Plans lists a chat's plans and copies them onto a branch
+	// (planning.Service).
+	Plans Plans
 }
 
 // Temporal is the slice of the Temporal client the chat handlers use, and
@@ -181,6 +187,9 @@ func (d Deps) validateDeps() error {
 	if d.TriggerReads == nil {
 		return fmt.Errorf("chat: Deps.TriggerReads is required")
 	}
+	if d.Plans == nil {
+		return fmt.Errorf("chat: Deps.Plans is required")
+	}
 	if d.Chats == nil {
 		return fmt.Errorf("chat: Deps.Chats is required")
 	}
@@ -210,6 +219,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Spawns == nil {
 		return fmt.Errorf("chat: Deps.Spawns is required")
+	}
+	if d.ChatProjects == nil {
+		return fmt.Errorf("chat: Deps.ChatProjects is required")
 	}
 	if d.Selections == nil {
 		return fmt.Errorf("chat: Deps.Selections is required")
@@ -390,6 +402,32 @@ func (s *Service) triggerReads() TriggerReads {
 	return s.deps.TriggerReads
 }
 
+// fixtureChatProjects fills ChatProjects for the tests (nil in every binary:
+// validateDeps refuses a nil one), as fixtureTriggerReads fills TriggerReads.
+var fixtureChatProjects func(Repository, ChatProjects) ChatProjects
+
+// chatProjectStore is Deps.ChatProjects; in this package's tests a fixture
+// that left it unnamed (the harness's mock) reads through its own repository.
+func (s *Service) chatProjectStore() ChatProjects {
+	if fixtureChatProjects != nil {
+		return fixtureChatProjects(s.deps.Repo, s.deps.ChatProjects)
+	}
+	return s.deps.ChatProjects
+}
+
+// fixturePlans fills Plans for the tests (nil in every binary: validateDeps
+// refuses a nil one), as fixtureTriggerReads fills TriggerReads.
+var fixturePlans func(Repository, Plans) Plans
+
+// plans is Deps.Plans; in this package's tests a fixture that left it
+// unnamed (the harness's mock) reads and writes through its own repository.
+func (s *Service) plans() Plans {
+	if fixturePlans != nil {
+		return fixturePlans(s.deps.Repo, s.deps.Plans)
+	}
+	return s.deps.Plans
+}
+
 // New creates a new chat service instance with the supplied Deps.
 // Returns an error when validateDeps rejects a nil required field.
 func New(deps Deps) (*Service, error) {
@@ -419,6 +457,9 @@ func New(deps Deps) (*Service, error) {
 	}
 	if fixtureBodyReads != nil {
 		deps.MessageReads, deps.ContentBlockReads = fixtureBodyReads(deps.Repo, deps.MessageReads, deps.ContentBlockReads)
+	}
+	if fixtureChatProjects != nil {
+		deps.ChatProjects = fixtureChatProjects(deps.Repo, deps.ChatProjects)
 	}
 	if err := deps.validateDeps(); err != nil {
 		return nil, err

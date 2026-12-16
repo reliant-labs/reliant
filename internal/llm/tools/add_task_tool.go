@@ -185,7 +185,7 @@ func (a *AddTaskTool) Execute(rctx *rctx.ToolContext, params AddTaskParams) (Too
 		UpdatedAt:    time.Now(),
 	}
 
-	if err := a.repo.CreateTask(rctx.Context, task); err != nil {
+	if err := a.plans.CreateTask(rctx.Context, task); err != nil {
 		logging.Error("Failed to add task", "error", err)
 		return NewTextErrorResponse(fmt.Sprintf("Failed to add task: %v", err)), nil
 	}

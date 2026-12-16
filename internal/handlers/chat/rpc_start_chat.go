@@ -35,6 +35,17 @@ func (s *Service) StartChat(
 	// through this RPC.
 	eventKind := core.TriggerEventKindChatStart
 	msg := req.Msg
+	if msg.GetGeneralChat() {
+		if msg.GetProjectId() != "" || msg.GetWorktreeId() != "" || msg.GetChatId() != "" || msg.GetDaemonId() != "" || msg.GetBuilderTest() || msg.GetCliRun() || msg.GetAppName() != "" || msg.GetProjectGroupId() != "" || len(msg.GetAttachedProjectIds()) != 0 || (msg.GetWorkflow() != "" && msg.GetWorkflow() != "builtin://conversation") {
+			return nil, svcerr.InvalidArgument("general_chat cannot name a project, workspace, machine, workflow, app, or existing chat")
+		}
+		msg = proto.Clone(msg).(*reliantv1.StartChatRequest)
+		msg.Workflow = "builtin://conversation"
+		noMachine := true
+		msg.NoMachine = &noMachine
+	} else if msg.GetWorkflow() == "builtin://conversation" {
+		return nil, svcerr.InvalidArgument("builtin://conversation is reserved for general chats")
+	}
 	switch {
 	case msg.GetBuilderTest() && msg.GetCliRun():
 		return nil, svcerr.InvalidArgument("builder_test and cli_run are different launch kinds; set at most one")
@@ -64,7 +75,7 @@ func (s *Service) StartChat(
 // not an RPC: clients cannot opt an interactive chat out of seed validation.
 func (s *Service) StartWorkflow(ctx context.Context, req *connect.Request[reliantv1.StartChatRequest]) (*connect.Response[reliantv1.StartChatResponse], error) {
 	msg := req.Msg
-	if msg.Workflow == "" || msg.GetChatId() != "" || msg.GetBuilderTest() || msg.GetCliRun() {
+	if msg.Workflow == "" || msg.GetChatId() != "" || msg.GetBuilderTest() || msg.GetCliRun() || msg.GetGeneralChat() || msg.GetWorkflow() == "builtin://conversation" {
 		return nil, svcerr.InvalidArgument("workflow start requires a workflow and a new session")
 	}
 	return s.startChat(ctx, auth.MustGetUserID(ctx), msg, core.TriggerEventKindAgentStartRun, nil)

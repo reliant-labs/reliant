@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
 )
@@ -69,7 +70,7 @@ func TestConvertToBackground_SendsRequestToDaemon(t *testing.T) {
 	_, toolCallID := seedRunningToolCall(t, repo, ctx)
 
 	router := &toolexectest.Recorder{}
-	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: router}))
+	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: router}))
 
 	resp, err := svc.ConvertToBackground(ctx, connect.NewRequest(&reliantv1.ConvertToBackgroundRequest{
 		ToolCallId: toolCallID,
@@ -95,7 +96,7 @@ func TestConvertToBackground_DaemonUnreachable_DoesNotClaimSuccess(t *testing.T)
 	_, toolCallID := seedRunningToolCall(t, repo, ctx)
 
 	router := &toolexectest.Recorder{BackgroundErr: errors.New("daemon offline")}
-	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: router}))
+	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: router}))
 
 	_, err := svc.ConvertToBackground(ctx, connect.NewRequest(&reliantv1.ConvertToBackgroundRequest{
 		ToolCallId: toolCallID,
@@ -104,7 +105,7 @@ func TestConvertToBackground_DaemonUnreachable_DoesNotClaimSuccess(t *testing.T)
 	require.Equal(t, connect.CodeUnavailable, svcerr.Code(err))
 
 	// And the row must not claim BACKGROUNDED for a command that never was.
-	calls, listErr := repo.ListToolCallsByIDs(ctx, []string{toolCallID})
+	calls, listErr := store.ListToolCallsByIDs(ctx, repo.ORM(), []string{toolCallID})
 	require.NoError(t, listErr)
 	if len(calls) > 0 {
 		require.NotEqual(t, core.ToolCallStatusBackgrounded, calls[0].Status,

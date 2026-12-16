@@ -1,0 +1,15 @@
+package fixture
+
+import (
+	"context"
+
+	"github.com/reliant-labs/forge/pkg/crud"
+)
+
+// The second: a fresh repo over an alias of the model, which only a check on
+// the type argument by name would miss.
+type connAlias = Connection
+
+func rewriteHosts(ctx context.Context, db DB, row *Connection, mask []string) error {
+	return crud.NewRepo[connAlias]().UpdateMasked(ctx, db, row, mask)
+}

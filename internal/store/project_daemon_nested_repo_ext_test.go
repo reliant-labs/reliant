@@ -38,7 +38,7 @@ func newNestedFixture(t *testing.T) *nestedFixture {
 	}
 	repo := func(name, rel string) *core.Repo {
 		r := &core.Repo{ID: uuid.NewString(), ProjectID: p.ID, Name: name, RelativePath: rel, RemoteURL: &remote, CreatedAt: now, UpdatedAt: now}
-		if err := env.Repo.CreateRepo(ctx, r); err != nil {
+		if err := store.InsertRepo(ctx, env.ORM, r); err != nil {
 			t.Fatal(err)
 		}
 		return r

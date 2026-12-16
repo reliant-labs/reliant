@@ -215,7 +215,97 @@ type State struct {
 	// that predates the command never sets it, so the command refuses it
 	// rather than signal a process that would ignore the request.
 	RestartRequests bool `json:"restart_requests,omitempty"`
+
+	// RestartGuard is set by a daemon that refuses an owner's restart that
+	// would pause other chats' running tool calls unless the request says
+	// InterruptChats (restart.go). The CLI cannot see which chats a daemon
+	// without it is serving, so it asks for --interrupting-chats instead.
+	RestartGuard bool `json:"restart_guard,omitempty"`
+
+	// Stalls counts the stretches this daemon did not run for at least
+	// internal/stallwatch's threshold — frozen by a machine out of memory,
+	// a paused VM, a laptop asleep — and LastStall is the most recent.
+	// A gateway reads a frozen daemon as gone; this is where the daemon's
+	// own side of it is kept, for `reliant daemon status`.
+	Stalls    int    `json:"stalls,omitempty"`
+	LastStall *Stall `json:"last_stall,omitempty"`
+
+	// Rejected is the gateway refusing this daemon's credential, streak by
+	// streak: nil once a stream is accepted. The daemon retries an
+	// Unauthenticated forever (a stale PAT is re-minted around it), so the
+	// stream alone reads "connecting" or "disconnected" for hours; this is
+	// what says it is the credential, and since when.
+	Rejected *Rejection `json:"rejected,omitempty"`
 }
+
+// Rejection is a streak of the gateway refusing the daemon's credential.
+type Rejection struct {
+	Count int       `json:"count"`
+	Since time.Time `json:"since"`
+	Last  time.Time `json:"last"`
+	Code  string    `json:"code"`
+	Error string    `json:"error,omitempty"`
+}
+
+// RecordRejection adds one refusal of the daemon's credential to the streak.
+func RecordRejection(dataDir, code, detail string) error {
+	if dataDir == "" {
+		return nil
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	state, err := read(dataDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	now := time.Now().UTC()
+	r := state.Rejected
+	if r == nil {
+		r = &Rejection{Since: now}
+	}
+	r.Count++
+	r.Last, r.Code, r.Error = now, code, detail
+	state.Rejected = r
+	return write(dataDir, state)
+}
+
+// Stall is one stretch the daemon did not run (internal/stallwatch).
+type Stall struct {
+	At         time.Time `json:"at"`
+	DurationMS int64     `json:"duration_ms"`
+	// Cause is what the machine's pressure blamed: "memory", "io", "cpu"
+	// or "unknown".
+	Cause string `json:"cause"`
+	// Detail says it in words.
+	Detail string `json:"detail,omitempty"`
+}
+
+// SetStall records the daemon's latest stall and how many it has had.
+func SetStall(dataDir string, count int, last Stall) error {
+	if dataDir == "" {
+		return nil
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	state, err := read(dataDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	state.Stalls = count
+	state.LastStall = &last
+	return write(dataDir, state)
+}
+
+// UpgradeRefused is Upgrade.State when a guarding daemon refused an owner's
+// restart because other chats have tool calls running (Upgrade.Chats). The
+// daemon keeps serving; nothing was stopped.
+const UpgradeRefused = "refused"
 
 // UpgradeExited is Upgrade.State once the daemon has exited to restart for an
 // update. The live states are the protocol's (DaemonUpgradeState, lowercased
@@ -237,6 +327,15 @@ type Upgrade struct {
 	// Running counts the tool calls and commands still running in an
 	// owner's drain, as of the last change.
 	Running int `json:"running,omitempty"`
+	// Chats, in a refusal (UpgradeRefused), are the other chats with tool
+	// calls running, sorted, and how many each has.
+	Chats []ChatCalls `json:"chats,omitempty"`
+}
+
+// ChatCalls is one chat's running tool calls on the daemon.
+type ChatCalls struct {
+	ChatID string `json:"chat_id"`
+	Calls  int    `json:"calls"`
 }
 
 // SetUpgrade records the daemon's state in a requested restart; nil clears it.
@@ -430,6 +529,9 @@ func Init(dataDir string, s Startup) error {
 		Managed:         s.Managed,
 		Supervisor:      s.Supervisor,
 		RestartRequests: s.RestartRequests,
+		// Every build that takes restart requests guards them
+		// (daemonruntime's ownerRestartRequested).
+		RestartGuard:    s.RestartRequests,
 		Stream:          stream,
 		StreamChangedAt: now,
 	})
@@ -479,6 +581,8 @@ func SetStream(dataDir string, s Stream, detail string) error {
 	state.Stream = s
 	state.StreamDetail = detail
 	if s == StreamConnected {
+		// Accepted: a rejection streak is over.
+		state.Rejected = nil
 		state.ConnectedAt = now
 		state.StreamDetail = ""
 	}

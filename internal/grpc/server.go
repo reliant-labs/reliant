@@ -104,10 +104,17 @@ type APIHTTPRoutesDeps struct {
 	// org's org-key usage (OrgKeyUsagePath). Optional; no public auth
 	// fallback.
 	OrgKeyUsage http.Handler
+	// GenAIJudgeChatCall is control-plane's internally authenticated read of
+	// one LLM call's text from an org-shared chat, for its LLM-as-judge
+	// worker (GenAIJudgeChatCallPath). Optional; no public auth fallback.
+	GenAIJudgeChatCall http.Handler
 	// EnsureProjectForApp is control-plane's internally authenticated
 	// find-or-create of a deployed app's project (EnsureProjectForAppPath).
 	// Optional; no public auth fallback.
 	EnsureProjectForApp http.Handler
+	// LinkAppToProject is control-plane's internally authenticated link of a
+	// hosted app to its owning project (LinkAppToProjectPath).
+	LinkAppToProject http.Handler
 	// GtmAssetRelay is the worker's internally authenticated write and
 	// delete of GTM asset objects through this process's bucket
 	// (internal/gtm/assetrelay, mounted at assetrelay.PathPrefix). Optional;
@@ -172,8 +179,14 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	if deps.OrgKeyUsage != nil {
 		handle(OrgKeyUsagePath, deps.OrgKeyUsage)
 	}
+	if deps.GenAIJudgeChatCall != nil {
+		handle(GenAIJudgeChatCallPath, deps.GenAIJudgeChatCall)
+	}
 	if deps.EnsureProjectForApp != nil {
 		handle(EnsureProjectForAppPath, deps.EnsureProjectForApp)
+	}
+	if deps.LinkAppToProject != nil {
+		handle(LinkAppToProjectPath, deps.LinkAppToProject)
 	}
 	if deps.GtmAssetRelay != nil {
 		handle(assetrelay.PathPrefix, deps.GtmAssetRelay)

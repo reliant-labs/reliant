@@ -31,7 +31,7 @@ import (
 const (
 	pipelineSwitchEnv = "RELIANT_PIPELINE_ENABLED"
 	// pipelineProbe is a server action no catalog of Reliant's declares.
-	pipelineProbe = "reliant/test.probe@1"
+	pipelineProbe = "reliant/pipeline.probe@1"
 )
 
 // loadWorkerProcess loads `server worker`'s ServerProcessConfig with
@@ -229,7 +229,7 @@ func assertAPIPipelineService(t *testing.T, process *config.ServerProcessConfig,
 	store := &pipelineSwitchStore{}
 	svc, err := pipeline.New(pipeline.Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Pipeline: process.GetPipeline(), Store: store,
+		Pipeline: process.GetPipeline(), Store: store, Queue: &pipeline.MockPipelineQueueExtStore{},
 	})
 	require.NoError(t, err)
 	_, err = svc.GetPipelineState(context.Background(), connect.NewRequest(&reliantv1.GetPipelineStateRequest{RepoId: "r-1"}))

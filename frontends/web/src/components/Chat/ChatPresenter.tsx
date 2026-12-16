@@ -9,6 +9,7 @@ import { useRef, useState, memo, useMemo, useEffect, useCallback } from "react";
 import { useCurrentMachineStore } from "../../store/currentMachineStore";
 import { GripHorizontal, GripVertical } from "lucide-react";
 import { ChatInputWrapper } from "./ChatInputWrapper";
+import { GeneralChatComposer } from "./GeneralChatComposer";
 import { ViewerNotice } from "../Sharing/ViewerNotice";
 import { ChatThinkingIndicator } from "./ChatThinkingIndicator";
 import { ChatMachineNoticeLine } from "./ChatMachineNotice";
@@ -724,7 +725,9 @@ export const ChatPresenter = memo(function ChatPresenter({
       chatId={chatId || ""}
       workflowExecution={workflowExecution}
       selectedThreads={selectedThreads}
-      isStreaming={isChatBusy}
+      // Parked on the person (a blocking question or an approval), nothing is
+      // being written: the latest answer is finished and keeps its actions.
+      isStreaming={isChatBusy && chatActivity !== ChatActivity.AWAITING_INPUT}
       onAtBottomStateChange={setTimelineAtBottom}
       onResumeFollow={handleResumeFollow}
       footer={thinkingFooter}
@@ -950,7 +953,7 @@ export const ChatPresenter = memo(function ChatPresenter({
                 {chatId && currentChat?.orgId && !isViewer && (
                   <PersonalFundingPrompt chatId={chatId} waiting={usageLimitWait !== undefined} focused={isFocused} />
                 )}
-                {noMachine && chatId ? (
+                {currentChat?.generalChat ? null : noMachine && chatId ? (
                   <StatusSlotItem id="no-machine">
                     <NoMachineComposerHint chatId={chatId} />
                   </StatusSlotItem>
@@ -993,7 +996,7 @@ export const ChatPresenter = memo(function ChatPresenter({
             />
           ) : !(isWorkflowViewerExpanded && workflowViewerMode === 'inline') && isFocused ? (
             <div className="flex-shrink-0">
-              <ChatInputWrapper
+              {currentChat?.generalChat ? <GeneralChatComposer key={chatId} draftKey={`chat:${currentChat.orgId}:${chatId}`} onReply={async (message, attachments, params) => { await handleSend(message, attachments, undefined, params); }} onStop={onStopStreaming} busy={isChatBusy} /> : <ChatInputWrapper
                 ref={chatInputRef}
                 onScrollToBottom={scrollToBottom}
                 onSend={handleSend}
@@ -1013,7 +1016,7 @@ export const ChatPresenter = memo(function ChatPresenter({
                 // the main thread.
                 onSelectThread={setSelectedThreadId}
                 workflowExecution={workflowExecution}
-              />
+              />}
             </div>
           ) : !(isWorkflowViewerExpanded && workflowViewerMode === 'inline') ? (
             <div className="p-2 border-t border-border-subtle text-center text-ui text-muted-foreground flex-shrink-0">

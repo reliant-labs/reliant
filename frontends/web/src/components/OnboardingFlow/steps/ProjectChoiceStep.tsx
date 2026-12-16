@@ -13,6 +13,7 @@ import { useGitHubCredential } from "@/hooks/useGitHubCredential";
 import { ensureProject, finalizeOnboardingSideEffects } from "../useOnboardingComplete";
 import { leaveOnboarding } from "../leaveOnboarding";
 import { markOnboardingFinalized } from "../analytics";
+import { describeOnboardingFailure } from "../onboardingErrors";
 import { ProvisioningGate } from "../ProvisioningGate";
 import { useCommitLaunchPlan } from "../useCommitLaunchPlan";
 import type { LaunchPlan, OnboardingIntent, StepProps } from "../types";
@@ -88,7 +89,7 @@ export function ProjectChoiceStep({ plan, updatePlan, returnTo }: StepProps) {
       // falls through to Continue, so there is no wait to sit through.
       await runCommit(finalPlan);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to finish onboarding");
+      setError(describeOnboardingFailure(err, "We couldn't finish setting up. Try again."));
       setBusy(false);
     }
   }, [completeOnboardingMutation, plan, runCommit, updatePlan]);

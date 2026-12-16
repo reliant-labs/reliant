@@ -130,6 +130,9 @@ func (s *Service) MoveChatToProject(
 	if err != nil {
 		return nil, err
 	}
+	if chat.GeneralChat || target.SystemGeneralChat {
+		return nil, svcerr.FailedPrecondition("general chats cannot be moved; continue in a project instead")
+	}
 	if chat.ProjectID == projectID {
 		return connect.NewResponse(&reliantv1.MoveChatToProjectResponse{Chat: s.chatToProtoWithSelection(ctx, chat)}), nil
 	}
@@ -203,7 +206,7 @@ func (s *Service) MoveChatToProject(
 		}
 		// A project attached to the chat that becomes its primary is no
 		// longer an attachment (the primary is never a chat_projects row).
-		if err := s.deps.Repo.DetachChatProject(txCtx, chat.ID, target.ID); err != nil {
+		if err := s.chatProjectStore().DeleteChatProject(txCtx, chat.ID, target.ID); err != nil {
 			return err
 		}
 		configData, err := json.Marshal(map[string]interface{}{

@@ -33,6 +33,10 @@ func (s *Service) SetChatDaemon(
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
 
+	if chat.GeneralChat && req.Msg.DaemonId != "" {
+		return nil, svcerr.FailedPrecondition("general chats cannot connect to a machine")
+	}
+
 	// Set or clear the active daemon. A daemon must be one the caller owns and,
 	// when the project tracks installs, one it is installed on — the same rule
 	// StartChat applies to a chosen daemon.

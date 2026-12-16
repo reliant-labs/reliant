@@ -45,6 +45,8 @@ export interface ChatActions {
   /** Download the transcript as markdown, with truncated tool results in full. */
   exportChat: () => Promise<void>;
   copyChatId: () => Promise<void>;
+  copyWorkspacePath?: () => Promise<void>;
+  markUnread: () => Promise<void>;
   /** Compact a thread's context; "" is the main thread. */
   compact: (threadId: string) => Promise<void>;
   /** Present only where the surface has a terminal and the workspace a path. */
@@ -81,7 +83,7 @@ export function useChatActions(chatId: string | null, worktreeIdOverride?: strin
 
   // The workspace and path. Fetched by id (and cached in the store) rather than
   // read from a list, so it resolves whichever workspace the chat is in.
-  const workspaceId = worktreeIdOverride || chat?.worktreeId;
+  const workspaceId = chat?.generalChat ? undefined : worktreeIdOverride || chat?.worktreeId;
   const [worktree, setWorktree] = useState<Worktree | null>(null);
   const [mainWorktree, setMainWorktree] = useState<Worktree | undefined>(undefined);
   useEffect(() => {
@@ -147,21 +149,7 @@ export function useChatActions(chatId: string | null, worktreeIdOverride?: strin
 
   const exportChat = useCallback(async () => {
     if (!chatId || !chat) return;
-    try {
-      const markdown = await buildChatMarkdown(chatId, chat.title, workspaceName, messages ?? []);
-      const blob = new Blob([markdown], { type: "text/markdown" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${chat.title?.replace(/[^a-z0-9]/gi, "_") || "chat"}_${new Date().toISOString().split("T")[0]}.md`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      logger.error("Failed to export chat:", err);
-      void toast.error(err);
-    }
+    await exportChatWithFeedback(chatId, chat.title, workspaceName, messages);
   }, [chatId, chat, workspaceName, messages]);
 
   const copyChatId = useCallback(async () => {
@@ -171,6 +159,25 @@ export function useChatActions(chatId: string | null, worktreeIdOverride?: strin
       toast.success("Chat ID copied");
     } catch (err) {
       logger.error("Failed to copy chat ID:", err);
+      void toast.error(err);
+    }
+  }, [chatId]);
+
+  const copyWorkspacePath = useCallback(async () => {
+    if (!workspacePath) return;
+    try {
+      await navigator.clipboard.writeText(workspacePath);
+      toast.success("Workspace path copied");
+    } catch (err) {
+      void toast.error(err);
+    }
+  }, [workspacePath]);
+
+  const markUnread = useCallback(async () => {
+    if (!chatId) return;
+    try {
+      await chatActions.markChatUnread(chatId);
+    } catch (err) {
       void toast.error(err);
     }
   }, [chatId]);
@@ -202,9 +209,32 @@ export function useChatActions(chatId: string | null, worktreeIdOverride?: strin
     archive,
     exportChat,
     copyChatId,
+    copyWorkspacePath: workspacePath ? copyWorkspacePath : undefined,
+    markUnread,
     compact,
     openTerminal: hasTerminal && workspacePath ? openTerminal : undefined,
   };
+}
+
+/** Export from either menu, including a sidebar chat that has never been opened. */
+export async function exportChatWithFeedback(
+  chatId: string, title?: string, workspaceName: string | null = null, messages?: Message[],
+): Promise<void> {
+  try {
+    const transcript = messages ?? (await chatActions.listMessages(chatId)).messages;
+    const markdown = await buildChatMarkdown(chatId, title, workspaceName, transcript);
+    const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${title?.replace(/[^a-z0-9]/gi, "_") || "chat"}_${new Date().toISOString().split("T")[0]}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    logger.error("Failed to export chat:", err);
+    void toast.error(err);
+  }
 }
 
 async function buildChatMarkdown(

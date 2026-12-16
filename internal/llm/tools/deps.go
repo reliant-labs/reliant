@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/planning"
 	repopkg "github.com/reliant-labs/reliant/internal/repo"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 	"github.com/reliant-labs/reliant/internal/workspacecreate"
@@ -44,15 +45,41 @@ type planByThread interface {
 	GetPlanByThreadID(ctx context.Context, threadID string) (*db.Plan, error)
 }
 
+// planReader is the plan read by id the task tools place a task's plan with.
+// planning.Service satisfies it.
+type planReader interface {
+	GetPlan(ctx context.Context, id string) (*db.Plan, error)
+}
+
+// taskReader is the task read by id of the tools that take a task id.
+// planning.Service satisfies it.
+type taskReader interface {
+	GetTask(ctx context.Context, id string) (*db.Task, error)
+}
+
+// planTasksLister lists a plan's tasks in board order. planning.Service
+// satisfies it.
+type planTasksLister interface {
+	ListTasksByPlan(ctx context.Context, planID string) ([]*db.Task, error)
+}
+
+// taskCreator inserts a task. planning.Service satisfies it.
+type taskCreator interface {
+	CreateTask(ctx context.Context, task *db.Task) error
+}
+
 // createPlanPlanning is create_plan's planning role.
 type createPlanPlanning interface {
 	planByThread
+	taskCreator
+	CreatePlan(ctx context.Context, plan *db.Plan) error
 	CreateTaskDependency(ctx context.Context, dep *db.TaskDependency) error
 }
 
 // addTaskPlanning is add_task's planning role.
 type addTaskPlanning interface {
 	planByThread
+	taskCreator
 }
 
 // updatePlanPlanning is update_plan's planning role.
@@ -70,6 +97,7 @@ type getPlanPlanning interface {
 // listTasksPlanning is list_tasks' planning role.
 type listTasksPlanning interface {
 	planByThread
+	planTasksLister
 	GetTaskStatsByPlan(ctx context.Context, planID string) (*planning.TaskStats, error)
 	ListDependenciesByPlan(ctx context.Context, planID string) ([]*db.TaskDependency, error)
 }
@@ -77,6 +105,8 @@ type listTasksPlanning interface {
 // updateTaskPlanning is update_task's planning role.
 type updateTaskPlanning interface {
 	planByThread
+	planReader
+	taskReader
 	GetTaskByPosition(ctx context.Context, planID string, position int) (*db.Task, error)
 	GetTaskStatsByPlan(ctx context.Context, planID string) (*planning.TaskStats, error)
 	UpdateTask(ctx context.Context, task *db.Task) error
@@ -85,6 +115,7 @@ type updateTaskPlanning interface {
 // addDependencyPlanning is add_dependency's planning role.
 type addDependencyPlanning interface {
 	planByThread
+	taskReader
 	CreateTaskDependency(ctx context.Context, dep *db.TaskDependency) error
 	GetTaskByPosition(ctx context.Context, planID string, position int) (*db.Task, error)
 }
@@ -94,9 +125,17 @@ type removeDependencyPlanning interface {
 	DeleteTaskDependencyByPair(ctx context.Context, fromTaskID, toTaskID string, depType int32) error
 }
 
+// createSubtaskPlanning is create_subtask's planning role.
+type createSubtaskPlanning interface {
+	planReader
+	taskReader
+	taskCreator
+}
+
 // listReadyTasksPlanning is list_ready_tasks' planning role.
 type listReadyTasksPlanning interface {
 	planByThread
+	planTasksLister
 	ListDependenciesByPlan(ctx context.Context, planID string) ([]*db.TaskDependency, error)
 }
 
@@ -241,8 +280,6 @@ type scenarioExecStore interface {
 
 // createPlanStore is create_plan's store.
 type createPlanStore interface {
-	CreatePlan(ctx context.Context, plan *db.Plan) error
-	CreateTask(ctx context.Context, task *db.Task) error
 }
 
 // updatePlanStore is update_plan's store.
@@ -258,40 +295,26 @@ type getPlanStore interface {
 // addTaskStore is add_task's store.
 type addTaskStore interface {
 	threadReader
-	CreateTask(ctx context.Context, task *db.Task) error
 }
 
 // listTasksStore is list_tasks' store.
 type listTasksStore interface {
 	threadReader
-	ListTasksByPlan(ctx context.Context, planID string) ([]*db.Task, error)
-}
-
-// taskScopeStore is what scopeTaskForThread reads to place a task's plan
-// relative to the calling thread.
-type taskScopeStore interface {
-	GetPlan(ctx context.Context, id string) (*db.Plan, error)
-	GetThread(ctx context.Context, id string) (*db.Thread, error)
 }
 
 // updateTaskStore is update_task's store.
 type updateTaskStore interface {
 	threadReader
-	GetPlan(ctx context.Context, id string) (*db.Plan, error)
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
-	GetTask(ctx context.Context, id string) (*db.Task, error)
 }
 
 // createSubtaskStore is create_subtask's store.
 type createSubtaskStore interface {
-	taskScopeStore
-	CreateTask(ctx context.Context, task *db.Task) error
-	GetTask(ctx context.Context, id string) (*db.Task, error)
+	threadReader
 }
 
 // addDependencyStore is add_dependency's store.
 type addDependencyStore interface {
-	GetTask(ctx context.Context, id string) (*db.Task, error)
 }
 
 // removeDependencyStore is remove_dependency's store.
@@ -301,7 +324,6 @@ type removeDependencyStore interface {
 // listReadyTasksStore is list_ready_tasks' store.
 type listReadyTasksStore interface {
 	threadReader
-	ListTasksByPlan(ctx context.Context, planID string) ([]*db.Task, error)
 }
 
 // --- attachment and media tools -------------------------------------------
@@ -547,12 +569,12 @@ type worktreeStore interface {
 // listPendingQuestionsStore is list_pending_questions' store: the open
 // questions in the caller's thread subtree.
 type listPendingQuestionsStore interface {
-	ListPendingQuestionsInThreadSubtree(ctx context.Context, chatID, threadID string) ([]db.SubtreeQuestion, error)
+	ListPendingQuestionsInThreadSubtree(ctx context.Context, chatID, threadID string) ([]store.SubtreeQuestion, error)
 }
 
 // withdrawQuestionStore is withdraw_question's store.
 type withdrawQuestionStore interface {
-	WithdrawAsyncQuestion(ctx context.Context, chatID, threadID, questionID, reason string) (db.WithdrawOutcome, error)
+	WithdrawAsyncQuestion(ctx context.Context, chatID, threadID, questionID, reason string) (store.WithdrawOutcome, error)
 }
 
 // Refetcher tells a chat's or a user's clients to re-read what a tool changed

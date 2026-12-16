@@ -68,6 +68,9 @@ func (s *Service) BranchChat(
 	if !authz.CanOwnChat(ctx, userID, sourceChat) {
 		return nil, svcerr.NotFound("message")
 	}
+	if sourceChat.GeneralChat {
+		return nil, svcerr.FailedPrecondition("general chats cannot be branched; continue in a project instead")
+	}
 
 	// Get messages for context (for tool call adjustment and snapshot building)
 	// Use threads.Service for proper fork chain resolution
@@ -357,14 +360,14 @@ func (s *Service) BranchChat(
 		// ... and works in the same projects. A branch with no machine has
 		// no checkout of any of them to work in.
 		if !noMachine {
-			if err := s.deps.Repo.CopyChatProjects(txCtx, fromChat.ID, branchChatID); err != nil {
+			if err := s.chatProjectStore().CopyChatProjects(txCtx, fromChat.ID, branchChatID); err != nil {
 				return err
 			}
 		}
 
 		// Copy the source chat's plans and tasks to the branched thread, as
 		// pending, in one statement however many there are.
-		plans, tasks, err := s.deps.Repo.CopyChatPlansToThread(txCtx, sourceChatID, branchWorkflowID)
+		plans, tasks, err := s.plans().CopyChatPlansToThread(txCtx, sourceChatID, branchWorkflowID)
 		if err != nil {
 			return fmt.Errorf("failed to copy plan to branched chat: %w", err)
 		}

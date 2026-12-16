@@ -37,6 +37,9 @@ type fakeRunMachine struct {
 	failRepo string
 	// copyStale is the daemon's `stale` answer to worktree.copy_paths.
 	copyStale map[string]string
+	// discovered is the daemon's repo.discover answer: the repositories in
+	// the project's checkout.
+	discovered []map[string]any
 
 	mu   sync.Mutex
 	sent []sentWorktreeCommand
@@ -84,6 +87,8 @@ func (m *fakeRunMachine) Send(_ context.Context, _, daemonID, commandType string
 		return json.Marshal(map[string]any{"success": true, "worktree_path": path, "base_branch": base})
 	case "worktree.copy_paths":
 		return json.Marshal(map[string]any{"copied": req["paths"], "stale": m.copyStale})
+	case "repo.discover":
+		return json.Marshal(map[string]any{"discovered": m.discovered})
 	}
 	return json.Marshal(map[string]any{})
 }
@@ -266,6 +271,41 @@ func TestWorktreeTool_Create_MakesAWorkspaceOnTheRunsMachine(t *testing.T) {
 	assert.Contains(t, resp.Content, `spawn(worktree="feature-auth")`)
 }
 
+// A repository cloned into a multi-repo project after it was created (the
+// prod report: landing-page beside reliant and forge) gets a checkout in the
+// workspace, and is registered, so every later workspace and every tool's
+// `repo` parameter know it.
+func TestWorktreeTool_Create_ChecksOutANestedRepoClonedLater(t *testing.T) {
+	f := newWorktreeToolFixture(t,
+		&core.Repo{ID: uuid.NewString(), Name: "api", RelativePath: "api"},
+		&core.Repo{ID: uuid.NewString(), Name: "web", RelativePath: "web"},
+	)
+	f.machine.discovered = []map[string]any{
+		{"relative_path": "api", "name": "api"},
+		{"relative_path": "landing-page", "name": "landing-page"},
+		{"relative_path": "web", "name": "web"},
+	}
+
+	resp := f.call(t, WorktreeParams{Action: "create", Name: "site"})
+	require.False(t, resp.IsError, resp.Content)
+
+	discovers := f.machine.to("repo.discover")
+	require.Len(t, discovers, 1)
+	assert.Equal(t, "daemon-b", discovers[0].daemonID, "asked the machine the workspace goes on")
+	assert.Equal(t, f.project.Path, discovers[0].payload["path"])
+	var subPaths []string
+	for _, c := range f.machine.to("worktree.create") {
+		subPaths = append(subPaths, c.payload["sub_path"].(string))
+	}
+	assert.ElementsMatch(t, []string{"api", "web", "landing-page"}, subPaths)
+	assert.Contains(t, resp.Content, "landing-page")
+
+	registered, err := store.ListReposByProject(context.Background(), f.repo.ORM(), f.project.ID)
+	require.NoError(t, err)
+	require.Len(t, registered, 1, "the chat's repos were registered before; only the new one is written")
+	assert.Equal(t, "landing-page", registered[0].RelativePath)
+}
+
 // A single repo at the project root puts its checkout at the workspace root.
 func TestWorktreeTool_Create_SingleRepoCheckoutIsTheRoot(t *testing.T) {
 	f := newWorktreeToolFixture(t)
@@ -435,7 +475,9 @@ func TestWorktreeTool_Create_BaseBranchRepoScopesTheBase(t *testing.T) {
 }
 
 // A base_branch_repo that names no repository, or comes without base_branch,
-// is refused before anything is recorded or reaches the machine.
+// is refused before anything is recorded or changed on the machine. Only the
+// read-only look for repositories cloned since reaches it, for a name the
+// registry does not know.
 func TestWorktreeTool_Create_BaseBranchRepoIsValidated(t *testing.T) {
 	f := newWorktreeToolFixture(t,
 		&core.Repo{ID: uuid.NewString(), Name: "api", RelativePath: "api"},
@@ -453,7 +495,25 @@ func TestWorktreeTool_Create_BaseBranchRepoIsValidated(t *testing.T) {
 		assert.Contains(t, resp.Content, tc.want, name)
 		assert.Nil(t, f.row(t, tc.params.Name), "%s: no row is recorded", name)
 	}
-	assert.Empty(t, f.machine.sent, "nothing may reach the machine")
+	for _, c := range f.machine.sent {
+		assert.Equal(t, "repo.discover", c.commandType, "nothing but the look for repositories may reach the machine")
+	}
+	assert.Len(t, f.machine.to("repo.discover"), 1, "the base_branch_repo without base_branch is refused before it")
+}
+
+// base_branch_repo may name a repository cloned into the project since it was
+// registered: it is found before the name is checked.
+func TestWorktreeTool_Create_BaseBranchRepoNamesARepoClonedLater(t *testing.T) {
+	f := newWorktreeToolFixture(t, &core.Repo{ID: uuid.NewString(), Name: "api", RelativePath: "api"})
+	f.machine.discovered = []map[string]any{{"relative_path": "api"}, {"relative_path": "landing-page", "name": "landing-page"}}
+
+	resp := f.call(t, WorktreeParams{Action: "create", Name: "lp", BaseBranch: "pr-212", BaseBranchRepo: "landing-page"})
+	require.False(t, resp.IsError, resp.Content)
+	bases := map[string]any{}
+	for _, c := range f.machine.to("worktree.create") {
+		bases[c.payload["sub_path"].(string)] = c.payload["base_branch"]
+	}
+	assert.Equal(t, map[string]any{"api": "", "landing-page": "pr-212"}, bases)
 }
 
 // The tool forwards force into each create, not a separate cleanup that could

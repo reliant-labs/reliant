@@ -61,6 +61,7 @@ interface MobileChatTopBarProps {
   contextUsage?: ContextUsage | null;
   /** Present when the chat has a workspace to open. */
   onOpenWorkspace?: () => void;
+  onContinueInProject?: () => void;
 }
 
 export function MobileChatTopBar({
@@ -74,6 +75,7 @@ export function MobileChatTopBar({
   machineName,
   contextUsage,
   onOpenWorkspace,
+  onContinueInProject,
 }: MobileChatTopBarProps) {
   // Keep placement and any live status on one line under the title.
   const status = [
@@ -152,6 +154,11 @@ export function MobileChatTopBar({
         </button>
       )}
 
+      {onContinueInProject && (
+        <button type="button" onClick={onContinueInProject} className={ICON_BUTTON} aria-label="Continue in a project" title="Continue in a project">
+          <FolderGit2 className="h-5 w-5" aria-hidden="true" />
+        </button>
+      )}
       {onOpenWorkspace && (
         <button type="button" onClick={onOpenWorkspace} className={ICON_BUTTON} aria-label="Open workspace">
           <FolderGit2 className="h-5 w-5" />

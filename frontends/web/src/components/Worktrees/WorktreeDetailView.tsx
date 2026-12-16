@@ -430,9 +430,9 @@ function LifecycleMenu({ worktree }: { worktree: Worktree }) {
         aria-expanded={open}
         aria-label={`Status: ${current.label}. Change status`}
         onClick={() => setOpen((value) => !value)}
+        leftIcon={<Status tone={current.variant} size="sm" />}
         rightIcon={<ChevronDown className="h-3 w-3" />}
       >
-        <Status tone={current.variant} size="sm" />
         {current.label}
       </Button>
 

@@ -12,12 +12,20 @@ import (
 	"github.com/reliant-labs/reliant/internal/pipeline/config"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/prpolicy"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Deps is what a Scheduler is built from.
 type Deps struct {
-	Store  Store
-	Leader LeaderLock
+	Store     Store
+	PRs       PRs
+	Decisions Decisions
+	// Queue is the queue's own tables: queue_entries, queue_batches and
+	// main_health.
+	Queue PipelineQueueExtStore
+	// Records is the queue's reads of PR records and their checks.
+	Records store.PipelineSchedulerExtStore
+	Leader  LeaderLock
 	// Refs reads main's tip through the GitHub API.
 	Refs Refs
 	// Builder runs the code operations (candidate builds, changed paths)
@@ -56,8 +64,8 @@ type Scheduler struct {
 
 // New builds a Scheduler.
 func New(d Deps) (*Scheduler, error) {
-	if d.Store == nil || d.Leader == nil || d.Refs == nil || d.Builder == nil || d.Gate == nil || d.Authorizer == nil {
-		return nil, errors.New("mergequeue: Deps needs Store, Leader, Refs, Builder, Gate and Authorizer")
+	if d.Store == nil || d.PRs == nil || d.Decisions == nil || d.Queue == nil || d.Records == nil || d.Leader == nil || d.Refs == nil || d.Builder == nil || d.Gate == nil || d.Authorizer == nil {
+		return nil, errors.New("mergequeue: Deps needs Store, PRs, Decisions, Queue, Records, Leader, Refs, Builder, Gate and Authorizer")
 	}
 	sch := &Scheduler{deps: d, configs: d.Configs, lander: d.Lander, logger: d.Logger, now: d.Now}
 	if sch.configs == nil {
@@ -72,7 +80,7 @@ func New(d Deps) (*Scheduler, error) {
 	if sch.now == nil {
 		sch.now = time.Now
 	}
-	sch.adm = admission{store: d.Store, auth: d.Authorizer, now: sch.now}
+	sch.adm = admission{store: d.Store, prs: d.PRs, decisions: d.Decisions, records: d.Records, auth: d.Authorizer, now: sch.now}
 	return sch, nil
 }
 
@@ -173,7 +181,7 @@ func (s *Scheduler) tick(ctx context.Context, repoID string) (Report, error) {
 	// Survivors left in a failed batch wait for the next one, even when the
 	// round stopped early.
 	for _, id := range r.failed {
-		if _, rerr := s.deps.Store.RequeueQueueEntries(context.WithoutCancel(ctx), id); rerr != nil && err == nil {
+		if _, rerr := s.deps.Queue.RequeueQueueEntries(context.WithoutCancel(ctx), id); rerr != nil && err == nil {
 			err = rerr
 		}
 	}
@@ -206,7 +214,7 @@ func (r *round) record(ctx context.Context, id string) (*core.PRRecord, error) {
 	if rec, ok := r.records[id]; ok {
 		return rec, nil
 	}
-	rec, err := r.s.deps.Store.GetQueuePRRecord(ctx, id)
+	rec, err := r.s.deps.Records.GetQueuePRRecord(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +228,7 @@ func (r *round) record(ctx context.Context, id string) (*core.PRRecord, error) {
 // would-land entries go back to waiting once the repository is on (a shadow
 // result never lands); and a passed batch of mode on goes back to the lander.
 func (r *round) recover(ctx context.Context) error {
-	st := r.s.deps.Store
+	st := r.s.deps.Queue
 	batches, err := st.LatestQueueBatches(ctx, r.repo.ID, recoverWindow)
 	if err != nil {
 		return err
@@ -276,7 +284,7 @@ const recoverWindow = 50
 // sweep ejects the entries whose PR no longer holds them: closed (or
 // merged, or gone) and head_moved. Each wakes its PR.
 func (r *round) sweep(ctx context.Context) error {
-	stale, err := r.s.deps.Store.ListStaleQueueEntries(ctx, r.repo.ID)
+	stale, err := r.s.deps.Records.ListStaleQueueEntries(ctx, r.repo.ID)
 	if err != nil {
 		return err
 	}
@@ -295,7 +303,7 @@ func (r *round) sweep(ctx context.Context) error {
 // pick takes the next batch: up to queue.batch_max admissible entries by
 // priority, then enqueue time, or an urgent one alone.
 func (r *round) pick(ctx context.Context) ([]*core.QueueEntry, error) {
-	entries, err := r.s.deps.Store.ListAdmissibleQueueEntries(ctx, r.repo.ID, r.now(), 0)
+	entries, err := r.s.deps.Queue.ListAdmissibleQueueEntries(ctx, r.repo.ID, r.now(), 0)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +359,7 @@ func (r *round) pickBase(ctx context.Context) error {
 	if !r.shadow {
 		return nil
 	}
-	batches, err := r.s.deps.Store.LatestQueueBatches(ctx, r.repo.ID, recoverWindow)
+	batches, err := r.s.deps.Queue.LatestQueueBatches(ctx, r.repo.ID, recoverWindow)
 	if err != nil {
 		return err
 	}
@@ -371,7 +379,7 @@ func (r *round) pickBase(ctx context.Context) error {
 // eject takes an entry out of the queue and wakes its PR. An entry already
 // out is done.
 func (r *round) eject(ctx context.Context, e *core.QueueEntry, reason core.QueueEjectReason) error {
-	if _, err := r.s.deps.Store.EjectQueueEntry(ctx, e.ID, reason); err != nil {
+	if _, err := r.s.deps.Queue.EjectQueueEntry(ctx, e.ID, reason); err != nil {
 		if errors.Is(err, core.ErrPipelineVersionConflict) {
 			return nil
 		}
@@ -388,14 +396,14 @@ const wakeTries = 3
 // entry left the queue, with the evidence on the entry and its batch.
 func (s *Scheduler) wake(ctx context.Context, recordID string) error {
 	for range wakeTries {
-		p, err := s.deps.Store.GetPRPipeline(ctx, recordID)
+		p, err := s.deps.PRs.GetPRPipeline(ctx, recordID)
 		if err != nil || p == nil {
 			return err
 		}
 		now := s.now().UTC()
 		to := *p
 		to.NextAction, to.NextActionAt = "decide", &now
-		_, err = s.deps.Store.TransitionPRPipeline(ctx, recordID, p.Version, to)
+		_, err = s.deps.PRs.TransitionPRPipeline(ctx, recordID, p.Version, to)
 		if !errors.Is(err, core.ErrPipelineVersionConflict) {
 			return err
 		}

@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // TranscriptBodies is what SeedTranscriptBodies created: a chat whose
@@ -118,7 +119,7 @@ func SeedTranscriptBodies(t *testing.T, ctx context.Context, repo *db.Repo, user
 		if status.IsTerminal() {
 			row.CompletedAt = &now
 		}
-		require.NoError(t, repo.UpsertToolCall(ctx, row))
+		require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), row))
 	}
 
 	message(f.AssistantMessageID, 1, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT)

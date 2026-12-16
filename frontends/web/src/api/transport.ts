@@ -665,22 +665,88 @@ type RecoveryOutcome =
   | { kind: "no-session" }
   | { kind: "kept" };
 
-// The messages with which a handler that serves people only refuses a caller
-// that authenticated without a person behind it, such as an API key: the
-// credential was accepted, this one RPC just has no user to act for. This is
-// an allowlist on purpose. A 401 with any other message — a rejected or
-// revoked key ("invalid or expired token", "missing authorization token",
-// "this Reliant credential is no longer valid", another backend's wording) —
-// fails closed and signs the key out, so a dead key is never kept.
-const MACHINE_CREDENTIAL_REFUSED =
-  /^\s*(\[unauthenticated\]\s*)?(no user ID in context|user ID not found in context|no authenticated user|user not authenticated)\s*$/i;
+// ─── Is the API key itself still accepted? ───────────────────────────
+//
+// An API key cannot be refreshed, so a 401 on one RPC leaves one question:
+// was the KEY rejected, or did this RPC refuse a valid key? Handlers that
+// serve people only answer the second with a 401 too — control-plane's
+// billing ("a signed-in person is required"), UserService.GetCurrentUser ("no
+// user ID in context") — and signing out over those threw an agent's or a
+// self-hoster's key session out of the app whenever a page asked who "me" is
+// or opened Settings › Billing (#1831).
+//
+// The message cannot answer it: every backend words its refusals its own way,
+// and a list of known wordings signed the key out on the first one it did not
+// know. The one authority on whether a credential is accepted is the reliant
+// api-server's auth interceptor, which answers 401 for a credential it
+// rejects and nothing else (a credential it accepts but does not admit to a
+// procedure is PermissionDenied). So the key is put to it once, on an
+// ordinary authenticated read, as the cookie path puts the session to the
+// login broker (recoverFromRejectedCookie):
+//
+//   rejected  the api-server answered 401: the key is dead; sign out.
+//   live      any answer past authentication (success, PermissionDenied,
+//             NotFound, …): the 401 was that RPC's own refusal; stay.
+//   unknown   no verdict (offline, the server or its token store down):
+//             stay, and let the next 401 ask again — an outage never signs
+//             anyone out.
 
-/**
- * Whether a 401 says only that this RPC needs a person, not that the presented
- * credential was rejected.
- */
-export function refusesMachineCredential(error: ConnectError): boolean {
-  return MACHINE_CREDENTIAL_REFUSED.test(error.rawMessage);
+export type CredentialVerdict = "live" | "rejected" | "unknown";
+
+/** Marks the probe's own request, so its 401 is an answer, not a new recovery. */
+const credentialProbeKey = createContextKey<boolean>(false, {
+  description: "this request is the API-key liveness probe",
+});
+
+const CREDENTIAL_PROBE_TIMEOUT_MS = 10_000;
+
+/** What the api-server's answer to the probe says about the credential it carried. */
+export function verdictOf(error: unknown): CredentialVerdict {
+  if (!(error instanceof ConnectError)) return "unknown";
+  switch (error.code) {
+    case Code.Unauthenticated:
+      return "rejected";
+    case Code.Unavailable:
+    case Code.DeadlineExceeded:
+    case Code.Canceled:
+    case Code.Unknown:
+    case Code.Internal:
+      return "unknown";
+    default:
+      return "live";
+  }
+}
+
+async function probeCredential(): Promise<CredentialVerdict> {
+  try {
+    const [{ connectClient }, { SettingsService }] = await Promise.all([
+      import("../lib/connect"),
+      import("../gen/reliant/v1/settings_pb"),
+    ]);
+    // The session's current key, attached by the auth stage like any call.
+    await connectClient(SettingsService).getPreferences(
+      {},
+      {
+        timeoutMs: CREDENTIAL_PROBE_TIMEOUT_MS,
+        contextValues: createContextValues().set(credentialProbeKey, true),
+      },
+    );
+    return "live";
+  } catch (error) {
+    return verdictOf(error);
+  }
+}
+
+let _probe: () => Promise<CredentialVerdict> = probeCredential;
+
+/** Test seam: answer the API-key probe with `probe` (null restores the real one). */
+export function setCredentialProbeForTests(probe: (() => Promise<CredentialVerdict>) | null): void {
+  _probe = probe ?? probeCredential;
+}
+
+/** Test seam: the context values that mark a request as the probe's own. */
+export function credentialProbeContextForTests(): ContextValues {
+  return createContextValues().set(credentialProbeKey, true);
 }
 
 interface Recovery {
@@ -751,17 +817,20 @@ async function runRecovery(
     return { kind: "refreshed", token: refreshed };
   }
 
-  // An API key is valid until the backend says otherwise. A person-only RPC
-  // refusing it (GetCurrentUser, billing) is that call's failure, not the
-  // key's, and signing out over it threw an agent's or a self-hoster's key
-  // session out of the app whenever a page asked who "me" is (#1831).
-  if (provider.isApiKey?.() && refusesMachineCredential(error)) {
-    logger.warn("[gRPC Client] 401 for an API key that the backend did not reject; staying signed in", {
-      service: req.service.typeName,
-      method: req.method.name,
-      message: error.message,
-    });
-    return { kind: "kept" };
+  // An API key is valid until the api-server rejects the key itself. A
+  // person-only RPC refusing it (GetCurrentUser, billing) is that call's
+  // failure, which its page shows, not the key's (#1831): see probeCredential.
+  if (provider.isApiKey?.()) {
+    const verdict = await _probe();
+    if (verdict !== "rejected") {
+      logger.warn("[gRPC Client] 401 for an API key the api-server still accepts; staying signed in", {
+        service: req.service.typeName,
+        method: req.method.name,
+        message: error.message,
+        verdict,
+      });
+      return { kind: "kept" };
+    }
   }
 
   logger.warn(
@@ -875,6 +944,9 @@ const unauthInterceptor: Interceptor = (next) => async (req) => {
     ) {
       throw error;
     }
+
+    // The API-key probe's 401 is the verdict its recovery is waiting for.
+    if (req.contextValues.get(credentialProbeKey)) throw error;
 
     const presented = req.header.get(AUTH_HEADER);
 

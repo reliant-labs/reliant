@@ -265,11 +265,16 @@ var errSessionEnded = errors.New("daemon session ended")
 // has ended the message is a symptom of the disconnect, not news, so it is
 // DEBUG; any other failure is a WARN.
 func logSendFailure(msg string, err error, attrs ...any) {
+	logSendFailureContext(context.Background(), msg, err, attrs...)
+}
+
+// logSendFailureContext is logSendFailure with ctx's trace on the line.
+func logSendFailureContext(ctx context.Context, msg string, err error, attrs ...any) {
 	level := slog.LevelWarn
 	if errors.Is(err, errSessionEnded) || errors.Is(err, context.Canceled) {
 		level = slog.LevelDebug
 	}
-	logging.Log(level, msg, append(attrs, "error", err)...)
+	logging.LogContext(ctx, level, msg, append(attrs, "error", err)...)
 }
 
 // daemonCommandLogLevel is the level of the one line a handled command gets:
@@ -301,12 +306,18 @@ func summarizeReason(detail string) string {
 // told through the session event, so the daemon's line is DEBUG. Anything else
 // (a PTY that errored while the session is live) stays a WARN.
 func terminalFailureLog(err error, msg string, attrs ...any) {
+	terminalFailureLogContext(context.Background(), err, msg, attrs...)
+}
+
+// terminalFailureLogContext is terminalFailureLog with ctx's trace on the line
+// (streamContext: the gateway span that forwarded the input or resize).
+func terminalFailureLogContext(ctx context.Context, err error, msg string, attrs ...any) {
 	level := slog.LevelWarn
 	if err != nil && (strings.Contains(err.Error(), "session not found") ||
 		errors.Is(err, io.EOF) || errors.Is(err, os.ErrClosed) || errors.Is(err, context.Canceled)) {
 		level = slog.LevelDebug
 	}
-	logging.Log(level, msg, attrs...)
+	logging.LogContext(ctx, level, msg, attrs...)
 }
 
 // logExecFinished is the one lifecycle line for an exec command that did not

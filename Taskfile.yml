@@ -708,10 +708,12 @@ tasks:
   ci:repo-checks:
     # Cheap repo guards no gate runs: no committed binaries in BASE..HEAD (the
     # pre-commit hook is opt-in, and --no-verify skips it), the committed
-    # electron/release.config.json values are shippable, the unit tests of the
-    # scripts the release and health workflows run, and of the pre-commit
-    # hook's staged-file formatter and binary guard.
-    desc: "No committed binaries since BASE (default origin/main), shippable release config, .github/scripts and hook tests"
+    # electron/release.config.json values are shippable, go.mod keeps the Go
+    # SDK replace BASE has (scripts/check-sdk-replace.sh), the unit tests of the
+    # scripts the release and health workflows run, of the pre-commit
+    # hook's staged-file formatter and binary guard, and of fmt:web's file
+    # selection.
+    desc: "No committed binaries since BASE (default origin/main), shippable release config, the Go SDK replace kept, .github/scripts and hook tests"
     vars:
       BASE: '{{.BASE | default "origin/main"}}'
     env:
@@ -720,9 +722,12 @@ tasks:
     cmds:
       - .githooks/check-binary-files.sh --range {{.BASE}} HEAD
       - node .github/scripts/sync-release-config.mjs --check
+      - ./scripts/check-sdk-replace.sh --base {{.BASE}}
+      - ./scripts/test-check-sdk-replace.sh
       - node --test .github/scripts/*.test.mjs
       - python3 scripts/test_main_bisect.py
       - ./scripts/test-fmt-staged.sh
+      - ./scripts/test-fmt-web.sh
       - ./scripts/test-binary-files.sh
 
   test:flake:
@@ -944,10 +949,14 @@ tasks:
 
   fmt:web:
     aliases: [fmt:frontend]  # forge's scaffold name
-    desc: Format the web app (eslint --fix)
-    dir: frontends/web
+    # With files, eslint --fix on just those (relative to frontends/web, the
+    # directory task ran from, or the repo root); without, the whole app.
+    # scripts/fmt-web.sh says how a path resolves.
+    desc: "Format the web app (eslint --fix), or only the named files: task fmt:web [-- FILE...]"
+    env:
+      FMT_WEB_CALLER_DIR: '{{.USER_WORKING_DIR}}'
     cmds:
-      - npm run lint -- --fix
+      - ./scripts/fmt-web.sh {{.CLI_ARGS}}
 
   proto:fmt:
     desc: buf format -w the protos, at go.mod's buf pin

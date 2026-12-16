@@ -173,9 +173,9 @@ describe("a group scope", () => {
     expect(result.current.several).toEqual({
       mode: "many",
       apps: [
-        { key: "forge", name: "forge", app: "forge", deployed: true },
-        { key: "reliant", name: "reliant", app: "reliant", deployed: true },
-        { key: "control-plane", name: "control-plane", app: "control-plane", deployed: true },
+        { key: "forge", name: "forge", app: "forge", deployed: true, path: "/forge" },
+        { key: "reliant", name: "reliant", app: "reliant", deployed: true, path: "/reliant" },
+        { key: "control-plane", name: "control-plane", app: "control-plane", deployed: true, path: "/control-plane" },
       ],
     });
   });

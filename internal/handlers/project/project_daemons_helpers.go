@@ -222,6 +222,14 @@ func (s *Service) ensureProjectDirsOnDaemon(userID, daemonID string) error {
 	for _, d := range detachments {
 		detached[d.ProjectID] = true
 	}
+	// A project a deploy from a local folder made for its app has no code
+	// anywhere yet: its path is a placeholder, and a folder made there would
+	// become an empty checkout. Unreadable, nothing is healed.
+	createdForApp, err := s.projectsCreatedForApps(ctx, projects)
+	if err != nil {
+		logging.Warn("project-dir-heal: failed to read which projects a deploy made", "error", err, "userID", userID, "daemonID", daemonID)
+		return nil
+	}
 	var healed, skippedRepository, skippedElsewhere, skippedDetached int
 	defer func() {
 		logging.Info("project-dir-heal: done",
@@ -241,9 +249,9 @@ func (s *Service) ensureProjectDirsOnDaemon(userID, daemonID string) error {
 			skippedDetached++
 			continue
 		}
-		if project.NoCheckout {
-			// On no machine by design: a folder made here would become
-			// its checkout.
+		if project.NoCheckout || createdForApp[project.ID] {
+			// On no machine by design (or not yet): a folder made here
+			// would become its checkout.
 			skippedRepository++
 			continue
 		}
@@ -316,6 +324,30 @@ func (s *Service) installedElsewhere(ctx context.Context, userID, projectID, dae
 		}
 	}
 	return false, nil
+}
+
+// projectsCreatedForApps is which of projects a deploy made for its hosted app
+// with no repository (HostedAppLinks.ListProjectsCreatedForApps); none
+// without AppLinks.
+func (s *Service) projectsCreatedForApps(ctx context.Context, projects []*db.Project) (map[string]bool, error) {
+	if s.deps.AppLinks == nil {
+		return nil, nil
+	}
+	ids := make([]string, 0, len(projects))
+	for _, p := range projects {
+		if p != nil {
+			ids = append(ids, p.ID)
+		}
+	}
+	created, err := s.deps.AppLinks.ListProjectsCreatedForApps(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(created))
+	for _, id := range created {
+		out[id] = true
+	}
+	return out, nil
 }
 
 // projectDirIsHealable reports whether project-dir-heal may create a

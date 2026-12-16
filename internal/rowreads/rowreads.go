@@ -8,7 +8,10 @@
 // trigger) that names the id and decides what its user may see. They keep the
 // guards of the repository reads they replace: an empty id fails closed rather
 // than reaching the store, and a machine read that fails other than not-found
-// names the machine. A handle with no database fails every read.
+// names the machine. A handle with no database fails every read. A project's
+// repo rows and their forge apps ride here too, writes included (repos.go),
+// as do the settings and presets (settings.go, presets.go) and the tool-call
+// rows (tool_calls.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -38,6 +41,15 @@ type Reads struct {
 	threads   store.ThreadExtStore
 	projects  store.ProjectExtStore
 	worktrees store.WorktreeExtStore
+	// forgeApps serves the forge apps recorded in a project's repos (repos.go).
+	forgeApps store.RepoForgeAppExtStore
+	// settings and presets serve the setting and preset rows (settings.go,
+	// presets.go).
+	settings store.SettingExtStore
+	presets  store.PresetExtStore
+	// toolCalls and toolCallResults serve the tool-call rows (tool_calls.go).
+	toolCalls       store.ToolCallExtStore
+	toolCallResults store.ToolCallResultExtStore
 }
 
 // New returns the reads over db. A nil db yields reads that all fail with
@@ -46,7 +58,9 @@ func New(db orm.Context) Reads {
 	if db == nil {
 		return Reads{}
 	}
-	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db)}
+	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
+		forgeApps: store.NewRepoForgeAppExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db),
+		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db)}
 }
 
 // Of is the reads over the database handle of s (a *db.Repo), or reads that

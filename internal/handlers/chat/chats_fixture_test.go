@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"sync"
 	"testing"
@@ -15,8 +16,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // A fixture that builds a Service without naming Deps.Chats reads chats
@@ -36,6 +39,17 @@ func TestValidateDepsRequiresChats(t *testing.T) {
 	deps.Chats = nil
 	err := deps.validateDeps()
 	require.ErrorContains(t, err, "Deps.Chats is required")
+}
+
+// Plans has no production default either: a Deps without it is refused, so
+// a root that forgets the planning service fails at startup rather than on
+// the first ListChatPlans or BranchChat.
+func TestValidateDepsRequiresPlans(t *testing.T) {
+	t.Parallel()
+	deps := newTestChatDeps(defaultTestConfig(t))
+	require.NoError(t, deps.validateDeps(), "the harness's deps are complete")
+	deps.Plans = nil
+	require.ErrorContains(t, deps.validateDeps(), "Deps.Plans is required")
 }
 
 // A fixture that names neither ChatRows nor ChatViews reads them through its
@@ -82,6 +96,35 @@ func init() {
 			return r
 		}
 		return &MockTriggerReads{}
+	}
+}
+
+// A fixture that builds a Service without naming Deps.Plans lists and copies
+// plans through its own repository: the planning service over a *db.Repo's
+// ORM. A test that needs another answer names the role (or programs the
+// harness's mock).
+func init() {
+	fixturePlans = func(repo Repository, plans Plans) Plans {
+		if mock, ok := plans.(*MockPlans); plans != nil && (!ok || mock.ListPlansByChatIDFunc != nil || mock.CopyChatPlansToThreadFunc != nil) {
+			return plans
+		}
+		if client := ormOf(repo); client != nil {
+			svc, err := planning.New(planning.Deps{
+				Logger:       slog.New(slog.DiscardHandler),
+				Config:       &config.Config{},
+				Plans:        store.NewPlanExtStore(client),
+				Tasks:        store.NewTaskExtStore(client),
+				Dependencies: store.NewTaskDependencyExtStore(client),
+			})
+			if err != nil {
+				panic(err)
+			}
+			return svc
+		}
+		if plans != nil {
+			return plans
+		}
+		return &MockPlans{}
 	}
 }
 
@@ -229,13 +272,27 @@ func ormOf(repo any) *orm.Client {
 	return nil
 }
 
+// A fixture that names no ChatProjects (or the harness's unprogrammed mock)
+// records attachments through its own repository.
+func init() {
+	fixtureChatProjects = func(repo Repository, projects ChatProjects) ChatProjects {
+		if mock, ok := projects.(*MockChatProjects); projects != nil && (!ok || mock.ListChatProjectsForChatFunc != nil || mock.AttachChatProjectFunc != nil || mock.DeleteChatProjectFunc != nil || mock.CopyChatProjectsFunc != nil) {
+			return projects
+		}
+		if client := ormOf(repo); client != nil {
+			return store.NewChatProjectExtStore(client)
+		}
+		return &MockChatProjects{}
+	}
+}
+
 // A fixture that names no QuestionResolver resolves through its own repository
 // (a *db.Repo's ORM, as in production); one over a mock repository fails
 // loudly instead.
 func init() {
 	fixtureQuestionResolver = func(repo Repository) QuestionResolver {
 		if client := ormOf(repo); client != nil {
-			return questions.New(store.NewQuestionExtStore(client), activityOf(repo), updatesOf(repo))
+			return questions.New(store.NewQuestionExtStore(client), store.NewChatsWithActivityExtStore(client), activityOf(repo), updatesOf(repo))
 		}
 		return &MockQuestionResolver{}
 	}
@@ -256,6 +313,9 @@ func activityOf(repo any) questions.ChatActivity {
 type noUpdates struct{}
 
 func (noUpdates) EmitQuestionUpdate(context.Context, string, core.QuestionUpdate) error { return nil }
+func (noUpdates) EmitUserRefetch(context.Context, string, core.RefetchType, core.RefetchOpts) error {
+	return nil
+}
 
 // updatesOf is the repository's chat-update writer, or none.
 func updatesOf(repo any) questions.Updates {

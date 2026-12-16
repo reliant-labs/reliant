@@ -44,7 +44,7 @@ import { GtmProspectOutcome, GtmProspectStatus } from "@/gen/reliant/v1/gtm_pros
 import { createFixtureTransport, defineFixturePack } from "../../transport";
 import { shopAppPack } from "../app";
 import { SHOP_OVERLAYS } from "../overlays";
-import { GTM_CATEGORY_LABELS, GTM_CHANNEL_IDS } from "../data/gtm";
+import { GTM_CAMPAIGN_IDS, GTM_CATEGORY_LABELS, GTM_CHANNEL_IDS } from "../data/gtm";
 import { GTM_BANK_SOURCE, GTM_BANK_SUBSET } from "../data/gtmLibrary.gen";
 import { GTM_ANSWERS } from "../handlers/reliant/gtm";
 import { SHOP_READ_ONLY_MESSAGE } from "../index";
@@ -60,6 +60,7 @@ function gtmClient() {
 }
 
 const org = { orgId: DEMO_ORG };
+const WEEKLY_BOX = GTM_CAMPAIGN_IDS.weeklyBox;
 
 /** Whole calendar days from the day `now` falls on to the day `at` falls on (negative: before). */
 function daysFromToday(now: number, at: number): number {
@@ -99,7 +100,7 @@ describe("the GTM sample pack", () => {
     expect((await rejection(client.listStrategies({ orgId: "org-someone-else" }))).code).toBe(Code.NotFound);
   });
 
-  it("holds the sample volumes: 15 strategies, 2 campaigns, 9 channels, about 15 items around today, 2 assets, 25 bank entries, 8 claims", async () => {
+  it("holds the sample volumes: 15 strategies, 2 campaigns, 9 channels, about 15-18 items around today, 2 assets, 25 bank entries, 8 claims", async () => {
     const client = gtmClient();
     const { strategies } = await client.listStrategies(org);
     expect(strategies.length).toBeGreaterThanOrEqual(15);
@@ -114,7 +115,7 @@ describe("the GTM sample pack", () => {
 
     const { items } = await client.listItems(org);
     expect(items.length).toBeGreaterThanOrEqual(15);
-    expect(items.length).toBeLessThanOrEqual(16);
+    expect(items.length).toBeLessThanOrEqual(18);
     const scheduled = items.filter((i) => i.scheduledAt);
     expect(scheduled.length).toBeGreaterThanOrEqual(13);
     // From 10 days before today to 20 days after it.
@@ -831,6 +832,32 @@ describe("the writes", () => {
     expect((await rejection(client.getAsset({ ...org, id: "gtm-asset-hn-hero" }))).code).toBe(Code.NotFound);
   });
 
+  it("refuses a step edit or a direction save on a revision that moved, naming the current one", async () => {
+    const client = gtmClient();
+    const [first] = (await client.listCampaignSteps({ ...org, campaignId: WEEKLY_BOX })).steps;
+    const noted = (await client.updateCampaignStep({ ...org, id: first!.id, expectedRevision: first!.revision, note: "First note." })).step!;
+    expect(noted.revision).toBe(first!.revision + 1);
+    const stale = await rejection(client.updateCampaignStep({ ...org, id: first!.id, expectedRevision: first!.revision, note: "From the old copy." }));
+    expect(stale.code).toBe(Code.Aborted);
+    expect(stale.findDetails(GtmRevisionConflictSchema)[0]).toMatchObject({ id: first!.id, expectedRevision: first!.revision, currentRevision: noted.revision });
+    expect((await client.listCampaignSteps({ ...org, campaignId: WEEKLY_BOX })).steps[0]?.note).toBe("First note.");
+
+    const { campaign } = await client.getCampaign({ ...org, id: WEEKLY_BOX });
+    const saved = (await client.updateCampaign({ ...org, id: WEEKLY_BOX, expectedRevision: campaign!.revision, directionMd: "Cafés first." })).campaign!;
+    const late = await rejection(client.updateCampaign({ ...org, id: WEEKLY_BOX, expectedRevision: campaign!.revision, directionMd: "Offices first." }));
+    expect(late.code).toBe(Code.Aborted);
+    expect(late.findDetails(GtmRevisionConflictSchema)[0]).toMatchObject({ id: WEEKLY_BOX, expectedRevision: campaign!.revision, currentRevision: saved.revision });
+    expect((await client.getCampaign({ ...org, id: WEEKLY_BOX })).campaign?.directionMd).toBe("Cafés first.");
+  });
+
+  it("keeps an MCP workflow template on a machine when an edit leaves its MCP flag out", async () => {
+    const client = gtmClient();
+    const { template } = await client.getWorkflowTemplate({ ...org, key: "crm-sync" });
+    expect([template?.needsMcp, template?.needsMachine]).toEqual([true, true]);
+    const edited = (await client.upsertWorkflowTemplate({ ...org, id: template!.id, expectedRevision: template!.revision, name: "CRM sync, renamed" })).template!;
+    expect([edited.name, edited.needsMcp, edited.needsMachine]).toEqual(["CRM sync, renamed", true, true]);
+  });
+
   it("answers every GtmService rpc, and refuses every one for another org but GetGtmAccess", async () => {
     const client = gtmClient();
     const other = { orgId: "org-someone-else" };
@@ -981,21 +1008,51 @@ describe("the writes", () => {
     expect((await rejection(client.recordItemPublication({ ...req, expectedRevision: item!.revision }))).code).toBe(Code.FailedPrecondition);
   });
 
-  it("shows a sent email's thread as its own message, never reads Gmail, and dismisses its reply state", async () => {
+  it("shows a sent email's stored thread, never reads Gmail, lets only its sender refresh, and dismisses its reply state", async () => {
     const client = gtmClient();
     const { items } = await client.listItems(org);
-    const sent = items.find((i) => i.status === GtmItemStatus.SENT);
-    expect(sent).toBeDefined();
-    const thread = await client.getItemThread({ ...org, itemId: sent!.id, refresh: true });
+    // The launch email: the send, an auto-reply and a real reply, so it needs a response.
+    const launch = items.find((i) => i.id === "gtm-item-launch-email")!;
+    expect(launch.status).toBe(GtmItemStatus.SENT);
+    expect(launch.needsResponse).toBe(true);
+    const thread = await client.getItemThread({ ...org, itemId: launch.id, refresh: true });
     expect(thread.refreshed).toBe(false);
+    expect(thread.canRefresh).toBe(true);
     expect(thread.refreshNote).not.toBe("");
-    expect(thread.messages.map((m) => [m.direction, m.subject])).toEqual([[GtmEmailDirection.OUTBOUND, sent!.emailSubject]]);
-    const { state } = await client.dismissItemResponse({ ...org, itemId: sent!.id });
+    expect(thread.messages.map((m) => [m.direction, m.autoReply])).toEqual([[GtmEmailDirection.OUTBOUND, false], [GtmEmailDirection.INBOUND, true], [GtmEmailDirection.INBOUND, false]]);
+    expect(thread.messages[0]!.subject).toBe(launch.emailSubject);
+    // GTM does not mail-merge: what went out has no {placeholder} left in it.
+    expect(launch.bodyMd).not.toMatch(/\{\w+\}/);
+    expect(thread.messages[0]!.bodyText).toBe(launch.bodyMd);
+    expect(timestampMs(launch.lastInboundAt!)).toBe(timestampMs(thread.messages[2]!.sentAt!));
+    // A teammate's send: the shop user reads the stored copy only.
+    const theirs = items.find((i) => i.id === "gtm-item-office-intro-northside")!;
+    expect(theirs.needsResponse).toBe(true);
+    const stored = await client.getItemThread({ ...org, itemId: theirs.id, refresh: true });
+    expect(stored.canRefresh).toBe(false);
+    expect(stored.refreshNote).toMatch(/only the person who sent/i);
+    // Answered with a no and already dismissed.
+    const dismissed = items.find((i) => i.id === "gtm-item-office-intro-harbor")!;
+    expect(dismissed.needsResponse).toBe(false);
+    expect(dismissed.responseDismissedBy).not.toBe("");
+    const { state } = await client.dismissItemResponse({ ...org, itemId: launch.id });
     expect(state?.needsResponse).toBe(false);
     expect(state?.responseDismissedBy).not.toBe("");
+    expect((await client.getItem({ ...org, id: launch.id })).item?.needsResponse).toBe(false);
     const draft = items.find((i) => i.status !== GtmItemStatus.SENT)!;
     expect((await rejection(client.dismissItemResponse({ ...org, itemId: draft.id }))).code).toBe(Code.FailedPrecondition);
     expect((await client.getItemThread({ ...org, itemId: draft.id })).messages).toHaveLength(0);
+  });
+
+  it("stores every sent email as it went out: no SENT item, and no outbound message, holds a {placeholder}", async () => {
+    const client = gtmClient();
+    const sent = (await client.listItems({ ...org, status: GtmItemStatus.SENT })).items;
+    expect(sent.length).toBeGreaterThan(0);
+    for (const i of sent) {
+      expect(i.bodyMd, i.id).not.toMatch(/\{\w+\}/);
+      const { messages } = await client.getItemThread({ ...org, itemId: i.id });
+      for (const m of messages.filter((m) => m.direction === GtmEmailDirection.OUTBOUND)) expect(m.bodyText, `${i.id}/${m.id}`).not.toMatch(/\{\w+\}/);
+    }
   });
 
   it("lists the preview mailbox's send-as addresses and keeps a gmail channel's alias", async () => {
@@ -1015,7 +1072,14 @@ describe("the writes", () => {
 
   it("keeps approvals in memory: the kill switch, rules by revision and the suppression list; no rule ever acts", async () => {
     const client = gtmClient();
-    expect(await client.getApprovalSettings(org)).toMatchObject({ paused: false, rules: [] });
+    // The sample: a rule on, and a send rule the system paused, saying why.
+    const sample = await client.getApprovalSettings(org);
+    expect(sample.paused).toBe(false);
+    expect(sample.rules.map((r) => [r.name, r.enabled, r.pausedReason !== ""])).toEqual([
+      ["Weekly Box short posts", true, false],
+      ["Subscriber follow-ups", false, true],
+    ]);
+    expect(sample.rules[1]?.pausedItemId).toBe("gtm-item-grind-guide-email");
     expect((await client.setAutoRulesPaused({ ...org, paused: true })).paused).toBe(true);
     expect((await client.getApprovalSettings(org)).paused).toBe(true);
 
@@ -1033,7 +1097,7 @@ describe("the writes", () => {
     expect([edited.revision, edited.sendFromReview]).toEqual([2, false]);
     expect((await rejection(client.updateAutoRule({ ...org, id: made.id, expectedRevision: 1, settings }))).code).toBe(Code.Aborted);
     await client.deleteAutoRule({ ...org, id: made.id });
-    expect((await client.getApprovalSettings(org)).rules).toHaveLength(0);
+    expect((await client.getApprovalSettings(org)).rules).toHaveLength(sample.rules.length);
 
     await client.addSuppression({ ...org, entry: "Ann@Example.com" });
     // The list starts with the sample prospect's address (the prospects below).
@@ -1095,7 +1159,9 @@ describe("the writes", () => {
     const client = gtmClient();
     const campaignId = "gtm-cmp-tasting-club";
     const { accounts } = await client.listAccounts(org);
-    expect(accounts.map((a) => a.domain).sort()).toEqual(["cornerbakery.example", "harbordeli.example", "oldmill.example"]);
+    expect(accounts.map((a) => a.domain).sort()).toEqual([
+      "bluebell.example", "copperline.example", "cornerbakery.example", "harbordeli.example", "lanternbooks.example", "northside.example", "oldmill.example",
+    ]);
     expect(accounts.every((a) => !a.suppressed)).toBe(true);
 
     // The campaign's contacts, each with its status there; one is on the suppression list.
@@ -1104,6 +1170,11 @@ describe("the writes", () => {
     expect(contacts.filter((c) => c.suppressed).map((c) => c.email)).toEqual(["ines@oldmill.example"]);
     expect(contacts.find((c) => c.id === "gtm-contact-rosa")?.campaign?.status).toBe(GtmProspectStatus.RESEARCHED);
     expect((await client.listContacts({ ...org, campaignId, status: GtmProspectStatus.NEW })).contacts).toHaveLength(2);
+    // The launch has a prospect at every status, each moved by its last item where one moved it; one is suppressed.
+    const launch = (await client.listContacts({ ...org, campaignId: "gtm-cmp-weekly-box" })).contacts;
+    expect(new Set(launch.map((c) => c.campaign?.status))).toEqual(new Set(Object.values(GtmProspectStatus).filter((v) => typeof v === "number" && v !== 0)));
+    expect(launch.find((c) => c.id === "gtm-contact-sam")?.campaign?.lastItemId).toBe("gtm-item-outreach");
+    expect(launch.filter((c) => c.suppressed).map((c) => c.id)).toEqual(["gtm-contact-ines"]);
     expect((await rejection(client.listContacts({ ...org, status: GtmProspectStatus.NEW }))).code).toBe(Code.InvalidArgument);
 
     // A domain and an address are the org's once.

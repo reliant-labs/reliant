@@ -13,7 +13,7 @@ import (
 )
 
 // Projects is the slice of the repository the GitHub remote is found
-// through. *db.Repo satisfies it.
+// through. rowreads.Repo satisfies it.
 type Projects interface {
 	ListProjects(ctx context.Context, filters db.ProjectFilters) ([]*db.Project, error)
 	ListReposHoldingForgeApp(ctx context.Context, name string, projectIDs []string) ([]*core.Repo, error)

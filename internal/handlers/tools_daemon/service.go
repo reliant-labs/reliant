@@ -58,6 +58,9 @@ type Deps struct {
 	Access projectaccess.Service
 	// Installs is the machine's checkout rows (ProjectDaemons, deps.go).
 	Installs ProjectDaemons
+	// Catalogs stores the project config snapshots a machine pushes
+	// (MachineCatalogs, deps.go).
+	Catalogs MachineCatalogs
 	// Checkouts is the machine's checkout lock and detachments
 	// (store.ProjectDaemonDetachmentExtStore).
 	Checkouts MachineCheckouts
@@ -127,12 +130,14 @@ type UserUpdatePublisher interface {
 // LifecyclePublisher emits a daemon's daemon.v1.state.* lifecycle events.
 // *daemonstate.Publisher implements it.
 type LifecyclePublisher interface {
-	Connected(daemonID, userID, daemonType string, build daemonwire.Build)
-	Disconnected(daemonID, userID, daemonType string)
-	Activity(daemonID, userID, daemonType, reason string)
+	// Each carries ctx's trace context on the event, for a consumer to link
+	// to (daemonstate.Publisher.publish).
+	Connected(ctx context.Context, daemonID, userID, daemonType string, build daemonwire.Build)
+	Disconnected(ctx context.Context, daemonID, userID, daemonType string)
+	Activity(ctx context.Context, daemonID, userID, daemonType, reason string)
 	// UpgradeChanged publishes the upgrade state the daemon changed to, as
 	// an upgrade event (upgrade.go).
-	UpgradeChanged(daemonID, userID, daemonType string, upgrade daemonwire.Upgrade)
+	UpgradeChanged(ctx context.Context, daemonID, userID, daemonType string, upgrade daemonwire.Upgrade)
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -152,6 +157,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Checkouts == nil {
 		return fmt.Errorf("tools_daemon: Deps.Checkouts is required")
+	}
+	if d.Catalogs == nil {
+		return fmt.Errorf("tools_daemon: Deps.Catalogs is required")
 	}
 	if d.Projects == nil {
 		return fmt.Errorf("tools_daemon: Deps.Projects is required")
