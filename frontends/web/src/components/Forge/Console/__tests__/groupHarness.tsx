@@ -1,0 +1,64 @@
+// Copyright (c) 2026 Reliant Labs
+
+/**
+ * Renders the real console over the fixture group Storefront (split world)
+ * or shop alone, for the groupIsOneApp*.test.tsx files
+ * (dev-docs/design/group-console.md). Each test file still declares the three
+ * module mocks itself (vi.mock is hoisted per file):
+ *
+ *   vi.mock("uplot", async () => (await import("../../Observability/__tests__/obsMocks")).obsMocks.uplot());
+ *   vi.mock("@/services/controlPlane/config", async (o) => ({ ...(await o<typeof import("@/services/controlPlane/config")>()), CONTROL_PLANE_API_URL: "https://cp.test.invalid" }));
+ *   vi.mock("@/services/controlPlane/orgs", async (o) => ({ ...(await o<typeof import("@/services/controlPlane/orgs")>()), currentOrgId: async () => (await import("@/fixtures/shop/shopStory")).DEMO_ORG }));
+ */
+
+import { render } from "@testing-library/react";
+import { useRouterState } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+
+import { SHOP_SERVE } from "@/fixtures/shop";
+import { GROUP_WORLD_GROUP_ID, groupWorldPack, groupWorldProjectId } from "@/fixtures/shop/groupWorld";
+import { shopProject } from "@/fixtures/shop/workspace";
+import { usePublishShellScope, useShellProject } from "@/components/Layout/sidebar/shellProject";
+
+import { ConsoleFixturePreview } from "../../__preview__/ConsoleFixturePreview";
+
+/** One app with three services: shop alone, unsplit. A group of three apps with one service each: the split world. */
+export const ONE_APP = groupWorldPack();
+export const SPLIT = groupWorldPack({ split: true });
+const PROJECT = { ...shopProject(), id: groupWorldProjectId("shop") };
+
+/** The shell's scope from the URL, published as the app's shell does (Layout/sidebar/shellProject.ts). */
+function ScopeFrame({ children }: { children: ReactNode }) {
+  const { pathname, search } = useRouterState({ select: (state) => ({ pathname: state.location.pathname, search: state.location.search as Record<string, unknown> }) });
+  const shell = useShellProject(pathname, search);
+  usePublishShellScope(shell, search);
+  return <>{children}</>;
+}
+
+/** Test ids only the rejected blended pages drew (reliant#4553). None may appear. */
+const GROUP_ONLY = /^(blend-|project-filter|app-tag-|several-section|several-project-sections|services-silent|services-none-shown)/;
+
+export function groupOnlyIds(root: HTMLElement): string[] {
+  return [...root.querySelectorAll("[data-testid]")].map((el) => el.getAttribute("data-testid")!).filter((id) => GROUP_ONLY.test(id));
+}
+
+/**
+ * The console at `page` (a path under the app, "" for its Overview, or a full
+ * path starting with "/" such as "/forge/ml/runs"), with the shell showing the
+ * group or shop alone. `search` adds to the query.
+ */
+export function openConsole(page: string, scope: "group" | "one", { env = "prod", search = "" }: { env?: string; search?: string } = {}) {
+  const shellScope = scope === "group" ? `group=${GROUP_WORLD_GROUP_ID}` : `projects=${groupWorldProjectId("shop")}`;
+  const base = page.startsWith("/") ? page : `/forge/p/shop${page ? `/${page}` : ""}`;
+  const path = `${base}${base.includes("?") ? "&" : "?"}${shellScope}&env=${env}${search ? `&${search}` : ""}`;
+  return render(<ConsoleFixturePreview path={path} pack={scope === "group" ? SPLIT : ONE_APP} serve={SHOP_SERVE} project={PROJECT} frame={ScopeFrame} />);
+}
+
+/** jsdom lays nothing out: the pages' charts measure themselves. Call in beforeAll. */
+export function stubResizeObserver() {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
+}

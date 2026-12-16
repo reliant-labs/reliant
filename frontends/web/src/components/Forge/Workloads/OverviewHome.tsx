@@ -845,8 +845,14 @@ export function EnvCell({
       </div>
       {/* The release live there, then who put it there and when: one line. */}
       <div className="mt-1 flex min-w-0 items-baseline gap-1.5 text-meta">
-        <span className="shrink-0 tabular-nums text-ink" title={env.release || undefined}>
+        <span className="shrink-0 tabular-nums text-ink" title={(env.releases && env.releases.length > 1 ? env.releases.join(" · ") : env.release) || undefined}>
           {env.release ? shortVersion(env.release) : <span className="text-ink-muted">No release</span>}
+          {/* Several releases live at once (each app's, over a set of apps): the newest, and how many more. */}
+          {env.releases && env.releases.length > 1 && (
+            <span className="ml-1 text-ink-muted" data-testid={`overview-env-more-${env.name}`}>
+              +{env.releases.length - 1}
+            </span>
+          )}
         </span>
         {env.release && (
           <span className="truncate text-ink-muted">

@@ -28,6 +28,7 @@ import { defineFixturePack, type FixturePack } from "../transport";
 import { shopAppPack } from "./app";
 import { serve } from "./handlers/serve";
 import { multiAppScenario } from "./multiApp";
+import { groupSectionOverlays } from "./group";
 import { DATA_ANCHOR, packJson } from "./packJson";
 import { DAY, DEMO_ORG, demoNow, HOUR } from "./shopStory";
 import { APP_USER } from "./workspace";
@@ -188,6 +189,7 @@ export function groupWorldPack({ split = false }: { split?: boolean } = {}): Fix
       shopAppPack({ org: DEMO_ORG }),
       defineFixturePack({ name: "group-world-console", scenario: () => multiAppScenario(undefined, undefined, { split }) }),
       groupCatalogOverlay(),
+      ...groupSectionOverlays({ split }),
     ],
   });
 }

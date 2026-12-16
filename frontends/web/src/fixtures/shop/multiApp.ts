@@ -97,7 +97,7 @@ export const GROUP_APPS: readonly GroupApp[] = [
 
 type Answer = Message | Message[] | AsyncIterable<unknown> | null | undefined;
 type Handler = (req: unknown) => Answer | Promise<Answer>;
-type Tweak = (app: GroupApp, answer: Message, method: DescMethod) => Message;
+export type Tweak = (app: GroupApp, answer: Message, method: DescMethod) => Message;
 
 // ── Story per app ────────────────────────────────────────────────────────────
 
@@ -179,6 +179,13 @@ function prefixedEnvGroups(app: GroupApp, answer: Message): Message {
 
 /** Per method, per app: what the app's answer is changed into (the story the shop's data does not tell). */
 export const GROUP_TWEAKS: Record<string, { quiet?: boolean; apply: Tweak }[]> = {};
+/**
+ * Registers a per-app change to one method's answer (`service`/`method`), for
+ * the story a group console page needs (fixtures/shop/group/*.ts register theirs).
+ */
+export function groupTweak(service: DescService, method: string, apply: Tweak, only?: (app: GroupApp) => boolean) {
+  tweak(key(service, method), apply, only);
+}
 function tweak(k: string, apply: Tweak, only?: (app: GroupApp) => boolean) {
   (GROUP_TWEAKS[k] ??= []).push({ apply: (app, answer, method) => (!only || only(app) ? apply(app, answer, method) : answer) });
 }

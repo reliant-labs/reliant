@@ -76,7 +76,13 @@ export function useStripEnvs(): { envs: StripEnv[]; loading: boolean } {
               name: candidate.name,
               release: live.release,
               ...(set && isMergedEnvId(live.id)
-                ? { releases: (set.membersOfEnv.get(live.id) ?? []).filter((member) => member.release).map((member) => qualify(set, "versions", member.project, member.release)) }
+                ? {
+                    // Newest first: the cell shows the first, then how many more.
+                    releases: [...(set.membersOfEnv.get(live.id) ?? [])]
+                      .filter((member) => member.release)
+                      .sort((a, b) => (Date.parse(b.promotedAt ?? "") || 0) - (Date.parse(a.promotedAt ?? "") || 0))
+                      .map((member) => qualify(set, "versions", member.project, member.release)),
+                  }
                 : {}),
               promotedAt: live.promotedAt,
               promotedBy: promoterOf(live, names),

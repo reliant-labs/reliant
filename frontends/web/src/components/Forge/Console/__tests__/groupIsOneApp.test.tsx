@@ -14,17 +14,10 @@
  *   - show every member's items: each service from its own app.
  */
 
-import { render, screen, waitFor, within } from "@testing-library/react";
-import { useRouterState } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { SHOP_SERVE } from "@/fixtures/shop";
-import { GROUP_WORLD_GROUP_ID, groupWorldPack, groupWorldProjectId } from "@/fixtures/shop/groupWorld";
-import { shopProject } from "@/fixtures/shop/workspace";
-import { usePublishShellScope, useShellProject } from "@/components/Layout/sidebar/shellProject";
-
-import { ConsoleFixturePreview } from "../../__preview__/ConsoleFixturePreview";
+import { groupOnlyIds, openConsole, stubResizeObserver } from "./groupHarness";
 
 vi.mock("uplot", async () => (await import("../../Observability/__tests__/obsMocks")).obsMocks.uplot());
 // A control plane to read (the pack answers it), as the preview's config names one.
@@ -38,42 +31,12 @@ vi.mock("@/services/controlPlane/orgs", async (importOriginal) => ({
   currentOrgId: async () => (await import("@/fixtures/shop/shopStory")).DEMO_ORG,
 }));
 
-/** One app with three services: shop alone, unsplit. A group of three apps with one service each: the split world. */
-const ONE_APP = groupWorldPack();
-const SPLIT = groupWorldPack({ split: true });
-const PROJECT = { ...shopProject(), id: groupWorldProjectId("shop") };
-
-/** The shell's scope from the URL, published as the app's shell does (Layout/sidebar/shellProject.ts). */
-function ScopeFrame({ children }: { children: ReactNode }) {
-  const { pathname, search } = useRouterState({ select: (state) => ({ pathname: state.location.pathname, search: state.location.search as Record<string, unknown> }) });
-  const shell = useShellProject(pathname, search);
-  usePublishShellScope(shell, search);
-  return <>{children}</>;
-}
-
-/** Test ids only the rejected blended pages drew (reliant#4553). None may appear. */
-const GROUP_ONLY = /^(blend-|project-filter|app-tag-|several-section|several-project-sections|services-silent|services-none-shown)/;
-
-function groupOnlyIds(root: HTMLElement): string[] {
-  return [...root.querySelectorAll("[data-testid]")].map((el) => el.getAttribute("data-testid")!).filter((id) => GROUP_ONLY.test(id));
-}
-
 async function open(page: string, scope: "group" | "one", env = "prod") {
-  const shellScope = scope === "group" ? `group=${GROUP_WORLD_GROUP_ID}` : `projects=${groupWorldProjectId("shop")}`;
-  const path = `/forge/p/shop${page ? `/${page}` : ""}?${shellScope}&env=${env}`;
-  const view = render(<ConsoleFixturePreview path={path} pack={scope === "group" ? SPLIT : ONE_APP} serve={SHOP_SERVE} project={PROJECT} frame={ScopeFrame} />);
-  return view;
+  return openConsole(page, scope, { env });
 }
 
 describe("the group console is the one-app console over the union of its apps", () => {
-  beforeAll(() => {
-    // The pages' charts measure themselves; jsdom has no layout.
-    globalThis.ResizeObserver ??= class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    } as never;
-  });
+  beforeAll(stubResizeObserver);
 
   it("Services: the same table, every member's services, no app column", async () => {
     const one = await open("services", "one");
