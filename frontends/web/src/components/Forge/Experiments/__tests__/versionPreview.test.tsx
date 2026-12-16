@@ -54,6 +54,7 @@ function change(declaration: ChangeDeclaration): Change {
     id: "chg-1",
     orgId: "org-1",
     environmentId: "env-prod",
+    project: "shop",
     key: "hero-copy",
     description: "",
     mode: "off",

@@ -1,17 +1,14 @@
 // Copyright (c) 2026 Reliant Labs
 
-/** The app's chat nav, with its account-only footer and setup gate. */
+/** The app's chat nav, with its account-only footer. */
 import { useCallback, useMemo } from "react";
 import { demoLayer } from "@/lib/demoLayer";
 
-import { ConnectSandboxCta } from "../EmptyState/ConnectSandboxCta";
-import { chatSetupNeeded, chatSetupPath } from "../OnboardingFlow/onboardingGatePolicy";
-import { useChatSetup } from "../OnboardingFlow/useChatSetup";
 import { registerConsoleScopeBar } from "../Forge/Console/consoleScopeBar";
 import { GroupEditActions } from "./scope/GroupEditActions";
 import { ScopeBreadcrumb } from "./scope/ScopeBreadcrumb";
 import { SandboxesHousekeepingDot } from "../inbox/InboxNavItem";
-import { ChatShellNav, type ChatSetupGate, type ChatShellNavProps } from "./ChatShellNav";
+import { ChatShellNav, type ChatShellNavProps } from "./ChatShellNav";
 import { HelpMenu } from "./sidebar/HelpMenu";
 import type { NavSlots } from "./sidebar/NavRenderer";
 import { hybridNav } from "./sidebar/navConfig";
@@ -35,9 +32,5 @@ export function Sidebar({ onOpenTours, ...props }: SidebarProps) {
     }),
     [navigate, onOpenTours],
   );
-  const setup = useChatSetup();
-  const chatSetup: ChatSetupGate | null = chatSetupNeeded(setup)
-    ? { href: chatSetupPath(setup), card: <ConnectSandboxCta variant="nav" /> }
-    : null;
-  return <ChatShellNav {...props} config={demoLayer()?.nav(hybridNav) ?? hybridNav} hostSlots={hostSlots} chatSetup={chatSetup} />;
+  return <ChatShellNav {...props} config={demoLayer()?.nav(hybridNav) ?? hybridNav} hostSlots={hostSlots} />;
 }

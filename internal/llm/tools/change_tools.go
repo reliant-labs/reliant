@@ -1005,7 +1005,7 @@ func describeChangeError(err error, action string) string {
 	case "permission_denied":
 		return "the user's credential may not do that here (" + apiErr.Error() + ")"
 	case "unauthenticated":
-		return "the user's sign-in was refused; they can send a message in this chat to refresh it"
+		return "the user's sign-in was refused; signed in to Reliant, they can send a message in this chat or answer its question, which hands this run their current sign-in"
 	}
 	return apiErr.Error()
 }

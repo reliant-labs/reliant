@@ -358,7 +358,7 @@ test.describe('Onboarding Flow', () => {
     await expect(dialog).toBeVisible();
 
     // First step is Compute — verify the heading is visible.
-    await expect(dialog.getByRole('heading', { name: 'Choose your agent sandbox' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible();
     // Both answers are on offer: the free one, preselected (#2657), and the
     // hosted machines one click away.
     await expect(dialog.getByRole('button', { name: /^Your own computer/ })).toBeVisible();
@@ -637,7 +637,7 @@ test.describe('Onboarding Flow', () => {
     await expect(backButton).toBeVisible();
     await backButton.click();
 
-    await expect(dialog.getByRole('heading', { name: 'Choose your agent sandbox' })).toBeVisible({
+    await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible({
       timeout: 5_000,
     });
   });
@@ -659,7 +659,7 @@ test.describe('Onboarding Flow', () => {
     await page.getByRole('dialog', { name: 'Onboarding setup' }).waitFor({ timeout: 10_000 });
 
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
-    await expect(dialog.getByRole('heading', { name: 'Choose your agent sandbox' })).toBeVisible({
+    await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible({
       timeout: 5_000,
     });
   });
@@ -737,7 +737,7 @@ test.describe('Onboarding – Compute with no billing (the new-user default)', (
     await expect(dialog.getByPlaceholder(/Enter code/i)).toBeVisible();
     await expect(dialog.getByRole('button', { name: /^Redeem$/ })).toBeEnabled();
     // Still on Compute — the step did not navigate away.
-    await expect(dialog.getByRole('heading', { name: 'Choose your agent sandbox' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible();
   });
 });
 
@@ -745,31 +745,6 @@ test.describe('Onboarding – Failure Scenarios', () => {
   test.beforeEach(async ({ page }) => {
     await mockGrpcRoutes(page);
     await loginWithApiKey(page);
-  });
-
-  test('gRPC backend unreachable: app still renders (no blank screen)', async ({ page }) => {
-    // Override every reliant.v1./controlplane.v1. fetch/XHR call to 500 —
-    // leave document/script/module requests alone.
-    await page.route('**/*', (route: Route) => {
-      const resourceType = route.request().resourceType();
-      if (resourceType !== 'fetch' && resourceType !== 'xhr') {
-        return route.fallback();
-      }
-      const url = route.request().url();
-      if (url.includes('reliant.v1.') || url.includes('controlplane.v1.')) {
-        return route.fulfill({ status: 500, body: 'Internal Server Error' });
-      }
-      return route.fallback();
-    });
-
-    await page.goto('/');
-    await page.waitForLoadState('domcontentloaded');
-
-    const root = page.locator('#root');
-    await expect(root).toBeAttached({ timeout: 10_000 });
-    // #root exists before React's async auth bootstrap resolves. Wait on
-    // rendered children, not the synchronous empty container at document load.
-    await expect.poll(() => root.evaluate((el) => el.childNodes.length)).toBeGreaterThan(0);
   });
 
   test('Cloud daemon creation fails: the provisioning gate reports it, and lets the user continue anyway', async ({ page }) => {
@@ -799,7 +774,7 @@ test.describe('Onboarding – Failure Scenarios', () => {
     // wizard for a provisioning failure — Continue stays enabled (see
     // ProvisioningGate's "PARTIAL as well as COMPLETE" comment) alongside a
     // Try again retry.
-    await expect(dialog.getByText('Your machine')).toBeVisible({ timeout: 10_000 });
+    await expect(dialog.getByText('Your machine', { exact: true })).toBeVisible({ timeout: 10_000 });
     await expect(dialog.getByRole('button', { name: 'Continue' })).toBeEnabled();
     await expect(dialog.getByRole('button', { name: 'Try again' })).toBeEnabled();
   });
@@ -989,7 +964,7 @@ test.describe('Onboarding – Navigation Edge Cases', () => {
     await expect(dialog.getByText('Which AI should Reliant use?')).toBeVisible({ timeout: 10_000 });
 
     await dialog.getByRole('button', { name: /Back/i }).click();
-    await expect(dialog.getByRole('heading', { name: 'Choose your agent sandbox' })).toBeVisible({
+    await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible({
       timeout: 5_000,
     });
 

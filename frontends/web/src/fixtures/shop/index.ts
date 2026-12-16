@@ -87,13 +87,15 @@ export interface ShopScenarioOptions {
   scope?: PackScope;
   /** What every id the pack answers starts with (handlers/idPrefix.ts). Default: none. */
   idPrefix?: string;
+  /** Values besides the app's name that keep their ids unprefixed (an org id shared by several apps' packs). */
+  keep?: readonly string[];
 }
 
 /**
  * The pack's scenario over `fixtures` (a model-level ObservabilityApi; the
  * story's, for the scope's app, by default).
  */
-export function shopScenario(fixtures?: ObservabilityApi, { scope = DEMO_SCOPE, idPrefix = "" }: ShopScenarioOptions = {}): MockScenario {
+export function shopScenario(fixtures?: ObservabilityApi, { scope = DEMO_SCOPE, idPrefix = "", keep = [] }: ShopScenarioOptions = {}): MockScenario {
   // The ML world's telemetry rides the same observability handlers: an ML-scoped read is the world's (model/ml/telemetry.ts).
   // So does the support assistant's: its GenAI traces answer GetTrace and the AI drill-down's ListTraces (model/aiAssistant.ts).
   const story = withAiAssistant(withMlTelemetry(fixtures ?? createShopApi(undefined, scope.app), demoNow), demoNow);
@@ -109,7 +111,7 @@ export function shopScenario(fixtures?: ObservabilityApi, { scope = DEMO_SCOPE, 
   // ScoresService scopes by the same org, project and environment fields as the console's services.
   // So does GenAIContentService (GetGenAIContent's QueryScope).
   const scoped = withMessageRequests(scopedToDemo(handlers, [...DEMO_DEFAULT_SERVICES, ScoresService, GenAIContentService], scope));
-  return { name: "shop", handlers: withIdPrefix(scoped, SHOP_PACK_SERVICES, idPrefix, new Set([scope.app])) as unknown as MockScenario["handlers"] };
+  return { name: "shop", handlers: withIdPrefix(scoped, SHOP_PACK_SERVICES, idPrefix, new Set([scope.app, ...keep])) as unknown as MockScenario["handlers"] };
 }
 
 /** One rpc the demo pack answers although its proto does not declare NO_SIDE_EFFECTS, and why that is safe. */

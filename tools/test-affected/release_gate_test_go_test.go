@@ -14,8 +14,10 @@ import (
 
 // fakeTask is `task test TEST_LANE=<lane> -- [-timeout <d>] <pkg>...` for
 // release-gate.sh's test_go: it logs each invocation and, per package, takes
-// the next outcome (pass, timeout, kill, pglost, fail) from $STATE/<n> (packages numbered
-// in $STATE/names), writing the `go test -json` events forge test capture
+// the next outcome (pass, timeout, kill, pglost, budget, fail, or a host
+// signature beside other failures: mixed, passing-signature, subtest, …, which
+// a budget- prefix makes the scenario budget marker in place of SQLSTATE) from
+// $STATE/<n> (packages numbered in $STATE/names), writing the `go test -json` events forge test capture
 // would store in $FORGE_TEST_RUN/<lane>/results.json.
 const fakeTask = `#!/usr/bin/env bash
 set -u
@@ -38,13 +40,18 @@ for p in "$@"; do
     pglost) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestDB\",\"Output\":\"    db_test.go:9: pgtest: ping forge_test_1: server error: FATAL: the database system is shutting down (SQLSTATE 57P03)\\n\"}" >>"$out"
             echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out"
             echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
-    mixed|passing-signature|package-signature|subtest|passing-sibling)
+    budget) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestLoop\",\"Output\":\"    loop_test.go:9: scenario did not terminate within the run budget (cut off after 20s) — no loop was iterating [host-time-budget]\\n\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestLoop\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
+    mixed|passing-signature|package-signature|subtest|passing-sibling|budget-mixed|budget-passing-signature|budget-subtest)
+          sig='SQLSTATE 57P03'
+          case "$o" in budget-*) o=${o#budget-}; sig='scenario cut off after 20s [host-time-budget]' ;; esac
           test=TestDB; action=fail
           [ "$o" != passing-signature ] || action=pass
           [ "$o" != package-signature ] || test=
           case "$o" in subtest|passing-sibling) test=TestDB/connection ;; esac
           [ "$o" != passing-sibling ] || action=pass
-          echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"$test\",\"Output\":\"SQLSTATE 57P03\"}" >>"$out"
+          echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"$test\",\"Output\":\"$sig\"}" >>"$out"
           [ -z "$test" ] || echo "{\"Action\":\"$action\",\"Package\":\"$p\",\"Test\":\"$test\"}" >>"$out"
           case "$o" in
             subtest) echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out" ;;
@@ -74,7 +81,7 @@ func TestReleaseGateTestGoBudgetsAndTimeouts(t *testing.T) {
 		t.Fatal(err)
 	}
 	var fns []string
-	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "pg_lost_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_lane", "test_go_failed", "test_go"} {
+	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "pg_lost_packages", "host_budget_packages", "attributed_failure_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_lane", "test_go_failed", "test_go"} {
 		fn := regexp.MustCompile(`(?s)\n` + name + `\(\) \{[^\n]*\}\n|\n` + name + `\(\) \{\n.*?\n\}\n`).FindString(string(b))
 		if fn == "" {
 			t.Fatalf("release-gate.sh has no %s function", name)
@@ -142,6 +149,24 @@ func TestReleaseGateTestGoBudgetsAndTimeouts(t *testing.T) {
 		{"a lost shared test Postgres does not hide an unrelated failure",
 			map[string]string{slow: "pglost pass", a: "pass", c: "fail"}, false,
 			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=600s pkgs=" + slow}, "", `{"` + slow + `":"PASS"}`, `{"` + c + `":["TestBroken"]}`},
+		{"a scenario that ran out of its wall-clock budget on host load is rerun once, and its passing rerun is green",
+			map[string]string{slow: "pass", a: "budget pass", c: "pass"}, true,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a scenario budget hit whose rerun fails stays red",
+			map[string]string{slow: "pass", a: "budget budget", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"FAIL"}`, `{"` + a + `":["TestLoop"]}`},
+		{"a scenario budget hit does not hide an unrelated failure",
+			map[string]string{slow: "pass", a: "budget pass", c: "fail"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, `{"` + c + `":["TestBroken"]}`},
+		{"a scenario budget hit beside an unrelated failure in the same package is never rerun",
+			map[string]string{slow: "pass", a: "budget-mixed pass", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken","TestDB"]}`},
+		{"a passing test's budget marker cannot explain another test's failure",
+			map[string]string{slow: "pass", a: "budget-passing-signature pass", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken"]}`},
+		{"a failed subtest's budget marker explains its parent failure",
+			map[string]string{slow: "pass", a: "budget-subtest pass", c: "pass"}, true,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
 		{"a killed test binary whose rerun fails stays red with its failed test",
 			map[string]string{slow: "pass", a: "kill fail", c: "pass"}, false,
 			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"FAIL"}`, `{"` + a + `":["TestBroken"]}`},

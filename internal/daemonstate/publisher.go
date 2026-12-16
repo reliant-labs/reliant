@@ -3,11 +3,15 @@
 package daemonstate
 
 import (
+	"context"
 	"encoding/json"
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
+	"github.com/reliant-labs/forge/pkg/observe/natsotel"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/pkg/daemonwire"
@@ -29,6 +33,8 @@ const ActivityRateLimit = 1 * time.Second
 // Step 4 of the proposal lands.
 type Publisher struct {
 	nc *nats.Conn
+	// replica is stamped on every event as daemonwire.Event.Replica.
+	replica string
 
 	mu             sync.Mutex
 	lastActivityAt map[string]time.Time
@@ -36,18 +42,37 @@ type Publisher struct {
 
 // NewPublisher returns a publisher that writes to nc. A nil nc yields a
 // no-op publisher so wiring code doesn't have to nil-check every call site.
+// Each publisher names its process with a fresh replica id (Replica).
 func NewPublisher(nc *nats.Conn) *Publisher {
 	return &Publisher{
 		nc:             nc,
+		replica:        uuid.NewString(),
 		lastActivityAt: make(map[string]time.Time),
 	}
+}
+
+// Replica is the id this publisher stamps on its events
+// (daemonwire.Event.Replica), so a subscriber in the same process can tell
+// its own events from another replica's.
+func (p *Publisher) Replica() string {
+	if p == nil {
+		return ""
+	}
+	return p.replica
 }
 
 // Connected publishes a one-shot connected event. Not rate-limited — every
 // connect must be visible to the consumer so derived stores can transition.
 // build is the build the connecting daemon reported; the zero value (an
 // unknown build) is left off the wire.
-func (p *Publisher) Connected(daemonID, userID, daemonType string, build daemonwire.Build) {
+func (p *Publisher) Connected(ctx context.Context, daemonID, userID, daemonType string, build daemonwire.Build) {
+	p.ConnectedStream(ctx, daemonID, userID, daemonType, build, time.Time{})
+}
+
+// ConnectedStream carries the originating stream's registration time separately
+// from At, which is the publication time and may be delayed by connect listeners.
+// A zero registration time leaves stream ordering unknown (older callers).
+func (p *Publisher) ConnectedStream(ctx context.Context, daemonID, userID, daemonType string, build daemonwire.Build, registeredAt time.Time) {
 	if p == nil || p.nc == nil || daemonID == "" {
 		return
 	}
@@ -61,7 +86,10 @@ func (p *Publisher) Connected(daemonID, userID, daemonType string, build daemonw
 	if build != (daemonwire.Build{}) {
 		evt.Build = &build
 	}
-	p.publish(evt)
+	if !registeredAt.IsZero() {
+		evt.RegisteredAt = &registeredAt
+	}
+	p.publish(ctx, evt)
 }
 
 // UpgradeChanged publishes an upgrade event: the daemon's drain-protocol
@@ -72,11 +100,11 @@ func (p *Publisher) Connected(daemonID, userID, daemonType string, build daemonw
 // It is neither a connect, which consumers answer by re-mirroring a build
 // observation stamped with At, nor activity, which keeps a machine awake. A
 // consumer that predates the type drops it at parse.
-func (p *Publisher) UpgradeChanged(daemonID, userID, daemonType string, upgrade daemonwire.Upgrade) {
+func (p *Publisher) UpgradeChanged(ctx context.Context, daemonID, userID, daemonType string, upgrade daemonwire.Upgrade) {
 	if p == nil || p.nc == nil || daemonID == "" {
 		return
 	}
-	p.publish(daemonwire.Event{
+	p.publish(ctx, daemonwire.Event{
 		DaemonID:   daemonID,
 		UserID:     userID,
 		Type:       daemonwire.EventUpgrade,
@@ -90,7 +118,7 @@ func (p *Publisher) UpgradeChanged(daemonID, userID, daemonType string, upgrade 
 // The userID/daemonType are best-effort: the gateway knows them at teardown
 // time but the consumer treats this as a pure transition signal — the
 // daemon-row write is keyed on DaemonID alone.
-func (p *Publisher) Disconnected(daemonID, userID, daemonType string) {
+func (p *Publisher) Disconnected(ctx context.Context, daemonID, userID, daemonType string) {
 	if p == nil || p.nc == nil || daemonID == "" {
 		return
 	}
@@ -99,7 +127,7 @@ func (p *Publisher) Disconnected(daemonID, userID, daemonType string) {
 	p.mu.Lock()
 	delete(p.lastActivityAt, daemonID)
 	p.mu.Unlock()
-	p.publish(daemonwire.Event{
+	p.publish(ctx, daemonwire.Event{
 		DaemonID:   daemonID,
 		UserID:     userID,
 		Type:       daemonwire.EventDisconnected,
@@ -115,7 +143,7 @@ func (p *Publisher) Disconnected(daemonID, userID, daemonType string) {
 //
 // What counts is decided by the caller, against internal/daemonactivity's
 // policy: every event published here keeps a cloud machine awake.
-func (p *Publisher) Activity(daemonID, userID, daemonType, reason string) {
+func (p *Publisher) Activity(ctx context.Context, daemonID, userID, daemonType, reason string) {
 	if p == nil || p.nc == nil || daemonID == "" {
 		return
 	}
@@ -128,7 +156,7 @@ func (p *Publisher) Activity(daemonID, userID, daemonType, reason string) {
 	}
 	p.lastActivityAt[daemonID] = now
 	p.mu.Unlock()
-	p.publish(daemonwire.Event{
+	p.publish(ctx, daemonwire.Event{
 		DaemonID:   daemonID,
 		UserID:     userID,
 		Type:       daemonwire.EventActivity,
@@ -146,15 +174,25 @@ func (p *Publisher) Activity(daemonID, userID, daemonType, reason string) {
 // the control plane's daemon.v1.state.* consumer strictly rejects unknown event
 // types. See tools_daemon.go and Derivation.dispatch.
 
-func (p *Publisher) publish(evt daemonwire.Event) {
+// publish sends evt with ctx's trace context in its headers, so a consumer can
+// link its handling to the work that caused the event (a connect, a tool
+// call). An event is never a consumer's parent: activity alone arrives up to
+// once a second per daemon. An untraced ctx adds no headers, leaving the
+// message byte-identical to what older gateways publish.
+func (p *Publisher) publish(ctx context.Context, evt daemonwire.Event) {
+	evt.Replica = p.replica
 	payload, err := json.Marshal(evt)
 	if err != nil {
 		// Impossible for the fixed Event shape, but log if it ever happens.
-		logging.Debug(logPrefix+" marshal failed", "daemonID", evt.DaemonID, "type", evt.Type, "error", err)
+		logging.DebugContext(ctx, logPrefix+" marshal failed", "daemonID", evt.DaemonID, "type", evt.Type, "error", err)
 		return
 	}
 	subj := daemonwire.Subject(evt.DaemonID, evt.Type)
-	if err := p.nc.Publish(subj, payload); err != nil {
-		logging.Debug(logPrefix+" publish failed", "subject", subj, "daemonID", evt.DaemonID, "type", evt.Type, "error", err)
+	msg := &nats.Msg{Subject: subj, Data: payload}
+	if trace.SpanContextFromContext(ctx).IsValid() {
+		natsotel.Inject(ctx, msg)
+	}
+	if err := p.nc.PublishMsg(msg); err != nil {
+		logging.DebugContext(ctx, logPrefix+" publish failed", "subject", subj, "daemonID", evt.DaemonID, "type", evt.Type, "error", err)
 	}
 }

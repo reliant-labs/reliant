@@ -149,6 +149,9 @@ func TestReleaseJobsWithAndWithoutPrebuild(t *testing.T) {
 				"needs.prepare.outputs.prebuilt_run": c.prebuilt,
 				// Tag events have no workflow_dispatch dry_run input.
 				"github.event.inputs.dry_run": "",
+				// A first attempt: nothing saved to reuse.
+				"github.run_attempt":        "1",
+				"steps.earlier.outputs.run": "",
 			}
 			gotBackend := evalJobIf(t, backend, results, ctx)
 			if gotBackend != c.wantBackend {
@@ -178,9 +181,10 @@ func TestReleaseJobsWithAndWithoutPrebuild(t *testing.T) {
 
 // checkPlatformSteps: a platform job either builds (electron/scripts/pack-desktop.js,
 // the one electron-builder call it shares with forge's reliant-desktop build) or
-// downloads the prebuild run's artifacts, never both. Both paths publish through
-// the script unless this is a dry run.
-func checkPlatformSteps(t *testing.T, id string, j *releaseJob, ctx map[string]any, prebuilt, dryRun bool) {
+// downloads saved artifacts (the prebuild run's, or this run's from an earlier
+// attempt: reuse), never both. Both paths publish through the script unless this
+// is a dry run.
+func checkPlatformSteps(t *testing.T, id string, j *releaseJob, ctx map[string]any, reuse, dryRun bool) {
 	t.Helper()
 	plat := releasePlatformJobs[id]
 	var built, downloaded, published bool
@@ -199,12 +203,86 @@ func checkPlatformSteps(t *testing.T, id string, j *releaseJob, ctx map[string]a
 			built = true
 		case strings.Contains(s.Run, "scripts/release-prebuild.sh publish "+plat+" "):
 			published = true
-		case strings.HasPrefix(s.Uses, "actions/download-artifact@") && s.With["run-id"] == "${{ needs.prepare.outputs.prebuilt_run }}":
+		case strings.HasPrefix(s.Uses, "actions/download-artifact@") && s.With["run-id"] == "${{ needs.prepare.outputs.prebuilt_run || steps.earlier.outputs.run }}":
 			downloaded = true
 		}
 	}
-	if built == prebuilt || downloaded != prebuilt || published == dryRun {
-		t.Errorf("%s with prebuilt=%v dry-run=%v: built=%v downloaded-prebuild=%v published=%v", id, prebuilt, dryRun, built, downloaded, published)
+	if built == reuse || downloaded != reuse || published == dryRun {
+		t.Errorf("%s with saved-build=%v dry-run=%v: built=%v downloaded-saved=%v published=%v", id, reuse, dryRun, built, downloaded, published)
+	}
+}
+
+// TestReleaseRetryPublishesTheSavedBuild: rc-train re-runs a failed platform job
+// (control-plane#4858), and a signed rebuild has other bytes under the same names,
+// which release-prebuild.sh publish refuses for a key already on R2 (write-once).
+// So each platform job saves its build as this run's artifact BEFORE "Upload to
+// R2", and a later attempt that finds it publishes it instead of building. The
+// lookup is release-prebuild.sh earlier (retried with backoff; proven by
+// scripts/test-release-prebuild.sh): one that never answers builds like an
+// attempt with nothing saved, and tells "Upload to R2" so (SAVED_BUILD_LOOKUP),
+// which then refuses a key a feed references that R2 holds with other bytes.
+func TestReleaseRetryPublishesTheSavedBuild(t *testing.T) {
+	wf := loadReleaseWorkflow(t)
+	artifact := map[string]string{"release-macos": "macos-builds", "release-linux": "linux-builds", "release-windows": "windows-builds"}
+	for id := range releasePlatformJobs {
+		j := wf.job(t, id)
+		idx := func(match func(releaseStep) bool) int {
+			for i, s := range j.Steps {
+				if match(s) {
+					return i
+				}
+			}
+			return -1
+		}
+		reuseAt := idx(func(s releaseStep) bool { return s.ID == "earlier" })
+		buildAt := idx(func(s releaseStep) bool { return strings.Contains(s.Run, "node scripts/pack-desktop.js ") })
+		saveAt := idx(func(s releaseStep) bool {
+			return strings.HasPrefix(s.Uses, "actions/upload-artifact@") && s.With["name"] == artifact[id]
+		})
+		r2At := idx(func(s releaseStep) bool { return strings.Contains(s.Run, "scripts/release-prebuild.sh publish ") })
+		if reuseAt < 0 || buildAt < 0 || saveAt < 0 || r2At < 0 {
+			t.Fatalf("%s: want the reuse, build, save and publish steps; have %d %d %d %d", id, reuseAt, buildAt, saveAt, r2At)
+		}
+		if reuseAt >= buildAt || buildAt >= saveAt || saveAt >= r2At {
+			t.Errorf("%s: want reuse (%d) < build (%d) < save %s (%d) < Upload to R2 (%d): a partial upload must come from a saved build", id, reuseAt, buildAt, artifact[id], saveAt, r2At)
+		}
+		if want := `bash scripts/release-prebuild.sh earlier "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" ` + artifact[id] + ` >> "$GITHUB_OUTPUT"`; strings.TrimSpace(j.Steps[reuseAt].Run) != want {
+			t.Errorf("%s: the reuse step runs %q, want %q", id, j.Steps[reuseAt].Run, want)
+		}
+		if got := j.Steps[r2At].Env["SAVED_BUILD_LOOKUP"]; got != "${{ steps.earlier.outputs.lookup }}" {
+			t.Errorf("%s: Upload to R2 has SAVED_BUILD_LOOKUP %q, want the reuse step's lookup: a rebuild after a failed lookup must publish under its rules", id, got)
+		}
+		for _, c := range []struct {
+			name           string
+			attempt, saved string
+			wantReuseStep  bool
+			wantSaved      bool
+		}{
+			{"a first attempt builds and saves", "1", "", false, false},
+			// Also a retry whose lookup failed: lookup=failed sets no run.
+			{"a retry with no saved build builds and saves", "2", "", true, false},
+			{"a retry with a saved build publishes it", "3", "4242", true, true},
+		} {
+			ctx := map[string]any{
+				"needs.prepare.result":               "success",
+				"needs.prepare.outputs.prebuilt_run": "",
+				"github.event.inputs.dry_run":        "",
+				"github.run_attempt":                 c.attempt,
+				"steps.earlier.outputs.run":          c.saved,
+			}
+			if got := evalStepIf(t, j.Steps[reuseAt].If, ctx); got != c.wantReuseStep {
+				t.Errorf("%s, %s: reuse step runs=%v, want %v", id, c.name, got, c.wantReuseStep)
+			}
+			if got := evalStepIf(t, j.Steps[saveAt].If, ctx); got == c.wantSaved {
+				t.Errorf("%s, %s: save step runs=%v, want %v (a reused build is already saved)", id, c.name, got, !c.wantSaved)
+			}
+			checkPlatformSteps(t, id, j, ctx, c.wantSaved, false)
+		}
+		// A prebuild is never looked for in this run: the reuse step is skipped.
+		ctx := map[string]any{"needs.prepare.outputs.prebuilt_run": "4242", "github.run_attempt": "2"}
+		if evalStepIf(t, j.Steps[reuseAt].If, ctx) {
+			t.Errorf("%s: the reuse step runs with a prebuild selected", id)
+		}
 	}
 }
 

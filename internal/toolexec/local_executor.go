@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/ospath"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -182,6 +183,11 @@ func (e *LocalToolExecutor) executeTool(
 	toolContext.RunStep, _ = contextMap[RunStepContextKey].(bool)
 	if toolContext.RunStep {
 		toolContext.RunWorkDir, _ = contextMap[RunWorkDirContextKey].(string)
+	}
+	// A group chat's folder, where a call that names no repo starts. Only an
+	// absolute path is a folder; anything else is ignored.
+	if folder, _ := contextMap[GroupFolderContextKey].(string); ospath.IsAbs(folder) {
+		toolContext.GroupFolder = ospath.Clean(folder)
 	}
 	toolContext.BoundParams = boundParamsFrom(contextMap)
 	if machine, ok := contextMap[RunMachineContextKey].(map[string]interface{}); ok {

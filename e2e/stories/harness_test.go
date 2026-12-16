@@ -466,6 +466,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		AgentMessages:     store.NewAgentMessageExtStore(s.Repo.ORM()),
 		Questions:         store.NewQuestionExtStore(s.Repo.ORM()),
 		Spawns:            store.NewToolCallExtStore(s.Repo.ORM()),
+		ChatProjects:      store.NewChatProjectExtStore(s.Repo.ORM()),
 		Selections:        store.NewChatSelectionExtStore(s.Repo.ORM()),
 		Messages:          store.NewMessageExtStore(s.Repo.ORM()),
 		ToolBlocks:        store.NewMessageContentBlockExtStore(s.Repo.ORM()),

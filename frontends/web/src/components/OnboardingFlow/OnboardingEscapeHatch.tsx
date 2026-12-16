@@ -31,6 +31,7 @@ import { logger } from "@/lib/logger";
 import { trackEvent } from "@/lib/analytics";
 import { useAuthStore } from "@/store/authStore";
 import { leaveOnboarding } from "./leaveOnboarding";
+import { describeOnboardingFailure } from "./onboardingErrors";
 import { projectsHref, settingsPath } from "@/lib/paths";
 
 export function OnboardingEscapeHatch({ className }: { className?: string }) {
@@ -52,7 +53,7 @@ export function OnboardingEscapeHatch({ className }: { className?: string }) {
       await leaveOnboarding("signed_out", navigate);
     } catch (err) {
       logger.warn("[OnboardingEscapeHatch] sign out failed", err);
-      setError(err instanceof Error ? err.message : "Could not sign out");
+      setError(describeOnboardingFailure(err, "Couldn't sign out. Try again."));
       setIsSigningOut(false);
     }
   };

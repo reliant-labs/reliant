@@ -235,11 +235,21 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 	userContent, systemMessages, hasUserContent := splitSeedMessages(spec.Messages)
 	seed := seedContent{userContent: userContent, systemMessages: systemMessages, hasUserContent: hasUserContent}
 
-	// Explicit workflow starts need no fabricated user turn. Interactive chat
-	// starts still require user content, even when they name a workflow.
+	// Require at least one user message or attachments. Explicit workflow
+	// starts need no fabricated user turn; interactive chat starts still
+	// require user content, even when they name a workflow. A run of a
+	// published workflow version (Reliant Engine) is seeded by its inputs
+	// alone: Engine's StartRun carries no message, and with none there is
+	// nothing to title.
 	workflowStart := ev.Kind == core.TriggerEventKindAgentStartRun && spec.Workflow != ""
-	if !hasUserContent && len(spec.Attachments) == 0 && !workflowStart {
-		return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
+	if !hasUserContent && len(spec.Attachments) == 0 {
+		published := db.IsPublishedPin(spec.CatalogPin)
+		if !workflowStart && !published {
+			return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
+		}
+		if published {
+			spec.GenerateTitle = false
+		}
 	}
 
 	if spec.NoMachine && spec.DaemonID != "" {
@@ -332,6 +342,15 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	if err != nil {
 		return nil, projectLookupError(err)
 	}
+	if project.SystemGeneralChat != spec.GeneralChat {
+		return nil, &ValidationError{Reason: "general conversation backing projects are reserved for general chats"}
+	}
+	if spec.GeneralChat && (ev.Kind != core.TriggerEventKindChatStart || !project.NoCheckout || !spec.NoMachine || spec.DaemonID != "" || spec.MachinePool != nil || spec.AppName != nil || spec.ProjectGroupID != nil || spec.EndUserID != nil || spec.OnChatCreated != nil || spec.WorktreeID != nil) {
+		return nil, &ValidationError{Reason: "general conversations cannot use a project context or machine"}
+	}
+	if (spec.Workflow == "builtin://conversation") != spec.GeneralChat {
+		return nil, &ValidationError{Reason: "builtin://conversation is reserved for general chats"}
+	}
 	orgID, err := chatOrg(spec, project)
 	if err != nil {
 		return nil, err
@@ -339,6 +358,9 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 
 	// Resolve workflow - use user's default if not specified
 	workflowName := l.ResolveDefaultWorkflow(ctx, userID, spec.Workflow)
+	if (workflowName == "builtin://conversation") != spec.GeneralChat {
+		return nil, &ValidationError{Reason: "builtin://conversation is reserved for general chats"}
+	}
 	now := time.Now().UTC()
 
 	// Prepare title
@@ -349,17 +371,19 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 
 	// Create chat object (not yet persisted) - model/temperature/max_tokens are workflow input params, not stored on chat
 	chat := &db.Chat{
-		ID:        chatID,
-		UserID:    userID,
-		Title:     title,
-		ProjectID: spec.ProjectID,
-		OrgID:     orgID,
-		AppName:   spec.AppName,
+		GeneralChat: spec.GeneralChat,
+		ID:          chatID,
+		UserID:      userID,
+		Title:       title,
+		ProjectID:   spec.ProjectID,
+		OrgID:       orgID,
+		AppName:     spec.AppName,
 		// The group the chat was started on, for display only.
 		ProjectGroupID: spec.ProjectGroupID,
 		// The Engine end user the chat is started for; its runs inherit it
 		// on insert (workflows_inherit_chat_org).
 		EndUserID:    spec.EndUserID,
+		EngineAppID:  spec.EngineAppID,
 		WorkflowName: &workflowName,
 		State:        db.ChatStateIdle,
 		// Who started it decides whether it is a conversation (the chat
@@ -428,7 +452,9 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	// Explicit attended runs (CLI and Run now) use the same immutable
 	// snapshot for admission, their recorded provenance, and execution.
 	// An ordinary chat's selection and continuation semantics are unchanged.
-	if ev.Kind == core.TriggerEventKindCLIRun || ev.Kind == core.TriggerEventKindManualRun {
+	// A launch already pinned to a published workflow version
+	// (db.PublishedCatalogPin) keeps that version: it IS the definition.
+	if (ev.Kind == core.TriggerEventKindCLIRun || ev.Kind == core.TriggerEventKindManualRun) && !db.IsPublishedPin(spec.CatalogPin) {
 		pin, definition, err := l.pinAttendedDefinition(ctx, chat, workflowName)
 		if err != nil {
 			return nil, err
@@ -832,6 +858,9 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 	// it would run. A pending chat has produced nothing, so its workflow can
 	// still change; this is the one place the system allows it.
 	workflowName, _, _ := effectiveStart(chat, spec)
+	if project.SystemGeneralChat || chat.GeneralChat || workflowName == "builtin://conversation" {
+		return nil, &ValidationError{Reason: "general conversations cannot be started as pending branches"}
+	}
 	// The chat as this start leaves it: a daemon named at the first send pins
 	// it and ends no-machine. Every admission read below is scoped by it, so
 	// the tree, the presets and the input schema all come from that machine.

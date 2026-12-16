@@ -6,6 +6,7 @@ package tool_call
 import (
 	"context"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -20,8 +21,10 @@ type Repository interface {
 	GetToolCall(ctx context.Context, id string) (*db.ToolCall, error)
 	ListToolCallsByIDs(ctx context.Context, toolCallIDs []string) ([]*db.ToolCall, error)
 	UpsertToolCall(ctx context.Context, call *db.ToolCall) error
-	EmitToolCallCancelledUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error
-	EmitToolCallBackgroundedUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error
+	// CreateChatUpdate is where the cancelled and backgrounded status
+	// updates go (db.EmitToolCallCancelledUpdate,
+	// db.EmitToolCallBackgroundedUpdate).
+	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 }
 
 // WorkflowLoader reads one workflow row by id. store.WorkflowExtStore

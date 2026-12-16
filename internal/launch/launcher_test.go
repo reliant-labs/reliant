@@ -538,6 +538,21 @@ func TestLaunchValidationKinds(t *testing.T) {
 		require.ErrorAs(t, err, &validationErr)
 		assert.Contains(t, validationErr.Reason, "at least one user message")
 	})
+
+	// Only a run of a published workflow version (Reliant Engine) starts on
+	// its inputs alone; any other pinned launch still needs something to say.
+	t.Run("a seedless launch pinned to a project catalog is refused", func(t *testing.T) {
+		_, err := launcher.Launch(ctx, chatStartEvent(), Spec{
+			OwnerUserID: launchTestUserID,
+			ProjectID:   projectID,
+			Workflow:    "builtin://agent",
+			Params:      mockModelParams(t),
+			CatalogPin:  "catalog-snapshot-1",
+		})
+		var validationErr *ValidationError
+		require.ErrorAs(t, err, &validationErr)
+		assert.Contains(t, validationErr.Reason, "at least one user message")
+	})
 }
 
 // pendingBranch seeds what BranchChat leaves behind: a chat whose root run is
@@ -939,6 +954,23 @@ func TestLaunchPinsSpecDaemonOnPendingChat(t *testing.T) {
 
 	_, input := starter.rootRun(t)
 	assert.Equal(t, "daemon-pinned", input.Inputs["session_daemon_id"])
+}
+
+func TestLaunchUsesExistingPinOnPendingChat(t *testing.T) {
+	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
+	starter := &fakeStarter{}
+	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	chatID := pendingBranch(t, repo, ctx, projectID, mainWorktreeID)
+	chosen := "daemon-pinned"
+	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), chatID, &chosen))
+
+	_, err := launcher.Launch(ctx, Event{Kind: core.TriggerEventKindChatStart, DedupeKey: chatID}, Spec{
+		OwnerUserID: launchTestUserID, ChatID: chatID, Workflow: "builtin://agent",
+		Params: mockModelParams(t), Messages: userSeed("go"),
+	})
+	require.NoError(t, err)
+	_, input := starter.rootRun(t)
+	assert.Equal(t, chosen, input.Inputs["session_daemon_id"])
 }
 
 // M4: the event row is inserted before the chat, so for two concurrent

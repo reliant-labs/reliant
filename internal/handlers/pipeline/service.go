@@ -33,8 +33,6 @@ type Store interface {
 	SetPipelineRepoMode(ctx context.Context, id string, version int64, mode core.PipelineRepoMode) (*core.PipelineRepo, error)
 
 	CountPRPipelinesByState(ctx context.Context, repoID string) ([]core.PRPipelineStateCount, error)
-	LatestQueueBatches(ctx context.Context, repoID string, limit int) ([]*core.QueueBatch, error)
-	LatestMainHealth(ctx context.Context, repoID string) (*core.MainHealthRecord, error)
 	ListActiveQueueEntries(ctx context.Context, repoID string) ([]*core.QueueEntryListing, error)
 	CurrentQueueBatch(ctx context.Context, repoID string) (*core.QueueBatch, error)
 }
@@ -61,6 +59,9 @@ type Deps struct {
 	Pipeline *configv1.PipelineConfig
 	// Store is the pipeline store layer, the projects and the access grants.
 	Store Store
+	// Queue is the merge queue's tables: the latest batches and main's
+	// health GetPipelineState reads.
+	Queue PipelineQueueExtStore
 	// Grants lists and revokes the caller's pipeline capability grants
 	// (internal/pipeline/grants). Without it those rpcs are Unavailable.
 	//
@@ -83,6 +84,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Store == nil {
 		return fmt.Errorf("pipeline: Deps.Store is required")
+	}
+	if d.Queue == nil {
+		return fmt.Errorf("pipeline: Deps.Queue is required")
 	}
 	return nil
 }

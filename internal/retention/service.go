@@ -1,0 +1,428 @@
+// yours: scaffolded once, never touched again — forge will not overwrite this file
+
+// Package retention is the worker's hourly retention passes over the tables
+// that only ever grew: ledger retention (chat_updates, step_executions and
+// node_observations; prod reliant-pg, 2026-11-10: chat_updates 10 GB,
+// step_executions 8.8 GB, zero deletes) and run retention (Reliant Engine's
+// run_event_log and run_start_idempotency_keys). Each pass works in small
+// batches, each its own statement on the pool, paced by a Pause, so no lock or
+// snapshot is held for longer than a batch and the WAL is written a little at
+// a time. Every replica runs it; the work is idempotent and a batch another
+// replica holds is skipped.
+//
+// What is kept, and why each reader still reads what it did, is the section
+// comment of each store query: store.CompactChatUpdates, store.PruneRunSteps,
+// store.PruneRunObservations, store.RunLogRetentionPage and
+// store.PruneRunStartKeys.
+//
+// It is deliberately not observed by the generated decorator: the worker's
+// loops (internal/app LedgerRetention and RunRetention) wrap each pass in a
+// root span and log its outcome, and a pass a shutdown cancels is not an
+// error to log.
+//
+// forge:no-observe
+package retention
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/reliant-labs/forge/pkg/orm"
+)
+
+const (
+	// chatCompactionBatch is the most chat updates one compaction batch
+	// covers: three short statements (read, raise the watermark, delete).
+	chatCompactionBatch = 1000
+	// chatCompactionPage is how many due chats one lookup returns.
+	chatCompactionPage = 100
+	// stepPruneBatch is the most step rows one delete takes. Smaller than the
+	// chat batch: a step's output is out of line, so each row's delete also
+	// frees its TOAST chunks.
+	stepPruneBatch = 500
+	// stepRetentionPage is how many root runs one lookup returns.
+	stepRetentionPage = 100
+	// stepRetentionCursorName is the step prune's ledger_retention_cursors row.
+	stepRetentionCursorName = "step_executions"
+	// observationPruneBatch is the most node observations one delete takes.
+	// A row is small (8 KiB at its cap), so the batch is the step batch's.
+	observationPruneBatch = 500
+	// observationRetentionCursorName is the observation prune's
+	// ledger_retention_cursors row.
+	observationRetentionCursorName = "node_observations"
+)
+
+// Pause is the pause between two batches of a pass, so a large backlog (the
+// first pass on prod deletes millions of rows) is paced rather than run flat
+// out against the primary and its replica.
+type Pause time.Duration
+
+func (p Pause) wait(ctx context.Context) error {
+	if p <= 0 {
+		return ctx.Err()
+	}
+	t := time.NewTimer(time.Duration(p))
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// RunBatches sizes a run retention pass's statements. The zero value is the
+// production sizes (defaultRunBatches); a test shrinks them to make a backlog
+// span several batches.
+type RunBatches struct {
+	// LogPage is how many runs one judgment statement reads.
+	LogPage int
+	// LogRows is the most run_event_log rows one delete takes.
+	LogRows int
+	// StartKeys is the most run_start_idempotency_keys one delete takes.
+	StartKeys int
+}
+
+// defaultRunBatches is what a pass uses for each size left at 0. A log row is
+// small (ids, statuses, a jsonb payload with no content), so a delete batch is
+// the chat compaction batch's.
+var defaultRunBatches = RunBatches{LogPage: 500, LogRows: 1000, StartKeys: 1000}
+
+func (b RunBatches) orDefault() RunBatches {
+	if b.LogPage <= 0 {
+		b.LogPage = defaultRunBatches.LogPage
+	}
+	if b.LogRows <= 0 {
+		b.LogRows = defaultRunBatches.LogRows
+	}
+	if b.StartKeys <= 0 {
+		b.StartKeys = defaultRunBatches.StartKeys
+	}
+	return b
+}
+
+// ChatCompactionResult is what one CompactChatUpdates pass did.
+type ChatCompactionResult struct {
+	// Chats is how many chats it compacted.
+	Chats int
+	// Examined is how many aged updates it covered, Deleted how many of
+	// those it deleted.
+	Examined int64
+	Deleted  int64
+}
+
+// StepRetentionResult is what one PruneStepExecutions or
+// PruneNodeObservations pass did.
+type StepRetentionResult struct {
+	// Runs is how many root runs it visited (new and deferred), Deferred how
+	// many of them still hold a workflow that is not prunable yet, and
+	// Deleted how many rows it deleted.
+	Runs     int
+	Deferred int
+	Deleted  int64
+}
+
+// RunLogRetentionResult is what one PruneRunEventLogs pass did.
+type RunLogRetentionResult struct {
+	// Runs is how many runs' logs it deleted (in whole, or up to an event
+	// appended after it judged them), Deleted how many rows.
+	Runs    int
+	Deleted int64
+}
+
+// Deps is the generated stores a pass reads and deletes through.
+type Deps struct {
+	ChatUpdates  ChatUpdates
+	Steps        Steps
+	Observations Observations
+	Cursors      Cursors
+	RunLogs      RunLogs
+	StartKeys    StartKeys
+}
+
+//forge:contract
+type service struct {
+	deps Deps
+}
+
+// New returns the retention passes over deps.
+//
+// forge:constructor
+func New(deps Deps) (Service, error) {
+	if deps.ChatUpdates == nil || deps.Steps == nil || deps.Observations == nil || deps.Cursors == nil || deps.RunLogs == nil || deps.StartKeys == nil {
+		return nil, fmt.Errorf("retention: all dependencies are required")
+	}
+	return &service{deps: deps}, nil
+}
+
+// CompactChatUpdates compacts every chat's updates written before cutoff
+// (store.CompactChatUpdates) and returns what it did, also on error.
+func (s *service) CompactChatUpdates(ctx context.Context, cutoff time.Time, pause Pause) (ChatCompactionResult, error) {
+	var res ChatCompactionResult
+	ctx = orm.Detached(ctx)
+	after := ""
+	for {
+		due, err := s.deps.ChatUpdates.ChatsDueForCompaction(ctx, cutoff, after, chatCompactionPage)
+		if err != nil {
+			return res, err
+		}
+		for _, chat := range due {
+			through := chat.Done
+			for {
+				if err := ctx.Err(); err != nil {
+					return res, err
+				}
+				batch, err := s.deps.ChatUpdates.CompactChatUpdates(ctx, chat.ChatID, through, cutoff, chatCompactionBatch)
+				res.Examined += int64(batch.Examined)
+				res.Deleted += batch.Deleted
+				if err != nil {
+					return res, fmt.Errorf("compact chat %s: %w", chat.ChatID, err)
+				}
+				through = batch.Through
+				if batch.Done {
+					break
+				}
+				if err := pause.wait(ctx); err != nil {
+					return res, err
+				}
+			}
+			res.Chats++
+			after = chat.ChatID
+			if err := pause.wait(ctx); err != nil {
+				return res, err
+			}
+		}
+		if len(due) < chatCompactionPage {
+			return res, nil
+		}
+	}
+}
+
+// PruneStepExecutions deletes the internal steps of every root run that
+// completed or was cancelled before cutoff (store.PruneRunSteps): first the
+// runs an earlier pass deferred, then the new ones after the cursor. It
+// returns what it did, also on error. A run is recorded — deferred or done —
+// before the cursor passes it, so an error or a stop retries it.
+func (s *service) PruneStepExecutions(ctx context.Context, cutoff time.Time, pause Pause) (StepRetentionResult, error) {
+	return s.pruneRuns(ctx, cutoff, pause, stepRetentionCursorName, s.deps.Steps.DeferredStepRetentionRoots, s.pruneRunSteps)
+}
+
+// PruneNodeObservations deletes what the observe: blocks of every root run
+// that completed or was cancelled before cutoff recorded
+// (store.PruneRunObservations): first the runs an earlier pass deferred, then
+// the new ones after its own cursor. The same walk and judgment as
+// PruneStepExecutions, on its own retention period (worker config
+// node_observation_retention). It returns what it did, also on error.
+func (s *service) PruneNodeObservations(ctx context.Context, cutoff time.Time, pause Pause) (StepRetentionResult, error) {
+	return s.pruneRuns(ctx, cutoff, pause, observationRetentionCursorName, s.deps.Observations.DeferredObservationRetentionRoots, s.pruneRunObservations)
+}
+
+// pruneRuns is a root-run prune's walk: the runs deferred reads (an earlier
+// pass left them for later), then the finished root runs after the cursor
+// row named cursor, each pruned by prune and recorded before the cursor
+// passes it.
+func (s *service) pruneRuns(
+	ctx context.Context, cutoff time.Time, pause Pause, cursor string,
+	deferred func(ctx context.Context, afterID string, limit int) ([]string, error),
+	prune func(ctx context.Context, rootID string, cutoff time.Time, pause Pause, res *StepRetentionResult) error,
+) (StepRetentionResult, error) {
+	var res StepRetentionResult
+	ctx = orm.Detached(ctx)
+
+	after := ""
+	for {
+		roots, err := deferred(ctx, after, stepRetentionPage)
+		if err != nil {
+			return res, err
+		}
+		for _, root := range roots {
+			if err := prune(ctx, root, cutoff, pause, &res); err != nil {
+				return res, err
+			}
+			after = root
+		}
+		if len(roots) < stepRetentionPage {
+			break
+		}
+	}
+
+	at, id, err := s.deps.Cursors.ReadLedgerRetentionCursor(ctx, cursor)
+	if err != nil {
+		return res, err
+	}
+	for {
+		roots, err := s.deps.Steps.StepRetentionRoots(ctx, cutoff, at, id, stepRetentionPage)
+		if err != nil {
+			return res, err
+		}
+		for _, root := range roots {
+			if err := prune(ctx, root.ID, cutoff, pause, &res); err != nil {
+				return res, err
+			}
+			if err := s.deps.Cursors.AdvanceLedgerRetentionCursor(ctx, cursor, root.CompletedAt, root.ID); err != nil {
+				return res, err
+			}
+			at, id = root.CompletedAt, root.ID
+		}
+		if len(roots) < stepRetentionPage {
+			return res, nil
+		}
+	}
+}
+
+// pruneRunSteps prunes one root run's tree until none of its prunable steps
+// is left, then records it deferred (part of the tree is not prunable yet) or
+// done.
+func (s *service) pruneRunSteps(ctx context.Context, rootID string, cutoff time.Time, pause Pause, res *StepRetentionResult) error {
+	steps := s.deps.Steps
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		n, err := steps.PruneRunSteps(ctx, rootID, cutoff, stepPruneBatch)
+		res.Deleted += n
+		if err != nil {
+			return fmt.Errorf("prune run %s: %w", rootID, err)
+		}
+		if n < stepPruneBatch {
+			left, err := steps.RunStepsLeft(ctx, rootID, cutoff)
+			if err != nil {
+				return fmt.Errorf("prune run %s: %w", rootID, err)
+			}
+			if !left {
+				break
+			}
+		}
+		if err := pause.wait(ctx); err != nil {
+			return err
+		}
+	}
+	pending, err := steps.RunHasUnprunableWorkflows(ctx, rootID, cutoff)
+	if err != nil {
+		return fmt.Errorf("prune run %s: %w", rootID, err)
+	}
+	res.Runs++
+	if pending {
+		res.Deferred++
+		return steps.DeferStepRetentionRoot(ctx, rootID)
+	}
+	return steps.ClearStepRetentionRoot(ctx, rootID)
+}
+
+// pruneRunObservations prunes one root run's tree until none of its prunable
+// observations is left, then records it deferred (part of the tree is not
+// prunable yet) or done.
+func (s *service) pruneRunObservations(ctx context.Context, rootID string, cutoff time.Time, pause Pause, res *StepRetentionResult) error {
+	obs := s.deps.Observations
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		n, err := obs.PruneRunObservations(ctx, rootID, cutoff, observationPruneBatch)
+		res.Deleted += n
+		if err != nil {
+			return fmt.Errorf("prune run %s observations: %w", rootID, err)
+		}
+		if n < observationPruneBatch {
+			left, err := obs.RunObservationsLeft(ctx, rootID, cutoff)
+			if err != nil {
+				return fmt.Errorf("prune run %s observations: %w", rootID, err)
+			}
+			if !left {
+				break
+			}
+		}
+		if err := pause.wait(ctx); err != nil {
+			return err
+		}
+	}
+	pending, err := s.deps.Steps.RunHasUnprunableWorkflows(ctx, rootID, cutoff)
+	if err != nil {
+		return fmt.Errorf("prune run %s observations: %w", rootID, err)
+	}
+	res.Runs++
+	if pending {
+		res.Deferred++
+		return obs.DeferObservationRetentionRoot(ctx, rootID)
+	}
+	return obs.ClearObservationRetentionRoot(ctx, rootID)
+}
+
+// PruneRunEventLogs deletes the event log of every root run that stopped for
+// good (completed, failed or cancelled) before cutoff and has had no event
+// since (store.RunLogRetentionPage), keeping each run's counter row. It walks
+// every run with a counter in run_id order, one page a statement, and returns
+// what it did, also on error. It records nothing: a run whose log is gone is
+// no longer due, and one left part-way (an error, a stop) still is.
+func (s *service) PruneRunEventLogs(ctx context.Context, cutoff time.Time, batches RunBatches, pause Pause) (RunLogRetentionResult, error) {
+	var res RunLogRetentionResult
+	ctx = orm.Detached(ctx)
+	b := batches.orDefault()
+	after := ""
+	for {
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
+		page, err := s.deps.RunLogs.RunLogRetentionPage(ctx, cutoff, after, b.LogPage)
+		if err != nil {
+			return res, err
+		}
+		for _, run := range page {
+			after = run.RunID
+			if !run.Due {
+				continue
+			}
+			for {
+				if err := ctx.Err(); err != nil {
+					return res, err
+				}
+				n, err := s.deps.RunLogs.PruneRunEventLog(ctx, run.RunID, run.ThroughSeq, b.LogRows)
+				res.Deleted += n
+				if err != nil {
+					return res, err
+				}
+				if n < int64(b.LogRows) {
+					break
+				}
+				if err := pause.wait(ctx); err != nil {
+					return res, err
+				}
+			}
+			res.Runs++
+			if err := pause.wait(ctx); err != nil {
+				return res, err
+			}
+		}
+		if len(page) < b.LogPage {
+			return res, nil
+		}
+	}
+}
+
+// PruneRunStartKeys deletes every run-start idempotency key whose window
+// ended at or before cutoff and that no start leases at now
+// (store.PruneRunStartKeys), a batch at a time, and returns how many it
+// deleted, also on error. A key past its window is already dead to a claim,
+// which rebinds it, so deleting it changes no answer.
+func (s *service) PruneRunStartKeys(ctx context.Context, cutoff, now time.Time, batches RunBatches, pause Pause) (int64, error) {
+	var deleted int64
+	ctx = orm.Detached(ctx)
+	b := batches.orDefault()
+	for {
+		if err := ctx.Err(); err != nil {
+			return deleted, err
+		}
+		n, err := s.deps.StartKeys.PruneRunStartKeys(ctx, cutoff, now, b.StartKeys)
+		deleted += n
+		if err != nil {
+			return deleted, err
+		}
+		if n < int64(b.StartKeys) {
+			return deleted, nil
+		}
+		if err := pause.wait(ctx); err != nil {
+			return deleted, err
+		}
+	}
+}

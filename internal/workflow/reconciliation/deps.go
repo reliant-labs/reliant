@@ -17,6 +17,7 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
@@ -177,7 +178,8 @@ type ReconcilerStore interface {
 
 	// The tool-call rows stranded spawns and backgrounded processes close.
 	UpsertToolCallResult(ctx context.Context, chatID string, result *db.ToolCallResult) error
-	EmitToolCallUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error
+	// CreateChatUpdate is where their status updates go (db.EmitToolCallUpdate).
+	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 
 	// GetToolCall is called through db.ToolCallStatusStore. Chat transitions
 	// and workflow errors use these roles; message notes use Deps.Messages.

@@ -68,7 +68,27 @@ whose sha512 names other bytes. `release-prebuild.sh publish` stores each
 versioned object with its sha256 as metadata and checks every key before its
 first upload: a key holding the same bytes (a re-run that reused the prebuild)
 is skipped, and a key holding other bytes (a rebuild of a published version)
-refuses the publish with nothing uploaded. Recover by cutting a new version.
+refuses the publish with nothing uploaded. A retry never hits that: each
+platform job saves its build as a run artifact before "Upload to R2", and a
+later attempt of the run (rc-train re-runs a failed platform job at 75m, 3h
+and 8h) publishes that saved build instead of rebuilding, so its keys already
+on R2 are the same bytes and the rest of the platform ships. Only a rebuild
+outside that path (a new run of a published version) is refused: cut a new
+version.
+
+The lookup of the saved build (`release-prebuild.sh earlier`, one GitHub API
+call) is retried 4 times, 5s, 15s and 45s apart, so one failed call does not
+cost the platform a retry window. A lookup that answers "nothing saved" is not
+retried. One that never answers prints `lookup=failed` and the job rebuilds
+rather than wait hours for the next retry. Its save is then refused if an
+earlier attempt did save a build (artifact names are unique in a run), so the
+saved build is never replaced. "Upload to R2" gets `SAVED_BUILD_LOOKUP=failed`
+and publishes only what R2 lacks: a key already holding other bytes stays as it
+is if no update feed references it (a `.deb`), and refuses the whole publish,
+nothing uploaded, if a feed references it or the file its blockmap maps. A feed
+must never name bytes other than the ones R2 serves, so that error says the
+saved build could not be fetched; the next attempt whose lookup succeeds
+publishes it.
 `cli/<tag>/*` is already never overwritten (`release-cli.sh`).
 
 ## The Cloudflare side: `scripts/downloads-cdn.sh`

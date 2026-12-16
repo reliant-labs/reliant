@@ -255,6 +255,10 @@ type daemonConnection struct {
 	// state worker touches them.
 	lastHealth    db.MachineHealth
 	healthWritten bool
+	// Restart bookkeeping (see recordUpgrade): the restart last stored on
+	// the lease, and whether anything was, so a change alone is written.
+	lastUpgrade    db.DaemonUpgrade
+	upgradeWritten bool
 
 	// Disk report bookkeeping (see recordDiskReport). lastDiskSig is the
 	// material signature last stored, lastDiskWrite when, and lastDiskUrgent
@@ -540,7 +544,7 @@ func (s *Service) teardownConnection(conn *daemonConnection, reason string) {
 	if removed {
 		s.notifyDisconnected(userID, daemonID)
 		if s.deps.StatePublisher != nil {
-			s.deps.StatePublisher.Disconnected(daemonID, userID, daemonType)
+			s.deps.StatePublisher.Disconnected(context.Background(), daemonID, userID, daemonType)
 		}
 		// Only when this connection still held the slot: one superseded in
 		// this process leaves the lease to its successor, which wrote its

@@ -32,6 +32,7 @@ import Mono from "@/components/forge-ui/mono";
 import { ConsolePageHeader } from "../Console/severalSectionContext";
 import { useDoraMetrics, useObservabilityOrg } from "@/hooks/observability-queries";
 import { cn } from "@/lib/utils";
+import type { DeliveryScope } from "@/services/controlPlane/observability/deliveryTypes";
 
 import { formatPerDay, formatSpan } from "../Observability/deliveryScope";
 import { ENV_ALL } from "../Console/envScope";
@@ -406,9 +407,16 @@ function DeliveryFacts({ project, env, scopedEnv }: { project: string; env: stri
     () => (org.orgId ? { orgId: org.orgId, projectId: project, envIds: env === ENV_ALL || !scopedEnv ? [] : [scopedEnv.id] } : null),
     [org.orgId, project, env, scopedEnv]
   );
+  return <DeliveryFactsOf scope={scope} where={env === ENV_ALL ? "all environments" : env} loading={org.isLoading} />;
+}
+
+/**
+ * The DORA facts of a delivery scope: one project's (above), or several
+ * apps' at once (DeliveryScope.projectIds: the blended Releases page).
+ */
+export function DeliveryFactsOf({ scope, where, loading = false }: { scope: DeliveryScope | null; where: string; loading?: boolean }) {
   const dora = useDoraMetrics(scope, DORA_DAYS, 24);
-  const where = env === ENV_ALL ? "all environments" : env;
-  if (dora.isLoading || org.isLoading) {
+  if (dora.isLoading || loading) {
     return (
       <span className="inline-flex h-4 w-80 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" aria-label="Loading delivery figures" data-testid="releases-dora-loading" />
     );
@@ -465,20 +473,27 @@ function relationText(cell: PipelineCell): { text: string; warn: boolean } {
   }
 }
 
-function Pipeline({
+/**
+ * What is live where: a cell per long-lived environment. `bare` draws the
+ * cells without their frame, for a row of a larger card (the blended
+ * Releases page's row per app).
+ */
+export function Pipeline({
   model,
   env,
   releaseHref,
+  bare = false,
 }: {
   model: ReleaseModel;
   env: string;
   releaseHref: ReleasesListProps["releaseHref"];
+  bare?: boolean;
 }) {
   if (model.pipeline.length === 0 && model.previews.length === 0) return null;
   const previewSelected = model.previews.some((candidate) => candidate.name === env);
   return (
     <div
-      className="grid overflow-hidden rounded-lg border border-border bg-surface"
+      className={cn("grid", !bare && "overflow-hidden rounded-lg border border-border bg-surface")}
       style={{ gridTemplateColumns: `repeat(${model.pipeline.length + (model.previews.length ? 1 : 0)}, minmax(0, 1fr))` }}
       data-testid="releases-pipeline"
     >
@@ -547,7 +562,7 @@ function PipelineCellFrame({ first, selected, testId, children }: { first: boole
   );
 }
 
-function PipelineSkeleton() {
+export function PipelineSkeleton() {
   return (
     <div className="grid grid-cols-4 overflow-hidden rounded-lg border border-border bg-surface" aria-hidden="true" data-testid="releases-pipeline-loading">
       {[0, 1, 2, 3].map((i) => (
