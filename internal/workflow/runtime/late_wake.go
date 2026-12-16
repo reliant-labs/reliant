@@ -225,6 +225,8 @@ func absorbPendingWakes(ctx workflow.Context, tracker *ChildWorkflowTracker) {
 		if !ch.ReceiveAsync(&sig) {
 			return
 		}
+		// A successor carries the root context, so the newest session.
+		runSessionFrom(ctx).offer(ctx, sig.UserJWT)
 		if sig.Thread != "" {
 			tracker.recordThreadWake(sig)
 		}

@@ -47,6 +47,9 @@ const (
 	// ConnectionServiceCreateApiKeyConnectionProcedure is the fully-qualified name of the
 	// ConnectionService's CreateApiKeyConnection RPC.
 	ConnectionServiceCreateApiKeyConnectionProcedure = "/reliant.v1.ConnectionService/CreateApiKeyConnection"
+	// ConnectionServiceCreateReliantTokenConnectionProcedure is the fully-qualified name of the
+	// ConnectionService's CreateReliantTokenConnection RPC.
+	ConnectionServiceCreateReliantTokenConnectionProcedure = "/reliant.v1.ConnectionService/CreateReliantTokenConnection"
 	// ConnectionServiceStartOAuthProcedure is the fully-qualified name of the ConnectionService's
 	// StartOAuth RPC.
 	ConnectionServiceStartOAuthProcedure = "/reliant.v1.ConnectionService/StartOAuth"
@@ -108,6 +111,19 @@ type ConnectionServiceClient interface {
 	GetConnection(context.Context, *connect.Request[v1.GetConnectionRequest]) (*connect.Response[v1.GetConnectionResponse], error)
 	// CreateApiKeyConnection saves a pasted API key or basic credential.
 	CreateApiKeyConnection(context.Context, *connect.Request[v1.CreateApiKeyConnectionRequest]) (*connect.Response[v1.CreateApiKeyConnectionResponse], error)
+	// CreateReliantTokenConnection connects an integration whose credential is
+	// a Reliant access token (its manifest's api_key.reliant_token: Reliant
+	// Cloud) with nothing pasted. The server mints a token acting as the caller,
+	// in their default organization, with exactly the scopes the manifest
+	// declares (clipped to what they hold there; refused when nothing is left),
+	// seals it as the connection's credential, and revokes it when the
+	// connection is deleted. The token is listed in Settings > Access tokens as
+	// "<integration> connection: <name>", where it can also be revoked. Only a
+	// person signed in to the app may: a CLI login, an access token or a
+	// daemon's credential is refused (PERMISSION_DENIED, reason
+	// person_required). FAILED_PRECONDITION on a deployment without a control
+	// plane, which has no Reliant Cloud token to mint.
+	CreateReliantTokenConnection(context.Context, *connect.Request[v1.CreateReliantTokenConnectionRequest]) (*connect.Response[v1.CreateReliantTokenConnectionResponse], error)
 	// StartOAuth begins an authorization-code flow bound to the caller and
 	// returns the provider URL to send the user to. The provider redirects to
 	// this server's /integrations/oauth/{provider}/callback, which relays the
@@ -221,6 +237,12 @@ func NewConnectionServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(connectionServiceMethods.ByName("CreateApiKeyConnection")),
 			connect.WithClientOptions(opts...),
 		),
+		createReliantTokenConnection: connect.NewClient[v1.CreateReliantTokenConnectionRequest, v1.CreateReliantTokenConnectionResponse](
+			httpClient,
+			baseURL+ConnectionServiceCreateReliantTokenConnectionProcedure,
+			connect.WithSchema(connectionServiceMethods.ByName("CreateReliantTokenConnection")),
+			connect.WithClientOptions(opts...),
+		),
 		startOAuth: connect.NewClient[v1.StartOAuthRequest, v1.StartOAuthResponse](
 			httpClient,
 			baseURL+ConnectionServiceStartOAuthProcedure,
@@ -326,6 +348,7 @@ type connectionServiceClient struct {
 	listConnections              *connect.Client[v1.ListConnectionsRequest, v1.ListConnectionsResponse]
 	getConnection                *connect.Client[v1.GetConnectionRequest, v1.GetConnectionResponse]
 	createApiKeyConnection       *connect.Client[v1.CreateApiKeyConnectionRequest, v1.CreateApiKeyConnectionResponse]
+	createReliantTokenConnection *connect.Client[v1.CreateReliantTokenConnectionRequest, v1.CreateReliantTokenConnectionResponse]
 	startOAuth                   *connect.Client[v1.StartOAuthRequest, v1.StartOAuthResponse]
 	completeOAuth                *connect.Client[v1.CompleteOAuthRequest, v1.CompleteOAuthResponse]
 	testConnection               *connect.Client[v1.TestConnectionRequest, v1.TestConnectionResponse]
@@ -361,6 +384,11 @@ func (c *connectionServiceClient) GetConnection(ctx context.Context, req *connec
 // CreateApiKeyConnection calls reliant.v1.ConnectionService.CreateApiKeyConnection.
 func (c *connectionServiceClient) CreateApiKeyConnection(ctx context.Context, req *connect.Request[v1.CreateApiKeyConnectionRequest]) (*connect.Response[v1.CreateApiKeyConnectionResponse], error) {
 	return c.createApiKeyConnection.CallUnary(ctx, req)
+}
+
+// CreateReliantTokenConnection calls reliant.v1.ConnectionService.CreateReliantTokenConnection.
+func (c *connectionServiceClient) CreateReliantTokenConnection(ctx context.Context, req *connect.Request[v1.CreateReliantTokenConnectionRequest]) (*connect.Response[v1.CreateReliantTokenConnectionResponse], error) {
+	return c.createReliantTokenConnection.CallUnary(ctx, req)
 }
 
 // StartOAuth calls reliant.v1.ConnectionService.StartOAuth.
@@ -452,6 +480,19 @@ type ConnectionServiceHandler interface {
 	GetConnection(context.Context, *connect.Request[v1.GetConnectionRequest]) (*connect.Response[v1.GetConnectionResponse], error)
 	// CreateApiKeyConnection saves a pasted API key or basic credential.
 	CreateApiKeyConnection(context.Context, *connect.Request[v1.CreateApiKeyConnectionRequest]) (*connect.Response[v1.CreateApiKeyConnectionResponse], error)
+	// CreateReliantTokenConnection connects an integration whose credential is
+	// a Reliant access token (its manifest's api_key.reliant_token: Reliant
+	// Cloud) with nothing pasted. The server mints a token acting as the caller,
+	// in their default organization, with exactly the scopes the manifest
+	// declares (clipped to what they hold there; refused when nothing is left),
+	// seals it as the connection's credential, and revokes it when the
+	// connection is deleted. The token is listed in Settings > Access tokens as
+	// "<integration> connection: <name>", where it can also be revoked. Only a
+	// person signed in to the app may: a CLI login, an access token or a
+	// daemon's credential is refused (PERMISSION_DENIED, reason
+	// person_required). FAILED_PRECONDITION on a deployment without a control
+	// plane, which has no Reliant Cloud token to mint.
+	CreateReliantTokenConnection(context.Context, *connect.Request[v1.CreateReliantTokenConnectionRequest]) (*connect.Response[v1.CreateReliantTokenConnectionResponse], error)
 	// StartOAuth begins an authorization-code flow bound to the caller and
 	// returns the provider URL to send the user to. The provider redirects to
 	// this server's /integrations/oauth/{provider}/callback, which relays the
@@ -561,6 +602,12 @@ func NewConnectionServiceHandler(svc ConnectionServiceHandler, opts ...connect.H
 		connect.WithSchema(connectionServiceMethods.ByName("CreateApiKeyConnection")),
 		connect.WithHandlerOptions(opts...),
 	)
+	connectionServiceCreateReliantTokenConnectionHandler := connect.NewUnaryHandler(
+		ConnectionServiceCreateReliantTokenConnectionProcedure,
+		svc.CreateReliantTokenConnection,
+		connect.WithSchema(connectionServiceMethods.ByName("CreateReliantTokenConnection")),
+		connect.WithHandlerOptions(opts...),
+	)
 	connectionServiceStartOAuthHandler := connect.NewUnaryHandler(
 		ConnectionServiceStartOAuthProcedure,
 		svc.StartOAuth,
@@ -667,6 +714,8 @@ func NewConnectionServiceHandler(svc ConnectionServiceHandler, opts ...connect.H
 			connectionServiceGetConnectionHandler.ServeHTTP(w, r)
 		case ConnectionServiceCreateApiKeyConnectionProcedure:
 			connectionServiceCreateApiKeyConnectionHandler.ServeHTTP(w, r)
+		case ConnectionServiceCreateReliantTokenConnectionProcedure:
+			connectionServiceCreateReliantTokenConnectionHandler.ServeHTTP(w, r)
 		case ConnectionServiceStartOAuthProcedure:
 			connectionServiceStartOAuthHandler.ServeHTTP(w, r)
 		case ConnectionServiceCompleteOAuthProcedure:
@@ -720,6 +769,10 @@ func (UnimplementedConnectionServiceHandler) GetConnection(context.Context, *con
 
 func (UnimplementedConnectionServiceHandler) CreateApiKeyConnection(context.Context, *connect.Request[v1.CreateApiKeyConnectionRequest]) (*connect.Response[v1.CreateApiKeyConnectionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ConnectionService.CreateApiKeyConnection is not implemented"))
+}
+
+func (UnimplementedConnectionServiceHandler) CreateReliantTokenConnection(context.Context, *connect.Request[v1.CreateReliantTokenConnectionRequest]) (*connect.Response[v1.CreateReliantTokenConnectionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ConnectionService.CreateReliantTokenConnection is not implemented"))
 }
 
 func (UnimplementedConnectionServiceHandler) StartOAuth(context.Context, *connect.Request[v1.StartOAuthRequest]) (*connect.Response[v1.StartOAuthResponse], error) {

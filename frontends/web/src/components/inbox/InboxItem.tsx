@@ -68,7 +68,7 @@ import { ApprovalActions } from "../Chat/ApprovalActions";
 import { ApprovalBatchConfirm } from "../Chat/ApprovalBatchConfirm";
 import { ApprovalCardView } from "../Chat/ApprovalCardView";
 import { parseApprovalCard, planApprovalBatch, type ApprovalBatchPlan } from "@/lib/approvalCard";
-import { LinkifiedText } from "../Chat/LinkifiedText";
+import { SafeMarkdown } from "../Chat/SafeMarkdown";
 import { SecretRequestCard } from "../Chat/SecretRequestCard";
 import { QuestionPrompt, type QuestionAnswer } from "../Chat/QuestionPrompt";
 import { askUserQuestionItems, isTaskAskUserMetadata } from "../Chat/askUserUtils";
@@ -684,7 +684,7 @@ function rowDetail(item: InboxItemData): { node: ReactNode; title: string } | nu
           node: (
             <>
               <span className="text-muted-foreground">{lead} · </span>
-              <LinkifiedText text={prompt} />
+              <SafeMarkdown text={prompt} inline />
             </>
           ),
           title: prompt ? `${lead}: ${prompt}` : lead,
@@ -698,13 +698,13 @@ function rowDetail(item: InboxItemData): { node: ReactNode; title: string } | nu
           node: (
             <>
               <span className="text-muted-foreground">Not blocking · </span>
-              <LinkifiedText text={prompt} />
+              <SafeMarkdown text={prompt} inline />
             </>
           ),
           title,
         };
       }
-      return prompt ? { node: <LinkifiedText text={prompt} />, title: prompt } : null;
+      return prompt ? { node: <SafeMarkdown text={prompt} inline />, title: prompt } : null;
     }
     case "waitingForMachine": {
       const text = `${machineName(payload.value.daemonName, payload.value.daemonId)} is asleep`;

@@ -26,7 +26,8 @@ import (
 // not delete them. The apps the project OWNS by its stored link
 // (project_hosted_apps: every hosted app belongs to one project) are deleted
 // with it too, named or not. An app another live project of the org holds is
-// kept (projectappdelete), and one another live project owns always is. Whether the person may delete the org's apps is the
+// kept (projectappdelete): one it owns by its link, or one its forge.yaml
+// names, even when this project owns it. Whether the person may delete the org's apps is the
 // control plane's decision; one who may not still deletes the project, and
 // the app is reported as needing an admin.
 

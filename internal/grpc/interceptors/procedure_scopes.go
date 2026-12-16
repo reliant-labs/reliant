@@ -198,6 +198,7 @@ var procedureScopes = map[string]fat.Scope{
 	// reliant.v1.ConnectionService
 	reliantv1connect.ConnectionServiceCompleteOAuthProcedure:                fat.ScopeReliantAPI,
 	reliantv1connect.ConnectionServiceCreateApiKeyConnectionProcedure:       fat.ScopeReliantAPI,
+	reliantv1connect.ConnectionServiceCreateReliantTokenConnectionProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.ConnectionServiceDecideConnectionGrantRequestProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.ConnectionServiceDeleteConnectionProcedure:             fat.ScopeReliantAPI,
 	reliantv1connect.ConnectionServiceGetConnectionProcedure:                fat.ScopeReliantAPI,

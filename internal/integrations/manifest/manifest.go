@@ -324,6 +324,9 @@ func Validate(m *reliantv1.IntegrationManifest, trust Trust) error {
 	if err := validateMcpOAuth(m, trust); err != nil {
 		return err
 	}
+	if err := validateReliantToken(conn, trust); err != nil {
+		return err
+	}
 	if err := validateTriggers(m); err != nil {
 		return err
 	}
