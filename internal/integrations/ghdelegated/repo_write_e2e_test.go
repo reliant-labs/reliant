@@ -25,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/netguard/netguardtest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -50,7 +51,7 @@ func (e *env) launchedByActivation(run, userID, repository string) {
 		Params: map[string]any{"repository": repository}, ActingIdentity: core.ActingIdentityApp,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	created, err := e.repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.WithRepo(e.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), TriggerID: &trigger, UserID: userID, Kind: core.TriggerEventKindSchedule,
 		DedupeKey: run, OccurredAt: now, Outcome: core.TriggerEventLaunched, ChatID: &run,
 	})

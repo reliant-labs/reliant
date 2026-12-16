@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
@@ -340,7 +341,7 @@ func TestPinnedRunKeepsItsVersion(t *testing.T) {
 	// Run start's admission: the root and the child it runs resolve and
 	// validate against v1, with no project catalog and no account workflows.
 	scope := launch.Scope{UserID: userA, ProjectID: storetest.SeedProjectID, CatalogPin: pinned.CatalogPin}
-	if _, err := launch.ResolveValidatedRunWorkflowOn(ctx, f.env.Repo, scope, pinned.RootRef); err != nil {
+	if _, err := launch.ResolveValidatedRunWorkflowOn(ctx, rowreads.WithRepo(f.env.Repo), scope, pinned.RootRef); err != nil {
 		t.Fatalf("admission of the pinned version: %v", err)
 	}
 	childWf, err := workflowsource.Resolve(ctx, f.env.Repo, workflowsource.Options{UserID: userA, ProjectID: storetest.SeedProjectID, CatalogPin: pinned.CatalogPin}, "classify")
