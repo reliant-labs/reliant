@@ -84,6 +84,9 @@ type SaveResult struct {
 // ErrConflict is a save at a revision that is no longer the stored one.
 var ErrConflict = errors.New("activation carry: the revision moved")
 
+// ErrNoStore is an activity on a worker built without the carry's Store.
+var ErrNoStore = errors.New("activation carry: this worker has no carry store")
+
 // Stored is an activation's stored carry; Revision 0 is none.
 type Stored struct {
 	Value        map[string]any
@@ -120,7 +123,9 @@ type Store interface {
 
 // Deps is what the activities read and write through.
 type Deps struct {
-	// Store is the carry's persistence (pgcarry over the database).
+	// Store is the carry's persistence (pgcarry over the database). Nil
+	// fails each activity with ErrNoStore; the worker always sets it.
+	// forge:optional-dep
 	Store Store
 }
 
@@ -135,6 +140,9 @@ func New(d Deps) Service { return &activities{deps: d} }
 // Snapshot is the ActivationCarrySnapshot activity: what the run of
 // in.CarryVersion reads from the activation's stored carry.
 func (a *activities) Snapshot(ctx context.Context, in SnapshotInput) (Snapshot, error) {
+	if a.deps.Store == nil {
+		return Snapshot{}, ErrNoStore
+	}
 	cur, err := a.deps.Store.Get(ctx, in.TriggerID)
 	if err != nil {
 		return Snapshot{}, err
@@ -157,6 +165,9 @@ func SnapshotOf(cur Stored, carryVersion string) Snapshot {
 // read it is a conflict. Each is recorded on the run, never an error: the
 // run's own outcome does not depend on its carry.
 func (a *activities) Save(ctx context.Context, in SaveInput) (SaveResult, error) {
+	if a.deps.Store == nil {
+		return SaveResult{}, ErrNoStore
+	}
 	res := Check(in)
 	if res.Outcome == "" {
 		finished := in.FinishedAt
