@@ -998,11 +998,13 @@ func (l *GitHubAccessLoop) Run(ctx context.Context) error {
 }
 
 // TriggerAlertingDeps is the control plane that provisions alert receivers,
-// and the URL its Alertmanager delivers to.
+// the URL its Alertmanager delivers to, and the vault that seals a token
+// handed to it until it is promoted.
 type TriggerAlertingDeps struct {
 	DB           *db.Repo
 	ControlPlane *configv1.ControlPlaneConfig
 	Integrations *IntegrationSettings
+	Vault        vault.Service
 }
 
 // NewTriggerAlerting builds the provisioner of `source: alerting` webhook
@@ -1015,11 +1017,11 @@ type TriggerAlertingDeps struct {
 //
 //forge:root-only api
 func NewTriggerAlerting(d TriggerAlertingDeps) (*triggers.Alerting, error) {
-	return wireTriggerAlerting(d.DB, d.ControlPlane, d.Integrations.PublicURL)
+	return wireTriggerAlerting(d.DB, d.ControlPlane, d.Integrations.PublicURL, d.Vault)
 }
 
 // wireTriggerAlerting is NewTriggerAlerting over its parts.
-func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, publicURL string) (*triggers.Alerting, error) {
+func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, publicURL string, sealer vault.Service) (*triggers.Alerting, error) {
 	cp := ControlPlaneEndpoint(cfg)
 	if !cp.Hosted() {
 		return nil, nil
@@ -1035,6 +1037,10 @@ func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, public
 		logging.Warn("on-call automations are plain webhooks here: PUBLIC_URL is not set, so Alertmanager has no URL to deliver to")
 		return nil, nil
 	}
+	if sealer == nil {
+		logging.Warn("on-call automations are plain webhooks here: there is no vault to seal their tokens with")
+		return nil, nil
+	}
 	receivers := controlplane.NewInstrumented(controlplane.Deps{
 		ControlPlane: cfg,
 		Sign:         func() (string, error) { return auth.SignInternalServiceToken(secret) },
@@ -1043,7 +1049,8 @@ func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, public
 	if err != nil {
 		return nil, err
 	}
-	return triggers.NewAlerting(triggers.AlertingDeps{Receivers: receivers, Store: triggers.NewStores(repo), Locker: locker, PublicURL: publicURL}), nil
+	return triggers.NewAlerting(triggers.AlertingDeps{Receivers: receivers, Store: triggers.NewStores(repo), Sealer: sealer,
+		Locker: locker, PublicURL: publicURL}), nil
 }
 
 // TriggerInboundDeps is what the inbound receivers record events in, start

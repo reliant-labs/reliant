@@ -39,9 +39,6 @@ func (v Viewer) String() string {
 // (authz.WithViewerReads, internal/authz shareGuard.viewerReadSites); every
 // other rpc gives a viewer exactly what it gives an outsider.
 var Matrix = map[string]Viewer{
-	// Wait reads are not available yet: all callers receive Unimplemented.
-	"reliant.v1.WaitService/ListWaits": AsOutsider,
-
 	// The transcript, its run and its plan: the read-only chat.
 	"reliant.v1.ChatService/GetChat":               Answered,
 	"reliant.v1.ChatService/ListMessages":          Answered,
@@ -246,10 +243,13 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.TriggerService/ListReplayEvents":                     AsOutsider,
 	"reliant.v1.TriggerService/ListTriggers":                         AsOutsider,
 	"reliant.v1.TriggerService/PreviewReplay":                        AsOutsider,
-	"reliant.v1.WorkflowService/CopyWorkflow":                        AsOutsider,
-	"reliant.v1.WorkflowService/CreateWorkflowDraft":                 AsOutsider,
-	"reliant.v1.WorkflowService/DeleteWorkflow":                      AsOutsider,
-	"reliant.v1.WorkflowService/ExportWorkflow":                      AsOutsider,
+	// Wait reads are unavailable until the service's chat-access checks land.
+	"reliant.v1.WaitService/ListWaits": AsOutsider,
+
+	"reliant.v1.WorkflowService/CopyWorkflow":        AsOutsider,
+	"reliant.v1.WorkflowService/CreateWorkflowDraft": AsOutsider,
+	"reliant.v1.WorkflowService/DeleteWorkflow":      AsOutsider,
+	"reliant.v1.WorkflowService/ExportWorkflow":      AsOutsider,
 	// Org admins only (a fresh role), and only for a saved workflow whose
 	// creator LEFT the org: a viewer of a shared project forks nothing.
 	"reliant.v1.WorkflowService/ForkOrphanedWorkflow":   AsOutsider,

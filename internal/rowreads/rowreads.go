@@ -146,10 +146,12 @@ func (r Reads) ListReposByProject(ctx context.Context, projectID string) ([]*cor
 // generated stores, and the live workflow catalog's reads (catalogreads:
 // the synced workflow and preset columns, provenance, source diagnostics and
 // machine names). The facade no longer carries those reads, so the embedded
-// Reads and Catalog are the only source of them.
+// Reads and Catalog are the only source of them. The embedded Drafts are the
+// saved-workflow reads, scoped to the caller as the drafts service scopes them.
 type Repo struct {
 	*db.Repo
 	Reads
+	Drafts
 	catalogreads.Catalog
 }
 
@@ -164,5 +166,5 @@ func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo), Catalog: catalogreads.Over(repo.ORM())}
+	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Catalog: catalogreads.Over(repo.ORM())}
 }

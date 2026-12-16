@@ -62,13 +62,13 @@ func ListOrgWorkflowDrafts(ctx context.Context, db orm.Context, orgID string) ([
 
 // adoptedTriggerColumns are what an adoption rewrites: the whole definition,
 // the owner, and every credential the old owner held. The webhook token hash
-// and sealed HMAC secret are cleared (NULL), so the old token stops opening
+// (and any pending one) and sealed HMAC secret are cleared (NULL), so the old token stops opening
 // the trigger at once and the old secret, sealed under the old owner's
 // vault tenant, is gone; the new owner is issued their own. The unattended
 // funding stamp is the adopter's, re-stamped as if they created it.
 var adoptedTriggerColumns = append(append([]string(nil), triggerDefinitionColumns...),
-	TriggerFieldUserID, TriggerFieldPausedReason, TriggerFieldWebhookTokenHash, TriggerFieldWebhookSecretSealed,
-	TriggerFieldUnattendedFunding)
+	TriggerFieldUserID, TriggerFieldPausedReason, TriggerFieldWebhookTokenHash, TriggerFieldWebhookTokenPendingHash,
+	TriggerFieldWebhookTokenPendingSealed, TriggerFieldWebhookSecretSealed, TriggerFieldUnattendedFunding)
 
 // AdoptTrigger re-owns a trigger in place: t is its new row (t.UserID the new
 // owner, disabled). Its id, org, kind and history are kept. The caller holds
@@ -79,7 +79,8 @@ func AdoptTrigger(ctx context.Context, db orm.Context, t *core.Trigger) error {
 	if err != nil {
 		return err
 	}
-	row.WebhookTokenHash, row.WebhookSecretSealed, row.PausedReason = nil, nil, nil
+	row.WebhookTokenHash, row.WebhookTokenPendingHash, row.WebhookTokenPendingSealed = nil, nil, nil
+	row.WebhookSecretSealed, row.PausedReason = nil, nil
 	err = UpdateTriggerMasked(ctx, db, row, adoptedTriggerColumns, crud.NoReadBack())
 	if err != nil {
 		// Adopted into a project scheduled for deletion: refused

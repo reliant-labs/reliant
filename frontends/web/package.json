@@ -46,6 +46,7 @@
       "ToolCallService",
       "TriggerService",
       "UsageService",
+      "WaitService",
       "WorkflowService",
       "WorktreeReclaimService",
       "WorktreeService"
