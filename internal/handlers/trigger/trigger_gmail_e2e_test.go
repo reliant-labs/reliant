@@ -161,7 +161,7 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 	}))
 
 	// --- the worker: poll workflow + activity, event fire, launcher -------
-	launcher := launch.New(launch.Deps{Store: repo, Installs: daemonplacement.NewRecords(repo.ORM()), Chats: extstore.NewChatsWithActivityExtStore(repo.ORM()), Workflows: extstore.NewWorkflowExtStore(repo.ORM()), Worktrees: extstore.NewWorktreeExtStore(repo.ORM()), ProjectRows: extstore.NewProjectExtStore(repo.ORM()), TriggerEvents: extstore.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: extstore.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo)}), Temporal: temporalClient, Runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: extstore.NewChatsWithActivityExtStore(repo.ORM()), Workflows: extstore.NewWorkflowExtStore(repo.ORM()), Questions: extstore.NewQuestionExtStore(repo.ORM()), Temporal: temporalClient, Pause: v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: temporalClient, Store: repo, Workflows: extstore.NewWorkflowExtStore(repo.ORM())})}), TaskQueue: launch.TaskQueue(taskQueue)})
+	launcher := launch.New(launch.Deps{Store: rowreads.WithRepo(repo), Installs: daemonplacement.NewRecords(repo.ORM()), Chats: extstore.NewChatsWithActivityExtStore(repo.ORM()), Workflows: extstore.NewWorkflowExtStore(repo.ORM()), Worktrees: extstore.NewWorktreeExtStore(repo.ORM()), ProjectRows: extstore.NewProjectExtStore(repo.ORM()), TriggerEvents: extstore.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: extstore.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo)}), Temporal: temporalClient, Runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: extstore.NewChatsWithActivityExtStore(repo.ORM()), Workflows: extstore.NewWorkflowExtStore(repo.ORM()), Questions: extstore.NewQuestionExtStore(repo.ORM()), Temporal: temporalClient, Pause: v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: temporalClient, Store: repo, Workflows: extstore.NewWorkflowExtStore(repo.ORM())})}), TaskQueue: launch.TaskQueue(taskQueue)})
 	w := worker.New(temporalClient, taskQueue, temporaltest.WorkerOptions(worker.Options{}))
 	w.RegisterWorkflowWithOptions(triggers.TriggerPollWorkflow, workflow.RegisterOptions{Name: triggers.PollWorkflowName})
 	w.RegisterActivityWithOptions(
@@ -306,7 +306,7 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 	// The Inbox says so too, as one item that stays the same item across
 	// polls (so a dismissal holds).
 	inboxService, err := inbox.New(inbox.Deps{
-		Logger: slog.Default(), Config: &typedconfig.Config{}, Repo: repo,
+		Logger: slog.Default(), Config: &typedconfig.Config{}, Repo: rowreads.WithRepo(repo),
 		Chats:         extstore.NewChatsWithActivityExtStore(repo.ORM()),
 		ProjectRows:   extstore.NewProjectExtStore(repo.ORM()),
 		Machines:      extstore.NewDaemonExtStore(repo.ORM()),

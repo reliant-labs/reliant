@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
 )
@@ -231,7 +232,7 @@ func TestAdoptAs_EveryCredentialBearingReferenceIsClearedOrReResolved(t *testing
 		{
 			row: "presets: re-resolved as the adopter's; one they cannot resolve refuses",
 			make: func(t *testing.T, e *adoptEnv) (*core.Trigger, string) {
-				_, err := e.repo.CreatePreset(context.Background(), &db.Preset{
+				_, err := rowreads.Of(e.repo).CreatePreset(context.Background(), &db.Preset{
 					ID: uuid.NewString(), UserID: e.userID, Name: "Creators Review", Slug: "creators-review", Tag: "agent",
 					Params: map[string]any{}, CreatedAt: adoptClock, UpdatedAt: adoptClock,
 				})
