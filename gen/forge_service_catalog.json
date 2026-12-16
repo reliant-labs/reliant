@@ -76245,6 +76245,10 @@
             {
               "name": "drains_on_restart_request",
               "kind": "bool"
+            },
+            {
+              "name": "machine_fingerprint",
+              "kind": "string"
             }
           ],
           "reliant.v1.DaemonUpgradeStatus": [
