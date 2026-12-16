@@ -7,7 +7,7 @@
 // actions directly (design D8): a person's press is the approval, and every
 // call is recorded in gtm_ad_actions before it is made.
 //
-//forge:exclude-contract
+//forge:exclude-contract: an adapter behind gtm.AdCalls; the interface and its contract live in internal/gtm
 package adcall
 
 import (

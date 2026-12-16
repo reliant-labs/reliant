@@ -402,7 +402,7 @@ func (s *service) SaveAdDraft(ctx context.Context, actor Actor, in SaveAdDraftIn
 			if in.ExpectedRevision != row.Revision {
 				return conflict(row.ID, in.ExpectedRevision, row.Revision)
 			}
-			if st := AdStatus(row.Status); st != AdDraft && !(st == AdFailed && row.PlatformCampaignID == "") {
+			if st := AdStatus(row.Status); st != AdDraft && (st != AdFailed || row.PlatformCampaignID != "") {
 				return adRefused("The ad's campaign exists on the platform; change it there, or pause it here.")
 			}
 		}

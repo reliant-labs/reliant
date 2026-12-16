@@ -129,3 +129,6 @@ CREATE TABLE gtm_ad_caps (
     updated_by TEXT NOT NULL CHECK (updated_by <> ''),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+COMMENT ON COLUMN gtm_ad_specs.auto_pause_hash IS 'forge:readable — a SHA-256 over the auto-pause call a person approved (action and argument hash), compared on the press; not a credential';
+COMMENT ON COLUMN gtm_ad_actions.args_hash IS 'forge:readable — a SHA-256 over an ad action''s arguments, binding the recorded call to the press that approved it; not a credential';
