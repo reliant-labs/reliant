@@ -87,7 +87,8 @@ export function parseFilePath(pathString: string): ParsedFilePath | null {
   const parsed = splitPathLocation(trimmed);
   const { path } = parsed;
   // "cd /repo/a.md" is a command that mentions a path, not a path.
-  if (/\s/.test(path)) {
+  // Explicit absolute/home paths can contain spaces in directory or file names.
+  if (!parsed.isAbsolute && /\s/.test(path)) {
     return null;
   }
 

@@ -59,7 +59,7 @@ edges: []
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(context.Background(), draft))
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), draft))
 	return draft
 }
 
@@ -82,7 +82,7 @@ func boolPtr(b bool) *bool { return &b }
 // touched it, so it is still the last valid definition and still runnable.
 func assertUnchanged(t *testing.T, repo *db.Repo, before *db.WorkflowDraft) {
 	t.Helper()
-	stored, err := repo.GetWorkflowDraft(context.Background(), before.ID)
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), before.ID)
 	require.NoError(t, err)
 	require.NotNil(t, stored)
 	assert.Equal(t, before.Definition, stored.Definition, "a rejected write must not persist the broken definition")
@@ -138,7 +138,7 @@ func TestEditWorkflow_CompleteWorkflowRejectsInvalidEdit(t *testing.T) {
 		assert.False(t, resp.IsError, "%s", resp.Content)
 		assert.Contains(t, resp.Content, "Status: complete")
 
-		stored, err := repo.GetWorkflowDraft(context.Background(), draft.ID)
+		stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 		require.NoError(t, err)
 		assert.Contains(t, stored.Definition, "other-mock")
 		assert.Equal(t, db.WorkflowDraftStatusComplete, stored.Status)
@@ -153,7 +153,7 @@ func TestEditWorkflow_CompleteWorkflowRejectsInvalidEdit(t *testing.T) {
 		assert.Contains(t, resp.Content, "Status: draft")
 		assert.Contains(t, resp.Content, "no-such-node", "the response carries the current errors")
 
-		stored, err := repo.GetWorkflowDraft(context.Background(), draft.ID)
+		stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 		require.NoError(t, err)
 		assert.Contains(t, stored.Definition, "no-such-node")
 		assert.Equal(t, db.WorkflowDraftStatusDraft, stored.Status)
@@ -175,7 +175,7 @@ func TestEditWorkflow_DraftIteratesThenCompleteGates(t *testing.T) {
 	require.False(t, broken.IsError, "a draft stores invalid work in progress: %s", broken.Content)
 	assert.Contains(t, broken.Content, "Status: draft")
 	assert.Contains(t, broken.Content, "no-such-node")
-	stored, err := repo.GetWorkflowDraft(context.Background(), draft.ID)
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 	require.NoError(t, err)
 	assert.Contains(t, stored.Definition, "no-such-node")
 	assert.Equal(t, db.WorkflowDraftStatusDraft, stored.Status)
@@ -189,7 +189,7 @@ func TestEditWorkflow_DraftIteratesThenCompleteGates(t *testing.T) {
 		ID: draft.ID, OldString: "model: mock", NewString: "model: other-mock", Complete: boolPtr(true),
 	})
 	assert.True(t, gated.IsError, "complete:true on an invalid workflow must be rejected: %s", gated.Content)
-	stored, err = repo.GetWorkflowDraft(context.Background(), draft.ID)
+	stored, err = workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 	require.NoError(t, err)
 	assert.Equal(t, db.WorkflowDraftStatusDraft, stored.Status)
 	assert.NotContains(t, stored.Definition, "other-mock")
@@ -231,7 +231,7 @@ func TestCreateWorkflow_DefaultsToDraftAndCompleteGates(t *testing.T) {
 
 	rejected := runWorkflowTool(t, tool, CreateWorkflowToolName, CreateWorkflowParams{Content: &invalid, Complete: boolPtr(true)})
 	assert.True(t, rejected.IsError, "complete:true on invalid content must be rejected: %s", rejected.Content)
-	existing, err := repo.GetWorkflowDraftBySlug(context.Background(), "test-user", name)
+	existing, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(context.Background(), "test-user", name)
 	require.NoError(t, err)
 	assert.Nil(t, existing, "a rejected create stores nothing")
 
@@ -242,7 +242,7 @@ func TestCreateWorkflow_DefaultsToDraftAndCompleteGates(t *testing.T) {
 	var result CreateWorkflowResult
 	require.NoError(t, json.Unmarshal([]byte(created.Metadata), &result))
 	assert.Equal(t, "draft", result.Status)
-	stored, err := repo.GetWorkflowDraft(context.Background(), result.ID)
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), result.ID)
 	require.NoError(t, err)
 	assert.Equal(t, db.WorkflowDraftStatusDraft, stored.Status)
 }
@@ -335,7 +335,7 @@ edges:
 	assert.Contains(t, resp.Content, "Warnings")
 	assert.Contains(t, resp.Content, "exit_code")
 
-	stored, err := repo.GetWorkflowDraft(context.Background(), draft.ID)
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 	require.NoError(t, err)
 	assert.Contains(t, stored.Definition, "lint exit")
 }
@@ -367,7 +367,7 @@ func TestCreateWorkflow_FromGTMTemplate(t *testing.T) {
 	var result CreateWorkflowResult
 	require.NoError(t, json.Unmarshal([]byte(created.Metadata), &result))
 	assert.Equal(t, name, result.Name, "named from the template's YAML")
-	stored, err := repo.GetWorkflowDraft(context.Background(), result.ID)
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), result.ID)
 	require.NoError(t, err)
 	assert.Equal(t, def, stored.Definition, "the whole definition, uncut")
 

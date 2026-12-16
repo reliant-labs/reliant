@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 const runNowAutomationOnlyYAML = `name: nightly-digest
@@ -57,7 +58,7 @@ nodes:
 func (f *builderTestFixture) saveWorkflow(t *testing.T, owner, slug, definition string) {
 	t.Helper()
 	now := time.Now().UTC()
-	require.NoError(t, f.repo.CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: owner, Name: slug, Slug: slug,
 		Definition: definition, Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}))

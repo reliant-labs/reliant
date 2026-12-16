@@ -39,12 +39,11 @@ const (
 // takes a user id or a *Filters struct. A new one fails
 // TestEveryUserScopedReadIsClassified until it is added here.
 var userScopedReads = map[string]string{
-	"GetUsableWorkflowBySlug":  readRepoChecks,
-	"GetWorkflowDraftByName":   readRepoChecks,
-	"GetWorkflowDraftBySlug":   readRepoChecks,
-	"GetWorkflowDraftsBySlugs": readRepoChecks,
-	// Deprecated forwarders still decide visibility through workflowdrafts.
-	"ListWorkflowDraftsByUser": readRepoChecks,
+	// A deprecated forwarder that still decides visibility through
+	// workflowdrafts. The other draft reads left the facade for
+	// workflowdrafts.Service (rowreads.Drafts serves them to the store roles),
+	// whose TestReads_AreScopedThroughAuthz pins their org scope.
+	"GetUsableWorkflowBySlug": readRepoChecks,
 
 	// Deprecated chat read forwarders retain the store's owner scope; callers
 	// must decide each row's org visibility before showing or acting on it.
@@ -93,6 +92,10 @@ var userScopedReads = map[string]string{
 	// settings.go): still personal, and owner-scoped there
 	// (TestSettingRowsAreTheirOwnersOnly, TestPresetRowsAreTheirOwnersOnly).
 	"ListVisibilityOverrides": readPersonal,
+
+	// The registration resolver authorizes each match with CanWriteMachine
+	// and additionally restricts adoption to the credential's org.
+	"ListDaemonsByMachineFingerprint": readCallersFilter,
 
 	"IsDaemonAttached":                  readOrgless,
 	"ListAttachedDaemonIDsForUser":      readOrgless,
