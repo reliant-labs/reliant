@@ -76,13 +76,15 @@ function steppingUp(verificationFails = false): MockHandlers {
     },
     "SecretStoreService.BeginStepUp": (req: unknown) => {
       beginCalls.push(req as BeginStepUpRequest);
-      return { sentTo: "a***@acme.dev", expiresAt: timestampFromMs(NOW + 10 * 60_000) };
+      // The gate reads the real clock (useStepUpGate), so the code expires from now, not from the fixture's NOW:
+      // a fixed time already past would let the dialog's first tick expire the code before it is typed.
+      return { sentTo: "a***@acme.dev", expiresAt: timestampFromMs(Date.now() + 10 * 60_000) };
     },
     "SecretStoreService.CompleteStepUp": (req: unknown) => {
       completeCalls.push(req as CompleteStepUpRequest);
       if (verificationFails) throw new ConnectError("code not accepted", Code.PermissionDenied);
       granted = true;
-      return { validUntil: timestampFromMs(NOW + 15 * 60_000) };
+      return { validUntil: timestampFromMs(Date.now() + 15 * 60_000) };
     },
   } as MockHandlers;
 }

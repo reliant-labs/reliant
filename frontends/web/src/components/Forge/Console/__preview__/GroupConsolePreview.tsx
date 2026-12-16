@@ -21,6 +21,7 @@
  *   …&env=staging|dev|all   …&range=1h|6h|24h|7d   …&only=billing   …&scope=all|a,b   …&dark=1&scheme=pure-black
  *   …&devtools=0                                          without the harness's pickers (for screenshots)
  *   …&world=split                                         shop's three services told one per app (multiApp.ts SPLIT_KEEP)
+ *   …&apps=10                                             that many more projects with apps (past the 12-app cap)
  *
  * `scope` is `group` (default), `all` (`?projects=all`), or a comma list of
  * apps (`?projects=<ids>`). `path` opens any console path instead of a case.
@@ -128,6 +129,7 @@ type PreviewSearch = {
   only?: string;
   scope?: string;
   world?: string;
+  apps?: string | number;
   dark?: boolean | string | number;
   scheme?: string;
 };
@@ -149,11 +151,13 @@ export default function GroupConsolePreview() {
     [search.path, search.scope, search.env, search.range, search.only, caseId, app],
   );
   const project = useMemo(() => ({ ...shopProject(), id: groupWorldProjectId(app) }), [app]);
+  const extraApps = Math.max(0, Math.min(40, Number(search.apps) || 0));
+  const pack = useMemo(() => (extraApps ? groupWorldPack({ split: search.world === "split", extraApps }) : search.world === "split" ? SPLIT_PACK : PACK), [extraApps, search.world]);
   return (
     <ConsoleFixturePreview
-      key={`${search.world ?? ""}:${path}`}
+      key={`${search.world ?? ""}:${extraApps}:${path}`}
       path={path}
-      pack={search.world === "split" ? SPLIT_PACK : PACK}
+      pack={pack}
       serve={SERVE}
       project={project}
       frame={GroupShellFrame}
