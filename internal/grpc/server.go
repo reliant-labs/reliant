@@ -29,7 +29,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/transport"
-	"github.com/reliant-labs/reliant/internal/voiceproto"
 )
 
 // APIHTTPRoutes are the plain-HTTP routes the API listener serves beside the
@@ -121,11 +120,6 @@ type APIHTTPRoutesDeps struct {
 	// (internal/gtm/assetrelay, mounted at assetrelay.PathPrefix). Optional;
 	// no public auth fallback.
 	GtmAssetRelay http.Handler
-	// VoiceProtoToken is the DEV-ONLY voice prototype's Deepgram token route
-	// (internal/voiceproto, mounted at voiceproto.TokenPath). Nil unless the
-	// process runs with RELIANT_VOICE_PROTO=1; it authenticates the caller
-	// itself.
-	VoiceProtoToken http.Handler
 }
 
 // TerminalPlacement is what the terminal websocket reads, besides the chat, to
@@ -196,9 +190,6 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	}
 	if deps.GtmAssetRelay != nil {
 		handle(assetrelay.PathPrefix, deps.GtmAssetRelay)
-	}
-	if deps.VoiceProtoToken != nil {
-		handle(voiceproto.TokenPath, deps.VoiceProtoToken)
 	}
 
 	// Connector MCP endpoint: third-party MCP clients (ChatGPT, Claude, and

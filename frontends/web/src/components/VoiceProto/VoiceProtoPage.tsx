@@ -2,10 +2,10 @@
 
 /**
  * DEV-ONLY: /voice-proto, the voice front-agent prototype (Deepgram Voice
- * Agent API). Not in the nav; routes.tsx mounts it behind DevOnlyRoute, and
- * its token route exists only when the API server runs with
- * RELIANT_VOICE_PROTO=1. Owner's guide: VOICE_PROTO_README.md in the
- * assistant briefing directory.
+ * Agent API). Not in the nav; routes.tsx mounts it behind DevOnlyRoute. Each
+ * call is minted by control-plane's platform-api (dev only, its key in the
+ * env's secret store), so it runs on the full platform stack. Owner's guide:
+ * VOICE_PROTO_README.md in the assistant briefing directory.
  *
  * Plain on purpose: a mic button, the live transcript (user partials from the
  * Flux sidecar, agent replies marked when cut off), the tool-call log, and the
@@ -18,7 +18,7 @@ import Button from "@/components/forge-ui/button";
 import { ChatService } from "../../gen/reliant/v1/chat_pb";
 import { ProjectService } from "../../gen/reliant/v1/project_pb";
 import { QuestionService } from "../../gen/reliant/v1/question_pb";
-import { connectClient, reliantApiBaseUrl } from "../../lib/connect";
+import { connectClient, controlPlaneBaseUrl } from "../../lib/connect";
 import { getAuthTokenProvider } from "../../api/authProvider";
 import { cn } from "../../lib/utils";
 import { createBrowserAudio } from "./audio";
@@ -35,24 +35,46 @@ import {
   type VoiceState,
 } from "./voiceSession";
 
-/** The API server's dev-only token route (internal/voiceproto.TokenPath). */
+/** platform-api's dev-only routes (control-plane internal/voiceproto). */
 export const VOICE_TOKEN_PATH = "/api/dev/voice-proto/token";
+export const VOICE_END_PATH = "/api/dev/voice-proto/end";
 
-export async function fetchVoiceToken(): Promise<TokenGrant> {
-  const base = (reliantApiBaseUrl() ?? "").replace(/\/$/, "");
+async function controlPlaneFetch(path: string, body?: unknown): Promise<Response> {
+  const base = controlPlaneBaseUrl();
+  if (base === null) {
+    throw new Error("this stack has no control plane: run the full platform (control-plane's forge env up dev)");
+  }
   const bearer = await getAuthTokenProvider().getToken();
-  const res = await fetch(`${base}${VOICE_TOKEN_PATH}`, {
+  return fetch(`${base.replace(/\/$/, "")}${path}`, {
     method: "POST",
     credentials: "include",
-    headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+    headers: {
+      ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    keepalive: true,
   });
+}
+
+/** Mint one call's Deepgram grant and think endpoint on platform-api. */
+export async function fetchVoiceToken(): Promise<TokenGrant> {
+  const res = await controlPlaneFetch(VOICE_TOKEN_PATH);
   if (res.status === 404) {
-    throw new Error("the token route is not mounted: start the API with RELIANT_VOICE_PROTO=1 and DEEPGRAM_API_KEY set");
+    throw new Error(
+      "platform-api has no voice route: DEEPGRAM_API_KEY is missing from the dev secret store (see platform-api's log line 'voice-proto:')",
+    );
   }
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).trim()}`);
   const type = res.headers.get("content-type") ?? "";
   if (!type.includes("json")) throw new Error("the token route answered with no JSON (is the dev proxy entry missing?)");
   return (await res.json()) as TokenGrant;
+}
+
+/** Revoke a call's think key (best effort: it expires on its own in 30 minutes). */
+export function endVoiceCall(callId: string | undefined): void {
+  if (!callId) return;
+  void controlPlaneFetch(VOICE_END_PATH, { call_id: callId }).catch(() => undefined);
 }
 
 function ms(v: number | null | undefined): string {
@@ -70,6 +92,7 @@ export default function VoiceProtoPage() {
   const [watching, setWatching] = useState<string[]>([]);
   const sessionRef = useRef<VoiceSession | null>(null);
   const watcherRef = useRef<ReturnType<typeof createChatWatcher> | null>(null);
+  const callIdRef = useRef<string | undefined>(undefined);
   const transcriptEnd = useRef<HTMLDivElement | null>(null);
 
   const clients = useMemo(
@@ -88,6 +111,7 @@ export default function VoiceProtoPage() {
   useEffect(
     () => () => {
       sessionRef.current?.stop();
+      endVoiceCall(callIdRef.current);
       watcherRef.current?.stop();
     },
     [],
@@ -111,7 +135,11 @@ export default function VoiceProtoPage() {
       // The prompt just lists no projects.
     }
     const session = new VoiceSession({
-      fetchToken: fetchVoiceToken,
+      fetchToken: async () => {
+        const grant = await fetchVoiceToken();
+        callIdRef.current = grant.call_id;
+        return grant;
+      },
       // A real WebSocket is a SocketLike; its handlers are just typed narrower.
       createSocket: (url, protocols) => new WebSocket(url, protocols) as unknown as SocketLike,
       audio: createBrowserAudio(),
@@ -128,6 +156,8 @@ export default function VoiceProtoPage() {
 
   function endCall() {
     sessionRef.current?.stop();
+    endVoiceCall(callIdRef.current);
+    callIdRef.current = undefined;
     watcherRef.current?.stop();
     setWatching([]);
   }
@@ -140,7 +170,7 @@ export default function VoiceProtoPage() {
         <div>
           <h1 className="text-title text-foreground">Voice front agent (prototype)</h1>
           <p className="text-meta text-muted-foreground">
-            Dev only. Deepgram Voice Agent with Flux turn detection. Think: {state.model ?? "configured on the API server"}.
+            Dev only. Deepgram Voice Agent with Flux turn detection. Think: {state.model ?? "the LLM gateway, minted per call"}.
           </p>
         </div>
         <div className="flex items-center gap-3">

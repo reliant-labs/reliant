@@ -11,10 +11,14 @@
  * UserStartedSpeaking, ConversationText, AgentThinking, AgentAudioDone,
  * LatencyReport, Error/Warning, KeepAlive.
  *
- * The browser authenticates with a short-lived grant token (POST
- * /v1/auth/grant, minted by the API server's dev-only route) passed as the
- * WebSocket subprotocols ["bearer", <jwt>] — a browser cannot set an
- * Authorization header on a WebSocket, and @deepgram/sdk does exactly this.
+ * Everything the call needs is minted by control-plane's platform-api (POST
+ * /api/dev/voice-proto/token, control-plane internal/voiceproto), which holds
+ * the Deepgram key: a 60-second Deepgram grant, passed as the WebSocket
+ * subprotocols ["bearer", <jwt>] (a browser cannot set an Authorization header
+ * on a WebSocket; @deepgram/sdk does exactly this), and the think endpoint —
+ * the LLM gateway's /v1/chat/completions with a call-scoped step key (one
+ * model, a small budget, 30 minutes, billed to the user's org). No long-lived
+ * key reaches the browser.
  *
  * The Voice Agent API sends NO interim user transcripts (ConversationText is
  * the confirmed turn only), so live partials come from an optional sidecar
@@ -44,7 +48,7 @@ export function bearerProtocols(accessToken: string): string[] {
   return ["bearer", accessToken];
 }
 
-/** The think block the API server hands out (internal/voiceproto.Think). */
+/** The think block platform-api hands out (control-plane internal/voiceproto.Think). */
 export interface ThinkConfig {
   provider: string;
   model: string;
@@ -52,12 +56,15 @@ export interface ThinkConfig {
   headers?: Record<string, string>;
 }
 
-/** POST /api/dev/voice-proto/token's answer (internal/voiceproto.TokenResponse). */
+/** POST /api/dev/voice-proto/token's answer (control-plane internal/voiceproto.TokenResponse). */
 export interface TokenGrant {
   access_token: string;
   expires_in: number;
+  /** Names the call: POST /api/dev/voice-proto/end revokes its think key. */
+  call_id?: string;
   think: ThinkConfig;
   speak_model: string;
+  think_expires_at?: string;
 }
 
 /** A function the agent may call, as Settings declares it. */
@@ -96,8 +103,8 @@ export function buildSettings(input: SettingsInput): Record<string, unknown> {
     prompt: input.prompt,
     functions: input.functions,
   };
-  // A URL turns a managed provider into "bring your own" (any
-  // OpenAI-Chat-Completions endpoint for provider open_ai, e.g. LiteLLM).
+  // The LLM gateway's OpenAI-compatible endpoint (provider open_ai): Deepgram
+  // calls it, never a Deepgram-managed model.
   if (input.think.url) {
     think.endpoint = { url: input.think.url, headers: input.think.headers ?? {} };
   }

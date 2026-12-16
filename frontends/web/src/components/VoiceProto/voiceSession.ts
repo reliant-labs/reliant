@@ -616,15 +616,15 @@ export class VoiceSession {
 }
 
 export function thinkLabel(grant: TokenGrant): string {
-  let via = "Deepgram-managed";
+  let via = "no think endpoint";
   if (grant.think.url) {
     try {
-      via = `custom endpoint ${new URL(grant.think.url).host}`;
+      via = `LLM gateway at ${new URL(grant.think.url).host}`;
     } catch {
-      via = "custom endpoint";
+      via = "LLM gateway";
     }
   }
-  return `${grant.think.provider}/${grant.think.model} (${via}), speak ${grant.speak_model}`;
+  return `${grant.think.model} via ${via}, speak ${grant.speak_model}`;
 }
 
 function sameText(a: string, b: string): boolean {

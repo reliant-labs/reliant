@@ -85,7 +85,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/videojobs"
-	"github.com/reliant-labs/reliant/internal/voiceproto"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/reconciliation"
@@ -372,8 +371,6 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		EnsureProjectForApp: grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		LinkAppToProject:    grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		GtmAssetRelay:       gtmAssetRelayHandler(d, cp.InternalServiceSecret),
-		// DEV-ONLY voice prototype: nil (not mounted) unless RELIANT_VOICE_PROTO=1.
-		VoiceProtoToken: voiceproto.HandlerFromProcessEnv(d.Auth.AuthenticateHTTP),
 	})
 }
 

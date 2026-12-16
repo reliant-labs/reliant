@@ -83,7 +83,14 @@ class FakeAudio implements AudioIO {
 const grant: TokenGrant = {
   access_token: "jwt-1",
   expires_in: 60,
-  think: { provider: "anthropic", model: "claude-haiku-4-5" },
+  call_id: "11111111-1111-4111-8111-111111111111",
+  // What platform-api mints: the LLM gateway, with a call-scoped step key.
+  think: {
+    provider: "open_ai",
+    model: "claude-haiku-4-5",
+    url: "https://gw.example.com/v1/chat/completions",
+    headers: { authorization: "Bearer rlsk_call" },
+  },
   speak_model: "aura-2-thalia-en",
 };
 
@@ -137,8 +144,12 @@ describe("VoiceSession", () => {
     const settings = agent.json()[0] as { type: string; agent: Record<string, any> };
     expect(settings.type).toBe("Settings");
     expect(settings.agent.listen.provider).toMatchObject({ model: "flux-general-en", version: "v2" });
-    expect(settings.agent.think.provider).toEqual({ type: "anthropic", model: "claude-haiku-4-5" });
-    expect(settings.agent.think.endpoint).toBeUndefined();
+    // Think goes through the LLM gateway, never a Deepgram-managed model.
+    expect(settings.agent.think.provider).toEqual({ type: "open_ai", model: "claude-haiku-4-5" });
+    expect(settings.agent.think.endpoint).toEqual({
+      url: "https://gw.example.com/v1/chat/completions",
+      headers: { authorization: "Bearer rlsk_call" },
+    });
     expect(settings.agent.think.functions[0].name).toBe("list_recent_chats");
     expect(settings.agent.speak.provider).toEqual({ type: "deepgram", model: "aura-2-thalia-en" });
 
@@ -149,28 +160,6 @@ describe("VoiceSession", () => {
     expect(t.session.getState().status).toBe("live");
     t.audio.mic(20, 0.5);
     expect(agent.sent.filter((d) => d instanceof ArrayBuffer)).toHaveLength(1);
-  });
-
-  it("passes a custom think endpoint (e.g. LiteLLM) through to Settings", async () => {
-    const t = setup();
-    const custom: TokenGrant = { ...grant, think: { provider: "open_ai", model: "front", url: "https://x.example/v1/chat/completions", headers: { authorization: "Bearer k" } } };
-    const session = new VoiceSession({
-      fetchToken: async () => custom,
-      createSocket: (url, protocols) => {
-        const s = new FakeSocket(url, protocols);
-        t.sockets.push(s);
-        return s;
-      },
-      audio: t.audio,
-      tools: { definitions: [], run: t.run },
-      prompt: "p",
-      partials: false,
-    });
-    await session.start();
-    t.sockets[0].server({ type: "Welcome" });
-    const think = (t.sockets[0].json()[0] as { agent: { think: Record<string, unknown> } }).agent.think;
-    expect(think.provider).toEqual({ type: "open_ai", model: "front" });
-    expect(think.endpoint).toEqual({ url: "https://x.example/v1/chat/completions", headers: { authorization: "Bearer k" } });
   });
 
   it("measures end of speech → first agent audio, beside Deepgram's LatencyReport", async () => {
