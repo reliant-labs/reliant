@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -121,7 +122,7 @@ func New(t *testing.T, repo *db.Repo) *Fixture {
 		ID: f.PrivateChatID, UserID: f.OwnerID, OrgID: &org, ProjectID: f.ProjectID, Title: "Private chat",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	must("plan", repo.CreatePlan(ctx, &db.Plan{
+	must("plan", planningtest.New(t, repo).CreatePlan(ctx, &db.Plan{
 		ID: f.PlanID, ThreadID: f.Transcript.ThreadID, Title: "Shared plan", CreatedAt: now, UpdatedAt: now,
 	}))
 	for _, share := range []struct {

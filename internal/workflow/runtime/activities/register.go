@@ -386,7 +386,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	v2.RegisterActivity(registry, handlers.NewFetchThreadResultActivity(deps.Threads))
 	v2.RegisterActivity(registry, handlers.NewValidateThreadOwnershipActivity(repoRows))
 	v2.RegisterActivity(registry, handlers.NewLoadPresetParamsActivity(deps.Repo))
-	v2.RegisterObservabilityActivity(registry, handlers.NewEmitToolCallStatusActivity(deps.Repo))
+	v2.RegisterObservabilityActivity(registry, handlers.NewEmitToolCallStatusActivity(repoRows))
 	// Reports a completed node of an Engine run for billing: it reports
 	// what already happened, so a stopped run still reports the nodes it ran.
 	v2.RegisterObservabilityActivity(registry, handlers.NewReportNodeExecutionActivity(deps.NodeExecutions))
