@@ -295,6 +295,9 @@ func (s *service) PublishItemToBlog(ctx context.Context, actor Actor, in Publish
 		case deref(row.ChannelID) != deref(blog.ChannelID):
 			return invalid("id", "the post is not on the blog's channel; move it to that channel first")
 		}
+		if err := refuseUnfinished(row.ID, row.Title, row.EmailSubject, row.BodyMd, "publish it"); err != nil {
+			return err
+		}
 		switch _, err := s.store.LivePublication(ctx, actor.OrgID, row.ID, deref(row.ChannelID)); {
 		case err == nil:
 			return ErrPublicationLive

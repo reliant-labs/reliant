@@ -37643,6 +37643,12 @@
             {
               "name": "link_note",
               "kind": "string"
+            },
+            {
+              "name": "unfinished_markers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmUnfinishedMarker",
+              "repeated": true
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -38713,6 +38719,25 @@
               "kind": "message",
               "type_name": "reliant.v1.GtmTailorAnswer",
               "repeated": true
+            }
+          ],
+          "reliant.v1.GtmUnfinishedMarker": [
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmUnfinishedMarkerKind"
+            },
+            {
+              "name": "field",
+              "kind": "string"
+            },
+            {
+              "name": "line",
+              "kind": "int32"
+            },
+            {
+              "name": "text",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmVoiceStringList": [
@@ -43024,6 +43049,7 @@
           "reliant.v1.GtmSuppression": "reliant/v1/gtm.proto",
           "reliant.v1.GtmTailorAnswer": "reliant/v1/gtm.proto",
           "reliant.v1.GtmTailorAnswerList": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmUnfinishedMarker": "reliant/v1/gtm.proto",
           "reliant.v1.GtmVoiceStringList": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmWorkflowTemplate": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ImportContactsCSVRequest": "reliant/v1/gtm_prospects.proto",
@@ -43592,6 +43618,12 @@
             "GTM_STYLE_SCOPE_FORMAT",
             "GTM_STYLE_SCOPE_ANGLE"
           ],
+          "reliant.v1.GtmUnfinishedMarkerKind": [
+            "GTM_UNFINISHED_MARKER_KIND_UNSPECIFIED",
+            "GTM_UNFINISHED_MARKER_KIND_REVIEW_NOTES",
+            "GTM_UNFINISHED_MARKER_KIND_SOURCES",
+            "GTM_UNFINISHED_MARKER_KIND_FOUNDER_PLACEHOLDER"
+          ],
           "reliant.v1.GtmUtmEmailContent": [
             "GTM_UTM_EMAIL_CONTENT_UNSPECIFIED",
             "GTM_UTM_EMAIL_CONTENT_CAMPAIGN",
@@ -44046,6 +44078,12 @@
             3,
             4
           ],
+          "reliant.v1.GtmUnfinishedMarkerKind": [
+            0,
+            1,
+            2,
+            3
+          ],
           "reliant.v1.GtmUtmEmailContent": [
             0,
             1,
@@ -44319,6 +44357,10 @@
           "reliant.v1.GtmStyleScope": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmStyleScope"
+          },
+          "reliant.v1.GtmUnfinishedMarkerKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmUnfinishedMarkerKind"
           },
           "reliant.v1.GtmUtmEmailContent": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
