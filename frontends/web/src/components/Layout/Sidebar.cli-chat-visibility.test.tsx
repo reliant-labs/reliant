@@ -79,6 +79,7 @@ const mockChatListData: Array<Record<string, unknown>> = [
 ];
 
 vi.mock("../../hooks/chat-queries", () => ({
+  useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () => ({
     data: {
       chats: mockChatListData,

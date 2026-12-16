@@ -11887,6 +11887,11 @@
               "Name": "project_ids",
               "ProtoType": "[]string",
               "IsOptional": false
+            },
+            {
+              "Name": "project_group_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "ListChatsResponse": [
@@ -13749,6 +13754,11 @@
               "name": "project_ids",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "project_group_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ListChatsResponse": [

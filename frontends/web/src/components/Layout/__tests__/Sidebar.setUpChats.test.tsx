@@ -42,6 +42,7 @@ const CHATS = [
   },
 ];
 vi.mock("../../../hooks/chat-queries", () => ({
+  useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () => ({
     data: { chats: CHATS, lastUserUpdateSequence: 0, mainWorktrees: NO_MAIN_WORKTREES },
     isLoading: false,
