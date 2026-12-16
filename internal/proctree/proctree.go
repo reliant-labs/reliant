@@ -202,6 +202,9 @@ type Limiter struct {
 	// goTrees is where commands get a Go build cache overlay of their tree's
 	// own (gotreecache.go); nil for none.
 	goTrees *goTreePolicy
+	// memory is the memory bounds New applied (memory.go); nil when the
+	// memory controller is not available to it.
+	memory *memoryState
 }
 
 // cgroupSeq numbers this process's commands: their cgroups, cmd-<pid>-<n>,
@@ -229,6 +232,9 @@ type Config struct {
 	// run inside one gets that tree's overlay. None: no command does.
 	WorktreeRoots []string
 	ScratchRoots  []string
+	// Memory bounds the commands' memory together and protects the
+	// daemon's own (memory.go); the zero value derives both.
+	Memory MemoryBounds
 }
 
 var (
@@ -273,6 +279,9 @@ func (l *Limiter) String() string {
 		} else {
 			s += fmt.Sprintf("; RLIMIT_NPROC %d per command (the rest of the user's threads are the daemon's reserve)", l.nproc)
 		}
+	}
+	if m := l.memory.String(); m != "" {
+		s += "; " + m
 	}
 	if l.goTrees != nil && goTreeCacheSupported {
 		s += "; a command in an agent worktree or scratch tree builds into its tree's own Go cache overlay when GOCACHEPROG is forge's cache prog (go_tree_cache, env RELIANT_GO_TREE_CACHE)"

@@ -21,7 +21,7 @@ import (
 // countingRepo is the real repository, counting its catalog pins and pinned
 // snapshot reads. failPins fails that many pins first, as a transient error.
 type countingRepo struct {
-	*db.Repo
+	rowreads.Repo
 
 	mu          sync.Mutex
 	pins        int
@@ -86,7 +86,7 @@ func webhookEvent(trig *core.Trigger, delivery string) InboundEvent {
 // and reads on its own.
 func TestABatchPinsAndReadsTheCatalogOncePerScope(t *testing.T) {
 	p := newProvenanceProject(t)
-	repo := &countingRepo{Repo: p.repo}
+	repo := &countingRepo{Repo: rowreads.WithRepo(p.repo)}
 	intake := NewIntake(NewStores(p.repo), &recordingStarter{}, "").WithWorkflows(LaunchWorkflows{Repo: repo})
 	trigs := p.webhookTriggers(t, 5)
 
@@ -125,7 +125,7 @@ func TestABatchPinsAndReadsTheCatalogOncePerScope(t *testing.T) {
 // event (GitHub never redelivers on its own).
 func TestABatchDoesNotShareAFailedRead(t *testing.T) {
 	p := newProvenanceProject(t)
-	repo := &countingRepo{Repo: p.repo, failPins: 1}
+	repo := &countingRepo{Repo: rowreads.WithRepo(p.repo), failPins: 1}
 	intake := NewIntake(NewStores(p.repo), &recordingStarter{}, "").WithWorkflows(LaunchWorkflows{Repo: repo})
 	trigs := p.webhookTriggers(t, 3)
 

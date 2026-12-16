@@ -13,7 +13,9 @@
  *     basic       and never comes back). An api_key Reliant can mint itself
  *                 (`reliantMints`: Reliant Cloud's access token) is one
  *                 click instead, with pasting a token kept as the fallback.
- *   - delegated   nothing to connect: the deployment provides it.
+ *   - delegated   nothing to connect: the deployment provides it. Hosted
+ *                 GitHub says which GitHub account (linked to the Reliant
+ *                 account) runs use, or links one when there is none.
  *
  * An unavailable method is listed in plain words, never hidden, and when no
  * method is available the dialog says the integration can't be connected
@@ -59,6 +61,9 @@ import { ConnectionOAuthCancelled, connectWithOAuth, connectsThroughSystemBrowse
 import { cn } from "../../../lib/utils";
 import { IntegrationIcon } from "../palette/IntegrationIcon";
 import { getIsDev } from "../../../lib/constants";
+import { useGitHubCredential } from "@/hooks/useGitHubCredential";
+import { connectGitHub } from "@/lib/github-connect";
+import { settingsPath } from "@/lib/paths";
 
 export interface ConnectIntegrationTarget {
   /** Any catalog ref of the integration; its entry carries the connection methods. Omit when `connection` is given. */
@@ -440,10 +445,12 @@ function ConnectBody({
                   aria-checked={active?.kind === method.kind}
                   disabled={!method.available}
                   onClick={() => setChosen(method.kind)}
+                  // The chosen method is a selection, not an action: an ink
+                  // wash with a blue edge, so it never reads as the dialog's button.
                   className={
                     active?.kind === method.kind
-                      ? "rounded-lg border border-primary bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
-                      : "rounded-lg border border-border px-3 py-1.5 text-sm text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                      ? "rounded-md border border-primary bg-foreground/5 px-3 py-1.5 text-sm font-medium text-foreground"
+                      : "rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:bg-foreground/5 disabled:cursor-not-allowed disabled:opacity-60"
                   }
                 >
                   {METHOD_LABEL[method.kind]}
@@ -464,9 +471,20 @@ function ConnectBody({
           )}
 
           {active.kind === "delegated" ? (
-            <p className="text-sm text-foreground">
-              Reliant connects {target.displayName} for you through your signed-in account. There is nothing to set up.
-            </p>
+            target.integrationId === "github" && !owner ? (
+              <DelegatedGitHub redirectAfter={redirectAfter ?? currentPath()} onClose={onClose} />
+            ) : (
+              <div className="space-y-4">
+                <p className="text-sm text-foreground">
+                  Reliant connects {target.displayName} for you through your signed-in account. There is nothing to set up.
+                </p>
+                <div className="flex justify-end border-t border-border pt-4">
+                  <Button type="button" variant="primary" onClick={onClose}>
+                    Done
+                  </Button>
+                </div>
+              </div>
+            )
           ) : (
             <form
               onSubmit={active.kind === "oauth2" ? (e) => { e.preventDefault(); void startOAuth(); } : mints ? submitMint : submitKey}
@@ -612,9 +630,8 @@ function ConnectBody({
                   Cancel
                 </Button>
                 {active.kind === "oauth2" ? (
-                  <Button type="submit" variant="primary" disabled={redirecting}>
+                  <Button type="submit" variant="primary" disabled={redirecting} rightIcon={<ExternalLink />}>
                     {redirecting ? (inSystemBrowser ? "Waiting for browser…" : "Opening…") : `Continue to ${target.displayName}`}
-                    <ExternalLink className="ml-1.5 h-3.5 w-3.5" aria-hidden />
                   </Button>
                 ) : mints ? (
                   <Button type="submit" variant="primary" disabled={mintKey.isPending}>
@@ -631,6 +648,127 @@ function ConnectBody({
         </div>
       )}
     </Modal>
+  );
+}
+
+/**
+ * Hosted GitHub has no connection to make: runs use the GitHub account linked
+ * to the person's Reliant account (control-plane's git credential, which the
+ * worker's delegated broker asks for at call time). So this says which
+ * account that is, or, when none is linked yet, links one here: without it
+ * every GitHub step fails, and "nothing to set up" would be untrue.
+ */
+function DelegatedGitHub({ redirectAfter, onClose }: { redirectAfter: string; onClose: () => void }) {
+  const credential = useGitHubCredential();
+  const [linking, setLinking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // A desktop link waits on a loopback receiver; closing the dialog releases it.
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  const link = async () => {
+    setError(null);
+    setLinking(true);
+    const controller = new AbortController();
+    pending.current = controller;
+    const outcome = await connectGitHub({ returnTo: redirectAfter, signal: controller.signal });
+    if (pending.current === controller) pending.current = null;
+    if (outcome.kind === "redirecting") return;
+    if (outcome.kind === "error") setError(outcome.message);
+    if (outcome.kind === "connected") await credential.refresh();
+    setLinking(false);
+  };
+
+  const manage = (
+    <a href={settingsPath("git-connections")} className="text-sm font-medium text-primary-ink hover:underline">
+      Manage in Settings
+    </a>
+  );
+
+  if (credential.isLoading) {
+    return (
+      <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> Checking your GitHub account…
+      </div>
+    );
+  }
+
+  if (credential.isError) {
+    return (
+      <div className="space-y-4">
+        <p role="alert" className="text-sm text-foreground">
+          Couldn't check which GitHub account is linked to your Reliant account.
+        </p>
+        <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
+          {manage}
+          <Button type="button" variant="outline" onClick={() => void credential.refresh()}>
+            Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (credential.hasToken) {
+    const notInstalled = credential.kind === "github_app" && credential.installations.length === 0;
+    return (
+      <div className="space-y-4">
+        <div className="space-y-1 text-sm">
+          <p className="font-medium text-foreground">
+            {credential.accountLogin ? `Connected as ${credential.accountLogin}` : "GitHub is connected"}
+          </p>
+          <p className="text-muted-foreground">
+            Workflows and agents use the GitHub account linked to your Reliant account. There is nothing more to set up.
+          </p>
+        </div>
+        {notInstalled && (
+          <CardInset className="text-sm">
+            <p className="text-foreground">The Reliant GitHub App isn't installed on any of your accounts yet, so it can't reach your repositories.</p>
+            {credential.installUrl && (
+              <a
+                href={credential.installUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary-ink hover:underline"
+              >
+                Install it on GitHub <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+              </a>
+            )}
+          </CardInset>
+        )}
+        <div className="flex items-center justify-between gap-2 border-t border-border pt-4">
+          {manage}
+          <Button type="button" variant="primary" onClick={onClose}>
+            Done
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1 text-sm">
+        <p className="font-medium text-foreground">Link your GitHub account</p>
+        <p className="text-muted-foreground">
+          Reliant connects GitHub through the GitHub account linked to your Reliant account, and none is linked yet. Steps that
+          use GitHub won't run until you link one.
+        </p>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive-ink">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2 border-t border-border pt-4">
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="button" variant="primary" disabled={linking} onClick={() => void link()} rightIcon={<ExternalLink />}>
+          {linking ? "Opening GitHub…" : "Link GitHub"}
+        </Button>
+      </div>
+    </div>
   );
 }
 

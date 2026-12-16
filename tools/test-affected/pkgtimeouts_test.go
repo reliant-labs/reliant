@@ -151,6 +151,21 @@ func TestRunnerGivesBudgetedPackagesAStepOfTheirOwn(t *testing.T) {
 		t.Errorf("a budgeted package the lane did not select gets no step: %v", slices.Collect(maps.Keys(steps)))
 	}
 
+	// A walker GoPlan.Run limits runs its walking tests in a step of its
+	// own, one -run over all of them, never under a package's budget.
+	steps = byName(r.goSteps(&Plan{Go: GoPlan{Packages: []string{"./internal/leaf", "./internal/slow", "./internal/w1", "./internal/w2"},
+		Run: map[string]string{"./internal/slow": "^(TestB|TestA)$", "./internal/w1": "^(TestA)$", "./internal/w2": "^(TestC)$"}}}))
+	if want := []string{"go", "test", "-buildvcs=false", "-short", "-timeout", "5m", "-run", "^(TestA|TestB|TestC)$", "./internal/slow", "./internal/w1", "./internal/w2"}; !slices.Equal(steps["go (tree guards)"].argv, want) {
+		t.Errorf("tree guards step:\n got %q\nwant %q", steps["go (tree guards)"].argv, want)
+	}
+	if len(steps) != 2 || !slices.Equal(steps["go"].argv[len(steps["go"].argv)-1:], []string{"./internal/leaf"}) {
+		t.Errorf("only the whole packages keep the lane's step: %v", slices.Collect(maps.Keys(steps)))
+	}
+	// Only walkers: no lane step, and no FULL listing.
+	if s := r.goSteps(&Plan{Go: GoPlan{Packages: []string{"./internal/w1"}, Run: map[string]string{"./internal/w1": "^(TestA)$"}}}); len(s) != 1 || s[0].name != "go (tree guards)" {
+		t.Errorf("only a walker: its guards step alone, got %+v", s)
+	}
+
 	// Only budgeted packages selected: no empty lane step.
 	if s := r.goSteps(&Plan{Go: GoPlan{Packages: []string{"./internal/slow"}}}); len(s) != 1 || s[0].name != slowName {
 		t.Errorf("only a budgeted package: its own step alone, got %+v", s)

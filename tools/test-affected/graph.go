@@ -131,6 +131,10 @@ type Graph struct {
 	Readers map[string][]string
 	// Walkers read every Go file of the module (a tree-wide guard test).
 	Walkers map[string]bool
+	// WalkerRun[P] is the -run pattern of the tests P's walking files
+	// declare (walkerRun), absent when one of them declares none: a walker
+	// selected only because it walks runs those tests, not its whole suite.
+	WalkerRun map[string]string
 	// DBTests are the packages whose test files use the DB test helpers.
 	DBTests map[string]bool
 	// Web is the import graph of frontends/web/ (nil when frontends/web/ is absent).
@@ -301,6 +305,12 @@ func scanSources(g *Graph, pkgDirs map[string]string, tracked []string) {
 		src := readPackageSources(dir, relDirs[pkg])
 		if src.walker {
 			g.Walkers[pkg] = true
+			if run := src.walkerRun(); run != "" {
+				if g.WalkerRun == nil {
+					g.WalkerRun = map[string]string{}
+				}
+				g.WalkerRun[pkg] = run
+			}
 		}
 		if src.db {
 			g.DBTests[pkg] = true
@@ -498,14 +508,20 @@ func TreeWalkers(ctx context.Context, root string) ([]string, error) {
 		if !src.walker {
 			continue
 		}
-		run := ""
-		if !src.walkerHelper && len(src.walkerTests) > 0 {
-			run = "^(" + strings.Join(src.walkerTests, "|") + ")$"
-		}
-		walkers = append(walkers, "./"+r+"\t"+run)
+		walkers = append(walkers, "./"+r+"\t"+src.walkerRun())
 	}
 	sort.Strings(walkers)
 	return walkers, nil
+}
+
+// walkerRun is the -run pattern of the tests the walking files declare
+// (^(TestA|TestB)$), or "" when one of them declares none: a helper the
+// package's other tests call, so the whole package.
+func (s pkgSources) walkerRun() string {
+	if s.walkerHelper || len(s.walkerTests) == 0 {
+		return ""
+	}
+	return "^(" + strings.Join(s.walkerTests, "|") + ")$"
 }
 
 // isTreeWalker reports whether a test file reads Go files across the tree: by

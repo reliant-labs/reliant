@@ -559,6 +559,7 @@
       ],
       "components": [
         "ActivitySubscriber",
+        "ChatUpdateHub",
         "ConnectionListeners",
         "DBRepo",
         "DaemonAuth",
@@ -81961,6 +81962,12 @@
               "name": "global",
               "kind": "bool",
               "oneof": "value"
+            },
+            {
+              "name": "one_of",
+              "kind": "message",
+              "type_name": "google.protobuf.ListValue",
+              "oneof": "value"
             }
           ],
           "reliant.v1.CallLLMArgs": [
@@ -91924,9 +91931,7 @@
       "field": "TagPrefs",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/catalog.TagPrefsReader",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -93579,9 +93584,7 @@
       "field": "Preferences",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.Preferences",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -93625,9 +93628,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -94474,9 +94475,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/preset.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -94964,9 +94963,7 @@
       "field": "Store",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/provider_account.Store",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -95716,9 +95713,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/settings.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
