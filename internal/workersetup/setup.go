@@ -378,7 +378,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		activityDeps.ProviderBackoff = backoff
 	}
 	if cfg.ProviderAccounts != nil && cfg.Database != nil {
-		activityDeps.AccountRouting = accountRouting(cfg.ProviderAccounts, cfg.OrgAccounts, cfg.Database, cfg.AccountLimits, orgKeyNoticeQueueFor(cfg))
+		activityDeps.AccountRouting = accountRouting(cfg.ProviderAccounts, cfg.OrgAccounts, rowreads.WithRepo(cfg.Database), cfg.AccountLimits, orgKeyNoticeQueueFor(cfg))
 	}
 
 	// Register all activities

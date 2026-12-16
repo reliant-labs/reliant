@@ -312,6 +312,10 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 	// firing with no event row yet asks from behind every waiter and is
 	// enrolled once its wait writes the row.
 	turn := &poolTurn{}
+	if existing != nil {
+		// A fire that waited before is measured from its row's first write.
+		turn.since = existing.CreatedAt
+	}
 	var priority int32
 	var declared bool
 	if !resuming {

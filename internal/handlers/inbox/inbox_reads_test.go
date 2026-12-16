@@ -28,8 +28,7 @@ import (
 
 // countingRepo counts the reads a workflow resolution makes.
 type countingRepo struct {
-	*db.Repo
-	rowreads.Drafts
+	rowreads.Repo
 	catalogs, drafts, draftBatches atomic.Int64
 }
 
@@ -98,7 +97,7 @@ func TestListInbox_ReadsEachCatalogOnce(t *testing.T) {
 	}
 	direct := f.list(t, nil)
 
-	counting := &countingRepo{Repo: f.repo, Drafts: rowreads.DraftsOf(f.repo)}
+	counting := &countingRepo{Repo: rowreads.WithRepo(f.repo)}
 	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(counting)))
 	got := f.list(t, nil)
 	t.Logf("reads: catalogs=%d drafts=%d draft batches=%d", counting.catalogs.Load(), counting.drafts.Load(), counting.draftBatches.Load())
@@ -154,9 +153,9 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 		}))
 	}
 
-	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(noDraftBatchRepo{Repo: f.repo, Drafts: rowreads.DraftsOf(f.repo)})))
+	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(noDraftBatchRepo{rowreads.WithRepo(f.repo)})))
 	alone := f.list(t, nil)
-	counting := &countingRepo{Repo: f.repo, Drafts: rowreads.DraftsOf(f.repo)}
+	counting := &countingRepo{Repo: rowreads.WithRepo(f.repo)}
 	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(counting)))
 	batched := f.list(t, nil)
 
@@ -168,10 +167,7 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 
 // noDraftBatchRepo is the repository without its batched draft read: the
 // method of that name does not match, so resolution reads each draft alone.
-type noDraftBatchRepo struct {
-	*db.Repo
-	rowreads.Drafts
-}
+type noDraftBatchRepo struct{ rowreads.Repo }
 
 func (noDraftBatchRepo) GetWorkflowDraftsBySlugs() {}
 
@@ -202,7 +198,7 @@ func TestPrefetchActivationDraftsIsolatesOwners(t *testing.T) {
 			&core.Trigger{UserID: owner, Workflow: "release"},
 			&core.Trigger{UserID: owner, Workflow: "private"})
 	}
-	counting := &countingRepo{Repo: f.repo, Drafts: rowreads.DraftsOf(f.repo)}
+	counting := &countingRepo{Repo: rowreads.WithRepo(f.repo)}
 	r := launch.NewRequestResolver(counting)
 	triggers.PrefetchActivationDrafts(member, r, activations, "test")
 	require.EqualValues(t, 2, counting.draftBatches.Load(), "one batch per owner, not per slug")

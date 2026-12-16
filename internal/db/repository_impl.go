@@ -1447,15 +1447,6 @@ func (r *Repo) ListDaemonLocalModels(ctx context.Context, userID string) (map[st
 	return inventories, nil
 }
 
-// GetSettingValue returns a user-level setting's value, and whether it is set.
-func (r *Repo) GetSettingValue(ctx context.Context, userID, key string) (string, bool) {
-	setting, err := r.GetSetting(ctx, userID, nil, key)
-	if err != nil || setting == nil {
-		return "", false
-	}
-	return setting.Value, true
-}
-
 // TryAdvisoryLock takes dblock's session-level lock on key from the session
 // pool (SessionPool).
 //
@@ -1789,71 +1780,6 @@ func (r *Repo) UnarchiveWorktree(ctx context.Context, id string) error {
 	return store.UnarchiveWorktree(ctx, r.ORM(), id)
 }
 
-func (r *Repo) CreateSetting(ctx context.Context, setting *Setting) error {
-	if setting == nil {
-		return fmt.Errorf("setting cannot be nil")
-	}
-	if setting.ID == "" {
-		return fmt.Errorf("setting ID cannot be empty")
-	}
-	if setting.UserID == "" {
-		return fmt.Errorf("setting user_id cannot be empty")
-	}
-	if setting.Key == "" {
-		return fmt.Errorf("setting key cannot be empty")
-	}
-
-	return store.UpsertSetting(ctx, r.ORM(), setting)
-}
-
-func (r *Repo) GetSetting(ctx context.Context, userID string, projectID *string, key string) (*Setting, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user_id cannot be empty")
-	}
-	if key == "" {
-		return nil, fmt.Errorf("setting key cannot be empty")
-	}
-
-	return store.GetSetting(ctx, r.ORM(), userID, projectID, key)
-}
-
-func (r *Repo) ListSettings(ctx context.Context, userID string, projectID *string) ([]*Setting, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user_id cannot be empty")
-	}
-
-	return store.ListSettings(ctx, r.ORM(), userID, projectID)
-}
-
-func (r *Repo) ListSettingsByKey(ctx context.Context, userID string, keyPattern string) ([]*Setting, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user_id cannot be empty")
-	}
-	if keyPattern == "" {
-		return nil, fmt.Errorf("key pattern cannot be empty")
-	}
-
-	return store.ListSettingsByKey(ctx, r.ORM(), userID, keyPattern)
-}
-
-func (r *Repo) UpdateSetting(ctx context.Context, setting *Setting) error {
-	if setting == nil {
-		return fmt.Errorf("setting cannot be nil")
-	}
-	if setting.ID == "" {
-		return fmt.Errorf("setting ID cannot be empty")
-	}
-
-	return store.ReplaceSettingValue(ctx, r.ORM(), setting)
-}
-
-func (r *Repo) DeleteSetting(ctx context.Context, id string) error {
-	if id == "" {
-		return fmt.Errorf("setting ID cannot be empty")
-	}
-	return store.RemoveSetting(ctx, r.ORM(), id)
-}
-
 // ==================== Settings Helper Methods ====================
 
 func (r *Repo) SetString(ctx context.Context, userID string, projectID *string, key, value string) error {
@@ -1861,7 +1787,13 @@ func (r *Repo) SetString(ctx context.Context, userID string, projectID *string, 
 }
 
 func (r *Repo) upsertSetting(ctx context.Context, userID string, projectID *string, key, value, valueType string) error {
-	setting, err := r.GetSetting(ctx, userID, projectID, key)
+	if userID == "" {
+		return fmt.Errorf("user_id cannot be empty")
+	}
+	if key == "" {
+		return fmt.Errorf("setting key cannot be empty")
+	}
+	setting, err := store.GetSetting(ctx, r.ORM(), userID, projectID, key)
 	if err != nil {
 		// If not found, create new setting
 		if svcerr.IsNotFound(err) {
@@ -1875,7 +1807,7 @@ func (r *Repo) upsertSetting(ctx context.Context, userID string, projectID *stri
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
 			}
-			return r.CreateSetting(ctx, newSetting)
+			return store.UpsertSetting(ctx, r.ORM(), newSetting)
 		}
 		return err
 	}
@@ -1883,7 +1815,7 @@ func (r *Repo) upsertSetting(ctx context.Context, userID string, projectID *stri
 	// Update existing setting
 	setting.Value = value
 	setting.ValueType = valueType
-	return r.UpdateSetting(ctx, setting)
+	return store.ReplaceSettingValue(ctx, r.ORM(), setting)
 }
 
 // ==================== Visibility Methods ====================
@@ -2960,32 +2892,33 @@ func (r *Repo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string)
 
 // ==================== Preset Repository ====================
 
-func (r *Repo) CreatePreset(ctx context.Context, preset *Preset) (*Preset, error) {
-	return store.InsertPreset(ctx, r.ORM(), preset)
-}
-
-func (r *Repo) GetPresetBySlug(ctx context.Context, userID, slug string) (*Preset, error) {
-	return store.GetPresetBySlug(ctx, r.ORM(), userID, slug)
-}
-
-func (r *Repo) GetPresetBySlugAndProject(ctx context.Context, userID, slug, projectID string) (*Preset, error) {
-	return store.GetPresetBySlugAndProject(ctx, r.ORM(), userID, slug, projectID)
-}
-
 func (r *Repo) ListUserPresetsByProject(ctx context.Context, userID, projectID string) ([]*Preset, error) {
 	return store.ListUserPresetsByProject(ctx, r.ORM(), userID, projectID)
 }
 
-func (r *Repo) ListPresetsByTag(ctx context.Context, userID, tag, projectID string) ([]*Preset, error) {
-	return store.ListPresetsByTag(ctx, r.ORM(), userID, tag, projectID)
+// ==================== Workflow Scenario Repository ====================
+
+func (r *Repo) CreateWorkflowScenario(ctx context.Context, scenario *WorkflowScenario) error {
+	if scenario == nil {
+		return fmt.Errorf("scenario cannot be nil")
+	}
+	return store.InsertWorkflowScenario(ctx, r.ORM(), scenario)
 }
 
-func (r *Repo) UpdatePreset(ctx context.Context, preset *Preset) (*Preset, error) {
-	return store.ReplacePreset(ctx, r.ORM(), preset)
+func (r *Repo) GetWorkflowScenario(ctx context.Context, id string) (*WorkflowScenario, error) {
+	return store.FindWorkflowScenario(ctx, r.ORM(), id)
 }
 
-func (r *Repo) DeletePreset(ctx context.Context, id string) error {
-	return store.RemovePreset(ctx, r.ORM(), id)
+func (r *Repo) ListWorkflowScenariosByDraft(ctx context.Context, workflowDraftID string) ([]*WorkflowScenario, error) {
+	return store.ListDraftWorkflowScenarios(ctx, r.ORM(), workflowDraftID)
+}
+
+func (r *Repo) UpdateWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error {
+	return store.RecordWorkflowScenarioResult(ctx, r.ORM(), id, status, result)
+}
+
+func (r *Repo) DeleteWorkflowScenario(ctx context.Context, id string) error {
+	return store.RemoveWorkflowScenario(ctx, r.ORM(), id)
 }
 
 // ==================== Questions ====================

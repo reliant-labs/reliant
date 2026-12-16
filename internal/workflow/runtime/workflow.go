@@ -5769,8 +5769,9 @@ type workflowStatusOpts struct {
 	// Outcome.
 	OutcomeNode string
 	// RunStartedAtMs is when the run began (ChildWorkflowTracker.runStartedAtMs),
-	// on a "completed" notification: the status activity judges the run's
-	// outcome from the node attempts since then when it has no RunID.
+	// on a terminal notification: the status activity records the run's
+	// duration from it, and on "completed" judges the run's outcome from the
+	// node attempts since then when it has no RunID.
 	RunStartedAtMs int64
 	// RunID is the run's id (ChildWorkflowTracker.runID), on a "completed"
 	// notification: the status activity judges the run's outcome from the
@@ -6306,7 +6307,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
 		notifyWorkflowPanic(cleanupCtx, chatID, workflowID, workflowName, thread, panicErr)
 		_ = notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "failed", parentWorkflowID, thread,
-			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun})
+			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()})
 		return runFailureForPanic(retErr)
 	}
 
@@ -6328,7 +6329,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
 		// Notify UI that workflow was cancelled and update workflow record
 		if err := notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "cancelled", parentWorkflowID, thread,
-			&workflowStatusOpts{LaunchRun: launchRun}); err != nil && attentionHandoff(ctx) != nil {
+			&workflowStatusOpts{LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()}); err != nil && attentionHandoff(ctx) != nil {
 			// The same backstop as normal completion's, below. The exhausted
 			// write rolled back this run's action_required and its cancelled
 			// lifecycle together. Ended CANCELED, the reconciler would repair
@@ -6368,7 +6369,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
 		// Notify UI that workflow failed and update workflow record
 		_ = notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "failed", parentWorkflowID, thread,
-			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun})
+			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()})
 		return nil
 	}
 

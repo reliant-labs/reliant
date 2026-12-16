@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // A draft is never runnable (specs/workflow-draft-lifecycle.md), and preset
@@ -43,7 +45,7 @@ nodes:
 		Status: db.WorkflowDraftStatusDraft, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}))
 
-	svc := NewTestPreset(t, WithPresetDeps(Deps{Repo: repo, Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo)}))
+	svc := NewTestPreset(t, WithPresetDeps(Deps{Repo: rowreads.WithRepo(repo), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo)}))
 	_, err := svc.loadWorkflow(ctx, "gate-draft", projectID)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "is a draft")
