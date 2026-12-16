@@ -19,8 +19,9 @@ interface LinkifiedTextProps {
 }
 
 /**
- * Plain text with its http(s) URLs as links: an ask_user question, an option's
- * label or description. Not markdown — an agent's `*` or `#` stays as typed.
+ * Plain text with its http(s) URLs as links: an answer the user typed. Not
+ * markdown — a `*` or `#` stays as typed. An agent's question is Markdown
+ * (SafeMarkdown).
  *
  * A click opens the URL the way MarkdownRenderer's links do (openLink: the
  * system browser in Electron, a new tab on the web, the embedded browser for a

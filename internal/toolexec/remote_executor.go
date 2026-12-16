@@ -645,11 +645,20 @@ type ToolRequestReattacher interface {
 	// ReattachToolRequest waits for the result of requestID on the daemon
 	// selector resolves to. attached is false when the daemon cannot vouch
 	// for the request — it has no record of it, its result is gone, or it is
-	// too old to be asked — and then nothing was waited for. err is set only
-	// for an attached wait that ended without the result (its deadline, a
-	// daemon that went away for good).
+	// too old to be asked — and then nothing was waited for. err is set for
+	// an attached wait that ended without the result (its deadline, a daemon
+	// that went away for good), and, wrapping ErrReattachUndetermined, when
+	// the daemon could not be asked at all: not attached, but not a "no"
+	// either — the request may still be running there.
 	ReattachToolRequest(ctx context.Context, userID, requestID string, selector *DaemonSelector) (resp *ToolExecutionResponse, attached bool, err error)
 }
+
+// ErrReattachUndetermined is a reattach that could not learn what became of
+// the request: its machine did not resolve or answer, or kept deferring its
+// answer, until the caller's deadline. Unlike a daemon that answered "unknown",
+// it says nothing about whether the request still runs, so a caller must not
+// read it as permission to send the request again.
+var ErrReattachUndetermined = errors.New("could not ask the machine what became of the request")
 
 // ReattachTool waits for the result of req, a daemon tool call an earlier
 // process sent under req.RequestID, WITHOUT sending it again: the retry of a
@@ -660,7 +669,9 @@ type ToolRequestReattacher interface {
 // cannot be reattached: no request id, a router that cannot ask, a daemon
 // that does not know the request (it restarted, or never got it) or no longer
 // holds its result, or a daemon too old to answer. The caller then decides
-// without the result, exactly as it would with no reattach at all.
+// without the result, exactly as it would with no reattach at all. A machine
+// that could not be asked is not attached either, and err wraps
+// ErrReattachUndetermined.
 func (e *RemoteExecutor) ReattachTool(ctx context.Context, req *ToolRequest) (result *ToolResult, attached bool, err error) {
 	if req == nil || !resultRequestIDPattern.MatchString(req.RequestID) {
 		return nil, false, nil
@@ -672,6 +683,9 @@ func (e *RemoteExecutor) ReattachTool(ctx context.Context, req *ToolRequest) (re
 	startTime := time.Now()
 	resp, attached, err := reattacher.ReattachToolRequest(ctx, req.UserID, req.RequestID, req.DaemonSelector)
 	if !attached {
+		if errors.Is(err, ErrReattachUndetermined) {
+			return nil, false, err
+		}
 		return nil, false, nil
 	}
 	if err != nil {

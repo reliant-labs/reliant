@@ -326,7 +326,7 @@ func TestCallLLM_AGroupChatsPromptWorksFromItsFolder(t *testing.T) {
 	api := &db.Project{ID: uuid.NewString(), UserID: user, Name: "api", Path: apiDir}
 	require.NoError(t, h.Repo().CreateProject(ctx, api))
 	installTestCheckout(t, h.Repo(), api.ID, user, apiDir)
-	require.NoError(t, store.AttachChatProject(ctx, h.Repo().ORM(), &core.ChatProject{ChatID: chat.ID, ProjectID: api.ID, DaemonID: &machine, CreatedAt: time.Now()}))
+	require.NoError(t, store.AttachChatProject(ctx, h.Repo().ORM(), &core.ChatProject{ChatID: chat.ID, ProjectID: api.ID, DaemonID: &machine, CreatedAt: time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)}))
 	_, err := h.DB().ExecContext(ctx, `UPDATE chats SET project_group_id = $1 WHERE id = $2`, uuid.NewString(), chat.ID)
 	require.NoError(t, err)
 

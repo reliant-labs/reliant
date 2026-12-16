@@ -348,29 +348,42 @@ func (a *ActivitySubscriber) Close(context.Context) error {
 // control plane publishes daemonwire.SubjectDisconnectCommand, every gateway
 // replica hears it, and the one holding the daemon's established stream ends
 // it (servergateway.DisconnectCommandSubscriber).
+//
+// It also ends a stream this replica holds for a daemon that has registered a
+// newer stream on another replica (servergateway.ForeignConnectSubscriber):
+// the other way a held stream stops being one the daemon uses.
 type DisconnectSubscriber struct {
-	s *servergateway.DisconnectCommandSubscriber
+	s       *servergateway.DisconnectCommandSubscriber
+	foreign *servergateway.ForeignConnectSubscriber
 }
 
-// DisconnectSubscriberDeps is the connection it subscribes on and the service
-// whose streams it ends.
+// DisconnectSubscriberDeps is the connection it subscribes on, the service
+// whose streams it ends, and the publisher whose replica id marks this
+// replica's own connect events.
 type DisconnectSubscriberDeps struct {
 	NATS        *NATSConn
 	ToolsDaemon *tools_daemon.Service
+	States      *daemonstate.Publisher
 }
 
-// NewDisconnectSubscriber builds and starts the subscriber.
+// NewDisconnectSubscriber builds and starts the subscribers.
 func NewDisconnectSubscriber(d DisconnectSubscriberDeps) (*DisconnectSubscriber, error) {
 	s := servergateway.NewDisconnectCommandSubscriber(d.ToolsDaemon)
 	if err := s.Start(d.NATS.Conn); err != nil {
 		return nil, fmt.Errorf("failed to start daemon disconnect command subscriber: %w", err)
 	}
 	logging.Info("Daemon disconnect command subscriber started", "subject", daemonwire.SubjectDisconnectCommand)
-	return &DisconnectSubscriber{s: s}, nil
+	foreign := servergateway.NewForeignConnectSubscriber(d.ToolsDaemon, d.States.Replica())
+	if err := foreign.Start(d.NATS.Conn); err != nil {
+		s.Stop()
+		return nil, fmt.Errorf("failed to start daemon foreign-connect subscriber: %w", err)
+	}
+	return &DisconnectSubscriber{s: s, foreign: foreign}, nil
 }
 
 // Close unsubscribes.
 func (d *DisconnectSubscriber) Close(context.Context) error {
+	d.foreign.Stop()
 	d.s.Stop()
 	return nil
 }

@@ -2,6 +2,7 @@ package daemonruntime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -387,4 +388,121 @@ func TestProcessRegistryReadsAreAnsweredDuringARecoveryFinalization(t *testing.T
 			t.Fatalf("%s during a recovery finalization = %v, want the recovery refusal", name, err)
 		}
 	}
+}
+
+// worktree.ensure and worktree.recreate are scoped to the workspace they check
+// or rebuild and the repositories they add its checkouts from, so a reclaim
+// finalizing ANOTHER worktree on the machine does not refuse them. Admitted
+// with unknown scope, every machine tool of a chat whose revived worktree
+// carries a retire fence was refused for minutes on a machine whose sweep was
+// removing worktree after worktree (obs c282a641, d7206984; 1297 refusals in
+// 50 min across 17 chats in prod). Into the workspace being finalized, from a
+// leased repository, or with a payload whose paths cannot be told, they still
+// are refused.
+func TestWorkspaceRebuildCommandsAreScopedToTheirWorkspaceAndRepos(t *testing.T) {
+	home := t.TempDir()
+	repo := filepath.Join(home, "projects", "proj")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	worktrees := filepath.Join(home, ".reliant", "worktrees", "proj")
+	finalizing := filepath.Join(worktrees, "archived-1234")
+	mine := filepath.Join(worktrees, "mine-5678")
+	for _, dir := range []string{finalizing, mine} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ensure := func(path string, repair bool, retire string, repoPath string) []byte {
+		t.Helper()
+		p, err := json.Marshal(toolexec.WorkspaceEnsureRequest{
+			Path: path, Repair: repair, Retire: retire, WorktreeID: "w", Branch: "b",
+			Repos: []toolexec.WorkspaceEnsureRepo{{RepoPath: repoPath, Rel: "proj"}}, FallbackPath: repo,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	recreate := func(path, repoPath string) []byte {
+		t.Helper()
+		p, err := json.Marshal(worktreeRecreateRequest{WorktreePath: path, Branch: "b", Repos: []worktreeRecreateRepo{{RepoPath: repoPath, Rel: "proj"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	type command struct {
+		name    string
+		payload []byte
+	}
+	admitted := map[string]command{
+		"ensure":                   {toolexec.WorkspaceEnsureCommand, ensure(mine, false, "", "")},
+		"ensure with repair":       {toolexec.WorkspaceEnsureCommand, ensure(mine, true, "", repo)},
+		"ensure retiring a fence":  {toolexec.WorkspaceEnsureCommand, ensure(mine, true, "fence-1", repo)},
+		"ensure of a missing root": {toolexec.WorkspaceEnsureCommand, ensure(filepath.Join(worktrees, "gone-9"), true, "", repo)},
+		"recreate":                 {"worktree.recreate", recreate(mine, repo)},
+		"recreate single-repo form": {"worktree.recreate", func() []byte {
+			p, _ := json.Marshal(worktreeRecreateRequest{ProjectPath: repo, WorktreePath: mine, Branch: "b"})
+			return p
+		}()},
+	}
+	refused := map[string]command{
+		"ensure of the finalizing workspace":     {toolexec.WorkspaceEnsureCommand, ensure(finalizing, false, "", "")},
+		"ensure inside the finalizing workspace": {toolexec.WorkspaceEnsureCommand, ensure(filepath.Join(finalizing, "proj"), true, "", repo)},
+		"ensure naming no workspace":             {toolexec.WorkspaceEnsureCommand, ensure("", true, "", repo)},
+		"ensure naming a relative workspace":     {toolexec.WorkspaceEnsureCommand, ensure("ws", true, "", repo)},
+		"ensure repairing from a non-checkout":   {toolexec.WorkspaceEnsureCommand, ensure(mine, true, "", filepath.Join(home, "missing"))},
+		"ensure not json":                        {toolexec.WorkspaceEnsureCommand, []byte("{")},
+		"recreate of the finalizing workspace":   {"worktree.recreate", recreate(finalizing, repo)},
+		"recreate from a non-checkout":           {"worktree.recreate", recreate(mine, filepath.Join(home, "missing"))},
+		"recreate not json":                      {"worktree.recreate", []byte("{")},
+	}
+
+	gate := newTestRecoveryGate()
+	lease, err := gate.acquire([]string{finalizing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range admitted {
+		release, err := gate.begin(recoveryCommandPaths(c.name, c.payload))
+		if err != nil {
+			t.Fatalf("%s was refused while %s finalizes: %v", name, finalizing, err)
+		}
+		release()
+	}
+	for name, c := range refused {
+		if release, err := gate.begin(recoveryCommandPaths(c.name, c.payload)); !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
+			if err == nil {
+				release()
+			}
+			t.Fatalf("%s admitted (%v); want the recovery refusal", name, err)
+		}
+	}
+	lease.Release()
+
+	// A lease over the repository refuses what may write it, and only that:
+	// an ensure that neither repairs nor retires only looks at its workspace.
+	repoLease, err := gate.acquire([]string{repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repoLease.Release()
+	for name, c := range map[string]command{
+		"ensure with repair":      admitted["ensure with repair"],
+		"ensure retiring a fence": {toolexec.WorkspaceEnsureCommand, ensure(mine, false, "fence-1", repo)},
+		"recreate":                admitted["recreate"],
+	} {
+		if release, err := gate.begin(recoveryCommandPaths(c.name, c.payload)); !errors.Is(err, toolexec.ErrRecoveryFinalizing) {
+			if err == nil {
+				release()
+			}
+			t.Fatalf("%s from a leased repository admitted (%v)", name, err)
+		}
+	}
+	release, err := gate.begin(recoveryCommandPaths(toolexec.WorkspaceEnsureCommand, ensure(mine, false, "", repo)))
+	if err != nil {
+		t.Fatalf("a plain ensure was refused by a lease over the repository it does not write: %v", err)
+	}
+	release()
 }
