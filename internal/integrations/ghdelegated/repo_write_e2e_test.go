@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"net/http"
 	"net/url"
 	"sync"
@@ -50,7 +51,7 @@ func (e *env) launchedByActivation(run, userID, repository string) {
 		Params: map[string]any{"repository": repository}, ActingIdentity: core.ActingIdentityApp,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	created, err := e.repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.WithRepo(e.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), TriggerID: &trigger, UserID: userID, Kind: core.TriggerEventKindSchedule,
 		DedupeKey: run, OccurredAt: now, Outcome: core.TriggerEventLaunched, ChatID: &run,
 	})
