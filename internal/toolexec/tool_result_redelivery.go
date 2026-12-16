@@ -358,7 +358,9 @@ func (r *NATSDaemonRouter) awaitDaemonOrReply(ctx context.Context, inbox *replyI
 	if ctx.Err() != nil {
 		return nil, false, ctx.Err()
 	}
-	if !errors.Is(err, nats.ErrTimeout) && !errors.Is(err, context.Canceled) {
+	// by passing reads as nats.ErrTimeout, or as the bare DeadlineExceeded
+	// when the probe's stop lands between the deadline and next's check.
+	if !errors.Is(err, nats.ErrTimeout) && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 		return nil, false, err
 	}
 	return nil, <-probe == nil, nil
