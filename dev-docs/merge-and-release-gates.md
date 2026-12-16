@@ -62,7 +62,6 @@ task ci:merge                    # your branch, against its merge-base with orig
 task ci:merge -- --base <rev>    # a stacked branch
 task ci:merge -- --skip-lint     # leave vet and forge lint to the release gate
 task ci:merge -- --skip-golangci # leave golangci to a golangci (changed) job beside the gate (ci.yml's ci:run)
-task ci:merge -- --skip-vitest   # leave the selected vitest files to the merge queue's vitest shards
 ```
 
 `--skip-lint` drops `go vet` and the scoped forge lint and changes nothing else:
@@ -153,8 +152,9 @@ The phases:
    any other file fails the gate.
 3. **docs** runs only if the plan's docs-generate lane is selected. It runs
    `task generate:docs` under the same no-op rule.
-4. **build**, **testbuild**, **test**, **typecheck**, **golangci**, **lint**,
-   **projectlint** and **migsafety** then run at the same time (after the generators, when they may rewrite the
+4. **build** runs first and alone, with the whole CPU budget; then
+   **testbuild**, **test**, **typecheck**, **golangci**, **lint**,
+   **projectlint**, **migsafety** and (on a clean tree) **docs** run at the same time (after the generators, when they may rewrite the
    tree; below):
    - **build** compiles, without linking, every package whose build contains a
      changed package (the plan's `go.build`, at any distance), or `./...` when
@@ -163,7 +163,14 @@ The phases:
      packages included. `go build ./...` also LINKED every main package (the
      server, the CLI, a dozen generators): 41s with every package already
      compiled, against 6s for `go list -export ./...` (2026-10-26). Link
-     errors are the release gate's `go build`.
+     errors are the release gate's `go build`. It runs before the others
+     because the go command shares a finished compile through the build
+     cache but never one in flight: testbuild, test, vet, docs' `go run`s and
+     forge lint's contract and closed-sets lanes (which read every
+     dependency's export data) each compiled the same packages side by side.
+     A `cmd/reliant/cmd` change reaches 451 of the module's 583 packages, and
+     on a tree main had just moved, reliant#4546's gate ran seven of those
+     compiles at once in a 3-CPU share and was stopped after 70 minutes.
    - **testbuild** is `scripts/test-build.sh`: `go list -test -export` over
      every package with test files, compiled (never linked, never run), and
      each package whose tests sit behind one custom build tag (`e2e/stories`'
@@ -240,9 +247,11 @@ The phases:
    - **lint** is forge lint's own lanes, named (`--contract --conventions
      --generated-drift --go-markers --proto-markers --create-nullability
      --computed-fields --read-only-fields --db-grants --column-markers
-     --closed-sets --tracing --guarded-fields --optional-deps-guard`), with
+     --tracing --guarded-fields --optional-deps-guard`), with
      `--scope <every changed directory>`, a pin move included, in every tier
-     but `--skip-lint` (the merge queue's included). `--optional-deps-guard`
+     but `--skip-lint` (the merge queue's included). Not `--closed-sets`:
+     `--scope` does not scope it, so it ran whole here and again in
+     projectlint (72s of lint on reliant#4546). `--optional-deps-guard`
      joined with the queue lint: `forge.yaml` makes the rule an error, and it
      was the one lane #2696's finding needed. golangci-lint, buf lint, the
      whole-project lanes and the deploy lanes run in the release gate's
@@ -369,24 +378,6 @@ each), which the queue reports as `CI result` cancelled at its 30-minute
 timeout, often with no log. So under `MG_GEN_ALONE_GIB` it runs after every
 other phase has finished (`run_bundles`): slower in wall time, but never
 beside anything. A bigger host still runs it beside the rest.
-
-**Rollout check for the prewarm (reliant#2308).** It was estimated, not
-measured, so after it merges read the first 5 merge-queue runs (`merge-queue.yml`)
-whose summary carries the note `forge generate ran before the other phases,
-test packages compiled beside it`, and record for each, in the PR: the job's
-conclusion, the `memory peak` note (the gate's cgroup `memory.peak`, where the
-runner exposes it), and the `generate`, `prewarm` and `test` phase seconds and
-the wall time. It fails if any of them:
-
-- loses its runner ("The runner has received a shutdown signal", or the job
-  ends at its timeout without a summary);
-- peaks above 14 GiB of the runner's 16 GiB;
-- has a `test` phase no faster than the 281s baseline above, or a `generate`
-  phase more than 20% slower than its 313s.
-
-On a failure, revert the prewarm launch (the `phase prewarm prewarm_tests &`
-line and its `wait` in `scripts/merge-gate.sh`): generate then runs alone and
-serialized again, as before reliant#2308.
 
 ### Direct importers, and a transitive budget
 
@@ -774,8 +765,8 @@ the gate on each `merge_group` (on self-hosted runners on the cicd machine from 
 armed auto-merge. 99 of 307 merge groups failed in one 72-hour window, a failure rebuilt every group behind
 it, and the gates starved each other of CPU. The owner removed the queue: the ruleset (id 25792679, still
 carrying its old name) now requires only `Reliant review`; the self-hosted runners were stopped; the `pr`
-workflow merges directly. `merge-queue.yml` and the other `merge_group` jobs remain in `.github/workflows/`
-but never fire. The rollback, in control-plane `docs/pipeline/merge-on-pass.md`, is `merge_mode: queue` plus
+workflow merges directly. `merge-queue.yml` and its listeners have since been deleted; restoring the queue
+means restoring them from git history. The rollback, in control-plane `docs/pipeline/merge-on-pass.md`, is `merge_mode: queue` plus
 restoring the ruleset.
 
 The sub-sections below preserve the queue's historical design, including its flags, merge-group bases
@@ -841,41 +832,6 @@ gate's five minutes:
 - **What it still leaves to the release gate.** Packages the group did not
   change, findings in files it did not change, the build-tagged pass, and buf
   lint.
-
-### The vitest files, in four shards (was the merge queue's; owner, 2026-11-21)
-
-A hub web module reaches a thousand vitest files at the gate's two-edge cut:
-#2935 (`paths.ts`, `orgInterceptor.ts`, `configReady.ts` and the web_config
-proto) selected ~1096 beside 95 Go packages, and its group was cancelled at the
-gate's 30 minutes twice; #3009 the same. One 4-CPU runner ran them in one
-process beside the Go tests. Capping the web reach would drop coverage, so
-the queue splits the same list instead.
-
-- **What runs where.** The gate runs `--skip-vitest`: its test phase keeps
-  the Go and electron lanes, and `tsc -b` stays. The `vitest` job, a matrix of
-  four legs (`fail-fast: false`, 30 minutes each), runs
-  `scripts/vitest-shard.sh --base <the group's base> --shard <i>/4`. Each leg
-  plans the group exactly as the gate does (`tools/test-affected plan -reach
-  "${MG_REACH:-direct}"`, the same base and rules; a FULL fallback runs the
-  reached files) and runs `test-affected run -lanes web -web-full reached
-  -web-shard <i>/4`, which is `vitest run --shard=<i>/4 --passWithNoTests
-  <the plan's files>`. vitest splits one sorted list, so the four legs run
-  every selected file once and none twice.
-- **Never skipped.** A group whose plan selects no vitest file passes each
-  leg once the planner has run (Go setup without the build cache, about a
-  minute), with no install, so `needs.vitest.result` is always `success` or
-  `failure`. A leg whose plan fails or cannot be read fails.
-- **The verdict.** `CI result` needs `vitest`; `needs.vitest.result` is the
-  matrix's roll-up, `success` only when every leg succeeded, and the
-  aggregate requires it like the other two. A `--skip-vitest` gate with no
-  shard job beside it, a dropped leg or a shard count out of step fails
-  `tools/test-affected` (`TestMergeQueueVitestShards`,
-  `TestSkipVitestOnlyBesideShards`).
-- **Locally.** `task ci:merge` is unchanged: every lane, vitest included, in
-  one process. `scripts/vitest-shard.sh --base <rev> --shard 1/4` runs one leg.
-- **What it costs.** Four more runner starts per group, each from the start
-  of the group (no `needs`), so they add no hop; the org's 20-job limit is
-  the trade.
 
 ### golangci-lint before the queue (owner, 2026-11-18)
 
@@ -1016,52 +972,7 @@ job is setup, then `task <name>`, so CI cannot disagree with a local run.
 | Event | Job | Runs |
 |---|---|---|
 | `pull_request` (each push) | `Review marker`, `CI result` | nothing heavy: a notice whether the `pr` workflow passed this head, and a verdict green in about a minute (no longer a required check: the ruleset requires `Reliant review`). Label the PR **`ci:run`** to get the merge gate and the path lanes on it too; it is read on the next push (an empty commit will do), because `ci.yml` does not run on `labeled` (a label run would replace the head's `CI result`) |
-| `merge_group` (`merge-queue.yml`): **dormant, no merge group exists** | `Merge gate`, `golangci (changed)`, `vitest (1/4)`..`(4/4)` and `Visual baseline` in parallel, then `CI result` | `Merge gate`: `task ci:merge -- --base <the group's base> --queue --skip-vitest`, `task test:flake` (each new or changed Go test three times), `task ci:repo-checks`, then the five-minute budget check. `golangci (changed)`: `task ci:golangci -- --base <the group's base>`. `vitest`: `scripts/vitest-shard.sh --base <the group's base> --shard <i>/4`. `Visual baseline`: when `scripts/ci-lanes.sh`'s `visual` lane says the group reaches the web UI, `scripts/visual-gate.sh` (the visual suite in the pinned Playwright image, compare only, on the group's commit; [below](#the-visual-baseline-in-the-queue)); otherwise a pass with a notice saying why. `CI result`: passes only when all four succeeded, from `needs` alone. No other path lanes |
 | push to `main`, nightly, `workflow_dispatch` | `Release gate (<part>)`, the path lanes, then `Release gate` | each part of the gate as its own job, `task release:gate -- --part <part> [--shard I/N] <sha>` (generate, webbuild, compile, lint, go 1/4..4/4, web; `task ci:repo-checks` in compile), then `Release gate` assembles the part records (`scripts/release-gate.sh assemble`) into the one record. On `main` it publishes it as the git note above, so a CI green counts for `task release:tag`. A missing part or shard fails the assembly closed, and so does a red release build, Playwright or electron smoke (no record) |
-
-### The visual baseline (was in the queue)
-
-**Historical queue lane, 2026-11-24–2026-11-28.** This lane no longer runs on a merge group;
-it does not establish that UI changes are visually checked before merging today.
-
-Owner, 2026-11-24 (reliant#3446). The visual suite (`frontends/web/e2e/visual`)
-was opt-in, and main's baselines went stale two ways: a PR captured on a base
-that lacked another PR's UI change, or a later commit on the PR (a fixer push)
-moved pixels after the capture. The next UI PR then inherited dozens of failures
-it did not cause. The merge queue ran it, compare only
-(`--update-snapshots=none`), on the merge group's own commit, main plus the
-entries ahead, so both kinds failed on the PR that caused them.
-
-- **When.** `scripts/ci-lanes.sh`'s `visual` lane: what the renderer's production
-  build and the suite read (`frontends/web` sources, styles, `public/`, HTML
-  entries, vite/tailwind/postcss/tsconfig, `package.json`, the lockfile and pnpm
-  patches, the `sdk/ts` sources it aliases, `e2e/visual/`, its config and
-  runner), minus unit tests, the other Playwright suites, lint configs and
-  docs, plus the lane's own wiring. A group that reached none of it passed the
-  job in seconds with a notice.
-- **What it ran.** `scripts/visual-gate.sh`: `task test:web:visual --
-  --update-snapshots=none` (the build with the pinned `RELEASE_VERSION`, then
-  the suite in the pinned image through `visual-docker.sh`, on the hosted
-  runner's docker), then Playwright's JSON report. A capture that differed failed
-  the job with a table of surfaces and what differed, the re-capture commands,
-  and the diffs as the `visual-results` artifact. A lane that compared nothing
-  (no build, no docker, no report, no capture run) failed too: it was never a
-  pass.
-- **Cost.** Its own runner, beside the gate, so a web group paid only what it
-  ran past the gate's other workers. Measured on the hosted runner
-  (2026-11-24, two runs): 371s and 381s from the run's creation to the job's
-  end (install ~8s, build 64-67s, 166 captures in 4.3-4.5 min with 3 workers),
-  166/166 both times. The last 20 web-touching groups' workers ended at a
-  median 374s (p25 312s), so the lane added a median ~16s and at most ~80s to
-  a web group's wall time. A group it skipped spent ~20s on a runner, beside the
-  gate.
-- **Flakes.** `retries: 0`, and nothing re-ran. A surface that differed on a
-  commit whose UI did not move was deleted with a `flake:removed` issue.
-- **The backstop (not the retired queue lane).** `.github/workflows/visual-nightly.yml` runs the same script
-  on main every night and keeps one rolling `visual:stale` issue
-  (`.github/scripts/visual-stale-issue.sh`): a mismatch opens, reopens or
-  comments on it; the next green closes it. It never blocks a merge or a
-  release.
 
 ### Why the release gate runs as parts in CI
 

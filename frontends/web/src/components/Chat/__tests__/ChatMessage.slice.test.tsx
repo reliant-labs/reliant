@@ -3,7 +3,7 @@
  * its prose, the folded work, and what the fold must keep visible.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import { ChatMessage } from "../ChatMessage";
@@ -183,7 +183,7 @@ describe("ChatMessage slice", () => {
     expect(writeText).toHaveBeenCalledWith("Looking into it.\n\nFound the cause.\n\nAll done.");
   });
 
-  it("prose without the chrome is the text alone: no actions, timestamp or attachments", () => {
+  it("prose without the chrome is the text alone: no actions row or attachments, the actions only float", () => {
     const message = assistant([text(0, "First."), tool(1, "bash", "call-bash"), text(2, "Second.")], {
       attachments: [
         create(AttachmentSchema, { id: "att-9", filename: "report.pdf", size: BigInt(10), mimeType: "application/pdf", url: "/r" }),
@@ -192,9 +192,10 @@ describe("ChatMessage slice", () => {
     render(<ChatMessage message={message} chatId="chat-1" slice={slice("prose", [0])} />);
 
     expect(texts()).toEqual(["First."]);
-    expect(screen.queryByRole("button", { name: /copy message/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /branch from message/i })).toBeNull();
-    expect(document.querySelector("time")).toBeNull();
+    // Copy and branch stand for the whole message: on hover, floating.
+    const floating = screen.getByTestId("message-actions-floating");
+    expect(document.querySelectorAll(".message-actions")).toHaveLength(1);
+    expect(within(floating).getByRole("button", { name: /copy message/i })).toBeInTheDocument();
     expect(screen.queryByText("report.pdf")).toBeNull();
     expect(screen.getByTestId("message-msg-1-prose")).toBeInTheDocument();
     expect(screen.queryByTestId("message-msg-1")).toBeNull();
@@ -337,9 +338,11 @@ describe("ChatMessage slice", () => {
     rerender(<ChatMessage message={message} chatId="chat-1" slice={slice("prose", [2, 4])} />);
     expect(texts()).toEqual(["Found the cause.", "All done."]);
 
-    // Gaining the chrome (a later prose slice was cut off) re-renders too.
-    expect(screen.queryByRole("button", { name: /copy message/i })).toBeNull();
+    // Gaining the chrome (a later prose slice was cut off) re-renders too:
+    // the floating toolbar gives way to the actions row.
+    expect(screen.getByTestId("message-actions-floating")).toBeInTheDocument();
     rerender(<ChatMessage message={message} chatId="chat-1" slice={slice("prose", [2, 4], true)} />);
+    expect(screen.queryByTestId("message-actions-floating")).toBeNull();
     expect(screen.getByRole("button", { name: /copy message/i })).toBeInTheDocument();
   });
 });

@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockRepository
-// forge:hash=9f678db3310a9139586a6408a52f2edc416b17393a0ecd09948be78868e60f62
+// forge:hash=3f6b147a45ed86eaf300e576dc189b61f7e1a097de6d6bfff4cfbe5f7554267b
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -37,8 +37,6 @@ type MockRepository struct {
 	UpsertDaemonAttachmentFunc                    func(context.Context, *db.DaemonAttachment) error
 	CreateProjectFunc                             func(context.Context, *db.Project) error
 	EnsureMainWorktreeFunc                        func(context.Context, string) error
-	SyncProjectConfigSnapshotFunc                 func(context.Context, *db.ProjectConfigRecord, bool, *core.OrgScope) (bool, error)
-	GetProjectMachineCatalogPushedAtFunc          func(context.Context, string, string) (time.Time, error)
 	CreateUserUpdateFunc                          func(context.Context, *db.UserUpdate) error
 	SetProjectForgeNameFunc                       func(context.Context, string, string, string) (bool, error)
 	ListProjectsFunc                              func(context.Context, db.ProjectFilters) ([]*db.Project, error)
@@ -114,24 +112,6 @@ func (m *MockRepository) EnsureMainWorktree(ctx context.Context, projectID strin
 		return m.EnsureMainWorktreeFunc(ctx, projectID)
 	}
 	return contractkit.MockNotSet("MockRepository", "EnsureMainWorktree")
-}
-
-// SyncProjectConfigSnapshot records the call and delegates to SyncProjectConfigSnapshotFunc when set.
-func (m *MockRepository) SyncProjectConfigSnapshot(ctx context.Context, record *db.ProjectConfigRecord, force bool, scope *core.OrgScope) (bool, error) {
-	m.Recorder.Record("SyncProjectConfigSnapshot", ctx, record, force, scope)
-	if m.SyncProjectConfigSnapshotFunc != nil {
-		return m.SyncProjectConfigSnapshotFunc(ctx, record, force, scope)
-	}
-	return false, contractkit.MockNotSet("MockRepository", "SyncProjectConfigSnapshot")
-}
-
-// GetProjectMachineCatalogPushedAt records the call and delegates to GetProjectMachineCatalogPushedAtFunc when set.
-func (m *MockRepository) GetProjectMachineCatalogPushedAt(ctx context.Context, projectID string, daemonID string) (time.Time, error) {
-	m.Recorder.Record("GetProjectMachineCatalogPushedAt", ctx, projectID, daemonID)
-	if m.GetProjectMachineCatalogPushedAtFunc != nil {
-		return m.GetProjectMachineCatalogPushedAtFunc(ctx, projectID, daemonID)
-	}
-	return *new(time.Time), contractkit.MockNotSet("MockRepository", "GetProjectMachineCatalogPushedAt")
 }
 
 // CreateUserUpdate records the call and delegates to CreateUserUpdateFunc when set.
@@ -379,52 +359,6 @@ func (m *MockRepository) EnsureMainWorktreeCalls() []MockRepositoryEnsureMainWor
 		var r MockRepositoryEnsureMainWorktreeCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ProjectID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositorySyncProjectConfigSnapshotCall is one recorded call of MockRepository.SyncProjectConfigSnapshot, one
-// field per parameter.
-type MockRepositorySyncProjectConfigSnapshotCall struct {
-	Ctx    context.Context
-	Record *db.ProjectConfigRecord
-	Force  bool
-	Scope  *core.OrgScope
-}
-
-// SyncProjectConfigSnapshotCalls returns every recorded SyncProjectConfigSnapshot call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SyncProjectConfigSnapshot").
-func (m *MockRepository) SyncProjectConfigSnapshotCalls() []MockRepositorySyncProjectConfigSnapshotCall {
-	var out []MockRepositorySyncProjectConfigSnapshotCall
-	for _, c := range m.Recorder.Calls("SyncProjectConfigSnapshot") {
-		var r MockRepositorySyncProjectConfigSnapshotCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Record, _ = c.Args[1].(*db.ProjectConfigRecord)
-		r.Force, _ = c.Args[2].(bool)
-		r.Scope, _ = c.Args[3].(*core.OrgScope)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryGetProjectMachineCatalogPushedAtCall is one recorded call of MockRepository.GetProjectMachineCatalogPushedAt, one
-// field per parameter.
-type MockRepositoryGetProjectMachineCatalogPushedAtCall struct {
-	Ctx       context.Context
-	ProjectID string
-	DaemonID  string
-}
-
-// GetProjectMachineCatalogPushedAtCalls returns every recorded GetProjectMachineCatalogPushedAt call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetProjectMachineCatalogPushedAt").
-func (m *MockRepository) GetProjectMachineCatalogPushedAtCalls() []MockRepositoryGetProjectMachineCatalogPushedAtCall {
-	var out []MockRepositoryGetProjectMachineCatalogPushedAtCall
-	for _, c := range m.Recorder.Calls("GetProjectMachineCatalogPushedAt") {
-		var r MockRepositoryGetProjectMachineCatalogPushedAtCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ProjectID, _ = c.Args[1].(string)
-		r.DaemonID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out
@@ -716,6 +650,89 @@ func (m *MockRepository) ListDaemonsByUserIDCalls() []MockRepositoryListDaemonsB
 
 // Compile-time check.
 var _ Repository = (*MockRepository)(nil)
+
+// forge:section MockMachineCatalogs
+// forge:hash=2da5c522f1633c42b7321f48e8e2407f66fc40fd3a6a969833a784a609786231
+
+// MockMachineCatalogs is a test mock for the MachineCatalogs interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMachineCatalogs.<Method>Func not set" error.
+type MockMachineCatalogs struct {
+	contractkit.Recorder
+	SyncProjectConfigSnapshotFunc        func(context.Context, *db.ProjectConfigRecord, bool, *core.OrgScope) (bool, error)
+	GetProjectMachineCatalogPushedAtFunc func(context.Context, string, string) (time.Time, error)
+}
+
+// SyncProjectConfigSnapshot records the call and delegates to SyncProjectConfigSnapshotFunc when set.
+func (m *MockMachineCatalogs) SyncProjectConfigSnapshot(ctx context.Context, record *db.ProjectConfigRecord, force bool, scope *core.OrgScope) (bool, error) {
+	m.Recorder.Record("SyncProjectConfigSnapshot", ctx, record, force, scope)
+	if m.SyncProjectConfigSnapshotFunc != nil {
+		return m.SyncProjectConfigSnapshotFunc(ctx, record, force, scope)
+	}
+	return false, contractkit.MockNotSet("MockMachineCatalogs", "SyncProjectConfigSnapshot")
+}
+
+// GetProjectMachineCatalogPushedAt records the call and delegates to GetProjectMachineCatalogPushedAtFunc when set.
+func (m *MockMachineCatalogs) GetProjectMachineCatalogPushedAt(ctx context.Context, projectID string, daemonID string) (time.Time, error) {
+	m.Recorder.Record("GetProjectMachineCatalogPushedAt", ctx, projectID, daemonID)
+	if m.GetProjectMachineCatalogPushedAtFunc != nil {
+		return m.GetProjectMachineCatalogPushedAtFunc(ctx, projectID, daemonID)
+	}
+	return *new(time.Time), contractkit.MockNotSet("MockMachineCatalogs", "GetProjectMachineCatalogPushedAt")
+}
+
+// MockMachineCatalogsSyncProjectConfigSnapshotCall is one recorded call of MockMachineCatalogs.SyncProjectConfigSnapshot, one
+// field per parameter.
+type MockMachineCatalogsSyncProjectConfigSnapshotCall struct {
+	Ctx    context.Context
+	Record *db.ProjectConfigRecord
+	Force  bool
+	Scope  *core.OrgScope
+}
+
+// SyncProjectConfigSnapshotCalls returns every recorded SyncProjectConfigSnapshot call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SyncProjectConfigSnapshot").
+func (m *MockMachineCatalogs) SyncProjectConfigSnapshotCalls() []MockMachineCatalogsSyncProjectConfigSnapshotCall {
+	var out []MockMachineCatalogsSyncProjectConfigSnapshotCall
+	for _, c := range m.Recorder.Calls("SyncProjectConfigSnapshot") {
+		var r MockMachineCatalogsSyncProjectConfigSnapshotCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Record, _ = c.Args[1].(*db.ProjectConfigRecord)
+		r.Force, _ = c.Args[2].(bool)
+		r.Scope, _ = c.Args[3].(*core.OrgScope)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMachineCatalogsGetProjectMachineCatalogPushedAtCall is one recorded call of MockMachineCatalogs.GetProjectMachineCatalogPushedAt, one
+// field per parameter.
+type MockMachineCatalogsGetProjectMachineCatalogPushedAtCall struct {
+	Ctx       context.Context
+	ProjectID string
+	DaemonID  string
+}
+
+// GetProjectMachineCatalogPushedAtCalls returns every recorded GetProjectMachineCatalogPushedAt call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetProjectMachineCatalogPushedAt").
+func (m *MockMachineCatalogs) GetProjectMachineCatalogPushedAtCalls() []MockMachineCatalogsGetProjectMachineCatalogPushedAtCall {
+	var out []MockMachineCatalogsGetProjectMachineCatalogPushedAtCall
+	for _, c := range m.Recorder.Calls("GetProjectMachineCatalogPushedAt") {
+		var r MockMachineCatalogsGetProjectMachineCatalogPushedAtCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ProjectID, _ = c.Args[1].(string)
+		r.DaemonID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MachineCatalogs = (*MockMachineCatalogs)(nil)
 
 // forge:section MockMachineCheckouts
 // forge:hash=ac3b9a06d7d781c99bc0219f30b023808974f1fdce1701511b4e4e835196b944

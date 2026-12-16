@@ -56,7 +56,7 @@ func TestTerminalIdempotency_CompletedRowIsNotReExecuted(t *testing.T) {
 	require.Len(t, first.ToolResults, 1)
 	assert.Equal(t, 1, executor.GetExecutionCount(toolCallID))
 
-	call, err := f.h.Repo().GetToolCall(ctx, toolCallID)
+	call, err := rowreads.Of(f.h.Repo()).GetToolCall(ctx, toolCallID)
 	require.NoError(t, err)
 	require.True(t, call.Status.IsTerminal(), "fixture must reach a terminal status for this test to mean anything")
 
@@ -90,7 +90,7 @@ func TestTerminalIdempotency_CancelledRowIsNotReExecuted(t *testing.T) {
 	// left behind by a prior dispatch that was cancelled while pending
 	// (executeSingleTool's own pending-cancel path does exactly this).
 	completedAt := time.Now()
-	require.NoError(t, f.h.Repo().UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, f.h.Repo().ORM(), &core.ToolCall{
 		ID:          toolCallID,
 		ChatID:      f.chatID,
 		ToolName:    "spawn_status",
@@ -100,7 +100,7 @@ func TestTerminalIdempotency_CancelledRowIsNotReExecuted(t *testing.T) {
 		CreatedAt:   completedAt,
 		UpdatedAt:   completedAt,
 	}))
-	require.NoError(t, f.h.Repo().UpsertToolCallResult(ctx, f.chatID, &core.ToolCallResult{
+	require.NoError(t, store.UpsertToolCallResult(ctx, f.h.Repo().ORM(), f.chatID, &core.ToolCallResult{
 		ToolCallID: toolCallID,
 		Content:    "Tool execution cancelled by user",
 		IsError:    true,
@@ -134,7 +134,7 @@ func TestTerminalIdempotency_TerminalRowWithNoResultFallsBackToStub(t *testing.T
 	executor := newMockToolExecutor()
 
 	completedAt := time.Now()
-	require.NoError(t, f.h.Repo().UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, f.h.Repo().ORM(), &core.ToolCall{
 		ID:          toolCallID,
 		ChatID:      f.chatID,
 		ToolName:    "bash",
@@ -176,7 +176,7 @@ func TestTerminalIdempotency_NoResultReaderFallsBackToStub(t *testing.T) {
 	executor := newMockToolExecutor()
 
 	completedAt := time.Now()
-	require.NoError(t, f.h.Repo().UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, f.h.Repo().ORM(), &core.ToolCall{
 		ID:          toolCallID,
 		ChatID:      f.chatID,
 		ToolName:    "bash",
@@ -186,7 +186,7 @@ func TestTerminalIdempotency_NoResultReaderFallsBackToStub(t *testing.T) {
 		CreatedAt:   completedAt,
 		UpdatedAt:   completedAt,
 	}))
-	require.NoError(t, f.h.Repo().UpsertToolCallResult(ctx, f.chatID, &core.ToolCallResult{
+	require.NoError(t, store.UpsertToolCallResult(ctx, f.h.Repo().ORM(), f.chatID, &core.ToolCallResult{
 		ToolCallID: toolCallID,
 		Content:    "recorded output",
 		CreatedAt:  completedAt,
@@ -246,7 +246,7 @@ func TestTerminalIdempotency_PendingRowStillExecutes(t *testing.T) {
 	executor.SetResult(toolCallID, &toolexec.ToolResult{Success: true, Content: "ran after pending"})
 
 	now := time.Now()
-	require.NoError(t, f.h.Repo().UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, f.h.Repo().ORM(), &core.ToolCall{
 		ID:          toolCallID,
 		ChatID:      f.chatID,
 		ToolName:    "bash",
@@ -276,7 +276,7 @@ func TestTerminalIdempotency_ExecutingRowStillExecutes(t *testing.T) {
 	executor.SetResult(toolCallID, &toolexec.ToolResult{Success: true, Content: "ran after executing"})
 
 	now := time.Now()
-	require.NoError(t, f.h.Repo().UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, f.h.Repo().ORM(), &core.ToolCall{
 		ID:          toolCallID,
 		ChatID:      f.chatID,
 		ToolName:    "bash",
@@ -311,7 +311,7 @@ func TestTerminalIdempotency_BackgroundedRowStillExecutes(t *testing.T) {
 	executor.SetResult(toolCallID, &toolexec.ToolResult{Success: true, Content: "ran after backgrounded"})
 
 	now := time.Now()
-	require.NoError(t, f.h.Repo().UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, f.h.Repo().ORM(), &core.ToolCall{
 		ID:          toolCallID,
 		ChatID:      f.chatID,
 		ToolName:    "bash",
