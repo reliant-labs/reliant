@@ -1811,8 +1811,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 
 	// A chat with several projects: its file, search and shell tools take
 	// `project`, and the prompt says which projects there are. A group chat
-	// working in its primary's main checkout works from its folder of every
-	// project's checkout instead, when the machine could make it
+	// working in its own workspace of its primary (its main checkout, or its
+	// branch workspace when it works on branches) works from its folder of
+	// every project's workspace instead, when the machine could make it
 	// (chat_group_folder.go): that folder is the working directory the
 	// prompt states. A chat with one project gets exactly the tools and
 	// prompt it always did (the prompt prefix is cached).
@@ -1823,11 +1824,18 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	promptWorktreePath := worktreePath
 	if !chat.GeneralChat && len(projects) > 1 {
 		projectCheckouts = chatProjectCheckouts(ctx, a.repo, a.machines, projects, turnCheckout, turnCheckout.pin(turnSelector))
-		// Whether the turn's calls run in the primary's main checkout, as
-		// execute_tools decides it (runsInBranchWorkspace); a machine without
-		// the checkout counts, as its calls are refused for that instead.
-		inPrimaryMain := worktreePath == "" && !worktreeThreadBound && !threadBoundToMain && (projectPath == "" || samePath(turnCheckout.path(rtx.ProjectPath, ""), projectPath))
-		if inPrimaryMain && projectPath != "" {
+		// Whether the turn's calls run in the chat's own workspace of its
+		// primary, as execute_tools decides it (runsInChatWorkspace), and
+		// whether that is its main checkout; a machine without the checkout
+		// counts, as its calls are refused for that instead.
+		chatRoot := worktreePath
+		if chatRoot == "" {
+			chatRoot = projectPath
+		}
+		runPath := groupRunPath(chat, rtx.ProjectPath, projectPath, worktreePath)
+		inChatWorkspace := !worktreeThreadBound && !threadBoundToMain && (chatRoot == "" || samePath(turnCheckout.path(runPath, worktreePath), chatRoot))
+		inPrimaryMain := inChatWorkspace && worktreePath == ""
+		if inChatWorkspace && chatRoot != "" {
 			folder = ensureGroupFolder(ctx, a.machines, chat, project.UserID, turnCheckout.pin(turnSelector), projects, projectCheckouts)
 		}
 		if folder != nil {
@@ -1871,7 +1879,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 
 	if !chat.GeneralChat && len(projects) > 1 {
 		availableTools = withChatProjectParam(availableTools, projects, scope)
-		systemPrompts = append(systemPrompts, a.chatProjectsNote(ctx, projects, projectCheckouts, folder, scope))
+		systemPrompts = append(systemPrompts, a.chatProjectsNote(ctx, projects, projectCheckouts, folder, scope, caps.CanLoad(tools.ToolWorktree)))
 		activity.GetLogger(ctx).Debug("[CallLLM] Chat has several projects; tools take `project`", "chatID", chat.ID, "projects", len(projects))
 	}
 

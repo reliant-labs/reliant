@@ -174,12 +174,81 @@ ON CONFLICT (chat_id, project_id) DO NOTHING`, fromChatID, toChatID).Exec(ctx)
 	return nil
 }
 
+// BindChatBranch makes worktreeID the chat's branch workspace for projectID:
+// chats.worktree_id when projectID is the chat's primary, its chat_projects
+// row's worktree_id when it is attached. A chat that has a live branch
+// workspace there already keeps it — unless it is stale, the one the caller
+// found unusable (archived) and is replacing — so two calls racing to make
+// one bind the first, and the loser learns which. It returns the binding in
+// force afterwards. A project that is neither the primary nor attached is
+// core.ErrChatProjectNotFound.
+//
+// It is admitted like any chat binding (withChatWorktreeAdmission; the
+// recovery_chat_admission and recovery_chat_project_admission triggers): the
+// chat row first, then the worktrees.
+func BindChatBranch(ctx context.Context, db orm.Context, chatID, projectID, worktreeID, stale string) (string, error) {
+	if chatID == "" || projectID == "" || worktreeID == "" {
+		return "", fmt.Errorf("chat ID, project ID and worktree ID are required")
+	}
+	bound := ""
+	err := withChatWorktreeAdmission(ctx, db, chatID, &worktreeID, func(ctx context.Context) error {
+		var chat []struct {
+			ProjectID  string  `bun:"project_id"`
+			WorktreeID *string `bun:"worktree_id"`
+			Live       bool    `bun:"live"`
+		}
+		if err := db.Bun().NewRaw(`SELECT c.project_id, c.worktree_id, COALESCE(NOT w.is_main AND w.deleted_at IS NULL, false) AS live
+FROM chats c LEFT JOIN worktrees w ON w.id = c.worktree_id WHERE c.id = ?`, chatID).Scan(ctx, &chat); err != nil {
+			return fmt.Errorf("read the chat's workspace: %w", err)
+		}
+		if len(chat) == 0 {
+			return core.ErrChatNotFound
+		}
+		if chat[0].ProjectID == projectID {
+			if cur := chat[0].WorktreeID; cur != nil && chat[0].Live && *cur != stale {
+				bound = *cur
+				return nil
+			}
+			if _, err := db.Exec(ctx, `UPDATE chats SET worktree_id = $1, updated_at = NOW() WHERE id = $2`, worktreeID, chatID); err != nil {
+				return fmt.Errorf("bind the chat's branch workspace: %w", err)
+			}
+			bound = worktreeID
+			return nil
+		}
+		var attached []struct {
+			WorktreeID *string `bun:"worktree_id"`
+			Live       bool    `bun:"live"`
+		}
+		if err := db.Bun().NewRaw(`SELECT cp.worktree_id, COALESCE(w.deleted_at IS NULL, false) AS live
+FROM chat_projects cp LEFT JOIN worktrees w ON w.id = cp.worktree_id WHERE cp.chat_id = ? AND cp.project_id = ?`, chatID, projectID).Scan(ctx, &attached); err != nil {
+			return fmt.Errorf("read the chat's workspace for the project: %w", err)
+		}
+		if len(attached) == 0 {
+			return core.ErrChatProjectNotFound
+		}
+		if cur := attached[0].WorktreeID; cur != nil && attached[0].Live && *cur != stale {
+			bound = *cur
+			return nil
+		}
+		if _, err := db.Exec(ctx, `UPDATE chat_projects SET worktree_id = $1 WHERE chat_id = $2 AND project_id = $3`, worktreeID, chatID, projectID); err != nil {
+			return fmt.Errorf("bind the chat's branch workspace for the project: %w", err)
+		}
+		bound = worktreeID
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return bound, nil
+}
+
 func chatProjectToCore(row *ChatProject) *core.ChatProject {
 	return &core.ChatProject{
-		ChatID:    row.ChatID,
-		ProjectID: row.ProjectID,
-		DaemonID:  row.DaemonID,
-		CreatedAt: row.CreatedAt,
+		ChatID:     row.ChatID,
+		ProjectID:  row.ProjectID,
+		DaemonID:   row.DaemonID,
+		WorktreeID: row.WorktreeID,
+		CreatedAt:  row.CreatedAt,
 	}
 }
 

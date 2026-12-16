@@ -30,8 +30,9 @@ import (
 //     chat does — the chat's (or thread's) worktree, the run's path, the
 //     primary's repos;
 //   - naming an attached project: that project's MAIN checkout on the machine
-//     the call runs on (a branch worktree is the primary's alone), and its
-//     repos; a machine without one refuses the call with the reason, and the
+//     the call runs on — or, in a group chat, the chat's branch workspace of
+//     it when it has one (chat_project_branches.go) — and its repos; a
+//     machine without the checkout refuses the call with the reason, and the
 //     conversation carries on;
 //   - naming anything else: an error listing the values it accepts.
 //
@@ -57,10 +58,12 @@ import (
 //     tools.WorksInOneProject), which is never the folder;
 //   - passes `repo`, which names a repo inside one project ("root"
 //     included: the primary's root);
-//   - would run anywhere but the primary's main checkout, which is where the
-//     folder stands in for it: the chat's branch worktree, the thread's own
-//     workspace (a sub-agent's, bound to main included) or a run path. Each is
-//     the primary's alone, so every call there names its project.
+//   - is an edit while the chat works on branches (chat_project_branches.go):
+//     the project it names is the one whose branch it changes;
+//   - would run anywhere the folder does not stand in for: the thread's own
+//     workspace (a sub-agent's, bound to main included), a run path, or the
+//     chat's own workspace on a machine that could not make the folder. Each
+//     is the primary's alone, so every call there names its project.
 //
 // Every other call omitting `project` starts in the folder — or, on a
 // machine that could not make it, in the primary's main checkout, as the
@@ -76,9 +79,11 @@ type ChatProjectLister interface {
 	ListChatProjectsForChat(ctx context.Context, chatID string) ([]*core.ChatProject, error)
 }
 
-// projectReader reads a project row.
+// projectReader reads a project row, and a worktree row for the chat's branch
+// workspace of it.
 type projectReader interface {
 	GetProject(ctx context.Context, id string) (*db.Project, error)
+	GetWorktree(ctx context.Context, id string) (*db.Worktree, error)
 }
 
 // chatProject is one of the projects a chat's tools can run in.
@@ -88,6 +93,12 @@ type chatProject struct {
 	// value is what `project` names it by: its name, or its id when it has
 	// no name or another of the chat's projects has the same one.
 	value string
+	// branch is the chat's branch workspace of the project
+	// (chat_project_branches.go): the chat's worktree for the primary, its
+	// chat_projects binding for an attached project; nil for the main
+	// checkout. An attached project's is live; the primary's may be archived,
+	// as the batch's workspace check brings it back (reviveWorktree).
+	branch *db.Worktree
 }
 
 // chatProjects is the chat's projects, its primary first and then its
@@ -96,7 +107,7 @@ type chatProject struct {
 // project cannot be read is left out. Either way a call naming it is answered
 // with the projects that are left.
 func chatProjects(ctx context.Context, lister ChatProjectLister, projects projectReader, chat *db.Chat, primary *db.Project) []chatProject {
-	out := []chatProject{{project: primary, primary: true}}
+	out := []chatProject{{project: primary, primary: true, branch: primaryBranch(ctx, projects, chat)}}
 	if lister != nil && projects != nil && chat != nil && !chat.NoMachine {
 		attached, err := lister.ListChatProjectsForChat(ctx, chat.ID)
 		if err != nil {
@@ -111,7 +122,7 @@ func chatProjects(ctx context.Context, lister ChatProjectLister, projects projec
 				logging.WarnContext(ctx, "[ChatProjects] An attached project could not be read; left out", "chatID", chat.ID, "projectID", cp.ProjectID, "error", err)
 				continue
 			}
-			out = append(out, chatProject{project: p})
+			out = append(out, chatProject{project: p, branch: attachedBranch(ctx, projects, chat, cp)})
 		}
 	}
 	names := make(map[string]int, len(out))
@@ -173,8 +184,10 @@ func unknownProjectRefusal(value string, projects []chatProject) string {
 }
 
 // groupCallNeedsProject is why a group chat's call that omits `project` must
-// name one (the rule above), or "" when it starts in the group folder.
-func groupCallNeedsProject(tec *toolExecutionContext) string {
+// name one (the rule above), or "" when it may omit it. onBranches says the
+// chat works on branches (worksOnBranches), inFolder that the call starts in
+// the chat's group folder (callGroupFolder).
+func groupCallNeedsProject(tec *toolExecutionContext, onBranches, inFolder bool) string {
 	if !isGroupChat(tec.chat) || !tools.RoutesByProject(tec.toolName) || slices.Contains(tec.boundParams, "repo") {
 		// Not a group chat, or a call the turn offered no `project`.
 		return ""
@@ -184,7 +197,9 @@ func groupCallNeedsProject(tec *toolExecutionContext) string {
 		return tec.toolName + " works in one project's tree"
 	case callRepoArg(tec.dispatchInput) != "":
 		return "`repo` names a repo inside one project"
-	case runsInBranchWorkspace(tec):
+	case onBranches && tools.EditsFiles(tec.toolName):
+		return "this chat works on branches, one per project, and an edit names the project whose branch it changes (the project's first edit makes that branch)"
+	case !inFolder && runsInBranchWorkspace(tec):
 		return "this chat works in a branch workspace of its primary project, and a call without it would run there"
 	}
 	return ""
@@ -221,12 +236,15 @@ func runsInBranchWorkspace(tec *toolExecutionContext) bool {
 // with. "" when it may omit it, or the chat has one project to offer, which
 // it then was not offered `project` for.
 func (a *ExecuteToolsActivity) projectRequiredRefusal(ctx context.Context, tec *toolExecutionContext) string {
-	why := groupCallNeedsProject(tec)
-	if why == "" {
+	if !isGroupChat(tec.chat) || !tools.RoutesByProject(tec.toolName) {
 		return ""
 	}
 	projects := chatProjects(ctx, a.chatProjects, a.rows, tec.chat, tec.project)
 	if len(projects) < 2 {
+		return ""
+	}
+	why := groupCallNeedsProject(tec, worksOnBranches(projects), callGroupFolder(ctx, tec) != "")
+	if why == "" {
 		return ""
 	}
 	quoted := make([]string, len(projects))
@@ -285,18 +303,21 @@ func (a *ExecuteToolsActivity) WithChatProjects(l ChatProjectLister) *ExecuteToo
 // (tec.daemonSelector) and sets tec.checkout; for an attached project it also
 // replaces tec's project, repos and worktree, and takes `project` out of the
 // dispatched input either way. It returns the refusal when the call may not
-// run (an unknown project, or a group chat's call that must name one); a
-// machine without the checkout is tec.checkout's missing, as for the
-// primary.
+// run (an unknown project, a group chat's call that must name one, an edit
+// whose project's branch workspace could not be made); a machine without the
+// checkout is tec.checkout's missing, as for the primary.
 //
-// Per-project machines would change only this function; per-project branch
-// workspaces only attachedWorkspace (and, once a branch workspace has its
-// own group folder, the branch-workspace case of groupCallNeedsProject).
+// Per-project machines would change only this function. A group chat's
+// branch workspaces per project (chat_project_branches.go) are
+// attachedWorkspace's and primaryWorkspace's.
 func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolExecutionContext) (attached bool, refusal string) {
-	primaryCheckout := func() callCheckout {
-		return resolveCallCheckout(ctx, a.repo, a.machines, tec.project, tec.daemonSelector, tec.worktree.Path == "")
+	resolved := resolveCallCheckout(ctx, a.repo, a.machines, tec.project, tec.daemonSelector, tec.worktree.Path == "")
+	if !tec.worktreeThreadBound {
+		tec.projectPathOverride = groupRunPath(tec.chat, tec.projectPathOverride, resolved.main.Path, tec.worktree.Path)
 	}
-	if !tools.RoutesByProject(tec.toolName) {
+	primaryCheckout := func() callCheckout { return resolved }
+	worktreeTool := isGroupChat(tec.chat) && tools.WorktreeTakesProject(tec.toolName)
+	if !tools.RoutesByProject(tec.toolName) && !worktreeTool {
 		tec.checkout = primaryCheckout()
 		return false, ""
 	}
@@ -314,7 +335,7 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 		tec.checkout = primaryCheckout()
 		return false, a.projectRequiredRefusal(ctx, tec)
 	}
-	if value == tec.project.ID {
+	if value == tec.project.ID && !isGroupChat(tec.chat) {
 		tec.checkout = primaryCheckout()
 		return false, ""
 	}
@@ -324,12 +345,24 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 		return false, unknownProjectRefusal(value, projects)
 	}
 	primary := primaryCheckout()
+	if isGroupChat(tec.chat) && tec.relinkFolder == nil && batchGroupFolderFrom(ctx) != "" {
+		chat, project, selector, mainPath := tec.chat, tec.project, primary.pin(tec.daemonSelector), primary.main.Path
+		tec.relinkFolder = func(ctx context.Context) {
+			a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath)
+		}
+	}
+	if worktreeTool {
+		// Its worktrees are target's; it binds the one it creates
+		// (bindCreatedWorktree), never makes one itself.
+		tec.branchTarget = &target
+	}
 	if target.primary {
 		tec.checkout = primary
-		return false, ""
+		return false, a.primaryWorkspace(ctx, tec, target, projects)
 	}
 
-	tec.checkout, tec.worktree = a.attachedWorkspace(ctx, tec, target, primary)
+	var blocked string
+	tec.checkout, tec.worktree, blocked = a.attachedWorkspace(ctx, tec, target, projects, primary)
 	tec.project = target.project
 	tec.worktreeThreadBound = false
 	tec.projectPathOverride = ""
@@ -337,17 +370,64 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 	if repos, err := a.rows.ListReposByProject(ctx, target.project.ID); err == nil {
 		tec.repos = repos
 	}
-	return true, ""
+	return true, blocked
+}
+
+// primaryWorkspace is where a group chat's edit that names its primary runs
+// when the chat works on branches: the primary's branch workspace, made
+// first when the chat has none (the chat came to work on branches through
+// another project). Anything else runs where tec already says: the chat's
+// worktree, a thread's own workspace, a run path.
+func (a *ExecuteToolsActivity) primaryWorkspace(ctx context.Context, tec *toolExecutionContext, target chatProject, projects []chatProject) string {
+	if !needsChatBranch(tec, projects) || runsInBranchWorkspace(tec) || tec.checkout.missing != nil {
+		return ""
+	}
+	wt, note, err := a.makeChatBranch(ctx, tec, target, projects, tec.checkout)
+	if err != nil {
+		return chatBranchRefusal(target, err)
+	}
+	tec.worktree = branchWorkspaceInfo(wt)
+	id := wt.ID
+	tec.chat.WorktreeID = &id
+	tec.projectPathOverride = groupRunPath(tec.chat, tec.projectPathOverride, tec.checkout.main.Path, wt.Path)
+	tec.checkout = resolveCallCheckout(ctx, a.repo, a.machines, tec.project, tec.checkout.pin(tec.daemonSelector), false)
+	tec.note = note
+	if note != "" && tec.relinkFolder != nil {
+		tec.relinkFolder(ctx)
+	}
+	return ""
 }
 
 // attachedWorkspace is where a call naming a project other than the primary
 // runs: its checkout on the machine the call would run on in the primary (the
 // selector the primary's checkout pinned; one machine per chat for now), and
-// the worktree it runs in there. Today that is its MAIN checkout, never a
-// branch worktree, a thread's, or the run's path, which are all the
-// primary's. Branch workspaces per project replace this one function: the
-// target's own branch worktree, made on demand, in place of its main
-// checkout.
-func (a *ExecuteToolsActivity) attachedWorkspace(ctx context.Context, tec *toolExecutionContext, target chatProject, primary callCheckout) (callCheckout, *rctx.WorktreeInfo) {
-	return resolveCallCheckout(ctx, a.repo, a.machines, target.project, primary.pin(tec.daemonSelector), true), &rctx.WorktreeInfo{}
+// the worktree it runs in there — in a group chat, the chat's branch
+// workspace of the project when it has one, made first for an edit while
+// the chat works on branches; else the project's MAIN checkout. A thread's
+// own workspace and the run's path are the primary's alone. The refusal is
+// for an edit whose branch workspace could not be made, or lives on another
+// machine.
+func (a *ExecuteToolsActivity) attachedWorkspace(ctx context.Context, tec *toolExecutionContext, target chatProject, projects []chatProject, primary callCheckout) (callCheckout, *rctx.WorktreeInfo, string) {
+	main := resolveCallCheckout(ctx, a.repo, a.machines, target.project, primary.pin(tec.daemonSelector), true)
+	branch := target.branch
+	if branch == nil && needsChatBranch(tec, projects) && main.missing == nil {
+		wt, note, err := a.makeChatBranch(ctx, tec, target, projects, main)
+		if err != nil {
+			return main, &rctx.WorktreeInfo{}, chatBranchRefusal(target, err)
+		}
+		branch, tec.note = wt, note
+		if note != "" && tec.relinkFolder != nil {
+			tec.relinkFolder(ctx)
+		}
+	}
+	if branch == nil {
+		return main, &rctx.WorktreeInfo{}, ""
+	}
+	if owner := ptrValue(branch.DaemonID); owner != "" && main.daemonID != "" && owner != main.daemonID {
+		return main, &rctx.WorktreeInfo{}, foreignBranchRefusal(target, branch, owner, main.daemonID)
+	}
+	// A branch workspace runs without the main checkout.
+	inBranch := main
+	inBranch.missing = nil
+	return inBranch, branchWorkspaceInfo(branch), ""
 }
