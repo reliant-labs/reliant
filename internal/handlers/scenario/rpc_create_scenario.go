@@ -107,7 +107,7 @@ func (s *Service) CreateScenario(
 			dbScenario.LastRunResult = ptr.Of(resultJSON)
 		}
 
-		if err := s.deps.Repo.CreateWorkflowScenario(ctx, dbScenario); err != nil {
+		if err := s.deps.Scenarios.InsertWorkflowScenario(ctx, dbScenario); err != nil {
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to save scenario"))
 		}
 

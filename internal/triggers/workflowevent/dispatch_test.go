@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 
@@ -137,7 +138,7 @@ func (f *fixture) addWorkflow(userID, slug string) {
 		return
 	}
 	now := time.Now().UTC()
-	require.NoError(f.t, f.repo.CreateWorkflowDraft(context.Background(), &db.WorkflowDraft{
+	require.NoError(f.t, workflowdraftstest.New(f.t, f.repo).CreateWorkflowDraft(context.Background(), &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: userID, Name: slug, Slug: slug,
 		Definition: "name: " + slug + "\nentry: [echo]\nnodes:\n  - id: echo\n    type: run\n    command: \"echo hi\"\n",
 		Status:     db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1,

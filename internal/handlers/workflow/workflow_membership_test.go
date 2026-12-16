@@ -48,7 +48,7 @@ func TestWorkflowDraft_RemovedMemberByIDAndByName(t *testing.T) {
 		ID: uuid.NewString(), UserID: "test-user", OrgID: &globex, Name: "left-flow", Slug: "left-flow",
 		Definition: definition, Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, left))
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, left))
 	svc := NewTestWorkflow(t, WithWorkflowDeps(Deps{Repo: rowreads.WithRepo(repo), Triggers: &MockTriggers{}, Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo)}))
 
 	_, err := svc.GetWorkflow(ctx, connect.NewRequest(&reliantv1.GetWorkflowRequest{DraftId: &left.ID}))
@@ -66,7 +66,7 @@ func TestWorkflowDraft_RemovedMemberByIDAndByName(t *testing.T) {
 	}))
 	require.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err), "save by name: %v", err)
 
-	kept, err := repo.GetWorkflowDraft(ctx, left.ID)
+	kept, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(ctx, left.ID)
 	require.NoError(t, err)
 	require.Equal(t, definition, kept.Definition, "the denied draft is unchanged")
 }
