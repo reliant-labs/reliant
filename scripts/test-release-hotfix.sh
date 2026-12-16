@@ -37,7 +37,8 @@ cat >"$T/bin/pnpm" <<'EOF'
 #!/usr/bin/env bash
 d=""; args=(); while [ $# -gt 0 ]; do if [ "$1" = --dir ]; then d="$2"; shift; else args+=("$1"); fi; shift; done
 [ -f "$d/pnpm-lock.yaml" ] || { echo "ERR_PNPM_NO_LOCKFILE: no pnpm-lock.yaml in $d" >&2; exit 1; }
-mkdir -p "$d/node_modules"; echo "pnpm $d ${args[*]}" >>"$RG_TEST_LOG"
+mkdir -p "$d/node_modules"; echo "pnpm $d ${args[*]}${FORGE_TEST_LANE:+ lane=$FORGE_TEST_LANE}" >>"$RG_TEST_LOG"
+exit "${RG_TEST_PNPM_RC:-0}"
 EOF
 cat >"$T/bin/npm" <<'EOF'
 #!/usr/bin/env bash
@@ -52,12 +53,14 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 RELEASE_GATE_PUBLISH=0
 # The hotfix gate's runner: its private checkout under $T, the pinned forge stubbed, and
 # what its steps were asked to run logged to $RG_TEST_LOG.
 export RELEASE_GATE_DIR="$T/rg" FORGE_BIN=/bin/true RG_TEST_LOG="$T/steps.log"
+# Already in its heavy slot: the stub forge would answer `machine slot run` by running nothing.
+export RG_IN_SLOT=1
 
 R="$T/reliant"; O="$T/origin.git"
 git init -q --bare -b main "$O"
 git init -q -b main "$R"
 mkdir -p "$R/scripts" "$R/electron" "$R/docs/data/releases"
-cp "$SRC/release-gate.sh" "$SRC/release-tag.sh" "$SRC/release-lock.sh" "$SRC/rc-shape.sh" "$SRC/hotfix-bump.sh" "$R/scripts/"
+cp "$SRC/release-gate.sh" "$SRC/forge.sh" "$SRC/release-tag.sh" "$SRC/release-lock.sh" "$SRC/rc-shape.sh" "$SRC/hotfix-bump.sh" "$R/scripts/"
 # The merge gate the hotfix gate's merge step runs: logs how it was asked.
 printf '#!/usr/bin/env bash\necho "merge-gate MG_REACH=$MG_REACH $*" >>"$RG_TEST_LOG"\n' >"$R/scripts/merge-gate.sh"
 pkg() { printf '{\n  "name": "fixture",\n  "version": "%s"\n}\n' "$1" >"$R/electron/package.json"; }
@@ -175,5 +178,34 @@ unrecord "$H"; : >"$RG_TEST_LOG"
 check "a failing step: 1" "$(RG_TEST_TASK_RC=1 gate hotfix --base "$M0" "$H")" 1
 check "recorded red, naming the step" "$(show "$H" '[.result, .kind, (.steps | map(.name + ":" + .result) | join(","))] | join(" ")')" "FAIL hotfix npm:PASS,merge:PASS,test-go:FAIL"
 check "and check says red" "$(gate check "$H")" 1
+
+echo "-- release-gate.sh records its steps as forge test lanes"
+# A forge that records lanes with no test results: `test begin` prints the
+# run, `test capture --help` names --format none, and `test capture` logs the
+# lane and runs the command with the variables capture exports.
+cat >"$T/bin/forge-rec" <<'SH'
+#!/usr/bin/env bash
+case "$1 ${2:-}" in
+  "test begin") d="${FORGE_TEST_RUN:-$RG_TEST_RUNS/run}"; mkdir -p "$d"; echo "$d" ;;
+  "test capture")
+    if [ "${3:-}" = --help ]; then echo '      --format string   Format of --results: go-json, junit or vitest (default: detected); none: a lane with no test results'; exit 0; fi
+    shift 2; lane="" fmt=""
+    while [ "$1" != -- ]; do case "$1" in --lane) lane=$2; shift ;; --format) fmt=$2; shift ;; esac; shift; done; shift
+    echo "capture $fmt $lane" >>"$RG_TEST_LOG"
+    FORGE_TEST_LANE=$lane FORGE_TEST_LANE_DIR="$RG_TEST_RUNS/run/$lane" exec "$@" ;;
+esac
+SH
+chmod +x "$T/bin/forge-rec"
+fresh() { unrecord "$H"; : >"$RG_TEST_LOG"; rm -rf "$T/rg/snap/frontends/web/node_modules" "$T/rg/snap/electron/node_modules"; }
+fresh
+check "with a forge that records none lanes: 0" "$(RG_TEST_RUNS="$T/runs" FORGE_BIN="$T/bin/forge-rec" gate hotfix --base "$M0" "$H")" 0
+check "the npm step is a none lane; merge and test-go record themselves" "$(grep '^capture ' "$RG_TEST_LOG" | paste -sd, -)" "capture none npm"
+check "the step ran as unrecorded: its installs ran, without capture's lane variables" \
+  "$(grep -c '^pnpm frontends/web install --frozen-lockfile --ignore-scripts' "$RG_TEST_LOG") $(grep -c '^npm electron --no-audit' "$RG_TEST_LOG") $(grep -c 'lane=' "$RG_TEST_LOG")" "1 1 0"
+check "and the record is the same" \
+  "$(show "$H" '[.result, (.steps | map(.name + ":" + .result) | join(","))] | join(" ")')" "PASS npm:PASS,merge:PASS,test-go:PASS"
+fresh
+check "a recorded step that fails fails the gate the same: 1" "$(RG_TEST_RUNS="$T/runs" FORGE_BIN="$T/bin/forge-rec" RG_TEST_PNPM_RC=1 gate hotfix --base "$M0" "$H")" 1
+check "recorded red, naming the step" "$(show "$H" '[.result, (.steps | map(.name + ":" + .result) | join(","))] | join(" ")')" "FAIL npm:FAIL,merge:PASS,test-go:PASS"
 
 [ "$fails" -eq 0 ] && echo "all hotfix release cases passed" || { echo "$fails case(s) failed"; exit 1; }

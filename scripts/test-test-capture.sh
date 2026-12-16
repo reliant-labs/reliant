@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Self-test of scripts/test-capture.sh's Vitest lane: a record captured in one
-# checkout reads correctly in ANOTHER checkout of the same commit. That
+# Self-test of scripts/test-capture.sh. Its Vitest lane: a record captured in
+# one checkout reads correctly in ANOTHER checkout of the same commit. That
 # handoff is ci.yml's: the release gate records `task test:web` in its private
 # snapshot, and the test-upload job reports the snapshot's runs from the
 # runner's own checkout.
@@ -14,6 +14,10 @@
 #   - `forge test coverage` in B places the file at web/src/a.ts with the git
 #     blob id of that file at the commit;
 #   - the lane's exit status is the command's.
+# Its Playwright lane records the JUnit report the runner writes, and its
+# none lane (a build, a lint) passes the output through untouched with the
+# command's status: recorded as a lane with no test results by a forge that
+# has `forge test capture --format none`, unrecorded by one that has not.
 #
 # Needs the pinned forge (scripts/forge.sh resolves it: FORGE_BIN, a forge on
 # PATH at the pin, reliant, go run), git and jq.
@@ -71,5 +75,50 @@ want_blob=$(git -C "$b" rev-parse HEAD:web/src/a.ts)
 got=$(jq -r '.coverage.files[] | select(.lang == "ts") | "\(.path) \(.blob_id // "none")"' "$fx/cov.json")
 [[ "$got" == "web/src/a.ts $want_blob" ]] ||
   fail "in another checkout the TypeScript file is \"$got\", want \"web/src/a.ts $want_blob\""
+
+# The Playwright lane: results from the JUnit report the runner writes into
+# $FORGE_TEST_LANE_DIR (playwright.config.ts), the lane's status the command's.
+cat >"$fx/playwright" <<'SH'
+#!/usr/bin/env bash
+cat >"$FORGE_TEST_LANE_DIR/junit.xml" <<XML
+<testsuites tests="2" failures="1"><testsuite name="a.spec.ts" tests="2" failures="1"><testcase name="loads" classname="a.spec.ts" time="0.1"/><testcase name="clicks" classname="a.spec.ts" time="0.2"><failure message="no"/></testcase></testsuite></testsuites>
+XML
+exit 1
+SH
+chmod +x "$fx/playwright"
+rc=0
+(cd "$a/web" && "$a/scripts/test-capture.sh" playwright playwright "$fx/playwright") >"$fx/pw.log" 2>&1 || rc=$?
+[[ "$rc" -eq 1 ]] || fail "the Playwright lane exits with the command's status (1), got $rc: $(cat "$fx/pw.log")"
+pw=$(ls -d "$a"/.forge/tests/runs/*/playwright 2>/dev/null | head -1)
+[[ -n "$pw" ]] || fail "no playwright lane was recorded: $(cat "$fx/pw.log")"
+got=$(jq -r '"\(.format) \(.results)"' "$pw/capture.json")
+[[ "$got" == "junit parsed" ]] || fail "the playwright lane's record is \"$got\", want \"junit parsed\": $(cat "$pw/capture.json")"
+
+# A lane with no test results (a build, a lint): its output passes through
+# byte for byte and its status is the command's. A forge whose capture has
+# --format none records it as such; an older one runs it unrecorded.
+cat >"$fx/build" <<'SH'
+#!/usr/bin/env bash
+printf 'compiling\n  two spaces kept\n'; echo 'to stderr' >&2
+[ -z "${FORGE_TEST_LANE_DIR:-}" ] || echo "lane dir: $FORGE_TEST_LANE_DIR" >&2
+exit 5
+SH
+chmod +x "$fx/build"
+rc=0
+(cd "$a" && "$a/scripts/test-capture.sh" none build "$fx/build") >"$fx/none.out" 2>"$fx/none.err" || rc=$?
+[[ "$rc" -eq 5 ]] || fail "the none lane exits with the command's status (5), got $rc: $(cat "$fx/none.err")"
+[[ "$(cat "$fx/none.out")" == "$(printf 'compiling\n  two spaces kept')" ]] || fail "the none lane changed the command's stdout: $(cat "$fx/none.out")"
+grep -qx 'to stderr' "$fx/none.err" || fail "the none lane lost the command's stderr: $(cat "$fx/none.err")"
+none=$(ls -d "$a"/.forge/tests/runs/*/build 2>/dev/null | head -1 || true)
+if (cd "$a" && "$a/scripts/forge.sh" test capture --help 2>&1) | grep -c -- '--format.*none' >/dev/null; then
+  [[ -n "$none" ]] || fail "this forge records a none lane, but none was recorded: $(cat "$fx/none.err")"
+  got=$(jq -r '"\(.format) \(.results) \(.exit_code // .exit // "?")"' "$none/capture.json")
+  [[ "$got" == "none none 5" ]] || fail "the none lane's record is \"$got\", want \"none none 5\": $(cat "$none/capture.json")"
+  echo "test-capture self-test: none lane recorded (format none)"
+else
+  [[ -z "$none" ]] || fail "this forge has no --format none, but a lane was recorded at $none"
+  ! grep -q 'lane dir:' "$fx/none.err" || fail "without --format none the command must run exactly as unrecorded (it saw FORGE_TEST_LANE_DIR)"
+  echo "test-capture self-test: this forge has no --format none; the none lane ran unrecorded"
+fi
 
 echo "test-capture self-test: ok"

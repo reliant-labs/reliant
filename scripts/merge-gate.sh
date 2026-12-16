@@ -97,6 +97,10 @@
 #              migration, go.mod or forge.yaml change.
 #   migorder   every migration is versioned above origin/main's newest (fetched
 #              first, fail closed), only when a migration changed
+# Every phase is also a lane of one forge test run (forge test begin; the test
+# phase's lanes short and web-affected, every other phase a lane with no test
+# results under its own name), which a gate that began it uploads at the end
+# as a local run (upload_run), printing the run directory after the summary.
 # When the gate may rewrite the tree it judges (--amend, or a dirty tree),
 # generate and docs run FIRST, in place, and only then do build, test,
 # typecheck, golangci, lint and migsafety run, at the same time, on the regenerated tree:
@@ -270,16 +274,29 @@ forge=("$PWD/scripts/forge.sh")
 # Paths generators write. A regenerate in --amend mode may change only these.
 gen_re='^gen/|^generated/|^docs/reference/[^/]*\.mdx$|^docs/changelog\.mdx$|^frontends/web/src/gen/|^\.forge/|^deploy/observability/|_gen(_test)?\.(go|json|ndjson|ts|k)$|^frontends/web/src/store/shortcutsData\.generated\.ts$|^internal/workflow/runtime/schema/field_descriptions\.go$|^internal/skills/catalog/builtin/workflow-builder/SKILL\.md$'
 
-# The test phase's lanes are recorded as ONE run of forge's test record
-# (scripts/test-capture.sh, via tools/test-affected run -capture): lane short
-# (the affected Go tests, with coverage) and lane web-affected (the selected
-# vitest files). The record never changes a verdict, and FORGE_TESTS=off (or
-# a forge that cannot begin a run) runs every lane unrecorded. Begun here
-# so the run carries this gate's diff base; .forge/ is gitignored, so it is
-# not a change the generators' no-op judgment or the plan sees.
+# The gate is recorded as ONE run of forge's test record: the test phase's
+# lanes (scripts/test-capture.sh, via tools/test-affected run -capture): lane
+# short (the affected Go tests, with coverage) and lane web-affected (the
+# selected vitest files), and every other phase as a lane with no test
+# results named for the phase (record_phase), so each phase's duration and
+# CPU reach the control plane's test reporting. The record never changes a
+# verdict, and FORGE_TESTS=off (or a forge that cannot begin a run) runs every
+# phase unrecorded; a pinned forge without `forge test capture --format none`
+# records only the test lanes. Begun here so the run carries this gate's diff
+# base, or joining the caller's FORGE_TEST_RUN (the release gate's hotfix
+# merge step), which the caller then uploads; .forge/ is gitignored, so it is
+# not a change the generators' no-op judgment or the plan sees. A run this
+# gate began is uploaded at the end (upload_run).
+own_run=0 none_lanes=0
+[ -n "${FORGE_TEST_RUN:-}" ] || own_run=1
 if [ "${FORGE_TESTS:-}" != off ] && test_run=$("${forge[@]}" test begin --base "$base" 2>/dev/null) && [ -d "$test_run" ]; then
   export FORGE_TEST_RUN=$test_run
   notes+=("tests: recorded as run $test_run (forge test report $(basename "$test_run"))")
+  # grep -c, not -q: -q stops reading, and under pipefail the help's SIGPIPE
+  # would read as "no".
+  "${forge[@]}" test capture --help 2>&1 | grep -c -- '--format.*none' >/dev/null && none_lanes=1
+else
+  own_run=0
 fi
 # phase <name> <cmd>...: run one phase, timed, output to $L/<name>.log.
 # Each phase is recorded in $L/expected BEFORE it launches and leaves its .row
@@ -299,12 +316,39 @@ phase() {
   echo "$n" >>"$L/expected"
   o0=$(oom_kills)
   s=$(date +%s)
-  "$@" >"$L/$n.log" 2>&1; rc=$?
+  if [ "$none_lanes" = 1 ] && [ "$n" != test ]; then
+    record_phase "$n" "$@" >"$L/$n.log" 2>&1; rc=$?
+  else
+    "$@" >"$L/$n.log" 2>&1; rc=$?
+  fi
   e=$(date +%s)
   o1=$(oom_kills)
   case "$o0,$o1" in ,*|*,|*[!0-9,]*) ;; *) [ "$o1" -gt "$o0" ] && echo $((o1 - o0)) >"$L/$n.oom" ;; esac
   echo "$n $rc $((e - s)) $((s - t0))" >"$L/$n.row"
   return $rc
+}
+# record_phase <name> <cmd>...: <cmd> as lane <name> of the gate's run, a
+# lane with no test results (`forge test capture --format none`), which
+# passes the output through and exits with the command's status (128+n for a
+# signal: an OOM kill stays a 137). Not the test phase: its lanes record
+# themselves. The phase runs with the environment it has unrecorded, without
+# the lane variables capture adds. Capture runs a command, not a function, so
+# a phase that is one of this script's functions runs in a child bash under
+# the gate's shell options, given those functions and the variables they
+# read; one that reads a variable not exported here fails there as unbound
+# (set -u), never silently.
+record_phase() {
+  local n=$1; shift
+  if ! declare -F "$1" >/dev/null; then
+    "${forge[@]}" test capture --format none --run "$FORGE_TEST_RUN" --lane "$n" -- env -u FORGE_TEST_LANE -u FORGE_TEST_LANE_DIR "$@"
+    return
+  fi
+  (
+    export -f snapshot judge gen_forge gen_docs build_check prewarm_tests
+    export L root amend gen_re hooks_only hooks gen_procs gofull run_plan build_procs quarter
+    exec "${forge[@]}" test capture --format none --run "$FORGE_TEST_RUN" --lane "$n" -- \
+      bash -c 'set -uo pipefail; unset FORGE_TEST_LANE FORGE_TEST_LANE_DIR; forge=("$root/scripts/forge.sh"); "$@"' merge-gate-phase "$@"
+  )
 }
 snapshot() {
   git ls-files -z --modified --others --exclude-standard | sort -zu |
@@ -814,4 +858,30 @@ end=$(date +%s)
   echo "head: $(git rev-parse --short HEAD)  logs: $L"
 } >"$L/summary.md"
 cat "$L/summary.md"
+
+# ── the run, uploaded ─────────────────────────────────────────────────────
+# upload_run: a run this gate began goes to the control plane's test
+# reporting as a local run (`forge test report <run> --upload --event local`,
+# FORGE_TEST_HOST naming this host), best effort: it never changes the
+# verdict. Not in CI (the workflow's own uploads report CI runs), under
+# --amend (the run judged a commit the amend replaced) or on a dirty tree
+# (forge never uploads one); forge itself skips it, saying so, when this
+# machine is not signed in. A pinned forge without --event uploads nothing:
+# an unmarked run would read as CI's.
+upload_run() {
+  local why="" to=()
+  if [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then why="a CI run (the workflow uploads its own)"
+  elif [ "$amend" = 1 ]; then why="--amend replaced the commit the run judged"
+  elif [ -n "$(git status --porcelain)" ]; then why="the tree is dirty"
+  elif ! "${forge[@]}" test report --help 2>&1 | grep -c -- '--event' >/dev/null; then why="the pinned forge's test report has no --event"
+  fi
+  if [ -n "$why" ]; then echo "merge-gate: test run not uploaded: $why"; return 0; fi
+  command -v timeout >/dev/null 2>&1 && to=(timeout 300)
+  FORGE_TEST_HOST=$(hostname) ${to[@]+"${to[@]}"} "${forge[@]}" test report "$FORGE_TEST_RUN" --upload --event local >"$L/test-upload.log" 2>&1
+  echo "merge-gate: test run upload: $(grep -i 'upload' "$L/test-upload.log" | tail -n 1 || true) ($L/test-upload.log)"
+}
+if [ "$own_run" = 1 ]; then
+  echo "merge-gate: test run $FORGE_TEST_RUN"
+  upload_run
+fi
 exit "$fail"

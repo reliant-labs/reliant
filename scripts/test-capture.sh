@@ -4,12 +4,20 @@
 #
 #   scripts/test-capture.sh [--raw] go <lane> <go test flags and packages...>
 #   scripts/test-capture.sh vitest <lane> <vitest command...>
+#   scripts/test-capture.sh playwright <lane> <playwright command...>
+#   scripts/test-capture.sh none <lane> <command...>
 #
 # reliant dogfoods forge's Tests product: the merge gate's affected lanes
 # (tools/test-affected run -capture: lanes short and web-affected), the
 # release gate's `task test` (unit), `task test:web` (frontend),
 # `task test:integration` (integration) and `task test:e2e` (e2e), and the
-# flake gate (scripts/test-flake.sh, lane flake-gate) are recorded.
+# flake gate (scripts/test-flake.sh, lane flake-gate) are recorded. Under a
+# gate's run (FORGE_TEST_RUN) so are Playwright (`task test:web:e2e*`, lane
+# playwright[-desktop|-responsive]) and the electron package smoke (`task
+# build:electron:smoke`, lane electron-smoke, a none lane); the merge and
+# release gates record their other phases and steps as none lanes
+# themselves (scripts/merge-gate.sh record_phase, scripts/release-gate.sh
+# record_step), so each one's duration and CPU reach the test reporting.
 # `forge test report` summarises a commit's runs; on main CI uploads them
 # (ci.yml's test-upload job).
 #
@@ -29,6 +37,13 @@
 #   vitest  --results <lane dir>/vitest.json: frontends/web/vite.config.ts
 #           sees FORGE_TEST_LANE_DIR and writes its JSON results and its v8
 #           coverage (coverage-final.json) into the lane directory.
+#   playwright  --results <lane dir>/junit.xml --format junit:
+#           frontends/web/playwright.config.ts sees FORGE_TEST_LANE_DIR and
+#           adds Playwright's JUnit reporter, writing there, beside its own.
+#   none    --format none: a lane with no test results (a build, a lint, a
+#           package smoke), recorded for its command, duration, exit status
+#           and CPU. A forge whose capture has no --format none runs the
+#           command unrecorded, exactly as without this script.
 #
 # FORGE_TEST_COVERAGE=off records results only (no cover flags; Vitest's
 # coverage off); the merge gate's lanes (tools/test-affected run -capture)
@@ -47,8 +62,9 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 raw=0
 if [ "${1:-}" = --raw ]; then raw=1; shift; fi
 kind=${1:-} lane=${2:-}
-if [ $# -lt 3 ] || { [ "$kind" != go ] && [ "$kind" != vitest ]; }; then
-  echo "usage: $0 [--raw] go <lane> <go test args...> | $0 vitest <lane> <command...>" >&2
+case "$kind" in go|vitest|playwright|none) ;; *) kind="" ;; esac
+if [ $# -lt 3 ] || [ -z "$kind" ]; then
+  echo "usage: $0 [--raw] go <lane> <go test args...> | $0 vitest|playwright|none <lane> <command...>" >&2
   exit 2
 fi
 shift 2
@@ -63,6 +79,11 @@ plain() {
 }
 
 [ "${FORGE_TESTS:-}" != off ] || plain "$@"
+# A none lane needs a forge that records one (forge test capture --format
+# none); an older pin runs it unrecorded rather than as a test lane.
+if [ "$kind" = none ] && ! "$root/scripts/forge.sh" test capture --help 2>&1 | grep -c -- '--format.*none' >/dev/null; then
+  plain "$@"
+fi
 # begin prints the run directory (joining $FORGE_TEST_RUN), and a scratch
 # directory when it cannot record; a forge that has no `test begin` fails.
 run=$("$root/scripts/forge.sh" test begin 2>/dev/null) && [ -n "$run" ] && [ -d "$run" ] || {
@@ -116,4 +137,6 @@ case "$kind" in
     "${capture[@]}" --results "$dir/vitest.json" --format vitest -- "$@" || status=$?
     relocate "$dir"
     exit "$status" ;;
+  playwright) exec "${capture[@]}" --results "$dir/junit.xml" --format junit -- "$@" ;;
+  none) exec "${capture[@]}" --format none -- "$@" ;;
 esac
