@@ -68,7 +68,7 @@ func TestRebuildOutreachTemplate(t *testing.T) {
 	assert.Equal(t, "new", observe["mode"], "the observing step starts from nothing")
 	prompt := observe["inject"].(map[string]any)["content"].(string)
 	assert.NotContains(t, prompt, "brief", "the observing step never sees the private brief")
-	assert.Contains(t, prompt, "never their website, app, API or anything they run")
+	assert.Contains(t, prompt, "never their site, app or anything they run, nor the deployed URL")
 	assert.Equal(t, []string{"list_gtm_prospects", "save_gtm_prospect"}, agentTools(t, nodes["record"]))
 	assert.Equal(t, map[string]any{"campaign_id": ""}, boundParams(nodes["record"], "save_gtm_prospect"))
 	for _, id := range []string{"draft", "redraft"} {
@@ -212,7 +212,7 @@ func TestRebuildEvidenceFindingsAndEmailChecks(t *testing.T) {
 		"C7": map[string]any{"contact_id": "C7", "clone_exit": 0, "kind": "none", "removed": 0, "deploy_exit": -1, "deploy_log": "", "inspect": map[string]any{}},
 	}
 	ctx := &wfcel.NodeResolutionContext{
-		Inputs: map[string]any{"max_chars": 1200},
+		Inputs: voiceTestInputs(map[string]any{"max_chars": 1200}),
 		Nodes: map[string]any{
 			"eligible": map[string]any{"targets": eligible},
 			"build":    map[string]any{"_results": build},
@@ -282,7 +282,7 @@ func TestRebuildEvidenceFindingsAndEmailChecks(t *testing.T) {
 		assert.Contains(t, f[cid]["notes_section"], "Not a problem in their repository. No email.", cid)
 	}
 	assert.Contains(t, f["C4"]["notes_section"], "content scan refused")
-	assert.Contains(t, f["C5"]["notes_section"], "never answered a GET with 2xx or 3xx (12 tried)")
+	assert.Contains(t, f["C5"]["notes_section"], "never answered 2xx or 3xx (12 tried)")
 	assert.Equal(t, "none", f["C7"]["status"])
 	require.Len(t, skipped, 1)
 	assert.Contains(t, skipped[0].(map[string]any)["notes_section"], "was not deployed because its license (GPL-3.0)")
@@ -299,7 +299,7 @@ func TestRebuildEvidenceFindingsAndEmailChecks(t *testing.T) {
 
 	good := map[string]any{"contact_id": "C0", "channel_id": "ch-email", "lead_observation_id": "o1", "angle_key": "deploys",
 		"email_subject": "your app, running", "claims_checked": true,
-		"body_md": "Hi Ada,\n\nI deployed your repo example/app as it is and it came up; the first answer took 1.9 s. It is live for 72 hours: " + claim + " (claiming it is free).\n\nSean"}
+		"body_md": "Hi Ada,\n\nI deployed your repo example/app as it is and it came up. The first answer took 1.9 s. It is live for 72 hours: " + claim + " (claiming it is free).\n\nSean"}
 	tried := map[string]any{"contact_id": "C2", "channel_id": "ch-email", "lead_observation_id": "o1", "angle_key": "deploys",
 		"email_subject": "web/dist in your Dockerfile", "claims_checked": true,
 		"body_md": "Hi Bo,\n\nI tried deploying your repo broken/app and the Docker build stopped: it copies web/dist, which it never builds. Running npm run build in the builder stage fixes it.\n\nSean"}
@@ -315,15 +315,15 @@ func TestRebuildEvidenceFindingsAndEmailChecks(t *testing.T) {
 	assert.Empty(t, checks[0].(map[string]any)["violations"])
 	assert.Empty(t, checks[1].(map[string]any)["violations"])
 	bad := strings.Join(toStrings(checks[2].(map[string]any)["violations"]), "; ")
-	for _, s := range []string{`does not open with "I deployed your repo"`, "does not name the repository", "does not say the deploy expires", "an em dash", "a superlative"} {
+	for _, s := range []string{`no opening "I deployed your repo"`, "not named", "no expiry", "an em dash", "a superlative"} {
 		assert.Contains(t, bad, s)
 	}
 	badTried := strings.Join(toStrings(checks[3].(map[string]any)["violations"]), "; ")
-	for _, s := range []string{`does not open with "I tried deploying your repo"`, "a claim link or offer for a deploy that is not live", `"I deployed" for a deploy that failed`} {
+	for _, s := range []string{`no opening "I tried deploying your repo"`, "a claim offer for a deploy not live", `"I deployed" for a failed deploy`} {
 		assert.Contains(t, badTried, s)
 	}
 	for _, i := range []int{4, 5} {
-		assert.Contains(t, toStrings(checks[i].(map[string]any)["violations"]), "a contact_id that is not one of the prospects given", "no email when the failure was ours")
+		assert.Contains(t, toStrings(checks[i].(map[string]any)["violations"]), "a contact_id not given", "no email when the failure was ours")
 	}
 }
 
