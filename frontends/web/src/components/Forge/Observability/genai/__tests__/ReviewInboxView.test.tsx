@@ -288,22 +288,29 @@ describe("review inbox", () => {
     });
     renderPanel(agentApi().api, { view: "review" });
     expect(await screen.findByTestId("obs-review-unsupported")).toHaveTextContent("This control plane can't list annotation queues");
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The query shows its error only once it has stopped retrying, so a retry
+    // of the Unimplemented answer would already be a second list here.
     expect(served.lists).toHaveLength(1);
   });
 
-  it("says why taking an item is refused to a non-reviewer, with the way back and no retry", async () => {
+  it.each([
+    ["not_a_reviewer", "You aren't a reviewer of this queue."],
+    ["reviewer_only", "an API token or other machine credential can't take or decide items"],
+  ])("says why taking an item is refused as %s, with the way back and no retry or content", async (reason, sentence) => {
     const user = userEvent.setup();
+    const { api, getContent } = agentApi();
     serve({
       next: () => {
-        throw refusal(Code.PermissionDenied, "not_a_reviewer");
+        throw refusal(Code.PermissionDenied, reason);
       },
     });
-    const harness = renderPanel(agentApi().api, { view: "review" });
+    const harness = renderPanel(api, { view: "review" });
     await user.click(await screen.findByTestId("obs-review-queue-aq_1"));
     const refused = await screen.findByTestId("obs-review-refused");
-    expect(refused).toHaveTextContent("You aren't a reviewer of this queue.");
+    expect(refused).toHaveTextContent(sentence);
     expect(within(refused).queryByTestId("obs-review-retry")).toBeNull();
+    expect(screen.queryByTestId("obs-review-target-step")).toBeNull();
+    expect(getContent).not.toHaveBeenCalled();
     await user.click(within(refused).getByTestId("obs-review-back"));
     expect(harness.current().queue).toBeUndefined();
   });
