@@ -253,6 +253,12 @@ export async function startOAuthViaLocalServer(
   helperWindow?: OAuthHelperWindow | null,
 ): Promise<OAuthStartResult> {
   if (helperWindow) {
+    // The panel may have outlived the daemon helper's idle timeout. Renew it
+    // for EVERY attempt, after the click opened the tab but before navigation.
+    // A refused open still permits a standalone `reliant auth serve`.
+    if (helperWindow.window && !signal?.aborted) {
+      await openOAuthHelperUnprobed(signal)
+    }
     return startOAuthViaNavigation(OAUTH_LOCAL_SERVER_URL, authorizeUrlTemplate, helperWindow, signal)
   }
 

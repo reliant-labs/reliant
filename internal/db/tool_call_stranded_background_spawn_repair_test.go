@@ -25,7 +25,7 @@ func seedBackgroundSpawnToolCall(
 ) {
 	t.Helper()
 	now := time.Now().UTC()
-	require.NoError(t, repo.UpsertToolCall(ctx, &ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &ToolCall{
 		ID:              toolCallID,
 		ChatID:          chatID,
 		ThreadID:        &parentThreadID,
@@ -36,7 +36,7 @@ func seedBackgroundSpawnToolCall(
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}))
-	require.NoError(t, repo.UpsertToolCallResult(ctx, chatID, &ToolCallResult{
+	require.NoError(t, store.UpsertToolCallResult(ctx, repo.ORM(), chatID, &ToolCallResult{
 		ToolCallID: toolCallID,
 		Content:    "Spawned as agent_id: " + childWorkflowID + " (status: running)",
 		CreatedAt:  now,

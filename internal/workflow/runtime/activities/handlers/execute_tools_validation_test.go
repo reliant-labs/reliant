@@ -194,7 +194,7 @@ func TestExecuteTools_RefusesToolNotOfferedThisTurn(t *testing.T) {
 	assert.Contains(t, result.Content, "was not offered to this agent")
 	assert.Equal(t, 0, mockExecutor.GetExecutionCount(toolCallID))
 
-	call, err := h.Repo().GetToolCall(context.Background(), toolCallID)
+	call, err := rowreads.Of(h.Repo()).GetToolCall(context.Background(), toolCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusFailed, call.Status)
 	require.NotNil(t, call.ErrorMessage)
