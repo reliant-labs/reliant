@@ -9,4 +9,4 @@ inputs:
 expect:
   outcome: failed
   completed: [check, invalid]
-  not_reached: [me, pr, files, review, post]
+  not_reached: [pr, files, review, post]

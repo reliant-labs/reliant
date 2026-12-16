@@ -12,7 +12,10 @@ export interface PrReviewConfig {
   webhookSecrets: string[];
   /** PR_REVIEW_REPOS: the `owner/repo` allowlist. Each one is an end user, `github:<owner>/<repo>`. */
   repos: string[];
-  /** PR_REVIEW_GITHUB_CONNECTION: the id of the organization's GitHub connection the workflow reads and posts with. */
+  /**
+   * PR_REVIEW_GITHUB_CONNECTION: the id of the organization's GitHub connection the workflow reads and
+   * posts with. The dogfood names the org's GitHub App installation, `controlplane:github-app:<id>`.
+   */
   githubConnectionId: string;
   /** PR_REVIEW_WORKFLOW: the published workflow to start, default `pr-review` (`pr-review@prod` pins a label). */
   workflow: string;

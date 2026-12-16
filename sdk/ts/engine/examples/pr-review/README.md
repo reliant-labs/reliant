@@ -43,7 +43,7 @@ dogfood of Engine; the plan, and what it is meant to prove, is
 | `GITHUB_WEBHOOK_SECRET` | The GitHub webhook's secret (content type `application/json`; events: pull requests, issue comments). Required by the server. |
 | `RELIANT_WEBHOOK_SECRETS` | The Engine endpoint's `whsec_` secret, comma-separated (two during a rotation). `setup.ts` prints it. Until it is set the server runs, and `/engine` refuses every delivery with 503. |
 | `PR_REVIEW_REPOS` | `owner/repo` allowlist, comma-separated. Required. |
-| `PR_REVIEW_GITHUB_CONNECTION` | The organization's GitHub connection id the workflow uses. Required by the server. |
+| `PR_REVIEW_GITHUB_CONNECTION` | The organization's GitHub connection the workflow reads and posts with. For the dogfood it is the org's Reliant GitHub App installation, `controlplane:github-app:<installation id>`: reviews come from the App's bot (`reliant-labs[bot]`, the workflow's `github_login`). Required by the server. |
 | `PR_REVIEW_WORKFLOW` | Default `pr-review`; `pr-review@prod` pins a label. |
 | `PR_REVIEW_DECIDERS` | Default `OWNER,MEMBER`. |
 | `PR_REVIEW_SAMPLE_PERCENT` | Share of PRs reviewed, 0 to 100, default 100. Per PR: SHA-256 of `<owner>/<repo>#<n>`, first 4 bytes, mod 100. |
@@ -59,7 +59,8 @@ This directory is also a forge app, `engine-dogfood` (`forge.yaml`, `deploy/kcl/
 `prod`, on Reliant hosting. The `Dockerfile` builds `@reliantlabs/engine` from this checkout,
 through the named build contexts `workloads.k` declares. The secrets are `forge.ManagedSecret`
 references with no values. `PR_REVIEW_REPOS`, `PR_REVIEW_SAMPLE_PERCENT` and
-`PR_REVIEW_GITHUB_CONNECTION` are literals in `deploy/kcl/prod/main.k`.
+`PR_REVIEW_GITHUB_CONNECTION` are literals in `deploy/kcl/prod/main.k`; the last is built from
+`_github_installation`, the org's App installation id.
 
 ```bash
 reliant forge env render prod          # what prod runs

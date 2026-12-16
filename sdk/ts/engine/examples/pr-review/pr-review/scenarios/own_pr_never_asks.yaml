@@ -1,14 +1,12 @@
 name: own_pr_never_asks
 description: >-
-  A defect on a PR the connection's own account opened: GitHub refuses REQUEST_CHANGES there, so nobody is
-  asked and it is posted as a COMMENT that says changes were requested.
+  A defect on a PR the App's bot opened (github_login, default reliant-labs[bot]): GitHub refuses
+  REQUEST_CHANGES there, so nobody is asked and it is posted as a COMMENT that says changes were requested.
 inputs:
   repo: reliant-labs/forge
   pr_number: 104
-  github_connection: conn_org_github
+  github_connection: "controlplane:github-app:42"
 events:
-  - node: me
-    output: {is_error: false, data: {login: reliant-engine-dogfood, id: 1}}
   - node: pr
     output:
       is_error: false
@@ -16,7 +14,7 @@ events:
         number: 104
         state: open
         draft: false
-        user: reliant-engine-dogfood
+        user: "reliant-labs[bot]"
         title: Bump a pin
         changed_files: 1
         head: {ref: pin, sha: 0123456789abcdef0123456789abcdef01234567}

@@ -8,16 +8,20 @@ Engine stack has merged and the owner has said go. Before the first deploy:
     reliant forge secret set --env prod RELIANT_ENGINE_KEY      # the runtime key, on stdin
     reliant forge secret set --env prod GITHUB_WEBHOOK_SECRET   # the GitHub org webhook's secret
 
-and set _github_connection below. After it, setup.ts prints the Engine
+and set _github_installation below. After it, setup.ts prints the Engine
 endpoint's secret: `reliant forge secret set --env prod RELIANT_WEBHOOK_SECRETS`.
 """
 import forge
 import forge.workloads as fw
 import ..workloads as wl
 
-# The org-owned GitHub connection of the review bot (cutover step 5): its id,
-# which is not a secret. The server refuses to start while it is empty.
-_github_connection = ""
+# The org's Reliant GitHub App installation the reviewer reads and posts as
+# (cutover step 5; owner decision, 2026-12-15): its numeric installation id,
+# which is not a secret. There is no bot account and no token to rotate. The
+# workflow names it as the connection `controlplane:github-app:<id>`; the server
+# refuses to start while it is empty.
+_github_installation = ""
+_github_connection = "controlplane:github-app:" + _github_installation if _github_installation else ""
 
 # The rollout (§9 step 9), one edit and one redeploy each:
 #   dark:  _sample = "0",   _repos = all three   (deployed, starts nothing)

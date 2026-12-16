@@ -6,10 +6,8 @@ inputs:
   repo: reliant-labs/forge
   pr_number: 101
   head_sha: 0123456789abcdef0123456789abcdef01234567
-  github_connection: conn_org_github
+  github_connection: "controlplane:github-app:42"
 events:
-  - node: me
-    output: {is_error: false, data: {login: reliant-engine-dogfood, id: 1}}
   - node: pr
     output:
       is_error: false
@@ -51,7 +49,7 @@ events:
     output: {is_error: false, data: {id: 1, html_url: "https://github.com/reliant-labs/forge/pull/101#pullrequestreview-1"}}
 expect:
   outcome: completed
-  completed: [check, me, pr, files, eligible, diff, review, decide, event, post, posted]
+  completed: [check, pr, files, eligible, diff, review, decide, event, post, posted]
   not_reached: [ask, confirm, skipped, invalid, no_review, post_failed]
   node_outputs:
     diff: {truncated: false, moved: false}

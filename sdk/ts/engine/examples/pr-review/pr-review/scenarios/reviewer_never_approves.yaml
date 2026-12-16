@@ -5,10 +5,8 @@ description: >-
 inputs:
   repo: reliant-labs/forge
   pr_number: 105
-  github_connection: conn_org_github
+  github_connection: "controlplane:github-app:42"
 events:
-  - node: me
-    output: {is_error: false, data: {login: reliant-engine-dogfood, id: 1}}
   - node: pr
     output:
       is_error: false

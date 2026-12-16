@@ -29,11 +29,18 @@ Engine slice 1 stack. Its merge order is in #4160's body. None of it is on main 
   built locally but never deployed ([§11](#11-the-caller-as-a-forge-app)). All of it is in
   `sdk/ts/engine/examples/pr-review/`.
 - **Owner decisions, 2026-12-01** ([§10](#10-owner-decisions)): Reliant hosting for the caller, a
-  dedicated GitHub bot account, a $0.005 node rate, and 25% sampling after the smoke test.
+  $0.005 node rate, and 25% sampling after the smoke test. **2026-12-15:** reviews are posted
+  as the org's **Reliant GitHub App installation** (`controlplane:github-app:<installation id>`),
+  not a bot account's token: no account, no token, no rotation. This supersedes the 2026-12-01
+  bot-account decision.
+- **Depends on a control-plane change in flight:** a service account may mint tokens through its
+  org's App installation, with no push check, capped at `pull_requests: write`, `issues: write`
+  and `contents: read`, and only for the repositories on its allowlist ([§3](#3-the-app-and-its-end-users)).
+  Until it lands, every GitHub step of a run fails.
 - **Cutover needs the owner's go:** enable `engine` and `service_accounts` for our org
-  (`55949942-3ee9-4cfc-bb7c-817bdba75186`), set its Engine node rate, create the service account and keys, save a GitHub bot connection
-  owned by the org, deploy the caller, and point GitHub and Engine webhooks at it. All of it is in
-  [§9](#9-cutover-owner-approved-steps).
+  (`55949942-3ee9-4cfc-bb7c-817bdba75186`), set its Engine node rate, create the service account and keys, set
+  its repository allowlist, look up the org's App installation id, deploy the caller, and point
+  GitHub and Engine webhooks at it. All of it is in [§9](#9-cutover-owner-approved-steps).
 
 ## 1. Candidates
 
@@ -93,7 +100,10 @@ One workflow, `pr-review`, from `sdk/ts/engine/examples/pr-review/pr-review.yaml
   so is a person in the Reliant app.
 - **Nodes:**
   1. `check`: refuses a run with no repo, PR or connection.
-  2. `me`, `pr`, `files`: GitHub reads, each naming the org connection explicitly.
+  2. `pr`, `files`: GitHub reads, each naming the org's App installation explicitly. Each mints a
+     `pull_requests: read` token for its one repository (`ghdelegated`'s `actionPermissions`).
+     There is no "who am I" read: an installation token cannot call `GET /user`, so the bot's
+     login is the input `github_login`, default `reliant-labs[bot]`.
   3. `diff`: a compute step that renders the diff, lists generated files and lockfiles by name
      only, and cuts the diff at `max_patch_chars`.
   4. `review`: `builtin://autopilot-agent` with **no tools** and `max_turns: 3`.
@@ -106,6 +116,10 @@ One workflow, `pr-review`, from `sdk/ts/engine/examples/pr-review/pr-review.yaml
   pins this.
 - **It never gates.** Its review carries no `<!-- review-` marker, the token `pr` and the
   review gate read verdicts from (`TestDogfoodPRReviewCarriesNoPipelineMarker`).
+- **It says so first.** It posts as the same App bot as the PR pipeline, so the review and the
+  `ask` comment both open with **"Engine dogfood — advisory only, does not affect merging."**
+  (`TestDogfoodPRReviewWritesOpenWithTheAdvisoryHeader`). After the body, the App appends its
+  own signature footer naming the automation (`…, an automation of @<login>`, `ghdelegated.Footer`).
 - **Needs no machine.** `TestDogfoodPRReviewPublishesAndNeedsNoMachine` runs the real publish gate
   (`workflowcatalog.Prepare`) and requires `MachineRequirements` to be empty. With `compute` unset,
   `StartRun` runs it with no machine (#4160 §1).
@@ -118,7 +132,8 @@ One workflow, `pr-review`, from `sdk/ts/engine/examples/pr-review/pr-review.yaml
    `connauth`). A service account has neither. An **org** connection is never a default, because
    "an integration alone names the actor's own default and nothing else"
    (`internal/connections/resolver.go`, `lookup`), and a tool call cannot name one. So the
-   workflow reads the PR with **action nodes that name the org connection** (`connection:`), and
+   workflow reads the PR with **action nodes that name the org's App installation**
+   (`connection:`, §3), and
    the reviewer gets the diff in its prompt and **no tools**. The cost: it reviews the diff alone,
    without reading the surrounding code. The prompt says so, and tells it not to report what it
    could not confirm. For a partner, this gap matters too. Slice 2's end-user connections (reliant-engine.md §4.3)
@@ -146,11 +161,26 @@ One workflow, `pr-review`, from `sdk/ts/engine/examples/pr-review/pr-review.yaml
   approvals, and its runs are isolated from the other repositories'. A session token for `forge`
   cannot read or decide a `reliant` run. That is the cross-end-user check, and it is exercised on
   real data.
-- **Connections (slice 1: org-level):** one GitHub connection **owned by the org**, using
-  GitHub's personal-access-token method (`api_key`), for a **dedicated bot account**. It is named
-  by id in every action (`github_connection` input). It must not be `reliant-01` (project rule),
-  and not a person's OAuth, or reviews would appear as that person. Fine-grained PAT, scoped to
-  the three repositories: `pull_requests: write`, `issues: write`, `contents: read`.
+- **GitHub identity: the org's Reliant GitHub App installation** (owner decision, 2026-12-15).
+  Every GitHub step names it by its connection id, `controlplane:github-app:<installation id>`
+  (`github_connection` input; `ghdelegated.OrgAppConnectionID`). `connauth` routes that id to the
+  org's installation: it checks the run belongs to the org and its owner, the service account, is
+  a live member, and control-plane mints a token for the one repository the step names, through
+  the installation linked to the org. There is no bot account, no token to store, and nothing
+  to rotate. Reviews appear as `reliant-labs[bot]`, never as `reliant-01` or a person.
+  - **Permissions.** The App already holds `pull_requests`, `issues` and `contents` on the
+    three repositories (the PR pipeline mints and writes with them every day). Each step asks for
+    only what it needs: `pr.get` and `pr.list_files` `pull_requests: read`, `issue.comment`
+    `issues` and `pull_requests: write`, and `pr.review.create` `pull_requests: write`.
+  - **What a service account may mint (control-plane, in flight).** Today a mint checks that the
+    run's owner can push to the repository with their own GitHub account. A service account has
+    none, so that check would refuse every step. The control-plane change exempts a service account
+    of the installation's org from the push check, caps its tokens at `pull_requests: write`,
+    `issues: write` and `contents: read`, and allows only the repositories on the service
+    account's allowlist (§9 step 5). **The dogfood depends on it.**
+  - **Trade-off.** The comments come from the same App identity the PR pipeline's verdicts come
+    from. The advisory header (§2) is what tells a reader apart, and the review still carries no
+    pipeline marker, so it cannot gate.
 - **Funding:** the LLM gateway at cost from the wallet of org `55949942-3ee9-4cfc-bb7c-817bdba75186`
   (D8). Each node is charged at the org's Engine rate (§9 step 3) to the same wallet. That is our
   money moving to ourselves, which is exactly what makes cost per node observable. The org's
@@ -242,16 +272,17 @@ Considered and rejected for the dogfood: `org_member`. It would be right for a h
 
 - `pr` and its `pr-reviewer` keep reviewing, gating and merging every PR. The dogfood reviews a
   sample of the same PRs, with no marker and no labels.
-- On the three repositories, the PR thread shows both: the pipeline's verdict comment and an
-  "Engine review (advisory)" review. Contributors are told once (cutover step 9) to treat the
-  second as advisory.
+- On the three repositories, the PR thread shows both, each from `reliant-labs[bot]`: the
+  pipeline's verdict comment and a review opening "Engine dogfood — advisory only, does not
+  affect merging." Contributors are told once (cutover step 9) to treat the second as advisory.
 
 **Rollback.** Each step undoes the one above it and stands alone:
 
 1. `PR_REVIEW_SAMPLE_PERCENT=0`: no new runs. In-flight runs finish.
 2. Disable the GitHub org webhook. Nothing reaches the caller.
 3. `engine.runs.cancel` the in-flight runs (the report lists them).
-4. Revoke the runtime key (`RevokeServiceAccountKey`).
+4. Revoke the runtime key (`RevokeServiceAccountKey`), or take the three repositories off the
+   service account's allowlist (§9 step 5): its runs can then mint no GitHub token for them.
 5. Revoke `engine` for org `55949942-3ee9-4cfc-bb7c-817bdba75186` (`RevokeOrgEntitlement`). Every Engine RPC fails closed with
    `FEATURE_NOT_ENTITLED` within the cache window (seconds). Revoking `service_accounts` also
    stops every app key of the org.
@@ -292,7 +323,7 @@ Postgres time:
 
 A rough expectation, to be replaced by the measurement: a run makes about **10–15 metered nodes**:
 
-- the actions `me`, `pr`, `files` and `post` (plus `ask` on the REQUEST_CHANGES path);
+- the actions `pr`, `files` and `post` (plus `ask` on the REQUEST_CHANGES path);
 - the sub-workflow start `review`, with 1–3 agent turns of `call_llm` and `execute_tools`;
 - the approval, when one is asked.
 
@@ -308,7 +339,8 @@ attributed and delivered, and an Engine-attributable failure rate the owner acce
 
 Nothing below has been done. Each step is a prod change or creates a credential. Each needs the
 owner's go-ahead, and the stack must be merged and released first (#4160's merge order, both
-repos).
+repos), together with control-plane's service-account installation mints (§3): without them
+step 5 has no allowlist to set and every GitHub step of a run is refused.
 
 1. **Grant `service_accounts` to org `55949942-3ee9-4cfc-bb7c-817bdba75186` (prod).** This is an operator action:
    ```bash
@@ -325,11 +357,31 @@ repos).
    `CreateServiceAccountKey` twice, with the scopes in §3: the setup key with a 24h `expires_at`,
    the runtime key with no expiry. Store both secrets in the caller's secret store. They are
    shown once.
-5. **Save the GitHub bot connection, owned by the org.** It is a fine-grained PAT of a dedicated
-   bot account (not `reliant-01`, not a person), scoped to the three repositories. Record the
-   connection id as `PR_REVIEW_GITHUB_CONNECTION`.
+5. **Point the service account at the org's GitHub App installation.** Needs the control-plane
+   change in §3 (service-account installation mints) released to prod.
+   - **Set its repository allowlist.** An org admin calls the new `ServiceAccountService` RPC
+     that sets a service account's GitHub repository allowlist (its final name is in that
+     control-plane PR), for `engine-dogfood-pr-review`, with `reliant-labs/reliant`,
+     `reliant-labs/control-plane` and `reliant-labs/forge`. A mint for any other repository is
+     refused.
+   - **Find the installation id, read-only.** The org's linked installations are rows of
+     control-plane's `controlplane.org_github_installations`. Read them with a SELECT, never a
+     write:
+     ```bash
+     # in ../control-plane; needs the org's db:query grant
+     reliant forge db query prod --confirm-env prod --reason "Engine dogfood: the org's GitHub App installation id" \
+       "SELECT installation_id, account_login, suspended_at FROM controlplane.org_github_installations
+        WHERE org_id = '55949942-3ee9-4cfc-bb7c-817bdba75186'"
+     ```
+     Take the row whose `account_login` is `reliant-labs` and whose `suspended_at` is null. With
+     no such row, an org admin links it first in Settings › Organization GitHub. The installation
+     id is also in the URL of the App's settings page under the `reliant-labs` GitHub org
+     (`…/settings/installations/<id>`); Settings › Organization GitHub shows the account, not the
+     id.
+   - **Record it.** Set `_github_installation = "<id>"` in the caller's `deploy/kcl/prod/main.k`.
+     The caller passes `controlplane:github-app:<id>` as `PR_REVIEW_GITHUB_CONNECTION`.
 6. **Deploy the caller, dark, to Reliant hosting** (§10 decision 1): set its two secrets and
-   `_github_connection`, then `reliant forge env deploy prod` with `_sample = "0"`. The commands
+   `_github_installation`, then `reliant forge env deploy prod` with `_sample = "0"`. The commands
    are in §11.
 7. **Run `setup.ts` once with the setup key.** It publishes `pr-review` (v1), upserts the three
    end users, and registers the Engine webhook endpoint at the caller's `/engine` (it prints the
@@ -341,10 +393,12 @@ repos).
      throwaway PR with an obvious defect, so the REQUEST_CHANGES path asks.
    - Check four things: the run is attributed (`GetUsage`), the webhooks arrive, an app-key
      `decide` is refused, and a `forge` session cannot read a `reliant` run (step 10).
-   - **This smoke is also the first proof of two things the end-to-end test does not cover.** A
-     service account's run must be able to use an **org connection named by id**
-     (`connections.Resolver`, `mayUse` → `authz.OrgMemberDenial` for the SA). The `call_llm`
-     funding for a service account must resolve. If either fails, stop and fix it before ramping.
+   - **This smoke is also the first proof of three things the end-to-end test does not cover.** A
+     service account's run must be able to read and post through the **org's App installation
+     named by id** (`connauth`'s org-installation path → `authz.OrgMemberDenial` for the SA →
+     control-plane's service-account mint). A mint for a repository off the allowlist must be
+     refused. The `call_llm` funding for a service account must resolve. If any fails, stop and
+     fix it before ramping.
    - Then ramp to all three repositories at 25%, and post one note to contributors.
 10. **The isolation check, as run weekly.** Mint a `runs:read` session for `github:reliant-labs/forge`
     and call `GetRun` on a `reliant` run: it must answer NotFound. `ListRuns` must be empty of other
@@ -360,14 +414,26 @@ with the owner whether to keep the reviewer, widen it, or roll back (§7).
 1. **The caller is hosted on Reliant hosting, as a forge app** (§5, option A). It is adopted in
    place at `sdk/ts/engine/examples/pr-review/` (§11), with one env, `prod`, bound
    `forge.OnHosted`.
-2. **A dedicated GitHub bot account posts the reviews**, through the org connection (§3, step 5).
+2. ~~**A dedicated GitHub bot account posts the reviews**, through the org connection (§3, step 5).
    It is not `reliant-01` and not a person. The owner creates the account; it is a to-do in the
-   owner's inbox, and step 5 waits for it.
+   owner's inbox, and step 5 waits for it.~~ **Superseded by decision 5 (2026-12-15).**
 3. **The Engine node rate of org `55949942-3ee9-4cfc-bb7c-817bdba75186` is $0.005** (`node_execution_rate_usd_nanos:
    5000000`, step 3): D9's hypothesised price, so the report measures the price as well as the
    cost.
 4. **Sampling is 25% after the smoke test**, about 60 reviews a day (step 9). The re-review label
    is never sampled out.
+
+**Decided (owner, 2026-12-15).** Do not re-ask.
+
+5. **The org's Reliant GitHub App installation posts the reviews**, not a bot account (supersedes
+   decision 2). The workflow names it as `controlplane:github-app:<installation id>` (§3, step 5).
+   There is no account to create, no token to store, and no 90-day rotation. The comments come
+   from the same App identity as the PR pipeline's, so each one opens with an advisory header (§2).
+   A service account has no GitHub account for the push check, so control-plane gains an
+   exception: a service account of the installation's org mints with no push check, capped at
+   `pull_requests: write`, `issues: write` and `contents: read`, for the repositories on its
+   allowlist only. The other options were testing the push access of the service account's
+   creator, or keeping the bot account. The dogfood depends on that control-plane change.
 
 None of these is a go-ahead for §9. The cutover still waits for the Engine stack to merge and for
 the owner's go.
@@ -383,7 +449,7 @@ ready for cutover and has never been deployed.
 | `forge.yaml` | `name: engine-dogfood`, pinned to a published forge release. There is no Go module. |
 | `Dockerfile` | Builds `@reliantlabs/engine` from this checkout (`scripts/build.mjs`, the published `dist/`) with dependencies installed from `frontends/web/pnpm-lock.yaml`, then compiles the server against it with Node's own module resolution (`nodenext`). The runtime is `node:24-alpine` by digest, as `node` (non-root), running `server.js`. |
 | `deploy/kcl/workloads.k` | One `service`, `pr-review`: port 8080 exposed, `/healthz` readiness and liveness probes, 125m CPU and 512 MiB (hosting's smallest step). Three named build contexts bring in the SDK and the lockfile; BuildKit sends only the files the Dockerfile copies. |
-| `deploy/kcl/prod/main.k` | The only env, `prod`, bound `forge.OnHosted` with `forge.HostedSecrets`. The rollout's knobs are its literals: `_sample`, `_repos`, `_github_connection`. |
+| `deploy/kcl/prod/main.k` | The only env, `prod`, bound `forge.OnHosted` with `forge.HostedSecrets`. The rollout's knobs are its literals: `_sample`, `_repos`, `_github_installation` (the org's App installation id, from which it builds `controlplane:github-app:<id>`). |
 
 **Secrets are references with no values.** Each is a `forge.ManagedSecret` in the hosted store, set
 with `reliant forge secret set --env prod <NAME>` at cutover:
@@ -394,8 +460,9 @@ with `reliant forge secret set --env prod <NAME>` at cutover:
 | `GITHUB_WEBHOOK_SECRET` | Before the first deploy (step 8's shared secret; choose it then). |
 | `RELIANT_WEBHOOK_SECRETS` | After `setup.ts` prints it (step 7). It is `optional`: `setup.ts` needs the deployed server's URL, so the first deploy runs without it, and until it is set `/engine` answers every delivery 503 (Engine retries them). The server never accepts an unverified delivery. |
 
-The connection id (`PR_REVIEW_GITHUB_CONNECTION`) is not a secret, so it is a literal in
-`prod/main.k`. The server refuses to start while it is empty.
+The connection id (`PR_REVIEW_GITHUB_CONNECTION`, `controlplane:github-app:<id>`) is not a
+secret, and no GitHub secret exists at all: the App's key stays in control-plane. It is built in
+`prod/main.k` from `_github_installation`. The server refuses to start while it is empty.
 
 **Proven without deploying:**
 - `reliant forge env render prod` resolves one hosted object, `pr-review`, with the three
@@ -412,7 +479,7 @@ The connection id (`PR_REVIEW_GITHUB_CONNECTION`) is not a secret, so it is a li
 
 ```bash
 cd sdk/ts/engine/examples/pr-review
-# set _github_connection in deploy/kcl/prod/main.k (step 5), commit
+# set _github_installation in deploy/kcl/prod/main.k (step 5), commit
 reliant forge secret set --env prod RELIANT_ENGINE_KEY       # value on stdin
 reliant forge secret set --env prod GITHUB_WEBHOOK_SECRET
 reliant forge env deploy prod --yes                         # dark: _sample = "0"

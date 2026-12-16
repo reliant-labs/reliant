@@ -2,7 +2,8 @@ name: pr-review
 title: PR review (Reliant Engine dogfood)
 description: |
   An advisory reviewer for one pull request, run on Reliant Engine for one end user: the repository.
-  It reads the PR and its diff through the organization's GitHub connection, then posts ONE review.
+  It reads the PR and its diff through the organization's GitHub App installation
+  (controlplane:github-app:<installation id>), then posts ONE review as the App's bot.
   A COMMENT review is posted straight away. A review that would REQUEST_CHANGES first waits for the
   repository's maintainers to confirm it (an Engine approval, decided with the end user's session
   token, never the app key). Confirmed, it is posted as REQUEST_CHANGES; denied, timed out or
@@ -40,8 +41,16 @@ inputs:
   github_connection:
     type: string
     description: >-
-      Id of the organization's GitHub connection to read and post with. Named explicitly because an
-      organization connection is never used by default.
+      Id of the organization's GitHub connection to read and post with: its GitHub App installation,
+      `controlplane:github-app:<installation id>`. Named explicitly because an organization connection
+      is never used by default.
+  github_login:
+    type: string
+    default: "reliant-labs[bot]"
+    description: >-
+      The GitHub login github_connection writes as: the App's bot for an installation. GitHub refuses
+      REQUEST_CHANGES on a PR that login opened. A fixed input, not a read: an installation token cannot
+      ask GitHub who it is (GET /user is a user token's).
   review_model:
     type: model
     description: The reviewer's model.
@@ -76,13 +85,6 @@ nodes:
       display_style: warning
       content: "Refusing to run: '{{ inputs.repo }}#{{ inputs.pr_number }}' is not a pull request, or no GitHub connection was named."
 
-  # Who the connection acts as. GitHub refuses REQUEST_CHANGES on a PR the same account opened.
-  - id: me
-    type: action
-    uses: github/user.get@1
-    connection: "{{ inputs.github_connection }}"
-    with: {}
-
   - id: pr
     type: action
     uses: github/pr.get@1
@@ -104,7 +106,7 @@ nodes:
   - id: eligible
     type: compute
     outputs:
-      ok: "{{ !nodes.me.is_error && !nodes.pr.is_error && !nodes.files.is_error && nodes.pr.data.state == 'open' && nodes.pr.data.draft != true }}"
+      ok: "{{ !nodes.pr.is_error && !nodes.files.is_error && nodes.pr.data.state == 'open' && nodes.pr.data.draft != true }}"
 
   - id: skipped
     type: save_message
@@ -196,10 +198,10 @@ nodes:
     type: compute
     outputs:
       requested_changes: "{{ string(nodes.review.response.verdict) == 'REQUEST_CHANGES' }}"
-      own_pr: "{{ has(nodes.pr.data.user) && nodes.pr.data.user == nodes.me.data.login }}"
+      own_pr: "{{ has(nodes.pr.data.user) && nodes.pr.data.user == inputs.github_login }}"
       wants_changes: >-
         {{ string(nodes.review.response.verdict) == 'REQUEST_CHANGES'
-           && !(has(nodes.pr.data.user) && nodes.pr.data.user == nodes.me.data.login) }}
+           && !(has(nodes.pr.data.user) && nodes.pr.data.user == inputs.github_login) }}
       findings: "{{ int(nodes.review.response.defects) + int(nodes.review.response.risks) }}"
 
   # Tells the PR a blocking review is waiting for a maintainer, and how to decide it. The app's
@@ -214,7 +216,9 @@ nodes:
       repo: "{{ nodes.check.name }}"
       issue_number: "{{ inputs.pr_number }}"
       body: |
-        **Engine review (advisory):** {{ string(nodes.review.response.defects) }} defect(s) found at `{{ nodes.pr.data.head.sha }}`, and the reviewer would request changes.
+        **Engine dogfood — advisory only, does not affect merging.**
+
+        {{ string(nodes.review.response.defects) }} defect(s) found at `{{ nodes.pr.data.head.sha }}`, and the reviewer would request changes.
         A maintainer can reply `/engine approve` to post the review as REQUEST_CHANGES, or `/engine deny` to post it as a comment. With no decision in 8 hours it is posted as a comment.
 
         <sub>🤖 Reliant Engine dogfood · this review never gates the PR pipeline.</sub>
@@ -236,6 +240,9 @@ nodes:
                ? '**The reviewer would request changes; a maintainer did not confirm it (' + nodes.?confirm.status.orValue('not asked') + '), so this is a comment.**\n\n'
                : '') }}{{ nodes.diff.moved ? '_Reviewed `' + nodes.pr.data.head.sha + '`, newer than the commit that asked for it._\n\n' : '' }}
 
+  # The review is posted as the App's bot, the identity the PR pipeline's verdicts also come from, so
+  # its first line says it is advisory. The App appends its own signature footer naming the
+  # automation ("…, an automation of @<login>") after this body.
   - id: post
     type: action
     uses: github/pr.review.create@1
@@ -247,6 +254,8 @@ nodes:
       commit_id: "{{ nodes.pr.data.head.sha }}"
       event: "{{ nodes.event.value }}"
       body: |
+        **Engine dogfood — advisory only, does not affect merging.**
+
         {{ nodes.event.note }}{{ nodes.review.response.body }}
 
         ---
@@ -278,14 +287,12 @@ nodes:
 edges:
   - from: check
     cases:
-      - to: [me]
+      - to: [pr]
         condition: "nodes.check.valid == true"
         label: valid
       - to: [invalid]
         condition: "true"
         label: invalid
-  - from: me
-    default: pr
   - from: pr
     default: files
   - from: files

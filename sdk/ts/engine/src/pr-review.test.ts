@@ -35,7 +35,7 @@ const ENV = {
   GITHUB_WEBHOOK_SECRET: GH_SECRET,
   RELIANT_WEBHOOK_SECRETS: WH_SECRET,
   PR_REVIEW_REPOS: `${REPO}, ${OTHER_REPO}`,
-  PR_REVIEW_GITHUB_CONNECTION: "conn_gh_org",
+  PR_REVIEW_GITHUB_CONNECTION: "controlplane:github-app:42",
   PR_REVIEW_GUIDANCE: "Mind the v1 compatibility rules.",
 };
 
@@ -198,7 +198,7 @@ describe("pull_request", () => {
           pr_number: 42,
           head_sha: SHA,
           reason: "opened",
-          github_connection: "conn_gh_org",
+          github_connection: "controlplane:github-app:42",
           review_guidance: "Mind the v1 compatibility rules.",
         },
         metadata: { repo: REPO, pr: "42", sha: SHA, reason: "opened", source: "github" },

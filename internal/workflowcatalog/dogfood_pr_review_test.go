@@ -47,3 +47,27 @@ func TestDogfoodPRReviewCarriesNoPipelineMarker(t *testing.T) {
 		t.Fatal("pr-review.yaml writes a `<!-- review-` marker, which the PR pipeline reads as a verdict")
 	}
 }
+
+// The dogfood posts as the org's GitHub App installation, the same bot the PR
+// pipeline's verdicts come from (owner decision, 2026-12-15). So everything it
+// writes on a PR opens with a header saying it is advisory and never gates.
+func TestDogfoodPRReviewWritesOpenWithTheAdvisoryHeader(t *testing.T) {
+	const header = "**Engine dogfood — advisory only, does not affect merging.**"
+	p := mustPrepare(t, "", dogfoodBundle(t))
+	writes := map[string]bool{"post": false, "ask": false}
+	for _, n := range p.Root.GetNodes() {
+		if _, ok := writes[n.GetId()]; !ok {
+			continue
+		}
+		writes[n.GetId()] = true
+		body := n.GetAction().GetWith()["body"].GetStringValue()
+		if !strings.HasPrefix(body, header+"\n") {
+			t.Errorf("node %s's body does not open with the advisory header %q:\n%s", n.GetId(), header, body)
+		}
+	}
+	for id, seen := range writes {
+		if !seen {
+			t.Errorf("pr-review.yaml has no %s node", id)
+		}
+	}
+}
