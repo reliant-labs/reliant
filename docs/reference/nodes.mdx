@@ -252,6 +252,7 @@ Send a prompt to a language model and get a response
 | `tool_calls[].id` | string |  |
 | `tool_calls[].name` | string |  |
 | `tool_calls[].input` | string |  |
+| `tool_calls[].advertised_group_folder` | string |  |
 | `token_count` | integer | - |
 | `upstream_request_id` | string | - |
 | `upstream_proxyman_id` | string | - |
@@ -599,6 +600,7 @@ Save a message to the conversation thread
 | `tool_calls[].id` | string |  |
 | `tool_calls[].name` | string |  |
 | `tool_calls[].input` | string |  |
+| `tool_calls[].advertised_group_folder` | string |  |
 | `tool_results` | array | - |
 | `tool_results[].tool_call_id` | string |  |
 | `tool_results[].name` | string |  |

@@ -249,5 +249,8 @@ export function inferenceOf(res: ListMlInferenceServicesResponse): MlInferenceSe
     releaseVerdict: verdictOf(s.releaseVerdict),
     releaseVerdictSummary: s.releaseVerdictSummary,
     releaseCheckedAtMs: ms(s.releaseCheckedAt),
+    rps: s.rps,
+    e2eP95Ms: s.e2eP95Ms,
+    errorRatio: s.errorRatio,
   }));
 }

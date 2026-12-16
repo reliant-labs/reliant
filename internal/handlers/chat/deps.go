@@ -132,6 +132,16 @@ type ChatProjects interface {
 	CopyChatProjects(ctx context.Context, fromChatID, toChatID string) error
 }
 
+// Plans lists a chat's plans and gives a branch a copy of them.
+// planning.Service satisfies it.
+type Plans interface {
+	ListPlansByChatID(ctx context.Context, chatID string) ([]*db.Plan, error)
+	// CopyChatPlansToThread copies every plan of a chat, with its tasks, onto
+	// one thread as pending, in one statement (a branch inherits its source
+	// chat's plans).
+	CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string) (plans, tasks int, err error)
+}
+
 // Repository is everything the chat handlers read and write.
 type Repository interface {
 	EnsureGeneralChatProject(ctx context.Context, userID, orgID string) (string, error)
@@ -165,17 +175,6 @@ type Repository interface {
 	ListMessages(ctx context.Context, chatID string, opts db.MessageListOptions) ([]*db.Message, error)
 	ListContentBlocksForMessages(ctx context.Context, messageIDs []string) ([]*db.MessageContentBlock, error)
 	GetToolCall(ctx context.Context, id string) (*db.ToolCall, error)
-
-	// Plans and their tasks.
-	ListPlansByChatID(ctx context.Context, chatID string) ([]*db.Plan, error)
-	// CopyChatPlansToThread copies every plan of a chat, with its tasks, onto
-	// one thread as pending, in one statement (a branch inherits its source
-	// chat's plans).
-	CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string) (plans, tasks int, err error)
-	ListTasksByPlan(ctx context.Context, planID string) ([]*db.Task, error)
-	// CopyChatPlans gives toThreadID a pending copy of every plan of
-	// fromChatID, with their tasks, in one statement (BranchChat).
-	CopyChatPlans(ctx context.Context, fromChatID, toThreadID string) error
 
 	// Step executions the workflow view renders.
 	GetStepExecutionsForChat(ctx context.Context, chatID string) ([]*db.ChatStepExecution, error)

@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 )
@@ -50,7 +51,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 		})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, cicd)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: cicd, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
 		}, true, nil)
 		require.NoError(t, err)

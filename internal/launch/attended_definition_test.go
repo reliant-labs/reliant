@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -58,7 +59,7 @@ nodes:
 		t.Helper()
 		data, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "tenant-proof", Name: "tenant-proof", RelativePath: path, YAMLContent: content}})
 		require.NoError(t, err)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: project, DaemonID: daemon, ProjectWorkflowsJSON: data, PushedAt: when,
 		}, true, nil)
 		require.NoError(t, err)
@@ -102,7 +103,7 @@ nodes:
 			assert.Equal(t, path, first.Trigger.LaunchDefinition.Path)
 			assert.Equal(t, config.DefinitionHash([]byte(ownYAML)), first.Trigger.LaunchDefinition.ContentHash)
 			require.NotEmpty(t, first.ExecContext.CatalogPin)
-			stored, err := repo.GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
+			stored, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
 			require.NoError(t, err)
 			require.NotNil(t, stored.Definition)
 			assert.Equal(t, first.ExecContext.CatalogPin, stored.Definition.CatalogPin)
@@ -163,7 +164,7 @@ nodes:
 		t.Helper()
 		data, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "release-proof", Name: "release-proof", RelativePath: path, YAMLContent: content}})
 		require.NoError(t, err)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{ProjectID: projectID, DaemonID: daemon, ProjectWorkflowsJSON: data, PushedAt: at}, true, nil)
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{ProjectID: projectID, DaemonID: daemon, ProjectWorkflowsJSON: data, PushedAt: at}, true, nil)
 		require.NoError(t, err)
 	}
 	now := time.Now().UTC()
@@ -185,7 +186,7 @@ nodes:
 			require.NotEmpty(t, first.ExecContext.CatalogPin)
 			assert.Equal(t, true, first.Inputs["cut_now"])
 			assert.Equal(t, false, first.Inputs["require_approval"])
-			stored, err := repo.GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
+			stored, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
 			require.NoError(t, err)
 			require.NotNil(t, stored.Definition)
 			assert.Equal(t, first.ExecContext.CatalogPin, stored.Definition.CatalogPin)

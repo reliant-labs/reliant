@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 )
 
 // Each machine's snapshot carries the git state its files were read from;
@@ -27,7 +28,7 @@ func TestProjectWorkflowProvenance_TwoMachines(t *testing.T) {
 		sj, err := config.EncodeCatalogJSON(states)
 		require.NoError(t, err)
 		HoldProjectOnMachineForTest(t, p.repo, p.projectID, daemonID)
-		_, err = p.repo.SyncProjectConfigSnapshot(ctx, &ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(ctx, &ProjectConfigRecord{
 			ProjectID: p.projectID, DaemonID: daemonID, ProjectWorkflowsJSON: wj, RepoStatesJSON: sj,
 			PushedAt: time.UnixMilli(at).UTC(),
 		}, false, nil)

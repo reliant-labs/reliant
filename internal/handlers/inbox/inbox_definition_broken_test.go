@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
@@ -39,7 +40,7 @@ func TestListInbox_OneItemPerBrokenDefinitionVersion(t *testing.T) {
 		sj, err := config.EncodeCatalogJSON([]config.SyncedRepoState{{Repo: "control-plane", Branch: branch, Commit: commit, DefaultBranch: "main"}})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, f.repo, f.project(), cicdID)
-		_, err = f.repo.SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
 			ProjectID: f.project(), DaemonID: cicdID, ProjectWorkflowsJSON: wj, RepoStatesJSON: sj, PushedAt: time.UnixMilli(at).UTC(),
 		}, false, nil)
 

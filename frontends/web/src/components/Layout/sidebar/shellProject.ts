@@ -9,8 +9,9 @@
  *               `/o/<org>/apps/<app>`) is the project whose app it is, else
  *               the app alone (an app-only row); `/project/<id>` and
  *               `/projects/<id>` name it; a chat (`/c/<chatId>`) is in its
- *               own project, so a chat always shows its own project; `/new`
- *               carries it in `?project=`;
+ *               own project, so a chat always shows its own project (a
+ *               chat started on a project group shows its group's lens
+ *               instead, below); `/new` carries it in `?project=`;
  *            2. the person's last pick in this tab;
  *            3. the project the app is working in (projectStore), else the
  *               most recently active one.
@@ -25,7 +26,9 @@
  * for the viewer, or every listed project carrying the tag) and shows them as
  * `many`, so every page across several shows a group. With a lens,
  * `?projects=<id>` is one project zoomed into from it (`one`), the lens kept as
- * the breadcrumb's way back up.
+ * the breadcrumb's way back up. A chat started on a project group
+ * (Chat.project_group_id) implies its group's lens where its project would
+ * have implied one project: a group chat lives under its group.
  *
  * In `many` and `all` the nav's Chats group by project and an app page shows
  * every project in scope (Forge/Console/severalProjects.tsx); the FOCUSED
@@ -291,6 +294,7 @@ export function useShellProject(pathname: string, search: Record<string, unknown
   const chatId = route && "chatId" in route ? route.chatId : undefined;
   const { data: chat } = useChat(chatId);
   const chatProjectId = chatId && chat?.id === chatId ? chat.projectId : undefined;
+  const chatGroupId = chatId && chat?.id === chatId ? chat.projectGroupId || undefined : undefined;
   const lastPick = useShellLastPick((state) => state.key);
   const pickedFocus = useShellLastPick((state) => state.focus);
   const setLastPick = useShellLastPick((state) => state.set);
@@ -304,10 +308,26 @@ export function useShellProject(pathname: string, search: Record<string, unknown
   const urlAll = urlScope?.mode === "all";
   const urlProjectId = urlScope?.mode === "one" ? urlScope.projectId : null;
   const urlFocus = focusOfSearch(search) ?? null;
+  // Until a URL of this page load names a scope, the tab's pick fills a page that names none.
+  const urlDecided = useShellLastPick((state) => state.urlDecided);
+  const severalPick = useShellLastPick((state) => state.several);
+  const fromPick = !urlScope && !urlDecided;
   // The lens (a group or a tag) and the projects it shows.
-  const lens = useMemo(() => lensOfSearch(search) ?? null, [search]);
-  const lensId = lens ? lensKey(lens) : null;
+  const urlLens = useMemo(() => lensOfSearch(search) ?? null, [search]);
   const { groups } = useProjectGroups();
+  // A group chat lives under its group (owner, 2026-12-16): where the chat's
+  // own project would decide the scope (the URL names no scope or lens, and
+  // the tab's pick is not All or several), its group's lens does instead.
+  // A group the viewer does not see (deleted, or not shared with them) falls
+  // back to the chat's project; while the groups load it is taken as seen.
+  const pickedSeveral = fromPick && (lastPick === ALL_PROJECTS_PICK || (lastPick === SEVERAL_PROJECTS_PICK && severalPick.length >= 2));
+  const chatGroupSeen = !!chatGroupId && (groups === undefined || groups.some((group) => group.id === chatGroupId));
+  const chatLensId = !urlLens && !urlScope && !pickedSeveral && chatGroupSeen ? chatGroupId : undefined;
+  const lens = useMemo(
+    (): ScopeLens | null => urlLens ?? (chatLensId ? { kind: "group", groupId: chatLensId } : null),
+    [urlLens, chatLensId],
+  );
+  const lensId = lens ? lensKey(lens) : null;
   const scopeProjects = useMemo(() => scopeProjectsOf(catalog), [catalog]);
   const lensView = useMemo(
     () => (lens ? resolveLens(lens, groups, scopeProjects) : null),
@@ -324,10 +344,6 @@ export function useShellProject(pathname: string, search: Record<string, unknown
   const routeRefKey = routeRef ? refKey(routeRef) : null;
   const explicit = !!route && "explicit" in route && route.explicit;
 
-  // Until a URL of this page load names a scope, the tab's pick fills a page that names none.
-  const urlDecided = useShellLastPick((state) => state.urlDecided);
-  const severalPick = useShellLastPick((state) => state.several);
-  const fromPick = !urlScope && !urlDecided;
   // A lens shows its projects, unless the URL zooms into one of them.
   const lensSeveral = !!lens && !explicit && urlScope?.mode !== "one";
   const severalIds = lensSeveral
