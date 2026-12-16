@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -88,5 +89,32 @@ func TestRunnerGenerationFailureBlocksTests(t *testing.T) {
 	}
 	if len(calls) != 1 || calls[0] != "forge generate is a no-op" {
 		t.Fatalf("ran tests on stale output: %v", calls)
+	}
+}
+
+// TestRunnerWebShard: -web-shard i/n adds vitest's --shard (and a pass for a
+// leg handed no file) to every web step, and nothing without it.
+func TestRunnerWebShard(t *testing.T) {
+	pl := ClassifyReach([]Change{{Path: "frontends/web/package.json"}, {Path: "frontends/web/src/lib/leaf.ts"}}, testGraph(), ReachDirect)
+	webStep := func(r *runner) []string {
+		for _, s := range r.steps(pl, laneSet("web")) {
+			if strings.HasPrefix(s.name, "web") {
+				return s.argv
+			}
+		}
+		return nil
+	}
+	got := webStep(&runner{root: "/repo", webFull: webFullReached, webShard: "3/4"})
+	want := append([]string{"npx", "vitest", "run", "--shard=3/4", "--passWithNoTests"}, pl.Web.Tests...)
+	if !slices.Equal(got, want) {
+		t.Errorf("sharded web step = %v, want %v", got, want)
+	}
+	if got := webStep(&runner{root: "/repo", webFull: webFullReached}); slices.ContainsFunc(got, func(a string) bool { return strings.HasPrefix(a, "--shard") }) {
+		t.Errorf("unsharded web step shards: %v", got)
+	}
+	for s, ok := range map[string]bool{"1/4": true, "4/4": true, "1/1": true, "0/4": false, "5/4": false, "4": false, "1/0": false, "01/4": false, "a/b": false, "": false} {
+		if validShard(s) != ok {
+			t.Errorf("validShard(%q) = %v, want %v", s, !ok, ok)
+		}
 	}
 }

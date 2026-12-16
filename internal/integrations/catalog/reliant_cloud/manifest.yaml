@@ -14,9 +14,13 @@
 # public API. The origin is a literal here, the poller reads it from this
 # manifest, and the connection's host pin refuses any other.
 #
-# The credential is an access token carrying the vuln:read scope (Settings >
-# Access tokens, or `reliant forge` with the scope), optionally bound to one
-# environment, in which case only that environment's events are read. No
+# The credential is an access token carrying the vuln:read scope, optionally
+# bound to one environment, in which case only that environment's events are
+# read. Reliant mints it (reliant_token below: "Connect with your Reliant
+# account" in the connect dialog, ConnectionService.CreateReliantTokenConnection)
+# for the signed-in person, with vuln:read only, and revokes it when the
+# connection is deleted; a token made by hand (Settings > Access tokens, or
+# `reliant forge` with the scope) can still be pasted instead. No
 # identity probe: the API has no "who am I" a vuln:read token may call, so a
 # connection is checked on its first poll (a refused token pauses the trigger
 # for a reconnect).
@@ -36,6 +40,8 @@ connection:
         name: Authorization
         prefix: "Bearer "
         label: Reliant Cloud access token with vuln:read
+        reliant_token:
+          scopes: [vuln:read]
 
 # The value type a workflow input scoping the trigger is typed as: the forge
 # projects it follows (`type: reliant_cloud.project, multi: true`). No picker:

@@ -31,7 +31,7 @@
  * environment scope does not narrow this page.
  */
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleDot, HelpCircle, MoreHorizontal } from "lucide-react";
 
@@ -147,7 +147,7 @@ export function TestsFlakyView({ project, projectId, search, onSearch, testHref,
   return (
     <div className="space-y-5" data-testid="tests-flaky">
       <SummaryStrip summary={record} all={all} details={details} now={at} />
-      <StateTabs search={search} onSearch={onSearch} summary={record} all={all} />
+      <StateTabs search={search} onSearch={onSearch} counts={stateCounts(record, all)} />
       {rows.length === 0 ? (
         search.state ? (
           <StateFrame
@@ -193,8 +193,11 @@ const STATE_EMPTY: Record<FlakyStateFilter, string> = {
   fixed: "No flaky test has gone 14 days without a flake since its file changed.",
 };
 
+/** The figures behind the counts line and the tabs: one project's summary, or the server's totals across several. */
+export type FlakyCounts = Pick<TestSummary, "flaky" | "suspected" | "quarantined">;
+
 /** "4 flaky · 3 suspected · 2 quarantined (1 overdue)", and a 30-day sparkline of flake events. */
-function SummaryStrip({ summary, all, details, now }: { summary?: TestSummary; all: TestFlake[]; details: Map<string, TestDetail>; now: number }) {
+export function SummaryStrip({ summary, all, details, now }: { summary?: FlakyCounts; all: readonly TestFlake[]; details: ReadonlyMap<string, TestDetail>; now: number }) {
   const overdue = all.filter((flake) => flake.quarantine?.overdue).length;
   const days = useMemo(() => flakeEventsByDay([...details.values()].flatMap((detail) => detail.events), now), [details, now]);
   const total = days.reduce((sum, n) => sum + n, 0);
@@ -239,15 +242,21 @@ function SummaryStrip({ summary, all, details, now }: { summary?: TestSummary; a
   );
 }
 
-/** The state tabs, with the default branch's count on each, and how flakes are judged behind the "?". */
-function StateTabs({ search, onSearch, summary, all }: { search: FlakySearch; onSearch: (next: FlakySearch) => void; summary?: TestSummary; all: TestFlake[] }) {
-  const counts: Record<FlakyStateFilter | "all", number | undefined> = {
+export type StateCounts = Record<FlakyStateFilter | "all", number | undefined>;
+
+/** Each tab's count: the default branch's (or the totals') per state; All and Fixed from the tests listed. */
+export function stateCounts(summary: FlakyCounts | undefined, all: readonly TestFlake[]): StateCounts {
+  return {
     all: all.length || undefined,
     suspected: summary?.suspected,
     flaky: summary?.flaky,
     quarantined: summary?.quarantined,
     fixed: all.filter((flake) => flake.state === "fixed").length || undefined,
   };
+}
+
+/** The state tabs, with a count on each, and how flakes are judged behind the "?". */
+export function StateTabs({ search, onSearch, counts }: { search: FlakySearch; onSearch: (next: FlakySearch) => void; counts: StateCounts }) {
   const tabs = [
     { id: "all", label: "All", badge: counts.all },
     ...FLAKY_STATE_FILTERS.map((state) => ({ id: state, label: FLAKY_STATE_FILTER_LABEL[state], badge: counts[state] || undefined })),
@@ -281,6 +290,20 @@ function StateTabs({ search, onSearch, summary, all }: { search: FlakySearch; on
  */
 const COLUMNS = "grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_5rem_2rem] md:grid-cols-[minmax(0,1fr)_5rem_7rem_5rem_1.5rem_2rem]";
 
+/** The list's column headings, above FlakyRow's. */
+export function FlakyListHead() {
+  return (
+    <div className={`${COLUMNS} border-b border-border-subtle px-4 py-2 text-meta font-medium text-ink-muted`} aria-hidden="true">
+      <span>Test</span>
+      <span className="hidden text-right sm:block">Flake rate</span>
+      <span className="hidden md:block">Last 20 runs</span>
+      <span className="hidden md:block">Last flaked</span>
+      <span className="hidden md:block" />
+      <span />
+    </div>
+  );
+}
+
 function FlakyList({
   project,
   projectId,
@@ -307,14 +330,7 @@ function FlakyList({
   const topRate = Math.max(...rows.map((flake) => flake.score), 0);
   return (
     <Card padding="none" className="overflow-hidden" data-testid="tests-flaky-list">
-      <div className={`${COLUMNS} border-b border-border-subtle px-4 py-2 text-meta font-medium text-ink-muted`} aria-hidden="true">
-        <span>Test</span>
-        <span className="hidden text-right sm:block">Flake rate</span>
-        <span className="hidden md:block">Last 20 runs</span>
-        <span className="hidden md:block">Last flaked</span>
-        <span className="hidden md:block" />
-        <span />
-      </div>
+      <FlakyListHead />
       <ul aria-label="Flaky tests, by flake rate" className="divide-y divide-border-subtle">
         {rows.map((flake) => (
           <FlakyRow
@@ -344,7 +360,8 @@ function FlakyList({
 /** States a person still has to act on. */
 const ACTIONABLE = new Set<TestFlake["state"]>(["suspected", "flaky", "quarantined"]);
 
-function FlakyRow({
+/** One flaky test, opening it. `tag`: in a list across several apps, the test's app (Console/blend AppTag), after its name. */
+export function FlakyRow({
   flake,
   detail,
   topRate,
@@ -353,6 +370,7 @@ function FlakyRow({
   project,
   projectId,
   defaultBranch,
+  tag,
 }: {
   flake: TestFlake;
   detail: TestDetail | undefined;
@@ -362,6 +380,7 @@ function FlakyRow({
   project: string;
   projectId?: string | null;
   defaultBranch?: string;
+  tag?: ReactNode;
 }) {
   const state = FLAKE_STATE[flake.state];
   const { test } = flake;
@@ -400,6 +419,7 @@ function FlakyRow({
             >
               {test.name || test.id}
             </Link>
+            {tag && <span className="shrink-0">{tag}</span>}
             {quarantine?.overdue ? (
               <span className="shrink-0" data-testid={`tests-flake-quarantine-${test.name}`}>
                 <Tag tone="warning" title={quarantine.expiresMs ? `Quarantine expired ${formatWhen(quarantine.expiresMs, now)}: still skipped, and overdue for a fix` : "Quarantine past its expiry"}>
@@ -469,7 +489,7 @@ async function copy(text: string, done: string) {
 }
 
 /** Failures the tests did not cause, one line: never counted against a test. */
-function HostHealth({ summary, loading }: { summary?: TestSummary; loading: boolean }) {
+export function HostHealth({ summary, loading }: { summary?: TestSummary; loading: boolean }) {
   const host = summary?.hostFailures30d;
   return (
     <p className="flex flex-wrap items-center gap-x-1.5 text-meta text-ink-muted" data-testid="tests-flaky-host-health">

@@ -30,6 +30,14 @@ type ShellWaitResponseMetadata struct {
 	// WaitedMs is how long this call blocked, so a caller can tell a process
 	// that finished immediately from one that took the whole budget.
 	WaitedMs int64 `json:"waited_ms"`
+	// RanMs is how long the process itself ran, start to exit, by the
+	// daemon's clock: the run time, where WaitedMs is only the part of it
+	// this call saw. Zero when the record has no end time (a stale record)
+	// or the process has not exited.
+	RanMs int64 `json:"ran_ms,omitempty"`
+	// ExitedBeforeWait reports that the process had already exited when this
+	// call first looked, so WaitedMs says nothing about how long it ran.
+	ExitedBeforeWait bool `json:"exited_before_wait,omitempty"`
 	// TimedOut reports that the budget elapsed with the process still running.
 	// Distinct from an error: the process is fine and the call can be repeated.
 	TimedOut bool `json:"timed_out"`
@@ -165,9 +173,13 @@ func (b *shellWaitTool) Execute(rctx *rctx.ToolContext, params ShellWaitParams) 
 	start := time.Now()
 	deadline := start.Add(budget)
 
+	if proc.Status != "running" {
+		return b.exitedResponse(rctx, proc, tailLines, 0, true)
+	}
+
 	for {
 		if proc.Status != "running" {
-			return b.exitedResponse(rctx, proc, tailLines, time.Since(start))
+			return b.exitedResponse(rctx, proc, tailLines, time.Since(start), false)
 		}
 
 		if time.Now().After(deadline) {
@@ -197,14 +209,31 @@ func (b *shellWaitTool) Execute(rctx *rctx.ToolContext, params ShellWaitParams) 
 	}
 }
 
-func (b *shellWaitTool) exitedResponse(rctx *rctx.ToolContext, proc *daemon.ProcessInfo, tailLines int, waited time.Duration) (ToolResponse, error) {
+// exitedResponse answers a wait on a process that has exited. The headline
+// duration is the process's own run time (start to exit, by the daemon's
+// clock), never this call's wait: a wait that began after the process started,
+// or after it had already exited, saw only part of the run, or none of it.
+func (b *shellWaitTool) exitedResponse(rctx *rctx.ToolContext, proc *daemon.ProcessInfo, tailLines int, waited time.Duration, exitedBeforeWait bool) (ToolResponse, error) {
 	exitCodeStr := "unknown"
 	if proc.ExitCode != nil {
 		exitCodeStr = fmt.Sprintf("%d", *proc.ExitCode)
 	}
 
-	output := fmt.Sprintf("Process %s %s after %s (exit code: %s)\nCommand: %s",
-		proc.ID, proc.Status, formatWaitDuration(waited), exitCodeStr, proc.Command)
+	ran, ranKnown := processRunTime(proc)
+	var output string
+	switch {
+	case ranKnown:
+		output = fmt.Sprintf("Process %s %s after running %s (exit code: %s)",
+			proc.ID, proc.Status, formatWaitDuration(ran), exitCodeStr)
+	default:
+		output = fmt.Sprintf("Process %s %s (exit code: %s)", proc.ID, proc.Status, exitCodeStr)
+	}
+	if exitedBeforeWait {
+		output += "; it had already exited before this wait began"
+	} else {
+		output += fmt.Sprintf("; waited %s", formatWaitDuration(waited))
+	}
+	output += fmt.Sprintf("\nCommand: %s", proc.Command)
 
 	if tailLines > 0 {
 		procOutput, err := rctx.Daemon.GetProcessOutput(rctx.Context, proc.ID, &daemon.OutputOpts{
@@ -224,8 +253,22 @@ func (b *shellWaitTool) exitedResponse(rctx *rctx.ToolContext, proc *daemon.Proc
 		HasExited: true,
 		ExitCode:  proc.ExitCode,
 		WaitedMs:  waited.Milliseconds(),
+
+		RanMs:            ran.Milliseconds(),
+		ExitedBeforeWait: exitedBeforeWait,
 	}
 	return WithResponseMetadata(NewTextResponse(output), metadata), nil
+}
+
+// processRunTime is how long an exited process ran, from its start to its exit.
+// Both ends come from the daemon's clock, so skew against this server's clock
+// cannot distort it. ok is false when the record lacks either end (a stale
+// record restored after a daemon restart has no end time).
+func processRunTime(proc *daemon.ProcessInfo) (time.Duration, bool) {
+	if proc.StartTime.IsZero() || proc.EndTime == nil || proc.EndTime.Before(proc.StartTime) {
+		return 0, false
+	}
+	return proc.EndTime.Sub(proc.StartTime), true
 }
 
 // stillRunningResponse is a SUCCESSFUL result, not an error: the process is
@@ -265,7 +308,7 @@ func (b *shellWaitTool) stoppedEarly(rctx *rctx.ToolContext, proc *daemon.Proces
 		case latest == nil:
 			return b.vanishedResponse(proc, waited)
 		case latest.Status != "running":
-			return b.exitedResponse(settle, latest, tailLines, waited)
+			return b.exitedResponse(settle, latest, tailLines, waited, false)
 		}
 	}
 

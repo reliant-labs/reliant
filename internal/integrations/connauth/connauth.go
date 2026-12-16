@@ -306,6 +306,25 @@ func (s *source) RunOrgOf(ctx context.Context, runID string) (string, error) {
 	return orgs.RunOrgOf(ctx, runID)
 }
 
+// activationRepos reads the repository a run's activation is bound to.
+// *connections.Resolver is one.
+type activationRepos interface {
+	ActivationRepositoryOf(ctx context.Context, runID string) (string, error)
+}
+
+// ActivationRepositoryOf implements Service (and
+// httpaction.ActivationRepositorySource).
+func (s *source) ActivationRepositoryOf(ctx context.Context, runID string) (string, error) {
+	if s == nil || runID == "" {
+		return "", nil
+	}
+	repos, ok := s.resolver.(activationRepos)
+	if !ok {
+		return "", nil
+	}
+	return repos.ActivationRepositoryOf(ctx, runID)
+}
+
 // AdmitIntegration implements Service (and httpaction.IntegrationGate).
 func (s *source) AdmitIntegration(ctx context.Context, runID, integrationID string) (context.Context, error) {
 	if s == nil {

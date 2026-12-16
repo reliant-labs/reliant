@@ -32,7 +32,7 @@ func (s *Service) DetachProjectFromChat(
 		return nil, svcerr.FailedPrecondition("that is the chat's own project, which it always keeps; move the chat to another project instead")
 	}
 	if err := s.changeChatProjects(ctx, userID, chat, func(txCtx context.Context) error {
-		return s.deps.Repo.DetachChatProject(txCtx, chat.ID, projectID)
+		return s.chatProjectStore().DeleteChatProject(txCtx, chat.ID, projectID)
 	}); err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to detach the project from the chat"))
 	}

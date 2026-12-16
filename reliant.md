@@ -14,6 +14,7 @@ Reliant is a **multi-tenant distributed system** with three server roles — **A
 
 - We use **NATS** to send messages to the tools daemon.
 - The **API server**, **worker**, and **daemon gateway** do **not** have access to the user's filesystem. Only the **daemon** does.
+- The server roles run no code and touch no repository contents (owner, 2026-11-27; `internal/architecture/server_roles_no_code_test.go`). The one exception, owner decision c669496f (2026-12-15): **server-side GitHub writes, workflows only** — `github/ref.create` and `github/content.put` as a workflow's action step, in a run its activation launched `--acting-as app`, on the activation's repository, with the App's installation token for that one repository (`internal/integrations/httpaction/repo_write.go`). Agent chats keep writing through their daemons.
 - The **daemon may not run on the same device as the user**, so do not assume local-device or same-machine access patterns outside the daemon boundary.
 
 ## Running reliant to build reliant

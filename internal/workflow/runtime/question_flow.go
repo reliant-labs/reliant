@@ -139,6 +139,7 @@ func executeAskQuestionSignalFlow(ctx workflow.Context, input askQuestionExecuti
 	selector.AddReceive(signalCh, func(ch workflow.ReceiveChannel, more bool) {
 		var signalData map[string]interface{}
 		ch.Receive(ctx, &signalData)
+		runSessionFrom(ctx).offerFromSignal(ctx, signalData)
 		if action, ok := signalData["action"].(string); ok {
 			actionTaken = action
 		}
